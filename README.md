@@ -97,7 +97,7 @@ The example mod hooks the function whose RVA is in the environment variable `WSM
 
 ## Install into a client
 
-1. Build it (see above) or take `version.dll` from a release. Keep `THIRD_PARTY_NOTICES.txt` with it if you share it.
+1. Build it (see above) or download a [release](../../releases) and check it against `SHA256SUMS` (see [docs/RELEASING.md](docs/RELEASING.md)). Keep `THIRD_PARTY_NOTICES.txt` with it if you share it.
 2. Copy `version.dll` into the game's `Client64/` folder, next to `WildStar64.exe`.
 3. Start `WildStar64.exe` as usual (double-click, Steam, or Bottles). The first start creates
    `Client64/wsmod/server.ini` with the Bezgelor defaults and the game goes straight to that server.
@@ -119,7 +119,7 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
   (`server.ini` rejected or `enabled = no`).
 - **A patch shows `SKIPPED: bytes do not match`:** the manifest is for a different client build; this is the safety
   check working, not an error to bypass.
-- **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners, so a
+- **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](docs/RELEASING.md)), so a
   false positive is possible. Build it yourself from source if in doubt, or compare against the checksum
   published with a release.
 

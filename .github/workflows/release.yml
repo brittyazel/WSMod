@@ -1,0 +1,37 @@
+# release.yml - build, test and publish a release when a version tag is pushed
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# The tag must match the version in meson.build. The release carries the zip and SHA256SUMS.
+#
+# SPDX-License-Identifier: MIT
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the tag matches meson.build
+        run: |
+          want="v$(sed -n "s/^ *version *: *'\([^']*\)'.*/\1/p" meson.build | head -1)"
+          [ "$GITHUB_REF_NAME" = "$want" ] || { echo "tag $GITHUB_REF_NAME but meson.build says $want"; exit 1; }
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y meson ninja-build gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine64
+      - name: Build and test
+        run: |
+          meson setup build --cross-file cross/mingw64.txt
+          meson compile -C build
+          meson test -C build --print-errorlogs
+      - name: Package
+        run: scripts/package_release.sh build dist
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip dist/SHA256SUMS --title "WSMod $GITHUB_REF_NAME" --generate-notes

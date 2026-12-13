@@ -1,0 +1,34 @@
+# Releasing WSMod
+
+Releases are built by GitHub Actions from a tag, so the published binary always comes from the tagged source
+and a passing test run.
+
+## Steps
+1. Make sure `main` is green in CI.
+2. Set `version` in `meson.build` (e.g. `0.2.0`) and commit it.
+3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`. The tag **must** equal `v` + the `meson.build`
+   version, or the workflow stops before building.
+4. The `release` workflow builds, runs the host and Wine tests, runs `scripts/package_release.sh`, and
+   publishes a release with two files:
+   - `WSMod-<version>-win64.zip`: `version.dll`, `LICENSE`, `THIRD_PARTY_NOTICES.txt`, `README.md`
+   - `SHA256SUMS`: SHA-256 of the zip and of the bare `version.dll`
+5. Edit the generated release notes if needed, and say which game build it was tested against.
+
+To try the packaging locally: `meson compile -C build && scripts/package_release.sh build dist`.
+
+## Verifying a download
+```
+sha256sum -c SHA256SUMS --ignore-missing     # Linux/macOS
+Get-FileHash WSMod-0.2.0-win64.zip -Algorithm SHA256   # Windows PowerShell; compare with SHA256SUMS
+```
+The zip is reproducible: building the same tag again gives the same zip contents (timestamps are fixed).
+The DLL bytes depend on the compiler version, so compare the zip checksum only against the published one.
+
+## Antivirus false positives
+`version.dll` is a proxy DLL that hooks the game's entry point. Heuristic scanners often flag that pattern
+even though the code is open. If a scanner flags a release: confirm the checksum, build from the tagged
+source yourself, and if you wish report the false positive to the vendor with the checksum. Do not ask
+users to disable their antivirus; tell them to build from source or add an exclusion for the game folder.
+
+## Not done yet
+Releases are not code-signed (no certificate), which also contributes to false positives.
