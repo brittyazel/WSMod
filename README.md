@@ -67,8 +67,7 @@ Edit it to use another server (host name or IP, optional port). The generated ar
 
 Other rules: an existing file is never overwritten; unset keys keep the defaults; only the game's own
 calls see the rewritten line. A `server.ini` that exists but has a mistake in it is refused (logged in
-`wsmod.log`) and nothing is supplied, so a typo never connects you to the wrong server. See
-`examples/server.ini`.
+`wsmod.log`) and nothing is supplied, so a typo never connects you to the wrong server.
 
 ## Layout
 
@@ -76,7 +75,6 @@ calls see the rewritten line. A `server.ini` that exists but has a mistake in it
 |---|---|
 | `src/proxy/` | the `VERSION.dll` stand-in (forwarding only, no logic) |
 | `src/core/` | the loader: log, image/RVA helpers, memory writes, patch engine, manifest parser, hook wrapper, mod loader |
-| `examples/` | sample config files |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `mods/` | mods; `example_trace/` (C) and `example_cpp/` (C++) are templates |
 | `third_party/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
