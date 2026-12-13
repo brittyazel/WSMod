@@ -15,18 +15,22 @@
 static LPWSTR (WINAPI *g_real_get_command_line)(void);
 static wchar_t* g_override; // the line the game is shown
 
-// get_command_line_detour: replacement for kernel32!GetCommandLineW. The return address tells us who
-// is asking: the game gets the override, every other caller still gets the real line.
+/// Replacement for kernel32!GetCommandLineW. The return address tells us who is asking: the game gets
+/// the override, every other caller still gets the real line.
+///
+/// @return The command line to report to this caller.
 static LPWSTR WINAPI get_command_line_detour() {
     return wsmod_game_image_contains(__builtin_return_address(0)) ? g_override : g_real_get_command_line();
 }
 
-// wsmod_process_command_line: the real command line.
+/// The process's real command line (UTF-16), as Windows reports it.
 const wchar_t* wsmod_process_command_line() {
     return GetCommandLineW();
 }
 
-// wsmod_process_override_command_line: stores the line and hooks GetCommandLineW.
+/// Makes the game see a different command line. Code inside the game image is told the command line
+/// is `line`; every other caller (Windows, other DLLs) still gets the real one. Hooks
+/// kernel32!GetCommandLineW.
 bool wsmod_process_override_command_line(wchar_t* line) {
     g_override = line;
     return wsmod_hook_install_api(L"kernel32.dll", "GetCommandLineW", (void*)get_command_line_detour,

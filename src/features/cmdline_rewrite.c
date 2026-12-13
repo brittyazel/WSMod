@@ -10,13 +10,21 @@
 
 #include <string.h> // IWYU pragma: keep
 
-// is_space: the two whitespace characters that separate command-line words.
+/// Tells whether a character separates command-line words (a space or a tab).
+///
+/// @param c  The character.
+/// @return True for a space or a tab.
 static bool is_space(wchar_t c) {
     return c == L' ' || c == L'\t';
 }
 
-// First token as CommandLineToArgvW reads argv[0]: "quoted" up to the closing quote, otherwise up
-// to whitespace. Returns the text after the token and reports the token's contents.
+/// Reads the first token as CommandLineToArgvW reads argv[0]: "quoted" up to the closing quote,
+/// otherwise up to whitespace.
+///
+/// @param p       The text to read from.
+/// @param begin   Receives the start of the token's contents.
+/// @param length  Receives the length of the token's contents.
+/// @return The text after the token.
 static const wchar_t* first_token(const wchar_t* p, const wchar_t** begin, size_t* length) {
     while (is_space(*p)) {
         p++;
@@ -39,7 +47,11 @@ static const wchar_t* first_token(const wchar_t* p, const wchar_t** begin, size_
     return end;
 }
 
-// "/auth" or "-auth", any case.
+/// Tells whether a token is "/auth" or "-auth", in any case.
+///
+/// @param token   Start of the token.
+/// @param length  Length of the token.
+/// @return True if it is the auth switch.
 static bool is_auth_token(const wchar_t* token, size_t length) {
     static const wchar_t word[] = L"auth";
     if (length != 5 || (token[0] != L'/' && token[0] != L'-')) {
@@ -53,7 +65,12 @@ static bool is_auth_token(const wchar_t* token, size_t length) {
     return true;
 }
 
-// copy: copies a NUL-terminated string into `out`. Returns false, writing nothing, if it does not fit.
+/// Copies a NUL-terminated string into `out`.
+///
+/// @param out        Receives the copy.
+/// @param out_count  Room in `out`, in characters, including the terminator.
+/// @param text       The string to copy.
+/// @return False, writing nothing, if it does not fit.
 static bool copy(wchar_t* out, size_t out_count, const wchar_t* text) {
     size_t n = wcslen(text);
     if (n + 1 > out_count) {
@@ -63,11 +80,11 @@ static bool copy(wchar_t* out, size_t out_count, const wchar_t* text) {
     return true;
 }
 
-// wsmod_cmdline_rewrite: works out the command line the game should see (rules in cmdline_rewrite.h).
-// Already starting with /auth: unchanged. Starting with a program name: the name is dropped; explicit
-// /auth arguments after it are used as given (normal command-line use works), otherwise `wanted` is
-// supplemented in front of any other extra arguments. `wanted` == NULL supplements nothing.
+/// Works out the command line the game should see (rules and examples: see the top of this file).
 bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar_t* out, size_t out_count) {
+    // Already starting with /auth: unchanged. Starting with a program name: the name is dropped; explicit
+    // /auth arguments after it are used as given (normal command-line use works), otherwise `wanted` is
+    // supplemented in front of any other extra arguments. `wanted` == NULL supplements nothing.
     const wchar_t* token;
     size_t length;
 

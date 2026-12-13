@@ -19,7 +19,7 @@ static_assert(WSMOD_MAX_PATH == MAX_PATH, "WSMOD_MAX_PATH must match Windows' MA
 
 constexpr unsigned MAX_TEXT_BYTES = 1u << 20;
 
-// wsmod_files_install_path: builds "<folder of the exe>\<relative>" into `out`.
+/// Builds "<exe folder>\<relative>".
 bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) {
     char folder[MAX_PATH];
     if (!wsmod_game_image_directory(folder, sizeof folder)) {
@@ -29,7 +29,7 @@ bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) 
     return n > 0 && (size_t)n < out_size;
 }
 
-// wsmod_files_list: names of the plain files in `folder` matching `pattern`, up to `max`.
+/// Lists the files in a folder that match a pattern. Folders are skipped.
 size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[WSMOD_MAX_PATH], size_t max) {
     char search[MAX_PATH];
     WIN32_FIND_DATAA found;
@@ -53,8 +53,7 @@ size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[W
     return count;
 }
 
-// wsmod_files_read_text: reads a whole file into a malloc'd NUL-terminated string (caller frees).
-// Returns NULL if it cannot be opened or read, or is bigger than MAX_TEXT_BYTES.
+/// Reads a whole text file.
 char* wsmod_files_read_text(const char* path) {
     HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
                               nullptr);
@@ -76,14 +75,14 @@ char* wsmod_files_read_text(const char* path) {
     return text;
 }
 
-// wsmod_files_exists: true if a file or folder exists at `path`.
+/// Tells whether something exists at a path.
 bool wsmod_files_exists(const char* path) {
     return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
-// wsmod_files_create_text: creates a new file holding `text`, first making its parent folder.
-// CREATE_NEW makes an existing file fail instead of being overwritten.
+/// Creates a new text file, making its parent folder if needed (one level). Never overwrites.
 bool wsmod_files_create_text(const char* path, const char* text) {
+    // CREATE_NEW makes an existing file fail instead of being overwritten.
     char folder[MAX_PATH];
     const char* slash = strrchr(path, '\\');
     if (slash && (size_t)(slash - path) < sizeof folder) {

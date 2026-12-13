@@ -11,26 +11,29 @@
 #include <string.h>
 #include <windows.h>
 
-// nt_headers: the exe's PE header, found through the DOS header at the start of the image.
+/// Finds the exe's PE header through the DOS header at the start of the image.
+///
+/// @return The PE header.
 static const IMAGE_NT_HEADERS* nt_headers() {
     const uint8_t* base = (const uint8_t*)wsmod_game_image_base();
     const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)base;
     return (const IMAGE_NT_HEADERS*)(base + dos->e_lfanew);
 }
 
-// wsmod_game_image_base: where the game exe is loaded in this process (not always 0x140000000).
+/// Where the game exe is loaded in this process (not always 0x140000000).
 uintptr_t wsmod_game_image_base() {
     return (uintptr_t)GetModuleHandleW(nullptr);
 }
 
-// wsmod_game_image_entry_rva: offset of the exe's entry point, read from its PE header.
+/// Offset of the exe's entry point from the image base, read from its PE header.
 uint32_t wsmod_game_image_entry_rva() {
     return nt_headers()->OptionalHeader.AddressOfEntryPoint;
 }
 
-// wsmod_game_image_rva_to_ptr: turns an image offset into a pointer. NULL unless the whole range
-// [rva, rva + length) lies inside the image (computed in 64 bits so it cannot overflow).
+/// Turns an image offset into a pointer.
 void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length) {
+    // The whole range [rva, rva + length) must lie inside the image; the end is computed in 64 bits so it
+    // cannot overflow.
     uint64_t end = (uint64_t)rva + length;
     if (end > nt_headers()->OptionalHeader.SizeOfImage) {
         return nullptr;
@@ -38,19 +41,24 @@ void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length) {
     return (void*)(wsmod_game_image_base() + rva);
 }
 
-// wsmod_game_image_contains: true if `address` points inside the game image (used to tell who is calling).
+/// Tells whether an address is inside the game image.
 bool wsmod_game_image_contains(const void* address) {
+    // Used to tell who is calling.
     uintptr_t a = (uintptr_t)address, base = wsmod_game_image_base();
     return a >= base && a - base < nt_headers()->OptionalHeader.SizeOfImage;
 }
 
-// host_path: full path of the running exe. False if it does not fit in `buffer`.
+/// Gets the full path of the running exe.
+///
+/// @param buffer  Receives the path.
+/// @param size    Size of `buffer`, in bytes.
+/// @return False if it does not fit.
 static bool host_path(char* buffer, size_t size) {
     DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)size);
     return n > 0 && n < size;
 }
 
-// wsmod_game_image_directory: the exe's folder, without a trailing backslash.
+/// Gets the folder containing the host exe, without a trailing slash.
 bool wsmod_game_image_directory(char* buffer, size_t size) {
     if (!host_path(buffer, size)) {
         return false;
@@ -63,7 +71,7 @@ bool wsmod_game_image_directory(char* buffer, size_t size) {
     return true;
 }
 
-// wsmod_game_image_file_name: the exe's file name, e.g. "WildStar64.exe".
+/// Gets the file name of the host exe, e.g. "WildStar64.exe".
 bool wsmod_game_image_file_name(char* buffer, size_t size) {
     char path[MAX_PATH];
     if (!host_path(path, sizeof path)) {

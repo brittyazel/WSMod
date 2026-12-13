@@ -10,7 +10,7 @@
 #include <ctype.h>
 #include <string.h>
 
-// wsmod_text_trim: strips leading and trailing whitespace in place and returns the first kept character.
+/// Trims leading and trailing whitespace in place.
 char* wsmod_text_trim(char* text) {
     while (isspace((unsigned char)*text)) {
         text++;
@@ -22,7 +22,8 @@ char* wsmod_text_trim(char* text) {
     return text;
 }
 
-// wsmod_text_compare_nocase: like strcmp, but letters compare equal whatever their case.
+/// Compares two strings ignoring ASCII letter case. Used for file names, which Windows treats
+/// case-insensitively.
 int wsmod_text_compare_nocase(const char* a, const char* b) {
     while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) {
         a++;
@@ -31,7 +32,7 @@ int wsmod_text_compare_nocase(const char* a, const char* b) {
     return tolower((unsigned char)*a) - tolower((unsigned char)*b);
 }
 
-// wsmod_text_strip_comment: cuts the line at the first # or ; (the start of a comment).
+/// Cuts a line at the first '#' or ';' (the start of a comment), in place.
 void wsmod_text_strip_comment(char* line) {
     char* comment = strpbrk(line, "#;");
     if (comment) {

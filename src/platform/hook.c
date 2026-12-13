@@ -13,7 +13,7 @@
 
 #include <MinHook.h>
 
-// wsmod_hook_init: starts the detour engine. Safe to call more than once.
+/// Starts the detour engine. Safe to call more than once.
 bool wsmod_hook_init() {
     MH_STATUS status = MH_Initialize();
     if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) {
@@ -23,8 +23,7 @@ bool wsmod_hook_init() {
     return true;
 }
 
-// wsmod_hook_install: detours the game function at image offset `rva` to `detour` and enables it.
-// `*original` receives the trampoline that runs the unmodified function.
+/// Detours a function in the game image. The hook is enabled immediately.
 bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
     void* target = wsmod_game_image_rva_to_ptr(rva, 1);
     if (!target) {
@@ -44,9 +43,9 @@ bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
     return true;
 }
 
-// wsmod_hook_install_api: like wsmod_hook_install, but for an exported function of a loaded system
-// DLL, found by module and function name instead of by RVA.
+/// Detours an exported function of a loaded system DLL, e.g. (L"kernel32.dll", "GetCommandLineW").
 bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original) {
+    // Like wsmod_hook_install, but the target is found by module and function name instead of by RVA.
     void* target = nullptr;
     MH_STATUS status = MH_CreateHookApiEx(module, function, detour, original, &target);
     if (status == MH_OK) {

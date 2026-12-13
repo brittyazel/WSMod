@@ -21,7 +21,7 @@
 
 #include <wchar.h>
 
-/// Works out the command line the game should see (the rules and examples are in the header comment).
+/// Works out the command line the game should see (rules and examples: see the top of this file).
 ///
 /// @param original  The command line the process was started with.
 /// @param wanted    The argument string to supplement when none were given, or NULL for none.

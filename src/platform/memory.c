@@ -11,8 +11,8 @@
 #include <string.h>
 #include <windows.h>
 
-// wsmod_memory_write_code: overwrites code bytes. Code pages are read-only, so the page protection
-// is lifted for the copy, restored, and the CPU instruction cache is flushed so the new bytes run.
+/// Writes bytes into code: makes the pages writable, copies, restores the old protection and flushes
+/// the instruction cache.
 bool wsmod_memory_write_code(void* destination, const uint8_t* source, size_t length) {
     // code pages are read-only: lift the protection for the copy only
     DWORD old_protection;

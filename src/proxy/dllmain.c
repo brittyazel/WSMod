@@ -11,13 +11,22 @@
 
 #include <windows.h>
 
-// Called by Windows, never by name from our code, so no header declares it; the prototype keeps
+// Called by Windows, never by name from our code, so no header declares it; this prototype keeps
 // -Wmissing-prototypes quiet about this one deliberately public function.
+
+/// Entry point Windows calls when the game loads this DLL. Only the attachment event matters: it opens
+/// the log, loads the real VERSION.dll (without which the game cannot run, so failure refuses to load)
+/// and installs the entry-point hook. Real work waits until then (see features/startup.c).
+///
+/// @param self      This DLL's handle.
+/// @param reason    Why Windows is calling.
+/// @param reserved  Unused.
+/// @return FALSE refuses to load the DLL.
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved);
 
-// DllMain: called by Windows when the game loads this DLL. Only the attachment event matters. It opens
-// the log, loads the real VERSION.dll (without which the game cannot run, so failure refuses to
-// load) and installs the entry-point hook. Real work waits until then (see features/startup.c).
+/// Entry point Windows calls when the game loads this DLL. Only the attachment event matters: it opens
+/// the log, loads the real VERSION.dll (without which the game cannot run, so failure refuses to load)
+/// and installs the entry-point hook. Real work waits until then (see features/startup.c).
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, [[maybe_unused]] LPVOID reserved) { // NOLINT(misc-use-internal-linkage)
     if (reason != DLL_PROCESS_ATTACH) {
         return TRUE;

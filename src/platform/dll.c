@@ -9,8 +9,9 @@
 
 #include <windows.h>
 
-// wsmod_dll_load: LoadLibraryA by full path; reports GetLastError when it fails.
+/// Loads a DLL. It is never unloaded: mods stay for the life of the process.
 WSModDll* wsmod_dll_load(const char* path, unsigned long* error) {
+    // LoadLibraryA by full path; reports GetLastError when it fails.
     HMODULE module = LoadLibraryA(path);
     if (!module && error) {
         *error = GetLastError();
@@ -18,7 +19,8 @@ WSModDll* wsmod_dll_load(const char* path, unsigned long* error) {
     return (WSModDll*)module;
 }
 
-// wsmod_dll_export: GetProcAddress, returned as a plain pointer so callers need no Windows types.
+/// Looks up an exported function.
 void* wsmod_dll_export(WSModDll* dll, const char* name) {
+    // GetProcAddress, returned as a plain pointer so callers need no Windows types.
     return (void*)GetProcAddress((HMODULE)dll, name);
 }

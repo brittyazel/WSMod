@@ -39,8 +39,8 @@
 
 static uint32_t (*g_original_entry)(); // the exe's entry point returns the exit code, a 32-bit value
 
-// apply_patch_manifest: reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest
-// with any error is rejected as a whole, so a half-applied patch set never happens.
+/// Reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest with any error is
+/// rejected as a whole, so a half-applied patch set never happens.
 static void apply_patch_manifest() {
     char path[WSMOD_MAX_PATH];
     static WSModManifest manifest; // large: keep off the stack
@@ -66,7 +66,10 @@ static void apply_patch_manifest() {
     free(text);
 }
 
-// Runs in place of the game's entry point, then continues into it.
+/// Runs in place of the game's entry point, applies the setting, patches and mods, then continues into
+/// the real entry point.
+///
+/// @return Whatever the real entry point returns.
 static uint32_t entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
     wsmod_custom_server_apply();
@@ -75,10 +78,10 @@ static uint32_t entry_detour() {
     return g_original_entry();
 }
 
-// wsmod_startup_install: called from DllMain. Does nothing unless the host exe is the game, then
-// hooks the exe's entry point so the real work starts later (see entry_detour). Failures are logged
-// and leave the game running unmodified.
+/// Installs the entry-point hook if the host exe is the game. Safe to call from DllMain; every
+/// failure is logged and leaves the game running unmodified.
 void wsmod_startup_install() {
+    // The real work starts later, from entry_detour.
     char name[WSMOD_MAX_PATH];
 
     if (!wsmod_game_image_file_name(name, sizeof name) || wsmod_text_compare_nocase(name, WSMOD_TARGET_EXE) != 0) {

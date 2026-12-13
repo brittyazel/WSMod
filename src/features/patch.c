@@ -14,7 +14,12 @@
 
 #include <stdio.h>
 
-// format_bytes: writes bytes as "48 89 5C " for the log (cut off if `out` is too small).
+/// Formats bytes as "48 89 5C " for the log.
+///
+/// @param bytes   The bytes to format.
+/// @param length  How many bytes.
+/// @param out     Receives the text, cut off if it is too small.
+/// @param size    Size of `out`, in bytes.
 static void format_bytes(const uint8_t* bytes, size_t length, char* out, size_t size) {
     size_t used = 0;
     out[0] = '\0';
@@ -23,10 +28,10 @@ static void format_bytes(const uint8_t* bytes, size_t length, char* out, size_t 
     }
 }
 
-// wsmod_patch_apply: applies one patch only if it is safe. Already written: nothing to do. Current
-// bytes equal `expect` (wildcards allowed): write. Anything else means a different game build, so
-// the patch is refused and the bytes found are logged.
+/// Applies one patch if the current bytes are what the manifest expects; otherwise refuses.
 WSModPatchResult wsmod_patch_apply(const WSModPatch* patch) {
+    // Already written: nothing to do. Current bytes equal `expect` (wildcards allowed): write. Anything
+    // else means a different game build, so the patch is refused and the bytes found are logged.
     if (!patch->enabled) {
         return WSMOD_PATCH_DISABLED;
     }
@@ -58,7 +63,7 @@ WSModPatchResult wsmod_patch_apply(const WSModPatch* patch) {
                : WSMOD_PATCH_WRITE_FAILED;
 }
 
-// wsmod_patch_result_name: log text for a patch result.
+/// Short text for a result, for the log.
 const char* wsmod_patch_result_name(WSModPatchResult result) {
     switch (result) {
     case WSMOD_PATCH_APPLIED: return "applied";
@@ -71,8 +76,7 @@ const char* wsmod_patch_result_name(WSModPatchResult result) {
     return "unknown";
 }
 
-// wsmod_patch_apply_all: applies every patch in the manifest, logging one line each.
-// Returns how many were actually written.
+/// Applies every patch of the manifest, logging one line each.
 size_t wsmod_patch_apply_all(const WSModManifest* manifest) {
     size_t applied = 0;
     for (size_t i = 0; i < manifest->count; i++) {

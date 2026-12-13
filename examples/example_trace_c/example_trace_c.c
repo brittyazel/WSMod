@@ -20,18 +20,24 @@ typedef int (*Traced)(int, int);
 static const WSModApi* g_api;
 static Traced g_original; // trampoline to the unmodified function
 
-// trace_detour: replacement for the hooked function. Calls the original through the trampoline,
-// logs the arguments and result, and returns the result unchanged (a pure observer).
+/// Replacement for the hooked function. Calls the original through the trampoline, logs the arguments
+/// and result, and returns the result unchanged (a pure observer).
+///
+/// @param a  First argument of the hooked function.
+/// @param b  Second argument of the hooked function.
+/// @return The original function's result.
 static int trace_detour(int a, int b) {
     int result = g_original(a, b);
     g_api->log("example_trace_c: f(%d, %d) -> %d", a, b, result);
     return result;
 }
 
-// WSModInit: the mod entry point, called once by the loader at startup. Keeps the API pointer and
-// installs the hook at the RVA in WSMOD_TRACE_RVA. Returns false (the loader logs it) if the API
-// version is not the one this mod was built against, no RVA was configured, or the hook cannot be
-// installed.
+/// The mod entry point, called once by the loader at startup. Keeps the API pointer and installs the
+/// hook at the RVA in WSMOD_TRACE_RVA.
+///
+/// @param api  The loader's API.
+/// @return False (the loader logs it) if the API version is not the one this mod was built against, no
+///         RVA was configured, or the hook cannot be installed.
 WSMOD_EXPORT bool WSModInit(const WSModApi* api) {
     g_api = api;
     if (api->version != WSMOD_API_VERSION) {

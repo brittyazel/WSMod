@@ -26,7 +26,10 @@ constexpr int MAX_COMMAND_LINE = 2048; // Windows' own limit is 32767; the game'
 
 static wchar_t g_rewritten[MAX_COMMAND_LINE]; // built once, so the pointer the game is given stays valid
 
-// The file's text: what is on disk, or (creating the file first) the defaults. NULL = do nothing.
+/// Gets the text of server.ini: what is on disk, or (creating the file first) the defaults.
+///
+/// @param path  Full path of server.ini.
+/// @return The text (the caller frees it with free()), or NULL = do nothing.
 static char* load_or_create(const char* path) {
     char* text = wsmod_files_read_text(path);
     if (text) {
@@ -53,9 +56,12 @@ static char* load_or_create(const char* path) {
     return copy;
 }
 
-// read_supplement_args: the argument string to supply when the game is started without any, read
-// from server.ini (created with the defaults if missing). False means "supply nothing": the file is
-// unreadable, has a mistake, or says enabled = no. Each case is logged.
+/// Reads the argument string to supply when the game is started without any, from server.ini (created
+/// with the defaults if missing). Each failure case is logged.
+///
+/// @param wide_args   Receives the arguments as UTF-16.
+/// @param wide_count  Room in `wide_args`, in characters, including the terminator.
+/// @return False means "supply nothing": the file is unreadable, has a mistake, or says enabled = no.
 static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
     char path[WSMOD_MAX_PATH], error[256], args[WSMOD_MAX_ARGS];
     static WSModServerConfig config; // keep off the stack
@@ -95,9 +101,12 @@ static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
     return true;
 }
 
-// override_command_line: builds the rewritten line from the process's real command line and, only if it
-// differs, has the game shown it instead. Returns false, leaving the command line untouched, if the
-// result does not fit or the override cannot be installed. `wanted_args` NULL supplements nothing.
+/// Builds the rewritten line from the process's real command line and, only if it differs, has the game
+/// shown it instead.
+///
+/// @param wanted_args  The arguments to supplement when none were given, or NULL to supplement nothing.
+/// @return False, leaving the command line untouched, if the result does not fit or the override
+///         cannot be installed.
 static bool override_command_line(const wchar_t* wanted_args) {
     const wchar_t* real = wsmod_process_command_line();
 
@@ -121,10 +130,10 @@ static bool override_command_line(const wchar_t* wanted_args) {
     return true;
 }
 
-// wsmod_custom_server_apply: the whole Custom Server feature at startup, in two independent parts.
-// (1) Normal arguments always work: "WildStar64.exe /auth host ..." has its program name dropped so
-// the game accepts it. (2) When no arguments were given, server.ini supplies them (Bezgelor by
-// default); that part is skipped if the file is disabled or invalid.
+/// Makes the client start against a server. Two independent parts: normal command-line arguments
+/// always work (a program name in front of /auth is dropped), and when none were given,
+/// wsmod\server.ini (created with the Bezgelor defaults if missing) supplies them. An unreadable or
+/// invalid file, or enabled = no, only switches off the supplying. Always logs what it did.
 void wsmod_custom_server_apply() {
     wchar_t wide_args[WSMOD_MAX_ARGS];
     bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);

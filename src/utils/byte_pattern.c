@@ -10,7 +10,10 @@
 
 #include <ctype.h>
 
-// hex_digit: value 0-15 of a hexadecimal character, or -1 if it is not one.
+/// Converts one hexadecimal character.
+///
+/// @param c  The character.
+/// @return Its value 0-15, or -1 if it is not a hex digit.
 static int hex_digit(char c) {
     if (c >= '0' && c <= '9') {
         return c - '0';
@@ -24,9 +27,9 @@ static int hex_digit(char c) {
     return -1;
 }
 
-// wsmod_byte_pattern_parse: turns "48 89 ?? 5C" into bytes plus a mask (?? = wildcard). Every token must
-// be exactly two characters; empty text, bad tokens or too many bytes fail.
+/// Parses a pattern such as "48 89 ?? 5C" ("??" is a wildcard).
 bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
+    // Fills the bytes and the wildcard mask together, one token at a time.
     const char* p = text;
     out->len = 0;
 
@@ -66,7 +69,7 @@ bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
     return out->len > 0;
 }
 
-// wsmod_byte_pattern_is_concrete: true if the pattern has no wildcards (needed for bytes we WRITE).
+/// Tells whether a pattern has no wildcards (needed for bytes that are written).
 bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern) {
     for (size_t i = 0; i < pattern->len; i++) {
         if (pattern->mask[i] != 0xFF) {
@@ -76,7 +79,7 @@ bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern) {
     return true;
 }
 
-// wsmod_byte_pattern_match: true if `actual` equals the pattern at every non-wildcard position.
+/// Compares memory against a pattern, ignoring wildcard positions.
 bool wsmod_byte_pattern_match(const WSModBytePattern* pattern, const uint8_t* actual) {
     for (size_t i = 0; i < pattern->len; i++) {
         if ((actual[i] & pattern->mask[i]) != (pattern->bytes[i] & pattern->mask[i])) {

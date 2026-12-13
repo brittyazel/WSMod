@@ -24,12 +24,22 @@ typedef struct {
     unsigned start_line;
 } Block;
 
-// fail: writes the message "line N: what: detail" into `err`.
+/// Writes the message "line N: what: detail" into `err`.
+///
+/// @param err     Receives the message.
+/// @param size    Size of `err`, in bytes.
+/// @param line    The line number the problem is on.
+/// @param what    What is wrong.
+/// @param detail  The offending text, or NULL for none.
 static void fail(char* err, size_t size, unsigned line, const char* what, const char* detail) {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
-// parse_number: decimal, 0x-hex or 0-octal text into a number. False unless the whole text is a number.
+/// Reads a number written in decimal, 0x-hex or 0-octal.
+///
+/// @param text  The text to read.
+/// @param out   Receives the number.
+/// @return False unless the whole text is a number.
 static bool parse_number(const char* text, uint64_t* out) {
     char* end;
     if (*text == '\0') {
@@ -39,7 +49,11 @@ static bool parse_number(const char* text, uint64_t* out) {
     return *end == '\0';
 }
 
-// parse_bool: yes/true/1 or no/false/0.
+/// Reads a yes/no value: yes/true/1 or no/false/0.
+///
+/// @param text  The text to read.
+/// @param out   Receives the value.
+/// @return False if the text is none of those.
 static bool parse_bool(const char* text, bool* out) {
     if (!strcmp(text, "yes") || !strcmp(text, "true") || !strcmp(text, "1")) {
         *out = true;
@@ -52,7 +66,14 @@ static bool parse_bool(const char* text, bool* out) {
     return false;
 }
 
-// Checks a finished block and appends it to the manifest.
+/// Checks a finished block (address, `expect` and `write` present, same length, no wildcards in
+/// `write`) and appends it to the manifest.
+///
+/// @param b         The finished block.
+/// @param out       The manifest to append to.
+/// @param err       Receives a one-line message on failure.
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if the block is incomplete or invalid, or the manifest is full.
 static bool finish_block(const Block* b, WSModManifest* out, char* err, size_t err_size) {
     const char* missing = nullptr;
     if (!b->has_address) {
@@ -85,7 +106,14 @@ static bool finish_block(const Block* b, WSModManifest* out, char* err, size_t e
     return true;
 }
 
-// parse_header: reads a "[patch NAME]" line and starts a new block with defaults (enabled).
+/// Reads a "[patch NAME]" line and starts a new block with defaults (enabled).
+///
+/// @param inner     The text inside the brackets.
+/// @param b         Receives the new block.
+/// @param line      The line number, for messages.
+/// @param err       Receives a one-line message on failure.
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if the section is not a patch or has no valid name.
 static bool parse_header(char* inner, Block* b, unsigned line, char* err, size_t err_size) {
     memset(b, 0, sizeof *b);
     b->start_line = line;
@@ -105,8 +133,16 @@ static bool parse_header(char* inner, Block* b, unsigned line, char* err, size_t
     return true;
 }
 
-// parse_key: applies one "key = value" line to the current block: va/rva (one address, a va is
-// converted to an offset), expect, write, enabled. Unknown keys are errors, which catches typos.
+/// Applies one "key = value" line to the current block: va/rva (one address; a va is converted to an
+/// offset), expect, write, enabled. Unknown keys are errors, which catches typos.
+///
+/// @param b         The current block.
+/// @param key       The key.
+/// @param value     The value.
+/// @param line      The line number, for messages.
+/// @param err       Receives a one-line message on failure.
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if the key is unknown or the value is invalid.
 static bool parse_key(Block* b, const char* key, const char* value, unsigned line, char* err, size_t err_size) {
     uint64_t number;
 
@@ -160,9 +196,10 @@ static bool parse_key(Block* b, const char* key, const char* value, unsigned lin
     return true;
 }
 
-// wsmod_manifest_parse: parses the whole manifest text line by line (comments and blank lines
-// skipped, blocks closed at the next header or the end). Any error rejects everything.
+/// Parses the text of a patch manifest.
 bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, size_t err_size) {
+    // Goes line by line (comments and blank lines skipped, blocks closed at the next header or the end).
+    // Any error rejects everything.
     Block block;
     bool in_block = false;
     unsigned line_no = 0;

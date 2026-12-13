@@ -17,13 +17,22 @@
 
 constexpr int MAX_LINE = 1200;
 
-// fail: writes the message "line N: what: detail" into `err`.
+/// Writes the message "line N: what: detail" into `err`.
+///
+/// @param err     Receives the message.
+/// @param size    Size of `err`, in bytes.
+/// @param line    The line number the problem is on.
+/// @param what    What is wrong.
+/// @param detail  The offending text, or NULL for none.
 static void fail(char* err, size_t size, unsigned line, const char* what, const char* detail) {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
-// A host name or address with optional port: letters, digits and . - : _ only. This also keeps
-// spaces and quotes out, so the value cannot inject extra command-line arguments.
+/// Checks a host name or address with optional port: letters, digits and . - : _ only. This also keeps
+/// spaces and quotes out, so the value cannot inject extra command-line arguments.
+///
+/// @param s  The value to check.
+/// @return True if it is acceptable.
 static bool valid_server(const char* s) {
     size_t n = strlen(s);
     if (n == 0 || n >= WSMOD_MAX_SERVER) {
@@ -37,7 +46,10 @@ static bool valid_server(const char* s) {
     return true;
 }
 
-// valid_language: 2 to 8 letters (e.g. "en", "de").
+/// Checks a language code: 2 to 8 letters (e.g. "en", "de").
+///
+/// @param s  The value to check.
+/// @return True if it is acceptable.
 static bool valid_language(const char* s) {
     size_t n = strlen(s);
     if (n < 2 || n >= WSMOD_MAX_LANG) {
@@ -51,7 +63,10 @@ static bool valid_language(const char* s) {
     return true;
 }
 
-// printable_ascii: true if every character is a visible ASCII character or space.
+/// Checks that every character is a visible ASCII character or a space.
+///
+/// @param s  The text to check.
+/// @return True if it is.
 static bool printable_ascii(const char* s) {
     for (; *s; s++) {
         if ((unsigned char)*s < 0x20 || (unsigned char)*s > 0x7E) {
@@ -61,8 +76,15 @@ static bool printable_ascii(const char* s) {
     return true;
 }
 
-// set_value: applies one "key = value" line, validating the value. Unknown keys are errors, which
-// catches typos.
+/// Applies one "key = value" line, validating the value. Unknown keys are errors, which catches typos.
+///
+/// @param c      The settings to update.
+/// @param key    The key.
+/// @param value  The value.
+/// @param line   The line number, for messages.
+/// @param err    Receives a one-line message on failure.
+/// @param size   Size of `err`, in bytes.
+/// @return False if the key is unknown or the value is invalid.
 static bool set_value(WSModServerConfig* c, const char* key, const char* value, unsigned line, char* err, size_t size) {
     if (!strcmp(key, "server")) {
         if (!valid_server(value)) {
@@ -113,9 +135,10 @@ static bool set_value(WSModServerConfig* c, const char* key, const char* value, 
     return true;
 }
 
-// wsmod_server_config_parse: starts from the defaults (Bezgelor, en, 9, enabled), then applies the
-// file's lines on top, so unset keys keep their defaults and an empty file means Bezgelor.
+/// Parses server.ini text on top of the defaults.
 bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, size_t err_size) {
+    // Starts from the defaults (Bezgelor, en, 9, enabled), then applies the file's lines on top, so unset
+    // keys keep their defaults and an empty file means Bezgelor.
     unsigned line_no = 0;
     const char* p = text;
 
@@ -157,9 +180,10 @@ bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* e
     return true;
 }
 
-// wsmod_server_config_args: builds the client argument string, either `args` verbatim or the
-// standard /auth ... /realmDataCenterId form from server, language and realm id.
+/// Builds the client argument string.
 bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t out_size) {
+    // Either `args` verbatim or the standard /auth ... /realmDataCenterId form from server, language and
+    // realm id.
     int n;
     if (config->args[0] != '\0') {
         n = snprintf(out, out_size, "%s", config->args);
@@ -173,9 +197,9 @@ bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t
     return n > 0 && (size_t)n < out_size;
 }
 
-// wsmod_server_config_default_text: the text of the server.ini the loader creates on first start.
-// Built from the same default constants the parser uses, and checked by a test to parse back to them.
+/// The text of the file the loader creates on first start. It parses to the defaults.
 const char* wsmod_server_config_default_text() {
+    // Built from the same default constants the parser uses, and checked by a test to parse back to them.
     return
         "# WildStar Custom Server\n"
         "#\n"
