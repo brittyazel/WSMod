@@ -1,0 +1,162 @@
+#include "manifest.h"
+
+#include "textutil.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_LINE 512
+
+/* Parsing state for the [patch ...] block currently being read. */
+typedef struct {
+    WsmodPatch patch;
+    bool       has_address, has_expect, has_write;
+    unsigned   start_line;
+} Block;
+
+/* fail: writes the message "line N: what: detail" into `err`. */
+static void fail(char *err, size_t size, unsigned line, const char *what, const char *detail)
+{
+    snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
+}
+
+/* parse_number: decimal, 0x-hex or 0-octal text into a number. False unless the whole text is a number. */
+static bool parse_number(const char *text, uint64_t *out)
+{
+    char *end;
+    if (*text == '\0') return false;
+    *out = strtoull(text, &end, 0);
+    return *end == '\0';
+}
+
+/* parse_bool: yes/true/1 or no/false/0. */
+static bool parse_bool(const char *text, bool *out)
+{
+    if (!strcmp(text, "yes") || !strcmp(text, "true") || !strcmp(text, "1")) { *out = true;  return true; }
+    if (!strcmp(text, "no")  || !strcmp(text, "false") || !strcmp(text, "0")) { *out = false; return true; }
+    return false;
+}
+
+/* Checks a finished block and appends it to the manifest. */
+static bool finish_block(const Block *b, WsmodManifest *out, char *err, size_t err_size)
+{
+    const char *missing = NULL;
+    if (!b->has_address)      missing = "needs 'va' or 'rva'";
+    else if (!b->has_expect)  missing = "needs 'expect'";
+    else if (!b->has_write)   missing = "needs 'write'";
+    if (missing) { fail(err, err_size, b->start_line, b->patch.name, missing); return false; }
+
+    if (b->patch.expect.len != b->patch.write.len) {
+        fail(err, err_size, b->start_line, b->patch.name, "'expect' and 'write' must have the same length");
+        return false;
+    }
+    if (!wsmod_bytes_is_concrete(&b->patch.write)) {
+        fail(err, err_size, b->start_line, b->patch.name, "'write' must not contain ??");
+        return false;
+    }
+    if (out->count == WSMOD_MAX_PATCHES) {
+        fail(err, err_size, b->start_line, "too many patches", NULL);
+        return false;
+    }
+    out->patches[out->count++] = b->patch;
+    return true;
+}
+
+/* parse_header: reads a "[patch NAME]" line and starts a new block with defaults (enabled). */
+static bool parse_header(char *inner, Block *b, unsigned line, char *err, size_t err_size)
+{
+    memset(b, 0, sizeof *b);
+    b->start_line = line;
+    b->patch.enabled = true;
+
+    bool is_patch = strncmp(inner, "patch", 5) == 0 && (inner[5] == '\0' || isspace((unsigned char)inner[5]));
+    if (!is_patch) {
+        fail(err, err_size, line, "unknown section (expected [patch NAME])", inner);
+        return false;
+    }
+    char *name = wsmod_trim(inner + 5);
+    if (*name == '\0' || strlen(name) >= WSMOD_MAX_NAME) {
+        fail(err, err_size, line, "patch needs a name of 1..63 characters", NULL);
+        return false;
+    }
+    strcpy(b->patch.name, name);
+    return true;
+}
+
+/* parse_key: applies one "key = value" line to the current block: va/rva (one address, a va is
+ * converted to an offset), expect, write, enabled. Unknown keys are errors, which catches typos. */
+static bool parse_key(Block *b, const char *key, const char *value, unsigned line, char *err, size_t err_size)
+{
+    uint64_t number;
+
+    if (!strcmp(key, "va") || !strcmp(key, "rva")) {
+        if (b->has_address) { fail(err, err_size, line, "give only one of 'va' / 'rva'", NULL); return false; }
+        if (!parse_number(value, &number)) { fail(err, err_size, line, "bad number", value); return false; }
+        if (!strcmp(key, "va")) {
+            if (number < WSMOD_PREFERRED_BASE) { fail(err, err_size, line, "'va' is below the image base", value); return false; }
+            number -= WSMOD_PREFERRED_BASE;
+        }
+        if (number > 0xFFFFFFFFull) { fail(err, err_size, line, "address out of range", value); return false; }
+        b->patch.rva = (uint32_t)number;
+        b->has_address = true;
+    } else if (!strcmp(key, "expect")) {
+        if (!wsmod_bytes_parse(value, &b->patch.expect)) { fail(err, err_size, line, "bad byte pattern", value); return false; }
+        b->has_expect = true;
+    } else if (!strcmp(key, "write")) {
+        if (!wsmod_bytes_parse(value, &b->patch.write)) { fail(err, err_size, line, "bad byte pattern", value); return false; }
+        b->has_write = true;
+    } else if (!strcmp(key, "enabled")) {
+        if (!parse_bool(value, &b->patch.enabled)) { fail(err, err_size, line, "expected yes/no", value); return false; }
+    } else {
+        fail(err, err_size, line, "unknown key", key);
+        return false;
+    }
+    return true;
+}
+
+/* wsmod_manifest_parse: parses the whole manifest text line by line (comments and blank lines
+ * skipped, blocks closed at the next header or the end). Any error rejects everything. */
+bool wsmod_manifest_parse(const char *text, WsmodManifest *out, char *err, size_t err_size)
+{
+    Block    block;
+    bool     in_block = false;
+    unsigned line_no  = 0;
+    const char *p = text;
+
+    out->count = 0;
+    err[0] = '\0';
+
+    while (*p) {
+        char line[MAX_LINE];
+        size_t n = strcspn(p, "\n");
+        line_no++;
+        if (n >= sizeof line) { fail(err, err_size, line_no, "line too long", NULL); return false; }
+        memcpy(line, p, n);
+        line[n] = '\0';
+        p += n + (p[n] == '\n');
+
+        wsmod_strip_comment(line);
+        char *s = wsmod_trim(line);
+        if (*s == '\0') continue;
+
+        if (*s == '[') {
+            char *close = strchr(s, ']');
+            if (!close || close[1] != '\0') { fail(err, err_size, line_no, "malformed section header", s); return false; }
+            *close = '\0';
+            if (in_block && !finish_block(&block, out, err, err_size)) return false;
+            if (!parse_header(wsmod_trim(s + 1), &block, line_no, err, err_size)) return false;
+            in_block = true;
+            continue;
+        }
+
+        char *eq = strchr(s, '=');
+        if (!eq)       { fail(err, err_size, line_no, "expected key = value", s); return false; }
+        if (!in_block) { fail(err, err_size, line_no, "key outside a [patch] block", s); return false; }
+        *eq = '\0';
+        if (!parse_key(&block, wsmod_trim(s), wsmod_trim(eq + 1), line_no, err, err_size)) return false;
+    }
+
+    return !in_block || finish_block(&block, out, err, err_size);
+}

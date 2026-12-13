@@ -1,0 +1,77 @@
+#include "cmdline.h"
+
+#include <string.h>
+
+/* is_space: the two whitespace characters that separate command-line words. */
+static bool is_space(wchar_t c) { return c == L' ' || c == L'\t'; }
+
+/* First token as CommandLineToArgvW reads argv[0]: "quoted" up to the closing quote, otherwise up
+ * to whitespace. Returns the text after the token and reports the token's contents. */
+static const wchar_t *first_token(const wchar_t *p, const wchar_t **begin, size_t *length)
+{
+    while (is_space(*p)) p++;
+    if (*p == L'"') {
+        const wchar_t *end = ++p;
+        while (*end && *end != L'"') end++;
+        *begin = p;
+        *length = (size_t)(end - p);
+        return *end ? end + 1 : end;
+    }
+    const wchar_t *end = p;
+    while (*end && !is_space(*end)) end++;
+    *begin = p;
+    *length = (size_t)(end - p);
+    return end;
+}
+
+/* "/auth" or "-auth", any case. */
+static bool is_auth_token(const wchar_t *token, size_t length)
+{
+    static const wchar_t word[] = L"auth";
+    if (length != 5 || (token[0] != L'/' && token[0] != L'-')) return false;
+    for (size_t i = 0; i < 4; i++)
+        if ((token[i + 1] | 0x20) != word[i]) return false;
+    return true;
+}
+
+/* copy: copies a NUL-terminated string into `out`. Returns false, writing nothing, if it does not fit. */
+static bool copy(wchar_t *out, size_t out_count, const wchar_t *text)
+{
+    size_t n = wcslen(text);
+    if (n + 1 > out_count) return false;
+    memcpy(out, text, (n + 1) * sizeof(wchar_t));
+    return true;
+}
+
+/* wsmod_cmdline_rewrite: works out the command line the game should see (rules in cmdline.h).
+ * Already starting with /auth: unchanged. Starting with a program name: the name is dropped and
+ * `wanted` is used (explicit /auth arguments after the name win; other extra arguments are kept). */
+bool wsmod_cmdline_rewrite(const wchar_t *original, const wchar_t *wanted, wchar_t *out, size_t out_count)
+{
+    const wchar_t *token;
+    size_t length;
+
+    const wchar_t *rest = first_token(original, &token, &length);
+    if (is_auth_token(token, length)) return copy(out, out_count, original); /* retail form */
+
+    /* the first word is not /auth, so it is a program name (the normal Windows start): drop it */
+    while (is_space(*rest)) rest++;
+
+    const wchar_t *next;
+    size_t next_length;
+    first_token(rest, &next, &next_length);
+    if (is_auth_token(next, next_length)) return copy(out, out_count, rest); /* caller gave its own */
+
+    /* otherwise: our arguments first, then whatever else the caller passed */
+    size_t wanted_length = wcslen(wanted), rest_length = wcslen(rest);
+    size_t total = wanted_length + (rest_length ? 1 + rest_length : 0) + 1;
+    if (total > out_count) return false;
+
+    memcpy(out, wanted, wanted_length * sizeof(wchar_t));
+    out[wanted_length] = L'\0';
+    if (rest_length) {
+        out[wanted_length] = L' ';
+        memcpy(out + wanted_length + 1, rest, (rest_length + 1) * sizeof(wchar_t));
+    }
+    return true;
+}
