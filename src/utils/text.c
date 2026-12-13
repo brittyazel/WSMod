@@ -1,11 +1,11 @@
-// textutil.c - string helpers for the parsers
+// text.c - small string helpers
 //
-// Trimming and comment stripping shared by the manifest and server-config parsers.
+// Trimming, comment stripping and case-insensitive comparison.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "textutil.h"
+#include "text.h"
 
 #include <ctype.h>
 #include <string.h>

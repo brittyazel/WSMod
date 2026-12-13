@@ -20,10 +20,22 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 
 ## Modules (one job each)
 
-Two layers. `src/platform/` is the raw base: every call into Windows, the game image, memory or hooks
-lives there and is exposed as a small checked API. `src/features/` is what the loader actually does, built
-only on that API; no feature includes `<windows.h>`, and no platform module includes a feature. Modules
-marked "host-tested" also never call into the platform layer, so the unit tests build them natively.
+Three layers:
+
+- `src/utils/`: small generic helpers. They depend on nothing else in the project (no Windows headers, no
+  platform, no features), so any layer may use them, and the unit tests build them natively.
+- `src/platform/`: the raw base. Every call into Windows, the game image, memory or hooks lives here and is
+  exposed as a small checked API. It never includes a feature.
+- `src/features/`: what the loader actually does, built only on utils and the platform API. No feature includes
+  `<windows.h>`. Modules marked "host-tested" below also never call into the platform layer, so the unit
+  tests build them natively too.
+
+**Utils** (`src/utils/`)
+
+| Module | Job |
+|---|---|
+| `byte_pattern` | parse `48 89 ?? 5C` patterns and match them against bytes |
+| `text` | trim / comment stripping / case-insensitive compare |
 
 **Platform** (`src/platform/`)
 
@@ -42,11 +54,9 @@ marked "host-tested" also never call into the platform layer, so the unit tests 
 
 | Module | Job | Host-tested |
 |---|---|---|
-| `byte_pattern` | parse `48 89 ?? 5C` patterns | yes |
 | `manifest` | parse `patches.ini` into patch records | yes |
 | `server_config` | the Custom Server setting: defaults (Bezgelor), parse `server.ini`, build the client arguments, text of the created file | yes |
 | `cmdline_rewrite` | decide the command line the game should see | yes |
-| `textutil` | trim / comment stripping / case-insensitive compare shared by the parsers and loaders | yes |
 | `patch` | check `expect`, then write; refuse on mismatch | no |
 | `cmdline_override` | build the rewritten command line and have the game shown it; no override if the line is already right | no |
 | `custom_server` | create/read `server.ini` and apply it at startup | no |
@@ -65,7 +75,7 @@ marked "host-tested" also never call into the platform layer, so the unit tests 
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `byte_pattern`, `manifest`, `server_config` and `cmdline_rewrite`, including malformed input and argument-injection attempts.
+- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `manifest`, `server_config` and `cmdline_rewrite`, including malformed input and argument-injection attempts.
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and the Custom Server setting: `server.ini` is created with the Bezgelor

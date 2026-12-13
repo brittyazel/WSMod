@@ -8,7 +8,7 @@
 
 #include "manifest.h"
 
-#include "textutil.h"
+#include "../utils/text.h"
 
 #include <ctype.h>
 #include <stdio.h>

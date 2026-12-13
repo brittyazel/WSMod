@@ -14,7 +14,7 @@
 #include "../platform/game_image.h"
 #include "../platform/hook.h"
 #include "../platform/log.h"
-#include "textutil.h"
+#include "../utils/text.h"
 
 #include <stdio.h>
 #include <stdlib.h>

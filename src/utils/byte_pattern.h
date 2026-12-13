@@ -1,6 +1,6 @@
 // byte_pattern - byte patterns such as "48 89 5C 24 ?? 57".
 //
-// Pure C (no Windows headers) so it can be unit-tested on the host.
+// Lives in src/utils/, so it depends on nothing else in the project and is unit-tested on the host.
 // "??" marks a wildcard byte: it matches anything. Wildcards are used for
 // bytes that the Windows loader rewrites (relocated absolute addresses).
 //

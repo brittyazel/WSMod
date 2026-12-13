@@ -17,7 +17,7 @@
 #include "mod_loader.h"
 #include "patch.h"
 #include "custom_server.h"
-#include "textutil.h"
+#include "../utils/text.h"
 
 // set by the build (meson.build) from the project version; the fallback keeps other builds working
 #ifndef WSMOD_VERSION

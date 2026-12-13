@@ -1,15 +1,15 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable feature modules (byte_pattern, manifest, server_config, cmdline_rewrite, textutil), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, manifest, server_config, cmdline_rewrite, text), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "../src/features/byte_pattern.h"
+#include "../src/utils/byte_pattern.h"
 #include "../src/features/manifest.h"
 #include "../src/features/server_config.h"
-#include "../src/features/textutil.h"
+#include "../src/utils/text.h"
 #include "../src/features/cmdline_rewrite.h"
 
 #include <stdio.h>
@@ -188,8 +188,8 @@ static void test_cmdline() {
     CHECK(!wsmod_cmdline_rewrite(L"/auth aaaaaaaaaaaa", L"/auth S", small, 8));
 }
 
-// test_textutil: case-insensitive comparison used for file and executable names.
-static void test_textutil() {
+// test_text: case-insensitive comparison used for file and executable names.
+static void test_text() {
     CHECK(wsmod_text_compare_nocase("WildStar64.exe", "wildstar64.EXE") == 0);
     CHECK(wsmod_text_compare_nocase("a.dll", "B.dll") < 0);
     CHECK(wsmod_text_compare_nocase("b.dll", "A.dll") > 0);
@@ -205,7 +205,7 @@ int main() {
     test_manifest_errors();
     test_server_config();
     test_cmdline();
-    test_textutil();
+    test_text();
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;
 }

@@ -19,7 +19,7 @@
 #ifndef WSMOD_MANIFEST_H
 #define WSMOD_MANIFEST_H
 
-#include "byte_pattern.h"
+#include "../utils/byte_pattern.h"
 
 constexpr int WSMOD_MAX_PATCHES = 256;
 constexpr int WSMOD_MAX_NAME = 64;

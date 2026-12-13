@@ -1,12 +1,13 @@
-// textutil.h - string helpers for the parsers
+// text.h - small string helpers
 //
-// Tiny helpers shared by the text-file parsers (manifest, server config). Pure C.
+// Tiny generic helpers: trimming, comment stripping and case-insensitive comparison, used by the
+// parsers and the loader. Lives in src/utils/, so it depends on nothing else in the project.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_TEXTUTIL_H
-#define WSMOD_TEXTUTIL_H
+#ifndef WSMOD_TEXT_H
+#define WSMOD_TEXT_H
 
 // Trims leading and trailing whitespace in place; returns the first kept character.
 char* wsmod_text_trim(char* text);

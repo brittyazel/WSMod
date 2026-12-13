@@ -74,6 +74,7 @@ calls see the rewritten line. A `server.ini` that exists but has a mistake in it
 | Path | What |
 |---|---|
 | `src/proxy/` | the `VERSION.dll` stand-in (forwarding only, no logic) |
+| `src/utils/` | small generic helpers with no dependencies: byte patterns, string helpers (host-tested) |
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, command line, log) |
 | `src/features/` | what the loader does, built on the platform API: startup order, patch engine, manifest and server-config parsers, command-line rewrite, mod loader |
 | `include/wsmod_api.h` | the interface mods are written against |
