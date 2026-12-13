@@ -28,10 +28,9 @@ static void format_bytes(const uint8_t* bytes, size_t length, char* out, size_t 
     }
 }
 
-/// Applies one patch if the current bytes are what the manifest expects; otherwise refuses.
+/// Compares the bytes in memory with `write` and `expect`, and writes only when that is safe; otherwise
+/// refuses and logs the bytes it found.
 WSModPatchResult wsmod_patch_apply(const WSModPatch* patch) {
-    // Already written: nothing to do. Current bytes equal `expect` (wildcards allowed): write. Anything
-    // else means a different game build, so the patch is refused and the bytes found are logged.
     if (!patch->enabled) {
         return WSMOD_PATCH_DISABLED;
     }
@@ -63,7 +62,7 @@ WSModPatchResult wsmod_patch_apply(const WSModPatch* patch) {
                : WSMOD_PATCH_WRITE_FAILED;
 }
 
-/// Short text for a result, for the log.
+/// Maps each result to a short fixed string.
 const char* wsmod_patch_result_name(WSModPatchResult result) {
     switch (result) {
     case WSMOD_PATCH_APPLIED: return "applied";
@@ -76,7 +75,7 @@ const char* wsmod_patch_result_name(WSModPatchResult result) {
     return "unknown";
 }
 
-/// Applies every patch of the manifest, logging one line each.
+/// Applies each patch in order and counts the ones actually written.
 size_t wsmod_patch_apply_all(const WSModManifest* manifest) {
     size_t applied = 0;
     for (size_t i = 0; i < manifest->count; i++) {

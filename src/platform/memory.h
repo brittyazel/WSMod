@@ -11,8 +11,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// Writes bytes into code: makes the pages writable, copies, restores the old protection and flushes
-/// the instruction cache.
+/// Call to patch game code. Pass the destination and the new bytes; page protection and the instruction cache
+/// are handled for you.
 ///
 /// @param destination  Where in memory to write.
 /// @param source       The bytes to copy.

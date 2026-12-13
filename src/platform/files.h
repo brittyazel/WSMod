@@ -13,7 +13,7 @@
 /// Size for every path buffer in the loader (Windows' MAX_PATH, checked in files.c).
 constexpr int WSMOD_MAX_PATH = 260;
 
-/// Builds "<exe folder>\<relative>".
+/// Use to build the path of a file next to the game exe from a relative name such as `wsmod\server.ini`.
 ///
 /// @param relative  Path relative to the folder containing the game exe.
 /// @param out       Receives the full path.
@@ -21,14 +21,15 @@ constexpr int WSMOD_MAX_PATH = 260;
 /// @return False if the result does not fit.
 [[nodiscard]] bool wsmod_files_install_path(const char* relative, char* out, size_t out_size);
 
-/// Reads a whole text file.
+/// Call to read a small text file. Free the result with free(). It fails for unreadable files and files
+/// larger than 1 MiB.
 ///
 /// @param path  Full path of the file.
 /// @return The contents as a NUL-terminated string (the caller frees it with free()), or NULL if
 ///         the file cannot be read or is larger than 1 MiB.
 [[nodiscard]] char* wsmod_files_read_text(const char* path);
 
-/// Lists the files in a folder that match a pattern. Folders are skipped.
+/// Call to find the files in a folder, e.g. every "*.dll" mod. Sort the names yourself if order matters.
 ///
 /// @param folder   Full path of the folder.
 /// @param pattern  File name pattern, e.g. "*.dll".
@@ -38,13 +39,14 @@ constexpr int WSMOD_MAX_PATH = 260;
 [[nodiscard]] size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[WSMOD_MAX_PATH],
                                       size_t max);
 
-/// Tells whether something exists at a path.
+/// Call to test whether a file or folder is there before reading or creating it.
 ///
 /// @param path  Full path to test.
 /// @return True if a file or folder exists there.
 [[nodiscard]] bool wsmod_files_exists(const char* path);
 
-/// Creates a new text file, making its parent folder if needed (one level). Never overwrites.
+/// Call to write a new file, such as the default config on first start. It never overwrites, so check the
+/// result to see whether you created it.
 ///
 /// @param path  Full path of the file to create.
 /// @param text  The contents.

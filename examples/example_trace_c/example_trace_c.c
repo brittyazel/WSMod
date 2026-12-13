@@ -32,8 +32,7 @@ static int trace_detour(int a, int b) {
     return result;
 }
 
-/// The mod entry point, called once by the loader at startup. Keeps the API pointer and installs the
-/// hook at the RVA in WSMOD_TRACE_RVA.
+/// Keeps the API pointer, checks the API version and installs the hook at the RVA in WSMOD_TRACE_RVA.
 ///
 /// @param api  The loader's API.
 /// @return False (the loader logs it) if the API version is not the one this mod was built against, no

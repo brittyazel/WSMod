@@ -20,20 +20,19 @@ static const IMAGE_NT_HEADERS* nt_headers() {
     return (const IMAGE_NT_HEADERS*)(base + dos->e_lfanew);
 }
 
-/// Where the game exe is loaded in this process (not always 0x140000000).
+/// Returns the main module's handle, which is the exe's load address.
 uintptr_t wsmod_game_image_base() {
     return (uintptr_t)GetModuleHandleW(nullptr);
 }
 
-/// Offset of the exe's entry point from the image base, read from its PE header.
+/// Reads AddressOfEntryPoint from the exe's PE header.
 uint32_t wsmod_game_image_entry_rva() {
     return nt_headers()->OptionalHeader.AddressOfEntryPoint;
 }
 
-/// Turns an image offset into a pointer.
+/// Adds the RVA to the image base after checking that [rva, rva + length) lies inside the image, computed in
+/// 64 bits so it cannot overflow.
 void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length) {
-    // The whole range [rva, rva + length) must lie inside the image; the end is computed in 64 bits so it
-    // cannot overflow.
     uint64_t end = (uint64_t)rva + length;
     if (end > nt_headers()->OptionalHeader.SizeOfImage) {
         return nullptr;
@@ -41,9 +40,8 @@ void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length) {
     return (void*)(wsmod_game_image_base() + rva);
 }
 
-/// Tells whether an address is inside the game image.
+/// Compares the address with the image's base and size.
 bool wsmod_game_image_contains(const void* address) {
-    // Used to tell who is calling.
     uintptr_t a = (uintptr_t)address, base = wsmod_game_image_base();
     return a >= base && a - base < nt_headers()->OptionalHeader.SizeOfImage;
 }
@@ -58,7 +56,7 @@ static bool host_path(char* buffer, size_t size) {
     return n > 0 && n < size;
 }
 
-/// Gets the folder containing the host exe, without a trailing slash.
+/// Takes the exe's full path and cuts it at the last backslash.
 bool wsmod_game_image_directory(char* buffer, size_t size) {
     if (!host_path(buffer, size)) {
         return false;
@@ -71,7 +69,7 @@ bool wsmod_game_image_directory(char* buffer, size_t size) {
     return true;
 }
 
-/// Gets the file name of the host exe, e.g. "WildStar64.exe".
+/// Takes the part of the exe's full path after the last backslash.
 bool wsmod_game_image_file_name(char* buffer, size_t size) {
     char path[MAX_PATH];
     if (!host_path(path, sizeof path)) {

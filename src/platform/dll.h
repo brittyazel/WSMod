@@ -12,14 +12,14 @@
 /// A loaded DLL. Opaque: only the functions below look inside.
 typedef struct WSModDll WSModDll;
 
-/// Loads a DLL. It is never unloaded: mods stay for the life of the process.
+/// Call to load a mod (or any DLL) by full path. Keep the handle to look up its exports; there is no unload.
 ///
 /// @param path   Full path of the DLL.
 /// @param error  Receives the Windows error code on failure. May be NULL.
 /// @return The loaded DLL, or NULL on failure.
 [[nodiscard]] WSModDll* wsmod_dll_load(const char* path, unsigned long* error);
 
-/// Looks up an exported function.
+/// Call to find an export of a DLL loaded with wsmod_dll_load, then cast the result to the real function type.
 ///
 /// @param dll   A DLL from wsmod_dll_load.
 /// @param name  The export's name.

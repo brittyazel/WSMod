@@ -48,20 +48,20 @@ typedef struct WSModApi {
     uint32_t struct_size; ///< sizeof(WSModApi) of the loader; check before using newer fields.
     uintptr_t image_base; ///< Where WildStar64.exe is loaded now.
 
-    /// Appends one printf-formatted line to wsmod.log.
+    /// Call to append a printf-style line to wsmod.log.
     ///
     /// @param format  A printf-style format string.
     void (*log)(const char* format, ...);
 
-    /// Turns an image offset into a pointer.
+    /// Call to turn an RVA (a decompiler address minus WSMOD_PREFERRED_BASE) into a pointer you can read or patch.
     ///
     /// @param rva     Offset from the image base.
     /// @param length  How many bytes the caller will access there.
     /// @return The pointer, or NULL if [rva, rva+length) is outside the image.
     void*(*rva_to_ptr)(uint32_t rva, size_t length);
 
-    /// Detours the function at `rva` to `detour`. The detour must use the same calling convention and
-    /// signature as the target.
+    /// Call to replace a game function with your own detour. The detour must use the same calling convention
+    /// and signature as the target.
     ///
     /// @param rva       Offset of the target function from the image base.
     /// @param detour    The replacement function.
@@ -74,10 +74,11 @@ typedef struct WSModApi {
 /// The type of WSModInit.
 typedef bool (*WSModInitFn)(const WSModApi* api);
 
-/// The entry point every mod DLL defines. The loader calls it once at startup.
+/// Define this in your mod DLL (marked WSMOD_EXPORT): the loader calls it once at startup, on the main thread,
+/// just before the game's own entry point runs. Keep `api` if you need it later. Return false to report
+/// failure; the game still starts.
 ///
-/// Declared here so the compiler checks a mod's definition against this exact signature, and so
-/// -Wmissing-prototypes accepts it as deliberately public.
+/// Declared here so the compiler checks your definition against this exact signature.
 ///
 /// @param api  The loader's API. It stays valid for the life of the process, so a mod may keep it.
 /// @return False to report failure (it is logged; the game still starts).

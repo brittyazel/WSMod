@@ -21,19 +21,20 @@ typedef enum {
     WSMOD_PATCH_WRITE_FAILED ///< The bytes could not be written.
 } WSModPatchResult;
 
-/// Applies one patch if the current bytes are what the manifest expects; otherwise refuses.
+/// Call to apply one patch safely: it is written only if the game's current bytes are what the manifest
+/// expects. Check the result to see what happened.
 ///
 /// @param patch  The patch to apply.
 /// @return What happened.
 [[nodiscard]] WSModPatchResult wsmod_patch_apply(const WSModPatch* patch);
 
-/// Short text for a result, for the log.
+/// Call to turn a result into text for a log line.
 ///
 /// @param result  A result from wsmod_patch_apply.
 /// @return A static string; never NULL.
 [[nodiscard]] const char* wsmod_patch_result_name(WSModPatchResult result);
 
-/// Applies every patch of the manifest, logging one line each.
+/// Call with a parsed manifest to apply all of its patches. Each result is logged.
 ///
 /// @param manifest  The parsed manifest.
 /// @return How many patches were actually written (not counting already-applied ones).

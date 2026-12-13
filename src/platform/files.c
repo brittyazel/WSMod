@@ -19,7 +19,7 @@ static_assert(WSMOD_MAX_PATH == MAX_PATH, "WSMOD_MAX_PATH must match Windows' MA
 
 constexpr unsigned MAX_TEXT_BYTES = 1u << 20;
 
-/// Builds "<exe folder>\<relative>".
+/// Gets the exe's folder and joins the relative path to it.
 bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) {
     char folder[MAX_PATH];
     if (!wsmod_game_image_directory(folder, sizeof folder)) {
@@ -29,7 +29,7 @@ bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) 
     return n > 0 && (size_t)n < out_size;
 }
 
-/// Lists the files in a folder that match a pattern. Folders are skipped.
+/// Enumerates the folder with FindFirstFile and copies the names of the plain files, skipping folders.
 size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[WSMOD_MAX_PATH], size_t max) {
     char search[MAX_PATH];
     WIN32_FIND_DATAA found;
@@ -53,7 +53,7 @@ size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[W
     return count;
 }
 
-/// Reads a whole text file.
+/// Reads the whole file into a malloc'd, NUL-terminated string.
 char* wsmod_files_read_text(const char* path) {
     HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
                               nullptr);
@@ -75,14 +75,13 @@ char* wsmod_files_read_text(const char* path) {
     return text;
 }
 
-/// Tells whether something exists at a path.
+/// Checks whether Windows reports file attributes for the path.
 bool wsmod_files_exists(const char* path) {
     return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
-/// Creates a new text file, making its parent folder if needed (one level). Never overwrites.
+/// Creates the parent folder if needed, then creates the file with CREATE_NEW and writes the text.
 bool wsmod_files_create_text(const char* path, const char* text) {
-    // CREATE_NEW makes an existing file fail instead of being overwritten.
     char folder[MAX_PATH];
     const char* slash = strrchr(path, '\\');
     if (slash && (size_t)(slash - path) < sizeof folder) {

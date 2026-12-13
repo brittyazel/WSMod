@@ -15,12 +15,13 @@
 #include <stdint.h>
 #include <wchar.h>
 
-/// Starts the detour engine. Safe to call more than once.
+/// Call once before installing any hook. Calling it again is harmless.
 ///
 /// @return False if the engine cannot start.
 [[nodiscard]] bool wsmod_hook_init();
 
-/// Detours a function in the game image. The hook is enabled immediately.
+/// Call to replace a game function with your own. Pass the target's RVA, and keep `*original` to call the
+/// unmodified function from your detour.
 ///
 /// @param rva       Offset of the target function from the image base.
 /// @param detour    The replacement function.
@@ -28,7 +29,8 @@
 /// @return False if the hook cannot be installed.
 [[nodiscard]] bool wsmod_hook_install(uint32_t rva, void* detour, void** original);
 
-/// Detours an exported function of a loaded system DLL, e.g. (L"kernel32.dll", "GetCommandLineW").
+/// Call to replace a function exported by a system DLL, e.g. (L"kernel32.dll", "GetCommandLineW"). Use it
+/// instead of wsmod_hook_install when the target has no RVA in the game image.
 ///
 /// @param module    Name of the loaded DLL.
 /// @param function  Name of the exported function.

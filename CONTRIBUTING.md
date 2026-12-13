@@ -29,11 +29,15 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
   `SPDX-License-Identifier: MIT`. Every function has a description comment directly above it.
   Add inline comments where the *why* is not obvious.
   Functions are documented with Doxygen `///` comments, so IDEs such as CLion show them on hover:
-  - A public function gets the full block (brief, `@param`, `@return`) on its declaration in the header.
-    Its definition in the `.c` repeats just the brief line, identical to the header's, directly above
-    the function. Notes about *how* it works go inside the body as plain `//` comments, so the doc
-    block stays attached to the function and the two copies cannot drift apart.
-  - A `static` function gets the full block above its definition.
+  - A public function's full block (description, `@param`, `@return`) is on its declaration in the
+    header, and the description says **how to use it**: when to call it, what to pass, what to check
+    afterwards. Write it for the caller.
+  - Its definition in the `.c` has a short description of **what it does**, directly above the function,
+    with no `@param` or `@return` (those live in the header). Write it for whoever maintains the code.
+  - A `static` function gets the full block above its definition, describing what it does.
+  - Notes about *how* the code works go inside the body as plain `//` comments, so the doc block stays
+    attached to the function.
+  Keep a single description per place: do not repeat the header text in the `.c`.
 - **C23 for the loader.** Mods may be C or C++ (see `examples/example_trace_cpp/`).
 - **Warnings are errors.** The build uses `-Wall -Wextra -Werror`; keep it clean.
 - **Addresses are RVAs**, never absolute (the image base can move).

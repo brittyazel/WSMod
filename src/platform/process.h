@@ -11,12 +11,11 @@
 
 #include <wchar.h>
 
-/// The process's real command line (UTF-16), as Windows reports it.
+/// Call to read the command line the process was really started with.
 [[nodiscard]] const wchar_t* wsmod_process_command_line();
 
-/// Makes the game see a different command line. Code inside the game image is told the command line
-/// is `line`; every other caller (Windows, other DLLs) still gets the real one. Hooks
-/// kernel32!GetCommandLineW.
+/// Call once to change the command line the game sees. Keep `line` valid for the life of the process; every
+/// other caller still sees the real line.
 ///
 /// @param line  The line to show the game. Must stay valid for the life of the process.
 /// @return False if the hook cannot be installed.

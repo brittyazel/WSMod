@@ -77,10 +77,9 @@ static const struct {
         {"VerQueryValueW", (void**)&real.VerQueryValueW},
     };
 
-/// Loads the real VERSION.dll and resolves its functions.
+/// Loads the real VERSION.dll from the Windows system folder by full path, so it can never resolve back to
+/// this proxy, then looks up every export in the `real` table.
 bool wsmod_version_proxy_init() {
-    // Loaded from the Windows system folder by full path, so it can never resolve back to this proxy; every
-    // export is then looked up in the `real` table.
     char path[MAX_PATH];
     UINT n = GetSystemDirectoryA(path, sizeof path);
     if (n == 0 || n + sizeof "\\version.dll" > sizeof path) {

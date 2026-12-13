@@ -130,10 +130,9 @@ static bool override_command_line(const wchar_t* wanted_args) {
     return true;
 }
 
-/// Makes the client start against a server. Two independent parts: normal command-line arguments
-/// always work (a program name in front of /auth is dropped), and when none were given,
-/// wsmod\server.ini (created with the Bezgelor defaults if missing) supplies them. An unreadable or
-/// invalid file, or enabled = no, only switches off the supplying. Always logs what it did.
+/// Reads `wsmod\server.ini` (creating it with the Bezgelor defaults if missing), builds the arguments, and has
+/// the game shown a rewritten command line; normal command-line arguments are made to work regardless. An
+/// unreadable or invalid file, or enabled = no, only switches off the supplying.
 void wsmod_custom_server_apply() {
     wchar_t wide_args[WSMOD_MAX_ARGS];
     bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);

@@ -13,7 +13,7 @@
 
 #include <MinHook.h>
 
-/// Starts the detour engine. Safe to call more than once.
+/// Initialises MinHook, treating 'already initialised' as success.
 bool wsmod_hook_init() {
     MH_STATUS status = MH_Initialize();
     if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) {
@@ -23,7 +23,7 @@ bool wsmod_hook_init() {
     return true;
 }
 
-/// Detours a function in the game image. The hook is enabled immediately.
+/// Resolves the RVA to an address, creates the MinHook detour and enables it.
 bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
     void* target = wsmod_game_image_rva_to_ptr(rva, 1);
     if (!target) {
@@ -43,9 +43,8 @@ bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
     return true;
 }
 
-/// Detours an exported function of a loaded system DLL, e.g. (L"kernel32.dll", "GetCommandLineW").
+/// Finds the export by module and function name, creates the MinHook detour and enables it.
 bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original) {
-    // Like wsmod_hook_install, but the target is found by module and function name instead of by RVA.
     void* target = nullptr;
     MH_STATUS status = MH_CreateHookApiEx(module, function, detour, original, &target);
     if (status == MH_OK) {

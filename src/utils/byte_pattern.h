@@ -23,20 +23,21 @@ typedef struct {
     size_t len; ///< Number of bytes in use.
 } WSModBytePattern;
 
-/// Parses a pattern such as "48 89 ?? 5C" ("??" is a wildcard).
+/// Call to turn pattern text such as "48 89 ?? 5C" into a pattern ("??" matches any byte). Check the result
+/// before using `out`.
 ///
 /// @param text  The pattern text.
 /// @param out   Receives the pattern. Unspecified if parsing fails.
 /// @return False on any malformed token, an empty pattern, or more than WSMOD_MAX_PATTERN_BYTES bytes.
 [[nodiscard]] bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out);
 
-/// Tells whether a pattern has no wildcards (needed for bytes that are written).
+/// Call before writing a pattern's bytes to memory: a pattern with wildcards cannot be written.
 ///
 /// @param pattern  The pattern to check.
 /// @return True if every byte is concrete (contains no "??").
 [[nodiscard]] bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern);
 
-/// Compares memory against a pattern, ignoring wildcard positions.
+/// Call to check whether memory holds the bytes a pattern describes. Wildcard positions match anything.
 ///
 /// @param pattern  The pattern to match.
 /// @param actual   Bytes to compare; at least `pattern->len` must be readable.

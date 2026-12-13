@@ -10,8 +10,8 @@
 
 #include <stddef.h>
 
-/// Loads every *.dll in wsmod\mods (alphabetical order) and calls its WSModInit. One failing mod never
-/// stops the others.
+/// Call once at startup to load every mod from `wsmod\mods`. A mod that fails is logged and skipped; the others
+/// still load. The result is how many succeeded.
 ///
 /// @return How many mods initialised successfully. A missing folder is not an error.
 size_t wsmod_mod_loader_load_all();

@@ -11,7 +11,8 @@
 #include <stddef.h>
 #include <wchar.h>
 
-/// Converts UTF-8 text to UTF-16.
+/// Call to convert UTF-8 text, such as a config value, to UTF-16 for a Windows API. Check the result: it
+/// fails if the output buffer is too small.
 ///
 /// @param utf8       NUL-terminated UTF-8 text.
 /// @param out        Receives the UTF-16 text, NUL-terminated.

@@ -135,10 +135,9 @@ static bool set_value(WSModServerConfig* c, const char* key, const char* value, 
     return true;
 }
 
-/// Parses server.ini text on top of the defaults.
+/// Starts from the defaults (Bezgelor, en, 9, enabled) and applies each line's key and value on top,
+/// validating as it goes.
 bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, size_t err_size) {
-    // Starts from the defaults (Bezgelor, en, 9, enabled), then applies the file's lines on top, so unset
-    // keys keep their defaults and an empty file means Bezgelor.
     unsigned line_no = 0;
     const char* p = text;
 
@@ -180,10 +179,9 @@ bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* e
     return true;
 }
 
-/// Builds the client argument string.
+/// Returns `args` verbatim if it is set; otherwise builds the standard /auth ... /realmDataCenterId form from
+/// the server, language and realm id.
 bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t out_size) {
-    // Either `args` verbatim or the standard /auth ... /realmDataCenterId form from server, language and
-    // realm id.
     int n;
     if (config->args[0] != '\0') {
         n = snprintf(out, out_size, "%s", config->args);
@@ -197,9 +195,9 @@ bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t
     return n > 0 && (size_t)n < out_size;
 }
 
-/// The text of the file the loader creates on first start. It parses to the defaults.
+/// Builds the default file text from the same default constants the parser uses; a test checks that it
+/// parses back to them.
 const char* wsmod_server_config_default_text() {
-    // Built from the same default constants the parser uses, and checked by a test to parse back to them.
     return
         "# WildStar Custom Server\n"
         "#\n"

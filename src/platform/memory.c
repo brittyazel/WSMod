@@ -11,8 +11,7 @@
 #include <string.h>
 #include <windows.h>
 
-/// Writes bytes into code: makes the pages writable, copies, restores the old protection and flushes
-/// the instruction cache.
+/// Makes the pages writable, copies the bytes, restores the old protection and flushes the instruction cache.
 bool wsmod_memory_write_code(void* destination, const uint8_t* source, size_t length) {
     // code pages are read-only: lift the protection for the copy only
     DWORD old_protection;

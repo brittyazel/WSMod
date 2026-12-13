@@ -93,10 +93,8 @@ static bool load_one(const char* path, const char* name, const WSModApi* api) {
     return true;
 }
 
-/// Loads every *.dll in wsmod\mods (alphabetical order) and calls its WSModInit. One failing mod never
-/// stops the others.
+/// Lists the DLLs in `wsmod\mods`, sorts them by name, loads each one and calls its WSModInit.
 size_t wsmod_mod_loader_load_all() {
-    // A missing folder is normal (no mods).
     static char names[MAX_MODS][WSMOD_MAX_PATH]; // static: 16 KB is too much for the stack
     char folder[WSMOD_MAX_PATH], path[WSMOD_MAX_PATH];
     const WSModApi* api = api_table();

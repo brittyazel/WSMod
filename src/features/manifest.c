@@ -196,10 +196,9 @@ static bool parse_key(Block* b, const char* key, const char* value, unsigned lin
     return true;
 }
 
-/// Parses the text of a patch manifest.
+/// Parses the text line by line into patch blocks (skipping comments and blank lines) and checks each block as
+/// it closes.
 bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, size_t err_size) {
-    // Goes line by line (comments and blank lines skipped, blocks closed at the next header or the end).
-    // Any error rejects everything.
     Block block;
     bool in_block = false;
     unsigned line_no = 0;

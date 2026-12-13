@@ -39,7 +39,7 @@
 
 static uint32_t (*g_original_entry)(); // the exe's entry point returns the exit code, a 32-bit value
 
-/// Reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest with any error is
+/// Reads `wsmod\patches.ini` and applies it. A missing file is skipped; a manifest with any error is
 /// rejected as a whole, so a half-applied patch set never happens.
 static void apply_patch_manifest() {
     char path[WSMOD_MAX_PATH];
@@ -78,10 +78,9 @@ static uint32_t entry_detour() {
     return g_original_entry();
 }
 
-/// Installs the entry-point hook if the host exe is the game. Safe to call from DllMain; every
-/// failure is logged and leaves the game running unmodified.
+/// Checks the host exe's name, starts the hook engine and hooks the exe's entry point, so the real work runs
+/// later, from entry_detour.
 void wsmod_startup_install() {
-    // The real work starts later, from entry_detour.
     char name[WSMOD_MAX_PATH];
 
     if (!wsmod_game_image_file_name(name, sizeof name) || wsmod_text_compare_nocase(name, WSMOD_TARGET_EXE) != 0) {

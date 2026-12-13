@@ -44,12 +44,13 @@ typedef struct {
     char args[WSMOD_MAX_ARGS]; ///< Full argument string; empty = generate from the fields above.
 } WSModServerConfig;
 
-/// The text of the file the loader creates on first start. It parses to the defaults.
+/// Call to get the text for a new server.ini. It parses back to the defaults.
 ///
 /// @return A static string; never NULL.
 [[nodiscard]] const char* wsmod_server_config_default_text();
 
-/// Parses server.ini text on top of the defaults.
+/// Call with the text of server.ini to get the settings. Unset keys keep their defaults, so an empty file means
+/// the default server; a mistake returns false with a one-line reason.
 ///
 /// @param text      NUL-terminated file text.
 /// @param out       Receives the settings.
@@ -58,7 +59,7 @@ typedef struct {
 /// @return False if the file has a mistake.
 [[nodiscard]] bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, size_t err_size);
 
-/// Builds the client argument string.
+/// Call to get the argument string to start the client with. It fails only if the result does not fit.
 ///
 /// @param config    The settings.
 /// @param out       Receives the argument string.

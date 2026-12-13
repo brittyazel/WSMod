@@ -10,7 +10,8 @@
 #ifndef WSMOD_VERSION_PROXY_H
 #define WSMOD_VERSION_PROXY_H
 
-/// Loads the real VERSION.dll and resolves its functions.
+/// Call once from DllMain. Refuse to load the DLL if it fails: the game cannot run without the real
+/// VERSION.dll.
 ///
 /// @return False if the real DLL cannot be loaded.
 [[nodiscard]] bool wsmod_version_proxy_init();

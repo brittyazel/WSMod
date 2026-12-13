@@ -27,9 +27,8 @@ static int hex_digit(char c) {
     return -1;
 }
 
-/// Parses a pattern such as "48 89 ?? 5C" ("??" is a wildcard).
+/// Parses pattern text into bytes plus a wildcard mask, one two-character token at a time.
 bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
-    // Fills the bytes and the wildcard mask together, one token at a time.
     const char* p = text;
     out->len = 0;
 
@@ -69,7 +68,7 @@ bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
     return out->len > 0;
 }
 
-/// Tells whether a pattern has no wildcards (needed for bytes that are written).
+/// Checks that every position of the pattern must match (no wildcards).
 bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern) {
     for (size_t i = 0; i < pattern->len; i++) {
         if (pattern->mask[i] != 0xFF) {
@@ -79,7 +78,7 @@ bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern) {
     return true;
 }
 
-/// Compares memory against a pattern, ignoring wildcard positions.
+/// Compares `actual` with the pattern's bytes at every non-wildcard position.
 bool wsmod_byte_pattern_match(const WSModBytePattern* pattern, const uint8_t* actual) {
     for (size_t i = 0; i < pattern->len; i++) {
         if ((actual[i] & pattern->mask[i]) != (pattern->bytes[i] & pattern->mask[i])) {

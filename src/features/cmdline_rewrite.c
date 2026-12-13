@@ -80,11 +80,9 @@ static bool copy(wchar_t* out, size_t out_count, const wchar_t* text) {
     return true;
 }
 
-/// Works out the command line the game should see (rules and examples: see the top of this file).
+/// Keeps a line that already starts with /auth, drops a leading program name, and supplements the wanted
+/// arguments when none were given.
 bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar_t* out, size_t out_count) {
-    // Already starting with /auth: unchanged. Starting with a program name: the name is dropped; explicit
-    // /auth arguments after it are used as given (normal command-line use works), otherwise `wanted` is
-    // supplemented in front of any other extra arguments. `wanted` == NULL supplements nothing.
     const wchar_t* token;
     size_t length;
 

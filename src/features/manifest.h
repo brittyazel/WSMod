@@ -43,7 +43,8 @@ typedef struct {
     size_t count; ///< Number of patches in use.
 } WSModManifest;
 
-/// Parses the text of a patch manifest.
+/// Call with the text of patches.ini to get the patches to apply. Any error rejects the whole manifest, with a
+/// one-line reason in `err`.
 ///
 /// @param text      NUL-terminated manifest text.
 /// @param out       Receives the manifest.
