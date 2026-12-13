@@ -1,4 +1,4 @@
-// files.c - reading and creating text files in the install folder
+// files.c - reading and creating text files in the installation folder
 //
 // Builds paths next to the game exe, reads small text files, tests for existence, and creates a
 // new file without ever overwriting an existing one.
@@ -92,7 +92,8 @@ bool wsmod_files_create_text(const char* path, const char* text) {
         CreateDirectoryA(folder, nullptr); // fine if it already exists
     }
 
-    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, nullptr,
+                              CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         return false;
     }

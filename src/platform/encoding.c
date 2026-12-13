@@ -9,8 +9,8 @@
 
 #include <windows.h>
 
-// wsmod_utf8_to_wide: UTF-8 to UTF-16 (malformed bytes become U+FFFD, as Windows does by default).
-bool wsmod_utf8_to_wide(const char* utf8, wchar_t* out, size_t out_count) {
+// wsmod_encoding_utf8_to_wide: UTF-8 to UTF-16 (malformed bytes become U+FFFD, as Windows does by default).
+bool wsmod_encoding_utf8_to_wide(const char* utf8, wchar_t* out, size_t out_count) {
     if (out_count == 0 || out_count > 0x7FFFFFFF) {
         return false;
     }

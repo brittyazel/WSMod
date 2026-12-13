@@ -9,10 +9,10 @@
 #define WSMOD_TEXTUTIL_H
 
 // Trims leading and trailing whitespace in place; returns the first kept character.
-char* wsmod_trim(char* text);
+char* wsmod_text_trim(char* text);
 
 // Cuts the line at the first '#' or ';' (comment start).
-void wsmod_strip_comment(char* line);
+void wsmod_text_strip_comment(char* line);
 
 // Case-insensitive (ASCII) comparison with the sign convention of strcmp. Used for file names, which
 // Windows treats case-insensitively.

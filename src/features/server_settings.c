@@ -81,7 +81,7 @@ static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
         wsmod_log("server: arguments too long, nothing will be supplied");
         return false;
     }
-    if (!wsmod_utf8_to_wide(args, wide_args, wide_count)) {
+    if (!wsmod_encoding_utf8_to_wide(args, wide_args, wide_count)) {
         wsmod_log("server: could not convert the arguments, nothing will be supplied");
         return false;
     }

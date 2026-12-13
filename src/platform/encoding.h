@@ -13,6 +13,6 @@
 
 // Converts the NUL-terminated UTF-8 `utf8` to UTF-16 in `out` (room for `out_count` characters
 // including the terminator). False if it does not fit.
-[[nodiscard]] bool wsmod_utf8_to_wide(const char* utf8, wchar_t* out, size_t out_count);
+[[nodiscard]] bool wsmod_encoding_utf8_to_wide(const char* utf8, wchar_t* out, size_t out_count);
 
 #endif

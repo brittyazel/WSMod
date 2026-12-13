@@ -96,7 +96,7 @@ static bool parse_header(char* inner, Block* b, unsigned line, char* err, size_t
         fail(err, err_size, line, "unknown section (expected [patch NAME])", inner);
         return false;
     }
-    char* name = wsmod_trim(inner + 5);
+    char* name = wsmod_text_trim(inner + 5);
     if (*name == '\0' || strlen(name) >= WSMOD_MAX_NAME) {
         fail(err, err_size, line, "patch needs a name of 1..63 characters", nullptr);
         return false;
@@ -183,8 +183,8 @@ bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_
         line[n] = '\0';
         p += n + (p[n] == '\n');
 
-        wsmod_strip_comment(line);
-        char* s = wsmod_trim(line);
+        wsmod_text_strip_comment(line);
+        char* s = wsmod_text_trim(line);
         if (*s == '\0') {
             continue;
         }
@@ -199,7 +199,7 @@ bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_
             if (in_block && !finish_block(&block, out, err, err_size)) {
                 return false;
             }
-            if (!parse_header(wsmod_trim(s + 1), &block, line_no, err, err_size)) {
+            if (!parse_header(wsmod_text_trim(s + 1), &block, line_no, err, err_size)) {
                 return false;
             }
             in_block = true;
@@ -216,7 +216,7 @@ bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_
             return false;
         }
         *eq = '\0';
-        if (!parse_key(&block, wsmod_trim(s), wsmod_trim(eq + 1), line_no, err, err_size)) {
+        if (!parse_key(&block, wsmod_text_trim(s), wsmod_text_trim(eq + 1), line_no, err, err_size)) {
             return false;
         }
     }

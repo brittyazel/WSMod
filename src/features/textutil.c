@@ -10,8 +10,8 @@
 #include <ctype.h>
 #include <string.h>
 
-// wsmod_trim: strips leading and trailing whitespace in place and returns the first kept character.
-char* wsmod_trim(char* text) {
+// wsmod_text_trim: strips leading and trailing whitespace in place and returns the first kept character.
+char* wsmod_text_trim(char* text) {
     while (isspace((unsigned char)*text)) {
         text++;
     }
@@ -31,8 +31,8 @@ int wsmod_text_compare_nocase(const char* a, const char* b) {
     return tolower((unsigned char)*a) - tolower((unsigned char)*b);
 }
 
-// wsmod_strip_comment: cuts the line at the first # or ; (the start of a comment).
-void wsmod_strip_comment(char* line) {
+// wsmod_text_strip_comment: cuts the line at the first # or ; (the start of a comment).
+void wsmod_text_strip_comment(char* line) {
     char* comment = strpbrk(line, "#;");
     if (comment) {
         *comment = '\0';

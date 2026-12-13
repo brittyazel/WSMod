@@ -138,8 +138,8 @@ bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* e
         line[n] = '\0';
         p += n + (p[n] == '\n');
 
-        wsmod_strip_comment(line);
-        char* s = wsmod_trim(line);
+        wsmod_text_strip_comment(line);
+        char* s = wsmod_text_trim(line);
         if (*s == '\0') {
             continue;
         }
@@ -150,7 +150,7 @@ bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* e
             return false;
         }
         *eq = '\0';
-        if (!set_value(out, wsmod_trim(s), wsmod_trim(eq + 1), line_no, err, err_size)) {
+        if (!set_value(out, wsmod_text_trim(s), wsmod_text_trim(eq + 1), line_no, err, err_size)) {
             return false;
         }
     }
