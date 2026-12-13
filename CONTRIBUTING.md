@@ -10,6 +10,21 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
   call Windows themselves, platform code never includes anything from `src/features/`, and utils includes
   nothing from the rest of the project. Anything in `src/utils/` must be generic, with no loader-specific
   knowledge. `scripts/check_layering.sh` (run by `meson test --suite host`) enforces the include rules.
+- **Public and private, the C way.** A module's header is its public interface; everything else is private.
+  - *Public* functions are declared in the module's `.h` and named `wsmod_<item>_<action>`
+    (`wsmod_files_read_text`, `wsmod_hook_install`). The `<item>` is the module, so a name tells you where
+    to look. Shared constants and types go in the header too.
+  - *Private* functions are `static` in the `.c`, with short unprefixed names (`parse_key`, `load_one`).
+    Private state is a file-scope `static` variable (`g_` prefix), and private constants stay in the `.c`.
+  - Types that carry plain data (`WSModManifest`, `WSModBytePattern`) have public fields. A handle whose
+    contents callers must not touch is opaque: declare `typedef struct WSModDll WSModDll;` in the header and
+    define the struct only in the `.c`.
+  - The build enforces this: `-Wmissing-prototypes` fails on a non-`static` function that no header
+    declares. The only deliberate exceptions are the VERSION.dll exports (`src/proxy/version_exports.h`),
+    `DllMain`, and a mod's `WSModInit` (declared in `include/wsmod_api.h`).
+- **Naming and casing.** Files and functions are `snake_case` with the `wsmod_` prefix. Types and the mod
+  entry point use `WSMod` (`WSModApi`, `WSModInit`). Macros and constants are `WSMOD_UPPER_CASE`.
+  Choose names a stranger would understand: say what the thing is, not how it works.
 - **Comment everything.** Every file starts with a header block saying what it is for, plus
   `SPDX-License-Identifier: MIT`. Every function has a description comment directly above it.
   Add inline comments where the *why* is not obvious.
