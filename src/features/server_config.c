@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-constexpr int MAX_LINE = 1200;
+static constexpr int MAX_LINE = 1200;
 
 /// Writes the message "line N: what: detail" into `err`.
 ///
@@ -24,7 +24,7 @@ constexpr int MAX_LINE = 1200;
 /// @param line    The line number the problem is on.
 /// @param what    What is wrong.
 /// @param detail  The offending text, or NULL for none.
-static void fail(char* err, size_t size, unsigned line, const char* what, const char* detail) {
+static void fail(char* err, const size_t size, const unsigned line, const char* what, const char* detail) {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
@@ -34,7 +34,7 @@ static void fail(char* err, size_t size, unsigned line, const char* what, const 
 /// @param value  The value to check.
 /// @return True if it is acceptable.
 static bool valid_server(const char* value) {
-    size_t n = strlen(value);
+    const size_t n = strlen(value);
     if (n == 0 || n >= WSMOD_MAX_SERVER) {
         return false;
     }
@@ -51,7 +51,7 @@ static bool valid_server(const char* value) {
 /// @param value  The value to check.
 /// @return True if it is acceptable.
 static bool valid_language(const char* value) {
-    size_t n = strlen(value);
+    const size_t n = strlen(value);
     if (n < 2 || n >= WSMOD_MAX_LANG) {
         return false;
     }
@@ -86,7 +86,7 @@ static bool printable_ascii(const char* text) {
 /// @param size    Size of `err`, in bytes.
 /// @return False if the key is unknown or the value is invalid.
 static bool set_value(WSModServerConfig* config, const char* key, const char* value, unsigned line, char* err,
-                      size_t size) {
+                      const size_t size) {
     if (!strcmp(key, "server")) {
         if (!valid_server(value)) {
             fail(err, size, line, "bad server (letters, digits and . - : _ only)", value);
@@ -103,7 +103,7 @@ static bool set_value(WSModServerConfig* config, const char* key, const char* va
     }
     else if (!strcmp(key, "realm_data_center_id")) {
         char* end;
-        unsigned long id = strtoul(value, &end, 10);
+        const unsigned long id = strtoul(value, &end, 10);
         if (*value == '\0' || *end != '\0' || id > 9999) {
             fail(err, size, line, "bad realm_data_center_id", value);
             return false;
@@ -138,7 +138,7 @@ static bool set_value(WSModServerConfig* config, const char* key, const char* va
 
 /// Starts from the defaults (Bezgelor, en, 9, enabled) and applies each line's key and value on top,
 /// validating as it goes.
-bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, size_t err_size) {
+bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, const size_t err_size) {
     unsigned line_no = 0;
     const char* p = text;
 
@@ -151,7 +151,7 @@ bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* e
 
     while (*p) {
         char line[MAX_LINE];
-        size_t n = strcspn(p, "\n");
+        const size_t n = strcspn(p, "\n");
         line_no++;
         if (n >= sizeof line) {
             fail(err, err_size, line_no, "line too long", nullptr);
@@ -182,7 +182,7 @@ bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* e
 
 /// Returns `args` verbatim if it is set; otherwise builds the standard /auth ... /realmDataCenterId form from
 /// the server, language and realm id.
-bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t out_size) {
+bool wsmod_server_config_args(const WSModServerConfig* config, char* out, const size_t out_size) {
     int n;
     if (config->args[0] != '\0') {
         n = snprintf(out, out_size, "%s", config->args);

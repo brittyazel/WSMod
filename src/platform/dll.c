@@ -11,7 +11,7 @@
 
 /// Loads the DLL with LoadLibraryA and reports GetLastError if it fails.
 WSModDll* wsmod_dll_load(const char* path, unsigned long* error) {
-    HMODULE module = LoadLibraryA(path);
+    const HMODULE module = LoadLibraryA(path);
     if (!module && error) {
         *error = GetLastError();
     }

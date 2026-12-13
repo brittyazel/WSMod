@@ -60,7 +60,7 @@ static void apply_patch_manifest() {
         wsmod_log("patches: manifest rejected, nothing applied (%s)", error);
     }
     else {
-        size_t applied = wsmod_patch_apply_all(&manifest);
+        const size_t applied = wsmod_patch_apply_all(&manifest);
         wsmod_log("patches: %zu of %zu applied", applied, manifest.count);
     }
     free(text);

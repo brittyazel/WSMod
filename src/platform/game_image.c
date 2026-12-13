@@ -32,8 +32,8 @@ uint32_t wsmod_game_image_entry_rva() {
 
 /// Adds the RVA to the image base after checking that [rva, rva + length) lies inside the image, computed in
 /// 64 bits so it cannot overflow.
-void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length) {
-    uint64_t end = (uint64_t)rva + length;
+void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
+    const uint64_t end = (uint64_t)rva + length;
     if (end > nt_headers()->OptionalHeader.SizeOfImage) {
         return nullptr;
     }
@@ -42,7 +42,8 @@ void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length) {
 
 /// Compares the address with the image's base and size.
 bool wsmod_game_image_contains(const void* address) {
-    uintptr_t a = (uintptr_t)address, base = wsmod_game_image_base();
+    const uintptr_t a = (uintptr_t)address;
+    const uintptr_t base = wsmod_game_image_base();
     return a >= base && a - base < nt_headers()->OptionalHeader.SizeOfImage;
 }
 
@@ -52,7 +53,7 @@ bool wsmod_game_image_contains(const void* address) {
 /// @param size    Size of `buffer`, in bytes.
 /// @return False if it does not fit.
 static bool host_path(char* buffer, size_t size) {
-    DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)size);
+    const DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)size);
     return n > 0 && n < size;
 }
 

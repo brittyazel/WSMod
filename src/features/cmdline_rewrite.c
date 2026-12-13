@@ -14,7 +14,7 @@
 ///
 /// @param character  The character.
 /// @return True for a space or a tab.
-static bool is_space(wchar_t character) {
+static bool is_space(const wchar_t character) {
     return character == L' ' || character == L'\t';
 }
 
@@ -52,7 +52,7 @@ static const wchar_t* first_token(const wchar_t* cursor, const wchar_t** begin, 
 /// @param token   Start of the token.
 /// @param length  Length of the token.
 /// @return True if it is the auth switch.
-static bool is_auth_token(const wchar_t* token, size_t length) {
+static bool is_auth_token(const wchar_t* token, const size_t length) {
     static const wchar_t word[] = L"auth";
     if (length != 5 || (token[0] != L'/' && token[0] != L'-')) {
         return false;
@@ -71,7 +71,7 @@ static bool is_auth_token(const wchar_t* token, size_t length) {
 /// @param out_count  Room in `out`, in characters, including the terminator.
 /// @param text       The string to copy.
 /// @return False, writing nothing, if it does not fit.
-static bool copy(wchar_t* out, size_t out_count, const wchar_t* text) {
+static bool copy(wchar_t* out, const size_t out_count, const wchar_t* text) {
     size_t n = wcslen(text);
     if (n + 1 > out_count) {
         return false;
@@ -82,7 +82,7 @@ static bool copy(wchar_t* out, size_t out_count, const wchar_t* text) {
 
 /// Keeps a line that already starts with /auth, drops a leading program name, and supplements the wanted
 /// arguments when none were given.
-bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar_t* out, size_t out_count) {
+bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar_t* out, const size_t out_count) {
     const wchar_t* token;
     size_t length;
 
@@ -109,8 +109,9 @@ bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar
         return copy(out, out_count, original);
     }
 
-    size_t wanted_length = wcslen(wanted), rest_length = wcslen(rest);
-    size_t total = wanted_length + (rest_length ? 1 + rest_length : 0) + 1;
+    const size_t wanted_length = wcslen(wanted);
+    const size_t rest_length = wcslen(rest);
+    const size_t total = wanted_length + (rest_length ? 1 + rest_length : 0) + 1;
     if (total > out_count) {
         return false;
     }

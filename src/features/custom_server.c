@@ -22,7 +22,7 @@
 
 #define CONFIG_RELATIVE_PATH "wsmod\\server.ini"
 
-constexpr int MAX_COMMAND_LINE = 2048; // Windows' own limit is 32767; the game's arguments are far shorter
+static constexpr int MAX_COMMAND_LINE = 2048; // Windows' own limit is 32767; the game's arguments are far shorter
 
 static wchar_t g_rewritten[MAX_COMMAND_LINE]; // built once, so the pointer the game is given stays valid
 
@@ -62,7 +62,7 @@ static char* load_or_create(const char* path) {
 /// @param wide_args   Receives the arguments as UTF-16.
 /// @param wide_count  Room in `wide_args`, in characters, including the terminator.
 /// @return False means "supply nothing": the file is unreadable, has a mistake, or says enabled = no.
-static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
+static bool read_supplement_args(wchar_t* wide_args, const size_t wide_count) {
     char path[WSMOD_MAX_PATH], error[256], args[WSMOD_MAX_ARGS];
     static WSModServerConfig config; // keep off the stack
 
@@ -76,7 +76,7 @@ static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
         return false;
     }
 
-    bool parsed = wsmod_server_config_parse(text, &config, error, sizeof error);
+    const bool parsed = wsmod_server_config_parse(text, &config, error, sizeof error);
     free(text);
     if (!parsed) {
         wsmod_log("server: %s rejected, nothing will be supplied (%s)", CONFIG_RELATIVE_PATH, error);
@@ -135,7 +135,7 @@ static bool override_command_line(const wchar_t* wanted_args) {
 /// unreadable or invalid file, or enabled = no, only switches off the supplying.
 void wsmod_custom_server_apply() {
     wchar_t wide_args[WSMOD_MAX_ARGS];
-    bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);
+    const bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);
 
     // the game starts either way; override_command_line logs its own success or failure
     (void)override_command_line(supplement ? wide_args : nullptr);

@@ -20,14 +20,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-constexpr int MAX_MODS = 64;
+static constexpr int MAX_MODS = 64;
 
 /// The WSModApi.rva_to_ptr entry that mods call; forwards to the game image module.
 ///
 /// @param rva     Offset from the image base.
 /// @param length  How many bytes the caller will access there.
 /// @return The pointer, or NULL if the range is outside the image.
-static void* api_rva_to_ptr(uint32_t rva, size_t length) {
+static void* api_rva_to_ptr(const uint32_t rva, const size_t length) {
     return wsmod_game_image_rva_to_ptr(rva, length);
 }
 
@@ -61,7 +61,7 @@ static int compare_names(const void* left, const void* right) {
 /// @param names   Receives the file names.
 /// @return How many names were stored.
 static size_t list_dlls(const char* folder, char names[MAX_MODS][WSMOD_MAX_PATH]) {
-    size_t count = wsmod_files_list(folder, "*.dll", names, MAX_MODS);
+    const size_t count = wsmod_files_list(folder, "*.dll", names, MAX_MODS);
     qsort(names, count, WSMOD_MAX_PATH, compare_names);
     return count;
 }
@@ -80,7 +80,7 @@ static bool load_one(const char* path, const char* name, const WSModApi* api) {
         wsmod_log("mod '%s': LoadLibrary failed (error %lu)", name, error);
         return false;
     }
-    WSModInitFn init = (WSModInitFn)wsmod_dll_export(dll, "WSModInit");
+    const WSModInitFn init = (WSModInitFn)wsmod_dll_export(dll, "WSModInit");
     if (!init) {
         wsmod_log("mod '%s': no WSModInit export, skipped", name);
         return false;
@@ -96,7 +96,8 @@ static bool load_one(const char* path, const char* name, const WSModApi* api) {
 /// Lists the DLLs in `wsmod\mods`, sorts them by name, loads each one and calls its WSModInit.
 size_t wsmod_mod_loader_load_all() {
     static char names[MAX_MODS][WSMOD_MAX_PATH]; // static: 16 KB is too much for the stack
-    char folder[WSMOD_MAX_PATH], path[WSMOD_MAX_PATH];
+    char folder[WSMOD_MAX_PATH];
+    char path[WSMOD_MAX_PATH];
     const WSModApi* api = api_table();
     size_t loaded = 0;
 
@@ -105,9 +106,9 @@ size_t wsmod_mod_loader_load_all() {
     }
     strncat(folder, "\\wsmod\\mods", sizeof folder - strlen(folder) - 1);
 
-    size_t count = list_dlls(folder, names);
+    const size_t count = list_dlls(folder, names);
     for (size_t i = 0; i < count; i++) {
-        int n = snprintf(path, sizeof path, "%s\\%s", folder, names[i]);
+        const int n = snprintf(path, sizeof path, "%s\\%s", folder, names[i]);
         if (n < 0 || (size_t)n >= sizeof path) {
             wsmod_log("mod '%s': path too long, skipped", names[i]);
             continue;

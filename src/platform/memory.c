@@ -12,7 +12,7 @@
 #include <windows.h>
 
 /// Makes the pages writable, copies the bytes, restores the old protection and flushes the instruction cache.
-bool wsmod_memory_write_code(void* destination, const uint8_t* source, size_t length) {
+bool wsmod_memory_write_code(void* destination, const uint8_t* source, const size_t length) {
     // code pages are read-only: lift the protection for the copy only
     DWORD old_protection;
     if (!VirtualProtect(destination, length, PAGE_EXECUTE_READWRITE, &old_protection)) {

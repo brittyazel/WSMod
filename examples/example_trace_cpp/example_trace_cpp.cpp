@@ -36,7 +36,7 @@ namespace {
     /// @param first_argument   First argument of the hooked function.
     /// @param second_argument  Second argument of the hooked function.
     /// @return The original function's result.
-    int trace_detour(int first_argument, int second_argument) {
+    int trace_detour(const int first_argument, const int second_argument) {
         const int result = g_original(first_argument, second_argument);
         g_api->log("example_trace_cpp: f(%d, %d) -> %d", first_argument, second_argument, result);
         return result;

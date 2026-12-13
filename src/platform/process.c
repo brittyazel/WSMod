@@ -12,7 +12,7 @@
 
 #include <windows.h>
 
-static LPWSTR (WINAPI *g_real_get_command_line)(void);
+static LPWSTR (WINAPI *g_real_get_command_line)();
 static wchar_t* g_override; // the line the game is shown
 
 /// Replacement for kernel32!GetCommandLineW. The return address tells us who is asking: the game gets

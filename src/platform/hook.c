@@ -15,7 +15,7 @@
 
 /// Initialises MinHook, treating 'already initialised' as success.
 bool wsmod_hook_init() {
-    MH_STATUS status = MH_Initialize();
+    const MH_STATUS status = MH_Initialize();
     if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) {
         wsmod_log("hook: MH_Initialize failed: %s", MH_StatusToString(status));
         return false;
@@ -24,7 +24,7 @@ bool wsmod_hook_init() {
 }
 
 /// Resolves the RVA to an address, creates the MinHook detour and enables it.
-bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
+bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     void* target = wsmod_game_image_rva_to_ptr(rva, 1);
     if (!target) {
         wsmod_log("hook: rva 0x%X is outside the image", rva);

@@ -34,8 +34,8 @@ int main() {
     GetFileVersionInfoSizeW(L"C:\\windows\\system32\\kernel32.dll", &handle); // goes through the proxy
 
     // call through volatile pointers so the compiler cannot fold the results
-    int (*volatile value)(void) = probe_value;
-    int (*volatile untouched)(void) = probe_value_untouched;
+    int (*volatile value)() = probe_value;
+    int (*volatile untouched)() = probe_value_untouched;
     int (*volatile add)(int, int) = probe_add;
 
     printf("value=%d\nuntouched=%d\nadd=%d\n", value(), untouched(), add(2, 3));

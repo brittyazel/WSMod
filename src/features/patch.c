@@ -20,7 +20,7 @@
 /// @param length  How many bytes.
 /// @param out     Receives the text, cut off if it is too small.
 /// @param size    Size of `out`, in bytes.
-static void format_bytes(const uint8_t* bytes, size_t length, char* out, size_t size) {
+static void format_bytes(const uint8_t* bytes, const size_t length, char* out, const size_t size) {
     size_t used = 0;
     out[0] = '\0';
     for (size_t i = 0; i < length && used + 4 < size; i++) {
@@ -37,7 +37,7 @@ WSModPatchResult wsmod_patch_apply(const WSModPatch* patch) {
 
     // 1. the target range must lie inside the game image
 
-    size_t length = patch->write.len;
+    const size_t length = patch->write.len;
     uint8_t* target = wsmod_game_image_rva_to_ptr(patch->rva, length);
     if (!target) {
         return WSMOD_PATCH_BAD_ADDRESS;
@@ -63,7 +63,7 @@ WSModPatchResult wsmod_patch_apply(const WSModPatch* patch) {
 }
 
 /// Maps each result to a short fixed string.
-const char* wsmod_patch_result_name(WSModPatchResult result) {
+const char* wsmod_patch_result_name(const WSModPatchResult result) {
     switch (result) {
     case WSMOD_PATCH_APPLIED: return "applied";
     case WSMOD_PATCH_ALREADY_APPLIED: return "already applied";
@@ -80,7 +80,7 @@ size_t wsmod_patch_apply_all(const WSModManifest* manifest) {
     size_t applied = 0;
     for (size_t i = 0; i < manifest->count; i++) {
         const WSModPatch* patch = &manifest->patches[i];
-        WSModPatchResult result = wsmod_patch_apply(patch);
+        const WSModPatchResult result = wsmod_patch_apply(patch);
         wsmod_log("patch '%s' (rva 0x%X): %s", patch->name, patch->rva, wsmod_patch_result_name(result));
         if (result == WSMOD_PATCH_APPLIED) {
             applied++;

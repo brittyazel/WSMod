@@ -55,7 +55,8 @@ bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
             out->mask[out->len] = 0x00;
         }
         else {
-            int h = hex_digit(hi), l = hex_digit(lo);
+            int h = hex_digit(hi);
+            int l = hex_digit(lo);
             if (h < 0 || l < 0) {
                 return false;
             }

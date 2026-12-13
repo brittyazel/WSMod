@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-constexpr int MAX_LINE = 512;
+static constexpr int MAX_LINE = 512;
 
 // Parsing state for the [patch ...] block currently being read.
 typedef struct {
@@ -31,7 +31,7 @@ typedef struct {
 /// @param line    The line number the problem is on.
 /// @param what    What is wrong.
 /// @param detail  The offending text, or NULL for none.
-static void fail(char* err, size_t size, unsigned line, const char* what, const char* detail) {
+static void fail(char* err, const size_t size, const unsigned line, const char* what, const char* detail) {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
@@ -74,7 +74,7 @@ static bool parse_bool(const char* text, bool* out) {
 /// @param err       Receives a one-line message on failure.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if the block is incomplete or invalid, or the manifest is full.
-static bool finish_block(const Block* block, WSModManifest* out, char* err, size_t err_size) {
+static bool finish_block(const Block* block, WSModManifest* out, char* err, const size_t err_size) {
     const char* missing = nullptr;
     if (!block->has_address) {
         missing = "needs 'va' or 'rva'";
@@ -114,17 +114,17 @@ static bool finish_block(const Block* block, WSModManifest* out, char* err, size
 /// @param err       Receives a one-line message on failure.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if the section is not a patch or has no valid name.
-static bool parse_header(char* inner, Block* block, unsigned line, char* err, size_t err_size) {
+static bool parse_header(char* inner, Block* block, const unsigned line, char* err, const size_t err_size) {
     memset(block, 0, sizeof *block);
     block->start_line = line;
     block->patch.enabled = true;
 
-    bool is_patch = strncmp(inner, "patch", 5) == 0 && (inner[5] == '\0' || isspace((unsigned char)inner[5]));
+    const bool is_patch = strncmp(inner, "patch", 5) == 0 && (inner[5] == '\0' || isspace((unsigned char)inner[5]));
     if (!is_patch) {
         fail(err, err_size, line, "unknown section (expected [patch NAME])", inner);
         return false;
     }
-    char* name = wsmod_text_trim(inner + 5);
+    const char* name = wsmod_text_trim(inner + 5);
     if (*name == '\0' || strlen(name) >= WSMOD_MAX_NAME) {
         fail(err, err_size, line, "patch needs a name of 1..63 characters", nullptr);
         return false;
@@ -143,7 +143,8 @@ static bool parse_header(char* inner, Block* block, unsigned line, char* err, si
 /// @param err       Receives a one-line message on failure.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if the key is unknown or the value is invalid.
-static bool parse_key(Block* block, const char* key, const char* value, unsigned line, char* err, size_t err_size) {
+static bool parse_key(Block* block, const char* key, const char* value, const unsigned line, char* err,
+                      const size_t err_size) {
     uint64_t number;
 
     if (!strcmp(key, "va") || !strcmp(key, "rva")) {
@@ -198,7 +199,7 @@ static bool parse_key(Block* block, const char* key, const char* value, unsigned
 
 /// Parses the text line by line into patch blocks (skipping comments and blank lines) and checks each block as
 /// it closes.
-bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, size_t err_size) {
+bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, const size_t err_size) {
     Block block;
     bool in_block = false;
     unsigned line_no = 0;
@@ -209,7 +210,7 @@ bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, size_
 
     while (*p) {
         char line[MAX_LINE];
-        size_t n = strcspn(p, "\n");
+        const size_t n = strcspn(p, "\n");
         line_no++;
         if (n >= sizeof line) {
             fail(err, err_size, line_no, "line too long", nullptr);

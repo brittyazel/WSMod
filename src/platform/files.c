@@ -17,25 +17,25 @@
 
 static_assert(WSMOD_MAX_PATH == MAX_PATH, "WSMOD_MAX_PATH must match Windows' MAX_PATH");
 
-constexpr unsigned MAX_TEXT_BYTES = 1u << 20;
+static constexpr unsigned MAX_TEXT_BYTES = 1u << 20;
 
 /// Gets the exe's folder and joins the relative path to it.
-bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) {
+bool wsmod_files_install_path(const char* relative, char* out, const size_t out_size) {
     char folder[MAX_PATH];
     if (!wsmod_game_image_directory(folder, sizeof folder)) {
         return false;
     }
-    int n = snprintf(out, out_size, "%s\\%s", folder, relative);
+    const int n = snprintf(out, out_size, "%s\\%s", folder, relative);
     return n > 0 && (size_t)n < out_size;
 }
 
 /// Enumerates the folder with FindFirstFile and copies the names of the plain files, skipping folders.
-size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[WSMOD_MAX_PATH], size_t max) {
+size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[WSMOD_MAX_PATH], const size_t max) {
     char search[MAX_PATH];
     WIN32_FIND_DATAA found;
     size_t count = 0;
 
-    int n = snprintf(search, sizeof search, "%s\\%s", folder, pattern);
+    const int n = snprintf(search, sizeof search, "%s\\%s", folder, pattern);
     if (n < 0 || (size_t)n >= sizeof search) {
         return 0;
     }
@@ -55,14 +55,15 @@ size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[W
 
 /// Reads the whole file into a malloc'd, NUL-terminated string.
 char* wsmod_files_read_text(const char* path) {
-    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
-                              nullptr);
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         return nullptr;
     }
 
     // refuse huge files: the loader only ever reads small text configs
-    DWORD size = GetFileSize(file, nullptr), got = 0;
+    const DWORD size = GetFileSize(file, nullptr);
+    DWORD got = 0;
     char* text = (size != INVALID_FILE_SIZE && size <= MAX_TEXT_BYTES) ? malloc((size_t)size + 1) : nullptr;
     if (text && ReadFile(file, text, size, &got, nullptr) && got == size) {
         text[size] = '\0';
@@ -96,8 +97,9 @@ bool wsmod_files_create_text(const char* path, const char* text) {
         return false;
     }
 
-    DWORD length = (DWORD)strlen(text), written = 0;
-    bool ok = WriteFile(file, text, length, &written, nullptr) && written == length;
+    const DWORD length = (DWORD)strlen(text);
+    DWORD written = 0;
+    const bool ok = WriteFile(file, text, length, &written, nullptr) && written == length;
     CloseHandle(file);
     return ok;
 }

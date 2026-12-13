@@ -105,7 +105,8 @@ static void test_manifest_errors() {
 // `enabled` work, and every bad value (including argument injection) is refused.
 static void test_server_config() {
     WSModServerConfig c;
-    char err[160], args[WSMOD_MAX_ARGS];
+    char err[160];
+    char args[WSMOD_MAX_ARGS];
     const char* bezgelor_args = "/auth bezgelor.com /authNc bezgelor.com /lang en /patcher bezgelor.com "
         "/SettingsKey WildStar /realmDataCenterId 9";
 

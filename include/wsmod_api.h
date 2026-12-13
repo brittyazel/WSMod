@@ -51,6 +51,7 @@ typedef struct WSModApi {
     /// Call to append a printf-style line to wsmod.log.
     ///
     /// @param format  A printf-style format string.
+    /// @param ...     The values the format string refers to.
     void (*log)(const char* format, ...);
 
     /// Call to turn an RVA (a decompiler address minus WSMOD_PREFERRED_BASE) into a pointer you can read or patch.

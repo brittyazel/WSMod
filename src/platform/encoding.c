@@ -10,7 +10,7 @@
 #include <windows.h>
 
 /// Converts with MultiByteToWideChar; malformed bytes become U+FFFD, as Windows does by default.
-bool wsmod_encoding_utf8_to_wide(const char* utf8, wchar_t* out, size_t out_count) {
+bool wsmod_encoding_utf8_to_wide(const char* utf8, wchar_t* out, const size_t out_count) {
     if (out_count == 0 || out_count > 0x7FFFFFFF) {
         return false;
     }
