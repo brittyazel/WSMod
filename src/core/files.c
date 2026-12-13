@@ -1,3 +1,13 @@
+/*
+ * files.c - reading and creating text files in the install folder
+ *
+ * Builds paths next to the game exe, reads small text files, tests for existence, and creates a
+ * new file without ever overwriting an existing one.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "files.h"
 
 #include "image.h"

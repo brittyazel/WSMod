@@ -1,3 +1,12 @@
+/*
+ * textutil.c - string helpers for the parsers
+ *
+ * Trimming and comment stripping shared by the manifest and server-config parsers.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "textutil.h"
 
 #include <ctype.h>

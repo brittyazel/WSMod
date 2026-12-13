@@ -6,7 +6,11 @@
  * relative branches and RIP-relative operands into a trampoline. Keeping it
  * behind this header means the rest of the loader never names MinHook, so the
  * engine can be swapped without touching anything else.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #ifndef WSMOD_HOOK_H
 #define WSMOD_HOOK_H
 

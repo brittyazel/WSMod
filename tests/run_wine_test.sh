@@ -1,18 +1,26 @@
 #!/bin/bash
+# run_wine_test.sh - integration test of the loader under Wine
+#
 # Integration test under Wine: proxy loads, entry hook fires, a byte patch applies, a
 # wrong-bytes patch is refused, and a mod hooks a function. Uses a throwaway Wine prefix.
+#
+# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR
+# (Meson passes the built files: meson test -C build --suite wine)
+#
+# SPDX-License-Identifier: MIT
+# Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
 set -euo pipefail
-cd "$(dirname "$0")/.."
+[ $# -eq 4 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR" >&2; exit 2; }
+PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
+mkdir -p "$4"; DIR=$(realpath "$4")
 
-CC=x86_64-w64-mingw32-gcc
 NM=x86_64-w64-mingw32-nm
-DIR=build/wine_test
 export WINEPREFIX="${WSMOD_WINEPREFIX:-$HOME/.cache/wsmod-wine-prefix}" WINEDEBUG=-all WINEARCH=win64 DISPLAY=
 
 rm -rf "$DIR"; mkdir -p "$DIR/wsmod/mods"
 
-$CC -std=c11 -O2 -Wall -Wextra -o "$DIR/probe.exe" tests/probe/probe.c -lversion -lshell32
-cp build/test/version.dll "$DIR/version.dll"
+cp "$PROBE" "$DIR/probe.exe"
+cp "$TEST_DLL" "$DIR/version.dll"
 
 # RVA = address in the exe minus its preferred image base
 rva() { printf '0x%X' $(( 0x$($NM "$DIR/probe.exe" | awk -v s="$1" '$3==s {print $1}') - 0x140000000 )); }
@@ -30,8 +38,8 @@ expect = B8 63 00 00 00 C3
 write  = B8 00 00 00 00 C3
 EOF
 
-make -s mod-example TRACE_RVA="$ADD_RVA" >/dev/null
-cp out/mods/example_trace.dll "$DIR/wsmod/mods/"
+cp "$MOD_DLL" "$DIR/wsmod/mods/"
+export WSMOD_TRACE_RVA="$ADD_RVA"   # tells example_trace which function to hook (Wine inherits it)
 
 (cd "$DIR" && wine probe.exe | tr -d '\r' > stdout.txt)
 
@@ -44,7 +52,7 @@ expect "program output: refused patch left function alone" "$DIR/stdout.txt" "un
 expect "program output: hooked function still correct"     "$DIR/stdout.txt" "add=5"
 if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} \[[0-9]+\] ' "$DIR/wsmod.log")" -eq 0 ]; then
     echo "ok   log: every line starts with a timestamp"; else echo "FAIL log: line without timestamp"; fail=1; fi
-expect "log: entry hook started the loader"                "$DIR/wsmod.log"  "startup: image base"
+expect "log: entry hook started the loader"                "$DIR/wsmod.log"  "startup: WildStar-Mod-Loader 0.1.0, image base"
 expect "log: patch applied"                                "$DIR/wsmod.log"  "patch 'value_41_to_42' (rva $VALUE_RVA): applied"
 expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
 expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace.dll': initialised"
@@ -55,13 +63,16 @@ expect "server.ini created on first start"            "$DIR/wsmod.log"   "server
 expect "server.ini default: server line"              "$DIR/wsmod/server.ini" "server               = bezgelor.com"
 expect "server.ini default: language line"            "$DIR/wsmod/server.ini" "language             = en     # default en"
 expect "server.ini default: realm line"               "$DIR/wsmod/server.ini" "realm_data_center_id = 9      # default 9"
+expect "server.ini default: enabled option shown commented out" "$DIR/wsmod/server.ini" "# enabled = no"
 expect "default: game sees /auth as argv[0]"          "$DIR/stdout.txt"  "argv0=/auth"
 expect "default: game sees bezgelor.com as argv[1]"   "$DIR/stdout.txt"  "argv1=bezgelor.com"
 expect "log: the command line shown"                  "$DIR/wsmod.log"   "server: the game will see command line: /auth bezgelor.com /authNc bezgelor.com"
 
-run_again() { # $1 = name of the stdout file; the log is cleared first
-    rm -f "$DIR/wsmod.log"; (cd "$DIR" && wine probe.exe | tr -d '\r' > "$1")
+run_again() { # $1 = name of the stdout file, the rest = arguments for probe.exe; the log is cleared first
+    local out="$1"; shift
+    rm -f "$DIR/wsmod.log"; (cd "$DIR" && wine probe.exe "$@" | tr -d '\r' > "$out")
 }
+DEFAULT_INI="$DIR/default_server.ini"; cp "$DIR/wsmod/server.ini" "$DEFAULT_INI"
 
 # run 2: the user edits the file to their own server; the existing file must not be overwritten
 printf '%s\n' 'server = test.example.org' 'language = en' > "$DIR/wsmod/server.ini"
@@ -76,12 +87,33 @@ if grep -qF "server: created" "$DIR/wsmod.log"; then echo "FAIL existing server.
 printf '%s\n' 'enabled = no' > "$DIR/wsmod/server.ini"
 run_again stdout3.txt
 expect "enabled = no: program name stays argv[0]"     "$DIR/stdout3.txt" "argv0=Z:"
-expect "enabled = no: logged"                         "$DIR/wsmod.log"   "server: disabled by enabled = no"
+expect "enabled = no: logged"                         "$DIR/wsmod.log"   "server: supplying arguments disabled by enabled = no"
 
 # run 4: a broken file is refused and must not silently pick a server
 printf '%s\n' 'server = bad host' > "$DIR/wsmod/server.ini"
 run_again stdout4.txt
 expect "broken file: program name stays argv[0]"      "$DIR/stdout4.txt" "argv0=Z:"
 expect "broken file: rejected in the log"             "$DIR/wsmod.log"   "server: wsmod\\server.ini rejected"
+
+# --- normal command-line arguments work, and server.ini only fills in what is missing ------------
+cp "$DEFAULT_INI" "$DIR/wsmod/server.ini"      # the default file (Bezgelor) for the next runs
+
+# run 5: arguments given normally (program name first) -> used as given, server.ini ignored
+run_again stdout5.txt /auth custom.example.org /authNc custom.example.org
+expect "args given: argv[0] is /auth"                "$DIR/stdout5.txt" "argv0=/auth"
+expect "args given: their server is used"            "$DIR/stdout5.txt" "argv1=custom.example.org"
+if grep -qF "bezgelor.com" "$DIR/stdout5.txt"; then echo "FAIL args given but server.ini was mixed in"; fail=1; else echo "ok   args given: server.ini not mixed in"; fi
+
+# run 6: only an unrelated argument -> server.ini supplies the server, the argument is kept
+run_again stdout6.txt /lang fr
+expect "extra arg: server.ini supplies /auth"        "$DIR/stdout6.txt" "argv0=/auth"
+expect "extra arg: Bezgelor from server.ini"         "$DIR/stdout6.txt" "argv1=bezgelor.com"
+expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang fr"
+
+# run 7: enabled = no must NOT break normal arguments (only the supplying is off)
+printf '%s\n' 'enabled = no' > "$DIR/wsmod/server.ini"
+run_again stdout7.txt /auth custom.example.org /authNc custom.example.org
+expect "enabled = no + args: still works"            "$DIR/stdout7.txt" "argv1=custom.example.org"
+expect "enabled = no + args: argv[0] is /auth"       "$DIR/stdout7.txt" "argv0=/auth"
 
 [ $fail -eq 0 ] && echo "wine integration test passed" || { echo "--- wsmod.log"; cat "$DIR/wsmod.log"; echo "--- stdout"; cat "$DIR"/stdout*.txt 2>/dev/null; exit 1; }

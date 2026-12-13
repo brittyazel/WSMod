@@ -1,3 +1,12 @@
+/*
+ * log.c - wsmod.log
+ *
+ * Appends timestamped lines to wsmod.log next to the game exe. Logging never affects the game.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "log.h"
 
 #include "image.h"

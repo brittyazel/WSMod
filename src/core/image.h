@@ -3,7 +3,11 @@
  *
  * Everything the mod system addresses is an RVA (offset from the image base),
  * converted to a real pointer here, so relocation never matters.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #ifndef WSMOD_IMAGE_H
 #define WSMOD_IMAGE_H
 

@@ -1,4 +1,12 @@
-/* files - reading text files that live in the game's install folder. */
+/*
+ * files.h - reading and creating text files in the install folder
+ *
+ * Declares the helpers the loader uses for its small text files next to the game exe.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #ifndef WSMOD_FILES_H
 #define WSMOD_FILES_H
 

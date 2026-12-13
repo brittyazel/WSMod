@@ -2,7 +2,11 @@
  * probe - a stand-in for the game used by the Wine integration test.
  * It imports VERSION.dll statically (like WildStar64.exe) so the proxy loads, and has
  * three tiny functions the test patches / hooks by RVA.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #include <stdio.h>
 #include <windows.h>
 #include <shellapi.h>
@@ -38,5 +42,8 @@ int main(void)
     int argc = 0;
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     printf("argv0=%ls\nargv1=%ls\n", argc > 0 ? argv[0] : L"", argc > 1 ? argv[1] : L"");
+    printf("args=");
+    for (int i = 0; i < argc; i++) printf("%s%ls", i ? " " : "", argv[i]);
+    printf("\n");
     return 0;
 }

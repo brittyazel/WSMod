@@ -1,3 +1,13 @@
+/*
+ * server_settings.c - applying the Custom Server setting
+ *
+ * Creates or reads wsmod/server.ini and hooks the command line so the client starts against the
+ * configured server; normal command-line arguments are made to work regardless.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "server_settings.h"
 
 #include "commandline_hook.h"
@@ -33,36 +43,47 @@ static char *load_or_create(const char *path)
     return copy;
 }
 
-/* wsmod_server_settings_apply: the whole Custom Server feature at startup. Gets the file's text
- * (creating the file with the defaults if missing), parses it, and unless it is disabled or
- * invalid, hooks the command line so the client starts against the configured server. */
-void wsmod_server_settings_apply(void)
+/* read_supplement_args: the argument string to supply when the game is started without any, read
+ * from server.ini (created with the defaults if missing). False means "supply nothing": the file is
+ * unreadable, has a mistake, or says enabled = no. Each case is logged. */
+static bool read_supplement_args(wchar_t *wide_args, size_t wide_count)
 {
     char path[MAX_PATH], error[256], args[WSMOD_MAX_ARGS];
-    wchar_t wide_args[WSMOD_MAX_ARGS];
     static WsmodServerConfig config; /* keep off the stack */
 
-    if (!wsmod_files_install_path(CONFIG_RELATIVE_PATH, path, sizeof path)) return;
+    if (!wsmod_files_install_path(CONFIG_RELATIVE_PATH, path, sizeof path)) return false;
 
     /* 1. get the file's text (creating the file on first start) */
     char *text = load_or_create(path);
-    if (!text) return;
+    if (!text) return false;
 
     bool parsed = wsmod_server_config_parse(text, &config, error, sizeof error);
     free(text);
-    if (!parsed) { wsmod_log("server: %s rejected, command line left as is (%s)", CONFIG_RELATIVE_PATH, error); return; }
+    if (!parsed) { wsmod_log("server: %s rejected, nothing will be supplied (%s)", CONFIG_RELATIVE_PATH, error); return false; }
 
-    /* 2. the user can turn the feature off without deleting the file (it would be recreated) */
-    if (!config.enabled) { wsmod_log("server: disabled by enabled = no, command line left as is"); return; }
+    /* 2. the user can turn supplying off without deleting the file (it would be recreated) */
+    if (!config.enabled) { wsmod_log("server: supplying arguments disabled by enabled = no"); return false; }
 
-    /* 3. build the argument string and hand it to the command-line hook (which wants UTF-16) */
+    /* 3. build the argument string, and convert it to UTF-16 as the command-line hook wants */
     if (!wsmod_server_config_args(&config, args, sizeof args)) {
-        wsmod_log("server: arguments too long, command line left as is");
-        return;
+        wsmod_log("server: arguments too long, nothing will be supplied");
+        return false;
     }
-    if (MultiByteToWideChar(CP_UTF8, 0, args, -1, wide_args, WSMOD_MAX_ARGS) == 0) {
-        wsmod_log("server: could not convert the arguments, command line left as is");
-        return;
+    if (MultiByteToWideChar(CP_UTF8, 0, args, -1, wide_args, (int)wide_count) == 0) {
+        wsmod_log("server: could not convert the arguments, nothing will be supplied");
+        return false;
     }
-    wsmod_commandline_hook_install(wide_args);
+    return true;
+}
+
+/* wsmod_server_settings_apply: the whole Custom Server feature at startup, in two independent parts.
+ * (1) Normal arguments always work: "WildStar64.exe /auth host ..." has its program name dropped so
+ * the game accepts it. (2) When no arguments were given, server.ini supplies them (Bezgelor by
+ * default); that part is skipped if the file is disabled or invalid. */
+void wsmod_server_settings_apply(void)
+{
+    wchar_t wide_args[WSMOD_MAX_ARGS];
+    bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);
+
+    wsmod_commandline_hook_install(supplement ? wide_args : NULL);
 }

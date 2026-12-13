@@ -7,10 +7,17 @@
  *
  *   original                                   result
  *   /auth host /lang en                        unchanged (already the retail form)
- *   "C:\...\WildStar64.exe"                    <wanted>
- *   WildStar64.exe /auth other                 /auth other        (explicit arguments win)
+ *   WildStar64.exe /auth other                 /auth other        (normal arguments work: name dropped)
+ *   "C:\...\WildStar64.exe"                    <wanted>           (no arguments: supplemented)
  *   WildStar64.exe /foo                        <wanted> /foo      (extra arguments are kept)
+ *
+ * `wanted` may be NULL, meaning "supplement nothing": the program name is still dropped in front of
+ * explicit /auth arguments, and anything else is returned unchanged.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #ifndef WSMOD_CMDLINE_H
 #define WSMOD_CMDLINE_H
 
@@ -18,7 +25,8 @@
 #include <stddef.h>
 #include <wchar.h>
 
-/* Writes the command line the game should see into `out`. False if it does not fit. */
+/* Writes the command line the game should see into `out`. False if it does not fit.
+ * `wanted` is the argument string to supplement when none were given, or NULL for none. */
 bool wsmod_cmdline_rewrite(const wchar_t *original, const wchar_t *wanted, wchar_t *out, size_t out_count);
 
 #endif

@@ -1,4 +1,13 @@
-/* Host-side unit tests for the pure modules (hexbytes, manifest). Run: make test-host */
+/*
+ * test_core.c - host unit tests
+ *
+ * Tests of the pure modules (hexbytes, manifest, server_config, cmdline), built with AddressSanitizer
+ * and UndefinedBehaviorSanitizer. Run: meson test -C build --suite host
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "../src/core/hexbytes.h"
 #include "../src/core/manifest.h"
 #include "../src/core/server_config.h"
@@ -112,6 +121,7 @@ static void test_server_config(void)
     CHECK(strstr(created, "server               = bezgelor.com\n"));
     CHECK(strstr(created, "language             = en     # default en\n"));
     CHECK(strstr(created, "realm_data_center_id = 9      # default 9\n"));
+    CHECK(strstr(created, "# enabled = no\n")); /* shown as a commented-out option, so it changes nothing */
 
     /* unset keys keep the defaults: an empty file also means Bezgelor */
     CHECK(wsmod_server_config_parse("", &c, err, sizeof err));
@@ -152,7 +162,7 @@ static void expect_cmdline(const wchar_t *original, const wchar_t *expected)
 }
 
 /* test_cmdline: the command-line rewrite rules (retail form kept, program name dropped, explicit
- * /auth wins, extra arguments kept) and the too-small-buffer cases. */
+ * /auth wins, extra arguments kept, wanted == NULL supplements nothing) and the too-small-buffer cases. */
 static void test_cmdline(void)
 {
     expect_cmdline(L"/auth h /lang en", L"/auth h /lang en");                      /* retail form: unchanged */
@@ -165,6 +175,13 @@ static void test_cmdline(void)
     expect_cmdline(L"WildStar64.exe /foo bar", L"/auth S /lang en /foo bar");
     expect_cmdline(L"WildStar64.exe /authNc x", L"/auth S /lang en /authNc x");      /* only exactly /auth counts */
     expect_cmdline(L"", L"/auth S /lang en");
+
+    /* wanted == NULL: normal arguments still work, nothing is supplemented */
+    wchar_t out[256];
+    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /auth x /authNc x", NULL, out, 256) && !wcscmp(out, L"/auth x /authNc x"));
+    CHECK(wsmod_cmdline_rewrite(L"/auth x", NULL, out, 256) && !wcscmp(out, L"/auth x"));
+    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe", NULL, out, 256) && !wcscmp(out, L"WildStar64.exe"));
+    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /lang fr", NULL, out, 256) && !wcscmp(out, L"WildStar64.exe /lang fr"));
 
     wchar_t small[8];
     CHECK(!wsmod_cmdline_rewrite(L"x.exe", L"/auth S /lang en", small, 8));

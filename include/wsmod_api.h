@@ -10,16 +10,27 @@
  * report failure (it is logged; the game still starts). The `api` pointer stays
  * valid for the life of the process, so a mod may keep it.
  *
+ * C++ mods work too (the header is extern "C"-safe), but WsModInit must be declared extern "C".
+ * The only things crossing the boundary are plain C types, so the compiler's C++ ABI never matters.
+ *
  * Addresses are RVAs: an offset from the image base. A decompiler address
  * (0x14034a3a0) minus WSMOD_PREFERRED_BASE (0x140000000) is the RVA.
  * Never hard-code absolute addresses: the image may be relocated.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #ifndef WSMOD_API_H
 #define WSMOD_API_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 #define WSMOD_API_VERSION     1u
 #define WSMOD_PREFERRED_BASE  0x140000000ull
@@ -51,5 +62,9 @@ typedef struct WsModApi {
 } WsModApi;
 
 typedef bool (*WsModInitFn)(const WsModApi *api);
+
+#ifdef __cplusplus
+} /* extern "C" */
+#endif
 
 #endif

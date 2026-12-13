@@ -1,3 +1,13 @@
+/*
+ * patch.c - applying byte patches
+ *
+ * Applies manifest patches, refusing any whose current bytes do not match what the manifest
+ * expects, so a different game build is left untouched.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "patch.h"
 
 #include "image.h"

@@ -31,7 +31,7 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 | `cmdline` | decide the command line the game should see | no (host-tested) |
 | `textutil` | trim / comment stripping shared by the parsers | no |
 | `files` | read, test for and create (never overwrite) text files in the install folder | yes |
-| `commandline_hook` | hook `GetCommandLineW` (answers only calls from the game image) | yes |
+| `commandline_hook` | hook `GetCommandLineW` (answers only calls from the game image); no hook if the line is already right | yes |
 | `server_settings` | create/read `server.ini` and apply it at startup | yes |
 | `hook` | detours by RVA, a thin wrapper over MinHook | yes |
 | `mod_loader` | find and load mod DLLs, build the `WsModApi` table | yes |
@@ -54,8 +54,8 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and the Custom Server setting: `server.ini` is created with the Bezgelor
-  defaults on first start, an edited file is used and kept, `enabled = no` restores the original command
-  line, and a broken file is refused.
+  defaults on first start, an edited file is used and kept, `enabled = no` and a broken file stop only the
+  supplying, and normal command-line arguments (`/auth host ...`) work with or without the file.
 
 ## Not done yet
 

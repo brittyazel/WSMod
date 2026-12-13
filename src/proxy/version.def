@@ -1,4 +1,11 @@
-; Exported name = our wrapper in version_proxy.c
+; version.def - export table of the VERSION.dll proxy
+;
+; Each name the real VERSION.dll exports is mapped to its pass-through wrapper (proxy_<name>) in
+; version_proxy.c, so programs that import VERSION.dll find every function they expect.
+;
+; SPDX-License-Identifier: MIT
+; Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+;
 LIBRARY version
 EXPORTS
   GetFileVersionInfoA=proxy_GetFileVersionInfoA

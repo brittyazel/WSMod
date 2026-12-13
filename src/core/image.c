@@ -1,3 +1,13 @@
+/*
+ * image.c - facts about the running game exe
+ *
+ * Reads the PE header and process to report where the exe is loaded, its entry point, whether an
+ * address lies inside it, and the exe's folder and file name.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "image.h"
 
 #include <string.h>

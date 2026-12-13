@@ -1,3 +1,14 @@
+/*
+ * loader.c - what runs when, at startup
+ *
+ * Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook
+ * applies the server setting, the byte patches and the mods, in that order, and continues into
+ * the real entry point. This keeps real work out of DllMain, which runs under the loader lock.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "loader.h"
 
 #include "files.h"
@@ -8,6 +19,11 @@
 #include "mod_loader.h"
 #include "patch.h"
 #include "server_settings.h"
+
+/* set by the build (meson.build) from the project version; the fallback keeps other builds working */
+#ifndef WSMOD_VERSION
+#define WSMOD_VERSION "unknown"
+#endif
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,7 +65,7 @@ static void apply_patch_manifest(void)
 /* Runs in place of the game's entry point, then continues into it. */
 static DWORD entry_detour(void)
 {
-    wsmod_log("startup: image base %p", (void *)wsmod_image_base());
+    wsmod_log("startup: WildStar-Mod-Loader %s, image base %p", WSMOD_VERSION, (void *)wsmod_image_base());
     wsmod_server_settings_apply();
     apply_patch_manifest();
     wsmod_mods_load_all();

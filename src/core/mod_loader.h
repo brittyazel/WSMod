@@ -1,4 +1,12 @@
-/* mod_loader - loads mod DLLs from <game folder>\wsmod\mods and hands them the WsModApi. */
+/*
+ * mod_loader.h - loading mod DLLs
+ *
+ * Loads every mod DLL from <game folder>\wsmod\mods and hands each the WsModApi table.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #ifndef WSMOD_MOD_LOADER_H
 #define WSMOD_MOD_LOADER_H
 

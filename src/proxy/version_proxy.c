@@ -1,3 +1,13 @@
+/*
+ * version_proxy.c - the VERSION.dll forwarding layer
+ *
+ * Loads the real system VERSION.dll by full path and exports one typed wrapper per function, each
+ * passing the call straight through, so the game cannot tell the proxy is there.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "version_proxy.h"
 
 #include "../core/log.h"

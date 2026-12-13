@@ -13,7 +13,11 @@
  * Unset keys keep the defaults, so an empty file means "Bezgelor". The generated client arguments
  * are the ones the Bezgelor Linux docs give:
  *   /auth S /authNc S /lang L /patcher S /SettingsKey WildStar /realmDataCenterId N
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #ifndef WSMOD_SERVER_CONFIG_H
 #define WSMOD_SERVER_CONFIG_H
 

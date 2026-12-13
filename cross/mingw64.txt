@@ -1,0 +1,16 @@
+# cross/mingw64.txt - Meson cross file: 64-bit Windows with MinGW-w64
+#
+# SPDX-License-Identifier: MIT
+# Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+[binaries]
+c = 'x86_64-w64-mingw32-gcc'
+cpp = 'x86_64-w64-mingw32-g++'
+ar = 'x86_64-w64-mingw32-ar'
+strip = 'x86_64-w64-mingw32-strip'
+nm = 'x86_64-w64-mingw32-nm'
+
+[host_machine]
+system = 'windows'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'

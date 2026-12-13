@@ -1,3 +1,13 @@
+/*
+ * hexbytes.c - byte patterns
+ *
+ * Implements parsing of "48 89 ?? 5C" text into bytes plus a wildcard mask, and matching a pattern
+ * against memory. Pure C, unit-tested on the host.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "hexbytes.h"
 
 #include <ctype.h>

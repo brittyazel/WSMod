@@ -5,7 +5,11 @@
  * other DLLs are not initialised yet). Instead the proxy only hooks the game's
  * entry point; when the game then starts running, the hook applies the patch
  * manifest, loads the mods, and finally continues into the real entry point.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #ifndef WSMOD_LOADER_H
 #define WSMOD_LOADER_H
 

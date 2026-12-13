@@ -1,3 +1,13 @@
+/*
+ * mod_loader.c - loading mod DLLs
+ *
+ * Finds *.dll in wsmod\mods, loads each in name order, and calls its WsModInit with the WsModApi
+ * table (include/wsmod_api.h). One failing mod never stops the others.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "mod_loader.h"
 
 #include "../../include/wsmod_api.h"

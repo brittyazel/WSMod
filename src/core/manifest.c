@@ -1,3 +1,13 @@
+/*
+ * manifest.c - the byte-patch manifest parser
+ *
+ * Implements wsmod_manifest_parse for wsmod/patches.ini (format in manifest.h). Pure C, so it is
+ * unit-tested on the host.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "manifest.h"
 
 #include "textutil.h"

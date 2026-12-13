@@ -1,3 +1,13 @@
+/*
+ * memory.c - writing into the game's code
+ *
+ * Code pages are read-only, so a write lifts the protection for the copy, restores it, and flushes
+ * the instruction cache.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "memory.h"
 
 #include <string.h>

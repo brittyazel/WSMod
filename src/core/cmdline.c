@@ -1,3 +1,13 @@
+/*
+ * cmdline.c - the command-line rewrite rules
+ *
+ * Implements wsmod_cmdline_rewrite (rules and examples in cmdline.h). Pure C with no Windows API,
+ * so it is unit-tested on the host.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "cmdline.h"
 
 #include <string.h>
@@ -44,8 +54,9 @@ static bool copy(wchar_t *out, size_t out_count, const wchar_t *text)
 }
 
 /* wsmod_cmdline_rewrite: works out the command line the game should see (rules in cmdline.h).
- * Already starting with /auth: unchanged. Starting with a program name: the name is dropped and
- * `wanted` is used (explicit /auth arguments after the name win; other extra arguments are kept). */
+ * Already starting with /auth: unchanged. Starting with a program name: the name is dropped; explicit
+ * /auth arguments after it are used as given (normal command-line use works), otherwise `wanted` is
+ * supplemented in front of any other extra arguments. `wanted` == NULL supplements nothing. */
 bool wsmod_cmdline_rewrite(const wchar_t *original, const wchar_t *wanted, wchar_t *out, size_t out_count)
 {
     const wchar_t *token;
@@ -63,6 +74,9 @@ bool wsmod_cmdline_rewrite(const wchar_t *original, const wchar_t *wanted, wchar
     if (is_auth_token(next, next_length)) return copy(out, out_count, rest); /* caller gave its own */
 
     /* otherwise: our arguments first, then whatever else the caller passed */
+    /* nothing to supplement with: leave a command line without /auth exactly as it was */
+    if (!wanted) return copy(out, out_count, original);
+
     size_t wanted_length = wcslen(wanted), rest_length = wcslen(rest);
     size_t total = wanted_length + (rest_length ? 1 + rest_length : 0) + 1;
     if (total > out_count) return false;

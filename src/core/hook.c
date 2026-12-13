@@ -1,3 +1,13 @@
+/*
+ * hook.c - function detours
+ *
+ * The only file in the loader that names the detour engine (MinHook); everything else calls the
+ * wsmod_hook_* functions, so the engine can be swapped here alone.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "hook.h"
 
 #include "image.h"

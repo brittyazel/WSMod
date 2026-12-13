@@ -1,8 +1,12 @@
 /*
- * DLL entry for the VERSION.dll proxy. Deliberately tiny: it must not do real work
+ * dllmain.c - DLL entry for the VERSION.dll proxy. Deliberately tiny: it must not do real work
  * while the Windows loader lock is held. The mod system itself starts later, from
  * the entry-point hook installed here (see core/loader.c).
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
  */
+
 #include "../core/loader.h"
 #include "../core/log.h"
 #include "version_proxy.h"

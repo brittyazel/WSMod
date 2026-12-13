@@ -1,4 +1,13 @@
-/* patch - applies one manifest byte patch, but only if the bytes are what we expect. */
+/*
+ * patch.h - applying byte patches
+ *
+ * Applies one manifest byte patch, but only if the bytes in memory are what the manifest expects;
+ * otherwise it is refused and the game is left untouched.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #ifndef WSMOD_PATCH_H
 #define WSMOD_PATCH_H
 

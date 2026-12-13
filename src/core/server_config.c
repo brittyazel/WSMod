@@ -1,3 +1,13 @@
+/*
+ * server_config.c - the WildStar Custom Server setting
+ *
+ * Parser, validation and defaults for wsmod/server.ini (Bezgelor by default), the text of the file
+ * the loader creates, and the client argument string. Pure C, unit-tested on the host.
+ *
+ * SPDX-License-Identifier: MIT
+ * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ */
+
 #include "server_config.h"
 
 #include "textutil.h"
@@ -132,11 +142,13 @@ const char *wsmod_server_config_default_text(void)
         "#\n"
         "# Which server this client connects to. The loader creates this file the first time the game\n"
         "# starts and reads it on every start. Change the values to use your own server.\n"
-        "# Add  enabled = no  to start the client exactly as it was (no server is set).\n"
         "\n"
         "server               = " WSMOD_DEFAULT_SERVER "\n"
         "language             = " WSMOD_DEFAULT_LANGUAGE "     # default en\n"
         "realm_data_center_id = 9      # default 9\n"
+        "\n"
+        "# optional: stop supplying the arguments above (normal command-line arguments still work)\n"
+        "# enabled = no\n"
         "\n"
         "# optional: replace the generated client arguments completely\n"
         "# args = /auth example.org /authNc example.org /lang en /patcher example.org /SettingsKey WildStar /realmDataCenterId 9\n";

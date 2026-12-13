@@ -1,0 +1,8 @@
+# .gitattributes - keep line endings stable across platforms
+#
+# SPDX-License-Identifier: MIT
+* text=auto eol=lf
+*.def text eol=lf
+*.sh text eol=lf
+*.dll binary
+*.exe binary
