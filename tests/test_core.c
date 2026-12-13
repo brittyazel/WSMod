@@ -113,11 +113,12 @@ static void test_server_config() {
     // the file the loader creates: parses cleanly, means Bezgelor, and shows the three default lines
     const char* created = wsmod_server_config_default_text();
     CHECK(wsmod_server_config_parse(created, &c, err, sizeof err));
-    CHECK(c.enabled && !strcmp(c.server, "bezgelor.com") && !strcmp(c.language, "en") && c.realm_data_center_id == 9);
+    CHECK(c.enabled && !strcmp(c.server, "bezgelor.com") && !strcmp(c.language, "en") &&
+        !strcmp(c.realm_data_center_id, "9"));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
-    CHECK(strstr(created, "server               = bezgelor.com\n"));
-    CHECK(strstr(created, "language             = en     # default en\n"));
-    CHECK(strstr(created, "realm_data_center_id = 9      # default 9\n"));
+    CHECK(strstr(created, "server = bezgelor.com\n"));
+    CHECK(strstr(created, "language = en\n"));
+    CHECK(strstr(created, "realm_data_center_id = 9\n"));
     CHECK(strstr(created, "# enabled = no\n")); // shown as a commented-out option, so it changes nothing
 
     // unset keys keep the defaults: an empty file also means Bezgelor
@@ -142,7 +143,9 @@ static void test_server_config() {
 
     const char* bad[] = {
             "server = bad host\n", "server = x\" /evil\n", "server = \n", "language = e\n", "language = e1\n",
-            "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n", "bogus = 1\n", "server\n",
+            "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n",
+            "realm_data_center_id = 000000000000009\n",
+            "realm_data_center_id = +5\n", "realm_data_center_id = -1\n", "bogus = 1\n", "server\n",
             "args = caf\xc3\xa9\n", "enabled = maybe\n",
         };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {

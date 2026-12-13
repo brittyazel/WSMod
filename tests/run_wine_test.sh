@@ -57,7 +57,7 @@ expect "program output: refused patch left function alone" "$DIR/stdout.txt" "un
 expect "program output: hooked function still correct"     "$DIR/stdout.txt" "add=5"
 if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} \[[0-9]+\] ' "$DIR/wsmod.log")" -eq 0 ]; then
     echo "ok   log: every line starts with a timestamp"; else echo "FAIL log: line without timestamp"; fail=1; fi
-expect "log: entry hook ran the startup sequence"                "$DIR/wsmod.log"  "startup: WSMod 0.1.0, image base"
+expect "log: entry hook ran the startup sequence"          "$DIR/wsmod.log"  "startup: WSMod 0.1.0, image base"
 expect "log: patch applied"                                "$DIR/wsmod.log"  "patch 'value_41_to_42' (rva $VALUE_RVA): applied"
 expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
 expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialised"
@@ -65,9 +65,9 @@ expect "log: hook ran and saw the call"                    "$DIR/wsmod.log"  "ex
 # --- "WildStar Custom Server" (wsmod/server.ini) ------------------------------------------------
 # run 1 had no server.ini: the loader must have created it with the defaults and used Bezgelor
 expect "server.ini created on first start"            "$DIR/wsmod.log"   "server: created wsmod\\server.ini with the default server (bezgelor.com)"
-expect "server.ini default: server line"              "$DIR/wsmod/server.ini" "server               = bezgelor.com"
-expect "server.ini default: language line"            "$DIR/wsmod/server.ini" "language             = en     # default en"
-expect "server.ini default: realm line"               "$DIR/wsmod/server.ini" "realm_data_center_id = 9      # default 9"
+expect "server.ini default: server line"              "$DIR/wsmod/server.ini" "server = bezgelor.com"
+expect "server.ini default: language line"            "$DIR/wsmod/server.ini" "language = en"
+expect "server.ini default: realm line"               "$DIR/wsmod/server.ini" "realm_data_center_id = 9"
 expect "server.ini default: enabled option shown commented out" "$DIR/wsmod/server.ini" "# enabled = no"
 expect "default: game sees /auth as argv[0]"          "$DIR/stdout.txt"  "argv0=/auth"
 expect "default: game sees bezgelor.com as argv[1]"   "$DIR/stdout.txt"  "argv1=bezgelor.com"

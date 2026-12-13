@@ -3,10 +3,10 @@
 // The loader creates this file on first start with the defaults below (the Bezgelor server) and
 // reads it on every start. Edit it to use another server:
 //
-//     server               = bezgelor.com
-//     language             = en     # default en
-//     realm_data_center_id = 9      # default 9
-//     enabled              = yes    # no: start the client with its original command line
+//     server = bezgelor.com
+//     language = en
+//     realm_data_center_id = 9
+//     enabled = yes                 # no: start the client with its original command line
 //     args = /auth x /authNc x      # optional: use this argument string verbatim instead
 //
 // Unset keys keep the defaults, so an empty file means "Bezgelor". The generated client arguments
@@ -26,12 +26,14 @@
 /// The language used when server.ini does not name one.
 #define WSMOD_DEFAULT_LANGUAGE "en"
 /// The realm data center used when server.ini does not name one.
-constexpr int WSMOD_DEFAULT_REALM_DATA_CENTER_ID = 9;
+#define WSMOD_DEFAULT_REALM_DATA_CENTER_ID "9"
 
 /// Longest server name, including the terminator.
 constexpr int WSMOD_MAX_SERVER = 254;
 /// Longest language code, including the terminator.
 constexpr int WSMOD_MAX_LANG = 9;
+/// Longest data center id, including the terminator (4 digits, so 0 to 9999).
+constexpr int WSMOD_MAX_DATA_CENTER_ID = 5;
 /// Longest client argument string, including the terminator.
 constexpr int WSMOD_MAX_ARGS = 1024;
 
@@ -40,7 +42,7 @@ typedef struct {
     bool enabled; ///< False if server.ini says enabled = no.
     char server[WSMOD_MAX_SERVER]; ///< The server's host name.
     char language[WSMOD_MAX_LANG]; ///< The client language code.
-    unsigned realm_data_center_id; ///< The realm data center id.
+    char realm_data_center_id[WSMOD_MAX_DATA_CENTER_ID]; ///< The realm data center id.
     char args[WSMOD_MAX_ARGS]; ///< Full argument string; empty = generate from the fields above.
 } WSModServerConfig;
 

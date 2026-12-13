@@ -63,6 +63,23 @@ static bool valid_language(const char* value) {
     return true;
 }
 
+/// Checks a realm data center id: 1 to 4 digits (0 to 9999).
+///
+/// @param value  The value to check.
+/// @return True if it is acceptable.
+static bool valid_data_center_id(const char* value) {
+    const size_t n = strlen(value);
+    if (n == 0 || n >= WSMOD_MAX_DATA_CENTER_ID) {
+        return false;
+    }
+    for (; *value; value++) {
+        if (!isdigit((unsigned char)*value)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Checks that every character is a visible ASCII character or a space.
 ///
 /// @param text  The text to check.
@@ -102,13 +119,11 @@ static bool set_value(WSModServerConfig* config, const char* key, const char* va
         strcpy(config->language, value);
     }
     else if (!strcmp(key, "realm_data_center_id")) {
-        char* end;
-        const unsigned long id = strtoul(value, &end, 10);
-        if (*value == '\0' || *end != '\0' || id > 9999) {
-            fail(err, size, line, "bad realm_data_center_id", value);
+        if (!valid_data_center_id(value)) {
+            fail(err, size, line, "bad realm_data_center_id (1-4 digits)", value);
             return false;
         }
-        config->realm_data_center_id = (unsigned)id;
+        strcpy(config->realm_data_center_id, value);
     }
     else if (!strcmp(key, "enabled")) {
         if (!strcmp(value, "yes") || !strcmp(value, "true") || !strcmp(value, "1")) {
@@ -146,7 +161,7 @@ bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* e
     out->enabled = true;
     strcpy(out->server, WSMOD_DEFAULT_SERVER);
     strcpy(out->language, WSMOD_DEFAULT_LANGUAGE);
-    out->realm_data_center_id = WSMOD_DEFAULT_REALM_DATA_CENTER_ID;
+    strcpy(out->realm_data_center_id, WSMOD_DEFAULT_REALM_DATA_CENTER_ID);
     err[0] = '\0';
 
     while (*p) {
@@ -189,9 +204,10 @@ bool wsmod_server_config_args(const WSModServerConfig* config, char* out, const 
     }
     else {
         n = snprintf(out, out_size,
-                     "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey WildStar /realmDataCenterId %u",
+                     "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey WildStar /realmDataCenterId %s",
                      config->server, config->server, config->language, config->server,
-                     config->realm_data_center_id);
+                     config->realm_data_center_id
+        );
     }
     return n > 0 && (size_t)n < out_size;
 }
@@ -205,11 +221,11 @@ const char* wsmod_server_config_default_text() {
         "# Which server this client connects to. The loader creates this file the first time the game\n"
         "# starts and reads it on every start. Change the values to use your own server.\n"
         "\n"
-        "server               = " WSMOD_DEFAULT_SERVER
+        "server = " WSMOD_DEFAULT_SERVER
         "\n"
-        "language             = " WSMOD_DEFAULT_LANGUAGE
-        "     # default en\n"
-        "realm_data_center_id = 9      # default 9\n"
+        "language = " WSMOD_DEFAULT_LANGUAGE
+        "\n"
+        "realm_data_center_id = " WSMOD_DEFAULT_REALM_DATA_CENTER_ID
         "\n"
         "# optional: stop supplying the arguments above (normal command-line arguments still work)\n"
         "# enabled = no\n"

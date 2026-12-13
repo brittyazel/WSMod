@@ -34,11 +34,11 @@ default server is [Bezgelor](https://bezgelor.com)**.
 The first time the game starts, the loader creates `Client64\wsmod\server.ini`:
 
 ```
-server               = bezgelor.com
-language             = en     # default en
-realm_data_center_id = 9      # default 9
+server = bezgelor.com
+language = en
+realm_data_center_id = 9
 
-# enabled = no                (shown commented out; uncomment to stop supplying arguments)
+# enabled = no   (shown commented out; uncomment to stop supplying arguments)
 ```
 
 Edit it to use another server (host name or IP, optional port). The generated arguments are the ones the
