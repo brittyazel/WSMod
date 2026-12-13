@@ -8,7 +8,7 @@ WildStar64.exe starts
     DllMain: open log, load the real system version.dll, hook the exe's entry point
   ... all other DLLs finish initialising ...
   the game's entry point runs -> our entry_detour             (src/features/startup.c)
-    1. wsmod/server.ini            (custom_server.c -> server_config.c, cmdline_rewrite.c, cmdline_override.c;
+    1. wsmod/server.ini            (custom_server.c -> server_config.c, cmdline_rewrite.c;
                                     creates the file with the Bezgelor defaults if missing)
     2. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     3. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
@@ -58,8 +58,7 @@ Three layers:
 | `server_config` | the Custom Server setting: defaults (Bezgelor), parse `server.ini`, build the client arguments, text of the created file | yes |
 | `cmdline_rewrite` | decide the command line the game should see | yes |
 | `patch` | check `expect`, then write; refuse on mismatch | no |
-| `cmdline_override` | build the rewritten command line and have the game shown it; no override if the line is already right | no |
-| `custom_server` | create/read `server.ini` and apply it at startup | no |
+| `custom_server` | create/read `server.ini`, build the command line the game should see and have the game shown it (no override if the line is already right) | no |
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
 | `startup` | startup order; acts only inside `WSMOD_TARGET_EXE` | no |
 

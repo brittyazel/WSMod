@@ -1,23 +1,30 @@
 // custom_server.c - applying the Custom Server setting
 //
-// Creates or reads wsmod/server.ini and hooks the command line so the client starts against the
-// configured server; normal command-line arguments are made to work regardless.
+// Creates or reads wsmod/server.ini and has the game shown a rewritten command line (rules in
+// cmdline_rewrite.h) so the client starts against the configured server; normal command-line
+// arguments are made to work regardless.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "custom_server.h"
 
-#include "cmdline_override.h"
 #include "../platform/encoding.h"
 #include "../platform/files.h"
 #include "../platform/log.h"
+#include "../platform/process.h"
+#include "cmdline_rewrite.h"
 #include "server_config.h"
 
 #include <stdlib.h>
 #include <string.h>
+#include <wchar.h>
 
 #define CONFIG_RELATIVE_PATH "wsmod\\server.ini"
+
+constexpr int MAX_COMMAND_LINE = 2048; // Windows' own limit is 32767; the game's arguments are far shorter
+
+static wchar_t g_rewritten[MAX_COMMAND_LINE]; // built once, so the pointer the game is given stays valid
 
 // The file's text: what is on disk, or (creating the file first) the defaults. NULL = do nothing.
 static char* load_or_create(const char* path) {
@@ -88,6 +95,32 @@ static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
     return true;
 }
 
+// override_command_line: builds the rewritten line from the process's real command line and, only if it
+// differs, has the game shown it instead. Returns false, leaving the command line untouched, if the
+// result does not fit or the override cannot be installed. `wanted_args` NULL supplements nothing.
+static bool override_command_line(const wchar_t* wanted_args) {
+    const wchar_t* real = wsmod_process_command_line();
+
+    // build the new line now, from the real one, before anything is overridden
+    if (!wsmod_cmdline_rewrite(real, wanted_args, g_rewritten, MAX_COMMAND_LINE)) {
+        wsmod_log("server: command line too long, left unchanged");
+        return false;
+    }
+
+    // already what the game expects (e.g. started by an old starter script): nothing to override
+    if (wcscmp(real, g_rewritten) == 0) {
+        wsmod_log("server: command line already in the form the game expects, left as is");
+        return true;
+    }
+
+    if (!wsmod_process_override_command_line(g_rewritten)) {
+        return false;
+    }
+
+    wsmod_log("server: the game will see command line: %ls", g_rewritten);
+    return true;
+}
+
 // wsmod_custom_server_apply: the whole Custom Server feature at startup, in two independent parts.
 // (1) Normal arguments always work: "WildStar64.exe /auth host ..." has its program name dropped so
 // the game accepts it. (2) When no arguments were given, server.ini supplies them (Bezgelor by
@@ -96,6 +129,6 @@ void wsmod_custom_server_apply() {
     wchar_t wide_args[WSMOD_MAX_ARGS];
     bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);
 
-    // the game starts either way; the hook logs its own success or failure
-    (void)wsmod_cmdline_override_apply(supplement ? wide_args : nullptr);
+    // the game starts either way; override_command_line logs its own success or failure
+    (void)override_command_line(supplement ? wide_args : nullptr);
 }
