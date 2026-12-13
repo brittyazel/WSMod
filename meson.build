@@ -51,15 +51,15 @@ platform_sources = files(
 
 # src/features/: what the loader actually does, built only on the platform API.
 feature_sources = files(
+    'src/features/byte_pattern.c',
     'src/features/cmdline_override.c',
     'src/features/cmdline_rewrite.c',
-    'src/features/hexbytes.c',
-    'src/features/startup.c',
+    'src/features/custom_server.c',
     'src/features/manifest.c',
     'src/features/mod_loader.c',
     'src/features/patch.c',
     'src/features/server_config.c',
-    'src/features/custom_server.c',
+    'src/features/startup.c',
     'src/features/textutil.c'
 )
 
@@ -126,8 +126,8 @@ endif
 # host unit tests: built for the build machine, with sanitizers. Only the feature modules that never
 # call into src/platform/ can be built this way; the rest are covered by the Wine test below.
 host_testable_sources = files(
+    'src/features/byte_pattern.c',
     'src/features/cmdline_rewrite.c',
-    'src/features/hexbytes.c',
     'src/features/manifest.c',
     'src/features/server_config.c',
     'src/features/textutil.c'

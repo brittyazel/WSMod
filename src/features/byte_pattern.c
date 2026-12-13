@@ -1,4 +1,4 @@
-// hexbytes.c - byte patterns
+// byte_pattern.c - byte patterns with wildcards
 //
 // Implements parsing of "48 89 ?? 5C" text into bytes plus a wildcard mask, and matching a pattern
 // against memory. Pure C, unit-tested on the host.
@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "hexbytes.h"
+#include "byte_pattern.h"
 
 #include <ctype.h>
 
@@ -24,9 +24,9 @@ static int hex_digit(char c) {
     return -1;
 }
 
-// wsmod_bytes_parse: turns "48 89 ?? 5C" into bytes plus a mask (?? = wildcard). Every token must
+// wsmod_byte_pattern_parse: turns "48 89 ?? 5C" into bytes plus a mask (?? = wildcard). Every token must
 // be exactly two characters; empty text, bad tokens or too many bytes fail.
-bool wsmod_bytes_parse(const char* text, WsmodBytes* out) {
+bool wsmod_byte_pattern_parse(const char* text, WsmodBytePattern* out) {
     const char* p = text;
     out->len = 0;
 
@@ -66,8 +66,8 @@ bool wsmod_bytes_parse(const char* text, WsmodBytes* out) {
     return out->len > 0;
 }
 
-// wsmod_bytes_is_concrete: true if the pattern has no wildcards (needed for bytes we WRITE).
-bool wsmod_bytes_is_concrete(const WsmodBytes* pattern) {
+// wsmod_byte_pattern_is_concrete: true if the pattern has no wildcards (needed for bytes we WRITE).
+bool wsmod_byte_pattern_is_concrete(const WsmodBytePattern* pattern) {
     for (size_t i = 0; i < pattern->len; i++) {
         if (pattern->mask[i] != 0xFF) {
             return false;
@@ -76,8 +76,8 @@ bool wsmod_bytes_is_concrete(const WsmodBytes* pattern) {
     return true;
 }
 
-// wsmod_bytes_match: true if `actual` equals the pattern at every non-wildcard position.
-bool wsmod_bytes_match(const WsmodBytes* pattern, const uint8_t* actual) {
+// wsmod_byte_pattern_match: true if `actual` equals the pattern at every non-wildcard position.
+bool wsmod_byte_pattern_match(const WsmodBytePattern* pattern, const uint8_t* actual) {
     for (size_t i = 0; i < pattern->len; i++) {
         if ((actual[i] & pattern->mask[i]) != (pattern->bytes[i] & pattern->mask[i])) {
             return false;

@@ -40,12 +40,12 @@ WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch) {
     }
 
     // 2. already patched (e.g. applied twice): nothing to do
-    if (wsmod_bytes_match(&patch->write, target)) {
+    if (wsmod_byte_pattern_match(&patch->write, target)) {
         return WSMOD_PATCH_ALREADY_APPLIED;
     }
 
     // 3. the safety check: only touch bytes that are exactly what the manifest was written against
-    if (!wsmod_bytes_match(&patch->expect, target)) {
+    if (!wsmod_byte_pattern_match(&patch->expect, target)) {
         char actual[3 * WSMOD_MAX_PATTERN_BYTES + 1];
         format_bytes(target, length, actual, sizeof actual);
         wsmod_log("patch '%s': found %s", patch->name, actual);

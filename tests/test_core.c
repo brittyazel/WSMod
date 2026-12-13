@@ -1,12 +1,12 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable feature modules (hexbytes, manifest, server_config, cmdline_rewrite, textutil), built with AddressSanitizer
+// Tests of the host-testable feature modules (byte_pattern, manifest, server_config, cmdline_rewrite, textutil), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "../src/features/hexbytes.h"
+#include "../src/features/byte_pattern.h"
 #include "../src/features/manifest.h"
 #include "../src/features/server_config.h"
 #include "../src/features/textutil.h"
@@ -20,30 +20,30 @@ static int failures;
 
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
-// test_hexbytes: byte-pattern parsing and matching, including wildcards and malformed input.
-static void test_hexbytes() {
-    WsmodBytes b;
-    CHECK(wsmod_bytes_parse("48 89 5c ?? 57", &b));
+// test_byte_pattern: byte-pattern parsing and matching, including wildcards and malformed input.
+static void test_byte_pattern() {
+    WsmodBytePattern b;
+    CHECK(wsmod_byte_pattern_parse("48 89 5c ?? 57", &b));
     CHECK(b.len == 5 && b.bytes[0] == 0x48 && b.bytes[2] == 0x5c && b.mask[3] == 0 && b.mask[4] == 0xFF);
-    CHECK(!wsmod_bytes_is_concrete(&b));
+    CHECK(!wsmod_byte_pattern_is_concrete(&b));
 
     const uint8_t hit[] = {0x48, 0x89, 0x5c, 0x99, 0x57};
     const uint8_t miss[] = {0x48, 0x89, 0x5d, 0x99, 0x57};
-    CHECK(wsmod_bytes_match(&b, hit));
-    CHECK(!wsmod_bytes_match(&b, miss));
+    CHECK(wsmod_byte_pattern_match(&b, hit));
+    CHECK(!wsmod_byte_pattern_match(&b, miss));
 
-    CHECK(!wsmod_bytes_parse("", &b));
-    CHECK(!wsmod_bytes_parse("   ", &b));
-    CHECK(!wsmod_bytes_parse("4", &b));
-    CHECK(!wsmod_bytes_parse("489", &b));
-    CHECK(!wsmod_bytes_parse("zz", &b));
-    CHECK(!wsmod_bytes_parse("?1", &b));
+    CHECK(!wsmod_byte_pattern_parse("", &b));
+    CHECK(!wsmod_byte_pattern_parse("   ", &b));
+    CHECK(!wsmod_byte_pattern_parse("4", &b));
+    CHECK(!wsmod_byte_pattern_parse("489", &b));
+    CHECK(!wsmod_byte_pattern_parse("zz", &b));
+    CHECK(!wsmod_byte_pattern_parse("?1", &b));
 
     char big[3 * (WSMOD_MAX_PATTERN_BYTES + 1) + 1] = "";
     for (int i = 0; i <= WSMOD_MAX_PATTERN_BYTES; i++) {
         strcat(big, "90 ");
     }
-    CHECK(!wsmod_bytes_parse(big, &b));
+    CHECK(!wsmod_byte_pattern_parse(big, &b));
 }
 
 // test_manifest_ok: a valid patch manifest (CRLF line endings, comments, va and rva, enabled flag).
@@ -200,7 +200,7 @@ static void test_textutil() {
 
 // main: runs every test and exits non-zero if any check failed.
 int main() {
-    test_hexbytes();
+    test_byte_pattern();
     test_manifest_ok();
     test_manifest_errors();
     test_server_config();

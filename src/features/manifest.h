@@ -19,7 +19,7 @@
 #ifndef WSMOD_MANIFEST_H
 #define WSMOD_MANIFEST_H
 
-#include "hexbytes.h"
+#include "byte_pattern.h"
 
 constexpr int WSMOD_MAX_PATCHES = 256;
 constexpr int WSMOD_MAX_NAME = 64;
@@ -28,8 +28,8 @@ constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull; // image bas
 typedef struct {
     char name[WSMOD_MAX_NAME];
     uint32_t rva;
-    WsmodBytes expect;
-    WsmodBytes write;
+    WsmodBytePattern expect;
+    WsmodBytePattern write;
     bool enabled;
 } WsmodPatch;
 

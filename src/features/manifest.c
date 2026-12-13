@@ -73,7 +73,7 @@ static bool finish_block(const Block* b, WsmodManifest* out, char* err, size_t e
         fail(err, err_size, b->start_line, b->patch.name, "'expect' and 'write' must have the same length");
         return false;
     }
-    if (!wsmod_bytes_is_concrete(&b->patch.write)) {
+    if (!wsmod_byte_pattern_is_concrete(&b->patch.write)) {
         fail(err, err_size, b->start_line, b->patch.name, "'write' must not contain ??");
         return false;
     }
@@ -134,14 +134,14 @@ static bool parse_key(Block* b, const char* key, const char* value, unsigned lin
         b->has_address = true;
     }
     else if (!strcmp(key, "expect")) {
-        if (!wsmod_bytes_parse(value, &b->patch.expect)) {
+        if (!wsmod_byte_pattern_parse(value, &b->patch.expect)) {
             fail(err, err_size, line, "bad byte pattern", value);
             return false;
         }
         b->has_expect = true;
     }
     else if (!strcmp(key, "write")) {
-        if (!wsmod_bytes_parse(value, &b->patch.write)) {
+        if (!wsmod_byte_pattern_parse(value, &b->patch.write)) {
             fail(err, err_size, line, "bad byte pattern", value);
             return false;
         }

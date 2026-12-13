@@ -42,7 +42,7 @@ marked "host-tested" also never call into the platform layer, so the unit tests 
 
 | Module | Job | Host-tested |
 |---|---|---|
-| `hexbytes` | parse `48 89 ?? 5C` patterns | yes |
+| `byte_pattern` | parse `48 89 ?? 5C` patterns | yes |
 | `manifest` | parse `patches.ini` into patch records | yes |
 | `server_config` | the Custom Server setting: defaults (Bezgelor), parse `server.ini`, build the client arguments, text of the created file | yes |
 | `cmdline_rewrite` | decide the command line the game should see | yes |
@@ -65,7 +65,7 @@ marked "host-tested" also never call into the platform layer, so the unit tests 
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `hexbytes`, `manifest`, `server_config` and `cmdline_rewrite`, including malformed input and argument-injection attempts.
+- `tests/test_core.c`: host tests of `byte_pattern`, `manifest`, `server_config` and `cmdline_rewrite`, including malformed input and argument-injection attempts.
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and the Custom Server setting: `server.ini` is created with the Bezgelor
