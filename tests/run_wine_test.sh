@@ -5,7 +5,7 @@
 # wrong-bytes patch is refused, and a mod hooks a function. Uses a throwaway Wine prefix.
 #
 # Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR
-# (Meson passes the built files: meson test -C build --suite wine)
+# (Meson passes the built files: meson test -C buildDir --suite wine)
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.

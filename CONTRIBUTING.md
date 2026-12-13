@@ -15,9 +15,9 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 
 ## Build and test
 ```
-meson setup build --cross-file cross/mingw64.txt
-meson compile -C build
-meson test -C build            # host unit tests + Wine integration test
+meson setup buildDir --cross-file cross/mingw64.txt
+meson compile -C buildDir
+meson test -C buildDir            # host unit tests + Wine integration test
 ```
 Add a unit test to `tests/test_core.c` for any new pure module, and a check to
 `tests/run_wine_test.sh` for any behaviour that needs a running process.

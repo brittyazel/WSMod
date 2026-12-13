@@ -16,17 +16,17 @@ jobs:
           sudo apt-get install -y meson ninja-build gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine64
 
       - name: Configure (cross build for Windows)
-        run: meson setup build --cross-file cross/mingw64.txt
+        run: meson setup buildDir --cross-file cross/mingw64.txt
 
       - name: Build
-        run: meson compile -C build
+        run: meson compile -C buildDir
       - name: Unit tests (native, ASan/UBSan)
-        run: meson test -C build --suite host --print-errorlogs
+        run: meson test -C buildDir --suite host --print-errorlogs
 
       - name: Integration test (Wine, stand-in program)
-        run: meson test -C build --suite wine --print-errorlogs
+        run: meson test -C buildDir --suite wine --print-errorlogs
 
       - uses: actions/upload-artifact@v7
         with:
           name: version-dll
-          path: build/version.dll
+          path: buildDir/version.dll

@@ -1,12 +1,10 @@
-/*
- * mod_loader.c - loading mod DLLs
- *
- * Finds *.dll in wsmod\mods, loads each in name order, and calls its WsModInit with the WsModApi
- * table (include/wsmod_api.h). One failing mod never stops the others.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// mod_loader.c - loading mod DLLs
+//
+// Finds *.dll in wsmod\mods, loads each in name order, and calls its WsModInit with the WsModApi
+// table (include/wsmod_api.h). One failing mod never stops the others.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "mod_loader.h"
 
@@ -22,13 +20,13 @@
 
 #define MAX_MODS 64
 
-/* api_rva_to_ptr: the WsModApi.rva_to_ptr entry that mods call (forwards to the image module). */
+// api_rva_to_ptr: the WsModApi.rva_to_ptr entry that mods call (forwards to the image module).
 static void *api_rva_to_ptr(uint32_t rva, size_t length)
 {
     return wsmod_image_rva_to_ptr(rva, length);
 }
 
-/* Mods keep the pointer they are given, so the table must live as long as the process. */
+// Mods keep the pointer they are given, so the table must live as long as the process.
 static const WsModApi *api_table(void)
 {
     static WsModApi api;
@@ -41,13 +39,13 @@ static const WsModApi *api_table(void)
     return &api;
 }
 
-/* compare_names: qsort callback, case-insensitive, so mods load in a predictable order. */
+// compare_names: qsort callback, case-insensitive, so mods load in a predictable order.
 static int compare_names(const void *a, const void *b)
 {
     return _stricmp((const char *)a, (const char *)b);
 }
 
-/* File names of the DLLs in `folder`, sorted. Returns the count. */
+// File names of the DLLs in `folder`, sorted. Returns the count.
 static size_t list_dlls(const char *folder, char names[MAX_MODS][MAX_PATH])
 {
     char pattern[MAX_PATH];
@@ -67,8 +65,8 @@ static size_t list_dlls(const char *folder, char names[MAX_MODS][MAX_PATH])
     return count;
 }
 
-/* load_one: loads one mod DLL, finds its WsModInit export and calls it with the API.
- * Logs and returns false at the first thing that goes wrong; one bad mod never stops the others. */
+// load_one: loads one mod DLL, finds its WsModInit export and calls it with the API.
+// Logs and returns false at the first thing that goes wrong; one bad mod never stops the others.
 static bool load_one(const char *path, const char *name, const WsModApi *api)
 {
     HMODULE module = LoadLibraryA(path);
@@ -89,11 +87,11 @@ static bool load_one(const char *path, const char *name, const WsModApi *api)
     return true;
 }
 
-/* wsmod_mods_load_all: loads every *.dll in wsmod\mods in name order. A missing folder is normal
- * (no mods). Returns how many mods initialised successfully. */
+// wsmod_mods_load_all: loads every *.dll in wsmod\mods in name order. A missing folder is normal
+// (no mods). Returns how many mods initialised successfully.
 size_t wsmod_mods_load_all(void)
 {
-    static char names[MAX_MODS][MAX_PATH]; /* static: 16 KB is too much for the stack */
+    static char names[MAX_MODS][MAX_PATH]; // static: 16 KB is too much for the stack
     char folder[MAX_PATH], path[MAX_PATH];
     const WsModApi *api = api_table();
     size_t loaded = 0;

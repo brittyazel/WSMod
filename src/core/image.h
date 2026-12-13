@@ -1,12 +1,10 @@
-/*
- * image - facts about the host executable (WildStar64.exe) loaded in this process.
- *
- * Everything the mod system addresses is an RVA (offset from the image base),
- * converted to a real pointer here, so relocation never matters.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// image - facts about the host executable (WildStar64.exe) loaded in this process.
+//
+// Everything the mod system addresses is an RVA (offset from the image base),
+// converted to a real pointer here, so relocation never matters.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #ifndef WSMOD_IMAGE_H
 #define WSMOD_IMAGE_H
@@ -15,21 +13,21 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Where the game exe is loaded in this process (not always 0x140000000). */
+// Where the game exe is loaded in this process (not always 0x140000000).
 uintptr_t wsmod_image_base(void);
-/* Offset of the exe's entry point, from its PE header. */
+// Offset of the exe's entry point, from its PE header.
 uint32_t  wsmod_image_entry_rva(void);
 
-/* Pointer to image offset `rva`, or NULL if [rva, rva + length) is not inside the image. */
+// Pointer to image offset `rva`, or NULL if [rva, rva + length) is not inside the image.
 void *wsmod_image_rva_to_ptr(uint32_t rva, size_t length);
 
-/* True if `address` points inside the game image. */
+// True if `address` points inside the game image.
 bool wsmod_image_contains(const void *address);
 
-/* Folder containing the host exe, without trailing slash. False if it does not fit in `size`. */
+// Folder containing the host exe, without trailing slash. False if it does not fit in `size`.
 bool wsmod_image_directory(char *buffer, size_t size);
 
-/* File name of the host exe, e.g. "WildStar64.exe". */
+// File name of the host exe, e.g. "WildStar64.exe".
 bool wsmod_image_file_name(char *buffer, size_t size);
 
 #endif

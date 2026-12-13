@@ -1,12 +1,10 @@
-/*
- * files.c - reading and creating text files in the install folder
- *
- * Builds paths next to the game exe, reads small text files, tests for existence, and creates a
- * new file without ever overwriting an existing one.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// files.c - reading and creating text files in the install folder
+//
+// Builds paths next to the game exe, reads small text files, tests for existence, and creates a
+// new file without ever overwriting an existing one.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "files.h"
 
@@ -19,7 +17,7 @@
 
 #define MAX_TEXT_BYTES (1u << 20)
 
-/* wsmod_files_install_path: builds "<folder of the exe>\<relative>" into `out`. */
+// wsmod_files_install_path: builds "<folder of the exe>\<relative>" into `out`.
 bool wsmod_files_install_path(const char *relative, char *out, size_t out_size)
 {
     char folder[MAX_PATH];
@@ -28,14 +26,14 @@ bool wsmod_files_install_path(const char *relative, char *out, size_t out_size)
     return n > 0 && (size_t)n < out_size;
 }
 
-/* wsmod_files_read_text: reads a whole file into a malloc'd NUL-terminated string (caller frees).
- * Returns NULL if it cannot be opened or read, or is bigger than MAX_TEXT_BYTES. */
+// wsmod_files_read_text: reads a whole file into a malloc'd NUL-terminated string (caller frees).
+// Returns NULL if it cannot be opened or read, or is bigger than MAX_TEXT_BYTES.
 char *wsmod_files_read_text(const char *path)
 {
     HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE) return NULL;
 
-    /* refuse huge files: the loader only ever reads small text configs */
+    // refuse huge files: the loader only ever reads small text configs
     DWORD size = GetFileSize(file, NULL), got = 0;
     char *text = (size != INVALID_FILE_SIZE && size <= MAX_TEXT_BYTES) ? malloc((size_t)size + 1) : NULL;
     if (text && ReadFile(file, text, size, &got, NULL) && got == size) {
@@ -48,14 +46,14 @@ char *wsmod_files_read_text(const char *path)
     return text;
 }
 
-/* wsmod_files_exists: true if a file or folder exists at `path`. */
+// wsmod_files_exists: true if a file or folder exists at `path`.
 bool wsmod_files_exists(const char *path)
 {
     return GetFileAttributesA(path) != INVALID_FILE_ATTRIBUTES;
 }
 
-/* wsmod_files_create_text: creates a new file holding `text`, first making its parent folder.
- * CREATE_NEW makes an existing file fail instead of being overwritten. */
+// wsmod_files_create_text: creates a new file holding `text`, first making its parent folder.
+// CREATE_NEW makes an existing file fail instead of being overwritten.
 bool wsmod_files_create_text(const char *path, const char *text)
 {
     char folder[MAX_PATH];
@@ -63,7 +61,7 @@ bool wsmod_files_create_text(const char *path, const char *text)
     if (slash && (size_t)(slash - path) < sizeof folder) {
         memcpy(folder, path, (size_t)(slash - path));
         folder[slash - path] = '\0';
-        CreateDirectoryA(folder, NULL); /* fine if it already exists */
+        CreateDirectoryA(folder, NULL); // fine if it already exists
     }
 
     HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);

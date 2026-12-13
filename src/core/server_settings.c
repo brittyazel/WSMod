@@ -1,12 +1,10 @@
-/*
- * server_settings.c - applying the Custom Server setting
- *
- * Creates or reads wsmod/server.ini and hooks the command line so the client starts against the
- * configured server; normal command-line arguments are made to work regardless.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// server_settings.c - applying the Custom Server setting
+//
+// Creates or reads wsmod/server.ini and hooks the command line so the client starts against the
+// configured server; normal command-line arguments are made to work regardless.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "server_settings.h"
 
@@ -21,7 +19,7 @@
 
 #define CONFIG_RELATIVE_PATH "wsmod\\server.ini"
 
-/* The file's text: what is on disk, or (creating the file first) the defaults. NULL = do nothing. */
+// The file's text: what is on disk, or (creating the file first) the defaults. NULL = do nothing.
 static char *load_or_create(const char *path)
 {
     char *text = wsmod_files_read_text(path);
@@ -43,17 +41,17 @@ static char *load_or_create(const char *path)
     return copy;
 }
 
-/* read_supplement_args: the argument string to supply when the game is started without any, read
- * from server.ini (created with the defaults if missing). False means "supply nothing": the file is
- * unreadable, has a mistake, or says enabled = no. Each case is logged. */
+// read_supplement_args: the argument string to supply when the game is started without any, read
+// from server.ini (created with the defaults if missing). False means "supply nothing": the file is
+// unreadable, has a mistake, or says enabled = no. Each case is logged.
 static bool read_supplement_args(wchar_t *wide_args, size_t wide_count)
 {
     char path[MAX_PATH], error[256], args[WSMOD_MAX_ARGS];
-    static WsmodServerConfig config; /* keep off the stack */
+    static WsmodServerConfig config; // keep off the stack
 
     if (!wsmod_files_install_path(CONFIG_RELATIVE_PATH, path, sizeof path)) return false;
 
-    /* 1. get the file's text (creating the file on first start) */
+    // 1. get the file's text (creating the file on first start)
     char *text = load_or_create(path);
     if (!text) return false;
 
@@ -61,10 +59,10 @@ static bool read_supplement_args(wchar_t *wide_args, size_t wide_count)
     free(text);
     if (!parsed) { wsmod_log("server: %s rejected, nothing will be supplied (%s)", CONFIG_RELATIVE_PATH, error); return false; }
 
-    /* 2. the user can turn supplying off without deleting the file (it would be recreated) */
+    // 2. the user can turn supplying off without deleting the file (it would be recreated)
     if (!config.enabled) { wsmod_log("server: supplying arguments disabled by enabled = no"); return false; }
 
-    /* 3. build the argument string, and convert it to UTF-16 as the command-line hook wants */
+    // 3. build the argument string, and convert it to UTF-16 as the command-line hook wants
     if (!wsmod_server_config_args(&config, args, sizeof args)) {
         wsmod_log("server: arguments too long, nothing will be supplied");
         return false;
@@ -76,10 +74,10 @@ static bool read_supplement_args(wchar_t *wide_args, size_t wide_count)
     return true;
 }
 
-/* wsmod_server_settings_apply: the whole Custom Server feature at startup, in two independent parts.
- * (1) Normal arguments always work: "WildStar64.exe /auth host ..." has its program name dropped so
- * the game accepts it. (2) When no arguments were given, server.ini supplies them (Bezgelor by
- * default); that part is skipped if the file is disabled or invalid. */
+// wsmod_server_settings_apply: the whole Custom Server feature at startup, in two independent parts.
+// (1) Normal arguments always work: "WildStar64.exe /auth host ..." has its program name dropped so
+// the game accepts it. (2) When no arguments were given, server.ini supplies them (Bezgelor by
+// default); that part is skipped if the file is disabled or invalid.
 void wsmod_server_settings_apply(void)
 {
     wchar_t wide_args[WSMOD_MAX_ARGS];

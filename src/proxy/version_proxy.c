@@ -1,12 +1,10 @@
-/*
- * version_proxy.c - the VERSION.dll forwarding layer
- *
- * Loads the real system VERSION.dll by full path and exports one typed wrapper per function, each
- * passing the call straight through, so the game cannot tell the proxy is there.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// version_proxy.c - the VERSION.dll forwarding layer
+//
+// Loads the real system VERSION.dll by full path and exports one typed wrapper per function, each
+// passing the call straight through, so the game cannot tell the proxy is there.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "version_proxy.h"
 
@@ -14,11 +12,9 @@
 
 #include <windows.h>
 
-/*
- * Everything below is the proxy proper: one typed wrapper per VERSION.dll export. They are written out in full (no macros)
- * so each is easy to read and to compare with <winver.h>. version.def maps the
- * exported name "X" to "proxy_X".
- */
+// Everything below is the proxy proper: one typed wrapper per VERSION.dll export. They are written out in full (no macros)
+// so each is easy to read and to compare with <winver.h>. version.def maps the
+// exported name "X" to "proxy_X".
 
 typedef BOOL  (WINAPI *GetFileVersionInfoA_t)(LPCSTR, DWORD, DWORD, LPVOID);
 typedef BOOL  (WINAPI *GetFileVersionInfoW_t)(LPCWSTR, DWORD, DWORD, LPVOID);
@@ -56,7 +52,7 @@ static struct {
     VerQueryValueW_t            VerQueryValueW;
 } real;
 
-/* Export name -> slot in `real`, used once to resolve everything. */
+// Export name -> slot in `real`, used once to resolve everything.
 static const struct { const char *name; void **slot; } k_exports[] = {
     {"GetFileVersionInfoA",       (void **)&real.GetFileVersionInfoA},
     {"GetFileVersionInfoW",       (void **)&real.GetFileVersionInfoW},
@@ -76,14 +72,14 @@ static const struct { const char *name; void **slot; } k_exports[] = {
     {"VerQueryValueW",            (void **)&real.VerQueryValueW},
 };
 
-/* wsmod_version_proxy_init: loads the real VERSION.dll from the Windows system folder by full path
- * (so it can never resolve back to this proxy) and looks up every export in the `real` table. */
+// wsmod_version_proxy_init: loads the real VERSION.dll from the Windows system folder by full path
+// (so it can never resolve back to this proxy) and looks up every export in the `real` table.
 bool wsmod_version_proxy_init(void)
 {
     char path[MAX_PATH];
     UINT n = GetSystemDirectoryA(path, sizeof path);
     if (n == 0 || n + sizeof "\\version.dll" > sizeof path) return false;
-    lstrcatA(path, "\\version.dll"); /* full path: never resolves to this proxy */
+    lstrcatA(path, "\\version.dll"); // full path: never resolves to this proxy
 
     HMODULE module = LoadLibraryA(path);
     if (!module) {
@@ -97,86 +93,86 @@ bool wsmod_version_proxy_init(void)
     return true;
 }
 
-/* REQUIRE: shared first line of every wrapper below. If the real function was not found, fail the
- * call with a proper error code and return `failure`; otherwise fall through. */
+// REQUIRE: shared first line of every wrapper below. If the real function was not found, fail the
+// call with a proper error code and return `failure`; otherwise fall through.
 #define REQUIRE(fn, failure) do { if (!real.fn) { SetLastError(ERROR_PROC_NOT_FOUND); return failure; } } while (0)
 
-/* GetFileVersionInfoA: exported as "GetFileVersionInfoA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoA: exported as "GetFileVersionInfoA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 BOOL WINAPI proxy_GetFileVersionInfoA(LPCSTR a, DWORD b, DWORD c, LPVOID d)
 { REQUIRE(GetFileVersionInfoA, FALSE); return real.GetFileVersionInfoA(a, b, c, d); }
 
-/* GetFileVersionInfoW: exported as "GetFileVersionInfoW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoW: exported as "GetFileVersionInfoW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 BOOL WINAPI proxy_GetFileVersionInfoW(LPCWSTR a, DWORD b, DWORD c, LPVOID d)
 { REQUIRE(GetFileVersionInfoW, FALSE); return real.GetFileVersionInfoW(a, b, c, d); }
 
-/* GetFileVersionInfoExA: exported as "GetFileVersionInfoExA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoExA: exported as "GetFileVersionInfoExA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 BOOL WINAPI proxy_GetFileVersionInfoExA(DWORD a, LPCSTR b, DWORD c, DWORD d, LPVOID e)
 { REQUIRE(GetFileVersionInfoExA, FALSE); return real.GetFileVersionInfoExA(a, b, c, d, e); }
 
-/* GetFileVersionInfoExW: exported as "GetFileVersionInfoExW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoExW: exported as "GetFileVersionInfoExW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 BOOL WINAPI proxy_GetFileVersionInfoExW(DWORD a, LPCWSTR b, DWORD c, DWORD d, LPVOID e)
 { REQUIRE(GetFileVersionInfoExW, FALSE); return real.GetFileVersionInfoExW(a, b, c, d, e); }
 
-/* GetFileVersionInfoSizeA: exported as "GetFileVersionInfoSizeA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoSizeA: exported as "GetFileVersionInfoSizeA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_GetFileVersionInfoSizeA(LPCSTR a, LPDWORD b)
 { REQUIRE(GetFileVersionInfoSizeA, 0); return real.GetFileVersionInfoSizeA(a, b); }
 
-/* GetFileVersionInfoSizeW: exported as "GetFileVersionInfoSizeW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoSizeW: exported as "GetFileVersionInfoSizeW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_GetFileVersionInfoSizeW(LPCWSTR a, LPDWORD b)
 { REQUIRE(GetFileVersionInfoSizeW, 0); return real.GetFileVersionInfoSizeW(a, b); }
 
-/* GetFileVersionInfoSizeExA: exported as "GetFileVersionInfoSizeExA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoSizeExA: exported as "GetFileVersionInfoSizeExA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_GetFileVersionInfoSizeExA(DWORD a, LPCSTR b, LPDWORD c)
 { REQUIRE(GetFileVersionInfoSizeExA, 0); return real.GetFileVersionInfoSizeExA(a, b, c); }
 
-/* GetFileVersionInfoSizeExW: exported as "GetFileVersionInfoSizeExW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// GetFileVersionInfoSizeExW: exported as "GetFileVersionInfoSizeExW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_GetFileVersionInfoSizeExW(DWORD a, LPCWSTR b, LPDWORD c)
 { REQUIRE(GetFileVersionInfoSizeExW, 0); return real.GetFileVersionInfoSizeExW(a, b, c); }
 
-/* VerFindFileA: exported as "VerFindFileA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerFindFileA: exported as "VerFindFileA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_VerFindFileA(DWORD a, LPCSTR b, LPCSTR c, LPCSTR d, LPSTR e, PUINT f, LPSTR g, PUINT h)
 { REQUIRE(VerFindFileA, 0); return real.VerFindFileA(a, b, c, d, e, f, g, h); }
 
-/* VerFindFileW: exported as "VerFindFileW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerFindFileW: exported as "VerFindFileW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_VerFindFileW(DWORD a, LPCWSTR b, LPCWSTR c, LPCWSTR d, LPWSTR e, PUINT f, LPWSTR g, PUINT h)
 { REQUIRE(VerFindFileW, 0); return real.VerFindFileW(a, b, c, d, e, f, g, h); }
 
-/* VerInstallFileA: exported as "VerInstallFileA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerInstallFileA: exported as "VerInstallFileA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_VerInstallFileA(DWORD a, LPCSTR b, LPCSTR c, LPCSTR d, LPCSTR e, LPCSTR f, LPSTR g, PUINT h)
 { REQUIRE(VerInstallFileA, 0); return real.VerInstallFileA(a, b, c, d, e, f, g, h); }
 
-/* VerInstallFileW: exported as "VerInstallFileW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerInstallFileW: exported as "VerInstallFileW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_VerInstallFileW(DWORD a, LPCWSTR b, LPCWSTR c, LPCWSTR d, LPCWSTR e, LPCWSTR f, LPWSTR g, PUINT h)
 { REQUIRE(VerInstallFileW, 0); return real.VerInstallFileW(a, b, c, d, e, f, g, h); }
 
-/* VerLanguageNameA: exported as "VerLanguageNameA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerLanguageNameA: exported as "VerLanguageNameA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_VerLanguageNameA(DWORD a, LPSTR b, DWORD c)
 { REQUIRE(VerLanguageNameA, 0); return real.VerLanguageNameA(a, b, c); }
 
-/* VerLanguageNameW: exported as "VerLanguageNameW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerLanguageNameW: exported as "VerLanguageNameW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 DWORD WINAPI proxy_VerLanguageNameW(DWORD a, LPWSTR b, DWORD c)
 { REQUIRE(VerLanguageNameW, 0); return real.VerLanguageNameW(a, b, c); }
 
-/* VerQueryValueA: exported as "VerQueryValueA"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerQueryValueA: exported as "VerQueryValueA"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 BOOL WINAPI proxy_VerQueryValueA(LPCVOID a, LPCSTR b, LPVOID *c, PUINT d)
 { REQUIRE(VerQueryValueA, FALSE); return real.VerQueryValueA(a, b, c, d); }
 
-/* VerQueryValueW: exported as "VerQueryValueW"; passes the call to the real VERSION.dll unchanged
- * (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it). */
+// VerQueryValueW: exported as "VerQueryValueW"; passes the call to the real VERSION.dll unchanged
+// (fails cleanly with ERROR_PROC_NOT_FOUND if the real DLL lacks it).
 BOOL WINAPI proxy_VerQueryValueW(LPCVOID a, LPCWSTR b, LPVOID *c, PUINT d)
 { REQUIRE(VerQueryValueW, FALSE); return real.VerQueryValueW(a, b, c, d); }

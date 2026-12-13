@@ -77,7 +77,7 @@ calls see the rewritten line. A `server.ini` that exists but has a mistake in it
 | `src/core/` | the loader: log, image/RVA helpers, memory writes, patch engine, manifest parser, hook wrapper, mod loader |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `mods/` | mods; `example_trace/` (C) and `example_cpp/` (C++) are templates |
-| `third_party/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
+| `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
 | `tests/` | host unit tests and the Wine integration test |
 
 ## Build and test
@@ -85,13 +85,13 @@ calls see the rewritten line. A `server.ini` that exists but has a mistake in it
 Needs [Meson](https://mesonbuild.com) and Ninja, `x86_64-w64-mingw32-gcc` (MinGW-w64), a native `gcc`, and (for the integration test) Wine.
 
 ```
-meson setup build --cross-file cross/mingw64.txt
-meson compile -C build                  # build/version.dll, build/mods/example_trace.dll
-meson test -C build --suite host        # unit tests of the pure modules, with ASan/UBSan
-meson test -C build --suite wine        # proxy + entry hook + patch + hook, against a stand-in program under Wine
+meson setup buildDir --cross-file cross/mingw64.txt
+meson compile -C buildDir                  # buildDir/version.dll, buildDir/mods/example_trace.dll
+meson test -C buildDir --suite host        # unit tests of the pure modules, with ASan/UBSan
+meson test -C buildDir --suite wine        # proxy + entry hook + patch + hook, against a stand-in program under Wine
 ```
 
-`build/version.dll` is the file you install. The Wine test uses a throwaway Wine prefix
+`buildDir/version.dll` is the file you install. The Wine test uses a throwaway Wine prefix
 (`WSMOD_WINEPREFIX`, default `~/.cache/wsmod-wine-prefix`) and a small stand-in program, **not the game**.
 The example mod hooks the function whose RVA is in the environment variable `WSMOD_TRACE_RVA`.
 
@@ -144,13 +144,13 @@ and mod hooks. No game patches or mods ship yet.
   [Linux client guide](https://bezgelor.com/community/docs/linux-client), which also explains why the
   client needs those arguments to start. Thank you to the Bezgelor team.
 - **[MinHook](https://github.com/TsudaKageyu/minhook)** by Tsuda Kageyu, the x64 detour engine the hooks
-  are built on (BSD-2-Clause, bundled in `third_party/minhook/`; its notice is reproduced in
+  are built on (BSD-2-Clause, bundled in `libs`; its notice is reproduced in
   [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
 
 ## License
 
 The loader is released under the [MIT License](LICENSE); every source file carries an
-`SPDX-License-Identifier: MIT` header. `third_party/minhook/` is MinHook, which keeps its own BSD-2-Clause
+`SPDX-License-Identifier: MIT` header. `libs` is MinHook, which keeps its own BSD-2-Clause
 license (see its `LICENSE.txt`). This project contains no game code or game files.
 
 ## Disclaimer

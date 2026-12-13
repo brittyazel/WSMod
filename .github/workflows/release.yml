@@ -31,12 +31,12 @@ jobs:
 
       - name: Build and test
         run: |
-          meson setup build --cross-file cross/mingw64.txt
-          meson compile -C build
-          meson test -C build --print-errorlogs
+          meson setup buildDir --cross-file cross/mingw64.txt
+          meson compile -C buildDir
+          meson test -C buildDir --print-errorlogs
 
       - name: Package
-        run: scripts/package_release.sh build dist
+        run: scripts/package_release.sh buildDir dist
 
       - name: Publish the release
         uses: softprops/action-gh-release@v3

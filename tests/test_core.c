@@ -1,12 +1,10 @@
-/*
- * test_core.c - host unit tests
- *
- * Tests of the pure modules (hexbytes, manifest, server_config, cmdline), built with AddressSanitizer
- * and UndefinedBehaviorSanitizer. Run: meson test -C build --suite host
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// test_core.c - host unit tests
+//
+// Tests of the pure modules (hexbytes, manifest, server_config, cmdline), built with AddressSanitizer
+// and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../src/core/hexbytes.h"
 #include "../src/core/manifest.h"
@@ -21,7 +19,7 @@ static int failures;
 
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
-/* test_hexbytes: byte-pattern parsing and matching, including wildcards and malformed input. */
+// test_hexbytes: byte-pattern parsing and matching, including wildcards and malformed input.
 static void test_hexbytes(void)
 {
     WsmodBytes b;
@@ -46,7 +44,7 @@ static void test_hexbytes(void)
     CHECK(!wsmod_bytes_parse(big, &b));
 }
 
-/* test_manifest_ok: a valid patch manifest (CRLF line endings, comments, va and rva, enabled flag). */
+// test_manifest_ok: a valid patch manifest (CRLF line endings, comments, va and rva, enabled flag).
 static void test_manifest_ok(void)
 {
     static WsmodManifest m;
@@ -72,7 +70,7 @@ static void test_manifest_ok(void)
     CHECK(wsmod_manifest_parse("", &m, err, sizeof err) && m.count == 0);
 }
 
-/* expect_error: the manifest `text` must be rejected, with `needle` in the error message. */
+// expect_error: the manifest `text` must be rejected, with `needle` in the error message.
 static void expect_error(const char *text, const char *needle)
 {
     static WsmodManifest m;
@@ -84,7 +82,7 @@ static void expect_error(const char *text, const char *needle)
     }
 }
 
-/* test_manifest_errors: every way a manifest can be wrong must be rejected with a clear message. */
+// test_manifest_errors: every way a manifest can be wrong must be rejected with a clear message.
 static void test_manifest_errors(void)
 {
     expect_error("va = 1\n", "outside");
@@ -104,8 +102,8 @@ static void test_manifest_errors(void)
 }
 
 
-/* test_server_config: the created server.ini parses back to the Bezgelor defaults, overrides and
- * `enabled` work, and every bad value (including argument injection) is refused. */
+// test_server_config: the created server.ini parses back to the Bezgelor defaults, overrides and
+// `enabled` work, and every bad value (including argument injection) is refused.
 static void test_server_config(void)
 {
     WsmodServerConfig c;
@@ -113,7 +111,7 @@ static void test_server_config(void)
     const char *bezgelor_args = "/auth bezgelor.com /authNc bezgelor.com /lang en /patcher bezgelor.com "
                                 "/SettingsKey WildStar /realmDataCenterId 9";
 
-    /* the file the loader creates: parses cleanly, means Bezgelor, and shows the three default lines */
+    // the file the loader creates: parses cleanly, means Bezgelor, and shows the three default lines
     const char *created = wsmod_server_config_default_text();
     CHECK(wsmod_server_config_parse(created, &c, err, sizeof err));
     CHECK(c.enabled && !strcmp(c.server, "bezgelor.com") && !strcmp(c.language, "en") && c.realm_data_center_id == 9);
@@ -121,24 +119,24 @@ static void test_server_config(void)
     CHECK(strstr(created, "server               = bezgelor.com\n"));
     CHECK(strstr(created, "language             = en     # default en\n"));
     CHECK(strstr(created, "realm_data_center_id = 9      # default 9\n"));
-    CHECK(strstr(created, "# enabled = no\n")); /* shown as a commented-out option, so it changes nothing */
+    CHECK(strstr(created, "# enabled = no\n")); // shown as a commented-out option, so it changes nothing
 
-    /* unset keys keep the defaults: an empty file also means Bezgelor */
+    // unset keys keep the defaults: an empty file also means Bezgelor
     CHECK(wsmod_server_config_parse("", &c, err, sizeof err));
     CHECK(c.enabled && wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
     CHECK(wsmod_server_config_parse("# only a comment\n", &c, err, sizeof err) && !strcmp(c.server, "bezgelor.com"));
 
-    /* overriding */
+    // overriding
     CHECK(wsmod_server_config_parse("server=10.0.0.5:6600\nlanguage=de\nrealm_data_center_id=12\n", &c, err, sizeof err));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && strstr(args, "/auth 10.0.0.5:6600 ") && strstr(args, "/lang de ") && strstr(args, "Id 12"));
     CHECK(wsmod_server_config_parse("args = /auth x /authNc x\nserver = ignored.example\n", &c, err, sizeof err));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
 
-    /* enabled */
+    // enabled
     CHECK(wsmod_server_config_parse("enabled = no\n", &c, err, sizeof err) && !c.enabled);
     CHECK(wsmod_server_config_parse("enabled = yes\n", &c, err, sizeof err) && c.enabled);
 
-    /* too small an output buffer */
+    // too small an output buffer
     CHECK(wsmod_server_config_parse("", &c, err, sizeof err) && !wsmod_server_config_args(&c, args, 4));
 
     const char *bad[] = {
@@ -150,7 +148,7 @@ static void test_server_config(void)
         CHECK(!wsmod_server_config_parse(bad[i], &c, err, sizeof err));
 }
 
-/* expect_cmdline: rewriting `original` with the wanted arguments "/auth S /lang en" must give `expected`. */
+// expect_cmdline: rewriting `original` with the wanted arguments "/auth S /lang en" must give `expected`.
 static void expect_cmdline(const wchar_t *original, const wchar_t *expected)
 {
     wchar_t out[256];
@@ -161,22 +159,22 @@ static void expect_cmdline(const wchar_t *original, const wchar_t *expected)
     }
 }
 
-/* test_cmdline: the command-line rewrite rules (retail form kept, program name dropped, explicit
- * /auth wins, extra arguments kept, wanted == NULL supplements nothing) and the too-small-buffer cases. */
+// test_cmdline: the command-line rewrite rules (retail form kept, program name dropped, explicit
+// /auth wins, extra arguments kept, wanted == NULL supplements nothing) and the too-small-buffer cases.
 static void test_cmdline(void)
 {
-    expect_cmdline(L"/auth h /lang en", L"/auth h /lang en");                      /* retail form: unchanged */
-    expect_cmdline(L"-AUTH h", L"-AUTH h");                                         /* dash, any case */
+    expect_cmdline(L"/auth h /lang en", L"/auth h /lang en");                      // retail form: unchanged
+    expect_cmdline(L"-AUTH h", L"-AUTH h");                                         // dash, any case
     expect_cmdline(L"WildStar64.exe", L"/auth S /lang en");
     expect_cmdline(L"\"C:\\Program Files (x86)\\WildStar\\Client64\\WildStar64.exe\"", L"/auth S /lang en");
     expect_cmdline(L"  \"C:\\a b\\x.exe\"   ", L"/auth S /lang en");
     expect_cmdline(L"WildStar64.exe /auth other /authNc other", L"/auth other /authNc other");
     expect_cmdline(L"WildStar64.exe   /auth other", L"/auth other");
     expect_cmdline(L"WildStar64.exe /foo bar", L"/auth S /lang en /foo bar");
-    expect_cmdline(L"WildStar64.exe /authNc x", L"/auth S /lang en /authNc x");      /* only exactly /auth counts */
+    expect_cmdline(L"WildStar64.exe /authNc x", L"/auth S /lang en /authNc x");      // only exactly /auth counts
     expect_cmdline(L"", L"/auth S /lang en");
 
-    /* wanted == NULL: normal arguments still work, nothing is supplemented */
+    // wanted == NULL: normal arguments still work, nothing is supplemented
     wchar_t out[256];
     CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /auth x /authNc x", NULL, out, 256) && !wcscmp(out, L"/auth x /authNc x"));
     CHECK(wsmod_cmdline_rewrite(L"/auth x", NULL, out, 256) && !wcscmp(out, L"/auth x"));
@@ -188,7 +186,7 @@ static void test_cmdline(void)
     CHECK(!wsmod_cmdline_rewrite(L"/auth aaaaaaaaaaaa", L"/auth S", small, 8));
 }
 
-/* main: runs every test and exits non-zero if any check failed. */
+// main: runs every test and exits non-zero if any check failed.
 int main(void)
 {
     test_hexbytes();

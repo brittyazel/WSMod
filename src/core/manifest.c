@@ -1,12 +1,10 @@
-/*
- * manifest.c - the byte-patch manifest parser
- *
- * Implements wsmod_manifest_parse for wsmod/patches.ini (format in manifest.h). Pure C, so it is
- * unit-tested on the host.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// manifest.c - the byte-patch manifest parser
+//
+// Implements wsmod_manifest_parse for wsmod/patches.ini (format in manifest.h). Pure C, so it is
+// unit-tested on the host.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "manifest.h"
 
@@ -19,20 +17,20 @@
 
 #define MAX_LINE 512
 
-/* Parsing state for the [patch ...] block currently being read. */
+// Parsing state for the [patch ...] block currently being read.
 typedef struct {
     WsmodPatch patch;
     bool       has_address, has_expect, has_write;
     unsigned   start_line;
 } Block;
 
-/* fail: writes the message "line N: what: detail" into `err`. */
+// fail: writes the message "line N: what: detail" into `err`.
 static void fail(char *err, size_t size, unsigned line, const char *what, const char *detail)
 {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
-/* parse_number: decimal, 0x-hex or 0-octal text into a number. False unless the whole text is a number. */
+// parse_number: decimal, 0x-hex or 0-octal text into a number. False unless the whole text is a number.
 static bool parse_number(const char *text, uint64_t *out)
 {
     char *end;
@@ -41,7 +39,7 @@ static bool parse_number(const char *text, uint64_t *out)
     return *end == '\0';
 }
 
-/* parse_bool: yes/true/1 or no/false/0. */
+// parse_bool: yes/true/1 or no/false/0.
 static bool parse_bool(const char *text, bool *out)
 {
     if (!strcmp(text, "yes") || !strcmp(text, "true") || !strcmp(text, "1")) { *out = true;  return true; }
@@ -49,7 +47,7 @@ static bool parse_bool(const char *text, bool *out)
     return false;
 }
 
-/* Checks a finished block and appends it to the manifest. */
+// Checks a finished block and appends it to the manifest.
 static bool finish_block(const Block *b, WsmodManifest *out, char *err, size_t err_size)
 {
     const char *missing = NULL;
@@ -74,7 +72,7 @@ static bool finish_block(const Block *b, WsmodManifest *out, char *err, size_t e
     return true;
 }
 
-/* parse_header: reads a "[patch NAME]" line and starts a new block with defaults (enabled). */
+// parse_header: reads a "[patch NAME]" line and starts a new block with defaults (enabled).
 static bool parse_header(char *inner, Block *b, unsigned line, char *err, size_t err_size)
 {
     memset(b, 0, sizeof *b);
@@ -95,8 +93,8 @@ static bool parse_header(char *inner, Block *b, unsigned line, char *err, size_t
     return true;
 }
 
-/* parse_key: applies one "key = value" line to the current block: va/rva (one address, a va is
- * converted to an offset), expect, write, enabled. Unknown keys are errors, which catches typos. */
+// parse_key: applies one "key = value" line to the current block: va/rva (one address, a va is
+// converted to an offset), expect, write, enabled. Unknown keys are errors, which catches typos.
 static bool parse_key(Block *b, const char *key, const char *value, unsigned line, char *err, size_t err_size)
 {
     uint64_t number;
@@ -126,8 +124,8 @@ static bool parse_key(Block *b, const char *key, const char *value, unsigned lin
     return true;
 }
 
-/* wsmod_manifest_parse: parses the whole manifest text line by line (comments and blank lines
- * skipped, blocks closed at the next header or the end). Any error rejects everything. */
+// wsmod_manifest_parse: parses the whole manifest text line by line (comments and blank lines
+// skipped, blocks closed at the next header or the end). Any error rejects everything.
 bool wsmod_manifest_parse(const char *text, WsmodManifest *out, char *err, size_t err_size)
 {
     Block    block;

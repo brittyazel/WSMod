@@ -1,19 +1,17 @@
-/*
- * image.c - facts about the running game exe
- *
- * Reads the PE header and process to report where the exe is loaded, its entry point, whether an
- * address lies inside it, and the exe's folder and file name.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// image.c - facts about the running game exe
+//
+// Reads the PE header and process to report where the exe is loaded, its entry point, whether an
+// address lies inside it, and the exe's folder and file name.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "image.h"
 
 #include <string.h>
 #include <windows.h>
 
-/* nt_headers: the exe's PE header, found through the DOS header at the start of the image. */
+// nt_headers: the exe's PE header, found through the DOS header at the start of the image.
 static const IMAGE_NT_HEADERS *nt_headers(void)
 {
     const uint8_t *base = (const uint8_t *)wsmod_image_base();
@@ -21,20 +19,20 @@ static const IMAGE_NT_HEADERS *nt_headers(void)
     return (const IMAGE_NT_HEADERS *)(base + dos->e_lfanew);
 }
 
-/* wsmod_image_base: where the game exe is loaded in this process (not always 0x140000000). */
+// wsmod_image_base: where the game exe is loaded in this process (not always 0x140000000).
 uintptr_t wsmod_image_base(void)
 {
     return (uintptr_t)GetModuleHandleW(NULL);
 }
 
-/* wsmod_image_entry_rva: offset of the exe's entry point, read from its PE header. */
+// wsmod_image_entry_rva: offset of the exe's entry point, read from its PE header.
 uint32_t wsmod_image_entry_rva(void)
 {
     return nt_headers()->OptionalHeader.AddressOfEntryPoint;
 }
 
-/* wsmod_image_rva_to_ptr: turns an image offset into a pointer. NULL unless the whole range
- * [rva, rva + length) lies inside the image (computed in 64 bits so it cannot overflow). */
+// wsmod_image_rva_to_ptr: turns an image offset into a pointer. NULL unless the whole range
+// [rva, rva + length) lies inside the image (computed in 64 bits so it cannot overflow).
 void *wsmod_image_rva_to_ptr(uint32_t rva, size_t length)
 {
     uint64_t end = (uint64_t)rva + length;
@@ -42,21 +40,21 @@ void *wsmod_image_rva_to_ptr(uint32_t rva, size_t length)
     return (void *)(wsmod_image_base() + rva);
 }
 
-/* wsmod_image_contains: true if `address` points inside the game image (used to tell who is calling). */
+// wsmod_image_contains: true if `address` points inside the game image (used to tell who is calling).
 bool wsmod_image_contains(const void *address)
 {
     uintptr_t a = (uintptr_t)address, base = wsmod_image_base();
     return a >= base && a - base < nt_headers()->OptionalHeader.SizeOfImage;
 }
 
-/* host_path: full path of the running exe. False if it does not fit in `buffer`. */
+// host_path: full path of the running exe. False if it does not fit in `buffer`.
 static bool host_path(char *buffer, size_t size)
 {
     DWORD n = GetModuleFileNameA(NULL, buffer, (DWORD)size);
     return n > 0 && n < size;
 }
 
-/* wsmod_image_directory: the exe's folder, without a trailing backslash. */
+// wsmod_image_directory: the exe's folder, without a trailing backslash.
 bool wsmod_image_directory(char *buffer, size_t size)
 {
     if (!host_path(buffer, size)) return false;
@@ -66,7 +64,7 @@ bool wsmod_image_directory(char *buffer, size_t size)
     return true;
 }
 
-/* wsmod_image_file_name: the exe's file name, e.g. "WildStar64.exe". */
+// wsmod_image_file_name: the exe's file name, e.g. "WildStar64.exe".
 bool wsmod_image_file_name(char *buffer, size_t size)
 {
     char path[MAX_PATH];

@@ -1,11 +1,9 @@
-/*
- * dllmain.c - DLL entry for the VERSION.dll proxy. Deliberately tiny: it must not do real work
- * while the Windows loader lock is held. The mod system itself starts later, from
- * the entry-point hook installed here (see core/loader.c).
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// dllmain.c - DLL entry for the VERSION.dll proxy. Deliberately tiny: it must not do real work
+// while the Windows loader lock is held. The mod system itself starts later, from
+// the entry-point hook installed here (see core/loader.c).
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../core/loader.h"
 #include "../core/log.h"
@@ -13,19 +11,18 @@
 
 #include <windows.h>
 
-/* DllMain: called by Windows when the game loads this DLL. Only the attach event matters. It opens
- * the log, loads the real VERSION.dll (without which the game cannot run, so failure refuses to
- * load) and installs the entry-point hook. Real work waits until then (see core/loader.c). */
-BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved)
-{
+// DllMain: called by Windows when the game loads this DLL. Only the attachment event matters. It opens
+// the log, loads the real VERSION.dll (without which the game cannot run, so failure refuses to
+// load) and installs the entry-point hook. Real work waits until then (see core/loader.c).
+BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved) { // NOLINT(misc-use-internal-linkage)
     (void)reserved;
     if (reason != DLL_PROCESS_ATTACH) return TRUE;
 
-    DisableThreadLibraryCalls(self); /* we do not need per-thread notifications */
+    DisableThreadLibraryCalls(self); // we do not need per-thread notifications
     wsmod_log_init();
     wsmod_log("proxy attached");
 
-    if (!wsmod_version_proxy_init()) return FALSE; /* the game cannot run without VERSION.dll */
+    if (!wsmod_version_proxy_init()) return FALSE; // the game cannot run without VERSION.dll
     wsmod_loader_install();
     return TRUE;
 }

@@ -1,22 +1,20 @@
-/*
- * cmdline.c - the command-line rewrite rules
- *
- * Implements wsmod_cmdline_rewrite (rules and examples in cmdline.h). Pure C with no Windows API,
- * so it is unit-tested on the host.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// cmdline.c - the command-line rewrite rules
+//
+// Implements wsmod_cmdline_rewrite (rules and examples in cmdline.h). Pure C with no Windows API,
+// so it is unit-tested on the host.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "cmdline.h"
 
-#include <string.h>
+#include <string.h> // IWYU pragma: keep
 
-/* is_space: the two whitespace characters that separate command-line words. */
+// is_space: the two whitespace characters that separate command-line words.
 static bool is_space(wchar_t c) { return c == L' ' || c == L'\t'; }
 
-/* First token as CommandLineToArgvW reads argv[0]: "quoted" up to the closing quote, otherwise up
- * to whitespace. Returns the text after the token and reports the token's contents. */
+// First token as CommandLineToArgvW reads argv[0]: "quoted" up to the closing quote, otherwise up
+// to whitespace. Returns the text after the token and reports the token's contents.
 static const wchar_t *first_token(const wchar_t *p, const wchar_t **begin, size_t *length)
 {
     while (is_space(*p)) p++;
@@ -34,7 +32,7 @@ static const wchar_t *first_token(const wchar_t *p, const wchar_t **begin, size_
     return end;
 }
 
-/* "/auth" or "-auth", any case. */
+// "/auth" or "-auth", any case.
 static bool is_auth_token(const wchar_t *token, size_t length)
 {
     static const wchar_t word[] = L"auth";
@@ -44,7 +42,7 @@ static bool is_auth_token(const wchar_t *token, size_t length)
     return true;
 }
 
-/* copy: copies a NUL-terminated string into `out`. Returns false, writing nothing, if it does not fit. */
+// copy: copies a NUL-terminated string into `out`. Returns false, writing nothing, if it does not fit.
 static bool copy(wchar_t *out, size_t out_count, const wchar_t *text)
 {
     size_t n = wcslen(text);
@@ -53,28 +51,28 @@ static bool copy(wchar_t *out, size_t out_count, const wchar_t *text)
     return true;
 }
 
-/* wsmod_cmdline_rewrite: works out the command line the game should see (rules in cmdline.h).
- * Already starting with /auth: unchanged. Starting with a program name: the name is dropped; explicit
- * /auth arguments after it are used as given (normal command-line use works), otherwise `wanted` is
- * supplemented in front of any other extra arguments. `wanted` == NULL supplements nothing. */
+// wsmod_cmdline_rewrite: works out the command line the game should see (rules in cmdline.h).
+// Already starting with /auth: unchanged. Starting with a program name: the name is dropped; explicit
+// /auth arguments after it are used as given (normal command-line use works), otherwise `wanted` is
+// supplemented in front of any other extra arguments. `wanted` == NULL supplements nothing.
 bool wsmod_cmdline_rewrite(const wchar_t *original, const wchar_t *wanted, wchar_t *out, size_t out_count)
 {
     const wchar_t *token;
     size_t length;
 
     const wchar_t *rest = first_token(original, &token, &length);
-    if (is_auth_token(token, length)) return copy(out, out_count, original); /* retail form */
+    if (is_auth_token(token, length)) return copy(out, out_count, original); // retail form
 
-    /* the first word is not /auth, so it is a program name (the normal Windows start): drop it */
+    // the first word is not /auth, so it is a program name (the normal Windows start): drop it
     while (is_space(*rest)) rest++;
 
     const wchar_t *next;
     size_t next_length;
     first_token(rest, &next, &next_length);
-    if (is_auth_token(next, next_length)) return copy(out, out_count, rest); /* caller gave its own */
+    if (is_auth_token(next, next_length)) return copy(out, out_count, rest); // caller gave its own
 
-    /* otherwise: our arguments first, then whatever else the caller passed */
-    /* nothing to supplement with: leave a command line without /auth exactly as it was */
+    // otherwise: our arguments first, then whatever else the caller passed
+    // nothing to supplement with: leave a command line without /auth exactly as it was
     if (!wanted) return copy(out, out_count, original);
 
     size_t wanted_length = wcslen(wanted), rest_length = wcslen(rest);

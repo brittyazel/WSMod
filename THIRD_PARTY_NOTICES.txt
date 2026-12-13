@@ -7,7 +7,7 @@ binary distributions, so keep this file next to version.dll in any release you s
 --------------------------------------------------------------------------------
 MinHook (https://github.com/TsudaKageyu/minhook), including the Hacker Disassembler
 Engine (HDE) by Vyacheslav Patkov that MinHook bundles. Full text, as shipped in
-third_party/minhook/LICENSE.txt:
+libs/minhook/LICENSE.txt:
 --------------------------------------------------------------------------------
 
 MinHook - The Minimalistic API Hooking Library for x64/x86

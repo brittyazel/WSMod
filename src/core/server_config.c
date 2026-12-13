@@ -1,12 +1,10 @@
-/*
- * server_config.c - the WildStar Custom Server setting
- *
- * Parser, validation and defaults for wsmod/server.ini (Bezgelor by default), the text of the file
- * the loader creates, and the client argument string. Pure C, unit-tested on the host.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// server_config.c - the WildStar Custom Server setting
+//
+// Parser, validation and defaults for wsmod/server.ini (Bezgelor by default), the text of the file
+// the loader creates, and the client argument string. Pure C, unit-tested on the host.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "server_config.h"
 
@@ -19,14 +17,14 @@
 
 #define MAX_LINE 1200
 
-/* fail: writes the message "line N: what: detail" into `err`. */
+// fail: writes the message "line N: what: detail" into `err`.
 static void fail(char *err, size_t size, unsigned line, const char *what, const char *detail)
 {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
-/* A host name or address with optional port: letters, digits and . - : _ only. This also keeps
- * spaces and quotes out, so the value cannot inject extra command-line arguments. */
+// A host name or address with optional port: letters, digits and . - : _ only. This also keeps
+// spaces and quotes out, so the value cannot inject extra command-line arguments.
 static bool valid_server(const char *s)
 {
     size_t n = strlen(s);
@@ -36,7 +34,7 @@ static bool valid_server(const char *s)
     return true;
 }
 
-/* valid_language: 2 to 8 letters (e.g. "en", "de"). */
+// valid_language: 2 to 8 letters (e.g. "en", "de").
 static bool valid_language(const char *s)
 {
     size_t n = strlen(s);
@@ -46,7 +44,7 @@ static bool valid_language(const char *s)
     return true;
 }
 
-/* printable_ascii: true if every character is a visible ASCII character or space. */
+// printable_ascii: true if every character is a visible ASCII character or space.
 static bool printable_ascii(const char *s)
 {
     for (; *s; s++)
@@ -54,8 +52,8 @@ static bool printable_ascii(const char *s)
     return true;
 }
 
-/* set_value: applies one "key = value" line, validating the value. Unknown keys are errors, which
- * catches typos. */
+// set_value: applies one "key = value" line, validating the value. Unknown keys are errors, which
+// catches typos.
 static bool set_value(WsmodServerConfig *c, const char *key, const char *value, unsigned line, char *err, size_t size)
 {
     if (!strcmp(key, "server")) {
@@ -83,8 +81,8 @@ static bool set_value(WsmodServerConfig *c, const char *key, const char *value, 
     return true;
 }
 
-/* wsmod_server_config_parse: starts from the defaults (Bezgelor, en, 9, enabled), then applies the
- * file's lines on top, so unset keys keep their defaults and an empty file means Bezgelor. */
+// wsmod_server_config_parse: starts from the defaults (Bezgelor, en, 9, enabled), then applies the
+// file's lines on top, so unset keys keep their defaults and an empty file means Bezgelor.
 bool wsmod_server_config_parse(const char *text, WsmodServerConfig *out, char *err, size_t err_size)
 {
     unsigned line_no = 0;
@@ -118,8 +116,8 @@ bool wsmod_server_config_parse(const char *text, WsmodServerConfig *out, char *e
     return true;
 }
 
-/* wsmod_server_config_args: builds the client argument string, either `args` verbatim or the
- * standard /auth ... /realmDataCenterId form from server, language and realm id. */
+// wsmod_server_config_args: builds the client argument string, either `args` verbatim or the
+// standard /auth ... /realmDataCenterId form from server, language and realm id.
 bool wsmod_server_config_args(const WsmodServerConfig *config, char *out, size_t out_size)
 {
     int n;
@@ -133,8 +131,8 @@ bool wsmod_server_config_args(const WsmodServerConfig *config, char *out, size_t
     return n > 0 && (size_t)n < out_size;
 }
 
-/* wsmod_server_config_default_text: the text of the server.ini the loader creates on first start.
- * Built from the same default constants the parser uses, and checked by a test to parse back to them. */
+// wsmod_server_config_default_text: the text of the server.ini the loader creates on first start.
+// Built from the same default constants the parser uses, and checked by a test to parse back to them.
 const char *wsmod_server_config_default_text(void)
 {
     return

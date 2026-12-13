@@ -14,7 +14,7 @@ and a passing test run.
    - `SHA256SUMS`: SHA-256 of the zip and of the bare `version.dll`
 5. Edit the generated release notes if needed, and say which game build it was tested against.
 
-To try the packaging locally: `meson compile -C build && scripts/package_release.sh build dist`.
+To try the packaging locally: `meson compile -C buildDir && scripts/package_release.sh buildDir dist`.
 
 ## Verifying a download
 ```

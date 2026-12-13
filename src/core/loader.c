@@ -1,13 +1,11 @@
-/*
- * loader.c - what runs when, at startup
- *
- * Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook
- * applies the server setting, the byte patches and the mods, in that order, and continues into
- * the real entry point. This keeps real work out of DllMain, which runs under the loader lock.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// loader.c - what runs when, at startup
+//
+// Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook
+// applies the server setting, the byte patches and the mods, in that order, and continues into
+// the real entry point. This keeps real work out of DllMain, which runs under the loader lock.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "loader.h"
 
@@ -20,7 +18,7 @@
 #include "patch.h"
 #include "server_settings.h"
 
-/* set by the build (meson.build) from the project version; the fallback keeps other builds working */
+// set by the build (meson.build) from the project version; the fallback keeps other builds working
 #ifndef WSMOD_VERSION
 #define WSMOD_VERSION "unknown"
 #endif
@@ -30,8 +28,8 @@
 #include <string.h>
 #include <windows.h>
 
-/* The mod system only acts inside this executable (the proxy may also be loaded by
- * other programs in the same folder, e.g. the launcher). Overridable for tests. */
+// The mod system only acts inside this executable (the proxy may also be loaded by
+// other programs in the same folder, e.g. the launcher). Overridable for tests.
 #ifndef WSMOD_TARGET_EXE
 #define WSMOD_TARGET_EXE "WildStar64.exe"
 #endif
@@ -40,12 +38,12 @@
 
 static DWORD (*g_original_entry)(void);
 
-/* apply_patch_manifest: reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest
- * with any error is rejected as a whole, so a half-applied patch set never happens. */
+// apply_patch_manifest: reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest
+// with any error is rejected as a whole, so a half-applied patch set never happens.
 static void apply_patch_manifest(void)
 {
     char path[MAX_PATH];
-    static WsmodManifest manifest; /* large: keep off the stack */
+    static WsmodManifest manifest; // large: keep off the stack
     char error[256];
 
     if (!wsmod_files_install_path(MANIFEST_RELATIVE_PATH, path, sizeof path)) return;
@@ -62,7 +60,7 @@ static void apply_patch_manifest(void)
     free(text);
 }
 
-/* Runs in place of the game's entry point, then continues into it. */
+// Runs in place of the game's entry point, then continues into it.
 static DWORD entry_detour(void)
 {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void *)wsmod_image_base());
@@ -72,9 +70,9 @@ static DWORD entry_detour(void)
     return g_original_entry();
 }
 
-/* wsmod_loader_install: called from DllMain. Does nothing unless the host exe is the game, then
- * hooks the exe's entry point so the real work starts later (see entry_detour). Failures are logged
- * and leave the game running unmodified. */
+// wsmod_loader_install: called from DllMain. Does nothing unless the host exe is the game, then
+// hooks the exe's entry point so the real work starts later (see entry_detour). Failures are logged
+// and leave the game running unmodified.
 void wsmod_loader_install(void)
 {
     char name[MAX_PATH];

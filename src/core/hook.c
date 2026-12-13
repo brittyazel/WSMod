@@ -1,12 +1,10 @@
-/*
- * hook.c - function detours
- *
- * The only file in the loader that names the detour engine (MinHook); everything else calls the
- * wsmod_hook_* functions, so the engine can be swapped here alone.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// hook.c - function detours
+//
+// The only file in the loader that names the detour engine (MinHook); everything else calls the
+// wsmod_hook_* functions, so the engine can be swapped here alone.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #include "hook.h"
 
@@ -15,7 +13,7 @@
 
 #include <MinHook.h>
 
-/* wsmod_hook_init: starts the detour engine. Safe to call more than once. */
+// wsmod_hook_init: starts the detour engine. Safe to call more than once.
 bool wsmod_hook_init(void)
 {
     MH_STATUS status = MH_Initialize();
@@ -26,8 +24,8 @@ bool wsmod_hook_init(void)
     return true;
 }
 
-/* wsmod_hook_install: detours the game function at image offset `rva` to `detour` and enables it.
- * `*original` receives the trampoline that runs the unmodified function. */
+// wsmod_hook_install: detours the game function at image offset `rva` to `detour` and enables it.
+// `*original` receives the trampoline that runs the unmodified function.
 bool wsmod_hook_install(uint32_t rva, void *detour, void **original)
 {
     void *target = wsmod_image_rva_to_ptr(rva, 1);
@@ -46,8 +44,8 @@ bool wsmod_hook_install(uint32_t rva, void *detour, void **original)
     return true;
 }
 
-/* wsmod_hook_install_api: like wsmod_hook_install, but for an exported function of a loaded system
- * DLL, found by module and function name instead of by RVA. */
+// wsmod_hook_install_api: like wsmod_hook_install, but for an exported function of a loaded system
+// DLL, found by module and function name instead of by RVA.
 bool wsmod_hook_install_api(const wchar_t *module, const char *function, void *detour, void **original)
 {
     void *target = NULL;

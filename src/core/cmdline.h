@@ -1,32 +1,29 @@
-/*
- * cmdline - decides what command line the game should see. Pure C (host-testable).
- *
- * WildStar64.exe passes GetCommandLineW() to CommandLineToArgvW and expects argv[0] to be
- * "/auth": the retail launcher starts it with NO program name in front. Started the normal
- * Windows way (program name first), it falls into launcher mode instead. So:
- *
- *   original                                   result
- *   /auth host /lang en                        unchanged (already the retail form)
- *   WildStar64.exe /auth other                 /auth other        (normal arguments work: name dropped)
- *   "C:\...\WildStar64.exe"                    <wanted>           (no arguments: supplemented)
- *   WildStar64.exe /foo                        <wanted> /foo      (extra arguments are kept)
- *
- * `wanted` may be NULL, meaning "supplement nothing": the program name is still dropped in front of
- * explicit /auth arguments, and anything else is returned unchanged.
- *
- * SPDX-License-Identifier: MIT
- * Part of WSMod. See the LICENSE file in the repository root.
- */
+// cmdline - decides what command line the game should see. Pure C (host-testable).
+//
+// WildStar64.exe passes GetCommandLineW() to CommandLineToArgvW and expects argv[0] to be
+// "/auth": the retail launcher starts it with NO program name in front. Started the normal
+// Windows way (program name first), it falls into launcher mode instead. So:
+//
+//   original                                   result
+//   /auth host /lang en                        unchanged (already the retail form)
+//   WildStar64.exe /auth other                 /auth other        (normal arguments work: name dropped)
+//   "C:\...\WildStar64.exe"                    <wanted>           (no arguments: supplemented)
+//   WildStar64.exe /foo                        <wanted> /foo      (extra arguments are kept)
+//
+// `wanted` may be NULL, meaning "supplement nothing": the program name is still dropped in front of
+// explicit /auth arguments, and anything else is returned unchanged.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
 
 #ifndef WSMOD_CMDLINE_H
 #define WSMOD_CMDLINE_H
 
-#include <stdbool.h>
-#include <stddef.h>
+#include <stdbool.h> // IWYU pragma: keep
 #include <wchar.h>
 
-/* Writes the command line the game should see into `out`. False if it does not fit.
- * `wanted` is the argument string to supplement when none were given, or NULL for none. */
+// Writes the command line the game should see into `out`. False if it does not fit.
+// `wanted` is the argument string to supplement when none were given, or NULL for none.
 bool wsmod_cmdline_rewrite(const wchar_t *original, const wchar_t *wanted, wchar_t *out, size_t out_count);
 
 #endif
