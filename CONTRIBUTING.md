@@ -6,7 +6,8 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 - **Clean, modular, small.** One job per module, in two layers.
   `src/platform/` is the raw, dangerous base: everything that touches Windows, the game image, memory or
   hooks. `src/features/` is what the loader actually does, built only on the platform API. Features never
-  call Windows themselves, and platform code never includes anything from `src/features/`.
+  call Windows themselves, and platform code never includes anything from `src/features/`. `scripts/check_layering.sh` (run by
+  `meson test --suite host`) enforces both rules.
 - **Comment everything.** Every file starts with a header block saying what it is for, plus
   `SPDX-License-Identifier: MIT`. Every function has a description comment directly above it.
   Add inline comments where the *why* is not obvious.

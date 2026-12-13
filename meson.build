@@ -141,6 +141,12 @@ test_core = executable(
 )
 test('unit', test_core, suite : 'host')
 
+# the layering rules: features never include Windows headers, platform never includes features
+test('layering', find_program('bash'),
+    args : [files('scripts/check_layering.sh')],
+    suite : 'host'
+)
+
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(
