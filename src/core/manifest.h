@@ -26,20 +26,20 @@
 #define WSMOD_PREFERRED_BASE   0x140000000ull // image base the decompilation addresses assume
 
 typedef struct {
-    char       name[WSMOD_MAX_NAME];
-    uint32_t   rva;
+    char name[WSMOD_MAX_NAME];
+    uint32_t rva;
     WsmodBytes expect;
     WsmodBytes write;
-    bool       enabled;
+    bool enabled;
 } WsmodPatch;
 
 typedef struct {
     WsmodPatch patches[WSMOD_MAX_PATCHES];
-    size_t     count;
+    size_t count;
 } WsmodManifest;
 
 // Parses a NUL-terminated manifest text. On failure returns false and writes a
 // one-line message to `err`.
-bool wsmod_manifest_parse(const char *text, WsmodManifest *out, char *err, size_t err_size);
+bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_t err_size);
 
 #endif

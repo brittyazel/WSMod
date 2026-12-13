@@ -16,6 +16,6 @@
 // Works out the command line the game should see and, if it differs from the real one, installs
 // the hook. `wanted_args` is supplemented when no arguments were given; NULL supplements nothing
 // (normal "/auth ..." arguments after the program name are still made to work).
-bool wsmod_commandline_hook_install(const wchar_t *wanted_args);
+bool wsmod_commandline_hook_install(const wchar_t* wanted_args);
 
 #endif

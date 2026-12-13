@@ -17,13 +17,12 @@
 
 typedef int (*Traced)(int, int);
 
-static const WsModApi *g_api;
-static Traced          g_original; // trampoline to the unmodified function
+static const WsModApi* g_api;
+static Traced g_original; // trampoline to the unmodified function
 
 // trace_detour: replacement for the hooked function. Calls the original through the trampoline,
 // logs the arguments and result, and returns the result unchanged (a pure observer).
-static int trace_detour(int a, int b)
-{
+static int trace_detour(int a, int b) {
     int result = g_original(a, b);
     g_api->log("example_trace: f(%d, %d) -> %d", a, b, result);
     return result;
@@ -33,15 +32,14 @@ static int trace_detour(int a, int b)
 // installs the hook at the RVA in WSMOD_TRACE_RVA. Returns false (the loader logs it) if the API
 // version is not the one this mod was built against, no RVA was configured, or the hook cannot be
 // installed.
-WSMOD_EXPORT bool WsModInit(const WsModApi *api)
-{
+WSMOD_EXPORT bool WsModInit(const WsModApi* api) {
     g_api = api;
     if (api->version != WSMOD_API_VERSION) return false;
-    const char *text = getenv("WSMOD_TRACE_RVA");
+    const char* text = getenv("WSMOD_TRACE_RVA");
     unsigned long rva = text ? strtoul(text, NULL, 0) : 0;
     if (rva == 0) {
         api->log("example_trace: WSMOD_TRACE_RVA is not set, nothing to hook");
         return false;
     }
-    return api->hook_install((uint32_t)rva, (void *)trace_detour, (void **)&g_original);
+    return api->hook_install((uint32_t)rva, (void*)trace_detour, (void**)&g_original);
 }

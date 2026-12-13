@@ -9,6 +9,7 @@
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
+
 set -euo pipefail
 [ $# -eq 4 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
@@ -120,4 +121,10 @@ run_again stdout7.txt /auth custom.example.org /authNc custom.example.org
 expect "enabled = no + args: still works"            "$DIR/stdout7.txt" "argv1=custom.example.org"
 expect "enabled = no + args: argv[0] is /auth"       "$DIR/stdout7.txt" "argv0=/auth"
 
-[ $fail -eq 0 ] && echo "wine integration test passed" || { echo "--- wsmod.log"; cat "$DIR/wsmod.log"; echo "--- stdout"; cat "$DIR"/stdout*.txt 2>/dev/null; exit 1; }
+if [ "$fail" -eq 0 ]; then
+    echo "wine integration test passed"
+else
+    echo "--- wsmod.log"; cat "$DIR/wsmod.log"
+    echo "--- stdout"; cat "$DIR"/stdout*.txt 2>/dev/null
+    exit 1
+fi

@@ -12,6 +12,6 @@
 void wsmod_log_init(void);
 
 // Appends one line. Never fails the caller: if the file cannot be written, the line is dropped.
-void wsmod_log(const char *format, ...);
+void wsmod_log(const char* format, ...);
 
 #endif

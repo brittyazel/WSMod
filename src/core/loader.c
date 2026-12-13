@@ -40,20 +40,23 @@ static DWORD (*g_original_entry)(void);
 
 // apply_patch_manifest: reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest
 // with any error is rejected as a whole, so a half-applied patch set never happens.
-static void apply_patch_manifest(void)
-{
+static void apply_patch_manifest(void) {
     char path[MAX_PATH];
     static WsmodManifest manifest; // large: keep off the stack
     char error[256];
 
     if (!wsmod_files_install_path(MANIFEST_RELATIVE_PATH, path, sizeof path)) return;
 
-    char *text = wsmod_files_read_text(path);
-    if (!text) { wsmod_log("patches: no readable %s, skipped", path); return; }
+    char* text = wsmod_files_read_text(path);
+    if (!text) {
+        wsmod_log("patches: no readable %s, skipped", path);
+        return;
+    }
 
     if (!wsmod_manifest_parse(text, &manifest, error, sizeof error)) {
         wsmod_log("patches: manifest rejected, nothing applied (%s)", error);
-    } else {
+    }
+    else {
         size_t applied = wsmod_patch_apply_all(&manifest);
         wsmod_log("patches: %zu of %zu applied", applied, manifest.count);
     }
@@ -61,9 +64,8 @@ static void apply_patch_manifest(void)
 }
 
 // Runs in place of the game's entry point, then continues into it.
-static DWORD entry_detour(void)
-{
-    wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void *)wsmod_image_base());
+static DWORD entry_detour(void) {
+    wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_image_base());
     wsmod_server_settings_apply();
     apply_patch_manifest();
     wsmod_mods_load_all();
@@ -73,8 +75,7 @@ static DWORD entry_detour(void)
 // wsmod_loader_install: called from DllMain. Does nothing unless the host exe is the game, then
 // hooks the exe's entry point so the real work starts later (see entry_detour). Failures are logged
 // and leave the game running unmodified.
-void wsmod_loader_install(void)
-{
+void wsmod_loader_install(void) {
     char name[MAX_PATH];
 
     if (!wsmod_image_file_name(name, sizeof name) || _stricmp(name, WSMOD_TARGET_EXE) != 0) {
@@ -82,6 +83,6 @@ void wsmod_loader_install(void)
         return;
     }
     if (!wsmod_hook_init()) return;
-    if (!wsmod_hook_install(wsmod_image_entry_rva(), (void *)entry_detour, (void **)&g_original_entry))
+    if (!wsmod_hook_install(wsmod_image_entry_rva(), (void*)entry_detour, (void**)&g_original_entry))
         wsmod_log("loader: entry-point hook failed; mods will not run");
 }

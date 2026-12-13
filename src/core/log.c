@@ -18,16 +18,17 @@
 static char g_log_path[MAX_PATH];
 
 // wsmod_log_init: picks the log file, <exe folder>\wsmod.log. If the folder is unknown, logging stays off.
-void wsmod_log_init(void)
-{
-    if (!wsmod_image_directory(g_log_path, sizeof g_log_path)) { g_log_path[0] = '\0'; return; }
+void wsmod_log_init(void) {
+    if (!wsmod_image_directory(g_log_path, sizeof g_log_path)) {
+        g_log_path[0] = '\0';
+        return;
+    }
     strncat(g_log_path, "\\wsmod.log", sizeof g_log_path - strlen(g_log_path) - 1);
 }
 
 // wsmod_log: appends one line "date time [thread] message". The file is opened per call so every line is
 // on disk even if the game crashes next. A failure to write drops the line and never affects the game.
-void wsmod_log(const char *format, ...)
-{
+void wsmod_log(const char* format, ...) {
     char line[1024]; // one log line is built here, then written in a single call
     SYSTEMTIME now;
     GetLocalTime(&now);

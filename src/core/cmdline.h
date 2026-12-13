@@ -24,6 +24,6 @@
 
 // Writes the command line the game should see into `out`. False if it does not fit.
 // `wanted` is the argument string to supplement when none were given, or NULL for none.
-bool wsmod_cmdline_rewrite(const wchar_t *original, const wchar_t *wanted, wchar_t *out, size_t out_count);
+bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar_t* out, size_t out_count);
 
 #endif

@@ -12,16 +12,13 @@
 #include "../../include/wsmod_api.h"
 
 namespace {
-
-// greeting: the text the mod logs; a plain constant to show ordinary C++ inside a mod.
-constexpr const char *greeting = "example_cpp: hello from a C++ mod";
-
+    // greeting: the text the mod logs; a plain constant to show ordinary C++ inside a mod.
+    constexpr const char* greeting = "example_cpp: hello from a C++ mod";
 } // namespace
 
 // WsModInit: the mod entry point. Returns false if the loader's API version is not the one this
 // mod was built against; otherwise logs the greeting and succeeds.
-extern "C" WSMOD_EXPORT bool WsModInit(const WsModApi *api)
-{
+extern "C" WSMOD_EXPORT bool WsModInit(const WsModApi* api) {
     if (api->version != WSMOD_API_VERSION) return false;
     api->log("%s", greeting);
     return true;

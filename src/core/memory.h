@@ -14,6 +14,6 @@
 
 // Copies `length` bytes into code at `destination`: makes the pages writable,
 // copies, restores the old protection and flushes the instruction cache.
-bool wsmod_memory_write_code(void *destination, const uint8_t *source, size_t length);
+bool wsmod_memory_write_code(void* destination, const uint8_t* source, size_t length);
 
 #endif

@@ -28,6 +28,9 @@
 
 #ifdef __cplusplus
 extern "C" {
+
+
+
 #endif
 
 #define WSMOD_API_VERSION     1u
@@ -40,24 +43,24 @@ extern "C" {
 #endif
 
 typedef struct WsModApi {
-    uint32_t  version;      // WSMOD_API_VERSION the loader was built with
-    uint32_t  struct_size;  // sizeof(WsModApi) of the loader; check before using newer fields
-    uintptr_t image_base;   // where WildStar64.exe is loaded now
+    uint32_t version; // WSMOD_API_VERSION the loader was built with
+    uint32_t struct_size; // sizeof(WsModApi) of the loader; check before using newer fields
+    uintptr_t image_base; // where WildStar64.exe is loaded now
 
     // Appends one printf-formatted line to wsmod.log.
-    void (*log)(const char *format, ...);
+    void (*log)(const char* format, ...);
 
     // Pointer to `rva` inside the game image, or NULL if [rva, rva+length) is outside it.
-    void *(*rva_to_ptr)(uint32_t rva, size_t length);
+    void*(*rva_to_ptr)(uint32_t rva, size_t length);
 
     // Detours the function at `rva` to `detour`. `*original` receives a pointer that
     // calls the unmodified function (the "trampoline"); call it from the detour to
     // continue with the game's own behaviour. The detour must use the same calling
     // convention and signature as the target. Returns false on failure (logged).
-    bool (*hook_install)(uint32_t rva, void *detour, void **original);
+    bool (*hook_install)(uint32_t rva, void* detour, void** original);
 } WsModApi;
 
-typedef bool (*WsModInitFn)(const WsModApi *api);
+typedef bool (*WsModInitFn)(const WsModApi* api);
 
 #ifdef __cplusplus
 } // extern "C"
