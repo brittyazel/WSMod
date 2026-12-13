@@ -21,8 +21,13 @@
 
 #include <wchar.h>
 
-// Writes the command line the game should see into `out`. False if it does not fit.
-// `wanted` is the argument string to supplement when none were given, or NULL for none.
+/// Works out the command line the game should see (the rules and examples are in the header comment).
+///
+/// @param original  The command line the process was started with.
+/// @param wanted    The argument string to supplement when none were given, or NULL for none.
+/// @param out       Receives the command line the game should see.
+/// @param out_count Room in `out`, in characters, including the terminator.
+/// @return False if the result does not fit.
 [[nodiscard]] bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar_t* out,
                                          size_t out_count);
 

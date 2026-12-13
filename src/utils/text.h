@@ -9,14 +9,23 @@
 #ifndef WSMOD_TEXT_H
 #define WSMOD_TEXT_H
 
-// Trims leading and trailing whitespace in place; returns the first kept character.
+/// Trims leading and trailing whitespace in place.
+///
+/// @param text  The string to trim; modified.
+/// @return The first kept character (a pointer into `text`).
 char* wsmod_text_trim(char* text);
 
-// Cuts the line at the first '#' or ';' (comment start).
+/// Cuts a line at the first '#' or ';' (the start of a comment), in place.
+///
+/// @param line  The line to cut; modified.
 void wsmod_text_strip_comment(char* line);
 
-// Case-insensitive (ASCII) comparison with the sign convention of strcmp. Used for file names, which
-// Windows treats case-insensitively.
+/// Compares two strings ignoring ASCII letter case. Used for file names, which Windows treats
+/// case-insensitively.
+///
+/// @param a  First string.
+/// @param b  Second string.
+/// @return Negative, zero or positive, like strcmp.
 [[nodiscard]] int wsmod_text_compare_nocase(const char* a, const char* b);
 
 #endif

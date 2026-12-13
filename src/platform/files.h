@@ -10,27 +10,45 @@
 
 #include <stddef.h>
 
-// Size for every path buffer in the loader (Windows' MAX_PATH, checked in files.c).
+/// Size for every path buffer in the loader (Windows' MAX_PATH, checked in files.c).
 constexpr int WSMOD_MAX_PATH = 260;
 
-// "<exe folder>\<relative>" into `out`. False if it does not fit.
+/// Builds "<exe folder>\<relative>".
+///
+/// @param relative  Path relative to the folder containing the game exe.
+/// @param out       Receives the full path.
+/// @param out_size  Size of `out`, in bytes.
+/// @return False if the result does not fit.
 [[nodiscard]] bool wsmod_files_install_path(const char* relative, char* out, size_t out_size);
 
-// Whole file as a NUL-terminated string (caller frees with free()), or NULL if it cannot be
-// read or is larger than 1 MiB.
+/// Reads a whole text file.
+///
+/// @param path  Full path of the file.
+/// @return The contents as a NUL-terminated string (the caller frees it with free()), or NULL if
+///         the file cannot be read or is larger than 1 MiB.
 [[nodiscard]] char* wsmod_files_read_text(const char* path);
 
-// Names (not paths) of the files in `folder` that match `pattern` (e.g. "*.dll"), in no particular
-// order, into names[0 .. max). Folders are skipped. Returns how many were stored; 0 if the folder is
-// missing, which is not an error.
+/// Lists the files in a folder that match a pattern. Folders are skipped.
+///
+/// @param folder   Full path of the folder.
+/// @param pattern  File name pattern, e.g. "*.dll".
+/// @param names    Receives the file names (not paths), in no particular order.
+/// @param max      How many names `names` can hold.
+/// @return How many names were stored; 0 if the folder is missing, which is not an error.
 [[nodiscard]] size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[WSMOD_MAX_PATH],
                                       size_t max);
 
-// True if something exists at `path`.
+/// Tells whether something exists at a path.
+///
+/// @param path  Full path to test.
+/// @return True if a file or folder exists there.
 [[nodiscard]] bool wsmod_files_exists(const char* path);
 
-// Creates `path` with `text`, making its parent folder if needed (one level). Never overwrites:
-// returns false if the file already exists or cannot be written.
+/// Creates a new text file, making its parent folder if needed (one level). Never overwrites.
+///
+/// @param path  Full path of the file to create.
+/// @param text  The contents.
+/// @return False if the file already exists or cannot be written.
 [[nodiscard]] bool wsmod_files_create_text(const char* path, const char* text);
 
 #endif

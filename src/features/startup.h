@@ -11,8 +11,8 @@
 #ifndef WSMOD_STARTUP_H
 #define WSMOD_STARTUP_H
 
-// Installs the entry-point hook if the host exe is the game. Safe to call from DllMain;
-// every failure is logged and leaves the game running unmodified.
+/// Installs the entry-point hook if the host exe is the game. Safe to call from DllMain; every
+/// failure is logged and leaves the game running unmodified.
 void wsmod_startup_install();
 
 #endif

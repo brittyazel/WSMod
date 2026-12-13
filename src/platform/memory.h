@@ -11,8 +11,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Copies `length` bytes into code at `destination`: makes the pages writable,
-// copies, restores the old protection and flushes the instruction cache.
+/// Writes bytes into code: makes the pages writable, copies, restores the old protection and flushes
+/// the instruction cache.
+///
+/// @param destination  Where in memory to write.
+/// @param source       The bytes to copy.
+/// @param length       How many bytes to copy.
+/// @return False if the write fails.
 [[nodiscard]] bool wsmod_memory_write_code(void* destination, const uint8_t* source, size_t length);
 
 #endif

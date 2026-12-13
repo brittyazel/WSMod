@@ -9,14 +9,21 @@
 #ifndef WSMOD_DLL_H
 #define WSMOD_DLL_H
 
-// A loaded DLL. Opaque: only the functions below look inside.
+/// A loaded DLL. Opaque: only the functions below look inside.
 typedef struct WSModDll WSModDll;
 
-// Loads the DLL at the full `path`. NULL on failure, with the Windows error code in `*error`
-// (`error` may be NULL). The DLL is never unloaded: mods stay for the life of the process.
+/// Loads a DLL. It is never unloaded: mods stay for the life of the process.
+///
+/// @param path   Full path of the DLL.
+/// @param error  Receives the Windows error code on failure. May be NULL.
+/// @return The loaded DLL, or NULL on failure.
 [[nodiscard]] WSModDll* wsmod_dll_load(const char* path, unsigned long* error);
 
-// Address of the export `name`, or NULL if the DLL has none. The caller casts it to the right type.
+/// Looks up an exported function.
+///
+/// @param dll   A DLL from wsmod_dll_load.
+/// @param name  The export's name.
+/// @return The export's address, or NULL if the DLL has none. The caller casts it to the right type.
 [[nodiscard]] void* wsmod_dll_export(WSModDll* dll, const char* name);
 
 #endif

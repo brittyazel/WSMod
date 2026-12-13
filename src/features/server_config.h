@@ -21,29 +21,49 @@
 
 #include <stddef.h>
 
+/// The server used when server.ini does not name one.
 #define WSMOD_DEFAULT_SERVER   "bezgelor.com"
+/// The language used when server.ini does not name one.
 #define WSMOD_DEFAULT_LANGUAGE "en"
+/// The realm data center used when server.ini does not name one.
 constexpr int WSMOD_DEFAULT_REALM_DATA_CENTER_ID = 9;
 
+/// Longest server name, including the terminator.
 constexpr int WSMOD_MAX_SERVER = 254;
+/// Longest language code, including the terminator.
 constexpr int WSMOD_MAX_LANG = 9;
+/// Longest client argument string, including the terminator.
 constexpr int WSMOD_MAX_ARGS = 1024;
 
+/// The settings read from server.ini.
 typedef struct {
-    bool enabled;
-    char server[WSMOD_MAX_SERVER];
-    char language[WSMOD_MAX_LANG];
-    unsigned realm_data_center_id;
-    char args[WSMOD_MAX_ARGS]; // empty = generate from the fields above
+    bool enabled; ///< False if server.ini says enabled = no.
+    char server[WSMOD_MAX_SERVER]; ///< The server's host name.
+    char language[WSMOD_MAX_LANG]; ///< The client language code.
+    unsigned realm_data_center_id; ///< The realm data center id.
+    char args[WSMOD_MAX_ARGS]; ///< Full argument string; empty = generate from the fields above.
 } WSModServerConfig;
 
-// The text of the file the loader creates on first start. It parses to the defaults.
+/// The text of the file the loader creates on first start. It parses to the defaults.
+///
+/// @return A static string; never NULL.
 [[nodiscard]] const char* wsmod_server_config_default_text();
 
-// Parses `text` on top of the defaults; on failure returns false with a one-line message in `err`.
+/// Parses server.ini text on top of the defaults.
+///
+/// @param text      NUL-terminated file text.
+/// @param out       Receives the settings.
+/// @param err       Receives a one-line message if parsing fails.
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if the file has a mistake.
 [[nodiscard]] bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, size_t err_size);
 
-// Writes the client argument string. False if it does not fit in `out`.
+/// Builds the client argument string.
+///
+/// @param config    The settings.
+/// @param out       Receives the argument string.
+/// @param out_size  Size of `out`, in bytes.
+/// @return False if it does not fit.
 [[nodiscard]] bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t out_size);
 
 #endif

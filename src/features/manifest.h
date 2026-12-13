@@ -21,25 +21,35 @@
 
 #include "../utils/byte_pattern.h"
 
+/// Most patches one manifest can hold.
 constexpr int WSMOD_MAX_PATCHES = 256;
+/// Longest patch name, including the terminator.
 constexpr int WSMOD_MAX_NAME = 64;
-constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull; // image base the decompilation addresses assume
+/// Image base the decompilation addresses assume.
+constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull;
 
+/// One byte patch from the manifest.
 typedef struct {
-    char name[WSMOD_MAX_NAME];
-    uint32_t rva;
-    WSModBytePattern expect;
-    WSModBytePattern write;
-    bool enabled;
+    char name[WSMOD_MAX_NAME]; ///< The patch's name, for the log.
+    uint32_t rva; ///< Offset of the bytes from the image base.
+    WSModBytePattern expect; ///< Bytes that must be there now (wildcards allowed).
+    WSModBytePattern write; ///< Bytes to write (no wildcards).
+    bool enabled; ///< False if the manifest switched the patch off.
 } WSModPatch;
 
+/// A parsed patches.ini.
 typedef struct {
-    WSModPatch patches[WSMOD_MAX_PATCHES];
-    size_t count;
+    WSModPatch patches[WSMOD_MAX_PATCHES]; ///< The patches, in file order.
+    size_t count; ///< Number of patches in use.
 } WSModManifest;
 
-// Parses a NUL-terminated manifest text. On failure returns false and writes a
-// one-line message to `err`.
+/// Parses the text of a patch manifest.
+///
+/// @param text      NUL-terminated manifest text.
+/// @param out       Receives the manifest.
+/// @param err       Receives a one-line message if parsing fails.
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if the manifest has any error.
 [[nodiscard]] bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, size_t err_size);
 
 #endif

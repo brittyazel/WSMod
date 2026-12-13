@@ -28,6 +28,8 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 - **Comment everything.** Every file starts with a header block saying what it is for, plus
   `SPDX-License-Identifier: MIT`. Every function has a description comment directly above it.
   Add inline comments where the *why* is not obvious.
+  Public declarations in headers use Doxygen `///` comments with `@param` and `@return`, so IDEs such
+  as CLion show them on hover. Comments on `static` functions in `.c` files can stay plain `//`.
 - **C23 for the loader.** Mods may be C or C++ (see `examples/example_trace_cpp/`).
 - **Warnings are errors.** The build uses `-Wall -Wextra -Werror`; keep it clean.
 - **Addresses are RVAs**, never absolute (the image base can move).

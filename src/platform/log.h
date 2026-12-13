@@ -8,10 +8,13 @@
 #ifndef WSMOD_LOG_H
 #define WSMOD_LOG_H
 
-// Chooses the log file (<exe folder>\wsmod.log). Call once, early.
+/// Chooses the log file (<exe folder>\wsmod.log). Call once, early.
 void wsmod_log_init();
 
-// Appends one line. Never fails the caller: if the file cannot be written, the line is dropped.
+/// Appends one line to the log. Never fails the caller: if the file cannot be written, the line is
+/// dropped.
+///
+/// @param format  A printf-style format string.
 void wsmod_log(const char* format, ...);
 
 #endif

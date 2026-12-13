@@ -30,37 +30,57 @@ extern "C" {
 
 #endif
 
+/// Version of this interface. A mod should check WSModApi::version against it.
 constexpr unsigned WSMOD_API_VERSION = 1u;
+/// Image base the decompilation addresses assume: a decompiler address minus this is the RVA.
 constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull;
 
+/// Marks a function a DLL exports (put it on WSModInit).
 #ifdef _WIN32
 #define WSMOD_EXPORT __declspec(dllexport)
 #else
 #define WSMOD_EXPORT
 #endif
 
+/// What the loader gives each mod: information about the game and a few functions to act on it.
 typedef struct WSModApi {
-    uint32_t version; // WSMOD_API_VERSION the loader was built with
-    uint32_t struct_size; // sizeof(WSModApi) of the loader; check before using newer fields
-    uintptr_t image_base; // where WildStar64.exe is loaded now
+    uint32_t version; ///< WSMOD_API_VERSION the loader was built with.
+    uint32_t struct_size; ///< sizeof(WSModApi) of the loader; check before using newer fields.
+    uintptr_t image_base; ///< Where WildStar64.exe is loaded now.
 
-    // Appends one printf-formatted line to wsmod.log.
+    /// Appends one printf-formatted line to wsmod.log.
+    ///
+    /// @param format  A printf-style format string.
     void (*log)(const char* format, ...);
 
-    // Pointer to `rva` inside the game image, or NULL if [rva, rva+length) is outside it.
+    /// Turns an image offset into a pointer.
+    ///
+    /// @param rva     Offset from the image base.
+    /// @param length  How many bytes the caller will access there.
+    /// @return The pointer, or NULL if [rva, rva+length) is outside the image.
     void*(*rva_to_ptr)(uint32_t rva, size_t length);
 
-    // Detours the function at `rva` to `detour`. `*original` receives a pointer that
-    // calls the unmodified function (the "trampoline"); call it from the detour to
-    // continue with the game's own behaviour. The detour must use the same calling
-    // convention and signature as the target. Returns false on failure (logged).
+    /// Detours the function at `rva` to `detour`. The detour must use the same calling convention and
+    /// signature as the target.
+    ///
+    /// @param rva       Offset of the target function from the image base.
+    /// @param detour    The replacement function.
+    /// @param original  Receives a pointer that calls the unmodified function (the "trampoline"); call
+    ///                  it from the detour to continue with the game's own behaviour.
+    /// @return False on failure (logged).
     bool (*hook_install)(uint32_t rva, void* detour, void** original);
 } WSModApi;
 
+/// The type of WSModInit.
 typedef bool (*WSModInitFn)(const WSModApi* api);
 
-// The entry point every mod DLL defines. Declared here so the compiler checks a mod's definition
-// against this exact signature, and so -Wmissing-prototypes accepts it as deliberately public.
+/// The entry point every mod DLL defines. The loader calls it once at startup.
+///
+/// Declared here so the compiler checks a mod's definition against this exact signature, and so
+/// -Wmissing-prototypes accepts it as deliberately public.
+///
+/// @param api  The loader's API. It stays valid for the life of the process, so a mod may keep it.
+/// @return False to report failure (it is logged; the game still starts).
 WSMOD_EXPORT bool WSModInit(const WSModApi* api);
 
 #ifdef __cplusplus
