@@ -59,7 +59,7 @@ feature_sources = files(
     'src/features/mod_loader.c',
     'src/features/patch.c',
     'src/features/server_config.c',
-    'src/features/server_settings.c',
+    'src/features/custom_server.c',
     'src/features/textutil.c'
 )
 

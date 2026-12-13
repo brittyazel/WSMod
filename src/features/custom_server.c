@@ -1,4 +1,4 @@
-// server_settings.c - applying the Custom Server setting
+// custom_server.c - applying the Custom Server setting
 //
 // Creates or reads wsmod/server.ini and hooks the command line so the client starts against the
 // configured server; normal command-line arguments are made to work regardless.
@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "server_settings.h"
+#include "custom_server.h"
 
 #include "cmdline_hook.h"
 #include "../platform/encoding.h"
@@ -88,11 +88,11 @@ static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
     return true;
 }
 
-// wsmod_server_settings_apply: the whole Custom Server feature at startup, in two independent parts.
+// wsmod_custom_server_apply: the whole Custom Server feature at startup, in two independent parts.
 // (1) Normal arguments always work: "WildStar64.exe /auth host ..." has its program name dropped so
 // the game accepts it. (2) When no arguments were given, server.ini supplies them (Bezgelor by
 // default); that part is skipped if the file is disabled or invalid.
-void wsmod_server_settings_apply() {
+void wsmod_custom_server_apply() {
     wchar_t wide_args[WSMOD_MAX_ARGS];
     bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);
 

@@ -16,7 +16,7 @@
 #include "manifest.h"
 #include "mod_loader.h"
 #include "patch.h"
-#include "server_settings.h"
+#include "custom_server.h"
 #include "textutil.h"
 
 // set by the build (meson.build) from the project version; the fallback keeps other builds working
@@ -69,7 +69,7 @@ static void apply_patch_manifest() {
 // Runs in place of the game's entry point, then continues into it.
 static uint32_t entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
-    wsmod_server_settings_apply();
+    wsmod_custom_server_apply();
     apply_patch_manifest();
     wsmod_mods_load_all();
     return g_original_entry();
