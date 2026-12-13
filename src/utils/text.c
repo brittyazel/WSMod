@@ -23,12 +23,12 @@ char* wsmod_text_trim(char* text) {
 }
 
 /// Compares the strings character by character, lowercasing ASCII letters first.
-int wsmod_text_compare_nocase(const char* a, const char* b) {
-    while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) {
-        a++;
-        b++;
+int wsmod_text_compare_nocase(const char* left, const char* right) {
+    while (*left && tolower((unsigned char)*left) == tolower((unsigned char)*right)) {
+        left++;
+        right++;
     }
-    return tolower((unsigned char)*a) - tolower((unsigned char)*b);
+    return tolower((unsigned char)*left) - tolower((unsigned char)*right);
 }
 
 /// Cuts the line in place at the first '#' or ';'.

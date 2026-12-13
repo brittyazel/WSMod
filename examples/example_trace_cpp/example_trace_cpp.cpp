@@ -33,12 +33,12 @@ namespace {
     /// Replacement for the hooked function. Calls the original through the trampoline, logs the arguments
     /// and result, and returns the result unchanged (a pure observer).
     ///
-    /// @param a  First argument of the hooked function.
-    /// @param b  Second argument of the hooked function.
+    /// @param first_argument   First argument of the hooked function.
+    /// @param second_argument  Second argument of the hooked function.
     /// @return The original function's result.
-    int trace_detour(int a, int b) {
-        const int result = g_original(a, b);
-        g_api->log("example_trace_cpp: f(%d, %d) -> %d", a, b, result);
+    int trace_detour(int first_argument, int second_argument) {
+        const int result = g_original(first_argument, second_argument);
+        g_api->log("example_trace_cpp: f(%d, %d) -> %d", first_argument, second_argument, result);
         return result;
     }
 } // namespace

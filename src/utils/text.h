@@ -23,9 +23,9 @@ void wsmod_text_strip_comment(char* line);
 
 /// Use to compare file or executable names without regard to case. The result is signed like strcmp.
 ///
-/// @param a  First string.
-/// @param b  Second string.
+/// @param left   First string.
+/// @param right  Second string.
 /// @return Negative, zero or positive, like strcmp.
-[[nodiscard]] int wsmod_text_compare_nocase(const char* a, const char* b);
+[[nodiscard]] int wsmod_text_compare_nocase(const char* left, const char* right);
 
 #endif

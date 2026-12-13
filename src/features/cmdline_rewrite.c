@@ -12,38 +12,38 @@
 
 /// Tells whether a character separates command-line words (a space or a tab).
 ///
-/// @param c  The character.
+/// @param character  The character.
 /// @return True for a space or a tab.
-static bool is_space(wchar_t c) {
-    return c == L' ' || c == L'\t';
+static bool is_space(wchar_t character) {
+    return character == L' ' || character == L'\t';
 }
 
 /// Reads the first token as CommandLineToArgvW reads argv[0]: "quoted" up to the closing quote,
 /// otherwise up to whitespace.
 ///
-/// @param p       The text to read from.
+/// @param cursor  The text to read from.
 /// @param begin   Receives the start of the token's contents.
 /// @param length  Receives the length of the token's contents.
 /// @return The text after the token.
-static const wchar_t* first_token(const wchar_t* p, const wchar_t** begin, size_t* length) {
-    while (is_space(*p)) {
-        p++;
+static const wchar_t* first_token(const wchar_t* cursor, const wchar_t** begin, size_t* length) {
+    while (is_space(*cursor)) {
+        cursor++;
     }
-    if (*p == L'"') {
-        const wchar_t* end = ++p;
+    if (*cursor == L'"') {
+        const wchar_t* end = ++cursor;
         while (*end && *end != L'"') {
             end++;
         }
-        *begin = p;
-        *length = (size_t)(end - p);
+        *begin = cursor;
+        *length = (size_t)(end - cursor);
         return *end ? end + 1 : end;
     }
-    const wchar_t* end = p;
+    const wchar_t* end = cursor;
     while (*end && !is_space(*end)) {
         end++;
     }
-    *begin = p;
-    *length = (size_t)(end - p);
+    *begin = cursor;
+    *length = (size_t)(end - cursor);
     return end;
 }
 

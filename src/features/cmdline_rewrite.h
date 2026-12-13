@@ -24,10 +24,10 @@
 /// Call with the process's command line and the arguments you want, to get the line the game should be given.
 /// Rules and examples are at the top of this file.
 ///
-/// @param original  The command line the process was started with.
-/// @param wanted    The argument string to supplement when none were given, or NULL for none.
-/// @param out       Receives the command line the game should see.
-/// @param out_count Room in `out`, in characters, including the terminator.
+/// @param original   The command line the process was started with.
+/// @param wanted     The argument string to supplement when none were given, or NULL for none.
+/// @param out        Receives the command line the game should see.
+/// @param out_count  Room in `out`, in characters, including the terminator.
 /// @return False if the result does not fit.
 [[nodiscard]] bool wsmod_cmdline_rewrite(const wchar_t* original, const wchar_t* wanted, wchar_t* out,
                                          size_t out_count);

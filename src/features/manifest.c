@@ -69,55 +69,55 @@ static bool parse_bool(const char* text, bool* out) {
 /// Checks a finished block (address, `expect` and `write` present, same length, no wildcards in
 /// `write`) and appends it to the manifest.
 ///
-/// @param b         The finished block.
+/// @param block     The finished block.
 /// @param out       The manifest to append to.
 /// @param err       Receives a one-line message on failure.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if the block is incomplete or invalid, or the manifest is full.
-static bool finish_block(const Block* b, WSModManifest* out, char* err, size_t err_size) {
+static bool finish_block(const Block* block, WSModManifest* out, char* err, size_t err_size) {
     const char* missing = nullptr;
-    if (!b->has_address) {
+    if (!block->has_address) {
         missing = "needs 'va' or 'rva'";
     }
-    else if (!b->has_expect) {
+    else if (!block->has_expect) {
         missing = "needs 'expect'";
     }
-    else if (!b->has_write) {
+    else if (!block->has_write) {
         missing = "needs 'write'";
     }
     if (missing) {
-        fail(err, err_size, b->start_line, b->patch.name, missing);
+        fail(err, err_size, block->start_line, block->patch.name, missing);
         return false;
     }
 
-    if (b->patch.expect.len != b->patch.write.len) {
-        fail(err, err_size, b->start_line, b->patch.name, "'expect' and 'write' must have the same length");
+    if (block->patch.expect.len != block->patch.write.len) {
+        fail(err, err_size, block->start_line, block->patch.name, "'expect' and 'write' must have the same length");
         return false;
     }
-    if (!wsmod_byte_pattern_is_concrete(&b->patch.write)) {
-        fail(err, err_size, b->start_line, b->patch.name, "'write' must not contain ??");
+    if (!wsmod_byte_pattern_is_concrete(&block->patch.write)) {
+        fail(err, err_size, block->start_line, block->patch.name, "'write' must not contain ??");
         return false;
     }
     if (out->count == WSMOD_MAX_PATCHES) {
-        fail(err, err_size, b->start_line, "too many patches", nullptr);
+        fail(err, err_size, block->start_line, "too many patches", nullptr);
         return false;
     }
-    out->patches[out->count++] = b->patch;
+    out->patches[out->count++] = block->patch;
     return true;
 }
 
 /// Reads a "[patch NAME]" line and starts a new block with defaults (enabled).
 ///
 /// @param inner     The text inside the brackets.
-/// @param b         Receives the new block.
+/// @param block     Receives the new block.
 /// @param line      The line number, for messages.
 /// @param err       Receives a one-line message on failure.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if the section is not a patch or has no valid name.
-static bool parse_header(char* inner, Block* b, unsigned line, char* err, size_t err_size) {
-    memset(b, 0, sizeof *b);
-    b->start_line = line;
-    b->patch.enabled = true;
+static bool parse_header(char* inner, Block* block, unsigned line, char* err, size_t err_size) {
+    memset(block, 0, sizeof *block);
+    block->start_line = line;
+    block->patch.enabled = true;
 
     bool is_patch = strncmp(inner, "patch", 5) == 0 && (inner[5] == '\0' || isspace((unsigned char)inner[5]));
     if (!is_patch) {
@@ -129,25 +129,25 @@ static bool parse_header(char* inner, Block* b, unsigned line, char* err, size_t
         fail(err, err_size, line, "patch needs a name of 1..63 characters", nullptr);
         return false;
     }
-    strcpy(b->patch.name, name);
+    strcpy(block->patch.name, name);
     return true;
 }
 
 /// Applies one "key = value" line to the current block: va/rva (one address; a va is converted to an
 /// offset), expect, write, enabled. Unknown keys are errors, which catches typos.
 ///
-/// @param b         The current block.
+/// @param block     The current block.
 /// @param key       The key.
 /// @param value     The value.
 /// @param line      The line number, for messages.
 /// @param err       Receives a one-line message on failure.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if the key is unknown or the value is invalid.
-static bool parse_key(Block* b, const char* key, const char* value, unsigned line, char* err, size_t err_size) {
+static bool parse_key(Block* block, const char* key, const char* value, unsigned line, char* err, size_t err_size) {
     uint64_t number;
 
     if (!strcmp(key, "va") || !strcmp(key, "rva")) {
-        if (b->has_address) {
+        if (block->has_address) {
             fail(err, err_size, line, "give only one of 'va' / 'rva'", nullptr);
             return false;
         }
@@ -166,25 +166,25 @@ static bool parse_key(Block* b, const char* key, const char* value, unsigned lin
             fail(err, err_size, line, "address out of range", value);
             return false;
         }
-        b->patch.rva = (uint32_t)number;
-        b->has_address = true;
+        block->patch.rva = (uint32_t)number;
+        block->has_address = true;
     }
     else if (!strcmp(key, "expect")) {
-        if (!wsmod_byte_pattern_parse(value, &b->patch.expect)) {
+        if (!wsmod_byte_pattern_parse(value, &block->patch.expect)) {
             fail(err, err_size, line, "bad byte pattern", value);
             return false;
         }
-        b->has_expect = true;
+        block->has_expect = true;
     }
     else if (!strcmp(key, "write")) {
-        if (!wsmod_byte_pattern_parse(value, &b->patch.write)) {
+        if (!wsmod_byte_pattern_parse(value, &block->patch.write)) {
             fail(err, err_size, line, "bad byte pattern", value);
             return false;
         }
-        b->has_write = true;
+        block->has_write = true;
     }
     else if (!strcmp(key, "enabled")) {
-        if (!parse_bool(value, &b->patch.enabled)) {
+        if (!parse_bool(value, &block->patch.enabled)) {
             fail(err, err_size, line, "expected yes/no", value);
             return false;
         }

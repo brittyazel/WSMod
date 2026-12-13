@@ -31,15 +31,15 @@ static void fail(char* err, size_t size, unsigned line, const char* what, const 
 /// Checks a host name or address with optional port: letters, digits and . - : _ only. This also keeps
 /// spaces and quotes out, so the value cannot inject extra command-line arguments.
 ///
-/// @param s  The value to check.
+/// @param value  The value to check.
 /// @return True if it is acceptable.
-static bool valid_server(const char* s) {
-    size_t n = strlen(s);
+static bool valid_server(const char* value) {
+    size_t n = strlen(value);
     if (n == 0 || n >= WSMOD_MAX_SERVER) {
         return false;
     }
-    for (; *s; s++) {
-        if (!isalnum((unsigned char)*s) && !strchr(".-:_", *s)) {
+    for (; *value; value++) {
+        if (!isalnum((unsigned char)*value) && !strchr(".-:_", *value)) {
             return false;
         }
     }
@@ -48,15 +48,15 @@ static bool valid_server(const char* s) {
 
 /// Checks a language code: 2 to 8 letters (e.g. "en", "de").
 ///
-/// @param s  The value to check.
+/// @param value  The value to check.
 /// @return True if it is acceptable.
-static bool valid_language(const char* s) {
-    size_t n = strlen(s);
+static bool valid_language(const char* value) {
+    size_t n = strlen(value);
     if (n < 2 || n >= WSMOD_MAX_LANG) {
         return false;
     }
-    for (; *s; s++) {
-        if (!isalpha((unsigned char)*s)) {
+    for (; *value; value++) {
+        if (!isalpha((unsigned char)*value)) {
             return false;
         }
     }
@@ -65,11 +65,11 @@ static bool valid_language(const char* s) {
 
 /// Checks that every character is a visible ASCII character or a space.
 ///
-/// @param s  The text to check.
+/// @param text  The text to check.
 /// @return True if it is.
-static bool printable_ascii(const char* s) {
-    for (; *s; s++) {
-        if ((unsigned char)*s < 0x20 || (unsigned char)*s > 0x7E) {
+static bool printable_ascii(const char* text) {
+    for (; *text; text++) {
+        if ((unsigned char)*text < 0x20 || (unsigned char)*text > 0x7E) {
             return false;
         }
     }
@@ -78,27 +78,28 @@ static bool printable_ascii(const char* s) {
 
 /// Applies one "key = value" line, validating the value. Unknown keys are errors, which catches typos.
 ///
-/// @param c      The settings to update.
-/// @param key    The key.
-/// @param value  The value.
-/// @param line   The line number, for messages.
-/// @param err    Receives a one-line message on failure.
-/// @param size   Size of `err`, in bytes.
+/// @param config  The settings to update.
+/// @param key     The key.
+/// @param value   The value.
+/// @param line    The line number, for messages.
+/// @param err     Receives a one-line message on failure.
+/// @param size    Size of `err`, in bytes.
 /// @return False if the key is unknown or the value is invalid.
-static bool set_value(WSModServerConfig* c, const char* key, const char* value, unsigned line, char* err, size_t size) {
+static bool set_value(WSModServerConfig* config, const char* key, const char* value, unsigned line, char* err,
+                      size_t size) {
     if (!strcmp(key, "server")) {
         if (!valid_server(value)) {
             fail(err, size, line, "bad server (letters, digits and . - : _ only)", value);
             return false;
         }
-        strcpy(c->server, value);
+        strcpy(config->server, value);
     }
     else if (!strcmp(key, "language")) {
         if (!valid_language(value)) {
             fail(err, size, line, "bad language (2-8 letters)", value);
             return false;
         }
-        strcpy(c->language, value);
+        strcpy(config->language, value);
     }
     else if (!strcmp(key, "realm_data_center_id")) {
         char* end;
@@ -107,14 +108,14 @@ static bool set_value(WSModServerConfig* c, const char* key, const char* value, 
             fail(err, size, line, "bad realm_data_center_id", value);
             return false;
         }
-        c->realm_data_center_id = (unsigned)id;
+        config->realm_data_center_id = (unsigned)id;
     }
     else if (!strcmp(key, "enabled")) {
         if (!strcmp(value, "yes") || !strcmp(value, "true") || !strcmp(value, "1")) {
-            c->enabled = true;
+            config->enabled = true;
         }
         else if (!strcmp(value, "no") || !strcmp(value, "false") || !strcmp(value, "0")) {
-            c->enabled = false;
+            config->enabled = false;
         }
         else {
             fail(err, size, line, "expected yes/no", value);
@@ -126,7 +127,7 @@ static bool set_value(WSModServerConfig* c, const char* key, const char* value, 
             fail(err, size, line, "bad args", nullptr);
             return false;
         }
-        strcpy(c->args, value);
+        strcpy(config->args, value);
     }
     else {
         fail(err, size, line, "unknown key", key);

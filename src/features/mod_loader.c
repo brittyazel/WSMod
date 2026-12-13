@@ -48,11 +48,11 @@ static const WSModApi* api_table() {
 
 /// qsort callback: compares two file names ignoring case, so mods load in a predictable order.
 ///
-/// @param a  First file name.
-/// @param b  Second file name.
+/// @param left   First file name.
+/// @param right  Second file name.
 /// @return Negative, zero or positive, like strcmp.
-static int compare_names(const void* a, const void* b) {
-    return wsmod_text_compare_nocase((const char*)a, (const char*)b);
+static int compare_names(const void* left, const void* right) {
+    return wsmod_text_compare_nocase((const char*)left, (const char*)right);
 }
 
 /// Lists the DLLs in a folder, sorted by name.

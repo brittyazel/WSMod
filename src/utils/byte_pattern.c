@@ -12,17 +12,17 @@
 
 /// Converts one hexadecimal character.
 ///
-/// @param c  The character.
+/// @param character  The character.
 /// @return Its value 0-15, or -1 if it is not a hex digit.
-static int hex_digit(char c) {
-    if (c >= '0' && c <= '9') {
-        return c - '0';
+static int hex_digit(char character) {
+    if (character >= '0' && character <= '9') {
+        return character - '0';
     }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
+    if (character >= 'a' && character <= 'f') {
+        return character - 'a' + 10;
     }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
+    if (character >= 'A' && character <= 'F') {
+        return character - 'A' + 10;
     }
     return -1;
 }
