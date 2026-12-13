@@ -92,6 +92,7 @@ enabled = yes       # on only if you ask for it
 |---|---|---|
 | `custom_server` | yes | supplies the client arguments for the configured server (see above) |
 | `wine_exit` | **no** | under Wine only: when the game exits, ends the process at once instead of the normal shutdown, which can hang |
+| `winhttp_timeout` | **no** | puts a time limit (`timeout_ms`, default 10000) on the game's web requests. The game waits for its asset downloads forever, so one the server never answers can freeze the game, for example when quitting. `log_requests = yes` logs each request's verb and path |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
 
 - The file is created on the first start with every feature's defaults, and is never overwritten. A feature that is
@@ -109,7 +110,7 @@ enabled = yes       # on only if you ask for it
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`custom_server`, `wine_exit`, `stack_dump`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`custom_server`, `wine_exit`, `winhttp_timeout`, `stack_dump`), built on core and platform; `registry.c` lists them |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |

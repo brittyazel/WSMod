@@ -73,6 +73,24 @@ static void test_ini() {
     CHECK(!wsmod_ini_section_flag(&alpha, "name", &flag, err, sizeof err) && strstr(err, "line 4") &&
         strstr(err, "expected yes or no"));
 
+    // whole numbers: unset leaves the default; out-of-range, signs, spaces and trailing text are rejected
+    WSModIni nums_ini;
+    CHECK(wsmod_ini_parse("[n]\nok = 2500\nlow = 5\nhigh = 700000\nneg = -3\ntext = 12ab\nblank =\nbig = 99999999999999999999\n",
+                          &nums_ini, err, sizeof err));
+    WSModIniSection nums = {&nums_ini, "n"};
+    uint32_t number = 7;
+    CHECK(wsmod_ini_section_uint(&nums, "ok", 1000, 600000, &number, err, sizeof err) && number == 2500);
+    number = 7;
+    CHECK(wsmod_ini_section_uint(&nums, "missing", 1000, 600000, &number, err, sizeof err) && number == 7);
+    CHECK(!wsmod_ini_section_uint(&nums, "low", 1000, 600000, &number, err, sizeof err) && strstr(err, "line 3") &&
+        strstr(err, "expected a number from 1000 to 600000: 5") && number == 7);
+    CHECK(!wsmod_ini_section_uint(&nums, "high", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "neg", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "text", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "blank", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "big", 1000, 600000, &number, err, sizeof err));
+    wsmod_ini_free(&nums_ini);
+
     // typo detection: unknown keys and unknown sections, but `enabled` is always known
     const char* known[] = {"name", "empty", nullptr};
     CHECK(!wsmod_ini_section_unknown_key(&alpha, known, nullptr));

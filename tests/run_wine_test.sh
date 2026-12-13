@@ -165,11 +165,19 @@ expect_not "disabled: no hook of wine_exit"            "$DIR/wsmod.log"   "hook:
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: both off-by-default features switched on
-printf '%s\n' '[wine_exit]' 'enabled = yes' '[stack_dump]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[wine_exit]' 'enabled = yes' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: wine_exit runs"                "$DIR/wsmod.log"   "hook: ExitProcess"
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
+expect "enabled = yes: winhttp_timeout hooked WinHttpOpenRequest" "$DIR/wsmod.log" "hook: WinHttpOpenRequest"
+expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winhttp_timeout: game requests now time out after 2500 ms"
+
+# run 4f3: a bad timeout is rejected with its line, and nothing is hooked
+printf '%s\n' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 5' > "$SETTINGS"
+run_again stdout4f3.txt
+expect "bad timeout_ms: rejected, with the line and range" "$DIR/wsmod.log" "winhttp_timeout: [winhttp_timeout] rejected, nothing changed (line 3: timeout_ms: expected a number from 1000 to 600000: 5)"
+expect_not "bad timeout_ms: nothing hooked"          "$DIR/wsmod.log"   "hook: WinHttpOpenRequest"
 
 # run 4g: a bad value for `enabled` stops that feature, and says why
 printf '%s\n' '[wine_exit]' 'enabled = maybe' > "$SETTINGS"

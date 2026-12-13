@@ -8,6 +8,7 @@
 #include "text.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -194,6 +195,26 @@ bool wsmod_ini_section_flag(const WSModIniSection* section, const char* key, boo
         return true;
     }
     snprintf(err, err_size, "line %u: %s: expected yes or no: %s", line, key, text);
+    return false;
+}
+
+/// Accepts only digits (no sign, no spaces, no text after them) and checks the range.
+bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, const uint32_t minimum,
+                            const uint32_t maximum, uint32_t* value, char* err, const size_t err_size) {
+    unsigned line = 0;
+    const char* text = wsmod_ini_section_get(section, key, &line);
+    if (!text) {
+        return true;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const unsigned long long parsed = strtoull(text, &end, 10);
+    if (*text >= '0' && *text <= '9' && *end == '\0' && errno == 0 && parsed >= minimum && parsed <= maximum) {
+        *value = (uint32_t)parsed;
+        return true;
+    }
+    snprintf(err, err_size, "line %u: %s: expected a number from %u to %u: %s", line, key, (unsigned)minimum,
+             (unsigned)maximum, text);
     return false;
 }
 

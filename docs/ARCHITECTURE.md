@@ -10,7 +10,7 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    custom_server, wine_exit, stack_dump), skipping any with enabled = no
+                                    custom_server, wine_exit, winhttp_timeout, stack_dump), skipping any with enabled = no
     3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
     5. jump to the original entry point
@@ -82,6 +82,7 @@ Four layers, each allowed to use only those above it in this list:
 |---|---|---|
 | `custom_server` | the Custom Server setting: read its `[custom_server]` settings, build the command line the game should see and hook `GetCommandLineW` to show it (parsing in `server_config`, the rewrite rules in `cmdline_rewrite`) | parts: `server_config`, `cmdline_rewrite` |
 | `wine_exit` | off by default. Under Wine only: when the game asks to exit, end the process at once instead of the normal shutdown, which can hang | no |
+| `winhttp_timeout` | off by default. Hooks `WinHttpOpenRequest` and sets time limits on every request the game opens, so a request the server never answers cannot block the game forever (the cause of the exit hang) | no; the number parsing, `wsmod_ini_section_uint`, is |
 | `stack_dump` | off by default. Diagnostic: when `wsmod/dump_stacks` appears, log every thread's call stack, and for the main thread the objects its registers point to (`object_dump`) | no |
 
 ### Settings
@@ -91,7 +92,7 @@ the file: `core/settings` creates it on first start from each feature's `default
 `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
-server), off for a workaround or diagnostic that only some need (`wine_exit`, `stack_dump`). The rules:
+server), off for a workaround or diagnostic that only some need (`wine_exit`, `winhttp_timeout`, `stack_dump`). The rules:
 
 - The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section

@@ -80,7 +80,8 @@ feature_sources = files(
     'src/features/custom_server/server_config.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
-    'src/features/wine_exit/wine_exit.c'
+    'src/features/wine_exit/wine_exit.c',
+    'src/features/winhttp_timeout/winhttp_timeout.c'
 )
 
 # src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both

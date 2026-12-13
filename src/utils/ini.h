@@ -16,6 +16,7 @@
 #define WSMOD_INI_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 /// How many settings one document can hold.
 constexpr int WSMOD_INI_MAX_ENTRIES = 128;
@@ -91,6 +92,20 @@ typedef struct {
 /// @return False if the key is set to something that is not yes or no.
 [[nodiscard]] bool wsmod_ini_section_flag(const WSModIniSection* section, const char* key, bool* value, char* err,
                                           size_t err_size);
+
+/// Call to read a whole number within a range. If the key is not set, `value` is left as you passed it, so set your
+/// default first.
+///
+/// @param section   The section.
+/// @param key       The key.
+/// @param minimum   Smallest accepted value.
+/// @param maximum   Largest accepted value.
+/// @param value     Receives the value if the key is set.
+/// @param err       Receives a one-line message such as "line 4: timeout_ms: expected a number from 1000 to 600000: abc".
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if the key is set to something that is not a whole number in range.
+[[nodiscard]] bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, uint32_t minimum,
+                                          uint32_t maximum, uint32_t* value, char* err, size_t err_size);
 
 /// Call to find the first key in a section that you do not know, to catch typos. The key `enabled` is always
 /// known: every feature has it.
