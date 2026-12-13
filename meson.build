@@ -36,6 +36,10 @@ have_cpp = add_languages('cpp', required : false, native : false)
 # the version string the loader writes to wsmod.log at startup
 add_project_arguments('-DWSMOD_VERSION="@0@"'.format(meson.project_version()), language : 'c')
 
+# a non-static function must be declared in a header ("public means in a header"); anything else is
+# accidentally public and fails the build
+add_project_arguments('-Wmissing-prototypes', language : 'c')
+
 # src/platform/: the raw, dangerous base. Everything that touches Windows, the game image, memory
 # or hooks lives here and exposes a small checked API to the rest of the loader.
 platform_sources = files(
@@ -87,6 +91,7 @@ minhook = static_library(
         'libs/minhook/src/hde/hde64.c'
     ),
     include_directories : minhook_inc,
+    c_args : ['-Wno-missing-prototypes'],
     override_options : ['warning_level=0', 'werror=false']
 )
 
@@ -166,6 +171,8 @@ test_version = shared_library(
 # the stand-in program the loader is injected into
 probe = executable(
     'probe', 'tests/probe/probe.c',
+    # its functions are public on purpose: the tests find them by address, not through a header
+    c_args : ['-Wno-missing-prototypes'],
     link_args : ['-lversion', '-lshell32'],
     build_by_default : false
 )

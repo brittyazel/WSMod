@@ -11,6 +11,10 @@
 
 #include <windows.h>
 
+// Called by Windows, never by name from our code, so no header declares it; the prototype keeps
+// -Wmissing-prototypes quiet about this one deliberately public function.
+BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved);
+
 // DllMain: called by Windows when the game loads this DLL. Only the attachment event matters. It opens
 // the log, loads the real VERSION.dll (without which the game cannot run, so failure refuses to
 // load) and installs the entry-point hook. Real work waits until then (see features/startup.c).

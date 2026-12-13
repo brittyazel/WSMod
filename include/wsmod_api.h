@@ -59,6 +59,10 @@ typedef struct WSModApi {
 
 typedef bool (*WSModInitFn)(const WSModApi* api);
 
+// The entry point every mod DLL defines. Declared here so the compiler checks a mod's definition
+// against this exact signature, and so -Wmissing-prototypes accepts it as deliberately public.
+WSMOD_EXPORT bool WSModInit(const WSModApi* api);
+
 #ifdef __cplusplus
 } // extern "C"
 #endif

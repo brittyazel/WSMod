@@ -8,6 +8,8 @@
 
 #include "version_proxy.h"
 
+#include "version_exports.h"
+
 #include "../platform/log.h"
 
 #include <windows.h>
