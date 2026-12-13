@@ -12,19 +12,19 @@
 #include <windows.h>
 
 // nt_headers: the exe's PE header, found through the DOS header at the start of the image.
-static const IMAGE_NT_HEADERS* nt_headers(void) {
+static const IMAGE_NT_HEADERS* nt_headers() {
     const uint8_t* base = (const uint8_t*)wsmod_image_base();
     const IMAGE_DOS_HEADER* dos = (const IMAGE_DOS_HEADER*)base;
     return (const IMAGE_NT_HEADERS*)(base + dos->e_lfanew);
 }
 
 // wsmod_image_base: where the game exe is loaded in this process (not always 0x140000000).
-uintptr_t wsmod_image_base(void) {
-    return (uintptr_t)GetModuleHandleW(NULL);
+uintptr_t wsmod_image_base() {
+    return (uintptr_t)GetModuleHandleW(nullptr);
 }
 
 // wsmod_image_entry_rva: offset of the exe's entry point, read from its PE header.
-uint32_t wsmod_image_entry_rva(void) {
+uint32_t wsmod_image_entry_rva() {
     return nt_headers()->OptionalHeader.AddressOfEntryPoint;
 }
 
@@ -32,7 +32,9 @@ uint32_t wsmod_image_entry_rva(void) {
 // [rva, rva + length) lies inside the image (computed in 64 bits so it cannot overflow).
 void* wsmod_image_rva_to_ptr(uint32_t rva, size_t length) {
     uint64_t end = (uint64_t)rva + length;
-    if (end > nt_headers()->OptionalHeader.SizeOfImage) return NULL;
+    if (end > nt_headers()->OptionalHeader.SizeOfImage) {
+        return nullptr;
+    }
     return (void*)(wsmod_image_base() + rva);
 }
 
@@ -44,15 +46,19 @@ bool wsmod_image_contains(const void* address) {
 
 // host_path: full path of the running exe. False if it does not fit in `buffer`.
 static bool host_path(char* buffer, size_t size) {
-    DWORD n = GetModuleFileNameA(NULL, buffer, (DWORD)size);
+    DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)size);
     return n > 0 && n < size;
 }
 
 // wsmod_image_directory: the exe's folder, without a trailing backslash.
 bool wsmod_image_directory(char* buffer, size_t size) {
-    if (!host_path(buffer, size)) return false;
+    if (!host_path(buffer, size)) {
+        return false;
+    }
     char* slash = strrchr(buffer, '\\');
-    if (!slash) return false;
+    if (!slash) {
+        return false;
+    }
     *slash = '\0';
     return true;
 }
@@ -60,10 +66,14 @@ bool wsmod_image_directory(char* buffer, size_t size) {
 // wsmod_image_file_name: the exe's file name, e.g. "WildStar64.exe".
 bool wsmod_image_file_name(char* buffer, size_t size) {
     char path[MAX_PATH];
-    if (!host_path(path, sizeof path)) return false;
+    if (!host_path(path, sizeof path)) {
+        return false;
+    }
     const char* slash = strrchr(path, '\\');
     const char* name = slash ? slash + 1 : path;
-    if (strlen(name) >= size) return false;
+    if (strlen(name) >= size) {
+        return false;
+    }
     strcpy(buffer, name);
     return true;
 }

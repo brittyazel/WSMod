@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_LINE 1200
+constexpr int MAX_LINE = 1200;
 
 // fail: writes the message "line N: what: detail" into `err`.
 static void fail(char* err, size_t size, unsigned line, const char* what, const char* detail) {
@@ -26,25 +26,38 @@ static void fail(char* err, size_t size, unsigned line, const char* what, const 
 // spaces and quotes out, so the value cannot inject extra command-line arguments.
 static bool valid_server(const char* s) {
     size_t n = strlen(s);
-    if (n == 0 || n >= WSMOD_MAX_SERVER) return false;
-    for (; *s; s++)
-        if (!isalnum((unsigned char)*s) && !strchr(".-:_", *s)) return false;
+    if (n == 0 || n >= WSMOD_MAX_SERVER) {
+        return false;
+    }
+    for (; *s; s++) {
+        if (!isalnum((unsigned char)*s) && !strchr(".-:_", *s)) {
+            return false;
+        }
+    }
     return true;
 }
 
 // valid_language: 2 to 8 letters (e.g. "en", "de").
 static bool valid_language(const char* s) {
     size_t n = strlen(s);
-    if (n < 2 || n >= WSMOD_MAX_LANG) return false;
-    for (; *s; s++)
-        if (!isalpha((unsigned char)*s)) return false;
+    if (n < 2 || n >= WSMOD_MAX_LANG) {
+        return false;
+    }
+    for (; *s; s++) {
+        if (!isalpha((unsigned char)*s)) {
+            return false;
+        }
+    }
     return true;
 }
 
 // printable_ascii: true if every character is a visible ASCII character or space.
 static bool printable_ascii(const char* s) {
-    for (; *s; s++)
-        if ((unsigned char)*s < 0x20 || (unsigned char)*s > 0x7E) return false;
+    for (; *s; s++) {
+        if ((unsigned char)*s < 0x20 || (unsigned char)*s > 0x7E) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -75,8 +88,12 @@ static bool set_value(WsmodServerConfig* c, const char* key, const char* value, 
         c->realm_data_center_id = (unsigned)id;
     }
     else if (!strcmp(key, "enabled")) {
-        if (!strcmp(value, "yes") || !strcmp(value, "true") || !strcmp(value, "1")) c->enabled = true;
-        else if (!strcmp(value, "no") || !strcmp(value, "false") || !strcmp(value, "0")) c->enabled = false;
+        if (!strcmp(value, "yes") || !strcmp(value, "true") || !strcmp(value, "1")) {
+            c->enabled = true;
+        }
+        else if (!strcmp(value, "no") || !strcmp(value, "false") || !strcmp(value, "0")) {
+            c->enabled = false;
+        }
         else {
             fail(err, size, line, "expected yes/no", value);
             return false;
@@ -84,7 +101,7 @@ static bool set_value(WsmodServerConfig* c, const char* key, const char* value, 
     }
     else if (!strcmp(key, "args")) {
         if (!printable_ascii(value) || strlen(value) >= WSMOD_MAX_ARGS) {
-            fail(err, size, line, "bad args", NULL);
+            fail(err, size, line, "bad args", nullptr);
             return false;
         }
         strcpy(c->args, value);
@@ -114,7 +131,7 @@ bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* e
         size_t n = strcspn(p, "\n");
         line_no++;
         if (n >= sizeof line) {
-            fail(err, err_size, line_no, "line too long", NULL);
+            fail(err, err_size, line_no, "line too long", nullptr);
             return false;
         }
         memcpy(line, p, n);
@@ -123,7 +140,9 @@ bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* e
 
         wsmod_strip_comment(line);
         char* s = wsmod_trim(line);
-        if (*s == '\0') continue;
+        if (*s == '\0') {
+            continue;
+        }
 
         char* eq = strchr(s, '=');
         if (!eq) {
@@ -131,7 +150,9 @@ bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* e
             return false;
         }
         *eq = '\0';
-        if (!set_value(out, wsmod_trim(s), wsmod_trim(eq + 1), line_no, err, err_size)) return false;
+        if (!set_value(out, wsmod_trim(s), wsmod_trim(eq + 1), line_no, err, err_size)) {
+            return false;
+        }
     }
     return true;
 }
@@ -140,19 +161,21 @@ bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* e
 // standard /auth ... /realmDataCenterId form from server, language and realm id.
 bool wsmod_server_config_args(const WsmodServerConfig* config, char* out, size_t out_size) {
     int n;
-    if (config->args[0] != '\0')
+    if (config->args[0] != '\0') {
         n = snprintf(out, out_size, "%s", config->args);
-    else
+    }
+    else {
         n = snprintf(out, out_size,
                      "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey WildStar /realmDataCenterId %u",
                      config->server, config->server, config->language, config->server,
                      config->realm_data_center_id);
+    }
     return n > 0 && (size_t)n < out_size;
 }
 
 // wsmod_server_config_default_text: the text of the server.ini the loader creates on first start.
 // Built from the same default constants the parser uses, and checked by a test to parse back to them.
-const char* wsmod_server_config_default_text(void) {
+const char* wsmod_server_config_default_text() {
     return
         "# WildStar Custom Server\n"
         "#\n"

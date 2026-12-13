@@ -10,11 +10,10 @@
 #ifndef WSMOD_HEXBYTES_H
 #define WSMOD_HEXBYTES_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#define WSMOD_MAX_PATTERN_BYTES 64
+constexpr int WSMOD_MAX_PATTERN_BYTES = 64;
 
 typedef struct {
     uint8_t bytes[WSMOD_MAX_PATTERN_BYTES];
@@ -24,12 +23,12 @@ typedef struct {
 
 // Parses `text`. Returns false (and leaves `out` unspecified) on any malformed
 // token, an empty pattern, or more than WSMOD_MAX_PATTERN_BYTES bytes.
-bool wsmod_bytes_parse(const char* text, WsmodBytes* out);
+[[nodiscard]] bool wsmod_bytes_parse(const char* text, WsmodBytes* out);
 
 // True if every byte of `pattern` is concrete (contains no "??").
-bool wsmod_bytes_is_concrete(const WsmodBytes* pattern);
+[[nodiscard]] bool wsmod_bytes_is_concrete(const WsmodBytes* pattern);
 
 // True if `actual[0..pattern->len)` equals the pattern, ignoring wildcards.
-bool wsmod_bytes_match(const WsmodBytes* pattern, const uint8_t* actual);
+[[nodiscard]] bool wsmod_bytes_match(const WsmodBytes* pattern, const uint8_t* actual);
 
 #endif

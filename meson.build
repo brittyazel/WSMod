@@ -11,8 +11,9 @@ project(
     version : '0.1.0',
     license : 'MIT',
     default_options : [
-        'c_std=c11',
-        'cpp_std=c++17',
+        'c_std=c23',
+        'build.c_std=c23',
+        'cpp_std=c++23',
         'warning_level=2',
         'werror=true',
         'buildtype=plain',

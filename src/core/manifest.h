@@ -21,9 +21,9 @@
 
 #include "hexbytes.h"
 
-#define WSMOD_MAX_PATCHES      256
-#define WSMOD_MAX_NAME         64
-#define WSMOD_PREFERRED_BASE   0x140000000ull // image base the decompilation addresses assume
+constexpr int WSMOD_MAX_PATCHES = 256;
+constexpr int WSMOD_MAX_NAME = 64;
+constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull; // image base the decompilation addresses assume
 
 typedef struct {
     char name[WSMOD_MAX_NAME];
@@ -40,6 +40,6 @@ typedef struct {
 
 // Parses a NUL-terminated manifest text. On failure returns false and writes a
 // one-line message to `err`.
-bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_t err_size);
+[[nodiscard]] bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_t err_size);
 
 #endif

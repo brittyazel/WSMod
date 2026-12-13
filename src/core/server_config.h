@@ -19,16 +19,15 @@
 #ifndef WSMOD_SERVER_CONFIG_H
 #define WSMOD_SERVER_CONFIG_H
 
-#include <stdbool.h> // IWYU pragma: keep
 #include <stddef.h>
 
 #define WSMOD_DEFAULT_SERVER   "bezgelor.com"
 #define WSMOD_DEFAULT_LANGUAGE "en"
-#define WSMOD_DEFAULT_REALM_DATA_CENTER_ID 9
+constexpr int WSMOD_DEFAULT_REALM_DATA_CENTER_ID = 9;
 
-#define WSMOD_MAX_SERVER 254
-#define WSMOD_MAX_LANG   9
-#define WSMOD_MAX_ARGS   1024
+constexpr int WSMOD_MAX_SERVER = 254;
+constexpr int WSMOD_MAX_LANG = 9;
+constexpr int WSMOD_MAX_ARGS = 1024;
 
 typedef struct {
     bool enabled;
@@ -39,12 +38,12 @@ typedef struct {
 } WsmodServerConfig;
 
 // The text of the file the loader creates on first start. It parses to the defaults.
-const char* wsmod_server_config_default_text(void);
+[[nodiscard]] const char* wsmod_server_config_default_text();
 
 // Parses `text` on top of the defaults; on failure returns false with a one-line message in `err`.
-bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* err, size_t err_size);
+[[nodiscard]] bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* err, size_t err_size);
 
 // Writes the client argument string. False if it does not fit in `out`.
-bool wsmod_server_config_args(const WsmodServerConfig* config, char* out, size_t out_size);
+[[nodiscard]] bool wsmod_server_config_args(const WsmodServerConfig* config, char* out, size_t out_size);
 
 #endif

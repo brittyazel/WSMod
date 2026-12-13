@@ -36,16 +36,18 @@
 
 #define MANIFEST_RELATIVE_PATH "wsmod\\patches.ini"
 
-static DWORD (*g_original_entry)(void);
+static DWORD (*g_original_entry)();
 
 // apply_patch_manifest: reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest
 // with any error is rejected as a whole, so a half-applied patch set never happens.
-static void apply_patch_manifest(void) {
+static void apply_patch_manifest() {
     char path[MAX_PATH];
     static WsmodManifest manifest; // large: keep off the stack
     char error[256];
 
-    if (!wsmod_files_install_path(MANIFEST_RELATIVE_PATH, path, sizeof path)) return;
+    if (!wsmod_files_install_path(MANIFEST_RELATIVE_PATH, path, sizeof path)) {
+        return;
+    }
 
     char* text = wsmod_files_read_text(path);
     if (!text) {
@@ -64,7 +66,7 @@ static void apply_patch_manifest(void) {
 }
 
 // Runs in place of the game's entry point, then continues into it.
-static DWORD entry_detour(void) {
+static DWORD entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_image_base());
     wsmod_server_settings_apply();
     apply_patch_manifest();
@@ -75,14 +77,17 @@ static DWORD entry_detour(void) {
 // wsmod_loader_install: called from DllMain. Does nothing unless the host exe is the game, then
 // hooks the exe's entry point so the real work starts later (see entry_detour). Failures are logged
 // and leave the game running unmodified.
-void wsmod_loader_install(void) {
+void wsmod_loader_install() {
     char name[MAX_PATH];
 
     if (!wsmod_image_file_name(name, sizeof name) || _stricmp(name, WSMOD_TARGET_EXE) != 0) {
         wsmod_log("loader: host is '%s', not %s; mod system idle", name, WSMOD_TARGET_EXE);
         return;
     }
-    if (!wsmod_hook_init()) return;
-    if (!wsmod_hook_install(wsmod_image_entry_rva(), (void*)entry_detour, (void**)&g_original_entry))
+    if (!wsmod_hook_init()) {
+        return;
+    }
+    if (!wsmod_hook_install(wsmod_image_entry_rva(), (void*)entry_detour, (void**)&g_original_entry)) {
         wsmod_log("loader: entry-point hook failed; mods will not run");
+    }
 }

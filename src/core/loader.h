@@ -13,6 +13,6 @@
 
 // Installs the entry-point hook if the host exe is the game. Safe to call from DllMain;
 // every failure is logged and leaves the game running unmodified.
-void wsmod_loader_install(void);
+void wsmod_loader_install();
 
 #endif

@@ -18,7 +18,7 @@
 #include <string.h>
 #include <windows.h>
 
-#define MAX_MODS 64
+constexpr int MAX_MODS = 64;
 
 // api_rva_to_ptr: the WsModApi.rva_to_ptr entry that mods call (forwards to the image module).
 static void* api_rva_to_ptr(uint32_t rva, size_t length) {
@@ -26,7 +26,7 @@ static void* api_rva_to_ptr(uint32_t rva, size_t length) {
 }
 
 // Mods keep the pointer they are given, so the table must live as long as the process.
-static const WsModApi* api_table(void) {
+static const WsModApi* api_table() {
     static WsModApi api;
     api.version = WSMOD_API_VERSION;
     api.struct_size = sizeof api;
@@ -50,12 +50,16 @@ static size_t list_dlls(const char* folder, char names[MAX_MODS][MAX_PATH]) {
 
     snprintf(pattern, sizeof pattern, "%s\\*.dll", folder);
     HANDLE find = FindFirstFileA(pattern, &found);
-    if (find == INVALID_HANDLE_VALUE) return 0;
+    if (find == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
     do {
-        if (count < MAX_MODS && !(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        if (count < MAX_MODS && !(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
             strcpy(names[count++], found.cFileName);
+        }
     }
     while (FindNextFileA(find, &found));
+
     FindClose(find);
 
     qsort(names, count, MAX_PATH, compare_names);
@@ -85,13 +89,15 @@ static bool load_one(const char* path, const char* name, const WsModApi* api) {
 
 // wsmod_mods_load_all: loads every *.dll in wsmod\mods in name order. A missing folder is normal
 // (no mods). Returns how many mods initialised successfully.
-size_t wsmod_mods_load_all(void) {
+size_t wsmod_mods_load_all() {
     static char names[MAX_MODS][MAX_PATH]; // static: 16 KB is too much for the stack
     char folder[MAX_PATH], path[MAX_PATH];
     const WsModApi* api = api_table();
     size_t loaded = 0;
 
-    if (!wsmod_image_directory(folder, sizeof folder)) return 0;
+    if (!wsmod_image_directory(folder, sizeof folder)) {
+        return 0;
+    }
     strncat(folder, "\\wsmod\\mods", sizeof folder - strlen(folder) - 1);
 
     size_t count = list_dlls(folder, names);
@@ -101,7 +107,9 @@ size_t wsmod_mods_load_all(void) {
             wsmod_log("mod '%s': path too long, skipped", names[i]);
             continue;
         }
-        if (load_one(path, names[i], api)) loaded++;
+        if (load_one(path, names[i], api)) {
+            loaded++;
+        }
     }
     wsmod_log("mods: %zu of %zu initialised", loaded, count);
     return loaded;

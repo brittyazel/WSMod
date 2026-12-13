@@ -16,7 +16,7 @@
 #include <wchar.h>
 #include <windows.h>
 
-#define MAX_COMMAND_LINE 2048 // Windows' own limit is 32767; the game's arguments are far shorter
+constexpr int MAX_COMMAND_LINE = 2048; // Windows' own limit is 32767; the game's arguments are far shorter
 
 static LPWSTR (WINAPI *g_real_get_command_line)(
     void);
@@ -24,7 +24,7 @@ static wchar_t g_rewritten[MAX_COMMAND_LINE]; // built once, so the pointer we r
 
 // get_command_line_detour: replacement for kernel32!GetCommandLineW. The game gets the rewritten
 // line, every other caller (Windows, other DLLs) still gets the real one.
-static LPWSTR WINAPI get_command_line_detour(void) {
+static LPWSTR WINAPI get_command_line_detour() {
     // The return address tells us who is asking. Only the game itself gets the rewritten line.
     return wsmod_image_contains(__builtin_return_address(0)) ? g_rewritten : g_real_get_command_line();
 }
@@ -48,8 +48,9 @@ bool wsmod_commandline_hook_install(const wchar_t* wanted_args) {
     }
 
     if (!wsmod_hook_install_api(L"kernel32.dll", "GetCommandLineW",
-                                (void*)get_command_line_detour, (void**)&g_real_get_command_line))
+                                (void*)get_command_line_detour, (void**)&g_real_get_command_line)) {
         return false;
+    }
 
     wsmod_log("server: the game will see command line: %ls", g_rewritten);
     return true;

@@ -22,19 +22,16 @@
 #ifndef WSMOD_API_H
 #define WSMOD_API_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 
-
-
 #endif
 
-#define WSMOD_API_VERSION     1u
-#define WSMOD_PREFERRED_BASE  0x140000000ull
+constexpr unsigned WSMOD_API_VERSION = 1u;
+constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull;
 
 #ifdef _WIN32
 #define WSMOD_EXPORT __declspec(dllexport)

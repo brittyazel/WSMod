@@ -14,7 +14,7 @@
 #include <MinHook.h>
 
 // wsmod_hook_init: starts the detour engine. Safe to call more than once.
-bool wsmod_hook_init(void) {
+bool wsmod_hook_init() {
     MH_STATUS status = MH_Initialize();
     if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) {
         wsmod_log("hook: MH_Initialize failed: %s", MH_StatusToString(status));
@@ -33,7 +33,9 @@ bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
     }
 
     MH_STATUS status = MH_CreateHook(target, detour, original);
-    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status == MH_OK) {
+        status = MH_EnableHook(target);
+    }
     if (status != MH_OK) {
         wsmod_log("hook: rva 0x%X failed: %s", rva, MH_StatusToString(status));
         return false;
@@ -45,9 +47,11 @@ bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
 // wsmod_hook_install_api: like wsmod_hook_install, but for an exported function of a loaded system
 // DLL, found by module and function name instead of by RVA.
 bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original) {
-    void* target = NULL;
+    void* target = nullptr;
     MH_STATUS status = MH_CreateHookApiEx(module, function, detour, original, &target);
-    if (status == MH_OK) status = MH_EnableHook(target);
+    if (status == MH_OK) {
+        status = MH_EnableHook(target);
+    }
     if (status != MH_OK) {
         wsmod_log("hook: %s failed: %s", function, MH_StatusToString(status));
         return false;

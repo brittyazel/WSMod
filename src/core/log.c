@@ -18,7 +18,7 @@
 static char g_log_path[MAX_PATH];
 
 // wsmod_log_init: picks the log file, <exe folder>\wsmod.log. If the folder is unknown, logging stays off.
-void wsmod_log_init(void) {
+void wsmod_log_init() {
     if (!wsmod_image_directory(g_log_path, sizeof g_log_path)) {
         g_log_path[0] = '\0';
         return;
@@ -37,20 +37,26 @@ void wsmod_log(const char* format, ...) {
                      now.wMilliseconds, GetCurrentThreadId());
     va_list args;
 
-    if (g_log_path[0] == '\0') return;
+    if (g_log_path[0] == '\0') {
+        return;
+    }
 
     // append the caller's message after the timestamp, leaving room for the newline
     va_start(args, format);
     n += vsnprintf(line + n, sizeof line - 2 - (size_t)n, format, args);
     va_end(args);
-    if (n > (int)sizeof line - 2) n = (int)sizeof line - 2; // message was too long: keep the cut-off text
+    if (n > (int)sizeof line - 2) {
+        n = (int)sizeof line - 2; // message was too long: keep the cut-off text
+    }
     line[n++] = '\n';
 
     // Open per call so every line is on disk even if the game crashes next.
     HANDLE file = CreateFileA(g_log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                              NULL, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file == INVALID_HANDLE_VALUE) return;
+                              nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return;
+    }
     DWORD written;
-    WriteFile(file, line, (DWORD)n, &written, NULL);
+    WriteFile(file, line, (DWORD)n, &written, nullptr);
     CloseHandle(file);
 }

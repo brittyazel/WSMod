@@ -9,7 +9,7 @@
 #define WSMOD_LOG_H
 
 // Chooses the log file (<exe folder>\wsmod.log). Call once, early.
-void wsmod_log_init(void);
+void wsmod_log_init();
 
 // Appends one line. Never fails the caller: if the file cannot be written, the line is dropped.
 void wsmod_log(const char* format, ...);

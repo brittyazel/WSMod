@@ -18,24 +18,31 @@
 static void format_bytes(const uint8_t* bytes, size_t length, char* out, size_t size) {
     size_t used = 0;
     out[0] = '\0';
-    for (size_t i = 0; i < length && used + 4 < size; i++)
+    for (size_t i = 0; i < length && used + 4 < size; i++) {
         used += (size_t)snprintf(out + used, size - used, "%02X ", bytes[i]);
+    }
 }
 
 // wsmod_patch_apply: applies one patch only if it is safe. Already written: nothing to do. Current
 // bytes equal `expect` (wildcards allowed): write. Anything else means a different game build, so
 // the patch is refused and the bytes found are logged.
 WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch) {
-    if (!patch->enabled) return WSMOD_PATCH_DISABLED;
+    if (!patch->enabled) {
+        return WSMOD_PATCH_DISABLED;
+    }
 
     // 1. the target range must lie inside the game image
 
     size_t length = patch->write.len;
     uint8_t* target = wsmod_image_rva_to_ptr(patch->rva, length);
-    if (!target) return WSMOD_PATCH_BAD_ADDRESS;
+    if (!target) {
+        return WSMOD_PATCH_BAD_ADDRESS;
+    }
 
     // 2. already patched (e.g. applied twice): nothing to do
-    if (wsmod_bytes_match(&patch->write, target)) return WSMOD_PATCH_ALREADY_APPLIED;
+    if (wsmod_bytes_match(&patch->write, target)) {
+        return WSMOD_PATCH_ALREADY_APPLIED;
+    }
 
     // 3. the safety check: only touch bytes that are exactly what the manifest was written against
     if (!wsmod_bytes_match(&patch->expect, target)) {
@@ -72,7 +79,9 @@ size_t wsmod_patch_apply_all(const WsmodManifest* manifest) {
         const WsmodPatch* patch = &manifest->patches[i];
         WsmodPatchResult result = wsmod_patch_apply(patch);
         wsmod_log("patch '%s' (rva 0x%X): %s", patch->name, patch->rva, wsmod_patch_result_name(result));
-        if (result == WSMOD_PATCH_APPLIED) applied++;
+        if (result == WSMOD_PATCH_APPLIED) {
+            applied++;
+        }
     }
     return applied;
 }

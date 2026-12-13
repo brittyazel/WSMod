@@ -19,7 +19,9 @@ namespace {
 // WsModInit: the mod entry point. Returns false if the loader's API version is not the one this
 // mod was built against; otherwise logs the greeting and succeeds.
 extern "C" WSMOD_EXPORT bool WsModInit(const WsModApi* api) {
-    if (api->version != WSMOD_API_VERSION) return false;
+    if (api->version != WSMOD_API_VERSION) {
+        return false;
+    }
     api->log("%s", greeting);
     return true;
 }

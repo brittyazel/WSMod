@@ -20,7 +20,7 @@ static int failures;
 #define CHECK(cond) do { if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
 
 // test_hexbytes: byte-pattern parsing and matching, including wildcards and malformed input.
-static void test_hexbytes(void) {
+static void test_hexbytes() {
     WsmodBytes b;
     CHECK(wsmod_bytes_parse("48 89 5c ?? 57", &b));
     CHECK(b.len == 5 && b.bytes[0] == 0x48 && b.bytes[2] == 0x5c && b.mask[3] == 0 && b.mask[4] == 0xFF);
@@ -39,12 +39,14 @@ static void test_hexbytes(void) {
     CHECK(!wsmod_bytes_parse("?1", &b));
 
     char big[3 * (WSMOD_MAX_PATTERN_BYTES + 1) + 1] = "";
-    for (int i = 0; i <= WSMOD_MAX_PATTERN_BYTES; i++) strcat(big, "90 ");
+    for (int i = 0; i <= WSMOD_MAX_PATTERN_BYTES; i++) {
+        strcat(big, "90 ");
+    }
     CHECK(!wsmod_bytes_parse(big, &b));
 }
 
 // test_manifest_ok: a valid patch manifest (CRLF line endings, comments, va and rva, enabled flag).
-static void test_manifest_ok(void) {
+static void test_manifest_ok() {
     static WsmodManifest m;
     char err[160];
     const char* text =
@@ -80,7 +82,7 @@ static void expect_error(const char* text, const char* needle) {
 }
 
 // test_manifest_errors: every way a manifest can be wrong must be rejected with a clear message.
-static void test_manifest_errors(void) {
+static void test_manifest_errors() {
     expect_error("va = 1\n", "outside");
     expect_error("[hook x]\n", "unknown section");
     expect_error("[patch]\n", "needs a name");
@@ -100,7 +102,7 @@ static void test_manifest_errors(void) {
 
 // test_server_config: the created server.ini parses back to the Bezgelor defaults, overrides and
 // `enabled` work, and every bad value (including argument injection) is refused.
-static void test_server_config(void) {
+static void test_server_config() {
     WsmodServerConfig c;
     char err[160], args[WSMOD_MAX_ARGS];
     const char* bezgelor_args = "/auth bezgelor.com /authNc bezgelor.com /lang en /patcher bezgelor.com "
@@ -141,8 +143,9 @@ static void test_server_config(void) {
             "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n", "bogus = 1\n", "server\n",
             "args = caf\xc3\xa9\n", "enabled = maybe\n",
         };
-    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         CHECK(!wsmod_server_config_parse(bad[i], &c, err, sizeof err));
+    }
 }
 
 // expect_cmdline: rewriting `original` with the wanted arguments "/auth S /lang en" must give `expected`.
@@ -157,7 +160,7 @@ static void expect_cmdline(const wchar_t* original, const wchar_t* expected) {
 
 // test_cmdline: the command-line rewrite rules (retail form kept, program name dropped, explicit
 // /auth wins, extra arguments kept, wanted == NULL supplements nothing) and the too-small-buffer cases.
-static void test_cmdline(void) {
+static void test_cmdline() {
     expect_cmdline(L"/auth h /lang en", L"/auth h /lang en"); // retail form: unchanged
     expect_cmdline(L"-AUTH h", L"-AUTH h"); // dash, any case
     expect_cmdline(L"WildStar64.exe", L"/auth S /lang en");
@@ -171,11 +174,12 @@ static void test_cmdline(void) {
 
     // wanted == NULL: normal arguments still work, nothing is supplemented
     wchar_t out[256];
-    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /auth x /authNc x", NULL, out, 256) && !wcscmp(out,
+    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /auth x /authNc x", nullptr, out, 256) && !wcscmp(out,
         L"/auth x /authNc x"));
-    CHECK(wsmod_cmdline_rewrite(L"/auth x", NULL, out, 256) && !wcscmp(out, L"/auth x"));
-    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe", NULL, out, 256) && !wcscmp(out, L"WildStar64.exe"));
-    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /lang fr", NULL, out, 256) && !wcscmp(out, L"WildStar64.exe /lang fr"
+    CHECK(wsmod_cmdline_rewrite(L"/auth x", nullptr, out, 256) && !wcscmp(out, L"/auth x"));
+    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe", nullptr, out, 256) && !wcscmp(out, L"WildStar64.exe"));
+    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /lang fr", nullptr, out, 256) && !wcscmp(out,
+        L"WildStar64.exe /lang fr"
     ));
 
     wchar_t small[8];
@@ -184,7 +188,7 @@ static void test_cmdline(void) {
 }
 
 // main: runs every test and exits non-zero if any check failed.
-int main(void) {
+int main() {
     test_hexbytes();
     test_manifest_ok();
     test_manifest_errors();

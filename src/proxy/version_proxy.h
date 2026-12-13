@@ -10,9 +10,7 @@
 #ifndef WSMOD_VERSION_PROXY_H
 #define WSMOD_VERSION_PROXY_H
 
-#include <stdbool.h>
-
 // Loads the real VERSION.dll and resolves its functions. False if it cannot be loaded.
-bool wsmod_version_proxy_init(void);
+[[nodiscard]] bool wsmod_version_proxy_init();
 
 #endif

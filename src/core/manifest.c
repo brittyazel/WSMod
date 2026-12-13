@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_LINE 512
+constexpr int MAX_LINE = 512;
 
 // Parsing state for the [patch ...] block currently being read.
 typedef struct {
@@ -32,7 +32,9 @@ static void fail(char* err, size_t size, unsigned line, const char* what, const 
 // parse_number: decimal, 0x-hex or 0-octal text into a number. False unless the whole text is a number.
 static bool parse_number(const char* text, uint64_t* out) {
     char* end;
-    if (*text == '\0') return false;
+    if (*text == '\0') {
+        return false;
+    }
     *out = strtoull(text, &end, 0);
     return *end == '\0';
 }
@@ -52,10 +54,16 @@ static bool parse_bool(const char* text, bool* out) {
 
 // Checks a finished block and appends it to the manifest.
 static bool finish_block(const Block* b, WsmodManifest* out, char* err, size_t err_size) {
-    const char* missing = NULL;
-    if (!b->has_address) missing = "needs 'va' or 'rva'";
-    else if (!b->has_expect) missing = "needs 'expect'";
-    else if (!b->has_write) missing = "needs 'write'";
+    const char* missing = nullptr;
+    if (!b->has_address) {
+        missing = "needs 'va' or 'rva'";
+    }
+    else if (!b->has_expect) {
+        missing = "needs 'expect'";
+    }
+    else if (!b->has_write) {
+        missing = "needs 'write'";
+    }
     if (missing) {
         fail(err, err_size, b->start_line, b->patch.name, missing);
         return false;
@@ -70,7 +78,7 @@ static bool finish_block(const Block* b, WsmodManifest* out, char* err, size_t e
         return false;
     }
     if (out->count == WSMOD_MAX_PATCHES) {
-        fail(err, err_size, b->start_line, "too many patches", NULL);
+        fail(err, err_size, b->start_line, "too many patches", nullptr);
         return false;
     }
     out->patches[out->count++] = b->patch;
@@ -90,7 +98,7 @@ static bool parse_header(char* inner, Block* b, unsigned line, char* err, size_t
     }
     char* name = wsmod_trim(inner + 5);
     if (*name == '\0' || strlen(name) >= WSMOD_MAX_NAME) {
-        fail(err, err_size, line, "patch needs a name of 1..63 characters", NULL);
+        fail(err, err_size, line, "patch needs a name of 1..63 characters", nullptr);
         return false;
     }
     strcpy(b->patch.name, name);
@@ -104,7 +112,7 @@ static bool parse_key(Block* b, const char* key, const char* value, unsigned lin
 
     if (!strcmp(key, "va") || !strcmp(key, "rva")) {
         if (b->has_address) {
-            fail(err, err_size, line, "give only one of 'va' / 'rva'", NULL);
+            fail(err, err_size, line, "give only one of 'va' / 'rva'", nullptr);
             return false;
         }
         if (!parse_number(value, &number)) {
@@ -168,7 +176,7 @@ bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_
         size_t n = strcspn(p, "\n");
         line_no++;
         if (n >= sizeof line) {
-            fail(err, err_size, line_no, "line too long", NULL);
+            fail(err, err_size, line_no, "line too long", nullptr);
             return false;
         }
         memcpy(line, p, n);
@@ -177,7 +185,9 @@ bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_
 
         wsmod_strip_comment(line);
         char* s = wsmod_trim(line);
-        if (*s == '\0') continue;
+        if (*s == '\0') {
+            continue;
+        }
 
         if (*s == '[') {
             char* close = strchr(s, ']');
@@ -186,8 +196,12 @@ bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_
                 return false;
             }
             *close = '\0';
-            if (in_block && !finish_block(&block, out, err, err_size)) return false;
-            if (!parse_header(wsmod_trim(s + 1), &block, line_no, err, err_size)) return false;
+            if (in_block && !finish_block(&block, out, err, err_size)) {
+                return false;
+            }
+            if (!parse_header(wsmod_trim(s + 1), &block, line_no, err, err_size)) {
+                return false;
+            }
             in_block = true;
             continue;
         }
@@ -202,7 +216,9 @@ bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_
             return false;
         }
         *eq = '\0';
-        if (!parse_key(&block, wsmod_trim(s), wsmod_trim(eq + 1), line_no, err, err_size)) return false;
+        if (!parse_key(&block, wsmod_trim(s), wsmod_trim(eq + 1), line_no, err, err_size)) {
+            return false;
+        }
     }
 
     return !in_block || finish_block(&block, out, err, err_size);

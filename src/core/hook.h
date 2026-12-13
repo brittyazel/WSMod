@@ -12,17 +12,16 @@
 #ifndef WSMOD_HOOK_H
 #define WSMOD_HOOK_H
 
-#include <stdbool.h>
 #include <stdint.h>
 #include <wchar.h>
 
 // Starts the detour engine. Safe to call more than once.
-bool wsmod_hook_init(void);
+[[nodiscard]] bool wsmod_hook_init();
 
 // Detours the function at `rva`; `*original` receives the trampoline. Enabled immediately.
-bool wsmod_hook_install(uint32_t rva, void* detour, void** original);
+[[nodiscard]] bool wsmod_hook_install(uint32_t rva, void* detour, void** original);
 
 // Detours an exported function of a loaded system DLL, e.g. (L"kernel32.dll", "GetCommandLineW").
-bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original);
+[[nodiscard]] bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original);
 
 #endif

@@ -34,9 +34,11 @@ static int trace_detour(int a, int b) {
 // installed.
 WSMOD_EXPORT bool WsModInit(const WsModApi* api) {
     g_api = api;
-    if (api->version != WSMOD_API_VERSION) return false;
+    if (api->version != WSMOD_API_VERSION) {
+        return false;
+    }
     const char* text = getenv("WSMOD_TRACE_RVA");
-    unsigned long rva = text ? strtoul(text, NULL, 0) : 0;
+    unsigned long rva = text ? strtoul(text, nullptr, 0) : 0;
     if (rva == 0) {
         api->log("example_trace: WSMOD_TRACE_RVA is not set, nothing to hook");
         return false;

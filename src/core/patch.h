@@ -21,12 +21,12 @@ typedef enum {
 } WsmodPatchResult;
 
 // Applies one patch if the current bytes are what the manifest expects; otherwise refuses.
-WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch);
+[[nodiscard]] WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch);
 
 // Short text for a result, for the log.
-const char* wsmod_patch_result_name(WsmodPatchResult result);
+[[nodiscard]] const char* wsmod_patch_result_name(WsmodPatchResult result);
 
 // Applies every patch of the manifest, logging one line each. Returns how many were applied.
-size_t wsmod_patch_apply_all(const WsmodManifest* manifest);
+[[nodiscard]] size_t wsmod_patch_apply_all(const WsmodManifest* manifest);
 
 #endif

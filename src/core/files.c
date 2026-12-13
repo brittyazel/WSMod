@@ -15,12 +15,14 @@
 #include <string.h>
 #include <windows.h>
 
-#define MAX_TEXT_BYTES (1u << 20)
+constexpr unsigned MAX_TEXT_BYTES = 1u << 20;
 
 // wsmod_files_install_path: builds "<folder of the exe>\<relative>" into `out`.
 bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) {
     char folder[MAX_PATH];
-    if (!wsmod_image_directory(folder, sizeof folder)) return false;
+    if (!wsmod_image_directory(folder, sizeof folder)) {
+        return false;
+    }
     int n = snprintf(out, out_size, "%s\\%s", folder, relative);
     return n > 0 && (size_t)n < out_size;
 }
@@ -28,18 +30,21 @@ bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) 
 // wsmod_files_read_text: reads a whole file into a malloc'd NUL-terminated string (caller frees).
 // Returns NULL if it cannot be opened or read, or is bigger than MAX_TEXT_BYTES.
 char* wsmod_files_read_text(const char* path) {
-    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file == INVALID_HANDLE_VALUE) return NULL;
+    HANDLE file = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL,
+                              nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return nullptr;
+    }
 
     // refuse huge files: the loader only ever reads small text configs
-    DWORD size = GetFileSize(file, NULL), got = 0;
-    char* text = (size != INVALID_FILE_SIZE && size <= MAX_TEXT_BYTES) ? malloc((size_t)size + 1) : NULL;
-    if (text && ReadFile(file, text, size, &got, NULL) && got == size) {
+    DWORD size = GetFileSize(file, nullptr), got = 0;
+    char* text = (size != INVALID_FILE_SIZE && size <= MAX_TEXT_BYTES) ? malloc((size_t)size + 1) : nullptr;
+    if (text && ReadFile(file, text, size, &got, nullptr) && got == size) {
         text[size] = '\0';
     }
     else {
         free(text);
-        text = NULL;
+        text = nullptr;
     }
     CloseHandle(file);
     return text;
@@ -58,14 +63,16 @@ bool wsmod_files_create_text(const char* path, const char* text) {
     if (slash && (size_t)(slash - path) < sizeof folder) {
         memcpy(folder, path, (size_t)(slash - path));
         folder[slash - path] = '\0';
-        CreateDirectoryA(folder, NULL); // fine if it already exists
+        CreateDirectoryA(folder, nullptr); // fine if it already exists
     }
 
-    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file == INVALID_HANDLE_VALUE) return false;
+    HANDLE file = CreateFileA(path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        return false;
+    }
 
     DWORD length = (DWORD)strlen(text), written = 0;
-    bool ok = WriteFile(file, text, length, &written, NULL) && written == length;
+    bool ok = WriteFile(file, text, length, &written, nullptr) && written == length;
     CloseHandle(file);
     return ok;
 }

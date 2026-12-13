@@ -77,10 +77,12 @@ static const struct {
 
 // wsmod_version_proxy_init: loads the real VERSION.dll from the Windows system folder by full path
 // (so it can never resolve back to this proxy) and looks up every export in the `real` table.
-bool wsmod_version_proxy_init(void) {
+bool wsmod_version_proxy_init() {
     char path[MAX_PATH];
     UINT n = GetSystemDirectoryA(path, sizeof path);
-    if (n == 0 || n + sizeof "\\version.dll" > sizeof path) return false;
+    if (n == 0 || n + sizeof "\\version.dll" > sizeof path) {
+        return false;
+    }
     lstrcatA(path, "\\version.dll"); // full path: never resolves to this proxy
 
     HMODULE module = LoadLibraryA(path);
@@ -90,7 +92,9 @@ bool wsmod_version_proxy_init(void) {
     }
     for (size_t i = 0; i < sizeof k_exports / sizeof k_exports[0]; i++) {
         *k_exports[i].slot = (void*)GetProcAddress(module, k_exports[i].name);
-        if (!*k_exports[i].slot) wsmod_log("proxy: real version.dll lacks %s", k_exports[i].name);
+        if (!*k_exports[i].slot) {
+            wsmod_log("proxy: real version.dll lacks %s", k_exports[i].name);
+        }
     }
     return true;
 }
