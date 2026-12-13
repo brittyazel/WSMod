@@ -13,7 +13,7 @@
 /// Size for every path buffer in the loader (Windows' MAX_PATH, checked in files.c).
 constexpr int WSMOD_MAX_PATH = 260;
 
-/// Use to build the path of a file next to the game exe from a relative name such as `wsmod\server.ini`.
+/// Use to build the path of a file next to the game exe from a relative name such as `wsmod\settings.ini`.
 ///
 /// @param relative  Path relative to the folder containing the game exe.
 /// @param out       Receives the full path.

@@ -40,4 +40,11 @@ typedef enum {
 /// @return How many patches were actually written (not counting already-applied ones).
 [[nodiscard]] size_t wsmod_patch_apply_all(const WSModManifest* manifest);
 
+/// Call to apply a manifest file: read it, parse it and apply its patches. A missing or unreadable file is
+/// skipped; a manifest with any error is rejected as a whole, so a half-applied patch set never happens.
+/// Everything that happens is logged, and the game is never failed.
+///
+/// @param relative_path  Path of the manifest relative to the game folder, e.g. `wsmod\patches.ini`.
+void wsmod_patch_apply_file(const char* relative_path);
+
 #endif

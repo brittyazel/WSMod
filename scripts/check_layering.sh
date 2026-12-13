@@ -1,11 +1,15 @@
 #!/bin/bash
-# check_layering.sh - enforce the layering between src/utils, src/platform and src/features
+# check_layering.sh - enforce the layering between src/utils, src/platform, src/core and src/features
 #
 # Usage: scripts/check_layering.sh        (run by `meson test --suite host`)
 # Rules (see docs/ARCHITECTURE.md):
-#   1. src/features/ never includes a Windows header: every call into Windows goes through src/platform/.
-#   2. src/platform/ never includes anything from src/features/.
-#   3. src/utils/ depends on nothing else in the project: no Windows headers, no src/platform/, no src/features/.
+#   1. src/utils/ depends on nothing else in the project: no Windows headers, no platform, core or features.
+#   2. src/platform/ is the base for everything above it: it never includes core or features.
+#   3. src/core/ is the machinery: it never includes a Windows header (every call into Windows goes through
+#      src/platform/) and never includes a feature (startup.c is what uses them).
+#   4. src/features/<name>/ are separate from each other: a feature includes only its own files, core, platform and
+#      utils, never another feature.
+#   5. src/proxy/ knows neither core nor features: it goes through src/startup.h, the one file that uses both.
 # Exits non-zero and lists each offending line if a rule is broken.
 #
 # SPDX-License-Identifier: MIT
@@ -15,26 +19,43 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 status=0
+INCLUDE='^[[:space:]]*#[[:space:]]*include[[:space:]]*'
+WINDOWS_HEADER='[<"](windows|win[a-z0-9_]*)\.h[>"]'
 
-# 1. features must not include Windows headers (windows.h, winsock2.h, winnt.h, ...)
-if hits=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"](windows|win[a-z0-9_]*)\.h[>"]' src/features/*.[ch]); then
-    echo "layering: src/features/ must not include Windows headers (use src/platform/ instead):" >&2
-    echo "$hits" >&2
+# report <message> <grep hits>: print the rule and the offending lines, and fail
+report() {
+    echo "layering: $1" >&2
+    echo "$2" >&2
     status=1
+}
+
+# 1. utils stands alone
+if hits=$(grep -nE "${INCLUDE}(${WINDOWS_HEADER}|\"(\.\./)*(platform|core|features)/)" src/utils/*.[ch]); then
+    report "src/utils/ must not include Windows headers, src/platform/, src/core/ or src/features/:" "$hits"
 fi
 
-# 2. platform must not depend on features
-if hits=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*"(\.\./)*features/' src/platform/*.[ch]); then
-    echo "layering: src/platform/ must not include anything from src/features/:" >&2
-    echo "$hits" >&2
-    status=1
+# 2. platform must not depend on core or features
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features)/" src/platform/*.[ch]); then
+    report "src/platform/ must not include anything from src/core/ or src/features/:" "$hits"
 fi
 
-# 3. utils stands alone
-if hits=$(grep -nE '^[[:space:]]*#[[:space:]]*include[[:space:]]*([<"](windows|win[a-z0-9_]*)\.h[>"]|"(\.\./)*(platform|features)/)' src/utils/*.[ch]); then
-    echo "layering: src/utils/ must not include Windows headers, src/platform/ or src/features/:" >&2
-    echo "$hits" >&2
-    status=1
+# 3. core: no Windows headers, no features
+if hits=$(grep -nE "${INCLUDE}${WINDOWS_HEADER}" src/core/*.[ch]); then
+    report "src/core/ must not include Windows headers (use src/platform/ instead):" "$hits"
+fi
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*features/" src/core/*.[ch]); then
+    report "src/core/ must not include anything from src/features/ (startup.c is what uses them):" "$hits"
+fi
+
+# 4. a feature may reach only core, platform and utils (and its own files): anything else going up a folder is
+#    another feature
+if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] | grep -vE "\"\.\./\.\./(core|platform|utils)/"); then
+    report "a feature in src/features/<name>/ must not include another feature (only its own files, core, platform, utils):" "$hits"
+fi
+
+# 5. the proxy goes through startup.h only
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features)/" src/proxy/*.[ch]); then
+    report "src/proxy/ must not include anything from src/core/ or src/features/ (go through src/startup.h):" "$hits"
 fi
 
 [ $status -eq 0 ] && echo "layering ok"

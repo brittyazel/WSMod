@@ -1,36 +1,21 @@
-// process.c - the process's command line
+// process.c - the process's command line, and whether we run under Wine
 //
-// Reads GetCommandLineW and hooks it so the game, and only the game, sees an overridden line.
+// Plain facts about the process. Changing what the game sees is a feature's job, not done here.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "process.h"
 
-#include "game_image.h"
-#include "hook.h"
-
 #include <windows.h>
-
-static LPWSTR (WINAPI *g_real_get_command_line)();
-static wchar_t* g_override; // the line the game is shown
-
-/// Replacement for kernel32!GetCommandLineW. The return address tells us who is asking: the game gets
-/// the override, every other caller still gets the real line.
-///
-/// @return The command line to report to this caller.
-static LPWSTR WINAPI get_command_line_detour() {
-    return wsmod_game_image_contains(__builtin_return_address(0)) ? g_override : g_real_get_command_line();
-}
 
 /// Returns what GetCommandLineW reports.
 const wchar_t* wsmod_process_command_line() {
     return GetCommandLineW();
 }
 
-/// Stores the line and hooks kernel32!GetCommandLineW so that callers inside the game image are given it.
-bool wsmod_process_override_command_line(wchar_t* line) {
-    g_override = line;
-    return wsmod_hook_install_api(L"kernel32.dll", "GetCommandLineW", (void*)get_command_line_detour,
-                                  (void**)&g_real_get_command_line);
+/// Reports whether ntdll exports wine_get_version, which only Wine's ntdll does.
+bool wsmod_process_is_wine() {
+    const HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
+    return ntdll && GetProcAddress(ntdll, "wine_get_version") != nullptr;
 }

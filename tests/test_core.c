@@ -1,16 +1,17 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, manifest, server_config, cmdline_rewrite, text), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_rewrite, text), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../src/utils/byte_pattern.h"
-#include "../src/features/manifest.h"
-#include "../src/features/server_config.h"
+#include "../src/utils/ini.h"
+#include "../src/core/manifest.h"
+#include "../src/features/custom_server/server_config.h"
 #include "../src/utils/text.h"
-#include "../src/features/cmdline_rewrite.h"
+#include "../src/features/custom_server/cmdline_rewrite.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -44,6 +45,97 @@ static void test_byte_pattern() {
         strcat(big, "90 ");
     }
     CHECK(!wsmod_byte_pattern_parse(big, &b));
+}
+
+// test_ini: sections and keys are found, comments and blank lines are ignored, and every kind of mistake rejects
+// the whole document with a message that names the line.
+static void test_ini() {
+    WSModIni ini;
+    char err[160];
+    unsigned line = 0;
+
+    const char* good = "# top comment\n\n[alpha]\nname = one  # trailing comment\nempty =\n\n[beta_2]\nname = two\r\nflag = Yes\n";
+    CHECK(wsmod_ini_parse(good, &ini, err, sizeof err));
+    WSModIniSection alpha = {&ini, "alpha"}, beta = {&ini, "beta_2"}, absent = {&ini, "nope"};
+    CHECK(!strcmp(wsmod_ini_section_get(&alpha, "name", &line), "one") && line == 4);
+    CHECK(!strcmp(wsmod_ini_section_get(&beta, "name", nullptr), "two")); // a CRLF file works too
+    CHECK(!strcmp(wsmod_ini_section_get(&alpha, "empty", nullptr), "")); // set, but to nothing
+    CHECK(!wsmod_ini_section_get(&alpha, "missing", nullptr) && !wsmod_ini_section_get(&absent, "name", nullptr));
+    CHECK(wsmod_ini_section_usable(&alpha));
+
+    // yes/no values: unset leaves the caller's default alone
+    bool flag = false;
+    CHECK(wsmod_ini_section_flag(&beta, "flag", &flag, err, sizeof err) && flag);
+    flag = false;
+    CHECK(wsmod_ini_section_flag(&beta, "missing", &flag, err, sizeof err) && !flag);
+    flag = true;
+    CHECK(wsmod_ini_section_flag(&alpha, "missing", &flag, err, sizeof err) && flag);
+    CHECK(!wsmod_ini_section_flag(&alpha, "name", &flag, err, sizeof err) && strstr(err, "line 4") &&
+        strstr(err, "expected yes or no"));
+
+    // typo detection: unknown keys and unknown sections, but `enabled` is always known
+    const char* known[] = {"name", "empty", nullptr};
+    CHECK(!wsmod_ini_section_unknown_key(&alpha, known, nullptr));
+    CHECK(!strcmp(wsmod_ini_section_unknown_key(&beta, known, &line), "flag") && line == 9);
+    const char* sections[] = {"alpha", nullptr};
+    CHECK(!strcmp(wsmod_ini_unknown_section(&ini, sections, &line), "beta_2") && line == 8);
+    const char* both[] = {"alpha", "beta_2", nullptr};
+    CHECK(!wsmod_ini_unknown_section(&ini, both, nullptr));
+    wsmod_ini_free(&ini);
+    wsmod_ini_free(&ini); // freeing twice is harmless
+
+    CHECK(wsmod_ini_parse("[a]\nenabled = no\nx = 1\n", &ini, err, sizeof err));
+    WSModIniSection a = {&ini, "a"};
+    const char* only_x[] = {"x", nullptr};
+    CHECK(!wsmod_ini_section_unknown_key(&a, only_x, nullptr)); // `enabled` is not a typo
+    CHECK(!strcmp(wsmod_ini_section_unknown_key(&a, nullptr, &line), "x") && line == 3); // no keys known: x is unknown
+    wsmod_ini_free(&ini);
+
+    // an empty document and one with only comments are fine
+    CHECK(wsmod_ini_parse("", &ini, err, sizeof err) && ini.count == 0);
+    wsmod_ini_free(&ini);
+    CHECK(wsmod_ini_parse("# only a comment\n", &ini, err, sizeof err) && ini.count == 0);
+    wsmod_ini_free(&ini);
+
+    // a settings file that could not be used has no document: nothing is found, and it says so
+    const WSModIniSection unusable = {nullptr, "alpha"};
+    CHECK(!wsmod_ini_section_usable(&unusable) && !wsmod_ini_section_get(&unusable, "name", nullptr));
+    CHECK(!wsmod_ini_section_unknown_key(&unusable, known, nullptr));
+
+    const struct {
+        const char* text;
+        const char* message;
+    } bad[] = {
+            {"name = x\n", "line 1: setting outside any [section]"},
+            {"[a]\nno equals sign\n", "line 2: expected key = value"},
+            {"[a\nk = 1\n", "line 1: bad section header"},
+            {"[a] junk\nk = 1\n", "line 1: bad section header"},
+            {"[]\nk = 1\n", "line 1: bad section name"},
+            {"[bad name]\nk = 1\n", "line 1: bad section name"},
+            {"[a]\n = 1\n", "line 2: missing key"},
+            {"[a]\nk = 1\nk = 2\n", "line 3: key given twice"},
+            {"[a]\nk = 1\n[b]\nk = 2\n[a]\nk = 3\n", "line 6: key given twice"}, // a section may be reopened, a key may not repeat
+        };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        CHECK(!wsmod_ini_parse(bad[i].text, &ini, err, sizeof err));
+        CHECK(strstr(err, bad[i].message) != nullptr);
+        CHECK(ini.text == nullptr && ini.count == 0); // nothing is left to free
+    }
+
+    // the same key in two different sections is fine
+    CHECK(wsmod_ini_parse("[a]\nk = 1\n[b]\nk = 2\n", &ini, err, sizeof err));
+    WSModIniSection sa = {&ini, "a"}, sb = {&ini, "b"};
+    CHECK(!strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") && !strcmp(wsmod_ini_section_get(&sb, "k", nullptr), "2"));
+    wsmod_ini_free(&ini);
+
+    // capacity: one more than fits is refused, not silently dropped
+    char big[8192] = "[a]\n";
+    for (int i = 0; i <= WSMOD_INI_MAX_ENTRIES; i++) {
+        char entry[32];
+        snprintf(entry, sizeof entry, "k%d = 1\n", i);
+        strcat(big, entry);
+    }
+    CHECK(!wsmod_ini_parse(big, &ini, err, sizeof err) && strstr(err, "too many settings"));
 }
 
 // test_manifest_ok: a valid patch manifest (CRLF line endings, comments, va and rva, enabled flag).
@@ -101,8 +193,24 @@ static void test_manifest_errors() {
 }
 
 
-// test_server_config: the created server.ini parses back to the Bezgelor defaults, overrides and
-// `enabled` work, and every bad value (including argument injection) is refused.
+// read_section: parses `text` as a settings.ini and reads its [custom_server] section into `c`. Returns whether the
+// section was accepted. An ini that does not even parse is a test failure here (use test_ini for that).
+static bool read_section(const char* text, WSModServerConfig* c, char* err, size_t err_size) {
+    WSModIni ini;
+    char ini_err[160];
+    if (!wsmod_ini_parse(text, &ini, ini_err, sizeof ini_err)) {
+        printf("FAIL ini did not parse: %s\n", ini_err);
+        failures++;
+        return false;
+    }
+    const WSModIniSection section = {&ini, "custom_server"};
+    const bool ok = wsmod_server_config_from_section(&section, c, err, err_size);
+    wsmod_ini_free(&ini);
+    return ok;
+}
+
+// test_server_config: the default section text reads back as the Bezgelor defaults, overrides and
+// `supply_arguments` work, and every bad value (including argument injection) is refused.
 static void test_server_config() {
     WSModServerConfig c;
     char err[160];
@@ -110,47 +218,62 @@ static void test_server_config() {
     const char* bezgelor_args = "/auth bezgelor.com /authNc bezgelor.com /lang en /patcher bezgelor.com "
         "/SettingsKey WildStar /realmDataCenterId 9";
 
-    // the file the loader creates: parses cleanly, means Bezgelor, and shows the three default lines
-    const char* created = wsmod_server_config_default_text();
-    CHECK(wsmod_server_config_parse(created, &c, err, sizeof err));
-    CHECK(c.enabled && !strcmp(c.server, "bezgelor.com") && !strcmp(c.language, "en") &&
+    // the section the loader creates: reads cleanly, means Bezgelor, and shows the three default lines
+    const char* created = WSMOD_SERVER_CONFIG_DEFAULT_SETTINGS;
+    char file[2048];
+    snprintf(file, sizeof file, "[custom_server]\n%s", created);
+    CHECK(read_section(file, &c, err, sizeof err));
+    CHECK(c.supply_arguments && !strcmp(c.server, "bezgelor.com") && !strcmp(c.language, "en") &&
         !strcmp(c.realm_data_center_id, "9"));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
     CHECK(strstr(created, "server = bezgelor.com\n"));
     CHECK(strstr(created, "language = en\n"));
     CHECK(strstr(created, "realm_data_center_id = 9\n"));
-    CHECK(strstr(created, "# enabled = no\n")); // shown as a commented-out option, so it changes nothing
+    CHECK(strstr(created, "# supply_arguments = no\n")); // shown as a commented-out option, so it changes nothing
+    CHECK(strstr(created, "# enabled = no\n"));
 
-    // unset keys keep the defaults: an empty file also means Bezgelor
-    CHECK(wsmod_server_config_parse("", &c, err, sizeof err));
-    CHECK(c.enabled && wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
-    CHECK(wsmod_server_config_parse("# only a comment\n", &c, err, sizeof err) && !strcmp(c.server, "bezgelor.com"));
+    // unset keys keep the defaults: an empty section, or no section at all, also means Bezgelor
+    CHECK(read_section("[custom_server]\n", &c, err, sizeof err));
+    CHECK(c.supply_arguments && wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
+    CHECK(read_section("", &c, err, sizeof err) && !strcmp(c.server, "bezgelor.com"));
+    CHECK(read_section("[other]\nserver = elsewhere.example\n", &c, err, sizeof err) && !strcmp(c.server, "bezgelor.com"));
 
     // overriding
-    CHECK(wsmod_server_config_parse("server=10.0.0.5:6600\nlanguage=de\nrealm_data_center_id=12\n", &c, err, sizeof err
-    ));
+    CHECK(read_section("[custom_server]\nserver=10.0.0.5:6600\nlanguage=de\nrealm_data_center_id=12\n", &c, err,
+        sizeof err));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && strstr(args, "/auth 10.0.0.5:6600 ") && strstr(args,
         "/lang de ") && strstr(args, "Id 12"));
-    CHECK(wsmod_server_config_parse("args = /auth x /authNc x\nserver = ignored.example\n", &c, err, sizeof err));
+    CHECK(read_section("[custom_server]\nargs = /auth x /authNc x\nserver = ignored.example\n", &c, err, sizeof err));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
 
-    // enabled
-    CHECK(wsmod_server_config_parse("enabled = no\n", &c, err, sizeof err) && !c.enabled);
-    CHECK(wsmod_server_config_parse("enabled = yes\n", &c, err, sizeof err) && c.enabled);
+    // another feature's settings do not interfere
+    CHECK(read_section("[wine_exit]\nenabled = no\n[custom_server]\nserver = a.example\n", &c, err, sizeof err) &&
+        !strcmp(c.server, "a.example"));
+
+    // supply_arguments, and the uniform `enabled` (which the core handles) is accepted but not a setting of ours
+    CHECK(read_section("[custom_server]\nsupply_arguments = no\n", &c, err, sizeof err) && !c.supply_arguments);
+    CHECK(read_section("[custom_server]\nsupply_arguments = yes\n", &c, err, sizeof err) && c.supply_arguments);
+    CHECK(read_section("[custom_server]\nenabled = no\n", &c, err, sizeof err) && c.supply_arguments);
 
     // too small an output buffer
-    CHECK(wsmod_server_config_parse("", &c, err, sizeof err) && !wsmod_server_config_args(&c, args, 4));
+    CHECK(read_section("", &c, err, sizeof err) && !wsmod_server_config_args(&c, args, 4));
 
     const char* bad[] = {
             "server = bad host\n", "server = x\" /evil\n", "server = \n", "language = e\n", "language = e1\n",
             "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n",
             "realm_data_center_id = 000000000000009\n",
-            "realm_data_center_id = +5\n", "realm_data_center_id = -1\n", "bogus = 1\n", "server\n",
-            "args = caf\xc3\xa9\n", "enabled = maybe\n",
+            "realm_data_center_id = +5\n", "realm_data_center_id = -1\n", "bogus = 1\n",
+            "args = caf\xc3\xa9\n", "supply_arguments = maybe\n", "enabeld = no\n",
         };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
-        CHECK(!wsmod_server_config_parse(bad[i], &c, err, sizeof err));
+        char text[256];
+        snprintf(text, sizeof text, "[custom_server]\n%s", bad[i]);
+        CHECK(!read_section(text, &c, err, sizeof err));
     }
+
+    // the message names the line
+    CHECK(!read_section("[custom_server]\nserver = a.example\nlanguage = e\n", &c, err, sizeof err) &&
+        strstr(err, "line 3"));
 }
 
 // expect_cmdline: rewriting `original` with the wanted arguments "/auth S /lang en" must give `expected`.
@@ -205,6 +328,7 @@ static void test_text() {
 // main: runs every test and exits non-zero if any check failed.
 int main() {
     test_byte_pattern();
+    test_ini();
     test_manifest_ok();
     test_manifest_errors();
     test_server_config();

@@ -62,64 +62,148 @@ expect "log: patch applied"                                "$DIR/wsmod.log"  "pa
 expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
 expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialised"
 expect "log: hook ran and saw the call"                    "$DIR/wsmod.log"  "example_trace_c: f(2, 3) -> 5"
-# --- "WildStar Custom Server" (wsmod/server.ini) ------------------------------------------------
-# run 1 had no server.ini: the loader must have created it with the defaults and used Bezgelor
-expect "server.ini created on first start"            "$DIR/wsmod.log"   "server: created wsmod\\server.ini with the default server (bezgelor.com)"
-expect "server.ini default: server line"              "$DIR/wsmod/server.ini" "server = bezgelor.com"
-expect "server.ini default: language line"            "$DIR/wsmod/server.ini" "language = en"
-expect "server.ini default: realm line"               "$DIR/wsmod/server.ini" "realm_data_center_id = 9"
-expect "server.ini default: enabled option shown commented out" "$DIR/wsmod/server.ini" "# enabled = no"
-expect "default: game sees /auth as argv[0]"          "$DIR/stdout.txt"  "argv0=/auth"
-expect "default: game sees bezgelor.com as argv[1]"   "$DIR/stdout.txt"  "argv1=bezgelor.com"
-expect "log: the command line shown"                  "$DIR/wsmod.log"   "server: the game will see command line: /auth bezgelor.com /authNc bezgelor.com"
-
+expect_not() { # description, file, fixed string that must be absent
+    if grep -qF -- "$3" "$2"; then echo "FAIL $1 (found: $3)"; fail=1; else echo "ok   $1"; fi
+}
 run_again() { # $1 = name of the stdout file, the rest = arguments for probe.exe; the log is cleared first
     local out="$1"; shift
     rm -f "$DIR/wsmod.log"; (cd "$DIR" && wine probe.exe "$@" | tr -d '\r' > "$out")
 }
-DEFAULT_INI="$DIR/default_server.ini"; cp "$DIR/wsmod/server.ini" "$DEFAULT_INI"
+SETTINGS="$DIR/wsmod/settings.ini"
 
+# --- wsmod/settings.ini: created on first start, one section per feature -----------------------------
+# run 1 had no settings.ini: the loader must have created it from the features' defaults
+expect "settings.ini created on first start"          "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini with the default settings"
+expect "settings.ini has a [custom_server] section"   "$SETTINGS" "[custom_server]"
+expect "settings.ini has a [wine_exit] section"       "$SETTINGS" "[wine_exit]"
+expect "settings.ini has a [stack_dump] section"      "$SETTINGS" "[stack_dump]"
+expect "settings.ini default: server line"           "$SETTINGS" "server = bezgelor.com"
+expect "settings.ini default: language line"         "$SETTINGS" "language = en"
+expect "settings.ini default: realm line"            "$SETTINGS" "realm_data_center_id = 9"
+expect "settings.ini default: supply_arguments shown commented out" "$SETTINGS" "# supply_arguments = no"
+expect "settings.ini default: enabled shown commented out" "$SETTINGS" "# enabled = no"
+expect "log: features ran in order, custom_server first" "$DIR/wsmod.log" "feature: custom_server"
+expect "settings.ini default: wine_exit/stack_dump offered as commented-out enabled = yes" "$SETTINGS" "# enabled = yes"
+expect "log: wine_exit is off by default"             "$DIR/wsmod.log"   "feature: wine_exit off by default"
+expect "log: stack_dump is off by default"            "$DIR/wsmod.log"   "feature: stack_dump off by default"
+expect_not "off by default: wine_exit installed no hook" "$DIR/wsmod.log" "hook: ExitProcess"
+expect_not "off by default: stack_dump started no watcher" "$DIR/wsmod.log" "stack_dump: watching"
+expect "default: game sees /auth as argv[0]"          "$DIR/stdout.txt"  "argv0=/auth"
+expect "default: game sees bezgelor.com as argv[1]"   "$DIR/stdout.txt"  "argv1=bezgelor.com"
+expect "log: the command line shown"                  "$DIR/wsmod.log"   "custom_server: the game will see command line: /auth bezgelor.com /authNc bezgelor.com"
+DEFAULT_INI="$DIR/default_settings.ini"; cp "$SETTINGS" "$DEFAULT_INI"
+
+# run 1b: the default file, read back, is accepted without a single warning
+run_again stdout1b.txt
+expect "default file read back: Bezgelor again"       "$DIR/stdout1b.txt" "argv1=bezgelor.com"
+expect_not "default file read back: no warnings"      "$DIR/wsmod.log"   "settings: line"
+expect_not "default file read back: not recreated"    "$DIR/wsmod.log"   "settings: created"
+expect_not "default file read back: not rejected"     "$DIR/wsmod.log"   "rejected"
+
+# --- the Custom Server feature -------------------------------------------------------------------------
 # run 2: the user edits the file to their own server; the existing file must not be overwritten
-printf '%s\n' 'server = test.example.org' 'language = en' > "$DIR/wsmod/server.ini"
+printf '%s\n' '[custom_server]' 'server = test.example.org' 'language = en' > "$SETTINGS"
 run_again stdout2.txt
 expect "edited: argv[0] is /auth"                     "$DIR/stdout2.txt" "argv0=/auth"
 expect "edited: argv[1] is the custom server"         "$DIR/stdout2.txt" "argv1=test.example.org"
 expect "edited: patches still apply"                  "$DIR/stdout2.txt" "value=42"
-expect "edited: file was kept, not recreated"         "$DIR/wsmod/server.ini" "test.example.org"
-if grep -qF "server: created" "$DIR/wsmod.log"; then echo "FAIL existing server.ini was recreated"; fail=1; else echo "ok   existing server.ini not recreated"; fi
+expect "edited: file was kept, not recreated"         "$SETTINGS" "test.example.org"
+expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created"
 
-# run 3: enabled = no -> the original command line
-printf '%s\n' 'enabled = no' > "$DIR/wsmod/server.ini"
+# run 3: supply_arguments = no -> the original command line
+printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"
 run_again stdout3.txt
-expect "enabled = no: program name stays argv[0]"     "$DIR/stdout3.txt" "argv0=Z:"
-expect "enabled = no: logged"                         "$DIR/wsmod.log"   "server: supplying arguments disabled by enabled = no"
+expect "supply_arguments = no: program name stays argv[0]" "$DIR/stdout3.txt" "argv0=Z:"
+expect "supply_arguments = no: logged"                "$DIR/wsmod.log"   "custom_server: supplying arguments disabled by supply_arguments = no"
 
-# run 4: a broken file is refused and must not silently pick a server
-printf '%s\n' 'server = bad host' > "$DIR/wsmod/server.ini"
+# run 4: a bad value is refused and must not silently pick a server
+printf '%s\n' '[custom_server]' 'server = bad host' > "$SETTINGS"
 run_again stdout4.txt
-expect "broken file: program name stays argv[0]"      "$DIR/stdout4.txt" "argv0=Z:"
-expect "broken file: rejected in the log"             "$DIR/wsmod.log"   "server: wsmod\\server.ini rejected"
+expect "bad value: program name stays argv[0]"        "$DIR/stdout4.txt" "argv0=Z:"
+expect "bad value: rejected in the log, with the line" "$DIR/wsmod.log"  "custom_server: [custom_server] rejected, nothing will be supplied (line 2:"
 
-# --- normal command-line arguments work, and server.ini only fills in what is missing ------------
-cp "$DEFAULT_INI" "$DIR/wsmod/server.ini"      # the default file (Bezgelor) for the next runs
+# run 4b: a typo in a key name of this feature is refused too
+printf '%s\n' '[custom_server]' 'sever = test.example.org' > "$SETTINGS"
+run_again stdout4b.txt
+expect "typo in key: program name stays argv[0]"      "$DIR/stdout4b.txt" "argv0=Z:"
+expect "typo in key: rejected, naming the key"        "$DIR/wsmod.log"   "unknown key: sever"
 
-# run 5: arguments given normally (program name first) -> used as given, server.ini ignored
+# run 4c: the whole file has a syntax error (a setting outside any section): every feature is told the settings are
+# unusable; custom_server then supplies nothing, and the other features still run
+printf '%s\n' 'server = test.example.org' > "$SETTINGS"
+run_again stdout4c.txt
+expect "syntax error: program name stays argv[0]"     "$DIR/stdout4c.txt" "argv0=Z:"
+expect "syntax error: file rejected, naming the line" "$DIR/wsmod.log"   "settings: wsmod\\settings.ini rejected"
+expect "syntax error: custom_server says why it did nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, nothing will be supplied"
+expect "syntax error: other features unaffected (still off by default)" "$DIR/wsmod.log" "feature: wine_exit off by default"
+
+# run 4d: the settings file is a directory -> unreadable but present: refused, not replaced by defaults
+rm -f "$SETTINGS"; mkdir "$SETTINGS"
+run_again stdout4d.txt
+expect "unreadable file: program name stays argv[0]"  "$DIR/stdout4d.txt" "argv0=Z:"
+expect "unreadable file: logged"                      "$DIR/wsmod.log"   "settings: cannot read wsmod\\settings.ini"
+rmdir "$SETTINGS"
+
+# --- every feature has `enabled`, handled by the core --------------------------------------------------------
+# run 4e: enabled = no switches the whole feature off, so even the program-name handling is gone; meanwhile
+# wine_exit, which is off by default, is switched on
+printf '%s\n' '[custom_server]' 'enabled = no' '[wine_exit]' 'enabled = yes' > "$SETTINGS"
+run_again stdout4e.txt
+expect "enabled = no: logged by the core"             "$DIR/wsmod.log"   "feature: custom_server disabled by settings.ini"
+expect "enabled = no: the feature did not run"        "$DIR/stdout4e.txt" "argv0=Z:"
+expect_not "enabled = no: no server lines at all"     "$DIR/wsmod.log"   "custom_server:"
+expect "enabled = yes: wine_exit, off by default, runs" "$DIR/wsmod.log"   "wine_exit: running under Wine"
+expect "enabled = yes: wine_exit installed its hook"  "$DIR/wsmod.log"   "hook: ExitProcess"
+
+# run 4f: another feature switched off; custom_server (no section of its own) uses the defaults
+printf '%s\n' '[wine_exit]' 'enabled = no' '[stack_dump]' 'enabled = false' > "$SETTINGS"
+run_again stdout4f.txt
+expect "wine_exit off: logged"                        "$DIR/wsmod.log"   "feature: wine_exit disabled by settings.ini"
+expect "stack_dump off: logged"                       "$DIR/wsmod.log"   "feature: stack_dump disabled by settings.ini"
+expect "missing [custom_server]: the defaults apply"  "$DIR/stdout4f.txt" "argv1=bezgelor.com"
+expect_not "disabled: no hook of wine_exit"            "$DIR/wsmod.log"   "hook: ExitProcess"
+expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
+
+# run 4f2: both off-by-default features switched on
+printf '%s\n' '[wine_exit]' 'enabled = yes' '[stack_dump]' 'enabled = yes' > "$SETTINGS"
+run_again stdout4f2.txt
+expect "enabled = yes: wine_exit runs"                "$DIR/wsmod.log"   "hook: ExitProcess"
+expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
+expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
+
+# run 4g: a bad value for `enabled` stops that feature, and says why
+printf '%s\n' '[wine_exit]' 'enabled = maybe' > "$SETTINGS"
+run_again stdout4g.txt
+expect "bad enabled: feature skipped, with the reason" "$DIR/wsmod.log"  "feature: wine_exit skipped, settings.ini: line 2: enabled: expected yes or no: maybe"
+
+# run 4h: typos are warned about, not fatal
+printf '%s\n' '[wine_exit]' 'enabled = yes' 'enabeld = no' '[no_such_feature]' 'x = 1' > "$SETTINGS"
+run_again stdout4h.txt
+expect "typo in a key: warned about"                  "$DIR/wsmod.log"   "settings: [wine_exit] line 3: unknown key 'enabeld', ignored"
+expect "unknown section: warned about"                "$DIR/wsmod.log"   "settings: line 5: unknown section [no_such_feature], ignored"
+expect "typos: the feature still ran"                 "$DIR/wsmod.log"   "wine_exit: running under Wine"
+expect "typos: custom_server unaffected"              "$DIR/stdout4h.txt" "argv1=bezgelor.com"
+
+# --- normal command-line arguments work, and settings.ini only fills in what is missing ------------
+cp "$DEFAULT_INI" "$SETTINGS"      # the default file (Bezgelor) for the next runs
+
+# run 5: arguments given normally (program name first) -> used as given, settings.ini ignored
 run_again stdout5.txt /auth custom.example.org /authNc custom.example.org
 expect "args given: argv[0] is /auth"                "$DIR/stdout5.txt" "argv0=/auth"
 expect "args given: their server is used"            "$DIR/stdout5.txt" "argv1=custom.example.org"
-if grep -qF "bezgelor.com" "$DIR/stdout5.txt"; then echo "FAIL args given but server.ini was mixed in"; fail=1; else echo "ok   args given: server.ini not mixed in"; fi
+if grep -qF "bezgelor.com" "$DIR/stdout5.txt"; then echo "FAIL args given but settings.ini was mixed in"; fail=1; else echo "ok   args given: settings.ini not mixed in"; fi
 
-# run 6: only an unrelated argument -> server.ini supplies the server, the argument is kept
+# run 6: only an unrelated argument -> settings.ini supplies the server, the argument is kept
 run_again stdout6.txt /lang fr
-expect "extra arg: server.ini supplies /auth"        "$DIR/stdout6.txt" "argv0=/auth"
-expect "extra arg: Bezgelor from server.ini"         "$DIR/stdout6.txt" "argv1=bezgelor.com"
+expect "extra arg: settings.ini supplies /auth"      "$DIR/stdout6.txt" "argv0=/auth"
+expect "extra arg: Bezgelor from settings.ini"       "$DIR/stdout6.txt" "argv1=bezgelor.com"
 expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang fr"
 
-# run 7: enabled = no must NOT break normal arguments (only the supplying is off)
-printf '%s\n' 'enabled = no' > "$DIR/wsmod/server.ini"
+# run 7: supply_arguments = no must NOT break normal arguments (only the supplying is off)
+printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"
 run_again stdout7.txt /auth custom.example.org /authNc custom.example.org
-expect "enabled = no + args: still works"            "$DIR/stdout7.txt" "argv1=custom.example.org"
-expect "enabled = no + args: argv[0] is /auth"       "$DIR/stdout7.txt" "argv0=/auth"
+expect "supply_arguments = no + args: still works"   "$DIR/stdout7.txt" "argv1=custom.example.org"
+expect "supply_arguments = no + args: argv[0] is /auth" "$DIR/stdout7.txt" "argv0=/auth"
 
 if [ "$fail" -eq 0 ]; then
     echo "wine integration test passed"

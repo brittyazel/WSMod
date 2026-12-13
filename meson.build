@@ -50,26 +50,42 @@ platform_sources = files(
     'src/platform/hook.c',
     'src/platform/log.c',
     'src/platform/memory.c',
-    'src/platform/process.c'
+    'src/platform/process.c',
+    'src/platform/stack_trace.c'
 )
 
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test
 # natively and any other layer may use them.
 utils_sources = files(
     'src/utils/byte_pattern.c',
+    'src/utils/ini.c',
     'src/utils/text.c'
 )
 
-# src/features/: what the loader actually does, built only on the platform API.
-feature_sources = files(
-    'src/features/cmdline_rewrite.c',
-    'src/features/custom_server.c',
-    'src/features/manifest.c',
-    'src/features/mod_loader.c',
-    'src/features/patch.c',
-    'src/features/server_config.c',
-    'src/features/startup.c'
+# src/core/: the machinery: patch engine, manifest parser, mod loader. Built only on utils and the platform
+# API; it never names a feature.
+core_sources = files(
+    'src/core/manifest.c',
+    'src/core/mod_loader.c',
+    'src/core/patch.c',
+    'src/core/settings.c'
 )
+
+# src/features/: individual features (fixes and enhancements), each in its own folder, built on core, platform and utils.
+# registry.c is the one place that lists them all.
+feature_sources = files(
+    'src/features/registry.c',
+    'src/features/custom_server/cmdline_rewrite.c',
+    'src/features/custom_server/custom_server.c',
+    'src/features/custom_server/server_config.c',
+    'src/features/stack_dump/object_dump.c',
+    'src/features/stack_dump/stack_dump.c',
+    'src/features/wine_exit/wine_exit.c'
+)
+
+# src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both
+# core and the list of features.
+startup_sources = files('src/startup.c')
 
 # the VERSION.dll stand-in (src/proxy/): DllMain plus one forwarding wrapper per VERSION.dll export
 proxy_sources = files(
@@ -100,7 +116,7 @@ minhook = static_library(
 # This is the DLL that is dropped next to WildStar64.exe as VERSION.dll
 loader_args = ['-static-libgcc', '-Wl,--kill-at']
 shared_library(
-    'version', utils_sources, platform_sources, feature_sources, proxy_sources,
+    'version', utils_sources, platform_sources, core_sources, feature_sources, startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,
@@ -129,15 +145,15 @@ endif
 # --------------------------------------------------------------
 # --------------------------- Tests ----------------------------
 # --------------------------------------------------------------
-#   meson test -C buildDir --suite host    unit tests of the host-testable feature modules, with ASan/UBSan
+#   meson test -C buildDir --suite host    unit tests of the host-testable core and feature modules, with ASan/UBSan
 #   meson test -C buildDir --suite wine    proxy + entry hook + patch + hook under Wine
 
-# host unit tests: built for the build machine, with sanitizers. All of src/utils/ plus the feature modules
+# host unit tests: built for the build machine, with sanitizers. All of src/utils/ plus the core and feature modules
 # that never call into src/platform/ can be built this way; the rest are covered by the Wine test below.
 host_testable_sources = files(
-    'src/features/cmdline_rewrite.c',
-    'src/features/manifest.c',
-    'src/features/server_config.c'
+    'src/core/manifest.c',
+    'src/features/custom_server/cmdline_rewrite.c',
+    'src/features/custom_server/server_config.c'
 )
 sanitize = ['-fsanitize=address,undefined']
 test_core = executable(
@@ -148,16 +164,17 @@ test_core = executable(
 )
 test('unit', test_core, suite : 'host')
 
-# the layering rules: features never include Windows headers, platform never includes features
+# the layering rules: utils, platform and core stay independent of what is built on them; core never includes
+# Windows headers or a feature; features stay separate from each other
 test('layering', find_program('bash'),
-    args : [files('scripts/check_layering.sh')],
-    suite : 'host'
+     args : [files('scripts/check_layering.sh')],
+     suite : 'host'
 )
 
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(
-    'test_version', utils_sources, platform_sources, feature_sources, proxy_sources,
+    'test_version', utils_sources, platform_sources, core_sources, feature_sources, startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,

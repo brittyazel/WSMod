@@ -3,13 +3,16 @@
 Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 
 ## Code standards
-- **Clean, modular, small.** One job per module, in three layers.
-  `src/utils/` holds small generic helpers that depend on nothing else in the project. `src/platform/` is
-  the raw, dangerous base: everything that touches Windows, the game image, memory or hooks.
-  `src/features/` is what the loader actually does, built on utils and the platform API. Features never
-  call Windows themselves, platform code never includes anything from `src/features/`, and utils includes
-  nothing from the rest of the project. Anything in `src/utils/` must be generic, with no loader-specific
-  knowledge. `scripts/check_layering.sh` (run by `meson test --suite host`) enforces the include rules.
+- **Clean, modular, small.** One job per module, in four layers, with tools kept apart from what is done with
+  them. `src/utils/` holds small generic helpers that depend on nothing else in the project. `src/platform/` is
+  the raw, dangerous base: everything that touches Windows, the game image, memory or hooks. `src/core/` is the
+  machinery built on those: patch engine, manifest parser, mod loader. `src/features/<name>/` is
+  one feature (a fix or an enhancement) per folder, built on the layers below. `src/startup.c` orders them all at startup. A feature is never implemented inside the core or
+  platform, the core never names a feature, and features never include each other. Core code never calls Windows
+  itself; a feature may include Windows headers to write the detour for a system API. Anything in `src/utils/`
+  must be generic, with no loader-specific knowledge. `scripts/check_layering.sh` (run by
+  `meson test --suite host`) enforces the include rules. To add a feature, see "Adding a feature" in
+  `docs/ARCHITECTURE.md`.
 - **Public and private, the C way.** A module's header is its public interface; everything else is private.
   - *Public* functions are declared in the module's `.h` and named `wsmod_<item>_<action>`
     (`wsmod_files_read_text`, `wsmod_hook_install`). The `<item>` is the module, so a name tells you where
@@ -49,7 +52,7 @@ meson setup buildDir --cross-file cross/mingw64.txt
 meson compile -C buildDir
 meson test -C buildDir            # host unit tests + Wine integration test
 ```
-Add a unit test to `tests/test_core.c` for any new module in `src/utils/` or any feature module that does not call into `src/platform/`, and a check to
+Add a unit test to `tests/test_core.c` for any new module in `src/utils/` or any core or feature module that does not call into `src/platform/`, and a check to
 `tests/run_wine_test.sh` for any behaviour that needs a running process.
 
 ## Scope

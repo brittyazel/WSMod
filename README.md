@@ -9,7 +9,7 @@
 WSMod is a client-side mod loader for the WildStar client (`WildStar64.exe`, build 16042). It adds three things
 without modifying any game file on disk:
 
-1. **A built-in custom server setting** (`wsmod/server.ini`, Bezgelor by default), so the game starts
+1. **A built-in custom server setting** (the `[custom_server]` section of `wsmod/settings.ini`, Bezgelor by default), so the game starts
    without a launcher script. See [WildStar Custom Server](#wildstar-custom-server-the-loaders-base-feature).
 2. **Byte patches** from a text manifest (`wsmod/patches.ini`), applied only if the bytes in memory
    are exactly what the manifest expects.
@@ -31,14 +31,16 @@ program name). Started the normal Windows way, it opens the old launcher instead
 itself: it hands the game the right arguments, so any way of starting `WildStar64.exe` works, and **the
 default server is [Bezgelor](https://bezgelor.com)**.
 
-The first time the game starts, the loader creates `Client64\wsmod\server.ini`:
+The first time the game starts, the loader creates `Client64\wsmod\settings.ini`, the one file that holds the
+settings of every feature, one `[section]` each. The Custom Server section looks like this:
 
 ```
+[custom_server]
 server = bezgelor.com
 language = en
 realm_data_center_id = 9
 
-# enabled = no   (shown commented out; uncomment to stop supplying arguments)
+# supply_arguments = no   (shown commented out; uncomment to stop supplying arguments)
 ```
 
 Edit it to use another server (host name or IP, optional port). The generated arguments are the ones the
@@ -48,26 +50,55 @@ Edit it to use another server (host name or IP, optional port). The generated ar
 |---|---|
 | `server` | host or IP, optional `:port` (letters, digits, `. - : _` only) |
 | `language`, `realm_data_center_id` | optional, defaults `en` and `9` |
-| `enabled = no` | do not supply arguments from this file (normal command-line arguments still work) |
+| `supply_arguments = no` | do not supply arguments from this file (normal command-line arguments still work) |
 | `args = ...` | replace the generated arguments completely |
 
 ### Two independent parts
 
 1. **Normal command-line arguments always work.** `WildStar64.exe /auth host /authNc host ...` has its
-   program name dropped, so the game accepts it. No `server.ini` is involved, and this works even with
-   `enabled = no`.
-2. **`server.ini` supplies the arguments when none were given.**
+   program name dropped, so the game accepts it. No `settings.ini` is involved, and this works even with
+   `supply_arguments = no`.
+2. **`settings.ini` supplies the arguments when none were given.**
 
 | Started with | The game sees |
 |---|---|
-| nothing (just the program) | the arguments built from `server.ini` (Bezgelor by default) |
-| `/auth host /authNc host ...` | exactly those arguments; `server.ini` is ignored |
-| `/lang fr` (no `/auth`) | the `server.ini` arguments, then `/lang fr` |
+| nothing (just the program) | the arguments built from `settings.ini` (Bezgelor by default) |
+| `/auth host /authNc host ...` | exactly those arguments; `settings.ini` is ignored |
+| `/lang fr` (no `/auth`) | the `settings.ini` arguments, then `/lang fr` |
 | `/auth ...` with no program name (an old starter script) | unchanged, no hook installed |
 
 Other rules: an existing file is never overwritten; unset keys keep the defaults; only the game's own
-calls see the rewritten line. A `server.ini` that exists but has a mistake in it is refused (logged in
-`wsmod.log`) and nothing is supplied, so a typo never connects you to the wrong server.
+calls see the rewritten line. A `settings.ini` that exists but has a mistake in it, whether a bad value or a
+syntax error anywhere in the file, is refused (logged in `wsmod.log`) and nothing is supplied, so a typo never
+connects you to the wrong server.
+
+## Settings (`wsmod/settings.ini`)
+
+One file configures every feature. Each feature has a `[section]` named after it, and every feature accepts
+`enabled = yes` or `enabled = no` to switch it on or off:
+
+```
+[custom_server]
+server = bezgelor.com
+
+[wine_exit]
+enabled = yes       # on only if you ask for it
+
+[stack_dump]
+# enabled = yes
+```
+
+| Feature | On by default? | What it does |
+|---|---|---|
+| `custom_server` | yes | supplies the client arguments for the configured server (see above) |
+| `wine_exit` | **no** | under Wine only: when the game exits, ends the process at once instead of the normal shutdown, which can hang |
+| `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
+
+- The file is created on the first start with every feature's defaults, and is never overwritten. A feature that is
+  missing from it, for example one added by a later version, keeps its default, on or off. Delete the file to get a fresh one.
+- Lines starting with `#` are comments. Yes/no values accept `yes`, `no`, `true`, `false`, `1` and `0`.
+- A mistake in a key name or section name is warned about in `wsmod.log` and ignored. A syntax error rejects the whole
+  file: features then run with their defaults, except the custom server, which does nothing.
 
 ## Layout
 
@@ -75,8 +106,10 @@ calls see the rewritten line. A `server.ini` that exists but has a mistake in it
 |---|---|
 | `src/proxy/` | the `VERSION.dll` stand-in (forwarding only, no logic) |
 | `src/utils/` | small generic helpers with no dependencies: byte patterns, string helpers (host-tested) |
-| `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, command line, log) |
-| `src/features/` | what the loader does, built on the platform API: startup order, patch engine, manifest and server-config parsers, command-line rewrite, mod loader |
+| `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, process facts, stack traces, log) |
+| `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
+| `src/core/` | the machinery: patch engine, manifest parser, mod loader. It never names a feature |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`custom_server`, `wine_exit`, `stack_dump`), built on core and platform; `registry.c` lists them |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
@@ -89,7 +122,7 @@ Needs [Meson](https://mesonbuild.com) and Ninja, `x86_64-w64-mingw32-gcc` (MinGW
 ```
 meson setup buildDir --cross-file cross/mingw64.txt
 meson compile -C buildDir                  # buildDir/version.dll, buildDir/example_trace_c.dll
-meson test -C buildDir --suite host        # unit tests of the host-testable feature modules, with ASan/UBSan
+meson test -C buildDir --suite host        # unit tests of the host-testable core and feature modules, with ASan/UBSan
 meson test -C buildDir --suite wine        # proxy + entry hook + patch + hook, against a stand-in program under Wine
 ```
 
@@ -102,8 +135,8 @@ The example mod hooks the function whose RVA is in the environment variable `WSM
 1. Build it (see above) or download a [release](../../releases) and check it against `SHA256SUMS` (see [docs/RELEASING.md](docs/RELEASING.md)). Keep `THIRD_PARTY_NOTICES.txt` with it if you share it.
 2. Copy `version.dll` into the game's `Client64/` folder, next to `WildStar64.exe`.
 3. Start `WildStar64.exe` as usual (double-click, Steam, or Bottles). The first start creates
-   `Client64/wsmod/server.ini` with the Bezgelor defaults and the game goes straight to that server.
-4. Optional: edit `server.ini` (see above), add `Client64/wsmod/patches.ini`, or drop mods into `Client64/wsmod/mods/`.
+   `Client64/wsmod/settings.ini` with the Bezgelor defaults and the game goes straight to that server.
+4. Optional: edit `settings.ini` (see above), add `Client64/wsmod/patches.ini`, or drop mods into `Client64/wsmod/mods/`.
 
 **Wine / Bottles:** the loader is a native-named `version.dll`, and Wine normally prefers its own built-in
 copy. In the program's DLL overrides set `version` to **Native, then Built-in** (`WINEDLLOVERRIDES="version=n,b"`).
@@ -118,7 +151,7 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
 - **No `wsmod.log` appears:** the DLL did not load. Check it is in `Client64/` beside the exe, is named
   `version.dll` in lower case, and (Wine) that the `version` override above is set.
 - **The old launcher opens instead of the game:** the loader did not supply arguments. The log says why
-  (`server.ini` rejected or `enabled = no`).
+  (`settings.ini` rejected, or `supply_arguments = no`, or the feature switched off with `enabled = no`).
 - **A patch shows `SKIPPED: bytes do not match`:** the manifest is for a different client build; this is the safety
   check working, not an error to bypass.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](docs/RELEASING.md)), so a
@@ -133,7 +166,7 @@ address minus `0x140000000` is the RVA; the manifest also accepts `va =` directl
 ## Status
 
 Verified in the real game (Bottles): the proxy loads, the entry hook fires, and the
-default `server.ini` starts the client straight into Bezgelor with no launcher script.
+default `settings.ini` starts the client straight into Bezgelor with no launcher script.
 
 Verified only against the stand-in program under Wine: byte patches, refusal of mismatching patches,
 and mod hooks. No game patches or mods ship yet.
@@ -141,7 +174,7 @@ and mod hooks. No game patches or mods ship yet.
 ## Acknowledgements
 
 - **[Bezgelor](https://bezgelor.com)** ([source code](https://github.com/jrimmer/bezgelor)), the
-  community-run WildStar server project, which makes this loader worth having. The default server in `server.ini` and the client arguments it generates
+  community-run WildStar server project, which makes this loader worth having. The default server in `settings.ini` and the client arguments it generates
   (`/auth`, `/authNc`, `/patcher`, `/SettingsKey`, `/realmDataCenterId`) come from its
   [Linux client guide](https://bezgelor.com/community/docs/linux-client), which also explains why the
   client needs those arguments to start. Thank you to the Bezgelor team.
@@ -160,7 +193,7 @@ license (see its `LICENSE.txt`). This project contains no game code or game file
 This is an unofficial, fan-made project for the community. It is **not affiliated with, authorized,
 sponsored or endorsed by** NCSOFT, Carbine Studios, or the Bezgelor project. *WildStar* and related names
 and marks are trademarks of their respective owners and are used here only to say which game this software
-works with. Bezgelor is an independent community project; the default server in `server.ini` is a
+works with. Bezgelor is an independent community project; the default server in `settings.ini` is a
 convenience, not an endorsement in either direction.
 
 - **No game content.** This repository contains no game code, game data or game files. You need your own

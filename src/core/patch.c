@@ -8,11 +8,13 @@
 
 #include "patch.h"
 
+#include "../platform/files.h"
 #include "../platform/game_image.h"
 #include "../platform/log.h"
 #include "../platform/memory.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 
 /// Formats bytes as "48 89 5C " for the log.
 ///
@@ -87,4 +89,30 @@ size_t wsmod_patch_apply_all(const WSModManifest* manifest) {
         }
     }
     return applied;
+}
+
+/// Reads and parses the file, then applies it; each failure is logged and applies nothing.
+void wsmod_patch_apply_file(const char* relative_path) {
+    char path[WSMOD_MAX_PATH];
+    static WSModManifest manifest; // large: keep off the stack
+    char error[256];
+
+    if (!wsmod_files_install_path(relative_path, path, sizeof path)) {
+        return;
+    }
+
+    char* text = wsmod_files_read_text(path);
+    if (!text) {
+        wsmod_log("patches: no readable %s, skipped", path);
+        return;
+    }
+
+    if (!wsmod_manifest_parse(text, &manifest, error, sizeof error)) {
+        wsmod_log("patches: manifest rejected, nothing applied (%s)", error);
+    }
+    else {
+        const size_t applied = wsmod_patch_apply_all(&manifest);
+        wsmod_log("patches: %zu of %zu applied", applied, manifest.count);
+    }
+    free(text);
 }

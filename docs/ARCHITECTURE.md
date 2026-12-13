@@ -7,12 +7,13 @@ WildStar64.exe starts
   Windows loads its imports, including our version.dll        (src/proxy)
     DllMain: open log, load the real system version.dll, hook the exe's entry point
   ... all other DLLs finish initialising ...
-  the game's entry point runs -> our entry_detour             (src/features/startup.c)
-    1. wsmod/server.ini            (custom_server.c -> server_config.c, cmdline_rewrite.c;
-                                    creates the file with the Bezgelor defaults if missing)
-    2. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
-    3. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
-    4. jump to the original entry point
+  the game's entry point runs -> our entry_detour             (src/startup.c)
+    1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
+    2. run each feature, in order  (startup.c, over the list in features/registry.c:
+                                    custom_server, wine_exit, stack_dump), skipping any with enabled = no
+    3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
+    4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
+    5. jump to the original entry point
 ```
 
 Why the entry point: `DllMain` runs under the Windows loader lock, before other DLLs are initialised,
@@ -20,15 +21,26 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 
 ## Modules (one job each)
 
-Three layers:
+The code has one dividing line: **tools versus what is done with them.** The core and platform provide the
+means to change the game (hooks, patches, mods, a startup order); a feature (a fix or an enhancement) is one
+specific change made with those means. Features never live inside the core, and the core never names a feature.
+
+Four layers, each allowed to use only those above it in this list:
 
 - `src/utils/`: small generic helpers. They depend on nothing else in the project (no Windows headers, no
-  platform, no features), so any layer may use them, and the unit tests build them natively.
+  platform, no core, no features), so any layer may use them, and the unit tests build them natively.
 - `src/platform/`: the raw base. Every call into Windows, the game image, memory or hooks lives here and is
-  exposed as a small checked API. It never includes a feature.
-- `src/features/`: what the loader actually does, built only on utils and the platform API. No feature includes
-  `<windows.h>`. Modules marked "host-tested" below also never call into the platform layer, so the unit
-  tests build them natively too.
+  exposed as a small checked API with no policy in it. It never includes core or features.
+- `src/core/`: the machinery: the patch engine, the manifest parser, the mod loader. Built on utils and
+  platform. No Windows headers, and it never includes a feature.
+- `src/features/<name>/`: one folder per feature, built on core, platform and utils. A feature may include Windows headers
+  (to write the detour for a system API) but never another feature. `src/features/registry.c` is the one place that
+  lists them all.
+- `src/startup.c`: the startup order (features, then patches, then mods) and the entry-point hook. It is
+  orchestration, so it is the one file allowed to use both core and features. The proxy (`src/proxy/`) calls only
+  `wsmod_startup_install()` and knows neither.
+
+`scripts/check_layering.sh` (run by `meson test --suite host`) enforces these include rules.
 
 **Utils** (`src/utils/`)
 
@@ -36,6 +48,7 @@ Three layers:
 |---|---|
 | `byte_pattern` | parse `48 89 ?? 5C` patterns and match them against bytes |
 | `text` | trim / comment stripping / case-insensitive compare |
+| `ini` | parse `[section] key = value` text; look up values by section and key, yes/no values, typo detection |
 
 **Platform** (`src/platform/`)
 
@@ -43,24 +56,62 @@ Three layers:
 |---|---|
 | `game_image` | image base, entry RVA, RVA to pointer (bounds-checked), exe folder/name |
 | `memory` | write to code pages (protect, copy, restore, flush) |
-| `hook` | detours by RVA, a thin wrapper over MinHook |
+| `hook` | detours by RVA or by exported system function, a thin wrapper over MinHook |
 | `files` | install-folder paths; read, list, test for and create (never overwrite) text files |
 | `dll` | load a DLL and look up its exports |
-| `process` | the real command line, and hooking `GetCommandLineW` so only the game sees a different one |
+| `process` | the real command line, and whether we run under Wine |
+| `stack_trace` | log call stacks: this thread's, or every thread's, with an optional per-frame callback (diagnostic tool; changes nothing) |
 | `encoding` | UTF-8 to UTF-16 conversion |
 | `log` | append-only `wsmod.log` |
 
-**Features** (`src/features/`)
+**Core** (`src/core/`)
 
 | Module | Job | Host-tested |
 |---|---|---|
+| `feature` | the contract a feature implements (`WSModFeature`: its name, default settings, known keys and an `apply` function) | n/a (header only) |
+| `settings` | read or create `wsmod/settings.ini` from the features' defaults, parse it, warn about typos, hand each feature its section | no (the parsing is `utils/ini`, which is) |
 | `manifest` | parse `patches.ini` into patch records | yes |
-| `server_config` | the Custom Server setting: defaults (Bezgelor), parse `server.ini`, build the client arguments, text of the created file | yes |
-| `cmdline_rewrite` | decide the command line the game should see | yes |
-| `patch` | check `expect`, then write; refuse on mismatch | no |
-| `custom_server` | create/read `server.ini`, build the command line the game should see and have the game shown it (no override if the line is already right) | no |
+| `patch` | check `expect`, then write; refuse on mismatch; apply a whole manifest file (read, parse, apply, log) | no |
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
-| `startup` | startup order; acts only inside `WSMOD_TARGET_EXE` | no |
+
+**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `registry.c` that is not switched off, then `wsmod_patch_apply_file`, then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
+
+**Features** (`src/features/`)
+
+| Feature | Job | Host-tested |
+|---|---|---|
+| `custom_server` | the Custom Server setting: read its `[custom_server]` settings, build the command line the game should see and hook `GetCommandLineW` to show it (parsing in `server_config`, the rewrite rules in `cmdline_rewrite`) | parts: `server_config`, `cmdline_rewrite` |
+| `wine_exit` | off by default. Under Wine only: when the game asks to exit, end the process at once instead of the normal shutdown, which can hang | no |
+| `stack_dump` | off by default. Diagnostic: when `wsmod/dump_stacks` appears, log every thread's call stack, and for the main thread the objects its registers point to (`object_dump`) | no |
+
+### Settings
+
+All settings live in one file, `wsmod/settings.ini`, with a `[section]` per feature named after it. The core owns
+the file: `core/settings` creates it on first start from each feature's `default_settings` text, parses it with
+`utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
+`enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
+feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
+server), off for a workaround or diagnostic that only some need (`wine_exit`, `stack_dump`). The rules:
+
+- The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
+- A syntax error rejects the whole file. Each feature is then handed an unusable section
+  (`wsmod_ini_section_usable` is false) and normally carries on with its defaults; a feature for which that would
+  be unsafe, like `custom_server`, checks it and does nothing.
+- A bad value is that feature's own business: it validates its keys and refuses what is wrong (again
+  doing nothing is the safe choice), and logs the line number.
+- Unknown keys and sections are warned about by the core, using each feature's declared `keys`, to catch typos.
+
+### Adding a feature
+
+1. Make `src/features/<name>/<name>.c` and `.h`. Define one `const WSModFeature wsmod_<name>_feature` with the
+   feature's `name`, whether it is `enabled_by_default`, the `default_settings` text of its section (every key
+   shown, the optional ones commented out, and `enabled` commented out with the value that is not the default), its
+   `keys` (or NULL) and an `apply` function. `apply` must log what it did and never fail the caller.
+2. Add the `.c` files to `feature_sources` in `meson.build`.
+3. Include the header in `src/features/registry.c` and add `&wsmod_<name>_feature` to its list.
+
+Nothing in `core`, `platform` or `proxy` changes. If a feature needs something the platform does not offer yet (a new
+kind of hook, a new fact about the process), add that to the platform as a plain tool, not as feature logic.
 
 ## Rules the code follows
 
@@ -74,12 +125,13 @@ Three layers:
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `manifest`, `server_config` and `cmdline_rewrite`, including malformed input and argument-injection attempts.
+- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `server_config` and `cmdline_rewrite` (the `custom_server` feature), including malformed input and argument-injection attempts.
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
-  hook runs and passes the call through; and the Custom Server setting: `server.ini` is created with the Bezgelor
-  defaults on first start, an edited file is used and kept, `enabled = no` and a broken file stop only the
-  supplying, and normal command-line arguments (`/auth host ...`) work with or without the file.
+  hook runs and passes the call through; and settings.ini: it is created with every feature's
+  defaults on first start, an edited file is used and kept, the uniform `enabled` switches a feature off, typos are
+  warned about, a bad value or a broken file stops only the custom server's supplying;
+  and the Custom Server setting: normal command-line arguments (`/auth host ...`) work with or without the file.
 
 ## Not done yet
 

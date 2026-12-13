@@ -1,0 +1,46 @@
+// feature - the contract between the core and a feature
+//
+// A feature is one self-contained change to the game's behaviour: a setting it applies, a bug it works around,
+// something it adds. The core owns the machinery (hooks, patches, mods, settings); a feature owns only
+// its own policy and is built on top of it. The core never names a feature: the list lives in
+// features/registry.c and startup.c runs each in order, just before the byte patches and the mods.
+//
+// Each feature has a [section] named after it in wsmod/settings.ini. Every feature accepts `enabled = yes|no`
+// there; the core handles that, so a feature never has to. Whether it is on when the file does not say is the
+// feature's `enabled_by_default`. A feature's own keys are its business.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_FEATURE_H
+#define WSMOD_FEATURE_H
+
+#include "../utils/ini.h"
+
+/// One feature. Define it in the feature's own folder and list it in src/features/registry.c.
+typedef struct WSModFeature {
+    /// Short name, also the name of its [section] in settings.ini. Letters, digits and underscores only.
+    const char* name;
+
+    /// Whether the feature runs when settings.ini does not say (no section, or no `enabled` key). A change to
+    /// the game's behaviour that most users want is on by default; a workaround or a diagnostic that only some
+    /// need is off by default.
+    bool enabled_by_default;
+
+    /// The text of the feature's section, without the [name] line, written into settings.ini when the file is
+    /// first created. Show every key, with the optional ones commented out, and `enabled` commented out with the value
+    /// that is not the default. NULL if it has no settings.
+    const char* default_settings;
+
+    /// The keys the feature understands, ending with a NULL, or NULL if it has none. `enabled` is always known.
+    /// The core warns about any other key in the feature's section, to catch typos.
+    const char* const* keys;
+
+    /// Called once, on the game's main thread, just before the game's own entry point runs, with the feature's
+    /// section of settings.ini. It must never fail the caller: log the problem, leave the game as it was and
+    /// return. Check wsmod_ini_section_usable if running with default settings would be unsafe when the file
+    /// has a mistake.
+    void (*apply)(const WSModIniSection* settings);
+} WSModFeature;
+
+#endif
