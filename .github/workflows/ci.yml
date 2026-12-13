@@ -3,23 +3,29 @@
 # SPDX-License-Identifier: MIT
 name: ci
 on: [push, pull_request]
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
       - name: Install toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y meson ninja-build gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine64
+
       - name: Configure (cross build for Windows)
         run: meson setup build --cross-file cross/mingw64.txt
+
       - name: Build
         run: meson compile -C build
       - name: Unit tests (native, ASan/UBSan)
         run: meson test -C build --suite host --print-errorlogs
+
       - name: Integration test (Wine, stand-in program)
         run: meson test -C build --suite wine --print-errorlogs
+
       - uses: actions/upload-artifact@v7
         with:
           name: version-dll
