@@ -1,4 +1,4 @@
-// loader - decides WHEN the mod system starts.
+// startup - decides WHEN the mod system starts.
 //
 // Doing real work inside DllMain is unsafe (the Windows loader lock is held and
 // other DLLs are not initialised yet). Instead the proxy only hooks the game's
@@ -8,11 +8,11 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_LOADER_H
-#define WSMOD_LOADER_H
+#ifndef WSMOD_STARTUP_H
+#define WSMOD_STARTUP_H
 
 // Installs the entry-point hook if the host exe is the game. Safe to call from DllMain;
 // every failure is logged and leaves the game running unmodified.
-void wsmod_loader_install();
+void wsmod_startup_install();
 
 #endif

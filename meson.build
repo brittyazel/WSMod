@@ -54,7 +54,7 @@ feature_sources = files(
     'src/features/cmdline_override.c',
     'src/features/cmdline_rewrite.c',
     'src/features/hexbytes.c',
-    'src/features/loader.c',
+    'src/features/startup.c',
     'src/features/manifest.c',
     'src/features/mod_loader.c',
     'src/features/patch.c',

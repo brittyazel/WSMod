@@ -1,11 +1,11 @@
 // dllmain.c - DLL entry for the VERSION.dll proxy. Deliberately tiny: it must not do real work
 // while the Windows loader lock is held. The mod system itself starts later, from
-// the entry-point hook installed here (see core/loader.c).
+// the entry-point hook installed here (see features/startup.c).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "../features/loader.h"
+#include "../features/startup.h"
 #include "../platform/log.h"
 #include "version_proxy.h"
 
@@ -13,7 +13,7 @@
 
 // DllMain: called by Windows when the game loads this DLL. Only the attachment event matters. It opens
 // the log, loads the real VERSION.dll (without which the game cannot run, so failure refuses to
-// load) and installs the entry-point hook. Real work waits until then (see core/loader.c).
+// load) and installs the entry-point hook. Real work waits until then (see features/startup.c).
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, [[maybe_unused]] LPVOID reserved) { // NOLINT(misc-use-internal-linkage)
     if (reason != DLL_PROCESS_ATTACH) {
         return TRUE;
@@ -26,6 +26,6 @@ BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, [[maybe_unused]] LPVOID reserv
     if (!wsmod_version_proxy_init()) {
         return FALSE; // the game cannot run without VERSION.dll
     }
-    wsmod_loader_install();
+    wsmod_startup_install();
     return TRUE;
 }

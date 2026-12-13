@@ -7,7 +7,7 @@ WildStar64.exe starts
   Windows loads its imports, including our version.dll        (src/proxy)
     DllMain: open log, load the real system version.dll, hook the exe's entry point
   ... all other DLLs finish initialising ...
-  the game's entry point runs -> our entry_detour             (src/features/loader.c)
+  the game's entry point runs -> our entry_detour             (src/features/startup.c)
     1. wsmod/server.ini            (custom_server.c -> server_config.c, cmdline_rewrite.c, cmdline_override.c;
                                     creates the file with the Bezgelor defaults if missing)
     2. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
@@ -51,7 +51,7 @@ marked "host-tested" also never call into the platform layer, so the unit tests 
 | `cmdline_override` | build the rewritten command line and have the game shown it; no override if the line is already right | no |
 | `custom_server` | create/read `server.ini` and apply it at startup | no |
 | `mod_loader` | find and load mod DLLs, build the `WsModApi` table | no |
-| `loader` | startup order; acts only inside `WSMOD_TARGET_EXE` | no |
+| `startup` | startup order; acts only inside `WSMOD_TARGET_EXE` | no |
 
 ## Rules the code follows
 

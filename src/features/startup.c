@@ -1,4 +1,4 @@
-// loader.c - what runs when, at startup
+// startup.c - what runs when, at startup
 //
 // Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook
 // applies the server setting, the byte patches and the mods, in that order, and continues into
@@ -7,7 +7,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "loader.h"
+#include "startup.h"
 
 #include "../platform/files.h"
 #include "../platform/hook.h"
@@ -75,20 +75,20 @@ static uint32_t entry_detour() {
     return g_original_entry();
 }
 
-// wsmod_loader_install: called from DllMain. Does nothing unless the host exe is the game, then
+// wsmod_startup_install: called from DllMain. Does nothing unless the host exe is the game, then
 // hooks the exe's entry point so the real work starts later (see entry_detour). Failures are logged
 // and leave the game running unmodified.
-void wsmod_loader_install() {
+void wsmod_startup_install() {
     char name[WSMOD_MAX_PATH];
 
     if (!wsmod_game_image_file_name(name, sizeof name) || wsmod_text_compare_nocase(name, WSMOD_TARGET_EXE) != 0) {
-        wsmod_log("loader: host is '%s', not %s; mod system idle", name, WSMOD_TARGET_EXE);
+        wsmod_log("startup: host is '%s', not %s; mod system idle", name, WSMOD_TARGET_EXE);
         return;
     }
     if (!wsmod_hook_init()) {
         return;
     }
     if (!wsmod_hook_install(wsmod_game_image_entry_rva(), (void*)entry_detour, (void**)&g_original_entry)) {
-        wsmod_log("loader: entry-point hook failed; mods will not run");
+        wsmod_log("startup: entry-point hook failed; mods will not run");
     }
 }
