@@ -8,9 +8,9 @@
 
 #include "server_settings.h"
 
-#include "commandline_hook.h"
-#include "files.h"
-#include "log.h"
+#include "cmdline_hook.h"
+#include "../platform/files.h"
+#include "../platform/log.h"
 #include "server_config.h"
 
 #include <stdlib.h>
@@ -97,5 +97,5 @@ void wsmod_server_settings_apply() {
     bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);
 
     // the game starts either way; the hook logs its own success or failure
-    (void)wsmod_commandline_hook_install(supplement ? wide_args : nullptr);
+    (void)wsmod_cmdline_hook_install(supplement ? wide_args : nullptr);
 }

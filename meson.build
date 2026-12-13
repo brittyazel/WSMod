@@ -36,36 +36,34 @@ have_cpp = add_languages('cpp', required : false, native : false)
 # the version string the loader writes to wsmod.log at startup
 add_project_arguments('-DWSMOD_VERSION="@0@"'.format(meson.project_version()), language : 'c')
 
-core_sources = files(
-    'src/core/cmdline.c',
-    'src/core/commandline_hook.c',
-    'src/core/files.c',
-    'src/core/hexbytes.c',
-    'src/core/hook.c',
-    'src/core/image.c',
-    'src/core/loader.c',
-    'src/core/log.c',
-    'src/core/manifest.c',
-    'src/core/memory.c',
-    'src/core/mod_loader.c',
-    'src/core/patch.c',
-    'src/core/server_config.c',
-    'src/core/server_settings.c',
-    'src/core/textutil.c'
+# src/platform/: the raw, dangerous base. Everything that touches Windows, the game image, memory
+# or hooks lives here and exposes a small checked API to the rest of the loader.
+platform_sources = files(
+    'src/platform/files.c',
+    'src/platform/game_image.c',
+    'src/platform/hook.c',
+    'src/platform/log.c',
+    'src/platform/memory.c'
 )
 
+# src/features/: what the loader actually does, built only on the platform API.
+feature_sources = files(
+    'src/features/cmdline_hook.c',
+    'src/features/cmdline_rewrite.c',
+    'src/features/hexbytes.c',
+    'src/features/loader.c',
+    'src/features/manifest.c',
+    'src/features/mod_loader.c',
+    'src/features/patch.c',
+    'src/features/server_config.c',
+    'src/features/server_settings.c',
+    'src/features/textutil.c'
+)
+
+# the VERSION.dll stand-in (src/proxy/): DllMain plus one forwarding wrapper per VERSION.dll export
 proxy_sources = files(
     'src/proxy/dllmain.c',
     'src/proxy/version_proxy.c'
-)
-
-# the modules with no Windows dependency: unit-tested natively
-pure_sources = files(
-    'src/core/cmdline.c',
-    'src/core/hexbytes.c',
-    'src/core/manifest.c',
-    'src/core/server_config.c',
-    'src/core/textutil.c'
 )
 
 # --------------------------------------------------------------
@@ -90,7 +88,7 @@ minhook = static_library(
 # This is the DLL that is dropped next to WildStar64.exe as VERSION.dll
 loader_args = ['-static-libgcc', '-Wl,--kill-at']
 shared_library(
-    'version', core_sources, proxy_sources,
+    'version', platform_sources, feature_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,
@@ -119,13 +117,21 @@ endif
 # --------------------------------------------------------------
 # --------------------------- Tests ----------------------------
 # --------------------------------------------------------------
-#   meson test -C buildDir --suite host    unit tests of the pure modules, with ASan/UBSan
+#   meson test -C buildDir --suite host    unit tests of the host-testable feature modules, with ASan/UBSan
 #   meson test -C buildDir --suite wine    proxy + entry hook + patch + hook under Wine
 
-# host unit tests: built for the build machine, with sanitizers
+# host unit tests: built for the build machine, with sanitizers. Only the feature modules that never
+# call into src/platform/ can be built this way; the rest are covered by the Wine test below.
+host_testable_sources = files(
+    'src/features/cmdline_rewrite.c',
+    'src/features/hexbytes.c',
+    'src/features/manifest.c',
+    'src/features/server_config.c',
+    'src/features/textutil.c'
+)
 sanitize = ['-fsanitize=address,undefined']
 test_core = executable(
-    'test_core', files('tests/test_core.c'), pure_sources,
+    'test_core', files('tests/test_core.c'), host_testable_sources,
     native : true,
     c_args : sanitize,
     link_args : sanitize
@@ -135,7 +141,7 @@ test('unit', test_core, suite : 'host')
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(
-    'test_version', core_sources, proxy_sources,
+    'test_version', platform_sources, feature_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,

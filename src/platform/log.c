@@ -7,7 +7,7 @@
 
 #include "log.h"
 
-#include "image.h"
+#include "game_image.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -19,7 +19,7 @@ static char g_log_path[MAX_PATH];
 
 // wsmod_log_init: picks the log file, <exe folder>\wsmod.log. If the folder is unknown, logging stays off.
 void wsmod_log_init() {
-    if (!wsmod_image_directory(g_log_path, sizeof g_log_path)) {
+    if (!wsmod_game_image_directory(g_log_path, sizeof g_log_path)) {
         g_log_path[0] = '\0';
         return;
     }

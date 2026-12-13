@@ -1,15 +1,15 @@
 // test_core.c - host unit tests
 //
-// Tests of the pure modules (hexbytes, manifest, server_config, cmdline), built with AddressSanitizer
+// Tests of the host-testable feature modules (hexbytes, manifest, server_config, cmdline_rewrite), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "../src/core/hexbytes.h"
-#include "../src/core/manifest.h"
-#include "../src/core/server_config.h"
-#include "../src/core/cmdline.h"
+#include "../src/features/hexbytes.h"
+#include "../src/features/manifest.h"
+#include "../src/features/server_config.h"
+#include "../src/features/cmdline_rewrite.h"
 
 #include <stdio.h>
 #include <string.h>

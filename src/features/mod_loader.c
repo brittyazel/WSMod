@@ -9,9 +9,9 @@
 #include "mod_loader.h"
 
 #include "../../include/wsmod_api.h"
-#include "hook.h"
-#include "image.h"
-#include "log.h"
+#include "../platform/hook.h"
+#include "../platform/game_image.h"
+#include "../platform/log.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,7 +22,7 @@ constexpr int MAX_MODS = 64;
 
 // api_rva_to_ptr: the WsModApi.rva_to_ptr entry that mods call (forwards to the image module).
 static void* api_rva_to_ptr(uint32_t rva, size_t length) {
-    return wsmod_image_rva_to_ptr(rva, length);
+    return wsmod_game_image_rva_to_ptr(rva, length);
 }
 
 // Mods keep the pointer they are given, so the table must live as long as the process.
@@ -30,7 +30,7 @@ static const WsModApi* api_table() {
     static WsModApi api;
     api.version = WSMOD_API_VERSION;
     api.struct_size = sizeof api;
-    api.image_base = wsmod_image_base();
+    api.image_base = wsmod_game_image_base();
     api.log = wsmod_log;
     api.rva_to_ptr = api_rva_to_ptr;
     api.hook_install = wsmod_hook_install;
@@ -95,7 +95,7 @@ size_t wsmod_mods_load_all() {
     const WsModApi* api = api_table();
     size_t loaded = 0;
 
-    if (!wsmod_image_directory(folder, sizeof folder)) {
+    if (!wsmod_game_image_directory(folder, sizeof folder)) {
         return 0;
     }
     strncat(folder, "\\wsmod\\mods", sizeof folder - strlen(folder) - 1);

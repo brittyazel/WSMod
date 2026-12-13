@@ -7,8 +7,8 @@ WildStar64.exe starts
   Windows loads its imports, including our version.dll        (src/proxy)
     DllMain: open log, load the real system version.dll, hook the exe's entry point
   ... all other DLLs finish initialising ...
-  the game's entry point runs -> our entry_detour             (src/core/loader.c)
-    1. wsmod/server.ini            (server_settings.c -> server_config.c, cmdline.c, commandline_hook.c;
+  the game's entry point runs -> our entry_detour             (src/features/loader.c)
+    1. wsmod/server.ini            (server_settings.c -> server_config.c, cmdline_rewrite.c, cmdline_hook.c;
                                     creates the file with the Bezgelor defaults if missing)
     2. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     3. load wsmod/mods/*.dll       (mod_loader.c), calling each WsModInit(api)
@@ -20,18 +20,22 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 
 ## Modules (one job each)
 
+Two layers. `src/platform/` (`game_image`, `memory`, `hook`, `files`, `log`) is the raw base that touches
+Windows and the game process. `src/features/` (everything else) is built only on that API. Modules marked
+"no" below also never call into the platform layer, so the host unit tests build them natively.
+
 | Module | Job | Windows-only |
 |---|---|---|
 | `hexbytes` | parse `48 89 ?? 5C` patterns | no (host-tested) |
 | `manifest` | parse `patches.ini` into patch records | no (host-tested) |
-| `image` | image base, entry RVA, RVA to pointer (bounds-checked), exe folder/name | yes |
+| `game_image` | image base, entry RVA, RVA to pointer (bounds-checked), exe folder/name | yes |
 | `memory` | write to code pages (protect, copy, restore, flush) | yes |
 | `patch` | check `expect`, then write; refuse on mismatch | yes |
 | `server_config` | the Custom Server setting: defaults (Bezgelor), parse `server.ini`, build the client arguments, text of the created file | no (host-tested) |
-| `cmdline` | decide the command line the game should see | no (host-tested) |
+| `cmdline_rewrite` | decide the command line the game should see | no (host-tested) |
 | `textutil` | trim / comment stripping shared by the parsers | no |
 | `files` | read, test for and create (never overwrite) text files in the install folder | yes |
-| `commandline_hook` | hook `GetCommandLineW` (answers only calls from the game image); no hook if the line is already right | yes |
+| `cmdline_hook` | hook `GetCommandLineW` (answers only calls from the game image); no hook if the line is already right | yes |
 | `server_settings` | create/read `server.ini` and apply it at startup | yes |
 | `hook` | detours by RVA, a thin wrapper over MinHook | yes |
 | `mod_loader` | find and load mod DLLs, build the `WsModApi` table | yes |
@@ -50,7 +54,7 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `hexbytes`, `manifest`, `server_config` and `cmdline`, including malformed input and argument-injection attempts.
+- `tests/test_core.c`: host tests of `hexbytes`, `manifest`, `server_config` and `cmdline_rewrite`, including malformed input and argument-injection attempts.
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and the Custom Server setting: `server.ini` is created with the Bezgelor

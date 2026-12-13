@@ -1,4 +1,4 @@
-// commandline_hook.c - gives the game its rewritten command line
+// cmdline_hook.c - gives the game its rewritten command line
 //
 // Hooks kernel32!GetCommandLineW. The detour answers calls from inside the game image with the
 // rewritten line and everyone else with the real one.
@@ -6,12 +6,12 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "commandline_hook.h"
+#include "cmdline_hook.h"
 
-#include "cmdline.h"
-#include "hook.h"
-#include "image.h"
-#include "log.h"
+#include "cmdline_rewrite.h"
+#include "../platform/hook.h"
+#include "../platform/game_image.h"
+#include "../platform/log.h"
 
 #include <wchar.h>
 #include <windows.h>
@@ -26,13 +26,13 @@ static wchar_t g_rewritten[MAX_COMMAND_LINE]; // built once, so the pointer we r
 // line, every other caller (Windows, other DLLs) still gets the real one.
 static LPWSTR WINAPI get_command_line_detour() {
     // The return address tells us who is asking. Only the game itself gets the rewritten line.
-    return wsmod_image_contains(__builtin_return_address(0)) ? g_rewritten : g_real_get_command_line();
+    return wsmod_game_image_contains(__builtin_return_address(0)) ? g_rewritten : g_real_get_command_line();
 }
 
-// wsmod_commandline_hook_install: builds the rewritten line from the process's real command line and,
+// wsmod_cmdline_hook_install: builds the rewritten line from the process's real command line and,
 // only if it differs, hooks GetCommandLineW. Returns false, leaving the command line untouched, if the
 // result does not fit or the hook cannot be installed. `wanted_args` NULL supplements nothing.
-bool wsmod_commandline_hook_install(const wchar_t* wanted_args) {
+bool wsmod_cmdline_hook_install(const wchar_t* wanted_args) {
     const wchar_t* real = GetCommandLineW();
 
     // build the new line now, from the real one, before the hook exists

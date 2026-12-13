@@ -8,7 +8,7 @@
 
 #include "hook.h"
 
-#include "image.h"
+#include "game_image.h"
 #include "log.h"
 
 #include <MinHook.h>
@@ -26,7 +26,7 @@ bool wsmod_hook_init() {
 // wsmod_hook_install: detours the game function at image offset `rva` to `detour` and enables it.
 // `*original` receives the trampoline that runs the unmodified function.
 bool wsmod_hook_install(uint32_t rva, void* detour, void** original) {
-    void* target = wsmod_image_rva_to_ptr(rva, 1);
+    void* target = wsmod_game_image_rva_to_ptr(rva, 1);
     if (!target) {
         wsmod_log("hook: rva 0x%X is outside the image", rva);
         return false;

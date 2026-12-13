@@ -74,7 +74,8 @@ calls see the rewritten line. A `server.ini` that exists but has a mistake in it
 | Path | What |
 |---|---|
 | `src/proxy/` | the `VERSION.dll` stand-in (forwarding only, no logic) |
-| `src/core/` | the loader: log, image/RVA helpers, memory writes, patch engine, manifest parser, hook wrapper, mod loader |
+| `src/platform/` | the raw base: log, files, game image/RVA helpers, memory writes, hook wrapper (all the Windows and process access) |
+| `src/features/` | what the loader does, built on the platform API: startup order, patch engine, manifest and server-config parsers, command-line rewrite, mod loader |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
@@ -87,7 +88,7 @@ Needs [Meson](https://mesonbuild.com) and Ninja, `x86_64-w64-mingw32-gcc` (MinGW
 ```
 meson setup buildDir --cross-file cross/mingw64.txt
 meson compile -C buildDir                  # buildDir/version.dll, buildDir/example_trace_c.dll
-meson test -C buildDir --suite host        # unit tests of the pure modules, with ASan/UBSan
+meson test -C buildDir --suite host        # unit tests of the host-testable feature modules, with ASan/UBSan
 meson test -C buildDir --suite wine        # proxy + entry hook + patch + hook, against a stand-in program under Wine
 ```
 

@@ -8,9 +8,9 @@
 
 #include "patch.h"
 
-#include "image.h"
-#include "log.h"
-#include "memory.h"
+#include "../platform/game_image.h"
+#include "../platform/log.h"
+#include "../platform/memory.h"
 
 #include <stdio.h>
 
@@ -34,7 +34,7 @@ WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch) {
     // 1. the target range must lie inside the game image
 
     size_t length = patch->write.len;
-    uint8_t* target = wsmod_image_rva_to_ptr(patch->rva, length);
+    uint8_t* target = wsmod_game_image_rva_to_ptr(patch->rva, length);
     if (!target) {
         return WSMOD_PATCH_BAD_ADDRESS;
     }

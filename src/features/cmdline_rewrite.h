@@ -1,4 +1,4 @@
-// cmdline - decides what command line the game should see. Pure C (host-testable).
+// cmdline_rewrite - decides what command line the game should see. Pure C (host-testable).
 //
 // WildStar64.exe passes GetCommandLineW() to CommandLineToArgvW and expects argv[0] to be
 // "/auth": the retail launcher starts it with NO program name in front. Started the normal
@@ -16,8 +16,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_CMDLINE_H
-#define WSMOD_CMDLINE_H
+#ifndef WSMOD_CMDLINE_REWRITE_H
+#define WSMOD_CMDLINE_REWRITE_H
 
 #include <wchar.h>
 

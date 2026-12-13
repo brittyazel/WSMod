@@ -9,10 +9,10 @@
 
 #include "loader.h"
 
-#include "files.h"
-#include "hook.h"
-#include "image.h"
-#include "log.h"
+#include "../platform/files.h"
+#include "../platform/hook.h"
+#include "../platform/game_image.h"
+#include "../platform/log.h"
 #include "manifest.h"
 #include "mod_loader.h"
 #include "patch.h"
@@ -67,7 +67,7 @@ static void apply_patch_manifest() {
 
 // Runs in place of the game's entry point, then continues into it.
 static DWORD entry_detour() {
-    wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_image_base());
+    wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
     wsmod_server_settings_apply();
     apply_patch_manifest();
     wsmod_mods_load_all();
@@ -80,14 +80,14 @@ static DWORD entry_detour() {
 void wsmod_loader_install() {
     char name[MAX_PATH];
 
-    if (!wsmod_image_file_name(name, sizeof name) || _stricmp(name, WSMOD_TARGET_EXE) != 0) {
+    if (!wsmod_game_image_file_name(name, sizeof name) || _stricmp(name, WSMOD_TARGET_EXE) != 0) {
         wsmod_log("loader: host is '%s', not %s; mod system idle", name, WSMOD_TARGET_EXE);
         return;
     }
     if (!wsmod_hook_init()) {
         return;
     }
-    if (!wsmod_hook_install(wsmod_image_entry_rva(), (void*)entry_detour, (void**)&g_original_entry)) {
+    if (!wsmod_hook_install(wsmod_game_image_entry_rva(), (void*)entry_detour, (void**)&g_original_entry)) {
         wsmod_log("loader: entry-point hook failed; mods will not run");
     }
 }

@@ -1,12 +1,12 @@
-// cmdline.c - the command-line rewrite rules
+// cmdline_rewrite.c - the command-line rewrite rules
 //
-// Implements wsmod_cmdline_rewrite (rules and examples in cmdline.h). Pure C with no Windows API,
+// Implements wsmod_cmdline_rewrite (rules and examples in cmdline_rewrite.h). Pure C with no Windows API,
 // so it is unit-tested on the host.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "cmdline.h"
+#include "cmdline_rewrite.h"
 
 #include <string.h> // IWYU pragma: keep
 
@@ -63,7 +63,7 @@ static bool copy(wchar_t* out, size_t out_count, const wchar_t* text) {
     return true;
 }
 
-// wsmod_cmdline_rewrite: works out the command line the game should see (rules in cmdline.h).
+// wsmod_cmdline_rewrite: works out the command line the game should see (rules in cmdline_rewrite.h).
 // Already starting with /auth: unchanged. Starting with a program name: the name is dropped; explicit
 // /auth arguments after it are used as given (normal command-line use works), otherwise `wanted` is
 // supplemented in front of any other extra arguments. `wanted` == NULL supplements nothing.

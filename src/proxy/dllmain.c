@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "../core/loader.h"
-#include "../core/log.h"
+#include "../features/loader.h"
+#include "../platform/log.h"
 #include "version_proxy.h"
 
 #include <windows.h>

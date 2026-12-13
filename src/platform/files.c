@@ -8,7 +8,7 @@
 
 #include "files.h"
 
-#include "image.h"
+#include "game_image.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,7 @@ constexpr unsigned MAX_TEXT_BYTES = 1u << 20;
 // wsmod_files_install_path: builds "<folder of the exe>\<relative>" into `out`.
 bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) {
     char folder[MAX_PATH];
-    if (!wsmod_image_directory(folder, sizeof folder)) {
+    if (!wsmod_game_image_directory(folder, sizeof folder)) {
         return false;
     }
     int n = snprintf(out, out_size, "%s\\%s", folder, relative);
