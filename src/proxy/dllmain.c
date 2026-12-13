@@ -5,27 +5,18 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "dllmain.h"
+
 #include "../features/startup.h"
 #include "../platform/log.h"
 #include "version_proxy.h"
 
 #include <windows.h>
 
-// Called by Windows, never by name from our code, so no header declares it; this prototype keeps
-// -Wmissing-prototypes quiet about this one deliberately public function.
-
-/// Not called by our code: Windows calls it when the game loads this DLL. Return FALSE to refuse the load.
-///
-/// @param self      This DLL's handle.
-/// @param reason    Why Windows is calling.
-/// @param reserved  Unused.
-/// @return FALSE refuses to load the DLL.
-BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID reserved);
-
 /// On attach, opens the log, loads the real VERSION.dll (without which the game cannot run, so failure
 /// refuses the load) and installs the entry-point hook; other events do nothing. Real work waits until
 /// the entry point runs (see features/startup.c).
-BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, [[maybe_unused]] LPVOID reserved) { // NOLINT(misc-use-internal-linkage)
+BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, [[maybe_unused]] LPVOID reserved) {
     if (reason != DLL_PROCESS_ATTACH) {
         return TRUE;
     }

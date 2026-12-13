@@ -59,29 +59,29 @@ static const struct {
     const char* name;
     void** slot;
 } k_exports[] = {
-        {"GetFileVersionInfoA", (void**)&real.GetFileVersionInfoA},
-        {"GetFileVersionInfoW", (void**)&real.GetFileVersionInfoW},
-        {"GetFileVersionInfoExA", (void**)&real.GetFileVersionInfoExA},
-        {"GetFileVersionInfoExW", (void**)&real.GetFileVersionInfoExW},
-        {"GetFileVersionInfoSizeA", (void**)&real.GetFileVersionInfoSizeA},
-        {"GetFileVersionInfoSizeW", (void**)&real.GetFileVersionInfoSizeW},
-        {"GetFileVersionInfoSizeExA", (void**)&real.GetFileVersionInfoSizeExA},
-        {"GetFileVersionInfoSizeExW", (void**)&real.GetFileVersionInfoSizeExW},
-        {"VerFindFileA", (void**)&real.VerFindFileA},
-        {"VerFindFileW", (void**)&real.VerFindFileW},
-        {"VerInstallFileA", (void**)&real.VerInstallFileA},
-        {"VerInstallFileW", (void**)&real.VerInstallFileW},
-        {"VerLanguageNameA", (void**)&real.VerLanguageNameA},
-        {"VerLanguageNameW", (void**)&real.VerLanguageNameW},
-        {"VerQueryValueA", (void**)&real.VerQueryValueA},
-        {"VerQueryValueW", (void**)&real.VerQueryValueW},
+        {.name = "GetFileVersionInfoA", .slot = (void**)&real.GetFileVersionInfoA},
+        {.name = "GetFileVersionInfoW", .slot = (void**)&real.GetFileVersionInfoW},
+        {.name = "GetFileVersionInfoExA", .slot = (void**)&real.GetFileVersionInfoExA},
+        {.name = "GetFileVersionInfoExW", .slot = (void**)&real.GetFileVersionInfoExW},
+        {.name = "GetFileVersionInfoSizeA", .slot = (void**)&real.GetFileVersionInfoSizeA},
+        {.name = "GetFileVersionInfoSizeW", .slot = (void**)&real.GetFileVersionInfoSizeW},
+        {.name = "GetFileVersionInfoSizeExA", .slot = (void**)&real.GetFileVersionInfoSizeExA},
+        {.name = "GetFileVersionInfoSizeExW", .slot = (void**)&real.GetFileVersionInfoSizeExW},
+        {.name = "VerFindFileA", .slot = (void**)&real.VerFindFileA},
+        {.name = "VerFindFileW", .slot = (void**)&real.VerFindFileW},
+        {.name = "VerInstallFileA", .slot = (void**)&real.VerInstallFileA},
+        {.name = "VerInstallFileW", .slot = (void**)&real.VerInstallFileW},
+        {.name = "VerLanguageNameA", .slot = (void**)&real.VerLanguageNameA},
+        {.name = "VerLanguageNameW", .slot = (void**)&real.VerLanguageNameW},
+        {.name = "VerQueryValueA", .slot = (void**)&real.VerQueryValueA},
+        {.name = "VerQueryValueW", .slot = (void**)&real.VerQueryValueW},
     };
 
 /// Loads the real VERSION.dll from the Windows system folder by full path, so it can never resolve back to
 /// this proxy, then looks up every export in the `real` table.
 bool wsmod_version_proxy_init() {
     char path[MAX_PATH];
-    UINT n = GetSystemDirectoryA(path, sizeof path);
+    const UINT n = GetSystemDirectoryA(path, sizeof path);
     if (n == 0 || n + sizeof "\\version.dll" > sizeof path) {
         return false;
     }

@@ -21,7 +21,7 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
     define the struct only in the `.c`.
   - The build enforces this: `-Wmissing-prototypes` fails on a non-`static` function that no header
     declares. The only deliberate exceptions are the VERSION.dll exports (`src/proxy/version_exports.h`),
-    `DllMain`, and a mod's `WSModInit` (declared in `include/wsmod_api.h`).
+    `DllMain` (`src/proxy/dllmain.h`), and a mod's `WSModInit` (declared in `include/wsmod_api.h`).
 - **Naming and casing.** Files and functions are `snake_case` with the `wsmod_` prefix. Types and the mod
   entry point use `WSMod` (`WSModApi`, `WSModInit`). Macros and constants are `WSMOD_UPPER_CASE`.
   Choose names a stranger would understand: say what the thing is, not how it works.
