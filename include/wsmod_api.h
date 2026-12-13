@@ -2,14 +2,14 @@
 //
 // A mod is a DLL placed in  <game folder>\wsmod\mods\  that exports
 //
-//     WSMOD_EXPORT bool WsModInit(const WsModApi *api);
+//     WSMOD_EXPORT bool WSModInit(const WSModApi *api);
 //
 // The loader calls it once, on the main thread, after all of the game's DLLs
 // are loaded and just before the game's own entry point runs. Return false to
 // report failure (it is logged; the game still starts). The `api` pointer stays
 // valid for the life of the process, so a mod may keep it.
 //
-// C++ mods work too (the header is extern "C"-safe), but WsModInit must be declared extern "C".
+// C++ mods work too (the header is extern "C"-safe), but WSModInit must be declared extern "C".
 // The only things crossing the boundary are plain C types, so the compiler's C++ ABI never matters.
 //
 // Addresses are RVAs: an offset from the image base. A decompiler address
@@ -39,9 +39,9 @@ constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull;
 #define WSMOD_EXPORT
 #endif
 
-typedef struct WsModApi {
+typedef struct WSModApi {
     uint32_t version; // WSMOD_API_VERSION the loader was built with
-    uint32_t struct_size; // sizeof(WsModApi) of the loader; check before using newer fields
+    uint32_t struct_size; // sizeof(WSModApi) of the loader; check before using newer fields
     uintptr_t image_base; // where WildStar64.exe is loaded now
 
     // Appends one printf-formatted line to wsmod.log.
@@ -55,9 +55,9 @@ typedef struct WsModApi {
     // continue with the game's own behaviour. The detour must use the same calling
     // convention and signature as the target. Returns false on failure (logged).
     bool (*hook_install)(uint32_t rva, void* detour, void** original);
-} WsModApi;
+} WSModApi;
 
-typedef bool (*WsModInitFn)(const WsModApi* api);
+typedef bool (*WSModInitFn)(const WSModApi* api);
 
 #ifdef __cplusplus
 } // extern "C"

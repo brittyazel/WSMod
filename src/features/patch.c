@@ -26,7 +26,7 @@ static void format_bytes(const uint8_t* bytes, size_t length, char* out, size_t 
 // wsmod_patch_apply: applies one patch only if it is safe. Already written: nothing to do. Current
 // bytes equal `expect` (wildcards allowed): write. Anything else means a different game build, so
 // the patch is refused and the bytes found are logged.
-WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch) {
+WSModPatchResult wsmod_patch_apply(const WSModPatch* patch) {
     if (!patch->enabled) {
         return WSMOD_PATCH_DISABLED;
     }
@@ -59,7 +59,7 @@ WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch) {
 }
 
 // wsmod_patch_result_name: log text for a patch result.
-const char* wsmod_patch_result_name(WsmodPatchResult result) {
+const char* wsmod_patch_result_name(WSModPatchResult result) {
     switch (result) {
     case WSMOD_PATCH_APPLIED: return "applied";
     case WSMOD_PATCH_ALREADY_APPLIED: return "already applied";
@@ -73,11 +73,11 @@ const char* wsmod_patch_result_name(WsmodPatchResult result) {
 
 // wsmod_patch_apply_all: applies every patch in the manifest, logging one line each.
 // Returns how many were actually written.
-size_t wsmod_patch_apply_all(const WsmodManifest* manifest) {
+size_t wsmod_patch_apply_all(const WSModManifest* manifest) {
     size_t applied = 0;
     for (size_t i = 0; i < manifest->count; i++) {
-        const WsmodPatch* patch = &manifest->patches[i];
-        WsmodPatchResult result = wsmod_patch_apply(patch);
+        const WSModPatch* patch = &manifest->patches[i];
+        WSModPatchResult result = wsmod_patch_apply(patch);
         wsmod_log("patch '%s' (rva 0x%X): %s", patch->name, patch->rva, wsmod_patch_result_name(result));
         if (result == WSMOD_PATCH_APPLIED) {
             applied++;

@@ -5,7 +5,7 @@
 // `trace_detour` to match the real target's signature and calling convention
 // (x64 Windows has one: arguments in RCX, RDX, R8, R9, then the stack).
 //
-// What differs from the C version: WsModInit must be declared extern "C" (so its exported name is
+// What differs from the C version: WSModInit must be declared extern "C" (so its exported name is
 // not mangled), and nothing C++-specific may cross the loader boundary (no exceptions, no std::
 // types in the API). Inside the mod, use C++ freely. The detour is called from the game's code, so
 // do not let an exception escape it.
@@ -27,7 +27,7 @@
 namespace {
     using Traced = int (*)(int, int);
 
-    const WsModApi* g_api;
+    const WSModApi* g_api;
     Traced g_original; // trampoline to the unmodified function
 
     // trace_detour: replacement for the hooked function. Calls the original through the trampoline,
@@ -39,11 +39,11 @@ namespace {
     }
 } // namespace
 
-// WsModInit: the mod entry point, called once by the loader at startup. Keeps the API pointer and
+// WSModInit: the mod entry point, called once by the loader at startup. Keeps the API pointer and
 // installs the hook at the RVA in WSMOD_TRACE_RVA. Returns false (the loader logs it) if the API
 // version is not the one this mod was built against, no RVA was configured, or the hook cannot be
 // installed.
-extern "C" WSMOD_EXPORT bool WsModInit(const WsModApi* api) {
+extern "C" WSMOD_EXPORT bool WSModInit(const WSModApi* api) {
     g_api = api;
     if (api->version != WSMOD_API_VERSION) {
         return false;

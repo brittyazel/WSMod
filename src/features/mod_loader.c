@@ -1,6 +1,6 @@
 // mod_loader.c - loading mod DLLs
 //
-// Finds *.dll in wsmod\mods, loads each in name order, and calls its WsModInit with the WsModApi
+// Finds *.dll in wsmod\mods, loads each in name order, and calls its WSModInit with the WSModApi
 // table (include/wsmod_api.h). One failing mod never stops the others.
 //
 // SPDX-License-Identifier: MIT
@@ -22,14 +22,14 @@
 
 constexpr int MAX_MODS = 64;
 
-// api_rva_to_ptr: the WsModApi.rva_to_ptr entry that mods call (forwards to the image module).
+// api_rva_to_ptr: the WSModApi.rva_to_ptr entry that mods call (forwards to the image module).
 static void* api_rva_to_ptr(uint32_t rva, size_t length) {
     return wsmod_game_image_rva_to_ptr(rva, length);
 }
 
 // Mods keep the pointer they are given, so the table must live as long as the process.
-static const WsModApi* api_table() {
-    static WsModApi api;
+static const WSModApi* api_table() {
+    static WSModApi api;
     api.version = WSMOD_API_VERSION;
     api.struct_size = sizeof api;
     api.image_base = wsmod_game_image_base();
@@ -51,22 +51,22 @@ static size_t list_dlls(const char* folder, char names[MAX_MODS][WSMOD_MAX_PATH]
     return count;
 }
 
-// load_one: loads one mod DLL, finds its WsModInit export and calls it with the API.
+// load_one: loads one mod DLL, finds its WSModInit export and calls it with the API.
 // Logs and returns false at the first thing that goes wrong; one bad mod never stops the others.
-static bool load_one(const char* path, const char* name, const WsModApi* api) {
+static bool load_one(const char* path, const char* name, const WSModApi* api) {
     unsigned long error = 0;
-    WsmodDll* dll = wsmod_dll_load(path, &error);
+    WSModDll* dll = wsmod_dll_load(path, &error);
     if (!dll) {
         wsmod_log("mod '%s': LoadLibrary failed (error %lu)", name, error);
         return false;
     }
-    WsModInitFn init = (WsModInitFn)wsmod_dll_export(dll, "WsModInit");
+    WSModInitFn init = (WSModInitFn)wsmod_dll_export(dll, "WSModInit");
     if (!init) {
-        wsmod_log("mod '%s': no WsModInit export, skipped", name);
+        wsmod_log("mod '%s': no WSModInit export, skipped", name);
         return false;
     }
     if (!init(api)) {
-        wsmod_log("mod '%s': WsModInit reported failure", name);
+        wsmod_log("mod '%s': WSModInit reported failure", name);
         return false;
     }
     wsmod_log("mod '%s': initialised", name);
@@ -78,7 +78,7 @@ static bool load_one(const char* path, const char* name, const WsModApi* api) {
 size_t wsmod_mod_loader_load_all() {
     static char names[MAX_MODS][WSMOD_MAX_PATH]; // static: 16 KB is too much for the stack
     char folder[WSMOD_MAX_PATH], path[WSMOD_MAX_PATH];
-    const WsModApi* api = api_table();
+    const WSModApi* api = api_table();
     size_t loaded = 0;
 
     if (!wsmod_game_image_directory(folder, sizeof folder)) {

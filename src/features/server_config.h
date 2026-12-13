@@ -35,15 +35,15 @@ typedef struct {
     char language[WSMOD_MAX_LANG];
     unsigned realm_data_center_id;
     char args[WSMOD_MAX_ARGS]; // empty = generate from the fields above
-} WsmodServerConfig;
+} WSModServerConfig;
 
 // The text of the file the loader creates on first start. It parses to the defaults.
 [[nodiscard]] const char* wsmod_server_config_default_text();
 
 // Parses `text` on top of the defaults; on failure returns false with a one-line message in `err`.
-[[nodiscard]] bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* err, size_t err_size);
+[[nodiscard]] bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, size_t err_size);
 
 // Writes the client argument string. False if it does not fit in `out`.
-[[nodiscard]] bool wsmod_server_config_args(const WsmodServerConfig* config, char* out, size_t out_size);
+[[nodiscard]] bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t out_size);
 
 #endif

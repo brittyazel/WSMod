@@ -43,7 +43,7 @@ static uint32_t (*g_original_entry)(); // the exe's entry point returns the exit
 // with any error is rejected as a whole, so a half-applied patch set never happens.
 static void apply_patch_manifest() {
     char path[WSMOD_MAX_PATH];
-    static WsmodManifest manifest; // large: keep off the stack
+    static WSModManifest manifest; // large: keep off the stack
     char error[256];
 
     if (!wsmod_files_install_path(MANIFEST_RELATIVE_PATH, path, sizeof path)) {

@@ -10,15 +10,15 @@
 #include <windows.h>
 
 // wsmod_dll_load: LoadLibraryA by full path; reports GetLastError when it fails.
-WsmodDll* wsmod_dll_load(const char* path, unsigned long* error) {
+WSModDll* wsmod_dll_load(const char* path, unsigned long* error) {
     HMODULE module = LoadLibraryA(path);
     if (!module && error) {
         *error = GetLastError();
     }
-    return (WsmodDll*)module;
+    return (WSModDll*)module;
 }
 
 // wsmod_dll_export: GetProcAddress, returned as a plain pointer so callers need no Windows types.
-void* wsmod_dll_export(WsmodDll* dll, const char* name) {
+void* wsmod_dll_export(WSModDll* dll, const char* name) {
     return (void*)GetProcAddress((HMODULE)dll, name);
 }

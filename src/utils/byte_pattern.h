@@ -19,16 +19,16 @@ typedef struct {
     uint8_t bytes[WSMOD_MAX_PATTERN_BYTES];
     uint8_t mask[WSMOD_MAX_PATTERN_BYTES]; // 0xFF = must match, 0x00 = wildcard
     size_t len;
-} WsmodBytePattern;
+} WSModBytePattern;
 
 // Parses `text`. Returns false (and leaves `out` unspecified) on any malformed
 // token, an empty pattern, or more than WSMOD_MAX_PATTERN_BYTES bytes.
-[[nodiscard]] bool wsmod_byte_pattern_parse(const char* text, WsmodBytePattern* out);
+[[nodiscard]] bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out);
 
 // True if every byte of `pattern` is concrete (contains no "??").
-[[nodiscard]] bool wsmod_byte_pattern_is_concrete(const WsmodBytePattern* pattern);
+[[nodiscard]] bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern);
 
 // True if `actual[0..pattern->len)` equals the pattern, ignoring wildcards.
-[[nodiscard]] bool wsmod_byte_pattern_match(const WsmodBytePattern* pattern, const uint8_t* actual);
+[[nodiscard]] bool wsmod_byte_pattern_match(const WSModBytePattern* pattern, const uint8_t* actual);
 
 #endif

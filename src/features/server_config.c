@@ -63,7 +63,7 @@ static bool printable_ascii(const char* s) {
 
 // set_value: applies one "key = value" line, validating the value. Unknown keys are errors, which
 // catches typos.
-static bool set_value(WsmodServerConfig* c, const char* key, const char* value, unsigned line, char* err, size_t size) {
+static bool set_value(WSModServerConfig* c, const char* key, const char* value, unsigned line, char* err, size_t size) {
     if (!strcmp(key, "server")) {
         if (!valid_server(value)) {
             fail(err, size, line, "bad server (letters, digits and . - : _ only)", value);
@@ -115,7 +115,7 @@ static bool set_value(WsmodServerConfig* c, const char* key, const char* value, 
 
 // wsmod_server_config_parse: starts from the defaults (Bezgelor, en, 9, enabled), then applies the
 // file's lines on top, so unset keys keep their defaults and an empty file means Bezgelor.
-bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* err, size_t err_size) {
+bool wsmod_server_config_parse(const char* text, WSModServerConfig* out, char* err, size_t err_size) {
     unsigned line_no = 0;
     const char* p = text;
 
@@ -159,7 +159,7 @@ bool wsmod_server_config_parse(const char* text, WsmodServerConfig* out, char* e
 
 // wsmod_server_config_args: builds the client argument string, either `args` verbatim or the
 // standard /auth ... /realmDataCenterId form from server, language and realm id.
-bool wsmod_server_config_args(const WsmodServerConfig* config, char* out, size_t out_size) {
+bool wsmod_server_config_args(const WSModServerConfig* config, char* out, size_t out_size) {
     int n;
     if (config->args[0] != '\0') {
         n = snprintf(out, out_size, "%s", config->args);

@@ -51,7 +51,7 @@ static char* load_or_create(const char* path) {
 // unreadable, has a mistake, or says enabled = no. Each case is logged.
 static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
     char path[WSMOD_MAX_PATH], error[256], args[WSMOD_MAX_ARGS];
-    static WsmodServerConfig config; // keep off the stack
+    static WSModServerConfig config; // keep off the stack
 
     if (!wsmod_files_install_path(CONFIG_RELATIVE_PATH, path, sizeof path)) {
         return false;

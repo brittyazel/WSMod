@@ -1,6 +1,6 @@
 // mod_loader.h - loading mod DLLs
 //
-// Loads every mod DLL from <game folder>\wsmod\mods and hands each the WsModApi table.
+// Loads every mod DLL from <game folder>\wsmod\mods and hands each the WSModApi table.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -10,7 +10,7 @@
 
 #include <stddef.h>
 
-// Loads every *.dll in wsmod\mods (alphabetical order) and calls its WsModInit.
+// Loads every *.dll in wsmod\mods (alphabetical order) and calls its WSModInit.
 // Returns how many initialised successfully. A missing folder is not an error.
 size_t wsmod_mod_loader_load_all();
 

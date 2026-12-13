@@ -28,18 +28,18 @@ constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull; // image bas
 typedef struct {
     char name[WSMOD_MAX_NAME];
     uint32_t rva;
-    WsmodBytePattern expect;
-    WsmodBytePattern write;
+    WSModBytePattern expect;
+    WSModBytePattern write;
     bool enabled;
-} WsmodPatch;
+} WSModPatch;
 
 typedef struct {
-    WsmodPatch patches[WSMOD_MAX_PATCHES];
+    WSModPatch patches[WSMOD_MAX_PATCHES];
     size_t count;
-} WsmodManifest;
+} WSModManifest;
 
 // Parses a NUL-terminated manifest text. On failure returns false and writes a
 // one-line message to `err`.
-[[nodiscard]] bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_t err_size);
+[[nodiscard]] bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, size_t err_size);
 
 #endif

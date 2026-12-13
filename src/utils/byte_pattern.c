@@ -26,7 +26,7 @@ static int hex_digit(char c) {
 
 // wsmod_byte_pattern_parse: turns "48 89 ?? 5C" into bytes plus a mask (?? = wildcard). Every token must
 // be exactly two characters; empty text, bad tokens or too many bytes fail.
-bool wsmod_byte_pattern_parse(const char* text, WsmodBytePattern* out) {
+bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
     const char* p = text;
     out->len = 0;
 
@@ -67,7 +67,7 @@ bool wsmod_byte_pattern_parse(const char* text, WsmodBytePattern* out) {
 }
 
 // wsmod_byte_pattern_is_concrete: true if the pattern has no wildcards (needed for bytes we WRITE).
-bool wsmod_byte_pattern_is_concrete(const WsmodBytePattern* pattern) {
+bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern) {
     for (size_t i = 0; i < pattern->len; i++) {
         if (pattern->mask[i] != 0xFF) {
             return false;
@@ -77,7 +77,7 @@ bool wsmod_byte_pattern_is_concrete(const WsmodBytePattern* pattern) {
 }
 
 // wsmod_byte_pattern_match: true if `actual` equals the pattern at every non-wildcard position.
-bool wsmod_byte_pattern_match(const WsmodBytePattern* pattern, const uint8_t* actual) {
+bool wsmod_byte_pattern_match(const WSModBytePattern* pattern, const uint8_t* actual) {
     for (size_t i = 0; i < pattern->len; i++) {
         if ((actual[i] & pattern->mask[i]) != (pattern->bytes[i] & pattern->mask[i])) {
             return false;

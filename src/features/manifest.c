@@ -19,7 +19,7 @@ constexpr int MAX_LINE = 512;
 
 // Parsing state for the [patch ...] block currently being read.
 typedef struct {
-    WsmodPatch patch;
+    WSModPatch patch;
     bool has_address, has_expect, has_write;
     unsigned start_line;
 } Block;
@@ -53,7 +53,7 @@ static bool parse_bool(const char* text, bool* out) {
 }
 
 // Checks a finished block and appends it to the manifest.
-static bool finish_block(const Block* b, WsmodManifest* out, char* err, size_t err_size) {
+static bool finish_block(const Block* b, WSModManifest* out, char* err, size_t err_size) {
     const char* missing = nullptr;
     if (!b->has_address) {
         missing = "needs 'va' or 'rva'";
@@ -162,7 +162,7 @@ static bool parse_key(Block* b, const char* key, const char* value, unsigned lin
 
 // wsmod_manifest_parse: parses the whole manifest text line by line (comments and blank lines
 // skipped, blocks closed at the next header or the end). Any error rejects everything.
-bool wsmod_manifest_parse(const char* text, WsmodManifest* out, char* err, size_t err_size) {
+bool wsmod_manifest_parse(const char* text, WSModManifest* out, char* err, size_t err_size) {
     Block block;
     bool in_block = false;
     unsigned line_no = 0;

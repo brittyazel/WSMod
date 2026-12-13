@@ -22,7 +22,7 @@ static int failures;
 
 // test_byte_pattern: byte-pattern parsing and matching, including wildcards and malformed input.
 static void test_byte_pattern() {
-    WsmodBytePattern b;
+    WSModBytePattern b;
     CHECK(wsmod_byte_pattern_parse("48 89 5c ?? 57", &b));
     CHECK(b.len == 5 && b.bytes[0] == 0x48 && b.bytes[2] == 0x5c && b.mask[3] == 0 && b.mask[4] == 0xFF);
     CHECK(!wsmod_byte_pattern_is_concrete(&b));
@@ -48,7 +48,7 @@ static void test_byte_pattern() {
 
 // test_manifest_ok: a valid patch manifest (CRLF line endings, comments, va and rva, enabled flag).
 static void test_manifest_ok() {
-    static WsmodManifest m;
+    static WSModManifest m;
     char err[160];
     const char* text =
         "# header comment\r\n"
@@ -73,7 +73,7 @@ static void test_manifest_ok() {
 
 // expect_error: the manifest `text` must be rejected, with `needle` in the error message.
 static void expect_error(const char* text, const char* needle) {
-    static WsmodManifest m;
+    static WSModManifest m;
     char err[160];
     bool ok = wsmod_manifest_parse(text, &m, err, sizeof err);
     if (ok || !strstr(err, needle)) {
@@ -104,7 +104,7 @@ static void test_manifest_errors() {
 // test_server_config: the created server.ini parses back to the Bezgelor defaults, overrides and
 // `enabled` work, and every bad value (including argument injection) is refused.
 static void test_server_config() {
-    WsmodServerConfig c;
+    WSModServerConfig c;
     char err[160], args[WSMOD_MAX_ARGS];
     const char* bezgelor_args = "/auth bezgelor.com /authNc bezgelor.com /lang en /patcher bezgelor.com "
         "/SettingsKey WildStar /realmDataCenterId 9";

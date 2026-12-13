@@ -18,15 +18,15 @@ typedef enum {
     WSMOD_PATCH_MISMATCH, // bytes are neither 'expect' nor 'write': wrong build, left untouched
     WSMOD_PATCH_BAD_ADDRESS, // RVA outside the image
     WSMOD_PATCH_WRITE_FAILED
-} WsmodPatchResult;
+} WSModPatchResult;
 
 // Applies one patch if the current bytes are what the manifest expects; otherwise refuses.
-[[nodiscard]] WsmodPatchResult wsmod_patch_apply(const WsmodPatch* patch);
+[[nodiscard]] WSModPatchResult wsmod_patch_apply(const WSModPatch* patch);
 
 // Short text for a result, for the log.
-[[nodiscard]] const char* wsmod_patch_result_name(WsmodPatchResult result);
+[[nodiscard]] const char* wsmod_patch_result_name(WSModPatchResult result);
 
 // Applies every patch of the manifest, logging one line each. Returns how many were applied.
-[[nodiscard]] size_t wsmod_patch_apply_all(const WsmodManifest* manifest);
+[[nodiscard]] size_t wsmod_patch_apply_all(const WSModManifest* manifest);
 
 #endif

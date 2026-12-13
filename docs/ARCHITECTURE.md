@@ -11,7 +11,7 @@ WildStar64.exe starts
     1. wsmod/server.ini            (custom_server.c -> server_config.c, cmdline_rewrite.c, cmdline_override.c;
                                     creates the file with the Bezgelor defaults if missing)
     2. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
-    3. load wsmod/mods/*.dll       (mod_loader.c), calling each WsModInit(api)
+    3. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
     4. jump to the original entry point
 ```
 
@@ -60,7 +60,7 @@ Three layers:
 | `patch` | check `expect`, then write; refuse on mismatch | no |
 | `cmdline_override` | build the rewritten command line and have the game shown it; no override if the line is already right | no |
 | `custom_server` | create/read `server.ini` and apply it at startup | no |
-| `mod_loader` | find and load mod DLLs, build the `WsModApi` table | no |
+| `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
 | `startup` | startup order; acts only inside `WSMOD_TARGET_EXE` | no |
 
 ## Rules the code follows
@@ -70,7 +70,7 @@ Three layers:
   skipped and the actual bytes are logged. Wrong build means no change.
 - A manifest with any error is rejected whole; a half-applied patch set is worse than none.
 - Every failure is logged and leaves the game running unmodified.
-- The `WsModApi` table has static lifetime: mods keep the pointer.
+- The `WSModApi` table has static lifetime: mods keep the pointer.
 - MinHook is only named in `hook.c`.
 
 ## Testing
