@@ -9,14 +9,16 @@
 #include "mod_loader.h"
 
 #include "../../include/wsmod_api.h"
-#include "../platform/hook.h"
+#include "../platform/dll.h"
+#include "../platform/files.h"
 #include "../platform/game_image.h"
+#include "../platform/hook.h"
 #include "../platform/log.h"
+#include "textutil.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <windows.h>
 
 constexpr int MAX_MODS = 64;
 
@@ -39,42 +41,26 @@ static const WsModApi* api_table() {
 
 // compare_names: qsort callback, case-insensitive, so mods load in a predictable order.
 static int compare_names(const void* a, const void* b) {
-    return _stricmp((const char*)a, (const char*)b);
+    return wsmod_text_compare_nocase((const char*)a, (const char*)b);
 }
 
 // File names of the DLLs in `folder`, sorted. Returns the count.
-static size_t list_dlls(const char* folder, char names[MAX_MODS][MAX_PATH]) {
-    char pattern[MAX_PATH];
-    WIN32_FIND_DATAA found;
-    size_t count = 0;
-
-    snprintf(pattern, sizeof pattern, "%s\\*.dll", folder);
-    HANDLE find = FindFirstFileA(pattern, &found);
-    if (find == INVALID_HANDLE_VALUE) {
-        return 0;
-    }
-    do {
-        if (count < MAX_MODS && !(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-            strcpy(names[count++], found.cFileName);
-        }
-    }
-    while (FindNextFileA(find, &found));
-
-    FindClose(find);
-
-    qsort(names, count, MAX_PATH, compare_names);
+static size_t list_dlls(const char* folder, char names[MAX_MODS][WSMOD_MAX_PATH]) {
+    size_t count = wsmod_files_list(folder, "*.dll", names, MAX_MODS);
+    qsort(names, count, WSMOD_MAX_PATH, compare_names);
     return count;
 }
 
 // load_one: loads one mod DLL, finds its WsModInit export and calls it with the API.
 // Logs and returns false at the first thing that goes wrong; one bad mod never stops the others.
 static bool load_one(const char* path, const char* name, const WsModApi* api) {
-    HMODULE module = LoadLibraryA(path);
-    if (!module) {
-        wsmod_log("mod '%s': LoadLibrary failed (error %lu)", name, GetLastError());
+    unsigned long error = 0;
+    WsmodDll* dll = wsmod_dll_load(path, &error);
+    if (!dll) {
+        wsmod_log("mod '%s': LoadLibrary failed (error %lu)", name, error);
         return false;
     }
-    WsModInitFn init = (WsModInitFn)(void*)GetProcAddress(module, "WsModInit");
+    WsModInitFn init = (WsModInitFn)wsmod_dll_export(dll, "WsModInit");
     if (!init) {
         wsmod_log("mod '%s': no WsModInit export, skipped", name);
         return false;
@@ -90,8 +76,8 @@ static bool load_one(const char* path, const char* name, const WsModApi* api) {
 // wsmod_mods_load_all: loads every *.dll in wsmod\mods in name order. A missing folder is normal
 // (no mods). Returns how many mods initialised successfully.
 size_t wsmod_mods_load_all() {
-    static char names[MAX_MODS][MAX_PATH]; // static: 16 KB is too much for the stack
-    char folder[MAX_PATH], path[MAX_PATH];
+    static char names[MAX_MODS][WSMOD_MAX_PATH]; // static: 16 KB is too much for the stack
+    char folder[WSMOD_MAX_PATH], path[WSMOD_MAX_PATH];
     const WsModApi* api = api_table();
     size_t loaded = 0;
 

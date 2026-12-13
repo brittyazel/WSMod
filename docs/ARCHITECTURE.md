@@ -20,27 +20,38 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 
 ## Modules (one job each)
 
-Two layers. `src/platform/` (`game_image`, `memory`, `hook`, `files`, `log`) is the raw base that touches
-Windows and the game process. `src/features/` (everything else) is built only on that API. Modules marked
-"no" below also never call into the platform layer, so the host unit tests build them natively.
+Two layers. `src/platform/` is the raw base: every call into Windows, the game image, memory or hooks
+lives there and is exposed as a small checked API. `src/features/` is what the loader actually does, built
+only on that API; no feature includes `<windows.h>`, and no platform module includes a feature. Modules
+marked "host-tested" also never call into the platform layer, so the unit tests build them natively.
 
-| Module | Job | Windows-only |
+**Platform** (`src/platform/`)
+
+| Module | Job |
+|---|---|
+| `game_image` | image base, entry RVA, RVA to pointer (bounds-checked), exe folder/name |
+| `memory` | write to code pages (protect, copy, restore, flush) |
+| `hook` | detours by RVA, a thin wrapper over MinHook |
+| `files` | install-folder paths; read, list, test for and create (never overwrite) text files |
+| `dll` | load a DLL and look up its exports |
+| `process` | the real command line, and hooking `GetCommandLineW` so only the game sees a different one |
+| `encoding` | UTF-8 to UTF-16 conversion |
+| `log` | append-only `wsmod.log` |
+
+**Features** (`src/features/`)
+
+| Module | Job | Host-tested |
 |---|---|---|
-| `hexbytes` | parse `48 89 ?? 5C` patterns | no (host-tested) |
-| `manifest` | parse `patches.ini` into patch records | no (host-tested) |
-| `game_image` | image base, entry RVA, RVA to pointer (bounds-checked), exe folder/name | yes |
-| `memory` | write to code pages (protect, copy, restore, flush) | yes |
-| `patch` | check `expect`, then write; refuse on mismatch | yes |
-| `server_config` | the Custom Server setting: defaults (Bezgelor), parse `server.ini`, build the client arguments, text of the created file | no (host-tested) |
-| `cmdline_rewrite` | decide the command line the game should see | no (host-tested) |
-| `textutil` | trim / comment stripping shared by the parsers | no |
-| `files` | read, test for and create (never overwrite) text files in the install folder | yes |
-| `cmdline_hook` | hook `GetCommandLineW` (answers only calls from the game image); no hook if the line is already right | yes |
-| `server_settings` | create/read `server.ini` and apply it at startup | yes |
-| `hook` | detours by RVA, a thin wrapper over MinHook | yes |
-| `mod_loader` | find and load mod DLLs, build the `WsModApi` table | yes |
-| `loader` | startup order; acts only inside `WSMOD_TARGET_EXE` | yes |
-| `log` | append-only `wsmod.log` | yes |
+| `hexbytes` | parse `48 89 ?? 5C` patterns | yes |
+| `manifest` | parse `patches.ini` into patch records | yes |
+| `server_config` | the Custom Server setting: defaults (Bezgelor), parse `server.ini`, build the client arguments, text of the created file | yes |
+| `cmdline_rewrite` | decide the command line the game should see | yes |
+| `textutil` | trim / comment stripping / case-insensitive compare shared by the parsers and loaders | yes |
+| `patch` | check `expect`, then write; refuse on mismatch | no |
+| `cmdline_hook` | build the rewritten command line and have the game shown it; no override if the line is already right | no |
+| `server_settings` | create/read `server.ini` and apply it at startup | no |
+| `mod_loader` | find and load mod DLLs, build the `WsModApi` table | no |
+| `loader` | startup order; acts only inside `WSMOD_TARGET_EXE` | no |
 
 ## Rules the code follows
 

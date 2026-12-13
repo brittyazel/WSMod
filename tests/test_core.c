@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable feature modules (hexbytes, manifest, server_config, cmdline_rewrite), built with AddressSanitizer
+// Tests of the host-testable feature modules (hexbytes, manifest, server_config, cmdline_rewrite, textutil), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -9,6 +9,7 @@
 #include "../src/features/hexbytes.h"
 #include "../src/features/manifest.h"
 #include "../src/features/server_config.h"
+#include "../src/features/textutil.h"
 #include "../src/features/cmdline_rewrite.h"
 
 #include <stdio.h>
@@ -187,6 +188,16 @@ static void test_cmdline() {
     CHECK(!wsmod_cmdline_rewrite(L"/auth aaaaaaaaaaaa", L"/auth S", small, 8));
 }
 
+// test_textutil: case-insensitive comparison used for file and executable names.
+static void test_textutil() {
+    CHECK(wsmod_text_compare_nocase("WildStar64.exe", "wildstar64.EXE") == 0);
+    CHECK(wsmod_text_compare_nocase("a.dll", "B.dll") < 0);
+    CHECK(wsmod_text_compare_nocase("b.dll", "A.dll") > 0);
+    CHECK(wsmod_text_compare_nocase("mod", "mod2") < 0);
+    CHECK(wsmod_text_compare_nocase("", "") == 0);
+    CHECK(wsmod_text_compare_nocase("probe.exe", "WildStar64.exe") != 0);
+}
+
 // main: runs every test and exits non-zero if any check failed.
 int main() {
     test_hexbytes();
@@ -194,6 +205,7 @@ int main() {
     test_manifest_errors();
     test_server_config();
     test_cmdline();
+    test_textutil();
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;
 }

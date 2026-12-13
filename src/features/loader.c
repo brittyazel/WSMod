@@ -17,16 +17,17 @@
 #include "mod_loader.h"
 #include "patch.h"
 #include "server_settings.h"
+#include "textutil.h"
 
 // set by the build (meson.build) from the project version; the fallback keeps other builds working
 #ifndef WSMOD_VERSION
 #define WSMOD_VERSION "unknown"
 #endif
 
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <windows.h>
 
 // The mod system only acts inside this executable (the proxy may also be loaded by
 // other programs in the same folder, e.g. the launcher). Overridable for tests.
@@ -36,12 +37,12 @@
 
 #define MANIFEST_RELATIVE_PATH "wsmod\\patches.ini"
 
-static DWORD (*g_original_entry)();
+static uint32_t (*g_original_entry)(); // the exe's entry point returns the exit code, a 32-bit value
 
 // apply_patch_manifest: reads wsmod\patches.ini and applies it. A missing file is skipped; a manifest
 // with any error is rejected as a whole, so a half-applied patch set never happens.
 static void apply_patch_manifest() {
-    char path[MAX_PATH];
+    char path[WSMOD_MAX_PATH];
     static WsmodManifest manifest; // large: keep off the stack
     char error[256];
 
@@ -66,7 +67,7 @@ static void apply_patch_manifest() {
 }
 
 // Runs in place of the game's entry point, then continues into it.
-static DWORD entry_detour() {
+static uint32_t entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
     wsmod_server_settings_apply();
     apply_patch_manifest();
@@ -78,9 +79,9 @@ static DWORD entry_detour() {
 // hooks the exe's entry point so the real work starts later (see entry_detour). Failures are logged
 // and leave the game running unmodified.
 void wsmod_loader_install() {
-    char name[MAX_PATH];
+    char name[WSMOD_MAX_PATH];
 
-    if (!wsmod_game_image_file_name(name, sizeof name) || _stricmp(name, WSMOD_TARGET_EXE) != 0) {
+    if (!wsmod_game_image_file_name(name, sizeof name) || wsmod_text_compare_nocase(name, WSMOD_TARGET_EXE) != 0) {
         wsmod_log("loader: host is '%s', not %s; mod system idle", name, WSMOD_TARGET_EXE);
         return;
     }

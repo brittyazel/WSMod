@@ -15,6 +15,8 @@
 #include <string.h>
 #include <windows.h>
 
+static_assert(WSMOD_MAX_PATH == MAX_PATH, "WSMOD_MAX_PATH must match Windows' MAX_PATH");
+
 constexpr unsigned MAX_TEXT_BYTES = 1u << 20;
 
 // wsmod_files_install_path: builds "<folder of the exe>\<relative>" into `out`.
@@ -25,6 +27,30 @@ bool wsmod_files_install_path(const char* relative, char* out, size_t out_size) 
     }
     int n = snprintf(out, out_size, "%s\\%s", folder, relative);
     return n > 0 && (size_t)n < out_size;
+}
+
+// wsmod_files_list: names of the plain files in `folder` matching `pattern`, up to `max`.
+size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[WSMOD_MAX_PATH], size_t max) {
+    char search[MAX_PATH];
+    WIN32_FIND_DATAA found;
+    size_t count = 0;
+
+    int n = snprintf(search, sizeof search, "%s\\%s", folder, pattern);
+    if (n < 0 || (size_t)n >= sizeof search) {
+        return 0;
+    }
+    HANDLE find = FindFirstFileA(search, &found);
+    if (find == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    do {
+        if (count < max && !(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
+            strcpy(names[count++], found.cFileName);
+        }
+    }
+    while (FindNextFileA(find, &found));
+    FindClose(find);
+    return count;
 }
 
 // wsmod_files_read_text: reads a whole file into a malloc'd NUL-terminated string (caller frees).

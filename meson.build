@@ -39,11 +39,14 @@ add_project_arguments('-DWSMOD_VERSION="@0@"'.format(meson.project_version()), l
 # src/platform/: the raw, dangerous base. Everything that touches Windows, the game image, memory
 # or hooks lives here and exposes a small checked API to the rest of the loader.
 platform_sources = files(
+    'src/platform/dll.c',
+    'src/platform/encoding.c',
     'src/platform/files.c',
     'src/platform/game_image.c',
     'src/platform/hook.c',
     'src/platform/log.c',
-    'src/platform/memory.c'
+    'src/platform/memory.c',
+    'src/platform/process.c'
 )
 
 # src/features/: what the loader actually does, built only on the platform API.

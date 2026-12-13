@@ -22,6 +22,15 @@ char* wsmod_trim(char* text) {
     return text;
 }
 
+// wsmod_text_compare_nocase: like strcmp, but letters compare equal whatever their case.
+int wsmod_text_compare_nocase(const char* a, const char* b) {
+    while (*a && tolower((unsigned char)*a) == tolower((unsigned char)*b)) {
+        a++;
+        b++;
+    }
+    return tolower((unsigned char)*a) - tolower((unsigned char)*b);
+}
+
 // wsmod_strip_comment: cuts the line at the first # or ; (the start of a comment).
 void wsmod_strip_comment(char* line) {
     char* comment = strpbrk(line, "#;");

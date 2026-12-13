@@ -9,13 +9,13 @@
 #include "server_settings.h"
 
 #include "cmdline_hook.h"
+#include "../platform/encoding.h"
 #include "../platform/files.h"
 #include "../platform/log.h"
 #include "server_config.h"
 
 #include <stdlib.h>
 #include <string.h>
-#include <windows.h>
 
 #define CONFIG_RELATIVE_PATH "wsmod\\server.ini"
 
@@ -50,7 +50,7 @@ static char* load_or_create(const char* path) {
 // from server.ini (created with the defaults if missing). False means "supply nothing": the file is
 // unreadable, has a mistake, or says enabled = no. Each case is logged.
 static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
-    char path[MAX_PATH], error[256], args[WSMOD_MAX_ARGS];
+    char path[WSMOD_MAX_PATH], error[256], args[WSMOD_MAX_ARGS];
     static WsmodServerConfig config; // keep off the stack
 
     if (!wsmod_files_install_path(CONFIG_RELATIVE_PATH, path, sizeof path)) {
@@ -81,7 +81,7 @@ static bool read_supplement_args(wchar_t* wide_args, size_t wide_count) {
         wsmod_log("server: arguments too long, nothing will be supplied");
         return false;
     }
-    if (MultiByteToWideChar(CP_UTF8, 0, args, -1, wide_args, (int)wide_count) == 0) {
+    if (!wsmod_utf8_to_wide(args, wide_args, wide_count)) {
         wsmod_log("server: could not convert the arguments, nothing will be supplied");
         return false;
     }
