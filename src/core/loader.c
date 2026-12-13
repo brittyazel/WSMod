@@ -6,7 +6,7 @@
  * the real entry point. This keeps real work out of DllMain, which runs under the loader lock.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "loader.h"
@@ -65,7 +65,7 @@ static void apply_patch_manifest(void)
 /* Runs in place of the game's entry point, then continues into it. */
 static DWORD entry_detour(void)
 {
-    wsmod_log("startup: WildStar-Mod-Loader %s, image base %p", WSMOD_VERSION, (void *)wsmod_image_base());
+    wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void *)wsmod_image_base());
     wsmod_server_settings_apply();
     apply_patch_manifest();
     wsmod_mods_load_all();

@@ -4,7 +4,7 @@
  * the entry-point hook installed here (see core/loader.c).
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "../core/loader.h"

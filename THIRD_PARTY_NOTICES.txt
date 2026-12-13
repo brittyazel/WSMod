@@ -1,6 +1,6 @@
 THIRD-PARTY NOTICES
 
-WildStar-Mod-Loader's own code is MIT-licensed (see LICENSE). The compiled version.dll also
+WSMod's own code is MIT-licensed (see LICENSE). The compiled version.dll also
 contains the third-party software below. Its licence terms require this notice to accompany
 binary distributions, so keep this file next to version.dll in any release you share.
 

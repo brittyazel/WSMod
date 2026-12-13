@@ -4,7 +4,7 @@
  * Code pages are read-only and executable; this is the one place that writes to them.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #ifndef WSMOD_MEMORY_H

@@ -5,7 +5,7 @@
  * table (include/wsmod_api.h). One failing mod never stops the others.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "mod_loader.h"

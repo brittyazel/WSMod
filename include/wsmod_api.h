@@ -18,7 +18,7 @@
  * Never hard-code absolute addresses: the image may be relocated.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #ifndef WSMOD_API_H

@@ -8,7 +8,7 @@
  * engine can be swapped without touching anything else.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #ifndef WSMOD_HOOK_H

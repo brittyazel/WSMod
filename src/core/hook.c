@@ -5,7 +5,7 @@
  * wsmod_hook_* functions, so the engine can be swapped here alone.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "hook.h"

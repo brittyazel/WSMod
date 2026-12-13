@@ -5,7 +5,7 @@
  * configured server; normal command-line arguments are made to work regardless.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "server_settings.h"

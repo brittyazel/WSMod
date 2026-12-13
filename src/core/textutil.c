@@ -4,7 +4,7 @@
  * Trimming and comment stripping shared by the manifest and server-config parsers.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "textutil.h"

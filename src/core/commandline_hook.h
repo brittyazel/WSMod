@@ -6,7 +6,7 @@
  * If the real command line is already in the form the game expects, no hook is installed.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #ifndef WSMOD_COMMANDLINE_HOOK_H

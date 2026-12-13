@@ -1,12 +1,12 @@
-# meson.build - build definition for WildStar-Mod-Loader
+# meson.build - build definition for WSMod
 #
 # Cross-compiles the loader (a VERSION.dll proxy) for 64-bit Windows with MinGW-w64, and builds
 # the host-side unit tests natively. See the README for the commands.
 #
 # SPDX-License-Identifier: MIT
-# Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+# Part of WSMod. See the LICENSE file in the repository root.
 
-project('wildstar-mod-loader', 'c',
+project('wsmod', 'c',
   version : '0.1.0',
   license : 'MIT',
   default_options : ['c_std=c11', 'cpp_std=c++17', 'warning_level=2', 'werror=true',

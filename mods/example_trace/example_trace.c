@@ -10,7 +10,7 @@
  * Use:    set WSMOD_TRACE_RVA=0x34a3a0 before starting the program
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "../../include/wsmod_api.h"

@@ -4,7 +4,7 @@
  * Declares the helpers the loader uses for its small text files next to the game exe.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #ifndef WSMOD_FILES_H

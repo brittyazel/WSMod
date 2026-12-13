@@ -5,7 +5,7 @@
  * passing the call straight through, so the game cannot tell the proxy is there.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "version_proxy.h"

@@ -4,7 +4,7 @@
 #   meson test -C build --suite wine    proxy + entry hook + patch + hook under Wine
 #
 # SPDX-License-Identifier: MIT
-# Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+# Part of WSMod. See the LICENSE file in the repository root.
 
 # host unit tests: built for the build machine, with sanitizers
 sanitize = ['-fsanitize=address,undefined']

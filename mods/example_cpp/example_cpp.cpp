@@ -8,7 +8,7 @@
  * Build:  meson compile -C build         (produces build/mods/example_cpp.dll)
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "../../include/wsmod_api.h"

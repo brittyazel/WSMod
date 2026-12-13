@@ -5,7 +5,7 @@
  * address lies inside it, and the exe's folder and file name.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "image.h"

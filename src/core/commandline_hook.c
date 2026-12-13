@@ -5,7 +5,7 @@
  * rewritten line and everyone else with the real one.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include "commandline_hook.h"

@@ -4,7 +4,7 @@
  * three tiny functions the test patches / hooks by RVA.
  *
  * SPDX-License-Identifier: MIT
- * Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+ * Part of WSMod. See the LICENSE file in the repository root.
  */
 
 #include <stdio.h>

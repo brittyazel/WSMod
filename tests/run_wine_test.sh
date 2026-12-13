@@ -8,7 +8,7 @@
 # (Meson passes the built files: meson test -C build --suite wine)
 #
 # SPDX-License-Identifier: MIT
-# Part of WildStar-Mod-Loader. See the LICENSE file in the repository root.
+# Part of WSMod. See the LICENSE file in the repository root.
 set -euo pipefail
 [ $# -eq 4 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
@@ -52,7 +52,7 @@ expect "program output: refused patch left function alone" "$DIR/stdout.txt" "un
 expect "program output: hooked function still correct"     "$DIR/stdout.txt" "add=5"
 if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} \[[0-9]+\] ' "$DIR/wsmod.log")" -eq 0 ]; then
     echo "ok   log: every line starts with a timestamp"; else echo "FAIL log: line without timestamp"; fail=1; fi
-expect "log: entry hook started the loader"                "$DIR/wsmod.log"  "startup: WildStar-Mod-Loader 0.1.0, image base"
+expect "log: entry hook started the loader"                "$DIR/wsmod.log"  "startup: WSMod 0.1.0, image base"
 expect "log: patch applied"                                "$DIR/wsmod.log"  "patch 'value_41_to_42' (rva $VALUE_RVA): applied"
 expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
 expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace.dll': initialised"

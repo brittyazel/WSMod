@@ -1,4 +1,4 @@
-# WildStar-Mod-Loader
+# WSMod
 
 > Unofficial, fan-made project. Not affiliated with or endorsed by NCSOFT, Carbine Studios or the
 > Bezgelor project. See the [Disclaimer](#disclaimer).
@@ -6,7 +6,7 @@
 > **Tested so far only in a Wine/Bottles install of the client**, plus a stand-in test program. It has
 > not been tried on native Windows. See [Status](#status).
 
-A client-side mod loader for the WildStar client (`WildStar64.exe`, build 16042). It adds three things
+WSMod is a client-side mod loader for the WildStar client (`WildStar64.exe`, build 16042). It adds three things
 without modifying any game file on disk:
 
 1. **A built-in custom server setting** (`wsmod/server.ini`, Bezgelor by default), so the game starts
