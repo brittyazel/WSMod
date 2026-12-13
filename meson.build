@@ -102,7 +102,7 @@ shared_library(
 # ----------------------- Example Mods -------------------------
 # --------------------------------------------------------------
 example_mod = shared_library(
-    'example_trace', 'mods/example_trace/example_trace.c',
+    'example_trace_c', 'examples/example_trace_c/example_trace_c.c',
     name_prefix : '',
     link_args : ['-static-libgcc']
 )
@@ -110,7 +110,7 @@ example_mod = shared_library(
 # the C++ example needs a C++ compiler (x86_64-w64-mingw32-g++); skipped without one
 if have_cpp
     shared_library(
-        'example_cpp', 'mods/example_cpp/example_cpp.cpp',
+        'example_trace_cpp', 'examples/example_trace_cpp/example_trace_cpp.cpp',
         name_prefix : '',
         link_args : ['-static-libgcc', '-static-libstdc++']
     )

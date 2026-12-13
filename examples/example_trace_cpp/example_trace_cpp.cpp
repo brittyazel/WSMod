@@ -1,0 +1,59 @@
+// example_trace_cpp - the C++ twin of example_trace_c: hook one function and log its calls.
+//
+// It is a template. The hooked function is chosen at run time by the environment variable
+// WSMOD_TRACE_RVA (an RVA such as 0x34a3a0) and is assumed to have the signature  int f(int, int);  change `Traced` and
+// `trace_detour` to match the real target's signature and calling convention
+// (x64 Windows has one: arguments in RCX, RDX, R8, R9, then the stack).
+//
+// What differs from the C version: WsModInit must be declared extern "C" (so its exported name is
+// not mangled), and nothing C++-specific may cross the loader boundary (no exceptions, no std::
+// types in the API). Inside the mod, use C++ freely. The detour is called from the game's code, so
+// do not let an exception escape it.
+//
+// Both examples read the same variable, so load only one of them at a time (a function can only
+// be hooked once).
+//
+// Build:  meson compile -C buildDir         (produces buildDir/example_trace_cpp.dll)
+// Use:    set WSMOD_TRACE_RVA=0x34a3a0 before starting the program
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "../../include/wsmod_api.h"
+
+#include <cstdint>
+#include <cstdlib>
+
+namespace {
+    using Traced = int (*)(int, int);
+
+    const WsModApi* g_api;
+    Traced g_original; // trampoline to the unmodified function
+
+    // trace_detour: replacement for the hooked function. Calls the original through the trampoline,
+    // logs the arguments and result, and returns the result unchanged (a pure observer).
+    int trace_detour(int a, int b) {
+        const int result = g_original(a, b);
+        g_api->log("example_trace_cpp: f(%d, %d) -> %d", a, b, result);
+        return result;
+    }
+} // namespace
+
+// WsModInit: the mod entry point, called once by the loader at startup. Keeps the API pointer and
+// installs the hook at the RVA in WSMOD_TRACE_RVA. Returns false (the loader logs it) if the API
+// version is not the one this mod was built against, no RVA was configured, or the hook cannot be
+// installed.
+extern "C" WSMOD_EXPORT bool WsModInit(const WsModApi* api) {
+    g_api = api;
+    if (api->version != WSMOD_API_VERSION) {
+        return false;
+    }
+    const char* text = std::getenv("WSMOD_TRACE_RVA");
+    const unsigned long rva = text ? std::strtoul(text, nullptr, 0) : 0;
+    if (rva == 0) {
+        api->log("example_trace_cpp: WSMOD_TRACE_RVA is not set, nothing to hook");
+        return false;
+    }
+    return api->hook_install(static_cast<std::uint32_t>(rva), reinterpret_cast<void*>(trace_detour),
+                             reinterpret_cast<void**>(&g_original));
+}

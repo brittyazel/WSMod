@@ -1,11 +1,11 @@
-// example_trace - the smallest useful mod: hook one function and log its calls.
+// example_trace_c - the smallest useful mod: hook one function and log its calls.
 //
 // It is a template. The hooked function is chosen at run time by the environment variable
 // WSMOD_TRACE_RVA (an RVA such as 0x34a3a0) and is assumed to have the signature  int f(int, int);  change `Traced` and
 // `trace_detour` to match the real target's signature and calling convention
 // (x64 Windows has one: arguments in RCX, RDX, R8, R9, then the stack).
 //
-// Build:  meson compile -C buildDir         (produces buildDir/mods/example_trace.dll)
+// Build:  meson compile -C buildDir         (produces buildDir/example_trace_c.dll)
 // Use:    set WSMOD_TRACE_RVA=0x34a3a0 before starting the program
 //
 // SPDX-License-Identifier: MIT
@@ -24,7 +24,7 @@ static Traced g_original; // trampoline to the unmodified function
 // logs the arguments and result, and returns the result unchanged (a pure observer).
 static int trace_detour(int a, int b) {
     int result = g_original(a, b);
-    g_api->log("example_trace: f(%d, %d) -> %d", a, b, result);
+    g_api->log("example_trace_c: f(%d, %d) -> %d", a, b, result);
     return result;
 }
 
@@ -40,7 +40,7 @@ WSMOD_EXPORT bool WsModInit(const WsModApi* api) {
     const char* text = getenv("WSMOD_TRACE_RVA");
     unsigned long rva = text ? strtoul(text, nullptr, 0) : 0;
     if (rva == 0) {
-        api->log("example_trace: WSMOD_TRACE_RVA is not set, nothing to hook");
+        api->log("example_trace_c: WSMOD_TRACE_RVA is not set, nothing to hook");
         return false;
     }
     return api->hook_install((uint32_t)rva, (void*)trace_detour, (void**)&g_original);

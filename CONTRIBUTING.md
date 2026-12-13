@@ -8,7 +8,7 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 - **Comment everything.** Every file starts with a header block saying what it is for, plus
   `SPDX-License-Identifier: MIT`. Every function has a description comment directly above it.
   Add inline comments where the *why* is not obvious.
-- **C23 for the loader.** Mods may be C or C++ (see `mods/example_cpp/`).
+- **C23 for the loader.** Mods may be C or C++ (see `examples/example_trace_cpp/`).
 - **Warnings are errors.** The build uses `-Wall -Wextra -Werror`; keep it clean.
 - **Addresses are RVAs**, never absolute (the image base can move).
 - **Verify patches.** A byte patch must carry an `expect` pattern and be refused on mismatch.

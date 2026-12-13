@@ -44,7 +44,7 @@ write  = B8 00 00 00 00 C3
 EOF
 
 cp "$MOD_DLL" "$DIR/wsmod/mods/"
-export WSMOD_TRACE_RVA="$ADD_RVA"   # tells example_trace which function to hook (Wine inherits it)
+export WSMOD_TRACE_RVA="$ADD_RVA"   # tells example_trace_c which function to hook (Wine inherits it)
 
 (cd "$DIR" && wine probe.exe | tr -d '\r' > stdout.txt)
 
@@ -60,8 +60,8 @@ if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]
 expect "log: entry hook started the loader"                "$DIR/wsmod.log"  "startup: WSMod 0.1.0, image base"
 expect "log: patch applied"                                "$DIR/wsmod.log"  "patch 'value_41_to_42' (rva $VALUE_RVA): applied"
 expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
-expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace.dll': initialised"
-expect "log: hook ran and saw the call"                    "$DIR/wsmod.log"  "example_trace: f(2, 3) -> 5"
+expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialised"
+expect "log: hook ran and saw the call"                    "$DIR/wsmod.log"  "example_trace_c: f(2, 3) -> 5"
 # --- "WildStar Custom Server" (wsmod/server.ini) ------------------------------------------------
 # run 1 had no server.ini: the loader must have created it with the defaults and used Bezgelor
 expect "server.ini created on first start"            "$DIR/wsmod.log"   "server: created wsmod\\server.ini with the default server (bezgelor.com)"
