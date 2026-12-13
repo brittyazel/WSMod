@@ -8,7 +8,7 @@
 
 #include "custom_server.h"
 
-#include "cmdline_hook.h"
+#include "cmdline_override.h"
 #include "../platform/encoding.h"
 #include "../platform/files.h"
 #include "../platform/log.h"
@@ -97,5 +97,5 @@ void wsmod_custom_server_apply() {
     bool supplement = read_supplement_args(wide_args, WSMOD_MAX_ARGS);
 
     // the game starts either way; the hook logs its own success or failure
-    (void)wsmod_cmdline_hook_install(supplement ? wide_args : nullptr);
+    (void)wsmod_cmdline_override_apply(supplement ? wide_args : nullptr);
 }

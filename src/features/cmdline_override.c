@@ -1,12 +1,12 @@
-// cmdline_hook.c - gives the game its rewritten command line
+// cmdline_override.c - shows the game its rewritten command line
 //
 // Works out the command line the game should see and has it shown that line (the hook itself lives
-// in platform/process.c).
+// in platform/process.c). See cmdline_override.h.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "cmdline_hook.h"
+#include "cmdline_override.h"
 
 #include "../platform/log.h"
 #include "../platform/process.h"
@@ -18,10 +18,10 @@ constexpr int MAX_COMMAND_LINE = 2048; // Windows' own limit is 32767; the game'
 
 static wchar_t g_rewritten[MAX_COMMAND_LINE]; // built once, so the pointer the game is given stays valid
 
-// wsmod_cmdline_hook_install: builds the rewritten line from the process's real command line and,
+// wsmod_cmdline_override_apply: builds the rewritten line from the process's real command line and,
 // only if it differs, has the game shown it instead. Returns false, leaving the command line untouched,
 // if the result does not fit or the override cannot be installed. `wanted_args` NULL supplements nothing.
-bool wsmod_cmdline_hook_install(const wchar_t* wanted_args) {
+bool wsmod_cmdline_override_apply(const wchar_t* wanted_args) {
     const wchar_t* real = wsmod_process_command_line();
 
     // build the new line now, from the real one, before anything is overridden

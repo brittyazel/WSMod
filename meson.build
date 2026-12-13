@@ -51,7 +51,7 @@ platform_sources = files(
 
 # src/features/: what the loader actually does, built only on the platform API.
 feature_sources = files(
-    'src/features/cmdline_hook.c',
+    'src/features/cmdline_override.c',
     'src/features/cmdline_rewrite.c',
     'src/features/hexbytes.c',
     'src/features/loader.c',
