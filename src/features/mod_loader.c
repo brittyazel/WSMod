@@ -73,9 +73,9 @@ static bool load_one(const char* path, const char* name, const WsModApi* api) {
     return true;
 }
 
-// wsmod_mods_load_all: loads every *.dll in wsmod\mods in name order. A missing folder is normal
+// wsmod_mod_loader_load_all: loads every *.dll in wsmod\mods in name order. A missing folder is normal
 // (no mods). Returns how many mods initialised successfully.
-size_t wsmod_mods_load_all() {
+size_t wsmod_mod_loader_load_all() {
     static char names[MAX_MODS][WSMOD_MAX_PATH]; // static: 16 KB is too much for the stack
     char folder[WSMOD_MAX_PATH], path[WSMOD_MAX_PATH];
     const WsModApi* api = api_table();

@@ -12,6 +12,6 @@
 
 // Loads every *.dll in wsmod\mods (alphabetical order) and calls its WsModInit.
 // Returns how many initialised successfully. A missing folder is not an error.
-size_t wsmod_mods_load_all();
+size_t wsmod_mod_loader_load_all();
 
 #endif

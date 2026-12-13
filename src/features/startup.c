@@ -71,7 +71,7 @@ static uint32_t entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
     wsmod_custom_server_apply();
     apply_patch_manifest();
-    wsmod_mods_load_all();
+    wsmod_mod_loader_load_all();
     return g_original_entry();
 }
 
