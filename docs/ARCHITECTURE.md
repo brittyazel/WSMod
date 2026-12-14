@@ -10,7 +10,7 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    args_fixer, custom_server, wine_exit, winhttp_timeout, table_strings, stack_dump), skipping any with enabled = no
+                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
     3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
@@ -61,7 +61,7 @@ Four layers, each allowed to use only those above it in this list:
 | `hook` | detours by RVA or by exported system function, a thin wrapper over MinHook |
 | `files` | install-folder paths; read, list, test for and create (never overwrite) text files |
 | `dll` | load a DLL and look up its exports |
-| `process` | the real command line, and whether we run under Wine |
+| `process` | the real command line |
 | `game_command_line` | shows the game a different command line: the `GetCommandLineW` hook |
 | `stack_trace` | log call stacks: this thread's, or every thread's, with an optional per-frame callback (diagnostic tool; changes nothing) |
 | `encoding` | UTF-8 to UTF-16 conversion |
@@ -86,8 +86,7 @@ Four layers, each allowed to use only those above it in this list:
 |---|---|---|
 | `args_fixer` | removes the program name from the front of the command line (the game expects its first argument there, or it falls into launcher mode and exits). Adds one command-line step (rule in `strip_program_name`) | the rule |
 | `custom_server` | the Custom Server setting: read its `[custom_server]` settings and add a command-line step that supplies `/auth` and the other arguments when the line has no `/auth` (parsing in `server_config`, the rule in `cmdline_supply`). Runs after `args_fixer` | parts: `server_config`, `cmdline_supply` |
-| `table_strings` | off by default. Replaces web addresses: in the `RealmDataCenter` row (hooks the row lookup, rules applied to the strings it points to) and in the game's image (searched at startup). The new text may not be longer than the old | no |
-| `wine_exit` | off by default. Under Wine only: when the game asks to exit, end the process at once instead of the normal shutdown, which can hang | no |
+| `url_mapper` | on by default, with the Bezgelor rules written into `settings.ini`. Replaces web addresses: in the `RealmDataCenter` row (hooks the row lookup, rules applied to the strings it points to) and in the game's image (searched at startup). The new text may not be longer than the old | no |
 | `winhttp_timeout` | off by default. Hooks `WinHttpOpenRequest` and sets time limits on every request the game opens, so a request the server never answers cannot block the game forever (the cause of the exit hang) | no; the number parsing, `wsmod_ini_section_uint`, is |
 | `stack_dump` | off by default. Diagnostic: when `wsmod/dump_stacks` appears, log every thread's call stack, and for the main thread the objects its registers point to (`object_dump`) | no |
 
@@ -98,7 +97,7 @@ the file: `core/settings` creates it on first start from each feature's `default
 `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
-server), off for a workaround or diagnostic that only some need (`wine_exit`, `winhttp_timeout`, `stack_dump`). The rules:
+server), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `url_mapper`, `stack_dump`). The rules:
 
 - The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section
@@ -111,8 +110,9 @@ server), off for a workaround or diagnostic that only some need (`wine_exit`, `w
 ### Adding a feature
 
 1. Make `src/features/<name>/<name>.c` and `.h`. Define one `const WSModFeature wsmod_<name>_feature` with the
-   feature's `name`, whether it is `enabled_by_default`, the `default_settings` text of its section (every key
-   shown, the optional ones commented out, and `enabled` commented out with the value that is not the default), its
+   feature's `name`, whether it is `enabled_by_default`, a `description` (a comment written above its
+   `[section]` line) and the `default_settings` text of its section (every key shown, the optional ones commented
+   out; the core writes the `enabled = yes|no` first line itself), its
    `keys` (or NULL) and an `apply` function. `apply` must log what it did and never fail the caller.
 2. Add the `.c` files to `feature_sources` in `meson.build`.
 3. Include the header in `src/features/registry.c` and add `&wsmod_<name>_feature` to its list.

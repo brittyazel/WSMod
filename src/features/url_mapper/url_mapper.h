@@ -1,0 +1,21 @@
+// url_mapper - redirect the web addresses the game contacts
+//
+// The client takes its web addresses from two places, neither of them the command line: the RealmDataCenter data
+// table (the banner host, the login hosts, the shop) and its own image (the crash report address, the default
+// patcher host). They belong to a service that no longer exists. This feature logs the table row's strings and
+// overwrites any string that matches a replace rule in settings.ini with a text of the same length or shorter,
+// in the row before the game uses it and in the image at startup.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_URL_MAPPER_H
+#define WSMOD_URL_MAPPER_H
+
+#include "../../core/feature.h"
+
+/// The feature, for the list in registry.c. It hooks a function at a fixed address, so it first checks that the
+/// bytes there are the ones it expects and does nothing, with a log line saying so, if they are not.
+extern const WSModFeature wsmod_url_mapper_feature;
+
+#endif

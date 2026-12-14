@@ -61,10 +61,10 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
 const WSModFeature wsmod_stack_dump_feature = {
         .name = "stack_dump",
         .enabled_by_default = false,
-        .default_settings =
+        .description =
         "# Off by default. A diagnostic: while the game is hung, create an empty file named wsmod\\dump_stacks in the\n"
-        "# game folder and every thread's call stack is written to wsmod.log. Changes nothing about the game.\n"
-        "# enabled = yes\n",
+        "# game folder and every thread's call stack is written to wsmod.log. Changes nothing about the game.\n",
+        .default_settings = nullptr,
         .keys = nullptr,
         .apply = apply,
     };

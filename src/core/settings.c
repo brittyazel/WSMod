@@ -27,13 +27,15 @@ static char* build_default_text(const WSModFeature* const* features, const size_
     static const char HEADER[] =
         "# WSMod settings\n"
         "#\n"
-        "# One [section] per feature. Every feature accepts \"enabled = no\" to switch it off. A line starting\n"
-        "# with # is a comment. The loader creates this file the first time the game starts and never\n"
-        "# overwrites it; a feature that is missing from it uses its defaults. Delete the file to get a fresh one.\n";
+        "# One [section] per feature. Every feature starts with \"enabled = yes\" or \"enabled = no\"; change it to\n"
+        "# switch the feature on or off. A line starting with # is a comment. The loader creates this file the\n"
+        "# first time the game starts and never overwrites it; a feature that is missing from it uses its\n"
+        "# defaults. Delete the file to get a fresh one.\n";
 
     size_t size = sizeof HEADER;
     for (size_t i = 0; i < count; i++) {
-        size += strlen(features[i]->name) + 4 +
+        size += strlen(features[i]->name) + 4 + sizeof "enabled = false\n" +
+            (features[i]->description ? strlen(features[i]->description) : 0) +
             (features[i]->default_settings ? strlen(features[i]->default_settings) : 0);
     }
     char* text = malloc(size);
@@ -42,7 +44,9 @@ static char* build_default_text(const WSModFeature* const* features, const size_
     }
     size_t used = (size_t)snprintf(text, size, "%s", HEADER);
     for (size_t i = 0; i < count; i++) {
-        used += (size_t)snprintf(text + used, size - used, "\n[%s]\n%s", features[i]->name,
+        used += (size_t)snprintf(text + used, size - used, "\n%s[%s]\nenabled = %s\n%s",
+                                 features[i]->description ? features[i]->description : "", features[i]->name,
+                                 features[i]->enabled_by_default ? "yes" : "no",
                                  features[i]->default_settings ? features[i]->default_settings : "");
     }
     return text;

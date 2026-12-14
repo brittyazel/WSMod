@@ -42,6 +42,23 @@ static bool valid_server(const char* value) {
     return true;
 }
 
+/// Checks a settings key: 1 to 31 letters, digits and underscores.
+///
+/// @param value  The value to check.
+/// @return True if it is acceptable.
+static bool valid_settings_key(const char* value) {
+    const size_t n = strlen(value);
+    if (n == 0 || n >= WSMOD_MAX_SETTINGS_KEY) {
+        return false;
+    }
+    for (; *value; value++) {
+        if (!isalnum((unsigned char)*value) && *value != '_') {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Checks a language code: 2 to 8 letters (e.g. "en", "de").
 ///
 /// @param value  The value to check.
@@ -93,7 +110,7 @@ static bool valid_args(const char* text) {
 }
 
 const char* const WSMOD_SERVER_CONFIG_KEYS[] = {
-        "server", "language", "realm_data_center_id", "supply_arguments", "args",
+        "auth", "auth_nc", "patcher", "language", "settings_key", "realm_data_center_id", "supply_arguments", "args",
         nullptr
     };
 
@@ -128,7 +145,10 @@ bool wsmod_server_config_from_section(const WSModIniSection* section, WSModServe
                                       const size_t err_size) {
     memset(out, 0, sizeof *out);
     out->supply_arguments = true;
-    strcpy(out->server, WSMOD_DEFAULT_SERVER);
+    strcpy(out->auth, WSMOD_DEFAULT_SERVER);
+    strcpy(out->auth_nc, WSMOD_DEFAULT_SERVER);
+    strcpy(out->patcher, WSMOD_DEFAULT_SERVER);
+    strcpy(out->settings_key, WSMOD_DEFAULT_SETTINGS_KEY);
     strcpy(out->language, WSMOD_DEFAULT_LANGUAGE);
     strcpy(out->realm_data_center_id, WSMOD_DEFAULT_REALM_DATA_CENTER_ID);
     err[0] = '\0';
@@ -140,8 +160,14 @@ bool wsmod_server_config_from_section(const WSModIniSection* section, WSModServe
         return false;
     }
 
-    if (!read_checked(section, "server", valid_server, "bad server (letters, digits and . - : _ only)", out->server,
-                      err, err_size) ||
+    if (!read_checked(section, "auth", valid_server, "bad auth (letters, digits and . - : _ only)", out->auth, err,
+                      err_size) ||
+        !read_checked(section, "auth_nc", valid_server, "bad auth_nc (letters, digits and . - : _ only)",
+                      out->auth_nc, err, err_size) ||
+        !read_checked(section, "patcher", valid_server, "bad patcher (letters, digits and . - : _ only)",
+                      out->patcher, err, err_size) ||
+        !read_checked(section, "settings_key", valid_settings_key, "bad settings_key (letters, digits, _)",
+                      out->settings_key, err, err_size) ||
         !read_checked(section, "language", valid_language, "bad language (2-8 letters)", out->language, err,
                       err_size) ||
         !read_checked(section, "realm_data_center_id", valid_data_center_id, "bad realm_data_center_id (1-4 digits)",
@@ -153,7 +179,7 @@ bool wsmod_server_config_from_section(const WSModIniSection* section, WSModServe
 }
 
 /// Returns `args` verbatim if it is set; otherwise builds the standard /auth ... /realmDataCenterId form from
-/// the server, language and realm id.
+/// the six settings.
 bool wsmod_server_config_args(const WSModServerConfig* config, char* out, const size_t out_size) {
     int n;
     if (config->args[0] != '\0') {
@@ -161,8 +187,8 @@ bool wsmod_server_config_args(const WSModServerConfig* config, char* out, const 
     }
     else {
         n = snprintf(out, out_size,
-                     "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey WildStar /realmDataCenterId %s",
-                     config->server, config->server, config->language, config->server,
+                     "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey %s /realmDataCenterId %s",
+                     config->auth, config->auth_nc, config->language, config->patcher, config->settings_key,
                      config->realm_data_center_id
         );
     }

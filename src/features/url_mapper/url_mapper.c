@@ -1,4 +1,4 @@
-// table_strings.c - replacing web addresses in the game's data and image
+// url_mapper.c - replacing web addresses in the game's data and image
 //
 // Two places hold the addresses the client contacts. The first is the RealmDataCenter table row: the feature
 // hooks FUN_14022e1c0 (the function the game calls to fetch a row by id), reads the row it returns, logs every
@@ -10,7 +10,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "table_strings.h"
+#include "url_mapper.h"
 
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
@@ -38,8 +38,8 @@ constexpr size_t MAX_STRING_CHARS = 200;
 constexpr int MAX_RULES = 8;
 constexpr size_t MAX_RULE_TEXT = 160;
 static const char* const KEYS[] = {
-    "replace", "replace_2", "replace_3", "replace_4", "replace_5", "replace_6", "replace_7", "replace_8", nullptr
-};
+        "replace", "replace_2", "replace_3", "replace_4", "replace_5", "replace_6", "replace_7", "replace_8", nullptr
+    };
 
 /// One replacement: the exact text to look for, and what to put there instead.
 typedef struct {
@@ -170,7 +170,7 @@ static void replace_in_image() {
             replaced += replace_in_section(start, size, &g_rules[r], false);
         }
         if (replaced > 0) {
-            wsmod_log("table_strings: replaced \"%s\" with \"%s\" in the game's image (%d place%s)", g_rules[r].from,
+            wsmod_log("url_mapper: replaced \"%s\" with \"%s\" in the game's image (%d place%s)", g_rules[r].from,
                       g_rules[r].to, replaced, replaced == 1 ? "" : "s");
         }
     }
@@ -184,10 +184,10 @@ static void apply_rules(const uint64_t address, const char* text) {
     for (int r = 0; r < g_rule_count; r++) {
         if (!strcmp(text, g_rules[r].from)) {
             if (overwrite_text(address, g_rules[r].from, g_rules[r].to)) {
-                wsmod_log("table_strings: replaced \"%s\" with \"%s\" in the row", g_rules[r].from, g_rules[r].to);
+                wsmod_log("url_mapper: replaced \"%s\" with \"%s\" in the row", g_rules[r].from, g_rules[r].to);
             }
             else {
-                wsmod_log("table_strings: could not write the replacement for \"%s\"", g_rules[r].from);
+                wsmod_log("url_mapper: could not write the replacement for \"%s\"", g_rules[r].from);
             }
             return;
         }
@@ -205,11 +205,11 @@ static void log_row(const uint64_t id, const uint64_t row) {
     const void* limit_at = wsmod_game_image_rva_to_ptr(STRING_LIMIT_RVA, sizeof limit);
     if (base_at && limit_at && wsmod_memory_read((uint64_t)(uintptr_t)base_at, &base, sizeof base) &&
         wsmod_memory_read((uint64_t)(uintptr_t)limit_at, &limit, sizeof limit)) {
-        wsmod_log("table_strings: row %llu at 0x%llx, string base 0x%llx, limit 0x%llx", (unsigned long long)id,
+        wsmod_log("url_mapper: row %llu at 0x%llx, string base 0x%llx, limit 0x%llx", (unsigned long long)id,
                   (unsigned long long)row, (unsigned long long)base, (unsigned long long)limit);
     }
     else {
-        wsmod_log("table_strings: row %llu at 0x%llx (string base and limit unreadable)", (unsigned long long)id,
+        wsmod_log("url_mapper: row %llu at 0x%llx (string base and limit unreadable)", (unsigned long long)id,
                   (unsigned long long)row);
     }
 
@@ -222,13 +222,13 @@ static void log_row(const uint64_t id, const uint64_t row) {
     for (size_t i = 0; i < bytes / 8; i++) {
         char text[MAX_STRING_CHARS + 1];
         if (words[i] && read_text(base + words[i], text, sizeof text)) {
-            wsmod_log("table_strings: row+0x%zx -> 0x%llx \"%s\"", i * 8, (unsigned long long)(base + words[i]),
+            wsmod_log("url_mapper: row+0x%zx -> 0x%llx \"%s\"", i * 8, (unsigned long long)(base + words[i]),
                       text);
             apply_rules(base + words[i], text);
             found++;
         }
     }
-    wsmod_log("table_strings: %d strings found in the first %zu bytes of the row", found, bytes);
+    wsmod_log("url_mapper: %d strings found in the first %zu bytes of the row", found, bytes);
 }
 
 /// Replacement for the game's row lookup. Returns what the game would have got; the first time a row comes back it
@@ -247,7 +247,7 @@ static uint64_t row_by_id_detour(const uint64_t id) {
 
 /// Reads the replace rules ("old text -> new text") from the settings.
 ///
-/// @param settings  The [table_strings] section.
+/// @param settings  The [url_mapper] section.
 /// @param error     Receives a one-line message on failure.
 /// @param size      Size of `error`, in bytes.
 /// @return False if a rule is malformed or its new text is longer than the old text.
@@ -283,11 +283,11 @@ static bool read_rules(const WSModIniSection* settings, char* error, const size_
 
 /// Reads the settings, checks the function's first bytes, then hooks it.
 ///
-/// @param settings  The [table_strings] section of settings.ini.
+/// @param settings  The [url_mapper] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
     char error[240];
     if (!read_rules(settings, error, sizeof error)) {
-        wsmod_log("table_strings: [table_strings] rejected, nothing changed (%s)", error);
+        wsmod_log("url_mapper: [url_mapper] rejected, nothing changed (%s)", error);
         return;
     }
     replace_in_image();
@@ -295,26 +295,34 @@ static void apply(const WSModIniSection* settings) {
     const void* actual = wsmod_game_image_rva_to_ptr(ROW_BY_ID_RVA, sizeof expected.bytes);
     if (!wsmod_byte_pattern_parse(ROW_BY_ID_PROLOGUE, &expected) || !actual ||
         !wsmod_byte_pattern_match(&expected, actual)) {
-        wsmod_log("table_strings: the row lookup is not where this build expects, nothing hooked");
+        wsmod_log("url_mapper: the row lookup is not where this build expects, nothing hooked");
         return;
     }
     if (!wsmod_hook_install(ROW_BY_ID_RVA, (void*)row_by_id_detour, (void**)&g_real_row_by_id)) {
-        wsmod_log("table_strings: hook failed, nothing changed");
+        wsmod_log("url_mapper: hook failed, nothing changed");
         return;
     }
-    wsmod_log("table_strings: watching the realm data center row (%d replace rules)", g_rule_count);
+    wsmod_log("url_mapper: watching the realm data center row (%d replace rules)", g_rule_count);
 }
 
-const WSModFeature wsmod_table_strings_feature = {
-        .name = "table_strings",
-        .enabled_by_default = false,
+const WSModFeature wsmod_url_mapper_feature = {
+        .name = "url_mapper",
+        .enabled_by_default = true,
+        .description =
+        "# The client takes its web addresses from its RealmDataCenter table and from its own image, and the\n"
+        "# ones it ships with belong to a service that no longer exists. These rules point them at Bezgelor.\n"
+        "# Up to eight rules: replace, replace_2 ... replace_8, each \"old text -> new text\". The old text has to\n"
+        "# match a whole string exactly, and the new text can be shorter but not longer.\n",
         .default_settings =
-        "# Off by default. The client takes its web addresses from its RealmDataCenter table (such as the banner\n"
-        "# host) and from its own image (such as the crash report address); this logs the table's and can replace\n"
-        "# either kind. Up to eight rules: replace, replace_2 ... replace_8, each \"old text -> new text\". The old\n"
-        "# text has to match a whole string exactly, and the new text can be shorter but not longer.\n"
-        "# enabled = yes\n"
-        "# replace = http://static.wildstar-online.com/banners/ -> http://example.org/banners/\n",
+        "# the store banner host (the dead host that also made the game hang on exit)\n"
+        "replace = http://static.wildstar-online.com/banners/ -> http://bezgelor.com/banners/\n"
+        "# where crash reports are sent (a placeholder: the real address is still to be agreed with Bezgelor)\n"
+        "replace_2 = http://crash.na.wildstar-online.com/errors.php -> http://bezgelor.com/errors.php\n"
+        "# the login and gateway hosts in the realm data center table\n"
+        "replace_3 = auth.na.wildstar-online.com -> bezgelor.com\n"
+        "replace_4 = cligate.ncsoft.com -> bezgelor.com\n"
+        "# the patcher host the game uses when it is not given /patcher\n"
+        "replace_5 = wildstar.patcher.ncsoft.com -> bezgelor.com\n",
         .keys = KEYS,
         .apply = apply,
     };

@@ -85,8 +85,7 @@ feature_sources = files(
     'src/features/custom_server/server_config.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
-    'src/features/table_strings/table_strings.c',
-    'src/features/wine_exit/wine_exit.c',
+    'src/features/url_mapper/url_mapper.c',
     'src/features/winhttp_timeout/winhttp_timeout.c'
 )
 

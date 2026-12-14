@@ -27,9 +27,14 @@ typedef struct WSModFeature {
     /// need is off by default.
     bool enabled_by_default;
 
+    /// A comment explaining the feature, written into settings.ini above the feature's [section] line when the file is
+    /// first created: lines that each start with "# " and end with a newline. NULL for none.
+    const char* description;
+
     /// The text of the feature's section, without the [name] line, written into settings.ini when the file is
-    /// first created. Show every key, with the optional ones commented out, and `enabled` commented out with the value
-    /// that is not the default. NULL if it has no settings.
+    /// first created. The core writes the section's first line itself, `enabled = yes` or `enabled = no` to match
+    /// `enabled_by_default`, so do not include it. Show every key, with the optional ones commented out. NULL if it
+    /// has no settings.
     const char* default_settings;
 
     /// The keys the feature understands, ending with a NULL, or NULL if it has none. `enabled` is always known.

@@ -86,6 +86,7 @@ static void apply(const WSModIniSection* settings) {
 const WSModFeature wsmod_custom_server_feature = {
         .name = "custom_server",
         .enabled_by_default = true,
+        .description = WSMOD_SERVER_CONFIG_DESCRIPTION,
         .default_settings = WSMOD_SERVER_CONFIG_DEFAULT_SETTINGS,
         .keys = WSMOD_SERVER_CONFIG_KEYS,
         .apply = apply,

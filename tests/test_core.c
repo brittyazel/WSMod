@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_rewrite, text), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -243,32 +243,39 @@ static void test_server_config() {
     char file[2048];
     snprintf(file, sizeof file, "[custom_server]\n%s", created);
     CHECK(read_section(file, &c, err, sizeof err));
-    CHECK(c.supply_arguments && !strcmp(c.server, "bezgelor.com") && !strcmp(c.language, "en") &&
+    CHECK(c.supply_arguments && !strcmp(c.auth, "bezgelor.com") && !strcmp(c.auth_nc, "bezgelor.com") &&
+        !strcmp(c.patcher, "bezgelor.com") && !strcmp(c.language, "en") && !strcmp(c.settings_key, "WildStar") &&
         !strcmp(c.realm_data_center_id, "9"));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
-    CHECK(strstr(created, "server = bezgelor.com\n"));
+    CHECK(strstr(created, "auth = bezgelor.com\n") && strstr(created, "auth_nc = bezgelor.com\n"));
+    CHECK(strstr(created, "patcher = bezgelor.com\n") && strstr(created, "settings_key = WildStar\n"));
     CHECK(strstr(created, "language = en\n"));
     CHECK(strstr(created, "realm_data_center_id = 9\n"));
     CHECK(strstr(created, "# supply_arguments = no\n")); // shown as a commented-out option, so it changes nothing
-    CHECK(strstr(created, "# enabled = no\n"));
+    CHECK(!strstr(created, "enabled")); // the core writes that line, not the feature
 
     // unset keys keep the defaults: an empty section, or no section at all, also means Bezgelor
     CHECK(read_section("[custom_server]\n", &c, err, sizeof err));
     CHECK(c.supply_arguments && wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
-    CHECK(read_section("", &c, err, sizeof err) && !strcmp(c.server, "bezgelor.com"));
-    CHECK(read_section("[other]\nserver = elsewhere.example\n", &c, err, sizeof err) && !strcmp(c.server, "bezgelor.com"));
+    CHECK(read_section("", &c, err, sizeof err) && !strcmp(c.auth, "bezgelor.com"));
+    CHECK(read_section("[other]\nauth = elsewhere.example\n", &c, err, sizeof err) && !strcmp(c.auth, "bezgelor.com"));
 
     // overriding
-    CHECK(read_section("[custom_server]\nserver=10.0.0.5:6600\nlanguage=de\nrealm_data_center_id=12\n", &c, err,
+    CHECK(read_section("[custom_server]\nauth=10.0.0.5:6600\nlanguage=de\nrealm_data_center_id=12\n", &c, err,
         sizeof err));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && strstr(args, "/auth 10.0.0.5:6600 ") && strstr(args,
         "/lang de ") && strstr(args, "Id 12"));
-    CHECK(read_section("[custom_server]\nargs = /auth x /authNc x\nserver = ignored.example\n", &c, err, sizeof err));
+    // the hosts are independent: a different login server than the NCSoft login and patcher servers
+    CHECK(read_section("[custom_server]\nauth = a.example\nauth_nc = b.example\npatcher = c.example\n"
+        "settings_key = Other_1\n", &c, err, sizeof err));
+    CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args,
+        "/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other_1 /realmDataCenterId 9"));
+    CHECK(read_section("[custom_server]\nargs = /auth x /authNc x\nauth = ignored.example\n", &c, err, sizeof err));
     CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
 
     // another feature's settings do not interfere
-    CHECK(read_section("[wine_exit]\nenabled = no\n[custom_server]\nserver = a.example\n", &c, err, sizeof err) &&
-        !strcmp(c.server, "a.example"));
+    CHECK(read_section("[stack_dump]\nenabled = no\n[custom_server]\nauth = a.example\n", &c, err, sizeof err) &&
+        !strcmp(c.auth, "a.example"));
 
     // supply_arguments, and the uniform `enabled` (which the core handles) is accepted but not a setting of ours
     CHECK(read_section("[custom_server]\nsupply_arguments = no\n", &c, err, sizeof err) && !c.supply_arguments);
@@ -279,7 +286,8 @@ static void test_server_config() {
     CHECK(read_section("", &c, err, sizeof err) && !wsmod_server_config_args(&c, args, 4));
 
     const char* bad[] = {
-            "server = bad host\n", "server = x\" /evil\n", "server = \n", "language = e\n", "language = e1\n",
+            "auth = bad host\n", "auth = x\" /evil\n", "auth = \n", "auth_nc = bad host\n", "patcher = x /evil\n",
+            "settings_key = bad key\n", "settings_key = \n", "server = x\n", "language = e\n", "language = e1\n",
             "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n",
             "realm_data_center_id = 000000000000009\n",
             "realm_data_center_id = +5\n", "realm_data_center_id = -1\n", "bogus = 1\n",
@@ -292,7 +300,7 @@ static void test_server_config() {
     }
 
     // the message names the line
-    CHECK(!read_section("[custom_server]\nserver = a.example\nlanguage = e\n", &c, err, sizeof err) &&
+    CHECK(!read_section("[custom_server]\nauth = a.example\nlanguage = e\n", &c, err, sizeof err) &&
         strstr(err, "line 3"));
 }
 

@@ -5,16 +5,19 @@
 // every start. Edit the section to use another server:
 //
 //     [custom_server]
-//     server = bezgelor.com
-//     language = en
-//     realm_data_center_id = 9
-//     supply_arguments = no         # no: supply nothing (args_fixer still removes the program name)
+//     auth = bezgelor.com           # /auth: the login server
+//     auth_nc = bezgelor.com        # /authNc: the NCSoft login server
+//     patcher = bezgelor.com        # /patcher
+//     language = en                 # /lang
+//     settings_key = WildStar       # /SettingsKey
+//     realm_data_center_id = 9      # /realmDataCenterId
+//     supply_arguments = yes        # no: supply nothing (args_fixer still removes the program name)
 //     args = /auth x /authNc x      # optional: use this argument string verbatim instead
 //
 // Unset keys keep the defaults, so an empty section means "Bezgelor". (`enabled = no` is different: it
 // switches the whole feature off, which every feature supports, and is handled before this code runs.) The
 // generated client arguments are the ones the Bezgelor Linux docs give:
-//   /auth S /authNc S /lang L /patcher S /SettingsKey WildStar /realmDataCenterId N
+//   /auth A /authNc N /lang L /patcher P /SettingsKey K /realmDataCenterId I
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -32,11 +35,15 @@
 #define WSMOD_DEFAULT_LANGUAGE "en"
 /// The realm data center used when settings.ini does not name one.
 #define WSMOD_DEFAULT_REALM_DATA_CENTER_ID "9"
+/// The settings key used when settings.ini does not name one.
+#define WSMOD_DEFAULT_SETTINGS_KEY "WildStar"
 
 /// Longest server name, including the terminator.
 constexpr int WSMOD_MAX_SERVER = 254;
 /// Longest language code, including the terminator.
 constexpr int WSMOD_MAX_LANG = 9;
+/// Longest settings key, including the terminator.
+constexpr int WSMOD_MAX_SETTINGS_KEY = 32;
 /// Longest data center id, including the terminator (4 digits, so 0 to 9999).
 constexpr int WSMOD_MAX_DATA_CENTER_ID = 5;
 /// Longest client argument string, including the terminator.
@@ -48,21 +55,31 @@ extern const char* const WSMOD_SERVER_CONFIG_KEYS[];
 /// The settings read from the [custom_server] section.
 typedef struct {
     bool supply_arguments; ///< False if the section says supply_arguments = no.
-    char server[WSMOD_MAX_SERVER]; ///< The server's host name.
+    char auth[WSMOD_MAX_SERVER]; ///< The /auth host.
+    char auth_nc[WSMOD_MAX_SERVER]; ///< The /authNc host.
+    char patcher[WSMOD_MAX_SERVER]; ///< The /patcher host.
+    char settings_key[WSMOD_MAX_SETTINGS_KEY]; ///< The /SettingsKey value.
     char language[WSMOD_MAX_LANG]; ///< The client language code.
     char realm_data_center_id[WSMOD_MAX_DATA_CENTER_ID]; ///< The realm data center id.
     char args[WSMOD_MAX_ARGS]; ///< Full argument string; empty = generate from the fields above.
 } WSModServerConfig;
 
+/// The comment written above the [custom_server] line in a new settings.ini.
+#define WSMOD_SERVER_CONFIG_DESCRIPTION \
+    "# The arguments the client is started with when it was given none (the Bezgelor defaults). Each key sets\n" \
+    "# one argument, so the servers can differ: the login host (/auth), the NCSoft login host (/authNc),\n" \
+    "# the patcher host (/patcher), the language (/lang), the settings key (/SettingsKey) and the realm\n" \
+    "# data center (/realmDataCenterId).\n"
+
 /// The text of the [custom_server] section for a new settings.ini, without the [custom_server] line. It reads back
 /// as the defaults above; a test checks that.
 #define WSMOD_SERVER_CONFIG_DEFAULT_SETTINGS \
-    "# Which server this client connects to. Change the values to use your own server.\n" \
-    "server = " WSMOD_DEFAULT_SERVER "\n" \
+    "auth = " WSMOD_DEFAULT_SERVER "\n" \
+    "auth_nc = " WSMOD_DEFAULT_SERVER "\n" \
+    "patcher = " WSMOD_DEFAULT_SERVER "\n" \
     "language = " WSMOD_DEFAULT_LANGUAGE "\n" \
+    "settings_key = " WSMOD_DEFAULT_SETTINGS_KEY "\n" \
     "realm_data_center_id = " WSMOD_DEFAULT_REALM_DATA_CENTER_ID "\n" \
-    "# optional: switch this feature off completely (normal arguments then get no special handling)\n" \
-    "# enabled = no\n" \
     "# optional: stop supplying the arguments above (normal command-line arguments still work)\n" \
     "# supply_arguments = no\n" \
     "# optional: replace the generated client arguments completely\n" \

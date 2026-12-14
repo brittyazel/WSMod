@@ -112,10 +112,10 @@ static void apply(const WSModIniSection* settings) {
 const WSModFeature wsmod_winhttp_timeout_feature = {
         .name = "winhttp_timeout",
         .enabled_by_default = false,
-        .default_settings =
+        .description =
         "# Off by default. The game waits for its web requests (asset downloads) with no time limit, so one that\n"
-        "# is never answered can freeze the game, for example when quitting. This gives each request a time limit.\n"
-        "# enabled = yes\n"
+        "# is never answered can freeze the game, for example when quitting. This gives each request a time limit.\n",
+        .default_settings =
         "# how long, in milliseconds, a request may take to connect, send or receive before it fails (1000-600000)\n"
         "# timeout_ms = 10000\n"
         "# log every connection's host and port and every request's verb and path, to see which one is not answered\n"

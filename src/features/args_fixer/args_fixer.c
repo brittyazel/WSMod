@@ -23,10 +23,10 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
 const WSModFeature wsmod_args_fixer_feature = {
         .name = "args_fixer",
         .enabled_by_default = true,
-        .default_settings =
+        .description =
         "# The game needs its command line to start with its first argument (such as /auth), not with the\n"
-        "# program name. This removes the program name. The game does not start without it.\n"
-        "# enabled = no\n",
+        "# program name. This removes the program name. The game does not start without it.\n",
+        .default_settings = nullptr,
         .keys = nullptr,
         .apply = apply,
     };
