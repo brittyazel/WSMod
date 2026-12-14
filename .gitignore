@@ -2,3 +2,5 @@
 
 buildDir/
 __pycache__/
+
+NOTES.local.md
