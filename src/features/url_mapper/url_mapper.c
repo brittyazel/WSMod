@@ -265,13 +265,13 @@ static bool read_rules(const WSModIniSection* settings, char* error, const size_
         const size_t to_length = strlen(to);
         if (!arrow || from_length == 0 || to_length == 0 || from_length >= MAX_RULE_TEXT ||
             to_length >= MAX_RULE_TEXT) {
-            snprintf(error, size, "line %u: %s: expected old text -> new text, each 1 to %zu characters", line,
-                     KEYS[r], MAX_RULE_TEXT - 1);
+            snprintf(error, size, "line %u: %s: expected old text -> new text, each 1 to %u characters", line,
+                     KEYS[r], (unsigned)(MAX_RULE_TEXT - 1));
             return false;
         }
         if (to_length > from_length) {
-            snprintf(error, size, "line %u: %s: the new text is %zu characters, longer than the old text (%zu); "
-                     "it has to fit in the same space", line, KEYS[r], to_length, from_length);
+            snprintf(error, size, "line %u: %s: the new text is %u characters, longer than the old text (%u); "
+                     "it has to fit in the same space", line, KEYS[r], (unsigned)to_length, (unsigned)from_length);
             return false;
         }
         memcpy(g_rules[g_rule_count].from, text, from_length);
