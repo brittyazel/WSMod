@@ -24,8 +24,7 @@ names for the rest: `protocol-name-candidates.md`, `protocol-field-candidates.md
 - `protocol-name-candidates.md`: tier 0 upstream names, tier 1 live, tier 2 (32) event-supported, tier 3 (33) code-only consensus, tier 4 conflicts, tier 5 single proposals,
   and 78 messages with no usable proposal. None of the tier 2 names has been seen live yet.
 - `protocol-field-candidates.md`: 82 high and 50 medium field names for the unnamed fields of named messages. Spot checks against live data and upstream:
-  0x0938 (`UnitId`, `Stat`, `Value`) and 0x0935 agree with both; 0x0937 `Unknown0` = `HasShield` and 0x0905 `Unknown6` = `IsPartialUpdate` name fields that upstream still
-  calls `unknown`, so those are possible new findings but come from the code only (the `HasShield` flag was 0 in every live sample, so it is neither confirmed nor refuted).
+  0x0938 (`UnitId`, `Stat`, `Value`) and 0x0935 agree with both; Gemma's 0x0937 `Unknown0` = `HasShield` and 0x0905 `Unknown6` = `IsPartialUpdate` are RETRACTED (session 6 below): the handlers do not support those names.
 - Not done: the `message_injector` deep copy, any live test of the tier 2 messages, the zero fields of 0x0111 (need dyed, charged, glyphed or circuit items).
 
 ## Session 5 (2026-12-14, two logs): stealth and combat
@@ -43,6 +42,31 @@ evidence. When and why the server sends it (the timings below, such as combat en
 - Still all zero in the first log: `ServerItemAdd` (0x0111) `Unknown1/10/11/15/16/21` (52 samples) and `ServerEntityHealthUpdate` `Unknown0` (213 samples).
 - Seen but already named: 0x0176 `ServerQuestSpellShortcut`, 0x07f8 `ServerSpellEffectResultAnnounce`, client 0x04b1 `ClientGuildOperation`. 0x082e, 0x098e and 0x0568 did not occur.
 - The `packet_log` limit was raised from 8000 to 100000 packets and the noisy, understood messages 0x0637, 0x093c, 0x0355, 0x04db, 0x023c added to `skip` (in the game's `settings.ini`, not in the repo).
+
+## Session 6 (2026-12-14): store, item swap, and checking the leads against Bezgelor 1.2.3
+Bezgelor 1.2.3 (`e1f09e876`) names 68 of the 194 messages its generated docs still list as unnamed (30 at 1.2.2), documents 0x098b, 0x098e, 0x0568, 0x0635, 0x0269 and 0x00fb in more depth
+than our captures do, and our live samples agree with all of it. Nothing below is a new finding for it except the last item.
+- **0x0568 `ServerItemSwap`:** each entry is `{item guid u64, drag-drop word u64}`, the word being `location << 8 | bag index` (Equipped = 0, inventory = 1). Live: two swaps of items 0x20511 and 0x5082a;
+  word 1 = Equipped slot 1 (`PlayerEquippedItemChanged` fires with `i=1`), word 0x10f = inventory slot 15; swapping back flips them. Same as upstream's `ServerItemSwap`.
+- **0x082e / 0x098e:** `ClientStorefrontRequestHistory` (no payload) and `ServerStorePurchaseHistory`. The 0x098e entry is `{purchase id 269, offer id 2278, currency 6, real currency 0, price 1.0, name, refunded 0,
+  timestamp 2026-12-05 22:00:03 UTC, quantity 1}`; offer 2278 is "Title: Smart Shopper" in the 0x098b catalog. Our earlier "loyalty rewards" reading was wrong.
+- **0x098b `ServerStoreOffers`:** captured whole (18 samples, 480 offers, no decode errors). `Field3` is two floats: the price in currencies 11 and 7 (456 of 480 offers) and in currency 6 (459 of 480).
+  The offer-level `Unknown6` and the currency `TimeSinceExpiry` were all the same FILETIME, the capture time plus 14 days: Bezgelor's own default, not retail data.
+- **0x00fb (client):** one float, 0.0049, sent from the player's movement update (`FUN_1403a25c0`) only when a float in the movement state is above 0; upstream calls it `impact_severity` (placeholder name).
+- **Retracted:** 0x0937 `Unknown0` is not `HasShield`. The handler (`FUN_1403da270`) only calls the dead-flag routine `0x14045ec90` when the bit is set and health is 0; 14 live deaths all had the bit at 0.
+  0x0905 `Unknown6` is not `IsPartialUpdate`: the handler (`FUN_1403dbb70`) always applies race and sex to the unit's current look and writes its second stored copy (`+0xe8`, `+0xec`) only when the bit is 0.
+  The only difference from upstream's docs is that second one: the facts about 0x0905 `Unknown6` are offered to Bezgelor as a doc comment (branch `docs/entity-visual-update-unknown6` in `/mnt/storage/bezgelor`, uncommitted; the three names below are on the same branch).
+- **What 0x0905 `Unknown6` is for (code reading, not confirmed):** the model refresh `FUN_140467990` looks something up by race and sex (`FUN_1400323e0`) and gives it to the model only when the bit is 0 and the stored copy
+  (`+0xe8`, `+0xec`) still equals the displayed one (`+0xd8`, `+0x34`); the entity-create path writes both copies of sex together. `Unit:GetRaceId` / `GetGender` read the displayed copies, `GetUnitRaceId` reads `+0xd0`;
+  nothing in Lua reads the stored copy or the bit. So a set bit marks a race and sex that are not the unit's own: possibly a disguise (the client's spell effects include `Disguise`, `MimicDisguise`, `DisguiseOutfit`;
+  Bezgelor's Scorchwing script notes it has no Disguise effect). No sender of a set bit was found, and it was 0 in all 91 samples. What would settle it: a 0x0905 captured while disguised. Candidate names, unproven: `IsDisguise`, `IsTemporaryLook`.
+- **New names found in the client code (no live samples; the handlers were read):** the 194 unnamed messages were checked against the call-graph event links (`msg_events.json`). Of the 126 still unnamed at 1.2.3,
+  five fire a Lua event directly. Three give names Bezgelor can use (offered on the same branch, in `opcode.ex`'s names-only block): **0x0110 `ServerUnitGenericError`** `{unit u32, u18, u32, error u8}` (the case at `0x1403ef0ab`
+  runs the same error display as 0x0106 `ServerGenericError`, only when the unit is the local player; the two middle fields are not read), **0x043a `ServerGroupMentorLeftAOI`** `{milliseconds u32, timerStop bool}`
+  (fires `Group_MentorLeftAOI`, first word divided by 1000), **0x0897 `ServerUnitEvaded`** `{unit u32, reason u32}` (fires `UnitEvaded` only for a known unit and reason 4, while the event's docs list 2, 5 and 6: weaker).
+  The other two do not hold: **0x0687** shares dispatcher case `0x1403f0bdd` with 0x0688, which Bezgelor already names `ServerPendingWorldRemovalCancel`; **0x08f4** has no event of its own (its handler stores a value in a per-unit
+  24-slot table). The tier 2 rows for these five are corrected in `protocol-name-candidates.md`.
+- Open: 0x0905 `Unknown6` was 0 in all 91 live samples; the 126 messages still unnamed upstream; 0x07a5 `ClientReplayLevelRequest` has no handler (upstream's comment says it replays the level-up effect).
 
 ## Cipher
 - The client's cipher (decrypt RVA 0xc2de0, encrypt 0xc2d10, key at cipher+0x28, state at +0xa8) is the one

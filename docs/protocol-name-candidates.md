@@ -30,7 +30,7 @@ message, so at most one of them is right; tier 5 is a single proposal.
 | 0x00df | DatacubeUpdated | DatacubeUpdated, ServerDatacubeClear, ServerDatacubeUpdated | DatacubeUpdated | - | 3 |
 | 0x00ee | ServerElderPointsLimitReached | ElderPointsLimitReached, ServerElderPointsLimitReached | ElderPointsLimitReached | - | 4 |
 | 0x0101 | ServerForceResurrect | ForceResurrect, ServerForceResurrect | ForceResurrect | - | 4 |
-| 0x0110 | ServerGenericError | ServerGenericError, ServerUnitGenericError | GenericError | - | 3 |
+| 0x0110 | ServerUnitGenericError (corrected: ServerGenericError is 0x0106) | ServerGenericError, ServerUnitGenericError | GenericError | - | 3 |
 | 0x0160 | ServerScriptResurrect | S2C_ScriptResurrect, ServerScriptResurrect | ScriptResurrect | - | 4 |
 | 0x016b | ServerActionBarShortcutUpdate | S2C_ShowActionBarShortcut, ServerActionBarShortcutSetUpdate, ServerActionBarShortcutUpdate | ShowActionBarShortcut | - | 4 |
 | 0x01a4 | ServerElderPointsGained | ElderPointsUpdate, ServerElderPointsGained, ServerUpdatePlayerProgress | ElderPointsGained, ChannelUpdate_Progress | supported | 2 |
@@ -40,21 +40,21 @@ message, so at most one of them is right; tier 5 is a single proposal.
 | 0x0431 | ServerGroupMarkUnitList | S2C_GroupSetMark, ServerGroupMarkUnitList, ServerGroupMarkerUpdate | Group_SetMark | - | 3 |
 | 0x0436 | ServerGroupMemberMatchingPenaltyUpdate | S2C_MatchingPenaltyUpdated, ServerGroupMemberMatchingPenaltyUpdate, ServerMatchingPenaltyUpdated | MatchingPenaltyUpdated | - | 3 |
 | 0x0438 | ServerGroupMemberOrderChanged | Group_MemberOrderChanged, ServerGroupMemberOrderChanged | Group_MemberOrderChanged | - | 4 |
-| 0x043a | ServerGroupMentorLeftAOI | S2C_Group_MentorLeftAOI, ServerGroupMentorLeftAOI | Group_MentorLeftAOI | - | 3 |
+| 0x043a | ServerGroupMentorLeftAOI {milliseconds u32, timerStop bool} | S2C_Group_MentorLeftAOI, ServerGroupMentorLeftAOI | Group_MentorLeftAOI | - | 3 |
 | 0x0441 | ServerGroupMentorRelationship | ServerGroupMentorChange, ServerGroupMentorRelationship | Group_Operation_Result, Group_MentorRelationship, Group_Mentor | supported | 2 |
 | 0x056b | ServerItemModified | S2C_ItemModified, ServerItemModified | ItemModified | - | 3 |
 | 0x056c | ServerItemModified | ServerItemModified | ItemModified | supported | 2 |
 | 0x056d | ServerItemModified | S2C_ItemUpdate, ServerItemModified | ItemModified | supported | 2 |
 | 0x05a0 | EldanForgeResult | EldanForgeResult, ServerEldanForgeResult | EldanForgeResult | - | 3 |
 | 0x063f | ServerCountdown | ServerCountdown, ServerCountdownTick | CountdownTick | supported | 1 |
-| 0x0687 | ServerPendingWorldRemovalCancel | S2C_PendingWorldRemovalCancel, ServerPendingWorldRemovalCancel | PendingWorldRemovalCancel | - | 3 |
+| 0x0687 | (not a separate message: shares dispatcher case 0x1403f0bdd with 0x0688, which Bezgelor already names ServerPendingWorldRemovalCancel) | S2C_PendingWorldRemovalCancel, ServerPendingWorldRemovalCancel | PendingWorldRemovalCancel | - | 3 |
 | 0x06df | S2C_PrimalMatrixUpdated | S2C_PrimalMatrixUpdated, ServerCharacterEldanAugmentationsUpdated | CharacterEldanAugmentationsUpdated, PrimalMatrixUpdated | supported | 2 |
 | 0x088a | UnitMiniMapMarkerChanged | ServerEntityMiniMapMarker, ServerUnitMiniMapMarkerChanged, UnitMiniMapMarkerChanged | UnitMiniMapMarkerChanged | - | 4 |
-| 0x0897 | UnitEvaded | ServerEntityEvade, ServerUnitEvaded, UnitEvaded | UnitEvaded | - | 3 |
+| 0x0897 | ServerUnitEvaded {unit u32, reason u32} | ServerEntityEvade, ServerUnitEvaded, UnitEvaded | UnitEvaded | - | 3 |
 | 0x08a8 | ServerUnitNameChanged | ServerEntityCreatureChange, ServerUnitNameChanged, ServerUnitVisualChanged | UnitNameChanged | supported | 2 |
 | 0x08ac | UnitMiniMapMarkerChanged | ServerEntityMiniMapMarkerHidden, ServerUnitMiniMapMarkerChanged, UnitMiniMapMarkerChanged | UnitMiniMapMarkerChanged | - | 4 |
 | 0x08cc | ServerUnitNameChanged | S2C_UnitNameChanged, ServerEntityNameChange, ServerUnitNameChanged | UnitNameChanged | - | 3 |
-| 0x08f4 | ServerUnitAttributeUpdate | S2C_UnitTargetChanged, ServerUnitAttributeUpdate, ServerUnitPropertyUpdate | GenericFloater, UnitDestroyed, UnitCreated | supported | 2 |
+| 0x08f4 | ~~ServerUnitAttributeUpdate~~ (NOT event-supported: the events are reached through callees; the handler stores Field2 in a 24-slot per-unit table at unit +0x510 indexed by Field1, and slot 6 triggers an extra call for the local player; upstream calls it `ServerUnitAttributeUpdate` too, name unconfirmed) | S2C_UnitTargetChanged, ServerUnitAttributeUpdate, ServerUnitPropertyUpdate | none direct | supported | 2 |
 | 0x0939 | S2C_UnitTitleChanged | S2C_UnitTitleChanged, ServerEntityNameTitleUpdate, ServerUnitTitleChange | UnitNameChanged, PlayerTitleChange, UnitTitleChanged | supported | 2 |
 | 0x093f | ServerEntityHealthCeiling | ServerEntityHealthCeiling, ServerUnitRefreshHealthCeiling, ServerUpdateMaxHealth | RefreshHealthCeiling | - | 3 |
 | 0x0940 | ServerEntityHealthFloor | S2C_RefreshHealthFloor, ServerEntityHealthFloor, ServerUnitHealthFloor | RefreshHealthFloor | - | 4 |

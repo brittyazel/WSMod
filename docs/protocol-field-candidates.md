@@ -390,7 +390,7 @@ listed, and a field is "live" when the 2026-12-13 captures also constrain it (se
 
 | Field | Proposed name | Confidence | Meaning |
 |---|---|---|---|
-| Unknown6 | IsPartialUpdate | high | A flag that, when set (1), indicates that the Race and OutfitInfo fields should be skipped during the visual u |
+| Unknown6 | ~~IsPartialUpdate~~ (retracted, see `protocol-findings.md` session 6: the client applies Race and Sex either way and only skips its second stored copy; Gemma also said Outfit, it is Sex) | high | A flag that, when set (1), indicates that the Race and OutfitInfo fields should be skipped during the visual u |
 
 ### 0x090b ServerVendorItemsUpdated
 
@@ -413,7 +413,7 @@ listed, and a field is "live" when the 2026-12-13 captures also constrain it (se
 
 | Field | Proposed name | Confidence | Meaning |
 |---|---|---|---|
-| Unknown0 | HasShield | high | A flag indicating whether the unit currently has an active shield. |
+| Unknown0 | ~~HasShield~~ (retracted, see `protocol-findings.md` session 6: nothing in the handler concerns shields) | high | A flag indicating whether the unit currently has an active shield. |
 
 ### 0x0938 ServerEntityStatUpdateInteger
 
