@@ -25,20 +25,20 @@
 // RVAs from the decompilation of the 2018 client (build 16042), each with the bytes expected at its start. Both take
 // (cipher object, buffer, length in bytes) and work on the buffer in place. The cipher object holds a 128-byte key at
 // +0x28 and the 8-byte running state at +0xa8.
-constexpr uint32_t DECRYPT_RVA = 0xc2de0;
+static constexpr uint32_t DECRYPT_RVA = 0xc2de0;
 #define DECRYPT_PROLOGUE "48 89 6C 24 18 48 89 74 24 20 57 4C 8B 91 A8 00"
-constexpr uint32_t ENCRYPT_RVA = 0xc2d10;
+static constexpr uint32_t ENCRYPT_RVA = 0xc2d10;
 #define ENCRYPT_PROLOGUE "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 4C"
 
-constexpr uint64_t CIPHER_KEY_OFFSET = 0x28;
-constexpr size_t CIPHER_KEY_BYTES = 128;
-constexpr size_t TRACKED_CIPHERS = 8; // cipher objects whose key has been written
-constexpr uint32_t DEFAULT_DUMP_BYTES = 32;
-constexpr uint32_t MAX_DUMP_BYTES = 1024;
-constexpr size_t MAX_FULL_BYTES = 16384; // how much of a packet in the `full` list is shown
-constexpr size_t LINE_BYTES = 240; // payload bytes per log line: the log cuts a line at 1024 characters
-constexpr uint32_t DEFAULT_LIMIT = 500;
-constexpr uint32_t MAX_LIMIT = 1000000;
+static constexpr uint64_t CIPHER_KEY_OFFSET = 0x28;
+static constexpr size_t CIPHER_KEY_BYTES = 128;
+static constexpr size_t TRACKED_CIPHERS = 8; // cipher objects whose key has been written
+static constexpr uint32_t DEFAULT_DUMP_BYTES = 32;
+static constexpr uint32_t MAX_DUMP_BYTES = 1024;
+static constexpr size_t MAX_FULL_BYTES = 16384; // how much of a packet in the `full` list is shown
+static constexpr size_t LINE_BYTES = 240; // payload bytes per log line: the log cuts a line at 1024 characters
+static constexpr uint32_t DEFAULT_LIMIT = 500;
+static constexpr uint32_t MAX_LIMIT = 1000000;
 
 static const char* const KEYS[] = {
         "incoming", "outgoing", "dump_bytes", "limit", "log_keys", "full", "skip", "unwrap",
@@ -137,7 +137,8 @@ static void write_line(const char* direction, void* cipher, const char* label, c
                       !last ? "" : shown < size ? "..." : "");
         }
         else {
-            wsmod_log("packet_log: %s cipher 0x%llx more +0x%04zx: %s%s", direction, (unsigned long long)(uintptr_t)cipher, from,
+            wsmod_log("packet_log: %s cipher 0x%llx more +0x%04zx: %s%s", direction,
+                      (unsigned long long)(uintptr_t)cipher, from,
                       text, !last ? "" : shown < size ? "..." : "");
         }
     }

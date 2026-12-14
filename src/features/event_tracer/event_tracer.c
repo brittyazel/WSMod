@@ -25,11 +25,12 @@
 #include <string.h>
 
 // RVAs from the decompilation of the 2018 client (build 16042), each with the bytes expected at its start
-constexpr uint32_t FIRE_EVENT_RVA = 0xea400; // fires a Lua event: (context, name, format, pointer to arguments)
+static constexpr uint32_t FIRE_EVENT_RVA = 0xea400; // fires a Lua event: (context, name, format, pointer to arguments)
 #define FIRE_EVENT_PROLOGUE "4C 89 4C 24 20 4C 89 44 24 18 53 55 56 57 41 54"
 
-constexpr size_t NAME_BYTES = 96; // longest event name or format string shown
-constexpr size_t PAGE_BYTES = 4096; // reads stay inside one page, so a string near the end of the mapping still reads
+static constexpr size_t NAME_BYTES = 96; // longest event name or format string shown
+static constexpr size_t PAGE_BYTES = 4096;
+// reads stay inside one page, so a string near the end of the mapping still reads
 
 static const char* const KEYS[] = {"log_messages", "messages_only", nullptr};
 

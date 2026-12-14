@@ -27,7 +27,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_event_tracer_feature,
         &wsmod_sender_tracer_feature,
         &wsmod_packet_probe_feature,
-    &wsmod_packet_log_feature,
+        &wsmod_packet_log_feature,
         &wsmod_message_injector_feature,
     };
 

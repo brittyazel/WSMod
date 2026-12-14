@@ -21,14 +21,14 @@
 // RVA from the decompilation of the 2018 client (build 16042), with the bytes expected at its start. The function
 // takes (session, context, connection kind, message number, message object) and is called through a vtable slot
 // once per message from the server, after the packet has been decrypted.
-constexpr uint32_t RECEIVE_RVA = 0x14f10;
+static constexpr uint32_t RECEIVE_RVA = 0x14f10;
 #define RECEIVE_PROLOGUE "48 89 5C 24 08 44 89 44 24 18 55 56 57 41 54 41"
 
-constexpr size_t DUMP_BYTES = 0x60; // how much of each object is written
-constexpr size_t DUMP_LINE_BYTES = 16; // bytes per log line
-constexpr uint32_t DEFAULT_DUMP_FIRST = 12;
-constexpr uint32_t MAX_DUMP_FIRST = 1000;
-constexpr size_t PAGE_BYTES = 4096;
+static constexpr size_t DUMP_BYTES = 0x60; // how much of each object is written
+static constexpr size_t DUMP_LINE_BYTES = 16; // bytes per log line
+static constexpr uint32_t DEFAULT_DUMP_FIRST = 12;
+static constexpr uint32_t MAX_DUMP_FIRST = 1000;
+static constexpr size_t PAGE_BYTES = 4096;
 
 static const char* const KEYS[] = {"log_ids", "dump_first", nullptr};
 

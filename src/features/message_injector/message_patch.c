@@ -46,8 +46,8 @@ static bool parse_edit(const char* text, WSModPatchEdit* edit, char* err, const 
         const int high = hex_value(p[0]);
         const int low = high < 0 ? -1 : hex_value(p[1]);
         if (low < 0 || edit->length >= WSMOD_PATCH_MAX_EDIT_BYTES) {
-            snprintf(err, err_size, "bytes must be 1 to %zu whole bytes of hex digits: %s",
-                     WSMOD_PATCH_MAX_EDIT_BYTES, text);
+            snprintf(err, err_size, "bytes must be 1 to %llu whole bytes of hex digits: %s",
+                     (unsigned long long)WSMOD_PATCH_MAX_EDIT_BYTES, text);
             return false;
         }
         edit->bytes[edit->length++] = (uint8_t)(high << 4 | low);
@@ -81,7 +81,7 @@ bool wsmod_message_patch_parse(const char* text, WSModMessagePatch* out, char* e
             memcpy(piece, p, (size_t)(end - p));
             piece[end - p] = '\0';
             if (out->count >= WSMOD_PATCH_MAX_EDITS) {
-                snprintf(err, err_size, "more than %zu edits", WSMOD_PATCH_MAX_EDITS);
+                snprintf(err, err_size, "more than %llu edits", (unsigned long long)WSMOD_PATCH_MAX_EDITS);
                 return false;
             }
             if (!parse_edit(piece, &out->edits[out->count], err, err_size)) {

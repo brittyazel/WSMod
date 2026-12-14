@@ -9,14 +9,15 @@
 #include <stdio.h>
 #include <string.h>
 
-constexpr size_t MAX_STRING_CHARS = 64; // a longer string is cut and marked with "..."
-constexpr uint64_t PAGE_SIZE = 4096; // reads never cross a page boundary, so one unmapped page cannot fail a read
+static constexpr size_t MAX_STRING_CHARS = 64; // a longer string is cut and marked with "..."
+static constexpr uint64_t PAGE_SIZE = 4096;
+// reads never cross a page boundary, so one unmapped page cannot fail a read
 
 // the Visual C++ 2012 std::wstring: 16 bytes of inline buffer or a pointer, then size, then capacity
-constexpr size_t WSTRING_BYTES = 32;
-constexpr size_t WSTRING_SIZE_OFFSET = 16;
-constexpr size_t WSTRING_CAPACITY_OFFSET = 24;
-constexpr uint64_t WSTRING_INLINE_CAPACITY = 7;
+static constexpr size_t WSTRING_BYTES = 32;
+static constexpr size_t WSTRING_SIZE_OFFSET = 16;
+static constexpr size_t WSTRING_CAPACITY_OFFSET = 24;
+static constexpr uint64_t WSTRING_INLINE_CAPACITY = 7;
 
 /// A write position in the output buffer; text that does not fit is dropped, never overflowing.
 typedef struct {

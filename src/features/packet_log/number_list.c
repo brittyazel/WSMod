@@ -41,7 +41,7 @@ bool wsmod_number_list_parse(const char* text, WSModNumberList* out, char* err, 
                 return false;
             }
             if (out->count >= WSMOD_NUMBER_LIST_MAX) {
-                snprintf(err, err_size, "more than %zu numbers", WSMOD_NUMBER_LIST_MAX);
+                snprintf(err, err_size, "more than %llu numbers", (unsigned long long)WSMOD_NUMBER_LIST_MAX);
                 return false;
             }
             out->numbers[out->count++] = (uint16_t)value;

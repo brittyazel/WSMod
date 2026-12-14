@@ -23,14 +23,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-constexpr uint32_t MAX_ID = 0xfffff;
-constexpr uint32_t DEFAULT_SIZE = 256;
-constexpr uint32_t MAX_SIZE = 4096;
-constexpr uint32_t DEFAULT_DELAY_SECONDS = 5;
-constexpr uint32_t MAX_DELAY_SECONDS = 3600;
-constexpr uint32_t MAX_COUNT = 100;
-constexpr size_t LINE_BYTES = 16; // bytes per log line
-constexpr size_t PAGE_BYTES = 4096;
+static constexpr uint32_t MAX_ID = 0xfffff;
+static constexpr uint32_t DEFAULT_SIZE = 256;
+static constexpr uint32_t MAX_SIZE = 4096;
+static constexpr uint32_t DEFAULT_DELAY_SECONDS = 5;
+static constexpr uint32_t MAX_DELAY_SECONDS = 3600;
+static constexpr uint32_t MAX_COUNT = 100;
+static constexpr size_t LINE_BYTES = 16; // bytes per log line
+static constexpr size_t PAGE_BYTES = 4096;
 
 static const char* const KEYS[] = {"id", "size", "deliver", "delay_seconds", "count", "patch", nullptr};
 
@@ -142,7 +142,8 @@ static void message_done([[maybe_unused]] void* context, [[maybe_unused]] const 
               (unsigned)g_count);
     const bool done = wsmod_game_messages_deliver(g_id, copy, &result);
     g_delivering = false;
-    wsmod_log("message_injector: the game returned 0x%llx%s", (unsigned long long)result, done ? "" : " (not delivered)");
+    wsmod_log("message_injector: the game returned 0x%llx%s", (unsigned long long)result,
+              done ? "" : " (not delivered)");
 }
 
 /// Reads a message number, in decimal or 0x hex.

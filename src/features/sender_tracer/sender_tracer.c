@@ -20,9 +20,9 @@
 // RVAs from the decompilation of the 2018 client (build 16042), each with the bytes expected at its start. Both
 // functions take (game, message number, message) and encode the message for the server; the second is a sibling
 // used for another connection state.
-constexpr uint32_t SEND_MESSAGE_RVA = 0x3f4900;
+static constexpr uint32_t SEND_MESSAGE_RVA = 0x3f4900;
 #define SEND_MESSAGE_PROLOGUE "48 89 5C 24 18 55 48 8B EC 48 83 EC 70 48 83 B9"
-constexpr uint32_t SEND_MESSAGE_ALT_RVA = 0x3f4740;
+static constexpr uint32_t SEND_MESSAGE_ALT_RVA = 0x3f4740;
 #define SEND_MESSAGE_ALT_PROLOGUE "48 89 5C 24 18 55 48 8B EC 48 83 EC 70 48 83 B9"
 
 static const char* const KEYS[] = {"stack", nullptr};
