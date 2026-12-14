@@ -28,6 +28,22 @@ names for the rest: `protocol-name-candidates.md`, `protocol-field-candidates.md
   calls `unknown`, so those are possible new findings but come from the code only (the `HasShield` flag was 0 in every live sample, so it is neither confirmed nor refuted).
 - Not done: the `message_injector` deep copy, any live test of the tier 2 messages, the zero fields of 0x0111 (need dyed, charged, glyphed or circuit items).
 
+## Session 5 (2026-12-14, two logs): stealth and combat
+Caveat: the client in these captures was connected to a Bezgelor server, not to retail. What a message does *on the client* (the Lua events it fires) is real client
+evidence. When and why the server sends it (the timings below, such as combat ending after stealth) is Bezgelor's behaviour, not retail's.
+- **0x08f5 `ServerUnitStealth {UnitId u32, Stealthed bool}`:** 20 samples. 1 starts stealth, 0 ends it; each 0 comes in the same millisecond as `ServerSpellBuffRemove` (0x0811)
+  on the player (spell ids 0xc05, 0x208d, 0x13fa, 0x215f), i.e. the stealth buff coming off. Fires `CombatLogStealth`. A 0 is followed 0.1-0.2 s later by `UnitEnteredCombat` true for the
+  creature and the player (the attack from stealth). Stealthing while in combat (3 cases) is followed 0.1-0.2 s later by `UnitEnteredCombat` false for both: Bezgelor's server ends
+  combat (the client does not), which says nothing about retail. Only the player's own unit id seen. **High.**
+- **0x0879:** 17 of 17 samples pair with a 0x093e with identical first 8 bytes in the first log; in the second, 5 follow the creature's `UnitEnteredCombat` true by ~80 ms. Second field is
+  always the player. Upstream calls it `ServerUnitAware`; the name is not contradicted but its purpose is still not shown by an event.
+- **0x093e `ServerUnitTagOwner`:** 20 samples; the third field (u64) is 0 in all, so no group-owner value yet.
+- **0x01a7:** a second item (guid 0x207d7, 0.87) shows the first field is a per-item guid; 0x207d3 fell 0.64, 0.63, 0.62, 0.61, 0.60. The event's integer argument (18, 17, 17, 17, 16) is
+  not a simple function of the float and is unexplained.
+- Still all zero in the first log: `ServerItemAdd` (0x0111) `Unknown1/10/11/15/16/21` (52 samples) and `ServerEntityHealthUpdate` `Unknown0` (213 samples).
+- Seen but already named: 0x0176 `ServerQuestSpellShortcut`, 0x07f8 `ServerSpellEffectResultAnnounce`, client 0x04b1 `ClientGuildOperation`. 0x082e, 0x098e and 0x0568 did not occur.
+- The `packet_log` limit was raised from 8000 to 100000 packets and the noisy, understood messages 0x0637, 0x093c, 0x0355, 0x04db, 0x023c added to `skip` (in the game's `settings.ini`, not in the repo).
+
 ## Cipher
 - The client's cipher (decrypt RVA 0xc2de0, encrypt 0xc2d10, key at cipher+0x28, state at +0xa8) is the one
   Bezgelor's `PacketCrypt` implements. The auth key computed from build 16042 and 0x97998A0 equals the key the
@@ -58,7 +74,7 @@ names for the rest: `protocol-name-candidates.md`, `protocol-field-candidates.md
 |---|---|---|---|
 | 0x01a7 (unnamed) | Field0, Field1 | item id/guid 133075 and a fraction 0.66, then 0.65 on the next hit: a durability ratio that falls with use. Event `ItemDurabilityUpdate` fires. Proposed `ServerItemDurabilityUpdate {ItemGuid, Durability}` | high |
 | 0x0938 ServerEntityStatUpdateInteger | Field0, Field1, Field2 | unit id (player 0x200005e3 or a creature), stat id (20 or 15), value. Fires `RefreshHealthShieldBar`. Proposed `UnitId, Stat, Value` | high for the unit id, medium for the others |
-| 0x08f5 (unnamed) | Field0, Field1 | player unit id, 1. Fires `CombatLogStealth` (and `ChatMessage`). Looks like a stealth state change of a unit | medium |
+| 0x08f5 (unnamed) | Field0, Field1 | player unit id, then 1 (stealth on) or 0 (off). Fires `CombatLogStealth` (and `ChatMessage`); see session 5. `ServerUnitStealth {UnitId, Stealthed}` | high |
 | 0x0879 (unnamed) | Field0, Field1 | creature id, then the player's id every time (6 of 6); sent just before 0x093e (tag owner) | fields high, purpose unknown |
 | 0x098b ServerStoreOffers | Offers[].Unknown6 | always 134429150970000000: a Windows FILETIME, 2026-12-28 07:04:57 UTC, likely when the offer ends | medium |
 | 0x098b ServerStoreOffers | Offers[].Field3 | 8 bytes that are two floats; the second is always half the first: (230, 115), (790, 395), (150, 75). Two prices | medium |

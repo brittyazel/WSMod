@@ -11,10 +11,10 @@ message, so at most one of them is right; tier 5 is a single proposal.
 ## Tier 1: seen live (details in `protocol-findings.md`)
 | Id | Proposal | Evidence | Confidence |
 |---|---|---|---|
-| 0x01a7 | ServerItemDurabilityUpdate | live: ItemDurabilityUpdate event fires; durability ratio falls 0.66 to 0.65 | high |
+| 0x01a7 | ServerItemDurabilityUpdate | live: ItemDurabilityUpdate event fires; durability ratio falls 0.66 to 0.60 over successive hits; two different item guids seen (0x207d3, 0x207d7) | high |
 | 0x082e | (client store request, no payload) | live: sent when the store opens, answered by 0x098e | medium |
-| 0x0879 | (unit engaged by a unit) | live: creature id then the attacking player, sent just before 0x093e; no event | low |
-| 0x08f5 | (stealth state of a unit) | live: fires CombatLogStealth; fields are unit id and 1 | medium |
+| 0x0879 | (unit engaged by a unit; upstream `ServerUnitAware`) | live: creature id then the player, 17 of 17 samples; sent just before 0x093e on the first hit, and ~80 ms after the creature's `UnitEnteredCombat` true; no event. Name from upstream, purpose not confirmed | low to medium |
+| 0x08f5 | ServerUnitStealth {UnitId, Stealthed bool} | live, 20 samples: fires CombatLogStealth; 1 when stealth begins, 0 when it ends, and every 0 arrives in the same millisecond as ServerSpellBuffRemove (0x0811) on the player; on the Bezgelor server, stealthing in combat is followed 0.1-0.2 s later by `UnitEnteredCombat` false (server behaviour, not necessarily retail). Matches upstream. Only the player's own unit id seen | high |
 | 0x093e | ServerUnitTagOwner | live: follows the first hit on a creature; second field is the attacking player (Bezgelor already names it) | high |
 | 0x098e | (store loyalty rewards reply) | live: answers client 0x082e when the store opens; entry text "Title: Smart Shopper" | low |
 
