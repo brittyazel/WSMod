@@ -35,7 +35,7 @@ static constexpr size_t CIPHER_KEY_BYTES = 128;
 static constexpr size_t TRACKED_CIPHERS = 8; // cipher objects whose key has been written
 static constexpr uint32_t DEFAULT_DUMP_BYTES = 32;
 static constexpr uint32_t MAX_DUMP_BYTES = 1024;
-static constexpr size_t MAX_FULL_BYTES = 16384; // how much of a packet in the `full` list is shown
+static constexpr size_t MAX_FULL_BYTES = 65536; // how much of a packet in the `full` list is shown
 static constexpr size_t LINE_BYTES = 240; // payload bytes per log line: the log cuts a line at 1024 characters
 static constexpr uint32_t DEFAULT_LIMIT = 500;
 static constexpr uint32_t MAX_LIMIT = 1000000;
@@ -273,7 +273,7 @@ const WSModFeature wsmod_packet_log_feature = {
         "# log_keys = yes\n"
         "# for the client's bundle packet (0x038c), log the message inside it instead of the bundle\n"
         "# unwrap = yes\n"
-        "# message numbers to show in full (up to 16384 bytes), comma separated, e.g. 0x0111, 0x098b\n"
+        "# message numbers to show in full (up to 65536 bytes), comma separated, e.g. 0x0111, 0x098b\n"
         "# full =\n"
         "# message numbers to leave out, e.g. the most frequent ones: 0x0262, 0x037f\n"
         "# skip =\n",
