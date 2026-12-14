@@ -9,6 +9,8 @@
 
 #include "packet_log.h"
 
+#include "number_list.h"
+#include "packed_world.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -32,17 +34,23 @@ constexpr uint64_t CIPHER_KEY_OFFSET = 0x28;
 constexpr size_t CIPHER_KEY_BYTES = 128;
 constexpr size_t TRACKED_CIPHERS = 8; // cipher objects whose key has been written
 constexpr uint32_t DEFAULT_DUMP_BYTES = 32;
-constexpr uint32_t MAX_DUMP_BYTES = 256;
+constexpr uint32_t MAX_DUMP_BYTES = 1024; // also how much of a packet in the `full` list is shown
 constexpr uint32_t DEFAULT_LIMIT = 500;
 constexpr uint32_t MAX_LIMIT = 1000000;
 
-static const char* const KEYS[] = {"incoming", "outgoing", "dump_bytes", "limit", "log_keys", nullptr};
+static const char* const KEYS[] = {
+        "incoming", "outgoing", "dump_bytes", "limit", "log_keys", "full", "skip", "unwrap",
+        nullptr
+    };
 
 static void (*g_real_decrypt)(void*, uint8_t*, uint32_t);
 static void (*g_real_encrypt)(void*, uint8_t*, uint32_t);
 static bool g_log_keys;
 static uint32_t g_dump_bytes;
 static uint32_t g_limit;
+static bool g_unwrap;
+static WSModNumberList g_full; // message numbers shown in full
+static WSModNumberList g_skip; // message numbers not logged at all
 static _Atomic uint32_t g_logged; // packets written so far, both directions
 
 static struct {
@@ -100,28 +108,63 @@ static void log_key_if_new(void* cipher) {
     wsmod_log("packet_log: cipher 0x%llx key %s", (unsigned long long)address, text);
 }
 
-/// Writes one packet to the log: direction, the cipher it went through, length, the number in its first two bytes and
-/// the first bytes as hex.
+/// Writes one line to the log: direction, the cipher it went through, the message number, the payload length and the
+/// first bytes of the payload as hex. A number in the `full` list shows up to MAX_DUMP_BYTES bytes.
 ///
 /// @param direction  "in" or "out".
 /// @param cipher     The cipher object, to tell connections apart.
-/// @param buffer     The packet in the clear.
+/// @param label      Words naming the message, such as "number 0x0111" or "inner 0x082d of 0x038c".
+/// @param number     The message number, to pick how much to show.
+/// @param payload    The message after its number.
+/// @param size       Its length in bytes.
+static void write_line(const char* direction, void* cipher, const char* label, const uint16_t number,
+                       const uint8_t* payload, const size_t size) {
+    char text[MAX_DUMP_BYTES * 3 + 1]; // on the stack: the game sends and receives on different threads
+    const size_t limit = wsmod_number_list_contains(&g_full, number) ? MAX_DUMP_BYTES : g_dump_bytes;
+    const size_t shown = size < limit ? size : limit;
+    for (size_t i = 0; i < shown; i++) {
+        snprintf(text + i * 3, 4, "%02x ", payload[i]);
+    }
+    text[shown * 3] = '\0';
+    wsmod_log("packet_log: %s cipher 0x%llx %s payload %zu bytes: %s%s", direction,
+              (unsigned long long)(uintptr_t)cipher, label, size, text, shown < size ? "..." : "");
+}
+
+/// Logs one packet in the clear: the key if it is new, then a line for the packet, and for a bundle packet from the
+/// client a second line for the message inside it. Numbers in the `skip` list are left out and do not count towards
+/// the limit.
+///
+/// @param direction  "in" or "out".
+/// @param cipher     The cipher object, to tell connections apart.
+/// @param buffer     The packet in the clear: a two-byte number, then the payload.
 /// @param length     Its length in bytes.
 static void log_packet(const char* direction, void* cipher, const uint8_t* buffer, const uint32_t length) {
+    if (length < 2) {
+        return;
+    }
+    const uint16_t number = (uint16_t)(buffer[0] | buffer[1] << 8);
+    uint16_t inner = 0;
+    const uint8_t* inner_payload = nullptr;
+    size_t inner_size = 0;
+    const bool bundled = g_unwrap && number == WSMOD_PACKED_WORLD_NUMBER &&
+        wsmod_packed_world_unwrap(buffer + 2, length - 2, &inner, &inner_payload, &inner_size);
+    if (wsmod_number_list_contains(&g_skip, bundled ? inner : number)) {
+        return;
+    }
     if (atomic_fetch_add(&g_logged, 1) >= g_limit) {
         return;
     }
     if (g_log_keys) {
         log_key_if_new(cipher);
     }
-    char text[MAX_DUMP_BYTES * 3 + 1] = "";
-    const uint32_t shown = length < g_dump_bytes ? length : g_dump_bytes;
-    for (uint32_t i = 0; i < shown; i++) {
-        snprintf(text + i * 3, 4, "%02x ", buffer[i]);
+    char label[64];
+    if (bundled) {
+        snprintf(label, sizeof label, "inner 0x%04x of 0x%04x", (unsigned)inner, (unsigned)number);
+        write_line(direction, cipher, label, inner, inner_payload, inner_size);
+        return;
     }
-    const unsigned number = length >= 2 ? (unsigned)(buffer[0] | buffer[1] << 8) : 0;
-    wsmod_log("packet_log: %s cipher 0x%llx %u bytes number 0x%04x %s%s", direction,
-              (unsigned long long)(uintptr_t)cipher, (unsigned)length, number, text, shown < length ? "..." : "");
+    snprintf(label, sizeof label, "number 0x%04x", (unsigned)number);
+    write_line(direction, cipher, label, number, buffer + 2, length - 2);
 }
 
 /// Replacement for the game's decrypt function: lets the game decrypt the buffer in place, then logs the result.
@@ -160,11 +203,16 @@ static bool prologue_matches(const uint32_t rva, const char* prologue) {
 /// @param settings  The [packet_log] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
     bool incoming = true, outgoing = true, log_keys = true;
+    bool unwrap = true;
     uint32_t dump_bytes = DEFAULT_DUMP_BYTES, limit = DEFAULT_LIMIT;
+    WSModNumberList full, skip;
     char error[160];
     if (!wsmod_ini_section_flag(settings, "incoming", &incoming, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "outgoing", &outgoing, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "log_keys", &log_keys, error, sizeof error) ||
+        !wsmod_ini_section_flag(settings, "unwrap", &unwrap, error, sizeof error) ||
+        !wsmod_number_list_parse(wsmod_ini_section_get(settings, "full", nullptr), &full, error, sizeof error) ||
+        !wsmod_number_list_parse(wsmod_ini_section_get(settings, "skip", nullptr), &skip, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "dump_bytes", 0, MAX_DUMP_BYTES, &dump_bytes, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "limit", 1, MAX_LIMIT, &limit, error, sizeof error)) {
         wsmod_log("packet_log: [packet_log] rejected, nothing changed (%s)", error);
@@ -178,6 +226,9 @@ static void apply(const WSModIniSection* settings) {
     g_log_keys = log_keys;
     g_dump_bytes = dump_bytes;
     g_limit = limit;
+    g_unwrap = unwrap;
+    g_full = full;
+    g_skip = skip;
     if ((incoming && !wsmod_hook_install(DECRYPT_RVA, (void*)decrypt_detour, (void**)&g_real_decrypt)) ||
         (outgoing && !wsmod_hook_install(ENCRYPT_RVA, (void*)encrypt_detour, (void**)&g_real_encrypt))) {
         wsmod_log("packet_log: hooking failed, packets will not be logged");
@@ -200,12 +251,18 @@ const WSModFeature wsmod_packet_log_feature = {
         "# incoming = yes\n"
         "# log what the game sends\n"
         "# outgoing = yes\n"
-        "# how many bytes of each packet to show (0-256)\n"
+        "# how many bytes of each packet to show (0-1024)\n"
         "# dump_bytes = 32\n"
         "# stop after this many packets, both directions together (1-1000000)\n"
         "# limit = 500\n"
         "# write each connection's key the first time it is used\n"
-        "# log_keys = yes\n",
+        "# log_keys = yes\n"
+        "# for the client's bundle packet (0x038c), log the message inside it instead of the bundle\n"
+        "# unwrap = yes\n"
+        "# message numbers to show in full (up to 1024 bytes), comma separated, e.g. 0x0111, 0x098b\n"
+        "# full =\n"
+        "# message numbers to leave out, e.g. the most frequent ones: 0x0262, 0x037f\n"
+        "# skip =\n",
         .keys = KEYS,
         .apply = apply,
     };

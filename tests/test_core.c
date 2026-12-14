@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -15,6 +15,8 @@
 #include "../src/features/args_fixer/strip_program_name.h"
 #include "../src/features/event_tracer/event_format.h"
 #include "../src/features/message_injector/message_patch.h"
+#include "../src/features/packet_log/number_list.h"
+#include "../src/features/packet_log/packed_world.h"
 #include "../src/utils/cmdline.h"
 
 #include <stdint.h>
@@ -520,6 +522,55 @@ static void test_message_patch() {
         wsmod_message_patch_apply(&patch, small, sizeof small) && small[7] == 3);
 }
 
+// test_number_list: lists of message numbers, decimal and hex, and the mistakes refused.
+static void test_number_list() {
+    WSModNumberList list;
+    char err[160];
+    CHECK(wsmod_number_list_parse(nullptr, &list, err, sizeof err) && list.count == 0);
+    CHECK(wsmod_number_list_parse("", &list, err, sizeof err) && list.count == 0);
+    CHECK(wsmod_number_list_parse(" 0x111 , 0x98B,2 ", &list, err, sizeof err) && list.count == 3);
+    CHECK(wsmod_number_list_contains(&list, 0x111) && wsmod_number_list_contains(&list, 0x98b) &&
+        wsmod_number_list_contains(&list, 2) && !wsmod_number_list_contains(&list, 3));
+    CHECK(wsmod_number_list_parse("0xffff", &list, err, sizeof err) && wsmod_number_list_contains(&list, 0xffff));
+    CHECK(!wsmod_number_list_parse("0x10000", &list, err, sizeof err) && err[0]);
+    CHECK(!wsmod_number_list_parse("-1", &list, err, sizeof err));
+    CHECK(!wsmod_number_list_parse("abc", &list, err, sizeof err));
+    CHECK(!wsmod_number_list_parse("1,,2", &list, err, sizeof err));
+    CHECK(!wsmod_number_list_parse("1,", &list, err, sizeof err) || list.count == 1); // a trailing comma is harmless
+    CHECK(!wsmod_number_list_parse("123456789012345678", &list, err, sizeof err));
+    char many[400] = "";
+    for (int i = 0; i < 65; i++) {
+        char one[8];
+        snprintf(one, sizeof one, "%d,", i);
+        strcat(many, one);
+    }
+    CHECK(!wsmod_number_list_parse(many, &list, err, sizeof err));
+}
+
+// test_packed_world: the client's bundle frame, taken from a real capture, and frames that lie about their length.
+static void test_packed_world() {
+    const uint8_t real[] = {0x13, 0x08, 0x00, 0x00, 0x00, 0x2d, 0x08, 0x01, 0x00};
+    uint16_t number = 0;
+    const uint8_t* payload = nullptr;
+    size_t size = 99;
+    CHECK(wsmod_packed_world_unwrap(real, sizeof real, &number, &payload, &size));
+    CHECK(number == 0x082d && payload == real + 7 && size == 2);
+    // a message with no payload
+    const uint8_t empty[] = {0x0b, 0x06, 0x00, 0x00, 0x00, 0xe0, 0x07};
+    CHECK(wsmod_packed_world_unwrap(empty, sizeof empty, &number, &payload, &size) && number == 0x07e0 && size == 0);
+    // longer packet than the length says: the extra bytes are ignored
+    const uint8_t extra[] = {0x13, 0x06, 0x00, 0x00, 0x00, 0x01, 0x00, 0xaa, 0xbb};
+    CHECK(wsmod_packed_world_unwrap(extra, sizeof extra, &number, &payload, &size) && size == 0);
+    // too short, length too small, length larger than the bytes sent
+    CHECK(!wsmod_packed_world_unwrap(real, 6, &number, &payload, &size));
+    const uint8_t small[] = {0x13, 0x05, 0x00, 0x00, 0x00, 0x2d, 0x08};
+    CHECK(!wsmod_packed_world_unwrap(small, sizeof small, &number, &payload, &size));
+    const uint8_t big[] = {0x13, 0x09, 0x00, 0x00, 0x00, 0x2d, 0x08, 0x01, 0x00};
+    CHECK(!wsmod_packed_world_unwrap(big, sizeof big, &number, &payload, &size));
+    const uint8_t huge[] = {0x13, 0xff, 0xff, 0xff, 0xff, 0x2d, 0x08, 0x01, 0x00};
+    CHECK(!wsmod_packed_world_unwrap(huge, sizeof huge, &number, &payload, &size));
+}
+
 int main() {
     test_byte_pattern();
     test_ini();
@@ -532,6 +583,8 @@ int main() {
     test_text();
     test_event_format();
     test_message_patch();
+    test_number_list();
+    test_packed_world();
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;
 }

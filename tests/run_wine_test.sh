@@ -113,6 +113,7 @@ expect_first_setting "settings.ini default: packet_probe starts with enabled = n
 expect "settings.ini default: packet_probe options shown commented out" "$SETTINGS" "# dump_first = 12"
 expect_first_setting "settings.ini default: packet_log starts with enabled = no" "$SETTINGS" packet_log "enabled = no"
 expect "settings.ini default: packet_log options shown commented out" "$SETTINGS" "# dump_bytes = 32"
+expect "settings.ini default: packet_log shows the full and skip lists" "$SETTINGS" "# skip ="
 expect "log: packet_log is off, as the file says"     "$DIR/wsmod.log"   "feature: packet_log disabled by settings.ini"
 expect_not "off by default: packet_log hooked nothing" "$DIR/wsmod.log"  "packet_log: logging"
 expect_first_setting "settings.ini default: message_injector starts with enabled = no" "$SETTINGS" message_injector "enabled = no"
@@ -246,13 +247,13 @@ expect_not "refused: packet_log hooks nothing"        "$DIR/wsmod.log"   "packet
 expect_not "refused: message_injector watches nothing" "$DIR/wsmod.log"  "message_injector: watching"
 
 # run 4f2c: a bad value is rejected with its line and nothing is hooked
-printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[packet_probe]' 'enabled = yes' 'dump_first = 5000' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'limit = 0' > "$SETTINGS"
+printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[packet_probe]' 'enabled = yes' 'dump_first = 5000' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'skip = 0x10000' > "$SETTINGS"
 run_again stdout4f2c.txt
 expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (line 3: log_messages: expected yes or no: maybe)"
 expect "bad dump_first: rejected, with the line and range" "$DIR/wsmod.log" "packet_probe: [packet_probe] rejected, nothing changed (line 9: dump_first: expected a number from 0 to 1000: 5000)"
 expect "bad patch: rejected with the reason"          "$DIR/wsmod.log"   "message_injector: patch rejected, nothing changed (bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
 expect_not "bad patch: nothing watched"               "$DIR/wsmod.log"   "message_injector: watching"
-expect "bad limit: rejected, with the line and range" "$DIR/wsmod.log" "packet_log: [packet_log] rejected, nothing changed (line 16: limit: expected a number from 1 to 1000000: 0)"
+expect "bad skip: rejected with the reason"           "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (not a message number from 0 to 0xffff: 0x10000)"
 expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (line 6: stack: expected yes or no: 2)"
 
 # run 4f4: a url_mapper rule whose new text is longer than the old text is rejected (it would overwrite the next string)

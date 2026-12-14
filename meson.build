@@ -88,6 +88,8 @@ feature_sources = files(
     'src/features/event_tracer/event_tracer.c',
     'src/features/message_injector/message_injector.c',
     'src/features/message_injector/message_patch.c',
+    'src/features/packet_log/number_list.c',
+    'src/features/packet_log/packed_world.c',
     'src/features/packet_log/packet_log.c',
     'src/features/packet_probe/packet_probe.c',
     'src/features/sender_tracer/sender_tracer.c',
@@ -170,7 +172,9 @@ host_testable_sources = files(
     'src/features/custom_server/cmdline_supply.c',
     'src/features/custom_server/server_config.c',
     'src/features/event_tracer/event_format.c',
-    'src/features/message_injector/message_patch.c'
+    'src/features/message_injector/message_patch.c',
+    'src/features/packet_log/number_list.c',
+    'src/features/packet_log/packed_world.c'
 )
 sanitize = ['-fsanitize=address,undefined']
 test_core = executable(
