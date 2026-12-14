@@ -1,8 +1,9 @@
 """packet_decode.py - decode packets captured by packet_log, using Bezgelor's messages.json (struct-aware).
-Usage: python3 tools/packet_decode.py wsmod.log [0x0111 ...]"""
-import json, re, sys, struct, collections
+Usage: python3 tools/packet_decode.py wsmod.log [0x0111 ...]
+The layouts come from Bezgelor's docs/community/protocol/messages.json; set BEZGELOR_MESSAGES_JSON to its path."""
+import json, os, re, sys, struct, collections
 
-J = json.load(open('/mnt/storage/bezgelor/docs/community/protocol/messages.json'))
+J = json.load(open(os.environ.get('BEZGELOR_MESSAGES_JSON', '/mnt/storage/bezgelor/docs/community/protocol/messages.json')))
 BY = {m['id']: m for m in J['messages'] if 'directions' in m}
 STR = J['structs']
 
