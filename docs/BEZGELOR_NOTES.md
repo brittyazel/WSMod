@@ -60,8 +60,12 @@ Contents
 |---|---|
 | WinHTTP calls given a 10 second limit | 3 clean quits in a row |
 | Same limit set to 600 seconds | the hang came back |
-| Banner host rewritten to `bezgelor.com` | `HEAD /banners/data.json` reaches your server, and the game quits in about 6 seconds instead of 1 to 2 minutes. The remaining 6 second pause is a separate delay we have not explained |
+| Only the banner host rewritten to `bezgelor.com` | `HEAD /banners/data.json` reaches your server, and the game quits in about 6 seconds instead of 1 to 2 minutes. The remaining 6 second pause is a separate delay we have not explained |
+| Every URL rewritten to `bezgelor.com` (banner, crash, auth, gateway, patcher, shop and sign-in links; the `url_mapper` defaults) | the game closes instantly, with no delay |
 | `/realmDataCenterId 6` (its row has no banner host) | no banner request at all |
+
+The two `bezgelor.com` rows together suggest the leftover 6 second pause comes from one of the other dead hosts, not from the banner request. We
+have not found which one.
 
 Your server answers `https://bezgelor.com/banners/data.json` with a 404 (HTML body) today. The client treats that as a
 failed fetch and carries on, so a 404 is harmless. The point of this document is to make the real thing work.
@@ -120,9 +124,29 @@ The column names are in the table header (**verified**); the offsets and values 
 at startup). Despite its name, `storeBannerDataUrlTemplate` is **not** a template: the client appends `data.json` to it
 unchanged (`"%s%s"`, function at RVA `0x44e4b0`). It must end in `/`.
 
-Other rows (**verified from the table**): 1 = `dev`, 3 = `qa`, 6 = `localhost` with no banner host, 7 = EU live
-(`auth.eu.wildstar-online.com`, banner host `static.wildstar-online.com`), 12 = PTR, 13/14/15/24 = internal. Row 6 is the only
-row without a banner host, and with it the client never makes the banner request.
+All rows (**verified from the table**; every other column is the same shape as row 9 above):
+
+| ID | Name in table | `authServer` | `storeBannerDataUrlTemplate` |
+|---|---|---|---|
+| 1 | Development | `c1wsddcd01v.carbine.ncwest.ncsoft.corp` | `http://static.dev.wildstar-online.com/banners/` |
+| 3 | Staging | `c1wssdcd01v.carbine.ncwest.ncsoft.corp` | `http://static.qa.wildstar-online.com/banners/` |
+| 6 | Local Demo | `localhost` (gateway `localhost`) | none |
+| 7 | Europe | `auth.eu.wildstar-online.com` | `http://static.wildstar-online.com/banners/` |
+| 9 | North America | `auth.na.wildstar-online.com` | `http://static.wildstar-online.com/banners/` |
+| 12 | Public Test Realm | `auth.ptr.wildstar-online.com` | `http://static.wildstar-online.com/banners/` |
+| 13 | PTR Mirror | `c1wsxdcd01.carbine.ncwest.ncsoft.corp` | `http://static.qa.wildstar-online.com/banners/` |
+| 14 | Live Mirror | `c1wsmdcd01.carbine.ncwest.ncsoft.corp` | `http://static.qa.wildstar-online.com/banners/` |
+| 15 | Bi-Weekly Mirror | `c1wsuall.carbine.ncwest.ncsoft.corp` | `http://static.qa.wildstar-online.com/banners/` |
+| 24 | VM Development | `c1wsvs1m01.carbine.ncwest.ncsoft.corp` | `http://static.dev.wildstar-online.com/banners/` |
+
+The gateway (`ncClientAuthServer`) is `cligate.ncsoft.com` for the live rows (7, 9, 12), `qa-cligate.ncsoft.com` for rows 3 and
+13 to 15, `dev-cligate.ncsoft.com` for rows 1 and 24, and `localhost` for row 6. Every live row (7, 9, 12) uses the dead
+`static.wildstar-online.com` banner host, so picking a different live row does not avoid the exit hang. Row 6 is the only row
+without a banner host, and with it the client never makes the banner request. We have not tested whether the `static.dev.` and
+`static.qa.` hosts resolve.
+
+Source: `RealmDataCenter.csv`, the client's `DB\RealmDataCenter.tbl` converted to CSV (in the WildStar-UE5 `converted/tables/`
+folder).
 
 ### 4.2 The executable
 
