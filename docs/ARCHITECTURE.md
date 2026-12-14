@@ -10,7 +10,7 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump), skipping any with enabled = no
+                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
     3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
@@ -58,6 +58,7 @@ Four layers, each allowed to use only those above it in this list:
 |---|---|
 | `game_image` | image base, entry RVA, RVA to pointer (bounds-checked), exe folder/name |
 | `memory` | write to code pages (protect, copy, restore, flush) |
+| `game_messages` | the one hook on the game's message handler: features register observers that run before and after each message, and one can have the game handle a message of its own (checks the function's first bytes before hooking) |
 | `hook` | detours by RVA or by exported system function, a thin wrapper over MinHook |
 | `files` | install-folder paths; read, list, test for and create (never overwrite) text files |
 | `dll` | load a DLL and look up its exports |
@@ -89,6 +90,11 @@ Four layers, each allowed to use only those above it in this list:
 | `url_mapper` | on by default, with the Bezgelor rules written into `settings.ini`. Replaces web addresses: in the `RealmDataCenter` row (hooks the row lookup, rules applied to the strings it points to) and in the game's image (searched at startup). The new text may not be longer than the old | no |
 | `winhttp_timeout` | off by default. Hooks `WinHttpOpenRequest` and sets time limits on every request the game opens, so a request the server never answers cannot block the game forever (the cause of the exit hang) | no; the number parsing, `wsmod_ini_section_uint`, is |
 | `stack_dump` | off by default. Diagnostic: when `wsmod/dump_stacks` appears, log every thread's call stack, and for the main thread the objects its registers point to (`object_dump`) | no |
+| `event_tracer` | off by default. Diagnostic: hooks the game's message handler and its event firer, and logs each Lua event with its arguments and the server message being handled (the argument text is `event_format`; a hook is installed only if the function starts with the bytes this build is known to have) | the argument formatter, `event_format` |
+| `sender_tracer` | off by default. Diagnostic: hooks the two functions the game sends its messages through and logs each message number with the address it was sent from, optionally the whole call stack. Same prologue check | no |
+| `packet_probe` | off by default. Diagnostic: hooks the function that takes each decoded server message and logs its number and a raw dump of the objects it is handed, to learn how a received message reaches the game's code. Same prologue check | no |
+| `packet_log` | off by default. Diagnostic: hooks the game's packet decrypt and encrypt functions (one cipher object per connection) and logs each packet's number, length and first bytes in the clear, plus each connection's key once. Same prologue check | no |
+| `message_injector` | off by default, and does nothing until `id` is set. Diagnostic: keeps a copy of the first message with that number (bytes and pointer-looking words go to the log) and, with `deliver = yes`, hands the game the copy again after a delay, optionally with edits (`patch`, parsed by `message_patch`). Built on `game_messages` | the edit parser, `message_patch` |
 
 ### Settings
 
@@ -97,7 +103,7 @@ the file: `core/settings` creates it on first start from each feature's `default
 `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
-server), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `url_mapper`, `stack_dump`). The rules:
+server), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`). The rules:
 
 - The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section
@@ -132,7 +138,7 @@ kind of hook, a new fact about the process), add that to the platform as a plain
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `cmdline` (utils), the `args_fixer` rule `strip_program_name`, and `server_config` and `cmdline_supply` (the `custom_server` feature), including malformed input and argument-injection attempts.
+- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `cmdline` (utils), the `args_fixer` rule `strip_program_name`, `server_config` and `cmdline_supply` (the `custom_server` feature), and `event_format` (the `event_tracer` feature) and `message_patch` (the `message_injector` feature), including malformed input and argument-injection attempts.
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and settings.ini: it is created with every feature's

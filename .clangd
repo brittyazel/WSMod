@@ -1,0 +1,7 @@
+# The build uses the MinGW GCC cross compiler, so clangd would otherwise load GCC's own <stdatomic.h>, which
+# clang cannot parse (it reports false "incompatible pointer types" errors on atomic_load and friends).
+# Have clangd treat the sources as clang would, for the same Windows target.
+CompileFlags:
+  Compiler: clang
+  Add: [--target=x86_64-w64-mingw32]
+  Remove: [-Winvalid-pch, -fdiagnostics-color=always]

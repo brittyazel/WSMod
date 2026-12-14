@@ -48,6 +48,7 @@ platform_sources = files(
     'src/platform/files.c',
     'src/platform/game_command_line.c',
     'src/platform/game_image.c',
+    'src/platform/game_messages.c',
     'src/platform/hook.c',
     'src/platform/log.c',
     'src/platform/memory.c',
@@ -83,6 +84,13 @@ feature_sources = files(
     'src/features/custom_server/cmdline_supply.c',
     'src/features/custom_server/custom_server.c',
     'src/features/custom_server/server_config.c',
+    'src/features/event_tracer/event_format.c',
+    'src/features/event_tracer/event_tracer.c',
+    'src/features/message_injector/message_injector.c',
+    'src/features/message_injector/message_patch.c',
+    'src/features/packet_log/packet_log.c',
+    'src/features/packet_probe/packet_probe.c',
+    'src/features/sender_tracer/sender_tracer.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
     'src/features/url_mapper/url_mapper.c',
@@ -160,7 +168,9 @@ host_testable_sources = files(
     'src/core/manifest.c',
     'src/features/args_fixer/strip_program_name.c',
     'src/features/custom_server/cmdline_supply.c',
-    'src/features/custom_server/server_config.c'
+    'src/features/custom_server/server_config.c',
+    'src/features/event_tracer/event_format.c',
+    'src/features/message_injector/message_patch.c'
 )
 sanitize = ['-fsanitize=address,undefined']
 test_core = executable(

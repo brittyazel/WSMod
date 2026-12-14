@@ -95,6 +95,21 @@ enabled = no        # every section starts with this line, yes or no
 
 [stack_dump]
 enabled = no
+
+[event_tracer]
+enabled = no
+
+[sender_tracer]
+enabled = no
+
+[packet_probe]
+enabled = no
+
+[packet_log]
+enabled = no
+
+[message_injector]
+enabled = no
 ```
 
 | Feature | On by default? | What it does |
@@ -104,6 +119,11 @@ enabled = no
 | `winhttp_timeout` | **no** | puts a time limit (`timeout_ms`, default 10000) on the game's web requests. The game waits for its asset downloads forever, so one the server never answers can freeze the game, for example when quitting. `log_requests = yes` logs each request's verb and path |
 | `url_mapper` | yes | replaces web addresses in the game's `RealmDataCenter` table row (the banner host, the auth host and others) and in the game's own image (the crash report address, the default patcher host). Up to eight rules, `replace` to `replace_8`, each `old text -> new text`; the new text cannot be longer than the old |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
+| `event_tracer` | **no** | a diagnostic for mapping the protocol: every Lua event the game fires is written to `wsmod.log` with its arguments and the number of the server message being handled when it fired. `log_messages = yes` also logs every server message; `messages_only = yes` leaves out events that come from the interface or timers |
+| `sender_tracer` | **no** | a diagnostic for mapping the protocol: every message the game sends to the server is written to `wsmod.log` with its number and the address in the game's code it was sent from. `stack = yes` adds the whole call stack |
+| `packet_probe` | **no** | a diagnostic for mapping the protocol: hooks the function that takes each decoded message from the server, and writes the raw bytes of the objects it is handed for the first `dump_first` messages (default 12) to `wsmod.log`. `log_ids = yes` logs every message number |
+| `packet_log` | **no** | a diagnostic for mapping the protocol: hooks the game's packet decrypt and encrypt functions and writes each packet's number, length and first `dump_bytes` bytes, in the clear, to `wsmod.log` (`incoming`, `outgoing`, `limit` choose what and how many), plus each connection's key once (`log_keys`) |
+| `message_injector` | **no** | a diagnostic for testing the game's handling of one message: with `id` set, keeps a copy of the first message with that number and writes its bytes to `wsmod.log`; with `deliver = yes` it hands the game that copy again after `delay_seconds`, `count` times, optionally with `patch` edits (`0x10=2a000000`). A copy that points at other data can crash the game, the log says which words look like pointers |
 
 - The file is created on the first start with every feature's defaults, and is never overwritten. A feature that is
   missing from it, for example one added by a later version, keeps its default, on or off. Delete the file to get a fresh one.
@@ -120,7 +140,7 @@ enabled = no
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `message_injector`), built on core and platform; `registry.c` lists them |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |

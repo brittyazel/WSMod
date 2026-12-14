@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -13,8 +13,11 @@
 #include "../src/utils/text.h"
 #include "../src/features/custom_server/cmdline_supply.h"
 #include "../src/features/args_fixer/strip_program_name.h"
+#include "../src/features/event_tracer/event_format.h"
+#include "../src/features/message_injector/message_patch.h"
 #include "../src/utils/cmdline.h"
 
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -379,7 +382,144 @@ static void test_text() {
     CHECK(wsmod_text_compare_nocase("probe.exe", "WildStar64.exe") != 0);
 }
 
+// A fake game memory for test_event_format: a few blocks at made-up addresses, and a reader that only finds those.
+typedef struct {
+    uint64_t address;
+    const void* bytes;
+    size_t size;
+} FakeBlock;
+
+typedef struct {
+    const FakeBlock* blocks;
+    size_t count;
+} FakeMemory;
+
+// Copies from the fake block, like a mapped page would: the rest of the block's last page reads as zeros, and
+// anything beyond that fails like an unmapped address.
+static bool fake_read(const uint64_t address, void* out, const size_t size, void* context) {
+    const FakeMemory* memory = context;
+    for (size_t i = 0; i < memory->count; i++) {
+        const FakeBlock* block = &memory->blocks[i];
+        const uint64_t page_end = (block->address + block->size + 4095) & ~(uint64_t)4095;
+        if (address >= block->address && address + size <= page_end) {
+            memset(out, 0, size);
+            for (size_t b = 0; b < size; b++) {
+                if (address + b < block->address + block->size) {
+                    ((uint8_t*)out)[b] = ((const uint8_t*)block->bytes)[address + b - block->address];
+                }
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+// Formats one event with the fake memory and returns the text in a static buffer.
+static const char* format_event(const char* format, const uint64_t* slots, const size_t count,
+                                const FakeMemory* memory) {
+    static char text[256];
+    (void)wsmod_event_format_args(format, slots, count, fake_read, (void*)memory, text, sizeof text);
+    return text;
+}
+
+// test_event_format: each argument letter, both string layouts, unreadable pointers and the size limits.
+static void test_event_format() {
+    // a std::wstring with its text inline (capacity 7), another on the heap (capacity 15), and bare UTF-16
+    const uint16_t inline_text[8] = {'H', 'i', 0};
+    uint8_t inline_string[32] = {0};
+    memcpy(inline_string, inline_text, sizeof inline_text);
+    const uint64_t inline_size = 2, inline_capacity = 7;
+    memcpy(inline_string + 16, &inline_size, 8);
+    memcpy(inline_string + 24, &inline_capacity, 8);
+
+    const uint16_t heap_text[16] = {'M', 'a', 'i', 'l', ' ', 'n', 'o', '.', '9', 0};
+    const uint64_t heap_pointer = 0x5000, heap_size = 9, heap_capacity = 15;
+    uint8_t heap_string[32] = {0};
+    memcpy(heap_string, &heap_pointer, 8);
+    memcpy(heap_string + 16, &heap_size, 8);
+    memcpy(heap_string + 24, &heap_capacity, 8);
+
+    const uint16_t bare[6] = {'a', '"', 0x263a, 'z', 0};
+    const FakeBlock blocks[] = {
+            {0x1000, inline_string, sizeof inline_string}, {0x2000, heap_string, sizeof heap_string},
+            {0x5000, heap_text, sizeof heap_text}, {0x3000, bare, sizeof bare},
+        };
+    const FakeMemory memory = {blocks, sizeof blocks / sizeof blocks[0]};
+
+    const uint64_t numbers[] = {0xfffffffb, 0x100000001, 0x7b};
+    CHECK(!strcmp(format_event("ibU", numbers, 3, &memory), "i=-5 b=true U=0x7b"));
+    const uint64_t zero_bool[] = {0x100};
+    CHECK(!strcmp(format_event("b", zero_bool, 1, &memory), "b=false")); // only the low byte counts
+
+    const double half = 0.5;
+    uint64_t as_bits;
+    memcpy(&as_bits, &half, sizeof as_bits);
+    CHECK(!strcmp(format_event("f", &as_bits, 1, &memory), "f=0.5"));
+
+    const uint64_t strings[] = {0x1000, 0x2000, 0x3000};
+    CHECK(!strcmp(format_event("SSS", strings, 3, &memory), "S=\"Hi\" S=\"Mail no.9\" S=\"a\\u0022\\u263az\""));
+    const uint64_t bad[] = {0xdead0000, 0};
+    CHECK(!strcmp(format_event("SS", bad, 2, &memory), "S=0xdead0000 S=0x0")); // unreadable and null: raw value
+
+    // letters without a slot are left out, and so are slots without a letter
+    CHECK(!strcmp(format_event("iii", numbers, 2, &memory), "i=-5 i=1"));
+    CHECK(!strcmp(format_event("i", numbers, 3, &memory), "i=-5"));
+    CHECK(!strcmp(format_event("", numbers, 3, &memory), ""));
+
+    // a buffer too small cuts the text but stays terminated, and a zero-size buffer is left alone
+    char small[8];
+    const size_t written = wsmod_event_format_args("iii", numbers, 3, fake_read, (void*)&memory, small, sizeof small);
+    CHECK(written == strlen(small) && written < sizeof small && !strncmp(small, "i=-5 i=", 6));
+    CHECK(wsmod_event_format_args("i", numbers, 1, fake_read, (void*)&memory, small, 0) == 0);
+
+    // a long string is cut with "..."
+    uint16_t long_text[80];
+    for (int i = 0; i < 79; i++) {
+        long_text[i] = 'x';
+    }
+    long_text[79] = 0;
+    const FakeBlock long_block[] = {{0x4000, long_text, sizeof long_text}};
+    const FakeMemory long_memory = {long_block, 1};
+    const uint64_t long_pointer[] = {0x4000};
+    const char* cut = format_event("S", long_pointer, 1, &long_memory);
+    CHECK(strlen(cut) == strlen("S=\"") + 64 + strlen("...\"") && !strcmp(cut + strlen(cut) - 4, "...\""));
+}
+
 // main: runs every test and exits non-zero if any check failed.
+// test_message_patch: parsing edits, whole-byte and size limits, and applying them without writing out of range.
+static void test_message_patch() {
+    WSModMessagePatch patch;
+    char err[160];
+    uint8_t buffer[64] = {0};
+    CHECK(wsmod_message_patch_parse("", &patch, err, sizeof err) && patch.count == 0);
+    CHECK(wsmod_message_patch_parse("  ", &patch, err, sizeof err) && patch.count == 0);
+    CHECK(wsmod_message_patch_parse("0x10=2a000000, 0x20=01", &patch, err, sizeof err));
+    CHECK(patch.count == 2 && patch.edits[0].offset == 0x10 && patch.edits[0].length == 4);
+    CHECK(patch.edits[0].bytes[0] == 0x2a && patch.edits[1].offset == 0x20 && patch.edits[1].bytes[0] == 1);
+    CHECK(wsmod_message_patch_apply(&patch, buffer, sizeof buffer));
+    CHECK(buffer[0x10] == 0x2a && buffer[0x11] == 0 && buffer[0x20] == 1);
+    CHECK(wsmod_message_patch_parse("8=Ff", &patch, err, sizeof err) && patch.edits[0].offset == 8 &&
+        patch.edits[0].bytes[0] == 0xff);
+    // mistakes are refused with a message
+    CHECK(!wsmod_message_patch_parse("0x10", &patch, err, sizeof err) && err[0]);
+    CHECK(!wsmod_message_patch_parse("0x10=", &patch, err, sizeof err));
+    CHECK(!wsmod_message_patch_parse("0x10=abc", &patch, err, sizeof err)); // half a byte
+    CHECK(!wsmod_message_patch_parse("0x10=zz", &patch, err, sizeof err));
+    CHECK(!wsmod_message_patch_parse("=01", &patch, err, sizeof err));
+    CHECK(!wsmod_message_patch_parse("-1=01", &patch, err, sizeof err));
+    CHECK(!wsmod_message_patch_parse("0x10000=01", &patch, err, sizeof err));
+    CHECK(!wsmod_message_patch_parse("1=01,,2=02", &patch, err, sizeof err));
+    CHECK(!wsmod_message_patch_parse("1=0102030405060708090a0b0c0d0e0f1011", &patch, err, sizeof err)); // 17 bytes
+    CHECK(!wsmod_message_patch_parse("1=01,2=01,3=01,4=01,5=01,6=01,7=01,8=01,9=01,10=01,11=01,12=01,13=01,14=01,"
+        "15=01,16=01,17=01", &patch, err, sizeof err)); // 17 edits
+    // an edit past the end changes nothing, not even the edits before it
+    uint8_t small[8] = {0};
+    CHECK(wsmod_message_patch_parse("0=01, 6=0203040506", &patch, err, sizeof err));
+    CHECK(!wsmod_message_patch_apply(&patch, small, sizeof small) && small[0] == 0);
+    CHECK(wsmod_message_patch_parse("6=0203", &patch, err, sizeof err) &&
+        wsmod_message_patch_apply(&patch, small, sizeof small) && small[7] == 3);
+}
+
 int main() {
     test_byte_pattern();
     test_ini();
@@ -390,6 +530,8 @@ int main() {
     test_cmdline_supply();
     test_cmdline_words();
     test_text();
+    test_event_format();
+    test_message_patch();
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;
 }
