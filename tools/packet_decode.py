@@ -1,0 +1,136 @@
+"""packet_decode.py - decode packets captured by packet_log, using Bezgelor's messages.json (struct-aware).
+Usage: python3 tools/packet_decode.py wsmod.log [0x0111 ...]"""
+import json, re, sys, struct, collections
+
+J = json.load(open('/mnt/storage/bezgelor/docs/community/protocol/messages.json'))
+BY = {m['id']: m for m in J['messages'] if 'directions' in m}
+STR = J['structs']
+
+class EOF(Exception): pass
+
+class R:
+    def __init__(s, b):
+        s.b = b; s.p = 0
+
+    def bits(s, n):
+        if s.p + n > len(s.b) * 8: raise EOF
+        v = int.from_bytes(s.b, 'little') >> s.p if False else 0
+        o = s.p;
+        v = 0
+        for i in range(n): v |= ((s.b[(o + i) >> 3] >> ((o + i) & 7)) & 1) << i
+        s.p += n;
+        return v
+
+    def align(s):
+        s.p = (s.p + 7) // 8 * 8
+
+def count_of(spec, scopes):
+    if 'const' in spec: return spec['const']
+    for sc in reversed(scopes):
+        if spec['field'] in sc: return sc[spec['field']] * spec.get('times', 1)
+    raise KeyError(spec['field'])
+
+def fields(fs, r, scopes, out, d):
+    for f in fs:
+        t = f['type'];
+        n = f.get('name')
+        if t == 'align_to_byte': r.align(); continue
+        if t == 'uint':
+            v = r.bits(f['bits'])
+        elif t == 'bool':
+            v = bool(r.bits(1))
+        elif t == 'float32':
+            v = round(struct.unpack('<f', r.bits(32).to_bytes(4, 'little'))[0], 4)
+        elif t in ('wstring', 'string'):
+            fl = r.bits(1);
+            k = r.bits(15 if fl else 7);
+            u = 16 if t == 'wstring' else 8
+            v = ''.join(chr(r.bits(u)) for _ in range(k))
+        elif t == 'wstring_z':
+            k = r.bits(16);
+            v = ''.join(chr(r.bits(16)) for _ in range(k)).rstrip('\0')
+        elif t == 'bytes':
+            if f.get('aligned'): r.align()
+            k = count_of(f['count'], scopes + [out]);
+            v = bytes(r.bits(8) for _ in range(k)).hex()
+        elif t == 'struct':
+            v = {};
+            fields(STR[d][f['struct']]['fields'], r, scopes + [out], v, d)
+        elif t == 'array':
+            k = count_of(f['count'], scopes + [out]);
+            v = []
+            if k > 100000: raise EOF
+            for _ in range(k):
+                e = {};
+                fields(f['element'], r, scopes + [out], e, d)
+                v.append(e if len(e) != 1 else next(iter(e.values())))
+        elif t == 'union':
+            sel = count_of(f['discriminant'], scopes + [out]);
+            case = f['cases'].get(str(sel))
+            v = {'case': sel}
+            if case is None:
+                v['unknown'] = True
+            elif 'struct' in case:
+                fields(STR[d][case['struct']]['fields'], r, scopes + [out], v, d)
+            elif 'fields' in case:
+                fields(case['fields'], r, scopes + [out], v, d)
+        else:
+            raise NotImplementedError(t)
+        out[n or '_'] = v
+
+def decode(mid, direction, payload):
+    m = BY.get(mid)
+    if not m: return None
+    d = 's2c' if direction == 'in' else 'c2s'
+    if d not in m['directions']: return None
+    out = {};
+    r = R(payload);
+    err = None
+    try:
+        fields(m['directions'][d]['fields'], r, [], out, d)
+    except EOF:
+        err = 'ran out of bytes'
+    except (KeyError, NotImplementedError) as e:
+        err = '%s %s' % (type(e).__name__, e)
+    return m['name'], out, err, len(payload) * 8 - r.p
+
+def hexbytes(text): return bytes(int(x, 16) for x in text.split() if len(x) == 2)
+
+def load(path):
+    """Captured packets by (direction, number): a list of (size, bytes, cut). Long packets span several log lines,
+    the later ones starting 'more +0x...': those are joined to the packet before them on the same connection."""
+    seen = collections.defaultdict(list);
+    last = {}
+    for l in open(path, errors='replace'):
+        m = re.search(
+            r'packet_log: (in |out) cipher (\S+) (?:number|inner) 0x([0-9a-f]{4})(?: of 0x[0-9a-f]+)? payload (\d+) bytes: ?([0-9a-f ]*)(\.\.\.)?',
+            l)
+        if m:
+            lst = seen[(m[1].strip(), int(m[3], 16))]
+            lst.append([int(m[4]), hexbytes(m[5]), bool(m[6])]);
+            last[(m[1], m[2])] = lst[-1];
+            continue
+        m = re.search(r'packet_log: (in |out) cipher (\S+) more \+0x[0-9a-f]+: ?([0-9a-f ]*)(\.\.\.)?', l)
+        if m and (m[1], m[2]) in last:
+            e = last[(m[1], m[2])];
+            e[1] += hexbytes(m[3]);
+            e[2] = bool(m[4])
+    return {k: [tuple(e) for e in v] for k, v in seen.items()}
+
+def short(v, depth=0):
+    if isinstance(v, dict): return '{' + ', '.join('%s=%s' % (k, short(x, depth + 1)) for k, x in v.items()) + '}'
+    if isinstance(v, list): return '[%d: ' % len(v) + ', '.join(short(x, depth + 1) for x in v[:3]) + (
+        ' ...' if len(v) > 3 else '') + ']'
+    if isinstance(v, int) and v > 255: return hex(v)
+    if isinstance(v, str) and len(v) > 40: return repr(v[:40]) + '...'
+    return repr(v) if isinstance(v, str) else str(v)
+
+if __name__ == '__main__':
+    seen = load(sys.argv[1]);
+    want = [int(x, 16) for x in sys.argv[2:]]
+    for (d, i), v in sorted(seen.items(), key=lambda x: x[0][1]):
+        if want and i not in want: continue
+        size, b, cut = v[0]
+        print(d, hex(i), len(v), 'samples; first', size, 'bytes' + (' (CUT: only %d captured)' % len(b) if cut else ''))
+        r = decode(i, d, b)
+        if r: print('   ', r[0], short(r[1])[:600], '| err:', r[2], '| leftover bits', r[3])

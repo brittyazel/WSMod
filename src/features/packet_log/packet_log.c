@@ -34,7 +34,9 @@ constexpr uint64_t CIPHER_KEY_OFFSET = 0x28;
 constexpr size_t CIPHER_KEY_BYTES = 128;
 constexpr size_t TRACKED_CIPHERS = 8; // cipher objects whose key has been written
 constexpr uint32_t DEFAULT_DUMP_BYTES = 32;
-constexpr uint32_t MAX_DUMP_BYTES = 1024; // also how much of a packet in the `full` list is shown
+constexpr uint32_t MAX_DUMP_BYTES = 1024;
+constexpr size_t MAX_FULL_BYTES = 16384; // how much of a packet in the `full` list is shown
+constexpr size_t LINE_BYTES = 240; // payload bytes per log line: the log cuts a line at 1024 characters
 constexpr uint32_t DEFAULT_LIMIT = 500;
 constexpr uint32_t MAX_LIMIT = 1000000;
 
@@ -108,8 +110,9 @@ static void log_key_if_new(void* cipher) {
     wsmod_log("packet_log: cipher 0x%llx key %s", (unsigned long long)address, text);
 }
 
-/// Writes one line to the log: direction, the cipher it went through, the message number, the payload length and the
-/// first bytes of the payload as hex. A number in the `full` list shows up to MAX_DUMP_BYTES bytes.
+/// Writes a packet to the log: a line with the direction, the cipher it went through, the message number, the payload
+/// length and the first bytes of the payload as hex, then further lines for the rest (each line holds LINE_BYTES
+/// bytes, as the log cuts longer ones). A number in the `full` list shows up to MAX_FULL_BYTES bytes.
 ///
 /// @param direction  "in" or "out".
 /// @param cipher     The cipher object, to tell connections apart.
@@ -119,15 +122,25 @@ static void log_key_if_new(void* cipher) {
 /// @param size       Its length in bytes.
 static void write_line(const char* direction, void* cipher, const char* label, const uint16_t number,
                        const uint8_t* payload, const size_t size) {
-    char text[MAX_DUMP_BYTES * 3 + 1]; // on the stack: the game sends and receives on different threads
-    const size_t limit = wsmod_number_list_contains(&g_full, number) ? MAX_DUMP_BYTES : g_dump_bytes;
+    const size_t limit = wsmod_number_list_contains(&g_full, number) ? MAX_FULL_BYTES : g_dump_bytes;
     const size_t shown = size < limit ? size : limit;
-    for (size_t i = 0; i < shown; i++) {
-        snprintf(text + i * 3, 4, "%02x ", payload[i]);
+    for (size_t from = 0; from == 0 || from < shown; from += LINE_BYTES) {
+        char text[LINE_BYTES * 3 + 1] = "";
+        const size_t count = shown - from < LINE_BYTES ? shown - from : LINE_BYTES;
+        for (size_t i = 0; i < count; i++) {
+            snprintf(text + i * 3, 4, "%02x ", payload[from + i]);
+        }
+        const bool last = from + count >= shown;
+        if (from == 0) {
+            wsmod_log("packet_log: %s cipher 0x%llx %s payload %zu bytes: %s%s", direction,
+                      (unsigned long long)(uintptr_t)cipher, label, size, text,
+                      !last ? "" : shown < size ? "..." : "");
+        }
+        else {
+            wsmod_log("packet_log: %s cipher 0x%llx more +0x%04zx: %s%s", direction, (unsigned long long)(uintptr_t)cipher, from,
+                      text, !last ? "" : shown < size ? "..." : "");
+        }
     }
-    text[shown * 3] = '\0';
-    wsmod_log("packet_log: %s cipher 0x%llx %s payload %zu bytes: %s%s", direction,
-              (unsigned long long)(uintptr_t)cipher, label, size, text, shown < size ? "..." : "");
 }
 
 /// Logs one packet in the clear: the key if it is new, then a line for the packet, and for a bundle packet from the
@@ -259,7 +272,7 @@ const WSModFeature wsmod_packet_log_feature = {
         "# log_keys = yes\n"
         "# for the client's bundle packet (0x038c), log the message inside it instead of the bundle\n"
         "# unwrap = yes\n"
-        "# message numbers to show in full (up to 1024 bytes), comma separated, e.g. 0x0111, 0x098b\n"
+        "# message numbers to show in full (up to 16384 bytes), comma separated, e.g. 0x0111, 0x098b\n"
         "# full =\n"
         "# message numbers to leave out, e.g. the most frequent ones: 0x0262, 0x037f\n"
         "# skip =\n",
