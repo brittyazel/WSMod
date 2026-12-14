@@ -35,10 +35,11 @@ constexpr uint32_t STRING_LIMIT_RVA = 0xc3fe70;
 constexpr size_t ROW_BYTES = 0x60; // the row's size: the table's rows are 0x60 bytes apart
 constexpr size_t MAX_STRING_CHARS = 200;
 
-constexpr int MAX_RULES = 8;
-constexpr size_t MAX_RULE_TEXT = 160;
+constexpr int MAX_RULES = 12;
+constexpr size_t MAX_RULE_TEXT = 256; // the longest address in the game's table is 175 characters
 static const char* const KEYS[] = {
-        "replace", "replace_2", "replace_3", "replace_4", "replace_5", "replace_6", "replace_7", "replace_8", nullptr
+        "replace", "replace_2", "replace_3", "replace_4", "replace_5", "replace_6", "replace_7", "replace_8",
+        "replace_9", "replace_10", "replace_11", "replace_12", nullptr
     };
 
 /// One replacement: the exact text to look for, and what to put there instead.
@@ -311,7 +312,7 @@ const WSModFeature wsmod_url_mapper_feature = {
         .description =
         "# The client takes its web addresses from its RealmDataCenter table and from its own image, and the\n"
         "# ones it ships with belong to a service that no longer exists. These rules point them at Bezgelor.\n"
-        "# Up to eight rules: replace, replace_2 ... replace_8, each \"old text -> new text\". The old text has to\n"
+        "# Up to twelve rules: replace, replace_2 ... replace_12, each \"old text -> new text\". The old text has to\n"
         "# match a whole string exactly, and the new text can be shorter but not longer.\n",
         .default_settings =
         "# the store banner host (the dead host that also made the game hang on exit)\n"
@@ -322,7 +323,12 @@ const WSModFeature wsmod_url_mapper_feature = {
         "replace_3 = auth.na.wildstar-online.com -> bezgelor.com\n"
         "replace_4 = cligate.ncsoft.com -> bezgelor.com\n"
         "# the patcher host the game uses when it is not given /patcher\n"
-        "replace_5 = wildstar.patcher.ncsoft.com -> bezgelor.com\n",
+        "replace_5 = wildstar.patcher.ncsoft.com -> bezgelor.com\n"
+        "# the shop and sign-in links the game opens in a browser (placeholder pages, still to be agreed with Bezgelor)\n"
+        "replace_6 = https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}&return_url=https%3A%2F%2Fshop.wildstar-online.com%2Fproduct%2Fprotobucks -> https://bezgelor.com/shop/protobucks\n"
+        "replace_7 = https://shop.wildstar-online.com/product/signatureMembership -> https://bezgelor.com/shop/membership\n"
+        "replace_8 = https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}&return_url=https%3A%2F%2Fpurchase.ncsoft.com%2Fsteam%2Fsubscription%3FsteamId%3D{STEAMID}%26game%3Dwildstar -> https://bezgelor.com/shop/subscription\n"
+        "replace_9 = https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}&return_url=https%3A%2F%2Fpurchase.ncsoft.com%2Fsteam%2Fprotobucks%3FsteamId%3D{STEAMID}%26game%3Dwildstar -> https://bezgelor.com/shop/protobucks\n",
         .keys = KEYS,
         .apply = apply,
     };

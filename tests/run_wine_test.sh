@@ -88,6 +88,8 @@ expect_first_setting "settings.ini default: url_mapper starts with enabled = yes
 expect_first_setting "settings.ini default: winhttp_timeout starts with enabled = no" "$SETTINGS" winhttp_timeout "enabled = no"
 expect "settings.ini default: banner rule"           "$SETTINGS" "replace = http://static.wildstar-online.com/banners/ -> http://bezgelor.com/banners/"
 expect "settings.ini default: crash rule"            "$SETTINGS" "replace_2 = http://crash.na.wildstar-online.com/errors.php -> http://bezgelor.com/errors.php"
+expect "settings.ini default: shop rule"             "$SETTINGS" "replace_7 = https://shop.wildstar-online.com/product/signatureMembership -> https://bezgelor.com/shop/membership"
+expect "settings.ini default: a long sign-in link rule" "$SETTINGS" "replace_8 = https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}"
 expect "settings.ini default: patcher rule"          "$SETTINGS" "replace_5 = wildstar.patcher.ncsoft.com -> bezgelor.com"
 expect "log: url_mapper is on by default"             "$DIR/wsmod.log"   "url_mapper: the row lookup is not where this build expects, nothing hooked"
 expect "settings.ini default: language line"         "$SETTINGS" "language = en"
