@@ -55,10 +55,11 @@ Edit it to use another server (host name or IP, optional port). The generated ar
 
 ### Two independent parts
 
-1. **Normal command-line arguments always work.** `WildStar64.exe /auth host /authNc host ...` has its
-   program name dropped, so the game accepts it. No `settings.ini` is involved, and this works even with
-   `supply_arguments = no`.
-2. **`settings.ini` supplies the arguments when none were given.**
+1. **The `args_fixer` feature removes the program name.** `WildStar64.exe /auth host /authNc host ...` has its
+   program name dropped, so the game accepts it. No `settings.ini` setting is involved, and this works even with
+   `supply_arguments = no`. Keep it on: the game does not start without it.
+2. **The `custom_server` feature supplies the arguments when none were given.** It needs `args_fixer`, which runs
+   first. A game started with `/auth` has exactly the arguments it was given.
 
 | Started with | The game sees |
 |---|---|
@@ -90,9 +91,11 @@ enabled = yes       # on only if you ask for it
 
 | Feature | On by default? | What it does |
 |---|---|---|
+| `args_fixer` | yes | removes the program name from the front of the command line, which the game needs to start. It has no settings |
 | `custom_server` | yes | supplies the client arguments for the configured server (see above) |
 | `wine_exit` | **no** | under Wine only: when the game exits, ends the process at once instead of the normal shutdown, which can hang |
 | `winhttp_timeout` | **no** | puts a time limit (`timeout_ms`, default 10000) on the game's web requests. The game waits for its asset downloads forever, so one the server never answers can freeze the game, for example when quitting. `log_requests = yes` logs each request's verb and path |
+| `table_strings` | **no** | replaces web addresses in the game's `RealmDataCenter` table row (the banner host, the auth host and others) and in the game's own image (the crash report address, the default patcher host). Up to eight rules, `replace` to `replace_8`, each `old text -> new text`; the new text cannot be longer than the old |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
 
 - The file is created on the first start with every feature's defaults, and is never overwritten. A feature that is
@@ -109,8 +112,8 @@ enabled = yes       # on only if you ask for it
 | `src/utils/` | small generic helpers with no dependencies: byte patterns, string helpers (host-tested) |
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
-| `src/core/` | the machinery: patch engine, manifest parser, mod loader. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`custom_server`, `wine_exit`, `winhttp_timeout`, `stack_dump`), built on core and platform; `registry.c` lists them |
+| `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `wine_exit`, `winhttp_timeout`, `table_strings`, `stack_dump`), built on core and platform; `registry.c` lists them |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |

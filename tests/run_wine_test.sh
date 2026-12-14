@@ -74,6 +74,7 @@ SETTINGS="$DIR/wsmod/settings.ini"
 # --- wsmod/settings.ini: created on first start, one section per feature -----------------------------
 # run 1 had no settings.ini: the loader must have created it from the features' defaults
 expect "settings.ini created on first start"          "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini with the default settings"
+expect "settings.ini has an [args_fixer] section"      "$SETTINGS" "[args_fixer]"
 expect "settings.ini has a [custom_server] section"   "$SETTINGS" "[custom_server]"
 expect "settings.ini has a [wine_exit] section"       "$SETTINGS" "[wine_exit]"
 expect "settings.ini has a [stack_dump] section"      "$SETTINGS" "[stack_dump]"
@@ -82,7 +83,8 @@ expect "settings.ini default: language line"         "$SETTINGS" "language = en"
 expect "settings.ini default: realm line"            "$SETTINGS" "realm_data_center_id = 9"
 expect "settings.ini default: supply_arguments shown commented out" "$SETTINGS" "# supply_arguments = no"
 expect "settings.ini default: enabled shown commented out" "$SETTINGS" "# enabled = no"
-expect "log: features ran in order, custom_server first" "$DIR/wsmod.log" "feature: custom_server"
+expect "log: args_fixer ran"                          "$DIR/wsmod.log" "feature: args_fixer"
+expect "log: custom_server ran"                       "$DIR/wsmod.log" "feature: custom_server"
 expect "settings.ini default: wine_exit/stack_dump offered as commented-out enabled = yes" "$SETTINGS" "# enabled = yes"
 expect "log: wine_exit is off by default"             "$DIR/wsmod.log"   "feature: wine_exit off by default"
 expect "log: stack_dump is off by default"            "$DIR/wsmod.log"   "feature: stack_dump off by default"
@@ -90,7 +92,7 @@ expect_not "off by default: wine_exit installed no hook" "$DIR/wsmod.log" "hook:
 expect_not "off by default: stack_dump started no watcher" "$DIR/wsmod.log" "stack_dump: watching"
 expect "default: game sees /auth as argv[0]"          "$DIR/stdout.txt"  "argv0=/auth"
 expect "default: game sees bezgelor.com as argv[1]"   "$DIR/stdout.txt"  "argv1=bezgelor.com"
-expect "log: the command line shown"                  "$DIR/wsmod.log"   "custom_server: the game will see command line: /auth bezgelor.com /authNc bezgelor.com"
+expect "log: the command line shown"                  "$DIR/wsmod.log"   "command line: the game will see: /auth bezgelor.com /authNc bezgelor.com"
 DEFAULT_INI="$DIR/default_settings.ini"; cp "$SETTINGS" "$DEFAULT_INI"
 
 # run 1b: the default file, read back, is accepted without a single warning
@@ -113,26 +115,26 @@ expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settin
 # run 3: supply_arguments = no -> the original command line
 printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"
 run_again stdout3.txt
-expect "supply_arguments = no: program name stays argv[0]" "$DIR/stdout3.txt" "argv0=Z:"
+expect_not "supply_arguments = no: nothing supplied" "$DIR/stdout3.txt" "bezgelor.com"
 expect "supply_arguments = no: logged"                "$DIR/wsmod.log"   "custom_server: supplying arguments disabled by supply_arguments = no"
 
 # run 4: a bad value is refused and must not silently pick a server
 printf '%s\n' '[custom_server]' 'server = bad host' > "$SETTINGS"
 run_again stdout4.txt
-expect "bad value: program name stays argv[0]"        "$DIR/stdout4.txt" "argv0=Z:"
+expect_not "bad value: nothing supplied" "$DIR/stdout4.txt" "bezgelor.com"
 expect "bad value: rejected in the log, with the line" "$DIR/wsmod.log"  "custom_server: [custom_server] rejected, nothing will be supplied (line 2:"
 
 # run 4b: a typo in a key name of this feature is refused too
 printf '%s\n' '[custom_server]' 'sever = test.example.org' > "$SETTINGS"
 run_again stdout4b.txt
-expect "typo in key: program name stays argv[0]"      "$DIR/stdout4b.txt" "argv0=Z:"
+expect_not "typo in key: nothing supplied" "$DIR/stdout4b.txt" "bezgelor.com"
 expect "typo in key: rejected, naming the key"        "$DIR/wsmod.log"   "unknown key: sever"
 
 # run 4c: the whole file has a syntax error (a setting outside any section): every feature is told the settings are
 # unusable; custom_server then supplies nothing, and the other features still run
 printf '%s\n' 'server = test.example.org' > "$SETTINGS"
 run_again stdout4c.txt
-expect "syntax error: program name stays argv[0]"     "$DIR/stdout4c.txt" "argv0=Z:"
+expect_not "syntax error: nothing supplied" "$DIR/stdout4c.txt" "bezgelor.com"
 expect "syntax error: file rejected, naming the line" "$DIR/wsmod.log"   "settings: wsmod\\settings.ini rejected"
 expect "syntax error: custom_server says why it did nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, nothing will be supplied"
 expect "syntax error: other features unaffected (still off by default)" "$DIR/wsmod.log" "feature: wine_exit off by default"
@@ -140,7 +142,7 @@ expect "syntax error: other features unaffected (still off by default)" "$DIR/ws
 # run 4d: the settings file is a directory -> unreadable but present: refused, not replaced by defaults
 rm -f "$SETTINGS"; mkdir "$SETTINGS"
 run_again stdout4d.txt
-expect "unreadable file: program name stays argv[0]"  "$DIR/stdout4d.txt" "argv0=Z:"
+expect_not "unreadable file: nothing supplied" "$DIR/stdout4d.txt" "bezgelor.com"
 expect "unreadable file: logged"                      "$DIR/wsmod.log"   "settings: cannot read wsmod\\settings.ini"
 rmdir "$SETTINGS"
 
@@ -150,10 +152,23 @@ rmdir "$SETTINGS"
 printf '%s\n' '[custom_server]' 'enabled = no' '[wine_exit]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4e.txt
 expect "enabled = no: logged by the core"             "$DIR/wsmod.log"   "feature: custom_server disabled by settings.ini"
-expect "enabled = no: the feature did not run"        "$DIR/stdout4e.txt" "argv0=Z:"
+expect_not "enabled = no: nothing supplied"        "$DIR/stdout4e.txt" "bezgelor.com"
 expect_not "enabled = no: no server lines at all"     "$DIR/wsmod.log"   "custom_server:"
 expect "enabled = yes: wine_exit, off by default, runs" "$DIR/wsmod.log"   "wine_exit: running under Wine"
 expect "enabled = yes: wine_exit installed its hook"  "$DIR/wsmod.log"   "hook: ExitProcess"
+
+# run 4e2: args_fixer alone (custom_server off): the program name goes, the caller's arguments are untouched
+printf '%s\n' '[custom_server]' 'enabled = no' > "$SETTINGS"
+run_again stdout4e2.txt /lang fr
+expect "args_fixer alone: the first argument is argv[0]" "$DIR/stdout4e2.txt" "argv0=/lang"
+expect "args_fixer alone: the line logged"            "$DIR/wsmod.log"   "command line: the game will see: /lang fr"
+
+# run 4e3: args_fixer off and nothing supplied: the game is shown the real command line, program name first
+printf '%s\n' '[args_fixer]' 'enabled = no' '[custom_server]' 'enabled = no' > "$SETTINGS"
+run_again stdout4e3.txt /lang fr
+expect "args_fixer disabled: logged by the core"     "$DIR/wsmod.log"   "feature: args_fixer disabled by settings.ini"
+expect "args_fixer disabled: the program name stays argv[0]" "$DIR/stdout4e3.txt" "argv0=Z:"
+expect_not "args_fixer disabled: no command line override" "$DIR/wsmod.log" "command line: the game will see"
 
 # run 4f: another feature switched off; custom_server (no section of its own) uses the defaults
 printf '%s\n' '[wine_exit]' 'enabled = no' '[stack_dump]' 'enabled = false' > "$SETTINGS"
@@ -165,13 +180,19 @@ expect_not "disabled: no hook of wine_exit"            "$DIR/wsmod.log"   "hook:
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: both off-by-default features switched on
-printf '%s\n' '[wine_exit]' 'enabled = yes' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' > "$SETTINGS"
+printf '%s\n' '[wine_exit]' 'enabled = yes' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[table_strings]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: wine_exit runs"                "$DIR/wsmod.log"   "hook: ExitProcess"
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
+expect "enabled = yes: table_strings refuses a different build" "$DIR/wsmod.log" "table_strings: the row lookup is not where this build expects, nothing hooked"
 expect "enabled = yes: winhttp_timeout hooked WinHttpOpenRequest" "$DIR/wsmod.log" "hook: WinHttpOpenRequest"
 expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winhttp_timeout: game requests now time out after 2500 ms"
+
+# run 4f4: a table_strings rule whose new text is longer than the old text is rejected (it would overwrite the next string)
+printf '%s\n' '[table_strings]' 'enabled = yes' 'replace = abc -> abcdef' > "$SETTINGS"
+run_again stdout4f4.txt
+expect "longer replacement: rejected, with the line" "$DIR/wsmod.log" "table_strings: [table_strings] rejected, nothing changed (line 3: replace: the new text is 6 characters, longer than the old text (3)"
 
 # run 4f3: a bad timeout is rejected with its line, and nothing is hooked
 printf '%s\n' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 5' > "$SETTINGS"

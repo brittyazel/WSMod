@@ -11,6 +11,13 @@
 #include <string.h>
 #include <windows.h>
 
+/// Uses ReadProcessMemory on our own process, which reports a bad address as a failure instead of crashing.
+bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
+    SIZE_T got = 0;
+    return address >= 0x10000 &&
+        ReadProcessMemory(GetCurrentProcess(), (LPCVOID)(uintptr_t)address, out, size, &got) && got == size;
+}
+
 /// Makes the pages writable, copies the bytes, restores the old protection and flushes the instruction cache.
 bool wsmod_memory_write_code(void* destination, const uint8_t* source, const size_t length) {
     // code pages are read-only: lift the protection for the copy only

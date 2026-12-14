@@ -14,6 +14,8 @@
 #include "platform/hook.h"
 #include "platform/game_image.h"
 #include "platform/log.h"
+#include "platform/process.h"
+#include "core/command_line.h"
 #include "core/mod_loader.h"
 #include "core/patch.h"
 #include "core/settings.h"
@@ -74,10 +76,14 @@ static void apply_features() {
 /// @return Whatever the real entry point returns.
 static uint32_t entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
+    wsmod_log("startup: the process was started with command line: %ls", wsmod_process_command_line());
     apply_features();
+    wsmod_command_line_commit(); // the features that change the command line have each added a step
     wsmod_patch_apply_file(PATCH_MANIFEST_PATH);
     wsmod_mod_loader_load_all();
-    return g_original_entry();
+    const uint32_t result = g_original_entry();
+    wsmod_log("startup: the game's entry point returned %u", result);
+    return result;
 }
 
 /// Checks the host exe's name, starts the hook engine and hooks the exe's entry point, so the real work runs

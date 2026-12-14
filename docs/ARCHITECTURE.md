@@ -10,7 +10,8 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    custom_server, wine_exit, winhttp_timeout, stack_dump), skipping any with enabled = no
+                                    args_fixer, custom_server, wine_exit, winhttp_timeout, table_strings, stack_dump), skipping any with enabled = no
+    2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
     3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
     5. jump to the original entry point
@@ -47,6 +48,7 @@ Four layers, each allowed to use only those above it in this list:
 | Module | Job |
 |---|---|
 | `byte_pattern` | parse `48 89 ?? 5C` patterns and match them against bytes |
+| `cmdline` | read the first word of a command line and tell a switch from a program name |
 | `text` | trim / comment stripping / case-insensitive compare |
 | `ini` | parse `[section] key = value` text; look up values by section and key, yes/no values, typo detection |
 
@@ -60,6 +62,7 @@ Four layers, each allowed to use only those above it in this list:
 | `files` | install-folder paths; read, list, test for and create (never overwrite) text files |
 | `dll` | load a DLL and look up its exports |
 | `process` | the real command line, and whether we run under Wine |
+| `game_command_line` | shows the game a different command line: the `GetCommandLineW` hook |
 | `stack_trace` | log call stacks: this thread's, or every thread's, with an optional per-frame callback (diagnostic tool; changes nothing) |
 | `encoding` | UTF-8 to UTF-16 conversion |
 | `log` | append-only `wsmod.log` |
@@ -70,17 +73,20 @@ Four layers, each allowed to use only those above it in this list:
 |---|---|---|
 | `feature` | the contract a feature implements (`WSModFeature`: its name, default settings, known keys and an `apply` function) | n/a (header only) |
 | `settings` | read or create `wsmod/settings.ini` from the features' defaults, parse it, warn about typos, hand each feature its section | no (the parsing is `utils/ini`, which is) |
+| `command_line` | the chain of steps that change the command line the game sees: features add steps, startup commits them once (one hook, however many features) | no |
 | `manifest` | parse `patches.ini` into patch records | yes |
 | `patch` | check `expect`, then write; refuse on mismatch; apply a whole manifest file (read, parse, apply, log) | no |
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
 
-**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `registry.c` that is not switched off, then `wsmod_patch_apply_file`, then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
+**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `registry.c` that is not switched off, then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_patch_apply_file`, then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
 
 **Features** (`src/features/`)
 
 | Feature | Job | Host-tested |
 |---|---|---|
-| `custom_server` | the Custom Server setting: read its `[custom_server]` settings, build the command line the game should see and hook `GetCommandLineW` to show it (parsing in `server_config`, the rewrite rules in `cmdline_rewrite`) | parts: `server_config`, `cmdline_rewrite` |
+| `args_fixer` | removes the program name from the front of the command line (the game expects its first argument there, or it falls into launcher mode and exits). Adds one command-line step (rule in `strip_program_name`) | the rule |
+| `custom_server` | the Custom Server setting: read its `[custom_server]` settings and add a command-line step that supplies `/auth` and the other arguments when the line has no `/auth` (parsing in `server_config`, the rule in `cmdline_supply`). Runs after `args_fixer` | parts: `server_config`, `cmdline_supply` |
+| `table_strings` | off by default. Replaces web addresses: in the `RealmDataCenter` row (hooks the row lookup, rules applied to the strings it points to) and in the game's image (searched at startup). The new text may not be longer than the old | no |
 | `wine_exit` | off by default. Under Wine only: when the game asks to exit, end the process at once instead of the normal shutdown, which can hang | no |
 | `winhttp_timeout` | off by default. Hooks `WinHttpOpenRequest` and sets time limits on every request the game opens, so a request the server never answers cannot block the game forever (the cause of the exit hang) | no; the number parsing, `wsmod_ini_section_uint`, is |
 | `stack_dump` | off by default. Diagnostic: when `wsmod/dump_stacks` appears, log every thread's call stack, and for the main thread the objects its registers point to (`object_dump`) | no |
@@ -126,7 +132,7 @@ kind of hook, a new fact about the process), add that to the platform as a plain
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `server_config` and `cmdline_rewrite` (the `custom_server` feature), including malformed input and argument-injection attempts.
+- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `cmdline` (utils), the `args_fixer` rule `strip_program_name`, and `server_config` and `cmdline_supply` (the `custom_server` feature), including malformed input and argument-injection attempts.
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and settings.ini: it is created with every feature's

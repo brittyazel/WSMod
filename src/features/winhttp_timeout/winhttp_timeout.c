@@ -2,7 +2,7 @@
 //
 // Hooks winhttp!WinHttpOpenRequest. When the game opens a request, the new request handle gets resolve, connect,
 // send and receive timeouts from settings.ini, so a request nobody answers ends with an error callback instead
-// of never finishing. Requests opened by anything other than the game's code are left alone.
+// of never finishing. With log_requests it also hooks winhttp!WinHttpConnect to log each host and port. Requests opened by anything other than the game's code are left alone.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -24,6 +24,7 @@ constexpr uint32_t MAX_TIMEOUT_MS = 600000;
 static const char* const KEYS[] = {"timeout_ms", "log_requests", nullptr};
 
 static void* (WINAPI *g_real_open_request)(void*, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR*, DWORD);
+static void* (WINAPI *g_real_connect)(void*, LPCWSTR, WORD, DWORD);
 static BOOL (WINAPI *g_set_timeouts)(void*, int, int, int, int);
 static int g_timeout_ms = DEFAULT_TIMEOUT_MS;
 static bool g_log_requests;
@@ -51,6 +52,23 @@ static void* WINAPI open_request_detour(void* connect, LPCWSTR verb, LPCWSTR obj
         }
     }
     return request;
+}
+
+/// Replacement for winhttp!WinHttpConnect. Only used to log which host and port the game connects to, so a
+/// request in the log can be tied to a server. Behaves exactly like the real function.
+///
+/// @param session  The session handle.
+/// @param server   Host name or address.
+/// @param port     Port number (0 for the default of the request's scheme).
+/// @param reserved Reserved, passed through.
+/// @return The connection handle, or NULL on failure (the real function's result).
+static void* WINAPI connect_detour(void* session, LPCWSTR server, const WORD port, const DWORD reserved) {
+    void* connection = g_real_connect(session, server, port, reserved);
+    if (g_log_requests && wsmod_game_image_contains(__builtin_return_address(0))) {
+        wsmod_log("winhttp_timeout: connect %ls port %u%s", server ? server : L"?", (unsigned)port,
+                  connection ? "" : " (failed)");
+    }
+    return connection;
 }
 
 /// Reads the settings, then hooks WinHttpOpenRequest.
@@ -84,6 +102,10 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("winhttp_timeout: hook failed, requests keep their default time limits");
         return;
     }
+    if (log_requests && !wsmod_hook_install_api(L"winhttp.dll", "WinHttpConnect", (void*)connect_detour,
+                                                (void**)&g_real_connect)) {
+        wsmod_log("winhttp_timeout: could not log connections, requests are still limited");
+    }
     wsmod_log("winhttp_timeout: game requests now time out after %u ms", (unsigned)timeout_ms);
 }
 
@@ -96,7 +118,7 @@ const WSModFeature wsmod_winhttp_timeout_feature = {
         "# enabled = yes\n"
         "# how long, in milliseconds, a request may take to connect, send or receive before it fails (1000-600000)\n"
         "# timeout_ms = 10000\n"
-        "# log every request's verb and path, to see which one is not answered\n"
+        "# log every connection's host and port and every request's verb and path, to see which one is not answered\n"
         "# log_requests = no\n",
         .keys = KEYS,
         .apply = apply,

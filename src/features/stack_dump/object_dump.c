@@ -12,6 +12,7 @@
 
 #include "../../platform/files.h"
 #include "../../platform/log.h"
+#include "../../platform/memory.h"
 
 #include <windows.h>
 
@@ -24,18 +25,6 @@
 #define MEMBER_BYTES 0x40  // how much of each object found inside an object is shown
 #define MEMBER_QWORDS (MEMBER_BYTES / 8)
 #define MAX_OBJECTS 128
-
-/// Copies `size` bytes from our own address space without faulting on a bad pointer.
-///
-/// @param address  Where to read from (anything below 0x10000 is refused without trying).
-/// @param out      Receives the bytes.
-/// @param size     How many bytes to copy.
-/// @return True if all the bytes were read, false if the address is invalid or unreadable.
-static bool read_memory(const uint64_t address, void* out, const size_t size) {
-    SIZE_T got = 0;
-    return address >= 0x10000 && ReadProcessMemory(GetCurrentProcess(), (LPCVOID)(uintptr_t)address, out, size, &got) &&
-        got == size;
-}
 
 /// True if `address` lies inside a loaded module's image (not merely near one).
 ///
@@ -68,7 +57,7 @@ static void annotate_value(const uint64_t value, char* out, const size_t out_siz
         wsmod_stack_describe_address(value, where, sizeof where);
         snprintf(out, out_size, "code %s", where);
     }
-    else if (read_memory(value, &first, sizeof first)) {
+    else if (wsmod_memory_read(value, &first, sizeof first)) {
         if (in_module_image(first)) {
             wsmod_stack_describe_address(first, where, sizeof where);
             snprintf(out, out_size, "object, vtable %s", where);
@@ -96,7 +85,7 @@ static void annotate_value(const uint64_t value, char* out, const size_t out_siz
 static void log_object_words(const char* indent, const uint64_t address, const size_t qwords,
                              uint64_t* members, int* member_count) {
     uint64_t words[OBJECT_QWORDS];
-    if (!read_memory(address, words, qwords * sizeof words[0])) {
+    if (!wsmod_memory_read(address, words, qwords * sizeof words[0])) {
         return;
     }
     for (size_t i = 0; i < qwords; i++) {
@@ -132,7 +121,7 @@ void wsmod_object_dump_frame(const int frame, const WSModFrameRegisters* registe
             known = known || seen[i] == values[r];
         }
         uint64_t probe;
-        if (known || !read_memory(values[r], &probe, sizeof probe) || seen_count >= MAX_OBJECTS) {
+        if (known || !wsmod_memory_read(values[r], &probe, sizeof probe) || seen_count >= MAX_OBJECTS) {
             continue;
         }
         seen[seen_count++] = values[r];

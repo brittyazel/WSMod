@@ -46,6 +46,7 @@ platform_sources = files(
     'src/platform/dll.c',
     'src/platform/encoding.c',
     'src/platform/files.c',
+    'src/platform/game_command_line.c',
     'src/platform/game_image.c',
     'src/platform/hook.c',
     'src/platform/log.c',
@@ -58,6 +59,7 @@ platform_sources = files(
 # natively and any other layer may use them.
 utils_sources = files(
     'src/utils/byte_pattern.c',
+    'src/utils/cmdline.c',
     'src/utils/ini.c',
     'src/utils/text.c'
 )
@@ -65,6 +67,7 @@ utils_sources = files(
 # src/core/: the machinery: patch engine, manifest parser, mod loader. Built only on utils and the platform
 # API; it never names a feature.
 core_sources = files(
+    'src/core/command_line.c',
     'src/core/manifest.c',
     'src/core/mod_loader.c',
     'src/core/patch.c',
@@ -75,11 +78,14 @@ core_sources = files(
 # registry.c is the one place that lists them all.
 feature_sources = files(
     'src/features/registry.c',
-    'src/features/custom_server/cmdline_rewrite.c',
+    'src/features/args_fixer/args_fixer.c',
+    'src/features/args_fixer/strip_program_name.c',
+    'src/features/custom_server/cmdline_supply.c',
     'src/features/custom_server/custom_server.c',
     'src/features/custom_server/server_config.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
+    'src/features/table_strings/table_strings.c',
     'src/features/wine_exit/wine_exit.c',
     'src/features/winhttp_timeout/winhttp_timeout.c'
 )
@@ -153,7 +159,8 @@ endif
 # that never call into src/platform/ can be built this way; the rest are covered by the Wine test below.
 host_testable_sources = files(
     'src/core/manifest.c',
-    'src/features/custom_server/cmdline_rewrite.c',
+    'src/features/args_fixer/strip_program_name.c',
+    'src/features/custom_server/cmdline_supply.c',
     'src/features/custom_server/server_config.c'
 )
 sanitize = ['-fsanitize=address,undefined']

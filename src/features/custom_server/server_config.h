@@ -8,7 +8,7 @@
 //     server = bezgelor.com
 //     language = en
 //     realm_data_center_id = 9
-//     supply_arguments = yes        # no: start the client with its original command line
+//     supply_arguments = no         # no: supply nothing (args_fixer still removes the program name)
 //     args = /auth x /authNc x      # optional: use this argument string verbatim instead
 //
 // Unset keys keep the defaults, so an empty section means "Bezgelor". (`enabled = no` is different: it

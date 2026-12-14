@@ -20,4 +20,13 @@
 /// @return False if the write fails.
 [[nodiscard]] bool wsmod_memory_write_code(void* destination, const uint8_t* source, size_t length);
 
+/// Call to copy bytes out of the process without faulting, when the address may be bad (a pointer taken from game
+/// data, say). Addresses below 0x10000 are refused without trying.
+///
+/// @param address  Where to read from.
+/// @param out      Receives the bytes.
+/// @param size     How many bytes to copy.
+/// @return True if all `size` bytes were copied.
+[[nodiscard]] bool wsmod_memory_read(uint64_t address, void* out, size_t size);
+
 #endif

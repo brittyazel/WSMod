@@ -11,7 +11,9 @@
 #include "../src/core/manifest.h"
 #include "../src/features/custom_server/server_config.h"
 #include "../src/utils/text.h"
-#include "../src/features/custom_server/cmdline_rewrite.h"
+#include "../src/features/custom_server/cmdline_supply.h"
+#include "../src/features/args_fixer/strip_program_name.h"
+#include "../src/utils/cmdline.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -294,43 +296,69 @@ static void test_server_config() {
         strstr(err, "line 3"));
 }
 
-// expect_cmdline: rewriting `original` with the wanted arguments "/auth S /lang en" must give `expected`.
-static void expect_cmdline(const wchar_t* original, const wchar_t* expected) {
+// expect_stripped: removing the program name from `original` must give `expected`.
+static void expect_stripped(const wchar_t* original, const wchar_t* expected) {
     wchar_t out[256];
-    bool ok = wsmod_cmdline_rewrite(original, L"/auth S /lang en", out, 256);
+    const bool ok = wsmod_strip_program_name(original, out, 256);
     if (!ok || wcscmp(out, expected) != 0) {
-        printf("FAIL cmdline: '%ls' -> '%ls' (wanted '%ls', ok=%d)\n", original, ok ? out : L"(failed)", expected, ok);
+        printf("FAIL strip: '%ls' -> '%ls' (wanted '%ls', ok=%d)\n", original, ok ? out : L"(failed)", expected, ok);
         failures++;
     }
 }
 
-// test_cmdline: the command-line rewrite rules (retail form kept, program name dropped, explicit
-// /auth wins, extra arguments kept, wanted == NULL supplements nothing) and the too-small-buffer cases.
-static void test_cmdline() {
-    expect_cmdline(L"/auth h /lang en", L"/auth h /lang en"); // retail form: unchanged
-    expect_cmdline(L"-AUTH h", L"-AUTH h"); // dash, any case
-    expect_cmdline(L"WildStar64.exe", L"/auth S /lang en");
-    expect_cmdline(L"\"C:\\Program Files (x86)\\WildStar\\Client64\\WildStar64.exe\"", L"/auth S /lang en");
-    expect_cmdline(L"  \"C:\\a b\\x.exe\"   ", L"/auth S /lang en");
-    expect_cmdline(L"WildStar64.exe /auth other /authNc other", L"/auth other /authNc other");
-    expect_cmdline(L"WildStar64.exe   /auth other", L"/auth other");
-    expect_cmdline(L"WildStar64.exe /foo bar", L"/auth S /lang en /foo bar");
-    expect_cmdline(L"WildStar64.exe /authNc x", L"/auth S /lang en /authNc x"); // only exactly /auth counts
-    expect_cmdline(L"", L"/auth S /lang en");
-
-    // wanted == NULL: normal arguments still work, nothing is supplemented
+// expect_supplied: supplying "/auth S /lang en" to `in` must give `expected`.
+static void expect_supplied(const wchar_t* in, const wchar_t* expected) {
     wchar_t out[256];
-    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /auth x /authNc x", nullptr, out, 256) && !wcscmp(out,
-        L"/auth x /authNc x"));
-    CHECK(wsmod_cmdline_rewrite(L"/auth x", nullptr, out, 256) && !wcscmp(out, L"/auth x"));
-    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe", nullptr, out, 256) && !wcscmp(out, L"WildStar64.exe"));
-    CHECK(wsmod_cmdline_rewrite(L"WildStar64.exe /lang fr", nullptr, out, 256) && !wcscmp(out,
-        L"WildStar64.exe /lang fr"
-    ));
+    const bool ok = wsmod_cmdline_supply(in, L"/auth S /lang en", out, 256);
+    if (!ok || wcscmp(out, expected) != 0) {
+        printf("FAIL supply: '%ls' -> '%ls' (wanted '%ls', ok=%d)\n", in, ok ? out : L"(failed)", expected, ok);
+        failures++;
+    }
+}
 
+// test_args_fixer: the program name is dropped, a line that starts with a switch is kept, and the too-small-buffer case.
+static void test_args_fixer() {
+    expect_stripped(L"/auth h /lang en", L"/auth h /lang en"); // retail form: unchanged
+    expect_stripped(L"-AUTH h", L"-AUTH h");
+    expect_stripped(L"/lang fr", L"/lang fr"); // a switch first is not a program name
+    expect_stripped(L"WildStar64.exe", L"");
+    expect_stripped(L"\"C:\\Program Files (x86)\\WildStar\\Client64\\WildStar64.exe\"", L"");
+    expect_stripped(L"  \"C:\\a b\\x.exe\"   ", L"");
+    expect_stripped(L"WildStar64.exe /auth other /authNc other", L"/auth other /authNc other");
+    expect_stripped(L"WildStar64.exe   /auth other", L"/auth other");
+    expect_stripped(L"\"C:\\a b\\x.exe\" /lang fr", L"/lang fr");
+    expect_stripped(L"", L"");
     wchar_t small[8];
-    CHECK(!wsmod_cmdline_rewrite(L"x.exe", L"/auth S /lang en", small, 8));
-    CHECK(!wsmod_cmdline_rewrite(L"/auth aaaaaaaaaaaa", L"/auth S", small, 8));
+    CHECK(!wsmod_strip_program_name(L"x.exe /auth aaaaaaaaaaaa", small, 8));
+}
+
+// test_cmdline_supply: arguments are supplied only when the line has no /auth; extra arguments are kept.
+static void test_cmdline_supply() {
+    expect_supplied(L"/auth h /lang en", L"/auth h /lang en"); // the caller gave its own
+    expect_supplied(L"-AUTH h", L"-AUTH h");
+    expect_supplied(L"", L"/auth S /lang en");
+    expect_supplied(L"   ", L"/auth S /lang en");
+    expect_supplied(L"/foo bar", L"/auth S /lang en /foo bar");
+    expect_supplied(L"/authNc x", L"/auth S /lang en /authNc x"); // only exactly /auth counts
+    expect_supplied(L"/auth other /authNc other", L"/auth other /authNc other");
+    wchar_t small[8];
+    CHECK(!wsmod_cmdline_supply(L"", L"/auth S /lang en", small, 8));
+    CHECK(!wsmod_cmdline_supply(L"/auth aaaaaaaaaaaa", L"/auth S", small, 8));
+}
+
+// test_cmdline_words: the first-word reader and the switch test.
+static void test_cmdline_words() {
+    const wchar_t* word;
+    size_t length;
+    const wchar_t* rest = wsmod_cmdline_first_word(L"  \"C:\\a b\\x.exe\" /lang", &word, &length);
+    CHECK(length == 12 && !wcsncmp(word, L"C:\\a b\\x.exe", 12) && !wcscmp(rest, L" /lang"));
+    rest = wsmod_cmdline_first_word(L"x.exe  /lang", &word, &length);
+    CHECK(length == 5 && !wcscmp(rest, L"  /lang"));
+    wsmod_cmdline_first_word(L"", &word, &length);
+    CHECK(length == 0 && !wsmod_cmdline_is_switch(word, length));
+    CHECK(wsmod_cmdline_is_switch(L"/a", 2) && wsmod_cmdline_is_switch(L"-a", 2) && wsmod_cmdline_is_switch(L"\x2013" L"a", 2));
+    CHECK(!wsmod_cmdline_is_switch(L"a.exe", 5));
+    CHECK(!wcscmp(wsmod_cmdline_skip_space(L" \t x"), L"x"));
 }
 
 // test_text: case-insensitive comparison used for file and executable names.
@@ -350,7 +378,9 @@ int main() {
     test_manifest_ok();
     test_manifest_errors();
     test_server_config();
-    test_cmdline();
+    test_args_fixer();
+    test_cmdline_supply();
+    test_cmdline_words();
     test_text();
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;

@@ -4,7 +4,7 @@
 // so a request that never gets an answer blocks whatever waits on it; at shutdown that is the game's main thread,
 // and the window freezes (seen under Wine). This puts a time limit on every request the game opens, so a stalled
 // request fails after a few seconds and the game carries on. With log_requests = yes it also logs each request's
-// verb and path, to show which one the server does not answer.
+// host, verb and path, to show which one the server does not answer.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
