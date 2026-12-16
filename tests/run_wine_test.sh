@@ -119,6 +119,7 @@ expect_not "off by default: packet_log hooked nothing" "$DIR/wsmod.log"  "packet
 expect_first_setting "settings.ini default: message_injector starts with enabled = no" "$SETTINGS" message_injector "enabled = no"
 expect_first_setting "settings.ini default: ssao starts with enabled = no" "$SETTINGS" ssao "enabled = no"
 expect "settings.ini default: ssao options shown commented out" "$SETTINGS" "# radius_cm = 250"
+expect "settings.ini default: ssao ambient_only shown commented out" "$SETTINGS" "# ambient_only = yes"
 expect "settings.ini default: message_injector options shown commented out" "$SETTINGS" "# deliver = no"
 expect "log: message_injector is off, as the file says" "$DIR/wsmod.log" "feature: message_injector disabled by settings.ini"
 expect_not "off by default: message_injector watched nothing" "$DIR/wsmod.log" "message_injector: watching"
@@ -305,7 +306,10 @@ expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang f
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' 'radius_cm = 80' > "$SETTINGS"
 run_again stdout6b.txt
 expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D11CreateDevice"
-expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 80 cm"
+expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 80 cm, ambient light only"
+printf '%s\n' '[ssao]' 'enabled = yes' 'ambient_only = no' 'log_cost = yes' > "$SETTINGS"
+run_again stdout6d.txt
+expect "ssao: ambient_only = no and log_cost are read" "$DIR/wsmod.log" "ssao: strength 150%, radius 250 cm, all light, log_cost"
 printf '%s\n' '[ssao]' 'enabled = yes' 'radius_cm = 5' > "$SETTINGS"
 run_again stdout6c.txt
 expect "ssao: a radius below 10 cm is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"

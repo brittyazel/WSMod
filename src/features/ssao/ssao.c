@@ -1,14 +1,22 @@
-// ssao.c - the hooks, the round tracking and the three passes
+// ssao.c - the hooks, the round tracking and the passes
 //
 // How a frame of the game looks (from frame_probe): the G-buffer is drawn, then a lighting round adds every light
 // into a lit-image target (FillPS marks a light's volume in the stencil, LightSunSkyPS and LightPS light it), then
 // fog (FogDepthPS, FogPS) follows. A second round relights the scene with grass and clutter into another target,
 // and a 64x64 round lights a preview. Here a round starts at its first lighting draw and ends at the first draw
-// that is not one; at that point, before the game's draw goes ahead, the occlusion is computed and multiplied in.
+// that is not one, or at a draw into another target.
 //
-// What the passes need is taken from the game's own lighting draws, so it matches what the game sees: the lit-image
-// target, the depth and normal views (LightSunSkyPS reads them as t3 and t2) and the camera constants (the first
-// 48 bytes of its cb0, copied on the GPU into a buffer of ours).
+// The game already has a slot for ambient occlusion: LightSunSkyPS multiplies its sky light (and only that) by the
+// alpha of the G-buffer target it reads as t2, which also holds the normals. So by default (ambient_only) the
+// occlusion is multiplied into that alpha when a round starts, the game's own lighting applies it to ambient light
+// only, and the alpha is put back from a copy when the round ends (the second round relights the same G-buffer).
+// With ambient_only = no, the occlusion is multiplied into the lit image when the round ends instead, which also
+// darkens direct light.
+//
+// What the passes need is taken from the game's own lighting draws: the depth and normal views LightSunSkyPS reads
+// as t3 and t2, and the camera constants (the first 48 bytes of its cb0, copied on the GPU into a buffer of ours).
+// Those constants are the projection only (pixel to uv, uv to view ray, depth to distance), not where the camera
+// is, so the copy from an earlier round is right for the next one; the views are the same objects every frame.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -28,7 +36,7 @@
 
 #include <stdatomic.h>
 
-static const char* const KEYS[] = {"strength", "radius_cm", "show_ao", nullptr};
+static const char* const KEYS[] = {"strength", "radius_cm", "ambient_only", "show_ao", "log_cost", nullptr};
 constexpr uint32_t DEFAULT_STRENGTH = 150; // percent
 constexpr uint32_t MAX_STRENGTH = 400;
 constexpr uint32_t DEFAULT_RADIUS_CM = 250;
@@ -43,6 +51,10 @@ constexpr UINT MIN_TARGET_SIZE = 256;
 
 // the bytes of the camera constants: cb0[0..2] of the lighting shader
 #define CAMERA_BYTES 48
+
+// with log_cost: GPU timings in flight (read back a few frames later), and how many go into each logged average
+#define TIMINGS 8
+#define TIMINGS_PER_LOG 600
 
 // marks a pixel shader with its WSModLightingRole (ID3D11DeviceChild private data)
 static const GUID ROLE_GUID = {0x5e1d0a0c, 0x2b6f, 0x4c9e, {0x9a, 0x51, 0x3d, 0x7c, 0x11, 0xa4, 0x6b, 0x02}};
@@ -68,7 +80,9 @@ static DrawIndexedInstancedFn g_real_draw_indexed_instanced;
 // settings, fixed after apply
 static float g_radius;
 static float g_strength;
+static bool g_ambient_only;
 static bool g_show_ao;
+static bool g_log_cost;
 
 static bool g_device_hooked;
 static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are ignored
@@ -90,7 +104,8 @@ typedef struct {
     ID3D11Buffer* camera; // the copy of the game's camera constants
     ID3D11Buffer* settings; // radius, strength, bias
     ID3D11BlendState* opaque;
-    ID3D11BlendState* multiply;
+    ID3D11BlendState* multiply;       // the lit image's colour times the occlusion
+    ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11RasterizerState* raster;
     ID3D11DepthStencilState* no_depth;
     UINT width;
@@ -101,21 +116,48 @@ typedef struct {
 
 static Resources g_res;
 
-/// The lighting round in progress. The views are references taken from the game's draws, given back at the end.
+/// What carries over from round to round: the game's depth and normal views (with references), and, made for the
+/// normal texture, a target on it and a copy of it to put its alpha back.
 typedef struct {
-    bool open;
-    bool skip; // a preview round, or one whose shaders read a depth that is already linear
-    bool have_camera; // the camera constants were copied and the depth and normal views taken
-    ID3D11RenderTargetView* lit; // the game's lit-image target
+    bool have_camera; // our camera buffer holds a copy of the game's constants
     ID3D11ShaderResourceView* normal;
     ID3D11ShaderResourceView* depth;
+    ID3D11Texture2D* normal_texture;
+    ID3D11RenderTargetView* normal_target;
+    ID3D11Texture2D* normal_backup;
+} Scene;
+
+static Scene g_scene;
+
+/// The lighting round in progress.
+typedef struct {
+    bool open;
+    bool skip;        // a preview round, or the scene's views do not fit it
+    bool took_camera; // the camera and views were refreshed from this round's lighting
+    bool applied;     // the occlusion went into the G-buffer's alpha: put it back at the end
+    ID3D11RenderTargetView* lit; // the game's lit-image target, with a reference
 } Round;
 
 static Round g_round;
 
+/// GPU timestamps around our work, with log_cost.
+typedef struct {
+    bool pending;
+    ID3D11Query* disjoint;
+    ID3D11Query* start;
+    ID3D11Query* end;
+} Timing;
+
+static Timing g_timings[TIMINGS];
+static unsigned g_timing_next;
+static double g_timing_total_ms;
+static double g_timing_max_ms;
+static unsigned g_timing_count;
+
 // each problem is logged once, not every frame
 static bool g_said_running;
-static bool g_said_no_camera;
+static bool g_said_no_views;
+static bool g_said_no_target;
 static bool g_said_offset_buffer;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -176,6 +218,13 @@ static bool make_fixed_objects() {
             .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_ONE,
             .BlendOpAlpha = D3D11_BLEND_OP_ADD, .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL,
         };
+    // the G-buffer target's alpha times the occlusion; its colour (the normal) is not written
+    D3D11_BLEND_DESC multiply_alpha = opaque;
+    multiply_alpha.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){
+            .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ZERO, .DestBlend = D3D11_BLEND_ONE,
+            .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_SRC_ALPHA,
+            .BlendOpAlpha = D3D11_BLEND_OP_ADD, .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALPHA,
+        };
     const D3D11_RASTERIZER_DESC raster = {
             .FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE,
         };
@@ -193,6 +242,7 @@ static bool make_fixed_objects() {
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply, &g_res.multiply)) &&
+        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply_alpha, &g_res.multiply_alpha)) &&
         SUCCEEDED(ID3D11Device_CreateRasterizerState(g_device, &raster, &g_res.raster)) &&
         SUCCEEDED(ID3D11Device_CreateDepthStencilState(g_device, &no_depth, &g_res.no_depth));
 }
@@ -329,15 +379,10 @@ static void restore(ID3D11DeviceContext* c, SavedState* s) {
 // ---------------------------------------------------------------------------------------------------------------
 // the passes
 
-/// Size of the texture behind a target view, or 0x0.
-static void target_size(ID3D11RenderTargetView* view, UINT* width, UINT* height) {
+/// Size of a 2D texture, or 0x0 if the resource is not one.
+static void texture_size(ID3D11Resource* resource, UINT* width, UINT* height) {
     *width = 0;
     *height = 0;
-    ID3D11Resource* resource = nullptr;
-    ID3D11RenderTargetView_GetResource(view, &resource);
-    if (!resource) {
-        return;
-    }
     D3D11_RESOURCE_DIMENSION dimension;
     ID3D11Resource_GetType(resource, &dimension);
     if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
@@ -346,24 +391,31 @@ static void target_size(ID3D11RenderTargetView* view, UINT* width, UINT* height)
         *width = desc.Width;
         *height = desc.Height;
     }
-    ID3D11Resource_Release(resource);
 }
 
-/// The three passes: occlusion into our first texture, the blur across into the second, the blur down into the
-/// game's lit image (multiplied, or replacing it with show_ao).
-static void draw_occlusion(ID3D11DeviceContext* c) {
-    UINT width;
-    UINT height;
-    target_size(g_round.lit, &width, &height);
-    if (!ready_for(width, height)) {
-        return;
+/// Size of the texture behind a view, or 0x0.
+static void view_size(ID3D11View* view, UINT* width, UINT* height) {
+    *width = 0;
+    *height = 0;
+    ID3D11Resource* resource = nullptr;
+    ID3D11View_GetResource(view, &resource);
+    if (resource) {
+        texture_size(resource, width, height);
+        ID3D11Resource_Release(resource);
     }
+}
+
+/// Our passes, between save() and restore() of the game's state. With compute, the occlusion is worked out (into
+/// our first texture) and blurred across (into the second); then the second is blurred down into `out` with
+/// `blend`. Without compute only the last pass runs, on what an earlier call left in the second texture.
+static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderTargetView* out,
+                       ID3D11BlendState* blend) {
     SavedState saved = {0};
     save(c, &saved);
 
     ID3D11ShaderResourceView* const none[3] = {nullptr, nullptr, nullptr};
     ID3D11Buffer* const constants[2] = {g_res.camera, g_res.settings};
-    const D3D11_VIEWPORT viewport = {.Width = (FLOAT)width, .Height = (FLOAT)height, .MaxDepth = 1.0f};
+    const D3D11_VIEWPORT viewport = {.Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height, .MaxDepth = 1.0f};
     const FLOAT no_factor[4] = {0};
 
     ID3D11DeviceContext_IASetInputLayout(c, nullptr);
@@ -377,62 +429,163 @@ static void draw_occlusion(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_OMSetDepthStencilState(c, g_res.no_depth, 0);
     ID3D11DeviceContext_OMSetBlendState(c, g_res.opaque, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, constants);
-
-    // 1: occlusion, from the depth (t0) and normals (t1); the depth target is unbound first so it can be read
+    // the game's depth target is unbound first so its depth can be read
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, none);
-    ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[0], nullptr);
-    ID3D11ShaderResourceView* const inputs[2] = {g_round.depth, g_round.normal};
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 2, inputs);
-    ID3D11DeviceContext_PSSetShader(c, g_res.occlusion, nullptr, 0);
-    g_real_draw(c, 3, 0);
 
-    // 2: blur across, from the first texture (t2) into the second
-    ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[1], nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[0]);
-    ID3D11DeviceContext_PSSetShader(c, g_res.blur_across, nullptr, 0);
-    g_real_draw(c, 3, 0);
+    if (compute) {
+        // 1: occlusion, from the depth (t0) and normals (t1)
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[0], nullptr);
+        ID3D11ShaderResourceView* const inputs[2] = {g_scene.depth, g_scene.normal};
+        ID3D11DeviceContext_PSSetShaderResources(c, 0, 2, inputs);
+        ID3D11DeviceContext_PSSetShader(c, g_res.occlusion, nullptr, 0);
+        g_real_draw(c, 3, 0);
 
-    // 3: blur down, from the second texture into the game's lit image
-    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, none);
-    ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_round.lit, nullptr);
+        // 2: blur across, from the first texture (t2) into the second
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[1], nullptr);
+        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[0]);
+        ID3D11DeviceContext_PSSetShader(c, g_res.blur_across, nullptr, 0);
+        g_real_draw(c, 3, 0);
+    }
+
+    // 3: blur down, from the second texture into `out`; the normals are unbound, `out` may be their texture
+    ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, none);
+    ID3D11DeviceContext_OMSetRenderTargets(c, 1, &out, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(c, 0, 1, &g_scene.depth);
     ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[1]);
-    ID3D11DeviceContext_OMSetBlendState(c, g_show_ao ? g_res.opaque : g_res.multiply, no_factor, 0xffffffff);
+    ID3D11DeviceContext_OMSetBlendState(c, blend, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetShader(c, g_res.blur_down, nullptr, 0);
     g_real_draw(c, 3, 0);
 
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, none);
     restore(c, &saved);
+}
 
-    if (!g_said_running) {
-        g_said_running = true;
-        wsmod_log("ssao: drawing occlusion into the lit image, %ux%u%s", width, height,
-                  g_show_ao ? " (show_ao: the occlusion alone is shown)" : "");
+// ---------------------------------------------------------------------------------------------------------------
+// the GPU time our work takes (log_cost)
+
+/// Starts timing, if a slot is free. Returns the slot, or -1.
+static int timing_begin(ID3D11DeviceContext* c) {
+    if (!g_log_cost) {
+        return -1;
+    }
+    Timing* t = &g_timings[g_timing_next];
+    if (t->pending) {
+        return -1; // the GPU is that far behind: skip this one
+    }
+    if (!t->disjoint) {
+        const D3D11_QUERY_DESC disjoint = {.Query = D3D11_QUERY_TIMESTAMP_DISJOINT};
+        const D3D11_QUERY_DESC stamp = {.Query = D3D11_QUERY_TIMESTAMP};
+        if (FAILED(ID3D11Device_CreateQuery(g_device, &disjoint, &t->disjoint)) ||
+            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->start)) ||
+            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->end))) {
+            wsmod_log("ssao: could not make timing queries; log_cost is off");
+            g_log_cost = false;
+            return -1;
+        }
+    }
+    ID3D11DeviceContext_Begin(c, (ID3D11Asynchronous*)t->disjoint);
+    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->start);
+    const int slot = (int)g_timing_next;
+    g_timing_next = (g_timing_next + 1) % TIMINGS;
+    return slot;
+}
+
+static void timing_end(ID3D11DeviceContext* c, const int slot) {
+    if (slot < 0) {
+        return;
+    }
+    Timing* t = &g_timings[slot];
+    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->end);
+    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->disjoint);
+    t->pending = true;
+}
+
+/// Collects the timings the GPU has finished, without waiting, and logs an average now and then.
+static void timing_collect(ID3D11DeviceContext* c) {
+    for (int i = 0; i < TIMINGS; i++) {
+        Timing* t = &g_timings[i];
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
+        if (!t->pending || ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->disjoint, &disjoint,
+                                                       sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
+            continue;
+        }
+        UINT64 start = 0;
+        UINT64 end = 0;
+        if (ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->start, &start, sizeof start,
+                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
+            ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->end, &end, sizeof end,
+                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
+            continue; // the disjoint query ends last, so this should not happen; try again later
+        }
+        t->pending = false;
+        if (disjoint.Disjoint || disjoint.Frequency == 0 || end < start) {
+            continue;
+        }
+        const double ms = (double)(end - start) * 1000.0 / (double)disjoint.Frequency;
+        g_timing_total_ms += ms;
+        g_timing_max_ms = ms > g_timing_max_ms ? ms : g_timing_max_ms;
+        if (++g_timing_count == TIMINGS_PER_LOG) {
+            wsmod_log("ssao: GPU time per lighting round %.3f ms on average, %.3f ms at most (%u rounds, %ux%u)",
+                      g_timing_total_ms / g_timing_count, g_timing_max_ms, g_timing_count, g_res.width,
+                      g_res.height);
+            g_timing_total_ms = 0;
+            g_timing_max_ms = 0;
+            g_timing_count = 0;
+        }
     }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// following the lighting rounds
+// the game's depth and normals, and the target on the normal texture
 
-/// Ends the round: draws the occlusion if the round had what it needs, and gives back its references.
-static void end_round(ID3D11DeviceContext* c) {
-    if (!g_round.skip) {
-        if (g_round.have_camera && g_round.depth && g_round.normal) {
-            draw_occlusion(c);
-        }
-        else if (!g_said_no_camera) {
-            g_said_no_camera = true;
-            wsmod_log("ssao: a lighting round without the camera or the depth (its shaders read a linear depth?); "
-                "no occlusion for it");
-        }
-    }
-    RELEASE(g_round.lit);
-    RELEASE(g_round.normal);
-    RELEASE(g_round.depth);
-    g_round = (Round){0};
+static void forget_normal_texture() {
+    RELEASE(g_scene.normal_target);
+    RELEASE(g_scene.normal_backup);
+    RELEASE(g_scene.normal_texture);
+    g_scene.normal_target = nullptr;
+    g_scene.normal_backup = nullptr;
+    g_scene.normal_texture = nullptr;
 }
 
-/// Copies the game's camera constants (cb0[0..2] of the lighting shader) into our buffer, on the GPU, and takes the
-/// depth and normal views the lighting shader reads.
+/// Makes a target on the texture behind the normal view, and a texture to copy it into, once per texture.
+static bool have_normal_target() {
+    ID3D11Resource* resource = nullptr;
+    ID3D11ShaderResourceView_GetResource(g_scene.normal, &resource);
+    if (!resource) {
+        return false;
+    }
+    if ((ID3D11Texture2D*)resource == g_scene.normal_texture) {
+        ID3D11Resource_Release(resource);
+        return g_scene.normal_target && g_scene.normal_backup;
+    }
+    forget_normal_texture();
+    g_scene.normal_texture = (ID3D11Texture2D*)resource; // keeps the reference
+    D3D11_RESOURCE_DIMENSION dimension;
+    ID3D11Resource_GetType(resource, &dimension);
+    if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+        return false;
+    }
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(g_scene.normal_texture, &desc);
+    D3D11_TEXTURE2D_DESC backup = desc;
+    backup.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    backup.CPUAccessFlags = 0;
+    backup.MiscFlags = 0;
+    backup.Usage = D3D11_USAGE_DEFAULT;
+    const bool made = (desc.BindFlags & D3D11_BIND_RENDER_TARGET) && desc.SampleDesc.Count == 1 &&
+                      SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, resource, nullptr,
+                                                                    &g_scene.normal_target)) &&
+                      SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &backup, nullptr, &g_scene.normal_backup));
+    if (!made && !g_said_no_target) {
+        g_said_no_target = true;
+        wsmod_log("ssao: cannot write the G-buffer's normal texture (format %u, bind flags 0x%x); "
+                  "no ambient occlusion", (unsigned)desc.Format, desc.BindFlags);
+    }
+    return made;
+}
+
+/// At a lighting draw that reads the hardware depth: copies the game's camera constants (cb0[0..2]) into our
+/// buffer on the GPU, and keeps the depth and normal views it reads (t3, t2).
 static void take_camera(ID3D11DeviceContext* c) {
     ID3D11Buffer* buffer = nullptr;
     UINT first = 0;
@@ -449,25 +602,122 @@ static void take_camera(ID3D11DeviceContext* c) {
     D3D11_BUFFER_DESC desc;
     ID3D11Buffer_GetDesc(buffer, &desc);
     const UINT offset = first * 16; // constant offsets count 16-byte constants
-    if (offset + CAMERA_BYTES > desc.ByteWidth) {
-        if (!g_said_offset_buffer) {
-            g_said_offset_buffer = true;
-            wsmod_log("ssao: the lighting constants are not where expected (%u bytes from %u); no occlusion",
-                      desc.ByteWidth, offset);
-        }
-        ID3D11Buffer_Release(buffer);
-        return;
+    if (offset + CAMERA_BYTES <= desc.ByteWidth) {
+        const D3D11_BOX box = {.left = offset, .right = offset + CAMERA_BYTES, .bottom = 1, .back = 1};
+        ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)g_res.camera, 0, 0, 0, 0,
+                                                  (ID3D11Resource*)buffer, 0, &box);
+        g_scene.have_camera = true;
     }
-    const D3D11_BOX box = {.left = offset, .right = offset + CAMERA_BYTES, .bottom = 1, .back = 1};
-    ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)g_res.camera, 0, 0, 0, 0,
-                                              (ID3D11Resource*)buffer, 0, &box);
+    else if (!g_said_offset_buffer) {
+        g_said_offset_buffer = true;
+        wsmod_log("ssao: the lighting constants are not where expected (%u bytes from %u); no occlusion",
+                  desc.ByteWidth, offset);
+    }
     ID3D11Buffer_Release(buffer);
 
     ID3D11ShaderResourceView* views[2] = {nullptr, nullptr}; // t2 normals, t3 depth
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
-    g_round.normal = views[0];
-    g_round.depth = views[1];
-    g_round.have_camera = true;
+    if (views[0] != g_scene.normal) {
+        RELEASE(g_scene.normal);
+        g_scene.normal = views[0];
+    }
+    else {
+        RELEASE(views[0]);
+    }
+    if (views[1] != g_scene.depth) {
+        RELEASE(g_scene.depth);
+        g_scene.depth = views[1];
+    }
+    else {
+        RELEASE(views[1]);
+    }
+}
+
+/// Whether everything the passes need is there, for a target of this size.
+static bool scene_fits(const UINT width, const UINT height) {
+    if (!g_scene.have_camera || !g_scene.depth || !g_scene.normal) {
+        return false;
+    }
+    UINT w = 0;
+    UINT h = 0;
+    view_size((ID3D11View*)g_scene.normal, &w, &h);
+    UINT dw = 0;
+    UINT dh = 0;
+    view_size((ID3D11View*)g_scene.depth, &dw, &dh);
+    return w == width && h == height && dw == width && dh == height;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// following the lighting rounds
+
+static void say_running(const UINT width, const UINT height) {
+    if (!g_said_running) {
+        g_said_running = true;
+        wsmod_log("ssao: drawing occlusion, %ux%u, %s%s", width, height,
+                  g_ambient_only ? "into the G-buffer's ambient occlusion" : "over the lit image",
+                  g_show_ao ? " (show_ao: the occlusion alone is shown)" : "");
+    }
+}
+
+/// A round starts at its first lighting draw. With ambient_only, the occlusion goes into the G-buffer's alpha now,
+/// before any of the round's lighting reads it.
+static void start_round(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit) {
+    g_round = (Round){.open = true, .lit = lit};
+    UINT width = 0;
+    UINT height = 0;
+    if (lit) {
+        view_size((ID3D11View*)lit, &width, &height);
+    }
+    if (width < MIN_TARGET_SIZE || height < MIN_TARGET_SIZE || !ready_for(width, height)) {
+        g_round.skip = true;
+        return;
+    }
+    if (!g_ambient_only) {
+        return;
+    }
+    if (!scene_fits(width, height)) {
+        // the first round: the camera and views come from its lighting, for the next one
+        if (g_scene.have_camera && !g_said_no_views) {
+            g_said_no_views = true;
+            wsmod_log("ssao: the depth or normal views do not match the %ux%u target; waiting for new ones",
+                      width, height);
+        }
+        return;
+    }
+    if (!have_normal_target()) {
+        return;
+    }
+    const int timing = timing_begin(c);
+    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_backup,
+                                     (ID3D11Resource*)g_scene.normal_texture);
+    run_passes(c, true, g_scene.normal_target, g_res.multiply_alpha);
+    timing_end(c, timing);
+    g_round.applied = true;
+    say_running(width, height);
+}
+
+/// A round ends at the first draw that is not lighting. With ambient_only the G-buffer's alpha is put back (and
+/// with show_ao the occlusion is drawn over the lit image); otherwise the occlusion is multiplied into the lit image.
+static void end_round(ID3D11DeviceContext* c) {
+    if (!g_round.skip && !g_res.broken) {
+        if (g_ambient_only) {
+            if (g_round.applied) {
+                ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_texture,
+                                                 (ID3D11Resource*)g_scene.normal_backup);
+                if (g_show_ao) {
+                    run_passes(c, false, g_round.lit, g_res.opaque);
+                }
+            }
+        }
+        else if (scene_fits(g_res.width, g_res.height)) {
+            const int timing = timing_begin(c);
+            run_passes(c, true, g_round.lit, g_show_ao ? g_res.opaque : g_res.multiply);
+            timing_end(c, timing);
+            say_running(g_res.width, g_res.height);
+        }
+    }
+    RELEASE(g_round.lit);
+    g_round = (Round){0};
 }
 
 /// The role of the pixel shader bound now, from the mark create_pixel_shader_detour left on it.
@@ -486,14 +736,14 @@ static WSModLightingRole current_role(ID3D11DeviceContext* c) {
     return role;
 }
 
-/// Before each of the game's draws: follows the lighting rounds, and draws the occlusion when one ends.
+/// Before each of the game's draws: follows the lighting rounds.
 static void before_draw(ID3D11DeviceContext* c) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         return;
     }
     if (g_res.broken) {
         if (g_round.open) {
-            end_round(c); // gives back the round's references; nothing is drawn
+            end_round(c); // gives back the round's references (and the G-buffer's alpha)
         }
         return;
     }
@@ -501,6 +751,9 @@ static void before_draw(ID3D11DeviceContext* c) {
     if (role == WSMOD_LIGHTING_NONE) {
         if (g_round.open) {
             end_round(c);
+            if (g_log_cost) {
+                timing_collect(c);
+            }
         }
         return;
     }
@@ -510,21 +763,15 @@ static void before_draw(ID3D11DeviceContext* c) {
         end_round(c); // straight into the next round, on another target
     }
     if (!g_round.open) {
-        g_round.open = true;
-        g_round.lit = lit; // keeps the reference
-        lit = nullptr;
-        UINT width = 0;
-        UINT height = 0;
-        if (g_round.lit) {
-            target_size(g_round.lit, &width, &height);
-        }
-        g_round.skip = width < MIN_TARGET_SIZE || height < MIN_TARGET_SIZE || !ready_for(width, height);
+        start_round(c, lit); // keeps the reference
     }
-    RELEASE(lit);
-    if (role == WSMOD_LIGHTING_SUN) {
-        g_round.skip = true; // this round's depth is already linear: not the depth these shaders expect
+    else {
+        RELEASE(lit);
     }
-    else if (role == WSMOD_LIGHTING_SUN_DEPTH && !g_round.skip && !g_round.have_camera) {
+    // LightSunSkyPS variants that read the hardware depth carry the camera; the first of each full-size round
+    // refreshes it (for the next round with ambient_only, for this one otherwise)
+    if (role == WSMOD_LIGHTING_SUN_DEPTH && !g_round.skip && !g_round.took_camera) {
+        g_round.took_camera = true;
         take_camera(c);
     }
 }
@@ -649,18 +896,24 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
 static void apply(const WSModIniSection* settings) {
     uint32_t strength = DEFAULT_STRENGTH;
     uint32_t radius_cm = DEFAULT_RADIUS_CM;
+    bool ambient_only = true;
     bool show_ao = false;
+    bool log_cost = false;
     char error[160];
     if (!wsmod_ini_section_uint(settings, "strength", 0, MAX_STRENGTH, &strength, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "radius_cm", MIN_RADIUS_CM, MAX_RADIUS_CM, &radius_cm, error,
                                 sizeof error) ||
-        !wsmod_ini_section_flag(settings, "show_ao", &show_ao, error, sizeof error)) {
+        !wsmod_ini_section_flag(settings, "ambient_only", &ambient_only, error, sizeof error) ||
+        !wsmod_ini_section_flag(settings, "show_ao", &show_ao, error, sizeof error) ||
+        !wsmod_ini_section_flag(settings, "log_cost", &log_cost, error, sizeof error)) {
         wsmod_log("ssao: [ssao] rejected, nothing changed (%s)", error);
         return;
     }
     g_strength = (float)strength / 100.0f;
     g_radius = (float)radius_cm / 100.0f;
+    g_ambient_only = ambient_only;
     g_show_ao = show_ao;
+    g_log_cost = log_cost;
 
     // the game loads it later itself; loading it now (the same DLL, DXVK's under Wine) lets the hook find it
     if (!LoadLibraryW(L"d3d11.dll")) {
@@ -673,7 +926,9 @@ static void apply(const WSModIniSection* settings) {
             "the two cannot be on together)");
         return;
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm%s", strength, radius_cm, show_ao ? ", show_ao" : "");
+    wsmod_log("ssao: strength %u%%, radius %u cm, %s%s%s", strength, radius_cm,
+              ambient_only ? "ambient light only" : "all light", show_ao ? ", show_ao" : "",
+              log_cost ? ", log_cost" : "");
 }
 
 const WSModFeature wsmod_ssao_feature = {
@@ -681,15 +936,20 @@ const WSModFeature wsmod_ssao_feature = {
         .enabled_by_default = false,
         .description =
         "# Off by default. Ambient occlusion: darkens creases, corners and the ground under things, which the game's\n"
-        "# lighting leaves as bright as open surfaces. Drawn into the lit scene before fog, water, particles and the\n"
-        "# interface. Cannot be on together with frame_probe.\n",
+        "# lighting leaves as bright as open surfaces. It goes into the game's own ambient occlusion, so only the sky's\n"
+        "# light is darkened, not the sun's; fog, water, particles and the interface are not touched. Cannot be on\n"
+        "# together with frame_probe.\n",
         .default_settings =
-        "# how dark hidden places get, in percent (0-400; 100 = about a third darker in a right-angled corner)\n"
+        "# how dark hidden places get, in percent (0-400)\n"
         "# strength = 150\n"
         "# how far around each point to look for things that hide it, in centimetres of the game world (10-1000)\n"
         "# radius_cm = 250\n"
+        "# yes = darken only ambient (sky) light, as the game's lighting expects; no = darken the lit image, sun too\n"
+        "# ambient_only = yes\n"
         "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n"
-        "# show_ao = no\n",
+        "# show_ao = no\n"
+        "# yes = log the GPU time of the occlusion every 600 lighting rounds\n"
+        "# log_cost = no\n",
         .keys = KEYS,
         .apply = apply,
     };

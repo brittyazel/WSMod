@@ -158,8 +158,9 @@ float blur_across_ps(float4 position : SV_Position) : SV_Target {
     return blur(int2(position.xy), int2(1, 0));
 }
 
-// the last pass: its output is multiplied into the game's lit image by the blend state
+// the last pass: the blend state decides where it goes (multiplied into the G-buffer's ambient occlusion in alpha,
+// or into the lit image's colour, or shown as it is)
 float4 blur_down_ps(float4 position : SV_Position) : SV_Target {
     const float ao = blur(int2(position.xy), int2(0, 1));
-    return float4(ao, ao, ao, 1);
+    return float4(ao, ao, ao, ao);
 }
