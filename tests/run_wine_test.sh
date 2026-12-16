@@ -331,9 +331,9 @@ expect "shadows: a filter radius of 0 is rejected"   "$DIR/wsmod.log" "shadows: 
 printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_distance_m = 0' > "$SETTINGS"
 run_again stdout6k.txt
 expect "shadows: shadow_distance_m = 0 keeps the game's reach" "$DIR/wsmod.log" "shadows: no refit, shadows reach as far as the game has them"
-printf '%s\n' '[shadows]' 'enabled = yes' 'shadow_distance_m = 61' > "$SETTINGS"
+printf '%s\n' '[shadows]' 'enabled = yes' 'shadow_distance_m = 101' > "$SETTINGS"
 run_again stdout6j.txt
-expect "shadows: a reach past 60 m is rejected"      "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
+expect "shadows: a reach past 100 m is rejected"      "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
 expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shadows: refit"
 printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt

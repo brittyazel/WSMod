@@ -733,9 +733,18 @@ static void test_shadow_zoom() {
     CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, 4, &zoom, &reach, nullptr));
     CHECK(reach == 30 && near(zoom.scale, 2.48f, 0.01f) && near(zoom.fade, 1.0f / 900, 1e-7f));
 
-    // further than the game: its own reach, and its fade left alone
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 60, 4, &zoom, &reach, nullptr));
-    CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0 && near(zoom.scale, 1.69f, 0.01f));
+    // further than the game: as far as its map's area goes, 90% of the way to its nearest edge (the camera at v
+    // 0.6155: 0.3845 x 178.5 m = 68.6 m; at u 0.663: 0.337 x 178.5 = 60.2 m), in 2 m steps
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 100, 4, &zoom, &reach, nullptr));
+    CHECK(reach == 54 && near(zoom.fade, 1.0f / (54 * 54), 1e-8f) && zoom.scale > 1.05f && zoom.scale < 1.69f);
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 50, 4, &zoom, &reach, nullptr));
+    CHECK(reach == 50 && near(zoom.fade, 1.0f / 2500, 1e-8f));
+    // a camera near an edge of the map's area: the game's own reach, never less
+    float edge_rows[4][4];
+    memcpy(edge_rows, GAME_ROWS, sizeof edge_rows);
+    edge_rows[0][3] = 0.95f;
+    CHECK(wsmod_shadow_zoom_make(edge_rows, 100, 4, &zoom, &reach, nullptr));
+    CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0);
 
     // close: no more than 4 times
     CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 5, 4, &zoom, nullptr, nullptr));
@@ -745,9 +754,11 @@ static void test_shadow_zoom() {
     CHECK(zoom.scale == 2.0f);
     CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 0, WSMOD_SHADOW_MAX_VIEWPORT / 8192, &zoom, nullptr, nullptr));
     CHECK(near(zoom.scale, 1.69f, 0.01f));
-    // a 16384 map: no zoom at all, only the shorter fade
+    // a 16384 map: no zoom at all, only the fade, and the game's placement kept (no offset)
     CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, WSMOD_SHADOW_MAX_VIEWPORT / 16384, &zoom, nullptr, nullptr));
-    CHECK(zoom.scale == 1.0f && zoom.fade > 0);
+    CHECK(zoom.scale == 1.0f && zoom.fade > 0 && zoom.offset_u == 0 && zoom.offset_v == 0);
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 100, WSMOD_SHADOW_MAX_VIEWPORT / 16384, &zoom, &reach, nullptr));
+    CHECK(zoom.scale == 1.0f && reach == 54 && zoom.offset_u == 0);
     CHECK(!wsmod_shadow_zoom_make(GAME_ROWS, 0, WSMOD_SHADOW_MAX_VIEWPORT / 16384, &zoom, nullptr, nullptr));
 
     // nothing usable read back
@@ -803,9 +814,12 @@ static void test_shadow_zoom() {
     CHECK(wsmod_shadow_zoom_reach(30, 30, 46) == 42); // 42 is a step less: shrinks
     CHECK(wsmod_shadow_zoom_reach(30, 30, 42) == 42); // and holds there
     CHECK(wsmod_shadow_zoom_reach(30, 8, 32) == 30); // back to the setting
-    // zoomed far out, the game's own reach caps it: as sharp as the game's at its reach, no less
+    // zoomed far out, the reach for the camera may pass the game's while its map's area allows: 1.4 x 40 = 56 m
+    // asked, 54 m where the area ends
     CHECK(wsmod_shadow_zoom_make(GAME_ROWS, wsmod_shadow_zoom_reach(30, 40, 0), 4, &zoom, &reach, nullptr));
-    CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0);
+    CHECK(reach == 54 && near(zoom.fade, 1.0f / (54 * 54), 1e-8f));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, wsmod_shadow_zoom_reach(30, 32, 0), 4, &zoom, &reach, nullptr));
+    CHECK(reach == 46 && near(zoom.fade, 1.0f / (46 * 46), 1e-8f));
     // depth bias: smaller with the texels, never below 2
     CHECK(wsmod_shadow_zoom_depth_bias(8, 2.48f) == 3);
     CHECK(wsmod_shadow_zoom_depth_bias(8, 1.69f) == 5);

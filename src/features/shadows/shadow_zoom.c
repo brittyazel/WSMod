@@ -14,6 +14,8 @@
 #define CAMERA_FACTOR 1.4f // the reach is at least this times the camera's distance: the fade is gentle there
 #define REACH_STEP_M 2.0f // the reach for the camera moves in these steps
 #define MIN_DEPTH_BIAS 2 // in steps of the 16-bit depth (about 1.8 cm each in game)
+#define EDGE_FRACTION 0.9f // a reach further than the game's ends this far toward the nearest edge of its map's area
+#define LONGER_STEP_M 2.0f // and in steps of this, so it holds still while the map's area moves a little
 
 static float length3(const float* v) {
     return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -24,8 +26,20 @@ bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, cons
     // uv a metre at most, in any direction: what a sphere of the reach around the camera spans in the map
     const float per_metre = fmaxf(length3(rows[0]), length3(rows[1]));
     const float game_reach = rows[3][3] > 0 ? 1.0f / sqrtf(rows[3][3]) : 0.0f;
-    const bool shorter = distance_m > 0 && distance_m < game_reach;
-    const float reach = shorter ? distance_m : game_reach;
+    const float u = rows[0][3]; // the camera's place in the map
+    const float v = rows[1][3];
+    if (!(game_reach > 0) || !isfinite(game_reach)) {
+        return false; // nothing usable read back
+    }
+    float reach = distance_m > 0 ? distance_m : game_reach;
+    if (reach > game_reach && per_metre > 0) {
+        // further than the game: only as far as its map's area goes (it draws no shadow casters beyond it), toward
+        // the nearest edge, with the rows' own length (shorter than the ground's span: the safe side)
+        const float to_edge = fminf(fminf(u, 1 - u), fminf(v, 1 - v)) / per_metre;
+        const float longest = floorf(EDGE_FRACTION * to_edge / LONGER_STEP_M) * LONGER_STEP_M;
+        reach = fminf(reach, fmaxf(game_reach, longest));
+    }
+    const bool changed = fabsf(reach - game_reach) > 0.01f;
     if (game_reach_m) {
         *game_reach_m = game_reach;
     }
@@ -39,12 +53,15 @@ bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, cons
     float scale = 1.0f / (2 * radius * per_metre);
     scale = scale > max_scale ? max_scale : scale;
     scale = scale < MIN_SCALE ? 1.0f : scale;
-    const float fade = shorter ? 1.0f / (distance_m * distance_m) : 0.0f; // the game fades out by 1 / sqrt(w)
+    const float fade = changed ? 1.0f / (reach * reach) : 0.0f; // the game fades out by 1 / sqrt(w)
     if (scale == 1.0f && fade == 0) {
         return false;
     }
-    const float u = rows[0][3]; // the camera's place in the map
-    const float v = rows[1][3];
+    if (scale == 1.0f) {
+        // no zoom: the game's own placement, which puts more of its map ahead of the camera than behind
+        *zoom = (WSModShadowZoom){.scale = 1.0f, .fade = fade};
+        return true;
+    }
     *zoom = (WSModShadowZoom){.scale = scale, .offset_u = 0.5f - scale * u, .offset_v = 0.5f - scale * v, .fade = fade};
     return true;
 }

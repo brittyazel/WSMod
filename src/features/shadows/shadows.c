@@ -34,8 +34,8 @@
 #include <string.h>
 
 static const char* const KEYS[] = {
-        "refit", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m", "shadow_ambient_percent",
-        "hide_blob_shadow", "map_size",
+        "refit", "map_size", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m",
+        "shadow_ambient_percent", "hide_blob_shadow",
         "debug_log_shadow", nullptr
     };
 
@@ -48,7 +48,7 @@ static const char* const KEYS[] = {
 #define PASS_LOG_MS 60000 // how often the shadow-map draws are caught, at most
 #define MIN_MAP_SIZE 1024
 #define DEFAULT_DISTANCE_M 0 // the game's own reach: with an 8192 map a shorter one is barely sharper
-#define MAX_DISTANCE_M 60 // the game's map covers about 60 m around the camera at least
+#define MAX_DISTANCE_M 100 // further than the game's map's area is cut there (shadow_zoom)
 #define DEFAULT_RADIUS_CM 1 // the 1.5-texel floor decides: as sharp as the map allows
 #define MAX_RADIUS_CM 20
 #define DEFAULT_PENUMBRA_MM 5 // millimetres of radius a metre from what casts the shadow: about the sun's
@@ -1679,9 +1679,14 @@ const WSModFeature wsmod_shadows_feature = {
         .default_settings =
         "# yes = fit the shadow map to the ground within the shadows' reach: sharper shadows\n"
         "# refit = yes\n"
-        "# how far from the camera shadows are drawn, in metres; 0 = as far as the game draws them (about 45 m), and\n"
-        "# never further. Shorter is sharper only up to a point: with an 8192 map, 37 m or less is as sharp as it gets\n"
-        "# (1.3 cm of ground a texel; 45 m: 1.6 cm); with the game's 4096 map, 17 m (45 m: 3.1 cm). 0-60\n"
+        "# the shadow map's size, in texels across: the game's is at most 4096. Larger is sharper at every distance\n"
+        "# (8192: about twice as sharp as 4096 at the game's full reach), and takes more video memory (8192: 128 MB,\n"
+        "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n"
+        "# map_size = 8192\n"
+        "# how far from the camera shadows are drawn, in metres; 0 = as far as the game draws them (about 45 m).\n"
+        "# Further than the game goes only as far as its shadow map's area (about 55-60 m), and is sharp only with a\n"
+        "# large map_size (16384). Shorter is sharper only up to a point: with an 8192 map, 37 m or less is as sharp as\n"
+        "# it gets (1.3 cm of ground a texel; 45 m: 1.6 cm); with the game's 4096 map, 17 m (45 m: 3.1 cm). 0-100\n"
         "# shadow_distance_m = 0\n"
         "# yes = filter the shadows' edges our way: smooth instead of stepped, sharp where a shadow meets what casts\n"
         "# it and softer further away, as the sun's own are; no = the game's filter\n"
@@ -1699,10 +1704,6 @@ const WSModFeature wsmod_shadows_feature = {
         "# yes = leave out the game's blob shadow, the soft dark disc it draws under each character as well as the\n"
         "# real shadow (with refit or filter on)\n"
         "# hide_blob_shadow = yes\n"
-        "# the shadow map's size, in texels across: the game's is at most 4096. Larger is sharper at every distance\n"
-        "# (8192: about twice as sharp as 4096 at the game's full reach), and takes more video memory (8192: 128 MB,\n"
-        "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n"
-        "# map_size = 8192\n"
         "#\n"
         "# for debugging only: these fill the log, leave them off to play\n"
         "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n"

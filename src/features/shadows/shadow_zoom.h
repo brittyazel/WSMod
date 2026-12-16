@@ -35,8 +35,10 @@ typedef struct {
 /// The zoom for the lighting's cb1 rows 11-14 (rows[0] = row 11, ... rows[3] = row 14).
 ///
 /// The area kept is the shadows' reach around the camera (the camera is at uv rows[0].w, rows[1].w), plus a margin
-/// for the frames between reading the rows back and using them. The reach is the game's (1 / sqrt(rows[3].w)), or
-/// `distance_m` when that is shorter: never longer than the game's, whose map may cover no more.
+/// for the frames between reading the rows back and using them. The reach is `distance_m`, or the game's
+/// (1 / sqrt(rows[3].w)) for 0. Further than the game's, it ends at 90% of the way to the nearest edge of the game's
+/// map (in 2 m steps), and never short of the game's: the game draws no shadow casters beyond its map. Without a zoom
+/// (a scale of 1) the map keeps the game's placement, and only the reach changes.
 ///
 /// @param rows         The lighting's cb1 rows 11-14.
 /// @param distance_m   How far shadows should reach, in metres; 0 for the game's own reach.
