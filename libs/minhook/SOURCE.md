@@ -5,5 +5,5 @@
 - License: BSD 2-Clause (LICENSE.txt); bundles Hacker Disassembler Engine (src/hde, BSD)
 - Fetched: 2026-12-12
 - Used for: x64 inline hooking (instruction-length decoding, rel32/RIP-relative relocation, trampolines)
-  inside the client-side mod loader in `modding/` (wrapped by `modding/src/core/hook.c`).
+  inside the loader (wrapped by `src/platform/hook.c`).
 - Checked before use: no network, process-creation or LoadLibrary calls in `src/` or `include/`.

@@ -1,6 +1,6 @@
-// hook - function detours, by RVA.
+// hook - function detours, by RVA or by exported system function.
 //
-// A thin wrapper over MinHook (toolchain/libsrc/dl_minhook). MinHook does the
+// A thin wrapper over MinHook (libs/minhook). MinHook does the
 // hard part: decoding instructions to find a safe patch length, relocating
 // relative branches and RIP-relative operands into a trampoline. Keeping it
 // behind this header means the rest of the loader never names MinHook, so the

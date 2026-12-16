@@ -91,7 +91,11 @@ static uint32_t entry_detour() {
 void wsmod_startup_install() {
     char name[WSMOD_MAX_PATH];
 
-    if (!wsmod_game_image_file_name(name, sizeof name) || wsmod_text_compare_nocase(name, WSMOD_TARGET_EXE) != 0) {
+    if (!wsmod_game_image_file_name(name, sizeof name)) {
+        wsmod_log("startup: cannot read the host's file name; mod system idle");
+        return;
+    }
+    if (wsmod_text_compare_nocase(name, WSMOD_TARGET_EXE) != 0) {
         wsmod_log("startup: host is '%s', not %s; mod system idle", name, WSMOD_TARGET_EXE);
         return;
     }
