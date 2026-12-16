@@ -101,6 +101,26 @@ static ID3D11PixelShader* g_shadow_shader; // the lighting shader the copy came 
 static D3D11_TEXTURE2D_DESC g_shadow_map;
 static UINT g_camera_rows; // of cb0, copied after cb1
 
+/// What the draws into the map are given instead of the game's, set once for the whole shadow pass: Direct3D keeps
+/// state between draws, so each draw only checks whether the game has set its own since (swapping and putting back
+/// around every one of its ~580 draws cost a dozen calls each). When the pass ends, the game's own state goes back,
+/// exactly as it had it: its engine may skip setting what it thinks is still set.
+static struct {
+    bool active; // our state is bound for the pass
+    ID3D11RasterizerState* bound_raster; // what is bound now, ours or the game's (identity only)
+    ID3D11RasterizerState* game_raster; // the game's, with a reference, when ours is bound
+    bool raster_swapped;
+    D3D11_VIEWPORT bound_viewport; // the first viewport bound now, ours or the game's
+    D3D11_VIEWPORT game_viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT game_viewport_count;
+    bool viewport_swapped;
+    float texel_factor; // how many times smaller our texels are than the game's: the enlargement times the zoom
+    bool scissor_on; // the bound state clips to a scissor rectangle
+    D3D11_RECT game_scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT game_scissor_count;
+    bool scissor_swapped;
+} g_map_pass;
+
 /// One of the shadow-map draws caught.
 typedef struct {
     ID3D11VertexShader* vertex; // identity only
@@ -222,15 +242,22 @@ static void pass_capture(ID3D11DeviceContext* c) {
                                            (g_pass_count * PASS_SLOTS + slot) * PASS_BYTES, PASS_BYTES,
                                            &draw->first[slot]);
     }
+    // the game's own state (ours may be bound for the pass)
     ID3D11RasterizerState* raster = nullptr;
     ID3D11DeviceContext_RSGetState(c, &raster);
-    if (raster) {
-        ID3D11RasterizerState_GetDesc(raster, &draw->raster);
+    ID3D11RasterizerState* game_raster = g_map_pass.active && g_map_pass.raster_swapped &&
+        raster == g_map_pass.bound_raster ? g_map_pass.game_raster : raster;
+    if (game_raster) {
+        ID3D11RasterizerState_GetDesc(game_raster, &draw->raster);
         draw->have_raster = true;
-        ID3D11RasterizerState_Release(raster);
     }
+    RELEASE(raster);
     UINT viewports = 1;
     ID3D11DeviceContext_RSGetViewports(c, &viewports, &draw->viewport);
+    if (g_map_pass.active && g_map_pass.viewport_swapped && g_map_pass.game_viewport_count &&
+        memcmp(&draw->viewport, &g_map_pass.bound_viewport, sizeof draw->viewport) == 0) {
+        draw->viewport = g_map_pass.game_viewports[0];
+    }
     if (++g_pass_count == PASS_DRAWS) {
         g_pass_armed = false;
         g_pass_pending = true;
@@ -557,14 +584,6 @@ static bool g_lit_since_latch = true; // a lighting draw read the map since the 
 static ULONGLONG g_refit_log_next;
 
 // what before_draw changed for the draw, for after_draw to put back
-static bool g_viewport_swapped;
-static bool g_scissor_swapped;
-static D3D11_RECT g_saved_scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-static UINT g_saved_scissor_count;
-static ID3D11RasterizerState* g_saved_raster; // the game's, with a reference; swapped when it is set
-static bool g_raster_swapped;
-static D3D11_VIEWPORT g_saved_viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-static UINT g_saved_viewport_count;
 static bool g_rows_swapped;
 static ID3D11Buffer* g_saved_rows; // the game's cb1, with a reference
 static UINT g_saved_rows_first;
@@ -879,24 +898,52 @@ static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const in
     return ours;
 }
 
-/// At a draw into the map: the game's rasterizer state with a depth bias as much smaller as the map's texels are.
-static void zoom_depth_bias(ID3D11DeviceContext* c, const float texel_factor) {
-    ID3D11RasterizerState* game = nullptr;
-    ID3D11DeviceContext_RSGetState(c, &game);
+/// The game's viewport `game` made to fill our map (which may be larger than the game's) and zoomed onto the shadows'
+/// reach; `texel_factor` receives how many times smaller that makes the texels. False if nothing changes.
+static bool map_viewport(const D3D11_VIEWPORT* game, D3D11_VIEWPORT* ours, float* texel_factor) {
+    *texel_factor = 1.0f;
+    if (!g_map_size || !(game->Width > 0)) {
+        return false;
+    }
+    // how many times larger the map is than the game draws it (2 when map_size doubled it; 1 if the game sized its
+    // viewport from the map itself)
+    float enlarged = roundf((float)g_map_size / game->Width);
+    enlarged = enlarged >= 2 ? enlarged : 1.0f;
+    const bool zoom = g_refit && g_zoom_on;
+    if (!zoom && enlarged == 1) {
+        return false;
+    }
+    const WSModShadowViewport filled = {
+            .x = game->TopLeftX * enlarged, .y = game->TopLeftY * enlarged,
+            .width = game->Width * enlarged, .height = game->Height * enlarged,
+        };
+    const WSModShadowViewport zoomed = zoom ? wsmod_shadow_zoom_viewport(&g_zoom, (float)g_map_size, filled) : filled;
+    *ours = *game;
+    ours->TopLeftX = zoomed.x;
+    ours->TopLeftY = zoomed.y;
+    ours->Width = zoomed.width;
+    ours->Height = zoomed.height;
+    *texel_factor = enlarged * (zoom ? g_zoom.scale : 1.0f);
+    return true;
+}
+
+/// For the game's rasterizer state `game` (with a reference, which this takes): the same with the depth bias as much
+/// smaller as our texels are, bound for the pass; or, if nothing changes, the game's left bound. With a scissor
+/// rectangle, the whole of our map.
+static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game) {
+    if (g_map_pass.raster_swapped) {
+        RELEASE(g_map_pass.game_raster);
+        g_map_pass.game_raster = nullptr;
+        g_map_pass.raster_swapped = false;
+    }
+    g_map_pass.bound_raster = game;
     if (!game) {
-        return; // the default state: no bias to make smaller
+        return; // the default state: no bias to make smaller, no scissor
     }
     D3D11_RASTERIZER_DESC desc;
     ID3D11RasterizerState_GetDesc(game, &desc);
-    const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, texel_factor);
-    if (desc.ScissorEnable && !g_scissor_swapped) {
-        // the game's scissor is for its own size of map: the whole of ours, for this draw
-        g_saved_scissor_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-        ID3D11DeviceContext_RSGetScissorRects(c, &g_saved_scissor_count, g_saved_scissors);
-        const D3D11_RECT whole = {.right = (LONG)g_map_size, .bottom = (LONG)g_map_size};
-        ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
-        g_scissor_swapped = true;
-    }
+    const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, g_map_pass.texel_factor);
+    g_map_pass.scissor_on = desc.ScissorEnable && g_map_pass.texel_factor != 1.0f;
     if (g_log_shadow) {
         bool seen = false;
         for (unsigned i = 0; i < g_logged_biases && !seen; i++) {
@@ -914,44 +961,86 @@ static void zoom_depth_bias(ID3D11DeviceContext* c, const float texel_factor) {
         return;
     }
     ID3D11DeviceContext_RSSetState(c, ours);
-    g_saved_raster = game; // keeps the reference until after_draw
-    g_raster_swapped = true;
+    g_map_pass.bound_raster = ours;
+    g_map_pass.game_raster = game; // keeps the reference until the pass ends
+    g_map_pass.raster_swapped = true;
 }
 
-/// At a draw into the map: a viewport that fills our map (which may be larger than the game's), zoomed onto the
-/// shadows' reach, instead of the game's, for this draw.
-static void zoom_viewport(ID3D11DeviceContext* c) {
-    if (!g_map_size) {
+/// With a scissor rectangle: the whole of our map, unless it still is (the game's is for its own size of map).
+static void map_scissor(ID3D11DeviceContext* c) {
+    D3D11_RECT rects[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext_RSGetScissorRects(c, &count, rects);
+    const D3D11_RECT whole = {.right = (LONG)g_map_size, .bottom = (LONG)g_map_size};
+    if (count == 1 && memcmp(&rects[0], &whole, sizeof whole) == 0) {
         return;
     }
-    g_saved_viewport_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    ID3D11DeviceContext_RSGetViewports(c, &g_saved_viewport_count, g_saved_viewports);
-    if (!g_saved_viewport_count || !(g_saved_viewports[0].Width > 0)) {
-        return;
-    }
-    const D3D11_VIEWPORT* game = &g_saved_viewports[0];
-    // how many times larger the map is than the game draws it (2 when map_size doubled it; 1 if the game sized its
-    // viewport from the map itself)
-    float enlarged = roundf((float)g_map_size / game->Width);
-    enlarged = enlarged >= 2 ? enlarged : 1.0f;
-    const bool zoom = g_refit && g_zoom_on;
-    if (!zoom && enlarged == 1) {
-        return;
-    }
-    const WSModShadowViewport filled = {
-            .x = game->TopLeftX * enlarged, .y = game->TopLeftY * enlarged,
-            .width = game->Width * enlarged, .height = game->Height * enlarged,
-        };
-    const WSModShadowViewport zoomed = zoom ? wsmod_shadow_zoom_viewport(&g_zoom, (float)g_map_size, filled) : filled;
+    // what is bound is the game's (its first, or one it set since): that is what goes back when the pass ends
+    memcpy(g_map_pass.game_scissors, rects, count * sizeof rects[0]);
+    g_map_pass.game_scissor_count = count;
+    g_map_pass.scissor_swapped = true;
+    ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
+}
+
+/// At each draw into the map: our viewport and rasterizer state bound, unless they still are.
+static void map_draw(ID3D11DeviceContext* c) {
     D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-    memcpy(viewports, g_saved_viewports, g_saved_viewport_count * sizeof viewports[0]);
-    viewports[0].TopLeftX = zoomed.x;
-    viewports[0].TopLeftY = zoomed.y;
-    viewports[0].Width = zoomed.width;
-    viewports[0].Height = zoomed.height;
-    ID3D11DeviceContext_RSSetViewports(c, g_saved_viewport_count, viewports);
-    g_viewport_swapped = true;
-    zoom_depth_bias(c, enlarged * (zoom ? g_zoom.scale : 1.0f));
+    UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext_RSGetViewports(c, &count, viewports);
+    const bool new_viewport = !g_map_pass.active || !count ||
+        memcmp(&viewports[0], &g_map_pass.bound_viewport, sizeof viewports[0]) != 0;
+    if (new_viewport && count) {
+        // the game set a viewport of its own (or the pass begins): ours from it
+        if (g_map_pass.viewport_swapped) {
+            g_map_pass.viewport_swapped = false; // the game replaced ours; its own is what it set now
+        }
+        D3D11_VIEWPORT ours;
+        if (map_viewport(&viewports[0], &ours, &g_map_pass.texel_factor)) {
+            memcpy(g_map_pass.game_viewports, viewports, count * sizeof viewports[0]);
+            g_map_pass.game_viewport_count = count;
+            viewports[0] = ours;
+            ID3D11DeviceContext_RSSetViewports(c, count, viewports);
+            g_map_pass.viewport_swapped = true;
+        }
+        g_map_pass.bound_viewport = viewports[0];
+    }
+    ID3D11RasterizerState* raster = nullptr;
+    ID3D11DeviceContext_RSGetState(c, &raster);
+    if (!g_map_pass.active || new_viewport || raster != g_map_pass.bound_raster) {
+        // the game set a state of its own (or the pass or its viewport is new: the bias follows the texels)
+        if (g_map_pass.raster_swapped && raster == g_map_pass.bound_raster) {
+            // ours is still bound, the texels changed: from the game's state again
+            ID3D11RasterizerState_Release(raster);
+            raster = g_map_pass.game_raster;
+            ID3D11RasterizerState_AddRef(raster);
+        }
+        map_raster(c, raster); // takes the reference
+    }
+    else {
+        RELEASE(raster);
+    }
+    if (g_map_pass.scissor_on) {
+        map_scissor(c);
+    }
+    g_map_pass.active = true;
+}
+
+/// When the shadow pass ends: the game's own state back, exactly as it had it.
+static void end_map_pass(ID3D11DeviceContext* c) {
+    if (!g_map_pass.active) {
+        return;
+    }
+    if (g_map_pass.raster_swapped) {
+        ID3D11DeviceContext_RSSetState(c, g_map_pass.game_raster);
+        RELEASE(g_map_pass.game_raster);
+    }
+    if (g_map_pass.viewport_swapped) {
+        ID3D11DeviceContext_RSSetViewports(c, g_map_pass.game_viewport_count, g_map_pass.game_viewports);
+    }
+    if (g_map_pass.scissor_swapped) {
+        ID3D11DeviceContext_RSSetScissorRects(c, g_map_pass.game_scissor_count, g_map_pass.game_scissors);
+    }
+    g_map_pass = (typeof(g_map_pass)){0};
 }
 
 /// At a lighting draw that reads the map: makes the copies of its cb1 with the map rows changed to match the zoom
@@ -1521,6 +1610,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
             return; // our own passes, at a lighting draw
         }
     }
+    end_map_pass(c); // whatever the game binds now, its own state goes back first
     g_into_map = false;
     if (!depth) {
         return;
@@ -1660,10 +1750,11 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     if (g_into_map) {
         if (g_refit || g_map_wanted) {
-            zoom_viewport(c);
+            map_draw(c);
         }
         return nullptr;
     }
+    end_map_pass(c); // (the targets changed first, but in case)
     ID3D11PixelShader* shader = nullptr;
     if (!reads_shadow(c, &shader)) {
         if (g_log_shadow) {
@@ -1696,27 +1787,14 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return nullptr;
 }
 
-/// After a draw: puts back the game's viewport, rasterizer state, cb1 or t2, if before_draw changed them.
+/// After a draw: puts back the game's cb1 or t2, if before_draw changed them. (The map's viewport and rasterizer state
+/// stay for the whole shadow pass: end_map_pass.)
 static void after_draw(ID3D11DeviceContext* c) {
     if (g_gbuffer_swapped) {
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_saved_gbuffer);
         RELEASE(g_saved_gbuffer);
         g_saved_gbuffer = nullptr;
         g_gbuffer_swapped = false;
-    }
-    if (g_raster_swapped) {
-        ID3D11DeviceContext_RSSetState(c, g_saved_raster);
-        RELEASE(g_saved_raster);
-        g_saved_raster = nullptr;
-        g_raster_swapped = false;
-    }
-    if (g_viewport_swapped) {
-        ID3D11DeviceContext_RSSetViewports(c, g_saved_viewport_count, g_saved_viewports);
-        g_viewport_swapped = false;
-    }
-    if (g_scissor_swapped) {
-        ID3D11DeviceContext_RSSetScissorRects(c, g_saved_scissor_count, g_saved_scissors);
-        g_scissor_swapped = false;
     }
     if (g_rows_swapped) {
         if (g_context1 && g_saved_rows_count) {

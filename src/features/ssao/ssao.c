@@ -944,6 +944,9 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
 
 /// The pixel shader bound now (with a reference, or NULL), and which lighting shader it is, from the mark
 /// create_pixel_shader_detour left on it.
+static ID3D11PixelShader* g_last_shader; // the shader the last draw had, with a reference (so its address is not
+static WSModLightingShader g_last_role; // reused by another while it is remembered), and its mark
+
 static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelShader** bound) {
     WSModLightingShader shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
     *bound = nullptr;
@@ -951,10 +954,18 @@ static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelSha
     if (!*bound) {
         return shader;
     }
+    // draws in a row mostly share a shader, and reading its mark takes a lock in DXVK
+    if (*bound == g_last_shader) {
+        return g_last_role;
+    }
     UINT size = sizeof shader;
     if (FAILED(ID3D11PixelShader_GetPrivateData(*bound, &ROLE_GUID, &size, &shader)) || size != sizeof shader) {
         shader = (WSModLightingShader){.role = WSMOD_LIGHTING_NONE, .variant = -1};
     }
+    RELEASE(g_last_shader);
+    ID3D11PixelShader_AddRef(*bound);
+    g_last_shader = *bound;
+    g_last_role = shader;
     return shader;
 }
 
