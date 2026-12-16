@@ -2,9 +2,11 @@
 //
 // How a frame of the game looks (from frame_probe): the G-buffer is drawn, then a lighting round adds every light
 // into a lit-image target (FillPS marks a light's volume in the stencil, LightSunSkyPS and LightPS light it), then
-// fog (FogDepthPS, FogPS) follows. A second round relights the scene with grass and clutter into another target,
-// and a 64x64 round lights a preview. Here a round starts at its first lighting draw and ends at the first draw
-// that is not one, or at a draw into another target.
+// fog (FogDepthPS, FogPS) follows. A second round relights the scene with grass and clutter into another target.
+// The water is lit later (from a linear depth of its own), and the character portraits through small viewports on
+// the scene's targets, one straight before the scene's own lighting; those rounds are left alone. Here a round
+// starts at its first lighting draw and ends at the first draw that is not one, or at a draw into another target or
+// through another viewport. The scene's rounds are split in two by a draw in the middle; each half is a round.
 //
 // The game already has a slot for ambient occlusion: LightSunSkyPS multiplies its sky light (and only that) by the
 // alpha of the G-buffer target it reads as t2, which also holds the normals. So by default (ambient_only) the
@@ -12,6 +14,13 @@
 // only, and the alpha is put back from a copy when the round ends (the second round relights the same G-buffer).
 // With ambient_only = no, the occlusion is multiplied into the lit image when the round ends instead, which also
 // darkens direct light.
+//
+// LightSunSkyPS comes in pairs of variants: the odd one multiplies the sky light by that alpha, the even one is the
+// same shader without the multiply. The game picks the even one for its light volumes, for the clutter round and, as
+// the camera moves, for more of the screen, so the occlusion would come and go. While the occlusion is in the
+// alpha, every even variant is drawn with its odd partner instead. The partner is the game's own shader when it has
+// made it; otherwise it is made from the next variant in the .sho file, which the game holds in memory and which
+// sits right after the even one's bytecode (it is used only if it is readable and its checksum is the partner's).
 //
 // What the passes need is taken from the game's own lighting draws: the depth and normal views LightSunSkyPS reads
 // as t3 and t2, and the camera constants (the first 48 bytes of its cb0, copied on the GPU into a buffer of ours).
@@ -34,10 +43,12 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
+#include <math.h>
 #include <stdatomic.h>
+#include <string.h>
 
 static const char* const KEYS[] = {"strength", "radius_cm", "ambient_only", "show_ao", "log_cost", nullptr};
-constexpr uint32_t DEFAULT_STRENGTH = 150; // percent
+constexpr uint32_t DEFAULT_STRENGTH = 250; // percent
 constexpr uint32_t MAX_STRENGTH = 400;
 constexpr uint32_t DEFAULT_RADIUS_CM = 250;
 constexpr uint32_t MIN_RADIUS_CM = 10;
@@ -89,6 +100,9 @@ static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context;
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; NULL if there is none
 static atomic_uint g_lighting_shaders; // how many of the game's lighting shaders were made (for the log)
+// LightSunSkyPS's odd variants (the ones that apply the ambient occlusion), by variant, with a reference; made on
+// any thread, used on the one that renders
+static _Atomic(ID3D11PixelShader*) g_with_occlusion[WSMOD_SUN_VARIANTS];
 
 // ---------------------------------------------------------------------------------------------------------------
 // what is only touched by the thread that renders (all the draws are on the immediate context)
@@ -132,8 +146,11 @@ static Scene g_scene;
 /// The lighting round in progress.
 typedef struct {
     bool open;
-    bool skip;        // a preview round, or the scene's views do not fit it
+    bool skip;        // not a round that lights the scene (see lights_the_scene), or nothing could be made for it
     bool took_camera; // the camera and views were refreshed from this round's lighting
+    FLOAT viewport_width; // the viewport the round started with: the character portrait is lit on the same target
+    FLOAT viewport_height; // through a small viewport, straight before the scene
+    bool decided;     // whether the round lights the scene was worked out (at its first draw that binds textures)
     bool applied;     // the occlusion went into the G-buffer's alpha: put it back at the end
     ID3D11RenderTargetView* lit; // the game's lit-image target, with a reference
 } Round;
@@ -159,6 +176,8 @@ static bool g_said_running;
 static bool g_said_no_views;
 static bool g_said_no_target;
 static bool g_said_offset_buffer;
+static bool g_said_swapping;
+static bool g_said_no_partner[WSMOD_SUN_VARIANTS];
 
 // ---------------------------------------------------------------------------------------------------------------
 // making our objects
@@ -659,16 +678,62 @@ static void say_running(const UINT width, const UINT height) {
     }
 }
 
-/// A round starts at its first lighting draw. With ambient_only, the occlusion goes into the G-buffer's alpha now,
-/// before any of the round's lighting reads it.
-static void start_round(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit) {
-    g_round = (Round){.open = true, .lit = lit};
+/// Whether a round lights the scene, at its first draw that binds textures: its viewport covers the whole target (the
+/// game lights its character portraits, 52x52 and 64x64, through a small viewport on a full-size target, with the
+/// portrait camera's constants), and the depth it reads (t3) is a depth buffer (the water is lit from a linear depth
+/// of its own, which the occlusion knows nothing of).
+static bool lights_the_scene(ID3D11DeviceContext* c, const UINT width, const UINT height) {
+    D3D11_VIEWPORT viewport = {0};
+    UINT count = 1;
+    ID3D11DeviceContext_RSGetViewports(c, &count, &viewport);
+    // the game offsets its viewports by half a pixel
+    if (count < 1 || fabsf(viewport.TopLeftX) > 1.0f || fabsf(viewport.TopLeftY) > 1.0f ||
+        fabsf(viewport.Width - (FLOAT)width) > 1.0f || fabsf(viewport.Height - (FLOAT)height) > 1.0f) {
+        return false;
+    }
+    ID3D11ShaderResourceView* depth = nullptr;
+    ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
+    if (!depth) {
+        return false;
+    }
+    ID3D11Resource* resource = nullptr;
+    ID3D11ShaderResourceView_GetResource(depth, &resource);
+    ID3D11ShaderResourceView_Release(depth);
+    bool is_depth = false;
+    if (resource) {
+        D3D11_RESOURCE_DIMENSION dimension;
+        ID3D11Resource_GetType(resource, &dimension);
+        if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+            D3D11_TEXTURE2D_DESC desc;
+            ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
+            is_depth = (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0;
+        }
+        ID3D11Resource_Release(resource);
+    }
+    return is_depth;
+}
+
+/// Whether the pixel shader has a texture in slot 3 (the depth, for the lighting shaders).
+static bool has_depth_bound(ID3D11DeviceContext* c) {
+    ID3D11ShaderResourceView* depth = nullptr;
+    ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
+    RELEASE(depth);
+    return depth != nullptr;
+}
+
+/// Works out whether the round in progress lights the scene, at its first draw that binds the G-buffer (a round
+/// opens with FillPS draws that bind no textures). With ambient_only, the occlusion goes into the G-buffer's alpha
+/// now, before any of the round's sky light reads it.
+static void decide_round(ID3D11DeviceContext* c) {
+    g_round.decided = true;
+    ID3D11RenderTargetView* lit = g_round.lit;
     UINT width = 0;
     UINT height = 0;
     if (lit) {
         view_size((ID3D11View*)lit, &width, &height);
     }
-    if (width < MIN_TARGET_SIZE || height < MIN_TARGET_SIZE || !ready_for(width, height)) {
+    if (width < MIN_TARGET_SIZE || height < MIN_TARGET_SIZE || !lights_the_scene(c, width, height) ||
+        !ready_for(width, height)) {
         g_round.skip = true;
         return;
     }
@@ -699,7 +764,7 @@ static void start_round(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit) {
 /// A round ends at the first draw that is not lighting. With ambient_only the G-buffer's alpha is put back (and
 /// with show_ao the occlusion is drawn over the lit image); otherwise the occlusion is multiplied into the lit image.
 static void end_round(ID3D11DeviceContext* c) {
-    if (!g_round.skip && !g_res.broken) {
+    if (g_round.decided && !g_round.skip && !g_res.broken) {
         if (g_ambient_only) {
             if (g_round.applied) {
                 ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_texture,
@@ -720,99 +785,235 @@ static void end_round(ID3D11DeviceContext* c) {
     g_round = (Round){0};
 }
 
-/// The role of the pixel shader bound now, from the mark create_pixel_shader_detour left on it.
-static WSModLightingRole current_role(ID3D11DeviceContext* c) {
-    ID3D11PixelShader* shader = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &shader, nullptr, nullptr);
-    if (!shader) {
-        return WSMOD_LIGHTING_NONE;
+/// The pixel shader bound now (with a reference, or NULL), and which lighting shader it is, from the mark
+/// create_pixel_shader_detour left on it.
+static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelShader** bound) {
+    WSModLightingShader shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
+    *bound = nullptr;
+    ID3D11DeviceContext_PSGetShader(c, bound, nullptr, nullptr);
+    if (!*bound) {
+        return shader;
     }
-    WSModLightingRole role = WSMOD_LIGHTING_NONE;
-    UINT size = sizeof role;
-    if (FAILED(ID3D11PixelShader_GetPrivateData(shader, &ROLE_GUID, &size, &role)) || size != sizeof role) {
-        role = WSMOD_LIGHTING_NONE;
+    UINT size = sizeof shader;
+    if (FAILED(ID3D11PixelShader_GetPrivateData(*bound, &ROLE_GUID, &size, &shader)) || size != sizeof shader) {
+        shader = (WSModLightingShader){.role = WSMOD_LIGHTING_NONE, .variant = -1};
     }
-    ID3D11PixelShader_Release(shader);
-    return role;
+    return shader;
+}
+
+/// For an even LightSunSkyPS variant while the occlusion is in the G-buffer's alpha: its odd partner, which applies
+/// it. NULL to draw with the game's shader.
+static ID3D11PixelShader* partner_for(const WSModLightingShader shader) {
+    if (!g_round.applied || (shader.role != WSMOD_LIGHTING_SUN && shader.role != WSMOD_LIGHTING_SUN_DEPTH) ||
+        shader.variant < 0 || shader.variant >= WSMOD_SUN_VARIANTS || shader.variant % 2 != 0) {
+        return nullptr;
+    }
+    ID3D11PixelShader* partner = atomic_load_explicit(&g_with_occlusion[shader.variant + 1], memory_order_acquire);
+    if (!partner && !g_said_no_partner[shader.variant]) {
+        g_said_no_partner[shader.variant] = true;
+        wsmod_log("ssao: the game drew LightSunSkyPS variant %d, which leaves out ambient occlusion, and variant %d "
+                  "is not there to draw it with; those parts stay without it", shader.variant, shader.variant + 1);
+    }
+    else if (partner && !g_said_swapping) {
+        g_said_swapping = true;
+        wsmod_log("ssao: drawing the game's sky light with its ambient-occlusion variant where it had left it out "
+                  "(first: %d for %d)", shader.variant + 1, shader.variant);
+    }
+    return partner;
 }
 
 /// Before each of the game's draws: follows the lighting rounds.
-static void before_draw(ID3D11DeviceContext* c) {
+///
+/// @return the shader to draw with in place of the game's (see partner_for), or NULL.
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
-        return;
+        return nullptr;
     }
     if (g_res.broken) {
         if (g_round.open) {
             end_round(c); // gives back the round's references (and the G-buffer's alpha)
         }
-        return;
+        return nullptr;
     }
-    const WSModLightingRole role = current_role(c);
-    if (role == WSMOD_LIGHTING_NONE) {
+    ID3D11PixelShader* bound = nullptr;
+    const WSModLightingShader shader = current_shader(c, &bound);
+    RELEASE(bound); // the context keeps it; only compared and handed back below
+    if (shader.role == WSMOD_LIGHTING_NONE) {
         if (g_round.open) {
             end_round(c);
             if (g_log_cost) {
                 timing_collect(c);
             }
         }
-        return;
+        return nullptr;
     }
     ID3D11RenderTargetView* lit = nullptr;
     ID3D11DeviceContext_OMGetRenderTargets(c, 1, &lit, nullptr);
-    if (g_round.open && lit != g_round.lit) {
-        end_round(c); // straight into the next round, on another target
+    D3D11_VIEWPORT viewport = {0};
+    UINT viewports = 1;
+    ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
+    if (g_round.open && (lit != g_round.lit || viewport.Width != g_round.viewport_width ||
+                         viewport.Height != g_round.viewport_height)) {
+        end_round(c); // straight into the next round, on another target or through another viewport
     }
     if (!g_round.open) {
-        start_round(c, lit); // keeps the reference
+        g_round = (Round){.open = true, .lit = lit, .viewport_width = viewport.Width,
+                          .viewport_height = viewport.Height}; // keeps the reference
     }
     else {
         RELEASE(lit);
     }
+    if (!g_round.decided && (shader.role != WSMOD_LIGHTING_FILL || has_depth_bound(c))) {
+        decide_round(c);
+    }
     // LightSunSkyPS variants that read the hardware depth carry the camera; the first of each full-size round
     // refreshes it (for the next round with ambient_only, for this one otherwise)
-    if (role == WSMOD_LIGHTING_SUN_DEPTH && !g_round.skip && !g_round.took_camera) {
+    if (shader.role == WSMOD_LIGHTING_SUN_DEPTH && !g_round.skip && !g_round.took_camera) {
         g_round.took_camera = true;
         take_camera(c);
     }
+    return partner_for(shader);
+}
+
+/// Binds `partner` for one draw of the game's, then puts the game's shader back.
+static ID3D11PixelShader* swap_in(ID3D11DeviceContext* c, ID3D11PixelShader* partner) {
+    ID3D11PixelShader* game = nullptr;
+    ID3D11DeviceContext_PSGetShader(c, &game, nullptr, nullptr);
+    ID3D11DeviceContext_PSSetShader(c, partner, nullptr, 0);
+    return game;
+}
+
+static void swap_out(ID3D11DeviceContext* c, ID3D11PixelShader* game) {
+    ID3D11DeviceContext_PSSetShader(c, game, nullptr, 0);
+    RELEASE(game);
 }
 
 static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* c, const UINT count, const UINT first) {
-    before_draw(c);
+    ID3D11PixelShader* partner = before_draw(c);
+    if (!partner) {
+        g_real_draw(c, count, first);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, partner);
     g_real_draw(c, count, first);
+    swap_out(c, game);
 }
 
 static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* c, const UINT count, const UINT first,
                                                   const INT base) {
-    before_draw(c);
+    ID3D11PixelShader* partner = before_draw(c);
+    if (!partner) {
+        g_real_draw_indexed(c, count, first, base);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, partner);
     g_real_draw_indexed(c, count, first, base);
+    swap_out(c, game);
 }
 
 static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* c, const UINT count, const UINT instances,
                                                     const UINT first, const UINT first_instance) {
-    before_draw(c);
+    ID3D11PixelShader* partner = before_draw(c);
+    if (!partner) {
+        g_real_draw_instanced(c, count, instances, first, first_instance);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, partner);
     g_real_draw_instanced(c, count, instances, first, first_instance);
+    swap_out(c, game);
 }
 
 static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext* c, const UINT count,
                                                             const UINT instances, const UINT first, const INT base,
                                                             const UINT first_instance) {
-    before_draw(c);
+    ID3D11PixelShader* partner = before_draw(c);
+    if (!partner) {
+        g_real_draw_indexed_instanced(c, count, instances, first, base, first_instance);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, partner);
     g_real_draw_indexed_instanced(c, count, instances, first, base, first_instance);
+    swap_out(c, game);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // the device
 
-/// Marks the game's lighting shaders as they are made, so a draw can tell them apart without a lookup table.
+/// Whether `size` bytes from `start` can be read: committed memory, readable, not a guard page.
+static bool readable(const unsigned char* start, const size_t size) {
+    const unsigned char* at = start;
+    while (at < start + size) {
+        MEMORY_BASIC_INFORMATION info;
+        if (VirtualQuery(at, &info, sizeof info) != sizeof info || info.State != MEM_COMMIT ||
+            (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
+            !(info.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
+                              PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
+            return false;
+        }
+        at = (const unsigned char*)info.BaseAddress + info.RegionSize;
+    }
+    return true;
+}
+
+/// Keeps an odd variant (with a reference) unless one is kept already; otherwise gives the reference back.
+static void keep_with_occlusion(const int variant, ID3D11PixelShader* shader) {
+    ID3D11PixelShader* none = nullptr;
+    if (!atomic_compare_exchange_strong_explicit(&g_with_occlusion[variant], &none, shader, memory_order_acq_rel,
+                                                 memory_order_acquire)) {
+        ID3D11PixelShader_Release(shader);
+    }
+}
+
+/// When the game makes an even LightSunSkyPS variant, makes its odd partner from the bytecode that follows it in the
+/// game's copy of the .sho file: the next "DXBC" within 16 bytes, if it is readable and has the partner's checksum.
+static void make_partner(ID3D11Device* device, const unsigned char* bytecode, const SIZE_T size, const int variant) {
+    if (atomic_load_explicit(&g_with_occlusion[variant + 1], memory_order_acquire)) {
+        return;
+    }
+    for (SIZE_T gap = 0; gap <= 16; gap += 4) {
+        const unsigned char* next = bytecode + size + gap;
+        if (!readable(next, 32) || memcmp(next, "DXBC", 4) != 0) {
+            continue;
+        }
+        uint32_t next_size = 0;
+        memcpy(&next_size, next + 24, sizeof next_size);
+        if (next_size < 32 || next_size > 1u << 20 || !readable(next, next_size)) {
+            return;
+        }
+        const WSModLightingShader partner = wsmod_lighting_shader(next, next_size);
+        if (partner.variant != variant + 1) {
+            return;
+        }
+        ID3D11PixelShader* shader = nullptr;
+        if (SUCCEEDED(g_real_create_pixel_shader(device, next, next_size, nullptr, &shader)) && shader) {
+            keep_with_occlusion(variant + 1, shader);
+        }
+        return;
+    }
+}
+
+/// Marks the game's lighting shaders as they are made, so a draw can tell them apart without a lookup table, and
+/// keeps or makes the LightSunSkyPS variants that apply the ambient occlusion.
 static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device, const void* bytecode,
                                                             const SIZE_T size, ID3D11ClassLinkage* linkage,
                                                             ID3D11PixelShader** shader) {
     const HRESULT hr = g_real_create_pixel_shader(device, bytecode, size, linkage, shader);
-    if (SUCCEEDED(hr) && shader && *shader) {
-        const WSModLightingRole role = wsmod_lighting_role(bytecode, size);
-        if (role != WSMOD_LIGHTING_NONE &&
-            SUCCEEDED(ID3D11PixelShader_SetPrivateData(*shader, &ROLE_GUID, sizeof role, &role))) {
-            atomic_fetch_add(&g_lighting_shaders, 1);
+    if (FAILED(hr) || !shader || !*shader) {
+        return hr;
+    }
+    const WSModLightingShader found = wsmod_lighting_shader(bytecode, size);
+    if (found.role == WSMOD_LIGHTING_NONE ||
+        FAILED(ID3D11PixelShader_SetPrivateData(*shader, &ROLE_GUID, sizeof found, &found))) {
+        return hr;
+    }
+    atomic_fetch_add(&g_lighting_shaders, 1);
+    if (found.variant >= 0 && found.variant < WSMOD_SUN_VARIANTS && g_ambient_only) {
+        if (found.variant % 2 == 1) {
+            ID3D11PixelShader_AddRef(*shader);
+            keep_with_occlusion(found.variant, *shader);
+        }
+        else {
+            make_partner(device, bytecode, size, found.variant);
         }
     }
     return hr;
@@ -941,7 +1142,7 @@ const WSModFeature wsmod_ssao_feature = {
         "# together with frame_probe.\n",
         .default_settings =
         "# how dark hidden places get, in percent (0-400)\n"
-        "# strength = 150\n"
+        "# strength = 250\n"
         "# how far around each point to look for things that hide it, in centimetres of the game world (10-1000)\n"
         "# radius_cm = 250\n"
         "# yes = darken only ambient (sky) light, as the game's lighting expects; no = darken the lit image, sun too\n"

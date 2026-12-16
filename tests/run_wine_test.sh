@@ -309,7 +309,7 @@ expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D
 expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 80 cm, ambient light only"
 printf '%s\n' '[ssao]' 'enabled = yes' 'ambient_only = no' 'log_cost = yes' > "$SETTINGS"
 run_again stdout6d.txt
-expect "ssao: ambient_only = no and log_cost are read" "$DIR/wsmod.log" "ssao: strength 150%, radius 250 cm, all light, log_cost"
+expect "ssao: ambient_only = no and log_cost are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, all light, log_cost"
 printf '%s\n' '[ssao]' 'enabled = yes' 'radius_cm = 5' > "$SETTINGS"
 run_again stdout6c.txt
 expect "ssao: a radius below 10 cm is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"

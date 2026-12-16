@@ -1,7 +1,7 @@
 // lighting_shaders - which of the game's pixel shaders draw its lighting
 //
-// The ssao feature needs to know when the game lights the scene: the occlusion goes on the lit image when the last
-// lighting draw is done. The game's shaders are told apart by their DXBC checksum (bytes 4-19 of the bytecode),
+// The ssao feature needs to know when the game lights the scene, and which LightSunSkyPS variants apply the
+// G-buffer's ambient occlusion. The game's shaders are told apart by their DXBC checksum (bytes 4-19 of the bytecode),
 // which is the same for every copy of the game. Pure data and a lookup, so it is tested on the host.
 //
 // SPDX-License-Identifier: MIT
@@ -23,11 +23,22 @@ typedef enum {
     WSMOD_LIGHTING_POINT, // LightPS: a light in a volume
 } WSModLightingRole;
 
-/// The role of a pixel shader, from its bytecode.
+/// How many variants LightSunSkyPS has. The odd ones multiply the sky light by the G-buffer's ambient occlusion
+/// (t2.w); variant n & ~1 is the same shader without that multiply.
+#define WSMOD_SUN_VARIANTS 96
+
+/// One of the game's lighting shaders.
+typedef struct {
+    WSModLightingRole role;
+    int variant; // for WSMOD_LIGHTING_SUN and WSMOD_LIGHTING_SUN_DEPTH: LightSunSkyPS's variant, 0-95; otherwise -1
+} WSModLightingShader;
+
+/// Which lighting shader some bytecode is.
 ///
 /// @param bytecode  The DXBC bytecode the game passed to CreatePixelShader. May be NULL.
 /// @param size      Its size in bytes.
-/// @return WSMOD_LIGHTING_NONE for anything that is not one of the game's lighting shaders, or too short to be DXBC.
-[[nodiscard]] WSModLightingRole wsmod_lighting_role(const void* bytecode, size_t size);
+/// @return role WSMOD_LIGHTING_NONE (variant -1) for anything that is not one of the game's lighting shaders, or too
+///         short to be DXBC.
+[[nodiscard]] WSModLightingShader wsmod_lighting_shader(const void* bytecode, size_t size);
 
 #endif
