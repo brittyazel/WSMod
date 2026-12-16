@@ -49,6 +49,10 @@ typedef struct {
 /// @return False if D3D11CreateDevice cannot be hooked or there are too many listeners; the reason is logged.
 [[nodiscard]] bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener);
 
+/// From now on, logs every 10 seconds the CPU time each listener's callbacks take on the thread that renders (for a
+/// feature's debug_log_cost). Call it from apply, after wsmod_d3d11_listen.
+void wsmod_d3d11_log_cost();
+
 /// The game's Draw, without the hook: for a feature's own passes, which listeners must not see.
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, UINT count, UINT first);
 

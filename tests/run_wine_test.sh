@@ -325,6 +325,9 @@ run_again stdout6l.txt
 expect "shadows: filter = no keeps the game's filter, hide_blob_shadow = no its blob" "$DIR/wsmod.log" "shadows: refit, shadows reach as far as the game has them, the game's filter"
 expect_not "shadows: hide_blob_shadow = no is read" "$DIR/wsmod.log" "no blob shadow"
 expect_not "shadows: map_size = 0 keeps the game's map" "$DIR/wsmod.log" "a map of"
+printf '%s\n' '[shadows]' 'enabled = yes' 'debug_log_cost = yes' > "$SETTINGS"
+run_again stdout6n.txt
+expect "shadows: debug_log_cost is read" "$DIR/wsmod.log" "a map of 8192x8192, debug_log_cost"
 printf '%s\n' '[shadows]' 'enabled = yes' 'filter_radius_cm = 0' > "$SETTINGS"
 run_again stdout6m.txt
 expect "shadows: a filter radius of 0 is rejected"   "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"

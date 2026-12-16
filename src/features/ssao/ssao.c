@@ -1186,6 +1186,9 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_d3d11_listen("ssao", &LISTENER)) {
         return;
     }
+    if (g_log_cost) {
+        wsmod_d3d11_log_cost();
+    }
     char detail_text[64] = "no detail";
     if (g_detail_radius > 0) {
         snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm", detail_strength, detail_radius_cm);

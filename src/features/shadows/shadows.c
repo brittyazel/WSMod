@@ -35,7 +35,7 @@
 
 static const char* const KEYS[] = {
         "refit", "map_size", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m",
-        "shadow_ambient_percent", "hide_blob_shadow",
+        "shadow_ambient_percent", "hide_blob_shadow", "debug_log_cost",
         "debug_log_shadow", nullptr
     };
 
@@ -121,6 +121,9 @@ static ULONGLONG g_pass_next;
 // with debug_log_shadow: pixel shaders seen with the map bound that are not marked as reading it (identity only)
 #define OTHER_READERS 16
 static ID3D11PixelShader* g_other_readers[OTHER_READERS];
+#define CHECKED_SHADERS 1024 // shaders already looked at (identity only)
+#define CHECKED_SLOTS 16 // the texture slots looked at: the game uses t0-t15
+static ID3D11PixelShader* g_checked_shaders[CHECKED_SHADERS];
 static UINT g_other_reader_count;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -346,6 +349,159 @@ static void shadow_read(ID3D11DeviceContext* c) {
             "shadows: the filter, since the last log: %u lighting draws given its shadow, the shadow worked out %u "
             "times, the G-buffer copied %u times", g_filter_counts[0], g_filter_counts[1], g_filter_counts[2]);
         memset(g_filter_counts, 0, sizeof g_filter_counts);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// GPU time (debug_log_cost)
+//
+// Timestamps around the game's shadow pass (from the first draw into the map to the first draw elsewhere), our filter's
+// shadow and its G-buffer copy, and the whole frame (from one shadow pass to the next), read back a few frames later
+// without waiting. Every 10 seconds: what each took per frame on average, and its longest.
+
+typedef enum {
+    COST_MAP,
+    COST_FILTER,
+    COST_COPY,
+    COST_FRAME,
+    COST_KINDS,
+} CostKind;
+
+static const char* const COST_NAMES[COST_KINDS] = {"the game's shadow pass", "our filter", "the G-buffer copy", "frame"};
+
+#define COST_SLOTS 32
+#define COST_LOG_MS 10000
+
+typedef struct {
+    bool pending;
+    CostKind kind;
+    ID3D11Query* disjoint;
+    ID3D11Query* start;
+    ID3D11Query* end;
+} CostSlot;
+
+static bool g_log_cost;
+static CostSlot g_cost_slots[COST_SLOTS];
+static unsigned g_cost_next;
+static double g_cost_total_ms[COST_KINDS];
+static double g_cost_max_ms[COST_KINDS];
+static unsigned g_cost_count[COST_KINDS];
+static unsigned g_cost_frames; // shadow passes begun since the last log
+static ULONGLONG g_cost_log_next;
+static int g_cost_map_slot = -1; // the shadow pass being timed
+static int g_cost_frame_slot = -1; // the frame being timed
+static bool g_cost_lit = true; // a lighting draw read the map since the last shadow pass began
+
+/// Starts timing `kind`. Returns the slot, or -1 (off, or the GPU is that far behind).
+static int cost_begin(ID3D11DeviceContext* c, const CostKind kind) {
+    if (!g_log_cost) {
+        return -1;
+    }
+    CostSlot* t = &g_cost_slots[g_cost_next];
+    if (t->pending) {
+        return -1;
+    }
+    if (!t->disjoint) {
+        const D3D11_QUERY_DESC disjoint = {.Query = D3D11_QUERY_TIMESTAMP_DISJOINT};
+        const D3D11_QUERY_DESC stamp = {.Query = D3D11_QUERY_TIMESTAMP};
+        if (FAILED(ID3D11Device_CreateQuery(g_device, &disjoint, &t->disjoint)) ||
+            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->start)) ||
+            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->end))) {
+            wsmod_log("shadows: could not make timing queries; debug_log_cost is off");
+            g_log_cost = false;
+            return -1;
+        }
+    }
+    t->kind = kind;
+    ID3D11DeviceContext_Begin(c, (ID3D11Asynchronous*)t->disjoint);
+    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->start);
+    const int slot = (int)g_cost_next;
+    g_cost_next = (g_cost_next + 1) % COST_SLOTS;
+    return slot;
+}
+
+static void cost_end(ID3D11DeviceContext* c, const int slot) {
+    if (slot < 0) {
+        return;
+    }
+    CostSlot* t = &g_cost_slots[slot];
+    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->end);
+    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->disjoint);
+    t->pending = true;
+}
+
+/// Takes the timings that have reached the CPU, and logs every COST_LOG_MS.
+static void cost_collect(ID3D11DeviceContext* c) {
+    for (int i = 0; i < COST_SLOTS; i++) {
+        CostSlot* t = &g_cost_slots[i];
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
+        if (!t->pending || ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->disjoint, &disjoint,
+                                                       sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
+            continue;
+        }
+        UINT64 start = 0;
+        UINT64 end = 0;
+        if (ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->start, &start, sizeof start,
+                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
+            ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->end, &end, sizeof end,
+                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
+            continue;
+        }
+        t->pending = false;
+        if (disjoint.Disjoint || disjoint.Frequency == 0 || end < start) {
+            continue;
+        }
+        const double ms = (double)(end - start) * 1000.0 / (double)disjoint.Frequency;
+        g_cost_total_ms[t->kind] += ms;
+        g_cost_max_ms[t->kind] = ms > g_cost_max_ms[t->kind] ? ms : g_cost_max_ms[t->kind];
+        g_cost_count[t->kind]++;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_cost_log_next) {
+        return;
+    }
+    if (g_cost_log_next && g_cost_frames) {
+        char line[512];
+        int used = snprintf(line, sizeof line, "shadows: GPU time per frame over %u frames (%.0f a second):",
+                            g_cost_frames, g_cost_frames * 1000.0 / (double)(now - g_cost_log_next + COST_LOG_MS));
+        for (int k = 0; k < COST_KINDS && used > 0 && (size_t)used < sizeof line; k++) {
+            const unsigned n = g_cost_count[k];
+            // the frame's own: its average; the rest may run several times a frame (or not at all): their total over
+            // the frames
+            const double per_frame = k == COST_FRAME ? (n ? g_cost_total_ms[k] / n : 0.0) :
+                g_cost_total_ms[k] / g_cost_frames;
+            used += snprintf(line + used, sizeof line - (size_t)used, "%s %s %.3f ms (%u timed, longest %.3f)",
+                             k ? ";" : "", COST_NAMES[k], per_frame, n, g_cost_max_ms[k]);
+        }
+        wsmod_log("%s", line);
+    }
+    memset(g_cost_total_ms, 0, sizeof g_cost_total_ms);
+    memset(g_cost_max_ms, 0, sizeof g_cost_max_ms);
+    memset(g_cost_count, 0, sizeof g_cost_count);
+    g_cost_frames = 0;
+    g_cost_log_next = now + COST_LOG_MS;
+}
+
+/// When the game binds the map to render it, the first time since a lighting draw read it: a new frame's shadow pass.
+static void cost_map_bound(ID3D11DeviceContext* c) {
+    if (!g_log_cost || !g_cost_lit) {
+        return;
+    }
+    g_cost_lit = false;
+    g_cost_frames++;
+    cost_end(c, g_cost_frame_slot);
+    g_cost_frame_slot = cost_begin(c, COST_FRAME);
+    if (g_cost_map_slot < 0) {
+        g_cost_map_slot = cost_begin(c, COST_MAP);
+    }
+}
+
+/// Before each of the game's draws: the shadow pass ends at the first draw that is not into the map.
+static void cost_draw_seen(ID3D11DeviceContext* c) {
+    if (g_cost_map_slot >= 0 && !g_into_map) {
+        cost_end(c, g_cost_map_slot);
+        g_cost_map_slot = -1;
+        cost_collect(c);
     }
 }
 
@@ -1183,6 +1339,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_filter_res.sampler);
 
     if (!g_filter_res.shadow_fresh) {
+        const int timing = cost_begin(c, COST_FILTER);
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_filter_res.shadow_target, nullptr);
         ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
         ID3D11DeviceContext_PSSetShader(c, g_filter_res.filter, nullptr, 0);
@@ -1190,8 +1347,10 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         g_filter_res.shadow_fresh = true;
         g_filter_res.copy_fresh = false;
         g_filter_counts[1]++;
+        cost_end(c, timing);
     }
     if (!g_filter_res.copy_fresh) {
+        const int timing = cost_begin(c, COST_COPY);
         ID3D11RenderTargetView* const none = nullptr;
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &none, nullptr);
         ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_filter_res.copy, g_filter_res.gbuffer);
@@ -1202,6 +1361,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         wsmod_d3d11_draw(c, 3, 0);
         g_filter_res.copy_fresh = true;
         g_filter_counts[2]++;
+        cost_end(c, timing);
     }
     restore_filter_state(c, &saved);
     g_filter_res.in_passes = false;
@@ -1295,6 +1455,9 @@ static void filter_targets_set(const UINT count, ID3D11RenderTargetView* const* 
     }
 }
 
+static ID3D11DepthStencilState* g_last_depth_state; // the last state looked at, with a reference
+static bool g_last_depth_writes;
+
 /// Before each of the game's draws: the shadow is stale if the draw may change the scene.
 static void filter_draw_seen(ID3D11DeviceContext* c) {
     if (!g_filter_res.shadow_fresh || (!g_filter_res.depth_target && !g_filter_res.gbuffer_target)) {
@@ -1308,11 +1471,17 @@ static void filter_draw_seen(ID3D11DeviceContext* c) {
         if (!state) {
             writes = true; // the default state writes depth
         }
+        else if (state == g_last_depth_state) {
+            writes = g_last_depth_writes;
+            ID3D11DepthStencilState_Release(state);
+        }
         else {
             D3D11_DEPTH_STENCIL_DESC desc;
             ID3D11DepthStencilState_GetDesc(state, &desc);
             writes = desc.DepthEnable && desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL;
-            ID3D11DepthStencilState_Release(state);
+            RELEASE(g_last_depth_state);
+            g_last_depth_state = state; // keeps the reference, so its address is not reused while remembered
+            g_last_depth_writes = writes;
         }
     }
     if (writes) {
@@ -1384,6 +1553,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
     }
     ID3D11Resource_Release(resource);
     if (g_into_map) {
+        cost_map_bound(c);
         g_filter_res.shadow_fresh = false; // a new map: the filter's shadow is worked out again
         latch_zoom(c);
     }
@@ -1397,15 +1567,26 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
     if (!g_shadow_texture || !shader || g_other_reader_count == OTHER_READERS) {
         return;
     }
-    for (UINT i = 0; i < g_other_reader_count; i++) {
-        if (g_other_readers[i] == shader) {
+    // each shader once (its first draw after the map is made): looking at every draw's textures cost more CPU than all
+    // the rest of the feature
+    const size_t key = ((size_t)shader >> 4) % CHECKED_SHADERS;
+    for (size_t probe = 0; probe < CHECKED_SHADERS; probe++) {
+        ID3D11PixelShader** at = &g_checked_shaders[(key + probe) % CHECKED_SHADERS];
+        if (*at == shader) {
             return;
         }
+        if (!*at) {
+            *at = shader; // identity only
+            break;
+        }
+        if (probe + 1 == CHECKED_SHADERS) {
+            return; // full: no more checks
+        }
     }
-    ID3D11ShaderResourceView* views[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT] = {0};
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT, views);
+    ID3D11ShaderResourceView* views[CHECKED_SLOTS] = {0};
+    ID3D11DeviceContext_PSGetShaderResources(c, 0, CHECKED_SLOTS, views);
     int slot = -1;
-    for (int i = 0; i < D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT; i++) {
+    for (int i = 0; i < CHECKED_SLOTS; i++) {
         if (!views[i]) {
             continue;
         }
@@ -1437,23 +1618,36 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
 }
 
 /// Whether the bound pixel shader reads a shadow map; returns it (identity only) in `shader`.
+static ID3D11PixelShader* g_last_shader; // the shader the last draw had, with a reference (so its address is not
+static bool g_last_marked; // reused by another while it is remembered), and whether it reads a shadow map
+
 static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
     *shader = nullptr;
     ID3D11DeviceContext_PSGetShader(c, shader, nullptr, nullptr);
     if (!*shader) {
         return false;
     }
+    // draws in a row mostly share a shader, and reading its mark takes a lock in DXVK
+    if (*shader == g_last_shader) {
+        ID3D11PixelShader_Release(*shader); // the context keeps it
+        return g_last_marked;
+    }
     BYTE mark = 0;
     UINT size = sizeof mark;
     const bool marked = SUCCEEDED(ID3D11PixelShader_GetPrivateData(*shader, &READS_SHADOW_GUID, &size, &mark)) &&
         size == sizeof mark;
-    ID3D11PixelShader_Release(*shader); // the context keeps it
+    RELEASE(g_last_shader);
+    g_last_shader = *shader; // keeps the reference PSGetShader gave
+    g_last_marked = marked;
     return marked;
 }
 
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (!g_refit && !g_filter && !g_log_shadow && !g_map_wanted) {
+    if (!g_refit && !g_filter && !g_log_shadow && !g_map_wanted && !g_log_cost) {
         return nullptr;
+    }
+    if (g_log_cost) {
+        cost_draw_seen(c);
     }
     if (g_filter) {
         filter_draw_seen(c);
@@ -1480,6 +1674,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (g_log_shadow) {
         shadow_capture(c, shader);
     }
+    g_cost_lit = true;
     if (g_filter) {
         (void)make_refit_objects(); // the refit makes them when the map is first rendered; the filter needs them too
     }
@@ -1614,6 +1809,7 @@ static void apply(const WSModIniSection* settings) {
     uint32_t penumbra_mm = DEFAULT_PENUMBRA_MM;
     uint32_t ambient_percent = DEFAULT_AMBIENT_PERCENT;
     bool hide_blob = true;
+    bool log_cost = false;
     uint32_t map_size = DEFAULT_MAP_SIZE;
     char error[160];
     if (!wsmod_ini_section_flag(settings, "refit", &refit, error, sizeof error) ||
@@ -1625,13 +1821,15 @@ static void apply(const WSModIniSection* settings) {
         !wsmod_ini_section_uint(settings, "shadow_ambient_percent", 0, 100, &ambient_percent, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "hide_blob_shadow", &hide_blob, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "map_size", 0, 16384, &map_size, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "debug_log_shadow", &log_shadow, error, sizeof error)) {
+        !wsmod_ini_section_flag(settings, "debug_log_shadow", &log_shadow, error, sizeof error) ||
+        !wsmod_ini_section_flag(settings, "debug_log_cost", &log_cost, error, sizeof error)) {
         wsmod_log("shadows: [shadows] rejected, nothing changed (%s)", error);
         return;
     }
     g_refit = refit;
     g_distance_m = (float)distance_m;
     g_log_shadow = log_shadow;
+    g_log_cost = log_cost;
     g_filter = filter;
     g_radius_m = (float)radius_cm / 100.0f;
     g_penumbra_per_m = (float)penumbra_mm / 1000.0f;
@@ -1652,6 +1850,9 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
     }
+    if (g_log_cost) {
+        wsmod_d3d11_log_cost();
+    }
     char reach[64] = "as far as the game has them";
     if (distance_m) {
         snprintf(reach, sizeof reach, "%u m, further when the camera is zoomed out", distance_m);
@@ -1665,8 +1866,9 @@ static void apply(const WSModIniSection* settings) {
     if (map_size) {
         snprintf(map, sizeof map, ", a map of %ux%u", map_size, map_size);
     }
-    wsmod_log("shadows: %s, shadows reach %s, %s%s%s%s", refit ? "refit" : "no refit", reach, filtering,
-              g_hide_blob ? ", no blob shadow" : "", map, log_shadow ? ", debug_log_shadow" : "");
+    wsmod_log("shadows: %s, shadows reach %s, %s%s%s%s%s", refit ? "refit" : "no refit", reach, filtering,
+              g_hide_blob ? ", no blob shadow" : "", map, log_shadow ? ", debug_log_shadow" : "",
+              log_cost ? ", debug_log_cost" : "");
 }
 
 const WSModFeature wsmod_shadows_feature = {
@@ -1708,7 +1910,10 @@ const WSModFeature wsmod_shadows_feature = {
         "# for debugging only: these fill the log, leave them off to play\n"
         "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n"
         "# and the constants and depth bias of the draws that render the shadow map every minute\n"
-        "# debug_log_shadow = no\n",
+        "# debug_log_shadow = no\n"
+        "# yes = log the GPU time of the game's shadow pass, of our filter and copy, and of the whole frame, and the\n"
+        "# CPU time the features' hooks take, every 10 seconds\n"
+        "# debug_log_cost = no\n",
         .keys = KEYS,
         .apply = apply,
     };

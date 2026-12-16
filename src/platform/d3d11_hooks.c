@@ -11,6 +11,8 @@
 #include "log.h"
 
 #include <stdatomic.h>
+#include <stdio.h>
+#include <x86intrin.h>
 #include <string.h>
 
 #define MAX_LISTENERS 4
@@ -32,7 +34,54 @@ typedef void (STDMETHODCALLTYPE *SetTargetsAndViewsFn)(ID3D11DeviceContext*, UIN
                                                        ID3D11UnorderedAccessView* const*, const UINT*);
 
 static const WSModD3D11Listener* g_listeners[MAX_LISTENERS];
+static const char* g_listener_names[MAX_LISTENERS];
+
 static size_t g_listener_count;
+
+// wsmod_d3d11_log_cost: the CPU time each listener takes on the thread that renders, in time-stamp counter ticks
+// (rdtsc: a timer call per hook would cost as much as what it measures), turned into milliseconds against the tick
+// count every COST_LOG_MS
+#define COST_LOG_MS 10000
+static bool g_cost_on;
+static unsigned long long g_cost_ticks[MAX_LISTENERS];
+static unsigned long long g_cost_draws;
+static unsigned long long g_cost_start_tsc;
+static ULONGLONG g_cost_start_ms;
+
+/// Every COST_LOG_MS: how much of the time the listeners took.
+static void cost_log() {
+    const ULONGLONG now_ms = GetTickCount64();
+    const unsigned long long now_tsc = __rdtsc();
+    if (!g_cost_start_ms) {
+        g_cost_start_ms = now_ms;
+        g_cost_start_tsc = now_tsc;
+        return;
+    }
+    if (now_ms - g_cost_start_ms < COST_LOG_MS) {
+        return;
+    }
+    const double seconds = (double)(now_ms - g_cost_start_ms) / 1000.0;
+    const double ticks_per_ms = (double)(now_tsc - g_cost_start_tsc) / (seconds * 1000.0);
+    char line[512];
+    int used = snprintf(line, sizeof line, "d3d11: CPU time in the features' hooks, a second (of the thread that "
+                        "renders): ");
+    double total = 0;
+    for (size_t i = 0; i < g_listener_count && used > 0 && (size_t)used < sizeof line; i++) {
+        const double ms = (double)g_cost_ticks[i] / ticks_per_ms / seconds;
+        total += ms;
+        used += snprintf(line + used, sizeof line - (size_t)used, "%s%s %.2f ms", i ? ", " : "", g_listener_names[i],
+                         ms);
+        g_cost_ticks[i] = 0;
+    }
+    if (used > 0 && (size_t)used < sizeof line) {
+        snprintf(line + used, sizeof line - (size_t)used, "; %.2f ms in all (%.2f%% of the time), %.0f draws a second",
+                 total, total / 10.0, (double)g_cost_draws / seconds);
+    }
+    wsmod_log("%s", line);
+    g_cost_draws = 0;
+    g_cost_start_ms = now_ms;
+    g_cost_start_tsc = now_tsc;
+}
 static bool g_create_device_hooked;
 static bool g_device_hooked;
 static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are not passed on
@@ -56,9 +105,17 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         return nullptr;
     }
     ID3D11PixelShader* instead = nullptr;
+    if (g_cost_on) {
+        g_cost_draws++;
+        cost_log();
+    }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_draw) {
+            const unsigned long long start = g_cost_on ? __rdtsc() : 0;
             ID3D11PixelShader* shader = g_listeners[i]->before_draw(c);
+            if (g_cost_on) {
+                g_cost_ticks[i] += __rdtsc() - start;
+            }
             if (!instead) {
                 instead = shader;
             }
@@ -74,7 +131,11 @@ static void after_draw(ID3D11DeviceContext* c) {
     }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->after_draw) {
+            const unsigned long long start = g_cost_on ? __rdtsc() : 0;
             g_listeners[i]->after_draw(c);
+            if (g_cost_on) {
+                g_cost_ticks[i] += __rdtsc() - start;
+            }
         }
     }
 }
@@ -157,7 +218,11 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
     }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_set_targets) {
+            const unsigned long long start = g_cost_on ? __rdtsc() : 0;
             g_listeners[i]->before_set_targets(c, count, targets, depth);
+            if (g_cost_on) {
+                g_cost_ticks[i] += __rdtsc() - start;
+            }
         }
     }
 }
@@ -330,6 +395,7 @@ bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
         }
         g_create_device_hooked = true;
     }
+    g_listener_names[g_listener_count] = name;
     g_listeners[g_listener_count++] = listener;
     return true;
 }
@@ -341,4 +407,11 @@ void wsmod_d3d11_draw(ID3D11DeviceContext* context, const UINT count, const UINT
 HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* bytecode, const SIZE_T size,
                                         ID3D11PixelShader** shader) {
     return g_real_create_pixel_shader(device, bytecode, size, nullptr, shader);
+}
+
+void wsmod_d3d11_log_cost() {
+    if (!g_cost_on) {
+        g_cost_on = true;
+        wsmod_log("d3d11: logging the CPU time the features' hooks take, every %d seconds", COST_LOG_MS / 1000);
+    }
 }
