@@ -43,10 +43,21 @@ WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) 
                 .viewport_height = draw->viewport_height
             };
     }
+    round->draws++;
+    if (draw->shader.role == WSMOD_LIGHTING_FILL) {
+        round->fill_draws++;
+    }
+    else if (draw->shader.role == WSMOD_LIGHTING_POINT) {
+        round->point_draws++;
+    }
+    else if (draw->shader.variant >= 0 && draw->shader.variant < 128) {
+        round->sun_variants[draw->shader.variant / 64] |= (uint64_t)1 << (draw->shader.variant % 64);
+    }
     // decided at the first draw that binds the depth: the round opens with FillPS draws that bind nothing
     if (!round->decided && (draw->shader.role != WSMOD_LIGHTING_FILL || draw->depth_bound)) {
         round->decided = true;
         round->scene = lights_the_scene(draw);
+        round->deciding = *draw;
         steps.decide = true;
         steps.scene = round->scene;
     }

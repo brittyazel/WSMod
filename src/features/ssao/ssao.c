@@ -43,10 +43,11 @@
 #include <d3d11_1.h>
 
 #include <stdatomic.h>
+#include <stdio.h>
 #include <string.h>
 
 static const char* const KEYS[] = {
-        "strength", "radius_cm", "half_resolution", "show_ao", "log_cost",
+        "strength", "radius_cm", "half_resolution", "show_ao", "log_cost", "trace",
         nullptr
     };
 static constexpr uint32_t DEFAULT_STRENGTH = 250; // percent
@@ -104,6 +105,8 @@ static float g_radius;
 static float g_strength;
 static bool g_show_ao;
 static bool g_log_cost;
+static bool g_trace;
+static unsigned g_trace_view_changes; // with trace: how often the camera's views changed
 static UINT g_scale; // screen pixels per texel of our occlusion textures: 2 with half_resolution, else 1
 
 static bool g_device_hooked;
@@ -673,6 +676,11 @@ static void take_camera(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
     if (views[0] != g_scene.normal || views[1] != g_scene.depth) {
         g_fresh = false;
+        if (g_trace && (++g_trace_view_changes <= 20 || g_trace_view_changes % 600 == 0)) {
+            wsmod_log("ssao trace: the camera's views changed (%u times so far): normals %p -> %p, depth %p -> %p",
+                      g_trace_view_changes, (void*)g_scene.normal, (void*)views[0], (void*)g_scene.depth,
+                      (void*)views[1]);
+        }
     }
     if (views[0] != g_scene.normal) {
         RELEASE(g_scene.normal);
@@ -737,6 +745,10 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
         draw->viewport_width = viewport.Width;
         draw->viewport_height = viewport.Height;
     }
+    ID3D11ShaderResourceView* normals = nullptr;
+    ID3D11DeviceContext_PSGetShaderResources(c, 2, 1, &normals);
+    draw->normals = (uintptr_t)normals;
+    RELEASE(normals); // only its identity is kept
     ID3D11ShaderResourceView* depth = nullptr;
     ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
     if (!depth) {
@@ -758,6 +770,36 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
     }
 }
 
+/// What came of a round, for the trace.
+typedef enum {
+    OUTCOME_NOT_SCENE = 0, // not a round that lights the scene
+    OUTCOME_APPLIED, // the occlusion went into the G-buffer's alpha
+    OUTCOME_NOT_READY, // our textures could not be made
+    OUTCOME_NO_FIT, // no camera yet, or the depth and normal views are not the target's size
+    OUTCOME_NO_NORMAL_TARGET, // the G-buffer's normal texture cannot be written
+} Outcome;
+
+static const char* const OUTCOME_NAMES[] = {
+        [OUTCOME_NOT_SCENE] = "not the scene", [OUTCOME_APPLIED] = "applied",
+        [OUTCOME_NOT_READY] = "textures not made", [OUTCOME_NO_FIT] = "no camera or views of another size",
+        [OUTCOME_NO_NORMAL_TARGET] = "normal texture not writable",
+    };
+
+// the trace (trace = yes): what came of the round in progress, and whether the views its deciding draw reads (t2,
+// t3) are the ones the occlusion is worked out from
+static Outcome g_outcome;
+static bool g_views_match = true;
+
+/// Whether the pixel shader's t2 and t3 now are the normal and depth views the occlusion is worked out from.
+static bool views_are_the_scenes(ID3D11DeviceContext* c) {
+    ID3D11ShaderResourceView* views[2] = {nullptr, nullptr};
+    ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
+    const bool same = views[0] == g_scene.normal && views[1] == g_scene.depth;
+    RELEASE(views[0]);
+    RELEASE(views[1]);
+    return same;
+}
+
 /// At the draw that decides a round that lights the scene: puts the occlusion into the G-buffer's alpha, before any
 /// of the round's sky light reads it.
 ///
@@ -766,10 +808,15 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     UINT width = 0;
     UINT height = 0;
     view_size((ID3D11View*)g_lit, &width, &height);
+    if (g_trace) {
+        g_views_match = views_are_the_scenes(c);
+    }
     if (!ready_for(width, height)) {
+        g_outcome = OUTCOME_NOT_READY;
         return false;
     }
     if (!scene_fits(width, height)) {
+        g_outcome = OUTCOME_NO_FIT;
         // the first round: the camera and views come from its lighting, for the next one
         if (g_scene.have_camera && !g_said_no_views) {
             g_said_no_views = true;
@@ -779,8 +826,10 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
         return false;
     }
     if (!have_normal_target()) {
+        g_outcome = OUTCOME_NO_NORMAL_TARGET;
         return false;
     }
+    g_outcome = OUTCOME_APPLIED;
     const int timing = timing_begin(c);
     ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_backup,
                                      (ID3D11Resource*)g_scene.normal_texture);
@@ -791,9 +840,79 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     return true;
 }
 
+// kinds of round already logged by the trace, and how often scene rounds went without the occlusion
+#define TRACE_KINDS 64
+static char g_trace_kinds[TRACE_KINDS][320];
+static unsigned g_trace_window[TRACE_KINDS];
+static ULONGLONG g_trace_window_start;
+static unsigned g_trace_kind_count;
+static unsigned g_trace_missed;
+
+/// With trace: logs a kind of round the first time it is seen, and scene rounds that went without the occlusion
+/// (the first 20, then every 600th).
+static void trace_round(const WSModRound* ended) {
+    const WSModRoundDraw* d = &ended->deciding;
+    char variants[96] = "";
+    size_t used = 0;
+    for (int v = 0; v < WSMOD_SUN_VARIANTS && used + 8 < sizeof variants; v++) {
+        if (ended->sun_variants[v / 64] & ((uint64_t)1 << (v % 64))) {
+            used += (size_t)snprintf(variants + used, sizeof variants - used, "%s%d", used ? " " : "", v);
+        }
+    }
+    const char* normals = !d->normals ? "none" : d->normals == (uintptr_t)g_scene.normal ? "the scene's" : "other";
+    char kind[sizeof g_trace_kinds[0]];
+    snprintf(kind, sizeof kind, "target %ux%u, viewport %.1f,%.1f %.1fx%.1f, depth %s, normals %s, sun [%s]%s%s, %s%s%s",
+             d->target_width, d->target_height, (double)d->viewport_x, (double)d->viewport_y,
+             (double)d->viewport_width, (double)d->viewport_height,
+             !ended->decided ? "?" : !d->depth_bound ? "none" : d->depth_is_buffer ? "buffer" : "not a buffer",
+             normals, variants, ended->fill_draws ? ", fill" : "", ended->point_draws ? ", point lights" : "",
+             OUTCOME_NAMES[g_outcome], ended->scene && !g_views_match ? ", reads other views than the occlusion's" : "",
+             ended->scene && !ended->took_camera ? ", no camera taken" : "");
+    unsigned index = 0;
+    while (index < g_trace_kind_count && strcmp(g_trace_kinds[index], kind) != 0) {
+        index++;
+    }
+    if (index == g_trace_kind_count && g_trace_kind_count < TRACE_KINDS) {
+        memcpy(g_trace_kinds[g_trace_kind_count++], kind, sizeof kind);
+        wsmod_log("ssao trace: kind %u, new (%u draws): %s", index, ended->draws, kind);
+    }
+    // every 2 seconds, how many rounds of each kind there were
+    if (index < TRACE_KINDS) {
+        g_trace_window[index]++;
+    }
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_trace_window_start >= 2000) {
+        char line[512];
+        size_t n = 0;
+        for (unsigned i = 0; i < g_trace_kind_count && n + 16 < sizeof line; i++) {
+            if (g_trace_window[i]) {
+                n += (size_t)snprintf(line + n, sizeof line - n, " %u:%u", i, g_trace_window[i]);
+            }
+        }
+        if (g_trace_window_start) {
+            wsmod_log("ssao trace: rounds by kind in the last %.1f s (kind:count):%s",
+                      (double)(now - g_trace_window_start) / 1000.0, line);
+        }
+        memset(g_trace_window, 0, sizeof g_trace_window);
+        g_trace_window_start = now;
+    }
+    if (ended->scene && (g_outcome != OUTCOME_APPLIED || !g_views_match)) {
+        g_trace_missed++;
+        if (g_trace_missed <= 20 || g_trace_missed % 600 == 0) {
+            wsmod_log("ssao trace: scene round without the occlusion where it is read (%u so far): %s",
+                      g_trace_missed, kind);
+        }
+    }
+}
+
 /// When a round ends: if its occlusion went into the G-buffer's alpha, the alpha is put back, and with show_ao the
 /// occlusion is drawn over the lit image. Gives back the reference to the round's target.
 static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
+    if (g_trace) {
+        trace_round(ended);
+    }
+    g_outcome = OUTCOME_NOT_SCENE;
+    g_views_match = true;
     if (ended->applied && !g_res.broken) {
         ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_texture,
                                          (ID3D11Resource*)g_scene.normal_backup);
@@ -1162,6 +1281,7 @@ static void apply(const WSModIniSection* settings) {
     bool show_ao = false;
     bool half_resolution = true;
     bool log_cost = false;
+    bool trace = false;
     char error[160];
     if (!wsmod_ini_section_uint(settings, "strength", 0, MAX_STRENGTH, &strength, error,
                                 sizeof error) ||
@@ -1169,7 +1289,8 @@ static void apply(const WSModIniSection* settings) {
                                 sizeof error) ||
         !wsmod_ini_section_flag(settings, "half_resolution", &half_resolution, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "show_ao", &show_ao, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "log_cost", &log_cost, error, sizeof error)) {
+        !wsmod_ini_section_flag(settings, "log_cost", &log_cost, error, sizeof error) ||
+        !wsmod_ini_section_flag(settings, "trace", &trace, error, sizeof error)) {
         wsmod_log("ssao: [ssao] rejected, nothing changed (%s)", error);
         return;
     }
@@ -1177,6 +1298,7 @@ static void apply(const WSModIniSection* settings) {
     g_radius = (float)radius_cm / 100.0f;
     g_show_ao = show_ao;
     g_log_cost = log_cost;
+    g_trace = trace;
     g_scale = half_resolution ? 2 : 1;
 
     // the game loads it later itself; loading it now (the same DLL, DXVK's under Wine) lets the hook find it
@@ -1190,8 +1312,9 @@ static void apply(const WSModIniSection* settings) {
             "the two cannot be on together)");
         return;
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm, %s resolution%s%s", strength, radius_cm,
-              half_resolution ? "half" : "full", show_ao ? ", show_ao" : "", log_cost ? ", log_cost" : "");
+    wsmod_log("ssao: strength %u%%, radius %u cm, %s resolution%s%s%s", strength, radius_cm,
+              half_resolution ? "half" : "full", show_ao ? ", show_ao" : "", log_cost ? ", log_cost" : "",
+              trace ? ", trace" : "");
 }
 
 const WSModFeature wsmod_ssao_feature = {
@@ -1212,7 +1335,9 @@ const WSModFeature wsmod_ssao_feature = {
         "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n"
         "# show_ao = no\n"
         "# yes = log the GPU time of the occlusion every 600 lighting rounds\n"
-        "# log_cost = no\n",
+        "# log_cost = no\n"
+        "# yes = log the kinds of lighting round seen and why one went without the occlusion (to find bugs)\n"
+        "# trace = no\n",
         .keys = KEYS,
         .apply = apply,
     };

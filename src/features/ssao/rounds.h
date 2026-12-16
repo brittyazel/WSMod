@@ -40,6 +40,7 @@ typedef struct {
     float viewport_height;
     bool depth_bound; // the pixel shader has a texture in slot 3
     bool depth_is_buffer; // and it is a depth-stencil texture
+    uintptr_t normals; // the view in slot 2 (the G-buffer's normals), as an identity only, for the trace
 } WSModRoundDraw;
 
 /// The round in progress. Zeroed: no round.
@@ -49,6 +50,11 @@ typedef struct {
     bool scene; // it does (meaningful once decided)
     bool took_camera; // the camera was taken from one of its draws
     bool applied; // the occlusion went into the G-buffer's alpha (the caller says so: wsmod_round_applied)
+    unsigned draws; // its draws so far
+    unsigned fill_draws; // of them FillPS, LightPS
+    unsigned point_draws;
+    uint64_t sun_variants[2]; // the LightSunSkyPS variants it drew, a bit each (for the trace)
+    WSModRoundDraw deciding; // the draw that decided it (meaningful once decided), for the trace
     uintptr_t target;
     float viewport_width;
     float viewport_height;
