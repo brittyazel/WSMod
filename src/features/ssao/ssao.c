@@ -9,11 +9,9 @@
 // through another viewport. The scene's rounds are split in two by a draw in the middle; each half is a round.
 //
 // The game already has a slot for ambient occlusion: LightSunSkyPS multiplies its sky light (and only that) by the
-// alpha of the G-buffer target it reads as t2, which also holds the normals. So by default (ambient_only) the
-// occlusion is multiplied into that alpha when a round starts, the game's own lighting applies it to ambient light
-// only, and the alpha is put back from a copy when the round ends (the second round relights the same G-buffer).
-// With ambient_only = no, the occlusion is multiplied into the lit image when the round ends instead, which also
-// darkens direct light.
+// alpha of the G-buffer target it reads as t2, which also holds the normals. So the occlusion is multiplied into that
+// alpha when a round starts, the game's own lighting applies it to ambient light only, and the alpha is put back
+// from a copy when the round ends (the second round relights the same G-buffer).
 //
 // LightSunSkyPS comes in pairs of variants: the odd one multiplies the sky light by that alpha, the even one is the
 // same shader without the multiply. The game picks the even one for its light volumes, for the clutter round and, as
@@ -48,7 +46,7 @@
 #include <string.h>
 
 static const char* const KEYS[] = {
-        "strength", "radius_cm", "ambient_only", "half_resolution", "show_ao", "log_cost",
+        "strength", "radius_cm", "half_resolution", "show_ao", "log_cost",
         nullptr
     };
 static constexpr uint32_t DEFAULT_STRENGTH = 250; // percent
@@ -105,7 +103,6 @@ static DrawIndexedInstancedFn g_real_draw_indexed_instanced;
 // settings, fixed after apply
 static float g_radius;
 static float g_strength;
-static bool g_ambient_only;
 static bool g_show_ao;
 static bool g_log_cost;
 static UINT g_scale; // screen pixels per texel of our occlusion textures: 2 with half_resolution, else 1
@@ -134,7 +131,6 @@ typedef struct {
     ID3D11Buffer* camera; // the copy of the game's camera constants
     ID3D11Buffer* settings; // radius, strength, bias
     ID3D11BlendState* opaque;
-    ID3D11BlendState* multiply; // the lit image's colour times the occlusion
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11RasterizerState* raster;
     ID3D11DepthStencilState* no_depth;
@@ -259,13 +255,6 @@ static bool make_fixed_objects() {
 
     D3D11_BLEND_DESC opaque = {0};
     opaque.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-    // the lit image times the occlusion; its alpha is kept
-    D3D11_BLEND_DESC multiply = opaque;
-    multiply.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){
-            .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ZERO, .DestBlend = D3D11_BLEND_SRC_COLOR,
-            .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_ONE,
-            .BlendOpAlpha = D3D11_BLEND_OP_ADD, .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL,
-        };
     // the G-buffer target's alpha times the occlusion; its colour (the normal) is not written
     D3D11_BLEND_DESC multiply_alpha = opaque;
     multiply_alpha.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){
@@ -291,7 +280,6 @@ static bool make_fixed_objects() {
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &camera_desc, nullptr, &g_res.camera)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
-        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply, &g_res.multiply)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply_alpha, &g_res.multiply_alpha)) &&
         SUCCEEDED(ID3D11Device_CreateRasterizerState(g_device, &raster, &g_res.raster)) &&
         SUCCEEDED(ID3D11Device_CreateDepthStencilState(g_device, &no_depth, &g_res.no_depth));
@@ -733,8 +721,7 @@ static bool scene_fits(const UINT width, const UINT height) {
 static void say_running(const UINT width, const UINT height) {
     if (!g_said_running) {
         g_said_running = true;
-        wsmod_log("ssao: drawing occlusion, %ux%u, %s%s", width, height,
-                  g_ambient_only ? "into the G-buffer's ambient occlusion" : "over the lit image",
+        wsmod_log("ssao: drawing occlusion, %ux%u, into the G-buffer's ambient occlusion%s", width, height,
                   g_show_ao ? " (show_ao: the occlusion alone is shown)" : "");
     }
 }
@@ -783,8 +770,8 @@ static bool has_depth_bound(ID3D11DeviceContext* c) {
 }
 
 /// Works out whether the round in progress lights the scene, at its first draw that binds the G-buffer (a round
-/// opens with FillPS draws that bind no textures). With ambient_only, the occlusion goes into the G-buffer's alpha
-/// now, before any of the round's sky light reads it.
+/// opens with FillPS draws that bind no textures). If it does, the occlusion goes into the G-buffer's alpha now,
+/// before any of the round's sky light reads it.
 static void decide_round(ID3D11DeviceContext* c) {
     g_round.decided = true;
     ID3D11RenderTargetView* lit = g_round.lit;
@@ -796,9 +783,6 @@ static void decide_round(ID3D11DeviceContext* c) {
     if (width < MIN_TARGET_SIZE || height < MIN_TARGET_SIZE || !lights_the_scene(c, width, height) ||
         !ready_for(width, height)) {
         g_round.skip = true;
-        return;
-    }
-    if (!g_ambient_only) {
         return;
     }
     if (!scene_fits(width, height)) {
@@ -823,25 +807,14 @@ static void decide_round(ID3D11DeviceContext* c) {
     say_running(width, height);
 }
 
-/// A round ends at the first draw that is not lighting. With ambient_only the G-buffer's alpha is put back (and
-/// with show_ao the occlusion is drawn over the lit image); otherwise the occlusion is multiplied into the lit image.
+/// A round ends at the first draw that is not lighting. The G-buffer's alpha is put back, and with show_ao the
+/// occlusion is drawn over the lit image.
 static void end_round(ID3D11DeviceContext* c) {
-    if (g_round.decided && !g_round.skip && !g_res.broken) {
-        if (g_ambient_only) {
-            if (g_round.applied) {
-                ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_texture,
-                                                 (ID3D11Resource*)g_scene.normal_backup);
-                if (g_show_ao) {
-                    run_passes(c, false, g_round.lit, g_res.opaque);
-                }
-            }
-        }
-        else if (scene_fits(g_res.width, g_res.height)) {
-            const int timing = timing_begin(c);
-            *(g_fresh ? &g_reused : &g_computed) += 1;
-            run_passes(c, !g_fresh, g_round.lit, g_show_ao ? g_res.opaque : g_res.multiply);
-            timing_end(c, timing);
-            say_running(g_res.width, g_res.height);
+    if (g_round.applied && !g_res.broken) {
+        ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_texture,
+                                         (ID3D11Resource*)g_scene.normal_backup);
+        if (g_show_ao) {
+            run_passes(c, false, g_round.lit, g_res.opaque);
         }
     }
     RELEASE(g_round.lit);
@@ -932,7 +905,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         decide_round(c);
     }
     // LightSunSkyPS variants that read the hardware depth carry the camera; the first of each full-size round
-    // refreshes it (for the next round with ambient_only, for this one otherwise)
+    // refreshes it, for the next round
     if (shader.role == WSMOD_LIGHTING_SUN_DEPTH && !g_round.skip && !g_round.took_camera) {
         g_round.took_camera = true;
         take_camera(c);
@@ -1111,7 +1084,7 @@ static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device
         return hr;
     }
     atomic_fetch_add(&g_lighting_shaders, 1);
-    if (found.variant >= 0 && found.variant < WSMOD_SUN_VARIANTS && g_ambient_only) {
+    if (found.variant >= 0 && found.variant < WSMOD_SUN_VARIANTS) {
         if (found.variant % 2 == 1) {
             ID3D11PixelShader_AddRef(*shader);
             keep_with_occlusion(found.variant, *shader);
@@ -1211,7 +1184,6 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
 static void apply(const WSModIniSection* settings) {
     uint32_t strength = DEFAULT_STRENGTH;
     uint32_t radius_cm = DEFAULT_RADIUS_CM;
-    bool ambient_only = true;
     bool show_ao = false;
     bool half_resolution = true;
     bool log_cost = false;
@@ -1219,7 +1191,6 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_ini_section_uint(settings, "strength", 0, MAX_STRENGTH, &strength, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "radius_cm", MIN_RADIUS_CM, MAX_RADIUS_CM, &radius_cm, error,
                                 sizeof error) ||
-        !wsmod_ini_section_flag(settings, "ambient_only", &ambient_only, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "half_resolution", &half_resolution, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "show_ao", &show_ao, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "log_cost", &log_cost, error, sizeof error)) {
@@ -1228,7 +1199,6 @@ static void apply(const WSModIniSection* settings) {
     }
     g_strength = (float)strength / 100.0f;
     g_radius = (float)radius_cm / 100.0f;
-    g_ambient_only = ambient_only;
     g_show_ao = show_ao;
     g_log_cost = log_cost;
     g_scale = half_resolution ? 2 : 1;
@@ -1244,9 +1214,8 @@ static void apply(const WSModIniSection* settings) {
             "the two cannot be on together)");
         return;
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm, %s%s%s, %s resolution", strength, radius_cm,
-              ambient_only ? "ambient light only" : "all light", show_ao ? ", show_ao" : "",
-              log_cost ? ", log_cost" : "", half_resolution ? "half" : "full");
+    wsmod_log("ssao: strength %u%%, radius %u cm, %s resolution%s%s", strength, radius_cm,
+              half_resolution ? "half" : "full", show_ao ? ", show_ao" : "", log_cost ? ", log_cost" : "");
 }
 
 const WSModFeature wsmod_ssao_feature = {
@@ -1262,8 +1231,6 @@ const WSModFeature wsmod_ssao_feature = {
         "# strength = 250\n"
         "# how far around each point to look for things that hide it, in centimetres of the game world (10-1000)\n"
         "# radius_cm = 250\n"
-        "# yes = darken only ambient (sky) light, as the game's lighting expects; no = darken the lit image, sun too\n"
-        "# ambient_only = yes\n"
         "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n"
         "# half_resolution = yes\n"
         "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n"
