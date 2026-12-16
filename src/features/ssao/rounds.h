@@ -4,8 +4,10 @@
 // ends at the first draw that is not lighting, or at a lighting draw on another target or through another viewport.
 // Only some rounds light the scene, and only those get the occlusion. What was learnt in the game, each a case in
 // tests/test_core.c:
-// - a round opens with FillPS draws that bind no textures, so it is decided at its first draw that binds the depth
-//   (t3), or at its first draw that is not FillPS;
+// - a round is decided at its first LightSunSkyPS draw, the first that reads the normals (t2) and the depth (t3).
+//   FillPS reads no textures, and what its draws have bound is whatever was left: nothing at first, the water's
+//   linear depth and normals in some views (which made whole scene rounds look like the water's). LightPS does not
+//   apply the game's ambient occlusion, so a round of FillPS and LightPS alone needs no deciding;
 // - the character portraits (52x52 and 64x64) are lit on the scene's own full-size targets through a small viewport,
 //   one straight before the scene's lighting with no other draw between: a round lights the scene only if its
 //   viewport covers the target, and a change of viewport ends a round;
@@ -64,7 +66,8 @@ typedef struct {
 typedef struct {
     bool end; // end the round that was in progress (its state is the one before this call: see `ended`)
     WSModRound ended; // with `end`: that round, to put its alpha back if it was applied
-    bool decide; // this draw decides the round now in progress: if `scene`, apply the occlusion now
+    bool decide; // this draw decides the round now in progress: if `scene`, apply the occlusion now (before the draw,
+    // which is the round's first sky light)
     bool scene;
     bool take_camera; // take the camera constants and views from this draw
 } WSModRoundSteps;
