@@ -47,7 +47,7 @@ static const char* const KEYS[] = {
 #define PASS_BYTES 512 // bytes read from each
 #define PASS_LOG_MS 60000 // how often the shadow-map draws are caught, at most
 #define MIN_MAP_SIZE 1024
-#define DEFAULT_DISTANCE_M 0 // the game's own reach: with an 8192 map a shorter one is barely sharper
+#define DEFAULT_DISTANCE_M 100 // as far as the game's map's area allows (about 50-70 m): more than the game's 45
 #define MAX_DISTANCE_M 100 // further than the game's map's area is cut there (shadow_zoom)
 #define DEFAULT_RADIUS_CM 1 // the 1.5-texel floor decides: as sharp as the map allows
 #define MAX_RADIUS_CM 20
@@ -1937,8 +1937,11 @@ static void apply(const WSModIniSection* settings) {
     if (g_log_cost) {
         wsmod_d3d11_log_cost();
     }
-    char reach[64] = "as far as the game has them";
-    if (distance_m) {
+    char reach[80] = "as far as the game has them";
+    if (distance_m > 45) {
+        snprintf(reach, sizeof reach, "as far as the game's shadow map allows, at most %u m", distance_m);
+    }
+    else if (distance_m) {
         snprintf(reach, sizeof reach, "%u m, further when the camera is zoomed out", distance_m);
     }
     char filtering[128] = "the game's filter";
@@ -1957,9 +1960,9 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_shadows_feature = {
         .name = "shadows",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description =
-        "# Off by default. Sharper sun shadows: the game spreads its one shadow map over far more ground than its\n"
+        "# On by default. Sharper sun shadows: the game spreads its one shadow map over far more ground than its\n"
         "# shadows reach, so they come out soft. This fits the map to where shadows are drawn, and filters their\n"
         "# edges. Cannot be on together with frame_probe.\n",
         .default_settings =
@@ -1973,7 +1976,7 @@ const WSModFeature wsmod_shadows_feature = {
         "# Further than the game goes only as far as its shadow map's area (about 55-60 m), and is sharp only with a\n"
         "# large map_size (16384). Shorter is sharper only up to a point: with an 8192 map, 37 m or less is as sharp as\n"
         "# it gets (1.3 cm of ground a texel; 45 m: 1.6 cm); with the game's 4096 map, 17 m (45 m: 3.1 cm). 0-100\n"
-        "# shadow_distance_m = 0\n"
+        "# shadow_distance_m = 100\n"
         "# yes = filter the shadows' edges our way: smooth instead of stepped, sharp where a shadow meets what casts\n"
         "# it and softer further away, as the sun's own are; no = the game's filter\n"
         "# filter = yes\n"

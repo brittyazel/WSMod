@@ -55,7 +55,7 @@ static constexpr uint32_t MAX_STRENGTH = 400;
 static constexpr uint32_t DEFAULT_RADIUS_CM = 250;
 static constexpr uint32_t MIN_RADIUS_CM = 10;
 static constexpr uint32_t MAX_RADIUS_CM = 1000;
-static constexpr uint32_t DEFAULT_DETAIL_STRENGTH = 200; // percent
+static constexpr uint32_t DEFAULT_DETAIL_STRENGTH = 250; // percent
 static constexpr uint32_t DEFAULT_DETAIL_RADIUS_CM = 40;
 static constexpr uint32_t MAX_DETAIL_RADIUS_CM = 200;
 
@@ -1211,9 +1211,9 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_ssao_feature = {
         .name = "ssao",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description =
-        "# Off by default. Ambient occlusion: darkens creases, corners and the ground under things, which the game's\n"
+        "# On by default. Ambient occlusion: darkens creases, corners and the ground under things, which the game's\n"
         "# lighting leaves as bright as open surfaces. It goes into the game's own ambient occlusion, so only the sky's\n"
         "# light is darkened, not the sun's; fog, water, particles and the interface are not touched. Cannot be on\n"
         "# together with frame_probe.\n",
@@ -1226,7 +1226,7 @@ const WSModFeature wsmod_ssao_feature = {
         "# creases, which the wide look steps over\n"
         "# enable_detail_pass = yes\n"
         "# how dark and how far for that second look (0-400; 10-200 cm)\n"
-        "# detail_strength = 200\n"
+        "# detail_strength = 250\n"
         "# detail_radius_cm = 40\n"
         "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n"
         "# half_resolution = yes\n"
