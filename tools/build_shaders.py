@@ -15,6 +15,7 @@ SHADERS = [
         ('occlusion_ps', 'ps_4_0', 'ssao_occlusion_ps'),
         ('blur_across_ps', 'ps_4_0', 'ssao_blur_across_ps'),
         ('blur_down_ps', 'ps_4_0', 'ssao_blur_down_ps'),
+        ('apply_ps', 'ps_4_0', 'ssao_apply_ps'),
     ]),
 ]
 

@@ -1,4 +1,5 @@
-// ssao.hlsl - the shaders of the ssao feature: a full-screen triangle, the occlusion pass and a two-pass blur
+// ssao.hlsl - the shaders of the ssao feature: a full-screen triangle, the occlusion pass, a two-pass blur and the
+// pass that puts the result out at the screen's size
 //
 // Compiled ahead of time into ssao_shaders.h by tools/build_shaders.py (Microsoft fxc under Wine); the loader
 // carries the bytecode, so nothing is compiled while the game runs.
@@ -10,6 +11,10 @@
 //   distance  = linearize.x / (depth * linearize.y + linearize.z)   (depth = the 0..1 value in the depth buffer)
 //   view pos  = float3((uv * uv_to_ray.xy + uv_to_ray.zw) * distance, -distance)   (the camera looks down -z)
 // The normal is in the G-buffer target the lighting reads as t2, two channels in octahedral form, in view space.
+//
+// The occlusion and the blurs can run at half the screen's size (`scale` 2): each of their texels stands for the
+// top-left screen pixel of its 2x2 block, and apply_ps brings the result back to the screen's size, weighting the
+// four nearest texels by how close their depth is to the pixel's so the occlusion does not bleed across edges.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -24,7 +29,7 @@ cbuffer Settings : register(b1) {
     float radius;   // world units the samples reach
     float strength; // 1 = full occlusion
     float bias;     // world units a point must rise above the surface (along its normal) to count
-    float unused;
+    float scale;    // screen pixels per texel of the occlusion: 1 or 2
 };
 
 Texture2D<float> depth_texture : register(t0);
@@ -94,13 +99,13 @@ static const float3 KERNEL[12] = {
 // darkens it, where a plain depth test would draw a dark halo around it. (SAO divides by the squared distance
 // instead of using the cosine; with this kernel's many close samples that went black in every crease.)
 float occlusion_ps(float4 position : SV_Position) : SV_Target {
-    const int2 pixel = int2(position.xy);
+    const int2 pixel = int2(position.xy) * int(scale); // the screen pixel this texel stands for
     const float depth = depth_texture.Load(int3(pixel, 0));
     if (depth >= 1) {
         return 1; // sky
     }
     const float distance = linearize.x / (depth * linearize.y + linearize.z);
-    const float3 here = view_position(pixel_to_uv(position.xy), distance);
+    const float3 here = view_position(pixel_to_uv(float2(pixel) + 0.5), distance);
     const float3 normal = normal_at(pixel);
 
     // interleaved gradient noise turns the kernel differently at each pixel; the blur evens it out
@@ -140,13 +145,14 @@ float occlusion_ps(float4 position : SV_Position) : SV_Target {
 }
 
 // depth-aware blur: neighbours at a very different distance (another object) count less
-float blur(int2 pixel, int2 step) {
-    const float centre = distance_at(pixel);
+float blur(int2 texel, int2 step) {
+    const int s = int(scale);
+    const float centre = distance_at(texel * s);
     float total = 0;
     float weight = 0;
     [unroll] for (int i = -4; i <= 4; i++) {
-        const int2 at = pixel + step * i;
-        const float difference = abs(distance_at(at) - centre) / max(centre, 0.001);
+        const int2 at = texel + step * i;
+        const float difference = abs(distance_at(at * s) - centre) / max(centre, 0.001);
         const float w = exp(-i * i / 8.0) * saturate(1 - difference * 20);
         total += ao_texture.Load(int3(at, 0)) * w;
         weight += w;
@@ -158,9 +164,41 @@ float blur_across_ps(float4 position : SV_Position) : SV_Target {
     return blur(int2(position.xy), int2(1, 0));
 }
 
-// the last pass: the blend state decides where it goes (multiplied into the G-buffer's ambient occlusion in alpha,
-// or into the lit image's colour, or shown as it is)
-float4 blur_down_ps(float4 position : SV_Position) : SV_Target {
-    const float ao = blur(int2(position.xy), int2(0, 1));
+// the finished occlusion, into a texture of ours that later rounds of the same frame reuse
+float blur_down_ps(float4 position : SV_Position) : SV_Target {
+    return blur(int2(position.xy), int2(0, 1));
+}
+
+// half-size occlusion at a screen pixel: the four nearest texels, weighted as a bilinear filter would and by how
+// close their depth is to the pixel's; if none is close (a thin edge), the one closest in depth
+float upsample(int2 pixel) {
+    const float centre = distance_at(pixel);
+    const int2 base = pixel / 2;
+    const int2 side = int2((pixel.x & 1) ? 1 : -1, (pixel.y & 1) ? 1 : -1);
+    float total = 0;
+    float weight = 0;
+    float nearest = 1;
+    float nearest_difference = 1e30;
+    [unroll] for (int i = 0; i < 4; i++) {
+        const int2 corner = int2(i & 1, i >> 1);
+        const int2 at = max(base + corner * side, 0);
+        const float difference = abs(distance_at(at * 2) - centre) / max(centre, 0.001);
+        const float ao = ao_texture.Load(int3(at, 0));
+        const float w = (corner.x ? 0.25 : 0.75) * (corner.y ? 0.25 : 0.75) * saturate(1 - difference * 20);
+        total += ao * w;
+        weight += w;
+        if (difference < nearest_difference) {
+            nearest_difference = difference;
+            nearest = ao;
+        }
+    }
+    return weight > 0.0001 ? total / weight : nearest;
+}
+
+// the finished occlusion (t2) out to the game at the screen's size: the blend state decides where it goes
+// (multiplied into the G-buffer's ambient occlusion in alpha, or into the lit image's colour, or shown as it is)
+float4 apply_ps(float4 position : SV_Position) : SV_Target {
+    const int2 pixel = int2(position.xy);
+    const float ao = scale > 1 ? upsample(pixel) : ao_texture.Load(int3(pixel, 0));
     return float4(ao, ao, ao, ao);
 }
