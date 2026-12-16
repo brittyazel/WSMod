@@ -127,6 +127,7 @@ cbuffer Filter : register(b2) {
     float penumbra_per_m; // how much the radius grows for each metre between the shadow and what casts it; 0: not
     float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
     float blocked_sign; // +1 when the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
+    float ambient; // compose_ps: how much of the sky light a full shadow takes away too (0-1)
 };
 
 Texture2D<float4> gbuffer : register(t2); // the game's: normal in .xy, its shadow for beyond the reach in .z
@@ -256,7 +257,9 @@ float filter_ps(const float4 position : SV_Position) : SV_Target {
 
 /// filter_ps's result averaged over 4x4 pixels (every angle of the pattern once, so its grain cancels out), leaving
 /// out pixels at another distance (another surface), drawn into the copy of the G-buffer texture through a blend
-/// state that writes blue (t2.z) only.
+/// state that writes blue (t2.z) and alpha only. The alpha is the game's ambient-occlusion slot, which LightSunSkyPS's
+/// odd variants multiply the sky light by: with `ambient` a shadow darkens that light too, so it shows where the sun is
+/// weak.
 float4 compose_ps(const float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float here = view_distance(pixel);
@@ -272,6 +275,7 @@ float4 compose_ps(const float4 position : SV_Position) : SV_Target {
             weight += w;
         }
     }
-    return float4(0, 0, weight > 0 ? sum / weight : shadow.Load(int3(pixel, 0)), 0);
+    const float lit = weight > 0 ? sum / weight : shadow.Load(int3(pixel, 0));
+    return float4(0, 0, lit, gbuffer.Load(int3(pixel, 0)).w * lerp(1, lit, ambient));
 }
 

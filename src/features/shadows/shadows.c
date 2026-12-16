@@ -34,7 +34,8 @@
 #include <string.h>
 
 static const char* const KEYS[] = {
-        "refit", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m", "hide_blob_shadow",
+        "refit", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m", "shadow_ambient_percent",
+        "hide_blob_shadow",
         "debug_log_shadow", nullptr
     };
 
@@ -52,6 +53,7 @@ static const char* const KEYS[] = {
 #define MAX_RADIUS_CM 20
 #define DEFAULT_PENUMBRA_MM 15 // a millimetre of radius a metre from what casts the shadow
 #define MAX_PENUMBRA_MM 100
+#define DEFAULT_AMBIENT_PERCENT 30
 #define FILTER_MAX_RADIUS_M 0.4f // the filter's radius at most, and how far it looks for what casts a shadow
 
 #define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
@@ -76,6 +78,7 @@ static bool g_log_shadow;
 static bool g_filter;
 static float g_radius_m;
 static float g_penumbra_per_m;
+static float g_ambient; // shadow_ambient_percent / 100
 static bool g_hide_blob; // hide_blob_shadow, and shadows sharp enough to show a character's own
 static unsigned g_filter_counts[3]; // since the last log: draws given the filter's shadow, shadows worked out, copies
 
@@ -841,7 +844,9 @@ typedef struct {
     float penumbra_per_m;
     float max_radius_m;
     float blocked_sign;
-} FilterSettings; // filter_ps's cbuffer Filter
+    float ambient;
+    float unused[3];
+} FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 
 static struct {
     bool made;
@@ -890,7 +895,7 @@ static bool make_filter_objects() {
             .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
     D3D11_BLEND_DESC blue = {0};
-    blue.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_BLUE;
+    blue.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_BLUE | D3D11_COLOR_WRITE_ENABLE_ALPHA;
     const D3D11_RASTERIZER_DESC raster = {
             .FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE
         };
@@ -1021,7 +1026,7 @@ static bool have_sampler(ID3D11DeviceContext* c, ID3D11SamplerState* game) {
     }
     const FilterSettings settings = {
             .radius_m = g_radius_m, .penumbra_per_m = g_penumbra_per_m, .max_radius_m = FILTER_MAX_RADIUS_M,
-            .blocked_sign = passes_below ? 1.0f : -1.0f,
+            .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
         };
     ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_filter_res.settings, 0, nullptr, &settings, 0, 0);
     wsmod_log(
@@ -1561,6 +1566,7 @@ static void apply(const WSModIniSection* settings) {
     bool filter = true;
     uint32_t radius_cm = DEFAULT_RADIUS_CM;
     uint32_t penumbra_mm = DEFAULT_PENUMBRA_MM;
+    uint32_t ambient_percent = DEFAULT_AMBIENT_PERCENT;
     bool hide_blob = true;
     char error[160];
     if (!wsmod_ini_section_flag(settings, "refit", &refit, error, sizeof error) ||
@@ -1569,6 +1575,7 @@ static void apply(const WSModIniSection* settings) {
         !wsmod_ini_section_uint(settings, "filter_radius_cm", 1, MAX_RADIUS_CM, &radius_cm, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "penumbra_mm_per_m", 0, MAX_PENUMBRA_MM, &penumbra_mm, error,
                                 sizeof error) ||
+        !wsmod_ini_section_uint(settings, "shadow_ambient_percent", 0, 100, &ambient_percent, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "hide_blob_shadow", &hide_blob, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "debug_log_shadow", &log_shadow, error, sizeof error)) {
         wsmod_log("shadows: [shadows] rejected, nothing changed (%s)", error);
@@ -1580,6 +1587,7 @@ static void apply(const WSModIniSection* settings) {
     g_filter = filter;
     g_radius_m = (float)radius_cm / 100.0f;
     g_penumbra_per_m = (float)penumbra_mm / 1000.0f;
+    g_ambient = (float)ambient_percent / 100.0f;
     g_hide_blob = hide_blob && (refit || filter);
     if (g_hide_blob) {
         for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
@@ -1595,10 +1603,10 @@ static void apply(const WSModIniSection* settings) {
     if (distance_m) {
         snprintf(reach, sizeof reach, "%u m, further when the camera is zoomed out", distance_m);
     }
-    char filtering[96] = "the game's filter";
+    char filtering[128] = "the game's filter";
     if (filter) {
-        snprintf(filtering, sizeof filtering, "filter radius %u cm, %u mm more a metre from what casts them",
-                 radius_cm, penumbra_mm);
+        snprintf(filtering, sizeof filtering, "filter radius %u cm, %u mm more a metre from what casts them, "
+                 "%u%% of the sky light", radius_cm, penumbra_mm, ambient_percent);
     }
     wsmod_log("shadows: %s, shadows reach %s, %s%s%s", refit ? "refit" : "no refit", reach, filtering,
               g_hide_blob ? ", no blob shadow" : "", log_shadow ? ", debug_log_shadow" : "");
@@ -1627,6 +1635,10 @@ const WSModFeature wsmod_shadows_feature = {
         "# how much softer a shadow gets for each metre between it and what casts it, in millimetres of radius\n"
         "# (the sun itself: about 5; 0 = equally soft everywhere, a little cheaper). At most 40 cm in all. 0-100\n"
         "# penumbra_mm_per_m = 15\n"
+        "# how much of the sky's light a shadow takes away too, in percent: the sun's alone (0) leaves shadows faint\n"
+        "# where the sun is weak. Works with the filter, and fully only with ssao on (it draws the shaders that apply\n"
+        "# it). 0-100\n"
+        "# shadow_ambient_percent = 30\n"
         "# yes = leave out the game's blob shadow, the soft dark disc it draws under each character as well as the\n"
         "# real shadow (with refit or filter on)\n"
         "# hide_blob_shadow = yes\n"
