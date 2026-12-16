@@ -47,16 +47,18 @@
 #include <stdatomic.h>
 #include <string.h>
 
-static const char* const KEYS[] = {"strength", "radius_cm", "ambient_only", "half_resolution", "show_ao", "log_cost",
-                                   nullptr};
-constexpr uint32_t DEFAULT_STRENGTH = 250; // percent
-constexpr uint32_t MAX_STRENGTH = 400;
-constexpr uint32_t DEFAULT_RADIUS_CM = 250;
-constexpr uint32_t MIN_RADIUS_CM = 10;
-constexpr uint32_t MAX_RADIUS_CM = 1000;
+static const char* const KEYS[] = {
+        "strength", "radius_cm", "ambient_only", "half_resolution", "show_ao", "log_cost",
+        nullptr
+    };
+static constexpr uint32_t DEFAULT_STRENGTH = 250; // percent
+static constexpr uint32_t MAX_STRENGTH = 400;
+static constexpr uint32_t DEFAULT_RADIUS_CM = 250;
+static constexpr uint32_t MIN_RADIUS_CM = 10;
+static constexpr uint32_t MAX_RADIUS_CM = 1000;
 
 // a lit-image target smaller than this is a preview (the game lights a 64x64 one), not the scene
-constexpr UINT MIN_TARGET_SIZE = 256;
+static constexpr UINT MIN_TARGET_SIZE = 256;
 
 // how many of the pixel shader's texture slots are saved and put back around the passes; the game uses 8
 #define SAVED_TEXTURES 8
@@ -69,9 +71,13 @@ constexpr UINT MIN_TARGET_SIZE = 256;
 #define TIMINGS_PER_LOG 600
 
 // marks a pixel shader with its WSModLightingRole (ID3D11DeviceChild private data)
-static const GUID ROLE_GUID = {0x5e1d0a0c, 0x2b6f, 0x4c9e, {0x9a, 0x51, 0x3d, 0x7c, 0x11, 0xa4, 0x6b, 0x02}};
+static const GUID ROLE_GUID = {
+        .Data1 = 0x5e1d0a0c, .Data2 = 0x2b6f, .Data3 = 0x4c9e, .Data4 = {0x9a, 0x51, 0x3d, 0x7c, 0x11, 0xa4, 0x6b, 0x02}
+    };
 // IID_ID3D11DeviceContext1, written out so the loader needs no GUID library
-static const GUID CONTEXT1_IID = {0xbb2c6faa, 0xb5fb, 0x4082, {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}};
+static const GUID CONTEXT1_IID = {
+        .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
+    };
 
 typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*,
                                          UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
@@ -128,11 +134,11 @@ typedef struct {
     ID3D11Buffer* camera; // the copy of the game's camera constants
     ID3D11Buffer* settings; // radius, strength, bias
     ID3D11BlendState* opaque;
-    ID3D11BlendState* multiply;       // the lit image's colour times the occlusion
+    ID3D11BlendState* multiply; // the lit image's colour times the occlusion
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11RasterizerState* raster;
     ID3D11DepthStencilState* no_depth;
-    UINT width;  // the screen's size (the lit image's)
+    UINT width; // the screen's size (the lit image's)
     UINT height;
     UINT ao_width; // our occlusion textures' size: the screen's divided by g_scale, rounded up
     UINT ao_height;
@@ -158,12 +164,12 @@ static Scene g_scene;
 /// The lighting round in progress.
 typedef struct {
     bool open;
-    bool skip;        // not a round that lights the scene (see lights_the_scene), or nothing could be made for it
+    bool skip; // not a round that lights the scene (see lights_the_scene), or nothing could be made for it
     bool took_camera; // the camera and views were refreshed from this round's lighting
     FLOAT viewport_width; // the viewport the round started with: the character portrait is lit on the same target
     FLOAT viewport_height; // through a small viewport, straight before the scene
-    bool decided;     // whether the round lights the scene was worked out (at its first draw that binds textures)
-    bool applied;     // the occlusion went into the G-buffer's alpha: put it back at the end
+    bool decided; // whether the round lights the scene was worked out (at its first draw that binds textures)
+    bool applied; // the occlusion went into the G-buffer's alpha: put it back at the end
     ID3D11RenderTargetView* lit; // the game's lit-image target, with a reference
 } Round;
 
@@ -463,13 +469,17 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     SavedState saved = {0};
     save(c, &saved);
 
-    ID3D11ShaderResourceView* const none[3] = {nullptr, nullptr, nullptr};
+    constexpr ID3D11ShaderResourceView* const none[3] = {nullptr, nullptr, nullptr};
     ID3D11Buffer* const constants[2] = {g_res.camera, g_res.settings};
-    const D3D11_VIEWPORT ao_viewport = {.Width = (FLOAT)g_res.ao_width, .Height = (FLOAT)g_res.ao_height,
-                                        .MaxDepth = 1.0f};
-    const D3D11_VIEWPORT screen_viewport = {.Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height,
-                                            .MaxDepth = 1.0f};
-    const FLOAT no_factor[4] = {0};
+    const D3D11_VIEWPORT ao_viewport = {
+            .Width = (FLOAT)g_res.ao_width, .Height = (FLOAT)g_res.ao_height,
+            .MaxDepth = 1.0f
+        };
+    const D3D11_VIEWPORT screen_viewport = {
+            .Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height,
+            .MaxDepth = 1.0f
+        };
+    constexpr FLOAT no_factor[4] = {0};
 
     ID3D11DeviceContext_IASetInputLayout(c, nullptr);
     ID3D11DeviceContext_IASetPrimitiveTopology(c, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -640,9 +650,9 @@ static bool have_normal_target() {
     backup.MiscFlags = 0;
     backup.Usage = D3D11_USAGE_DEFAULT;
     const bool made = (desc.BindFlags & D3D11_BIND_RENDER_TARGET) && desc.SampleDesc.Count == 1 &&
-                      SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, resource, nullptr,
-                                                                    &g_scene.normal_target)) &&
-                      SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &backup, nullptr, &g_scene.normal_backup));
+        SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, resource, nullptr,
+            &g_scene.normal_target)) &&
+        SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &backup, nullptr, &g_scene.normal_backup));
     if (!made && !g_said_no_target) {
         g_said_no_target = true;
         wsmod_log("ssao: cannot write the G-buffer's normal texture (format %u, bind flags 0x%x); "
@@ -906,12 +916,14 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     UINT viewports = 1;
     ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
     if (g_round.open && (lit != g_round.lit || viewport.Width != g_round.viewport_width ||
-                         viewport.Height != g_round.viewport_height)) {
+        viewport.Height != g_round.viewport_height)) {
         end_round(c); // straight into the next round, on another target or through another viewport
     }
     if (!g_round.open) {
-        g_round = (Round){.open = true, .lit = lit, .viewport_width = viewport.Width,
-                          .viewport_height = viewport.Height}; // keeps the reference
+        g_round = (Round){
+                .open = true, .lit = lit, .viewport_width = viewport.Width,
+                .viewport_height = viewport.Height
+            }; // keeps the reference
     }
     else {
         RELEASE(lit);
@@ -1039,7 +1051,7 @@ static bool readable(const unsigned char* start, const size_t size) {
         if (VirtualQuery(at, &info, sizeof info) != sizeof info || info.State != MEM_COMMIT ||
             (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
             !(info.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
-                              PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
+                PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
             return false;
         }
         at = (const unsigned char*)info.BaseAddress + info.RegionSize;
@@ -1118,37 +1130,38 @@ typedef struct {
     void** original;
 } Method;
 
-static void hook_device(ID3D11Device* device, ID3D11DeviceContext* context) {
+static void hook_device(const ID3D11Device* device, const ID3D11DeviceContext* context) {
     g_device_hooked = true;
     const Method methods[] = {
             {
-                (void*)device->lpVtbl->CreatePixelShader, "ID3D11Device::CreatePixelShader",
-                (void*)create_pixel_shader_detour, (void**)&g_real_create_pixel_shader
+                .target = (void*)device->lpVtbl->CreatePixelShader, .name = "ID3D11Device::CreatePixelShader",
+                .detour = (void*)create_pixel_shader_detour, .original = (void**)&g_real_create_pixel_shader
             },
             {
-                (void*)context->lpVtbl->Draw, "ID3D11DeviceContext::Draw",
-                (void*)draw_detour, (void**)&g_real_draw
+                .target = (void*)context->lpVtbl->Draw, .name = "ID3D11DeviceContext::Draw",
+                .detour = (void*)draw_detour, .original = (void**)&g_real_draw
             },
             {
-                (void*)context->lpVtbl->DrawIndexed, "ID3D11DeviceContext::DrawIndexed",
-                (void*)draw_indexed_detour, (void**)&g_real_draw_indexed
+                .target = (void*)context->lpVtbl->DrawIndexed, .name = "ID3D11DeviceContext::DrawIndexed",
+                .detour = (void*)draw_indexed_detour, .original = (void**)&g_real_draw_indexed
             },
             {
-                (void*)context->lpVtbl->DrawInstanced, "ID3D11DeviceContext::DrawInstanced",
-                (void*)draw_instanced_detour, (void**)&g_real_draw_instanced
+                .target = (void*)context->lpVtbl->DrawInstanced, .name = "ID3D11DeviceContext::DrawInstanced",
+                .detour = (void*)draw_instanced_detour, .original = (void**)&g_real_draw_instanced
             },
             {
-                (void*)context->lpVtbl->DrawIndexedInstanced, "ID3D11DeviceContext::DrawIndexedInstanced",
-                (void*)draw_indexed_instanced_detour, (void**)&g_real_draw_indexed_instanced
+                .target = (void*)context->lpVtbl->DrawIndexedInstanced,
+                .name = "ID3D11DeviceContext::DrawIndexedInstanced",
+                .detour = (void*)draw_indexed_instanced_detour, .original = (void**)&g_real_draw_indexed_instanced
             },
             {
-                (void*)context->lpVtbl->OMSetRenderTargets, "ID3D11DeviceContext::OMSetRenderTargets",
-                (void*)set_targets_detour, (void**)&g_real_set_targets
+                .target = (void*)context->lpVtbl->OMSetRenderTargets, .name = "ID3D11DeviceContext::OMSetRenderTargets",
+                .detour = (void*)set_targets_detour, .original = (void**)&g_real_set_targets
             },
             {
-                (void*)context->lpVtbl->OMSetRenderTargetsAndUnorderedAccessViews,
-                "ID3D11DeviceContext::OMSetRenderTargetsAndUnorderedAccessViews",
-                (void*)set_targets_and_views_detour, (void**)&g_real_set_targets_and_views
+                .target = (void*)context->lpVtbl->OMSetRenderTargetsAndUnorderedAccessViews,
+                .name = "ID3D11DeviceContext::OMSetRenderTargetsAndUnorderedAccessViews",
+                .detour = (void*)set_targets_and_views_detour, .original = (void**)&g_real_set_targets_and_views
             },
         };
     for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {

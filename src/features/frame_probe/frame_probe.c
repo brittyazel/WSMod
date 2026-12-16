@@ -643,7 +643,7 @@ typedef struct {
 } Method;
 
 /// Hooks the device's and the immediate context's methods, once (the hooks cover every object of the same driver).
-static void hook_device(ID3D11Device* device, ID3D11DeviceContext* context) {
+static void hook_device(const ID3D11Device* device, const ID3D11DeviceContext* context) {
     if (g_device_hooked) {
         return;
     }
