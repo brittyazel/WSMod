@@ -246,7 +246,9 @@ static void pass_capture(ID3D11DeviceContext* c) {
     ID3D11RasterizerState* raster = nullptr;
     ID3D11DeviceContext_RSGetState(c, &raster);
     ID3D11RasterizerState* game_raster = g_map_pass.active && g_map_pass.raster_swapped &&
-        raster == g_map_pass.bound_raster ? g_map_pass.game_raster : raster;
+                                         raster == g_map_pass.bound_raster
+                                             ? g_map_pass.game_raster
+                                             : raster;
     if (game_raster) {
         ID3D11RasterizerState_GetDesc(game_raster, &draw->raster);
         draw->have_raster = true;
@@ -394,7 +396,9 @@ typedef enum {
     COST_KINDS,
 } CostKind;
 
-static const char* const COST_NAMES[COST_KINDS] = {"the game's shadow pass", "our filter", "the G-buffer copy", "frame"};
+static const char* const COST_NAMES[COST_KINDS] = {
+        "the game's shadow pass", "our filter", "the G-buffer copy", "frame"
+    };
 
 #define COST_SLOTS 32
 #define COST_LOG_MS 10000
@@ -495,8 +499,9 @@ static void cost_collect(ID3D11DeviceContext* c) {
             const unsigned n = g_cost_count[k];
             // the frame's own: its average; the rest may run several times a frame (or not at all): their total over
             // the frames
-            const double per_frame = k == COST_FRAME ? (n ? g_cost_total_ms[k] / n : 0.0) :
-                g_cost_total_ms[k] / g_cost_frames;
+            const double per_frame = k == COST_FRAME
+                                         ? (n ? g_cost_total_ms[k] / n : 0.0)
+                                         : g_cost_total_ms[k] / g_cost_frames;
             used += snprintf(line + used, sizeof line - (size_t)used, "%s %s %.3f ms (%u timed, longest %.3f)",
                              k ? ";" : "", COST_NAMES[k], per_frame, n, g_cost_max_ms[k]);
         }
@@ -1848,8 +1853,9 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
         if (g_log_shadow && atomic_fetch_add(&g_blob_lookalikes, 1) < 8) {
             wsmod_log("shadows: a 128x128 texture (format %u, %u mip levels) that is not the blob shadow: hash 0x%08x",
                       (unsigned)desc->Format, desc->MipLevels,
-                      initial[0].pSysMem && initial[0].SysMemPitch >= 512 ?
-                      wsmod_blob_shadow_hash(initial[0].pSysMem, 512, 128, initial[0].SysMemPitch) : 0u);
+                      initial[0].pSysMem && initial[0].SysMemPitch >= 512
+                          ? wsmod_blob_shadow_hash(initial[0].pSysMem, 512, 128, initial[0].SysMemPitch)
+                          : 0u);
         }
         return nullptr;
     }
