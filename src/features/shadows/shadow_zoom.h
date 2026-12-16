@@ -14,6 +14,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#define WSMOD_SHADOW_MAX_VIEWPORT 16384.0f // texels a viewport may span, on the user's GPU (Vulkan's limit there)
+
 /// The change to the lookup, as the compute pass takes it (its cbuffer Zoom, in this order).
 typedef struct {
     float scale;
@@ -38,13 +40,15 @@ typedef struct {
 ///
 /// @param rows         The lighting's cb1 rows 11-14.
 /// @param distance_m   How far shadows should reach, in metres; 0 for the game's own reach.
+/// @param max_scale    The largest zoom: a viewport is at most WSMOD_SHADOW_MAX_VIEWPORT texels wide, so this is
+///                     that over the map's size (4 for a 4096 map, 2 for an 8192 one).
 /// @param zoom         Receives the zoom.
 /// @param reach_m      Receives the reach used, in metres. May be NULL.
 /// @param game_reach_m Receives the game's own reach, in metres. May be NULL.
 /// @return False when the rows say nothing usable (no reach, or a map row of length 0) or there is nothing to
 ///         change: then the game's map and lookup are left as they are.
-[[nodiscard]] bool wsmod_shadow_zoom_make(const float rows[4][4], float distance_m, WSModShadowZoom* zoom,
-                                          float* reach_m, float* game_reach_m);
+[[nodiscard]] bool wsmod_shadow_zoom_make(const float rows[4][4], float distance_m, float max_scale,
+                                          WSModShadowZoom* zoom, float* reach_m, float* game_reach_m);
 
 /// How many metres of level ground one of the map's rows (cb1 row 11 or 12) spans: the game's light view is a shear
 /// whose depth row (cb1 row 13) points straight up, so the ground is the plane across it. Without that row's

@@ -25,11 +25,11 @@ typedef struct {
     /// The game made a pixel shader (`shader` is the game's; a listener that keeps it takes its own reference).
     /// Can be called on any thread.
     void (*pixel_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11PixelShader* shader);
-    /// The game is making a 2D texture from the data `initial` (one entry per mip level and array slice). May return
-    /// other data to make it from instead (the first listener that returns some wins; it must stay valid for as long
-    /// as the process runs), or NULL. Can be called on any thread.
-    const D3D11_SUBRESOURCE_DATA* (*texture_data)(const D3D11_TEXTURE2D_DESC* desc,
-                                                  const D3D11_SUBRESOURCE_DATA* initial);
+    /// The game is making a 2D texture as `desc` (a copy, which the listener may change) from the data `initial` (one
+    /// entry per mip level and array slice; NULL if none). May return other data to make it from instead (the first
+    /// listener that returns some wins; it must stay valid for as long as the process runs), or NULL. If the texture
+    /// cannot be made as changed, it is made as the game asked. Can be called on any thread.
+    const D3D11_SUBRESOURCE_DATA* (*texture_making)(D3D11_TEXTURE2D_DESC* desc, const D3D11_SUBRESOURCE_DATA* initial);
     /// Before each of the game's draws on the immediate context. May return a pixel shader to draw with in place of
     /// the game's for this one draw (the first listener that returns one wins), or NULL.
     ID3D11PixelShader* (*before_draw)(ID3D11DeviceContext* context);

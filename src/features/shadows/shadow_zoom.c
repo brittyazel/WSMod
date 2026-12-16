@@ -8,7 +8,6 @@
 
 #include <math.h>
 
-#define MAX_SCALE 4.0f // a viewport may be at most 16384 wide: 4 times a 4096 map
 #define MIN_SCALE 1.05f // below this the game's map is left as it is
 #define MARGIN_FRACTION 0.1f // the area kept is the reach, plus this much of it, plus MARGIN_M: the camera moves in
 #define MARGIN_M 3.0f // the frames between reading the rows back and using them
@@ -20,8 +19,8 @@ static float length3(const float* v) {
     return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 }
 
-bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, WSModShadowZoom* zoom, float* reach_m,
-                            float* game_reach_m) {
+bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, const float max_scale,
+                            WSModShadowZoom* zoom, float* reach_m, float* game_reach_m) {
     // uv a metre at most, in any direction: what a sphere of the reach around the camera spans in the map
     const float per_metre = fmaxf(length3(rows[0]), length3(rows[1]));
     const float game_reach = rows[3][3] > 0 ? 1.0f / sqrtf(rows[3][3]) : 0.0f;
@@ -38,7 +37,8 @@ bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, WSMo
     }
     const float radius = reach * (1 + MARGIN_FRACTION) + MARGIN_M;
     float scale = 1.0f / (2 * radius * per_metre);
-    scale = scale > MAX_SCALE ? MAX_SCALE : scale < MIN_SCALE ? 1.0f : scale;
+    scale = scale > max_scale ? max_scale : scale;
+    scale = scale < MIN_SCALE ? 1.0f : scale;
     const float fade = shorter ? 1.0f / (distance_m * distance_m) : 0.0f; // the game fades out by 1 / sqrt(w)
     if (scale == 1.0f && fade == 0) {
         return false;

@@ -35,7 +35,7 @@
 
 static const char* const KEYS[] = {
         "refit", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m", "shadow_ambient_percent",
-        "hide_blob_shadow",
+        "hide_blob_shadow", "map_size",
         "debug_log_shadow", nullptr
     };
 
@@ -54,6 +54,7 @@ static const char* const KEYS[] = {
 #define DEFAULT_PENUMBRA_MM 15 // a millimetre of radius a metre from what casts the shadow
 #define MAX_PENUMBRA_MM 100
 #define DEFAULT_AMBIENT_PERCENT 30
+#define DEFAULT_MAP_SIZE 8192
 #define FILTER_MAX_RADIUS_M 0.4f // the filter's radius at most, and how far it looks for what casts a shadow
 
 #define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
@@ -79,6 +80,8 @@ static bool g_filter;
 static float g_radius_m;
 static float g_penumbra_per_m;
 static float g_ambient; // shadow_ambient_percent / 100
+static UINT g_map_wanted; // map_size: the shadow map's texels across, when larger than the game's; 0: the game's
+static atomic_uint g_game_map_size; // what the game asked for, when the map was made larger
 static bool g_hide_blob; // hide_blob_shadow, and shadows sharp enough to show a character's own
 static unsigned g_filter_counts[3]; // since the last log: draws given the filter's shadow, shadows worked out, copies
 
@@ -399,6 +402,9 @@ static ULONGLONG g_refit_log_next;
 
 // what before_draw changed for the draw, for after_draw to put back
 static bool g_viewport_swapped;
+static bool g_scissor_swapped;
+static D3D11_RECT g_saved_scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+static UINT g_saved_scissor_count;
 static ID3D11RasterizerState* g_saved_raster; // the game's, with a reference; swapped when it is set
 static bool g_raster_swapped;
 static D3D11_VIEWPORT g_saved_viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
@@ -628,6 +634,12 @@ static void collect_rows(ID3D11DeviceContext* c) {
     }
 }
 
+/// The map's size as the game asked for it (it may have been made larger).
+static UINT game_map_size() {
+    const UINT asked = atomic_load_explicit(&g_game_map_size, memory_order_relaxed);
+    return asked && asked < g_map_size ? asked : g_map_size;
+}
+
 /// When the game binds the map to render it, the first time since its lighting last read it: fixes the zoom for this
 /// rendering of the map and the lighting that reads it.
 static void latch_zoom(ID3D11DeviceContext* c) {
@@ -644,7 +656,8 @@ static void latch_zoom(ID3D11DeviceContext* c) {
     float game_reach = 0;
     // further than the setting when the camera is zoomed out, so the character keeps its shadow
     g_reach_m = wsmod_shadow_zoom_reach(g_distance_m, g_camera_m, g_reach_m);
-    if (!wsmod_shadow_zoom_make(g_rows, g_reach_m, &g_zoom, &reach, &game_reach)) {
+    const float max_scale = g_map_size ? WSMOD_SHADOW_MAX_VIEWPORT / (float)g_map_size : 1.0f;
+    if (!wsmod_shadow_zoom_make(g_rows, g_reach_m, max_scale, &g_zoom, &reach, &game_reach)) {
         return; // nothing to change, or nothing usable read back
     }
     const float ground_m = fmaxf(wsmod_shadow_zoom_ground_span(g_rows[0], g_rows[2]),
@@ -669,7 +682,7 @@ static void latch_zoom(ID3D11DeviceContext* c) {
                   (double)g_zoom.scale, (double)g_rows[0][3], (double)g_rows[1][3], (double)reach,
                   (double)game_reach, (double)g_camera_m,
                   (double)(100.0f * ground_m / ((float)g_map_size * g_zoom.scale)),
-                  (double)(100.0f * ground_m / (float)g_map_size), biases);
+                  (double)(100.0f * ground_m / (float)game_map_size()), biases);
         g_logged_biases = 0;
     }
 }
@@ -711,7 +724,7 @@ static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const in
 }
 
 /// At a draw into the map: the game's rasterizer state with a depth bias as much smaller as the map's texels are.
-static void zoom_depth_bias(ID3D11DeviceContext* c) {
+static void zoom_depth_bias(ID3D11DeviceContext* c, const float texel_factor) {
     ID3D11RasterizerState* game = nullptr;
     ID3D11DeviceContext_RSGetState(c, &game);
     if (!game) {
@@ -719,7 +732,15 @@ static void zoom_depth_bias(ID3D11DeviceContext* c) {
     }
     D3D11_RASTERIZER_DESC desc;
     ID3D11RasterizerState_GetDesc(game, &desc);
-    const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, g_zoom.scale);
+    const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, texel_factor);
+    if (desc.ScissorEnable && !g_scissor_swapped) {
+        // the game's scissor is for its own size of map: the whole of ours, for this draw
+        g_saved_scissor_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+        ID3D11DeviceContext_RSGetScissorRects(c, &g_saved_scissor_count, g_saved_scissors);
+        const D3D11_RECT whole = {.right = (LONG)g_map_size, .bottom = (LONG)g_map_size};
+        ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
+        g_scissor_swapped = true;
+    }
     if (g_log_shadow) {
         bool seen = false;
         for (unsigned i = 0; i < g_logged_biases && !seen; i++) {
@@ -741,21 +762,31 @@ static void zoom_depth_bias(ID3D11DeviceContext* c) {
     g_raster_swapped = true;
 }
 
-/// At a draw into the map: the zoomed viewport instead of the game's, for this draw.
+/// At a draw into the map: a viewport that fills our map (which may be larger than the game's), zoomed onto the
+/// shadows' reach, instead of the game's, for this draw.
 static void zoom_viewport(ID3D11DeviceContext* c) {
-    if (!g_zoom_on || g_zoom.scale == 1.0f || !g_map_size) {
+    if (!g_map_size) {
         return;
     }
     g_saved_viewport_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
     ID3D11DeviceContext_RSGetViewports(c, &g_saved_viewport_count, g_saved_viewports);
-    if (!g_saved_viewport_count) {
+    if (!g_saved_viewport_count || !(g_saved_viewports[0].Width > 0)) {
         return;
     }
     const D3D11_VIEWPORT* game = &g_saved_viewports[0];
-    const WSModShadowViewport zoomed = wsmod_shadow_zoom_viewport(&g_zoom, (float)g_map_size, (WSModShadowViewport){
-                                                                      .x = game->TopLeftX, .y = game->TopLeftY,
-                                                                      .width = game->Width, .height = game->Height,
-                                                                  });
+    // how many times larger the map is than the game draws it (2 when map_size doubled it; 1 if the game sized its
+    // viewport from the map itself)
+    float enlarged = roundf((float)g_map_size / game->Width);
+    enlarged = enlarged >= 2 ? enlarged : 1.0f;
+    const bool zoom = g_refit && g_zoom_on;
+    if (!zoom && enlarged == 1) {
+        return;
+    }
+    const WSModShadowViewport filled = {
+            .x = game->TopLeftX * enlarged, .y = game->TopLeftY * enlarged,
+            .width = game->Width * enlarged, .height = game->Height * enlarged,
+        };
+    const WSModShadowViewport zoomed = zoom ? wsmod_shadow_zoom_viewport(&g_zoom, (float)g_map_size, filled) : filled;
     D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     memcpy(viewports, g_saved_viewports, g_saved_viewport_count * sizeof viewports[0]);
     viewports[0].TopLeftX = zoomed.x;
@@ -764,7 +795,7 @@ static void zoom_viewport(ID3D11DeviceContext* c) {
     viewports[0].Height = zoomed.height;
     ID3D11DeviceContext_RSSetViewports(c, g_saved_viewport_count, viewports);
     g_viewport_swapped = true;
-    zoom_depth_bias(c);
+    zoom_depth_bias(c, enlarged * (zoom ? g_zoom.scale : 1.0f));
 }
 
 /// At a lighting draw that reads the map: makes the copies of its cb1 with the map rows changed to match the zoom
@@ -1421,7 +1452,7 @@ static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
 }
 
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (!g_refit && !g_filter && !g_log_shadow) {
+    if (!g_refit && !g_filter && !g_log_shadow && !g_map_wanted) {
         return nullptr;
     }
     if (g_filter) {
@@ -1434,7 +1465,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         pass_capture(c);
     }
     if (g_into_map) {
-        if (g_refit) {
+        if (g_refit || g_map_wanted) {
             zoom_viewport(c);
         }
         return nullptr;
@@ -1488,6 +1519,10 @@ static void after_draw(ID3D11DeviceContext* c) {
         ID3D11DeviceContext_RSSetViewports(c, g_saved_viewport_count, g_saved_viewports);
         g_viewport_swapped = false;
     }
+    if (g_scissor_swapped) {
+        ID3D11DeviceContext_RSSetScissorRects(c, g_saved_scissor_count, g_saved_scissors);
+        g_scissor_swapped = false;
+    }
     if (g_rows_swapped) {
         if (g_context1 && g_saved_rows_count) {
             ID3D11DeviceContext1_PSSetConstantBuffers1(g_context1, 1, 1, &g_saved_rows, &g_saved_rows_first,
@@ -1516,12 +1551,23 @@ static bool four_bytes(const DXGI_FORMAT format) {
         format == DXGI_FORMAT_B8G8R8A8_UNORM || format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
 }
 
-/// When the game makes a texture: if it is the blob shadow, it is made from clear texels instead: all 0, as the corners
-/// of the game's own disc are, which never show. (White with alpha 0 drew the whole square black: the game darkens
-/// more where the texture is brighter.)
-static const D3D11_SUBRESOURCE_DATA* texture_data(const D3D11_TEXTURE2D_DESC* desc,
-                                                  const D3D11_SUBRESOURCE_DATA* initial) {
-    if (!g_hide_blob || desc->Width != WSMOD_BLOB_SHADOW_SIZE || desc->Height != WSMOD_BLOB_SHADOW_SIZE ||
+/// When the game makes a texture: the shadow map is made map_size texels across; the blob shadow is made from clear
+/// texels: all 0, as the corners of the game's own disc are, which never show. (White with alpha 0 drew the whole
+/// square black: the game darkens more where the texture is brighter.)
+static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
+                                                    const D3D11_SUBRESOURCE_DATA* initial) {
+    if (g_map_wanted && !initial && desc->Format == DXGI_FORMAT_R16_TYPELESS &&
+        (desc->BindFlags & D3D11_BIND_DEPTH_STENCIL) && desc->Width == desc->Height && desc->Width >= MIN_MAP_SIZE &&
+        desc->Width < g_map_wanted && desc->ArraySize == 1 && desc->MipLevels <= 1 && desc->SampleDesc.Count == 1) {
+        if (atomic_exchange(&g_game_map_size, desc->Width) == 0) {
+            wsmod_log("shadows: the game is making its shadow map, %ux%u; it is made %ux%u", desc->Width,
+                      desc->Height, g_map_wanted, g_map_wanted);
+        }
+        desc->Width = g_map_wanted;
+        desc->Height = g_map_wanted;
+        return nullptr;
+    }
+    if (!g_hide_blob || !initial || desc->Width != WSMOD_BLOB_SHADOW_SIZE || desc->Height != WSMOD_BLOB_SHADOW_SIZE ||
         desc->ArraySize != 1 || desc->MipLevels > WSMOD_BLOB_SHADOW_MIPS || !four_bytes(desc->Format)) {
         return nullptr;
     }
@@ -1551,7 +1597,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 }
 
 static const WSModD3D11Listener LISTENER = {
-        .device_made = device_made, .pixel_shader_made = pixel_shader_made, .texture_data = texture_data,
+        .device_made = device_made, .pixel_shader_made = pixel_shader_made, .texture_making = texture_making,
         .before_draw = before_draw,
         .after_draw = after_draw, .before_set_targets = before_set_targets,
     };
@@ -1568,6 +1614,7 @@ static void apply(const WSModIniSection* settings) {
     uint32_t penumbra_mm = DEFAULT_PENUMBRA_MM;
     uint32_t ambient_percent = DEFAULT_AMBIENT_PERCENT;
     bool hide_blob = true;
+    uint32_t map_size = DEFAULT_MAP_SIZE;
     char error[160];
     if (!wsmod_ini_section_flag(settings, "refit", &refit, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "shadow_distance_m", 0, MAX_DISTANCE_M, &distance_m, error, sizeof error) ||
@@ -1577,6 +1624,7 @@ static void apply(const WSModIniSection* settings) {
                                 sizeof error) ||
         !wsmod_ini_section_uint(settings, "shadow_ambient_percent", 0, 100, &ambient_percent, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "hide_blob_shadow", &hide_blob, error, sizeof error) ||
+        !wsmod_ini_section_uint(settings, "map_size", 0, 16384, &map_size, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "debug_log_shadow", &log_shadow, error, sizeof error)) {
         wsmod_log("shadows: [shadows] rejected, nothing changed (%s)", error);
         return;
@@ -1588,6 +1636,11 @@ static void apply(const WSModIniSection* settings) {
     g_radius_m = (float)radius_cm / 100.0f;
     g_penumbra_per_m = (float)penumbra_mm / 1000.0f;
     g_ambient = (float)ambient_percent / 100.0f;
+    if (map_size != 0 && map_size != 4096 && map_size != 8192 && map_size != 16384) {
+        wsmod_log("shadows: map_size %u is not 0, 4096, 8192 or 16384; the game's size is kept", map_size);
+        map_size = 0;
+    }
+    g_map_wanted = map_size;
     g_hide_blob = hide_blob && (refit || filter);
     if (g_hide_blob) {
         for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
@@ -1608,8 +1661,12 @@ static void apply(const WSModIniSection* settings) {
         snprintf(filtering, sizeof filtering, "filter radius %u cm, %u mm more a metre from what casts them, "
                  "%u%% of the sky light", radius_cm, penumbra_mm, ambient_percent);
     }
-    wsmod_log("shadows: %s, shadows reach %s, %s%s%s", refit ? "refit" : "no refit", reach, filtering,
-              g_hide_blob ? ", no blob shadow" : "", log_shadow ? ", debug_log_shadow" : "");
+    char map[48] = "";
+    if (map_size) {
+        snprintf(map, sizeof map, ", a map of %ux%u", map_size, map_size);
+    }
+    wsmod_log("shadows: %s, shadows reach %s, %s%s%s%s", refit ? "refit" : "no refit", reach, filtering,
+              g_hide_blob ? ", no blob shadow" : "", map, log_shadow ? ", debug_log_shadow" : "");
 }
 
 const WSModFeature wsmod_shadows_feature = {
@@ -1642,6 +1699,10 @@ const WSModFeature wsmod_shadows_feature = {
         "# yes = leave out the game's blob shadow, the soft dark disc it draws under each character as well as the\n"
         "# real shadow (with refit or filter on)\n"
         "# hide_blob_shadow = yes\n"
+        "# the shadow map's size, in texels across: the game's is at most 4096. Larger is sharper at every distance\n"
+        "# (8192: about twice as sharp as 4096 at the game's full reach), and takes more video memory (8192: 128 MB,\n"
+        "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n"
+        "# map_size = 8192\n"
         "#\n"
         "# for debugging only: these fill the log, leave them off to play\n"
         "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n"

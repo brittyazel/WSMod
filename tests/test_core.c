@@ -725,33 +725,42 @@ static void test_shadow_zoom() {
     WSModShadowZoom zoom;
     float reach = 0;
     float game_reach = 0;
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 0, &zoom, &reach, &game_reach));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 0, 4, &zoom, &reach, &game_reach));
     CHECK(near(game_reach, 45.25f, 0.05f) && near(reach, game_reach, 0.001f));
     CHECK(near(zoom.scale, 1.69f, 0.01f) && zoom.fade == 0);
     CHECK(near(zoom.offset_u, 0.5f - zoom.scale * GAME_ROWS[0][3], 1e-6f));
 
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, &zoom, &reach, nullptr));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, 4, &zoom, &reach, nullptr));
     CHECK(reach == 30 && near(zoom.scale, 2.48f, 0.01f) && near(zoom.fade, 1.0f / 900, 1e-7f));
 
     // further than the game: its own reach, and its fade left alone
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 60, &zoom, &reach, nullptr));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 60, 4, &zoom, &reach, nullptr));
     CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0 && near(zoom.scale, 1.69f, 0.01f));
 
     // close: no more than 4 times
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 5, &zoom, nullptr, nullptr));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 5, 4, &zoom, nullptr, nullptr));
     CHECK(zoom.scale == 4.0f);
+    // an 8192 map: a viewport of at most 16384 zooms it twice at most; the game's reach still fits it (1.69 < 2)
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 5, WSMOD_SHADOW_MAX_VIEWPORT / 8192, &zoom, nullptr, nullptr));
+    CHECK(zoom.scale == 2.0f);
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 0, WSMOD_SHADOW_MAX_VIEWPORT / 8192, &zoom, nullptr, nullptr));
+    CHECK(near(zoom.scale, 1.69f, 0.01f));
+    // a 16384 map: no zoom at all, only the shorter fade
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, WSMOD_SHADOW_MAX_VIEWPORT / 16384, &zoom, nullptr, nullptr));
+    CHECK(zoom.scale == 1.0f && zoom.fade > 0);
+    CHECK(!wsmod_shadow_zoom_make(GAME_ROWS, 0, WSMOD_SHADOW_MAX_VIEWPORT / 16384, &zoom, nullptr, nullptr));
 
     // nothing usable read back
     const float none[4][4] = {{0}};
-    CHECK(!wsmod_shadow_zoom_make(none, 0, &zoom, nullptr, nullptr));
+    CHECK(!wsmod_shadow_zoom_make(none, 0, 4, &zoom, nullptr, nullptr));
     float no_reach[4][4];
     memcpy(no_reach, GAME_ROWS, sizeof no_reach);
     no_reach[3][3] = 0;
-    CHECK(!wsmod_shadow_zoom_make(no_reach, 30, &zoom, nullptr, nullptr));
+    CHECK(!wsmod_shadow_zoom_make(no_reach, 30, 4, &zoom, nullptr, nullptr));
 
     // the map and its lookup agree: a point the game would draw at pixel p (clip x through its viewport) is drawn
     // through the zoomed viewport where the changed lookup reads it, uv' * size + the game's half-texel offset
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, &zoom, nullptr, nullptr));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, 4, &zoom, nullptr, nullptr));
     const float size = 4096;
     const WSModShadowViewport game = {.x = 0.5f, .y = 0.5f, .width = 4096, .height = 4096};
     const WSModShadowViewport zoomed = wsmod_shadow_zoom_viewport(&zoom, size, game);
@@ -795,7 +804,7 @@ static void test_shadow_zoom() {
     CHECK(wsmod_shadow_zoom_reach(30, 30, 42) == 42); // and holds there
     CHECK(wsmod_shadow_zoom_reach(30, 8, 32) == 30); // back to the setting
     // zoomed far out, the game's own reach caps it: as sharp as the game's at its reach, no less
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, wsmod_shadow_zoom_reach(30, 40, 0), &zoom, &reach, nullptr));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, wsmod_shadow_zoom_reach(30, 40, 0), 4, &zoom, &reach, nullptr));
     CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0);
     // depth bias: smaller with the texels, never below 2
     CHECK(wsmod_shadow_zoom_depth_bias(8, 2.48f) == 3);

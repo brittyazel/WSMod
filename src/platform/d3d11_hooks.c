@@ -11,6 +11,7 @@
 #include "log.h"
 
 #include <stdatomic.h>
+#include <string.h>
 
 #define MAX_LISTENERS 4
 
@@ -199,17 +200,28 @@ static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device
 static HRESULT STDMETHODCALLTYPE create_texture_2d_detour(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
                                                           const D3D11_SUBRESOURCE_DATA* initial,
                                                           ID3D11Texture2D** texture) {
-    if (desc && initial) {
-        for (size_t i = 0; i < g_listener_count; i++) {
-            if (g_listeners[i]->texture_data) {
-                const D3D11_SUBRESOURCE_DATA* instead = g_listeners[i]->texture_data(desc, initial);
-                if (instead) {
-                    initial = instead;
-                    break;
-                }
+    if (!desc) {
+        return g_real_create_texture_2d(device, desc, initial, texture);
+    }
+    D3D11_TEXTURE2D_DESC changed = *desc;
+    const D3D11_SUBRESOURCE_DATA* data = initial;
+    for (size_t i = 0; i < g_listener_count; i++) {
+        if (g_listeners[i]->texture_making) {
+            const D3D11_SUBRESOURCE_DATA* instead = g_listeners[i]->texture_making(&changed, initial);
+            if (instead && data == initial) {
+                data = instead;
             }
         }
     }
+    if (data == initial && memcmp(&changed, desc, sizeof changed) == 0) {
+        return g_real_create_texture_2d(device, desc, initial, texture);
+    }
+    const HRESULT hr = g_real_create_texture_2d(device, &changed, data, texture);
+    if (SUCCEEDED(hr) || !texture) {
+        return hr;
+    }
+    wsmod_log("d3d11: a texture could not be made as changed (%ux%u, format %u: 0x%08lx); made as the game asked",
+              changed.Width, changed.Height, (unsigned)changed.Format, (unsigned long)hr);
     return g_real_create_texture_2d(device, desc, initial, texture);
 }
 

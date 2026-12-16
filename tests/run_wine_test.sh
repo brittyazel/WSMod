@@ -314,16 +314,17 @@ expect "ssao: the removed ambient_only is reported, not fatal" "$DIR/wsmod.log" 
 printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_shadow = yes' > "$SETTINGS"
 run_again stdout6h.txt
 expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 200% at 40 cm, half resolution"
-expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: refit, shadows reach 30 m, further when the camera is zoomed out, filter radius 3 cm, 15 mm more a metre from what casts them, 30% of the sky light, no blob shadow, debug_log_shadow"
+expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: refit, shadows reach 30 m, further when the camera is zoomed out, filter radius 3 cm, 15 mm more a metre from what casts them, 30% of the sky light, no blob shadow, a map of 8192x8192, debug_log_shadow"
 expect "ssao and shadows: D3D11CreateDevice is hooked" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "ok   ssao and shadows: D3D11CreateDevice is hooked once"; else echo "FAIL ssao and shadows: D3D11CreateDevice is hooked once"; fail=1; fi
 printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_distance_m = 30' 'filter_radius_cm = 5' 'penumbra_mm_per_m = 0' 'shadow_ambient_percent = 45' > "$SETTINGS"
 run_again stdout6i.txt
-expect "shadows: refit, shadow_distance_m and the filter's settings are read" "$DIR/wsmod.log" "shadows: no refit, shadows reach 30 m, further when the camera is zoomed out, filter radius 5 cm, 0 mm more a metre from what casts them, 45% of the sky light, no blob shadow"
-printf '%s\n' '[shadows]' 'enabled = yes' 'filter = no' 'hide_blob_shadow = no' > "$SETTINGS"
+expect "shadows: refit, shadow_distance_m and the filter's settings are read" "$DIR/wsmod.log" "shadows: no refit, shadows reach 30 m, further when the camera is zoomed out, filter radius 5 cm, 0 mm more a metre from what casts them, 45% of the sky light, no blob shadow, a map of 8192x8192"
+printf '%s\n' '[shadows]' 'enabled = yes' 'filter = no' 'hide_blob_shadow = no' 'map_size = 0' > "$SETTINGS"
 run_again stdout6l.txt
 expect "shadows: filter = no keeps the game's filter, hide_blob_shadow = no its blob" "$DIR/wsmod.log" "shadows: refit, shadows reach 30 m, further when the camera is zoomed out, the game's filter"
 expect_not "shadows: hide_blob_shadow = no is read" "$DIR/wsmod.log" "no blob shadow"
+expect_not "shadows: map_size = 0 keeps the game's map" "$DIR/wsmod.log" "a map of"
 printf '%s\n' '[shadows]' 'enabled = yes' 'filter_radius_cm = 0' > "$SETTINGS"
 run_again stdout6m.txt
 expect "shadows: a filter radius of 0 is rejected"   "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
