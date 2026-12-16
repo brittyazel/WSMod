@@ -8,6 +8,7 @@
 #include "args_fixer/args_fixer.h"
 #include "custom_server/custom_server.h"
 #include "event_tracer/event_tracer.h"
+#include "frame_probe/frame_probe.h"
 #include "message_injector/message_injector.h"
 #include "packet_log/packet_log.h"
 #include "packet_probe/packet_probe.h"
@@ -29,6 +30,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_packet_probe_feature,
         &wsmod_packet_log_feature,
         &wsmod_message_injector_feature,
+        &wsmod_frame_probe_feature,
     };
 
 /// Returns the static list.

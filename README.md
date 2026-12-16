@@ -110,6 +110,9 @@ enabled = no
 
 [message_injector]
 enabled = no
+
+[frame_probe]
+enabled = no
 ```
 
 | Feature | On by default? | What it does |
@@ -124,6 +127,7 @@ enabled = no
 | `packet_probe` | **no** | a diagnostic for mapping the protocol: hooks the function that takes each decoded message from the server, and writes the raw bytes of the objects it is handed for the first `dump_first` messages (default 12) to `wsmod.log`. `log_ids = yes` logs every message number |
 | `packet_log` | **no** | a diagnostic for mapping the protocol: hooks the game's packet decrypt and encrypt functions and writes each packet's number, length and first `dump_bytes` bytes, in the clear, to `wsmod.log` (`incoming`, `outgoing`, `limit` choose what and how many; `full` lists numbers to show up to 65536 bytes of, `skip` lists numbers to leave out). The client's bundle packet 0x038c is shown as the message inside it (`unwrap`). Each connection's key is written once (`log_keys`) |
 | `message_injector` | **no** | a diagnostic for testing the game's handling of one message: with `id` set, keeps a copy of the first message with that number and writes its bytes to `wsmod.log`; with `deliver = yes` it hands the game that copy again after `delay_seconds`, `count` times, optionally with `patch` edits (`0x10=2a000000`). A copy that points at other data can crash the game, the log says which words look like pointers |
+| `frame_probe` | **no** | a diagnostic for mapping the game's rendering: while in the game, create an empty file `wsmod\capture_frame` in the game folder and the next `frames` frames (default 1, up to 8) are written to `wsmod.log`, one line per pass: its shaders, render targets, textures read, viewport, blending and depth. `python3 tools/frame_map.py wsmod.log` names the shaders, using the game's extracted `.sho` files |
 
 - The file is created on the first start with every feature's defaults, and is never overwritten. A feature that is
   missing from it, for example one added by a later version, keeps its default, on or off. Delete the file to get a fresh one.
@@ -140,7 +144,7 @@ enabled = no
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `message_injector`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |

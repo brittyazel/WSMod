@@ -1,4 +1,4 @@
-// hook - function detours, by RVA or by exported system function.
+// hook - function detours: by RVA, by exported system function or by address.
 //
 // A thin wrapper over MinHook (libs/minhook). MinHook does the
 // hard part: decoding instructions to find a safe patch length, relocating
@@ -38,5 +38,16 @@
 /// @param original  Receives the trampoline: a pointer that calls the unmodified function.
 /// @return False if the hook cannot be installed.
 [[nodiscard]] bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original);
+
+/// Call to replace a function you only know by address, e.g. a method read from a COM object's vtable. Prefer the
+/// other two when you can. The hook replaces the function itself, so it applies to every object that shares it, not
+/// just the one the address came from.
+///
+/// @param target    The function to replace.
+/// @param name      What it is, for the log.
+/// @param detour    The replacement function.
+/// @param original  Receives the trampoline: a pointer that calls the unmodified function.
+/// @return False if the hook cannot be installed.
+[[nodiscard]] bool wsmod_hook_install_address(void* target, const char* name, void* detour, void** original);
 
 #endif

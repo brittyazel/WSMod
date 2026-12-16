@@ -222,13 +222,16 @@ expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
 expect "enabled = yes, no id: message_injector does nothing" "$DIR/wsmod.log" "message_injector: set id to a message number (1 to 0xfffff) to use it, nothing hooked"
 expect "enabled = yes: url_mapper refuses a different build" "$DIR/wsmod.log" "url_mapper: the row lookup is not where this build expects, nothing hooked"
 expect "enabled = yes: winhttp_timeout hooked WinHttpOpenRequest" "$DIR/wsmod.log" "hook: WinHttpOpenRequest"
+expect "enabled = yes: frame_probe hooked D3D11CreateDevice" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
+expect "enabled = yes: frame_probe hooked the DXGI factory" "$DIR/wsmod.log" "hook: CreateDXGIFactory1"
+expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
 expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winhttp_timeout: game requests now time out after 2500 ms"
 
 # run 4f2b: the two tracers switched on in a program that is not the game: the functions they watch are not there, so

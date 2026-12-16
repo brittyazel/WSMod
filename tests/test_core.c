@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -17,6 +17,8 @@
 #include "../src/features/message_injector/message_patch.h"
 #include "../src/features/packet_log/number_list.h"
 #include "../src/features/packet_log/packed_world.h"
+#include "../src/features/frame_probe/frame_record.h"
+#include "../src/features/frame_probe/object_ids.h"
 #include "../src/utils/cmdline.h"
 
 #include <stdint.h>
@@ -571,6 +573,74 @@ static void test_packed_world() {
     CHECK(!wsmod_packed_world_unwrap(huge, sizeof huge, &number, &payload, &size));
 }
 
+// test_object_ids: numbers in creation order, lookups, an address reused by a new object, NULL, a full table.
+static void test_object_ids() {
+    static WSModObjectIds table; // large: static, and so already zeroed
+    int a, b, c;
+    CHECK(wsmod_object_ids_add(&table, &a) == 1);
+    CHECK(wsmod_object_ids_add(&table, &b) == 2);
+    CHECK(wsmod_object_ids_find(&table, &a) == 1);
+    CHECK(wsmod_object_ids_find(&table, &b) == 2);
+    CHECK(wsmod_object_ids_find(&table, &c) == 0);
+    CHECK(wsmod_object_ids_find(&table, nullptr) == 0);
+    CHECK(wsmod_object_ids_add(&table, nullptr) == 0);
+    CHECK(wsmod_object_ids_add(&table, &a) == 3); // the address was reused: it gets a new number
+    CHECK(wsmod_object_ids_find(&table, &a) == 3);
+    CHECK(table.count == 2);
+
+    // fill to the limit (three quarters), then a new address is refused and old ones are still found
+    static char many[WSMOD_OBJECT_IDS_CAPACITY];
+    uint32_t added = 0;
+    for (uint32_t i = 0; i < WSMOD_OBJECT_IDS_CAPACITY; i++) {
+        added += wsmod_object_ids_add(&table, &many[i]) != 0;
+    }
+    CHECK(table.count == WSMOD_OBJECT_IDS_CAPACITY / 4 * 3);
+    CHECK(added == WSMOD_OBJECT_IDS_CAPACITY / 4 * 3 - 2);
+    CHECK(wsmod_object_ids_find(&table, &b) == 2);
+    CHECK(wsmod_object_ids_find(&table, &many[0]) != 0);
+    CHECK(wsmod_object_ids_find(&table, &many[WSMOD_OBJECT_IDS_CAPACITY - 1]) == 0);
+}
+
+// test_frame_record: draws of one pass merge, the line names every part, empty slots are left off.
+static void test_frame_record() {
+    WSModFrameDraw a = {.call = "DrawIndexed", .count = 36, .instances = 1, .vs = 3, .ps = 45, .ds = 2,
+                        .viewport_width = 3440, .viewport_height = 1440, .depth_test = true, .depth_write = true};
+    a.rt[0] = 7;
+    a.srv[0] = 7;
+    a.srv[1] = WSMOD_FRAME_UNTRACKED;
+    a.srv[3] = 12;
+    WSModFrameDraw b = a;
+    b.count = 900;
+    CHECK(wsmod_frame_draw_same_pass(&a, &b));
+    b.srv[3] = 13;
+    CHECK(!wsmod_frame_draw_same_pass(&a, &b));
+    b = a;
+    b.call = "Draw";
+    CHECK(!wsmod_frame_draw_same_pass(&a, &b));
+    b = a;
+    b.blend = true;
+    CHECK(!wsmod_frame_draw_same_pass(&a, &b));
+
+    char line[256];
+    wsmod_frame_draw_format(&a, 12, 4320, line, sizeof line);
+    CHECK(strcmp(line, "draw x12 DrawIndexed 4320 | vs 3 ps 45 | rt 7 ds 2 | t 7 x - 12 | vp 3440x1440 | "
+                       "depth test+write") == 0);
+
+    WSModFrameDraw fullscreen = {.call = "DrawInstanced", .count = 4, .instances = 2, .vs = 1, .ps = 9,
+                                 .viewport_width = 52, .viewport_height = 52, .blend = true};
+    fullscreen.rt[0] = WSMOD_FRAME_UNTRACKED;
+    wsmod_frame_draw_format(&fullscreen, 1, 4, line, sizeof line);
+    CHECK(strcmp(line, "draw x1 DrawInstanced 4 (2 instances) | vs 1 ps 9 | rt x | | vp 52x52 | blend") == 0);
+
+    char tiny[8];
+    wsmod_frame_draw_format(&a, 1, 36, tiny, sizeof tiny);
+    CHECK(strlen(tiny) == sizeof tiny - 1); // cut off, still terminated
+
+    CHECK(strcmp(wsmod_dxgi_format_name(10), "R16G16B16A16_FLOAT") == 0);
+    CHECK(strcmp(wsmod_dxgi_format_name(45), "D24_UNORM_S8_UINT") == 0);
+    CHECK(wsmod_dxgi_format_name(999) == nullptr);
+}
+
 int main() {
     test_byte_pattern();
     test_ini();
@@ -585,6 +655,8 @@ int main() {
     test_message_patch();
     test_number_list();
     test_packed_world();
+    test_object_ids();
+    test_frame_record();
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;
 }

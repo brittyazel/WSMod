@@ -1,0 +1,788 @@
+// frame_probe.c - the hooks, the trigger file and the capture
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "frame_probe.h"
+
+#include "frame_record.h"
+#include "object_ids.h"
+
+#include "../../platform/files.h"
+#include "../../platform/game_image.h"
+#include "../../platform/hook.h"
+#include "../../platform/log.h"
+
+#define COBJMACROS
+#include <windows.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
+
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+
+// creating this file (empty is fine) while the game runs logs the next frame
+#define TRIGGER_RELATIVE_PATH "wsmod\\capture_frame"
+#define POLL_MILLISECONDS 500
+
+static const char* const KEYS[] = {"frames", nullptr};
+constexpr uint32_t DEFAULT_FRAMES = 1;
+constexpr uint32_t MAX_FRAMES = 8;
+
+// interface ids, written out so the loader needs no GUID library
+static const GUID TEXTURE2D_IID = {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
+static const GUID FACTORY2_IID = {0x50c83a1c, 0xe072, 0x4c48, {0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}};
+static const GUID SWAP_CHAIN1_IID = {0x790a45f7, 0x0d42, 0x4876, {0x98, 0x3a, 0x0a, 0x55, 0xcf, 0xe6, 0xf4, 0xaa}};
+
+typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*,
+                                         UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
+typedef HRESULT (WINAPI *CreateFactoryFn)(REFIID, void**);
+typedef HRESULT (STDMETHODCALLTYPE *CreateSwapChainFn)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*,
+                                                       IDXGISwapChain**);
+typedef HRESULT (STDMETHODCALLTYPE *CreateSwapChainForHwndFn)(IDXGIFactory2*, IUnknown*, HWND,
+                                                              const DXGI_SWAP_CHAIN_DESC1*,
+                                                              const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*, IDXGIOutput*,
+                                                              IDXGISwapChain1**);
+typedef HRESULT (STDMETHODCALLTYPE *PresentFn)(IDXGISwapChain*, UINT, UINT);
+typedef HRESULT (STDMETHODCALLTYPE *Present1Fn)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
+typedef HRESULT (STDMETHODCALLTYPE *ResizeBuffersFn)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
+typedef HRESULT (STDMETHODCALLTYPE *CreateTexture2DFn)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
+                                                       const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
+typedef HRESULT (STDMETHODCALLTYPE *CreateVertexShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
+                                                          ID3D11VertexShader**);
+typedef HRESULT (STDMETHODCALLTYPE *CreatePixelShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
+                                                         ID3D11PixelShader**);
+typedef void (STDMETHODCALLTYPE *DrawFn)(ID3D11DeviceContext*, UINT, UINT);
+typedef void (STDMETHODCALLTYPE *DrawIndexedFn)(ID3D11DeviceContext*, UINT, UINT, INT);
+typedef void (STDMETHODCALLTYPE *DrawInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
+typedef void (STDMETHODCALLTYPE *DrawIndexedInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
+typedef void (STDMETHODCALLTYPE *DispatchFn)(ID3D11DeviceContext*, UINT, UINT, UINT);
+typedef void (STDMETHODCALLTYPE *ClearRenderTargetViewFn)(ID3D11DeviceContext*, ID3D11RenderTargetView*,
+                                                          const FLOAT[4]);
+typedef void (STDMETHODCALLTYPE *ClearDepthStencilViewFn)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT,
+                                                          FLOAT, UINT8);
+typedef void (STDMETHODCALLTYPE *CopyResourceFn)(ID3D11DeviceContext*, ID3D11Resource*, ID3D11Resource*);
+typedef void (STDMETHODCALLTYPE *CopySubresourceRegionFn)(ID3D11DeviceContext*, ID3D11Resource*, UINT, UINT, UINT,
+                                                          UINT, ID3D11Resource*, UINT, const D3D11_BOX*);
+typedef void (STDMETHODCALLTYPE *ResolveSubresourceFn)(ID3D11DeviceContext*, ID3D11Resource*, UINT, ID3D11Resource*,
+                                                       UINT, DXGI_FORMAT);
+
+static CreateDeviceFn g_real_create_device;
+static CreateFactoryFn g_real_create_factory;
+static CreateFactoryFn g_real_create_factory1;
+static CreateSwapChainFn g_real_create_swap_chain;
+static CreateSwapChainForHwndFn g_real_create_swap_chain_for_hwnd;
+static PresentFn g_real_present;
+static Present1Fn g_real_present1;
+static ResizeBuffersFn g_real_resize_buffers;
+static CreateTexture2DFn g_real_create_texture2d;
+static CreateVertexShaderFn g_real_create_vertex_shader;
+static CreatePixelShaderFn g_real_create_pixel_shader;
+static DrawFn g_real_draw;
+static DrawIndexedFn g_real_draw_indexed;
+static DrawInstancedFn g_real_draw_instanced;
+static DrawIndexedInstancedFn g_real_draw_indexed_instanced;
+static DispatchFn g_real_dispatch;
+static ClearRenderTargetViewFn g_real_clear_rtv;
+static ClearDepthStencilViewFn g_real_clear_dsv;
+static CopyResourceFn g_real_copy_resource;
+static CopySubresourceRegionFn g_real_copy_region;
+static ResolveSubresourceFn g_real_resolve;
+
+// numbers for the game's textures and shaders; objects can be made on any thread, so the tables are behind a lock
+static SRWLOCK g_ids_lock = SRWLOCK_INIT;
+static WSModObjectIds g_textures;
+static WSModObjectIds g_vertex_shaders;
+static WSModObjectIds g_pixel_shaders;
+
+static bool g_device_hooked;
+static bool g_factory_hooked;
+static bool g_swap_chain_hooked;
+static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; only compared, never used
+
+static char g_trigger_path[WSMOD_MAX_PATH];
+static uint32_t g_frames = DEFAULT_FRAMES;
+static atomic_bool g_armed; // set by the watcher thread, taken by Present
+
+// the capture, only touched by the thread that renders (the immediate context and Present)
+static bool g_capturing;
+static uint32_t g_frames_left;
+static uint32_t g_frame_number;
+static uint32_t g_draw_calls;
+static bool g_pending; // a pass is being merged and not yet written
+static WSModFrameDraw g_pass;
+static uint32_t g_pass_draws;
+static uint64_t g_pass_count;
+
+// ---------------------------------------------------------------------------------------------------------------
+// numbering objects
+
+/// Looks up a texture's number from a view or resource: the resource's number if the probe numbered it,
+/// WSMOD_FRAME_UNTRACKED if it is something else, 0 for nothing.
+///
+/// @param resource  The resource. May be NULL.
+/// @return Its number.
+static uint32_t resource_id(ID3D11Resource* resource) {
+    if (!resource) {
+        return 0;
+    }
+    AcquireSRWLockShared(&g_ids_lock);
+    const uint32_t id = wsmod_object_ids_find(&g_textures, resource);
+    ReleaseSRWLockShared(&g_ids_lock);
+    return id ? id : WSMOD_FRAME_UNTRACKED;
+}
+
+/// The number of the texture behind a view.
+///
+/// @param view  A render target, depth-stencil or shader resource view. May be NULL.
+/// @return Its texture's number, WSMOD_FRAME_UNTRACKED or 0.
+static uint32_t view_id(ID3D11View* view) {
+    if (!view) {
+        return 0;
+    }
+    ID3D11Resource* resource = nullptr;
+    ID3D11View_GetResource(view, &resource);
+    const uint32_t id = resource_id(resource);
+    if (resource) {
+        ID3D11Resource_Release(resource);
+    }
+    return id;
+}
+
+/// Writes a texture number for the log: "x" for one made before the feature could see it.
+static const char* id_text(const uint32_t id, char text[static 12]) {
+    if (id == WSMOD_FRAME_UNTRACKED) {
+        return "x";
+    }
+    snprintf(text, 12, "%u", id);
+    return text;
+}
+
+/// Numbers an object in a table and returns the number.
+static uint32_t add_id(WSModObjectIds* table, const void* object) {
+    AcquireSRWLockExclusive(&g_ids_lock);
+    const uint32_t id = wsmod_object_ids_add(table, object);
+    ReleaseSRWLockExclusive(&g_ids_lock);
+    return id;
+}
+
+/// Writes a format as its name, or its number if the table does not know it.
+static void format_text(const unsigned format, char* out, const size_t size) {
+    const char* name = wsmod_dxgi_format_name(format);
+    if (name) {
+        snprintf(out, size, "%s", name);
+    }
+    else {
+        snprintf(out, size, "format %u", format);
+    }
+}
+
+/// Numbers a texture and logs what it is.
+///
+/// @param texture  The texture.
+/// @param what     Extra words for the log, e.g. "the swap chain's back buffer", or "".
+static void log_texture(ID3D11Texture2D* texture, const char* what) {
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(texture, &desc);
+    const uint32_t id = add_id(&g_textures, texture);
+    char format[40];
+    format_text(desc.Format, format, sizeof format);
+    wsmod_log("frame_probe: texture %u = %ux%u %s%s%s%s, %u mips, %u samples, %u layers%s%s", id, desc.Width,
+              desc.Height, format, desc.BindFlags & D3D11_BIND_RENDER_TARGET ? " rt" : "",
+              desc.BindFlags & D3D11_BIND_DEPTH_STENCIL ? " ds" : "",
+              desc.BindFlags & D3D11_BIND_SHADER_RESOURCE ? " srv" : "", desc.MipLevels, desc.SampleDesc.Count,
+              desc.ArraySize, what[0] ? ", " : "", what);
+}
+
+/// Numbers a shader and logs the checksum of its bytecode, which names it (see tools/frame_map.py).
+///
+/// @param table     The table for this kind of shader.
+/// @param kind      "vs" or "ps".
+/// @param shader    The shader.
+/// @param bytecode  What it was made from.
+/// @param length    Its length.
+static void log_shader(WSModObjectIds* table, const char* kind, const void* shader, const void* bytecode,
+                       const SIZE_T length) {
+    const uint32_t id = add_id(table, shader);
+    char checksum[33] = "none";
+    if (bytecode && length >= 20 && memcmp(bytecode, "DXBC", 4) == 0) {
+        for (size_t i = 0; i < 16; i++) {
+            snprintf(checksum + i * 2, 3, "%02x", ((const unsigned char*)bytecode)[4 + i]);
+        }
+    }
+    wsmod_log("frame_probe: %s %u = checksum %s, %zu bytes", kind, id, checksum, (size_t)length);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the capture
+
+/// Writes the pass being merged, if any.
+static void flush_pass() {
+    if (!g_pending) {
+        return;
+    }
+    char line[512];
+    wsmod_frame_draw_format(&g_pass, g_pass_draws, g_pass_count, line, sizeof line);
+    wsmod_log("frame_probe: %s", line);
+    g_pending = false;
+}
+
+/// Reads the state a draw is made with.
+///
+/// @param context    The immediate context.
+/// @param call       The draw method's name.
+/// @param count      Vertices or indices.
+/// @param instances  Instances (1 if not instanced).
+/// @param draw       Receives the state.
+static void read_draw(ID3D11DeviceContext* context, const char* call, const UINT count, const UINT instances,
+                      WSModFrameDraw* draw) {
+    *draw = (WSModFrameDraw){.call = call, .count = count, .instances = instances};
+
+    ID3D11VertexShader* vs = nullptr;
+    ID3D11PixelShader* ps = nullptr;
+    ID3D11DeviceContext_VSGetShader(context, &vs, nullptr, nullptr);
+    ID3D11DeviceContext_PSGetShader(context, &ps, nullptr, nullptr);
+    AcquireSRWLockShared(&g_ids_lock);
+    draw->vs = wsmod_object_ids_find(&g_vertex_shaders, vs);
+    draw->ps = wsmod_object_ids_find(&g_pixel_shaders, ps);
+    ReleaseSRWLockShared(&g_ids_lock);
+    if (vs) {
+        ID3D11VertexShader_Release(vs);
+    }
+    if (ps) {
+        ID3D11PixelShader_Release(ps);
+    }
+
+    ID3D11RenderTargetView* rtv[WSMOD_FRAME_SLOTS] = {0};
+    ID3D11DepthStencilView* dsv = nullptr;
+    ID3D11DeviceContext_OMGetRenderTargets(context, WSMOD_FRAME_SLOTS, rtv, &dsv);
+    for (size_t i = 0; i < WSMOD_FRAME_SLOTS; i++) {
+        draw->rt[i] = view_id((ID3D11View*)rtv[i]);
+        if (rtv[i]) {
+            ID3D11RenderTargetView_Release(rtv[i]);
+        }
+    }
+    draw->ds = view_id((ID3D11View*)dsv);
+    if (dsv) {
+        ID3D11DepthStencilView_Release(dsv);
+    }
+
+    ID3D11ShaderResourceView* srv[WSMOD_FRAME_SLOTS] = {0};
+    ID3D11DeviceContext_PSGetShaderResources(context, 0, WSMOD_FRAME_SLOTS, srv);
+    for (size_t i = 0; i < WSMOD_FRAME_SLOTS; i++) {
+        draw->srv[i] = view_id((ID3D11View*)srv[i]);
+        if (srv[i]) {
+            ID3D11ShaderResourceView_Release(srv[i]);
+        }
+    }
+
+    UINT viewports = 1;
+    D3D11_VIEWPORT viewport = {0};
+    ID3D11DeviceContext_RSGetViewports(context, &viewports, &viewport);
+    if (viewports) {
+        draw->viewport_width = (uint32_t)viewport.Width;
+        draw->viewport_height = (uint32_t)viewport.Height;
+    }
+
+    ID3D11BlendState* blend = nullptr;
+    ID3D11DeviceContext_OMGetBlendState(context, &blend, nullptr, nullptr);
+    if (blend) {
+        D3D11_BLEND_DESC desc;
+        ID3D11BlendState_GetDesc(blend, &desc);
+        draw->blend = desc.RenderTarget[0].BlendEnable;
+        ID3D11BlendState_Release(blend);
+    }
+
+    // depth only matters with a depth buffer bound; no state object means D3D11's default (test and write)
+    if (draw->ds) {
+        ID3D11DepthStencilState* depth = nullptr;
+        ID3D11DeviceContext_OMGetDepthStencilState(context, &depth, nullptr);
+        draw->depth_test = true;
+        draw->depth_write = true;
+        if (depth) {
+            D3D11_DEPTH_STENCIL_DESC desc;
+            ID3D11DepthStencilState_GetDesc(depth, &desc);
+            draw->depth_test = desc.DepthEnable;
+            draw->depth_write = desc.DepthEnable && desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL;
+            ID3D11DepthStencilState_Release(depth);
+        }
+    }
+}
+
+/// Called before each draw on the immediate context while capturing: adds it to the current pass, or writes that
+/// pass and starts a new one.
+static void record_draw(ID3D11DeviceContext* context, const char* call, const UINT count, const UINT instances) {
+    WSModFrameDraw draw;
+    read_draw(context, call, count, instances, &draw);
+    g_draw_calls++;
+    if (g_pending && wsmod_frame_draw_same_pass(&g_pass, &draw)) {
+        g_pass_draws++;
+        g_pass_count += count;
+        return;
+    }
+    flush_pass();
+    g_pass = draw;
+    g_pass_draws = 1;
+    g_pass_count = count;
+    g_pending = true;
+}
+
+/// True if this call should be logged: a capture is running and it is the game's immediate context.
+static bool capturing_on(const ID3D11DeviceContext* context) {
+    return g_capturing && context == atomic_load_explicit(&g_context, memory_order_relaxed);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// context detours: each logs while capturing, then calls the real method
+
+static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* context, const UINT count, const UINT start) {
+    if (capturing_on(context)) {
+        record_draw(context, "Draw", count, 1);
+    }
+    g_real_draw(context, count, start);
+}
+
+static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* context, const UINT count, const UINT start,
+                                                  const INT base) {
+    if (capturing_on(context)) {
+        record_draw(context, "DrawIndexed", count, 1);
+    }
+    g_real_draw_indexed(context, count, start, base);
+}
+
+static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* context, const UINT count,
+                                                    const UINT instances, const UINT start, const UINT first) {
+    if (capturing_on(context)) {
+        record_draw(context, "DrawInstanced", count, instances);
+    }
+    g_real_draw_instanced(context, count, instances, start, first);
+}
+
+static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext* context, const UINT count,
+                                                            const UINT instances, const UINT start, const INT base,
+                                                            const UINT first) {
+    if (capturing_on(context)) {
+        record_draw(context, "DrawIndexedInstanced", count, instances);
+    }
+    g_real_draw_indexed_instanced(context, count, instances, start, base, first);
+}
+
+static void STDMETHODCALLTYPE dispatch_detour(ID3D11DeviceContext* context, const UINT x, const UINT y,
+                                              const UINT z) {
+    if (capturing_on(context)) {
+        flush_pass();
+        wsmod_log("frame_probe: dispatch %ux%ux%u", x, y, z);
+    }
+    g_real_dispatch(context, x, y, z);
+}
+
+static void STDMETHODCALLTYPE clear_rtv_detour(ID3D11DeviceContext* context, ID3D11RenderTargetView* view,
+                                               const FLOAT color[4]) {
+    if (capturing_on(context)) {
+        flush_pass();
+        char id[12];
+        wsmod_log("frame_probe: clear rt %s to (%.2f %.2f %.2f %.2f)", id_text(view_id((ID3D11View*)view), id),
+                  (double)color[0],
+                  (double)color[1], (double)color[2], (double)color[3]);
+    }
+    g_real_clear_rtv(context, view, color);
+}
+
+static void STDMETHODCALLTYPE clear_dsv_detour(ID3D11DeviceContext* context, ID3D11DepthStencilView* view,
+                                               const UINT flags, const FLOAT depth, const UINT8 stencil) {
+    if (capturing_on(context)) {
+        flush_pass();
+        char depth_text[24] = "", stencil_text[24] = "";
+        if (flags & D3D11_CLEAR_DEPTH) {
+            snprintf(depth_text, sizeof depth_text, " depth %.2f", (double)depth);
+        }
+        if (flags & D3D11_CLEAR_STENCIL) {
+            snprintf(stencil_text, sizeof stencil_text, " stencil %u", (unsigned)stencil);
+        }
+        char id[12];
+        wsmod_log("frame_probe: clear ds %s to%s%s", id_text(view_id((ID3D11View*)view), id), depth_text,
+                  stencil_text);
+    }
+    g_real_clear_dsv(context, view, flags, depth, stencil);
+}
+
+static void STDMETHODCALLTYPE copy_resource_detour(ID3D11DeviceContext* context, ID3D11Resource* to,
+                                                   ID3D11Resource* from) {
+    if (capturing_on(context)) {
+        flush_pass();
+        char from_id[12], to_id[12];
+        wsmod_log("frame_probe: copy %s -> %s", id_text(resource_id(from), from_id), id_text(resource_id(to), to_id));
+    }
+    g_real_copy_resource(context, to, from);
+}
+
+static void STDMETHODCALLTYPE copy_region_detour(ID3D11DeviceContext* context, ID3D11Resource* to,
+                                                 const UINT to_sub, const UINT x, const UINT y, const UINT z,
+                                                 ID3D11Resource* from, const UINT from_sub, const D3D11_BOX* box) {
+    if (capturing_on(context)) {
+        flush_pass();
+        char from_id[12], to_id[12];
+        wsmod_log("frame_probe: copy region %s -> %s", id_text(resource_id(from), from_id),
+                  id_text(resource_id(to), to_id));
+    }
+    g_real_copy_region(context, to, to_sub, x, y, z, from, from_sub, box);
+}
+
+static void STDMETHODCALLTYPE resolve_detour(ID3D11DeviceContext* context, ID3D11Resource* to, const UINT to_sub,
+                                             ID3D11Resource* from, const UINT from_sub, const DXGI_FORMAT format) {
+    if (capturing_on(context)) {
+        flush_pass();
+        char from_id[12], to_id[12];
+        wsmod_log("frame_probe: resolve %s -> %s", id_text(resource_id(from), from_id),
+                  id_text(resource_id(to), to_id));
+    }
+    g_real_resolve(context, to, to_sub, from, from_sub, format);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// device detours: number what the game makes
+
+static HRESULT STDMETHODCALLTYPE create_texture2d_detour(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                                                         const D3D11_SUBRESOURCE_DATA* data,
+                                                         ID3D11Texture2D** texture) {
+    const HRESULT hr = g_real_create_texture2d(device, desc, data, texture);
+    // only what a pass can draw into: the game's thousands of material textures stay "x" in the log
+    if (SUCCEEDED(hr) && desc && texture && *texture &&
+        desc->BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) {
+        log_texture(*texture, "");
+    }
+    return hr;
+}
+
+static HRESULT STDMETHODCALLTYPE create_vertex_shader_detour(ID3D11Device* device, const void* bytecode,
+                                                             const SIZE_T length, ID3D11ClassLinkage* linkage,
+                                                             ID3D11VertexShader** shader) {
+    const HRESULT hr = g_real_create_vertex_shader(device, bytecode, length, linkage, shader);
+    if (SUCCEEDED(hr) && shader && *shader) {
+        log_shader(&g_vertex_shaders, "vs", *shader, bytecode, length);
+    }
+    return hr;
+}
+
+static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device, const void* bytecode,
+                                                            const SIZE_T length, ID3D11ClassLinkage* linkage,
+                                                            ID3D11PixelShader** shader) {
+    const HRESULT hr = g_real_create_pixel_shader(device, bytecode, length, linkage, shader);
+    if (SUCCEEDED(hr) && shader && *shader) {
+        log_shader(&g_pixel_shaders, "ps", *shader, bytecode, length);
+    }
+    return hr;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// swap chain: Present marks the frames; the back buffer is numbered like the other targets
+
+/// Numbers the swap chain's current back buffer.
+static void log_back_buffer(IDXGISwapChain* swap_chain) {
+    ID3D11Texture2D* back_buffer = nullptr;
+    if (SUCCEEDED(IDXGISwapChain_GetBuffer(swap_chain, 0, &TEXTURE2D_IID, (void**)&back_buffer)) && back_buffer) {
+        log_texture(back_buffer, "the swap chain's back buffer");
+        ID3D11Texture2D_Release(back_buffer);
+    }
+}
+
+// DXVK's Present calls its Present1, so both hooks run for one frame: only the outer one marks it
+static thread_local bool g_in_present;
+
+/// At each present: ends the frame being captured, and starts a capture if one was asked for.
+static void frame_boundary() {
+    if (g_capturing) {
+        flush_pass();
+        wsmod_log("frame_probe: frame %u ends (%u draw calls)", g_frame_number, g_draw_calls);
+        if (--g_frames_left == 0) {
+            g_capturing = false;
+            wsmod_log("frame_probe: capture done");
+        }
+        else {
+            g_frame_number++;
+            g_draw_calls = 0;
+            wsmod_log("frame_probe: frame %u begins", g_frame_number);
+        }
+    }
+    if (!g_capturing && atomic_exchange(&g_armed, false)) {
+        g_capturing = true;
+        g_frames_left = g_frames;
+        g_frame_number = 1;
+        g_draw_calls = 0;
+        wsmod_log("frame_probe: capture of %u frame(s) begins; frame 1 begins", g_frames);
+    }
+}
+
+static HRESULT STDMETHODCALLTYPE present_detour(IDXGISwapChain* swap_chain, const UINT interval, const UINT flags) {
+    if (g_in_present) {
+        return g_real_present(swap_chain, interval, flags);
+    }
+    frame_boundary();
+    g_in_present = true;
+    const HRESULT hr = g_real_present(swap_chain, interval, flags);
+    g_in_present = false;
+    return hr;
+}
+
+static HRESULT STDMETHODCALLTYPE present1_detour(IDXGISwapChain1* swap_chain, const UINT interval, const UINT flags,
+                                                 const DXGI_PRESENT_PARAMETERS* parameters) {
+    if (g_in_present) {
+        return g_real_present1(swap_chain, interval, flags, parameters);
+    }
+    frame_boundary();
+    g_in_present = true;
+    const HRESULT hr = g_real_present1(swap_chain, interval, flags, parameters);
+    g_in_present = false;
+    return hr;
+}
+
+static HRESULT STDMETHODCALLTYPE resize_buffers_detour(IDXGISwapChain* swap_chain, const UINT count,
+                                                       const UINT width, const UINT height, const DXGI_FORMAT format,
+                                                       const UINT flags) {
+    const HRESULT hr = g_real_resize_buffers(swap_chain, count, width, height, format, flags);
+    if (SUCCEEDED(hr)) {
+        log_back_buffer(swap_chain); // a new back buffer: number it again
+    }
+    return hr;
+}
+
+/// After either way of making a swap chain: numbers its back buffer and hooks its methods, once.
+static void hook_swap_chain(IDXGISwapChain* swap_chain) {
+    log_back_buffer(swap_chain);
+    if (g_swap_chain_hooked) {
+        return;
+    }
+    g_swap_chain_hooked = true;
+    if (!wsmod_hook_install_address((void*)swap_chain->lpVtbl->Present, "IDXGISwapChain::Present",
+                                    (void*)present_detour, (void**)&g_real_present) ||
+        !wsmod_hook_install_address((void*)swap_chain->lpVtbl->ResizeBuffers, "IDXGISwapChain::ResizeBuffers",
+                                    (void*)resize_buffers_detour, (void**)&g_real_resize_buffers)) {
+        wsmod_log("frame_probe: could not hook the swap chain, frames cannot be captured");
+        return;
+    }
+    IDXGISwapChain1* swap_chain1 = nullptr;
+    if (SUCCEEDED(IDXGISwapChain_QueryInterface(swap_chain, &SWAP_CHAIN1_IID, (void**)&swap_chain1)) && swap_chain1) {
+        if (!wsmod_hook_install_address((void*)swap_chain1->lpVtbl->Present1, "IDXGISwapChain1::Present1",
+                                        (void*)present1_detour, (void**)&g_real_present1)) {
+            wsmod_log("frame_probe: could not hook Present1; frames the game shows with it are not seen");
+        }
+        IDXGISwapChain1_Release(swap_chain1);
+    }
+}
+
+static HRESULT STDMETHODCALLTYPE create_swap_chain_detour(IDXGIFactory* factory, IUnknown* device,
+                                                          DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** swap_chain) {
+    const HRESULT hr = g_real_create_swap_chain(factory, device, desc, swap_chain);
+    if (SUCCEEDED(hr) && swap_chain && *swap_chain) {
+        hook_swap_chain(*swap_chain);
+    }
+    return hr;
+}
+
+// the game makes its swap chain this way: it asks its factory for IDXGIFactory2
+static HRESULT STDMETHODCALLTYPE create_swap_chain_for_hwnd_detour(IDXGIFactory2* factory, IUnknown* device,
+                                                                   const HWND window,
+                                                                   const DXGI_SWAP_CHAIN_DESC1* desc,
+                                                                   const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen,
+                                                                   IDXGIOutput* output, IDXGISwapChain1** swap_chain) {
+    const HRESULT hr = g_real_create_swap_chain_for_hwnd(factory, device, window, desc, fullscreen, output,
+                                                         swap_chain);
+    if (SUCCEEDED(hr) && swap_chain && *swap_chain) {
+        hook_swap_chain((IDXGISwapChain*)*swap_chain); // IDXGISwapChain1 begins with IDXGISwapChain's methods
+    }
+    return hr;
+}
+
+/// After either factory function: hooks the factory's CreateSwapChain and CreateSwapChainForHwnd, once.
+static void hook_factory(const HRESULT hr, void** factory, const void* caller) {
+    if (FAILED(hr) || !factory || !*factory || g_factory_hooked || !wsmod_game_image_contains(caller)) {
+        return;
+    }
+    g_factory_hooked = true;
+    IDXGIFactory* f = *factory; // IDXGIFactory1 begins with IDXGIFactory's methods
+    const bool hooked_old = wsmod_hook_install_address((void*)f->lpVtbl->CreateSwapChain,
+                                                       "IDXGIFactory::CreateSwapChain",
+                                                       (void*)create_swap_chain_detour,
+                                                       (void**)&g_real_create_swap_chain);
+    bool hooked_hwnd = false;
+    IDXGIFactory2* f2 = nullptr;
+    if (SUCCEEDED(IDXGIFactory_QueryInterface(f, &FACTORY2_IID, (void**)&f2)) && f2) {
+        hooked_hwnd = wsmod_hook_install_address((void*)f2->lpVtbl->CreateSwapChainForHwnd,
+                                                 "IDXGIFactory2::CreateSwapChainForHwnd",
+                                                 (void*)create_swap_chain_for_hwnd_detour,
+                                                 (void**)&g_real_create_swap_chain_for_hwnd);
+        IDXGIFactory2_Release(f2);
+    }
+    if (!hooked_old && !hooked_hwnd) {
+        wsmod_log("frame_probe: could not hook the DXGI factory, frames cannot be captured");
+    }
+}
+
+static HRESULT WINAPI create_factory_detour(REFIID iid, void** factory) {
+    const HRESULT hr = g_real_create_factory(iid, factory);
+    hook_factory(hr, factory, __builtin_return_address(0));
+    return hr;
+}
+
+static HRESULT WINAPI create_factory1_detour(REFIID iid, void** factory) {
+    const HRESULT hr = g_real_create_factory1(iid, factory);
+    hook_factory(hr, factory, __builtin_return_address(0));
+    return hr;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the device
+
+/// One method to hook: where it is, what to call it, the detour and where the trampoline goes.
+typedef struct {
+    void* target;
+    const char* name;
+    void* detour;
+    void** original;
+} Method;
+
+/// Hooks the device's and the immediate context's methods, once (the hooks cover every object of the same driver).
+static void hook_device(ID3D11Device* device, ID3D11DeviceContext* context) {
+    if (g_device_hooked) {
+        return;
+    }
+    g_device_hooked = true;
+    const Method methods[] = {
+            {(void*)device->lpVtbl->CreateTexture2D, "ID3D11Device::CreateTexture2D",
+             (void*)create_texture2d_detour, (void**)&g_real_create_texture2d},
+            {(void*)device->lpVtbl->CreateVertexShader, "ID3D11Device::CreateVertexShader",
+             (void*)create_vertex_shader_detour, (void**)&g_real_create_vertex_shader},
+            {(void*)device->lpVtbl->CreatePixelShader, "ID3D11Device::CreatePixelShader",
+             (void*)create_pixel_shader_detour, (void**)&g_real_create_pixel_shader},
+            {(void*)context->lpVtbl->Draw, "ID3D11DeviceContext::Draw",
+             (void*)draw_detour, (void**)&g_real_draw},
+            {(void*)context->lpVtbl->DrawIndexed, "ID3D11DeviceContext::DrawIndexed",
+             (void*)draw_indexed_detour, (void**)&g_real_draw_indexed},
+            {(void*)context->lpVtbl->DrawInstanced, "ID3D11DeviceContext::DrawInstanced",
+             (void*)draw_instanced_detour, (void**)&g_real_draw_instanced},
+            {(void*)context->lpVtbl->DrawIndexedInstanced, "ID3D11DeviceContext::DrawIndexedInstanced",
+             (void*)draw_indexed_instanced_detour, (void**)&g_real_draw_indexed_instanced},
+            {(void*)context->lpVtbl->Dispatch, "ID3D11DeviceContext::Dispatch",
+             (void*)dispatch_detour, (void**)&g_real_dispatch},
+            {(void*)context->lpVtbl->ClearRenderTargetView, "ID3D11DeviceContext::ClearRenderTargetView",
+             (void*)clear_rtv_detour, (void**)&g_real_clear_rtv},
+            {(void*)context->lpVtbl->ClearDepthStencilView, "ID3D11DeviceContext::ClearDepthStencilView",
+             (void*)clear_dsv_detour, (void**)&g_real_clear_dsv},
+            {(void*)context->lpVtbl->CopyResource, "ID3D11DeviceContext::CopyResource",
+             (void*)copy_resource_detour, (void**)&g_real_copy_resource},
+            {(void*)context->lpVtbl->CopySubresourceRegion, "ID3D11DeviceContext::CopySubresourceRegion",
+             (void*)copy_region_detour, (void**)&g_real_copy_region},
+            {(void*)context->lpVtbl->ResolveSubresource, "ID3D11DeviceContext::ResolveSubresource",
+             (void*)resolve_detour, (void**)&g_real_resolve},
+        };
+    for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
+        if (!wsmod_hook_install_address(methods[i].target, methods[i].name, methods[i].detour,
+                                        methods[i].original)) {
+            wsmod_log("frame_probe: could not hook %s, the capture will miss it", methods[i].name);
+        }
+    }
+}
+
+static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIVER_TYPE driver_type,
+                                           const HMODULE software, const UINT flags,
+                                           const D3D_FEATURE_LEVEL* levels, const UINT level_count,
+                                           const UINT sdk_version, ID3D11Device** device,
+                                           D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context) {
+    const HRESULT hr = g_real_create_device(adapter, driver_type, software, flags, levels, level_count, sdk_version,
+                                            device, level, context);
+    // a call without a device pointer only asks what the hardware supports; devices made by anything but the
+    // game (an overlay, say) are left alone
+    if (FAILED(hr) || !device || !*device || !wsmod_game_image_contains(__builtin_return_address(0))) {
+        return hr;
+    }
+    ID3D11DeviceContext* immediate = nullptr;
+    ID3D11Device_GetImmediateContext(*device, &immediate);
+    if (!immediate) {
+        return hr;
+    }
+    hook_device(*device, immediate);
+    atomic_store(&g_context, immediate);
+    ID3D11DeviceContext_Release(immediate); // the device keeps it alive; the pointer is only compared
+    wsmod_log("frame_probe: the game made its D3D11 device (feature level 0x%x)", level ? (unsigned)*level : 0u);
+    return hr;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the trigger
+
+/// Thread body: polls for the trigger file; when it appears, deletes it and arms a capture for the next Present.
+static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
+    while (true) {
+        Sleep(POLL_MILLISECONDS);
+        if (wsmod_files_exists(g_trigger_path)) {
+            DeleteFileA(g_trigger_path);
+            if (!g_swap_chain_hooked) {
+                wsmod_log("frame_probe: capture asked for, but the game has no swap chain hooked yet");
+                continue;
+            }
+            atomic_store(&g_armed, true);
+            wsmod_log("frame_probe: capture asked for; it starts at the next frame");
+        }
+    }
+    __builtin_unreachable();
+}
+
+/// Reads `frames`, hooks the D3D11 and DXGI entry points and starts the watcher.
+///
+/// @param settings  The [frame_probe] section of settings.ini.
+static void apply(const WSModIniSection* settings) {
+    uint32_t frames = DEFAULT_FRAMES;
+    char error[160];
+    if (!wsmod_ini_section_uint(settings, "frames", 1, MAX_FRAMES, &frames, error, sizeof error)) {
+        wsmod_log("frame_probe: [frame_probe] rejected, nothing changed (%s)", error);
+        return;
+    }
+    if (!wsmod_files_install_path(TRIGGER_RELATIVE_PATH, g_trigger_path, sizeof g_trigger_path)) {
+        wsmod_log("frame_probe: trigger path too long, nothing changed");
+        return;
+    }
+    g_frames = frames;
+
+    // the game loads both later itself; loading them now (the same DLLs, DXVK's under Wine) lets the hooks find them
+    if (!LoadLibraryW(L"d3d11.dll") || !LoadLibraryW(L"dxgi.dll")) {
+        wsmod_log("frame_probe: could not load d3d11.dll or dxgi.dll (error %lu), nothing changed", GetLastError());
+        return;
+    }
+    if (!wsmod_hook_install_api(L"d3d11.dll", "D3D11CreateDevice", (void*)create_device_detour,
+                                (void**)&g_real_create_device)) {
+        wsmod_log("frame_probe: could not hook D3D11CreateDevice, nothing will be logged");
+        return;
+    }
+    // the game uses CreateDXGIFactory1 when dxgi.dll has it and falls back to CreateDXGIFactory
+    const bool hooked_factory1 = wsmod_hook_install_api(L"dxgi.dll", "CreateDXGIFactory1",
+                                                        (void*)create_factory1_detour,
+                                                        (void**)&g_real_create_factory1);
+    const bool hooked_factory = wsmod_hook_install_api(L"dxgi.dll", "CreateDXGIFactory", (void*)create_factory_detour,
+                                                       (void**)&g_real_create_factory);
+    if (!hooked_factory1 && !hooked_factory) {
+        wsmod_log("frame_probe: could not hook the DXGI factory, frames cannot be captured");
+    }
+
+    const HANDLE thread = CreateThread(nullptr, 0, watcher_thread, nullptr, 0, nullptr);
+    if (!thread) {
+        wsmod_log("frame_probe: watcher not started (error %lu), frames cannot be captured", GetLastError());
+        return;
+    }
+    CloseHandle(thread);
+    wsmod_log("frame_probe: create %s to log the next %u frame(s)", g_trigger_path, frames);
+}
+
+const WSModFeature wsmod_frame_probe_feature = {
+        .name = "frame_probe",
+        .enabled_by_default = false,
+        .description =
+        "# Off by default. A diagnostic for changing how the game renders: logs every render target and shader the\n"
+        "# game makes, and, when the file wsmod\\capture_frame is created in the game folder, every draw, clear and copy\n"
+        "# of the next frame. tools/frame_map.py turns that into a readable list of passes. Changes nothing on screen.\n",
+        .default_settings =
+        "# how many frames in a row to log each time the file is created (1-8)\n"
+        "# frames = 1\n",
+        .keys = KEYS,
+        .apply = apply,
+    };

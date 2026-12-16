@@ -57,3 +57,21 @@ bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* d
     wsmod_log("hook: %s -> %p", function, detour);
     return true;
 }
+
+/// Creates the MinHook detour at the given address and enables it.
+bool wsmod_hook_install_address(void* target, const char* name, void* detour, void** original) {
+    if (!target) {
+        wsmod_log("hook: %s has no address", name);
+        return false;
+    }
+    MH_STATUS status = MH_CreateHook(target, detour, original);
+    if (status == MH_OK) {
+        status = MH_EnableHook(target);
+    }
+    if (status != MH_OK) {
+        wsmod_log("hook: %s at %p failed: %s", name, target, MH_StatusToString(status));
+        return false;
+    }
+    wsmod_log("hook: %s at %p -> %p", name, target, detour);
+    return true;
+}

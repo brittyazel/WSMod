@@ -10,7 +10,7 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector), skipping any with enabled = no
+                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
     3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
@@ -95,6 +95,7 @@ Four layers, each allowed to use only those above it in this list:
 | `packet_probe` | off by default. Diagnostic: hooks the function that takes each decoded server message and logs its number and a raw dump of the objects it is handed, to learn how a received message reaches the game's code. Same prologue check | no |
 | `packet_log` | off by default. Diagnostic: hooks the game's packet decrypt and encrypt functions (one cipher object per connection) and logs each packet's number, length and first bytes in the clear, plus each connection's key once. Lists of numbers to show in full or skip; the client's bundle packet is shown as the message inside it. Same prologue check | the number lists, `number_list`, and the bundle frame, `packed_world` |
 | `message_injector` | off by default, and does nothing until `id` is set. Diagnostic: keeps a copy of the first message with that number (bytes and pointer-looking words go to the log) and, with `deliver = yes`, hands the game the copy again after a delay, optionally with edits (`patch`, parsed by `message_patch`). Built on `game_messages` | the edit parser, `message_patch` |
+| `frame_probe` | off by default. Diagnostic: hooks `D3D11CreateDevice` and the DXGI factory, then by address (from the vtables) the device's texture and shader creation, the context's draws, clears and copies, and the swap chain's `Present`. Numbers every texture, view and shader as it is made (`object_ids`; shaders by their DXBC checksum) and, when `wsmod/capture_frame` appears, logs the next frames pass by pass (`frame_record` merges draws with the same state) | the numbering, `object_ids`, and the pass record, `frame_record` |
 
 ### Settings
 
@@ -103,7 +104,7 @@ the file: `core/settings` creates it on first start from each feature's `default
 `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
-server), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`). The rules:
+server), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
 
 - The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section
@@ -138,7 +139,7 @@ kind of hook, a new fact about the process), add that to the platform as a plain
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `cmdline` (utils), the `args_fixer` rule `strip_program_name`, `server_config` and `cmdline_supply` (the `custom_server` feature), and `event_format` (the `event_tracer` feature) and `message_patch` (the `message_injector` feature), including malformed input and argument-injection attempts.
+- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `cmdline` (utils), the `args_fixer` rule `strip_program_name`, `server_config` and `cmdline_supply` (the `custom_server` feature), and `event_format` (the `event_tracer` feature) `message_patch` (the `message_injector` feature) and `object_ids` and `frame_record` (the `frame_probe` feature), including malformed input and argument-injection attempts.
 - `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and settings.ini: it is created with every feature's
