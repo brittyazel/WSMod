@@ -2,9 +2,9 @@
 //
 // MinHook cannot hook a function twice, so features that change the game's rendering cannot each hook D3D11 for
 // themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game
-// makes its device, its CreatePixelShader, the immediate context's four draw calls and its two OMSetRenderTargets
-// calls are hooked once and each listener is told about them. (frame_probe still hooks the same functions for
-// itself, so it cannot be on together with a feature that uses this.)
+// makes its device, its CreatePixelShader and CreateTexture2D, the immediate context's four draw calls and its two
+// OMSetRenderTargets calls are hooked once and each listener is told about them. (frame_probe still hooks the same
+// functions for itself, so it cannot be on together with a feature that uses this.)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -25,6 +25,11 @@ typedef struct {
     /// The game made a pixel shader (`shader` is the game's; a listener that keeps it takes its own reference).
     /// Can be called on any thread.
     void (*pixel_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11PixelShader* shader);
+    /// The game is making a 2D texture from the data `initial` (one entry per mip level and array slice). May return
+    /// other data to make it from instead (the first listener that returns some wins; it must stay valid for as long
+    /// as the process runs), or NULL. Can be called on any thread.
+    const D3D11_SUBRESOURCE_DATA* (*texture_data)(const D3D11_TEXTURE2D_DESC* desc,
+                                                  const D3D11_SUBRESOURCE_DATA* initial);
     /// Before each of the game's draws on the immediate context. May return a pixel shader to draw with in place of
     /// the game's for this one draw (the first listener that returns one wins), or NULL.
     ID3D11PixelShader* (*before_draw)(ID3D11DeviceContext* context);

@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids, lighting_shaders, rounds, shader_scan, shadow_zoom), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids, lighting_shaders, rounds, shader_scan, shadow_zoom, blob_shadow), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -23,6 +23,7 @@
 #include "../src/features/ssao/rounds.h"
 #include "../src/features/shadows/shader_scan.h"
 #include "../src/features/shadows/shadow_zoom.h"
+#include "../src/features/shadows/blob_shadow.h"
 #include "../src/utils/cmdline.h"
 
 #include <math.h>
@@ -698,6 +699,28 @@ static bool near(const float a, const float b, const float tolerance) {
 // test_shadow_zoom: the zoom fits the shadows' reach (and never reaches further than the game), stops at 4 times,
 // gives up on rows that say nothing; and the zoomed viewport puts every point of the map where the changed lookup
 // looks for it.
+// test_blob_shadow: the hash is FNV-1a over the rows, whatever their pitch; only a 128x128 texture whose pixels hash
+// to the blob's is taken for it. (The game's own texture is checked against the hash outside the tests: it is not
+// ours to keep in the repository.)
+static void test_blob_shadow() {
+    CHECK(wsmod_blob_shadow_hash("a", 1, 1, 1) == 0xe40c292cu); // the reference value of FNV-1a 32
+    CHECK(wsmod_blob_shadow_hash("", 0, 0, 0) == 0x811c9dc5u);
+    static unsigned char tight[128 * 512];
+    static unsigned char padded[128 * 600];
+    for (size_t y = 0; y < 128; y++) {
+        for (size_t x = 0; x < 512; x++) {
+            tight[y * 512 + x] = (unsigned char)(x * 7 + y * 13);
+            padded[y * 600 + x] = (unsigned char)(x * 7 + y * 13);
+        }
+        padded[y * 600 + 512] = 0xaa; // padding is not hashed
+    }
+    CHECK(wsmod_blob_shadow_hash(tight, 512, 128, 512) == wsmod_blob_shadow_hash(padded, 512, 128, 600));
+    CHECK(!wsmod_blob_shadow_is(128, 128, tight, 512)); // other pixels
+    CHECK(!wsmod_blob_shadow_is(128, 128, tight, 256)); // a pitch shorter than a row
+    CHECK(!wsmod_blob_shadow_is(64, 128, tight, 512));
+    CHECK(!wsmod_blob_shadow_is(128, 128, nullptr, 512));
+}
+
 static void test_shadow_zoom() {
     WSModShadowZoom zoom;
     float reach = 0;
@@ -1038,6 +1061,7 @@ int main() {
     test_frame_record();
     test_lighting_shaders();
     test_shader_scan();
+    test_blob_shadow();
     test_shadow_zoom();
     test_rounds_scene();
     test_rounds_split();

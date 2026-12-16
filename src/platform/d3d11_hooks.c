@@ -18,6 +18,8 @@ typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE
                                          UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
 typedef HRESULT (STDMETHODCALLTYPE *CreatePixelShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
                                                          ID3D11PixelShader**);
+typedef HRESULT (STDMETHODCALLTYPE *CreateTexture2DFn)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
+                                                       const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
 typedef void (STDMETHODCALLTYPE *DrawFn)(ID3D11DeviceContext*, UINT, UINT);
 typedef void (STDMETHODCALLTYPE *DrawIndexedFn)(ID3D11DeviceContext*, UINT, UINT, INT);
 typedef void (STDMETHODCALLTYPE *DrawInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
@@ -36,6 +38,7 @@ static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context;
 
 static CreateDeviceFn g_real_create_device;
 static CreatePixelShaderFn g_real_create_pixel_shader;
+static CreateTexture2DFn g_real_create_texture_2d;
 static DrawFn g_real_draw;
 static DrawIndexedFn g_real_draw_indexed;
 static DrawInstancedFn g_real_draw_instanced;
@@ -193,6 +196,23 @@ static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device
     return hr;
 }
 
+static HRESULT STDMETHODCALLTYPE create_texture_2d_detour(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                                                          const D3D11_SUBRESOURCE_DATA* initial,
+                                                          ID3D11Texture2D** texture) {
+    if (desc && initial) {
+        for (size_t i = 0; i < g_listener_count; i++) {
+            if (g_listeners[i]->texture_data) {
+                const D3D11_SUBRESOURCE_DATA* instead = g_listeners[i]->texture_data(desc, initial);
+                if (instead) {
+                    initial = instead;
+                    break;
+                }
+            }
+        }
+    }
+    return g_real_create_texture_2d(device, desc, initial, texture);
+}
+
 typedef struct {
     void* target;
     const char* name;
@@ -206,6 +226,10 @@ static bool hook_device(const ID3D11Device* device, const ID3D11DeviceContext* c
             {
                 .target = (void*)device->lpVtbl->CreatePixelShader, .name = "ID3D11Device::CreatePixelShader",
                 .detour = (void*)create_pixel_shader_detour, .original = (void**)&g_real_create_pixel_shader
+            },
+            {
+                .target = (void*)device->lpVtbl->CreateTexture2D, .name = "ID3D11Device::CreateTexture2D",
+                .detour = (void*)create_texture_2d_detour, .original = (void**)&g_real_create_texture_2d
             },
             {
                 .target = (void*)context->lpVtbl->Draw, .name = "ID3D11DeviceContext::Draw",

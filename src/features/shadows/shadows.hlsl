@@ -1,16 +1,35 @@
-// shadows.hlsl - the shader of the shadows feature: corrects the lighting's shadow-map lookup for the zoomed map
+// shadows.hlsl - the shaders of the shadows feature: the refit's correction of the shadow-map lookup, the camera probe,
+// and the shadow filter
 //
 // The shadow map is rendered through a viewport `scale` times its size, placed so that what is near the camera fills
 // it: texel t becomes scale * (t - centre) + 2048. The lighting finds a point's place in the map as
 // uv = dot(cb1[11 or 12], view-space position), so the same change to the map is the same change to those two rows:
-// each times `scale`, plus `offset` (0.5 - scale * the centre's uv) on its constant. This copies the game's cb1
+// each times `scale`, plus `offset` (0.5 - scale * the centre's uv) on its constant. refit_cs copies the game's cb1
 // (rows 0-14, bound as b0) with those two rows changed, and, with `fade` above 0, cb1[14].w (how far the shadow
-// reaches) replaced, into a buffer that is then copied into the constant buffer the lighting draw is given instead.
+// reaches) replaced, into `result`; and the same again into `unshadowed` with cb1[14].w so large that the game's
+// shader leaves its own lookup out (see the filter below). Each is then copied into a constant buffer a lighting draw
+// is given instead of the game's.
 //
 // probe_cs measures how far the camera is from what it looks at: the distance to the scene at points of a small
 // window around the middle of the screen (where a third-person camera has the character), from the lighting's depth
 // (t0) and its camera constants (b0, cb0[0..2]: pixel to uv, uv to view ray, depth to distance; see ssao.hlsl).
 // Each point's distance goes into `distances`, or -1 where there is only sky.
+//
+// The filter. Every shadowed LightSunSkyPS variant takes its shadow as lerp(its 3x3 lookup, G-buffer t2.z, fade),
+// fade = (|view position|^2 * cb1[14].w)^2, and skips the lookup altogether once fade reaches 1; t2.z (a shadow
+// baked into the G-buffer, for beyond the reach) is read for nothing else. So filter_ps works out the shadow its
+// own way, with the game's fade toward t2.z, into a texture of ours (`shadow`); compose_ps writes it into the blue
+// channel (t2.z) of a copy of the G-buffer texture; and the lighting draw reads that copy as t2, with the cb1 whose
+// fade never lets it look itself. The game's G-buffer is not touched.
+//
+// filter_ps: the shadow-map uv and depth of the pixel's view-space position, as the game finds them (cb1 rows
+// 11-13); 16 taps on a disk (a Vogel spiral turned by one of 16 angles in a 4x4 pattern), each a bilinear depth
+// comparison, so edges come out smooth instead of in steps; the disk is never narrower than 1.5 texels of the map,
+// whose texels grow when the camera zooms out and the reach with it. Each tap's depth follows the plane of the surface,
+// so a wide disk does not shade a surface with itself: the plane of the geometry, from the depth of the pixels beside
+// it (the G-buffer normal has the textures' bumps in it, whose tilts shaded flat ground in grainy patches). With `penumbra_per_m` above 0, 16 taps first look for what
+// casts the shadow, and the disk grows with the distance from it: sharp where an object meets the ground, softer
+// further out, as the sun's own shadows are.
 //
 // Compiled ahead of time into shadows_shaders.h by tools/build_shaders.py.
 //
@@ -29,6 +48,10 @@ cbuffer Zoom : register(b1) {
 };
 
 RWByteAddressBuffer result : register(u0);
+RWByteAddressBuffer unshadowed : register(u1);
+
+// cb1[14].w for the draws whose shadow filter_ps has worked out: the fade reaches 1 a millimetre from the camera
+#define NO_LOOKUP 1.0e6
 
 [numthreads(15, 1, 1)]
 void refit_cs(uint i : SV_GroupThreadID) {
@@ -45,6 +68,10 @@ void refit_cs(uint i : SV_GroupThreadID) {
         row.w = fade;
     }
     result.Store4(i * 16, asuint(row));
+    if (i == 14) {
+        row.w = NO_LOOKUP;
+    }
+    unshadowed.Store4(i * 16, asuint(row));
 }
 
 cbuffer Camera : register(b0) {
@@ -75,3 +102,176 @@ void probe_cs(uint i : SV_GroupThreadID) {
     }
     distances.Store(i * 4, asuint(distance));
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// the filter
+
+// a triangle that covers the screen
+float4 fullscreen_vs(uint id : SV_VertexID) : SV_Position {
+    const float2 uv = float2((id << 1) & 2, id & 2);
+    return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+
+cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound it
+    float4 pixel_to_uv;
+    float4 uv_to_view;
+    float4 depth_to_distance;
+};
+
+cbuffer Light : register(b1) { // the lighting's cb1, as refit_cs made it (with the game's fade)
+    float4 light[15];
+};
+
+cbuffer Filter : register(b2) {
+    float radius_m; // every edge's softness: the disk's radius on the ground
+    float penumbra_per_m; // how much the radius grows for each metre between the shadow and what casts it; 0: not
+    float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
+    float blocked_sign; // +1 when the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
+};
+
+Texture2D<float4> gbuffer : register(t2); // the game's: normal in .xy, its shadow for beyond the reach in .z
+Texture2D<float> scene_depth : register(t3); // the game's hardware depth
+Texture2D<float> shadow_map : register(t9);
+SamplerComparisonState compare_linear : register(s10); // the game's comparison, with bilinear filtering
+Texture2D<float> shadow : register(t10); // compose_ps: filter_ps's result
+
+#define TAPS 16
+#define GOLDEN_ANGLE 2.39996323
+#define DEPTH_STEP (1.0 / 65535.0) // of the 16-bit map
+#define MIN_RADIUS_TEXELS 1.5 // the disk is never narrower: below this the map's texel steps show through
+
+/// Tap i of TAPS on a disk of radius 1, turned by (cos, sin) `turn`.
+float2 disk(const uint i, const float2 turn) {
+    const float r = sqrt((i + 0.5) / TAPS);
+    const float a = i * GOLDEN_ANGLE;
+    const float2 d = float2(cos(a), sin(a)) * r;
+    return float2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x);
+}
+
+/// How far along the view the scene is at a pixel, in metres (the sky: very far).
+float view_distance(const int2 pixel) {
+    const float depth = scene_depth.Load(int3(pixel, 0));
+    return depth_to_distance.x / (depth * depth_to_distance.y + depth_to_distance.z);
+}
+
+/// The view-space position of the scene at a pixel, as LightSunSkyPS finds it.
+float3 view_position(const int2 pixel) {
+    const float along = view_distance(pixel);
+    const float2 uv = (float2(pixel) + 0.5 - 0.5) * pixel_to_uv.xy + pixel_to_uv.zw;
+    return float3((uv * uv_to_view.xy + uv_to_view.zw) * along, -along);
+}
+
+/// The geometry's normal at a pixel, in view space, from the positions beside it: on each axis the side nearer in
+/// depth, so a pixel at an object's edge takes its own surface's slope.
+float3 geometry_normal(const int2 pixel, const float3 here) {
+    const float3 left = here - view_position(pixel - int2(1, 0));
+    const float3 right = view_position(pixel + int2(1, 0)) - here;
+    const float3 up = here - view_position(pixel - int2(0, 1));
+    const float3 down = view_position(pixel + int2(0, 1)) - here;
+    const float3 across = abs(left.z) < abs(right.z) ? left : right;
+    const float3 along = abs(up.z) < abs(down.z) ? up : down;
+    float3 n = normalize(cross(across, along));
+    return dot(n, here) > 0 ? -n : n; // toward the camera
+}
+
+static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; // 4x4 Bayer
+
+float filter_ps(const float4 position : SV_Position) : SV_Target {
+    const int3 pixel = int3(position.xy, 0);
+    const float4 g = gbuffer.Load(pixel);
+    const float baked = g.z;
+    const float depth = scene_depth.Load(pixel);
+    if (depth >= 1) {
+        return baked; // sky
+    }
+    const float along = depth_to_distance.x / (depth * depth_to_distance.y + depth_to_distance.z);
+    const float2 uv = (position.xy - 0.5) * pixel_to_uv.xy + pixel_to_uv.zw;
+    const float4 view = float4((uv * uv_to_view.xy + uv_to_view.zw) * along, -along, 1);
+    // (the same as view_position(pixel.xy), worked out once here)
+    float fade = dot(view.xyz, view.xyz) * light[14].w;
+    fade *= fade;
+    if (fade >= 1) {
+        return baked;
+    }
+    const float3 map = float3(dot(view, light[11]), dot(view, light[12]), dot(view, light[13]));
+
+    // the map's scale: uv a metre on the ground (the map rows less their part along the depth row, which points up),
+    // and depth a metre
+    const float3 a = light[11].xyz;
+    const float3 b = light[12].xyz;
+    const float3 c = light[13].xyz;
+    const float3 up = normalize(c);
+    const float uv_per_m = 0.5 * (length(a - dot(a, up) * up) + length(b - dot(b, up) * up));
+    const float depth_per_m = length(c);
+
+    // the surface's plane in the map: how its depth changes with uv (the normal through the inverse transpose of
+    // the rows, whose determinant cancels out), kept below a slope of 4 m up for each metre across
+    const float3 n = geometry_normal(pixel.xy, view.xyz);
+    const float nx = dot(n, cross(b, c));
+    const float ny = dot(n, cross(c, a));
+    const float nz = dot(n, cross(a, b));
+    const float steepest = 4 * depth_per_m / uv_per_m;
+    float2 slope = abs(nz) > 1e-20 ? -float2(nx, ny) / nz : 0;
+    slope = clamp(slope, -steepest, steepest);
+
+    const uint2 cell = uint2(pixel.xy) & 3;
+    const float angle = 6.28318531 * (PATTERN[cell.y * 4 + cell.x] + 0.5) / 16;
+    const float2 turn = float2(cos(angle), sin(angle));
+    float2 size;
+    shadow_map.GetDimensions(size.x, size.y);
+
+    float radius_uv = radius_m * uv_per_m;
+    if (penumbra_per_m > 0) {
+        // what casts the shadow: the taps that would shade the point, and their mean depth
+        const float search_uv = max_radius_m * uv_per_m;
+        float sum = 0;
+        float count = 0;
+        [unroll]
+        for (uint i = 0; i < TAPS; i++) {
+            const float2 offset = disk(i, turn.yx * float2(-1, 1)) * search_uv; // a quarter-turn from the filter's
+            const float2 texel = clamp((map.xy + offset) * size, 0, size - 1);
+            const float stored = shadow_map.Load(int3(texel, 0));
+            const float reference = map.z + dot(slope, offset);
+            if ((reference - stored) * blocked_sign > 2 * DEPTH_STEP) {
+                sum += stored;
+                count += 1;
+            }
+        }
+        if (count == 0) {
+            return lerp(1, baked, fade); // nothing near casts a shadow on it
+        }
+        const float gap_m = max((map.z - sum / count) * blocked_sign, 0) / depth_per_m;
+        radius_uv = min(radius_m + gap_m * penumbra_per_m, max_radius_m) * uv_per_m;
+    }
+    // never narrower than 1.5 of the map's texels: a camera zoomed far out spreads the map wider, its texels grow
+    radius_uv = max(radius_uv, MIN_RADIUS_TEXELS / size.x);
+    float lit = 0;
+    [unroll]
+    for (uint i = 0; i < TAPS; i++) {
+        const float2 offset = disk(i, turn) * radius_uv;
+        lit += shadow_map.SampleCmpLevelZero(compare_linear, map.xy + offset, map.z + dot(slope, offset));
+    }
+    return lerp(lit / TAPS, baked, fade);
+}
+
+/// filter_ps's result averaged over 4x4 pixels (every angle of the pattern once, so its grain cancels out), leaving
+/// out pixels at another distance (another surface), drawn into the copy of the G-buffer texture through a blend
+/// state that writes blue (t2.z) only.
+float4 compose_ps(const float4 position : SV_Position) : SV_Target {
+    const int2 pixel = int2(position.xy);
+    const float here = view_distance(pixel);
+    float sum = 0;
+    float weight = 0;
+    [unroll]
+    for (int y = -1; y <= 2; y++) {
+        [unroll]
+        for (int x = -1; x <= 2; x++) {
+            const int2 at = pixel + int2(x, y);
+            const float w = abs(view_distance(at) - here) <= 0.02 * here + 0.02 ? 1 : 0;
+            sum += w * shadow.Load(int3(at, 0));
+            weight += w;
+        }
+    }
+    return float4(0, 0, weight > 0 ? sum / weight : shadow.Load(int3(pixel, 0)), 0);
+}
+
