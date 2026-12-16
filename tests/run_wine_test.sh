@@ -117,6 +117,8 @@ expect "settings.ini default: packet_log shows the full and skip lists" "$SETTIN
 expect "log: packet_log is off, as the file says"     "$DIR/wsmod.log"   "feature: packet_log disabled by settings.ini"
 expect_not "off by default: packet_log hooked nothing" "$DIR/wsmod.log"  "packet_log: logging"
 expect_first_setting "settings.ini default: message_injector starts with enabled = no" "$SETTINGS" message_injector "enabled = no"
+expect_first_setting "settings.ini default: ssao starts with enabled = no" "$SETTINGS" ssao "enabled = no"
+expect "settings.ini default: ssao options shown commented out" "$SETTINGS" "# radius_cm = 250"
 expect "settings.ini default: message_injector options shown commented out" "$SETTINGS" "# deliver = no"
 expect "log: message_injector is off, as the file says" "$DIR/wsmod.log" "feature: message_injector disabled by settings.ini"
 expect_not "off by default: message_injector watched nothing" "$DIR/wsmod.log" "message_injector: watching"
@@ -222,7 +224,7 @@ expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -232,6 +234,7 @@ expect "enabled = yes: winhttp_timeout hooked WinHttpOpenRequest" "$DIR/wsmod.lo
 expect "enabled = yes: frame_probe hooked D3D11CreateDevice" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 expect "enabled = yes: frame_probe hooked the DXGI factory" "$DIR/wsmod.log" "hook: CreateDXGIFactory1"
 expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
+expect "enabled = yes: ssao says it cannot share frame_probe's hooks" "$DIR/wsmod.log" "the two cannot be on together"
 expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winhttp_timeout: game requests now time out after 2500 ms"
 
 # run 4f2b: the two tracers switched on in a program that is not the game: the functions they watch are not there, so
@@ -297,6 +300,15 @@ run_again stdout6.txt /lang fr
 expect "extra arg: settings.ini supplies /auth"      "$DIR/stdout6.txt" "argv0=/auth"
 expect "extra arg: Bezgelor from settings.ini"       "$DIR/stdout6.txt" "argv1=bezgelor.com"
 expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang fr"
+
+# run 6b: ssao alone hooks the device and reports its settings
+printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' 'radius_cm = 80' > "$SETTINGS"
+run_again stdout6b.txt
+expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D11CreateDevice"
+expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 80 cm"
+printf '%s\n' '[ssao]' 'enabled = yes' 'radius_cm = 5' > "$SETTINGS"
+run_again stdout6c.txt
+expect "ssao: a radius below 10 cm is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"
 
 # run 7: supply_arguments = no must NOT break normal arguments (only the supplying is off)
 printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"

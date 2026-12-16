@@ -1,0 +1,59 @@
+"""build_shaders.py - compile a feature's HLSL into a C header of bytecode arrays, with Microsoft fxc under Wine.
+Usage: python3 tools/build_shaders.py
+The loader carries compiled bytecode so the game never compiles a shader. Run this after changing a .hlsl file and
+commit the header with it. fxc is the one in the WildStar toolchain (set FXC to use another); Wine must use the
+native d3dcompiler_46 next to it, not its own (WINEDLLOVERRIDES below)."""
+import os, subprocess, sys, tempfile
+
+FXC = os.environ.get('FXC', '/mnt/storage/WildStar/toolchain/msvc2012u5/Windows Kits/8.0/bin/x64/fxc.exe')
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# (source, header, [(entry point, profile, C array name)])
+SHADERS = [
+    ('src/features/ssao/ssao.hlsl', 'src/features/ssao/ssao_shaders.h', [
+        ('fullscreen_vs', 'vs_4_0', 'ssao_fullscreen_vs'),
+        ('occlusion_ps', 'ps_4_0', 'ssao_occlusion_ps'),
+        ('blur_across_ps', 'ps_4_0', 'ssao_blur_across_ps'),
+        ('blur_down_ps', 'ps_4_0', 'ssao_blur_down_ps'),
+    ]),
+]
+
+
+def windows_path(path):
+    # fxc reads an argument starting with / as an option; Wine maps Z: to the Unix root
+    return 'Z:' + path.replace('/', '\\')
+
+
+def compile_one(source, entry, profile, folder):
+    out = os.path.join(folder, entry + '.dxbc')
+    env = dict(os.environ, WINEDLLOVERRIDES='d3dcompiler_46=n', WINEDEBUG='-all')
+    result = subprocess.run(['wine', FXC, '/nologo', '/O3', '/Qstrip_reflect', '/Qstrip_debug', '/T', profile,
+                             '/E', entry, '/Fo', windows_path(out), windows_path(source)], env=env, capture_output=True, text=True)
+    if result.returncode != 0 or not os.path.exists(out):
+        sys.exit(f'{source} {entry}: fxc failed\n{result.stdout}{result.stderr}')
+    return open(out, 'rb').read()
+
+
+def main():
+    for source, header, entries in SHADERS:
+        lines = [f'// {os.path.basename(header)} - compiled from {os.path.basename(source)} by tools/build_shaders.py. '
+                 'Do not edit; run the script.', '//', '// SPDX-License-Identifier: MIT',
+                 '// Part of WSMod. See the LICENSE file in the repository root.', '',
+                 f'#ifndef WSMOD_{os.path.basename(header)[:-2].upper()}_H',
+                 f'#define WSMOD_{os.path.basename(header)[:-2].upper()}_H', '']
+        with tempfile.TemporaryDirectory() as folder:
+            for entry, profile, name in entries:
+                code = compile_one(os.path.join(ROOT, source), entry, profile, folder)
+                lines.append(f'// {entry}, {profile}, {len(code)} bytes')
+                lines.append(f'static const unsigned char {name}[] = {{')
+                for at in range(0, len(code), 16):
+                    lines.append('    ' + ', '.join(f'0x{b:02x}' for b in code[at:at + 16]) + ',')
+                lines.append('};')
+                lines.append('')
+        lines.append('#endif')
+        open(os.path.join(ROOT, header), 'w').write('\n'.join(lines) + '\n')
+        print(f'{header}: {len(entries)} shaders')
+
+
+if __name__ == '__main__':
+    main()

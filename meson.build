@@ -89,6 +89,8 @@ feature_sources = files(
     'src/features/frame_probe/frame_probe.c',
     'src/features/frame_probe/frame_record.c',
     'src/features/frame_probe/object_ids.c',
+    'src/features/ssao/lighting_shaders.c',
+    'src/features/ssao/ssao.c',
     'src/features/message_injector/message_injector.c',
     'src/features/message_injector/message_patch.c',
     'src/features/packet_log/number_list.c',
@@ -179,7 +181,8 @@ host_testable_sources = files(
     'src/features/packet_log/number_list.c',
     'src/features/packet_log/packed_world.c',
     'src/features/frame_probe/frame_record.c',
-    'src/features/frame_probe/object_ids.c'
+    'src/features/frame_probe/object_ids.c',
+    'src/features/ssao/lighting_shaders.c'
 )
 sanitize = ['-fsanitize=address,undefined']
 test_core = executable(

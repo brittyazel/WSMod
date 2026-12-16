@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids, lighting_shaders), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -19,6 +19,7 @@
 #include "../src/features/packet_log/packed_world.h"
 #include "../src/features/frame_probe/frame_record.h"
 #include "../src/features/frame_probe/object_ids.h"
+#include "../src/features/ssao/lighting_shaders.h"
 #include "../src/utils/cmdline.h"
 
 #include <stdint.h>
@@ -641,6 +642,35 @@ static void test_frame_record() {
     CHECK(wsmod_dxgi_format_name(999) == nullptr);
 }
 
+// test_lighting_shaders: the game's lighting shaders are found by checksum (bytes 4-19), anything else is not one.
+// The three middle checksums are the ones the game loaded in a frame_probe capture.
+static void test_lighting_shaders() {
+    const struct {
+        const char* checksum;
+        WSModLightingRole role;
+    } known[] = {
+            {"\x0b\x2d\x13\x1b\x24\xb9\xfb\x4b\x97\xd8\xfa\x3f\x9a\x60\x45\xda", WSMOD_LIGHTING_SUN_DEPTH}, // #49
+            {"\xdc\x56\xc0\x5d\xf6\x39\xb1\x44\xa3\x05\x4a\x65\xf0\xfd\x89\xa5", WSMOD_LIGHTING_FILL},
+            {"\x0a\x24\x62\xc6\x9d\x3e\xd1\x53\xd1\xea\x50\x8d\x23\x6c\xd7\x42", WSMOD_LIGHTING_POINT},
+            {"\x00\x83\x8f\x34\xfd\xf3\xde\x36\x84\x88\x5e\x6a\xce\x84\xcc\xbd", WSMOD_LIGHTING_SUN}, // first row
+            {"\xfa\x60\x18\x07\x72\x20\xfb\xc0\xc4\xbd\xed\x04\x43\x74\xab\x49", WSMOD_LIGHTING_SUN_DEPTH}, // last
+        };
+    unsigned char code[32] = {'D', 'X', 'B', 'C'};
+    for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {
+        memcpy(code + 4, known[i].checksum, 16);
+        CHECK(wsmod_lighting_role(code, sizeof code) == known[i].role);
+        CHECK(wsmod_lighting_role(code, 19) == WSMOD_LIGHTING_NONE); // too short to hold the checksum
+        code[0] = 'X';
+        CHECK(wsmod_lighting_role(code, sizeof code) == WSMOD_LIGHTING_NONE); // not DXBC
+        code[0] = 'D';
+    }
+    memset(code + 4, 0, 16);
+    CHECK(wsmod_lighting_role(code, sizeof code) == WSMOD_LIGHTING_NONE); // some other shader
+    code[4] = 0xfb; // past the last row
+    CHECK(wsmod_lighting_role(code, sizeof code) == WSMOD_LIGHTING_NONE);
+    CHECK(wsmod_lighting_role(nullptr, 32) == WSMOD_LIGHTING_NONE);
+}
+
 int main() {
     test_byte_pattern();
     test_ini();
@@ -657,6 +687,7 @@ int main() {
     test_packed_world();
     test_object_ids();
     test_frame_record();
+    test_lighting_shaders();
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;
 }
