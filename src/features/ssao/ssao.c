@@ -1164,7 +1164,7 @@ static void apply(const WSModIniSection* settings) {
     uint32_t detail_strength = DEFAULT_DETAIL_STRENGTH;
     uint32_t detail_radius_cm = DEFAULT_DETAIL_RADIUS_CM;
     bool show_ao = false;
-    bool half_resolution = true;
+    bool half_resolution = false;
     bool log_cost = false;
     bool trace = false;
     char error[160];
@@ -1229,7 +1229,7 @@ const WSModFeature wsmod_ssao_feature = {
         "# detail_strength = 250\n"
         "# detail_radius_cm = 40\n"
         "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n"
-        "# half_resolution = yes\n"
+        "# half_resolution = no\n"
         "#\n"
         "# for debugging only: these make the game look broken or fill the log, leave them off to play\n"
         "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n"
