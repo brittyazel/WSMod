@@ -47,11 +47,11 @@ static const char* const KEYS[] = {
 #define PASS_BYTES 512 // bytes read from each
 #define PASS_LOG_MS 60000 // how often the shadow-map draws are caught, at most
 #define MIN_MAP_SIZE 1024
-#define DEFAULT_DISTANCE_M 30
+#define DEFAULT_DISTANCE_M 0 // the game's own reach: with an 8192 map a shorter one is barely sharper
 #define MAX_DISTANCE_M 60 // the game's map covers about 60 m around the camera at least
-#define DEFAULT_RADIUS_CM 3
+#define DEFAULT_RADIUS_CM 1 // the 1.5-texel floor decides: as sharp as the map allows
 #define MAX_RADIUS_CM 20
-#define DEFAULT_PENUMBRA_MM 15 // a millimetre of radius a metre from what casts the shadow
+#define DEFAULT_PENUMBRA_MM 5 // millimetres of radius a metre from what casts the shadow: about the sun's
 #define MAX_PENUMBRA_MM 100
 #define DEFAULT_AMBIENT_PERCENT 30
 #define DEFAULT_MAP_SIZE 8192
@@ -1679,19 +1679,19 @@ const WSModFeature wsmod_shadows_feature = {
         .default_settings =
         "# yes = fit the shadow map to the ground within the shadows' reach: sharper shadows\n"
         "# refit = yes\n"
-        "# how far from the camera shadows are drawn, in metres: shorter is sharper (30: about 2.5 times the game's\n"
-        "# sharpness, 20: about 3.5 times), but shadows end sooner. Never further than the game draws them (about 45 m;\n"
-        "# 0 = that far, about 1.7 times as sharp). 0-60\n"
-        "# shadow_distance_m = 30\n"
+        "# how far from the camera shadows are drawn, in metres; 0 = as far as the game draws them (about 45 m), and\n"
+        "# never further. Shorter is sharper only up to a point: with an 8192 map, 37 m or less is as sharp as it gets\n"
+        "# (1.3 cm of ground a texel; 45 m: 1.6 cm); with the game's 4096 map, 17 m (45 m: 3.1 cm). 0-60\n"
+        "# shadow_distance_m = 0\n"
         "# yes = filter the shadows' edges our way: smooth instead of stepped, sharp where a shadow meets what casts\n"
         "# it and softer further away, as the sun's own are; no = the game's filter\n"
         "# filter = yes\n"
         "# how soft every shadow edge is, in centimetres (the filter's radius on the ground; never less than 1.5 of\n"
         "# the shadow map's texels, which grow when the camera zooms out). 1-20\n"
-        "# filter_radius_cm = 3\n"
+        "# filter_radius_cm = 1\n"
         "# how much softer a shadow gets for each metre between it and what casts it, in millimetres of radius\n"
         "# (the sun itself: about 5; 0 = equally soft everywhere, a little cheaper). At most 40 cm in all. 0-100\n"
-        "# penumbra_mm_per_m = 15\n"
+        "# penumbra_mm_per_m = 5\n"
         "# how much of the sky's light a shadow takes away too, in percent: the sun's alone (0) leaves shadows faint\n"
         "# where the sun is weak. Works with the filter, and fully only with ssao on (it draws the shaders that apply\n"
         "# it). 0-100\n"
