@@ -16,6 +16,9 @@ SHADERS = [
         ('blur_across_ps', 'ps_4_0', 'ssao_blur_across_ps'),
         ('blur_down_ps', 'ps_4_0', 'ssao_blur_down_ps'),
         ('apply_ps', 'ps_4_0', 'ssao_apply_ps'),
+        ('detail_ps', 'ps_4_0', 'ssao_detail_ps'),
+        ('detail_blur_ps', 'ps_4_0', 'ssao_detail_blur_ps'),
+        ('apply_detail_ps', 'ps_4_0', 'ssao_apply_detail_ps'),
     ]),
 ]
 

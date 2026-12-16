@@ -47,7 +47,8 @@
 #include <string.h>
 
 static const char* const KEYS[] = {
-        "strength", "radius_cm", "half_resolution", "show_ao", "log_cost", "trace",
+        "strength", "radius_cm", "enable_detail_pass", "detail_strength", "detail_radius_cm", "half_resolution",
+        "debug_show_ao", "debug_log_cost", "debug_ao_trace",
         nullptr
     };
 static constexpr uint32_t DEFAULT_STRENGTH = 250; // percent
@@ -55,6 +56,9 @@ static constexpr uint32_t MAX_STRENGTH = 400;
 static constexpr uint32_t DEFAULT_RADIUS_CM = 250;
 static constexpr uint32_t MIN_RADIUS_CM = 10;
 static constexpr uint32_t MAX_RADIUS_CM = 1000;
+static constexpr uint32_t DEFAULT_DETAIL_STRENGTH = 200; // percent
+static constexpr uint32_t DEFAULT_DETAIL_RADIUS_CM = 40;
+static constexpr uint32_t MAX_DETAIL_RADIUS_CM = 200;
 
 // a lit-image target smaller than this is a preview (the game lights a 64x64 one), not the scene
 
@@ -64,7 +68,7 @@ static constexpr uint32_t MAX_RADIUS_CM = 1000;
 // the bytes of the camera constants: cb0[0..2] of the lighting shader
 #define CAMERA_BYTES 48
 
-// with log_cost: GPU timings in flight (read back a few frames later), and how many go into each logged average
+// with debug_log_cost: GPU timings in flight (read back a few frames later), and how many go into each logged average
 #define TIMINGS 8
 #define TIMINGS_PER_LOG 600
 
@@ -103,6 +107,8 @@ static DrawIndexedInstancedFn g_real_draw_indexed_instanced;
 // settings, fixed after apply
 static float g_radius;
 static float g_strength;
+static float g_detail_radius; // 0: no detail passes (enable_detail_pass = no)
+static float g_detail_strength;
 static bool g_show_ao;
 static bool g_log_cost;
 static bool g_trace;
@@ -130,8 +136,11 @@ typedef struct {
     ID3D11PixelShader* blur_across;
     ID3D11PixelShader* blur_down;
     ID3D11PixelShader* apply;
+    ID3D11PixelShader* detail;
+    ID3D11PixelShader* detail_blur;
+    ID3D11PixelShader* apply_detail;
     ID3D11Buffer* camera; // the copy of the game's camera constants
-    ID3D11Buffer* settings; // radius, strength, bias
+    ID3D11Buffer* settings; // radius, strength, bias, scale; the same for the detail
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11RasterizerState* raster;
@@ -140,8 +149,10 @@ typedef struct {
     UINT height;
     UINT ao_width; // our occlusion textures' size: the screen's divided by g_scale, rounded up
     UINT ao_height;
-    ID3D11RenderTargetView* target[2]; // [0] the raw occlusion, then the finished one; [1] the half-blurred one
-    ID3D11ShaderResourceView* view[2];
+    // [0] the raw occlusion, then the finished one; [1] the half-blurred one; at the screen's size, with the detail
+    // passes: [2] the raw detail, [3] the finished detail
+    ID3D11RenderTargetView* target[4];
+    ID3D11ShaderResourceView* view[4];
 } Resources;
 
 static Resources g_res;
@@ -172,7 +183,7 @@ static bool g_in_passes; // our own OMSetRenderTargets calls are not the game's
 static unsigned g_computed; // rounds since the last cost line that worked the occlusion out, and that reused it
 static unsigned g_reused;
 
-/// GPU timestamps around our work, with log_cost.
+/// GPU timestamps around our work, with debug_log_cost.
 typedef struct {
     bool pending;
     ID3D11Query* disjoint;
@@ -218,7 +229,7 @@ static bool make_texture(const UINT width, const UINT height, ID3D11RenderTarget
 }
 
 static void release_textures() {
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 4; i++) {
         if (g_res.target[i]) {
             ID3D11RenderTargetView_Release(g_res.target[i]);
             g_res.target[i] = nullptr;
@@ -239,7 +250,10 @@ static bool make_fixed_objects() {
     const D3D11_BUFFER_DESC camera_desc = {
             .ByteWidth = CAMERA_BYTES, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
-    const float settings[4] = {g_radius, g_strength, g_radius * 0.02f, (float)g_scale};
+    const float settings[8] = {
+            g_radius, g_strength, g_radius * 0.02f, (float)g_scale,
+            g_detail_radius, g_detail_strength, g_detail_radius * 0.02f, 0.0f,
+        };
     const D3D11_BUFFER_DESC settings_desc = {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
@@ -269,6 +283,12 @@ static bool make_fixed_objects() {
             &g_res.blur_down)) &&
         SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_apply_ps, sizeof ssao_apply_ps, nullptr,
             &g_res.apply)) &&
+        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_detail_ps, sizeof ssao_detail_ps, nullptr,
+            &g_res.detail)) &&
+        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_detail_blur_ps, sizeof ssao_detail_blur_ps,
+            nullptr, &g_res.detail_blur)) &&
+        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_apply_detail_ps, sizeof ssao_apply_detail_ps,
+            nullptr, &g_res.apply_detail)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &camera_desc, nullptr, &g_res.camera)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
@@ -298,7 +318,9 @@ static bool ready_for(const UINT width, const UINT height) {
         const UINT ao_width = (width + g_scale - 1) / g_scale;
         const UINT ao_height = (height + g_scale - 1) / g_scale;
         if (!make_texture(ao_width, ao_height, &g_res.target[0], &g_res.view[0]) ||
-            !make_texture(ao_width, ao_height, &g_res.target[1], &g_res.view[1])) {
+            !make_texture(ao_width, ao_height, &g_res.target[1], &g_res.view[1]) ||
+            (g_detail_radius > 0 && (!make_texture(width, height, &g_res.target[2], &g_res.view[2]) ||
+                !make_texture(width, height, &g_res.target[3], &g_res.view[3])))) {
             wsmod_log("ssao: could not make its %ux%u textures; the picture stays as it was", width, height);
             release_textures();
             g_res.broken = true;
@@ -441,15 +463,17 @@ static void view_size(ID3D11View* view, UINT* width, UINT* height) {
 }
 
 /// Our passes, between save() and restore() of the game's state. With compute, the occlusion is worked out (into
-/// our first texture), blurred across (into the second) and blurred down (back into the first), and it is fresh from
-/// then on. Then the finished occlusion goes into `out` with `blend`.
+/// our first texture), blurred across (into the second) and blurred down (back into the first), and with the detail
+/// passes the short-radius occlusion is worked out (into the third) and averaged (into the fourth); it is all fresh
+/// from then on. Then the finished occlusion, times the detail, goes into `out` with `blend`.
 static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderTargetView* out,
                        ID3D11BlendState* blend) {
     g_in_passes = true;
     SavedState saved = {0};
     save(c, &saved);
 
-    constexpr ID3D11ShaderResourceView* const none[3] = {nullptr, nullptr, nullptr};
+    constexpr ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
+    const bool detail = g_detail_radius > 0;
     ID3D11Buffer* const constants[2] = {g_res.camera, g_res.settings};
     const D3D11_VIEWPORT ao_viewport = {
             .Width = (FLOAT)g_res.ao_width, .Height = (FLOAT)g_res.ao_height,
@@ -473,7 +497,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     ID3D11DeviceContext_OMSetBlendState(c, g_res.opaque, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, constants);
     // the game's depth target is unbound first so its depth can be read
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, none);
+    ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
 
     if (compute) {
         // 1: occlusion, from the depth (t0) and normals (t1)
@@ -495,27 +519,45 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[1]);
         ID3D11DeviceContext_PSSetShader(c, g_res.blur_down, nullptr, 0);
         g_real_draw(c, 3, 0);
+
+        if (detail) {
+            // 5: the detail at the screen's size, from the depth (t0) and normals (t1), still bound
+            ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, none);
+            ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
+            ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[2], nullptr);
+            ID3D11DeviceContext_PSSetShader(c, g_res.detail, nullptr, 0);
+            g_real_draw(c, 3, 0);
+
+            // 6: the detail (t3) averaged into the fourth texture
+            ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[3], nullptr);
+            ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &g_res.view[2]);
+            ID3D11DeviceContext_PSSetShader(c, g_res.detail_blur, nullptr, 0);
+            g_real_draw(c, 3, 0);
+        }
         g_fresh = true;
     }
 
-    // 4: the finished occlusion (t2) into `out` at the screen's size, with the depth (t0) to bring a half-size one
-    // up; the normals are unbound, `out` may be their texture
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, none);
+    // 4: the finished occlusion (t2), times the finished detail (t3), into `out` at the screen's size, with the
+    // depth (t0) to bring a half-size one up; the normals are unbound, `out` may be their texture
+    ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     ID3D11DeviceContext_OMSetRenderTargets(c, 1, &out, nullptr);
     ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 1, &g_scene.depth);
     ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[0]);
+    if (detail) {
+        ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &g_res.view[3]);
+    }
     ID3D11DeviceContext_OMSetBlendState(c, blend, no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetShader(c, g_res.apply, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(c, detail ? g_res.apply_detail : g_res.apply, nullptr, 0);
     g_real_draw(c, 3, 0);
 
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, none);
+    ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     restore(c, &saved);
     g_in_passes = false;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// the GPU time our work takes (log_cost)
+// the GPU time our work takes (debug_log_cost)
 
 /// Starts timing, if a slot is free. Returns the slot, or -1.
 static int timing_begin(ID3D11DeviceContext* c) {
@@ -532,7 +574,7 @@ static int timing_begin(ID3D11DeviceContext* c) {
         if (FAILED(ID3D11Device_CreateQuery(g_device, &disjoint, &t->disjoint)) ||
             FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->start)) ||
             FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->end))) {
-            wsmod_log("ssao: could not make timing queries; log_cost is off");
+            wsmod_log("ssao: could not make timing queries; debug_log_cost is off");
             g_log_cost = false;
             return -1;
         }
@@ -719,7 +761,7 @@ static void say_running(const UINT width, const UINT height) {
     if (!g_said_running) {
         g_said_running = true;
         wsmod_log("ssao: drawing occlusion, %ux%u, into the G-buffer's ambient occlusion%s", width, height,
-                  g_show_ao ? " (show_ao: the occlusion alone is shown)" : "");
+                  g_show_ao ? " (debug_show_ao: the occlusion alone is shown)" : "");
     }
 }
 
@@ -785,7 +827,7 @@ static const char* const OUTCOME_NAMES[] = {
         [OUTCOME_NO_NORMAL_TARGET] = "normal texture not writable",
     };
 
-// the trace (trace = yes): what came of the round in progress, and whether the views its deciding draw reads (t2,
+// the trace (debug_ao_trace = yes): what came of the round in progress, and whether the views its deciding draw reads (t2,
 // t3) are the ones the occlusion is worked out from
 static Outcome g_outcome;
 static bool g_views_match = true;
@@ -861,7 +903,8 @@ static void trace_round(const WSModRound* ended) {
     }
     const char* normals = !d->normals ? "none" : d->normals == (uintptr_t)g_scene.normal ? "the scene's" : "other";
     char kind[sizeof g_trace_kinds[0]];
-    snprintf(kind, sizeof kind, "target %ux%u, viewport %.1f,%.1f %.1fx%.1f, depth %s, normals %s, sun [%s]%s%s, %s%s%s",
+    snprintf(kind, sizeof kind,
+             "target %ux%u, viewport %.1f,%.1f %.1fx%.1f, depth %s, normals %s, sun [%s]%s%s, %s%s%s",
              d->target_width, d->target_height, (double)d->viewport_x, (double)d->viewport_y,
              (double)d->viewport_width, (double)d->viewport_height,
              !ended->decided ? "?" : !d->depth_bound ? "none" : d->depth_is_buffer ? "buffer" : "not a buffer",
@@ -905,7 +948,7 @@ static void trace_round(const WSModRound* ended) {
     }
 }
 
-/// When a round ends: if its occlusion went into the G-buffer's alpha, the alpha is put back, and with show_ao the
+/// When a round ends: if its occlusion went into the G-buffer's alpha, the alpha is put back, and with debug_show_ao the
 /// occlusion is drawn over the lit image. Gives back the reference to the round's target.
 static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     if (g_trace) {
@@ -1278,6 +1321,9 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
 static void apply(const WSModIniSection* settings) {
     uint32_t strength = DEFAULT_STRENGTH;
     uint32_t radius_cm = DEFAULT_RADIUS_CM;
+    bool enable_detail_pass = true;
+    uint32_t detail_strength = DEFAULT_DETAIL_STRENGTH;
+    uint32_t detail_radius_cm = DEFAULT_DETAIL_RADIUS_CM;
     bool show_ao = false;
     bool half_resolution = true;
     bool log_cost = false;
@@ -1287,15 +1333,23 @@ static void apply(const WSModIniSection* settings) {
                                 sizeof error) ||
         !wsmod_ini_section_uint(settings, "radius_cm", MIN_RADIUS_CM, MAX_RADIUS_CM, &radius_cm, error,
                                 sizeof error) ||
+        !wsmod_ini_section_flag(settings, "enable_detail_pass", &enable_detail_pass, error, sizeof error) ||
+        !wsmod_ini_section_uint(settings, "detail_strength", 0, MAX_STRENGTH, &detail_strength, error,
+                                sizeof error) ||
+        !wsmod_ini_section_uint(settings, "detail_radius_cm", MIN_RADIUS_CM, MAX_DETAIL_RADIUS_CM, &detail_radius_cm,
+                                error,
+                                sizeof error) ||
         !wsmod_ini_section_flag(settings, "half_resolution", &half_resolution, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "show_ao", &show_ao, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "log_cost", &log_cost, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "trace", &trace, error, sizeof error)) {
+        !wsmod_ini_section_flag(settings, "debug_show_ao", &show_ao, error, sizeof error) ||
+        !wsmod_ini_section_flag(settings, "debug_log_cost", &log_cost, error, sizeof error) ||
+        !wsmod_ini_section_flag(settings, "debug_ao_trace", &trace, error, sizeof error)) {
         wsmod_log("ssao: [ssao] rejected, nothing changed (%s)", error);
         return;
     }
     g_strength = (float)strength / 100.0f;
     g_radius = (float)radius_cm / 100.0f;
+    g_detail_strength = (float)detail_strength / 100.0f;
+    g_detail_radius = enable_detail_pass ? (float)detail_radius_cm / 100.0f : 0.0f;
     g_show_ao = show_ao;
     g_log_cost = log_cost;
     g_trace = trace;
@@ -1312,9 +1366,13 @@ static void apply(const WSModIniSection* settings) {
             "the two cannot be on together)");
         return;
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm, %s resolution%s%s%s", strength, radius_cm,
-              half_resolution ? "half" : "full", show_ao ? ", show_ao" : "", log_cost ? ", log_cost" : "",
-              trace ? ", trace" : "");
+    char detail_text[64] = "no detail";
+    if (g_detail_radius > 0) {
+        snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm", detail_strength, detail_radius_cm);
+    }
+    wsmod_log("ssao: strength %u%%, radius %u cm, %s, %s resolution%s%s%s", strength, radius_cm, detail_text,
+              half_resolution ? "half" : "full", show_ao ? ", debug_show_ao" : "", log_cost ? ", debug_log_cost" : "",
+              trace ? ", debug_ao_trace" : "");
 }
 
 const WSModFeature wsmod_ssao_feature = {
@@ -1330,14 +1388,22 @@ const WSModFeature wsmod_ssao_feature = {
         "# strength = 250\n"
         "# how far around each point to look for things that hide it, in centimetres of the game world (10-1000)\n"
         "# radius_cm = 250\n"
+        "# yes = look a second time, close up and at the screen's full size, for small detail such as grass and\n"
+        "# creases, which the wide look steps over\n"
+        "# enable_detail_pass = yes\n"
+        "# how dark and how far for that second look (0-400; 10-200 cm)\n"
+        "# detail_strength = 200\n"
+        "# detail_radius_cm = 40\n"
         "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n"
         "# half_resolution = yes\n"
+        "#\n"
+        "# for debugging only: these make the game look broken or fill the log, leave them off to play\n"
         "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n"
-        "# show_ao = no\n"
+        "# debug_show_ao = no\n"
         "# yes = log the GPU time of the occlusion every 600 lighting rounds\n"
-        "# log_cost = no\n"
+        "# debug_log_cost = no\n"
         "# yes = log the kinds of lighting round seen and why one went without the occlusion (to find bugs)\n"
-        "# trace = no\n",
+        "# debug_ao_trace = no\n",
         .keys = KEYS,
         .apply = apply,
     };
