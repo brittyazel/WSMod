@@ -1,0 +1,68 @@
+// rounds - following the game's lighting rounds, draw by draw (see rounds.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "rounds.h"
+
+#include <math.h>
+
+/// Whether a round with this draw's target, viewport and depth lights the scene.
+static bool lights_the_scene(const WSModRoundDraw* draw) {
+    if (draw->target_width < WSMOD_ROUND_MIN_TARGET || draw->target_height < WSMOD_ROUND_MIN_TARGET) {
+        return false;
+    }
+    // the viewport covers the target; the game offsets its viewports by half a pixel
+    if (fabsf(draw->viewport_x) > 1.0f || fabsf(draw->viewport_y) > 1.0f ||
+        fabsf(draw->viewport_width - (float)draw->target_width) > 1.0f ||
+        fabsf(draw->viewport_height - (float)draw->target_height) > 1.0f) {
+        return false;
+    }
+    return draw->depth_bound && draw->depth_is_buffer;
+}
+
+WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) {
+    WSModRoundSteps steps = {0};
+    if (draw->shader.role == WSMOD_LIGHTING_NONE) {
+        if (round->open) {
+            steps.end = true;
+            steps.ended = *round;
+            *round = (WSModRound){0};
+        }
+        return steps;
+    }
+    if (round->open && (draw->target != round->target || draw->viewport_width != round->viewport_width ||
+        draw->viewport_height != round->viewport_height)) {
+        steps.end = true; // straight into the next round, on another target or through another viewport
+        steps.ended = *round;
+        *round = (WSModRound){0};
+    }
+    if (!round->open) {
+        *round = (WSModRound){
+                .open = true, .target = draw->target, .viewport_width = draw->viewport_width,
+                .viewport_height = draw->viewport_height
+            };
+    }
+    // decided at the first draw that binds the depth: the round opens with FillPS draws that bind nothing
+    if (!round->decided && (draw->shader.role != WSMOD_LIGHTING_FILL || draw->depth_bound)) {
+        round->decided = true;
+        round->scene = lights_the_scene(draw);
+        steps.decide = true;
+        steps.scene = round->scene;
+    }
+    // LightSunSkyPS variants that read the hardware depth carry the camera; the first of each scene round refreshes it
+    if (round->decided && round->scene && !round->took_camera && draw->shader.role == WSMOD_LIGHTING_SUN_DEPTH) {
+        round->took_camera = true;
+        steps.take_camera = true;
+    }
+    return steps;
+}
+
+void wsmod_round_applied(WSModRound* round) {
+    round->applied = true;
+}
+
+bool wsmod_round_swaps(const WSModRound* round, const WSModLightingShader shader) {
+    return round->applied && (shader.role == WSMOD_LIGHTING_SUN || shader.role == WSMOD_LIGHTING_SUN_DEPTH) &&
+        shader.variant >= 0 && shader.variant < WSMOD_SUN_VARIANTS && shader.variant % 2 == 0;
+}
