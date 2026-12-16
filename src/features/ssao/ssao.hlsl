@@ -10,7 +10,9 @@
 //   uv        = (pixel - 0.5) * screen_to_uv.xy + screen_to_uv.zw   (pixel = SV_Position.xy)
 //   distance  = linearize.x / (depth * linearize.y + linearize.z)   (depth = the 0..1 value in the depth buffer)
 //   view pos  = float3((uv * uv_to_ray.xy + uv_to_ray.zw) * distance, -distance)   (the camera looks down -z)
-// The normal is in the G-buffer target the lighting reads as t2, two channels in octahedral form, in view space.
+// The normal the occlusion uses is the geometry's, from the depth of the pixels beside it: the G-buffer's normal
+// (the target the lighting reads as t2, octahedral, view space) has the textures' bumps in it, and with those tilts
+// flat ground rose above itself within the radius and came out in dark, grainy blotches that followed the textures.
 //
 // The occlusion and the blurs can run at half the screen's size (`scale` 2): each of their texels stands for the
 // top-left screen pixel of its 2x2 block, and apply_ps brings the result back to the screen's size, weighting the
@@ -71,16 +73,21 @@ float2 screen_pixel(float3 position) {
     return (uv - screen_to_uv.zw) / screen_to_uv.xy + 0.5;
 }
 
-// the game's own decode (LightSunSkyPS): octahedral, view space
-float3 normal_at(int2 pixel) {
-    float3 n;
-    n.xy = normal_texture.Load(int3(pixel, 0)).xy * 2 - 1;
-    n.z = 1 - abs(n.x) - abs(n.y);
-    if (n.z < 0) {
-        const float2 side = float2(n.x >= 0 ? 1 : -1, n.y >= 0 ? 1 : -1);
-        n.xy = side * (1 - abs(n.yx));
-    }
-    return normalize(n);
+float3 position_at(int2 pixel) {
+    return view_position(pixel_to_uv(float2(pixel) + 0.5), distance_at(pixel));
+}
+
+// the geometry's normal at a pixel, in view space, from the positions beside it: on each axis the side nearer in
+// depth, so a pixel at an object's edge takes its own surface's slope
+float3 normal_at(int2 pixel, float3 here) {
+    const float3 left = here - position_at(pixel - int2(1, 0));
+    const float3 right = position_at(pixel + int2(1, 0)) - here;
+    const float3 up = here - position_at(pixel - int2(0, 1));
+    const float3 down = position_at(pixel + int2(0, 1)) - here;
+    const float3 across = abs(left.z) < abs(right.z) ? left : right;
+    const float3 along = abs(up.z) < abs(down.z) ? up : down;
+    const float3 n = normalize(cross(across, along));
+    return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
 // world units from the camera where the occlusion starts to fade, and where it is gone; the detail's sooner, as its
@@ -125,7 +132,7 @@ float occlusion(int2 pixel, float noise, float reach, float amount, float rise, 
         return 1; // faded out: the samples would be wasted
     }
     const float3 here = view_position(pixel_to_uv(float2(pixel) + 0.5), distance);
-    const float3 normal = normal_at(pixel);
+    const float3 normal = normal_at(pixel, here);
 
     const float angle = noise * 6.2831853;
     const float3 turn = normalize(float3(cos(angle), sin(angle), noise * 2 - 1));
@@ -163,8 +170,10 @@ float occlusion(int2 pixel, float noise, float reach, float amount, float rise, 
 
 float occlusion_ps(float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy) * int(scale); // the screen pixel this texel stands for
-    // interleaved gradient noise turns the kernel differently at each pixel; the blur evens it out
-    const float noise = frac(52.9829189 * frac(dot(position.xy, float2(0.06711056, 0.00583715))));
+    // the 4x4 pattern turns the kernel differently at each texel; the blur, about as wide as the pattern repeats, evens
+    // it out (interleaved gradient noise left diagonal streaks the blur let through)
+    const int2 texel = int2(position.xy);
+    const float noise = (PATTERN[(texel.y & 3) * 4 + (texel.x & 3)] + 0.5) / 16;
     return occlusion(pixel, noise, radius, strength, bias, FADE_START, FADE_END);
 }
 
