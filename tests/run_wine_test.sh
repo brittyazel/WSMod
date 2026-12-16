@@ -225,7 +225,7 @@ expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -235,7 +235,7 @@ expect "enabled = yes: winhttp_timeout hooked WinHttpOpenRequest" "$DIR/wsmod.lo
 expect "enabled = yes: frame_probe hooked D3D11CreateDevice" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 expect "enabled = yes: frame_probe hooked the DXGI factory" "$DIR/wsmod.log" "hook: CreateDXGIFactory1"
 expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
-expect "enabled = yes: ssao says it cannot share frame_probe's hooks" "$DIR/wsmod.log" "the two cannot be on together"
+expect "enabled = yes: ssao says it cannot share frame_probe's hooks" "$DIR/wsmod.log" "it cannot be on together with ssao"
 expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winhttp_timeout: game requests now time out after 2500 ms"
 
 # run 4f2b: the two tracers switched on in a program that is not the game: the functions they watch are not there, so
@@ -311,6 +311,22 @@ printf '%s\n' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' 'half_resolution =
 run_again stdout6d.txt
 expect "ssao: debug_log_cost, half_resolution and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 200% at 40 cm, full resolution, debug_log_cost, debug_ao_trace"
 expect "ssao: the removed ambient_only is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 6: unknown key 'ambient_only', ignored"
+printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_shadow = yes' > "$SETTINGS"
+run_again stdout6h.txt
+expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 200% at 40 cm, half resolution"
+expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: refit, shadows reach 30 m, further when the camera is zoomed out, debug_log_shadow"
+expect "ssao and shadows: D3D11CreateDevice is hooked" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
+if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "ok   ssao and shadows: D3D11CreateDevice is hooked once"; else echo "FAIL ssao and shadows: D3D11CreateDevice is hooked once"; fail=1; fi
+printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_distance_m = 30' > "$SETTINGS"
+run_again stdout6i.txt
+expect "shadows: refit and shadow_distance_m are read" "$DIR/wsmod.log" "shadows: no refit, shadows reach 30 m, further when the camera is zoomed out"
+printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_distance_m = 0' > "$SETTINGS"
+run_again stdout6k.txt
+expect "shadows: shadow_distance_m = 0 keeps the game's reach" "$DIR/wsmod.log" "shadows: no refit, shadows reach as far as the game has them"
+printf '%s\n' '[shadows]' 'enabled = yes' 'shadow_distance_m = 61' > "$SETTINGS"
+run_again stdout6j.txt
+expect "shadows: a reach past 60 m is rejected"      "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
+expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shadows: refit"
 printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt
 expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 3: unknown key 'show_ao', ignored"

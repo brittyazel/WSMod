@@ -14,6 +14,7 @@
 #include "packet_log/packet_log.h"
 #include "packet_probe/packet_probe.h"
 #include "sender_tracer/sender_tracer.h"
+#include "shadows/shadows.h"
 #include "stack_dump/stack_dump.h"
 #include "url_mapper/url_mapper.h"
 #include "winhttp_timeout/winhttp_timeout.h"
@@ -33,6 +34,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_message_injector_feature,
         &wsmod_frame_probe_feature,
         &wsmod_ssao_feature,
+        &wsmod_shadows_feature,
     };
 
 /// Returns the static list.

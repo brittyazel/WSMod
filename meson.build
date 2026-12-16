@@ -43,6 +43,7 @@ add_project_arguments('-Wmissing-prototypes', language : 'c')
 # src/platform/: the raw, dangerous base. Everything that touches Windows, the game image, memory
 # or hooks lives here and exposes a small checked API to the rest of the loader.
 platform_sources = files(
+    'src/platform/d3d11_hooks.c',
     'src/platform/dll.c',
     'src/platform/encoding.c',
     'src/platform/files.c',
@@ -99,6 +100,9 @@ feature_sources = files(
     'src/features/packet_log/packet_log.c',
     'src/features/packet_probe/packet_probe.c',
     'src/features/sender_tracer/sender_tracer.c',
+    'src/features/shadows/shader_scan.c',
+    'src/features/shadows/shadow_zoom.c',
+    'src/features/shadows/shadows.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
     'src/features/url_mapper/url_mapper.c',
@@ -184,14 +188,16 @@ host_testable_sources = files(
     'src/features/frame_probe/frame_record.c',
     'src/features/frame_probe/object_ids.c',
     'src/features/ssao/lighting_shaders.c',
-    'src/features/ssao/rounds.c'
+    'src/features/ssao/rounds.c',
+    'src/features/shadows/shader_scan.c',
+    'src/features/shadows/shadow_zoom.c'
 )
 sanitize = ['-fsanitize=address,undefined']
 test_core = executable(
     'test_core', files('tests/test_core.c'), utils_sources, host_testable_sources,
     native : true,
     c_args : sanitize,
-    link_args : sanitize
+    link_args : sanitize + ['-lm'] # shadow_zoom uses sqrtf
 )
 test('unit', test_core, suite : 'host')
 

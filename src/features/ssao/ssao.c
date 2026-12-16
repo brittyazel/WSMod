@@ -34,8 +34,7 @@
 #include "rounds.h"
 #include "ssao_shaders.h"
 
-#include "../../platform/game_image.h"
-#include "../../platform/hook.h"
+#include "../../platform/d3d11_hooks.h"
 #include "../../platform/log.h"
 
 #define COBJMACROS
@@ -81,29 +80,6 @@ static const GUID CONTEXT1_IID = {
         .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
     };
 
-typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*,
-                                         UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
-typedef HRESULT (STDMETHODCALLTYPE *CreatePixelShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
-                                                         ID3D11PixelShader**);
-typedef void (STDMETHODCALLTYPE *DrawFn)(ID3D11DeviceContext*, UINT, UINT);
-typedef void (STDMETHODCALLTYPE *SetTargetsFn)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
-                                               ID3D11DepthStencilView*);
-typedef void (STDMETHODCALLTYPE *SetTargetsAndViewsFn)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
-                                                       ID3D11DepthStencilView*, UINT, UINT,
-                                                       ID3D11UnorderedAccessView* const*, const UINT*);
-typedef void (STDMETHODCALLTYPE *DrawIndexedFn)(ID3D11DeviceContext*, UINT, UINT, INT);
-typedef void (STDMETHODCALLTYPE *DrawInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
-typedef void (STDMETHODCALLTYPE *DrawIndexedInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
-
-static CreateDeviceFn g_real_create_device;
-static CreatePixelShaderFn g_real_create_pixel_shader;
-static DrawFn g_real_draw;
-static SetTargetsFn g_real_set_targets;
-static SetTargetsAndViewsFn g_real_set_targets_and_views;
-static DrawIndexedFn g_real_draw_indexed;
-static DrawInstancedFn g_real_draw_instanced;
-static DrawIndexedInstancedFn g_real_draw_indexed_instanced;
-
 // settings, fixed after apply
 static float g_radius;
 static float g_strength;
@@ -115,7 +91,6 @@ static bool g_trace;
 static unsigned g_trace_view_changes; // with trace: how often the camera's views changed
 static UINT g_scale; // screen pixels per texel of our occlusion textures: 2 with half_resolution, else 1
 
-static bool g_device_hooked;
 static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are ignored
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; NULL if there is none
@@ -505,20 +480,20 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
         ID3D11ShaderResourceView* const inputs[2] = {g_scene.depth, g_scene.normal};
         ID3D11DeviceContext_PSSetShaderResources(c, 0, 2, inputs);
         ID3D11DeviceContext_PSSetShader(c, g_res.occlusion, nullptr, 0);
-        g_real_draw(c, 3, 0);
+        wsmod_d3d11_draw(c, 3, 0);
 
         // 2: blur across, from the first texture (t2) into the second
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[1], nullptr);
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[0]);
         ID3D11DeviceContext_PSSetShader(c, g_res.blur_across, nullptr, 0);
-        g_real_draw(c, 3, 0);
+        wsmod_d3d11_draw(c, 3, 0);
 
         // 3: blur down, from the second texture back into the first
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, none);
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[0], nullptr);
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[1]);
         ID3D11DeviceContext_PSSetShader(c, g_res.blur_down, nullptr, 0);
-        g_real_draw(c, 3, 0);
+        wsmod_d3d11_draw(c, 3, 0);
 
         if (detail) {
             // 5: the detail at the screen's size, from the depth (t0) and normals (t1), still bound
@@ -526,13 +501,13 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
             ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
             ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[2], nullptr);
             ID3D11DeviceContext_PSSetShader(c, g_res.detail, nullptr, 0);
-            g_real_draw(c, 3, 0);
+            wsmod_d3d11_draw(c, 3, 0);
 
             // 6: the detail (t3) averaged into the fourth texture
             ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[3], nullptr);
             ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &g_res.view[2]);
             ID3D11DeviceContext_PSSetShader(c, g_res.detail_blur, nullptr, 0);
-            g_real_draw(c, 3, 0);
+            wsmod_d3d11_draw(c, 3, 0);
         }
         g_fresh = true;
     }
@@ -549,7 +524,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     }
     ID3D11DeviceContext_OMSetBlendState(c, blend, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetShader(c, detail ? g_res.apply_detail : g_res.apply, nullptr, 0);
-    g_real_draw(c, 3, 0);
+    wsmod_d3d11_draw(c, 3, 0);
 
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     restore(c, &saved);
@@ -1050,70 +1025,11 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return partner_for(draw.shader);
 }
 
-/// Binds `partner` for one draw of the game's, then puts the game's shader back.
-static ID3D11PixelShader* swap_in(ID3D11DeviceContext* c, ID3D11PixelShader* partner) {
-    ID3D11PixelShader* game = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &game, nullptr, nullptr);
-    ID3D11DeviceContext_PSSetShader(c, partner, nullptr, 0);
-    return game;
-}
-
-static void swap_out(ID3D11DeviceContext* c, ID3D11PixelShader* game) {
-    ID3D11DeviceContext_PSSetShader(c, game, nullptr, 0);
-    RELEASE(game);
-}
-
-static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* c, const UINT count, const UINT first) {
-    ID3D11PixelShader* partner = before_draw(c);
-    if (!partner) {
-        g_real_draw(c, count, first);
-        return;
-    }
-    ID3D11PixelShader* game = swap_in(c, partner);
-    g_real_draw(c, count, first);
-    swap_out(c, game);
-}
-
-static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* c, const UINT count, const UINT first,
-                                                  const INT base) {
-    ID3D11PixelShader* partner = before_draw(c);
-    if (!partner) {
-        g_real_draw_indexed(c, count, first, base);
-        return;
-    }
-    ID3D11PixelShader* game = swap_in(c, partner);
-    g_real_draw_indexed(c, count, first, base);
-    swap_out(c, game);
-}
-
-static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* c, const UINT count, const UINT instances,
-                                                    const UINT first, const UINT first_instance) {
-    ID3D11PixelShader* partner = before_draw(c);
-    if (!partner) {
-        g_real_draw_instanced(c, count, instances, first, first_instance);
-        return;
-    }
-    ID3D11PixelShader* game = swap_in(c, partner);
-    g_real_draw_instanced(c, count, instances, first, first_instance);
-    swap_out(c, game);
-}
-
-static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext* c, const UINT count,
-                                                            const UINT instances, const UINT first, const INT base,
-                                                            const UINT first_instance) {
-    ID3D11PixelShader* partner = before_draw(c);
-    if (!partner) {
-        g_real_draw_indexed_instanced(c, count, instances, first, base, first_instance);
-        return;
-    }
-    ID3D11PixelShader* game = swap_in(c, partner);
-    g_real_draw_indexed_instanced(c, count, instances, first, base, first_instance);
-    swap_out(c, game);
-}
-
 /// When the game binds the G-buffer's normal texture as a render target, the occlusion worked out from it is no
 /// longer fresh.
-static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets) {
+static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
+                               ID3D11DepthStencilView* depth) {
+    (void)depth;
     if (!g_fresh || g_in_passes || !targets || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
         c != atomic_load_explicit(&g_context, memory_order_relaxed) || !g_scene.normal_texture) {
         return;
@@ -1131,23 +1047,6 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
             return;
         }
     }
-}
-
-static void STDMETHODCALLTYPE set_targets_detour(ID3D11DeviceContext* c, const UINT count,
-                                                 ID3D11RenderTargetView* const* targets,
-                                                 ID3D11DepthStencilView* depth) {
-    before_set_targets(c, count, targets);
-    g_real_set_targets(c, count, targets, depth);
-}
-
-static void STDMETHODCALLTYPE set_targets_and_views_detour(ID3D11DeviceContext* c, const UINT count,
-                                                           ID3D11RenderTargetView* const* targets,
-                                                           ID3D11DepthStencilView* depth, const UINT first_view,
-                                                           const UINT view_count,
-                                                           ID3D11UnorderedAccessView* const* views,
-                                                           const UINT* counts) {
-    before_set_targets(c, count, targets);
-    g_real_set_targets_and_views(c, count, targets, depth, first_view, view_count, views, counts);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1199,123 +1098,52 @@ static void make_partner(ID3D11Device* device, const unsigned char* bytecode, co
             return;
         }
         ID3D11PixelShader* shader = nullptr;
-        if (SUCCEEDED(g_real_create_pixel_shader(device, next, next_size, nullptr, &shader)) && shader) {
+        if (SUCCEEDED(wsmod_d3d11_create_pixel_shader(device, next, next_size, &shader)) && shader) {
             keep_with_occlusion(variant + 1, shader);
         }
         return;
     }
 }
 
-/// Marks the game's lighting shaders as they are made, so a draw can tell them apart without a lookup table, and
+/// When the game makes a pixel shader: marks its lighting shaders, so a draw can tell them apart without a lookup table, and
 /// keeps or makes the LightSunSkyPS variants that apply the ambient occlusion.
-static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device, const void* bytecode,
-                                                            const SIZE_T size, ID3D11ClassLinkage* linkage,
-                                                            ID3D11PixelShader** shader) {
-    const HRESULT hr = g_real_create_pixel_shader(device, bytecode, size, linkage, shader);
-    if (FAILED(hr) || !shader || !*shader) {
-        return hr;
-    }
+static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                              ID3D11PixelShader* shader) {
     const WSModLightingShader found = wsmod_lighting_shader(bytecode, size);
     if (found.role == WSMOD_LIGHTING_NONE ||
-        FAILED(ID3D11PixelShader_SetPrivateData(*shader, &ROLE_GUID, sizeof found, &found))) {
-        return hr;
+        FAILED(ID3D11PixelShader_SetPrivateData(shader, &ROLE_GUID, sizeof found, &found))) {
+        return;
     }
     atomic_fetch_add(&g_lighting_shaders, 1);
     if (found.variant >= 0 && found.variant < WSMOD_SUN_VARIANTS) {
         if (found.variant % 2 == 1) {
-            ID3D11PixelShader_AddRef(*shader);
-            keep_with_occlusion(found.variant, *shader);
+            ID3D11PixelShader_AddRef(shader);
+            keep_with_occlusion(found.variant, shader);
         }
         else {
             make_partner(device, bytecode, size, found.variant);
         }
     }
-    return hr;
 }
 
-typedef struct {
-    void* target;
-    const char* name;
-    void* detour;
-    void** original;
-} Method;
-
-static void hook_device(const ID3D11Device* device, const ID3D11DeviceContext* context) {
-    g_device_hooked = true;
-    const Method methods[] = {
-            {
-                .target = (void*)device->lpVtbl->CreatePixelShader, .name = "ID3D11Device::CreatePixelShader",
-                .detour = (void*)create_pixel_shader_detour, .original = (void**)&g_real_create_pixel_shader
-            },
-            {
-                .target = (void*)context->lpVtbl->Draw, .name = "ID3D11DeviceContext::Draw",
-                .detour = (void*)draw_detour, .original = (void**)&g_real_draw
-            },
-            {
-                .target = (void*)context->lpVtbl->DrawIndexed, .name = "ID3D11DeviceContext::DrawIndexed",
-                .detour = (void*)draw_indexed_detour, .original = (void**)&g_real_draw_indexed
-            },
-            {
-                .target = (void*)context->lpVtbl->DrawInstanced, .name = "ID3D11DeviceContext::DrawInstanced",
-                .detour = (void*)draw_instanced_detour, .original = (void**)&g_real_draw_instanced
-            },
-            {
-                .target = (void*)context->lpVtbl->DrawIndexedInstanced,
-                .name = "ID3D11DeviceContext::DrawIndexedInstanced",
-                .detour = (void*)draw_indexed_instanced_detour, .original = (void**)&g_real_draw_indexed_instanced
-            },
-            {
-                .target = (void*)context->lpVtbl->OMSetRenderTargets, .name = "ID3D11DeviceContext::OMSetRenderTargets",
-                .detour = (void*)set_targets_detour, .original = (void**)&g_real_set_targets
-            },
-            {
-                .target = (void*)context->lpVtbl->OMSetRenderTargetsAndUnorderedAccessViews,
-                .name = "ID3D11DeviceContext::OMSetRenderTargetsAndUnorderedAccessViews",
-                .detour = (void*)set_targets_and_views_detour, .original = (void**)&g_real_set_targets_and_views
-            },
-        };
-    for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
-        if (!wsmod_hook_install_address(methods[i].target, methods[i].name, methods[i].detour,
-                                        methods[i].original)) {
-            // a draw hook missing would leave rounds unseen or unended: better no occlusion at all
-            wsmod_log("ssao: could not hook %s; turned off", methods[i].name);
-            g_res.broken = true;
-            return;
-        }
-    }
-}
-
-static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIVER_TYPE driver_type,
-                                           const HMODULE software, const UINT flags,
-                                           const D3D_FEATURE_LEVEL* levels, const UINT level_count,
-                                           const UINT sdk_version, ID3D11Device** device,
-                                           D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context) {
-    const HRESULT hr = g_real_create_device(adapter, driver_type, software, flags, levels, level_count, sdk_version,
-                                            device, level, context);
-    // only the game's first real device; a call without a device pointer only asks what the hardware supports
-    if (FAILED(hr) || !device || !*device || g_device_hooked ||
-        !wsmod_game_image_contains(__builtin_return_address(0))) {
-        return hr;
-    }
-    ID3D11DeviceContext* immediate = nullptr;
-    ID3D11Device_GetImmediateContext(*device, &immediate);
-    if (!immediate) {
-        return hr;
-    }
-    g_device = *device; // the game keeps it for as long as it runs
+/// When the game has made its device, and every hook is in place.
+static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
+    g_device = device; // the game keeps it for as long as it runs
     ID3D11DeviceContext1* context1 = nullptr;
     if (SUCCEEDED(ID3D11DeviceContext_QueryInterface(immediate, &CONTEXT1_IID, (void**)&context1)) && context1) {
         g_context1 = context1;
         ID3D11DeviceContext1_Release(context1); // the same object as the immediate context, which the device keeps
     }
-    hook_device(*device, immediate);
     atomic_store(&g_context, immediate);
-    ID3D11DeviceContext_Release(immediate);
     wsmod_log("ssao: the game made its D3D11 device; waiting for its lighting shaders");
-    return hr;
 }
 
-/// Reads the settings and hooks D3D11CreateDevice.
+static const WSModD3D11Listener LISTENER = {
+        .device_made = device_made, .pixel_shader_made = pixel_shader_made, .before_draw = before_draw,
+        .before_set_targets = before_set_targets,
+    };
+
+/// Reads the settings and asks to be told about the game's device.
 ///
 /// @param settings  The [ssao] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
@@ -1355,15 +1183,7 @@ static void apply(const WSModIniSection* settings) {
     g_trace = trace;
     g_scale = half_resolution ? 2 : 1;
 
-    // the game loads it later itself; loading it now (the same DLL, DXVK's under Wine) lets the hook find it
-    if (!LoadLibraryW(L"d3d11.dll")) {
-        wsmod_log("ssao: could not load d3d11.dll (error %lu), nothing changed", GetLastError());
-        return;
-    }
-    if (!wsmod_hook_install_api(L"d3d11.dll", "D3D11CreateDevice", (void*)create_device_detour,
-                                (void**)&g_real_create_device)) {
-        wsmod_log("ssao: could not hook D3D11CreateDevice, nothing changed (frame_probe hooks the same functions: "
-            "the two cannot be on together)");
+    if (!wsmod_d3d11_listen("ssao", &LISTENER)) {
         return;
     }
     char detail_text[64] = "no detail";

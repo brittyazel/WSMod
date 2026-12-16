@@ -1,0 +1,83 @@
+// shadow_zoom - how the shadow map is zoomed onto the ground within the shadows' reach, and how its lookup follows
+//
+// The shadow map is rendered through a viewport `scale` times its size, placed so that the area around the camera
+// fills it: texel t becomes scale * (t - centre) + size / 2. The lighting's lookup, uv = dot(cb1 row 11 or 12, the
+// view-space position), gets the same change: each row times `scale`, plus `offset` (0.5 - scale * the centre's uv)
+// on its constant. Pure, so it is tested on the host; shadows.c reads the rows back and applies the result.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_SHADOW_ZOOM_H
+#define WSMOD_SHADOW_ZOOM_H
+
+#include <stdbool.h>
+#include <stddef.h>
+
+/// The change to the lookup, as the compute pass takes it (its cbuffer Zoom, in this order).
+typedef struct {
+    float scale;
+    float offset_u;
+    float offset_v;
+    float fade; // cb1[14].w to use, 0 to keep the game's
+} WSModShadowZoom;
+
+/// A viewport's place and size, in pixels.
+typedef struct {
+    float x;
+    float y;
+    float width;
+    float height;
+} WSModShadowViewport;
+
+/// The zoom for the lighting's cb1 rows 11-14 (rows[0] = row 11, ... rows[3] = row 14).
+///
+/// The area kept is the shadows' reach around the camera (the camera is at uv rows[0].w, rows[1].w), plus a margin
+/// for the frames between reading the rows back and using them. The reach is the game's (1 / sqrt(rows[3].w)), or
+/// `distance_m` when that is shorter: never longer than the game's, whose map may cover no more.
+///
+/// @param rows         The lighting's cb1 rows 11-14.
+/// @param distance_m   How far shadows should reach, in metres; 0 for the game's own reach.
+/// @param zoom         Receives the zoom.
+/// @param reach_m      Receives the reach used, in metres. May be NULL.
+/// @param game_reach_m Receives the game's own reach, in metres. May be NULL.
+/// @return False when the rows say nothing usable (no reach, or a map row of length 0) or there is nothing to
+///         change: then the game's map and lookup are left as they are.
+[[nodiscard]] bool wsmod_shadow_zoom_make(const float rows[4][4], float distance_m, WSModShadowZoom* zoom,
+                                          float* reach_m, float* game_reach_m);
+
+/// How many metres of level ground one of the map's rows (cb1 row 11 or 12) spans: the game's light view is a shear
+/// whose depth row (cb1 row 13) points straight up, so the ground is the plane across it. Without that row's
+/// direction, it is the row's own length (the span along it in any direction).
+///
+/// @return 0 if the row is zero.
+[[nodiscard]] float wsmod_shadow_zoom_ground_span(const float row[4], const float depth_row[4]);
+
+/// The nearest of the distances a probe measured around the middle of the screen, in metres: what a third-person
+/// camera looks at, usually the character. Distances of 0 or less (sky) are left out.
+///
+/// @return 0 if there is none.
+[[nodiscard]] float wsmod_shadow_zoom_nearest(const float* distances, size_t count);
+
+/// How far shadows should reach: `setting_m`, or further when the camera is far from what it looks at, so that a
+/// character the camera is zoomed far out from keeps its shadow (it fades out by the reach, measured from the camera).
+/// wsmod_shadow_zoom_make then keeps it within the game's own reach.
+///
+/// @param setting_m  shadow_distance_m; 0 for the game's own reach (returned as 0).
+/// @param camera_m   wsmod_shadow_zoom_nearest's distance; 0 if unknown.
+[[nodiscard]] float wsmod_shadow_zoom_reach_for(float setting_m, float camera_m);
+
+/// The reach to use this frame, from the last frame's: at once when it has to grow (so no shadow goes missing while
+/// the camera zooms out), a little each frame when it can shrink (so the sharpness does not jump).
+[[nodiscard]] float wsmod_shadow_zoom_follow(float current_m, float wanted_m);
+
+/// The viewport to render the map through, from the game's (whose top-left is its half-texel offset, kept as it is).
+///
+/// @param zoom      The zoom.
+/// @param map_size  The map's width and height, in texels.
+/// @param game      The game's viewport.
+/// @return The zoomed viewport.
+[[nodiscard]] WSModShadowViewport wsmod_shadow_zoom_viewport(const WSModShadowZoom* zoom, float map_size,
+                                                             WSModShadowViewport game);
+
+#endif

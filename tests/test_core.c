@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids, lighting_shaders, rounds), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids, lighting_shaders, rounds, shader_scan, shadow_zoom), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -21,8 +21,11 @@
 #include "../src/features/frame_probe/object_ids.h"
 #include "../src/features/ssao/lighting_shaders.h"
 #include "../src/features/ssao/rounds.h"
+#include "../src/features/shadows/shader_scan.h"
+#include "../src/features/shadows/shadow_zoom.h"
 #include "../src/utils/cmdline.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -643,6 +646,136 @@ static void test_frame_record() {
     CHECK(wsmod_dxgi_format_name(999) == nullptr);
 }
 
+// A DXBC blob with one SHDR chunk: a dcl_sampler in the given mode (0 default, 1 comparison), then ret. `length` is
+// the dcl_sampler's own length in tokens (3 in real bytecode; 0 makes it malformed). Returns its size.
+static size_t make_dxbc(unsigned char* out, const uint32_t mode, const uint32_t length) {
+    const uint32_t program[] = {
+            0x00000040, 6, 0x5a | (mode << 11) | (length << 24), 0x00106000, 0, 0x0100003e,
+        };
+    const uint32_t chunk_size = sizeof program;
+    const uint32_t total = 32 + 4 + 8 + chunk_size;
+    memset(out, 0, total);
+    memcpy(out, "DXBC", 4);
+    memcpy(out + 24, &total, 4);
+    const uint32_t chunks = 1;
+    const uint32_t offset = 36;
+    memcpy(out + 28, &chunks, 4);
+    memcpy(out + 32, &offset, 4);
+    memcpy(out + 36, "SHDR", 4);
+    memcpy(out + 40, &chunk_size, 4);
+    memcpy(out + 44, program, sizeof program);
+    return total;
+}
+
+// test_shader_scan: a comparison sampler is found in the SHDR chunk; a default one, a malformed program, a blob cut
+// short and anything that is not DXBC are not.
+static void test_shader_scan() {
+    unsigned char blob[128];
+    size_t size = make_dxbc(blob, 1, 3);
+    CHECK(wsmod_shader_scan_compares(blob, size));
+    CHECK(!wsmod_shader_scan_compares(blob, size - 8)); // shorter than its own size field says
+    size = make_dxbc(blob, 0, 3);
+    CHECK(!wsmod_shader_scan_compares(blob, size));
+    size = make_dxbc(blob, 0, 0); // an instruction of length 0 would never advance
+    CHECK(!wsmod_shader_scan_compares(blob, size));
+    CHECK(!wsmod_shader_scan_compares(nullptr, 0));
+    CHECK(!wsmod_shader_scan_compares("not a shader at all, but long enough", 36));
+}
+
+// The lighting's cb1 rows 11-14 as the game had them (debug_log_shadow, 2026-12-16): the map's u and v rows, its
+// depth row, and the reach and tap offsets (row 14: taps -1, 0, +1 texel of 4096; w = 1 / 45.25 m squared).
+static const float GAME_ROWS[4][4] = {
+        {0.0022472f, 0.000689629f, 0.0050865f, 0.66312f},
+        {-0.00398523f, 0.00159381f, 0.00360218f, 0.615502f},
+        {-9.17712e-12f, -0.000742836f, -0.0004525f, 0.961756f},
+        {-0.000244141f, 0.0f, 0.000244141f, 0.000488281f},
+    };
+
+static bool near(const float a, const float b, const float tolerance) {
+    return a - b < tolerance && b - a < tolerance;
+}
+
+// test_shadow_zoom: the zoom fits the shadows' reach (and never reaches further than the game), stops at 4 times,
+// gives up on rows that say nothing; and the zoomed viewport puts every point of the map where the changed lookup
+// looks for it.
+static void test_shadow_zoom() {
+    WSModShadowZoom zoom;
+    float reach = 0;
+    float game_reach = 0;
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 0, &zoom, &reach, &game_reach));
+    CHECK(near(game_reach, 45.25f, 0.05f) && near(reach, game_reach, 0.001f));
+    CHECK(near(zoom.scale, 1.69f, 0.01f) && zoom.fade == 0);
+    CHECK(near(zoom.offset_u, 0.5f - zoom.scale * GAME_ROWS[0][3], 1e-6f));
+
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, &zoom, &reach, nullptr));
+    CHECK(reach == 30 && near(zoom.scale, 2.48f, 0.01f) && near(zoom.fade, 1.0f / 900, 1e-7f));
+
+    // further than the game: its own reach, and its fade left alone
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 60, &zoom, &reach, nullptr));
+    CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0 && near(zoom.scale, 1.69f, 0.01f));
+
+    // close: no more than 4 times
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 5, &zoom, nullptr, nullptr));
+    CHECK(zoom.scale == 4.0f);
+
+    // nothing usable read back
+    const float none[4][4] = {{0}};
+    CHECK(!wsmod_shadow_zoom_make(none, 0, &zoom, nullptr, nullptr));
+    float no_reach[4][4];
+    memcpy(no_reach, GAME_ROWS, sizeof no_reach);
+    no_reach[3][3] = 0;
+    CHECK(!wsmod_shadow_zoom_make(no_reach, 30, &zoom, nullptr, nullptr));
+
+    // the map and its lookup agree: a point the game would draw at pixel p (clip x through its viewport) is drawn
+    // through the zoomed viewport where the changed lookup reads it, uv' * size + the game's half-texel offset
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, &zoom, nullptr, nullptr));
+    const float size = 4096;
+    const WSModShadowViewport game = {.x = 0.5f, .y = 0.5f, .width = 4096, .height = 4096};
+    const WSModShadowViewport zoomed = wsmod_shadow_zoom_viewport(&zoom, size, game);
+    CHECK(zoomed.width == 4096 * zoom.scale && zoomed.width <= 16384);
+    const float points[][2] = {{0.66312f, 0.615502f}, {0.5f, 0.5f}, {0.9f, 0.2f}, {0.61f, 0.7f}};
+    for (size_t i = 0; i < sizeof points / sizeof points[0]; i++) {
+        const float u = points[i][0];
+        const float v = points[i][1];
+        // the game: pixel = uv * size + its top-left; clip from that pixel through its viewport
+        const float clip_x = (u * size) / game.width * 2 - 1;
+        const float clip_y = (v * size) / game.height * 2 - 1; // the same mapping down the map
+        const float drawn_x = zoomed.x + (clip_x + 1) / 2 * zoomed.width;
+        const float drawn_y = zoomed.y + (clip_y + 1) / 2 * zoomed.height;
+        const float looked_x = (zoom.scale * u + zoom.offset_u) * size + game.x;
+        const float looked_y = (zoom.scale * v + zoom.offset_v) * size + game.y;
+        CHECK(near(drawn_x, looked_x, 0.01f) && near(drawn_y, looked_y, 0.01f));
+    }
+    // the camera lands in the middle of the zoomed map
+    CHECK(near((zoom.scale * GAME_ROWS[0][3] + zoom.offset_u), 0.5f, 1e-6f));
+
+    // the ground span: the depth row points up, so the ground is wider than the rows' own length says (218.6 m in game)
+    const float span_u = wsmod_shadow_zoom_ground_span(GAME_ROWS[0], GAME_ROWS[2]);
+    const float span_v = wsmod_shadow_zoom_ground_span(GAME_ROWS[1], GAME_ROWS[2]);
+    CHECK(near(span_u, 218.6f, 1.5f) && near(span_v, 218.6f, 1.5f));
+    const float no_up[4] = {};
+    CHECK(near(wsmod_shadow_zoom_ground_span(GAME_ROWS[0], no_up), 1.0f / sqrtf(0.0022472f * 0.0022472f +
+        0.000689629f * 0.000689629f + 0.0050865f * 0.0050865f), 0.01f));
+    // the camera's distance: the nearest of the probe's points, sky (-1) left out
+    const float probe[] = {-1, 41.5f, 33.2f, -1, 35.0f};
+    CHECK(wsmod_shadow_zoom_nearest(probe, 5) == 33.2f);
+    const float sky[] = {-1, -1};
+    CHECK(wsmod_shadow_zoom_nearest(sky, 2) == 0);
+    // the reach: the setting close up, further when zoomed out; the game's own (0) stays the game's
+    CHECK(wsmod_shadow_zoom_reach_for(30, 8) == 30);
+    CHECK(wsmod_shadow_zoom_reach_for(30, 0) == 30);
+    CHECK(near(wsmod_shadow_zoom_reach_for(30, 32), 44.8f, 0.01f));
+    CHECK(wsmod_shadow_zoom_reach_for(0, 32) == 0);
+    // zoomed far out, the game's own reach caps it: as sharp as the game's at its reach, no less
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, wsmod_shadow_zoom_reach_for(30, 40), &zoom, &reach, nullptr));
+    CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0);
+    // following: grows at once, shrinks a little at a time, never below what is wanted
+    CHECK(wsmod_shadow_zoom_follow(30, 44.8f) == 44.8f);
+    const float shrinking = wsmod_shadow_zoom_follow(44.8f, 30);
+    CHECK(shrinking < 44.8f && shrinking > 43.0f);
+    CHECK(wsmod_shadow_zoom_follow(0, 30) == 30);
+}
+
 // test_lighting_shaders: the game's lighting shaders are found by checksum (bytes 4-19), with LightSunSkyPS's
 // variant; anything else is not one. #49, FillPS and LightPS are ones the game loaded in a frame_probe capture.
 static void test_lighting_shaders() {
@@ -897,6 +1030,8 @@ int main() {
     test_object_ids();
     test_frame_record();
     test_lighting_shaders();
+    test_shader_scan();
+    test_shadow_zoom();
     test_rounds_scene();
     test_rounds_split();
     test_rounds_portrait();

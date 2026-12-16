@@ -20,6 +20,10 @@ SHADERS = [
         ('detail_blur_ps', 'ps_4_0', 'ssao_detail_blur_ps'),
         ('apply_detail_ps', 'ps_4_0', 'ssao_apply_detail_ps'),
     ]),
+    ('src/features/shadows/shadows.hlsl', 'src/features/shadows/shadows_shaders.h', [
+        ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
+        ('probe_cs', 'cs_5_0', 'shadows_probe_cs'),
+    ]),
 ]
 
 
