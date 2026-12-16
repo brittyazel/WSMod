@@ -361,6 +361,9 @@ static struct {
 static float g_rows[4][4]; // cb1 rows 11-14 of the latest frame read back
 static bool g_have_rows;
 static float g_camera_m; // how far the camera is from what it looks at, from the latest probe read back; 0: unknown
+#define LOGGED_BIASES 6
+static int g_logged_bias[LOGGED_BIASES][2]; // the pairs of the game's depth bias and ours seen since the last log
+static unsigned g_logged_biases;
 static float g_reach_m; // the reach the zoom was last made for, followed toward the one wanted
 static WSModShadowZoom g_zoom; // fixed when the game binds the map to render it
 static bool g_zoom_on;
@@ -369,6 +372,8 @@ static ULONGLONG g_refit_log_next;
 
 // what before_draw changed for the draw, for after_draw to put back
 static bool g_viewport_swapped;
+static ID3D11RasterizerState* g_saved_raster; // the game's, with a reference; swapped when it is set
+static bool g_raster_swapped;
 static D3D11_VIEWPORT g_saved_viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
 static UINT g_saved_viewport_count;
 static bool g_rows_swapped;
@@ -603,7 +608,7 @@ static void latch_zoom(ID3D11DeviceContext* c) {
     float reach = 0;
     float game_reach = 0;
     // further than the setting when the camera is zoomed out, so the character keeps its shadow
-    g_reach_m = wsmod_shadow_zoom_follow(g_reach_m, wsmod_shadow_zoom_reach_for(g_distance_m, g_camera_m));
+    g_reach_m = wsmod_shadow_zoom_reach(g_distance_m, g_camera_m, g_reach_m);
     if (!wsmod_shadow_zoom_make(g_rows, g_reach_m, &g_zoom, &reach, &game_reach)) {
         return; // nothing to change, or nothing usable read back
     }
@@ -614,13 +619,91 @@ static void latch_zoom(ID3D11DeviceContext* c) {
     const ULONGLONG now = GetTickCount64();
     if (g_log_shadow && now >= g_refit_log_next) {
         g_refit_log_next = now + REFIT_LOG_MS;
+        char biases[LOGGED_BIASES * 24 + 8] = "";
+        for (unsigned i = 0; i < g_logged_biases; i++) {
+            const size_t used = strlen(biases);
+            snprintf(biases + used, sizeof biases - used, "%s %d to %d", i ? "," : "", g_logged_bias[i][0],
+                     g_logged_bias[i][1]);
+        }
+        if (!g_logged_biases) {
+            snprintf(biases, sizeof biases, " none seen");
+        }
         wsmod_log("shadows: refit x%.2f around the camera at %.3f, %.3f of the map; shadows reach %.1f m (the game: "
-                  "%.1f m; the camera is %.1f m from what it looks at); %.1f cm of ground a texel instead of %.1f",
+                  "%.1f m; the camera is %.1f m from what it looks at); %.1f cm of ground a texel instead of %.1f; depth bias "
+                  "(the game's to ours)%s",
                   (double)g_zoom.scale, (double)g_rows[0][3], (double)g_rows[1][3], (double)reach,
                   (double)game_reach, (double)g_camera_m,
                   (double)(100.0f * ground_m / ((float)g_map_size * g_zoom.scale)),
-                  (double)(100.0f * ground_m / (float)g_map_size));
+                  (double)(100.0f * ground_m / (float)g_map_size), biases);
+        g_logged_biases = 0;
     }
+}
+
+// the game's rasterizer states for the map, each with the depth bias made smaller for the zoom: the game keeps few
+#define BIASED_STATES 8
+
+static struct {
+    ID3D11RasterizerState* game; // with a reference, so its address is not reused for another
+    int bias;
+    ID3D11RasterizerState* ours;
+} g_biased[BIASED_STATES];
+
+static unsigned g_biased_next;
+
+/// The game's rasterizer state with the depth bias `bias`, made once.
+static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const int bias) {
+    for (unsigned i = 0; i < BIASED_STATES; i++) {
+        if (g_biased[i].game == game && g_biased[i].bias == bias) {
+            return g_biased[i].ours;
+        }
+    }
+    D3D11_RASTERIZER_DESC desc;
+    ID3D11RasterizerState_GetDesc(game, &desc);
+    desc.DepthBias = bias;
+    ID3D11RasterizerState* ours = nullptr;
+    if (FAILED(ID3D11Device_CreateRasterizerState(g_device, &desc, &ours)) || !ours) {
+        return nullptr;
+    }
+    const unsigned slot = g_biased_next;
+    g_biased_next = (slot + 1) % BIASED_STATES;
+    RELEASE(g_biased[slot].game);
+    RELEASE(g_biased[slot].ours);
+    ID3D11RasterizerState_AddRef(game);
+    g_biased[slot].game = game;
+    g_biased[slot].bias = bias;
+    g_biased[slot].ours = ours;
+    return ours;
+}
+
+/// At a draw into the map: the game's rasterizer state with a depth bias as much smaller as the map's texels are.
+static void zoom_depth_bias(ID3D11DeviceContext* c) {
+    ID3D11RasterizerState* game = nullptr;
+    ID3D11DeviceContext_RSGetState(c, &game);
+    if (!game) {
+        return; // the default state: no bias to make smaller
+    }
+    D3D11_RASTERIZER_DESC desc;
+    ID3D11RasterizerState_GetDesc(game, &desc);
+    const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, g_zoom.scale);
+    if (g_log_shadow) {
+        bool seen = false;
+        for (unsigned i = 0; i < g_logged_biases && !seen; i++) {
+            seen = g_logged_bias[i][0] == desc.DepthBias && g_logged_bias[i][1] == bias;
+        }
+        if (!seen && g_logged_biases < LOGGED_BIASES) {
+            g_logged_bias[g_logged_biases][0] = desc.DepthBias;
+            g_logged_bias[g_logged_biases][1] = bias;
+            g_logged_biases++;
+        }
+    }
+    ID3D11RasterizerState* ours = bias != desc.DepthBias ? biased_state(game, bias) : nullptr;
+    if (!ours) {
+        ID3D11RasterizerState_Release(game);
+        return;
+    }
+    ID3D11DeviceContext_RSSetState(c, ours);
+    g_saved_raster = game; // keeps the reference until after_draw
+    g_raster_swapped = true;
 }
 
 /// At a draw into the map: the zoomed viewport instead of the game's, for this draw.
@@ -646,6 +729,7 @@ static void zoom_viewport(ID3D11DeviceContext* c) {
     viewports[0].Height = zoomed.height;
     ID3D11DeviceContext_RSSetViewports(c, g_saved_viewport_count, viewports);
     g_viewport_swapped = true;
+    zoom_depth_bias(c);
 }
 
 /// At a lighting draw that reads the map: gives it the game's cb1 with the map rows changed to match the zoom.
@@ -854,6 +938,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 
 /// After a draw: puts back the game's viewport or cb1, if before_draw changed them.
 static void after_draw(ID3D11DeviceContext* c) {
+    if (g_raster_swapped) {
+        ID3D11DeviceContext_RSSetState(c, g_saved_raster);
+        RELEASE(g_saved_raster);
+        g_saved_raster = nullptr;
+        g_raster_swapped = false;
+    }
     if (g_viewport_swapped) {
         ID3D11DeviceContext_RSSetViewports(c, g_saved_viewport_count, g_saved_viewports);
         g_viewport_swapped = false;

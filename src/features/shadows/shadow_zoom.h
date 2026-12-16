@@ -59,17 +59,23 @@ typedef struct {
 /// @return 0 if there is none.
 [[nodiscard]] float wsmod_shadow_zoom_nearest(const float* distances, size_t count);
 
-/// How far shadows should reach: `setting_m`, or further when the camera is far from what it looks at, so that a
-/// character the camera is zoomed far out from keeps its shadow (it fades out by the reach, measured from the camera).
-/// wsmod_shadow_zoom_make then keeps it within the game's own reach.
+/// How far shadows should reach this frame: `setting_m`, or further when the camera is far from what it looks at,
+/// so that a character the camera is zoomed far out from keeps its shadow (it fades out by the reach, measured from
+/// the camera). wsmod_shadow_zoom_make then keeps it within the game's own reach.
+///
+/// The further reach moves in steps of 2 m, growing at once (no shadow goes missing while the camera zooms out) and
+/// shrinking only once it is a step more than needed, so the zoom, and with it the map's texels, holds still while
+/// the character walks about: each change of reach moves every shadow edge.
 ///
 /// @param setting_m  shadow_distance_m; 0 for the game's own reach (returned as 0).
 /// @param camera_m   wsmod_shadow_zoom_nearest's distance; 0 if unknown.
-[[nodiscard]] float wsmod_shadow_zoom_reach_for(float setting_m, float camera_m);
+/// @param current_m  The reach used last frame; 0 at first.
+[[nodiscard]] float wsmod_shadow_zoom_reach(float setting_m, float camera_m, float current_m);
 
-/// The reach to use this frame, from the last frame's: at once when it has to grow (so no shadow goes missing while
-/// the camera zooms out), a little each frame when it can shrink (so the sharpness does not jump).
-[[nodiscard]] float wsmod_shadow_zoom_follow(float current_m, float wanted_m);
+/// The depth bias to render the zoomed map with, from the game's: its texels are `scale` times smaller, so a bias
+/// that many times smaller keeps the surfaces clear of their own shadow, and shadows meet what casts them closer.
+/// Never below 2 (the steps of the 16-bit depth), and a game's bias of 2 or less is kept as it is.
+[[nodiscard]] int wsmod_shadow_zoom_depth_bias(int game_bias, float scale);
 
 /// The viewport to render the map through, from the game's (whose top-left is its half-texel offset, kept as it is).
 ///

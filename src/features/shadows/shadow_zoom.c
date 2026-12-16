@@ -13,7 +13,8 @@
 #define MARGIN_FRACTION 0.1f // the area kept is the reach, plus this much of it, plus MARGIN_M: the camera moves in
 #define MARGIN_M 3.0f // the frames between reading the rows back and using them
 #define CAMERA_FACTOR 1.4f // the reach is at least this times the camera's distance: the fade is gentle there
-#define SHRINK_RATE 0.05f // of the gap, each frame
+#define REACH_STEP_M 2.0f // the reach for the camera moves in these steps
+#define MIN_DEPTH_BIAS 2 // in steps of the 16-bit depth (about 1.8 cm each in game)
 
 static float length3(const float* v) {
     return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -82,17 +83,23 @@ float wsmod_shadow_zoom_nearest(const float* distances, const size_t count) {
     return nearest;
 }
 
-float wsmod_shadow_zoom_reach_for(const float setting_m, const float camera_m) {
+float wsmod_shadow_zoom_reach(const float setting_m, const float camera_m, const float current_m) {
     if (!(setting_m > 0)) {
         return 0;
     }
     const float for_camera = camera_m > 0 && isfinite(camera_m) ? CAMERA_FACTOR * camera_m : 0;
-    return for_camera > setting_m ? for_camera : setting_m;
+    const float wanted = for_camera > setting_m ? for_camera : setting_m;
+    if (current_m > 0 && isfinite(current_m) && wanted <= current_m && wanted > current_m - REACH_STEP_M) {
+        return current_m; // within a step of what it is: kept
+    }
+    const float stepped = ceilf(for_camera / REACH_STEP_M) * REACH_STEP_M;
+    return stepped > setting_m ? stepped : setting_m;
 }
 
-float wsmod_shadow_zoom_follow(const float current_m, const float wanted_m) {
-    if (!(current_m > 0) || wanted_m >= current_m || !(wanted_m > 0)) {
-        return wanted_m;
+int wsmod_shadow_zoom_depth_bias(const int game_bias, const float scale) {
+    if (game_bias <= MIN_DEPTH_BIAS || !(scale > 1)) {
+        return game_bias;
     }
-    return current_m + (wanted_m - current_m) * SHRINK_RATE;
+    const int bias = (int)lroundf((float)game_bias / scale);
+    return bias < MIN_DEPTH_BIAS ? MIN_DEPTH_BIAS : bias;
 }

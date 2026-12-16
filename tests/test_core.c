@@ -761,19 +761,26 @@ static void test_shadow_zoom() {
     CHECK(wsmod_shadow_zoom_nearest(probe, 5) == 33.2f);
     const float sky[] = {-1, -1};
     CHECK(wsmod_shadow_zoom_nearest(sky, 2) == 0);
-    // the reach: the setting close up, further when zoomed out; the game's own (0) stays the game's
-    CHECK(wsmod_shadow_zoom_reach_for(30, 8) == 30);
-    CHECK(wsmod_shadow_zoom_reach_for(30, 0) == 30);
-    CHECK(near(wsmod_shadow_zoom_reach_for(30, 32), 44.8f, 0.01f));
-    CHECK(wsmod_shadow_zoom_reach_for(0, 32) == 0);
+    // the reach: the setting close up, further when zoomed out (in 2 m steps); the game's own (0) stays the game's
+    CHECK(wsmod_shadow_zoom_reach(30, 8, 0) == 30);
+    CHECK(wsmod_shadow_zoom_reach(30, 0, 0) == 30);
+    CHECK(wsmod_shadow_zoom_reach(30, 32, 0) == 46); // 1.4 x 32 = 44.8, stepped up
+    CHECK(wsmod_shadow_zoom_reach(0, 32, 46) == 0);
+    CHECK(wsmod_shadow_zoom_reach(30, 31.5f, 46) == 46); // 44.1 is within a step: kept
+    CHECK(wsmod_shadow_zoom_reach(30, 33, 46) == 48); // 46.2: grows at once
+    CHECK(wsmod_shadow_zoom_reach(30, 30, 46) == 42); // 42 is a step less: shrinks
+    CHECK(wsmod_shadow_zoom_reach(30, 30, 42) == 42); // and holds there
+    CHECK(wsmod_shadow_zoom_reach(30, 8, 32) == 30); // back to the setting
     // zoomed far out, the game's own reach caps it: as sharp as the game's at its reach, no less
-    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, wsmod_shadow_zoom_reach_for(30, 40), &zoom, &reach, nullptr));
+    CHECK(wsmod_shadow_zoom_make(GAME_ROWS, wsmod_shadow_zoom_reach(30, 40, 0), &zoom, &reach, nullptr));
     CHECK(near(reach, 45.25f, 0.05f) && zoom.fade == 0);
-    // following: grows at once, shrinks a little at a time, never below what is wanted
-    CHECK(wsmod_shadow_zoom_follow(30, 44.8f) == 44.8f);
-    const float shrinking = wsmod_shadow_zoom_follow(44.8f, 30);
-    CHECK(shrinking < 44.8f && shrinking > 43.0f);
-    CHECK(wsmod_shadow_zoom_follow(0, 30) == 30);
+    // depth bias: smaller with the texels, never below 2
+    CHECK(wsmod_shadow_zoom_depth_bias(8, 2.48f) == 3);
+    CHECK(wsmod_shadow_zoom_depth_bias(8, 1.69f) == 5);
+    CHECK(wsmod_shadow_zoom_depth_bias(8, 4) == 2);
+    CHECK(wsmod_shadow_zoom_depth_bias(8, 1) == 8);
+    CHECK(wsmod_shadow_zoom_depth_bias(2, 3) == 2);
+    CHECK(wsmod_shadow_zoom_depth_bias(-1, 2) == -1);
 }
 
 // test_lighting_shaders: the game's lighting shaders are found by checksum (bytes 4-19), with LightSunSkyPS's
