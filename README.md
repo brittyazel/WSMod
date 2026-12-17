@@ -172,7 +172,7 @@ enabled = no
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
-| `tests/` | host unit tests and the Wine integration test |
+| `tests/` | the host unit tests, laid out like `src/` (`tests/features/ssao/test_rounds.c` tests `src/features/ssao/rounds.c`), their shared `support/`, and the Wine integration test in `wine/` |
 
 ## Build and test
 
@@ -185,6 +185,7 @@ after a change to a `.hlsl` file (it runs Microsoft's `fxc.exe`, under Wine on L
 meson setup buildDir --cross-file cross/mingw64.txt
 meson compile -C buildDir                  # buildDir/version.dll and the example mods
 meson test -C buildDir --suite host        # unit tests of the host-testable core and feature modules, with ASan/UBSan
+meson test -C buildDir ssao/rounds         # one module's tests
 meson test -C buildDir --suite wine        # proxy + entry hook + patch + hook, against a stand-in program under Wine
 ```
 

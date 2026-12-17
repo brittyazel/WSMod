@@ -1,0 +1,36 @@
+// test_options.c - host unit tests of `shadows`' `options`
+//
+// Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "support/check.h"
+#include "support/options_check.h"
+#include "features/shadows/options.h"
+
+OPTIONS_READER(read_shadows, WSModShadowsOptions, wsmod_shadows_options_read)
+
+static void test_options() {
+    char err[256];
+    check_options("shadows", WSMOD_SHADOWS_KEYS, WSMOD_SHADOWS_DEFAULT_SETTINGS, read_shadows,
+                  sizeof(WSModShadowsOptions), false);
+
+    // shadows: the sizes offered are kept, another size in range is not an error but the game's size is used
+    WSModShadowsOptions shadows;
+    CHECK(read_options("shadows", "", read_shadows, &shadows, err, sizeof err) && shadows.map_size == 8192 &&
+        shadows.shadow_darkness_percent == 30 && !shadows.map_size_ignored);
+    CHECK(read_options("shadows", "map_size = 16384\n", read_shadows, &shadows, err, sizeof err) &&
+        shadows.map_size == 16384 && !shadows.map_size_ignored);
+    CHECK(read_options("shadows", "map_size = 0\n", read_shadows, &shadows, err, sizeof err) &&
+        shadows.map_size == 0 && !shadows.map_size_ignored);
+    CHECK(read_options("shadows", "map_size = 5000\n", read_shadows, &shadows, err, sizeof err) &&
+        shadows.map_size == 0 && shadows.map_size_ignored == 5000);
+    CHECK(rejects("shadows", read_shadows, "map_size = 16385\n", "line 2: map_size"));
+    CHECK(rejects("shadows", read_shadows, "shadow_darkness_percent = 101\n", "line 2: shadow_darkness_percent"));
+}
+
+int main() {
+    test_options();
+    return check_report();
+}

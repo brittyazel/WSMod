@@ -1,0 +1,140 @@
+# tests/meson.build - the tests: host unit tests, the layering check, and the Wine integration test
+#
+# Included from the top-level meson.build with subdir('tests'), after the loader and the example mods: it uses their
+# source lists (utils_sources, platform_sources, ...), MinHook and example_mod.
+#
+# SPDX-License-Identifier: MIT
+# Part of WSMod. See the LICENSE file in the repository root.
+
+#   meson test -C buildDir --suite host    unit tests of the host-testable core and feature modules, with ASan/UBSan
+#   meson test -C buildDir --suite wine    proxy + entry hook + patch + hook under Wine
+
+# host unit tests: built for the build machine, with sanitizers. All of src/utils/ plus the core and feature modules
+# that never call into src/platform/ can be built this way; the rest are covered by the Wine test below. tests/
+# mirrors src/: the tests of src/<path>/<module>.c are in tests/<path>/test_<module>.c. Each is a program of its own,
+# linked with the modules it tests (an options test also with what options.c uses) and test_common. One program per
+# module, so a sanitizer stopping at a bug stops only that module's tests, and a module that starts to need another
+# fails to link until its entry lists it. Run one with: meson test -C buildDir <name>, e.g. ssao/rounds
+# src/, which the modules' paths below start from
+src = meson.project_source_root() / 'src'
+test_inc = include_directories('../src', '.')
+sanitize = ['-fsanitize=address,undefined']
+
+# src/utils/ and the test support, compiled once for every test: a static library, so a test takes from it only the
+# objects it uses
+test_common = static_library(
+    'test_common', utils_sources, files('support/check.c', 'support/options_check.c'),
+    include_directories : test_inc,
+    native : true,
+    c_args : sanitize
+)
+host_tests = [
+    # [name, the test, the modules it tests]
+    ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
+    ['utils/cmdline', 'utils/test_cmdline.c', []],
+    ['utils/ini', 'utils/test_ini.c', []],
+    ['utils/text', 'utils/test_text.c', []],
+    ['core/manifest', 'core/test_manifest.c', files(src / 'core/manifest.c')],
+    ['args_fixer/strip_program_name', 'features/args_fixer/test_strip_program_name.c',
+     files(src / 'features/args_fixer/strip_program_name.c')],
+    ['custom_server/cmdline_supply', 'features/custom_server/test_cmdline_supply.c',
+     files(src / 'features/custom_server/cmdline_supply.c')],
+    ['custom_server/options', 'features/custom_server/test_options.c',
+     files(src / 'features/custom_server/options.c')],
+    ['event_tracer/event_format', 'features/event_tracer/test_event_format.c',
+     files(src / 'features/event_tracer/event_format.c')],
+    ['event_tracer/options', 'features/event_tracer/test_options.c',
+     files(src / 'features/event_tracer/options.c')],
+    ['frame_probe/frame_record', 'features/frame_probe/test_frame_record.c',
+     files(src / 'features/frame_probe/frame_record.c')],
+    ['frame_probe/object_ids', 'features/frame_probe/test_object_ids.c',
+     files(src / 'features/frame_probe/object_ids.c')],
+    ['frame_probe/options', 'features/frame_probe/test_options.c',
+     files(src / 'features/frame_probe/options.c')],
+    ['message_injector/message_patch', 'features/message_injector/test_message_patch.c',
+     files(src / 'features/message_injector/message_patch.c')],
+    ['message_injector/options', 'features/message_injector/test_options.c',
+     files(src / 'features/message_injector/options.c',
+                             src / 'features/message_injector/message_patch.c')],
+    ['packet_log/number_list', 'features/packet_log/test_number_list.c',
+     files(src / 'features/packet_log/number_list.c')],
+    ['packet_log/packed_world', 'features/packet_log/test_packed_world.c',
+     files(src / 'features/packet_log/packed_world.c')],
+    ['packet_log/options', 'features/packet_log/test_options.c',
+     files(src / 'features/packet_log/options.c', src / 'features/packet_log/number_list.c')],
+    ['packet_probe/options', 'features/packet_probe/test_options.c',
+     files(src / 'features/packet_probe/options.c')],
+    ['sender_tracer/options', 'features/sender_tracer/test_options.c',
+     files(src / 'features/sender_tracer/options.c')],
+    ['shadows/blob_shadow', 'features/shadows/test_blob_shadow.c',
+     files(src / 'features/shadows/blob_shadow.c')],
+    ['shadows/near_characters', 'features/shadows/test_near_characters.c',
+     files(src / 'features/shadows/near_characters.c')],
+    ['shadows/options', 'features/shadows/test_options.c',
+     files(src / 'features/shadows/options.c')],
+    ['shadows/shader_scan', 'features/shadows/test_shader_scan.c',
+     files(src / 'features/shadows/shader_scan.c')],
+    ['shadows/shadow_zoom', 'features/shadows/test_shadow_zoom.c',
+     files(src / 'features/shadows/shadow_zoom.c')],
+    ['ssao/lighting_shaders', 'features/ssao/test_lighting_shaders.c',
+     files(src / 'features/ssao/lighting_shaders.c')],
+    ['ssao/options', 'features/ssao/test_options.c',
+     files(src / 'features/ssao/options.c')],
+    ['ssao/rounds', 'features/ssao/test_rounds.c',
+     files(src / 'features/ssao/rounds.c')],
+    ['url_mapper/options', 'features/url_mapper/test_options.c',
+     files(src / 'features/url_mapper/options.c')],
+    ['winhttp_timeout/options', 'features/winhttp_timeout/test_options.c',
+     files(src / 'features/winhttp_timeout/options.c')],
+]
+foreach t : host_tests
+    test(t[0], executable(
+             'test_' + t[0].replace('/', '_'), files(t[1]), t[2],
+             include_directories : test_inc,
+             link_with : test_common,
+             native : true,
+             c_args : sanitize,
+             link_args : sanitize + ['-lm'] # shadow_zoom and near_characters use sqrtf
+         ),
+         suite : 'host'
+    )
+endforeach
+
+# the layering rules: utils, platform and core stay independent of what is built on them; core never includes
+# Windows headers or a feature; features stay separate from each other
+test('layering', find_program('bash'),
+     args : [files(meson.project_source_root() / 'scripts/check_layering.sh')],
+     suite : 'host'
+)
+
+# the proxy variant that targets probe.exe instead of the game
+# renamed from 'version' to avoid colliding with the main loader target
+test_version = shared_library(
+    'test_version', utils_sources, platform_sources, core_sources, feature_sources, startup_sources, proxy_sources,
+    name_prefix : '',
+    include_directories : minhook_inc,
+    link_with : minhook,
+    vs_module_defs : src / 'proxy/version.def',
+    c_args : ['-DWSMOD_TARGET_EXE="probe.exe"'],
+    link_args : loader_args,
+    build_by_default : false
+)
+
+# the stand-in program the loader is injected into
+probe = executable(
+    'probe', 'wine/probe/probe.c',
+    # its functions are public on purpose: the tests find them by address, not through a header
+    c_args : ['-Wno-missing-prototypes'],
+    link_args : ['-lversion', '-lshell32'],
+    build_by_default : false
+)
+
+wine = find_program('wine', required : false)
+if wine.found()
+    test(
+        'wine', find_program('wine/run_wine_test.sh'),
+        args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work'],
+        depends : [probe, test_version, example_mod],
+        suite : 'wine', is_parallel : false, timeout : 300
+    )
+endif

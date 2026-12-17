@@ -129,10 +129,11 @@ server, `ssao`, `shadows`), off for a workaround or diagnostic that only some ne
    the defaults and ranges as `WSMOD_<NAME>_DEFAULT_*`, `_MIN_*` and `_MAX_*` macros that the text is built from
    with `WSMOD_INI_TEXT` (so the text cannot show a value the code does not use), a `WSMod<Name>Options` struct, and
    `wsmod_<name>_options_read`, which starts from the defaults and returns false with a message naming the line.
-   `apply` calls it and logs `[<name>] rejected, nothing changed (...)` on false. Add the feature to `test_options`
-   in `tests/test_core.c`: it checks that every key is shown in the text and that the text reads back as the
-   defaults.
-3. Add the `.c` files to `feature_sources` in `meson.build`, and `options.c` to `host_testable_sources` too.
+   `apply` calls it and logs `[<name>] rejected, nothing changed (...)` on false. Add
+   `tests/features/<name>/test_options.c`, which calls `check_options` (`tests/support/options_check.h`): it checks
+   that every key is shown in the text and that the text reads back as the defaults.
+3. Add the `.c` files to `feature_sources` in `meson.build`, and the tests (`test_options.c`, and any for its other
+   host-testable modules) to `host_tests` in `tests/meson.build`, each with the modules it links.
 4. Include the header in `src/features/registry.c` and add `&wsmod_<name>_feature` to both its lists: `FEATURES`, the
    order features run in, and `SETTINGS_ORDER`, the order of the sections in a new settings.ini.
 
@@ -151,8 +152,19 @@ kind of hook, a new fact about the process), add that to the platform as a plain
 
 ## Testing
 
-- `tests/test_core.c`: host tests of `byte_pattern`, `text`, `ini`, `manifest` (core) and `cmdline` (utils), the `args_fixer` rule `strip_program_name`, every feature's `options` (each key shown in its default text, the text reading back as the defaults, and each feature's ranges and bad values), `cmdline_supply` (the `custom_server` feature), and `event_format` (the `event_tracer` feature) `message_patch` (the `message_injector` feature) `object_ids` and `frame_record` (the `frame_probe` feature) and `lighting_shaders` and `rounds` (the `ssao` feature, `rounds` with the draw sequences seen in the game: the FillPS draws a round opens with, bare or with the water's textures left bound, the portraits lit on the scene's targets, half-pixel viewports, the water's own depth, split rounds), including malformed input and argument-injection attempts.
-- `tests/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
+- `tests/` mirrors `src/`: the host tests of `src/<path>/<module>.c` are in `tests/<path>/test_<module>.c`, each a
+  program of its own built with ASan and UBSan and linked with only `src/utils/` and the modules it tests (`meson test
+  -C buildDir --suite host`, or one by name, such as `ssao/rounds`). They cover `byte_pattern`, `text`, `ini`,
+  `cmdline` (utils) and `manifest` (core); the `args_fixer` rule `strip_program_name`; every feature's `options` (each
+  key shown in its default text, the text reading back as the defaults, and each feature's ranges and bad values,
+  with the shared checks in `tests/support/options_check.c`); `cmdline_supply` (`custom_server`); `event_format`
+  (`event_tracer`); `message_patch` (`message_injector`); `number_list` and `packed_world` (`packet_log`);
+  `object_ids` and `frame_record` (`frame_probe`); `lighting_shaders` and `rounds` (`ssao`, `rounds` with the draw
+  sequences seen in the game: the FillPS draws a round opens with, bare or with the water's textures left bound, the
+  portraits lit on the scene's targets, half-pixel viewports, the water's own depth, split rounds); and
+  `shader_scan`, `shadow_zoom`, `blob_shadow` and `near_characters` (`shadows`); including malformed input and
+  argument-injection attempts. `tests/support/check.h` has `CHECK`.
+- `tests/wine/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
   the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
   hook runs and passes the call through; and settings.ini: it is created with every feature's
   defaults on first start, an edited file is used and kept, the uniform `enabled` switches a feature off, typos are

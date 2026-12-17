@@ -52,8 +52,11 @@ meson setup buildDir --cross-file cross/mingw64.txt
 meson compile -C buildDir
 meson test -C buildDir            # host unit tests + Wine integration test
 ```
-Add a unit test to `tests/test_core.c` for any new module in `src/utils/` or any core or feature module that does not call into `src/platform/`, and a check to
-`tests/run_wine_test.sh` for any behaviour that needs a running process.
+Add a unit test for any new module in `src/utils/` or any core or feature module that does not call into `src/platform/`, and a check to
+`tests/wine/run_wine_test.sh` for any behaviour that needs a running process. `tests/` mirrors `src/`: the tests of
+`src/<path>/<module>.c` go in `tests/<path>/test_<module>.c` (a feature's are under `tests/features/<name>/`), and
+each needs an entry in `host_tests` in `tests/meson.build`, which lists the modules it links. Write them with `CHECK` from
+`tests/support/check.h`; a feature's `test_options.c` starts with `check_options` from `tests/support/options_check.h`.
 
 ## Scope
 This project contains no game code, assets or decompiled output. Please do not include any in

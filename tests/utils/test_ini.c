@@ -1,0 +1,129 @@
+// test_ini.c - host unit tests of `src/utils/ini`
+//
+// Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "support/check.h"
+#include "utils/ini.h"
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+// the whole document with a message that names the line.
+static void test_ini() {
+    WSModIni ini;
+    char err[160];
+    unsigned line = 0;
+
+    const char* good =
+        "# top comment\n\n[alpha]\nname = one  # trailing comment\nempty =\n\n[beta_2]\nname = two\r\nflag = Yes\n";
+    CHECK(wsmod_ini_parse(good, &ini, err, sizeof err));
+    WSModIniSection alpha = {&ini, "alpha"}, beta = {&ini, "beta_2"}, absent = {&ini, "nope"};
+    CHECK(!strcmp(wsmod_ini_section_get(&alpha, "name", &line), "one") && line == 4);
+    CHECK(!strcmp(wsmod_ini_section_get(&beta, "name", nullptr), "two")); // a CRLF file works too
+    CHECK(!strcmp(wsmod_ini_section_get(&alpha, "empty", nullptr), "")); // set, but to nothing
+    CHECK(!wsmod_ini_section_get(&alpha, "missing", nullptr) && !wsmod_ini_section_get(&absent, "name", nullptr));
+    CHECK(wsmod_ini_section_usable(&alpha));
+
+    // yes/no values: unset leaves the caller's default alone
+    bool flag = false;
+    CHECK(wsmod_ini_section_flag(&beta, "flag", &flag, err, sizeof err) && flag);
+    flag = false;
+    CHECK(wsmod_ini_section_flag(&beta, "missing", &flag, err, sizeof err) && !flag);
+    flag = true;
+    CHECK(wsmod_ini_section_flag(&alpha, "missing", &flag, err, sizeof err) && flag);
+    CHECK(!wsmod_ini_section_flag(&alpha, "name", &flag, err, sizeof err) && strstr(err, "line 4") &&
+        strstr(err, "expected yes or no"));
+
+    // whole numbers: unset leaves the default; out-of-range, signs, spaces and trailing text are rejected
+    WSModIni nums_ini;
+    CHECK(wsmod_ini_parse(
+        "[n]\nok = 2500\nlow = 5\nhigh = 700000\nneg = -3\ntext = 12ab\nblank =\nbig = 99999999999999999999\n",
+        &nums_ini, err, sizeof err));
+    WSModIniSection nums = {&nums_ini, "n"};
+    uint32_t number = 7;
+    CHECK(wsmod_ini_section_uint(&nums, "ok", 1000, 600000, &number, err, sizeof err) && number == 2500);
+    number = 7;
+    CHECK(wsmod_ini_section_uint(&nums, "missing", 1000, 600000, &number, err, sizeof err) && number == 7);
+    CHECK(!wsmod_ini_section_uint(&nums, "low", 1000, 600000, &number, err, sizeof err) && strstr(err, "line 3") &&
+        strstr(err, "expected a number from 1000 to 600000: 5") && number == 7);
+    CHECK(!wsmod_ini_section_uint(&nums, "high", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "neg", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "text", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "blank", 1000, 600000, &number, err, sizeof err));
+    CHECK(!wsmod_ini_section_uint(&nums, "big", 1000, 600000, &number, err, sizeof err));
+    wsmod_ini_free(&nums_ini);
+
+    // typo detection: unknown keys and unknown sections, but `enabled` is always known
+    const char* known[] = {"name", "empty", nullptr};
+    CHECK(!wsmod_ini_section_unknown_key(&alpha, known, nullptr));
+    CHECK(!strcmp(wsmod_ini_section_unknown_key(&beta, known, &line), "flag") && line == 9);
+    const char* sections[] = {"alpha", nullptr};
+    CHECK(!strcmp(wsmod_ini_unknown_section(&ini, sections, &line), "beta_2") && line == 8);
+    const char* both[] = {"alpha", "beta_2", nullptr};
+    CHECK(!wsmod_ini_unknown_section(&ini, both, nullptr));
+    wsmod_ini_free(&ini);
+    wsmod_ini_free(&ini); // freeing twice is harmless
+
+    CHECK(wsmod_ini_parse("[a]\nenabled = no\nx = 1\n", &ini, err, sizeof err));
+    WSModIniSection a = {&ini, "a"};
+    const char* only_x[] = {"x", nullptr};
+    CHECK(!wsmod_ini_section_unknown_key(&a, only_x, nullptr)); // `enabled` is not a typo
+    CHECK(!strcmp(wsmod_ini_section_unknown_key(&a, nullptr, &line), "x") && line == 3); // no keys known: x is unknown
+    wsmod_ini_free(&ini);
+
+    // an empty document and one with only comments are fine
+    CHECK(wsmod_ini_parse("", &ini, err, sizeof err) && ini.count == 0);
+    wsmod_ini_free(&ini);
+    CHECK(wsmod_ini_parse("# only a comment\n", &ini, err, sizeof err) && ini.count == 0);
+    wsmod_ini_free(&ini);
+
+    // a settings file that could not be used has no document: nothing is found, and it says so
+    const WSModIniSection unusable = {nullptr, "alpha"};
+    CHECK(!wsmod_ini_section_usable(&unusable) && !wsmod_ini_section_get(&unusable, "name", nullptr));
+    CHECK(!wsmod_ini_section_unknown_key(&unusable, known, nullptr));
+
+    const struct {
+        const char* text;
+        const char* message;
+    } bad[] = {
+            {"name = x\n", "line 1: setting outside any [section]"},
+            {"[a]\nno equals sign\n", "line 2: expected key = value"},
+            {"[a\nk = 1\n", "line 1: bad section header"},
+            {"[a] junk\nk = 1\n", "line 1: bad section header"},
+            {"[]\nk = 1\n", "line 1: bad section name"},
+            {"[bad name]\nk = 1\n", "line 1: bad section name"},
+            {"[a]\n = 1\n", "line 2: missing key"},
+            {"[a]\nk = 1\nk = 2\n", "line 3: key given twice"},
+            {"[a]\nk = 1\n[b]\nk = 2\n[a]\nk = 3\n", "line 6: key given twice"},
+            // a section may be reopened, a key may not repeat
+        };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        CHECK(!wsmod_ini_parse(bad[i].text, &ini, err, sizeof err));
+        CHECK(strstr(err, bad[i].message) != nullptr);
+        CHECK(ini.text == nullptr && ini.count == 0); // nothing is left to free
+    }
+
+    // the same key in two different sections is fine
+    CHECK(wsmod_ini_parse("[a]\nk = 1\n[b]\nk = 2\n", &ini, err, sizeof err));
+    WSModIniSection sa = {&ini, "a"}, sb = {&ini, "b"};
+    CHECK(!strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") && !strcmp(wsmod_ini_section_get(&sb, "k", nullptr),
+                                                                            "2"));
+    wsmod_ini_free(&ini);
+
+    // capacity: one more than fits is refused, not silently dropped
+    char big[8192] = "[a]\n";
+    for (int i = 0; i <= WSMOD_INI_MAX_ENTRIES; i++) {
+        char entry[32];
+        snprintf(entry, sizeof entry, "k%d = 1\n", i);
+        strcat(big, entry);
+    }
+    CHECK(!wsmod_ini_parse(big, &ini, err, sizeof err) && strstr(err, "too many settings"));
+}
+
+int main() {
+    test_ini();
+    return check_report();
+}
