@@ -9,8 +9,8 @@
 // lighting does:
 //   uv        = (pixel - 0.5) * screen_to_uv.xy + screen_to_uv.zw   (pixel = SV_Position.xy)
 //   distance  = linearize.x / (depth * linearize.y + linearize.z)   (depth = the 0..1 value in the depth buffer)
-// (distance_from works that out without the game's rounding error: see there)
 //   view pos  = float3((uv * uv_to_ray.xy + uv_to_ray.zw) * distance, -distance)   (the camera looks down -z)
+// (distance_from works the distance out without the game's rounding error: see there)
 // The normal the occlusion uses is the geometry's, from the depth of the pixels beside it: the G-buffer's normal
 // (the target the lighting reads as t2, octahedral, view space) has the textures' bumps in it, and with those tilts
 // flat ground rose above itself within the radius and came out in dark, grainy blotches that followed the textures.

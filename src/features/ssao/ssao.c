@@ -110,7 +110,7 @@ typedef struct {
     ID3D11PixelShader* direct;
     ID3D11PixelShader* direct_detail;
     ID3D11Buffer* camera; // the copy of the game's camera constants
-    ID3D11Buffer* settings; // radius, strength, bias, scale; the same for the detail
+    ID3D11Buffer* settings; // radius, strength, bias, scale; the same for the detail, and direct; the fades
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11BlendState* darken; // the lit image's colour times the source's alpha, plus the source's colour
