@@ -3,12 +3,21 @@ Usage: python3 tools/build_shaders.py
 The loader carries compiled bytecode so the game never compiles a shader. Run this after changing a .hlsl file and
 commit the header with it. fxc is the one in the WildStar toolchain (set FXC to use another); Wine must use the
 native d3dcompiler_46 next to it, not its own (WINEDLLOVERRIDES below)."""
-import os, subprocess, sys, tempfile
 
+# SPDX-License-Identifier: MIT
+# Part of WSMod. See the LICENSE file in the repository root.
+
+import os
+import subprocess
+import sys
+import tempfile
+
+# the shader compiler, from the toolchain the game was built with
 FXC = os.environ.get('FXC', '/mnt/storage/WildStar/toolchain/msvc2012u5/Windows Kits/8.0/bin/x64/fxc.exe')
+# the repository, which the paths in SHADERS start from
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# (source, header, [(entry point, profile, C array name)])
+# every feature's shaders: (source, header, [(entry point, profile, C array name)])
 SHADERS = [
     ('src/features/ssao/ssao.hlsl', 'src/features/ssao/ssao_shaders.h', [
         ('fullscreen_vs', 'vs_4_0', 'ssao_fullscreen_vs'),
@@ -33,21 +42,26 @@ SHADERS = [
 
 
 def windows_path(path):
-    # fxc reads an argument starting with / as an option; Wine maps Z: to the Unix root
+    """`path` as fxc under Wine takes it: fxc reads an argument starting with / as an option, and Wine maps Z: to the
+    Unix root."""
     return 'Z:' + path.replace('/', '\\')
 
 
 def compile_one(source, entry, profile, folder):
+    """Compiles the shader `entry` of `source` for `profile`, stripped of reflection and debug data, into `folder`,
+    and returns its bytecode. Exits with fxc's output if it fails."""
     out = os.path.join(folder, entry + '.dxbc')
     env = dict(os.environ, WINEDLLOVERRIDES='d3dcompiler_46=n', WINEDEBUG='-all')
     result = subprocess.run(['wine', FXC, '/nologo', '/O3', '/Qstrip_reflect', '/Qstrip_debug', '/T', profile,
-                             '/E', entry, '/Fo', windows_path(out), windows_path(source)], env=env, capture_output=True, text=True)
+                             '/E', entry, '/Fo', windows_path(out), windows_path(source)], env=env, capture_output=True,
+                            text=True)
     if result.returncode != 0 or not os.path.exists(out):
         sys.exit(f'{source} {entry}: fxc failed\n{result.stdout}{result.stderr}')
     return open(out, 'rb').read()
 
 
 def main():
+    """Writes each header in SHADERS: a C array of bytecode for each of its shaders, laid out as the IDE formats it."""
     for source, header, entries in SHADERS:
         lines = [f'// {os.path.basename(header)} - compiled from {os.path.basename(source)} by tools/build_shaders.py. '
                  'Do not edit; run the script.', '//', '// SPDX-License-Identifier: MIT',

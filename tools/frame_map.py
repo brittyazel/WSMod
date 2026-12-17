@@ -4,8 +4,15 @@ Prints the last capture in the log with "ps 45" turned into "ps 45 LightPS#3" (#
 place in the .sho file). SHADER_DIR defaults to $WILDSTAR_SHADERS or the extracted Shaders folder.
 A .sho file holds the compiled variants of one shader one after another, each a DXBC blob: "DXBC", a
 16-byte checksum, then a 4-byte version and the 4-byte total size. frame_probe logs that checksum."""
-import os, re, sys
 
+# SPDX-License-Identifier: MIT
+# Part of WSMod. See the LICENSE file in the repository root.
+
+import os
+import re
+import sys
+
+# where the game's shader files were extracted to, unless SHADER_DIR or $WILDSTAR_SHADERS says otherwise
 DEFAULT_DIR = '/mnt/storage/WildStar/original_files/Extracted/Shaders'
 
 
@@ -27,13 +34,15 @@ def shader_names(folder):
 
 
 def main():
+    """Reads the log's shader checksums, textures and last capture, then prints the capture with its shaders named and
+    a list of the textures it used."""
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     folder = sys.argv[2] if len(sys.argv) == 3 else os.environ.get('WILDSTAR_SHADERS', DEFAULT_DIR)
     names = shader_names(folder)
-    shader = {}   # ('ps', '45') -> name
+    shader = {}  # ('ps', '45') -> name
     texture = {}  # '7' -> '3440x1440 R16G16B16A16_FLOAT rt srv'
-    capture = []
+    capture = []  # the lines of the last capture, from 'capture of ...' to 'capture done'
     for line in open(sys.argv[1], encoding='utf-8', errors='replace'):
         m = re.search(r'frame_probe: (.*)$', line.rstrip('\n'))
         if not m:
@@ -51,9 +60,10 @@ def main():
         sys.exit('no capture in this log: create wsmod\\capture_frame while the game runs')
 
     def name_shaders(m):
+        """'vs 3' or 'ps 45', with the shader's name added."""
         return f'{m[1]} {m[2]} {shader.get((m[1], m[2]), "?")}'
 
-    used = set()
+    used = set()  # the textures the capture's draws used, as targets or read
     for text in capture:
         if text.startswith('draw '):
             text = re.sub(r'\b(vs|ps) (\d+)', name_shaders, text)
