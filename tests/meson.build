@@ -123,8 +123,6 @@ test_version = shared_library(
 # the stand-in program the loader is injected into
 probe = executable(
     'probe', 'wine/probe/probe.c',
-    # its functions are public on purpose: the tests find them by address, not through a header
-    c_args : ['-Wno-missing-prototypes'],
     link_args : ['-lversion', '-lshell32'],
     build_by_default : false
 )

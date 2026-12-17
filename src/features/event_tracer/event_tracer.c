@@ -117,7 +117,9 @@ static uint8_t fire_event_detour(const int64_t context, const char* name, const 
     const uint64_t handling = atomic_load(&g_handling);
     const bool in_message = handling != 0 && (uint32_t)(handling >> 32) == GetCurrentThreadId();
     if (in_message || !g_messages_only) {
-        char event[NAME_BYTES], letters[NAME_BYTES], text[512] = "";
+        char event[NAME_BYTES];
+        char letters[NAME_BYTES];
+        char text[512] = "";
         uint64_t slots[WSMOD_EVENT_FORMAT_MAX_ARGS] = {0};
         read_text((uint64_t)(uintptr_t)name, event, sizeof event);
         read_text((uint64_t)(uintptr_t)format, letters, sizeof letters);

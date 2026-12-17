@@ -16,7 +16,7 @@ OPTIONS_READER(read_custom_server, WSModCustomServerOptions, wsmod_custom_server
 
 // read_section: parses `text` as a settings.ini and reads its [custom_server] section into `c`. Returns whether the
 // section was accepted. An ini that does not even parse is a test failure here (use test_ini for that).
-static bool read_section(const char* text, WSModCustomServerOptions* c, char* err, size_t err_size) {
+static bool read_section(const char* text, WSModCustomServerOptions* c, char* err, const size_t err_size) {
     WSModIni ini;
     char ini_err[160];
     if (!wsmod_ini_parse(text, &ini, ini_err, sizeof ini_err)) {

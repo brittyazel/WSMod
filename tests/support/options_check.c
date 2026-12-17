@@ -26,7 +26,7 @@ bool read_options(const char* name, const char* body, const OptionsRead read, vo
         failures++;
         return false;
     }
-    const WSModIniSection section = {&ini, name};
+    const WSModIniSection section = {.ini = &ini, .name = name};
     const bool ok = read(&section, out, err, err_size);
     wsmod_ini_free(&ini);
     return ok;
@@ -102,7 +102,7 @@ void check_options(const char* name, const char* const* keys, const char* text, 
         printf("FAIL %s: the default text was rejected: %s\n", name, err);
         failures++;
     }
-    else if (!text_sets_values && memcmp(g_options_a, g_options_b, size)) {
+    else if (!text_sets_values && memcmp(g_options_a, g_options_b, size) != 0) {
         printf("FAIL %s: the default text does not read back as the defaults\n", name);
         failures++;
     }

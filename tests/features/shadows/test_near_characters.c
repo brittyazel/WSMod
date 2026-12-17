@@ -24,7 +24,7 @@ static void test_near_characters() {
     light[1][3] = 1 - 2 * GAME_ROWS[1][3];
     light[2][3] = GAME_ROWS[2][3];
     light[3][3] = 1;
-    const float bone[3][4] = {{0.2f, 0, 0, 1.5f}, {0, 1, 0, -1.2f}, {0, 0, 1, -9.0f}}; // rotation is ignored
+    constexpr float bone[3][4] = {{0.2f, 0, 0, 1.5f}, {0, 1, 0, -1.2f}, {0, 0, 1, -9.0f}}; // rotation is ignored
     float view[3];
     CHECK(wsmod_near_characters_view(light, bone, GAME_ROWS, view));
     CHECK(near(view[0], 1.5f, 0.01f) && near(view[1], -1.2f, 0.01f) && near(view[2], -9.0f, 0.01f));
@@ -36,11 +36,11 @@ static void test_near_characters() {
         }
     }
     CHECK(wsmod_near_characters_view(doubled, bone, GAME_ROWS, view) && near(view[2], -9.0f, 0.01f));
-    const float flat[4][4] = {{0}};
+    constexpr float flat[4][4] = {{0}};
     CHECK(!wsmod_near_characters_view(flat, bone, GAME_ROWS, view)); // w of 0
     CHECK(!wsmod_near_characters_view(light, bone, flat, view)); // rows that cannot be inverted
 
-    const float bodies[][3] = {
+    constexpr float bodies[][3] = {
             {4.0f, -1, -3}, // off to the side
             {0.3f, -1.5f, 2.0f}, // behind the camera
             {-0.4f, -1.4f, -8.0f}, // the player
@@ -51,9 +51,9 @@ static void test_near_characters() {
     CHECK(wsmod_near_characters_player(bodies, 6) == 2);
     CHECK(wsmod_near_characters_player(bodies, 2) == -1);
     CHECK(wsmod_near_characters_player(bodies, 0) == -1);
-    const float centre[3] = {0, 0, -8};
-    const float edge[3] = {0, 6, -8};
-    const float past[3] = {0, 6.01f, -8};
+    constexpr float centre[3] = {0, 0, -8};
+    constexpr float edge[3] = {0, 6, -8};
+    constexpr float past[3] = {0, 6.01f, -8};
     CHECK(wsmod_near_characters_within(edge, centre, 6) && !wsmod_near_characters_within(past, centre, 6));
 }
 

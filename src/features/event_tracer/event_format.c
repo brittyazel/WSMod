@@ -113,7 +113,9 @@ static void append_string(Output* output, const WSModEventFormatReader read, voi
     uint8_t object[WSTRING_BYTES];
 
     if (value && read(value, object, sizeof object, context)) {
-        uint64_t size, capacity, data;
+        uint64_t size;
+        uint64_t capacity;
+        uint64_t data;
         memcpy(&data, object, sizeof data);
         memcpy(&size, object + WSTRING_SIZE_OFFSET, sizeof size);
         memcpy(&capacity, object + WSTRING_CAPACITY_OFFSET, sizeof capacity);

@@ -53,40 +53,45 @@ static const char* format_event(const char* format, const uint64_t* slots, const
 // test_event_format: each argument letter, both string layouts, unreadable pointers and the size limits.
 static void test_event_format() {
     // a std::wstring with its text inline (capacity 7), another on the heap (capacity 15), and bare UTF-16
-    const uint16_t inline_text[8] = {'H', 'i', 0};
+    constexpr uint16_t inline_text[8] = {'H', 'i', 0};
     uint8_t inline_string[32] = {0};
     memcpy(inline_string, inline_text, sizeof inline_text);
-    const uint64_t inline_size = 2, inline_capacity = 7;
+    constexpr uint64_t inline_size = 2;
+    constexpr uint64_t inline_capacity = 7;
     memcpy(inline_string + 16, &inline_size, 8);
     memcpy(inline_string + 24, &inline_capacity, 8);
 
-    const uint16_t heap_text[16] = {'M', 'a', 'i', 'l', ' ', 'n', 'o', '.', '9', 0};
-    const uint64_t heap_pointer = 0x5000, heap_size = 9, heap_capacity = 15;
+    constexpr uint16_t heap_text[16] = {'M', 'a', 'i', 'l', ' ', 'n', 'o', '.', '9', 0};
+    constexpr uint64_t heap_pointer = 0x5000;
+    constexpr uint64_t heap_size = 9;
+    constexpr uint64_t heap_capacity = 15;
     uint8_t heap_string[32] = {0};
     memcpy(heap_string, &heap_pointer, 8);
     memcpy(heap_string + 16, &heap_size, 8);
     memcpy(heap_string + 24, &heap_capacity, 8);
 
-    const uint16_t bare[6] = {'a', '"', 0x263a, 'z', 0};
+    constexpr uint16_t bare[6] = {'a', '"', 0x263a, 'z', 0};
     const FakeBlock blocks[] = {
-            {0x1000, inline_string, sizeof inline_string}, {0x2000, heap_string, sizeof heap_string},
-            {0x5000, heap_text, sizeof heap_text}, {0x3000, bare, sizeof bare},
+            {.address = 0x1000, .bytes = inline_string, .size = sizeof inline_string},
+            {.address = 0x2000, .bytes = heap_string, .size = sizeof heap_string},
+            {.address = 0x5000, .bytes = heap_text, .size = sizeof heap_text},
+            {.address = 0x3000, .bytes = bare, .size = sizeof bare},
         };
-    const FakeMemory memory = {blocks, sizeof blocks / sizeof blocks[0]};
+    const FakeMemory memory = {.blocks = blocks, .count = sizeof blocks / sizeof blocks[0]};
 
-    const uint64_t numbers[] = {0xfffffffb, 0x100000001, 0x7b};
+    constexpr uint64_t numbers[] = {0xfffffffb, 0x100000001, 0x7b};
     CHECK(!strcmp(format_event("ibU", numbers, 3, &memory), "i=-5 b=true U=0x7b"));
-    const uint64_t zero_bool[] = {0x100};
+    constexpr uint64_t zero_bool[] = {0x100};
     CHECK(!strcmp(format_event("b", zero_bool, 1, &memory), "b=false")); // only the low byte counts
 
-    const double half = 0.5;
+    constexpr double half = 0.5;
     uint64_t as_bits;
     memcpy(&as_bits, &half, sizeof as_bits);
     CHECK(!strcmp(format_event("f", &as_bits, 1, &memory), "f=0.5"));
 
-    const uint64_t strings[] = {0x1000, 0x2000, 0x3000};
+    constexpr uint64_t strings[] = {0x1000, 0x2000, 0x3000};
     CHECK(!strcmp(format_event("SSS", strings, 3, &memory), "S=\"Hi\" S=\"Mail no.9\" S=\"a\\u0022\\u263az\""));
-    const uint64_t bad[] = {0xdead0000, 0};
+    constexpr uint64_t bad[] = {0xdead0000, 0};
     CHECK(!strcmp(format_event("SS", bad, 2, &memory), "S=0xdead0000 S=0x0")); // unreadable and null: raw value
 
     // letters without a slot are left out, and so are slots without a letter
@@ -106,9 +111,9 @@ static void test_event_format() {
         long_text[i] = 'x';
     }
     long_text[79] = 0;
-    const FakeBlock long_block[] = {{0x4000, long_text, sizeof long_text}};
-    const FakeMemory long_memory = {long_block, 1};
-    const uint64_t long_pointer[] = {0x4000};
+    const FakeBlock long_block[] = {{.address = 0x4000, .bytes = long_text, .size = sizeof long_text}};
+    const FakeMemory long_memory = {.blocks = long_block, .count = 1};
+    constexpr uint64_t long_pointer[] = {0x4000};
     const char* cut = format_event("S", long_pointer, 1, &long_memory);
     CHECK(strlen(cut) == strlen("S=\"") + 64 + strlen("...\"") && !strcmp(cut + strlen(cut) - 4, "...\""));
 }

@@ -82,7 +82,8 @@ static void warn_about_typos(const WSModFeature* const* features, const size_t c
 
 /// Reads the file or creates it, then parses whatever text results.
 void wsmod_settings_load(const WSModFeature* const* features, const size_t count) {
-    char path[WSMOD_MAX_PATH], error[256];
+    char path[WSMOD_MAX_PATH];
+    char error[256];
 
     g_usable = false;
     if (!wsmod_files_install_path(SETTINGS_PATH, path, sizeof path)) {

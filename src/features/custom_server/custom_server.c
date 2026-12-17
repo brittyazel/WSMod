@@ -29,7 +29,8 @@ static wchar_t g_wanted[WSMOD_CUSTOM_SERVER_MAX_ARGS]; // the arguments to suppl
 /// @param wide_count  Room in `wide_args`, in characters, including the terminator.
 /// @return False means "supply nothing": the settings are unusable, have a mistake, or say supply_arguments = no.
 static bool read_supplement_args(const WSModIniSection* settings, wchar_t* wide_args, const size_t wide_count) {
-    char error[256], args[WSMOD_CUSTOM_SERVER_MAX_ARGS];
+    char error[256];
+    char args[WSMOD_CUSTOM_SERVER_MAX_ARGS];
     static WSModCustomServerOptions config; // keep off the stack
 
     // 1. a settings file with a mistake is refused as a whole, so a typo never connects you to the wrong server

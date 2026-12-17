@@ -20,7 +20,7 @@ static WSModLightingShader shader_of(const WSModLightingRole role, const int var
 }
 
 static WSModRoundDraw not_lighting() {
-    const WSModRoundDraw draw = {.shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1}};
+    constexpr WSModRoundDraw draw = {.shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1}};
     return draw;
 }
 
@@ -135,7 +135,10 @@ static void test_rounds_portrait() {
 // more than a pixel off is not.
 static void test_rounds_viewport() {
     const struct {
-        float x, y, width, height;
+        float x;
+        float y;
+        float width;
+        float height;
         bool scene;
     } cases[] = {
             {0, 0, 3440, 1440, true},

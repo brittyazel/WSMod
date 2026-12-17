@@ -16,13 +16,13 @@ static size_t make_dxbc(unsigned char* out, const uint32_t mode, const uint32_t 
     const uint32_t program[] = {
             0x00000040, 6, 0x5a | (mode << 11) | (length << 24), 0x00106000, 0, 0x0100003e,
         };
-    const uint32_t chunk_size = sizeof program;
-    const uint32_t total = 32 + 4 + 8 + chunk_size;
+    constexpr uint32_t chunk_size = sizeof program;
+    constexpr uint32_t total = 32 + 4 + 8 + chunk_size;
     memset(out, 0, total);
     memcpy(out, "DXBC", 4);
     memcpy(out + 24, &total, 4);
-    const uint32_t chunks = 1;
-    const uint32_t offset = 36;
+    constexpr uint32_t chunks = 1;
+    constexpr uint32_t offset = 36;
     memcpy(out + 28, &chunks, 4);
     memcpy(out + 32, &offset, 4);
     memcpy(out + 36, "SHDR", 4);
@@ -50,7 +50,7 @@ static void test_shader_scan() {
 static size_t make_isgn(unsigned char* out, const char* const* names, const uint32_t* indices, const uint32_t count) {
     unsigned char chunk[512] = {0};
     memcpy(chunk, &count, 4);
-    const uint32_t eight = 8;
+    constexpr uint32_t eight = 8;
     memcpy(chunk + 4, &eight, 4);
     uint32_t text = 8 + count * 24; // the names follow the elements
     for (uint32_t e = 0; e < count; e++) {
@@ -65,8 +65,8 @@ static size_t make_isgn(unsigned char* out, const char* const* names, const uint
     memset(out, 0, total);
     memcpy(out, "DXBC", 4);
     memcpy(out + 24, &total, 4);
-    const uint32_t chunks = 1;
-    const uint32_t offset = 36;
+    constexpr uint32_t chunks = 1;
+    constexpr uint32_t offset = 36;
     memcpy(out + 28, &chunks, 4);
     memcpy(out + 32, &offset, 4);
     memcpy(out + 36, "ISGN", 4);
@@ -82,7 +82,7 @@ static void test_shader_scan_character() {
     const char* const character[] = {
             "POSITION", "COLOR", "BLENDINDICES", "BLENDWEIGHT", "COLOR", "COLOR", "TEXCOORD", "POSITION",
         };
-    const uint32_t character_indices[] = {0, 2, 0, 0, 0, 1, 0, 1};
+    constexpr uint32_t character_indices[] = {0, 2, 0, 0, 0, 1, 0, 1};
     size_t size = make_isgn(blob, character, character_indices, 8);
     CHECK(wsmod_shader_scan_character_vertex(blob, size));
     CHECK(!wsmod_shader_scan_character_vertex(blob, size - 8)); // shorter than its own size field says
@@ -91,11 +91,11 @@ static void test_shader_scan_character() {
             "POSITION", "COLOR", "COLOR", "COLOR", "BLENDINDICES", "BLENDWEIGHT", "COLOR", "COLOR", "TEXCOORD",
             "TEXCOORD", "POSITION",
         };
-    const uint32_t environment_indices[] = {0, 2, 3, 4, 0, 0, 0, 1, 0, 1, 1};
+    constexpr uint32_t environment_indices[] = {0, 2, 3, 4, 0, 0, 0, 1, 0, 1, 1};
     size = make_isgn(blob, environment, environment_indices, 11);
     CHECK(!wsmod_shader_scan_character_vertex(blob, size));
     const char* const fixed[] = {"POSITION", "COLOR", "TEXCOORD", "POSITION"};
-    const uint32_t fixed_indices[] = {0, 2, 0, 1};
+    constexpr uint32_t fixed_indices[] = {0, 2, 0, 1};
     size = make_isgn(blob, fixed, fixed_indices, 4);
     CHECK(!wsmod_shader_scan_character_vertex(blob, size));
     size = make_dxbc(blob, 1, 3); // a program, no signature

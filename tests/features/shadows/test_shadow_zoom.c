@@ -55,7 +55,7 @@ static void test_shadow_zoom() {
     CHECK(!wsmod_shadow_zoom_make(GAME_ROWS, 0, WSMOD_SHADOW_MAX_VIEWPORT / 16384, &zoom, nullptr, nullptr));
 
     // nothing usable read back
-    const float none[4][4] = {{0}};
+    constexpr float none[4][4] = {{0}};
     CHECK(!wsmod_shadow_zoom_make(none, 0, 4, &zoom, nullptr, nullptr));
     float no_reach[4][4];
     memcpy(no_reach, GAME_ROWS, sizeof no_reach);
@@ -65,11 +65,11 @@ static void test_shadow_zoom() {
     // the map and its lookup agree: a point the game would draw at pixel p (clip x through its viewport) is drawn
     // through the zoomed viewport where the changed lookup reads it, uv' * size + the game's half-texel offset
     CHECK(wsmod_shadow_zoom_make(GAME_ROWS, 30, 4, &zoom, nullptr, nullptr));
-    const float size = 4096;
-    const WSModShadowViewport game = {.x = 0.5f, .y = 0.5f, .width = 4096, .height = 4096};
+    constexpr float size = 4096;
+    constexpr WSModShadowViewport game = {.x = 0.5f, .y = 0.5f, .width = 4096, .height = 4096};
     const WSModShadowViewport zoomed = wsmod_shadow_zoom_viewport(&zoom, size, game);
     CHECK(zoomed.width == 4096 * zoom.scale && zoomed.width <= 16384);
-    const float points[][2] = {{0.66312f, 0.615502f}, {0.5f, 0.5f}, {0.9f, 0.2f}, {0.61f, 0.7f}};
+    constexpr float points[][2] = {{0.66312f, 0.615502f}, {0.5f, 0.5f}, {0.9f, 0.2f}, {0.61f, 0.7f}};
     for (size_t i = 0; i < sizeof points / sizeof points[0]; i++) {
         const float u = points[i][0];
         const float v = points[i][1];
@@ -89,13 +89,13 @@ static void test_shadow_zoom() {
     const float span_u = wsmod_shadow_zoom_ground_span(GAME_ROWS[0], GAME_ROWS[2]);
     const float span_v = wsmod_shadow_zoom_ground_span(GAME_ROWS[1], GAME_ROWS[2]);
     CHECK(near(span_u, 218.6f, 1.5f) && near(span_v, 218.6f, 1.5f));
-    const float no_up[4] = {};
+    constexpr float no_up[4] = {};
     CHECK(near(wsmod_shadow_zoom_ground_span(GAME_ROWS[0], no_up), 1.0f / sqrtf(0.0022472f * 0.0022472f +
                    0.000689629f * 0.000689629f + 0.0050865f * 0.0050865f), 0.01f));
     // the camera's distance: the nearest of the probe's points, sky (-1) left out
-    const float probe[] = {-1, 41.5f, 33.2f, -1, 35.0f};
+    constexpr float probe[] = {-1, 41.5f, 33.2f, -1, 35.0f};
     CHECK(wsmod_shadow_zoom_nearest(probe, 5) == 33.2f);
-    const float sky[] = {-1, -1};
+    constexpr float sky[] = {-1, -1};
     CHECK(wsmod_shadow_zoom_nearest(sky, 2) == 0);
     // the reach: the setting close up, further when zoomed out (in 2 m steps); the game's own (0) stays the game's
     CHECK(wsmod_shadow_zoom_reach(30, 8, 0) == 30);

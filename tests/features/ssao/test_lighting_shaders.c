@@ -17,12 +17,30 @@ static void test_lighting_shaders() {
         WSModLightingRole role;
         int variant;
     } known[] = {
-            {"\x0b\x2d\x13\x1b\x24\xb9\xfb\x4b\x97\xd8\xfa\x3f\x9a\x60\x45\xda", WSMOD_LIGHTING_SUN_DEPTH, 49},
-            {"\x02\x48\xe0\xf7\x1d\x0d\xaf\x48\x25\xad\x32\x83\x5b\x2e\x1c\xdc", WSMOD_LIGHTING_SUN_DEPTH, 48},
-            {"\xdc\x56\xc0\x5d\xf6\x39\xb1\x44\xa3\x05\x4a\x65\xf0\xfd\x89\xa5", WSMOD_LIGHTING_FILL, -1},
-            {"\x0a\x24\x62\xc6\x9d\x3e\xd1\x53\xd1\xea\x50\x8d\x23\x6c\xd7\x42", WSMOD_LIGHTING_POINT, -1},
-            {"\x00\x83\x8f\x34\xfd\xf3\xde\x36\x84\x88\x5e\x6a\xce\x84\xcc\xbd", WSMOD_LIGHTING_SUN, 44}, // first
-            {"\xfa\x60\x18\x07\x72\x20\xfb\xc0\xc4\xbd\xed\x04\x43\x74\xab\x49", WSMOD_LIGHTING_SUN_DEPTH, 64}, // last
+            {
+                .checksum = "\x0b\x2d\x13\x1b\x24\xb9\xfb\x4b\x97\xd8\xfa\x3f\x9a\x60\x45\xda",
+                .role = WSMOD_LIGHTING_SUN_DEPTH, .variant = 49
+            },
+            {
+                .checksum = "\x02\x48\xe0\xf7\x1d\x0d\xaf\x48\x25\xad\x32\x83\x5b\x2e\x1c\xdc",
+                .role = WSMOD_LIGHTING_SUN_DEPTH, .variant = 48
+            },
+            {
+                .checksum = "\xdc\x56\xc0\x5d\xf6\x39\xb1\x44\xa3\x05\x4a\x65\xf0\xfd\x89\xa5",
+                .role = WSMOD_LIGHTING_FILL, .variant = -1
+            },
+            {
+                .checksum = "\x0a\x24\x62\xc6\x9d\x3e\xd1\x53\xd1\xea\x50\x8d\x23\x6c\xd7\x42",
+                .role = WSMOD_LIGHTING_POINT, .variant = -1
+            },
+            {
+                .checksum = "\x00\x83\x8f\x34\xfd\xf3\xde\x36\x84\x88\x5e\x6a\xce\x84\xcc\xbd",
+                .role = WSMOD_LIGHTING_SUN, .variant = 44
+            }, // first
+            {
+                .checksum = "\xfa\x60\x18\x07\x72\x20\xfb\xc0\xc4\xbd\xed\x04\x43\x74\xab\x49",
+                .role = WSMOD_LIGHTING_SUN_DEPTH, .variant = 64
+            }, // last
         };
     unsigned char code[32] = {'D', 'X', 'B', 'C'};
     for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {

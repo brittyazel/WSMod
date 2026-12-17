@@ -73,7 +73,8 @@ static void dump_bytes(const char* label, const uint64_t address, const size_t s
 ///
 /// @param message  The message object (the function's last argument).
 static void dump_message(void** message) {
-    uint64_t first = 0, second = 0;
+    uint64_t first = 0;
+    uint64_t second = 0;
     dump_bytes("message", (uint64_t)(uintptr_t)message, DUMP_BYTES);
     if (wsmod_memory_read((uint64_t)(uintptr_t)message, &first, sizeof first) && first) {
         dump_bytes("*message", first, DUMP_BYTES);

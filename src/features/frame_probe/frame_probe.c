@@ -392,7 +392,8 @@ static void STDMETHODCALLTYPE clear_dsv_detour(ID3D11DeviceContext* context, ID3
                                                const UINT flags, const FLOAT depth, const UINT8 stencil) {
     if (capturing_on(context)) {
         flush_pass();
-        char depth_text[24] = "", stencil_text[24] = "";
+        char depth_text[24] = "";
+        char stencil_text[24] = "";
         if (flags & D3D11_CLEAR_DEPTH) {
             snprintf(depth_text, sizeof depth_text, " depth %.2f", (double)depth);
         }
@@ -410,7 +411,8 @@ static void STDMETHODCALLTYPE copy_resource_detour(ID3D11DeviceContext* context,
                                                    ID3D11Resource* from) {
     if (capturing_on(context)) {
         flush_pass();
-        char from_id[12], to_id[12];
+        char from_id[12];
+        char to_id[12];
         wsmod_log("frame_probe: copy %s -> %s", id_text(resource_id(from), from_id), id_text(resource_id(to), to_id));
     }
     g_real_copy_resource(context, to, from);
@@ -421,7 +423,8 @@ static void STDMETHODCALLTYPE copy_region_detour(ID3D11DeviceContext* context, I
                                                  ID3D11Resource* from, const UINT from_sub, const D3D11_BOX* box) {
     if (capturing_on(context)) {
         flush_pass();
-        char from_id[12], to_id[12];
+        char from_id[12];
+        char to_id[12];
         wsmod_log("frame_probe: copy region %s -> %s", id_text(resource_id(from), from_id),
                   id_text(resource_id(to), to_id));
     }
@@ -432,7 +435,8 @@ static void STDMETHODCALLTYPE resolve_detour(ID3D11DeviceContext* context, ID3D1
                                              ID3D11Resource* from, const UINT from_sub, const DXGI_FORMAT format) {
     if (capturing_on(context)) {
         flush_pass();
-        char from_id[12], to_id[12];
+        char from_id[12];
+        char to_id[12];
         wsmod_log("frame_probe: resolve %s -> %s", id_text(resource_id(from), from_id),
                   id_text(resource_id(to), to_id));
     }

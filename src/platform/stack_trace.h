@@ -14,7 +14,14 @@
 
 /// The callee-saved registers of one stack frame, as they were while that frame ran.
 typedef struct WSModFrameRegisters {
-    uint64_t rbx, rsi, rdi, rbp, r12, r13, r14, r15;
+    uint64_t rbx;
+    uint64_t rsi;
+    uint64_t rdi;
+    uint64_t rbp;
+    uint64_t r12;
+    uint64_t r13;
+    uint64_t r14;
+    uint64_t r15;
 } WSModFrameRegisters;
 
 /// A function called for each frame of the thread given extra detail. Frames come innermost first, so frame 0

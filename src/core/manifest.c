@@ -20,7 +20,9 @@ static constexpr int MAX_LINE = 512;
 // Parsing state for the [patch ...] block currently being read.
 typedef struct {
     WSModPatch patch;
-    bool has_address, has_expect, has_write;
+    bool has_address;
+    bool has_expect;
+    bool has_write;
     unsigned start_line;
 } Block;
 

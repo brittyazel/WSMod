@@ -12,7 +12,10 @@
 // test_object_ids: numbers in creation order, lookups, an address reused by a new object, NULL, a full table.
 static void test_object_ids() {
     static WSModObjectIds table; // large: static, and so already zeroed
-    int a = 0, b = 0, c = 0; // only their addresses are used
+    // only their addresses are used
+    constexpr int a = 0;
+    constexpr int b = 0;
+    constexpr int c = 0;
     CHECK(wsmod_object_ids_add(&table, &a) == 1);
     CHECK(wsmod_object_ids_add(&table, &b) == 2);
     CHECK(wsmod_object_ids_find(&table, &a) == 1);

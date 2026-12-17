@@ -20,7 +20,9 @@ static void test_ini() {
     const char* good =
         "# top comment\n\n[alpha]\nname = one  # trailing comment\nempty =\n\n[beta_2]\nname = two\r\nflag = Yes\n";
     CHECK(wsmod_ini_parse(good, &ini, err, sizeof err));
-    WSModIniSection alpha = {&ini, "alpha"}, beta = {&ini, "beta_2"}, absent = {&ini, "nope"};
+    const WSModIniSection alpha = {.ini = &ini, .name = "alpha"};
+    const WSModIniSection beta = {.ini = &ini, .name = "beta_2"};
+    const WSModIniSection absent = {.ini = &ini, .name = "nope"};
     CHECK(!strcmp(wsmod_ini_section_get(&alpha, "name", &line), "one") && line == 4);
     CHECK(!strcmp(wsmod_ini_section_get(&beta, "name", nullptr), "two")); // a CRLF file works too
     CHECK(!strcmp(wsmod_ini_section_get(&alpha, "empty", nullptr), "")); // set, but to nothing
@@ -42,7 +44,7 @@ static void test_ini() {
     CHECK(wsmod_ini_parse(
         "[n]\nok = 2500\nlow = 5\nhigh = 700000\nneg = -3\ntext = 12ab\nblank =\nbig = 99999999999999999999\n",
         &nums_ini, err, sizeof err));
-    WSModIniSection nums = {&nums_ini, "n"};
+    const WSModIniSection nums = {.ini = &nums_ini, .name = "n"};
     uint32_t number = 7;
     CHECK(wsmod_ini_section_uint(&nums, "ok", 1000, 600000, &number, err, sizeof err) && number == 2500);
     number = 7;
@@ -68,7 +70,7 @@ static void test_ini() {
     wsmod_ini_free(&ini); // freeing twice is harmless
 
     CHECK(wsmod_ini_parse("[a]\nenabled = no\nx = 1\n", &ini, err, sizeof err));
-    WSModIniSection a = {&ini, "a"};
+    const WSModIniSection a = {.ini = &ini, .name = "a"};
     const char* only_x[] = {"x", nullptr};
     CHECK(!wsmod_ini_section_unknown_key(&a, only_x, nullptr)); // `enabled` is not a typo
     CHECK(!strcmp(wsmod_ini_section_unknown_key(&a, nullptr, &line), "x") && line == 3); // no keys known: x is unknown
@@ -81,7 +83,7 @@ static void test_ini() {
     wsmod_ini_free(&ini);
 
     // a settings file that could not be used has no document: nothing is found, and it says so
-    const WSModIniSection unusable = {nullptr, "alpha"};
+    const WSModIniSection unusable = {.ini = nullptr, .name = "alpha"};
     CHECK(!wsmod_ini_section_usable(&unusable) && !wsmod_ini_section_get(&unusable, "name", nullptr));
     CHECK(!wsmod_ini_section_unknown_key(&unusable, known, nullptr));
 
@@ -89,15 +91,15 @@ static void test_ini() {
         const char* text;
         const char* message;
     } bad[] = {
-            {"name = x\n", "line 1: setting outside any [section]"},
-            {"[a]\nno equals sign\n", "line 2: expected key = value"},
-            {"[a\nk = 1\n", "line 1: bad section header"},
-            {"[a] junk\nk = 1\n", "line 1: bad section header"},
-            {"[]\nk = 1\n", "line 1: bad section name"},
-            {"[bad name]\nk = 1\n", "line 1: bad section name"},
-            {"[a]\n = 1\n", "line 2: missing key"},
-            {"[a]\nk = 1\nk = 2\n", "line 3: key given twice"},
-            {"[a]\nk = 1\n[b]\nk = 2\n[a]\nk = 3\n", "line 6: key given twice"},
+            {.text = "name = x\n", .message = "line 1: setting outside any [section]"},
+            {.text = "[a]\nno equals sign\n", .message = "line 2: expected key = value"},
+            {.text = "[a\nk = 1\n", .message = "line 1: bad section header"},
+            {.text = "[a] junk\nk = 1\n", .message = "line 1: bad section header"},
+            {.text = "[]\nk = 1\n", .message = "line 1: bad section name"},
+            {.text = "[bad name]\nk = 1\n", .message = "line 1: bad section name"},
+            {.text = "[a]\n = 1\n", .message = "line 2: missing key"},
+            {.text = "[a]\nk = 1\nk = 2\n", .message = "line 3: key given twice"},
+            {.text = "[a]\nk = 1\n[b]\nk = 2\n[a]\nk = 3\n", .message = "line 6: key given twice"},
             // a section may be reopened, a key may not repeat
         };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
@@ -108,9 +110,10 @@ static void test_ini() {
 
     // the same key in two different sections is fine
     CHECK(wsmod_ini_parse("[a]\nk = 1\n[b]\nk = 2\n", &ini, err, sizeof err));
-    WSModIniSection sa = {&ini, "a"}, sb = {&ini, "b"};
-    CHECK(!strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") && !strcmp(wsmod_ini_section_get(&sb, "k", nullptr),
-                                                                            "2"));
+    const WSModIniSection sa = {.ini = &ini, .name = "a"};
+    const WSModIniSection sb = {.ini = &ini, .name = "b"};
+    CHECK(!strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") &&
+        !strcmp(wsmod_ini_section_get(&sb, "k", nullptr), "2"));
     wsmod_ini_free(&ini);
 
     // capacity: one more than fits is refused, not silently dropped

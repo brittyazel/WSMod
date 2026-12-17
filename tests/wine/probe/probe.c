@@ -10,18 +10,18 @@
 #include <shellapi.h>
 
 // probe_value: returns 41. The test patches its bytes so that it returns 42.
-[[gnu::noinline, gnu::used]] int probe_value() {
+[[gnu::noinline, gnu::used]] static int probe_value() {
     return 41;
 }
 
 // probe_value_untouched: returns 7. A deliberately wrong patch targets it and must be refused.
-[[gnu::noinline, gnu::used]] int probe_value_untouched() {
+[[gnu::noinline, gnu::used]] static int probe_value_untouched() {
     return 7;
 }
 
 // probe_add: the target of the example mod's hook. The volatile local keeps the body longer than 5
 // bytes, which an inline hook needs.
-[[gnu::noinline, gnu::used]] int probe_add(int a, int b) {
+[[gnu::noinline, gnu::used]] static int probe_add(const int a, const int b) {
     volatile int sum = a;
     sum += b;
     return sum;
@@ -42,7 +42,7 @@ int main() {
 
     // read the command line the way WildStar64.exe does: argv[0] is the first word, not a program name
     int argc = 0;
-    LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    const LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     printf("argv0=%ls\nargv1=%ls\n", argc > 0 ? argv[0] : L"", argc > 1 ? argv[1] : L"");
     printf("args=");
     for (int i = 0; i < argc; i++) {
