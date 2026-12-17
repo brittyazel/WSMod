@@ -72,7 +72,8 @@ static const char* const KEYS[] = {
 #define NEAR_RESAMPLE_MS 100 // and how soon again when a pass missed one of the draws kept (the game changed the
 // player's detail level, as when the camera is pushed in by a wall)
 #define NEAR_SAMPLES 1024 // character draws read back from one pass, at most
-#define NEAR_SAMPLE_BYTES (7 * 16) // each: its vertex shader's cb0 rows 0-3, then cb2 rows 2-4
+#define NEAR_SAMPLE_BYTES (7 * 16) // each: its vertex shader's cb0 rows 0-3, then cb2 rows 2-4 (cb0's only when it
+                                   // is bound otherwise than for the draw before: in game the pass has one or two)
 #define NEAR_KEPT 256 // draws near the player remembered, at most
 #define NEAR_BODY_ROWS 128 // a draw that binds this much of its bone palette or more is a body (160-178 bones)
 #define NEAR_LOG_MS 5000 // with debug_log_shadow: how often the places are logged, at most
@@ -1211,10 +1212,15 @@ static struct {
     bool pending; // their copies are on their way
     ULONGLONG next; // tick count from which the next pass may be copied
     ULONGLONG last; // when the last copy was started
+    bool quick_used; // a quick look (NEAR_RESAMPLE_MS) was taken since the last regular one
+    ID3D11Buffer* light_buffer; // the cb0 binding last copied this time (identity only), and which draw holds it
+    UINT light_first;
+    UINT light_at;
     UINT sampled; // character draws copied this time
     DrawKey keys[NEAR_SAMPLES];
     UINT rows[NEAR_SAMPLES]; // how much of the bone palette each binds
     bool copied[NEAR_SAMPLES]; // both its copies were whole
+    UINT light_from[NEAR_SAMPLES]; // the draw whose slot holds its cb0 rows
     float rows_used[4][4]; // the lighting's rows when the copy was made
     // the draws near the player: what each draws, which of the pass's draws with that it is, and (this pass) how many
     // of them have been seen
@@ -1255,7 +1261,21 @@ static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
         const UINT at = i * NEAR_SAMPLE_BYTES;
         g_near.keys[i] = key;
         g_near.rows[i] = rows;
-        g_near.copied[i] = copy_constants(c, true, 0, 0, g_near.staging, at, 4 * 16, nullptr) == 4 * 16 &&
+        // each copy is a step outside the render pass in DXVK: cb0 (the map's matrix) only when its binding changed
+        ID3D11Buffer* light = nullptr;
+        UINT first = 0;
+        UINT count = 0;
+        ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 0, 1, &light, &first, &count);
+        RELEASE(light); // identity only
+        bool light_copied = true;
+        if (!light || light != g_near.light_buffer || first != g_near.light_first) {
+            light_copied = copy_constants(c, true, 0, 0, g_near.staging, at, 4 * 16, nullptr) == 4 * 16;
+            g_near.light_buffer = light_copied ? light : nullptr;
+            g_near.light_first = first;
+            g_near.light_at = i;
+        }
+        g_near.light_from[i] = g_near.light_at;
+        g_near.copied[i] = light_copied &&
             copy_constants(c, true, 2, 2, g_near.staging, at + 4 * 16, 3 * 16, nullptr) == 3 * 16;
     }
     bool is_near = false;
@@ -1327,7 +1347,7 @@ static void near_read(ID3D11DeviceContext* c) {
         float light[4][4];
         float bone[3][4];
         const BYTE* at = (const BYTE*)mapped.pData + i * NEAR_SAMPLE_BYTES;
-        memcpy(light, at, sizeof light);
+        memcpy(light, (const BYTE*)mapped.pData + g_near.light_from[i] * NEAR_SAMPLE_BYTES, sizeof light);
         memcpy(bone, at + sizeof light, sizeof bone);
         placed[i] = g_near.copied[i] && wsmod_near_characters_view(light, bone, g_near.rows_used, views[i]);
         if (placed[i] && g_near.rows[i] >= NEAR_BODY_ROWS) {
@@ -1375,9 +1395,11 @@ static void near_new_pass(ID3D11DeviceContext* c) {
     if (g_near.pending) {
         near_read(c);
     }
+    // a quick look at most once between regular ones: a draw the game makes only some frames must not keep it looking
     const ULONGLONG now = GetTickCount64();
-    const bool due = now >= g_near.next || (missed && now >= g_near.last + NEAR_RESAMPLE_MS);
-    if (g_near.pending || g_near.capturing || !g_have_rows || !due) {
+    const bool regular = now >= g_near.next;
+    const bool quick = !regular && missed && !g_near.quick_used && now >= g_near.last + NEAR_RESAMPLE_MS;
+    if (g_near.pending || g_near.capturing || !g_have_rows || (!regular && !quick)) {
         return;
     }
     if (!g_near.staging) {
@@ -1394,6 +1416,8 @@ static void near_new_pass(ID3D11DeviceContext* c) {
     }
     memcpy(g_near.rows_used, g_rows, sizeof g_rows);
     g_near.last = now;
+    g_near.quick_used = quick;
+    g_near.light_buffer = nullptr;
     g_near.capturing = true;
     g_near.sampled = 0;
 }
