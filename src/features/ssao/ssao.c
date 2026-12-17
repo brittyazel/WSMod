@@ -70,10 +70,17 @@ static const GUID CONTEXT1_IID = {
         .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
     };
 
+// The reach of the two looks, not settings (tried in game): how far around each point they look, and how far from
+// the camera they reach, fading out from half of that (the depth buffer is fine much further out: see distance_from)
+#define RADIUS_CM 350u
+#define FADE_M 300u
+#define DETAIL_RADIUS_CM 50u
+#define DETAIL_FADE_M 100u
+
 // settings, fixed after apply
 static float g_radius;
 static float g_strength;
-static float g_detail_radius; // 0: no detail passes (enable_detail_pass = no)
+static float g_detail_radius; // 0: no detail passes (detail_strength = 0)
 static float g_detail_strength;
 static float g_fade; // metres from the camera where the occlusion is gone (it fades from half of that)
 static float g_detail_fade;
@@ -1276,14 +1283,14 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     g_strength = (float)options.strength / 100.0f;
-    g_radius = (float)options.radius_cm / 100.0f;
+    g_radius = RADIUS_CM / 100.0f;
     g_detail_strength = (float)options.detail_strength / 100.0f;
     // debug_show_ao skips the direct passes, and with the share off it draws exactly what it drew before
     // direct_light_percent (the shown alpha is the occlusion too), so the two can be compared
     g_direct = options.debug_show_ao ? 0.0f : (float)options.direct_light_percent / 100.0f;
-    g_detail_radius = options.enable_detail_pass ? (float)options.detail_radius_cm / 100.0f : 0.0f;
-    g_fade = (float)options.fade_distance_m;
-    g_detail_fade = (float)options.detail_fade_distance_m;
+    g_detail_radius = options.detail_strength > 0 ? DETAIL_RADIUS_CM / 100.0f : 0.0f;
+    g_fade = FADE_M;
+    g_detail_fade = DETAIL_FADE_M;
     g_show_ao = options.debug_show_ao;
     g_log_cost = options.debug_log_cost;
     g_trace = options.debug_ao_trace;
@@ -1298,10 +1305,10 @@ static void apply(const WSModIniSection* settings) {
     char detail_text[64] = "no detail";
     if (g_detail_radius > 0) {
         snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm to %u m", options.detail_strength,
-                 options.detail_radius_cm, options.detail_fade_distance_m);
+                 DETAIL_RADIUS_CM, DETAIL_FADE_M);
     }
     wsmod_log("ssao: strength %u%%, radius %u cm to %u m, %u%% on direct light, %s, %s resolution%s%s%s",
-              options.strength, options.radius_cm, options.fade_distance_m, (unsigned)(g_direct * 100.0f + 0.5f),
+              options.strength, RADIUS_CM, FADE_M, (unsigned)(g_direct * 100.0f + 0.5f),
               detail_text, options.half_resolution ? "half" : "full",
               options.debug_show_ao ? ", debug_show_ao" : "", options.debug_log_cost ? ", debug_log_cost" : "",
               options.debug_ao_trace ? ", debug_ao_trace" : "");

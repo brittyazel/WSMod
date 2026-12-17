@@ -125,7 +125,8 @@ expect_not "off by default: packet_log hooked nothing" "$DIR/wsmod.log"  "packet
 expect_first_setting "settings.ini default: message_injector starts with enabled = no" "$SETTINGS" message_injector "enabled = no"
 expect_first_setting "settings.ini default: ssao starts with enabled = yes" "$SETTINGS" ssao "enabled = yes"
 expect_first_setting "settings.ini default: shadows starts with enabled = yes" "$SETTINGS" shadows "enabled = yes"
-expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "radius_cm = 350"
+expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "direct_light_percent = 50"
+expect_not "settings.ini default: ssao's fixed radius is not a setting" "$SETTINGS" "radius_cm"
 expect "settings.ini default: ssao half_resolution shown with its value" "$SETTINGS" "half_resolution = no"
 expect "settings.ini default: message_injector options shown with their values" "$SETTINGS" "deliver = no"
 expect "log: message_injector is off, as the file says" "$DIR/wsmod.log" "feature: message_injector disabled by settings.ini"
@@ -313,10 +314,10 @@ expect "extra arg: Bezgelor from settings.ini"       "$DIR/stdout6.txt" "argv1=b
 expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang fr"
 
 # run 6b: ssao alone hooks the device and reports its settings
-printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' 'radius_cm = 80' > "$SETTINGS"
+printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' > "$SETTINGS"
 run_again stdout6b.txt
 expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D11CreateDevice"
-expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 80 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, full resolution"
+expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, full resolution"
 printf '%s\n' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' 'half_resolution = yes' 'debug_ao_trace = yes' 'ambient_only = no' > "$SETTINGS"
 run_again stdout6d.txt
 expect "ssao: debug_log_cost, half_resolution and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, half resolution, debug_log_cost, debug_ao_trace"
@@ -346,15 +347,17 @@ printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt
 expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 3: unknown key 'show_ao', ignored"
 expect "ssao: the old show_ao does not turn the debug view on" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, full resolution"
-printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 120' 'detail_radius_cm = 25' 'direct_light_percent = 0' 'fade_distance_m = 200' 'detail_fade_distance_m = 90' > "$SETTINGS"
+printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 120' 'direct_light_percent = 0' 'radius_cm = 80' > "$SETTINGS"
 run_again stdout6e.txt
-expect "ssao: the detail, fade and direct light settings are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 200 m, 0% on direct light, detail 120% at 25 cm to 90 m, full resolution"
-printf '%s\n' '[ssao]' 'enabled = yes' 'enable_detail_pass = no' > "$SETTINGS"
+expect "ssao: the detail and direct light settings are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 0% on direct light, detail 120% at 50 cm to 100 m, full resolution"
+expect "ssao: the removed radius_cm is reported, not read" "$DIR/wsmod.log" "[ssao] line 5: unknown key 'radius_cm', ignored"
+printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 0' 'enable_detail_pass = yes' > "$SETTINGS"
 run_again stdout6f.txt
-expect "ssao: enable_detail_pass = no turns it off" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, no detail, full resolution"
-printf '%s\n' '[ssao]' 'enabled = yes' 'radius_cm = 5' > "$SETTINGS"
+expect "ssao: the removed enable_detail_pass is reported, not read" "$DIR/wsmod.log" "[ssao] line 4: unknown key 'enable_detail_pass', ignored"
+expect "ssao: detail_strength = 0 turns the detail look off" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, no detail, full resolution"
+printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 401' > "$SETTINGS"
 run_again stdout6c.txt
-expect "ssao: a radius below 10 cm is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"
+expect "ssao: a strength above 400% is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"
 
 # run 7: supply_arguments = no must NOT break normal arguments (only the supplying is off)
 printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"

@@ -1374,18 +1374,13 @@ static void test_options() {
     // ssao: the defaults, values out of range, the detail pass off
     WSModSsaoOptions ssao;
     CHECK(read_options("ssao", "", read_ssao, &ssao, err, sizeof err) && ssao.strength == 250 &&
-        ssao.radius_cm == 350 && ssao.direct_light_percent == 50 && ssao.enable_detail_pass && ssao.detail_strength == 250 &&
-        ssao.detail_radius_cm == 50 && ssao.fade_distance_m == 300 && ssao.detail_fade_distance_m == 100 &&
-        !ssao.half_resolution && !ssao.debug_show_ao && !ssao.debug_log_cost &&
-        !ssao.debug_ao_trace);
+        ssao.direct_light_percent == 50 && ssao.detail_strength == 250 && !ssao.half_resolution &&
+        !ssao.debug_show_ao && !ssao.debug_log_cost && !ssao.debug_ao_trace);
     CHECK(rejects("ssao", read_ssao, "strength = 401\n", "line 2: strength: expected a number from 0 to 400"));
-    CHECK(rejects("ssao", read_ssao, "radius_cm = 9\n", "line 2: radius_cm"));
-    CHECK(rejects("ssao", read_ssao, "detail_radius_cm = 201\n", "line 2: detail_radius_cm"));
-    CHECK(rejects("ssao", read_ssao, "fade_distance_m = 9\n", "line 2: fade_distance_m"));
-    CHECK(rejects("ssao", read_ssao, "detail_fade_distance_m = 301\n", "line 2: detail_fade_distance_m"));
+    CHECK(rejects("ssao", read_ssao, "detail_strength = 401\n", "line 2: detail_strength"));
     CHECK(rejects("ssao", read_ssao, "direct_light_percent = 101\n", "line 2: direct_light_percent"));
-    CHECK(read_options("ssao", "enable_detail_pass = no\nhalf_resolution = yes\n", read_ssao, &ssao, err,
-        sizeof err) && !ssao.enable_detail_pass && ssao.half_resolution);
+    CHECK(read_options("ssao", "detail_strength = 0\nhalf_resolution = yes\n", read_ssao, &ssao, err,
+        sizeof err) && ssao.detail_strength == 0 && ssao.half_resolution);
 
     // shadows: the sizes offered are kept, another size in range is not an error but the game's size is used
     WSModShadowsOptions shadows;
