@@ -2,18 +2,25 @@
 
 > Unofficial, fan-made project. Not affiliated with or endorsed by NCSOFT, Carbine Studios or the
 > Bezgelor project. See the [Disclaimer](#disclaimer).
->
-> **Tested so far only in a Wine/Bottles install of the client**, plus a stand-in test program. It has
-> not been tried on native Windows. See [Status](#status).
 
-WSMod is a client-side mod loader for the WildStar client (`WildStar64.exe`, build 16042). It adds three things
-without modifying any game file on disk:
+WSMod is a client-side mod loader for the WildStar client (`WildStar64.exe`, build 16042). It works only in
+memory and never modifies a game file on disk. It is made of features, each switched on or off in
+`wsmod/settings.ini` (see [Settings](#settings-wsmodsettingsini)), plus two ways to add your own changes:
 
-1. **A built-in custom server setting** (the `[custom_server]` section of `wsmod/settings.ini`, Bezgelor by default), so the game starts
-   without a launcher script. See [WildStar Custom Server](#wildstar-custom-server-the-loaders-base-feature).
-2. **Byte patches** from a text manifest (`wsmod/patches.ini`), applied only if the bytes in memory
-   are exactly what the manifest expects.
-3. **Mod DLLs** (`wsmod/mods/*.dll`) that can hook game functions by address and call back into the game.
+- **Playing on a community server** (on by default). `custom_server` starts the game straight into
+  [Bezgelor](https://bezgelor.com), or another server you set, with no launcher script; `args_fixer` makes the
+  game accept a normal command line; `url_mapper` points the game's dead web addresses (store banners,
+  crash reports, the login and patcher hosts) at Bezgelor. See
+  [WildStar Custom Server](#wildstar-custom-server-the-loaders-base-feature).
+- **Better graphics** (on by default). `ssao` adds ambient occlusion, which the game does not have; `shadows`
+  makes the sun's shadows sharper and lets them darken the sky's light too.
+- **A fix** (off by default). `winhttp_timeout` puts a time limit on the game's web requests, so one that is never
+  answered cannot freeze it.
+- **Diagnostics** (off by default), for mapping the game's protocol and rendering: `stack_dump`, `event_tracer`,
+  `sender_tracer`, `packet_probe`, `packet_log`, `message_injector` and `frame_probe`.
+- **Byte patches** from a text manifest (`wsmod/patches.ini`), applied only if the bytes in memory
+  are exactly what the manifest expects.
+- **Mod DLLs** (`wsmod/mods/*.dll`) that can hook game functions by address and call back into the game.
 
 Nothing is installed beyond one DLL: `version.dll` placed in `Client64/`.
 
@@ -21,7 +28,7 @@ Nothing is installed beyond one DLL: `version.dll` placed in `Client64/`.
 
 `WildStar64.exe` imports `VERSION.dll`, so a `version.dll` in its folder is loaded first. Ours forwards
 every export to the real system DLL, then hooks the game's entry point. When the game starts, the hook
-applies the patch manifest, loads the mods, and continues into the real entry point. See
+starts the features, applies the patch manifest, loads the mods, and continues into the real entry point. See
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## WildStar Custom Server (the loader's base feature)
@@ -84,15 +91,29 @@ connects you to the wrong server.
 
 ## Settings (`wsmod/settings.ini`)
 
-One file configures every feature. Each feature has a `[section]` named after it, and every feature accepts
-`enabled = yes` or `enabled = no` to switch it on or off:
+One file configures every feature. Each feature has a `[section]` named after it, and every section starts
+with `enabled = yes` or `enabled = no` to switch it on or off. The generated file has a comment above each
+setting saying what it does; stripped of those and of the other settings, it reads:
 
 ```
 [custom_server]
+enabled = yes
 auth = bezgelor.com
 
+[url_mapper]
+enabled = yes
+
+[shadows]
+enabled = yes
+
+[ssao]
+enabled = yes
+
+[args_fixer]
+enabled = yes
+
 [winhttp_timeout]
-enabled = no        # every section starts with this line, yes or no
+enabled = no
 
 [stack_dump]
 enabled = no
@@ -114,12 +135,6 @@ enabled = no
 
 [frame_probe]
 enabled = no
-
-[ssao]
-enabled = no
-
-[shadows]
-enabled = no
 ```
 
 | Feature | On by default? | What it does |
@@ -127,7 +142,7 @@ enabled = no
 | `args_fixer` | yes | removes the program name from the front of the command line, which the game needs to start. It has no settings |
 | `custom_server` | yes | supplies the client arguments for the configured server (see above) |
 | `winhttp_timeout` | **no** | puts a time limit (`timeout_ms`, default 10000) on the game's web requests. The game waits for its asset downloads forever, so one the server never answers can freeze the game, for example when quitting. `log_requests = yes` logs each request's verb and path |
-| `url_mapper` | yes | replaces web addresses in the game's `RealmDataCenter` table row (the banner host, the auth host and others) and in the game's own image (the crash report address, the default patcher host). Up to eight rules, `replace` to `replace_8`, each `old text -> new text`; the new text cannot be longer than the old |
+| `url_mapper` | yes | replaces web addresses in the game's `RealmDataCenter` table row (the banner host, the auth host and others) and in the game's own image (the crash report address, the default patcher host). Up to twelve rules, `replace` to `replace_12`, each `old text -> new text`; the old text has to match a whole string, and the new text cannot be longer than it. The defaults use nine and leave three for your own |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
 | `event_tracer` | **no** | a diagnostic for mapping the protocol: every Lua event the game fires is written to `wsmod.log` with its arguments and the number of the server message being handled when it fired. `log_messages = yes` also logs every server message; `messages_only = yes` leaves out events that come from the interface or timers |
 | `sender_tracer` | **no** | a diagnostic for mapping the protocol: every message the game sends to the server is written to `wsmod.log` with its number and the address in the game's code it was sent from. `stack = yes` adds the whole call stack |
@@ -150,10 +165,10 @@ enabled = no
 |---|---|
 | `src/proxy/` | the `VERSION.dll` stand-in (forwarding only, no logic) |
 | `src/utils/` | small generic helpers with no dependencies: byte patterns, string helpers (host-tested) |
-| `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, files, DLL loading, process facts, stack traces, log) |
+| `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, the shared Direct3D 11 hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `message_injector`, `frame_probe`, `ssao`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`, `ssao`, `shadows`), built on core and platform; `registry.c` lists them |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
@@ -162,10 +177,13 @@ enabled = no
 ## Build and test
 
 Needs [Meson](https://mesonbuild.com) and Ninja, `x86_64-w64-mingw32-gcc` (MinGW-w64), a native `gcc`, and (for the integration test) Wine.
+`x86_64-w64-mingw32-g++` is optional: without it the C++ example mod is skipped. The shaders are compiled ahead
+into headers that are checked in, so building needs no shader compiler; `tools/build_shaders.py` remakes them
+after a change to a `.hlsl` file (it runs Microsoft's `fxc.exe`, under Wine on Linux).
 
 ```
 meson setup buildDir --cross-file cross/mingw64.txt
-meson compile -C buildDir                  # buildDir/version.dll, buildDir/example_trace_c.dll
+meson compile -C buildDir                  # buildDir/version.dll and the example mods
 meson test -C buildDir --suite host        # unit tests of the host-testable core and feature modules, with ASan/UBSan
 meson test -C buildDir --suite wine        # proxy + entry hook + patch + hook, against a stand-in program under Wine
 ```
@@ -209,8 +227,9 @@ address minus `0x140000000` is the RVA; the manifest also accepts `va =` directl
 
 ## Status
 
-Verified in the real game (Bottles): the proxy loads, the entry hook fires, and the
-default `settings.ini` starts the client straight into Bezgelor with no launcher script.
+Tested in the real game on Windows 11 and under Wine/Bottles (with DXVK): the proxy loads, the entry hook
+fires, the default `settings.ini` starts the client straight into Bezgelor with no launcher script, and
+`ssao` and `shadows` work in play.
 
 Verified only against the stand-in program under Wine: byte patches, refusal of mismatching patches,
 and mod hooks. No game patches or mods ship yet.
