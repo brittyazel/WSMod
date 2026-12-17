@@ -35,9 +35,7 @@
 #include <string.h>
 
 static const char* const KEYS[] = {
-        "refit", "map_size", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m",
-        "shadow_ambient_percent", "shadow_ambient_height_m", "shadow_ambient_characters", "hide_blob_shadow",
-        "debug_log_cost", "debug_log_shadow", nullptr
+        "map_size", "shadow_darkness_percent", "debug_log_cost", "debug_log_shadow", nullptr
     };
 
 #define SHADOW_ROWS 15 // cb1[0..14]
@@ -55,15 +53,14 @@ static const char* const KEYS[] = {
 #define CENSUS_CB2_ROWS 3 // and of its cb2 (the bone palette: its first bone)
 #define CENSUS_BYTES ((CENSUS_CB1_ROWS + CENSUS_CB2_ROWS) * 16)
 #define MIN_MAP_SIZE 1024
-#define DEFAULT_DISTANCE_M 100 // as far as the game's map's area allows (about 50-70 m): more than the game's 45
-#define MAX_DISTANCE_M 100 // further than the game's map's area is cut there (shadow_zoom)
-#define DEFAULT_RADIUS_CM 1 // the 1.5-texel floor decides: as sharp as the map allows
-#define MAX_RADIUS_CM 20
-#define DEFAULT_PENUMBRA_MM 5 // millimetres of radius a metre from what casts the shadow: about the sun's
-#define MAX_PENUMBRA_MM 100
-#define DEFAULT_AMBIENT_PERCENT 30
-#define DEFAULT_AMBIENT_HEIGHT_M 3 // characters, not tree canopies
-#define MAX_AMBIENT_HEIGHT_M 50
+// fixed: chosen in game (2026-12), no longer settings
+#define SHADOW_DISTANCE_M 100.0f // how far shadows reach: as far as the game's map's area allows (about 50-70 m),
+                                 // further than the game's 45 (shadow_zoom cuts it there)
+#define FILTER_RADIUS_M 0.01f // every edge's softness; the 1.5-texel floor decides: as sharp as the map allows
+#define PENUMBRA_PER_M 0.005f // the radius grows by this a metre from what casts the shadow: about the sun's
+#define AMBIENT_HEIGHT_M 3.0f // only shadows cast from at most this far off the surface take sky light: characters'
+                              // do, tree canopies' do not
+#define DEFAULT_DARKNESS_PERCENT 30 // how much of the sky's light a shadow takes away too
 #define DEFAULT_MAP_SIZE 8192
 #define CHARACTER_MAP_SIZE 4096 // the character map's texels across (32 MB): soft sky-light shading needs no more
 #define CHARACTER_MIN_BONE_ROWS 32 // a character's draw binds this much of its bone palette (cb2) or more: 16 bones
@@ -89,18 +86,11 @@ static const GUID CONTEXT1_IID = {
     };
 
 // settings, fixed after apply
-static bool g_refit;
-static float g_distance_m; // how far shadows reach; 0: as far as the game has them
 static bool g_log_shadow;
-static bool g_filter;
-static float g_radius_m;
-static float g_penumbra_per_m;
-static float g_ambient; // shadow_ambient_percent / 100
-static float g_ambient_height_m; // shadow_ambient_height_m; 0: every shadow takes sky light
-static bool g_characters; // shadow_ambient_characters, with the filter, sky light and a height limit to need it
+static float g_ambient; // shadow_darkness_percent / 100: how much of the sky's light a shadow takes away
+static bool g_characters; // the character map, when shadows take any sky light
 static UINT g_map_wanted; // map_size: the shadow map's texels across, when larger than the game's; 0: the game's
 static atomic_uint g_game_map_size; // what the game asked for, when the map was made larger
-static bool g_hide_blob; // hide_blob_shadow, and shadows sharp enough to show a character's own
 static unsigned g_filter_counts[3]; // since the last log: draws given the filter's shadow, shadows worked out, copies
 
 static ID3D11Device* g_device;
@@ -157,7 +147,7 @@ static bool g_pass_pending; // their constants are on their way
 static ULONGLONG g_pass_next;
 
 // ---------------------------------------------------------------------------------------------------------------
-// the character map (shadow_ambient_characters)
+// the character map (with shadow_darkness_percent above 0)
 //
 // The game's shadow map keeps only what is nearest the sun: under a tree's canopy, a character standing in the
 // canopy's shadow is not in it at all, and its shadow there could take no sky light. So the characters' draws into
@@ -722,14 +712,12 @@ static void shadow_read(ID3D11DeviceContext* c) {
               texels > 0 ? (double)(down / texels * 100) : 0.0, (double)deep, (double)(cb[14][0] * texels),
               (double)(cb[14][1] * texels), (double)(cb[14][2] * texels),
               cb[14][3] > 0 ? (double)(1.0f / sqrtf(cb[14][3])) : 0.0, (double)(cb[8][3] * 100));
-    if (g_filter) {
-        wsmod_log(
-            "shadows: the filter, since the last log: %u lighting draws given its shadow, the shadow worked out %u "
-            "times, the G-buffer copied %u times, %u characters' draws drawn into the character map",
-            g_filter_counts[0], g_filter_counts[1], g_filter_counts[2], g_chars.draws);
-        memset(g_filter_counts, 0, sizeof g_filter_counts);
-        g_chars.draws = 0;
-    }
+    wsmod_log(
+        "shadows: the filter, since the last log: %u lighting draws given its shadow, the shadow worked out %u "
+        "times, the G-buffer copied %u times, %u characters' draws drawn into the character map",
+        g_filter_counts[0], g_filter_counts[1], g_filter_counts[2], g_chars.draws);
+    memset(g_filter_counts, 0, sizeof g_filter_counts);
+    g_chars.draws = 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -1187,7 +1175,7 @@ static UINT game_map_size() {
 /// When the game binds the map to render it, the first time since its lighting last read it: fixes the zoom for this
 /// rendering of the map and the lighting that reads it.
 static void latch_zoom(ID3D11DeviceContext* c) {
-    if (!g_refit || !g_lit_since_latch || !make_refit_objects()) {
+    if (!g_lit_since_latch || !make_refit_objects()) {
         return;
     }
     g_lit_since_latch = false;
@@ -1199,7 +1187,7 @@ static void latch_zoom(ID3D11DeviceContext* c) {
     float reach = 0;
     float game_reach = 0;
     // further than the setting when the camera is zoomed out, so the character keeps its shadow
-    g_reach_m = wsmod_shadow_zoom_reach(g_distance_m, g_camera_m, g_reach_m);
+    g_reach_m = wsmod_shadow_zoom_reach(SHADOW_DISTANCE_M, g_camera_m, g_reach_m);
     const float max_scale = g_map_size ? WSMOD_SHADOW_MAX_VIEWPORT / (float)g_map_size : 1.0f;
     if (!wsmod_shadow_zoom_make(g_rows, g_reach_m, max_scale, &g_zoom, &reach, &game_reach)) {
         return; // nothing to change, or nothing usable read back
@@ -1278,7 +1266,7 @@ static bool map_viewport(const D3D11_VIEWPORT* game, D3D11_VIEWPORT* ours, float
     // viewport from the map itself)
     float enlarged = roundf((float)g_map_size / game->Width);
     enlarged = enlarged >= 2 ? enlarged : 1.0f;
-    const bool zoom = g_refit && g_zoom_on;
+    const bool zoom = g_zoom_on;
     if (!zoom && enlarged == 1) {
         return false;
     }
@@ -1675,9 +1663,9 @@ static bool have_sampler(ID3D11DeviceContext* c, ID3D11SamplerState* game) {
     }
     (void)c;
     g_filter_res.values = (FilterSettings){
-            .radius_m = g_radius_m, .penumbra_per_m = g_penumbra_per_m, .max_radius_m = FILTER_MAX_RADIUS_M,
+            .radius_m = FILTER_RADIUS_M, .penumbra_per_m = PENUMBRA_PER_M, .max_radius_m = FILTER_MAX_RADIUS_M,
             .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
-            .ambient_height_m = g_ambient_height_m,
+            .ambient_height_m = AMBIENT_HEIGHT_M,
         };
     g_filter_res.values_set = false; // sent with the filter's next passes
     g_chars.clear_depth = passes_below ? 1.0f : 0.0f; // nothing there: further than anything, for the game's comparison
@@ -1887,7 +1875,7 @@ static bool filter_draw(ID3D11DeviceContext* c) {
             g_said_filter = true;
             wsmod_log("shadows: filtering the sun's shadows at %ux%u (radius %.0f cm, %.1f cm more a metre from what "
                       "casts them, at most %.0f cm)", g_filter_res.width, g_filter_res.height,
-                      (double)(g_radius_m * 100), (double)(g_penumbra_per_m * 100),
+                      (double)(FILTER_RADIUS_M * 100), (double)(PENUMBRA_PER_M * 100),
                       (double)(FILTER_MAX_RADIUS_M * 100));
         }
     }
@@ -2005,11 +1993,9 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
     if (count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL) {
         return; // the depth target stays
     }
-    if (g_filter) {
-        filter_targets_set(count, targets, depth);
-        if (g_filter_res.in_passes) {
-            return; // our own passes, at a lighting draw
-        }
+    filter_targets_set(count, targets, depth);
+    if (g_filter_res.in_passes) {
+        return; // our own passes, at a lighting draw
     }
     end_map_pass(c); // whatever the game binds now, its own state goes back first
     g_into_map = false;
@@ -2140,15 +2126,10 @@ static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
 }
 
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (!g_refit && !g_filter && !g_log_shadow && !g_map_wanted && !g_log_cost) {
-        return nullptr;
-    }
     if (g_log_cost) {
         cost_draw_seen(c);
     }
-    if (g_filter) {
-        filter_draw_seen(c);
-    }
+    filter_draw_seen(c);
     // the diagnostic first: it logs what the game bound, not what the refit gives the draw
     if (g_log_shadow) {
         shadow_read(c);
@@ -2158,9 +2139,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         census_capture(c);
     }
     if (g_into_map) {
-        if (g_refit || g_map_wanted) {
-            map_draw(c);
-        }
+        map_draw(c);
         if (g_characters && !g_chars.broken && !g_chars.paused) {
             LARGE_INTEGER start = {0};
             if (g_log_cost) {
@@ -2188,22 +2167,20 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     g_cost_lit = true;
     g_chars.clear_due = true;
-    if (g_filter) {
-        (void)make_refit_objects(); // the refit makes them when the map is first rendered; the filter needs them too
-    }
-    if ((g_refit || g_filter) && !g_refit_res.broken && g_refit_res.made) {
-        if (g_refit && !g_lit_since_latch) {
+    (void)make_refit_objects(); // the refit makes them when the map is first rendered; the filter needs them too
+    if (!g_refit_res.broken && g_refit_res.made) {
+        if (!g_lit_since_latch) {
             g_lit_since_latch = true;
             readback_rows(c);
         }
-        if ((g_zoom_on || g_filter) && make_rows(c)) {
-            const bool filtered = g_filter && filter_draw(c);
+        if (make_rows(c)) {
+            const bool filtered = filter_draw(c);
             if (filtered || g_zoom_on) {
                 bind_rows(c, filtered ? g_refit_res.unshadowed : g_refit_res.rows);
             }
         }
     }
-    else if (g_refit) {
+    else {
         g_lit_since_latch = true; // lets the first rendering of the map make the objects
     }
     return nullptr;
@@ -2279,7 +2256,7 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
         desc->Height = g_map_wanted;
         return nullptr;
     }
-    if (!g_hide_blob || !initial || desc->Width != WSMOD_BLOB_SHADOW_SIZE || desc->Height != WSMOD_BLOB_SHADOW_SIZE ||
+    if (!initial || desc->Width != WSMOD_BLOB_SHADOW_SIZE || desc->Height != WSMOD_BLOB_SHADOW_SIZE ||
         desc->ArraySize != 1 || desc->MipLevels > WSMOD_BLOB_SHADOW_MIPS || !four_bytes(desc->Format)) {
         return nullptr;
     }
@@ -2320,46 +2297,22 @@ static const WSModD3D11Listener LISTENER = {
 ///
 /// @param settings  The [shadows] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    bool refit = true;
-    uint32_t distance_m = DEFAULT_DISTANCE_M;
     bool log_shadow = false;
-    bool filter = true;
-    uint32_t radius_cm = DEFAULT_RADIUS_CM;
-    uint32_t penumbra_mm = DEFAULT_PENUMBRA_MM;
-    uint32_t ambient_percent = DEFAULT_AMBIENT_PERCENT;
-    uint32_t ambient_height_m = DEFAULT_AMBIENT_HEIGHT_M;
-    bool characters = true;
-    bool hide_blob = true;
+    uint32_t darkness_percent = DEFAULT_DARKNESS_PERCENT;
     bool log_cost = false;
     uint32_t map_size = DEFAULT_MAP_SIZE;
     char error[160];
-    if (!wsmod_ini_section_flag(settings, "refit", &refit, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "shadow_distance_m", 0, MAX_DISTANCE_M, &distance_m, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "filter", &filter, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "filter_radius_cm", 1, MAX_RADIUS_CM, &radius_cm, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "penumbra_mm_per_m", 0, MAX_PENUMBRA_MM, &penumbra_mm, error,
-                                sizeof error) ||
-        !wsmod_ini_section_uint(settings, "shadow_ambient_percent", 0, 100, &ambient_percent, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "shadow_ambient_height_m", 0, MAX_AMBIENT_HEIGHT_M, &ambient_height_m, error,
-                                sizeof error) ||
-        !wsmod_ini_section_flag(settings, "shadow_ambient_characters", &characters, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "hide_blob_shadow", &hide_blob, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "map_size", 0, 16384, &map_size, error, sizeof error) ||
+    if (!wsmod_ini_section_uint(settings, "map_size", 0, 16384, &map_size, error, sizeof error) ||
+        !wsmod_ini_section_uint(settings, "shadow_darkness_percent", 0, 100, &darkness_percent, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "debug_log_shadow", &log_shadow, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "debug_log_cost", &log_cost, error, sizeof error)) {
         wsmod_log("shadows: [shadows] rejected, nothing changed (%s)", error);
         return;
     }
-    g_refit = refit;
-    g_distance_m = (float)distance_m;
     g_log_shadow = log_shadow;
     g_log_cost = log_cost;
-    g_filter = filter;
-    g_radius_m = (float)radius_cm / 100.0f;
-    g_penumbra_per_m = (float)penumbra_mm / 1000.0f;
-    g_ambient = (float)ambient_percent / 100.0f;
-    g_ambient_height_m = (float)ambient_height_m;
-    g_characters = characters && filter && ambient_percent && ambient_height_m;
+    g_ambient = (float)darkness_percent / 100.0f;
+    g_characters = darkness_percent > 0;
     if (map_size != 0 && map_size != 4096 && map_size != 8192 && map_size != 16384) {
         wsmod_log("shadows: map_size %u is not 0, 4096, 8192 or 16384; the game's size is kept", map_size);
         map_size = 0;
@@ -2368,13 +2321,10 @@ static void apply(const WSModIniSection* settings) {
     if (log_shadow && !wsmod_files_install_path(CENSUS_TRIGGER, g_census_path, sizeof g_census_path)) {
         g_census_path[0] = '\0';
     }
-    g_hide_blob = hide_blob && (refit || filter);
-    if (g_hide_blob) {
-        for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
-            g_clear_levels[level] = (D3D11_SUBRESOURCE_DATA){
-                    .pSysMem = g_clear_texels, .SysMemPitch = (WSMOD_BLOB_SHADOW_SIZE >> level) * 4,
-                };
-        }
+    for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
+        g_clear_levels[level] = (D3D11_SUBRESOURCE_DATA){
+                .pSysMem = g_clear_texels, .SysMemPitch = (WSMOD_BLOB_SHADOW_SIZE >> level) * 4,
+            };
     }
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
@@ -2382,29 +2332,11 @@ static void apply(const WSModIniSection* settings) {
     if (g_log_cost) {
         wsmod_d3d11_log_cost();
     }
-    char reach[80] = "as far as the game has them";
-    if (distance_m > 45) {
-        snprintf(reach, sizeof reach, "as far as the game's shadow map allows, at most %u m", distance_m);
-    }
-    else if (distance_m) {
-        snprintf(reach, sizeof reach, "%u m, further when the camera is zoomed out", distance_m);
-    }
-    char filtering[192] = "the game's filter";
-    if (filter) {
-        char from[64] = "";
-        if (ambient_height_m) {
-            snprintf(from, sizeof from, " from casters up to %u m off the surface%s", ambient_height_m,
-                     g_characters ? " and characters" : "");
-        }
-        snprintf(filtering, sizeof filtering, "filter radius %u cm, %u mm more a metre from what casts them, "
-                 "%u%% of the sky light%s", radius_cm, penumbra_mm, ambient_percent, from);
-    }
-    char map[48] = "";
+    char map[48] = "the game's map";
     if (map_size) {
-        snprintf(map, sizeof map, ", a map of %ux%u", map_size, map_size);
+        snprintf(map, sizeof map, "a map of %ux%u", map_size, map_size);
     }
-    wsmod_log("shadows: %s, shadows reach %s, %s%s%s%s%s", refit ? "refit" : "no refit", reach, filtering,
-              g_hide_blob ? ", no blob shadow" : "", map, log_shadow ? ", debug_log_shadow" : "",
+    wsmod_log("shadows: %s, shadows %u%% dark%s%s", map, darkness_percent, log_shadow ? ", debug_log_shadow" : "",
               log_cost ? ", debug_log_cost" : "");
 }
 
@@ -2413,44 +2345,18 @@ const WSModFeature wsmod_shadows_feature = {
         .enabled_by_default = true,
         .description =
         "# On by default. Sharper sun shadows: the game spreads its one shadow map over far more ground than its\n"
-        "# shadows reach, so they come out soft. This fits the map to where shadows are drawn, and filters their\n"
-        "# edges. Cannot be on together with frame_probe.\n",
+        "# shadows reach, so they come out soft. This fits the map to where shadows are drawn and smooths their\n"
+        "# edges, lets shadows darken the sky's light too (characters' and other low things', not tree canopies'),\n"
+        "# and leaves out the soft dark disc the game draws under each character. Cannot be on together with\n"
+        "# frame_probe.\n",
         .default_settings =
-        "# yes = fit the shadow map to the ground within the shadows' reach: sharper shadows\n"
-        "# refit = yes\n"
         "# the shadow map's size, in texels across: the game's is at most 4096. Larger is sharper at every distance\n"
         "# (8192: about twice as sharp as 4096 at the game's full reach), and takes more video memory (8192: 128 MB,\n"
         "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n"
         "# map_size = 8192\n"
-        "# how far from the camera shadows are drawn, in metres; 0 = as far as the game draws them (about 45 m).\n"
-        "# Further than the game goes only as far as its shadow map's area (about 55-60 m), and is sharp only with a\n"
-        "# large map_size (16384). Shorter is sharper only up to a point: with an 8192 map, 37 m or less is as sharp as\n"
-        "# it gets (1.3 cm of ground a texel; 45 m: 1.6 cm); with the game's 4096 map, 17 m (45 m: 3.1 cm). 0-100\n"
-        "# shadow_distance_m = 100\n"
-        "# yes = filter the shadows' edges our way: smooth instead of stepped, sharp where a shadow meets what casts\n"
-        "# it and softer further away, as the sun's own are; no = the game's filter\n"
-        "# filter = yes\n"
-        "# how soft every shadow edge is, in centimetres (the filter's radius on the ground; never less than 1.5 of\n"
-        "# the shadow map's texels, which grow when the camera zooms out). 1-20\n"
-        "# filter_radius_cm = 1\n"
-        "# how much softer a shadow gets for each metre between it and what casts it, in millimetres of radius\n"
-        "# (the sun itself: about 5; 0 = equally soft everywhere, a little cheaper). At most 40 cm in all. 0-100\n"
-        "# penumbra_mm_per_m = 5\n"
-        "# how much of the sky's light a shadow takes away too, in percent: the sun's alone (0) leaves shadows faint\n"
-        "# where the sun is weak. Works with the filter, and fully only with ssao on (it draws the shaders that apply\n"
-        "# it). 0-100\n"
-        "# shadow_ambient_percent = 30\n"
-        "# only shadows cast from at most this many metres off the surface they fall on take sky light (the share\n"
-        "# fades out over the next 2 m): characters' shadows do, tree canopies' and roofs' do not, so shaded areas\n"
-        "# are not dimmed. 0 = every shadow. 0-50\n"
-        "# shadow_ambient_height_m = 3\n"
-        "# yes = characters' shadows take sky light even inside the shadows of taller things (a tree's canopy hides\n"
-        "# them from the game's shadow map): they are drawn a second time into a shadow map of their own (32 MB).\n"
-        "# With shadow_ambient_height_m above 0\n"
-        "# shadow_ambient_characters = yes\n"
-        "# yes = leave out the game's blob shadow, the soft dark disc it draws under each character as well as the\n"
-        "# real shadow (with refit or filter on)\n"
-        "# hide_blob_shadow = yes\n"
+        "# how dark shadows are, in percent of the sky's light they take away as well as the sun's: 0 leaves them\n"
+        "# faint where the sun is weak. Fully only with ssao on (it draws the shaders that apply it). 0-100\n"
+        "# shadow_darkness_percent = 30\n"
         "#\n"
         "# for debugging only: these fill the log, leave them off to play\n"
         "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n"
@@ -2459,8 +2365,8 @@ const WSModFeature wsmod_shadows_feature = {
         "# next shadow pass, then deletes the file)\n"
         "# debug_log_shadow = no\n"
         "# yes = log the GPU time of the game's shadow pass, of our filter and copy, and of the whole frame, and the\n"
-        "# CPU time the features' hooks take, every 10 seconds. With shadow_ambient_characters, the character map is\n"
-        "# left out every other 10 seconds, to compare the frame with it and without it\n"
+        "# CPU time the features' hooks take, every 10 seconds. The character map (characters drawn again so their\n"
+        "# shadows darken the sky's light under trees too) is left out every other 10 seconds, to compare\n"
         "# debug_log_cost = no\n",
         .keys = KEYS,
         .apply = apply,

@@ -73,7 +73,7 @@ typedef struct {
 /// shrinking only once it is a step more than needed, so the zoom, and with it the map's texels, holds still while
 /// the character walks about: each change of reach moves every shadow edge.
 ///
-/// @param setting_m  shadow_distance_m; 0 for the game's own reach (returned as 0).
+/// @param setting_m  The reach wanted (SHADOW_DISTANCE_M); 0 for the game's own reach (returned as 0).
 /// @param camera_m   wsmod_shadow_zoom_nearest's distance; 0 if unknown.
 /// @param current_m  The reach used last frame; 0 at first.
 [[nodiscard]] float wsmod_shadow_zoom_reach(float setting_m, float camera_m, float current_m);

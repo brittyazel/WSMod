@@ -315,30 +315,24 @@ expect "ssao: the removed ambient_only is reported, not fatal" "$DIR/wsmod.log" 
 printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_shadow = yes' > "$SETTINGS"
 run_again stdout6h.txt
 expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 250% at 40 cm, full resolution"
-expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: refit, shadows reach as far as the game's shadow map allows, at most 100 m, filter radius 1 cm, 5 mm more a metre from what casts them, 30% of the sky light from casters up to 3 m off the surface and characters, no blob shadow, a map of 8192x8192, debug_log_shadow"
+expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: a map of 8192x8192, shadows 30% dark, debug_log_shadow"
 expect "ssao and shadows: D3D11CreateDevice is hooked" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "ok   ssao and shadows: D3D11CreateDevice is hooked once"; else echo "FAIL ssao and shadows: D3D11CreateDevice is hooked once"; fail=1; fi
-printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_distance_m = 30' 'filter_radius_cm = 5' 'penumbra_mm_per_m = 0' 'shadow_ambient_percent = 45' 'shadow_ambient_height_m = 7' 'shadow_ambient_characters = no' > "$SETTINGS"
+printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_darkness_percent = 45' > "$SETTINGS"
 run_again stdout6i.txt
-expect "shadows: refit, shadow_distance_m and the filter's settings are read" "$DIR/wsmod.log" "shadows: no refit, shadows reach 30 m, further when the camera is zoomed out, filter radius 5 cm, 0 mm more a metre from what casts them, 45% of the sky light from casters up to 7 m off the surface, no blob shadow, a map of 8192x8192"
-printf '%s\n' '[shadows]' 'enabled = yes' 'filter = no' 'hide_blob_shadow = no' 'map_size = 0' > "$SETTINGS"
+expect "shadows: shadow_darkness_percent is read" "$DIR/wsmod.log" "shadows: a map of 8192x8192, shadows 45% dark"
+expect "shadows: a removed setting is reported, not fatal" "$DIR/wsmod.log" "[shadows] line 3: unknown key 'refit', ignored"
+printf '%s\n' '[shadows]' 'enabled = yes' 'map_size = 0' 'shadow_ambient_percent = 45' > "$SETTINGS"
 run_again stdout6l.txt
-expect "shadows: filter = no keeps the game's filter, hide_blob_shadow = no its blob" "$DIR/wsmod.log" "shadows: refit, shadows reach as far as the game's shadow map allows, at most 100 m, the game's filter"
-expect_not "shadows: hide_blob_shadow = no is read" "$DIR/wsmod.log" "no blob shadow"
-expect_not "shadows: map_size = 0 keeps the game's map" "$DIR/wsmod.log" "a map of"
+expect "shadows: map_size = 0 keeps the game's map" "$DIR/wsmod.log" "shadows: the game's map, shadows 30% dark"
+expect "shadows: the old shadow_ambient_percent is reported, not read" "$DIR/wsmod.log" "[shadows] line 4: unknown key 'shadow_ambient_percent', ignored"
 printf '%s\n' '[shadows]' 'enabled = yes' 'debug_log_cost = yes' > "$SETTINGS"
 run_again stdout6n.txt
-expect "shadows: debug_log_cost is read" "$DIR/wsmod.log" "a map of 8192x8192, debug_log_cost"
-printf '%s\n' '[shadows]' 'enabled = yes' 'filter_radius_cm = 0' > "$SETTINGS"
+expect "shadows: debug_log_cost is read" "$DIR/wsmod.log" "shadows 30% dark, debug_log_cost"
+printf '%s\n' '[shadows]' 'enabled = yes' 'shadow_darkness_percent = 101' > "$SETTINGS"
 run_again stdout6m.txt
-expect "shadows: a filter radius of 0 is rejected"   "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
-printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_distance_m = 0' > "$SETTINGS"
-run_again stdout6k.txt
-expect "shadows: shadow_distance_m = 0 keeps the game's reach" "$DIR/wsmod.log" "shadows: no refit, shadows reach as far as the game has them"
-printf '%s\n' '[shadows]' 'enabled = yes' 'shadow_distance_m = 101' > "$SETTINGS"
-run_again stdout6j.txt
-expect "shadows: a reach past 100 m is rejected"      "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
-expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shadows: refit"
+expect "shadows: a darkness past 100% is rejected"   "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
+expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shadows: a map of"
 printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt
 expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 3: unknown key 'show_ao', ignored"
