@@ -154,6 +154,10 @@ static ID3D11RenderTargetView* g_lit;
 // frame draw into it), when the views or the size change. While set, a round only applies it: one cheap pass
 // instead of the occlusion and two blurs.
 static bool g_fresh;
+// Whether the game's render targets now include the G-buffer's normal texture (followed while g_fresh is set). The
+// occlusion stops being fresh at the game's next draw into it, not at the bind: the game binds it between the two
+// halves of a round in some scenes without drawing into it.
+static bool g_normal_bound;
 static bool g_in_passes; // our own OMSetRenderTargets calls are not the game's
 static unsigned g_computed; // rounds since the last cost line that worked the occlusion out, and that reused it
 static unsigned g_reused;
@@ -510,6 +514,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
             wsmod_d3d11_draw(c, 3, 0);
         }
         g_fresh = true;
+        g_normal_bound = false; // the game's lighting reads the normals, so they are not one of its targets now
     }
 
     // 4: the finished occlusion (t2), times the finished detail (t3), into `out` at the screen's size, with the
@@ -828,10 +833,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     if (g_trace) {
         g_views_match = views_are_the_scenes(c);
     }
-    if (!ready_for(width, height)) {
-        g_outcome = OUTCOME_NOT_READY;
-        return false;
-    }
+    // the views are checked first: a round of another size that cannot be lit anyway must not remake our textures
     if (!scene_fits(width, height)) {
         g_outcome = OUTCOME_NO_FIT;
         // the first round: the camera and views come from its lighting, for the next one
@@ -840,6 +842,10 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
             wsmod_log("ssao: the depth or normal views do not match the %ux%u target; waiting for new ones",
                       width, height);
         }
+        return false;
+    }
+    if (!ready_for(width, height)) {
+        g_outcome = OUTCOME_NOT_READY;
         return false;
     }
     if (!have_normal_target()) {
@@ -1004,6 +1010,10 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         }
         return nullptr;
     }
+    if (g_normal_bound) {
+        g_fresh = false; // the game draws into the normal texture
+        g_normal_bound = false;
+    }
     ID3D11PixelShader* bound = nullptr;
     WSModRoundDraw draw = {.shader = current_shader(c, &bound)};
     RELEASE(bound); // the context keeps it; only its mark was needed
@@ -1036,16 +1046,17 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return partner_for(draw.shader);
 }
 
-/// When the game binds the G-buffer's normal texture as a render target, the occlusion worked out from it is no
-/// longer fresh.
+/// Follows whether the game's render targets include the G-buffer's normal texture, while the occlusion is fresh: the
+/// game's next draw into it makes it stale (before_draw).
 static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
     (void)depth;
-    if (!g_fresh || g_in_passes || !targets || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
+    if (!g_fresh || g_in_passes || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
         c != atomic_load_explicit(&g_context, memory_order_relaxed) || !g_scene.normal_texture) {
         return;
     }
-    for (UINT i = 0; i < count && i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
+    g_normal_bound = false;
+    for (UINT i = 0; targets && i < count && i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
         if (!targets[i]) {
             continue;
         }
@@ -1054,7 +1065,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         const bool normals = resource == (ID3D11Resource*)g_scene.normal_texture;
         RELEASE(resource);
         if (normals) {
-            g_fresh = false;
+            g_normal_bound = true;
             return;
         }
     }

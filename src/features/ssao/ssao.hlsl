@@ -169,7 +169,10 @@ float occlusion(int2 pixel, float noise, float reach, float amount, float rise, 
 }
 
 float occlusion_ps(float4 position : SV_Position) : SV_Target {
-    const int2 pixel = int2(position.xy) * int(scale); // the screen pixel this texel stands for
+    uint2 size;
+    depth_texture.GetDimensions(size.x, size.y);
+    // the screen pixel this texel stands for (the last column or row of an odd-sized screen at half size has none)
+    const int2 pixel = min(int2(position.xy) * int(scale), int2(size) - 1);
     // the 4x4 pattern turns the kernel differently at each texel; the blur, about as wide as the pattern repeats, evens
     // it out (interleaved gradient noise left diagonal streaks the blur let through)
     const int2 texel = int2(position.xy);
@@ -214,6 +217,9 @@ float blur(int2 texel, int2 step) {
     uint2 size;
     ao_texture.GetDimensions(size.x, size.y);
     const float centre = distance_at(texel * s);
+    if (centre >= FADE_END) {
+        return 1; // faded out (or sky): the occlusion is 1 here, and neighbours this far apart in depth do not count
+    }
     float total = 0;
     float weight = 0;
     [unroll] for (int i = -4; i <= 4; i++) {
@@ -235,12 +241,13 @@ float blur_down_ps(float4 position : SV_Position) : SV_Target {
     return blur(int2(position.xy), int2(0, 1));
 }
 
-// half-size occlusion at a screen pixel: the four nearest texels, weighted as a bilinear filter would and by how
-// close their depth is to the pixel's; if none is close (a thin edge), the one closest in depth
+// half-size occlusion at a screen pixel: the texels around it, weighted as a bilinear filter would and by how close
+// their depth is to the pixel's; if none is close (a thin edge), the one closest in depth. Texel k stands for screen
+// pixel 2k, so an even pixel is its texel's own and an odd one lies halfway between two texels.
 float upsample(int2 pixel) {
     const float centre = distance_at(pixel);
     const int2 base = pixel / 2;
-    const int2 side = int2((pixel.x & 1) ? 1 : -1, (pixel.y & 1) ? 1 : -1);
+    const float2 next = float2(pixel & 1) * 0.5; // the bilinear weight of the next texel on each axis: 0 or 0.5
     uint2 size;
     ao_texture.GetDimensions(size.x, size.y);
     float total = 0;
@@ -249,10 +256,14 @@ float upsample(int2 pixel) {
     float nearest_difference = 1e30;
     [unroll] for (int i = 0; i < 4; i++) {
         const int2 corner = int2(i & 1, i >> 1);
-        const int2 at = clamp(base + corner * side, 0, int2(size) - 1);
+        const float bilinear = (corner.x ? next.x : 1 - next.x) * (corner.y ? next.y : 1 - next.y);
+        if (bilinear == 0) {
+            continue; // not between the pixel's texels
+        }
+        const int2 at = min(base + corner, int2(size) - 1);
         const float difference = abs(distance_at(at * 2) - centre) / max(centre, 0.001);
         const float ao = ao_texture.Load(int3(at, 0));
-        const float w = (corner.x ? 0.25 : 0.75) * (corner.y ? 0.25 : 0.75) * saturate(1 - difference * 20);
+        const float w = bilinear * saturate(1 - difference * 20);
         total += ao * w;
         weight += w;
         if (difference < nearest_difference) {
