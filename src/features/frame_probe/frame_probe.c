@@ -29,9 +29,9 @@
 
 
 // interface ids, written out so the loader needs no GUID library
-static const GUID TEXTURE2D_IID = {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
-static const GUID FACTORY2_IID = {0x50c83a1c, 0xe072, 0x4c48, {0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}};
-static const GUID SWAP_CHAIN1_IID = {0x790a45f7, 0x0d42, 0x4876, {0x98, 0x3a, 0x0a, 0x55, 0xcf, 0xe6, 0xf4, 0xaa}};
+static constexpr GUID TEXTURE2D_IID = {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
+static constexpr GUID FACTORY2_IID = {0x50c83a1c, 0xe072, 0x4c48, {0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}};
+static constexpr GUID SWAP_CHAIN1_IID = {0x790a45f7, 0x0d42, 0x4876, {0x98, 0x3a, 0x0a, 0x55, 0xcf, 0xe6, 0xf4, 0xaa}};
 
 typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*,
                                          UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
@@ -119,7 +119,7 @@ static uint64_t g_pass_count;
 /// Looks up a texture's number from a view or resource: the resource's number if the probe numbered it,
 /// WSMOD_FRAME_UNTRACKED if it is something else, 0 for nothing.
 ///
-/// @param resource  The resource. May be NULL.
+/// @param resource  The resource. May be nullptr.
 /// @return Its number.
 static uint32_t resource_id(ID3D11Resource* resource) {
     if (!resource) {
@@ -133,7 +133,7 @@ static uint32_t resource_id(ID3D11Resource* resource) {
 
 /// The number of the texture behind a view.
 ///
-/// @param view  A render target, depth-stencil or shader resource view. May be NULL.
+/// @param view  A render target, depth-stencil or shader resource view. May be nullptr.
 /// @return Its texture's number, WSMOD_FRAME_UNTRACKED or 0.
 static uint32_t view_id(ID3D11View* view) {
     if (!view) {
@@ -253,7 +253,7 @@ static void read_draw(ID3D11DeviceContext* context, const char* call, const UINT
         ID3D11PixelShader_Release(ps);
     }
 
-    ID3D11RenderTargetView* rtv[WSMOD_FRAME_SLOTS] = {0};
+    ID3D11RenderTargetView* rtv[WSMOD_FRAME_SLOTS] = {};
     ID3D11DepthStencilView* dsv = nullptr;
     ID3D11DeviceContext_OMGetRenderTargets(context, WSMOD_FRAME_SLOTS, rtv, &dsv);
     for (size_t i = 0; i < WSMOD_FRAME_SLOTS; i++) {
@@ -267,7 +267,7 @@ static void read_draw(ID3D11DeviceContext* context, const char* call, const UINT
         ID3D11DepthStencilView_Release(dsv);
     }
 
-    ID3D11ShaderResourceView* srv[WSMOD_FRAME_SLOTS] = {0};
+    ID3D11ShaderResourceView* srv[WSMOD_FRAME_SLOTS] = {};
     ID3D11DeviceContext_PSGetShaderResources(context, 0, WSMOD_FRAME_SLOTS, srv);
     for (size_t i = 0; i < WSMOD_FRAME_SLOTS; i++) {
         draw->srv[i] = view_id((ID3D11View*)srv[i]);
@@ -277,7 +277,7 @@ static void read_draw(ID3D11DeviceContext* context, const char* call, const UINT
     }
 
     UINT viewports = 1;
-    D3D11_VIEWPORT viewport = {0};
+    D3D11_VIEWPORT viewport = {};
     ID3D11DeviceContext_RSGetViewports(context, &viewports, &viewport);
     if (viewports) {
         draw->viewport_width = (uint32_t)viewport.Width;
@@ -754,6 +754,7 @@ static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
             wsmod_log("frame_probe: capture asked for; it starts at the next frame");
         }
     }
+    // C23's unreachable() is not in MinGW-w64's <stddef.h>
     __builtin_unreachable();
 }
 

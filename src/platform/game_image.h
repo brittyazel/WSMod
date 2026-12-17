@@ -19,11 +19,11 @@
 [[nodiscard]] uint32_t wsmod_game_image_entry_rva();
 
 /// Call to turn an RVA from the decompilation into a pointer you can read or patch, passing how many bytes you
-/// will touch. A NULL result means the range is outside the image.
+/// will touch. A nullptr result means the range is outside the image.
 ///
 /// @param rva     Offset from the image base.
 /// @param length  How many bytes the caller will access there.
-/// @return The pointer, or NULL if [rva, rva + length) is not inside the image.
+/// @return The pointer, or nullptr if [rva, rva + length) is not inside the image.
 [[nodiscard]] void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length);
 
 /// Call to find out whether an address, such as a return address, belongs to the game's own code.

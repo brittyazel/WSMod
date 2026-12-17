@@ -123,7 +123,7 @@ server, `ssao`, `shadows`), off for a workaround or diagnostic that only some ne
    feature's `name`, whether it is `enabled_by_default`, a `description` (a comment written above its
    `[section]` line) and the `default_settings` text of its section (every key shown with its default value, none
    commented out; the core writes the `enabled = yes|no` first line itself), its
-   `keys` (or NULL) and an `apply` function. `apply` must log what it did and never fail the caller.
+   `keys` (or nullptr) and an `apply` function. `apply` must log what it did and never fail the caller.
 2. If it has settings, put them in `src/features/<name>/options.h` and `options.c`, pure C like every feature's:
    `WSMOD_<NAME>_DESCRIPTION`, `WSMOD_<NAME>_DEFAULT_SETTINGS` and `WSMOD_<NAME>_KEYS` for the feature definition,
    the defaults and ranges as `WSMOD_<NAME>_DEFAULT_*`, `_MIN_*` and `_MAX_*` macros that the text is built from

@@ -30,7 +30,7 @@ typedef struct {
 ///
 /// @param output  Where to append.
 /// @param format  A printf-style format string.
-__attribute__((format(printf, 2, 3))) static void append(Output* output, const char* format, ...) {
+[[gnu::format(printf, 2, 3)]] static void append(Output* output, const char* format, ...) {
     if (output->length + 1 >= output->size) {
         return;
     }

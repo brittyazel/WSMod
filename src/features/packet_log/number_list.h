@@ -21,10 +21,10 @@ typedef struct WSModNumberList {
     uint16_t numbers[WSMOD_NUMBER_LIST_MAX];
 } WSModNumberList;
 
-/// Call to read a comma-separated list of numbers, each decimal or 0x hex from 0 to 0xffff. Empty text, or NULL, is an
-/// empty list.
+/// Call to read a comma-separated list of numbers, each decimal or 0x hex from 0 to 0xffff. Empty text, or nullptr, is
+/// an empty list.
 ///
-/// @param text      NUL-terminated text, or NULL.
+/// @param text      NUL-terminated text, or nullptr.
 /// @param out       Receives the list.
 /// @param err       Receives a one-line message on failure.
 /// @param err_size  Size of `err`, in bytes.

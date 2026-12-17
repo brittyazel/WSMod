@@ -58,7 +58,7 @@ static WSModRoundDraw portrait(const uintptr_t target, const float size) {
 // test_rounds_scene: a scene round opens with FillPS and LightPS draws (undecided), is decided at its first
 // LightSunSkyPS, takes the camera at its first hardware-depth LightSunSkyPS only, and ends at the first other draw.
 static void test_rounds_scene() {
-    WSModRound round = {0};
+    WSModRound round = {};
     WSModRoundSteps steps = step(&round, empty_fill(SCENE_A));
     CHECK(round.open && !round.decided && !steps.decide && !steps.end && !steps.take_camera);
     steps = step(&round, lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A));
@@ -85,7 +85,7 @@ static void test_rounds_scene() {
 // test_rounds_split: a draw in the middle splits the scene's round in two, and each half is decided again; a draw on
 // the clutter round's target ends a round straight into the next.
 static void test_rounds_split() {
-    WSModRound round = {0};
+    WSModRound round = {};
     WSModRoundSteps steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A));
     CHECK(steps.decide && steps.scene && steps.take_camera);
     wsmod_round_applied(&round);
@@ -105,7 +105,7 @@ static void test_rounds_split() {
 // change of viewport starts the scene's round. The 64x64 portrait through an unoffset viewport is not the scene
 // either.
 static void test_rounds_portrait() {
-    WSModRound round = {0};
+    WSModRound round = {};
     WSModRoundSteps steps = step(&round, portrait(SCENE_A, 52));
     CHECK(steps.decide && !steps.scene && !steps.take_camera);
     CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48)));
@@ -149,7 +149,7 @@ static void test_rounds_viewport() {
             {0.5f, 0.5f, 1720, 720, false},
         };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        WSModRound round = {0};
+        WSModRound round = {};
         WSModRoundDraw draw = lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A);
         draw.viewport_x = cases[i].x;
         draw.viewport_y = cases[i].y;
@@ -164,7 +164,7 @@ static void test_rounds_viewport() {
 // water's linear depth and normals bound from an earlier pass. Deciding there called the whole scene round the
 // water's, and the occlusion went missing; it is decided at its LightSunSkyPS, which binds the real ones.
 static void test_rounds_leftovers() {
-    WSModRound round = {0};
+    WSModRound round = {};
     WSModRoundDraw leftover = lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A);
     leftover.depth_is_buffer = false;
     leftover.normals = 0x9000;
@@ -189,7 +189,7 @@ static void test_rounds_leftovers() {
 // test_rounds_water: the water is lit (LightSunSkyPS#14) from a linear depth of its own, not a depth buffer; a round
 // whose deciding draw binds no depth at all is not the scene either.
 static void test_rounds_water() {
-    WSModRound round = {0};
+    WSModRound round = {};
     WSModRoundDraw water = lighting(WSMOD_LIGHTING_SUN, 14, SCENE_B);
     water.depth_is_buffer = false;
     WSModRoundSteps steps = wsmod_round_step(&round, &water);
@@ -206,7 +206,7 @@ static void test_rounds_water() {
 // test_rounds_swaps: only even LightSunSkyPS variants are swapped for their partner, and only while the round's
 // occlusion is in the alpha.
 static void test_rounds_swaps() {
-    WSModRound round = {0};
+    WSModRound round = {};
     (void)step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A));
     CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48))); // not applied yet
     wsmod_round_applied(&round);

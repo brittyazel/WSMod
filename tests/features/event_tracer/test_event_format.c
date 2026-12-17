@@ -54,7 +54,7 @@ static const char* format_event(const char* format, const uint64_t* slots, const
 static void test_event_format() {
     // a std::wstring with its text inline (capacity 7), another on the heap (capacity 15), and bare UTF-16
     constexpr uint16_t inline_text[8] = {'H', 'i', 0};
-    uint8_t inline_string[32] = {0};
+    uint8_t inline_string[32] = {};
     memcpy(inline_string, inline_text, sizeof inline_text);
     constexpr uint64_t inline_size = 2;
     constexpr uint64_t inline_capacity = 7;
@@ -65,7 +65,7 @@ static void test_event_format() {
     constexpr uint64_t heap_pointer = 0x5000;
     constexpr uint64_t heap_size = 9;
     constexpr uint64_t heap_capacity = 15;
-    uint8_t heap_string[32] = {0};
+    uint8_t heap_string[32] = {};
     memcpy(heap_string, &heap_pointer, 8);
     memcpy(heap_string + 16, &heap_size, 8);
     memcpy(heap_string + 24, &heap_capacity, 8);

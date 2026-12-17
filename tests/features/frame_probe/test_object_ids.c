@@ -9,7 +9,7 @@
 #include "features/frame_probe/object_ids.h"
 #include <stdint.h>
 
-// test_object_ids: numbers in creation order, lookups, an address reused by a new object, NULL, a full table.
+// test_object_ids: numbers in creation order, lookups, an address reused by a new object, nullptr, a full table.
 static void test_object_ids() {
     static WSModObjectIds table; // large: static, and so already zeroed
     // only their addresses are used

@@ -29,15 +29,15 @@ typedef struct {
 /// Call when an object is created: gives it the next number, replacing whatever was stored for that address.
 ///
 /// @param table   The table.
-/// @param object  The object's address. NULL is ignored.
-/// @return The new number (1 or more), or 0 if the table is full or the object is NULL.
+/// @param object  The object's address. nullptr is ignored.
+/// @return The new number (1 or more), or 0 if the table is full or the object is nullptr.
 uint32_t wsmod_object_ids_add(WSModObjectIds* table, const void* object);
 
 /// Call to look an object up.
 ///
 /// @param table   The table.
-/// @param object  The object's address. May be NULL.
-/// @return Its number, or 0 if it was never added (or is NULL).
+/// @param object  The object's address. May be nullptr.
+/// @return Its number, or 0 if it was never added (or is nullptr).
 [[nodiscard]] uint32_t wsmod_object_ids_find(const WSModObjectIds* table, const void* object);
 
 #endif

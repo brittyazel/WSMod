@@ -46,7 +46,7 @@ void wsmod_stack_describe_address(const uint64_t address, char* out, const size_
 ///                   valid afterwards.
 /// @param detailed   True for the thread of interest: its header is labelled "(main thread)" and each frame is
 ///                   also passed to `visitor`.
-/// @param visitor    Called for each frame when `detailed` is set; may be NULL for none.
+/// @param visitor    Called for each frame when `detailed` is set; may be nullptr for none.
 static void log_thread_stack(const DWORD thread_id, CONTEXT* context, const bool detailed,
                              const WSModFrameVisitor visitor) {
     wsmod_log("stack: thread %lu%s", (unsigned long)thread_id, detailed ? " (main thread)" : "");

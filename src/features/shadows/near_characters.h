@@ -15,7 +15,6 @@
 #ifndef WSMOD_NEAR_CHARACTERS_H
 #define WSMOD_NEAR_CHARACTERS_H
 
-#include <stdbool.h>
 #include <stddef.h>
 
 #define WSMOD_NEAR_CHARACTERS_LATERAL_M 1.5f // the player is at most this far to either side of the screen's middle

@@ -11,7 +11,6 @@
 #ifndef WSMOD_SHADOW_ZOOM_H
 #define WSMOD_SHADOW_ZOOM_H
 
-#include <stdbool.h>
 #include <stddef.h>
 
 #define WSMOD_SHADOW_MAX_VIEWPORT 16384.0f // texels a viewport may span, on the user's GPU (Vulkan's limit there)
@@ -45,8 +44,8 @@ typedef struct {
 /// @param max_scale    The largest zoom: a viewport is at most WSMOD_SHADOW_MAX_VIEWPORT texels wide, so this is
 ///                     that over the map's size (4 for a 4096 map, 2 for an 8192 one).
 /// @param zoom         Receives the zoom.
-/// @param reach_m      Receives the reach used, in metres. May be NULL.
-/// @param game_reach_m Receives the game's own reach, in metres. May be NULL.
+/// @param reach_m      Receives the reach used, in metres. May be nullptr.
+/// @param game_reach_m Receives the game's own reach, in metres. May be nullptr.
 /// @return False when the rows say nothing usable (no reach, or a map row of length 0) or there is nothing to
 ///         change: then the game's map and lookup are left as they are.
 [[nodiscard]] bool wsmod_shadow_zoom_make(const float rows[4][4], float distance_m, float max_scale,

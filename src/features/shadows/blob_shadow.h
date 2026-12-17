@@ -13,7 +13,6 @@
 #ifndef WSMOD_BLOB_SHADOW_H
 #define WSMOD_BLOB_SHADOW_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -27,7 +26,7 @@
 /// Whether a texture of `width` x `height` texels of 4 bytes, whose full-size level is `data` with rows `pitch`
 /// bytes apart, is the game's blob shadow.
 ///
-/// @return False for any other size, a pitch shorter than a row, or NULL data.
+/// @return False for any other size, a pitch shorter than a row, or nullptr data.
 [[nodiscard]] bool wsmod_blob_shadow_is(unsigned width, unsigned height, const void* data, size_t pitch);
 
 #endif

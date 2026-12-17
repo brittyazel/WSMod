@@ -22,7 +22,7 @@ static bool g_usable; // false: the file exists but could not be read or parsed
 ///
 /// @param features  Every feature, in order.
 /// @param count     How many features.
-/// @return The text (the caller frees it with free()), or NULL if memory ran out.
+/// @return The text (the caller frees it with free()), or nullptr if memory ran out.
 static char* build_default_text(const WSModFeature* const* features, const size_t count) {
     static const char HEADER[] =
         "# WSMod settings\n"

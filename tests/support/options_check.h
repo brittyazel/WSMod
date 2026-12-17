@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#pragma once
+#ifndef WSMOD_TESTS_OPTIONS_CHECK_H
+#define WSMOD_TESTS_OPTIONS_CHECK_H
 
 #include "utils/ini.h"
 
@@ -29,3 +30,5 @@ void check_options(const char* name, const char* const* keys, const char* text, 
 
 /// Whether `body` in [name] is refused with a message that contains `reason`; if not, a test failure.
 bool rejects(const char* name, OptionsRead read, const char* body, const char* reason);
+
+#endif

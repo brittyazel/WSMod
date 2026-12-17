@@ -48,7 +48,7 @@ static void test_shader_scan() {
 
 // A DXBC blob with one ISGN chunk of `count` elements, named `names` with semantic indices `indices`. Returns its size.
 static size_t make_isgn(unsigned char* out, const char* const* names, const uint32_t* indices, const uint32_t count) {
-    unsigned char chunk[512] = {0};
+    unsigned char chunk[512] = {};
     memcpy(chunk, &count, 4);
     constexpr uint32_t eight = 8;
     memcpy(chunk + 4, &eight, 4);

@@ -32,7 +32,7 @@ typedef struct {
 /// @param size    Size of `err`, in bytes.
 /// @param line    The line number the problem is on.
 /// @param what    What is wrong.
-/// @param detail  The offending text, or NULL for none.
+/// @param detail  The offending text, or nullptr for none.
 static void fail(char* err, const size_t size, const unsigned line, const char* what, const char* detail) {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }

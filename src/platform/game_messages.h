@@ -15,7 +15,7 @@
 #include <stdint.h>
 
 /// A watcher of messages. Both functions run on the game's thread, around the game's own handling, and must be quick.
-/// Either may be NULL.
+/// Either may be nullptr.
 typedef struct WSModMessageObserver {
     /// Runs before the game handles a message.
     ///
@@ -28,7 +28,7 @@ typedef struct WSModMessageObserver {
     /// Runs after the game has handled a message.
     ///
     /// @param context  The `context` field below.
-    /// @param token    What `before` returned for this message, or 0 if it is NULL.
+    /// @param token    What `before` returned for this message, or 0 if it is nullptr.
     /// @param id       The message's number.
     /// @param message  The message, which the game may have changed or freed things behind.
     void (*after)(void* context, uint64_t token, uint32_t id, void* message);
@@ -54,7 +54,7 @@ constexpr size_t WSMOD_MAX_MESSAGE_OBSERVERS = 4;
 ///
 /// @param id       The message's number.
 /// @param message  The decoded message, in the game's own layout. It must stay valid for the call.
-/// @param result   Receives the game's result. May be NULL.
+/// @param result   Receives the game's result. May be nullptr.
 /// @return False if nothing was done: no hook, or the game has not handled any message yet (the game object it
 ///         needs is learned from the first one).
 [[nodiscard]] bool wsmod_game_messages_deliver(uint32_t id, void* message, uint64_t* result);

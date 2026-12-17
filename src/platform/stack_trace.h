@@ -46,7 +46,7 @@ void wsmod_stack_log_current_thread(const char* reason);
 /// in practice because it is the oldest thread.
 ///
 /// @param detail_thread_id  Id of the one thread whose frames are also passed to `visitor`, or 0 for none.
-/// @param visitor           Called for each frame of that thread, or NULL for none.
+/// @param visitor           Called for each frame of that thread, or nullptr for none.
 void wsmod_stack_log_all_threads(uint32_t detail_thread_id, WSModFrameVisitor visitor);
 
 #endif

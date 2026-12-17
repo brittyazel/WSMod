@@ -29,13 +29,13 @@ static bool g_log_requests;
 /// sets the time limits on the new handle.
 ///
 /// @param connect       The connection handle.
-/// @param verb          "GET", "HEAD" and so on, or NULL for GET.
+/// @param verb          "GET", "HEAD" and so on, or nullptr for GET.
 /// @param object        The path being requested.
-/// @param version       The HTTP version, or NULL.
-/// @param referrer      The referrer, or NULL.
-/// @param accept_types  The accepted content types, or NULL.
+/// @param version       The HTTP version, or nullptr.
+/// @param referrer      The referrer, or nullptr.
+/// @param accept_types  The accepted content types, or nullptr.
 /// @param flags         Request flags, passed through unchanged.
-/// @return The request handle, or NULL if it could not be opened (the real function's result).
+/// @return The request handle, or nullptr if it could not be opened (the real function's result).
 static void* WINAPI open_request_detour(void* connect, LPCWSTR verb, LPCWSTR object, LPCWSTR version,
                                         LPCWSTR referrer, LPCWSTR* accept_types, const DWORD flags) {
     void* request = g_real_open_request(connect, verb, object, version, referrer, accept_types, flags);
@@ -57,7 +57,7 @@ static void* WINAPI open_request_detour(void* connect, LPCWSTR verb, LPCWSTR obj
 /// @param server   Host name or address.
 /// @param port     Port number (0 for the default of the request's scheme).
 /// @param reserved Reserved, passed through.
-/// @return The connection handle, or NULL on failure (the real function's result).
+/// @return The connection handle, or nullptr on failure (the real function's result).
 static void* WINAPI connect_detour(void* session, LPCWSTR server, const WORD port, const DWORD reserved) {
     void* connection = g_real_connect(session, server, port, reserved);
     if (g_log_requests && wsmod_game_image_contains(__builtin_return_address(0))) {

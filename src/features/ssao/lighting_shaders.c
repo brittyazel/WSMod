@@ -20,7 +20,7 @@ typedef struct {
     int8_t variant; // LightSunSkyPS's variant number, -1 for the others
 } Shader;
 
-static const Shader SHADERS[] = {
+static constexpr Shader SHADERS[] = {
         {
             .checksum = "\x00\x83\x8f\x34\xfd\xf3\xde\x36\x84\x88\x5e\x6a\xce\x84\xcc\xbd",
             .role = WSMOD_LIGHTING_SUN, .variant = 44

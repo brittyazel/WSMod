@@ -31,7 +31,7 @@ typedef enum {
 /// Call to turn a result into text for a log line.
 ///
 /// @param result  A result from wsmod_patch_apply.
-/// @return A static string; never NULL.
+/// @return A static string; never nullptr.
 [[nodiscard]] const char* wsmod_patch_result_name(WSModPatchResult result);
 
 /// Call with a parsed manifest to apply all of its patches. Each result is logged.

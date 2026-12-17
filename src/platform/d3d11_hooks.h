@@ -16,7 +16,6 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
-#include <stdbool.h>
 
 /// Which of the context's draw calls a draw is.
 typedef enum {
@@ -36,7 +35,7 @@ typedef struct {
     UINT first_instance;
 } WSModD3D11Draw;
 
-/// What a feature is told. Any callback may be NULL. before_draw, after_draw and before_set_targets run on the
+/// What a feature is told. Any callback may be nullptr. before_draw, after_draw and before_set_targets run on the
 /// thread that renders.
 typedef struct {
     /// The game made its device, and every hook is in place. `immediate` is the context the draws are watched on.
@@ -47,12 +46,12 @@ typedef struct {
     /// The game made a vertex shader, as pixel_shader_made. Can be called on any thread.
     void (*vertex_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11VertexShader* shader);
     /// The game is making a 2D texture as `desc` (a copy, which the listener may change) from the data `initial` (one
-    /// entry per mip level and array slice; NULL if none). May return other data to make it from instead (the first
-    /// listener that returns some wins; it must stay valid for as long as the process runs), or NULL. If the texture
+    /// entry per mip level and array slice; nullptr if none). May return other data to make it from instead (the first
+    /// listener that returns some wins; it must stay valid for as long as the process runs), or nullptr. If the texture
     /// cannot be made as changed, it is made as the game asked. Can be called on any thread.
     const D3D11_SUBRESOURCE_DATA* (*texture_making)(D3D11_TEXTURE2D_DESC* desc, const D3D11_SUBRESOURCE_DATA* initial);
     /// Before each of the game's draws on the immediate context. May return a pixel shader to draw with in place of
-    /// the game's for this one draw (the first listener that returns one wins), or NULL.
+    /// the game's for this one draw (the first listener that returns one wins), or nullptr.
     ID3D11PixelShader* (*before_draw)(ID3D11DeviceContext* context);
     /// After each of the game's draws on the immediate context: to put back what before_draw changed.
     void (*after_draw)(ID3D11DeviceContext* context);

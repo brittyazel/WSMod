@@ -26,7 +26,7 @@ static constexpr int MAX_MODS = 64;
 ///
 /// @param rva     Offset from the image base.
 /// @param length  How many bytes the caller will access there.
-/// @return The pointer, or NULL if the range is outside the image.
+/// @return The pointer, or nullptr if the range is outside the image.
 static void* api_rva_to_ptr(const uint32_t rva, const size_t length) {
     return wsmod_game_image_rva_to_ptr(rva, length);
 }

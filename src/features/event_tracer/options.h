@@ -15,7 +15,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The keys of the [event_tracer] section, ending with a NULL.
+/// The keys of the [event_tracer] section, ending with a nullptr.
 extern const char* const WSMOD_EVENT_TRACER_KEYS[];
 
 /// The settings read from the [event_tracer] section.

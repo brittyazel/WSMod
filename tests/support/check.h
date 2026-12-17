@@ -5,7 +5,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#pragma once
+#ifndef WSMOD_TESTS_CHECK_H
+#define WSMOD_TESTS_CHECK_H
 
 #include <stdio.h>
 
@@ -24,3 +25,5 @@ static inline int check_report() {
     puts(failures ? "FAILED" : "all tests passed");
     return failures != 0;
 }
+
+#endif

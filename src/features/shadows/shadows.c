@@ -81,19 +81,19 @@
 #define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
 
 // marks a pixel shader that reads a shadow map (ID3D11DeviceChild private data; its value is unused)
-static const GUID READS_SHADOW_GUID = {
+static constexpr GUID READS_SHADOW_GUID = {
         .Data1 = 0x7c3e81d2, .Data2 = 0x51a4, .Data3 = 0x4f0b, .Data4 = {0x8e, 0x26, 0x9d, 0x13, 0x47, 0xb5, 0xc0, 0x6a}
     };
 // with debug_log_shadow: every pixel shader's DXBC checksum, to name one in the log (tools/frame_map.py's way)
-static const GUID CHECKSUM_GUID = {
+static constexpr GUID CHECKSUM_GUID = {
         .Data1 = 0x2f9b6d40, .Data2 = 0x8c17, .Data3 = 0x4e53, .Data4 = {0xb1, 0x0a, 0x64, 0x5e, 0xd2, 0x39, 0x7f, 0x18}
     };
 // marks a vertex shader whose input is a character's (shader_scan; its value is unused)
-static const GUID CHARACTER_VERTEX_GUID = {
+static constexpr GUID CHARACTER_VERTEX_GUID = {
         .Data1 = 0x4d8a2f61, .Data2 = 0x9c3e, .Data3 = 0x47b1, .Data4 = {0xa5, 0x0f, 0x2b, 0x71, 0xe8, 0x94, 0x3c, 0xd6}
     };
 // IID_ID3D11DeviceContext1, written out so the loader needs no GUID library
-static const GUID CONTEXT1_IID = {
+static constexpr GUID CONTEXT1_IID = {
         .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
     };
 
@@ -106,7 +106,7 @@ static atomic_uint g_game_map_size; // what the game asked for, when the map was
 static unsigned g_filter_counts[3]; // since the last log: draws given the filter's shadow, shadows worked out, copies
 
 static ID3D11Device* g_device;
-static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; NULL if there is none
+static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static atomic_uint g_shadow_shaders; // how many pixel shaders that read a shadow map the game made (for the log)
 
 // only touched by the thread that renders
@@ -277,7 +277,7 @@ static void character_redraw(ID3D11DeviceContext* c) {
         return;
     }
     character_map_bound(c); // (if the map was bound before the character map was made)
-    ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {0};
+    ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     ID3D11DepthStencilView* depth = nullptr;
     ID3D11DeviceContext_OMGetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, targets, &depth);
     D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
@@ -567,7 +567,7 @@ static void census_capture(ID3D11DeviceContext* c) {
     *d = fresh;
     ID3D11DeviceContext_VSGetShader(c, &d->vertex, nullptr, nullptr); // keeps the reference
     ID3D11DeviceContext_PSGetShader(c, &d->pixel, nullptr, nullptr);
-    ID3D11Buffer* buffers[CENSUS_SLOTS] = {0};
+    ID3D11Buffer* buffers[CENSUS_SLOTS] = {};
     if (g_context1) {
         ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 0, CENSUS_SLOTS, buffers, d->first, d->count);
     }
@@ -1680,7 +1680,7 @@ static void end_map_pass(ID3D11DeviceContext* c) {
     if (g_map_pass.scissor_swapped) {
         ID3D11DeviceContext_RSSetScissorRects(c, g_map_pass.game_scissor_count, g_map_pass.game_scissors);
     }
-    g_map_pass = (typeof(g_map_pass)){0};
+    memset(&g_map_pass, 0, sizeof g_map_pass);
 }
 
 /// At a lighting draw that reads the map: makes the copies of its cb1 with the map rows changed to match the zoom
@@ -1814,7 +1814,7 @@ static bool make_filter_objects() {
             .ByteWidth = sizeof(FilterSettings), .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
-    D3D11_BLEND_DESC blue = {0};
+    D3D11_BLEND_DESC blue = {};
     blue.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_BLUE | D3D11_COLOR_WRITE_ENABLE_ALPHA;
     const D3D11_RASTERIZER_DESC raster = {
             .FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE
@@ -1921,7 +1921,7 @@ static bool have_filter_textures(ID3D11ShaderResourceView* view) {
 
 /// Our sampler for the game's comparison sampler `game`: the same, with bilinear filtering; and the sign of a
 /// blocked comparison into the filter's settings. Made once per game sampler.
-static bool have_sampler(ID3D11DeviceContext* c, ID3D11SamplerState* game) {
+static bool have_sampler(ID3D11SamplerState* game) {
     if (game == g_filter_res.game_sampler) {
         return g_filter_res.sampler != nullptr;
     }
@@ -1945,7 +1945,6 @@ static bool have_sampler(ID3D11DeviceContext* c, ID3D11SamplerState* game) {
         g_filter_res.sampler = nullptr;
         return false;
     }
-    (void)c;
     const FilterSettings values = {
             .radius_m = FILTER_RADIUS_M, .penumbra_per_m = PENUMBRA_PER_M, .max_radius_m = FILTER_MAX_RADIUS_M,
             .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
@@ -2060,7 +2059,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
     g_filter_res.in_passes = true;
     FilterState saved;
     save_filter_state(c, &saved);
-    constexpr FLOAT no_factor[4] = {0};
+    constexpr FLOAT no_factor[4] = {};
     const D3D11_VIEWPORT viewport = {
             .Width = (FLOAT)g_filter_res.width, .Height = (FLOAT)g_filter_res.height, .MaxDepth = 1.0f,
         };
@@ -2147,7 +2146,7 @@ static bool filter_draw(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_PSGetSamplers(c, 9, 1, &sampler);
     bool filtered = false;
     if (depth && gbuffer && map && sampler && have_filter_textures(gbuffer) &&
-        covers(c, g_filter_res.width, g_filter_res.height) && have_sampler(c, sampler)) {
+        covers(c, g_filter_res.width, g_filter_res.height) && have_sampler(sampler)) {
         ID3D11Resource* depth_resource = nullptr;
         ID3D11ShaderResourceView_GetResource(depth, &depth_resource);
         if (depth_resource != g_filter_res.depth) {
@@ -2248,9 +2247,8 @@ static void filter_draw_seen(ID3D11DeviceContext* c) {
 // following the game's draws
 
 /// When the game makes a pixel shader: marks the ones that read a shadow map.
-static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const SIZE_T size,
+static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
-    (void)device;
     if (g_log_shadow && size >= 20) {
         (void)ID3D11PixelShader_SetPrivateData(shader, &CHECKSUM_GUID, 16, (const unsigned char*)bytecode + 4);
     }
@@ -2266,9 +2264,8 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 
 /// When the game makes a vertex shader: marks the ones that take a character's input, and with debug_log_shadow
 /// notes its checksum, to name it in the census.
-static void vertex_shader_made(ID3D11Device* device, const void* bytecode, const SIZE_T size,
+static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                                ID3D11VertexShader* shader) {
-    (void)device;
     if (g_log_shadow && size >= 20) {
         (void)ID3D11VertexShader_SetPrivateData(shader, &CHECKSUM_GUID, 16, (const unsigned char*)bytecode + 4);
     }
@@ -2364,7 +2361,7 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
             return; // full: no more checks
         }
     }
-    ID3D11ShaderResourceView* views[CHECKED_SLOTS] = {0};
+    ID3D11ShaderResourceView* views[CHECKED_SLOTS] = {};
     ID3D11DeviceContext_PSGetShaderResources(c, 0, CHECKED_SLOTS, views);
     int slot = -1;
     for (int i = 0; i < CHECKED_SLOTS; i++) {
@@ -2385,7 +2382,7 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
         return;
     }
     g_other_readers[g_other_reader_count++] = shader;
-    unsigned char checksum[16] = {0};
+    unsigned char checksum[16] = {};
     UINT size = sizeof checksum;
     char hex[33] = "unknown";
     if (SUCCEEDED(ID3D11PixelShader_GetPrivateData(shader, &CHECKSUM_GUID, &size, checksum)) &&
@@ -2439,7 +2436,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (g_into_map) {
         map_draw(c);
         if (g_characters && !g_chars.broken && !g_chars.paused) {
-            LARGE_INTEGER start = {0};
+            LARGE_INTEGER start = {};
             if (g_log_cost) {
                 QueryPerformanceCounter(&start);
             }
@@ -2493,7 +2490,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 static void after_draw(ID3D11DeviceContext* c) {
     if (g_chars.redraw) {
         g_chars.redraw = false;
-        LARGE_INTEGER start = {0};
+        LARGE_INTEGER start = {};
         if (g_log_cost) {
             QueryPerformanceCounter(&start);
         }

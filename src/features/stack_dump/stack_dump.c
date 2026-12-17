@@ -36,6 +36,7 @@ static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
             wsmod_stack_log_all_threads(g_main_thread_id, wsmod_object_dump_frame);
         }
     }
+    // C23's unreachable() is not in MinGW-w64's <stddef.h>
     __builtin_unreachable();
 }
 

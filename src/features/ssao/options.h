@@ -28,7 +28,7 @@
 /// The largest `direct_light_percent` accepted.
 #define WSMOD_SSAO_MAX_DIRECT_LIGHT_PERCENT 100
 
-/// The keys of the [ssao] section, ending with a NULL.
+/// The keys of the [ssao] section, ending with a nullptr.
 extern const char* const WSMOD_SSAO_KEYS[];
 
 /// The settings read from the [ssao] section.

@@ -120,7 +120,7 @@ static uint8_t fire_event_detour(const int64_t context, const char* name, const 
         char event[NAME_BYTES];
         char letters[NAME_BYTES];
         char text[512] = "";
-        uint64_t slots[WSMOD_EVENT_FORMAT_MAX_ARGS] = {0};
+        uint64_t slots[WSMOD_EVENT_FORMAT_MAX_ARGS] = {};
         read_text((uint64_t)(uintptr_t)name, event, sizeof event);
         read_text((uint64_t)(uintptr_t)format, letters, sizeof letters);
         size_t count = strlen(letters);

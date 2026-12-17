@@ -24,7 +24,7 @@ static uint64_t (*g_real_handle_message)(void*, int, uint32_t, void*);
 static WSModMessageObserver g_observers[WSMOD_MAX_MESSAGE_OBSERVERS];
 static size_t g_observer_count;
 static bool g_installed;
-static _Atomic(void*) g_game; // the game object of the latest message, or NULL before the first
+static _Atomic(void*) g_game; // the game object of the latest message, or nullptr before the first
 static _Atomic int g_unused_argument; // the int the game passed with it
 
 /// Replacement for the game's message handler: runs the observers around the game's own handling.
@@ -35,7 +35,7 @@ static _Atomic int g_unused_argument; // the int the game passed with it
 /// @param message     The decoded message, passed through.
 /// @return The game's own result.
 static uint64_t handle_message_detour(void* game, const int unused, const uint32_t message_id, void* message) {
-    uint64_t tokens[WSMOD_MAX_MESSAGE_OBSERVERS] = {0};
+    uint64_t tokens[WSMOD_MAX_MESSAGE_OBSERVERS] = {};
     atomic_store(&g_game, game);
     atomic_store(&g_unused_argument, unused);
     for (size_t i = 0; i < g_observer_count; i++) {

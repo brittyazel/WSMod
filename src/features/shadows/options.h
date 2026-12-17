@@ -24,7 +24,7 @@
 /// The largest `shadow_darkness_percent` accepted (the smallest is 0).
 #define WSMOD_SHADOWS_MAX_DARKNESS_PERCENT 100
 
-/// The keys of the [shadows] section, ending with a NULL.
+/// The keys of the [shadows] section, ending with a nullptr.
 extern const char* const WSMOD_SHADOWS_KEYS[];
 
 /// The settings read from the [shadows] section.

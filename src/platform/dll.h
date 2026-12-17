@@ -15,15 +15,15 @@ typedef struct WSModDll WSModDll;
 /// Call to load a mod (or any DLL) by full path. Keep the handle to look up its exports; there is no unload.
 ///
 /// @param path   Full path of the DLL.
-/// @param error  Receives the Windows error code on failure. May be NULL.
-/// @return The loaded DLL, or NULL on failure.
+/// @param error  Receives the Windows error code on failure. May be nullptr.
+/// @return The loaded DLL, or nullptr on failure.
 [[nodiscard]] WSModDll* wsmod_dll_load(const char* path, unsigned long* error);
 
 /// Call to find an export of a DLL loaded with wsmod_dll_load, then cast the result to the real function type.
 ///
 /// @param dll   A DLL from wsmod_dll_load.
 /// @param name  The export's name.
-/// @return The export's address, or NULL if the DLL has none. The caller casts it to the right type.
+/// @return The export's address, or nullptr if the DLL has none. The caller casts it to the right type.
 [[nodiscard]] void* wsmod_dll_export(WSModDll* dll, const char* name);
 
 #endif

@@ -20,7 +20,7 @@
 /// The largest `dump_first` accepted (the smallest is 0).
 #define WSMOD_PACKET_PROBE_MAX_DUMP_FIRST 1000
 
-/// The keys of the [packet_probe] section, ending with a NULL.
+/// The keys of the [packet_probe] section, ending with a nullptr.
 extern const char* const WSMOD_PACKET_PROBE_KEYS[];
 
 /// The settings read from the [packet_probe] section.

@@ -62,11 +62,11 @@
 #define TIMINGS_PER_LOG 600
 
 // marks a pixel shader with its WSModLightingRole (ID3D11DeviceChild private data)
-static const GUID ROLE_GUID = {
+static constexpr GUID ROLE_GUID = {
         .Data1 = 0x5e1d0a0c, .Data2 = 0x2b6f, .Data3 = 0x4c9e, .Data4 = {0x9a, 0x51, 0x3d, 0x7c, 0x11, 0xa4, 0x6b, 0x02}
     };
 // IID_ID3D11DeviceContext1, written out so the loader needs no GUID library
-static const GUID CONTEXT1_IID = {
+static constexpr GUID CONTEXT1_IID = {
         .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
     };
 
@@ -93,7 +93,7 @@ static UINT g_scale; // screen pixels per texel of our occlusion textures: 2 wit
 
 static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are ignored
 static ID3D11Device* g_device;
-static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; NULL if there is none
+static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static atomic_uint g_lighting_shaders; // how many of the game's lighting shaders were made (for the log)
 // LightSunSkyPS's odd variants (the ones that apply the ambient occlusion), by variant, with a reference; made on
 // any thread, used on the one that renders
@@ -247,7 +247,7 @@ static bool make_fixed_objects() {
         };
     const D3D11_SUBRESOURCE_DATA settings_data = {.pSysMem = settings};
 
-    D3D11_BLEND_DESC opaque = {0};
+    D3D11_BLEND_DESC opaque = {};
     opaque.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     // the G-buffer target's alpha times the occlusion; its colour (the normal) is not written
     const D3D11_RENDER_TARGET_BLEND_DESC alpha_times_source = {
@@ -475,7 +475,7 @@ static void view_size(ID3D11View* view, UINT* width, UINT* height) {
 static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderTargetView* out,
                        ID3D11BlendState* blend, ID3D11ShaderResourceView* before) {
     g_in_passes = true;
-    SavedState saved = {0};
+    SavedState saved = {};
     save(c, &saved);
 
     constexpr ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
@@ -489,7 +489,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
             .Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height,
             .MaxDepth = 1.0f
         };
-    constexpr FLOAT no_factor[4] = {0};
+    constexpr FLOAT no_factor[4] = {};
 
     ID3D11DeviceContext_IASetInputLayout(c, nullptr);
     ID3D11DeviceContext_IASetPrimitiveTopology(c, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -791,7 +791,7 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
         draw->target_width = width;
         draw->target_height = height;
     }
-    D3D11_VIEWPORT viewport = {0};
+    D3D11_VIEWPORT viewport = {};
     UINT viewports = 1;
     ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
     if (viewports >= 1) {
@@ -1058,7 +1058,7 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     g_lit = nullptr;
 }
 
-/// The pixel shader bound now (with a reference, or NULL), and which lighting shader it is, from the mark
+/// The pixel shader bound now (with a reference, or nullptr), and which lighting shader it is, from the mark
 /// create_pixel_shader_detour left on it.
 static ID3D11PixelShader* g_last_shader; // the shader the last draw had, with a reference (so its address is not
 static WSModLightingShader g_last_role; // reused by another while it is remembered), and its mark
@@ -1087,7 +1087,7 @@ static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelSha
 }
 
 /// For an even LightSunSkyPS variant while the occlusion is in the G-buffer's alpha: its odd partner, which applies
-/// it. NULL to draw with the game's shader.
+/// it. nullptr to draw with the game's shader.
 static ID3D11PixelShader* partner_for(const WSModLightingShader shader) {
     if (!wsmod_round_swaps(&g_round, shader)) {
         return nullptr;
@@ -1108,7 +1108,7 @@ static ID3D11PixelShader* partner_for(const WSModLightingShader shader) {
 
 /// Before each of the game's draws: follows the lighting rounds (rounds.c decides, this does the work).
 ///
-/// @return the shader to draw with in place of the game's (see partner_for), or NULL.
+/// @return the shader to draw with in place of the game's (see partner_for), or nullptr.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         return nullptr;
@@ -1160,8 +1160,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 /// Follows whether the game's render targets include the G-buffer's normal texture, while the occlusion is fresh: the
 /// game's next draw into it makes it stale (before_draw).
 static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
-                               ID3D11DepthStencilView* depth) {
-    (void)depth;
+                               [[maybe_unused]] ID3D11DepthStencilView* depth) {
     if (!g_fresh || g_in_passes || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
         c != atomic_load_explicit(&g_context, memory_order_relaxed) || !g_scene.normal_texture) {
         return;

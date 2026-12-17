@@ -13,7 +13,7 @@
 static void test_message_patch() {
     WSModMessagePatch patch;
     char err[160];
-    uint8_t buffer[64] = {0};
+    uint8_t buffer[64] = {};
     CHECK(wsmod_message_patch_parse("", &patch, err, sizeof err) && patch.count == 0);
     CHECK(wsmod_message_patch_parse("  ", &patch, err, sizeof err) && patch.count == 0);
     CHECK(wsmod_message_patch_parse("0x10=2a000000, 0x20=01", &patch, err, sizeof err));
@@ -36,7 +36,7 @@ static void test_message_patch() {
     CHECK(!wsmod_message_patch_parse("1=01,2=01,3=01,4=01,5=01,6=01,7=01,8=01,9=01,10=01,11=01,12=01,13=01,14=01,"
                                      "15=01,16=01,17=01", &patch, err, sizeof err)); // 17 edits
     // an edit past the end changes nothing, not even the edits before it
-    uint8_t small[8] = {0};
+    uint8_t small[8] = {};
     CHECK(wsmod_message_patch_parse("0=01, 6=0203040506", &patch, err, sizeof err));
     CHECK(!wsmod_message_patch_apply(&patch, small, sizeof small) && small[0] == 0);
     CHECK(wsmod_message_patch_parse("6=0203", &patch, err, sizeof err) &&

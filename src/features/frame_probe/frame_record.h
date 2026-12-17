@@ -62,7 +62,7 @@ void wsmod_frame_draw_format(const WSModFrameDraw* draw, uint32_t draws, uint64_
 /// Call to name a DXGI format for the log.
 ///
 /// @param format  A DXGI_FORMAT value.
-/// @return Its name without the DXGI_FORMAT_ prefix, or NULL for one this table does not know (log the number).
+/// @return Its name without the DXGI_FORMAT_ prefix, or nullptr for one this table does not know (log the number).
 [[nodiscard]] const char* wsmod_dxgi_format_name(unsigned format);
 
 #endif

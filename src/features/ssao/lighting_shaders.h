@@ -35,7 +35,7 @@ typedef struct {
 
 /// Which lighting shader some bytecode is.
 ///
-/// @param bytecode  The DXBC bytecode the game passed to CreatePixelShader. May be NULL.
+/// @param bytecode  The DXBC bytecode the game passed to CreatePixelShader. May be nullptr.
 /// @param size      Its size in bytes.
 /// @return role WSMOD_LIGHTING_NONE (variant -1) for anything that is not one of the game's lighting shaders, or too
 ///         short to be DXBC.

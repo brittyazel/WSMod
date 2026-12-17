@@ -62,15 +62,15 @@ void wsmod_ini_free(WSModIni* ini);
 /// Call to find the first setting in a section that is not one of the keys you know, to catch typos.
 ///
 /// @param ini      The document.
-/// @param names    The section names that are allowed, ending with a NULL.
-/// @param line     Receives the offending line number, if there is one. May be NULL.
-/// @return The unknown section's name, or NULL if every setting belongs to a known section.
+/// @param names    The section names that are allowed, ending with a nullptr.
+/// @param line     Receives the offending line number, if there is one. May be nullptr.
+/// @return The unknown section's name, or nullptr if every setting belongs to a known section.
 [[nodiscard]] const char* wsmod_ini_unknown_section(const WSModIni* ini, const char* const* names, unsigned* line);
 
-/// One section of a document, as handed to a feature. `ini` is NULL when the settings file could not be used (it
+/// One section of a document, as handed to a feature. `ini` is nullptr when the settings file could not be used (it
 /// exists but is unreadable or has a mistake): lookups then find nothing, and wsmod_ini_section_usable says so.
 typedef struct {
-    const WSModIni* ini; ///< The document, or NULL if the settings are unusable.
+    const WSModIni* ini; ///< The document, or nullptr if the settings are unusable.
     const char* name; ///< The section's name.
 } WSModIniSection;
 
@@ -84,8 +84,8 @@ typedef struct {
 ///
 /// @param section  The section.
 /// @param key      The key.
-/// @param line     Receives the value's line number if it is set. May be NULL.
-/// @return The value, which lives as long as the document, or NULL if the key is not set.
+/// @param line     Receives the value's line number if it is set. May be nullptr.
+/// @return The value, which lives as long as the document, or nullptr if the key is not set.
 [[nodiscard]] const char* wsmod_ini_section_get(const WSModIniSection* section, const char* key, unsigned* line);
 
 /// Call to read a yes/no value: yes, true or 1 for true; no, false or 0 for false (any letter case). If the key is
@@ -118,9 +118,9 @@ typedef struct {
 /// known: every feature has it.
 ///
 /// @param section  The section.
-/// @param known    The keys the feature understands, ending with a NULL, or NULL for none.
-/// @param line     Receives the offending line number, if there is one. May be NULL.
-/// @return The unknown key, or NULL if every key is known.
+/// @param known    The keys the feature understands, ending with a nullptr, or nullptr for none.
+/// @param line     Receives the offending line number, if there is one. May be nullptr.
+/// @return The unknown key, or nullptr if every key is known.
 [[nodiscard]] const char* wsmod_ini_section_unknown_key(const WSModIniSection* section, const char* const* known,
                                                         unsigned* line);
 

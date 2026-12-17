@@ -49,7 +49,7 @@ constexpr int WSMOD_CUSTOM_SERVER_MAX_DATA_CENTER_ID = 5;
 /// Longest client argument string, including the terminator.
 constexpr int WSMOD_CUSTOM_SERVER_MAX_ARGS = 1024;
 
-/// The keys of the [custom_server] section, ending with a NULL.
+/// The keys of the [custom_server] section, ending with a nullptr.
 extern const char* const WSMOD_CUSTOM_SERVER_KEYS[];
 
 /// The settings read from the [custom_server] section.

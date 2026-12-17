@@ -18,7 +18,7 @@
 /// Longest old or new text, including the terminator (the longest address in the game's table is 175 characters).
 #define WSMOD_URL_MAPPER_MAX_RULE_TEXT 256
 
-/// The keys of the [url_mapper] section, ending with a NULL.
+/// The keys of the [url_mapper] section, ending with a nullptr.
 extern const char* const WSMOD_URL_MAPPER_KEYS[];
 
 /// One replacement: the exact text to look for, and what to put there instead (never longer).

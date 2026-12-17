@@ -58,7 +58,7 @@ typedef struct WSModApi {
     ///
     /// @param rva     Offset from the image base.
     /// @param length  How many bytes the caller will access there.
-    /// @return The pointer, or NULL if [rva, rva+length) is outside the image.
+    /// @return The pointer, or nullptr if [rva, rva+length) is outside the image.
     void*(*rva_to_ptr)(uint32_t rva, size_t length);
 
     /// Call to replace a game function with your own detour. The detour must use the same calling convention

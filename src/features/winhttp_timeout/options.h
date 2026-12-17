@@ -22,7 +22,7 @@
 /// The largest `timeout_ms` accepted.
 #define WSMOD_WINHTTP_TIMEOUT_MAX_TIMEOUT_MS 600000
 
-/// The keys of the [winhttp_timeout] section, ending with a NULL.
+/// The keys of the [winhttp_timeout] section, ending with a nullptr.
 extern const char* const WSMOD_WINHTTP_TIMEOUT_KEYS[];
 
 /// The settings read from the [winhttp_timeout] section.

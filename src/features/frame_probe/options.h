@@ -22,7 +22,7 @@
 /// The largest `frames` accepted.
 #define WSMOD_FRAME_PROBE_MAX_FRAMES 8
 
-/// The keys of the [frame_probe] section, ending with a NULL.
+/// The keys of the [frame_probe] section, ending with a nullptr.
 extern const char* const WSMOD_FRAME_PROBE_KEYS[];
 
 /// The settings read from the [frame_probe] section.

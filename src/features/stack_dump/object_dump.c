@@ -79,9 +79,9 @@ static void annotate_value(const uint64_t value, char* out, const size_t out_siz
 /// @param indent        Text put before each log line.
 /// @param address       Where the object starts.
 /// @param qwords        How many 8-byte words to log (at most OBJECT_QWORDS).
-/// @param members       Receives the address of each word that points to an object with a vtable, or NULL
+/// @param members       Receives the address of each word that points to an object with a vtable, or nullptr
 ///                      to not collect them. Holds at most MAX_OBJECTS entries.
-/// @param member_count  In and out: how many entries `members` holds. Unused when `members` is NULL.
+/// @param member_count  In and out: how many entries `members` holds. Unused when `members` is nullptr.
 static void log_object_words(const char* indent, const uint64_t address, const size_t qwords,
                              uint64_t* members, int* member_count) {
     uint64_t words[OBJECT_QWORDS];

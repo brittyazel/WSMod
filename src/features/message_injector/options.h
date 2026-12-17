@@ -36,7 +36,7 @@
 /// The largest `count` accepted.
 #define WSMOD_MESSAGE_INJECTOR_MAX_COUNT 100
 
-/// The keys of the [message_injector] section, ending with a NULL.
+/// The keys of the [message_injector] section, ending with a nullptr.
 extern const char* const WSMOD_MESSAGE_INJECTOR_KEYS[];
 
 /// The settings read from the [message_injector] section.

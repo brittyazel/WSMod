@@ -23,7 +23,7 @@ static bool lights_the_scene(const WSModRoundDraw* draw) {
 }
 
 WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) {
-    WSModRoundSteps steps = {0};
+    WSModRoundSteps steps = {};
     if (draw->shader.role == WSMOD_LIGHTING_NONE) {
         if (round->open) {
             steps.end = true;

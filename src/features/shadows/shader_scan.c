@@ -58,8 +58,8 @@ static bool program_compares(const unsigned char* code, const size_t size) {
     return false;
 }
 
-/// The data of the first chunk named `name` or `other` (NULL: only `name`), and its size; NULL if there is none or
-/// the blob is not well-formed DXBC.
+/// The data of the first chunk named `name` or `other` (nullptr: only `name`), and its size; nullptr if there is none
+/// or the blob is not well-formed DXBC.
 static const unsigned char* find_chunk(const void* bytecode, const size_t size, const char* name, const char* other,
                                        size_t* chunk_size_out) {
     const unsigned char* b = bytecode;

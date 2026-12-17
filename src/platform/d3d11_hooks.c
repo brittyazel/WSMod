@@ -105,7 +105,7 @@ static SetTargetsAndViewsFn g_real_set_targets_and_views;
 
 static WSModD3D11Draw g_draw; // the immediate context's draw being made now (only its thread writes it)
 
-/// Tells each listener about the draw. Returns the shader to draw with instead, or NULL.
+/// Tells each listener about the draw. Returns the shader to draw with instead, or nullptr.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         return nullptr;

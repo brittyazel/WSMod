@@ -11,12 +11,11 @@
 #ifndef WSMOD_SHADER_SCAN_H
 #define WSMOD_SHADER_SCAN_H
 
-#include <stdbool.h>
 #include <stddef.h>
 
 /// Whether the shader declares a comparison sampler (dcl_sampler ..., mode_comparison) in its SHDR or SHEX chunk.
 ///
-/// @param bytecode  DXBC bytecode. May be NULL.
+/// @param bytecode  DXBC bytecode. May be nullptr.
 /// @param size      Its size in bytes.
 /// @return False for anything that is not well-formed DXBC, or has no such declaration.
 [[nodiscard]] bool wsmod_shader_scan_compares(const void* bytecode, size_t size);
@@ -26,7 +25,7 @@
 /// more vertex colours) draw the environment's models, trees among them, and those without draw characters, their
 /// armour and weapons, and small skinned props (found by logging the shadow pass, 2026-12-16).
 ///
-/// @param bytecode  DXBC bytecode. May be NULL.
+/// @param bytecode  DXBC bytecode. May be nullptr.
 /// @param size      Its size in bytes.
 /// @return False for anything that is not well-formed DXBC, or has no input signature.
 [[nodiscard]] bool wsmod_shader_scan_character_vertex(const void* bytecode, size_t size);

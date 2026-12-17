@@ -19,7 +19,7 @@
 /// @param size    Size of `err`, in bytes.
 /// @param line    The line number the problem is on.
 /// @param what    What is wrong.
-/// @param detail  The offending text, or NULL for none.
+/// @param detail  The offending text, or nullptr for none.
 static void fail(char* err, const size_t size, const unsigned line, const char* what, const char* detail) {
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
@@ -45,7 +45,7 @@ static bool valid_section_name(const char* name) {
 /// @param ini      The parsed file.
 /// @param section  The section to look in.
 /// @param key      The key to look for.
-/// @return The entry, or NULL if there is none.
+/// @return The entry, or nullptr if there is none.
 static const WSModIniEntry* find(const WSModIni* ini, const char* section, const char* key) {
     for (size_t i = 0; i < ini->count; i++) {
         if (!strcmp(ini->entries[i].section, section) && !strcmp(ini->entries[i].key, key)) {

@@ -30,7 +30,7 @@
 /// How much of a packet whose number is in the `full` list is shown, in bytes.
 #define WSMOD_PACKET_LOG_MAX_FULL_BYTES 65536
 
-/// The keys of the [packet_log] section, ending with a NULL.
+/// The keys of the [packet_log] section, ending with a nullptr.
 extern const char* const WSMOD_PACKET_LOG_KEYS[];
 
 /// The settings read from the [packet_log] section.

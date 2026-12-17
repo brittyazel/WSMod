@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#pragma once
+#ifndef WSMOD_TESTS_GAME_ROWS_H
+#define WSMOD_TESTS_GAME_ROWS_H
 
 // The lighting's cb1 rows 11-14 as the game had them (debug_log_shadow, 2026-12-16): the map's u and v rows, its
 // depth row, and the reach and tap offsets (row 14: taps -1, 0, +1 texel of 4096; w = 1 / 45.25 m squared).
@@ -13,3 +14,5 @@ static constexpr float GAME_ROWS[4][4] = {
         {-9.17712e-12f, -0.000742836f, -0.0004525f, 0.961756f},
         {-0.000244141f, 0.0f, 0.000244141f, 0.000488281f},
     };
+
+#endif

@@ -25,7 +25,7 @@ constexpr int WSMOD_MAX_PATH = 260;
 /// larger than 1 MiB.
 ///
 /// @param path  Full path of the file.
-/// @return The contents as a NUL-terminated string (the caller frees it with free()), or NULL if
+/// @return The contents as a NUL-terminated string (the caller frees it with free()), or nullptr if
 ///         the file cannot be read or is larger than 1 MiB.
 [[nodiscard]] char* wsmod_files_read_text(const char* path);
 
