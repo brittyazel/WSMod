@@ -12,7 +12,8 @@
 /// A loaded DLL. Opaque: only the functions below look inside.
 typedef struct WSModDll WSModDll;
 
-/// Call to load a mod (or any DLL) by full path. Keep the handle to look up its exports; there is no unload.
+/// Call to load a mod (or any DLL) by full path. The DLLs it needs are looked for in its own folder first. Keep the
+/// handle to look up its exports; there is no unload.
 ///
 /// @param path   Full path of the DLL.
 /// @param error  Receives the Windows error code on failure. May be nullptr.

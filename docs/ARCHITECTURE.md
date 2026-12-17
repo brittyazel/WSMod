@@ -107,7 +107,7 @@ the file: `core/settings` creates it on first start from each feature's `default
 `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
-server, `ssao`, `shadows`), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
+server, `url_mapper`, `ssao`, `shadows`), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
 
 - The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section

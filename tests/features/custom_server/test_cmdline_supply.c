@@ -29,6 +29,12 @@ static void test_cmdline_supply() {
     expect_supplied(L"/foo bar", L"/auth S /lang en /foo bar");
     expect_supplied(L"/authNc x", L"/auth S /lang en /authNc x"); // only exactly /auth counts
     expect_supplied(L"/auth other /authNc other", L"/auth other /authNc other");
+    expect_supplied(L"/lang fr /auth h", L"/lang fr /auth h"); // an /auth anywhere is the caller's own
+    expect_supplied(L"/lang fr \"/AUTH\" h", L"/lang fr \"/AUTH\" h"); // quoted, any case
+    expect_supplied(L"\x2013" L"auth h", L"\x2013" L"auth h"); // an en dash, as copied from a web page
+    expect_supplied(L"\x2014" L"auth h", L"\x2014" L"auth h"); // an em dash
+    expect_supplied(L"/lang fr x/auth", L"/auth S /lang en /lang fr x/auth"); // not a switch: inside a word
+    expect_supplied(L"/foo \"\"", L"/auth S /lang en /foo \"\""); // an empty quoted word ends the scan cleanly
     wchar_t small[8];
     CHECK(!wsmod_cmdline_supply(L"", L"/auth S /lang en", small, 8));
     CHECK(!wsmod_cmdline_supply(L"/auth aaaaaaaaaaaa", L"/auth S", small, 8));

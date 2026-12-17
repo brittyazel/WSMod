@@ -152,7 +152,7 @@ minhook = static_library(
 # -------------------------- Loader ----------------------------
 # --------------------------------------------------------------
 # This is the DLL that is dropped next to WildStar64.exe as VERSION.dll
-loader_args = ['-static-libgcc', '-Wl,--kill-at']
+loader_args = ['-static-libgcc', '-Wl,--kill-at', '-Wl,--no-insert-timestamp'] # no PE timestamp: rebuilds match
 shared_library(
     'version', utils_sources, platform_sources, core_sources, feature_sources, startup_sources, proxy_sources,
     name_prefix : '',

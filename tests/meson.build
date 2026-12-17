@@ -100,6 +100,15 @@ foreach t : host_tests
     )
 endforeach
 
+# include/wsmod_api.h, the interface mods are written against, compiles as C17: mods need not be built as C23
+test('include/wsmod_api', executable(
+        'test_include_wsmod_api', files('include/test_wsmod_api.c'),
+        native : true,
+        override_options : ['c_std=c17']
+    ),
+    suite : 'host'
+)
+
 # the layering rules: utils, platform and core stay independent of what is built on them; core never includes
 # Windows headers or a feature; features stay separate from each other
 test('layering', find_program('bash'),
@@ -127,7 +136,7 @@ probe = executable(
     build_by_default : false
 )
 
-wine = find_program('wine', required : false)
+wine = find_program('wine', required : get_option('wine_test')) # -Dwine_test=enabled makes it required
 if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),

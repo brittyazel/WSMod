@@ -1,0 +1,8 @@
+# meson_options.txt - build options
+#
+# SPDX-License-Identifier: MIT
+# Part of WSMod. See the LICENSE file in the repository root.
+
+# The integration test needs wine. auto: run it when wine is found, and skip it otherwise; enabled (CI and releases):
+# a missing wine stops the configure, so the test cannot be skipped without anyone noticing.
+option('wine_test', type : 'feature', value : 'auto', description : 'Run the integration test under Wine')

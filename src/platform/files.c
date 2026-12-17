@@ -67,6 +67,10 @@ char* wsmod_files_read_text(const char* path) {
     char* text = (size != INVALID_FILE_SIZE && size <= MAX_TEXT_BYTES) ? malloc((size_t)size + 1) : nullptr;
     if (text && ReadFile(file, text, size, &got, nullptr) && got == size) {
         text[size] = '\0';
+        // a UTF-8 byte order mark (Notepad's "UTF-8 with BOM") is not part of the text
+        if (size >= 3 && memcmp(text, "\xEF\xBB\xBF", 3) == 0) {
+            memmove(text, text + 3, (size_t)size - 3 + 1);
+        }
     }
     else {
         free(text);

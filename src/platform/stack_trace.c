@@ -11,6 +11,7 @@
 
 #include "files.h"
 #include "log.h"
+#include "memory.h"
 
 #include <windows.h>
 #include <tlhelp32.h>
@@ -39,29 +40,29 @@ void wsmod_stack_describe_address(const uint64_t address, char* out, const size_
 }
 
 
-/// Logs the stack of one suspended thread.
-///
-/// @param thread_id  The thread being logged.
-/// @param context    The thread's saved registers. The walk unwinds them in place, so they are no longer
-///                   valid afterwards.
-/// @param detailed   True for the thread of interest: its header is labelled "(main thread)" and each frame is
-///                   also passed to `visitor`.
-/// @param visitor    Called for each frame when `detailed` is set; may be nullptr for none.
-static void log_thread_stack(const DWORD thread_id, CONTEXT* context, const bool detailed,
-                             const WSModFrameVisitor visitor) {
-    wsmod_log("stack: thread %lu%s", (unsigned long)thread_id, detailed ? " (main thread)" : "");
+/// One thread's stack, unwound: each frame's address and the callee-saved registers it ran with.
+typedef struct {
+    int count;
+    uint64_t rip[MAX_FRAMES];
+    WSModFrameRegisters registers[MAX_FRAMES];
+} Stack;
 
-    for (int frame = 0; frame < MAX_FRAMES && context->Rip; frame++) {
-        char where[WSMOD_MAX_PATH + 32];
-        wsmod_stack_describe_address(context->Rip, where, sizeof where);
-        wsmod_log("stack:   #%d %s", frame, where);
-        if (detailed && visitor) {
-            const WSModFrameRegisters registers = {
-                    context->Rbx, context->Rsi, context->Rdi, context->Rbp,
-                    context->R12, context->R13, context->R14, context->R15
-                };
-            visitor(frame, &registers);
-        }
+/// Unwinds a stack into `out`. It takes no lock and writes nothing to the log, so it is safe while the thread is
+/// suspended: that thread may be holding the log's lock or the loader's.
+///
+/// @param context  The thread's saved registers. The walk unwinds them in place, so they are no longer valid
+///                 afterwards.
+/// @param out      Receives the frames.
+static void unwind(CONTEXT* context, Stack* out) {
+    out->count = 0;
+    while (out->count < MAX_FRAMES && context->Rip) {
+        const WSModFrameRegisters registers = {
+                context->Rbx, context->Rsi, context->Rdi, context->Rbp,
+                context->R12, context->R13, context->R14, context->R15
+            };
+        out->rip[out->count] = context->Rip;
+        out->registers[out->count] = registers;
+        out->count++;
 
         DWORD64 image_base = 0;
         RUNTIME_FUNCTION* entry = RtlLookupFunctionEntry(context->Rip, &image_base, nullptr);
@@ -72,9 +73,34 @@ static void log_thread_stack(const DWORD thread_id, CONTEXT* context, const bool
                              &establisher, nullptr);
         }
         else {
-            // a leaf function with no unwind data: the return address is at the top of the stack
-            context->Rip = *(DWORD64*)context->Rsp;
+            // a leaf function with no unwind data: the return address is at the top of the stack (read safely: after
+            // a bad unwind step the stack pointer may point anywhere)
+            uint64_t return_address = 0;
+            if (!wsmod_memory_read(context->Rsp, &return_address, sizeof return_address)) {
+                break;
+            }
+            context->Rip = return_address;
             context->Rsp += 8;
+        }
+    }
+}
+
+/// Logs an unwound stack, one line a frame.
+///
+/// @param thread_id  The thread it is.
+/// @param stack      Its frames.
+/// @param detailed   True for the thread of interest: its header is labelled "(main thread)" and each frame is
+///                   also passed to `visitor`.
+/// @param visitor    Called for each frame when `detailed` is set; may be nullptr for none.
+static void log_stack(const DWORD thread_id, const Stack* stack, const bool detailed,
+                      const WSModFrameVisitor visitor) {
+    wsmod_log("stack: thread %lu%s", (unsigned long)thread_id, detailed ? " (main thread)" : "");
+    for (int frame = 0; frame < stack->count; frame++) {
+        char where[WSMOD_MAX_PATH + 32];
+        wsmod_stack_describe_address(stack->rip[frame], where, sizeof where);
+        wsmod_log("stack:   #%d %s", frame, where);
+        if (detailed && visitor) {
+            visitor(frame, &stack->registers[frame]);
         }
     }
 }
@@ -90,6 +116,7 @@ void wsmod_stack_log_all_threads(const uint32_t detail_thread_id, const WSModFra
     }
 
     wsmod_log("stack: ---- all threads ----");
+    static Stack stack; // about 4 KB: kept off the stack of a thread that may be short of it
     THREADENTRY32 entry = {.dwSize = sizeof entry};
     for (BOOL more = Thread32First(snapshot, &entry); more; more = Thread32Next(snapshot, &entry)) {
         if (entry.th32OwnerProcessID != pid || entry.th32ThreadID == self) {
@@ -100,11 +127,16 @@ void wsmod_stack_log_all_threads(const uint32_t detail_thread_id, const WSModFra
             continue;
         }
         if (SuspendThread(thread) != (DWORD)-1) {
+            // only unwind while it is suspended: describing and logging the frames can wait on a lock it holds
             CONTEXT context = {.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER};
-            if (GetThreadContext(thread, &context)) {
-                log_thread_stack(entry.th32ThreadID, &context, entry.th32ThreadID == detail_thread_id, visitor);
+            const bool read = GetThreadContext(thread, &context);
+            if (read) {
+                unwind(&context, &stack);
             }
             ResumeThread(thread);
+            if (read) {
+                log_stack(entry.th32ThreadID, &stack, entry.th32ThreadID == detail_thread_id, visitor);
+            }
         }
         CloseHandle(thread);
     }
@@ -117,5 +149,7 @@ void wsmod_stack_log_current_thread(const char* reason) {
     CONTEXT context;
     RtlCaptureContext(&context);
     wsmod_log("stack: %s", reason);
-    log_thread_stack(GetCurrentThreadId(), &context, false, nullptr);
+    Stack stack;
+    unwind(&context, &stack);
+    log_stack(GetCurrentThreadId(), &stack, false, nullptr);
 }

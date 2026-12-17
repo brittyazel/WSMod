@@ -80,7 +80,7 @@ another server (host name or IP, optional port). The generated arguments are the
 | Started with | The game sees |
 |---|---|
 | nothing (just the program) | the arguments built from `settings.ini` (Bezgelor by default) |
-| `/auth host /authNc host ...` | exactly those arguments; `settings.ini` is ignored |
+| `/auth host /authNc host ...`, or any line with `/auth` in it | exactly those arguments; `settings.ini` is ignored |
 | `/lang fr` (no `/auth`) | the `settings.ini` arguments, then `/lang fr` |
 | `/auth ...` with no program name (an old starter script) | unchanged, no hook installed |
 

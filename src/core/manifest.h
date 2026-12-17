@@ -25,8 +25,9 @@
 constexpr int WSMOD_MAX_PATCHES = 256;
 /// Longest patch name, including the terminator.
 constexpr int WSMOD_MAX_NAME = 64;
-/// Image base the decompilation addresses assume.
-constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull;
+/// Image base the decompilation addresses assume. The same macro as include/wsmod_api.h's, written identically so
+/// a file may include both.
+#define WSMOD_PREFERRED_BASE 0x140000000ull
 
 /// One byte patch from the manifest.
 typedef struct {

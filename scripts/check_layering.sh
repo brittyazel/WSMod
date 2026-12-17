@@ -3,6 +3,8 @@
 #
 # Usage: scripts/check_layering.sh        (run by `meson test --suite host`)
 # Rules (see docs/ARCHITECTURE.md):
+#   0. Project headers are included by a path relative to the including file. A path from the repository root
+#      ("src/...") also compiles, since meson puts the root on the include path, but rules 1-5 would not see it.
 #   1. src/utils/ depends on nothing else in the project: no Windows headers, no platform, core or features.
 #   2. src/platform/ is the base for everything above it: it never includes core or features.
 #   3. src/core/ is the machinery: it never includes a Windows header (every call into Windows goes through
@@ -28,6 +30,11 @@ report() {
     echo "$2" >&2
     status=1
 }
+
+# 0. no include by a path from the repository root
+if hits=$(grep -rnE "${INCLUDE}\"(\./)*src/" src --include='*.[ch]'); then
+    report "include project headers relative to the file, not as \"src/...\":" "$hits"
+fi
 
 # 1. utils stands alone
 if hits=$(grep -nE "${INCLUDE}(${WINDOWS_HEADER}|\"(\.\./)*(platform|core|features)/)" src/utils/*.[ch]); then

@@ -23,6 +23,23 @@ bool wsmod_hook_init() {
     return true;
 }
 
+/// Enables a hook MinHook has just created; if that fails, removes it again, so a later attempt on the same target
+/// is not refused as already created.
+///
+/// @param status  What creating the hook returned.
+/// @param target  The hooked function.
+/// @return MH_OK, or why the hook is not in place.
+static MH_STATUS enable_created(MH_STATUS status, void* target) {
+    if (status != MH_OK) {
+        return status;
+    }
+    status = MH_EnableHook(target);
+    if (status != MH_OK) {
+        MH_RemoveHook(target);
+    }
+    return status;
+}
+
 /// Resolves the RVA to an address, creates the MinHook detour and enables it.
 bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     void* target = wsmod_game_image_rva_to_ptr(rva, 1);
@@ -31,10 +48,7 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
         return false;
     }
 
-    MH_STATUS status = MH_CreateHook(target, detour, original);
-    if (status == MH_OK) {
-        status = MH_EnableHook(target);
-    }
+    const MH_STATUS status = enable_created(MH_CreateHook(target, detour, original), target);
     if (status != MH_OK) {
         wsmod_log("hook: rva 0x%X failed: %s", rva, MH_StatusToString(status));
         return false;
@@ -46,10 +60,7 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 /// Finds the export by module and function name, creates the MinHook detour and enables it.
 bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original) {
     void* target = nullptr;
-    MH_STATUS status = MH_CreateHookApiEx(module, function, detour, original, &target);
-    if (status == MH_OK) {
-        status = MH_EnableHook(target);
-    }
+    const MH_STATUS status = enable_created(MH_CreateHookApiEx(module, function, detour, original, &target), target);
     if (status != MH_OK) {
         wsmod_log("hook: %s failed: %s", function, MH_StatusToString(status));
         return false;
@@ -64,10 +75,7 @@ bool wsmod_hook_install_address(void* target, const char* name, void* detour, vo
         wsmod_log("hook: %s has no address", name);
         return false;
     }
-    MH_STATUS status = MH_CreateHook(target, detour, original);
-    if (status == MH_OK) {
-        status = MH_EnableHook(target);
-    }
+    const MH_STATUS status = enable_created(MH_CreateHook(target, detour, original), target);
     if (status != MH_OK) {
         wsmod_log("hook: %s at %p failed: %s", name, target, MH_StatusToString(status));
         return false;

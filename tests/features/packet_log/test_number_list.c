@@ -22,6 +22,7 @@ static void test_number_list() {
     CHECK(wsmod_number_list_parse("0xffff", &list, err, sizeof err) && wsmod_number_list_contains(&list, 0xffff));
     CHECK(!wsmod_number_list_parse("0x10000", &list, err, sizeof err) && err[0]);
     CHECK(!wsmod_number_list_parse("-1", &list, err, sizeof err));
+    CHECK(wsmod_number_list_parse("0111", &list, err, sizeof err) && wsmod_number_list_contains(&list, 111));
     CHECK(!wsmod_number_list_parse("abc", &list, err, sizeof err));
     CHECK(!wsmod_number_list_parse("1,,2", &list, err, sizeof err));
     CHECK(!wsmod_number_list_parse("1,", &list, err, sizeof err) || list.count == 1); // a trailing comma is harmless

@@ -218,7 +218,11 @@ static bool have_character_map(ID3D11DeviceContext* c) {
         wsmod_log("shadows: could not make the character map; characters' shadows take sky light only by their height");
         g_chars.broken = true;
         RELEASE(g_chars.view);
+        RELEASE(g_chars.target);
+        RELEASE(g_chars.texture);
         g_chars.view = nullptr;
+        g_chars.target = nullptr;
+        g_chars.texture = nullptr;
         return false;
     }
     ID3D11DeviceContext_ClearDepthStencilView(c, g_chars.target, D3D11_CLEAR_DEPTH, g_chars.clear_depth, 0);
@@ -962,6 +966,38 @@ static ID3D11Buffer* g_saved_rows; // the game's cb1, with a reference
 static UINT g_saved_rows_first;
 static UINT g_saved_rows_count;
 
+/// Gives back what make_refit_objects made before one of its steps failed.
+static void release_refit_objects() {
+    RELEASE(g_refit_res.shader);
+    RELEASE(g_refit_res.zoom);
+    RELEASE(g_refit_res.raw_view);
+    RELEASE(g_refit_res.raw);
+    RELEASE(g_refit_res.rows);
+    RELEASE(g_refit_res.unshadowed_view);
+    RELEASE(g_refit_res.unshadowed_raw);
+    RELEASE(g_refit_res.unshadowed);
+    RELEASE(g_refit_res.identity);
+    RELEASE(g_refit_res.probe);
+    RELEASE(g_refit_res.probe_view);
+    RELEASE(g_refit_res.probe_raw);
+    g_refit_res.shader = nullptr;
+    g_refit_res.zoom = nullptr;
+    g_refit_res.raw_view = nullptr;
+    g_refit_res.raw = nullptr;
+    g_refit_res.rows = nullptr;
+    g_refit_res.unshadowed_view = nullptr;
+    g_refit_res.unshadowed_raw = nullptr;
+    g_refit_res.unshadowed = nullptr;
+    g_refit_res.identity = nullptr;
+    g_refit_res.probe = nullptr;
+    g_refit_res.probe_view = nullptr;
+    g_refit_res.probe_raw = nullptr;
+    for (int i = 0; i < READBACK_SLOTS; i++) {
+        RELEASE(g_refit_res.readback[i]);
+        g_refit_res.readback[i] = nullptr;
+    }
+}
+
 /// Makes the compute shader and buffers, once. On failure the refit turns itself off.
 static bool make_refit_objects() {
     if (g_refit_res.made) {
@@ -1023,6 +1059,7 @@ static bool make_refit_objects() {
     if (!made) {
         wsmod_log("shadows: could not make the refit's shader or buffers; no refit and no filter");
         g_refit_res.broken = true;
+        release_refit_objects();
     }
     return made;
 }
@@ -1833,6 +1870,20 @@ static bool make_filter_objects() {
     if (!made) {
         wsmod_log("shadows: could not make the filter's shaders or states; the game's filter stays");
         g_filter_res.broken = true;
+        RELEASE(g_filter_res.vertex);
+        RELEASE(g_filter_res.filter);
+        RELEASE(g_filter_res.compose);
+        RELEASE(g_filter_res.settings);
+        RELEASE(g_filter_res.write_blue);
+        RELEASE(g_filter_res.raster);
+        RELEASE(g_filter_res.no_depth);
+        g_filter_res.vertex = nullptr;
+        g_filter_res.filter = nullptr;
+        g_filter_res.compose = nullptr;
+        g_filter_res.settings = nullptr;
+        g_filter_res.write_blue = nullptr;
+        g_filter_res.raster = nullptr;
+        g_filter_res.no_depth = nullptr;
     }
     return made;
 }

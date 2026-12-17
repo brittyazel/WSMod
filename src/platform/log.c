@@ -55,12 +55,13 @@ void wsmod_log(const char* format, ...) {
         return;
     }
 
-    // append the caller's message after the timestamp, leaving room for the newline
+    // append the caller's message after the timestamp, leaving room for the newline: a message cut short ends at
+    // sizeof line - 2, where its terminator goes, and the newline takes that place
     va_start(args, format);
-    const int message = vsnprintf(line + n, sizeof line - 2 - (size_t)n, format, args);
+    const int message = vsnprintf(line + n, sizeof line - 1 - (size_t)n, format, args);
     va_end(args);
     if (message < 0) {
-        n += snprintf(line + n, sizeof line - 2 - (size_t)n, "(log: bad format \"%s\")", format);
+        n += snprintf(line + n, sizeof line - 1 - (size_t)n, "(log: bad format \"%s\")", format);
     }
     else {
         n += message;

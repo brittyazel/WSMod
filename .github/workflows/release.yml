@@ -2,13 +2,14 @@
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #
-# The tag must match the version in meson.build. The release carries the zip and SHA256SUMS.
+# The tag must match the version in meson.build. The release is created only after the tests pass, and
+# carries the zip and SHA256SUMS. Do not create the release by hand on GitHub: the workflow makes it.
 #
 # SPDX-License-Identifier: MIT
 name: release
 on:
-  release:
-    types: [ published ]
+  push:
+    tags: [ 'v*' ]
 
 permissions:
   contents: write
@@ -31,7 +32,7 @@ jobs:
 
       - name: Build and test
         run: |
-          meson setup buildDir --cross-file cross/mingw64.txt
+          meson setup buildDir --cross-file cross/mingw64.txt -Dwine_test=enabled
           meson compile -C buildDir
           meson test -C buildDir --print-errorlogs
 

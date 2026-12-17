@@ -14,6 +14,9 @@ and a passing test run.
    - `SHA256SUMS`: SHA-256 of the zip and of the bare `version.dll`
 5. Edit the generated release notes if needed, and say which game build it was tested against.
 
+Don't create the release by hand on GitHub: pushing the tag is what starts the workflow, and it creates the
+release only once the tests have passed.
+
 To try the packaging locally: `meson compile -C buildDir && scripts/package_release.sh buildDir dist`.
 
 ## Verifying a download
@@ -21,8 +24,10 @@ To try the packaging locally: `meson compile -C buildDir && scripts/package_rele
 sha256sum -c SHA256SUMS --ignore-missing     # Linux/macOS
 Get-FileHash WSMod-0.2.0-win64.zip -Algorithm SHA256   # Windows PowerShell; compare with SHA256SUMS
 ```
-The zip is reproducible: building the same tag again gives the same zip contents (timestamps are fixed).
-The DLL bytes depend on the compiler version, so compare the zip checksum only against the published one.
+Building the same tag again with the same compiler gives the same `version.dll` (the link leaves out the
+PE timestamp) and the same zip (the zip's timestamps are fixed). A different MinGW GCC version gives
+different DLL bytes, so a checksum from your own build matches the published one only with the compiler the
+release used (the GCC in the GitHub runner's `gcc-mingw-w64-x86-64` package).
 
 ## Antivirus false positives
 `version.dll` is a proxy DLL that hooks the game's entry point. Heuristic scanners often flag that pattern

@@ -55,13 +55,35 @@ static int compare_names(const void* left, const void* right) {
     return wsmod_text_compare_nocase((const char*)left, (const char*)right);
 }
 
+/// Whether a file name ends in ".dll", in any case. Windows matches "*.dll" against short 8.3 names too, so a mod
+/// renamed to "foo.dll_off" to switch it off (short name FOO~1.DLL) would otherwise still be found.
+///
+/// @param name  The file name.
+/// @return True for a DLL.
+static bool is_dll_name(const char* name) {
+    const size_t length = strlen(name);
+    return length > 4 && wsmod_text_compare_nocase(name + length - 4, ".dll") == 0;
+}
+
 /// Lists the DLLs in a folder, sorted by name.
 ///
 /// @param folder  Full path of the folder.
 /// @param names   Receives the file names.
 /// @return How many names were stored.
 static size_t list_dlls(const char* folder, char names[MAX_MODS][WSMOD_MAX_PATH]) {
-    const size_t count = wsmod_files_list(folder, "*.dll", names, MAX_MODS);
+    const size_t found = wsmod_files_list(folder, "*.dll", names, MAX_MODS);
+    size_t count = 0;
+    for (size_t i = 0; i < found; i++) {
+        if (is_dll_name(names[i])) {
+            memmove(names[count++], names[i], WSMOD_MAX_PATH);
+        }
+        else {
+            wsmod_log("mods: skipped '%s', which is not named .dll", names[i]);
+        }
+    }
+    if (found == (size_t)MAX_MODS) {
+        wsmod_log("mods: wsmod\\mods holds %d or more DLLs; only %d are looked at", MAX_MODS, MAX_MODS);
+    }
     qsort(names, count, WSMOD_MAX_PATH, compare_names);
     return count;
 }

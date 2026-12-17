@@ -5,9 +5,12 @@
 //
 //   in                                         result
 //   /auth host /lang en                        unchanged (the caller gave its own)
+//   /lang en /auth host                        unchanged (an /auth anywhere counts)
 //   (empty)                                    <wanted>
 //   /foo bar                                   <wanted> /foo bar   (extra arguments are kept)
 //   /authNc x                                  <wanted> /authNc x  (only exactly /auth counts)
+//
+// The auth switch may start with '/', '-', or an en or em dash, as any switch the game reads, in any case.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -5,6 +5,8 @@
 
 #include "options.h"
 
+#include "../../utils/text.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -26,9 +28,8 @@ static bool read_id(const WSModIniSection* section, uint32_t* out, char* err, co
     if (!text) {
         return true;
     }
-    char* end = nullptr;
-    const unsigned long value = strtoul(text, &end, 0);
-    if (end == text || *end != '\0' || value > WSMOD_MESSAGE_INJECTOR_MAX_ID) {
+    uint64_t value = 0;
+    if (!wsmod_text_to_number(text, &value) || value > WSMOD_MESSAGE_INJECTOR_MAX_ID) {
         snprintf(err, err_size, "line %u: id: expected a message number from 0 (none) to 0x%x: %s", line,
                  WSMOD_MESSAGE_INJECTOR_MAX_ID, text);
         return false;

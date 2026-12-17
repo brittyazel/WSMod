@@ -164,6 +164,12 @@ expect "edited: patches still apply"                  "$DIR/stdout2.txt" "value=
 expect "edited: file was kept, not recreated"         "$SETTINGS" "test.example.org"
 expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created"
 
+# run 2a: a file saved with a UTF-8 byte order mark (Notepad's "UTF-8 with BOM") is read like any other
+{ printf '\xef\xbb\xbf'; printf '%s\n' '# saved by Notepad' '[custom_server]' 'auth = bom.example.org'; } > "$SETTINGS"
+run_again stdout2a.txt
+expect "byte order mark: the file is used"            "$DIR/stdout2a.txt" "argv1=bom.example.org"
+expect_not "byte order mark: not rejected"            "$DIR/wsmod.log"    "rejected"
+
 # run 2b: the six arguments are separate settings: the login, NCSoft login and patcher servers can all differ
 printf '%s\n' '[custom_server]' 'auth = a.example' 'auth_nc = b.example' 'patcher = c.example' 'settings_key = Other' > "$SETTINGS"
 run_again stdout2b.txt

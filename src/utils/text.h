@@ -9,6 +9,8 @@
 #ifndef WSMOD_TEXT_H
 #define WSMOD_TEXT_H
 
+#include <stdint.h>
+
 /// Call to strip surrounding whitespace from a string you own. Use the returned pointer, not the original,
 /// since leading whitespace is skipped.
 ///
@@ -20,6 +22,13 @@ char* wsmod_text_trim(char* text);
 ///
 /// @param line  The line to cut; modified.
 void wsmod_text_strip_comment(char* line);
+
+/// Call to read a whole number written in decimal or as 0x hex. A leading 0 is decimal, not octal: "0111" is 111.
+///
+/// @param text  The text, with nothing before or after the number (no sign, no spaces).
+/// @param out   Receives the number; left as it is on failure.
+/// @return False unless the whole text is a number that fits in 64 bits.
+[[nodiscard]] bool wsmod_text_to_number(const char* text, uint64_t* out);
 
 /// Use to compare file or executable names without regard to case. The result is signed like strcmp.
 ///

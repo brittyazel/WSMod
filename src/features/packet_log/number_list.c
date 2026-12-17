@@ -5,6 +5,8 @@
 
 #include "number_list.h"
 
+#include "../../utils/text.h"
+
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -34,9 +36,8 @@ bool wsmod_number_list_parse(const char* text, WSModNumberList* out, char* err, 
             }
             memcpy(piece, p, (size_t)(end - p));
             piece[end - p] = '\0';
-            char* number_end = nullptr;
-            const unsigned long value = strtoul(piece, &number_end, 0);
-            if (*number_end != '\0' || piece[0] == '-' || value > 0xffff) {
+            uint64_t value = 0;
+            if (!wsmod_text_to_number(piece, &value) || value > 0xffff) {
                 snprintf(err, err_size, "not a message number from 0 to 0xffff: %s", piece);
                 return false;
             }

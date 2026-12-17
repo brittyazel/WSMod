@@ -118,6 +118,7 @@ typedef struct {
     ID3D11PixelShader* direct_detail;
     ID3D11Buffer* camera; // the copy of the game's camera constants
     ID3D11Buffer* settings; // radius, strength, bias, scale; the same for the detail, and direct; the fades
+    ID3D11Buffer* sky_only; // the same with direct 0: for a round whose lit image could not be copied
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11BlendState* darken; // the lit image's colour times the source's alpha, plus the source's colour
@@ -237,15 +238,19 @@ static bool make_fixed_objects() {
     const D3D11_BUFFER_DESC camera_desc = {
             .ByteWidth = CAMERA_BYTES, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
-    const float settings[12] = {
+    float settings[12] = {
             g_radius, g_strength, g_radius * 0.02f, (float)g_scale,
             g_detail_radius, g_detail_strength, g_detail_radius * 0.02f, g_direct,
             g_fade * 0.5f, g_fade, g_detail_fade * 0.5f, g_detail_fade,
         };
+    float sky_only[12];
+    memcpy(sky_only, settings, sizeof sky_only);
+    sky_only[7] = 0.0f; // direct
     const D3D11_BUFFER_DESC settings_desc = {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
     const D3D11_SUBRESOURCE_DATA settings_data = {.pSysMem = settings};
+    const D3D11_SUBRESOURCE_DATA sky_only_data = {.pSysMem = sky_only};
 
     D3D11_BLEND_DESC opaque = {};
     opaque.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -295,6 +300,7 @@ static bool make_fixed_objects() {
             nullptr, &g_res.direct_detail)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &camera_desc, nullptr, &g_res.camera)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
+        SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &sky_only_data, &g_res.sky_only)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply_alpha, &g_res.multiply_alpha)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &darken, &g_res.darken)) &&
@@ -480,7 +486,8 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
 
     constexpr ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
     const bool detail = g_detail_radius > 0;
-    ID3D11Buffer* const constants[2] = {g_res.camera, g_res.settings};
+    // without the copy of the lit image there are no direct passes, so the G-buffer's alpha gets all the occlusion
+    ID3D11Buffer* const constants[2] = {g_res.camera, g_lit_saved ? g_res.settings : g_res.sky_only};
     const D3D11_VIEWPORT ao_viewport = {
             .Width = (FLOAT)g_res.ao_width, .Height = (FLOAT)g_res.ao_height,
             .MaxDepth = 1.0f
@@ -958,10 +965,9 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_backup,
                                      (ID3D11Resource*)g_scene.normal_texture);
     *(g_fresh ? &g_reused : &g_computed) += 1;
+    // the copy first: whether there is one decides how much of the occlusion the G-buffer's alpha gets
+    g_lit_saved = g_direct > 0 && !g_show_ao && save_lit(c);
     run_passes(c, !g_fresh, g_scene.normal_target, g_res.multiply_alpha, nullptr);
-    if (g_direct > 0 && !g_show_ao) {
-        g_lit_saved = save_lit(c);
-    }
     timing_end(c, timing);
     say_running(width, height);
     return true;

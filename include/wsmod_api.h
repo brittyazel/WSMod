@@ -11,6 +11,7 @@
 //
 // C++ mods work too (the header is extern "C"-safe), but WSModInit must be declared extern "C".
 // The only things crossing the boundary are plain C types, so the compiler's C++ ABI never matters.
+// The header itself needs only C99 or C++11: a mod may be built with any of them.
 //
 // Addresses are RVAs: an offset from the image base. A decompiler address
 // (0x14034a3a0) minus WSMOD_PREFERRED_BASE (0x140000000) is the RVA.
@@ -24,16 +25,21 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
+#include <stdbool.h> // bool is a keyword only from C23 on
+#endif
 
 #ifdef __cplusplus
 extern "C" {
 
 #endif
 
+// macros, not constexpr: the header must work for mods built as C before C23
+
 /// Version of this interface. A mod should check WSModApi::version against it.
-constexpr unsigned WSMOD_API_VERSION = 1u;
+#define WSMOD_API_VERSION 1u
 /// Image base the decompilation addresses assume: a decompiler address minus this is the RVA.
-constexpr unsigned long long WSMOD_PREFERRED_BASE = 0x140000000ull;
+#define WSMOD_PREFERRED_BASE 0x140000000ull
 
 /// Marks a function a DLL exports (put it on WSModInit).
 #ifdef _WIN32

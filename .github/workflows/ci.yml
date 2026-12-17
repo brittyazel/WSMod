@@ -16,7 +16,7 @@ jobs:
           sudo apt-get install -y meson ninja-build gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 wine64
 
       - name: Configure (cross build for Windows)
-        run: meson setup buildDir --cross-file cross/mingw64.txt
+        run: meson setup buildDir --cross-file cross/mingw64.txt -Dwine_test=enabled
 
       - name: Build
         run: meson compile -C buildDir

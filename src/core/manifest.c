@@ -37,18 +37,13 @@ static void fail(char* err, const size_t size, const unsigned line, const char* 
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
-/// Reads a number written in decimal, 0x-hex or 0-octal.
+/// Reads a number written in decimal or 0x hex (a leading 0 is not octal).
 ///
 /// @param text  The text to read.
 /// @param out   Receives the number.
 /// @return False unless the whole text is a number.
 static bool parse_number(const char* text, uint64_t* out) {
-    char* end;
-    if (*text == '\0') {
-        return false;
-    }
-    *out = strtoull(text, &end, 0);
-    return *end == '\0';
+    return wsmod_text_to_number(text, out);
 }
 
 /// Reads a yes/no value: yes/true/1 or no/false/0.

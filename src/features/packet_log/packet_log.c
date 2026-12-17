@@ -144,8 +144,8 @@ static void write_line(const char* direction, void* cipher, const char* label, c
 /// @param buffer     The packet in the clear: a two-byte number, then the payload.
 /// @param length     Its length in bytes.
 static void log_packet(const char* direction, void* cipher, const uint8_t* buffer, const uint32_t length) {
-    if (length < 2) {
-        return;
+    if (length < 2 || atomic_load(&g_logged) >= g_limit) {
+        return; // past the limit, no packet is unwrapped or looked up again
     }
     const uint16_t number = (uint16_t)(buffer[0] | buffer[1] << 8);
     uint16_t inner = 0;
