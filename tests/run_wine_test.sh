@@ -60,7 +60,10 @@ expect "program output: refused patch left function alone" "$DIR/stdout.txt" "un
 expect "program output: hooked function still correct"     "$DIR/stdout.txt" "add=5"
 if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} \[[0-9]+\] ' "$DIR/wsmod.log")" -eq 0 ]; then
     echo "ok   log: every line starts with a timestamp"; else echo "FAIL log: line without timestamp"; fail=1; fi
-expect "log: entry hook ran the startup sequence"          "$DIR/wsmod.log"  "startup: WSMod 0.1.4, image base"
+# the startup line, with whatever version the build carries (meson.build's), as long as one reached the DLL
+if grep -qE 'startup: WSMod [^ ,]+, image base' "$DIR/wsmod.log" && ! grep -qF 'startup: WSMod unknown,' "$DIR/wsmod.log"; then
+    echo "ok   log: entry hook ran the startup sequence, with the build's version"
+else echo "FAIL log: no startup line with a version"; fail=1; fi
 expect "log: patch applied"                                "$DIR/wsmod.log"  "patch 'value_41_to_42' (rva $VALUE_RVA): applied"
 expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
 expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialised"
