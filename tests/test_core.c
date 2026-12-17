@@ -69,7 +69,8 @@ static void test_ini() {
     char err[160];
     unsigned line = 0;
 
-    const char* good = "# top comment\n\n[alpha]\nname = one  # trailing comment\nempty =\n\n[beta_2]\nname = two\r\nflag = Yes\n";
+    const char* good =
+        "# top comment\n\n[alpha]\nname = one  # trailing comment\nempty =\n\n[beta_2]\nname = two\r\nflag = Yes\n";
     CHECK(wsmod_ini_parse(good, &ini, err, sizeof err));
     WSModIniSection alpha = {&ini, "alpha"}, beta = {&ini, "beta_2"}, absent = {&ini, "nope"};
     CHECK(!strcmp(wsmod_ini_section_get(&alpha, "name", &line), "one") && line == 4);
@@ -90,8 +91,9 @@ static void test_ini() {
 
     // whole numbers: unset leaves the default; out-of-range, signs, spaces and trailing text are rejected
     WSModIni nums_ini;
-    CHECK(wsmod_ini_parse("[n]\nok = 2500\nlow = 5\nhigh = 700000\nneg = -3\ntext = 12ab\nblank =\nbig = 99999999999999999999\n",
-                          &nums_ini, err, sizeof err));
+    CHECK(wsmod_ini_parse(
+        "[n]\nok = 2500\nlow = 5\nhigh = 700000\nneg = -3\ntext = 12ab\nblank =\nbig = 99999999999999999999\n",
+        &nums_ini, err, sizeof err));
     WSModIniSection nums = {&nums_ini, "n"};
     uint32_t number = 7;
     CHECK(wsmod_ini_section_uint(&nums, "ok", 1000, 600000, &number, err, sizeof err) && number == 2500);
@@ -147,7 +149,8 @@ static void test_ini() {
             {"[bad name]\nk = 1\n", "line 1: bad section name"},
             {"[a]\n = 1\n", "line 2: missing key"},
             {"[a]\nk = 1\nk = 2\n", "line 3: key given twice"},
-            {"[a]\nk = 1\n[b]\nk = 2\n[a]\nk = 3\n", "line 6: key given twice"}, // a section may be reopened, a key may not repeat
+            {"[a]\nk = 1\n[b]\nk = 2\n[a]\nk = 3\n", "line 6: key given twice"},
+            // a section may be reopened, a key may not repeat
         };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         CHECK(!wsmod_ini_parse(bad[i].text, &ini, err, sizeof err));
@@ -158,7 +161,8 @@ static void test_ini() {
     // the same key in two different sections is fine
     CHECK(wsmod_ini_parse("[a]\nk = 1\n[b]\nk = 2\n", &ini, err, sizeof err));
     WSModIniSection sa = {&ini, "a"}, sb = {&ini, "b"};
-    CHECK(!strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") && !strcmp(wsmod_ini_section_get(&sb, "k", nullptr), "2"));
+    CHECK(!strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") && !strcmp(wsmod_ini_section_get(&sb, "k", nullptr),
+        "2"));
     wsmod_ini_free(&ini);
 
     // capacity: one more than fits is refused, not silently dropped
@@ -377,7 +381,8 @@ static void test_cmdline_words() {
     CHECK(length == 5 && !wcscmp(rest, L"  /lang"));
     wsmod_cmdline_first_word(L"", &word, &length);
     CHECK(length == 0 && !wsmod_cmdline_is_switch(word, length));
-    CHECK(wsmod_cmdline_is_switch(L"/a", 2) && wsmod_cmdline_is_switch(L"-a", 2) && wsmod_cmdline_is_switch(L"\x2013" L"a", 2));
+    CHECK(wsmod_cmdline_is_switch(L"/a", 2) && wsmod_cmdline_is_switch(L"-a", 2) && wsmod_cmdline_is_switch(L"\x2013"
+        L"a", 2));
     CHECK(!wsmod_cmdline_is_switch(L"a.exe", 5));
     CHECK(!wcscmp(wsmod_cmdline_skip_space(L" \t x"), L"x"));
 }
@@ -609,8 +614,10 @@ static void test_object_ids() {
 
 // test_frame_record: draws of one pass merge, the line names every part, empty slots are left off.
 static void test_frame_record() {
-    WSModFrameDraw a = {.call = "DrawIndexed", .count = 36, .instances = 1, .vs = 3, .ps = 45, .ds = 2,
-                        .viewport_width = 3440, .viewport_height = 1440, .depth_test = true, .depth_write = true};
+    WSModFrameDraw a = {
+            .call = "DrawIndexed", .count = 36, .instances = 1, .vs = 3, .ps = 45, .ds = 2,
+            .viewport_width = 3440, .viewport_height = 1440, .depth_test = true, .depth_write = true
+        };
     a.rt[0] = 7;
     a.srv[0] = 7;
     a.srv[1] = WSMOD_FRAME_UNTRACKED;
@@ -630,10 +637,12 @@ static void test_frame_record() {
     char line[256];
     wsmod_frame_draw_format(&a, 12, 4320, line, sizeof line);
     CHECK(strcmp(line, "draw x12 DrawIndexed 4320 | vs 3 ps 45 | rt 7 ds 2 | t 7 x - 12 | vp 3440x1440 | "
-                       "depth test+write") == 0);
+        "depth test+write") == 0);
 
-    WSModFrameDraw fullscreen = {.call = "DrawInstanced", .count = 4, .instances = 2, .vs = 1, .ps = 9,
-                                 .viewport_width = 52, .viewport_height = 52, .blend = true};
+    WSModFrameDraw fullscreen = {
+            .call = "DrawInstanced", .count = 4, .instances = 2, .vs = 1, .ps = 9,
+            .viewport_width = 52, .viewport_height = 52, .blend = true
+        };
     fullscreen.rt[0] = WSMOD_FRAME_UNTRACKED;
     wsmod_frame_draw_format(&fullscreen, 1, 4, line, sizeof line);
     CHECK(strcmp(line, "draw x1 DrawInstanced 4 (2 instances) | vs 1 ps 9 | rt x | | vp 52x52 | blend") == 0);
@@ -681,6 +690,64 @@ static void test_shader_scan() {
     CHECK(!wsmod_shader_scan_compares(blob, size));
     CHECK(!wsmod_shader_scan_compares(nullptr, 0));
     CHECK(!wsmod_shader_scan_compares("not a shader at all, but long enough", 36));
+}
+
+// A DXBC blob with one ISGN chunk of `count` elements, named `names` with semantic indices `indices`. Returns its size.
+static size_t make_isgn(unsigned char* out, const char* const* names, const uint32_t* indices, const uint32_t count) {
+    unsigned char chunk[512] = {0};
+    memcpy(chunk, &count, 4);
+    const uint32_t eight = 8;
+    memcpy(chunk + 4, &eight, 4);
+    uint32_t text = 8 + count * 24; // the names follow the elements
+    for (uint32_t e = 0; e < count; e++) {
+        memcpy(chunk + 8 + e * 24, &text, 4);
+        memcpy(chunk + 8 + e * 24 + 4, &indices[e], 4);
+        const size_t length = strlen(names[e]) + 1;
+        memcpy(chunk + text, names[e], length);
+        text += (uint32_t)length;
+    }
+    const uint32_t chunk_size = (text + 3) & ~3u;
+    const uint32_t total = 32 + 4 + 8 + chunk_size;
+    memset(out, 0, total);
+    memcpy(out, "DXBC", 4);
+    memcpy(out + 24, &total, 4);
+    const uint32_t chunks = 1;
+    const uint32_t offset = 36;
+    memcpy(out + 28, &chunks, 4);
+    memcpy(out + 32, &offset, 4);
+    memcpy(out + 36, "ISGN", 4);
+    memcpy(out + 40, &chunk_size, 4);
+    memcpy(out + 44, chunk, chunk_size);
+    return total;
+}
+
+// test_shader_scan_character: ModelVS's three inputs (2026-12-16): bone indices without a second texture coordinate
+// is a character's; with one, the environment's; without bones, a static model's. Not DXBC, or cut short: no.
+static void test_shader_scan_character() {
+    unsigned char blob[512];
+    const char* const character[] = {
+            "POSITION", "COLOR", "BLENDINDICES", "BLENDWEIGHT", "COLOR", "COLOR", "TEXCOORD", "POSITION",
+        };
+    const uint32_t character_indices[] = {0, 2, 0, 0, 0, 1, 0, 1};
+    size_t size = make_isgn(blob, character, character_indices, 8);
+    CHECK(wsmod_shader_scan_character_vertex(blob, size));
+    CHECK(!wsmod_shader_scan_character_vertex(blob, size - 8)); // shorter than its own size field says
+    CHECK(!wsmod_shader_scan_compares(blob, size)); // no program at all
+    const char* const environment[] = {
+            "POSITION", "COLOR", "COLOR", "COLOR", "BLENDINDICES", "BLENDWEIGHT", "COLOR", "COLOR", "TEXCOORD",
+            "TEXCOORD", "POSITION",
+        };
+    const uint32_t environment_indices[] = {0, 2, 3, 4, 0, 0, 0, 1, 0, 1, 1};
+    size = make_isgn(blob, environment, environment_indices, 11);
+    CHECK(!wsmod_shader_scan_character_vertex(blob, size));
+    const char* const fixed[] = {"POSITION", "COLOR", "TEXCOORD", "POSITION"};
+    const uint32_t fixed_indices[] = {0, 2, 0, 1};
+    size = make_isgn(blob, fixed, fixed_indices, 4);
+    CHECK(!wsmod_shader_scan_character_vertex(blob, size));
+    size = make_dxbc(blob, 1, 3); // a program, no signature
+    CHECK(!wsmod_shader_scan_character_vertex(blob, size));
+    CHECK(!wsmod_shader_scan_character_vertex(nullptr, 0));
+    CHECK(!wsmod_shader_scan_character_vertex("not a shader at all, but long enough", 36));
 }
 
 // The lighting's cb1 rows 11-14 as the game had them (debug_log_shadow, 2026-12-16): the map's u and v rows, its
@@ -868,16 +935,20 @@ static void test_lighting_shaders() {
 enum { SCENE_A = 0x1000, SCENE_B = 0x2000, PORTRAIT_TARGET = 0x3000 };
 
 static WSModRoundDraw not_lighting() {
-    return (WSModRoundDraw){.shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1}};
+    return (WSModRoundDraw)
+    {
+        .shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1}
+    };
 }
 
 /// A lighting draw on a full-size target, through the game's half-pixel-offset viewport, reading the depth buffer.
 static WSModRoundDraw lighting(const WSModLightingRole role, const int variant, const uintptr_t target) {
-    return (WSModRoundDraw){
-            .shader = {.role = role, .variant = variant}, .target = target, .target_width = 3440,
-            .target_height = 1440, .viewport_x = 0.5f, .viewport_y = 0.5f, .viewport_width = 3440,
-            .viewport_height = 1440, .depth_bound = true, .depth_is_buffer = true,
-        };
+    return (WSModRoundDraw)
+    {
+        .shader = {.role = role, .variant = variant}, .target = target, .target_width = 3440,
+        .target_height = 1440, .viewport_x = 0.5f, .viewport_y = 0.5f, .viewport_width = 3440,
+        .viewport_height = 1440, .depth_bound = true, .depth_is_buffer = true,
+    };
 }
 
 /// wsmod_round_step on a draw made here.
@@ -961,7 +1032,10 @@ static void test_rounds_portrait() {
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A));
     CHECK(steps.decide && steps.scene && steps.take_camera);
 
-    round = (WSModRound){0};
+    round = (WSModRound)
+    {
+        0
+    };
     WSModRoundDraw draw = portrait(SCENE_A, 64);
     draw.viewport_x = 0;
     draw.viewport_y = 0;
@@ -969,7 +1043,10 @@ static void test_rounds_portrait() {
     CHECK(steps.decide && !steps.scene && !steps.take_camera);
 
     // a 64x64 target of its own is never the scene, even through a viewport that covers it
-    round = (WSModRound){0};
+    round = (WSModRound)
+    {
+        0
+    };
     draw = portrait(PORTRAIT_TARGET, 64);
     draw.target_width = 64;
     draw.target_height = 64;
@@ -1013,7 +1090,10 @@ static void test_rounds_leftovers() {
     leftover.normals = 0x9000;
     WSModRoundSteps steps = wsmod_round_step(&round, &leftover);
     CHECK(!steps.decide && !round.decided);
-    leftover.shader = (WSModLightingShader){WSMOD_LIGHTING_POINT, -1};
+    leftover.shader = (WSModLightingShader)
+    {
+        WSMOD_LIGHTING_POINT, -1
+    };
     steps = wsmod_round_step(&round, &leftover);
     CHECK(!steps.decide && !round.decided);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 48, SCENE_A));
@@ -1022,7 +1102,10 @@ static void test_rounds_leftovers() {
     CHECK(wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 48}));
 
     // a round of FillPS and LightPS alone is never decided, and gets nothing
-    round = (WSModRound){0};
+    round = (WSModRound)
+    {
+        0
+    };
     (void)step(&round, lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A));
     (void)step(&round, lighting(WSMOD_LIGHTING_POINT, -1, SCENE_A));
     steps = step(&round, not_lighting());
@@ -1038,7 +1121,10 @@ static void test_rounds_water() {
     WSModRoundSteps steps = wsmod_round_step(&round, &water);
     CHECK(steps.decide && !steps.scene && !steps.take_camera);
 
-    round = (WSModRound){0};
+    round = (WSModRound)
+    {
+        0
+    };
     WSModRoundDraw bare = lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A);
     bare.depth_bound = false;
     bare.depth_is_buffer = false;
@@ -1084,6 +1170,7 @@ int main() {
     test_frame_record();
     test_lighting_shaders();
     test_shader_scan();
+    test_shader_scan_character();
     test_blob_shadow();
     test_shadow_zoom();
     test_rounds_scene();

@@ -29,7 +29,8 @@
 // so a wide disk does not shade a surface with itself: the plane of the geometry, from the depth of the pixels beside
 // it (the G-buffer normal has the textures' bumps in it, whose tilts shaded flat ground in grainy patches). With `penumbra_per_m` above 0, 16 taps first look for what
 // casts the shadow, and the disk grows with the distance from it: sharp where an object meets the ground, softer
-// further out, as the sun's own shadows are.
+// further out, as the sun's own shadows are. Its second channel is the shadow that takes sky light (compose_ps): with
+// ambient_height_m, only what casts it from near the surface, or a character (the character map, t11), counts.
 //
 // Compiled ahead of time into shadows_shaders.h by tools/build_shaders.py.
 //
@@ -128,18 +129,26 @@ cbuffer Filter : register(b2) {
     float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
     float blocked_sign; // +1 when the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
     float ambient; // compose_ps: how much of the sky light a full shadow takes away too (0-1)
+    float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
+    float characters; // 1: t11 is the character map, whose shadows take sky light whatever their height
 };
+
+#define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
 
 Texture2D<float4> gbuffer : register(t2); // the game's: normal in .xy, its shadow for beyond the reach in .z
 Texture2D<float> scene_depth : register(t3); // the game's hardware depth
 Texture2D<float> shadow_map : register(t9);
 SamplerComparisonState compare_linear : register(s10); // the game's comparison, with bilinear filtering
-Texture2D<float> shadow : register(t10); // compose_ps: filter_ps's result
+Texture2D<float2> shadow : register(t10); // compose_ps: filter_ps's result
+Texture2D<float> character_map : register(t11); // filter_ps: only the characters, drawn through the map's own view
 
 #define TAPS 16
 #define GOLDEN_ANGLE 2.39996323
 #define DEPTH_STEP (1.0 / 65535.0) // of the 16-bit map
 #define MIN_RADIUS_TEXELS 1.5 // the disk is never narrower: below this the map's texel steps show through
+#define SLOPE_BIAS_TEXELS 1.5 // how far along the surface's slope a comparison allows for
+#define CHARACTER_TAPS 8 // every other tap of the disk
+#define CHARACTER_BIAS (3 * DEPTH_STEP) // its texels are coarser than the map's: a character does not shade itself
 
 /// Tap i of TAPS on a disk of radius 1, turned by (cos, sin) `turn`.
 float2 disk(const uint i, const float2 turn) {
@@ -175,15 +184,34 @@ float3 geometry_normal(const int2 pixel, const float3 here) {
     return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
+/// How lit the point is by the characters alone: the character map, read as the map is, over the disk `radius_uv`
+/// (never narrower than 1.5 of its own texels).
+float character_lit(const float3 map, const float2 slope, const float2 turn, const float radius_uv) {
+    float2 size;
+    character_map.GetDimensions(size.x, size.y);
+    const float radius = max(radius_uv, MIN_RADIUS_TEXELS / size.x);
+    float lit = 0;
+    [unroll]
+    for (uint i = 0; i < CHARACTER_TAPS; i++) {
+        const float2 offset = disk(i * (TAPS / CHARACTER_TAPS), turn) * radius;
+        const float reference = map.z + dot(slope, offset) - CHARACTER_BIAS * blocked_sign;
+        lit += character_map.SampleCmpLevelZero(compare_linear, map.xy + offset, reference);
+    }
+    return lit / CHARACTER_TAPS;
+}
+
 static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; // 4x4 Bayer
 
-float filter_ps(const float4 position : SV_Position) : SV_Target {
+/// The pixel's shadow (.x), and the shadow that takes sky light (.y): the same, but only for what casts it from at
+/// most ambient_height_m off the surface (characters, not tree canopies), or for a character (the character map, with
+/// `characters`), and none of the game's baked shadow.
+float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     const int3 pixel = int3(position.xy, 0);
     const float4 g = gbuffer.Load(pixel);
     const float baked = g.z;
     const float depth = scene_depth.Load(pixel);
     if (depth >= 1) {
-        return baked; // sky
+        return float2(baked, 1); // sky
     }
     const float along = depth_to_distance.x / (depth * depth_to_distance.y + depth_to_distance.z);
     const float2 uv = (position.xy - 0.5) * pixel_to_uv.xy + pixel_to_uv.zw;
@@ -191,8 +219,9 @@ float filter_ps(const float4 position : SV_Position) : SV_Target {
     // (the same as view_position(pixel.xy), worked out once here)
     float fade = dot(view.xyz, view.xyz) * light[14].w;
     fade *= fade;
+    const bool by_height = ambient_height_m > 0;
     if (fade >= 1) {
-        return baked;
+        return float2(baked, by_height ? 1 : baked);
     }
     const float3 map = float3(dot(view, light[11]), dot(view, light[12]), dot(view, light[13]));
 
@@ -220,9 +249,17 @@ float filter_ps(const float4 position : SV_Position) : SV_Target {
     const float2 turn = float2(cos(angle), sin(angle));
     float2 size;
     shadow_map.GetDimensions(size.x, size.y);
+    // a bilinear comparison sets one reference against the four texels around it, each up to a texel away on the
+    // surface's slope: on a steep face (a step's riser) they differ by more than the map's depth bias, and the face
+    // shades itself in stripes. So each comparison allows a texel and a half of the slope, and a steep face a step of
+    // the map's depth more for its rounding (on flat ground: next to nothing either way)
+    const float steepness = 1 - abs(dot(n, up));
+    const float slope_bias = ((abs(slope.x) + abs(slope.y)) * SLOPE_BIAS_TEXELS / size.x + DEPTH_STEP * steepness) *
+        blocked_sign;
 
     float radius_uv = radius_m * uv_per_m;
-    if (penumbra_per_m > 0) {
+    float takes_sky = 1; // how much of the shadow takes sky light too
+    if (penumbra_per_m > 0 || by_height) {
         // what casts the shadow: the taps that would shade the point, and their mean depth
         const float search_uv = max_radius_m * uv_per_m;
         float sum = 0;
@@ -232,17 +269,26 @@ float filter_ps(const float4 position : SV_Position) : SV_Target {
             const float2 offset = disk(i, turn.yx * float2(-1, 1)) * search_uv; // a quarter-turn from the filter's
             const float2 texel = clamp((map.xy + offset) * size, 0, size - 1);
             const float stored = shadow_map.Load(int3(texel, 0));
-            const float reference = map.z + dot(slope, offset);
+            const float reference = map.z + dot(slope, offset) - slope_bias;
             if ((reference - stored) * blocked_sign > 2 * DEPTH_STEP) {
                 sum += stored;
                 count += 1;
             }
         }
         if (count == 0) {
-            return lerp(1, baked, fade); // nothing near casts a shadow on it
+            const float far = lerp(1, baked, fade); // nothing near casts a shadow on it
+            return float2(far, by_height ? 1 : far);
         }
         const float gap_m = max((map.z - sum / count) * blocked_sign, 0) / depth_per_m;
-        radius_uv = min(radius_m + gap_m * penumbra_per_m, max_radius_m) * uv_per_m;
+        if (penumbra_per_m > 0) {
+            radius_uv = min(radius_m + gap_m * penumbra_per_m, max_radius_m) * uv_per_m;
+        }
+        if (by_height) {
+            // how far off the surface what casts the shadow is: the gap along the sun's ray, across the surface's
+            // plane (a character's head is further along a low sun's ray than it is tall)
+            const float height_m = gap_m * abs(dot(n, up));
+            takes_sky = 1 - saturate((height_m - ambient_height_m) / AMBIENT_FADE_M);
+        }
     }
     // never narrower than 1.5 of the map's texels: a camera zoomed far out spreads the map wider, its texels grow
     radius_uv = max(radius_uv, MIN_RADIUS_TEXELS / size.x);
@@ -250,20 +296,27 @@ float filter_ps(const float4 position : SV_Position) : SV_Target {
     [unroll]
     for (uint i = 0; i < TAPS; i++) {
         const float2 offset = disk(i, turn) * radius_uv;
-        lit += shadow_map.SampleCmpLevelZero(compare_linear, map.xy + offset, map.z + dot(slope, offset));
+        const float reference = map.z + dot(slope, offset) - slope_bias;
+        lit += shadow_map.SampleCmpLevelZero(compare_linear, map.xy + offset, reference);
     }
-    return lerp(lit / TAPS, baked, fade);
+    lit /= TAPS;
+    float near = lerp(1, lit, takes_sky);
+    if (by_height && characters > 0) {
+        // a character under something taller (a canopy) is not in the map: its shadow comes from the character map
+        near = min(near, character_lit(map, slope, turn, radius_uv));
+    }
+    return float2(lerp(lit, baked, fade), by_height ? lerp(near, 1, fade) : lerp(lit, baked, fade));
 }
 
 /// filter_ps's result averaged over 4x4 pixels (every angle of the pattern once, so its grain cancels out), leaving
 /// out pixels at another distance (another surface), drawn into the copy of the G-buffer texture through a blend
 /// state that writes blue (t2.z) and alpha only. The alpha is the game's ambient-occlusion slot, which LightSunSkyPS's
 /// odd variants multiply the sky light by: with `ambient` a shadow darkens that light too, so it shows where the sun is
-/// weak.
+/// weak (filter_ps's second channel: with ambient_height_m, only shadows cast from near the surface).
 float4 compose_ps(const float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float here = view_distance(pixel);
-    float sum = 0;
+    float2 sum = 0;
     float weight = 0;
     [unroll]
     for (int y = -1; y <= 2; y++) {
@@ -275,7 +328,7 @@ float4 compose_ps(const float4 position : SV_Position) : SV_Target {
             weight += w;
         }
     }
-    const float lit = weight > 0 ? sum / weight : shadow.Load(int3(pixel, 0));
-    return float4(0, 0, lit, gbuffer.Load(int3(pixel, 0)).w * lerp(1, lit, ambient));
+    const float2 lit = weight > 0 ? sum / weight : shadow.Load(int3(pixel, 0));
+    return float4(0, 0, lit.x, gbuffer.Load(int3(pixel, 0)).w * lerp(1, lit.y, ambient));
 }
 

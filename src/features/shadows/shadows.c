@@ -26,6 +26,7 @@
 #include "shadows_shaders.h"
 
 #include "../../platform/d3d11_hooks.h"
+#include "../../platform/files.h"
 #include "../../platform/log.h"
 
 #include <math.h>
@@ -35,8 +36,8 @@
 
 static const char* const KEYS[] = {
         "refit", "map_size", "shadow_distance_m", "filter", "filter_radius_cm", "penumbra_mm_per_m",
-        "shadow_ambient_percent", "hide_blob_shadow", "debug_log_cost",
-        "debug_log_shadow", nullptr
+        "shadow_ambient_percent", "shadow_ambient_height_m", "shadow_ambient_characters", "hide_blob_shadow",
+        "debug_log_cost", "debug_log_shadow", nullptr
     };
 
 #define SHADOW_ROWS 15 // cb1[0..14]
@@ -46,6 +47,13 @@ static const char* const KEYS[] = {
 #define PASS_SLOTS 4 // vertex-shader constant buffers read from each
 #define PASS_BYTES 512 // bytes read from each
 #define PASS_LOG_MS 60000 // how often the shadow-map draws are caught, at most
+#define CENSUS_TRIGGER "wsmod\\dump_shadow_draws" // with debug_log_shadow: log every draw of the next shadow pass
+#define CENSUS_CHECK_MS 1000 // how often the trigger file is looked for, at most
+#define CENSUS_DRAWS 2048 // the most draws logged from one pass
+#define CENSUS_SLOTS 4 // the vertex-shader constant buffers whose binding is logged
+#define CENSUS_CB1_ROWS 8 // rows of the vertex shader's cb1 read back (the game's are at most 8)
+#define CENSUS_CB2_ROWS 3 // and of its cb2 (the bone palette: its first bone)
+#define CENSUS_BYTES ((CENSUS_CB1_ROWS + CENSUS_CB2_ROWS) * 16)
 #define MIN_MAP_SIZE 1024
 #define DEFAULT_DISTANCE_M 100 // as far as the game's map's area allows (about 50-70 m): more than the game's 45
 #define MAX_DISTANCE_M 100 // further than the game's map's area is cut there (shadow_zoom)
@@ -54,7 +62,11 @@ static const char* const KEYS[] = {
 #define DEFAULT_PENUMBRA_MM 5 // millimetres of radius a metre from what casts the shadow: about the sun's
 #define MAX_PENUMBRA_MM 100
 #define DEFAULT_AMBIENT_PERCENT 30
+#define DEFAULT_AMBIENT_HEIGHT_M 3 // characters, not tree canopies
+#define MAX_AMBIENT_HEIGHT_M 50
 #define DEFAULT_MAP_SIZE 8192
+#define CHARACTER_MAP_SIZE 4096 // the character map's texels across (32 MB): soft sky-light shading needs no more
+#define CHARACTER_MIN_BONE_ROWS 32 // a character's draw binds this much of its bone palette (cb2) or more: 16 bones
 #define FILTER_MAX_RADIUS_M 0.4f // the filter's radius at most, and how far it looks for what casts a shadow
 
 #define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
@@ -66,6 +78,10 @@ static const GUID READS_SHADOW_GUID = {
 // with debug_log_shadow: every pixel shader's DXBC checksum, to name one in the log (tools/frame_map.py's way)
 static const GUID CHECKSUM_GUID = {
         .Data1 = 0x2f9b6d40, .Data2 = 0x8c17, .Data3 = 0x4e53, .Data4 = {0xb1, 0x0a, 0x64, 0x5e, 0xd2, 0x39, 0x7f, 0x18}
+    };
+// marks a vertex shader whose input is a character's (shader_scan; its value is unused)
+static const GUID CHARACTER_VERTEX_GUID = {
+        .Data1 = 0x4d8a2f61, .Data2 = 0x9c3e, .Data3 = 0x47b1, .Data4 = {0xa5, 0x0f, 0x2b, 0x71, 0xe8, 0x94, 0x3c, 0xd6}
     };
 // IID_ID3D11DeviceContext1, written out so the loader needs no GUID library
 static const GUID CONTEXT1_IID = {
@@ -80,6 +96,8 @@ static bool g_filter;
 static float g_radius_m;
 static float g_penumbra_per_m;
 static float g_ambient; // shadow_ambient_percent / 100
+static float g_ambient_height_m; // shadow_ambient_height_m; 0: every shadow takes sky light
+static bool g_characters; // shadow_ambient_characters, with the filter, sky light and a height limit to need it
 static UINT g_map_wanted; // map_size: the shadow map's texels across, when larger than the game's; 0: the game's
 static atomic_uint g_game_map_size; // what the game asked for, when the map was made larger
 static bool g_hide_blob; // hide_blob_shadow, and shadows sharp enough to show a character's own
@@ -137,6 +155,183 @@ static ID3D11Buffer* g_pass_staging;
 static bool g_pass_armed; // catch the next shadow-map draws
 static bool g_pass_pending; // their constants are on their way
 static ULONGLONG g_pass_next;
+
+// ---------------------------------------------------------------------------------------------------------------
+// the character map (shadow_ambient_characters)
+//
+// The game's shadow map keeps only what is nearest the sun: under a tree's canopy, a character standing in the
+// canopy's shadow is not in it at all, and its shadow there could take no sky light. So the characters' draws into
+// the map are drawn a second time into a map of our own, which only they are in, through the same view (the viewport
+// scaled to its size): filter_ps reads it for the shadow that takes sky light. A character's draw is one whose vertex
+// shader takes a character's input (shader_scan) and that binds 16 bones or more (smaller ones are props).
+
+static thread_local bool g_making_own; // texture_making leaves our own textures alone
+
+static struct {
+    bool made;
+    bool broken;
+    ID3D11Texture2D* texture;
+    ID3D11DepthStencilView* target;
+    ID3D11ShaderResourceView* view;
+    float clear_depth; // the depth it is cleared to: nothing there (the far end, for the game's comparison)
+    bool clear_due; // the lighting read the maps since it was last cleared: cleared when the map is next bound
+    bool redraw; // after_draw draws the game's draw into it
+    ID3D11VertexShader* last_vertex; // the shader the last draw into the map had, with a reference, and its mark
+    bool last_marked;
+    unsigned draws; // since the last debug log
+    // with debug_log_cost: off every other 10-second window, to compare the frame with it and without it; and the CPU
+    // time it takes (telling characters' draws apart, and drawing them again), in performance-counter ticks
+    bool paused;
+    LONGLONG cpu_ticks;
+    unsigned cpu_draws;
+} g_chars = {.clear_depth = 1.0f, .clear_due = true};
+
+static bool have_character_map(ID3D11DeviceContext* c) {
+    if (g_chars.made) {
+        return !g_chars.broken;
+    }
+    g_chars.made = true;
+    const D3D11_TEXTURE2D_DESC desc = {
+            .Width = CHARACTER_MAP_SIZE, .Height = CHARACTER_MAP_SIZE, .MipLevels = 1, .ArraySize = 1,
+            .Format = DXGI_FORMAT_R16_TYPELESS, .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
+            .BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE,
+        };
+    const D3D11_DEPTH_STENCIL_VIEW_DESC target = {
+            .Format = DXGI_FORMAT_D16_UNORM, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D,
+        };
+    const D3D11_SHADER_RESOURCE_VIEW_DESC view = {
+            .Format = DXGI_FORMAT_R16_UNORM, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
+            .Texture2D = {.MipLevels = 1},
+        };
+    g_making_own = true;
+    const bool made = SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &desc, nullptr, &g_chars.texture)) &&
+        SUCCEEDED(ID3D11Device_CreateDepthStencilView(g_device, (ID3D11Resource*)g_chars.texture, &target,
+            &g_chars.target)) &&
+        SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_chars.texture, &view,
+            &g_chars.view));
+    g_making_own = false;
+    if (!made) {
+        wsmod_log("shadows: could not make the character map; characters' shadows take sky light only by their height");
+        g_chars.broken = true;
+        RELEASE(g_chars.view);
+        g_chars.view = nullptr;
+        return false;
+    }
+    ID3D11DeviceContext_ClearDepthStencilView(c, g_chars.target, D3D11_CLEAR_DEPTH, g_chars.clear_depth, 0);
+    g_chars.clear_due = false;
+    wsmod_log("shadows: made the character map, %ux%u", CHARACTER_MAP_SIZE, CHARACTER_MAP_SIZE);
+    return true;
+}
+
+/// When the game binds its map to render it: the character map cleared, once the lighting has read it.
+static void character_map_bound(ID3D11DeviceContext* c) {
+    if (g_chars.clear_due && g_chars.made && !g_chars.broken) {
+        ID3D11DeviceContext_ClearDepthStencilView(c, g_chars.target, D3D11_CLEAR_DEPTH, g_chars.clear_depth, 0);
+        g_chars.clear_due = false;
+    }
+}
+
+/// Whether the draw into the map now is a character's.
+static bool character_draw(ID3D11DeviceContext* c) {
+    if (!g_context1) {
+        return false; // how much of the bone palette is bound cannot be told
+    }
+    ID3D11VertexShader* vertex = nullptr;
+    ID3D11DeviceContext_VSGetShader(c, &vertex, nullptr, nullptr);
+    if (!vertex) {
+        return false;
+    }
+    bool marked;
+    if (vertex == g_chars.last_vertex) {
+        ID3D11VertexShader_Release(vertex); // the context keeps it
+        marked = g_chars.last_marked;
+    }
+    else {
+        BYTE mark = 0;
+        UINT size = sizeof mark;
+        marked = SUCCEEDED(ID3D11VertexShader_GetPrivateData(vertex, &CHARACTER_VERTEX_GUID, &size, &mark)) &&
+            size == sizeof mark;
+        RELEASE(g_chars.last_vertex);
+        g_chars.last_vertex = vertex; // keeps the reference, so its address is not reused while remembered
+        g_chars.last_marked = marked;
+    }
+    if (!marked) {
+        return false;
+    }
+    ID3D11Buffer* bones = nullptr;
+    UINT first = 0;
+    UINT count = 0;
+    ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 2, 1, &bones, &first, &count);
+    RELEASE(bones);
+    return count >= CHARACTER_MIN_BONE_ROWS;
+}
+
+/// After a character's draw into the map: the same draw into the character map, through the same view.
+static void character_redraw(ID3D11DeviceContext* c) {
+    if (!g_map_size || !have_character_map(c)) {
+        return;
+    }
+    character_map_bound(c); // (if the map was bound before the character map was made)
+    ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {0};
+    ID3D11DepthStencilView* depth = nullptr;
+    ID3D11DeviceContext_OMGetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, targets, &depth);
+    D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT viewport_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext_RSGetViewports(c, &viewport_count, viewports);
+    D3D11_RECT scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT scissor_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext_RSGetScissorRects(c, &scissor_count, scissors);
+
+    // the viewport as bound (ours, zoomed, or the game's) shrunk to the character map: the same place in uv
+    const float shrink = (float)CHARACTER_MAP_SIZE / (float)g_map_size;
+    D3D11_VIEWPORT shrunk[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    for (UINT i = 0; i < viewport_count; i++) {
+        shrunk[i] = viewports[i];
+        shrunk[i].TopLeftX *= shrink;
+        shrunk[i].TopLeftY *= shrink;
+        shrunk[i].Width *= shrink;
+        shrunk[i].Height *= shrink;
+    }
+    const D3D11_RECT whole = {.right = CHARACTER_MAP_SIZE, .bottom = CHARACTER_MAP_SIZE};
+    wsmod_d3d11_set_targets(c, 0, nullptr, g_chars.target);
+    ID3D11DeviceContext_RSSetViewports(c, viewport_count, shrunk);
+    ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
+    wsmod_d3d11_redraw(c, wsmod_d3d11_current_draw());
+    g_chars.draws++;
+
+    wsmod_d3d11_set_targets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, targets, depth);
+    ID3D11DeviceContext_RSSetViewports(c, viewport_count, viewports);
+    ID3D11DeviceContext_RSSetScissorRects(c, scissor_count, scissors);
+    for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
+        RELEASE(targets[i]);
+    }
+    RELEASE(depth);
+}
+
+// with debug_log_shadow, the census: every draw of one shadow pass, when the file CENSUS_TRIGGER is made. Which of the
+// draws are characters, by what they bind (how much of the bone palette, cb2) and where they are (cb1, cb2's first
+// bone)
+typedef struct {
+    WSModD3D11Draw call;
+    ID3D11VertexShader* vertex; // with a reference, for its checksum when logged
+    ID3D11PixelShader* pixel; // the same
+    UINT first[CENSUS_SLOTS]; // each slot's first constant and how many are bound (0: the whole buffer)
+    UINT count[CENSUS_SLOTS];
+    UINT width[CENSUS_SLOTS]; // the buffer's size in bytes; 0: nothing bound
+    UINT cb1_bytes; // read back
+    UINT cb2_bytes;
+    UINT stride; // vertex buffer 0's
+    bool character; // drawn into the character map too
+} CensusDraw;
+
+static char g_census_path[MAX_PATH];
+static ULONGLONG g_census_next_check;
+static bool g_census_armed; // the next shadow pass is logged
+static bool g_census_pending; // its constants are on their way
+static CensusDraw g_census[CENSUS_DRAWS];
+static UINT g_census_count;
+static UINT g_census_seen; // draws in the pass, also those past CENSUS_DRAWS
+static ID3D11Buffer* g_census_staging;
 
 // with debug_log_shadow: pixel shaders seen with the map bound that are not marked as reading it (identity only)
 #define OTHER_READERS 16
@@ -301,6 +496,160 @@ static void pass_read(ID3D11DeviceContext* c) {
     g_pass_count = 0;
 }
 
+/// When the game binds the map to render it, with debug_log_shadow: if the trigger file is there, deletes it and logs
+/// every draw of this pass.
+static void census_check() {
+    const ULONGLONG now = GetTickCount64();
+    if (!g_census_path[0] || g_census_armed || g_census_pending || now < g_census_next_check) {
+        return;
+    }
+    g_census_next_check = now + CENSUS_CHECK_MS;
+    if (!wsmod_files_exists(g_census_path)) {
+        return;
+    }
+    DeleteFileA(g_census_path);
+    if (!make_staging(&g_census_staging, CENSUS_DRAWS * CENSUS_BYTES)) {
+        return;
+    }
+    g_census_armed = true;
+    g_census_count = 0;
+    g_census_seen = 0;
+    g_shadow_next = 0; // and the lighting's constants (the camera's place) as soon as they can be
+    wsmod_log("shadows census: logging every draw of this shadow pass");
+}
+
+/// Copies `rows` rows of a constant buffer binding into the census's staging buffer at `at`; returns the bytes copied.
+static UINT census_copy(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const UINT first, const UINT count,
+                        const UINT rows, const UINT at) {
+    if (!buffer) {
+        return 0;
+    }
+    D3D11_BUFFER_DESC desc;
+    ID3D11Buffer_GetDesc(buffer, &desc);
+    const UINT offset = first * 16;
+    UINT size = offset < desc.ByteWidth ? desc.ByteWidth - offset : 0;
+    if (count && count * 16 < size) {
+        size = count * 16;
+    }
+    if (size > rows * 16) {
+        size = rows * 16;
+    }
+    if (size) {
+        const D3D11_BOX box = {.left = offset, .right = offset + size, .bottom = 1, .back = 1};
+        ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)g_census_staging, 0, at, 0, 0,
+                                                  (ID3D11Resource*)buffer, 0, &box);
+    }
+    return size;
+}
+
+/// At each draw while armed: notes a draw into the map. The first draw elsewhere after some ends the census.
+static void census_capture(ID3D11DeviceContext* c) {
+    if (!g_census_armed) {
+        return;
+    }
+    if (!g_into_map) {
+        if (g_census_seen) {
+            g_census_armed = false;
+            g_census_pending = true;
+        }
+        return;
+    }
+    if (g_census_seen++ >= CENSUS_DRAWS) {
+        return;
+    }
+    CensusDraw* d = &g_census[g_census_count];
+    *d = (CensusDraw){.call = *wsmod_d3d11_current_draw(), .character = character_draw(c)};
+    ID3D11DeviceContext_VSGetShader(c, &d->vertex, nullptr, nullptr); // keeps the reference
+    ID3D11DeviceContext_PSGetShader(c, &d->pixel, nullptr, nullptr);
+    ID3D11Buffer* buffers[CENSUS_SLOTS] = {0};
+    if (g_context1) {
+        ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 0, CENSUS_SLOTS, buffers, d->first, d->count);
+    }
+    else {
+        ID3D11DeviceContext_VSGetConstantBuffers(c, 0, CENSUS_SLOTS, buffers);
+    }
+    for (UINT slot = 0; slot < CENSUS_SLOTS; slot++) {
+        if (buffers[slot]) {
+            D3D11_BUFFER_DESC desc;
+            ID3D11Buffer_GetDesc(buffers[slot], &desc);
+            d->width[slot] = desc.ByteWidth;
+        }
+    }
+    const UINT at = g_census_count * CENSUS_BYTES;
+    d->cb1_bytes = census_copy(c, buffers[1], d->first[1], d->count[1], CENSUS_CB1_ROWS, at);
+    d->cb2_bytes = census_copy(c, buffers[2], d->first[2], d->count[2], CENSUS_CB2_ROWS, at + CENSUS_CB1_ROWS * 16);
+    for (UINT slot = 0; slot < CENSUS_SLOTS; slot++) {
+        RELEASE(buffers[slot]);
+    }
+    ID3D11Buffer* vertices = nullptr;
+    UINT offset = 0;
+    ID3D11DeviceContext_IAGetVertexBuffers(c, 0, 1, &vertices, &d->stride, &offset);
+    RELEASE(vertices);
+    g_census_count++;
+}
+
+/// A shader's checksum as hex, from what pixel_shader_made or vertex_shader_made noted; "unknown" without one.
+static void checksum_hex(ID3D11DeviceChild* shader, char hex[33]) {
+    snprintf(hex, 33, "unknown");
+    unsigned char checksum[16];
+    UINT size = sizeof checksum;
+    if (shader && SUCCEEDED(ID3D11DeviceChild_GetPrivateData(shader, &CHECKSUM_GUID, &size, checksum)) &&
+        size == sizeof checksum) {
+        for (int i = 0; i < 16; i++) {
+            snprintf(hex + i * 2, 3, "%02x", checksum[i]);
+        }
+    }
+}
+
+/// If the census's constants have reached the CPU: logs every draw, one line each.
+static void census_read(ID3D11DeviceContext* c) {
+    if (!g_census_pending) {
+        return;
+    }
+    D3D11_MAPPED_SUBRESOURCE mapped;
+    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_census_staging, 0, D3D11_MAP_READ,
+        D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
+        return;
+    }
+    g_census_pending = false;
+    static const char* const KINDS[] = {"draw", "indexed", "instanced", "indexed-instanced"};
+    wsmod_log("shadows census: %u draws into the map%s; each: call, count, instances, vertex stride, vertex shader, "
+              "pixel shader (and 'character' if it is drawn into the character map too), vs cb0-3 as "
+              "first+count/buffer bytes, cb1 rows, cb2's first 3 rows", g_census_seen,
+              g_census_seen > g_census_count ? " (only the first logged)" : "");
+    for (UINT i = 0; i < g_census_count; i++) {
+        CensusDraw* d = &g_census[i];
+        char vs[33];
+        char ps[33];
+        checksum_hex((ID3D11DeviceChild*)d->vertex, vs);
+        checksum_hex((ID3D11DeviceChild*)d->pixel, ps);
+        char line[1024];
+        int used = snprintf(line, sizeof line, "%u %s %u x%u s%u vs %s ps %s%s", i, KINDS[d->call.kind],
+                            d->call.count, d->call.instances, d->stride, vs, d->pixel ? ps : "none",
+                            d->character ? " character" : "");
+        for (UINT slot = 0; slot < CENSUS_SLOTS && used > 0 && (size_t)used < sizeof line; slot++) {
+            used += snprintf(line + used, sizeof line - (size_t)used, " cb%u %u+%u/%u", slot, d->first[slot],
+                             d->count[slot], d->width[slot]);
+        }
+        const float* rows = (const float*)((const char*)mapped.pData + i * CENSUS_BYTES);
+        for (UINT row = 0; row < CENSUS_CB1_ROWS + CENSUS_CB2_ROWS && used > 0 && (size_t)used < sizeof line; row++) {
+            const bool cb1 = row < CENSUS_CB1_ROWS;
+            if (cb1 ? row * 16 >= d->cb1_bytes : (row - CENSUS_CB1_ROWS) * 16 >= d->cb2_bytes) {
+                continue;
+            }
+            used += snprintf(line + used, sizeof line - (size_t)used, "%s %.4g %.4g %.4g %.4g",
+                             row == 0 ? " | cb1" : row == CENSUS_CB1_ROWS ? " | cb2" : " /",
+                             (double)rows[row * 4], (double)rows[row * 4 + 1], (double)rows[row * 4 + 2],
+                             (double)rows[row * 4 + 3]);
+        }
+        wsmod_log("shadows census: %s", line);
+        RELEASE(d->vertex);
+        RELEASE(d->pixel);
+    }
+    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_census_staging, 0);
+    g_census_count = 0;
+}
+
 /// At a draw with a shadow-reading pixel shader: copies its cb1 and cb0 on the GPU, to be read a few draws later.
 static void shadow_capture(ID3D11DeviceContext* c, ID3D11PixelShader* shader) {
     const ULONGLONG now = GetTickCount64();
@@ -376,8 +725,10 @@ static void shadow_read(ID3D11DeviceContext* c) {
     if (g_filter) {
         wsmod_log(
             "shadows: the filter, since the last log: %u lighting draws given its shadow, the shadow worked out %u "
-            "times, the G-buffer copied %u times", g_filter_counts[0], g_filter_counts[1], g_filter_counts[2]);
+            "times, the G-buffer copied %u times, %u characters' draws drawn into the character map",
+            g_filter_counts[0], g_filter_counts[1], g_filter_counts[2], g_chars.draws);
         memset(g_filter_counts, 0, sizeof g_filter_counts);
+        g_chars.draws = 0;
     }
 }
 
@@ -492,7 +843,7 @@ static void cost_collect(ID3D11DeviceContext* c) {
         return;
     }
     if (g_cost_log_next && g_cost_frames) {
-        char line[512];
+        char line[768];
         int used = snprintf(line, sizeof line, "shadows: GPU time per frame over %u frames (%.0f a second):",
                             g_cost_frames, g_cost_frames * 1000.0 / (double)(now - g_cost_log_next + COST_LOG_MS));
         for (int k = 0; k < COST_KINDS && used > 0 && (size_t)used < sizeof line; k++) {
@@ -505,7 +856,20 @@ static void cost_collect(ID3D11DeviceContext* c) {
             used += snprintf(line + used, sizeof line - (size_t)used, "%s %s %.3f ms (%u timed, longest %.3f)",
                              k ? ";" : "", COST_NAMES[k], per_frame, n, g_cost_max_ms[k]);
         }
+        if (g_characters) {
+            LARGE_INTEGER frequency;
+            QueryPerformanceFrequency(&frequency);
+            const double cpu_ms = (double)g_chars.cpu_ticks * 1000.0 / (double)frequency.QuadPart / g_cost_frames;
+            snprintf(line + used, used > 0 && (size_t)used < sizeof line ? sizeof line - (size_t)used : 0,
+                     "; the character map %s: %.1f characters' draws a frame, %.3f ms of CPU a frame",
+                     g_chars.paused ? "OFF" : "ON", (double)g_chars.cpu_draws / g_cost_frames, cpu_ms);
+        }
         wsmod_log("%s", line);
+    }
+    if (g_characters) {
+        g_chars.paused = !g_chars.paused; // the next window the other way
+        g_chars.cpu_ticks = 0;
+        g_chars.cpu_draws = 0;
     }
     memset(g_cost_total_ms, 0, sizeof g_cost_total_ms);
     memset(g_cost_max_ms, 0, sizeof g_cost_max_ms);
@@ -1126,7 +1490,9 @@ typedef struct {
     float max_radius_m;
     float blocked_sign;
     float ambient;
-    float unused[3];
+    float ambient_height_m;
+    float characters; // 1: the character map is bound as t11
+    float unused;
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 
 static struct {
@@ -1136,7 +1502,8 @@ static struct {
     ID3D11PixelShader* filter;
     ID3D11PixelShader* compose;
     ID3D11Buffer* settings; // FilterSettings; blocked_sign follows the game's sampler
-    float settings_sign;
+    FilterSettings values; // what it holds
+    bool values_set;
     ID3D11BlendState* write_blue;
     ID3D11RasterizerState* raster;
     ID3D11DepthStencilState* no_depth;
@@ -1248,7 +1615,8 @@ static bool have_filter_textures(ID3D11ShaderResourceView* view) {
             .Format = view_desc.Format, .ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D,
         };
     const D3D11_TEXTURE2D_DESC shadow = {
-            .Width = desc.Width, .Height = desc.Height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R8_UNORM,
+            .Width = desc.Width, .Height = desc.Height, .MipLevels = 1, .ArraySize = 1,
+            .Format = DXGI_FORMAT_R8G8_UNORM,
             .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET,
         };
@@ -1305,11 +1673,14 @@ static bool have_sampler(ID3D11DeviceContext* c, ID3D11SamplerState* game) {
         g_filter_res.sampler = nullptr;
         return false;
     }
-    const FilterSettings settings = {
+    (void)c;
+    g_filter_res.values = (FilterSettings){
             .radius_m = g_radius_m, .penumbra_per_m = g_penumbra_per_m, .max_radius_m = FILTER_MAX_RADIUS_M,
             .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
+            .ambient_height_m = g_ambient_height_m,
         };
-    ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_filter_res.settings, 0, nullptr, &settings, 0, 0);
+    g_filter_res.values_set = false; // sent with the filter's next passes
+    g_chars.clear_depth = passes_below ? 1.0f : 0.0f; // nothing there: further than anything, for the game's comparison
     wsmod_log(
         "shadows: the game's shadow sampler: filter 0x%x, comparison %d, address %d/%d, border %.2f; ours filters "
         "bilinearly", (unsigned)game_filter, (int)f, (int)desc.AddressU, (int)desc.AddressV,
@@ -1326,7 +1697,7 @@ typedef struct {
     ID3D11HullShader* hull;
     ID3D11DomainShader* domain;
     ID3D11PixelShader* pixel;
-    ID3D11ShaderResourceView* texture; // t10
+    ID3D11ShaderResourceView* textures[2]; // t10, t11
     ID3D11SamplerState* sampler; // s10
     ID3D11Buffer* constants[2]; // b1, b2
     UINT first[2];
@@ -1352,7 +1723,7 @@ static void save_filter_state(ID3D11DeviceContext* c, FilterState* s) {
     ID3D11DeviceContext_HSGetShader(c, &s->hull, nullptr, nullptr);
     ID3D11DeviceContext_DSGetShader(c, &s->domain, nullptr, nullptr);
     ID3D11DeviceContext_PSGetShader(c, &s->pixel, nullptr, nullptr);
-    ID3D11DeviceContext_PSGetShaderResources(c, 10, 1, &s->texture);
+    ID3D11DeviceContext_PSGetShaderResources(c, 10, 2, s->textures);
     ID3D11DeviceContext_PSGetSamplers(c, 10, 1, &s->sampler);
     if (g_context1) {
         ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, 1, 2, s->constants, s->first, s->count);
@@ -1378,7 +1749,7 @@ static void restore_filter_state(ID3D11DeviceContext* c, FilterState* s) {
     ID3D11DeviceContext_PSSetShader(c, s->pixel, nullptr, 0);
     // targets before textures: the depth target goes back read-only next to the depth texture the lighting reads
     ID3D11DeviceContext_OMSetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, s->targets, s->depth_target);
-    ID3D11DeviceContext_PSSetShaderResources(c, 10, 1, &s->texture);
+    ID3D11DeviceContext_PSSetShaderResources(c, 10, 2, s->textures);
     ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &s->sampler);
     if (g_context1 && (s->count[0] || s->count[1])) {
         ID3D11DeviceContext1_PSSetConstantBuffers1(g_context1, 1, 2, s->constants, s->first, s->count);
@@ -1396,7 +1767,8 @@ static void restore_filter_state(ID3D11DeviceContext* c, FilterState* s) {
     RELEASE(s->hull);
     RELEASE(s->domain);
     RELEASE(s->pixel);
-    RELEASE(s->texture);
+    RELEASE(s->textures[0]);
+    RELEASE(s->textures[1]);
     RELEASE(s->sampler);
     RELEASE(s->constants[0]);
     RELEASE(s->constants[1]);
@@ -1431,6 +1803,16 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_OMSetDepthStencilState(c, g_filter_res.no_depth, 0);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 2, constants);
     ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_filter_res.sampler);
+    const bool characters = g_characters && g_chars.made && !g_chars.broken;
+    if (!g_filter_res.values_set || (g_filter_res.values.characters > 0) != characters) {
+        g_filter_res.values.characters = characters ? 1.0f : 0.0f;
+        ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_filter_res.settings, 0, nullptr,
+                                              &g_filter_res.values, 0, 0);
+        g_filter_res.values_set = true;
+    }
+    if (characters) {
+        ID3D11DeviceContext_PSSetShaderResources(c, 11, 1, &g_chars.view);
+    }
 
     if (!g_filter_res.shadow_fresh) {
         const int timing = cost_begin(c, COST_FILTER);
@@ -1603,6 +1985,20 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
+/// When the game makes a vertex shader: marks the ones that take a character's input, and with debug_log_shadow
+/// notes its checksum, to name it in the census.
+static void vertex_shader_made(ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                               ID3D11VertexShader* shader) {
+    (void)device;
+    if (g_log_shadow && size >= 20) {
+        (void)ID3D11VertexShader_SetPrivateData(shader, &CHECKSUM_GUID, 16, (const unsigned char*)bytecode + 4);
+    }
+    if ((g_characters || g_log_shadow) && wsmod_shader_scan_character_vertex(bytecode, size)) {
+        const BYTE mark = 1;
+        (void)ID3D11VertexShader_SetPrivateData(shader, &CHARACTER_VERTEX_GUID, sizeof mark, &mark);
+    }
+}
+
 /// When the game sets its targets: notes whether the depth target is the shadow map, recognising it the first time.
 static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
@@ -1648,6 +2044,12 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
     }
     ID3D11Resource_Release(resource);
     if (g_into_map) {
+        if (g_log_shadow) {
+            census_check();
+        }
+        if (g_characters) {
+            character_map_bound(c);
+        }
         cost_map_bound(c);
         g_filter_res.shadow_fresh = false; // a new map: the filter's shadow is worked out again
         latch_zoom(c);
@@ -1752,10 +2154,24 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         shadow_read(c);
         pass_read(c);
         pass_capture(c);
+        census_read(c);
+        census_capture(c);
     }
     if (g_into_map) {
         if (g_refit || g_map_wanted) {
             map_draw(c);
+        }
+        if (g_characters && !g_chars.broken && !g_chars.paused) {
+            LARGE_INTEGER start = {0};
+            if (g_log_cost) {
+                QueryPerformanceCounter(&start);
+            }
+            g_chars.redraw = character_draw(c);
+            if (g_log_cost) {
+                LARGE_INTEGER end;
+                QueryPerformanceCounter(&end);
+                g_chars.cpu_ticks += end.QuadPart - start.QuadPart;
+            }
         }
         return nullptr;
     }
@@ -1771,6 +2187,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         shadow_capture(c, shader);
     }
     g_cost_lit = true;
+    g_chars.clear_due = true;
     if (g_filter) {
         (void)make_refit_objects(); // the refit makes them when the map is first rendered; the filter needs them too
     }
@@ -1795,6 +2212,20 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 /// After a draw: puts back the game's cb1 or t2, if before_draw changed them. (The map's viewport and rasterizer state
 /// stay for the whole shadow pass: end_map_pass.)
 static void after_draw(ID3D11DeviceContext* c) {
+    if (g_chars.redraw) {
+        g_chars.redraw = false;
+        LARGE_INTEGER start = {0};
+        if (g_log_cost) {
+            QueryPerformanceCounter(&start);
+        }
+        character_redraw(c);
+        if (g_log_cost) {
+            LARGE_INTEGER end;
+            QueryPerformanceCounter(&end);
+            g_chars.cpu_ticks += end.QuadPart - start.QuadPart;
+            g_chars.cpu_draws++;
+        }
+    }
     if (g_gbuffer_swapped) {
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_saved_gbuffer);
         RELEASE(g_saved_gbuffer);
@@ -1834,6 +2265,9 @@ static bool four_bytes(const DXGI_FORMAT format) {
 /// square black: the game darkens more where the texture is brighter.)
 static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
                                                     const D3D11_SUBRESOURCE_DATA* initial) {
+    if (g_making_own) {
+        return nullptr;
+    }
     if (g_map_wanted && !initial && desc->Format == DXGI_FORMAT_R16_TYPELESS &&
         (desc->BindFlags & D3D11_BIND_DEPTH_STENCIL) && desc->Width == desc->Height && desc->Width >= MIN_MAP_SIZE &&
         desc->Width < g_map_wanted && desc->ArraySize == 1 && desc->MipLevels <= 1 && desc->SampleDesc.Count == 1) {
@@ -1876,7 +2310,8 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 }
 
 static const WSModD3D11Listener LISTENER = {
-        .device_made = device_made, .pixel_shader_made = pixel_shader_made, .texture_making = texture_making,
+        .device_made = device_made, .pixel_shader_made = pixel_shader_made,
+        .vertex_shader_made = vertex_shader_made, .texture_making = texture_making,
         .before_draw = before_draw,
         .after_draw = after_draw, .before_set_targets = before_set_targets,
     };
@@ -1892,6 +2327,8 @@ static void apply(const WSModIniSection* settings) {
     uint32_t radius_cm = DEFAULT_RADIUS_CM;
     uint32_t penumbra_mm = DEFAULT_PENUMBRA_MM;
     uint32_t ambient_percent = DEFAULT_AMBIENT_PERCENT;
+    uint32_t ambient_height_m = DEFAULT_AMBIENT_HEIGHT_M;
+    bool characters = true;
     bool hide_blob = true;
     bool log_cost = false;
     uint32_t map_size = DEFAULT_MAP_SIZE;
@@ -1903,6 +2340,9 @@ static void apply(const WSModIniSection* settings) {
         !wsmod_ini_section_uint(settings, "penumbra_mm_per_m", 0, MAX_PENUMBRA_MM, &penumbra_mm, error,
                                 sizeof error) ||
         !wsmod_ini_section_uint(settings, "shadow_ambient_percent", 0, 100, &ambient_percent, error, sizeof error) ||
+        !wsmod_ini_section_uint(settings, "shadow_ambient_height_m", 0, MAX_AMBIENT_HEIGHT_M, &ambient_height_m, error,
+                                sizeof error) ||
+        !wsmod_ini_section_flag(settings, "shadow_ambient_characters", &characters, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "hide_blob_shadow", &hide_blob, error, sizeof error) ||
         !wsmod_ini_section_uint(settings, "map_size", 0, 16384, &map_size, error, sizeof error) ||
         !wsmod_ini_section_flag(settings, "debug_log_shadow", &log_shadow, error, sizeof error) ||
@@ -1918,11 +2358,16 @@ static void apply(const WSModIniSection* settings) {
     g_radius_m = (float)radius_cm / 100.0f;
     g_penumbra_per_m = (float)penumbra_mm / 1000.0f;
     g_ambient = (float)ambient_percent / 100.0f;
+    g_ambient_height_m = (float)ambient_height_m;
+    g_characters = characters && filter && ambient_percent && ambient_height_m;
     if (map_size != 0 && map_size != 4096 && map_size != 8192 && map_size != 16384) {
         wsmod_log("shadows: map_size %u is not 0, 4096, 8192 or 16384; the game's size is kept", map_size);
         map_size = 0;
     }
     g_map_wanted = map_size;
+    if (log_shadow && !wsmod_files_install_path(CENSUS_TRIGGER, g_census_path, sizeof g_census_path)) {
+        g_census_path[0] = '\0';
+    }
     g_hide_blob = hide_blob && (refit || filter);
     if (g_hide_blob) {
         for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
@@ -1944,10 +2389,15 @@ static void apply(const WSModIniSection* settings) {
     else if (distance_m) {
         snprintf(reach, sizeof reach, "%u m, further when the camera is zoomed out", distance_m);
     }
-    char filtering[128] = "the game's filter";
+    char filtering[192] = "the game's filter";
     if (filter) {
+        char from[64] = "";
+        if (ambient_height_m) {
+            snprintf(from, sizeof from, " from casters up to %u m off the surface%s", ambient_height_m,
+                     g_characters ? " and characters" : "");
+        }
         snprintf(filtering, sizeof filtering, "filter radius %u cm, %u mm more a metre from what casts them, "
-                 "%u%% of the sky light", radius_cm, penumbra_mm, ambient_percent);
+                 "%u%% of the sky light%s", radius_cm, penumbra_mm, ambient_percent, from);
     }
     char map[48] = "";
     if (map_size) {
@@ -1990,6 +2440,14 @@ const WSModFeature wsmod_shadows_feature = {
         "# where the sun is weak. Works with the filter, and fully only with ssao on (it draws the shaders that apply\n"
         "# it). 0-100\n"
         "# shadow_ambient_percent = 30\n"
+        "# only shadows cast from at most this many metres off the surface they fall on take sky light (the share\n"
+        "# fades out over the next 2 m): characters' shadows do, tree canopies' and roofs' do not, so shaded areas\n"
+        "# are not dimmed. 0 = every shadow. 0-50\n"
+        "# shadow_ambient_height_m = 3\n"
+        "# yes = characters' shadows take sky light even inside the shadows of taller things (a tree's canopy hides\n"
+        "# them from the game's shadow map): they are drawn a second time into a shadow map of their own (32 MB).\n"
+        "# With shadow_ambient_height_m above 0\n"
+        "# shadow_ambient_characters = yes\n"
         "# yes = leave out the game's blob shadow, the soft dark disc it draws under each character as well as the\n"
         "# real shadow (with refit or filter on)\n"
         "# hide_blob_shadow = yes\n"
@@ -1997,9 +2455,12 @@ const WSModFeature wsmod_shadows_feature = {
         "# for debugging only: these fill the log, leave them off to play\n"
         "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n"
         "# and the constants and depth bias of the draws that render the shadow map every minute\n"
+        "# (with it on, creating an empty file wsmod\\dump_shadow_draws in the game folder logs every draw of the\n"
+        "# next shadow pass, then deletes the file)\n"
         "# debug_log_shadow = no\n"
         "# yes = log the GPU time of the game's shadow pass, of our filter and copy, and of the whole frame, and the\n"
-        "# CPU time the features' hooks take, every 10 seconds\n"
+        "# CPU time the features' hooks take, every 10 seconds. With shadow_ambient_characters, the character map is\n"
+        "# left out every other 10 seconds, to compare the frame with it and without it\n"
         "# debug_log_cost = no\n",
         .keys = KEYS,
         .apply = apply,

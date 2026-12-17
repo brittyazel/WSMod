@@ -21,6 +21,8 @@ typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE
                                          UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
 typedef HRESULT (STDMETHODCALLTYPE *CreatePixelShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
                                                          ID3D11PixelShader**);
+typedef HRESULT (STDMETHODCALLTYPE *CreateVertexShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
+                                                          ID3D11VertexShader**);
 typedef HRESULT (STDMETHODCALLTYPE *CreateTexture2DFn)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
                                                        const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
 typedef void (STDMETHODCALLTYPE *DrawFn)(ID3D11DeviceContext*, UINT, UINT);
@@ -82,12 +84,14 @@ static void cost_log() {
     g_cost_start_ms = now_ms;
     g_cost_start_tsc = now_tsc;
 }
+
 static bool g_create_device_hooked;
 static bool g_device_hooked;
 static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are not passed on
 
 static CreateDeviceFn g_real_create_device;
 static CreatePixelShaderFn g_real_create_pixel_shader;
+static CreateVertexShaderFn g_real_create_vertex_shader;
 static CreateTexture2DFn g_real_create_texture_2d;
 static DrawFn g_real_draw;
 static DrawIndexedFn g_real_draw_indexed;
@@ -99,11 +103,14 @@ static SetTargetsAndViewsFn g_real_set_targets_and_views;
 // ---------------------------------------------------------------------------------------------------------------
 // the draws
 
+static WSModD3D11Draw g_draw; // the immediate context's draw being made now (only its thread writes it)
+
 /// Tells each listener about the draw. Returns the shader to draw with instead, or NULL.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         return nullptr;
     }
+    g_draw = *draw;
     ID3D11PixelShader* instead = nullptr;
     if (g_cost_on) {
         g_cost_draws++;
@@ -156,7 +163,8 @@ static void swap_out(ID3D11DeviceContext* c, ID3D11PixelShader* game) {
 }
 
 static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* c, const UINT count, const UINT first) {
-    ID3D11PixelShader* instead = before_draw(c);
+    const WSModD3D11Draw draw = {.kind = WSMOD_D3D11_DRAW, .count = count, .instances = 1, .first = first};
+    ID3D11PixelShader* instead = before_draw(c, &draw);
     if (!instead) {
         g_real_draw(c, count, first);
         after_draw(c);
@@ -170,7 +178,10 @@ static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* c, const UINT cou
 
 static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* c, const UINT count, const UINT first,
                                                   const INT base) {
-    ID3D11PixelShader* instead = before_draw(c);
+    const WSModD3D11Draw draw = {
+            .kind = WSMOD_D3D11_DRAW_INDEXED, .count = count, .instances = 1, .first = first, .base = base,
+        };
+    ID3D11PixelShader* instead = before_draw(c, &draw);
     if (!instead) {
         g_real_draw_indexed(c, count, first, base);
         after_draw(c);
@@ -184,7 +195,11 @@ static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* c, const 
 
 static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* c, const UINT count, const UINT instances,
                                                     const UINT first, const UINT first_instance) {
-    ID3D11PixelShader* instead = before_draw(c);
+    const WSModD3D11Draw draw = {
+            .kind = WSMOD_D3D11_DRAW_INSTANCED, .count = count, .instances = instances, .first = first,
+            .first_instance = first_instance,
+        };
+    ID3D11PixelShader* instead = before_draw(c, &draw);
     if (!instead) {
         g_real_draw_instanced(c, count, instances, first, first_instance);
         after_draw(c);
@@ -199,7 +214,11 @@ static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* c, cons
 static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext* c, const UINT count,
                                                             const UINT instances, const UINT first, const INT base,
                                                             const UINT first_instance) {
-    ID3D11PixelShader* instead = before_draw(c);
+    const WSModD3D11Draw draw = {
+            .kind = WSMOD_D3D11_DRAW_INDEXED_INSTANCED, .count = count, .instances = instances, .first = first,
+            .base = base, .first_instance = first_instance,
+        };
+    ID3D11PixelShader* instead = before_draw(c, &draw);
     if (!instead) {
         g_real_draw_indexed_instanced(c, count, instances, first, base, first_instance);
         after_draw(c);
@@ -262,6 +281,21 @@ static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device
     return hr;
 }
 
+static HRESULT STDMETHODCALLTYPE create_vertex_shader_detour(ID3D11Device* device, const void* bytecode,
+                                                             const SIZE_T size, ID3D11ClassLinkage* linkage,
+                                                             ID3D11VertexShader** shader) {
+    const HRESULT hr = g_real_create_vertex_shader(device, bytecode, size, linkage, shader);
+    if (FAILED(hr) || !shader || !*shader) {
+        return hr;
+    }
+    for (size_t i = 0; i < g_listener_count; i++) {
+        if (g_listeners[i]->vertex_shader_made) {
+            g_listeners[i]->vertex_shader_made(device, bytecode, size, *shader);
+        }
+    }
+    return hr;
+}
+
 static HRESULT STDMETHODCALLTYPE create_texture_2d_detour(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
                                                           const D3D11_SUBRESOURCE_DATA* initial,
                                                           ID3D11Texture2D** texture) {
@@ -303,6 +337,10 @@ static bool hook_device(const ID3D11Device* device, const ID3D11DeviceContext* c
             {
                 .target = (void*)device->lpVtbl->CreatePixelShader, .name = "ID3D11Device::CreatePixelShader",
                 .detour = (void*)create_pixel_shader_detour, .original = (void**)&g_real_create_pixel_shader
+            },
+            {
+                .target = (void*)device->lpVtbl->CreateVertexShader, .name = "ID3D11Device::CreateVertexShader",
+                .detour = (void*)create_vertex_shader_detour, .original = (void**)&g_real_create_vertex_shader
             },
             {
                 .target = (void*)device->lpVtbl->CreateTexture2D, .name = "ID3D11Device::CreateTexture2D",
@@ -402,6 +440,33 @@ bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
 
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, const UINT count, const UINT first) {
     g_real_draw(context, count, first);
+}
+
+const WSModD3D11Draw* wsmod_d3d11_current_draw() {
+    return &g_draw;
+}
+
+void wsmod_d3d11_redraw(ID3D11DeviceContext* context, const WSModD3D11Draw* draw) {
+    switch (draw->kind) {
+    case WSMOD_D3D11_DRAW:
+        g_real_draw(context, draw->count, draw->first);
+        break;
+    case WSMOD_D3D11_DRAW_INDEXED:
+        g_real_draw_indexed(context, draw->count, draw->first, draw->base);
+        break;
+    case WSMOD_D3D11_DRAW_INSTANCED:
+        g_real_draw_instanced(context, draw->count, draw->instances, draw->first, draw->first_instance);
+        break;
+    case WSMOD_D3D11_DRAW_INDEXED_INSTANCED:
+        g_real_draw_indexed_instanced(context, draw->count, draw->instances, draw->first, draw->base,
+                                      draw->first_instance);
+        break;
+    }
+}
+
+void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, const UINT count, ID3D11RenderTargetView* const* targets,
+                             ID3D11DepthStencilView* depth) {
+    g_real_set_targets(context, count, targets, depth);
 }
 
 HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* bytecode, const SIZE_T size,

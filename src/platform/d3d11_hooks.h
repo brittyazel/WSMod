@@ -2,9 +2,9 @@
 //
 // MinHook cannot hook a function twice, so features that change the game's rendering cannot each hook D3D11 for
 // themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game
-// makes its device, its CreatePixelShader and CreateTexture2D, the immediate context's four draw calls and its two
-// OMSetRenderTargets calls are hooked once and each listener is told about them. (frame_probe still hooks the same
-// functions for itself, so it cannot be on together with a feature that uses this.)
+// makes its device, its CreatePixelShader, CreateVertexShader and CreateTexture2D, the immediate context's four draw
+// calls and its two OMSetRenderTargets calls are hooked once and each listener is told about them. (frame_probe still
+// hooks the same functions for itself, so it cannot be on together with a feature that uses this.)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -18,13 +18,34 @@
 
 #include <stdbool.h>
 
-/// What a feature is told. Any callback may be NULL. All but pixel_shader_made run on the thread that renders.
+/// Which of the context's draw calls a draw is.
+typedef enum {
+    WSMOD_D3D11_DRAW,
+    WSMOD_D3D11_DRAW_INDEXED,
+    WSMOD_D3D11_DRAW_INSTANCED,
+    WSMOD_D3D11_DRAW_INDEXED_INSTANCED,
+} WSModD3D11DrawKind;
+
+/// One of the game's draws: the call and its arguments (those the call does not take are 0; `instances` is 1).
+typedef struct {
+    WSModD3D11DrawKind kind;
+    UINT count; // vertices, or indices
+    UINT instances;
+    UINT first; // the first vertex, or index
+    INT base; // added to each index
+    UINT first_instance;
+} WSModD3D11Draw;
+
+/// What a feature is told. Any callback may be NULL. before_draw, after_draw and before_set_targets run on the
+/// thread that renders.
 typedef struct {
     /// The game made its device, and every hook is in place. `immediate` is the context the draws are watched on.
     void (*device_made)(ID3D11Device* device, ID3D11DeviceContext* immediate);
     /// The game made a pixel shader (`shader` is the game's; a listener that keeps it takes its own reference).
     /// Can be called on any thread.
     void (*pixel_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11PixelShader* shader);
+    /// The game made a vertex shader, as pixel_shader_made. Can be called on any thread.
+    void (*vertex_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11VertexShader* shader);
     /// The game is making a 2D texture as `desc` (a copy, which the listener may change) from the data `initial` (one
     /// entry per mip level and array slice; NULL if none). May return other data to make it from instead (the first
     /// listener that returns some wins; it must stay valid for as long as the process runs), or NULL. If the texture
@@ -55,6 +76,18 @@ void wsmod_d3d11_log_cost();
 
 /// The game's Draw, without the hook: for a feature's own passes, which listeners must not see.
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, UINT count, UINT first);
+
+/// The game's draw being made now, for a listener's before_draw and after_draw (on the thread that renders).
+const WSModD3D11Draw* wsmod_d3d11_current_draw();
+
+/// Makes `draw` again, without the hooks, with whatever is bound now: for a listener that draws one of the game's
+/// draws a second time into a target of its own (from after_draw, its state bound around it).
+void wsmod_d3d11_redraw(ID3D11DeviceContext* context, const WSModD3D11Draw* draw);
+
+/// The game's OMSetRenderTargets, without the hook: before_set_targets is not called for it, so a feature can bind a
+/// target of its own in the middle of one of the game's passes without the listeners taking it for the game's.
+void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, UINT count, ID3D11RenderTargetView* const* targets,
+                             ID3D11DepthStencilView* depth);
 
 /// The game's CreatePixelShader, without the hook: pixel_shader_made is not called for it.
 HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* bytecode, SIZE_T size,
