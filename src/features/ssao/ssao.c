@@ -663,6 +663,7 @@ static void forget_normal_texture() {
     g_scene.normal_target = nullptr;
     g_scene.normal_backup = nullptr;
     g_scene.normal_texture = nullptr;
+    g_fresh = false; // a new copy holds nothing yet
 }
 
 /// Makes a target on the texture behind the normal view, and a texture to copy it into, once per texture.
@@ -962,8 +963,12 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     }
     g_outcome = OUTCOME_APPLIED;
     const int timing = timing_begin(c);
-    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_backup,
-                                     (ID3D11Resource*)g_scene.normal_texture);
+    if (!g_fresh) {
+        // while fresh, the game has not drawn into the normals since the last round put their alpha back from the
+        // copy, so the copy still holds them
+        ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_backup,
+                                         (ID3D11Resource*)g_scene.normal_texture);
+    }
     *(g_fresh ? &g_reused : &g_computed) += 1;
     // the copy first: whether there is one decides how much of the occlusion the G-buffer's alpha gets
     g_lit_saved = g_direct > 0 && !g_show_ao && save_lit(c);
