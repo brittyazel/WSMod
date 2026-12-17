@@ -31,6 +31,7 @@
 #include "ssao.h"
 
 #include "lighting_shaders.h"
+#include "options.h"
 #include "rounds.h"
 #include "ssao_shaders.h"
 
@@ -44,22 +45,6 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
-
-static const char* const KEYS[] = {
-        "strength", "radius_cm", "enable_detail_pass", "detail_strength", "detail_radius_cm", "half_resolution",
-        "debug_show_ao", "debug_log_cost", "debug_ao_trace",
-        nullptr
-    };
-static constexpr uint32_t DEFAULT_STRENGTH = 250; // percent
-static constexpr uint32_t MAX_STRENGTH = 400;
-static constexpr uint32_t DEFAULT_RADIUS_CM = 250;
-static constexpr uint32_t MIN_RADIUS_CM = 10;
-static constexpr uint32_t MAX_RADIUS_CM = 1000;
-static constexpr uint32_t DEFAULT_DETAIL_STRENGTH = 250; // percent
-static constexpr uint32_t DEFAULT_DETAIL_RADIUS_CM = 40;
-static constexpr uint32_t MAX_DETAIL_RADIUS_CM = 200;
-
-// a lit-image target smaller than this is a preview (the game lights a 64x64 one), not the scene
 
 // how many of the pixel shader's texture slots are saved and put back around the passes; the game uses 8
 #define SAVED_TEXTURES 8
@@ -1169,41 +1154,20 @@ static const WSModD3D11Listener LISTENER = {
 ///
 /// @param settings  The [ssao] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    uint32_t strength = DEFAULT_STRENGTH;
-    uint32_t radius_cm = DEFAULT_RADIUS_CM;
-    bool enable_detail_pass = true;
-    uint32_t detail_strength = DEFAULT_DETAIL_STRENGTH;
-    uint32_t detail_radius_cm = DEFAULT_DETAIL_RADIUS_CM;
-    bool show_ao = false;
-    bool half_resolution = false;
-    bool log_cost = false;
-    bool trace = false;
+    WSModSsaoOptions options;
     char error[160];
-    if (!wsmod_ini_section_uint(settings, "strength", 0, MAX_STRENGTH, &strength, error,
-                                sizeof error) ||
-        !wsmod_ini_section_uint(settings, "radius_cm", MIN_RADIUS_CM, MAX_RADIUS_CM, &radius_cm, error,
-                                sizeof error) ||
-        !wsmod_ini_section_flag(settings, "enable_detail_pass", &enable_detail_pass, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "detail_strength", 0, MAX_STRENGTH, &detail_strength, error,
-                                sizeof error) ||
-        !wsmod_ini_section_uint(settings, "detail_radius_cm", MIN_RADIUS_CM, MAX_DETAIL_RADIUS_CM, &detail_radius_cm,
-                                error,
-                                sizeof error) ||
-        !wsmod_ini_section_flag(settings, "half_resolution", &half_resolution, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "debug_show_ao", &show_ao, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "debug_log_cost", &log_cost, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "debug_ao_trace", &trace, error, sizeof error)) {
+    if (!wsmod_ssao_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("ssao: [ssao] rejected, nothing changed (%s)", error);
         return;
     }
-    g_strength = (float)strength / 100.0f;
-    g_radius = (float)radius_cm / 100.0f;
-    g_detail_strength = (float)detail_strength / 100.0f;
-    g_detail_radius = enable_detail_pass ? (float)detail_radius_cm / 100.0f : 0.0f;
-    g_show_ao = show_ao;
-    g_log_cost = log_cost;
-    g_trace = trace;
-    g_scale = half_resolution ? 2 : 1;
+    g_strength = (float)options.strength / 100.0f;
+    g_radius = (float)options.radius_cm / 100.0f;
+    g_detail_strength = (float)options.detail_strength / 100.0f;
+    g_detail_radius = options.enable_detail_pass ? (float)options.detail_radius_cm / 100.0f : 0.0f;
+    g_show_ao = options.debug_show_ao;
+    g_log_cost = options.debug_log_cost;
+    g_trace = options.debug_ao_trace;
+    g_scale = options.half_resolution ? 2 : 1;
 
     if (!wsmod_d3d11_listen("ssao", &LISTENER)) {
         return;
@@ -1213,42 +1177,19 @@ static void apply(const WSModIniSection* settings) {
     }
     char detail_text[64] = "no detail";
     if (g_detail_radius > 0) {
-        snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm", detail_strength, detail_radius_cm);
+        snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm", options.detail_strength,
+                 options.detail_radius_cm);
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm, %s, %s resolution%s%s%s", strength, radius_cm, detail_text,
-              half_resolution ? "half" : "full", show_ao ? ", debug_show_ao" : "", log_cost ? ", debug_log_cost" : "",
-              trace ? ", debug_ao_trace" : "");
+    wsmod_log("ssao: strength %u%%, radius %u cm, %s, %s resolution%s%s%s", options.strength, options.radius_cm,
+              detail_text, options.half_resolution ? "half" : "full", options.debug_show_ao ? ", debug_show_ao" : "",
+              options.debug_log_cost ? ", debug_log_cost" : "", options.debug_ao_trace ? ", debug_ao_trace" : "");
 }
 
 const WSModFeature wsmod_ssao_feature = {
         .name = "ssao",
         .enabled_by_default = true,
-        .description =
-        "# On by default. Ambient occlusion: darkens creases, corners and the ground under things, which the game's\n"
-        "# lighting leaves as bright as open surfaces. It goes into the game's own ambient occlusion, so only the sky's\n"
-        "# light is darkened, not the sun's; fog, water, particles and the interface are not touched. Cannot be on\n"
-        "# together with frame_probe.\n",
-        .default_settings =
-        "# how dark hidden places get, in percent (0-400)\n"
-        "# strength = 250\n"
-        "# how far around each point to look for things that hide it, in centimetres of the game world (10-1000)\n"
-        "# radius_cm = 250\n"
-        "# yes = look a second time, close up and at the screen's full size, for small detail such as grass and\n"
-        "# creases, which the wide look steps over\n"
-        "# enable_detail_pass = yes\n"
-        "# how dark and how far for that second look (0-400; 10-200 cm)\n"
-        "# detail_strength = 250\n"
-        "# detail_radius_cm = 40\n"
-        "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n"
-        "# half_resolution = no\n"
-        "#\n"
-        "# for debugging only: these make the game look broken or fill the log, leave them off to play\n"
-        "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n"
-        "# debug_show_ao = no\n"
-        "# yes = log the GPU time of the occlusion every 600 lighting rounds\n"
-        "# debug_log_cost = no\n"
-        "# yes = log the kinds of lighting round seen and why one went without the occlusion (to find bugs)\n"
-        "# debug_ao_trace = no\n",
-        .keys = KEYS,
+        .description = WSMOD_SSAO_DESCRIPTION,
+        .default_settings = WSMOD_SSAO_DEFAULT_SETTINGS,
+        .keys = WSMOD_SSAO_KEYS,
         .apply = apply,
     };

@@ -22,7 +22,7 @@
 /// if it is missing), parse it, and warn about unknown sections and keys. Every outcome is logged and the
 /// game is never failed.
 ///
-/// @param features  The features, in the order they will run. Their defaults make up a new file.
+/// @param features  The features, in the order their sections go into a new file. Their defaults make it up.
 /// @param count     How many features.
 void wsmod_settings_load(const WSModFeature* const* features, size_t count);
 

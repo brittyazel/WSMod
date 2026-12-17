@@ -44,9 +44,10 @@ static uint32_t (*g_original_entry)(); // the exe's entry point returns the exit
 /// logs that itself and returns.
 static void apply_features() {
     size_t count;
-    const WSModFeature* const* features = wsmod_registry_list(&count);
+    const WSModFeature* const* in_file_order = wsmod_registry_settings_list(&count);
+    wsmod_settings_load(in_file_order, count);
 
-    wsmod_settings_load(features, count);
+    const WSModFeature* const* features = wsmod_registry_list(&count);
     for (size_t i = 0; i < count; i++) {
         const WSModIniSection settings = wsmod_settings_section(features[i]->name);
         bool enabled = features[i]->enabled_by_default;

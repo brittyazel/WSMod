@@ -10,6 +10,7 @@
 #include "packet_log.h"
 
 #include "number_list.h"
+#include "options.h"
 #include "packed_world.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
@@ -33,17 +34,7 @@ static constexpr uint32_t ENCRYPT_RVA = 0xc2d10;
 static constexpr uint64_t CIPHER_KEY_OFFSET = 0x28;
 static constexpr size_t CIPHER_KEY_BYTES = 128;
 static constexpr size_t TRACKED_CIPHERS = 8; // cipher objects whose key has been written
-static constexpr uint32_t DEFAULT_DUMP_BYTES = 32;
-static constexpr uint32_t MAX_DUMP_BYTES = 1024;
-static constexpr size_t MAX_FULL_BYTES = 65536; // how much of a packet in the `full` list is shown
 static constexpr size_t LINE_BYTES = 240; // payload bytes per log line: the log cuts a line at 1024 characters
-static constexpr uint32_t DEFAULT_LIMIT = 500;
-static constexpr uint32_t MAX_LIMIT = 1000000;
-
-static const char* const KEYS[] = {
-        "incoming", "outgoing", "dump_bytes", "limit", "log_keys", "full", "skip", "unwrap",
-        nullptr
-    };
 
 static void (*g_real_decrypt)(void*, uint8_t*, uint32_t);
 static void (*g_real_encrypt)(void*, uint8_t*, uint32_t);
@@ -112,7 +103,7 @@ static void log_key_if_new(void* cipher) {
 
 /// Writes a packet to the log: a line with the direction, the cipher it went through, the message number, the payload
 /// length and the first bytes of the payload as hex, then further lines for the rest (each line holds LINE_BYTES
-/// bytes, as the log cuts longer ones). A number in the `full` list shows up to MAX_FULL_BYTES bytes.
+/// bytes, as the log cuts longer ones). A number in the `full` list shows up to WSMOD_PACKET_LOG_MAX_FULL_BYTES bytes.
 ///
 /// @param direction  "in" or "out".
 /// @param cipher     The cipher object, to tell connections apart.
@@ -122,7 +113,7 @@ static void log_key_if_new(void* cipher) {
 /// @param size       Its length in bytes.
 static void write_line(const char* direction, void* cipher, const char* label, const uint16_t number,
                        const uint8_t* payload, const size_t size) {
-    const size_t limit = wsmod_number_list_contains(&g_full, number) ? MAX_FULL_BYTES : g_dump_bytes;
+    const size_t limit = wsmod_number_list_contains(&g_full, number) ? WSMOD_PACKET_LOG_MAX_FULL_BYTES : g_dump_bytes;
     const size_t shown = size < limit ? size : limit;
     for (size_t from = 0; from == 0 || from < shown; from += LINE_BYTES) {
         char text[LINE_BYTES * 3 + 1] = "";
@@ -216,33 +207,25 @@ static bool prologue_matches(const uint32_t rva, const char* prologue) {
 ///
 /// @param settings  The [packet_log] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    bool incoming = true, outgoing = true, log_keys = true;
-    bool unwrap = true;
-    uint32_t dump_bytes = DEFAULT_DUMP_BYTES, limit = DEFAULT_LIMIT;
-    WSModNumberList full, skip;
-    char error[160];
-    if (!wsmod_ini_section_flag(settings, "incoming", &incoming, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "outgoing", &outgoing, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "log_keys", &log_keys, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "unwrap", &unwrap, error, sizeof error) ||
-        !wsmod_number_list_parse(wsmod_ini_section_get(settings, "full", nullptr), &full, error, sizeof error) ||
-        !wsmod_number_list_parse(wsmod_ini_section_get(settings, "skip", nullptr), &skip, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "dump_bytes", 0, MAX_DUMP_BYTES, &dump_bytes, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "limit", 1, MAX_LIMIT, &limit, error, sizeof error)) {
+    static WSModPacketLogOptions options; // keep its lists off the stack
+    char error[200];
+    if (!wsmod_packet_log_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("packet_log: [packet_log] rejected, nothing changed (%s)", error);
         return;
     }
+    const bool incoming = options.incoming;
+    const bool outgoing = options.outgoing;
     if ((incoming && !prologue_matches(DECRYPT_RVA, DECRYPT_PROLOGUE)) ||
         (outgoing && !prologue_matches(ENCRYPT_RVA, ENCRYPT_PROLOGUE))) {
         wsmod_log("packet_log: the cipher is not where this build expects, nothing hooked");
         return;
     }
-    g_log_keys = log_keys;
-    g_dump_bytes = dump_bytes;
-    g_limit = limit;
-    g_unwrap = unwrap;
-    g_full = full;
-    g_skip = skip;
+    g_log_keys = options.log_keys;
+    g_dump_bytes = options.dump_bytes;
+    g_limit = options.limit;
+    g_unwrap = options.unwrap;
+    g_full = options.full;
+    g_skip = options.skip;
     if ((incoming && !wsmod_hook_install(DECRYPT_RVA, (void*)decrypt_detour, (void**)&g_real_decrypt)) ||
         (outgoing && !wsmod_hook_install(ENCRYPT_RVA, (void*)encrypt_detour, (void**)&g_real_encrypt))) {
         wsmod_log("packet_log: hooking failed, packets will not be logged");
@@ -250,33 +233,14 @@ static void apply(const WSModIniSection* settings) {
     }
     wsmod_log("packet_log: logging %s%s%s, the first %u packets, %u bytes each%s",
               incoming ? "incoming" : "", incoming && outgoing ? " and " : "", outgoing ? "outgoing" : "",
-              (unsigned)limit, (unsigned)dump_bytes, log_keys ? ", with keys" : "");
+              (unsigned)options.limit, (unsigned)options.dump_bytes, options.log_keys ? ", with keys" : "");
 }
 
 const WSModFeature wsmod_packet_log_feature = {
         .name = "packet_log",
         .enabled_by_default = false,
-        .description =
-        "# Off by default. A diagnostic for mapping the protocol: every packet the game receives (decrypted) or sends\n"
-        "# (before encryption) is written to wsmod.log with its number and first bytes, and each connection's key is\n"
-        "# written once. Changes nothing about the game.\n",
-        .default_settings =
-        "# log what the game receives\n"
-        "# incoming = yes\n"
-        "# log what the game sends\n"
-        "# outgoing = yes\n"
-        "# how many bytes of each packet to show (0-1024)\n"
-        "# dump_bytes = 32\n"
-        "# stop after this many packets, both directions together (1-1000000)\n"
-        "# limit = 500\n"
-        "# write each connection's key the first time it is used\n"
-        "# log_keys = yes\n"
-        "# for the client's bundle packet (0x038c), log the message inside it instead of the bundle\n"
-        "# unwrap = yes\n"
-        "# message numbers to show in full (up to 65536 bytes), comma separated, e.g. 0x0111, 0x098b\n"
-        "# full =\n"
-        "# message numbers to leave out, e.g. the most frequent ones: 0x0262, 0x037f\n"
-        "# skip =\n",
-        .keys = KEYS,
+        .description = WSMOD_PACKET_LOG_DESCRIPTION,
+        .default_settings = WSMOD_PACKET_LOG_DEFAULT_SETTINGS,
+        .keys = WSMOD_PACKET_LOG_KEYS,
         .apply = apply,
     };

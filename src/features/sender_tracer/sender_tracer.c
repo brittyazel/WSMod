@@ -8,6 +8,8 @@
 
 #include "sender_tracer.h"
 
+#include "options.h"
+
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -24,8 +26,6 @@ static constexpr uint32_t SEND_MESSAGE_RVA = 0x3f4900;
 #define SEND_MESSAGE_PROLOGUE "48 89 5C 24 18 55 48 8B EC 48 83 EC 70 48 83 B9"
 static constexpr uint32_t SEND_MESSAGE_ALT_RVA = 0x3f4740;
 #define SEND_MESSAGE_ALT_PROLOGUE "48 89 5C 24 18 55 48 8B EC 48 83 EC 70 48 83 B9"
-
-static const char* const KEYS[] = {"stack", nullptr};
 
 static void (*g_real_send)(int64_t, uint32_t, void*);
 static void (*g_real_send_alt)(int64_t, uint32_t, void*);
@@ -90,9 +90,9 @@ static bool prologue_matches(const uint32_t rva, const char* prologue) {
 ///
 /// @param settings  The [sender_tracer] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    bool log_stack = false;
+    WSModSenderTracerOptions options;
     char error[160];
-    if (!wsmod_ini_section_flag(settings, "stack", &log_stack, error, sizeof error)) {
+    if (!wsmod_sender_tracer_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("sender_tracer: [sender_tracer] rejected, nothing changed (%s)", error);
         return;
     }
@@ -101,24 +101,20 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("sender_tracer: a sender is not where this build expects, nothing hooked");
         return;
     }
-    g_log_stack = log_stack;
+    g_log_stack = options.stack;
     if (!wsmod_hook_install(SEND_MESSAGE_RVA, (void*)send_detour, (void**)&g_real_send) ||
         !wsmod_hook_install(SEND_MESSAGE_ALT_RVA, (void*)send_alt_detour, (void**)&g_real_send_alt)) {
         wsmod_log("sender_tracer: hooking failed, messages will not be traced");
         return;
     }
-    wsmod_log("sender_tracer: logging each message the game sends%s", log_stack ? " with its call stack" : "");
+    wsmod_log("sender_tracer: logging each message the game sends%s", options.stack ? " with its call stack" : "");
 }
 
 const WSModFeature wsmod_sender_tracer_feature = {
         .name = "sender_tracer",
         .enabled_by_default = false,
-        .description =
-        "# Off by default. A diagnostic for mapping the protocol: every message the game sends to the server is written\n"
-        "# to wsmod.log with its number and where in the game's code it was sent from. Changes nothing about the game.\n",
-        .default_settings =
-        "# also write the whole call stack of each message, to see which part of the interface sent it (long lines)\n"
-        "# stack = no\n",
-        .keys = KEYS,
+        .description = WSMOD_SENDER_TRACER_DESCRIPTION,
+        .default_settings = WSMOD_SENDER_TRACER_DEFAULT_SETTINGS,
+        .keys = WSMOD_SENDER_TRACER_KEYS,
         .apply = apply,
     };

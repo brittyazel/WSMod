@@ -9,6 +9,8 @@
 
 #include "winhttp_timeout.h"
 
+#include "options.h"
+
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -17,16 +19,10 @@
 
 #include <stdint.h>
 
-constexpr uint32_t DEFAULT_TIMEOUT_MS = 10000;
-constexpr uint32_t MIN_TIMEOUT_MS = 1000;
-constexpr uint32_t MAX_TIMEOUT_MS = 600000;
-
-static const char* const KEYS[] = {"timeout_ms", "log_requests", nullptr};
-
 static void* (WINAPI *g_real_open_request)(void*, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR*, DWORD);
 static void* (WINAPI *g_real_connect)(void*, LPCWSTR, WORD, DWORD);
 static BOOL (WINAPI *g_set_timeouts)(void*, int, int, int, int);
-static int g_timeout_ms = DEFAULT_TIMEOUT_MS;
+static int g_timeout_ms = WSMOD_WINHTTP_TIMEOUT_DEFAULT_TIMEOUT_MS;
 static bool g_log_requests;
 
 /// Replacement for winhttp!WinHttpOpenRequest. Opens the request as usual, then, if the game's code asked for it,
@@ -75,12 +71,9 @@ static void* WINAPI connect_detour(void* session, LPCWSTR server, const WORD por
 ///
 /// @param settings  The [winhttp_timeout] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    uint32_t timeout_ms = DEFAULT_TIMEOUT_MS;
-    bool log_requests = false;
+    WSModWinhttpTimeoutOptions options;
     char error[160];
-    if (!wsmod_ini_section_uint(settings, "timeout_ms", MIN_TIMEOUT_MS, MAX_TIMEOUT_MS, &timeout_ms, error,
-                                sizeof error) ||
-        !wsmod_ini_section_flag(settings, "log_requests", &log_requests, error, sizeof error)) {
+    if (!wsmod_winhttp_timeout_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("winhttp_timeout: [winhttp_timeout] rejected, nothing changed (%s)", error);
         return;
     }
@@ -95,31 +88,25 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("winhttp_timeout: winhttp.dll has no WinHttpSetTimeouts, nothing changed");
         return;
     }
-    g_timeout_ms = (int)timeout_ms;
-    g_log_requests = log_requests;
+    g_timeout_ms = (int)options.timeout_ms;
+    g_log_requests = options.log_requests;
     if (!wsmod_hook_install_api(L"winhttp.dll", "WinHttpOpenRequest", (void*)open_request_detour,
                                 (void**)&g_real_open_request)) {
         wsmod_log("winhttp_timeout: hook failed, requests keep their default time limits");
         return;
     }
-    if (log_requests && !wsmod_hook_install_api(L"winhttp.dll", "WinHttpConnect", (void*)connect_detour,
-                                                (void**)&g_real_connect)) {
+    if (options.log_requests && !wsmod_hook_install_api(L"winhttp.dll", "WinHttpConnect", (void*)connect_detour,
+                                                        (void**)&g_real_connect)) {
         wsmod_log("winhttp_timeout: could not log connections, requests are still limited");
     }
-    wsmod_log("winhttp_timeout: game requests now time out after %u ms", (unsigned)timeout_ms);
+    wsmod_log("winhttp_timeout: game requests now time out after %u ms", (unsigned)options.timeout_ms);
 }
 
 const WSModFeature wsmod_winhttp_timeout_feature = {
         .name = "winhttp_timeout",
         .enabled_by_default = false,
-        .description =
-        "# Off by default. The game waits for its web requests (asset downloads) with no time limit, so one that\n"
-        "# is never answered can freeze the game, for example when quitting. This gives each request a time limit.\n",
-        .default_settings =
-        "# how long, in milliseconds, a request may take to connect, send or receive before it fails (1000-600000)\n"
-        "# timeout_ms = 10000\n"
-        "# log every connection's host and port and every request's verb and path, to see which one is not answered\n"
-        "# log_requests = no\n",
-        .keys = KEYS,
+        .description = WSMOD_WINHTTP_TIMEOUT_DESCRIPTION,
+        .default_settings = WSMOD_WINHTTP_TIMEOUT_DEFAULT_SETTINGS,
+        .keys = WSMOD_WINHTTP_TIMEOUT_KEYS,
         .apply = apply,
     };

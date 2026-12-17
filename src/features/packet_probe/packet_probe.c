@@ -8,6 +8,8 @@
 
 #include "packet_probe.h"
 
+#include "options.h"
+
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -26,11 +28,7 @@ static constexpr uint32_t RECEIVE_RVA = 0x14f10;
 
 static constexpr size_t DUMP_BYTES = 0x60; // how much of each object is written
 static constexpr size_t DUMP_LINE_BYTES = 16; // bytes per log line
-static constexpr uint32_t DEFAULT_DUMP_FIRST = 12;
-static constexpr uint32_t MAX_DUMP_FIRST = 1000;
 static constexpr size_t PAGE_BYTES = 4096;
-
-static const char* const KEYS[] = {"log_ids", "dump_first", nullptr};
 
 static uint64_t (*g_real_receive)(int64_t, void*, int, uint32_t, void**);
 static bool g_log_ids;
@@ -113,11 +111,9 @@ static uint64_t receive_detour(const int64_t session, void* context, const int c
 ///
 /// @param settings  The [packet_probe] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    bool log_ids = false;
-    uint32_t dump_first = DEFAULT_DUMP_FIRST;
+    WSModPacketProbeOptions options;
     char error[160];
-    if (!wsmod_ini_section_flag(settings, "log_ids", &log_ids, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "dump_first", 0, MAX_DUMP_FIRST, &dump_first, error, sizeof error)) {
+    if (!wsmod_packet_probe_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("packet_probe: [packet_probe] rejected, nothing changed (%s)", error);
         return;
     }
@@ -128,27 +124,21 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("packet_probe: the receive function is not where this build expects, nothing hooked");
         return;
     }
-    g_log_ids = log_ids;
-    g_dump_first = dump_first;
+    g_log_ids = options.log_ids;
+    g_dump_first = options.dump_first;
     if (!wsmod_hook_install(RECEIVE_RVA, (void*)receive_detour, (void**)&g_real_receive)) {
         wsmod_log("packet_probe: hooking failed, messages will not be probed");
         return;
     }
-    wsmod_log("packet_probe: probing the receive function (%u messages dumped%s)", (unsigned)dump_first,
-              log_ids ? ", every message number logged" : "");
+    wsmod_log("packet_probe: probing the receive function (%u messages dumped%s)", (unsigned)options.dump_first,
+              options.log_ids ? ", every message number logged" : "");
 }
 
 const WSModFeature wsmod_packet_probe_feature = {
         .name = "packet_probe",
         .enabled_by_default = false,
-        .description =
-        "# Off by default. A diagnostic: learns how a message from the server reaches the game's code. The first few\n"
-        "# messages' raw bytes are written to wsmod.log. Changes nothing about the game.\n",
-        .default_settings =
-        "# how many of the first messages to write the raw bytes of (0-1000)\n"
-        "# dump_first = 12\n"
-        "# also log the number of every message received, with the addresses it was handed (a lot of lines)\n"
-        "# log_ids = no\n",
-        .keys = KEYS,
+        .description = WSMOD_PACKET_PROBE_DESCRIPTION,
+        .default_settings = WSMOD_PACKET_PROBE_DEFAULT_SETTINGS,
+        .keys = WSMOD_PACKET_PROBE_KEYS,
         .apply = apply,
     };

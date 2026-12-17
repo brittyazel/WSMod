@@ -13,13 +13,13 @@
 #include "../../platform/encoding.h"
 #include "../../platform/log.h"
 #include "cmdline_supply.h"
-#include "server_config.h"
+#include "options.h"
 
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 
-static wchar_t g_wanted[WSMOD_MAX_ARGS]; // the arguments to supply, built once in apply
+static wchar_t g_wanted[WSMOD_CUSTOM_SERVER_MAX_ARGS]; // the arguments to supply, built once in apply
 
 /// Reads the argument string to supply when the game is started without any, from the [custom_server] section.
 /// Each failure case is logged.
@@ -29,15 +29,15 @@ static wchar_t g_wanted[WSMOD_MAX_ARGS]; // the arguments to supply, built once 
 /// @param wide_count  Room in `wide_args`, in characters, including the terminator.
 /// @return False means "supply nothing": the settings are unusable, have a mistake, or say supply_arguments = no.
 static bool read_supplement_args(const WSModIniSection* settings, wchar_t* wide_args, const size_t wide_count) {
-    char error[256], args[WSMOD_MAX_ARGS];
-    static WSModServerConfig config; // keep off the stack
+    char error[256], args[WSMOD_CUSTOM_SERVER_MAX_ARGS];
+    static WSModCustomServerOptions config; // keep off the stack
 
     // 1. a settings file with a mistake is refused as a whole, so a typo never connects you to the wrong server
     if (!wsmod_ini_section_usable(settings)) {
         wsmod_log("custom_server: settings.ini is unusable, nothing will be supplied");
         return false;
     }
-    if (!wsmod_server_config_from_section(settings, &config, error, sizeof error)) {
+    if (!wsmod_custom_server_options_read(settings, &config, error, sizeof error)) {
         wsmod_log("custom_server: [custom_server] rejected, nothing will be supplied (%s)", error);
         return false;
     }
@@ -49,7 +49,7 @@ static bool read_supplement_args(const WSModIniSection* settings, wchar_t* wide_
     }
 
     // 3. build the argument string, and convert it to UTF-16 as the command-line hook wants
-    if (!wsmod_server_config_args(&config, args, sizeof args)) {
+    if (!wsmod_custom_server_args(&config, args, sizeof args)) {
         wsmod_log("custom_server: arguments too long, nothing will be supplied");
         return false;
     }
@@ -75,7 +75,7 @@ static bool supply_step(const wchar_t* in, wchar_t* out, const size_t out_count)
 ///
 /// @param settings  The [custom_server] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    if (!read_supplement_args(settings, g_wanted, WSMOD_MAX_ARGS)) {
+    if (!read_supplement_args(settings, g_wanted, WSMOD_CUSTOM_SERVER_MAX_ARGS)) {
         return;
     }
     if (!wsmod_command_line_add_step(supply_step)) {
@@ -86,8 +86,8 @@ static void apply(const WSModIniSection* settings) {
 const WSModFeature wsmod_custom_server_feature = {
         .name = "custom_server",
         .enabled_by_default = true,
-        .description = WSMOD_SERVER_CONFIG_DESCRIPTION,
-        .default_settings = WSMOD_SERVER_CONFIG_DEFAULT_SETTINGS,
-        .keys = WSMOD_SERVER_CONFIG_KEYS,
+        .description = WSMOD_CUSTOM_SERVER_DESCRIPTION,
+        .default_settings = WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS,
+        .keys = WSMOD_CUSTOM_SERVER_KEYS,
         .apply = apply,
     };

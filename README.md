@@ -43,7 +43,8 @@ language = en
 settings_key = WildStar
 realm_data_center_id = 9
 
-# supply_arguments = no   (shown commented out; uncomment to stop supplying arguments)
+supply_arguments = yes   (no = stop supplying arguments)
+args =                   (the whole argument string instead, if you need one)
 ```
 
 Each key sets one argument, so the login, NCSoft login and patcher servers can all be different. Edit them to use

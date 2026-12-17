@@ -1,6 +1,6 @@
 // test_core.c - host unit tests
 //
-// Tests of the host-testable modules (byte_pattern, ini, manifest, server_config, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids, lighting_shaders, rounds, shader_scan, shadow_zoom, blob_shadow, near_characters), built with AddressSanitizer
+// Tests of the host-testable modules (byte_pattern, ini, manifest, every feature's options, cmdline_supply, strip_program_name, cmdline, text, event_format, message_patch, number_list, packed_world, frame_record, object_ids, lighting_shaders, rounds, shader_scan, shadow_zoom, blob_shadow, near_characters), built with AddressSanitizer
 // and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
@@ -9,7 +9,7 @@
 #include "../src/utils/byte_pattern.h"
 #include "../src/utils/ini.h"
 #include "../src/core/manifest.h"
-#include "../src/features/custom_server/server_config.h"
+#include "../src/features/custom_server/options.h"
 #include "../src/utils/text.h"
 #include "../src/features/custom_server/cmdline_supply.h"
 #include "../src/features/args_fixer/strip_program_name.h"
@@ -25,6 +25,16 @@
 #include "../src/features/shadows/shadow_zoom.h"
 #include "../src/features/shadows/blob_shadow.h"
 #include "../src/features/shadows/near_characters.h"
+#include "../src/features/event_tracer/options.h"
+#include "../src/features/frame_probe/options.h"
+#include "../src/features/message_injector/options.h"
+#include "../src/features/packet_log/options.h"
+#include "../src/features/packet_probe/options.h"
+#include "../src/features/sender_tracer/options.h"
+#include "../src/features/shadows/options.h"
+#include "../src/features/ssao/options.h"
+#include "../src/features/url_mapper/options.h"
+#include "../src/features/winhttp_timeout/options.h"
 #include "../src/utils/cmdline.h"
 
 #include <math.h>
@@ -233,7 +243,7 @@ static void test_manifest_errors() {
 
 // read_section: parses `text` as a settings.ini and reads its [custom_server] section into `c`. Returns whether the
 // section was accepted. An ini that does not even parse is a test failure here (use test_ini for that).
-static bool read_section(const char* text, WSModServerConfig* c, char* err, size_t err_size) {
+static bool read_section(const char* text, WSModCustomServerOptions* c, char* err, size_t err_size) {
     WSModIni ini;
     char ini_err[160];
     if (!wsmod_ini_parse(text, &ini, ini_err, sizeof ini_err)) {
@@ -242,54 +252,54 @@ static bool read_section(const char* text, WSModServerConfig* c, char* err, size
         return false;
     }
     const WSModIniSection section = {&ini, "custom_server"};
-    const bool ok = wsmod_server_config_from_section(&section, c, err, err_size);
+    const bool ok = wsmod_custom_server_options_read(&section, c, err, err_size);
     wsmod_ini_free(&ini);
     return ok;
 }
 
-// test_server_config: the default section text reads back as the Bezgelor defaults, overrides and
+// test_custom_server_options: the default section text reads back as the Bezgelor defaults, overrides and
 // `supply_arguments` work, and every bad value (including argument injection) is refused.
-static void test_server_config() {
-    WSModServerConfig c;
+static void test_custom_server_options() {
+    WSModCustomServerOptions c;
     char err[160];
-    char args[WSMOD_MAX_ARGS];
+    char args[WSMOD_CUSTOM_SERVER_MAX_ARGS];
     const char* bezgelor_args = "/auth bezgelor.com /authNc bezgelor.com /lang en /patcher bezgelor.com "
         "/SettingsKey WildStar /realmDataCenterId 9";
 
     // the section the loader creates: reads cleanly, means Bezgelor, and shows the three default lines
-    const char* created = WSMOD_SERVER_CONFIG_DEFAULT_SETTINGS;
+    const char* created = WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS;
     char file[2048];
     snprintf(file, sizeof file, "[custom_server]\n%s", created);
     CHECK(read_section(file, &c, err, sizeof err));
     CHECK(c.supply_arguments && !strcmp(c.auth, "bezgelor.com") && !strcmp(c.auth_nc, "bezgelor.com") &&
         !strcmp(c.patcher, "bezgelor.com") && !strcmp(c.language, "en") && !strcmp(c.settings_key, "WildStar") &&
         !strcmp(c.realm_data_center_id, "9"));
-    CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
+    CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
     CHECK(strstr(created, "auth = bezgelor.com\n") && strstr(created, "auth_nc = bezgelor.com\n"));
     CHECK(strstr(created, "patcher = bezgelor.com\n") && strstr(created, "settings_key = WildStar\n"));
     CHECK(strstr(created, "language = en\n"));
     CHECK(strstr(created, "realm_data_center_id = 9\n"));
-    CHECK(strstr(created, "# supply_arguments = no\n")); // shown as a commented-out option, so it changes nothing
+    CHECK(strstr(created, "\nsupply_arguments = yes\n") && strstr(created, "\nargs =\n")); // shown with their defaults
     CHECK(!strstr(created, "enabled")); // the core writes that line, not the feature
 
     // unset keys keep the defaults: an empty section, or no section at all, also means Bezgelor
     CHECK(read_section("[custom_server]\n", &c, err, sizeof err));
-    CHECK(c.supply_arguments && wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
+    CHECK(c.supply_arguments && wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
     CHECK(read_section("", &c, err, sizeof err) && !strcmp(c.auth, "bezgelor.com"));
     CHECK(read_section("[other]\nauth = elsewhere.example\n", &c, err, sizeof err) && !strcmp(c.auth, "bezgelor.com"));
 
     // overriding
     CHECK(read_section("[custom_server]\nauth=10.0.0.5:6600\nlanguage=de\nrealm_data_center_id=12\n", &c, err,
         sizeof err));
-    CHECK(wsmod_server_config_args(&c, args, sizeof args) && strstr(args, "/auth 10.0.0.5:6600 ") && strstr(args,
+    CHECK(wsmod_custom_server_args(&c, args, sizeof args) && strstr(args, "/auth 10.0.0.5:6600 ") && strstr(args,
         "/lang de ") && strstr(args, "Id 12"));
     // the hosts are independent: a different login server than the NCSoft login and patcher servers
     CHECK(read_section("[custom_server]\nauth = a.example\nauth_nc = b.example\npatcher = c.example\n"
         "settings_key = Other_1\n", &c, err, sizeof err));
-    CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args,
+    CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args,
         "/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other_1 /realmDataCenterId 9"));
     CHECK(read_section("[custom_server]\nargs = /auth x /authNc x\nauth = ignored.example\n", &c, err, sizeof err));
-    CHECK(wsmod_server_config_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
+    CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
 
     // another feature's settings do not interfere
     CHECK(read_section("[stack_dump]\nenabled = no\n[custom_server]\nauth = a.example\n", &c, err, sizeof err) &&
@@ -301,7 +311,7 @@ static void test_server_config() {
     CHECK(read_section("[custom_server]\nenabled = no\n", &c, err, sizeof err) && c.supply_arguments);
 
     // too small an output buffer
-    CHECK(read_section("", &c, err, sizeof err) && !wsmod_server_config_args(&c, args, 4));
+    CHECK(read_section("", &c, err, sizeof err) && !wsmod_custom_server_args(&c, args, 4));
 
     const char* bad[] = {
             "auth = bad host\n", "auth = x\" /evil\n", "auth = \n", "auth_nc = bad host\n", "patcher = x /evil\n",
@@ -1201,12 +1211,255 @@ static void test_near_characters() {
     CHECK(wsmod_near_characters_within(edge, centre, 6) && !wsmod_near_characters_within(past, centre, 6));
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// every feature's options: the same checks for each, then each feature's own rules
+
+typedef bool (*OptionsRead)(const WSModIniSection* section, void* out, char* err, size_t err_size);
+
+#define OPTIONS_READER(name, type, read) \
+    static bool name(const WSModIniSection* section, void* out, char* err, size_t err_size) { \
+        return read(section, (type*)out, err, err_size); \
+    }
+OPTIONS_READER(read_ssao, WSModSsaoOptions, wsmod_ssao_options_read)
+OPTIONS_READER(read_shadows, WSModShadowsOptions, wsmod_shadows_options_read)
+OPTIONS_READER(read_event_tracer, WSModEventTracerOptions, wsmod_event_tracer_options_read)
+OPTIONS_READER(read_sender_tracer, WSModSenderTracerOptions, wsmod_sender_tracer_options_read)
+OPTIONS_READER(read_frame_probe, WSModFrameProbeOptions, wsmod_frame_probe_options_read)
+OPTIONS_READER(read_winhttp_timeout, WSModWinhttpTimeoutOptions, wsmod_winhttp_timeout_options_read)
+OPTIONS_READER(read_packet_probe, WSModPacketProbeOptions, wsmod_packet_probe_options_read)
+OPTIONS_READER(read_packet_log, WSModPacketLogOptions, wsmod_packet_log_options_read)
+OPTIONS_READER(read_message_injector, WSModMessageInjectorOptions, wsmod_message_injector_options_read)
+OPTIONS_READER(read_url_mapper, WSModUrlMapperOptions, wsmod_url_mapper_options_read)
+OPTIONS_READER(read_custom_server, WSModCustomServerOptions, wsmod_custom_server_options_read)
+
+// room for any feature's options
+static alignas(16) unsigned char g_options_a[16384];
+static alignas(16) unsigned char g_options_b[16384];
+
+// read_options: parses "[name]\n" + `body` and reads the section with `read` into `out`. Returns whether the section
+// was accepted; a document that does not parse is a test failure.
+static bool read_options(const char* name, const char* body, const OptionsRead read, void* out, char* err,
+                         const size_t err_size) {
+    static char file[16384];
+    snprintf(file, sizeof file, "[%s]\n%s", name, body);
+    WSModIni ini;
+    char ini_err[160];
+    if (!wsmod_ini_parse(file, &ini, ini_err, sizeof ini_err)) {
+        printf("FAIL %s: ini did not parse: %s\n", name, ini_err);
+        failures++;
+        return false;
+    }
+    const WSModIniSection section = {&ini, name};
+    const bool ok = read(&section, out, err, err_size);
+    wsmod_ini_free(&ini);
+    return ok;
+}
+
+// is_key: whether the `length` characters at `text` are one of `keys`
+static bool is_key(const char* const* keys, const char* text, const size_t length) {
+    for (; *keys; keys++) {
+        if (strlen(*keys) == length && !strncmp(*keys, text, length)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// key_line: if `line` is "key = ..." or "# key = ...", the key's length and where it starts; else 0
+static size_t key_line(const char* line, const char** key) {
+    const char* at = !strncmp(line, "# ", 2) ? line + 2 : line;
+    size_t n = 0;
+    while ((at[n] >= 'a' && at[n] <= 'z') || (at[n] >= '0' && at[n] <= '9') || at[n] == '_') {
+        n++;
+    }
+    if (n == 0 || strncmp(at + n, " =", 2) != 0) {
+        return 0;
+    }
+    if ((n == 3 && !strncmp(at, "yes", 3)) || (n == 2 && !strncmp(at, "no", 2))) {
+        return 0; // help text such as "# yes = log ...", not a key
+    }
+    *key = at;
+    return n;
+}
+
+// check_options: the checks every feature's options get.
+// - Each key is shown in the default text (unless `text_sets_values`: url_mapper's rules), each "key =" line there
+//   is a key, and none is commented out: a new settings.ini shows every setting with its value.
+// - The default text reads back as the defaults (what an empty section gives), unless `text_sets_values` (the text
+//   is meant to set values: url_mapper's rules).
+static void check_options(const char* name, const char* const* keys, const char* text, const OptionsRead read,
+                          const size_t size, const bool text_sets_values) {
+    char err[256];
+    for (const char* const* key = keys; *key && !text_sets_values; key++) {
+        bool shown = false;
+        for (const char* line = text; *line; line = strchr(line, '\n') + 1) {
+            const char* found = nullptr;
+            const size_t n = key_line(line, &found);
+            shown |= n == strlen(*key) && !strncmp(found, *key, n);
+        }
+        if (!shown) {
+            printf("FAIL %s: key %s is not shown in the default text\n", name, *key);
+            failures++;
+        }
+    }
+    for (const char* line = text; *line; line = strchr(line, '\n') + 1) {
+        const char* found = nullptr;
+        const size_t n = key_line(line, &found);
+        if (n && !is_key(keys, found, n)) {
+            printf("FAIL %s: the default text shows \"%.*s\", which is not a key\n", name, (int)n, found);
+            failures++;
+        }
+        if (n && line[0] == '#') {
+            printf("FAIL %s: the default text has %.*s commented out\n", name, (int)n, found);
+            failures++;
+        }
+    }
+
+    CHECK(size <= sizeof g_options_a);
+    if (!read_options(name, "", read, g_options_a, err, sizeof err)) {
+        printf("FAIL %s: an empty section was rejected: %s\n", name, err);
+        failures++;
+    }
+    memset(g_options_b, 0xa5, size);
+    if (!read_options(name, text, read, g_options_b, err, sizeof err)) {
+        printf("FAIL %s: the default text was rejected: %s\n", name, err);
+        failures++;
+    }
+    else if (!text_sets_values && memcmp(g_options_a, g_options_b, size)) {
+        printf("FAIL %s: the default text does not read back as the defaults\n", name);
+        failures++;
+    }
+}
+
+// rejects: `body` in [name] is refused with a message that contains `reason`
+static bool rejects(const char* name, const OptionsRead read, const char* body, const char* reason) {
+    char err[256] = "";
+    if (read_options(name, body, read, g_options_b, err, sizeof err)) {
+        printf("FAIL %s: accepted %s", name, body);
+        failures++;
+        return false;
+    }
+    if (!strstr(err, reason)) {
+        printf("FAIL %s: rejected %s with \"%s\", expected \"%s\"\n", name, body, err, reason);
+        failures++;
+        return false;
+    }
+    return true;
+}
+
+static void test_options() {
+    char err[256];
+    check_options("ssao", WSMOD_SSAO_KEYS, WSMOD_SSAO_DEFAULT_SETTINGS, read_ssao, sizeof(WSModSsaoOptions), false);
+    check_options("shadows", WSMOD_SHADOWS_KEYS, WSMOD_SHADOWS_DEFAULT_SETTINGS, read_shadows,
+                  sizeof(WSModShadowsOptions), false);
+    check_options("event_tracer", WSMOD_EVENT_TRACER_KEYS, WSMOD_EVENT_TRACER_DEFAULT_SETTINGS, read_event_tracer,
+                  sizeof(WSModEventTracerOptions), false);
+    check_options("sender_tracer", WSMOD_SENDER_TRACER_KEYS, WSMOD_SENDER_TRACER_DEFAULT_SETTINGS, read_sender_tracer,
+                  sizeof(WSModSenderTracerOptions), false);
+    check_options("frame_probe", WSMOD_FRAME_PROBE_KEYS, WSMOD_FRAME_PROBE_DEFAULT_SETTINGS, read_frame_probe,
+                  sizeof(WSModFrameProbeOptions), false);
+    check_options("winhttp_timeout", WSMOD_WINHTTP_TIMEOUT_KEYS, WSMOD_WINHTTP_TIMEOUT_DEFAULT_SETTINGS,
+                  read_winhttp_timeout, sizeof(WSModWinhttpTimeoutOptions), false);
+    check_options("packet_probe", WSMOD_PACKET_PROBE_KEYS, WSMOD_PACKET_PROBE_DEFAULT_SETTINGS, read_packet_probe,
+                  sizeof(WSModPacketProbeOptions), false);
+    check_options("packet_log", WSMOD_PACKET_LOG_KEYS, WSMOD_PACKET_LOG_DEFAULT_SETTINGS, read_packet_log,
+                  sizeof(WSModPacketLogOptions), false);
+    check_options("message_injector", WSMOD_MESSAGE_INJECTOR_KEYS, WSMOD_MESSAGE_INJECTOR_DEFAULT_SETTINGS,
+                  read_message_injector, sizeof(WSModMessageInjectorOptions), false);
+    check_options("url_mapper", WSMOD_URL_MAPPER_KEYS, WSMOD_URL_MAPPER_DEFAULT_SETTINGS, read_url_mapper,
+                  sizeof(WSModUrlMapperOptions), true);
+    check_options("custom_server", WSMOD_CUSTOM_SERVER_KEYS, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS, read_custom_server,
+                  sizeof(WSModCustomServerOptions), false);
+
+    // ssao: the defaults, a value out of range, the detail pass off
+    WSModSsaoOptions ssao;
+    CHECK(read_options("ssao", "", read_ssao, &ssao, err, sizeof err) && ssao.strength == 250 &&
+        ssao.radius_cm == 250 && ssao.enable_detail_pass && ssao.detail_strength == 250 &&
+        ssao.detail_radius_cm == 40 && !ssao.half_resolution && !ssao.debug_show_ao && !ssao.debug_log_cost &&
+        !ssao.debug_ao_trace);
+    CHECK(rejects("ssao", read_ssao, "strength = 401\n", "line 2: strength: expected a number from 0 to 400"));
+    CHECK(rejects("ssao", read_ssao, "radius_cm = 9\n", "line 2: radius_cm"));
+    CHECK(rejects("ssao", read_ssao, "detail_radius_cm = 201\n", "line 2: detail_radius_cm"));
+    CHECK(read_options("ssao", "enable_detail_pass = no\nhalf_resolution = yes\n", read_ssao, &ssao, err,
+        sizeof err) && !ssao.enable_detail_pass && ssao.half_resolution);
+
+    // shadows: the sizes offered are kept, another size in range is not an error but the game's size is used
+    WSModShadowsOptions shadows;
+    CHECK(read_options("shadows", "", read_shadows, &shadows, err, sizeof err) && shadows.map_size == 8192 &&
+        shadows.shadow_darkness_percent == 30 && !shadows.map_size_ignored);
+    CHECK(read_options("shadows", "map_size = 16384\n", read_shadows, &shadows, err, sizeof err) &&
+        shadows.map_size == 16384 && !shadows.map_size_ignored);
+    CHECK(read_options("shadows", "map_size = 0\n", read_shadows, &shadows, err, sizeof err) &&
+        shadows.map_size == 0 && !shadows.map_size_ignored);
+    CHECK(read_options("shadows", "map_size = 5000\n", read_shadows, &shadows, err, sizeof err) &&
+        shadows.map_size == 0 && shadows.map_size_ignored == 5000);
+    CHECK(rejects("shadows", read_shadows, "map_size = 16385\n", "line 2: map_size"));
+    CHECK(rejects("shadows", read_shadows, "shadow_darkness_percent = 101\n", "line 2: shadow_darkness_percent"));
+
+    // the small ones: their defaults and ranges
+    WSModFrameProbeOptions frame_probe;
+    CHECK(read_options("frame_probe", "", read_frame_probe, &frame_probe, err, sizeof err) && frame_probe.frames == 1);
+    CHECK(rejects("frame_probe", read_frame_probe, "frames = 0\n", "expected a number from 1 to 8"));
+    WSModWinhttpTimeoutOptions winhttp;
+    CHECK(read_options("winhttp_timeout", "", read_winhttp_timeout, &winhttp, err, sizeof err) &&
+        winhttp.timeout_ms == 10000 && !winhttp.log_requests);
+    CHECK(rejects("winhttp_timeout", read_winhttp_timeout, "timeout_ms = 999\n", "from 1000 to 600000"));
+    WSModPacketProbeOptions packet_probe;
+    CHECK(read_options("packet_probe", "", read_packet_probe, &packet_probe, err, sizeof err) &&
+        packet_probe.dump_first == 12 && !packet_probe.log_ids);
+    CHECK(rejects("event_tracer", read_event_tracer, "messages_only = maybe\n", "line 2: messages_only"));
+    CHECK(rejects("sender_tracer", read_sender_tracer, "stack = 2\n", "line 2: stack"));
+
+    // packet_log: on by default, its lists, and a bad list named with its line
+    static WSModPacketLogOptions packet_log;
+    CHECK(read_options("packet_log", "", read_packet_log, &packet_log, err, sizeof err) && packet_log.incoming &&
+        packet_log.outgoing && packet_log.log_keys && packet_log.unwrap && packet_log.dump_bytes == 32 &&
+        packet_log.limit == 500 && packet_log.full.count == 0 && packet_log.skip.count == 0);
+    CHECK(read_options("packet_log", "full = 0x0111, 0x098b\n", read_packet_log, &packet_log, err, sizeof err) &&
+        packet_log.full.count == 2 && wsmod_number_list_contains(&packet_log.full, 0x098b));
+    CHECK(rejects("packet_log", read_packet_log, "skip = 0x10000\n", "line 2: skip: not a message number"));
+    CHECK(rejects("packet_log", read_packet_log, "limit = 0\n", "line 2: limit"));
+
+    // message_injector: no id, or 0, means none (the feature then does nothing); a bad id or patch is named with its line
+    static WSModMessageInjectorOptions injector;
+    CHECK(read_options("message_injector", "", read_message_injector, &injector, err, sizeof err) &&
+        injector.id == 0 && injector.size == 256 && !injector.deliver && injector.delay_seconds == 5 &&
+        injector.count == 1 && injector.patch.count == 0);
+    CHECK(read_options("message_injector", "id = 0x00c7\npatch = 0x10=2a000000, 0x20=01\n", read_message_injector,
+        &injector, err, sizeof err) && injector.id == 0xc7 && injector.patch.count == 2);
+    CHECK(read_options("message_injector", "id = 199\n", read_message_injector, &injector, err, sizeof err) &&
+        injector.id == 199);
+    CHECK(read_options("message_injector", "id = 0\n", read_message_injector, &injector, err, sizeof err) &&
+        injector.id == 0);
+    CHECK(rejects("message_injector", read_message_injector, "id = -1\n", "line 2: id: expected a message number"));
+    CHECK(rejects("message_injector", read_message_injector, "id = 0x100000\n", "line 2: id"));
+    CHECK(rejects("message_injector", read_message_injector, "id = 0xc7x\n", "line 2: id"));
+    CHECK(rejects("message_injector", read_message_injector, "patch = 0x10=zz\n", "line 2: patch: bytes must be"));
+    CHECK(rejects("message_injector", read_message_injector, "size = 15\n", "line 2: size"));
+
+    // url_mapper: the default text is the Bezgelor rules; an empty section or an empty rule has none; malformed rules are refused
+    static WSModUrlMapperOptions urls;
+    CHECK(read_options("url_mapper", WSMOD_URL_MAPPER_DEFAULT_SETTINGS, read_url_mapper, &urls, err, sizeof err) &&
+        urls.rule_count == 9 && !strcmp(urls.rules[0].from, "http://static.wildstar-online.com/banners/") &&
+        !strcmp(urls.rules[0].to, "http://bezgelor.com/banners/") &&
+        !strcmp(urls.rules[4].from, "wildstar.patcher.ncsoft.com") && !strcmp(urls.rules[4].to, "bezgelor.com"));
+    CHECK(read_options("url_mapper", "", read_url_mapper, &urls, err, sizeof err) && urls.rule_count == 0);
+    CHECK(read_options("url_mapper", "replace =\nreplace_2 = ab -> x\n", read_url_mapper, &urls, err, sizeof err) &&
+        urls.rule_count == 1 && !strcmp(urls.rules[0].from, "ab"));
+    CHECK(read_options("url_mapper", "replace_12 = abc -> xy\n", read_url_mapper, &urls, err, sizeof err) &&
+        urls.rule_count == 1 && !strcmp(urls.rules[0].from, "abc") && !strcmp(urls.rules[0].to, "xy"));
+    CHECK(rejects("url_mapper", read_url_mapper, "replace = ab -> xyz\n", "line 2: replace: the new text is 3"));
+    CHECK(rejects("url_mapper", read_url_mapper, "replace_3 = no arrow\n", "line 2: replace_3: expected old text"));
+    CHECK(rejects("url_mapper", read_url_mapper, "replace = -> x\n", "expected old text -> new text"));
+}
+
 int main() {
     test_byte_pattern();
     test_ini();
     test_manifest_ok();
     test_manifest_errors();
-    test_server_config();
+    test_custom_server_options();
+    test_options();
     test_args_fixer();
     test_cmdline_supply();
     test_cmdline_words();

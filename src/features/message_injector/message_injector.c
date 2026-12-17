@@ -12,6 +12,7 @@
 #include "message_injector.h"
 
 #include "message_patch.h"
+#include "options.h"
 #include "../../platform/game_messages.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
@@ -20,19 +21,10 @@
 
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-static constexpr uint32_t MAX_ID = 0xfffff;
-static constexpr uint32_t DEFAULT_SIZE = 256;
-static constexpr uint32_t MAX_SIZE = 4096;
-static constexpr uint32_t DEFAULT_DELAY_SECONDS = 5;
-static constexpr uint32_t MAX_DELAY_SECONDS = 3600;
-static constexpr uint32_t MAX_COUNT = 100;
 static constexpr size_t LINE_BYTES = 16; // bytes per log line
 static constexpr size_t PAGE_BYTES = 4096;
-
-static const char* const KEYS[] = {"id", "size", "deliver", "delay_seconds", "count", "patch", nullptr};
 
 static uint32_t g_id;
 static size_t g_size; // how many bytes to keep
@@ -41,7 +33,7 @@ static uint64_t g_delay_ms;
 static uint32_t g_count;
 static WSModMessagePatch g_patch;
 
-static alignas(16) uint8_t g_copy[MAX_SIZE]; // the captured message
+static alignas(16) uint8_t g_copy[WSMOD_MESSAGE_INJECTOR_MAX_SIZE]; // the captured message
 static size_t g_copy_size; // bytes actually captured, 0 until then
 static uint64_t g_captured_at; // GetTickCount64 when the copy was made
 static uint32_t g_delivered; // copies handed to the game so far
@@ -128,7 +120,7 @@ static void message_done([[maybe_unused]] void* context, [[maybe_unused]] const 
         GetTickCount64() - g_captured_at < g_delay_ms) {
         return;
     }
-    alignas(16) uint8_t copy[MAX_SIZE];
+    alignas(16) uint8_t copy[WSMOD_MESSAGE_INJECTOR_MAX_SIZE];
     memcpy(copy, g_copy, g_copy_size);
     if (!wsmod_message_patch_apply(&g_patch, copy, g_copy_size)) {
         wsmod_log("message_injector: the patch writes past the %zu captured bytes, nothing delivered", g_copy_size);
@@ -146,82 +138,42 @@ static void message_done([[maybe_unused]] void* context, [[maybe_unused]] const 
               done ? "" : " (not delivered)");
 }
 
-/// Reads a message number, in decimal or 0x hex.
-///
-/// @param text  The setting's value.
-/// @param out   Receives the number.
-/// @return False if it is not a number from 1 to MAX_ID.
-static bool parse_id(const char* text, uint32_t* out) {
-    char* end = nullptr;
-    const unsigned long value = strtoul(text, &end, 0);
-    if (end == text || *end != '\0' || value == 0 || value > MAX_ID) {
-        return false;
-    }
-    *out = (uint32_t)value;
-    return true;
-}
-
 /// Reads the settings and starts watching the message handler.
 ///
 /// @param settings  The [message_injector] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    bool deliver = false;
-    uint32_t size = DEFAULT_SIZE, delay = DEFAULT_DELAY_SECONDS, count = 1, id = 0;
-    WSModMessagePatch patch = {0};
-    char error[160];
-    const char* id_text = wsmod_ini_section_get(settings, "id", nullptr);
-    const char* patch_text = wsmod_ini_section_get(settings, "patch", nullptr);
-    if (!wsmod_ini_section_flag(settings, "deliver", &deliver, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "size", 16, MAX_SIZE, &size, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "delay_seconds", 0, MAX_DELAY_SECONDS, &delay, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "count", 1, MAX_COUNT, &count, error, sizeof error)) {
+    static WSModMessageInjectorOptions options; // keep its patch off the stack
+    char error[200];
+    if (!wsmod_message_injector_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("message_injector: [message_injector] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!id_text || !parse_id(id_text, &id)) {
-        wsmod_log("message_injector: set id to a message number (1 to 0x%x) to use it, nothing hooked", MAX_ID);
+    if (!options.id) {
+        wsmod_log("message_injector: set id to a message number (1 to 0x%x) to use it, nothing hooked",
+                  WSMOD_MESSAGE_INJECTOR_MAX_ID);
         return;
     }
-    if (patch_text && !wsmod_message_patch_parse(patch_text, &patch, error, sizeof error)) {
-        wsmod_log("message_injector: patch rejected, nothing changed (%s)", error);
-        return;
-    }
-    g_id = id;
-    g_size = size;
-    g_deliver = deliver;
-    g_delay_ms = (uint64_t)delay * 1000;
-    g_count = count;
-    g_patch = patch;
+    g_id = options.id;
+    g_size = options.size;
+    g_deliver = options.deliver;
+    g_delay_ms = (uint64_t)options.delay_seconds * 1000;
+    g_count = options.count;
+    g_patch = options.patch;
     const WSModMessageObserver observer = {.before = message_started, .after = message_done};
     if (!wsmod_game_messages_observe(&observer)) {
         wsmod_log("message_injector: could not watch the message handler, nothing done");
         return;
     }
-    wsmod_log("message_injector: watching for message 0x%04x, keeping %u bytes, %s", (unsigned)id, (unsigned)size,
-              deliver ? "will deliver a copy after the delay" : "capture only (deliver = no)");
+    wsmod_log("message_injector: watching for message 0x%04x, keeping %u bytes, %s", (unsigned)options.id,
+              (unsigned)options.size,
+              options.deliver ? "will deliver a copy after the delay" : "capture only (deliver = no)");
 }
 
 const WSModFeature wsmod_message_injector_feature = {
         .name = "message_injector",
         .enabled_by_default = false,
-        .description =
-        "# Off by default. A diagnostic for testing what the game does with a message: keeps a copy of the first message\n"
-        "# with the number `id` (its bytes go to wsmod.log) and, with deliver = yes, hands the game that copy again as if\n"
-        "# the server had sent it. Does nothing until `id` is set. A copy of a message that points at other data may crash\n"
-        "# the game: the log says which words look like pointers.\n",
-        .default_settings =
-        "# the message number to capture, e.g. 0x00c7\n"
-        "# id = 0x00c7\n"
-        "# how many bytes of the message to keep (16-4096)\n"
-        "# size = 256\n"
-        "# hand the copy to the game; no = only capture and log it\n"
-        "# deliver = no\n"
-        "# seconds after the capture before delivering (0-3600)\n"
-        "# delay_seconds = 5\n"
-        "# how many times to deliver it (1-100)\n"
-        "# count = 1\n"
-        "# edits to the copy before delivering: offset=hexbytes, comma separated, e.g. 0x10=2a000000, 0x20=01\n"
-        "# patch =\n",
-        .keys = KEYS,
+        .description = WSMOD_MESSAGE_INJECTOR_DESCRIPTION,
+        .default_settings = WSMOD_MESSAGE_INJECTOR_DEFAULT_SETTINGS,
+        .keys = WSMOD_MESSAGE_INJECTOR_KEYS,
         .apply = apply,
     };

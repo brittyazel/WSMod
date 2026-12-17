@@ -7,6 +7,7 @@
 
 #include "frame_record.h"
 #include "object_ids.h"
+#include "options.h"
 
 #include "../../platform/files.h"
 #include "../../platform/game_image.h"
@@ -26,9 +27,6 @@
 #define TRIGGER_RELATIVE_PATH "wsmod\\capture_frame"
 #define POLL_MILLISECONDS 500
 
-static const char* const KEYS[] = {"frames", nullptr};
-constexpr uint32_t DEFAULT_FRAMES = 1;
-constexpr uint32_t MAX_FRAMES = 8;
 
 // interface ids, written out so the loader needs no GUID library
 static const GUID TEXTURE2D_IID = {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
@@ -102,7 +100,7 @@ static bool g_swap_chain_hooked;
 static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; only compared, never used
 
 static char g_trigger_path[WSMOD_MAX_PATH];
-static uint32_t g_frames = DEFAULT_FRAMES;
+static uint32_t g_frames = WSMOD_FRAME_PROBE_DEFAULT_FRAMES;
 static atomic_bool g_armed; // set by the watcher thread, taken by Present
 
 // the capture, only touched by the thread that renders (the immediate context and Present)
@@ -732,9 +730,9 @@ static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
 ///
 /// @param settings  The [frame_probe] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    uint32_t frames = DEFAULT_FRAMES;
+    WSModFrameProbeOptions options;
     char error[160];
-    if (!wsmod_ini_section_uint(settings, "frames", 1, MAX_FRAMES, &frames, error, sizeof error)) {
+    if (!wsmod_frame_probe_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("frame_probe: [frame_probe] rejected, nothing changed (%s)", error);
         return;
     }
@@ -742,7 +740,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("frame_probe: trigger path too long, nothing changed");
         return;
     }
-    g_frames = frames;
+    g_frames = options.frames;
 
     // the game loads both later itself; loading them now (the same DLLs, DXVK's under Wine) lets the hooks find them
     if (!LoadLibraryW(L"d3d11.dll") || !LoadLibraryW(L"dxgi.dll")) {
@@ -770,19 +768,14 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     CloseHandle(thread);
-    wsmod_log("frame_probe: create %s to log the next %u frame(s)", g_trigger_path, frames);
+    wsmod_log("frame_probe: create %s to log the next %u frame(s)", g_trigger_path, options.frames);
 }
 
 const WSModFeature wsmod_frame_probe_feature = {
         .name = "frame_probe",
         .enabled_by_default = false,
-        .description =
-        "# Off by default. A diagnostic for changing how the game renders: logs every render target and shader the\n"
-        "# game makes, and, when the file wsmod\\capture_frame is created in the game folder, every draw, clear and copy\n"
-        "# of the next frame. tools/frame_map.py turns that into a readable list of passes. Changes nothing on screen.\n",
-        .default_settings =
-        "# how many frames in a row to log each time the file is created (1-8)\n"
-        "# frames = 1\n",
-        .keys = KEYS,
+        .description = WSMOD_FRAME_PROBE_DESCRIPTION,
+        .default_settings = WSMOD_FRAME_PROBE_DEFAULT_SETTINGS,
+        .keys = WSMOD_FRAME_PROBE_KEYS,
         .apply = apply,
     };

@@ -11,6 +11,7 @@
 #include "event_tracer.h"
 
 #include "event_format.h"
+#include "options.h"
 #include "../../platform/game_image.h"
 #include "../../platform/game_messages.h"
 #include "../../platform/hook.h"
@@ -31,8 +32,6 @@ static constexpr uint32_t FIRE_EVENT_RVA = 0xea400; // fires a Lua event: (conte
 static constexpr size_t NAME_BYTES = 96; // longest event name or format string shown
 static constexpr size_t PAGE_BYTES = 4096;
 // reads stay inside one page, so a string near the end of the mapping still reads
-
-static const char* const KEYS[] = {"log_messages", "messages_only", nullptr};
 
 static uint8_t (*g_real_fire_event)(int64_t, const char*, const char*, const uint64_t*);
 static bool g_log_messages;
@@ -156,11 +155,9 @@ static bool prologue_matches(const uint32_t rva, const char* prologue) {
 ///
 /// @param settings  The [event_tracer] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    bool log_messages = false;
-    bool messages_only = false;
+    WSModEventTracerOptions options;
     char error[160];
-    if (!wsmod_ini_section_flag(settings, "log_messages", &log_messages, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "messages_only", &messages_only, error, sizeof error)) {
+    if (!wsmod_event_tracer_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("event_tracer: [event_tracer] rejected, nothing changed (%s)", error);
         return;
     }
@@ -168,28 +165,23 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("event_tracer: the event firer is not where this build expects, nothing hooked");
         return;
     }
-    g_log_messages = log_messages;
-    g_messages_only = messages_only;
+    g_log_messages = options.log_messages;
+    g_messages_only = options.messages_only;
     const WSModMessageObserver observer = {.before = message_started, .after = message_done};
     if (!wsmod_game_messages_observe(&observer) ||
         !wsmod_hook_install(FIRE_EVENT_RVA, (void*)fire_event_detour, (void**)&g_real_fire_event)) {
         wsmod_log("event_tracer: hooking failed, events will not be traced");
         return;
     }
-    wsmod_log("event_tracer: logging events with the message that fired them%s", messages_only ? " (only those)" : "");
+    wsmod_log("event_tracer: logging events with the message that fired them%s",
+              options.messages_only ? " (only those)" : "");
 }
 
 const WSModFeature wsmod_event_tracer_feature = {
         .name = "event_tracer",
         .enabled_by_default = false,
-        .description =
-        "# Off by default. A diagnostic for mapping the protocol: every Lua event the game fires is written to\n"
-        "# wsmod.log with the number of the server message being handled when it fired. Changes nothing about the game.\n",
-        .default_settings =
-        "# also log every server message, even those that fire no event (a lot of lines)\n"
-        "# log_messages = no\n"
-        "# log only events fired while a server message is handled, leaving out those from the interface and timers\n"
-        "# messages_only = no\n",
-        .keys = KEYS,
+        .description = WSMOD_EVENT_TRACER_DESCRIPTION,
+        .default_settings = WSMOD_EVENT_TRACER_DEFAULT_SETTINGS,
+        .keys = WSMOD_EVENT_TRACER_KEYS,
         .apply = apply,
     };

@@ -19,4 +19,11 @@
 /// @return The list; it has static lifetime.
 [[nodiscard]] const WSModFeature* const* wsmod_registry_list(size_t* count);
 
+/// Call to get the same features in the order their sections are written into a new settings.ini (the settings
+/// players change most first), which is not the order they run in. Pass it to wsmod_settings_load.
+///
+/// @param count  Receives how many features the list has (as many as wsmod_registry_list's).
+/// @return The list; it has static lifetime.
+[[nodiscard]] const WSModFeature* const* wsmod_registry_settings_list(size_t* count);
+
 #endif

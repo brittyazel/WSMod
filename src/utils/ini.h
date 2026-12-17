@@ -18,6 +18,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/// The text of a number given as a macro, for a feature's default settings text, so the text and the value can
+/// never differ: with `#define WSMOD_X_DEFAULT_SIZE 256`, `"# size = " WSMOD_INI_TEXT(WSMOD_X_DEFAULT_SIZE) "\n"`
+/// is "# size = 256\n". The macro must be a plain number (no suffix such as u).
+#define WSMOD_INI_TEXT(value) WSMOD_INI_TEXT_(value)
+/// The step of WSMOD_INI_TEXT that makes the macro given to it expand before it is turned into text.
+#define WSMOD_INI_TEXT_(value) #value
+
 /// How many settings one document can hold.
 constexpr int WSMOD_INI_MAX_ENTRIES = 128;
 

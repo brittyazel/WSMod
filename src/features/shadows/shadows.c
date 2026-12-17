@@ -22,6 +22,7 @@
 
 #include "blob_shadow.h"
 #include "near_characters.h"
+#include "options.h"
 #include "shader_scan.h"
 #include "shadow_zoom.h"
 #include "shadows_shaders.h"
@@ -34,10 +35,6 @@
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
-
-static const char* const KEYS[] = {
-        "map_size", "shadow_darkness_percent", "debug_log_cost", "debug_log_shadow", nullptr
-    };
 
 #define SHADOW_ROWS 15 // cb1[0..14]
 #define CAMERA_ROWS 17 // cb0[0..16]
@@ -61,8 +58,6 @@ static const char* const KEYS[] = {
 #define PENUMBRA_PER_M 0.005f // the radius grows by this a metre from what casts the shadow: about the sun's
 #define AMBIENT_HEIGHT_M 3.0f // only shadows cast from at most this far off the surface take sky light: characters'
 // do, tree canopies' do not
-#define DEFAULT_DARKNESS_PERCENT 30 // how much of the sky's light a shadow takes away too
-#define DEFAULT_MAP_SIZE 8192
 #define CHARACTER_MAP_SIZE 4096 // the character map's texels across (32 MB): soft sky-light shading needs no more
 #define CHARACTER_MIN_BONE_ROWS 16 // a character's draw binds this much of its bone palette (cb2) or more: rigid
 // pieces such as shoulder pads bind 16 rows (a few bones); props near the
@@ -2598,25 +2593,23 @@ static const WSModD3D11Listener LISTENER = {
 ///
 /// @param settings  The [shadows] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    bool log_shadow = false;
-    uint32_t darkness_percent = DEFAULT_DARKNESS_PERCENT;
-    bool log_cost = false;
-    uint32_t map_size = DEFAULT_MAP_SIZE;
+    WSModShadowsOptions options;
     char error[160];
-    if (!wsmod_ini_section_uint(settings, "map_size", 0, 16384, &map_size, error, sizeof error) ||
-        !wsmod_ini_section_uint(settings, "shadow_darkness_percent", 0, 100, &darkness_percent, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "debug_log_shadow", &log_shadow, error, sizeof error) ||
-        !wsmod_ini_section_flag(settings, "debug_log_cost", &log_cost, error, sizeof error)) {
+    if (!wsmod_shadows_options_read(settings, &options, error, sizeof error)) {
         wsmod_log("shadows: [shadows] rejected, nothing changed (%s)", error);
         return;
     }
+    const bool log_shadow = options.debug_log_shadow;
+    const bool log_cost = options.debug_log_cost;
+    const uint32_t darkness_percent = options.shadow_darkness_percent;
+    const uint32_t map_size = options.map_size;
     g_log_shadow = log_shadow;
     g_log_cost = log_cost;
     g_ambient = (float)darkness_percent / 100.0f;
     g_characters = darkness_percent > 0;
-    if (map_size != 0 && map_size != 4096 && map_size != 8192 && map_size != 16384) {
-        wsmod_log("shadows: map_size %u is not 0, 4096, 8192 or 16384; the game's size is kept", map_size);
-        map_size = 0;
+    if (options.map_size_ignored) {
+        wsmod_log("shadows: map_size %u is not 0, 4096, 8192 or 16384; the game's size is kept",
+                  options.map_size_ignored);
     }
     g_map_wanted = map_size;
     if (log_shadow && !wsmod_files_install_path(CENSUS_TRIGGER, g_census_path, sizeof g_census_path)) {
@@ -2644,35 +2637,8 @@ static void apply(const WSModIniSection* settings) {
 const WSModFeature wsmod_shadows_feature = {
         .name = "shadows",
         .enabled_by_default = true,
-        .description =
-        "# On by default. Sharper sun shadows: the game spreads its one shadow map over far more ground than its\n"
-        "# shadows reach, so they come out soft. This fits the map to where shadows are drawn and smooths their\n"
-        "# edges, lets shadows darken the sky's light too (characters' and other low things', not tree canopies'),\n"
-        "# and leaves out the soft dark disc the game draws under each character. Cannot be on together with\n"
-        "# frame_probe.\n",
-        .default_settings =
-        "# the shadow map's size, in texels across: the game's is at most 4096. Larger is sharper at every distance\n"
-        "# (8192: about twice as sharp as 4096 at the game's full reach), and takes more video memory (8192: 128 MB,\n"
-        "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n"
-        "# map_size = 8192\n"
-        "# how dark shadows are, in percent of the sky's light they take away as well as the sun's: 0 leaves them\n"
-        "# faint where the sun is weak. Your character's and those within 6 m of it also under a tree's canopy.\n"
-        "# Fully only with ssao on (it draws the shaders that apply it). 0-100\n"
-        "# shadow_darkness_percent = 30\n"
-        "#\n"
-        "# for debugging only: these fill the log, leave them off to play\n"
-        "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n"
-        "# and the constants and depth bias of the draws that render the shadow map every minute, and every 5 seconds\n"
-        "# where the player and the other bodies are, and how many characters' draws are near enough for the\n"
-        "# character map\n"
-        "# (with it on, creating an empty file wsmod\\dump_shadow_draws in the game folder logs every draw of the\n"
-        "# next shadow pass, then deletes the file)\n"
-        "# debug_log_shadow = no\n"
-        "# yes = log the GPU time of the game's shadow pass, of our filter and copy, and of the whole frame, and the\n"
-        "# CPU time the features' hooks take, every 10 seconds. The character map (the characters near the player\n"
-        "# drawn again so their shadows darken the sky's light under trees too) is left out every other 10 seconds,\n"
-        "# to compare\n"
-        "# debug_log_cost = no\n",
-        .keys = KEYS,
+        .description = WSMOD_SHADOWS_DESCRIPTION,
+        .default_settings = WSMOD_SHADOWS_DEFAULT_SETTINGS,
+        .keys = WSMOD_SHADOWS_KEYS,
         .apply = apply,
     };

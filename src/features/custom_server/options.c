@@ -1,4 +1,4 @@
-// server_config.c - the WildStar Custom Server setting
+// options.c - reading the [custom_server] section (see options.h)
 //
 // Reading and validating the [custom_server] section of wsmod/settings.ini (Bezgelor by default), the section's
 // default text, and the client argument string. Pure C, unit-tested on the host.
@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "server_config.h"
+#include "options.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -31,7 +31,7 @@ static void fail(char* err, const size_t size, const unsigned line, const char* 
 /// @return True if it is acceptable.
 static bool valid_server(const char* value) {
     const size_t n = strlen(value);
-    if (n == 0 || n >= WSMOD_MAX_SERVER) {
+    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_SERVER) {
         return false;
     }
     for (; *value; value++) {
@@ -48,7 +48,7 @@ static bool valid_server(const char* value) {
 /// @return True if it is acceptable.
 static bool valid_settings_key(const char* value) {
     const size_t n = strlen(value);
-    if (n == 0 || n >= WSMOD_MAX_SETTINGS_KEY) {
+    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_SETTINGS_KEY) {
         return false;
     }
     for (; *value; value++) {
@@ -65,7 +65,7 @@ static bool valid_settings_key(const char* value) {
 /// @return True if it is acceptable.
 static bool valid_language(const char* value) {
     const size_t n = strlen(value);
-    if (n < 2 || n >= WSMOD_MAX_LANG) {
+    if (n < 2 || n >= WSMOD_CUSTOM_SERVER_MAX_LANG) {
         return false;
     }
     for (; *value; value++) {
@@ -82,7 +82,7 @@ static bool valid_language(const char* value) {
 /// @return True if it is acceptable.
 static bool valid_data_center_id(const char* value) {
     const size_t n = strlen(value);
-    if (n == 0 || n >= WSMOD_MAX_DATA_CENTER_ID) {
+    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_DATA_CENTER_ID) {
         return false;
     }
     for (; *value; value++) {
@@ -98,7 +98,7 @@ static bool valid_data_center_id(const char* value) {
 /// @param text  The text to check.
 /// @return True if it is acceptable.
 static bool valid_args(const char* text) {
-    if (strlen(text) >= WSMOD_MAX_ARGS) {
+    if (strlen(text) >= WSMOD_CUSTOM_SERVER_MAX_ARGS) {
         return false;
     }
     for (; *text; text++) {
@@ -109,7 +109,7 @@ static bool valid_args(const char* text) {
     return true;
 }
 
-const char* const WSMOD_SERVER_CONFIG_KEYS[] = {
+const char* const WSMOD_CUSTOM_SERVER_KEYS[] = {
         "auth", "auth_nc", "patcher", "language", "settings_key", "realm_data_center_id", "supply_arguments", "args",
         nullptr
     };
@@ -141,20 +141,20 @@ static bool read_checked(const WSModIniSection* section, const char* key, bool (
 
 /// Starts from the defaults (Bezgelor, en, 9, supplying) and applies each key that is set on top, validating as it
 /// goes. An unknown key is an error, which catches typos.
-bool wsmod_server_config_from_section(const WSModIniSection* section, WSModServerConfig* out, char* err,
+bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCustomServerOptions* out, char* err,
                                       const size_t err_size) {
     memset(out, 0, sizeof *out);
     out->supply_arguments = true;
-    strcpy(out->auth, WSMOD_DEFAULT_SERVER);
-    strcpy(out->auth_nc, WSMOD_DEFAULT_SERVER);
-    strcpy(out->patcher, WSMOD_DEFAULT_SERVER);
-    strcpy(out->settings_key, WSMOD_DEFAULT_SETTINGS_KEY);
-    strcpy(out->language, WSMOD_DEFAULT_LANGUAGE);
-    strcpy(out->realm_data_center_id, WSMOD_DEFAULT_REALM_DATA_CENTER_ID);
+    strcpy(out->auth, WSMOD_CUSTOM_SERVER_DEFAULT_SERVER);
+    strcpy(out->auth_nc, WSMOD_CUSTOM_SERVER_DEFAULT_SERVER);
+    strcpy(out->patcher, WSMOD_CUSTOM_SERVER_DEFAULT_SERVER);
+    strcpy(out->settings_key, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS_KEY);
+    strcpy(out->language, WSMOD_CUSTOM_SERVER_DEFAULT_LANGUAGE);
+    strcpy(out->realm_data_center_id, WSMOD_CUSTOM_SERVER_DEFAULT_REALM_DATA_CENTER_ID);
     err[0] = '\0';
 
     unsigned line = 0;
-    const char* unknown = wsmod_ini_section_unknown_key(section, WSMOD_SERVER_CONFIG_KEYS, &line);
+    const char* unknown = wsmod_ini_section_unknown_key(section, WSMOD_CUSTOM_SERVER_KEYS, &line);
     if (unknown) {
         fail(err, err_size, line, "unknown key", unknown);
         return false;
@@ -180,7 +180,7 @@ bool wsmod_server_config_from_section(const WSModIniSection* section, WSModServe
 
 /// Returns `args` verbatim if it is set; otherwise builds the standard /auth ... /realmDataCenterId form from
 /// the six settings.
-bool wsmod_server_config_args(const WSModServerConfig* config, char* out, const size_t out_size) {
+bool wsmod_custom_server_args(const WSModCustomServerOptions* config, char* out, const size_t out_size) {
     int n;
     if (config->args[0] != '\0') {
         n = snprintf(out, out_size, "%s", config->args);
