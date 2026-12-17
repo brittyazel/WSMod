@@ -59,10 +59,14 @@ bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, cons
     }
     if (scale == 1.0f) {
         // no zoom: the game's own placement, which puts more of its map ahead of the camera than behind
-        *zoom = (WSModShadowZoom){.scale = 1.0f, .fade = fade};
+        const WSModShadowZoom unzoomed = {.scale = 1.0f, .fade = fade};
+        *zoom = unzoomed;
         return true;
     }
-    *zoom = (WSModShadowZoom){.scale = scale, .offset_u = 0.5f - scale * u, .offset_v = 0.5f - scale * v, .fade = fade};
+    const WSModShadowZoom zoomed = {
+            .scale = scale, .offset_u = 0.5f - scale * u, .offset_v = 0.5f - scale * v, .fade = fade,
+        };
+    *zoom = zoomed;
     return true;
 }
 
@@ -70,10 +74,11 @@ WSModShadowViewport wsmod_shadow_zoom_viewport(const WSModShadowZoom* zoom, cons
                                                const WSModShadowViewport game) {
     // texel t becomes scale * t + offset * size, the lookup's change in texels: with the game's pixel p = t + its
     // top-left, the new top-left is offset * size + the game's
-    return (WSModShadowViewport){
+    const WSModShadowViewport viewport = {
             .x = zoom->offset_u * map_size + game.x, .y = zoom->offset_v * map_size + game.y,
             .width = game.width * zoom->scale, .height = game.height * zoom->scale,
         };
+    return viewport;
 }
 
 float wsmod_shadow_zoom_ground_span(const float row[4], const float depth_row[4]) {

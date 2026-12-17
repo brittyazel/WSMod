@@ -57,7 +57,7 @@ typedef void (STDMETHODCALLTYPE *DrawInstancedFn)(ID3D11DeviceContext*, UINT, UI
 typedef void (STDMETHODCALLTYPE *DrawIndexedInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
 typedef void (STDMETHODCALLTYPE *DispatchFn)(ID3D11DeviceContext*, UINT, UINT, UINT);
 typedef void (STDMETHODCALLTYPE *ClearRenderTargetViewFn)(ID3D11DeviceContext*, ID3D11RenderTargetView*,
-                                                          const FLOAT[4]);
+                                                          const FLOAT color[4]);
 typedef void (STDMETHODCALLTYPE *ClearDepthStencilViewFn)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT,
                                                           FLOAT, UINT8);
 typedef void (STDMETHODCALLTYPE *CopyResourceFn)(ID3D11DeviceContext*, ID3D11Resource*, ID3D11Resource*);
@@ -235,7 +235,8 @@ static void flush_pass() {
 /// @param draw       Receives the state.
 static void read_draw(ID3D11DeviceContext* context, const char* call, const UINT count, const UINT instances,
                       WSModFrameDraw* draw) {
-    *draw = (WSModFrameDraw){.call = call, .count = count, .instances = instances};
+    const WSModFrameDraw fresh = {.call = call, .count = count, .instances = instances};
+    *draw = fresh;
 
     ID3D11VertexShader* vs = nullptr;
     ID3D11PixelShader* ps = nullptr;
@@ -647,32 +648,58 @@ static void hook_device(const ID3D11Device* device, const ID3D11DeviceContext* c
     }
     g_device_hooked = true;
     const Method methods[] = {
-            {(void*)device->lpVtbl->CreateTexture2D, "ID3D11Device::CreateTexture2D",
-             (void*)create_texture2d_detour, (void**)&g_real_create_texture2d},
-            {(void*)device->lpVtbl->CreateVertexShader, "ID3D11Device::CreateVertexShader",
-             (void*)create_vertex_shader_detour, (void**)&g_real_create_vertex_shader},
-            {(void*)device->lpVtbl->CreatePixelShader, "ID3D11Device::CreatePixelShader",
-             (void*)create_pixel_shader_detour, (void**)&g_real_create_pixel_shader},
-            {(void*)context->lpVtbl->Draw, "ID3D11DeviceContext::Draw",
-             (void*)draw_detour, (void**)&g_real_draw},
-            {(void*)context->lpVtbl->DrawIndexed, "ID3D11DeviceContext::DrawIndexed",
-             (void*)draw_indexed_detour, (void**)&g_real_draw_indexed},
-            {(void*)context->lpVtbl->DrawInstanced, "ID3D11DeviceContext::DrawInstanced",
-             (void*)draw_instanced_detour, (void**)&g_real_draw_instanced},
-            {(void*)context->lpVtbl->DrawIndexedInstanced, "ID3D11DeviceContext::DrawIndexedInstanced",
-             (void*)draw_indexed_instanced_detour, (void**)&g_real_draw_indexed_instanced},
-            {(void*)context->lpVtbl->Dispatch, "ID3D11DeviceContext::Dispatch",
-             (void*)dispatch_detour, (void**)&g_real_dispatch},
-            {(void*)context->lpVtbl->ClearRenderTargetView, "ID3D11DeviceContext::ClearRenderTargetView",
-             (void*)clear_rtv_detour, (void**)&g_real_clear_rtv},
-            {(void*)context->lpVtbl->ClearDepthStencilView, "ID3D11DeviceContext::ClearDepthStencilView",
-             (void*)clear_dsv_detour, (void**)&g_real_clear_dsv},
-            {(void*)context->lpVtbl->CopyResource, "ID3D11DeviceContext::CopyResource",
-             (void*)copy_resource_detour, (void**)&g_real_copy_resource},
-            {(void*)context->lpVtbl->CopySubresourceRegion, "ID3D11DeviceContext::CopySubresourceRegion",
-             (void*)copy_region_detour, (void**)&g_real_copy_region},
-            {(void*)context->lpVtbl->ResolveSubresource, "ID3D11DeviceContext::ResolveSubresource",
-             (void*)resolve_detour, (void**)&g_real_resolve},
+            {
+                (void*)device->lpVtbl->CreateTexture2D, "ID3D11Device::CreateTexture2D",
+                (void*)create_texture2d_detour, (void**)&g_real_create_texture2d
+            },
+            {
+                (void*)device->lpVtbl->CreateVertexShader, "ID3D11Device::CreateVertexShader",
+                (void*)create_vertex_shader_detour, (void**)&g_real_create_vertex_shader
+            },
+            {
+                (void*)device->lpVtbl->CreatePixelShader, "ID3D11Device::CreatePixelShader",
+                (void*)create_pixel_shader_detour, (void**)&g_real_create_pixel_shader
+            },
+            {
+                (void*)context->lpVtbl->Draw, "ID3D11DeviceContext::Draw",
+                (void*)draw_detour, (void**)&g_real_draw
+            },
+            {
+                (void*)context->lpVtbl->DrawIndexed, "ID3D11DeviceContext::DrawIndexed",
+                (void*)draw_indexed_detour, (void**)&g_real_draw_indexed
+            },
+            {
+                (void*)context->lpVtbl->DrawInstanced, "ID3D11DeviceContext::DrawInstanced",
+                (void*)draw_instanced_detour, (void**)&g_real_draw_instanced
+            },
+            {
+                (void*)context->lpVtbl->DrawIndexedInstanced, "ID3D11DeviceContext::DrawIndexedInstanced",
+                (void*)draw_indexed_instanced_detour, (void**)&g_real_draw_indexed_instanced
+            },
+            {
+                (void*)context->lpVtbl->Dispatch, "ID3D11DeviceContext::Dispatch",
+                (void*)dispatch_detour, (void**)&g_real_dispatch
+            },
+            {
+                (void*)context->lpVtbl->ClearRenderTargetView, "ID3D11DeviceContext::ClearRenderTargetView",
+                (void*)clear_rtv_detour, (void**)&g_real_clear_rtv
+            },
+            {
+                (void*)context->lpVtbl->ClearDepthStencilView, "ID3D11DeviceContext::ClearDepthStencilView",
+                (void*)clear_dsv_detour, (void**)&g_real_clear_dsv
+            },
+            {
+                (void*)context->lpVtbl->CopyResource, "ID3D11DeviceContext::CopyResource",
+                (void*)copy_resource_detour, (void**)&g_real_copy_resource
+            },
+            {
+                (void*)context->lpVtbl->CopySubresourceRegion, "ID3D11DeviceContext::CopySubresourceRegion",
+                (void*)copy_region_detour, (void**)&g_real_copy_region
+            },
+            {
+                (void*)context->lpVtbl->ResolveSubresource, "ID3D11DeviceContext::ResolveSubresource",
+                (void*)resolve_detour, (void**)&g_real_resolve
+            },
         };
     for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
         if (!wsmod_hook_install_address(methods[i].target, methods[i].name, methods[i].detour,

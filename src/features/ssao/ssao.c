@@ -250,22 +250,24 @@ static bool make_fixed_objects() {
     D3D11_BLEND_DESC opaque = {0};
     opaque.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     // the G-buffer target's alpha times the occlusion; its colour (the normal) is not written
-    D3D11_BLEND_DESC multiply_alpha = opaque;
-    multiply_alpha.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){
+    const D3D11_RENDER_TARGET_BLEND_DESC alpha_times_source = {
             .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ZERO, .DestBlend = D3D11_BLEND_ONE,
             .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_SRC_ALPHA,
             .BlendOpAlpha = D3D11_BLEND_OP_ADD, .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALPHA,
         };
+    D3D11_BLEND_DESC multiply_alpha = opaque;
+    multiply_alpha.RenderTarget[0] = alpha_times_source;
     // the lit image's colour times the source's alpha (m), plus the source's colour (before * (1 - m)); its alpha is
     // not written
-    D3D11_BLEND_DESC darken = opaque;
-    darken.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){
+    const D3D11_RENDER_TARGET_BLEND_DESC added_times_source = {
             .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ONE, .DestBlend = D3D11_BLEND_SRC_ALPHA,
             .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_ONE,
             .BlendOpAlpha = D3D11_BLEND_OP_ADD,
             .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN |
             D3D11_COLOR_WRITE_ENABLE_BLUE,
         };
+    D3D11_BLEND_DESC darken = opaque;
+    darken.RenderTarget[0] = added_times_source;
     const D3D11_RASTERIZER_DESC raster = {
             .FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE,
         };
@@ -778,13 +780,14 @@ static void say_running(const UINT width, const UINT height) {
 /// What rounds.c needs to know about a lighting draw: its target (whose view comes back with a reference in `lit`),
 /// the target's size, the viewport, and whether t3 holds a depth buffer.
 static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11RenderTargetView** lit) {
-    *lit = nullptr;
-    ID3D11DeviceContext_OMGetRenderTargets(c, 1, lit, nullptr);
-    draw->target = (uintptr_t)*lit;
-    if (*lit) {
+    ID3D11RenderTargetView* view = nullptr;
+    ID3D11DeviceContext_OMGetRenderTargets(c, 1, &view, nullptr);
+    *lit = view;
+    draw->target = (uintptr_t)view;
+    if (view) {
         UINT width = 0;
         UINT height = 0;
-        view_size((ID3D11View*)*lit, &width, &height);
+        view_size((ID3D11View*)view, &width, &height);
         draw->target_width = width;
         draw->target_height = height;
     }
@@ -1073,7 +1076,8 @@ static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelSha
     }
     UINT size = sizeof shader;
     if (FAILED(ID3D11PixelShader_GetPrivateData(*bound, &ROLE_GUID, &size, &shader)) || size != sizeof shader) {
-        shader = (WSModLightingShader){.role = WSMOD_LIGHTING_NONE, .variant = -1};
+        const WSModLightingShader none = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
+        shader = none;
     }
     RELEASE(g_last_shader);
     ID3D11PixelShader_AddRef(*bound);
@@ -1112,7 +1116,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (g_res.broken) {
         if (g_round.open) {
             const WSModRound ended = g_round;
-            g_round = (WSModRound){0};
+            memset(&g_round, 0, sizeof g_round);
             end_round(c, &ended); // gives back the round's reference (and the G-buffer's alpha)
         }
         return nullptr;

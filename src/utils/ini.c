@@ -125,7 +125,8 @@ bool wsmod_ini_parse(const char* text, WSModIni* out, char* err, const size_t er
             fail(err, err_size, line_no, "too many settings", nullptr);
             goto reject;
         }
-        out->entries[out->count++] = (WSModIniEntry){section, key, value, line_no};
+        const WSModIniEntry entry = {section, key, value, line_no};
+        out->entries[out->count++] = entry;
     }
     return true;
 

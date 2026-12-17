@@ -945,21 +945,25 @@ static void test_lighting_shaders() {
 // The draws the rounds tests replay, as the game makes them (from frame_probe captures and ssao's logs), at 3440x1440.
 enum { SCENE_A = 0x1000, SCENE_B = 0x2000, PORTRAIT_TARGET = 0x3000 };
 
+/// A lighting shader's role and variant, as the game's checksum table gives them.
+static WSModLightingShader shader_of(const WSModLightingRole role, const int variant) {
+    const WSModLightingShader shader = {.role = role, .variant = variant};
+    return shader;
+}
+
 static WSModRoundDraw not_lighting() {
-    return (WSModRoundDraw)
-    {
-        .shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1}
-    };
+    const WSModRoundDraw draw = {.shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1}};
+    return draw;
 }
 
 /// A lighting draw on a full-size target, through the game's half-pixel-offset viewport, reading the depth buffer.
 static WSModRoundDraw lighting(const WSModLightingRole role, const int variant, const uintptr_t target) {
-    return (WSModRoundDraw)
-    {
-        .shader = {.role = role, .variant = variant}, .target = target, .target_width = 3440,
-        .target_height = 1440, .viewport_x = 0.5f, .viewport_y = 0.5f, .viewport_width = 3440,
-        .viewport_height = 1440, .depth_bound = true, .depth_is_buffer = true,
-    };
+    const WSModRoundDraw draw = {
+            .shader = {.role = role, .variant = variant}, .target = target, .target_width = 3440,
+            .target_height = 1440, .viewport_x = 0.5f, .viewport_y = 0.5f, .viewport_width = 3440,
+            .viewport_height = 1440, .depth_bound = true, .depth_is_buffer = true,
+        };
+    return draw;
 }
 
 /// wsmod_round_step on a draw made here.
@@ -1036,17 +1040,14 @@ static void test_rounds_portrait() {
     WSModRound round = {0};
     WSModRoundSteps steps = step(&round, portrait(SCENE_A, 52));
     CHECK(steps.decide && !steps.scene && !steps.take_camera);
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 48}));
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48)));
 
     steps = step(&round, empty_fill(SCENE_A));
     CHECK(steps.end && !steps.ended.scene && round.open && !round.decided);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A));
     CHECK(steps.decide && steps.scene && steps.take_camera);
 
-    round = (WSModRound)
-    {
-        0
-    };
+    memset(&round, 0, sizeof round);
     WSModRoundDraw draw = portrait(SCENE_A, 64);
     draw.viewport_x = 0;
     draw.viewport_y = 0;
@@ -1054,10 +1055,7 @@ static void test_rounds_portrait() {
     CHECK(steps.decide && !steps.scene && !steps.take_camera);
 
     // a 64x64 target of its own is never the scene, even through a viewport that covers it
-    round = (WSModRound)
-    {
-        0
-    };
+    memset(&round, 0, sizeof round);
     draw = portrait(PORTRAIT_TARGET, 64);
     draw.target_width = 64;
     draw.target_height = 64;
@@ -1101,22 +1099,16 @@ static void test_rounds_leftovers() {
     leftover.normals = 0x9000;
     WSModRoundSteps steps = wsmod_round_step(&round, &leftover);
     CHECK(!steps.decide && !round.decided);
-    leftover.shader = (WSModLightingShader)
-    {
-        WSMOD_LIGHTING_POINT, -1
-    };
+    leftover.shader = shader_of(WSMOD_LIGHTING_POINT, -1);
     steps = wsmod_round_step(&round, &leftover);
     CHECK(!steps.decide && !round.decided);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 48, SCENE_A));
     CHECK(steps.decide && steps.scene && steps.take_camera);
     wsmod_round_applied(&round);
-    CHECK(wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 48}));
+    CHECK(wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48)));
 
     // a round of FillPS and LightPS alone is never decided, and gets nothing
-    round = (WSModRound)
-    {
-        0
-    };
+    memset(&round, 0, sizeof round);
     (void)step(&round, lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A));
     (void)step(&round, lighting(WSMOD_LIGHTING_POINT, -1, SCENE_A));
     steps = step(&round, not_lighting());
@@ -1132,10 +1124,7 @@ static void test_rounds_water() {
     WSModRoundSteps steps = wsmod_round_step(&round, &water);
     CHECK(steps.decide && !steps.scene && !steps.take_camera);
 
-    round = (WSModRound)
-    {
-        0
-    };
+    memset(&round, 0, sizeof round);
     WSModRoundDraw bare = lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A);
     bare.depth_bound = false;
     bare.depth_is_buffer = false;
@@ -1148,19 +1137,19 @@ static void test_rounds_water() {
 static void test_rounds_swaps() {
     WSModRound round = {0};
     (void)step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A));
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 48})); // not applied yet
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48))); // not applied yet
     wsmod_round_applied(&round);
-    CHECK(wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 48}));
-    CHECK(wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 52}));
-    CHECK(wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN, 14}));
-    CHECK(wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN, 0}));
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 49}));
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 95}));
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 96})); // out of range
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_POINT, -1}));
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_FILL, -1}));
+    CHECK(wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48)));
+    CHECK(wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 52)));
+    CHECK(wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN, 14)));
+    CHECK(wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN, 0)));
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 49)));
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 95)));
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 96))); // out of range
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_POINT, -1)));
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_FILL, -1)));
     (void)step(&round, not_lighting());
-    CHECK(!wsmod_round_swaps(&round, (WSModLightingShader){WSMOD_LIGHTING_SUN_DEPTH, 48})); // round over
+    CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48))); // round over
 }
 
 // test_near_characters: a character's first bone, taken through a light matrix made from the lighting's rows, comes

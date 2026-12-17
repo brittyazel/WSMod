@@ -547,7 +547,8 @@ WSModLightingShader wsmod_lighting_shader(const void* bytecode, const size_t siz
         const size_t middle = low + (high - low) / 2;
         const int order = memcmp(checksum, SHADERS[middle].checksum, 16);
         if (order == 0) {
-            return (WSModLightingShader){.role = SHADERS[middle].role, .variant = SHADERS[middle].variant};
+            const WSModLightingShader found = {.role = SHADERS[middle].role, .variant = SHADERS[middle].variant};
+            return found;
         }
         if (order < 0) {
             high = middle;

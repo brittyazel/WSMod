@@ -22,7 +22,7 @@ constexpr uint32_t WSMOD_OBJECT_IDS_CAPACITY = 16384;
 typedef struct {
     const void* keys[WSMOD_OBJECT_IDS_CAPACITY];
     uint32_t ids[WSMOD_OBJECT_IDS_CAPACITY];
-    uint32_t count;   // entries in use
+    uint32_t count; // entries in use
     uint32_t next_id; // the number the next new object gets, minus one
 } WSModObjectIds;
 

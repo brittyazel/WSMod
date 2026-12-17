@@ -19,8 +19,9 @@
 #include <stddef.h>
 
 #define WSMOD_NEAR_CHARACTERS_LATERAL_M 1.5f // the player is at most this far to either side of the screen's middle
-#define WSMOD_NEAR_CHARACTERS_VERTICAL_M 3.0f // and this far above or below it (the camera looks at its head, its
-// first bone is at its feet or hips; the tallest are about 3 m)
+// the player is at most this far above or below the screen's middle (the camera looks at its head, its first bone
+// is at its feet or hips; the tallest are about 3 m)
+#define WSMOD_NEAR_CHARACTERS_VERTICAL_M 3.0f
 
 /// Where a character's draw into the shadow map puts it, in the camera's view space (metres; -z is ahead).
 ///

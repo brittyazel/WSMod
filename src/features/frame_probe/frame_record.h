@@ -25,17 +25,17 @@ constexpr uint32_t WSMOD_FRAME_UNTRACKED = UINT32_MAX;
 
 /// The state of one draw. Ids are object_ids numbers; 0 means nothing bound.
 typedef struct {
-    const char* call;                  // "Draw", "DrawIndexed", "DrawInstanced" or "DrawIndexedInstanced"
-    uint32_t count;                    // vertices or indices
-    uint32_t instances;                // 1 for the non-instanced calls
-    uint32_t vs;                       // vertex shader
-    uint32_t ps;                       // pixel shader
-    uint32_t rt[WSMOD_FRAME_SLOTS];    // render targets' textures
-    uint32_t ds;                       // depth-stencil texture
-    uint32_t srv[WSMOD_FRAME_SLOTS];   // pixel shader resources' textures, t0 up
+    const char* call; // "Draw", "DrawIndexed", "DrawInstanced" or "DrawIndexedInstanced"
+    uint32_t count; // vertices or indices
+    uint32_t instances; // 1 for the non-instanced calls
+    uint32_t vs; // vertex shader
+    uint32_t ps; // pixel shader
+    uint32_t rt[WSMOD_FRAME_SLOTS]; // render targets' textures
+    uint32_t ds; // depth-stencil texture
+    uint32_t srv[WSMOD_FRAME_SLOTS]; // pixel shader resources' textures, t0 up
     uint32_t viewport_width;
     uint32_t viewport_height;
-    bool blend;                        // blending on for render target 0
+    bool blend; // blending on for render target 0
     bool depth_test;
     bool depth_write;
 } WSModFrameDraw;

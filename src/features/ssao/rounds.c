@@ -6,6 +6,7 @@
 #include "rounds.h"
 
 #include <math.h>
+#include <string.h>
 
 /// Whether a round with this draw's target, viewport and depth lights the scene.
 static bool lights_the_scene(const WSModRoundDraw* draw) {
@@ -27,7 +28,7 @@ WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) 
         if (round->open) {
             steps.end = true;
             steps.ended = *round;
-            *round = (WSModRound){0};
+            memset(round, 0, sizeof *round);
         }
         return steps;
     }
@@ -35,13 +36,14 @@ WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) 
         draw->viewport_height != round->viewport_height)) {
         steps.end = true; // straight into the next round, on another target or through another viewport
         steps.ended = *round;
-        *round = (WSModRound){0};
+        memset(round, 0, sizeof *round);
     }
     if (!round->open) {
-        *round = (WSModRound){
+        const WSModRound opened = {
                 .open = true, .target = draw->target, .viewport_width = draw->viewport_width,
                 .viewport_height = draw->viewport_height
             };
+        *round = opened;
     }
     round->draws++;
     if (draw->shader.role == WSMOD_LIGHTING_FILL) {

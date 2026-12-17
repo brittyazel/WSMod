@@ -52,23 +52,26 @@
 #define CENSUS_BYTES ((CENSUS_CB1_ROWS + CENSUS_CB2_ROWS) * 16)
 #define MIN_MAP_SIZE 1024
 // fixed: chosen in game (2026-12), no longer settings
-#define SHADOW_DISTANCE_M 100.0f // how far shadows reach: as far as the game's map's area allows (about 50-70 m),
-// further than the game's 45 (shadow_zoom cuts it there)
+// how far shadows reach: as far as the game's map's area allows (about 50-70 m), further than the game's 45
+// (shadow_zoom cuts it there)
+#define SHADOW_DISTANCE_M 100.0f
 #define FILTER_RADIUS_M 0.01f // every edge's softness; the 1.5-texel floor decides: as sharp as the map allows
 #define PENUMBRA_PER_M 0.005f // the radius grows by this a metre from what casts the shadow: about the sun's
-#define AMBIENT_HEIGHT_M 3.0f // only shadows cast from at most this far off the surface take sky light: characters'
-// do, tree canopies' do not
+// only shadows cast from at most this far off the surface take sky light: characters' do, tree canopies' do not
+#define AMBIENT_HEIGHT_M 3.0f
 #define CHARACTER_MAP_SIZE 4096 // the character map's texels across (32 MB): soft sky-light shading needs no more
-#define CHARACTER_MIN_BONE_ROWS 16 // a character's draw binds this much of its bone palette (cb2) or more: rigid
-// pieces such as shoulder pads bind 16 rows (a few bones); props near the
-// player come along, which the radius keeps to a few
+// a character's draw binds this much of its bone palette (cb2) or more: rigid pieces such as shoulder pads bind 16
+// rows (a few bones); props near the player come along, which the radius keeps to a few
+#define CHARACTER_MIN_BONE_ROWS 16
 #define NEAR_RADIUS_M 6.0f // only characters this near the player are drawn into the character map
 #define NEAR_SAMPLE_MS 500 // how often the characters' places are read back, at most
-#define NEAR_RESAMPLE_MS 100 // and how soon again when a pass missed one of the draws kept (the game changed the
-// player's detail level, as when the camera is pushed in by a wall)
+// how soon the places are read back again when a pass missed one of the draws kept (the game changed the player's
+// detail level, as when the camera is pushed in by a wall)
+#define NEAR_RESAMPLE_MS 100
 #define NEAR_SAMPLES 1024 // character draws read back from one pass, at most
-#define NEAR_SAMPLE_BYTES (7 * 16) // each: its vertex shader's cb0 rows 0-3, then cb2 rows 2-4 (cb0's only when it
-                                   // is bound otherwise than for the draw before: in game the pass has one or two)
+// each character draw read back: its vertex shader's cb0 rows 0-3, then cb2 rows 2-4 (cb0's only when it is bound
+// otherwise than for the draw before: in game the pass has one or two)
+#define NEAR_SAMPLE_BYTES (7 * 16)
 #define NEAR_KEPT 256 // draws near the player remembered, at most
 #define NEAR_BODY_ROWS 128 // a draw that binds this much of its bone palette or more is a body (160-178 bones)
 #define NEAR_LOG_MS 5000 // with debug_log_shadow: how often the places are logged, at most
@@ -431,7 +434,8 @@ static void pass_capture(ID3D11DeviceContext* c) {
         return;
     }
     PassDraw* draw = &g_pass[g_pass_count];
-    *draw = (PassDraw){.vertex = vertex};
+    const PassDraw fresh = {.vertex = vertex};
+    *draw = fresh;
     for (UINT slot = 0; slot < PASS_SLOTS; slot++) {
         draw->bytes[slot] = copy_constants(c, true, slot, 0, g_pass_staging,
                                            (g_pass_count * PASS_SLOTS + slot) * PASS_BYTES, PASS_BYTES,
@@ -559,7 +563,8 @@ static void census_capture(ID3D11DeviceContext* c) {
     }
     CensusDraw* d = &g_census[g_census_count];
     UINT rows = 0;
-    *d = (CensusDraw){.call = *wsmod_d3d11_current_draw(), .character = character_draw(c, &rows)};
+    const CensusDraw fresh = {.call = *wsmod_d3d11_current_draw(), .character = character_draw(c, &rows)};
+    *d = fresh;
     ID3D11DeviceContext_VSGetShader(c, &d->vertex, nullptr, nullptr); // keeps the reference
     ID3D11DeviceContext_PSGetShader(c, &d->pixel, nullptr, nullptr);
     ID3D11Buffer* buffers[CENSUS_SLOTS] = {0};
@@ -667,7 +672,7 @@ static void shadow_capture(ID3D11DeviceContext* c, ID3D11PixelShader* shader) {
     g_shadow_pending = true;
     g_shadow_next = now + SHADOW_LOG_MS;
     g_shadow_shader = shader;
-    g_shadow_map = (D3D11_TEXTURE2D_DESC){0};
+    memset(&g_shadow_map, 0, sizeof g_shadow_map);
     if (g_shadow_texture) {
         ID3D11Texture2D_GetDesc((ID3D11Texture2D*)g_shadow_texture, &g_shadow_map);
     }
@@ -1033,7 +1038,7 @@ typedef struct {
 } ComputeState;
 
 static void save_compute(ID3D11DeviceContext* c, ComputeState* s) {
-    *s = (ComputeState){};
+    memset(s, 0, sizeof *s);
     ID3D11DeviceContext_CSGetShader(c, &s->shader, nullptr, nullptr);
     if (g_context1) {
         ID3D11DeviceContext1_CSGetConstantBuffers1(g_context1, 0, 2, s->constants, s->first, s->count);
@@ -1941,11 +1946,12 @@ static bool have_sampler(ID3D11DeviceContext* c, ID3D11SamplerState* game) {
         return false;
     }
     (void)c;
-    g_filter_res.values = (FilterSettings){
+    const FilterSettings values = {
             .radius_m = FILTER_RADIUS_M, .penumbra_per_m = PENUMBRA_PER_M, .max_radius_m = FILTER_MAX_RADIUS_M,
             .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
             .ambient_height_m = AMBIENT_HEIGHT_M,
         };
+    g_filter_res.values = values;
     g_filter_res.values_set = false; // sent with the filter's next passes
     g_chars.clear_depth = passes_below ? 1.0f : 0.0f; // nothing there: further than anything, for the game's comparison
     wsmod_log(
@@ -1982,7 +1988,7 @@ typedef struct {
 } FilterState;
 
 static void save_filter_state(ID3D11DeviceContext* c, FilterState* s) {
-    *s = (FilterState){0};
+    memset(s, 0, sizeof *s);
     ID3D11DeviceContext_IAGetInputLayout(c, &s->layout);
     ID3D11DeviceContext_IAGetPrimitiveTopology(c, &s->topology);
     ID3D11DeviceContext_VSGetShader(c, &s->vertex, nullptr, nullptr);
@@ -2616,9 +2622,10 @@ static void apply(const WSModIniSection* settings) {
         g_census_path[0] = '\0';
     }
     for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
-        g_clear_levels[level] = (D3D11_SUBRESOURCE_DATA){
+        const D3D11_SUBRESOURCE_DATA clear_level = {
                 .pSysMem = g_clear_texels, .SysMemPitch = (WSMOD_BLOB_SHADOW_SIZE >> level) * 4,
             };
+        g_clear_levels[level] = clear_level;
     }
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;

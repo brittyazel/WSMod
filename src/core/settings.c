@@ -122,5 +122,6 @@ void wsmod_settings_load(const WSModFeature* const* features, const size_t count
 
 /// Pairs the name with the loaded document, or with nothing if the file could not be used.
 WSModIniSection wsmod_settings_section(const char* name) {
-    return (WSModIniSection){g_usable ? &g_ini : nullptr, name};
+    const WSModIniSection section = {g_usable ? &g_ini : nullptr, name};
+    return section;
 }
