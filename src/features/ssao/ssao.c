@@ -13,6 +13,11 @@
 // alpha when a round starts, the game's own lighting applies it to ambient light only, and the alpha is put back
 // from a copy when the round ends (the second round relights the same G-buffer).
 //
+// That darkens the sky's light only, which is a small part of a sunlit scene. With direct_light_percent the rest of
+// the light gets part of the occlusion too: the lit image is copied when the occlusion goes in, and when the round ends
+// the light it added is multiplied by m = lerp(1, ao, direct) (what was there before the round, such as the sky and
+// the round's first half, is kept from the copy). The alpha then gets ao / m, so the sky's light still ends at ao.
+//
 // LightSunSkyPS comes in pairs of variants: the odd one multiplies the sky light by that alpha, the even one is the
 // same shader without the multiply. The game picks the even one for its light volumes, for the clutter round and, as
 // the camera moves, for more of the screen, so the occlusion would come and go. While the occlusion is in the
@@ -70,6 +75,7 @@ static float g_radius;
 static float g_strength;
 static float g_detail_radius; // 0: no detail passes (enable_detail_pass = no)
 static float g_detail_strength;
+static float g_direct; // 0..1: how much of the occlusion the sun's and the lamps' light gets (direct_light_percent)
 static bool g_show_ao;
 static bool g_log_cost;
 static bool g_trace;
@@ -99,10 +105,13 @@ typedef struct {
     ID3D11PixelShader* detail;
     ID3D11PixelShader* detail_blur;
     ID3D11PixelShader* apply_detail;
+    ID3D11PixelShader* direct;
+    ID3D11PixelShader* direct_detail;
     ID3D11Buffer* camera; // the copy of the game's camera constants
     ID3D11Buffer* settings; // radius, strength, bias, scale; the same for the detail
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
+    ID3D11BlendState* darken; // the lit image's colour times the source's alpha, plus the source's colour
     ID3D11RasterizerState* raster;
     ID3D11DepthStencilState* no_depth;
     UINT width; // the screen's size (the lit image's)
@@ -126,6 +135,9 @@ typedef struct {
     ID3D11Texture2D* normal_texture;
     ID3D11RenderTargetView* normal_target;
     ID3D11Texture2D* normal_backup;
+    // with direct_light_percent: a copy of the round's lit image from before its light, and a view on it
+    ID3D11Texture2D* lit_backup;
+    ID3D11ShaderResourceView* lit_backup_view;
 } Scene;
 
 static Scene g_scene;
@@ -133,6 +145,7 @@ static Scene g_scene;
 /// The lighting round in progress (see rounds.h), and its lit-image target, with a reference.
 static WSModRound g_round;
 static ID3D11RenderTargetView* g_lit;
+static bool g_lit_saved; // the round's lit image was copied before its light (direct_light_percent)
 
 // Whether our first texture holds the finished occlusion of the G-buffer as it is now. Set when it is worked out;
 // cleared when the game binds the G-buffer's normal texture as a render target (the clutter round and the next
@@ -167,6 +180,7 @@ static bool g_said_no_views;
 static bool g_said_no_target;
 static bool g_said_offset_buffer;
 static bool g_said_swapping;
+static bool g_said_no_lit_copy;
 static bool g_said_no_partner[WSMOD_SUN_VARIANTS];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -216,7 +230,7 @@ static bool make_fixed_objects() {
         };
     const float settings[8] = {
             g_radius, g_strength, g_radius * 0.02f, (float)g_scale,
-            g_detail_radius, g_detail_strength, g_detail_radius * 0.02f, 0.0f,
+            g_detail_radius, g_detail_strength, g_detail_radius * 0.02f, g_direct,
         };
     const D3D11_BUFFER_DESC settings_desc = {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
@@ -231,6 +245,16 @@ static bool make_fixed_objects() {
             .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ZERO, .DestBlend = D3D11_BLEND_ONE,
             .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_SRC_ALPHA,
             .BlendOpAlpha = D3D11_BLEND_OP_ADD, .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALPHA,
+        };
+    // the lit image's colour times the source's alpha (m), plus the source's colour (before * (1 - m)); its alpha is
+    // not written
+    D3D11_BLEND_DESC darken = opaque;
+    darken.RenderTarget[0] = (D3D11_RENDER_TARGET_BLEND_DESC){
+            .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ONE, .DestBlend = D3D11_BLEND_SRC_ALPHA,
+            .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_ONE,
+            .BlendOpAlpha = D3D11_BLEND_OP_ADD,
+            .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN |
+            D3D11_COLOR_WRITE_ENABLE_BLUE,
         };
     const D3D11_RASTERIZER_DESC raster = {
             .FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE,
@@ -253,10 +277,15 @@ static bool make_fixed_objects() {
             nullptr, &g_res.detail_blur)) &&
         SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_apply_detail_ps, sizeof ssao_apply_detail_ps,
             nullptr, &g_res.apply_detail)) &&
+        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_direct_ps, sizeof ssao_direct_ps, nullptr,
+            &g_res.direct)) &&
+        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_direct_detail_ps, sizeof ssao_direct_detail_ps,
+            nullptr, &g_res.direct_detail)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &camera_desc, nullptr, &g_res.camera)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply_alpha, &g_res.multiply_alpha)) &&
+        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &darken, &g_res.darken)) &&
         SUCCEEDED(ID3D11Device_CreateRasterizerState(g_device, &raster, &g_res.raster)) &&
         SUCCEEDED(ID3D11Device_CreateDepthStencilState(g_device, &no_depth, &g_res.no_depth));
 }
@@ -429,9 +458,10 @@ static void view_size(ID3D11View* view, UINT* width, UINT* height) {
 /// Our passes, between save() and restore() of the game's state. With compute, the occlusion is worked out (into
 /// our first texture), blurred across (into the second) and blurred down (back into the first), and with the detail
 /// passes the short-radius occlusion is worked out (into the third) and averaged (into the fourth); it is all fresh
-/// from then on. Then the finished occlusion, times the detail, goes into `out` with `blend`.
+/// from then on. Then the finished occlusion, times the detail, goes into `out` with `blend`; or, given `before` (the
+/// lit image from before the round), the direct passes darken the light the round added to `out`.
 static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderTargetView* out,
-                       ID3D11BlendState* blend) {
+                       ID3D11BlendState* blend, ID3D11ShaderResourceView* before) {
     g_in_passes = true;
     SavedState saved = {0};
     save(c, &saved);
@@ -512,8 +542,13 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     if (detail) {
         ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &g_res.view[3]);
     }
+    ID3D11PixelShader* shader = detail ? g_res.apply_detail : g_res.apply;
+    if (before) {
+        ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &before);
+        shader = detail ? g_res.direct_detail : g_res.direct;
+    }
     ID3D11DeviceContext_OMSetBlendState(c, blend, no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetShader(c, detail ? g_res.apply_detail : g_res.apply, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(c, shader, nullptr, 0);
     wsmod_d3d11_draw(c, 3, 0);
 
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
@@ -807,6 +842,74 @@ static bool views_are_the_scenes(ID3D11DeviceContext* c) {
     return same;
 }
 
+/// Copies the round's lit image as it is now, before its light, for the direct passes at the round's end. The copy's
+/// texture is made again only when the lit image's size or format changes (the scene's and the clutter's lit images
+/// are alike, so they share it).
+///
+/// @return false if the lit image cannot be copied: the round then darkens the sky's light only.
+static bool save_lit(ID3D11DeviceContext* c) {
+    ID3D11Resource* resource = nullptr;
+    ID3D11RenderTargetView_GetResource(g_lit, &resource);
+    if (!resource) {
+        return false;
+    }
+    D3D11_RESOURCE_DIMENSION dimension;
+    ID3D11Resource_GetType(resource, &dimension);
+    if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+        ID3D11Resource_Release(resource);
+        return false;
+    }
+    ID3D11Texture2D* texture = (ID3D11Texture2D*)resource; // keeps the reference
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D_GetDesc(texture, &desc);
+    bool same = false;
+    if (g_scene.lit_backup) {
+        D3D11_TEXTURE2D_DESC had;
+        ID3D11Texture2D_GetDesc(g_scene.lit_backup, &had);
+        same = had.Width == desc.Width && had.Height == desc.Height && had.Format == desc.Format &&
+            had.MipLevels == desc.MipLevels && had.ArraySize == desc.ArraySize &&
+            had.SampleDesc.Count == desc.SampleDesc.Count;
+    }
+    if (!same) {
+        RELEASE(g_scene.lit_backup_view);
+        RELEASE(g_scene.lit_backup);
+        g_scene.lit_backup_view = nullptr;
+        g_scene.lit_backup = nullptr;
+        D3D11_RENDER_TARGET_VIEW_DESC target_desc;
+        ID3D11RenderTargetView_GetDesc(g_lit, &target_desc);
+        D3D11_TEXTURE2D_DESC backup = desc;
+        backup.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        backup.CPUAccessFlags = 0;
+        backup.MiscFlags = 0;
+        backup.Usage = D3D11_USAGE_DEFAULT;
+        const D3D11_SHADER_RESOURCE_VIEW_DESC view_desc = {
+                .Format = target_desc.Format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
+                .Texture2D = {.MostDetailedMip = 0, .MipLevels = 1},
+            };
+        const bool made = desc.SampleDesc.Count == 1 && desc.ArraySize == 1 &&
+            target_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D && target_desc.Texture2D.MipSlice == 0 &&
+            SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &backup, nullptr, &g_scene.lit_backup)) &&
+            SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_scene.lit_backup,
+                &view_desc, &g_scene.lit_backup_view));
+        if (!made) {
+            RELEASE(g_scene.lit_backup_view);
+            RELEASE(g_scene.lit_backup);
+            g_scene.lit_backup_view = nullptr;
+            g_scene.lit_backup = nullptr;
+            if (!g_said_no_lit_copy) {
+                g_said_no_lit_copy = true;
+                wsmod_log("ssao: cannot copy the lit image (format %u, %u samples); the sun's light stays "
+                          "without the occlusion", (unsigned)desc.Format, desc.SampleDesc.Count);
+            }
+            ID3D11Texture2D_Release(texture);
+            return false;
+        }
+    }
+    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.lit_backup, resource);
+    ID3D11Texture2D_Release(texture);
+    return true;
+}
+
 /// At the draw that decides a round that lights the scene: puts the occlusion into the G-buffer's alpha, before any
 /// of the round's sky light reads it.
 ///
@@ -842,7 +945,10 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_backup,
                                      (ID3D11Resource*)g_scene.normal_texture);
     *(g_fresh ? &g_reused : &g_computed) += 1;
-    run_passes(c, !g_fresh, g_scene.normal_target, g_res.multiply_alpha);
+    run_passes(c, !g_fresh, g_scene.normal_target, g_res.multiply_alpha, nullptr);
+    if (g_direct > 0 && !g_show_ao) {
+        g_lit_saved = save_lit(c);
+    }
     timing_end(c, timing);
     say_running(width, height);
     return true;
@@ -914,8 +1020,9 @@ static void trace_round(const WSModRound* ended) {
     }
 }
 
-/// When a round ends: if its occlusion went into the G-buffer's alpha, the alpha is put back, and with debug_show_ao the
-/// occlusion is drawn over the lit image. Gives back the reference to the round's target.
+/// When a round ends: if its occlusion went into the G-buffer's alpha, the alpha is put back, the light the round added
+/// is darkened by direct_light_percent of the occlusion, and with debug_show_ao the occlusion is drawn over the lit
+/// image instead. Gives back the reference to the round's target.
 static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     if (g_trace) {
         trace_round(ended);
@@ -925,10 +1032,15 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     if (ended->applied && !g_res.broken) {
         ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.normal_texture,
                                          (ID3D11Resource*)g_scene.normal_backup);
+        if (g_lit_saved) {
+            // not timed: debug_log_cost averages one timing a round, the one that puts the occlusion in
+            run_passes(c, false, g_lit, g_res.darken, g_scene.lit_backup_view);
+        }
         if (g_show_ao) {
-            run_passes(c, false, g_lit, g_res.opaque);
+            run_passes(c, false, g_lit, g_res.opaque, nullptr);
         }
     }
+    g_lit_saved = false;
     RELEASE(g_lit);
     g_lit = nullptr;
 }
@@ -1163,6 +1275,9 @@ static void apply(const WSModIniSection* settings) {
     g_strength = (float)options.strength / 100.0f;
     g_radius = (float)options.radius_cm / 100.0f;
     g_detail_strength = (float)options.detail_strength / 100.0f;
+    // debug_show_ao skips the direct passes, and with the share off it draws exactly what it drew before
+    // direct_light_percent (the shown alpha is the occlusion too), so the two can be compared
+    g_direct = options.debug_show_ao ? 0.0f : (float)options.direct_light_percent / 100.0f;
     g_detail_radius = options.enable_detail_pass ? (float)options.detail_radius_cm / 100.0f : 0.0f;
     g_show_ao = options.debug_show_ao;
     g_log_cost = options.debug_log_cost;
@@ -1180,9 +1295,11 @@ static void apply(const WSModIniSection* settings) {
         snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm", options.detail_strength,
                  options.detail_radius_cm);
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm, %s, %s resolution%s%s%s", options.strength, options.radius_cm,
-              detail_text, options.half_resolution ? "half" : "full", options.debug_show_ao ? ", debug_show_ao" : "",
-              options.debug_log_cost ? ", debug_log_cost" : "", options.debug_ao_trace ? ", debug_ao_trace" : "");
+    wsmod_log("ssao: strength %u%%, radius %u cm, %u%% on direct light, %s, %s resolution%s%s%s", options.strength,
+              options.radius_cm, (unsigned)(g_direct * 100.0f + 0.5f), detail_text,
+              options.half_resolution ? "half" : "full",
+              options.debug_show_ao ? ", debug_show_ao" : "", options.debug_log_cost ? ", debug_log_cost" : "",
+              options.debug_ao_trace ? ", debug_ao_trace" : "");
 }
 
 const WSModFeature wsmod_ssao_feature = {

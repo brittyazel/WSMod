@@ -1371,15 +1371,16 @@ static void test_options() {
     check_options("custom_server", WSMOD_CUSTOM_SERVER_KEYS, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS, read_custom_server,
                   sizeof(WSModCustomServerOptions), false);
 
-    // ssao: the defaults, a value out of range, the detail pass off
+    // ssao: the defaults, values out of range, the detail pass off
     WSModSsaoOptions ssao;
     CHECK(read_options("ssao", "", read_ssao, &ssao, err, sizeof err) && ssao.strength == 250 &&
-        ssao.radius_cm == 250 && ssao.enable_detail_pass && ssao.detail_strength == 250 &&
+        ssao.radius_cm == 250 && ssao.direct_light_percent == 50 && ssao.enable_detail_pass && ssao.detail_strength == 250 &&
         ssao.detail_radius_cm == 40 && !ssao.half_resolution && !ssao.debug_show_ao && !ssao.debug_log_cost &&
         !ssao.debug_ao_trace);
     CHECK(rejects("ssao", read_ssao, "strength = 401\n", "line 2: strength: expected a number from 0 to 400"));
     CHECK(rejects("ssao", read_ssao, "radius_cm = 9\n", "line 2: radius_cm"));
     CHECK(rejects("ssao", read_ssao, "detail_radius_cm = 201\n", "line 2: detail_radius_cm"));
+    CHECK(rejects("ssao", read_ssao, "direct_light_percent = 101\n", "line 2: direct_light_percent"));
     CHECK(read_options("ssao", "enable_detail_pass = no\nhalf_resolution = yes\n", read_ssao, &ssao, err,
         sizeof err) && !ssao.enable_detail_pass && ssao.half_resolution);
 

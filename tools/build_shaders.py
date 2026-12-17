@@ -19,6 +19,8 @@ SHADERS = [
         ('detail_ps', 'ps_4_0', 'ssao_detail_ps'),
         ('detail_blur_ps', 'ps_4_0', 'ssao_detail_blur_ps'),
         ('apply_detail_ps', 'ps_4_0', 'ssao_apply_detail_ps'),
+        ('direct_ps', 'ps_4_0', 'ssao_direct_ps'),
+        ('direct_detail_ps', 'ps_4_0', 'ssao_direct_detail_ps'),
     ]),
     ('src/features/shadows/shadows.hlsl', 'src/features/shadows/shadows_shaders.h', [
         ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
@@ -58,8 +60,9 @@ def main():
                 lines.append(f'// {entry}, {profile}, {len(code)} bytes')
                 lines.append(f'static const unsigned char {name}[] = {{')
                 for at in range(0, len(code), 16):
-                    lines.append('    ' + ', '.join(f'0x{b:02x}' for b in code[at:at + 16]) + ',')
-                lines.append('};')
+                    # laid out as the IDE formats it (8-space continuation, closing brace at 4)
+                    lines.append(' ' * 8 + ', '.join(f'0x{b:02x}' for b in code[at:at + 16]) + ',')
+                lines.append('    };')
                 lines.append('')
         lines.append('#endif')
         open(os.path.join(ROOT, header), 'w').write('\n'.join(lines) + '\n')

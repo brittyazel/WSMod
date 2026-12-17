@@ -316,14 +316,14 @@ expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang f
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' 'radius_cm = 80' > "$SETTINGS"
 run_again stdout6b.txt
 expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D11CreateDevice"
-expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 80 cm, detail 250% at 40 cm, full resolution"
+expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 80 cm, 50% on direct light, detail 250% at 40 cm, full resolution"
 printf '%s\n' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' 'half_resolution = yes' 'debug_ao_trace = yes' 'ambient_only = no' > "$SETTINGS"
 run_again stdout6d.txt
-expect "ssao: debug_log_cost, half_resolution and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 250% at 40 cm, half resolution, debug_log_cost, debug_ao_trace"
+expect "ssao: debug_log_cost, half_resolution and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, 50% on direct light, detail 250% at 40 cm, half resolution, debug_log_cost, debug_ao_trace"
 expect "ssao: the removed ambient_only is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 6: unknown key 'ambient_only', ignored"
 printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_shadow = yes' > "$SETTINGS"
 run_again stdout6h.txt
-expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 250% at 40 cm, full resolution"
+expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, 50% on direct light, detail 250% at 40 cm, full resolution"
 expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: a map of 8192x8192, shadows 30% dark, debug_log_shadow"
 expect "ssao and shadows: D3D11CreateDevice is hooked" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "ok   ssao and shadows: D3D11CreateDevice is hooked once"; else echo "FAIL ssao and shadows: D3D11CreateDevice is hooked once"; fail=1; fi
@@ -345,13 +345,13 @@ expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shado
 printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt
 expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 3: unknown key 'show_ao', ignored"
-expect "ssao: the old show_ao does not turn the debug view on" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 250% at 40 cm, full resolution"
-printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 120' 'detail_radius_cm = 25' > "$SETTINGS"
+expect "ssao: the old show_ao does not turn the debug view on" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, 50% on direct light, detail 250% at 40 cm, full resolution"
+printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 120' 'detail_radius_cm = 25' 'direct_light_percent = 0' > "$SETTINGS"
 run_again stdout6e.txt
-expect "ssao: the detail settings are read"         "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, detail 120% at 25 cm, full resolution"
+expect "ssao: the detail and direct light settings are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, 0% on direct light, detail 120% at 25 cm, full resolution"
 printf '%s\n' '[ssao]' 'enabled = yes' 'enable_detail_pass = no' > "$SETTINGS"
 run_again stdout6f.txt
-expect "ssao: enable_detail_pass = no turns it off" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, no detail, full resolution"
+expect "ssao: enable_detail_pass = no turns it off" "$DIR/wsmod.log" "ssao: strength 250%, radius 250 cm, 50% on direct light, no detail, full resolution"
 printf '%s\n' '[ssao]' 'enabled = yes' 'radius_cm = 5' > "$SETTINGS"
 run_again stdout6c.txt
 expect "ssao: a radius below 10 cm is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"

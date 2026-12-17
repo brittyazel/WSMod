@@ -8,7 +8,8 @@
 #include <string.h>
 
 const char* const WSMOD_SSAO_KEYS[] = {
-        "strength", "radius_cm", "enable_detail_pass", "detail_strength", "detail_radius_cm", "half_resolution",
+        "strength", "radius_cm", "direct_light_percent", "enable_detail_pass", "detail_strength", "detail_radius_cm",
+        "half_resolution",
         "debug_show_ao", "debug_log_cost", "debug_ao_trace",
         nullptr
     };
@@ -19,6 +20,7 @@ bool wsmod_ssao_options_read(const WSModIniSection* section, WSModSsaoOptions* o
     memset(out, 0, sizeof *out);
     out->strength = WSMOD_SSAO_DEFAULT_STRENGTH;
     out->radius_cm = WSMOD_SSAO_DEFAULT_RADIUS_CM;
+    out->direct_light_percent = WSMOD_SSAO_DEFAULT_DIRECT_LIGHT_PERCENT;
     out->enable_detail_pass = true;
     out->detail_strength = WSMOD_SSAO_DEFAULT_DETAIL_STRENGTH;
     out->detail_radius_cm = WSMOD_SSAO_DEFAULT_DETAIL_RADIUS_CM;
@@ -26,6 +28,8 @@ bool wsmod_ssao_options_read(const WSModIniSection* section, WSModSsaoOptions* o
                                   &out->strength, err, err_size) &&
         wsmod_ini_section_uint(section, "radius_cm", WSMOD_SSAO_MIN_RADIUS_CM, WSMOD_SSAO_MAX_RADIUS_CM,
                                &out->radius_cm, err, err_size) &&
+        wsmod_ini_section_uint(section, "direct_light_percent", 0, WSMOD_SSAO_MAX_DIRECT_LIGHT_PERCENT,
+                               &out->direct_light_percent, err, err_size) &&
         wsmod_ini_section_flag(section, "enable_detail_pass", &out->enable_detail_pass, err, err_size) &&
         wsmod_ini_section_uint(section, "detail_strength", WSMOD_SSAO_MIN_STRENGTH, WSMOD_SSAO_MAX_STRENGTH,
                                &out->detail_strength, err, err_size) &&

@@ -23,6 +23,9 @@
 // size, turning the kernel by a 4x4 pattern that a 4x4 depth-aware average then evens out; apply_detail_ps multiplies
 // the two.
 //
+// The sky's light gets all of the occlusion, through the G-buffer's alpha; the sun's and the lamps' get `direct` of it,
+// at the round's end, from the direct passes (see direct_part).
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
@@ -40,11 +43,11 @@ cbuffer Settings : register(b1) {
     float detail_radius;   // the same three for the detail passes
     float detail_strength;
     float detail_bias;
-    float detail_unused;
+    float direct;   // 0..1: how much of the occlusion the sun's and the lamps' light gets too
 };
 
 Texture2D<float> depth_texture : register(t0);
-Texture2D<float4> normal_texture : register(t1);
+Texture2D<float4> before_texture : register(t1); // the direct passes: the lit image as it was before the round
 Texture2D<float> ao_texture : register(t2);
 Texture2D<float> detail_texture : register(t3);
 
@@ -278,16 +281,48 @@ float wide(int2 pixel) {
     return scale > 1 ? upsample(pixel) : ao_texture.Load(int3(pixel, 0));
 }
 
-// the finished occlusion (t2) out to the game at the screen's size: the blend state decides where it goes
-// (multiplied into the G-buffer's ambient occlusion in alpha, or shown as it is)
+// The occlusion `ao` reaches the lit image in two parts: the sky's light gets all of it, the rest of the light
+// (sun, lamps) `direct` of it. The rest is darkened when the round ends, by multiplying all the light the round added
+// by m = lerp(1, ao, direct), which takes the sky's light down by m too; so the G-buffer's alpha gets ao / m, and the
+// sky's light comes out ao in the end. (m >= ao, so ao / m is at most 1.)
+float direct_part(float ao) {
+    return lerp(1, ao, direct);
+}
+
+// what the G-buffer's alpha gets: ao / m. Where m is 0 (direct 1 and full occlusion) the direct passes take all the
+// light anyway; the floor keeps 0 / 0 from writing NaN into the alpha.
+float sky_part(float ao) {
+    return ao / max(direct_part(ao), 0.001);
+}
+
+// the finished occlusion (t2) out to the game at the screen's size: the blend state decides where it goes (the alpha,
+// the sky's share, multiplied into the G-buffer's ambient occlusion; or the colour, the occlusion itself, shown)
 float4 apply_ps(float4 position : SV_Position) : SV_Target {
     const float ao = wide(int2(position.xy));
-    return float4(ao, ao, ao, ao);
+    return float4(ao, ao, ao, sky_part(ao));
 }
 
 // the same, times the finished detail (t3)
 float4 apply_detail_ps(float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float ao = wide(pixel) * detail_texture.Load(int3(pixel, 0));
-    return float4(ao, ao, ao, ao);
+    return float4(ao, ao, ao, sky_part(ao));
+}
+
+// the light the round added, times m: with the blend (colour = source + lit image * source alpha) the lit image
+// becomes before + (lit - before) * m, so what was in it before the round (the sky, far land, the round's first
+// half) stays as it was
+float4 darken(int2 pixel, float ao) {
+    const float m = direct_part(ao);
+    return float4(before_texture.Load(int3(pixel, 0)).rgb * (1 - m), m);
+}
+
+float4 direct_ps(float4 position : SV_Position) : SV_Target {
+    const int2 pixel = int2(position.xy);
+    return darken(pixel, wide(pixel));
+}
+
+float4 direct_detail_ps(float4 position : SV_Position) : SV_Target {
+    const int2 pixel = int2(position.xy);
+    return darken(pixel, wide(pixel) * detail_texture.Load(int3(pixel, 0)));
 }
