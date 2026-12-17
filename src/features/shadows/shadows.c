@@ -21,6 +21,7 @@
 #include "shadows.h"
 
 #include "blob_shadow.h"
+#include "near_characters.h"
 #include "shader_scan.h"
 #include "shadow_zoom.h"
 #include "shadows_shaders.h"
@@ -55,15 +56,27 @@ static const char* const KEYS[] = {
 #define MIN_MAP_SIZE 1024
 // fixed: chosen in game (2026-12), no longer settings
 #define SHADOW_DISTANCE_M 100.0f // how far shadows reach: as far as the game's map's area allows (about 50-70 m),
-                                 // further than the game's 45 (shadow_zoom cuts it there)
+// further than the game's 45 (shadow_zoom cuts it there)
 #define FILTER_RADIUS_M 0.01f // every edge's softness; the 1.5-texel floor decides: as sharp as the map allows
 #define PENUMBRA_PER_M 0.005f // the radius grows by this a metre from what casts the shadow: about the sun's
 #define AMBIENT_HEIGHT_M 3.0f // only shadows cast from at most this far off the surface take sky light: characters'
-                              // do, tree canopies' do not
+// do, tree canopies' do not
 #define DEFAULT_DARKNESS_PERCENT 30 // how much of the sky's light a shadow takes away too
 #define DEFAULT_MAP_SIZE 8192
 #define CHARACTER_MAP_SIZE 4096 // the character map's texels across (32 MB): soft sky-light shading needs no more
-#define CHARACTER_MIN_BONE_ROWS 32 // a character's draw binds this much of its bone palette (cb2) or more: 16 bones
+#define CHARACTER_MIN_BONE_ROWS 16 // a character's draw binds this much of its bone palette (cb2) or more: rigid
+// pieces such as shoulder pads bind 16 rows (a few bones); props near the
+// player come along, which the radius keeps to a few
+#define NEAR_RADIUS_M 6.0f // only characters this near the player are drawn into the character map
+#define NEAR_SAMPLE_MS 500 // how often the characters' places are read back, at most
+#define NEAR_RESAMPLE_MS 100 // and how soon again when a pass missed one of the draws kept (the game changed the
+// player's detail level, as when the camera is pushed in by a wall)
+#define NEAR_SAMPLES 1024 // character draws read back from one pass, at most
+#define NEAR_SAMPLE_BYTES (7 * 16) // each: its vertex shader's cb0 rows 0-3, then cb2 rows 2-4
+#define NEAR_KEPT 256 // draws near the player remembered, at most
+#define NEAR_BODY_ROWS 128 // a draw that binds this much of its bone palette or more is a body (160-178 bones)
+#define NEAR_LOG_MS 5000 // with debug_log_shadow: how often the places are logged, at most
+#define NEAR_LOGGED_BODIES 12
 #define FILTER_MAX_RADIUS_M 0.4f // the filter's radius at most, and how far it looks for what casts a shadow
 
 #define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
@@ -88,7 +101,7 @@ static const GUID CONTEXT1_IID = {
 // settings, fixed after apply
 static bool g_log_shadow;
 static float g_ambient; // shadow_darkness_percent / 100: how much of the sky's light a shadow takes away
-static bool g_characters; // the character map, when shadows take any sky light
+static bool g_characters; // the character map, when characters' shadows take any sky light
 static UINT g_map_wanted; // map_size: the shadow map's texels across, when larger than the game's; 0: the game's
 static atomic_uint g_game_map_size; // what the game asked for, when the map was made larger
 static unsigned g_filter_counts[3]; // since the last log: draws given the filter's shadow, shadows worked out, copies
@@ -150,10 +163,11 @@ static ULONGLONG g_pass_next;
 // the character map (with shadow_darkness_percent above 0)
 //
 // The game's shadow map keeps only what is nearest the sun: under a tree's canopy, a character standing in the
-// canopy's shadow is not in it at all, and its shadow there could take no sky light. So the characters' draws into
-// the map are drawn a second time into a map of our own, which only they are in, through the same view (the viewport
+// canopy's shadow is not in it at all, and its shadow there could take no sky light. So the draws into the map of the
+// characters near the player (the next section's) are drawn a second time into a map of our own, which only they are
+// in, through the same view (the viewport
 // scaled to its size): filter_ps reads it for the shadow that takes sky light. A character's draw is one whose vertex
-// shader takes a character's input (shader_scan) and that binds 16 bones or more (smaller ones are props).
+// shader takes a character's input (shader_scan) and that binds a bone palette (CHARACTER_MIN_BONE_ROWS).
 
 static thread_local bool g_making_own; // texture_making leaves our own textures alone
 
@@ -164,6 +178,7 @@ static struct {
     ID3D11DepthStencilView* target;
     ID3D11ShaderResourceView* view;
     float clear_depth; // the depth it is cleared to: nothing there (the far end, for the game's comparison)
+    float shift[2]; // its window on the map: the map's texel at its corner (whole texels, fixed for a pass)
     bool clear_due; // the lighting read the maps since it was last cleared: cleared when the map is next bound
     bool redraw; // after_draw draws the game's draw into it
     ID3D11VertexShader* last_vertex; // the shader the last draw into the map had, with a reference, and its mark
@@ -221,8 +236,8 @@ static void character_map_bound(ID3D11DeviceContext* c) {
     }
 }
 
-/// Whether the draw into the map now is a character's.
-static bool character_draw(ID3D11DeviceContext* c) {
+/// Whether the draw into the map now is a character's; puts how many rows of its bone palette it binds in `rows`.
+static bool character_draw(ID3D11DeviceContext* c, UINT* rows) {
     if (!g_context1) {
         return false; // how much of the bone palette is bound cannot be told
     }
@@ -253,6 +268,7 @@ static bool character_draw(ID3D11DeviceContext* c) {
     UINT count = 0;
     ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 2, 1, &bones, &first, &count);
     RELEASE(bones);
+    *rows = count;
     return count >= CHARACTER_MIN_BONE_ROWS;
 }
 
@@ -272,15 +288,13 @@ static void character_redraw(ID3D11DeviceContext* c) {
     UINT scissor_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
     ID3D11DeviceContext_RSGetScissorRects(c, &scissor_count, scissors);
 
-    // the viewport as bound (ours, zoomed, or the game's) shrunk to the character map: the same place in uv
-    const float shrink = (float)CHARACTER_MAP_SIZE / (float)g_map_size;
+    // the viewport as bound (ours, zoomed, or the game's), moved so the window around the player falls on the
+    // character map: its texels are the map's
     D3D11_VIEWPORT shrunk[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     for (UINT i = 0; i < viewport_count; i++) {
         shrunk[i] = viewports[i];
-        shrunk[i].TopLeftX *= shrink;
-        shrunk[i].TopLeftY *= shrink;
-        shrunk[i].Width *= shrink;
-        shrunk[i].Height *= shrink;
+        shrunk[i].TopLeftX -= g_chars.shift[0];
+        shrunk[i].TopLeftY -= g_chars.shift[1];
     }
     const D3D11_RECT whole = {.right = CHARACTER_MAP_SIZE, .bottom = CHARACTER_MAP_SIZE};
     wsmod_d3d11_set_targets(c, 0, nullptr, g_chars.target);
@@ -548,7 +562,8 @@ static void census_capture(ID3D11DeviceContext* c) {
         return;
     }
     CensusDraw* d = &g_census[g_census_count];
-    *d = (CensusDraw){.call = *wsmod_d3d11_current_draw(), .character = character_draw(c)};
+    UINT rows = 0;
+    *d = (CensusDraw){.call = *wsmod_d3d11_current_draw(), .character = character_draw(c, &rows)};
     ID3D11DeviceContext_VSGetShader(c, &d->vertex, nullptr, nullptr); // keeps the reference
     ID3D11DeviceContext_PSGetShader(c, &d->pixel, nullptr, nullptr);
     ID3D11Buffer* buffers[CENSUS_SLOTS] = {0};
@@ -1166,6 +1181,250 @@ static void collect_rows(ID3D11DeviceContext* c) {
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// the characters near the player (see near_characters.h)
+//
+// Only those are drawn into the character map: each redraw binds our map and the game's again, which in DXVK ends
+// and begins a render pass, and redrawing all ~475 characters' draws a frame made the shadow pass half again as long.
+// Every NEAR_SAMPLE_MS, the constants that place each character's draw are copied as it is made (the game refills
+// its constant buffers during the pass, so they cannot be read later), and once they reach the CPU, the draws within
+// NEAR_RADIUS_M of the player are remembered by what they draw: their buffers and the call's counts, and which of
+// the draws with the same ones in the pass it was (two characters can share a mesh). Each frame, a character's draw
+// that matches one is drawn into the character map. The others' shadows take sky light by their height only.
+
+/// What a draw draws: its index and vertex buffers (identity only) and the call's counts.
+typedef struct {
+    ID3D11Buffer* index;
+    UINT index_offset;
+    ID3D11Buffer* vertex;
+    UINT vertex_offset;
+    WSModD3D11DrawKind kind;
+    UINT count;
+    UINT first;
+    INT base;
+} DrawKey;
+
+static struct {
+    ID3D11Buffer* staging;
+    bool broken; // the staging buffer could not be made
+    bool capturing; // this pass's character draws are being copied
+    bool pending; // their copies are on their way
+    ULONGLONG next; // tick count from which the next pass may be copied
+    ULONGLONG last; // when the last copy was started
+    UINT sampled; // character draws copied this time
+    DrawKey keys[NEAR_SAMPLES];
+    UINT rows[NEAR_SAMPLES]; // how much of the bone palette each binds
+    bool copied[NEAR_SAMPLES]; // both its copies were whole
+    float rows_used[4][4]; // the lighting's rows when the copy was made
+    // the draws near the player: what each draws, which of the pass's draws with that it is, and (this pass) how many
+    // of them have been seen
+    DrawKey kept[NEAR_KEPT];
+    UINT kept_ordinal[NEAR_KEPT];
+    UINT kept_seen[NEAR_KEPT];
+    UINT kept_count;
+    float player[3]; // where the player was at the last copy (view space), if `have_player`
+    bool have_player;
+    ULONGLONG log_next;
+} g_near;
+
+static bool same_key(const DrawKey* a, const DrawKey* b) {
+    return a->index == b->index && a->index_offset == b->index_offset && a->vertex == b->vertex &&
+        a->vertex_offset == b->vertex_offset && a->kind == b->kind && a->count == b->count && a->first == b->first &&
+        a->base == b->base;
+}
+
+/// What the draw being made draws.
+static DrawKey draw_key(ID3D11DeviceContext* c) {
+    const WSModD3D11Draw* draw = wsmod_d3d11_current_draw();
+    DrawKey key = {.kind = draw->kind, .count = draw->count, .first = draw->first, .base = draw->base};
+    DXGI_FORMAT format;
+    ID3D11DeviceContext_IAGetIndexBuffer(c, &key.index, &format, &key.index_offset);
+    RELEASE(key.index); // identity only
+    UINT stride = 0;
+    ID3D11DeviceContext_IAGetVertexBuffers(c, 0, 1, &key.vertex, &stride, &key.vertex_offset);
+    RELEASE(key.vertex);
+    return key;
+}
+
+/// At a character's draw into the map (binding `rows` rows of its bone palette): copies what places it, while a pass
+/// is being copied, and tells whether it is one of the draws near the player.
+static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
+    const DrawKey key = draw_key(c);
+    if (g_near.capturing && g_near.sampled < NEAR_SAMPLES) {
+        const UINT i = g_near.sampled++;
+        const UINT at = i * NEAR_SAMPLE_BYTES;
+        g_near.keys[i] = key;
+        g_near.rows[i] = rows;
+        g_near.copied[i] = copy_constants(c, true, 0, 0, g_near.staging, at, 4 * 16, nullptr) == 4 * 16 &&
+            copy_constants(c, true, 2, 2, g_near.staging, at + 4 * 16, 3 * 16, nullptr) == 3 * 16;
+    }
+    bool is_near = false;
+    for (UINT i = 0; i < g_near.kept_count; i++) {
+        // every kept draw with the same key counts it, so each knows which of them this is
+        if (same_key(&g_near.kept[i], &key) && g_near.kept_seen[i]++ == g_near.kept_ordinal[i]) {
+            is_near = true;
+        }
+    }
+    return is_near;
+}
+
+/// At the lighting's first draw that reads the map: the pass is over, and its copies are on their way.
+static void near_pass_lit() {
+    if (g_near.capturing) {
+        g_near.capturing = false;
+        g_near.pending = g_near.sampled > 0;
+        g_near.next = GetTickCount64() + NEAR_SAMPLE_MS;
+    }
+}
+
+/// With debug_log_shadow: the player's place and the bodies nearest it.
+static void near_log(const float (*views)[3], const UINT* indices, const UINT bodies, const int player,
+                     const UINT draws, const UINT kept) {
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_near.log_next) {
+        return;
+    }
+    g_near.log_next = now + NEAR_LOG_MS;
+    if (player < 0) {
+        wsmod_log("shadows: near characters: none of %u bodies is on the screen's middle line (the camera is %.1f m "
+                  "from what it looks at); the %u draws kept before stay", bodies, (double)g_camera_m, kept);
+    }
+    else {
+        const float* p = views[player];
+        wsmod_log("shadows: near characters: the player at %.2f %.2f %.2f m (view space; the camera is %.1f m from "
+                  "what it looks at), %u of %u characters' draws within %.0f m", (double)p[0], (double)p[1],
+                  (double)p[2], (double)g_camera_m, kept, draws, (double)NEAR_RADIUS_M);
+    }
+    char line[NEAR_LOGGED_BODIES * 48 + 1] = "";
+    size_t used = 0;
+    for (UINT b = 0; b < bodies && b < NEAR_LOGGED_BODIES && used < sizeof line; b++) {
+        const float* v = views[b];
+        const int n = snprintf(line + used, sizeof line - used, " (%.1f %.1f %.1f, %u rows%s)", (double)v[0],
+                               (double)v[1], (double)v[2], g_near.rows[indices[b]], (int)b == player ? ", player" : "");
+        if (n < 0) {
+            break;
+        }
+        used += (size_t)n;
+    }
+    wsmod_log("shadows: near characters: %u bodies, the first in the pass:%s", bodies, line);
+}
+
+/// If the copies are back: the player's place, and the draws within NEAR_RADIUS_M of it kept. If no body is the
+/// player's, the draws kept before stay.
+static void near_read(ID3D11DeviceContext* c) {
+    D3D11_MAPPED_SUBRESOURCE mapped;
+    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_near.staging, 0, D3D11_MAP_READ,
+        D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
+        return; // still on its way
+    }
+    g_near.pending = false;
+    static float views[NEAR_SAMPLES][3];
+    static bool placed[NEAR_SAMPLES];
+    static float body_views[NEAR_SAMPLES][3];
+    static UINT body_indices[NEAR_SAMPLES];
+    UINT bodies = 0;
+    for (UINT i = 0; i < g_near.sampled; i++) {
+        float light[4][4];
+        float bone[3][4];
+        const BYTE* at = (const BYTE*)mapped.pData + i * NEAR_SAMPLE_BYTES;
+        memcpy(light, at, sizeof light);
+        memcpy(bone, at + sizeof light, sizeof bone);
+        placed[i] = g_near.copied[i] && wsmod_near_characters_view(light, bone, g_near.rows_used, views[i]);
+        if (placed[i] && g_near.rows[i] >= NEAR_BODY_ROWS) {
+            memcpy(body_views[bodies], views[i], sizeof views[i]);
+            body_indices[bodies++] = i;
+        }
+    }
+    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_near.staging, 0);
+
+    const int player = wsmod_near_characters_player(body_views, bodies);
+    if (player >= 0) {
+        const float* centre = body_views[player];
+        memcpy(g_near.player, centre, sizeof g_near.player);
+        g_near.have_player = true;
+        g_near.kept_count = 0;
+        for (UINT i = 0; i < g_near.sampled && g_near.kept_count < NEAR_KEPT; i++) {
+            if (!placed[i] || !wsmod_near_characters_within(views[i], centre, NEAR_RADIUS_M)) {
+                continue;
+            }
+            UINT ordinal = 0;
+            for (UINT j = 0; j < i; j++) {
+                ordinal += same_key(&g_near.keys[j], &g_near.keys[i]) ? 1 : 0;
+            }
+            g_near.kept[g_near.kept_count] = g_near.keys[i];
+            g_near.kept_ordinal[g_near.kept_count++] = ordinal;
+        }
+    }
+    if (g_log_shadow) {
+        near_log(body_views, body_indices, bodies, player, g_near.sampled, g_near.kept_count);
+    }
+}
+
+/// When the game binds its map to render it, the first time since the lighting read it: a new pass. Takes in the
+/// places copied from an earlier one, if they are back, and starts copying this one's if it is time.
+static void near_new_pass(ID3D11DeviceContext* c) {
+    // a kept draw the last pass did not make: what the player draws changed, so look again soon
+    bool missed = false;
+    for (UINT i = 0; i < g_near.kept_count; i++) {
+        missed = missed || g_near.kept_seen[i] <= g_near.kept_ordinal[i];
+    }
+    memset(g_near.kept_seen, 0, sizeof g_near.kept_seen);
+    if (g_near.broken) {
+        return;
+    }
+    if (g_near.pending) {
+        near_read(c);
+    }
+    const ULONGLONG now = GetTickCount64();
+    const bool due = now >= g_near.next || (missed && now >= g_near.last + NEAR_RESAMPLE_MS);
+    if (g_near.pending || g_near.capturing || !g_have_rows || !due) {
+        return;
+    }
+    if (!g_near.staging) {
+        const D3D11_BUFFER_DESC desc = {
+                .ByteWidth = NEAR_SAMPLES * NEAR_SAMPLE_BYTES, .Usage = D3D11_USAGE_STAGING,
+                .CPUAccessFlags = D3D11_CPU_ACCESS_READ,
+            };
+        if (FAILED(ID3D11Device_CreateBuffer(g_device, &desc, nullptr, &g_near.staging))) {
+            wsmod_log("shadows: could not make a buffer to read the characters' places into; no character is drawn "
+                "into the character map");
+            g_near.broken = true;
+            return;
+        }
+    }
+    memcpy(g_near.rows_used, g_rows, sizeof g_rows);
+    g_near.last = now;
+    g_near.capturing = true;
+    g_near.sampled = 0;
+}
+
+/// At the start of a pass: places the character map's window on the map, CHARACTER_MAP_SIZE of the map's texels
+/// across around the player (around the camera until the player is known), in whole texels so it does not shimmer.
+/// Its texels are the map's own: a 16384 map spread over its 218 m makes the window about 54 m across at 1.3 cm a
+/// texel, where the whole map shrunk to 4096 was 5 cm a texel and blurred the characters' shadows.
+static void character_window() {
+    const float half = CHARACTER_MAP_SIZE / 2.0f;
+    if (!g_have_rows || !g_map_size) {
+        g_chars.shift[0] = g_chars.shift[1] = g_map_size / 2.0f - half;
+        return;
+    }
+    const float at[4] = {
+            g_near.have_player ? g_near.player[0] : 0, g_near.have_player ? g_near.player[1] : 0,
+            g_near.have_player ? g_near.player[2] : 0, 1,
+        };
+    float uv[2];
+    for (int i = 0; i < 2; i++) {
+        uv[i] = g_rows[i][0] * at[0] + g_rows[i][1] * at[1] + g_rows[i][2] * at[2] + g_rows[i][3];
+    }
+    if (g_zoom_on) {
+        uv[0] = g_zoom.scale * uv[0] + g_zoom.offset_u;
+        uv[1] = g_zoom.scale * uv[1] + g_zoom.offset_v;
+    }
+    for (int i = 0; i < 2; i++) {
+        g_chars.shift[i] = floorf(uv[i] * (float)g_map_size - half + 0.5f);
+    }
+}
+
 /// The map's size as the game asked for it (it may have been made larger).
 static UINT game_map_size() {
     const UINT asked = atomic_load_explicit(&g_game_map_size, memory_order_relaxed);
@@ -1481,6 +1740,7 @@ typedef struct {
     float ambient_height_m;
     float characters; // 1: the character map is bound as t11
     float unused;
+    float character_window[4]; // the character map's uv from the map's: uv * [0] + ([1], [2])
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 
 static struct {
@@ -1792,8 +2052,14 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 2, constants);
     ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_filter_res.sampler);
     const bool characters = g_characters && g_chars.made && !g_chars.broken;
-    if (!g_filter_res.values_set || (g_filter_res.values.characters > 0) != characters) {
+    const float window[4] = {
+            (float)g_map_size / CHARACTER_MAP_SIZE, -g_chars.shift[0] / CHARACTER_MAP_SIZE,
+            -g_chars.shift[1] / CHARACTER_MAP_SIZE, 0,
+        };
+    if (!g_filter_res.values_set || (g_filter_res.values.characters > 0) != characters ||
+        memcmp(window, g_filter_res.values.character_window, sizeof window) != 0) {
         g_filter_res.values.characters = characters ? 1.0f : 0.0f;
+        memcpy(g_filter_res.values.character_window, window, sizeof window);
         ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_filter_res.settings, 0, nullptr,
                                               &g_filter_res.values, 0, 0);
         g_filter_res.values_set = true;
@@ -2033,12 +2299,19 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         if (g_log_shadow) {
             census_check();
         }
-        if (g_characters) {
-            character_map_bound(c);
-        }
         cost_map_bound(c);
         g_filter_res.shadow_fresh = false; // a new map: the filter's shadow is worked out again
         latch_zoom(c);
+        if (g_characters) {
+            if (g_chars.clear_due) {
+                near_new_pass(c);
+                character_window(); // after latch_zoom: the window is placed in the zoomed map
+            }
+            if (g_map_size) {
+                (void)have_character_map(c); // made now, so it is cleared once a pass from the first
+            }
+            character_map_bound(c);
+        }
     }
 }
 
@@ -2145,7 +2418,8 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
             if (g_log_cost) {
                 QueryPerformanceCounter(&start);
             }
-            g_chars.redraw = character_draw(c);
+            UINT rows = 0;
+            g_chars.redraw = character_draw(c, &rows) && near_draw(c, rows);
             if (g_log_cost) {
                 LARGE_INTEGER end;
                 QueryPerformanceCounter(&end);
@@ -2166,6 +2440,9 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         shadow_capture(c, shader);
     }
     g_cost_lit = true;
+    if (g_characters) {
+        near_pass_lit();
+    }
     g_chars.clear_due = true;
     (void)make_refit_objects(); // the refit makes them when the map is first rendered; the filter needs them too
     if (!g_refit_res.broken && g_refit_res.made) {
@@ -2355,18 +2632,22 @@ const WSModFeature wsmod_shadows_feature = {
         "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n"
         "# map_size = 8192\n"
         "# how dark shadows are, in percent of the sky's light they take away as well as the sun's: 0 leaves them\n"
-        "# faint where the sun is weak. Fully only with ssao on (it draws the shaders that apply it). 0-100\n"
+        "# faint where the sun is weak. Your character's and those within 6 m of it also under a tree's canopy.\n"
+        "# Fully only with ssao on (it draws the shaders that apply it). 0-100\n"
         "# shadow_darkness_percent = 30\n"
         "#\n"
         "# for debugging only: these fill the log, leave them off to play\n"
         "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n"
-        "# and the constants and depth bias of the draws that render the shadow map every minute\n"
+        "# and the constants and depth bias of the draws that render the shadow map every minute, and every 5 seconds\n"
+        "# where the player and the other bodies are, and how many characters' draws are near enough for the\n"
+        "# character map\n"
         "# (with it on, creating an empty file wsmod\\dump_shadow_draws in the game folder logs every draw of the\n"
         "# next shadow pass, then deletes the file)\n"
         "# debug_log_shadow = no\n"
         "# yes = log the GPU time of the game's shadow pass, of our filter and copy, and of the whole frame, and the\n"
-        "# CPU time the features' hooks take, every 10 seconds. The character map (characters drawn again so their\n"
-        "# shadows darken the sky's light under trees too) is left out every other 10 seconds, to compare\n"
+        "# CPU time the features' hooks take, every 10 seconds. The character map (the characters near the player\n"
+        "# drawn again so their shadows darken the sky's light under trees too) is left out every other 10 seconds,\n"
+        "# to compare\n"
         "# debug_log_cost = no\n",
         .keys = KEYS,
         .apply = apply,

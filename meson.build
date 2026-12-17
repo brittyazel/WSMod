@@ -102,6 +102,7 @@ feature_sources = files(
     'src/features/sender_tracer/sender_tracer.c',
     'src/features/shadows/shader_scan.c',
     'src/features/shadows/shadow_zoom.c',
+    'src/features/shadows/near_characters.c',
     'src/features/shadows/blob_shadow.c',
     'src/features/shadows/shadows.c',
     'src/features/stack_dump/object_dump.c',
@@ -192,6 +193,7 @@ host_testable_sources = files(
     'src/features/ssao/rounds.c',
     'src/features/shadows/shader_scan.c',
     'src/features/shadows/shadow_zoom.c',
+    'src/features/shadows/near_characters.c',
     'src/features/shadows/blob_shadow.c'
 )
 sanitize = ['-fsanitize=address,undefined']

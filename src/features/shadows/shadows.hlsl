@@ -29,8 +29,9 @@
 // so a wide disk does not shade a surface with itself: the plane of the geometry, from the depth of the pixels beside
 // it (the G-buffer normal has the textures' bumps in it, whose tilts shaded flat ground in grainy patches). With `penumbra_per_m` above 0, 16 taps first look for what
 // casts the shadow, and the disk grows with the distance from it: sharp where an object meets the ground, softer
-// further out, as the sun's own shadows are. Its second channel is the shadow that takes sky light (compose_ps): with
-// ambient_height_m, only what casts it from near the surface, or a character (the character map, t11), counts.
+// further out, as the sun's own shadows are. Its second channel is the share of the sky light left (compose_ps): a
+// shadow takes `ambient` of it, with ambient_height_m only one cast from near the surface; and so does a character's
+// (the character map, t11), so it still shows under a canopy, where there is no sun.
 //
 // Compiled ahead of time into shadows_shaders.h by tools/build_shaders.py.
 //
@@ -128,9 +129,11 @@ cbuffer Filter : register(b2) {
     float penumbra_per_m; // how much the radius grows for each metre between the shadow and what casts it; 0: not
     float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
     float blocked_sign; // +1 when the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
-    float ambient; // compose_ps: how much of the sky light a full shadow takes away too (0-1)
+    float ambient; // how much of the sky light a full shadow takes away too (0-1)
     float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
     float characters; // 1: t11 is the character map, whose shadows take sky light whatever their height
+    float unused;
+    float4 character_window; // the character map's uv from the map's: uv * .x + .yz (a window around the player)
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -184,12 +187,42 @@ float3 geometry_normal(const int2 pixel, const float3 here) {
     return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
-/// How lit the point is by the characters alone: the character map, read as the map is, over the disk `radius_uv`
-/// (never narrower than 1.5 of its own texels).
-float character_lit(const float3 map, const float2 slope, const float2 turn, const float radius_uv) {
+/// How lit the point is by the characters alone: the character map, read as the map is. Its disk is its own, from how
+/// far the character that casts the shadow is (as filter_ps does with the map): under a canopy the map's own search
+/// finds the canopy, metres higher, and its disk blurred a character's shadow to a smudge. Never narrower than 1.5 of
+/// the character map's texels.
+float character_lit(const float3 map_point, const float2 map_slope, const float2 turn, const float map_uv_per_m,
+                    const float depth_per_m) {
     float2 size;
     character_map.GetDimensions(size.x, size.y);
-    const float radius = max(radius_uv, MIN_RADIUS_TEXELS / size.x);
+    // in the character map's uv: its window on the map
+    const float k = character_window.x;
+    const float3 map = float3(map_point.xy * k + character_window.yz, map_point.z);
+    if (any(map.xy < 0) || any(map.xy > 1)) {
+        return 1; // outside the window: no character there is drawn
+    }
+    const float2 slope = map_slope / k;
+    const float uv_per_m = map_uv_per_m * k;
+    const float search_uv = max_radius_m * uv_per_m;
+    float sum = 0;
+    float count = 0;
+    [unroll]
+    for (uint s = 0; s < CHARACTER_TAPS; s++) {
+        const float2 offset = disk(s * (TAPS / CHARACTER_TAPS), turn.yx * float2(-1, 1)) * search_uv;
+        const float2 texel = clamp((map.xy + offset) * size, 0, size - 1);
+        const float stored = character_map.Load(int3(texel, 0));
+        const float reference = map.z + dot(slope, offset) - CHARACTER_BIAS * blocked_sign;
+        if ((reference - stored) * blocked_sign > 2 * DEPTH_STEP) {
+            sum += stored;
+            count += 1;
+        }
+    }
+    if (count == 0) {
+        return 1; // no character near casts a shadow on it
+    }
+    const float gap_m = max((map.z - sum / count) * blocked_sign, 0) / depth_per_m;
+    const float radius = max(min(radius_m + gap_m * penumbra_per_m, max_radius_m) * uv_per_m,
+                             MIN_RADIUS_TEXELS / size.x);
     float lit = 0;
     [unroll]
     for (uint i = 0; i < CHARACTER_TAPS; i++) {
@@ -202,9 +235,9 @@ float character_lit(const float3 map, const float2 slope, const float2 turn, con
 
 static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; // 4x4 Bayer
 
-/// The pixel's shadow (.x), and the shadow that takes sky light (.y): the same, but only for what casts it from at
-/// most ambient_height_m off the surface (characters, not tree canopies), or for a character (the character map, with
-/// `characters`), and none of the game's baked shadow.
+/// The pixel's shadow (.x), and the share of the sky light left (.y): `ambient` of it taken by the same shadow, but
+/// only for what casts it from at most ambient_height_m off the surface (characters, not tree canopies), and none of
+/// the game's baked shadow; or by a character's (the character map, with `characters`), whichever leaves less.
 float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     const int3 pixel = int3(position.xy, 0);
     const float4 g = gbuffer.Load(pixel);
@@ -221,7 +254,7 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     fade *= fade;
     const bool by_height = ambient_height_m > 0;
     if (fade >= 1) {
-        return float2(baked, by_height ? 1 : baked);
+        return float2(baked, by_height ? 1 : lerp(1, baked, ambient));
     }
     const float3 map = float3(dot(view, light[11]), dot(view, light[12]), dot(view, light[13]));
 
@@ -277,7 +310,7 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
         }
         if (count == 0) {
             const float far = lerp(1, baked, fade); // nothing near casts a shadow on it
-            return float2(far, by_height ? 1 : far);
+            return float2(far, by_height ? 1 : lerp(1, far, ambient));
         }
         const float gap_m = max((map.z - sum / count) * blocked_sign, 0) / depth_per_m;
         if (penumbra_per_m > 0) {
@@ -300,19 +333,21 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
         lit += shadow_map.SampleCmpLevelZero(compare_linear, map.xy + offset, reference);
     }
     lit /= TAPS;
-    float near = lerp(1, lit, takes_sky);
+    float sky = lerp(1, lerp(1, lit, takes_sky), ambient); // the share of the sky light left
     if (by_height && characters > 0) {
-        // a character under something taller (a canopy) is not in the map: its shadow comes from the character map
-        near = min(near, character_lit(map, slope, turn, radius_uv));
+        // a character under something taller (a canopy) is not in the map: its shadow comes from the character map,
+        // with its own strength (under a canopy there is only sky light for it to take)
+        sky = min(sky, lerp(1, character_lit(map, slope, turn, uv_per_m, depth_per_m), ambient));
     }
-    return float2(lerp(lit, baked, fade), by_height ? lerp(near, 1, fade) : lerp(lit, baked, fade));
+    const float shadow = lerp(lit, baked, fade);
+    return float2(shadow, by_height ? lerp(sky, 1, fade) : lerp(1, shadow, ambient));
 }
 
 /// filter_ps's result averaged over 4x4 pixels (every angle of the pattern once, so its grain cancels out), leaving
 /// out pixels at another distance (another surface), drawn into the copy of the G-buffer texture through a blend
 /// state that writes blue (t2.z) and alpha only. The alpha is the game's ambient-occlusion slot, which LightSunSkyPS's
-/// odd variants multiply the sky light by: with `ambient` a shadow darkens that light too, so it shows where the sun is
-/// weak (filter_ps's second channel: with ambient_height_m, only shadows cast from near the surface).
+/// odd variants multiply the sky light by: a shadow darkens that light too, so it shows where the sun is weak
+/// (filter_ps's second channel is the share of it left).
 float4 compose_ps(const float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float here = view_distance(pixel);
@@ -329,6 +364,6 @@ float4 compose_ps(const float4 position : SV_Position) : SV_Target {
         }
     }
     const float2 lit = weight > 0 ? sum / weight : shadow.Load(int3(pixel, 0));
-    return float4(0, 0, lit.x, gbuffer.Load(int3(pixel, 0)).w * lerp(1, lit.y, ambient));
+    return float4(0, 0, lit.x, gbuffer.Load(int3(pixel, 0)).w * lit.y);
 }
 
