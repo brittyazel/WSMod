@@ -75,6 +75,8 @@ static float g_radius;
 static float g_strength;
 static float g_detail_radius; // 0: no detail passes (enable_detail_pass = no)
 static float g_detail_strength;
+static float g_fade; // metres from the camera where the occlusion is gone (it fades from half of that)
+static float g_detail_fade;
 static float g_direct; // 0..1: how much of the occlusion the sun's and the lamps' light gets (direct_light_percent)
 static bool g_show_ao;
 static bool g_log_cost;
@@ -228,9 +230,10 @@ static bool make_fixed_objects() {
     const D3D11_BUFFER_DESC camera_desc = {
             .ByteWidth = CAMERA_BYTES, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
-    const float settings[8] = {
+    const float settings[12] = {
             g_radius, g_strength, g_radius * 0.02f, (float)g_scale,
             g_detail_radius, g_detail_strength, g_detail_radius * 0.02f, g_direct,
+            g_fade * 0.5f, g_fade, g_detail_fade * 0.5f, g_detail_fade,
         };
     const D3D11_BUFFER_DESC settings_desc = {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
@@ -1279,6 +1282,8 @@ static void apply(const WSModIniSection* settings) {
     // direct_light_percent (the shown alpha is the occlusion too), so the two can be compared
     g_direct = options.debug_show_ao ? 0.0f : (float)options.direct_light_percent / 100.0f;
     g_detail_radius = options.enable_detail_pass ? (float)options.detail_radius_cm / 100.0f : 0.0f;
+    g_fade = (float)options.fade_distance_m;
+    g_detail_fade = (float)options.detail_fade_distance_m;
     g_show_ao = options.debug_show_ao;
     g_log_cost = options.debug_log_cost;
     g_trace = options.debug_ao_trace;
@@ -1292,12 +1297,12 @@ static void apply(const WSModIniSection* settings) {
     }
     char detail_text[64] = "no detail";
     if (g_detail_radius > 0) {
-        snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm", options.detail_strength,
-                 options.detail_radius_cm);
+        snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm to %u m", options.detail_strength,
+                 options.detail_radius_cm, options.detail_fade_distance_m);
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm, %u%% on direct light, %s, %s resolution%s%s%s", options.strength,
-              options.radius_cm, (unsigned)(g_direct * 100.0f + 0.5f), detail_text,
-              options.half_resolution ? "half" : "full",
+    wsmod_log("ssao: strength %u%%, radius %u cm to %u m, %u%% on direct light, %s, %s resolution%s%s%s",
+              options.strength, options.radius_cm, options.fade_distance_m, (unsigned)(g_direct * 100.0f + 0.5f),
+              detail_text, options.half_resolution ? "half" : "full",
               options.debug_show_ao ? ", debug_show_ao" : "", options.debug_log_cost ? ", debug_log_cost" : "",
               options.debug_ao_trace ? ", debug_ao_trace" : "");
 }

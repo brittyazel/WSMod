@@ -22,7 +22,7 @@
 /// The largest `strength` and `detail_strength` accepted.
 #define WSMOD_SSAO_MAX_STRENGTH 400
 /// `radius_cm` when it is not set.
-#define WSMOD_SSAO_DEFAULT_RADIUS_CM 250
+#define WSMOD_SSAO_DEFAULT_RADIUS_CM 350
 /// The smallest `radius_cm` and `detail_radius_cm` accepted.
 #define WSMOD_SSAO_MIN_RADIUS_CM 10
 /// The largest `radius_cm` accepted.
@@ -30,9 +30,19 @@
 /// `detail_strength` when it is not set, in percent.
 #define WSMOD_SSAO_DEFAULT_DETAIL_STRENGTH 250
 /// `detail_radius_cm` when it is not set.
-#define WSMOD_SSAO_DEFAULT_DETAIL_RADIUS_CM 40
+#define WSMOD_SSAO_DEFAULT_DETAIL_RADIUS_CM 50
 /// The largest `detail_radius_cm` accepted.
 #define WSMOD_SSAO_MAX_DETAIL_RADIUS_CM 200
+/// `fade_distance_m` when it is not set.
+#define WSMOD_SSAO_DEFAULT_FADE_DISTANCE_M 300
+/// The smallest `fade_distance_m` and `detail_fade_distance_m` accepted.
+#define WSMOD_SSAO_MIN_FADE_DISTANCE_M 10
+/// The largest `fade_distance_m` accepted (the game's far plane is at 3072 m).
+#define WSMOD_SSAO_MAX_FADE_DISTANCE_M 1000
+/// `detail_fade_distance_m` when it is not set.
+#define WSMOD_SSAO_DEFAULT_DETAIL_FADE_DISTANCE_M 100
+/// The largest `detail_fade_distance_m` accepted.
+#define WSMOD_SSAO_MAX_DETAIL_FADE_DISTANCE_M 300
 /// `direct_light_percent` when it is not set.
 #define WSMOD_SSAO_DEFAULT_DIRECT_LIGHT_PERCENT 50
 /// The largest `direct_light_percent` accepted.
@@ -45,9 +55,11 @@ extern const char* const WSMOD_SSAO_KEYS[];
 typedef struct {
     uint32_t strength; ///< How dark hidden places get, in percent.
     uint32_t radius_cm; ///< How far around each point to look, in centimetres.
+    uint32_t fade_distance_m; ///< How far from the camera the occlusion reaches, in metres.
     bool enable_detail_pass; ///< Look a second time, close up, at the screen's size.
     uint32_t detail_strength; ///< The second look's strength, in percent.
     uint32_t detail_radius_cm; ///< The second look's radius, in centimetres.
+    uint32_t detail_fade_distance_m; ///< How far from the camera the second look reaches, in metres.
     uint32_t direct_light_percent; ///< How much of the occlusion the sun's and the lamps' light gets too, in percent.
     bool half_resolution; ///< Work the occlusion out at half the screen's size.
     bool debug_show_ao; ///< Show only the occlusion.
@@ -71,6 +83,9 @@ typedef struct {
     "# how far around each point to look for things that hide it, in centimetres of the game world (" \
     WSMOD_INI_TEXT(WSMOD_SSAO_MIN_RADIUS_CM) "-" WSMOD_INI_TEXT(WSMOD_SSAO_MAX_RADIUS_CM) ")\n" \
     "radius_cm = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_RADIUS_CM) "\n" \
+    "# how far from the camera the darkening reaches, in metres (" WSMOD_INI_TEXT(WSMOD_SSAO_MIN_FADE_DISTANCE_M) "-" \
+    WSMOD_INI_TEXT(WSMOD_SSAO_MAX_FADE_DISTANCE_M) "): it fades out from half of that\n" \
+    "fade_distance_m = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_FADE_DISTANCE_M) "\n" \
     "# how much of the darkening the sun's and the lamps' light gets too, in percent (0-" \
     WSMOD_INI_TEXT(WSMOD_SSAO_MAX_DIRECT_LIGHT_PERCENT) "): the sky's light always gets all of it; 0 = the sky's\n" \
     "# light only, which is subtle in sunlight\n" \
@@ -78,11 +93,13 @@ typedef struct {
     "# yes = look a second time, close up and at the screen's full size, for small detail such as grass and\n" \
     "# creases, which the wide look steps over\n" \
     "enable_detail_pass = yes\n" \
-    "# how dark and how far for that second look (" WSMOD_INI_TEXT(WSMOD_SSAO_MIN_STRENGTH) "-" \
-    WSMOD_INI_TEXT(WSMOD_SSAO_MAX_STRENGTH) "; " WSMOD_INI_TEXT(WSMOD_SSAO_MIN_RADIUS_CM) "-" \
-    WSMOD_INI_TEXT(WSMOD_SSAO_MAX_DETAIL_RADIUS_CM) " cm)\n" \
+    "# how dark, how far around and how far from the camera for that second look (" \
+    WSMOD_INI_TEXT(WSMOD_SSAO_MIN_STRENGTH) "-" WSMOD_INI_TEXT(WSMOD_SSAO_MAX_STRENGTH) "; " \
+    WSMOD_INI_TEXT(WSMOD_SSAO_MIN_RADIUS_CM) "-" WSMOD_INI_TEXT(WSMOD_SSAO_MAX_DETAIL_RADIUS_CM) " cm; " \
+    WSMOD_INI_TEXT(WSMOD_SSAO_MIN_FADE_DISTANCE_M) "-" WSMOD_INI_TEXT(WSMOD_SSAO_MAX_DETAIL_FADE_DISTANCE_M) " m)\n" \
     "detail_strength = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DETAIL_STRENGTH) "\n" \
     "detail_radius_cm = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DETAIL_RADIUS_CM) "\n" \
+    "detail_fade_distance_m = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DETAIL_FADE_DISTANCE_M) "\n" \
     "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n" \
     "half_resolution = no\n" \
     "#\n" \

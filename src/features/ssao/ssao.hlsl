@@ -9,6 +9,7 @@
 // lighting does:
 //   uv        = (pixel - 0.5) * screen_to_uv.xy + screen_to_uv.zw   (pixel = SV_Position.xy)
 //   distance  = linearize.x / (depth * linearize.y + linearize.z)   (depth = the 0..1 value in the depth buffer)
+// (distance_from works that out without the game's rounding error: see there)
 //   view pos  = float3((uv * uv_to_ray.xy + uv_to_ray.zw) * distance, -distance)   (the camera looks down -z)
 // The normal the occlusion uses is the geometry's, from the depth of the pixels beside it: the G-buffer's normal
 // (the target the lighting reads as t2, octahedral, view space) has the textures' bumps in it, and with those tilts
@@ -44,6 +45,10 @@ cbuffer Settings : register(b1) {
     float detail_strength;
     float detail_bias;
     float direct;   // 0..1: how much of the occlusion the sun's and the lamps' light gets too
+    float fade_start; // world units from the camera where the occlusion starts to fade, and where it is gone
+    float fade_end;
+    float detail_fade_start; // the same for the detail passes
+    float detail_fade_end;
 };
 
 Texture2D<float> depth_texture : register(t0);
@@ -57,9 +62,22 @@ float4 fullscreen_vs(uint id : SV_VertexID) : SV_Position {
     return float4(corner * float2(2, -2) + float2(-1, 1), 0, 1);
 }
 
+// The distance at a depth. In game the terms are 307.2, -3071.9 and 3072 (near 0.1, far 3072), so the game's
+// depth * y + z takes two numbers near 3072 from each other far away and keeps only the last bits of their difference:
+// an error of 6e-7 * distance^2, as large as the depth buffer's own step. Here it is (y + z) + y * (depth - 1): both
+// sums are exact (Sterbenz), and `precise` keeps fxc from folding them back.
+float distance_from(float depth) {
+    precise const float denominator = (linearize.y + linearize.z) + linearize.y * (depth - 1);
+    return linearize.x / denominator;
+}
+
+// how far apart two distances one step of the 24-bit depth buffer apart are, at a distance: its smallest difference
+float depth_step(float distance) {
+    return distance * distance * -linearize.y / linearize.x / 16777216;
+}
+
 float distance_at(int2 pixel) {
-    const float depth = depth_texture.Load(int3(pixel, 0));
-    return linearize.x / (depth * linearize.y + linearize.z);
+    return distance_from(depth_texture.Load(int3(pixel, 0)));
 }
 
 float2 pixel_to_uv(float2 pixel) {
@@ -93,13 +111,6 @@ float3 normal_at(int2 pixel, float3 here) {
     return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
-// world units from the camera where the occlusion starts to fade, and where it is gone; the detail's sooner, as its
-// small radius is only a pixel or two across further out
-static const float FADE_START = 40;
-static const float FADE_END = 80;
-static const float DETAIL_FADE_START = 20;
-static const float DETAIL_FADE_END = 40;
-
 // the detail passes' turns of the kernel, one per pixel of a 4x4 block (a Bayer matrix: neighbours differ most)
 static const float PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
@@ -130,7 +141,7 @@ float occlusion(int2 pixel, float noise, float reach, float amount, float rise, 
     if (depth >= 1) {
         return 1; // sky
     }
-    const float distance = linearize.x / (depth * linearize.y + linearize.z);
+    const float distance = distance_from(depth);
     if (distance >= fade_end) {
         return 1; // faded out: the samples would be wasted
     }
@@ -143,6 +154,8 @@ float occlusion(int2 pixel, float noise, float reach, float amount, float rise, 
     uint2 size;
     depth_texture.GetDimensions(size.x, size.y);
     const float radius2 = reach * reach;
+    // a few of the depth buffer's steps on top, so its rounding never counts as rising above the surface far away
+    const float lift = rise + 4 * depth_step(distance);
     float sum = 0;
     [unroll] for (int i = 0; i < 12; i++) {
         float3 offset = reflect(KERNEL[i], turn);
@@ -158,15 +171,15 @@ float occlusion(int2 pixel, float noise, float reach, float amount, float rise, 
         if (sample_depth >= 1) {
             continue; // sky hides nothing
         }
-        const float sample_distance = linearize.x / (sample_depth * linearize.y + linearize.z);
+        const float sample_distance = distance_from(sample_depth);
         const float3 v = view_position(pixel_to_uv(float2(at) + 0.5), sample_distance) - here;
         const float vv = dot(v, v);
         const float vn = dot(v, normal);
         // how steeply the point rises above the surface (the cosine), fading to nothing at the radius
-        sum += saturate((vn - rise) / (sqrt(vv) + 0.0001)) * saturate(1 - vv / radius2);
+        sum += saturate((vn - lift) / (sqrt(vv) + 0.0001)) * saturate(1 - vv / radius2);
     }
     const float occluded = sum / 12 * amount;
-    // far away the depth buffer is too coarse for this (thin dark lines along distant ground): fade it out
+    // fade out toward fade_end rather than stop there
     const float fade = saturate((distance - fade_start) / (fade_end - fade_start));
     return lerp(saturate(1 - occluded), 1, fade);
 }
@@ -180,14 +193,14 @@ float occlusion_ps(float4 position : SV_Position) : SV_Target {
     // it out (interleaved gradient noise left diagonal streaks the blur let through)
     const int2 texel = int2(position.xy);
     const float noise = (PATTERN[(texel.y & 3) * 4 + (texel.x & 3)] + 0.5) / 16;
-    return occlusion(pixel, noise, radius, strength, bias, FADE_START, FADE_END);
+    return occlusion(pixel, noise, radius, strength, bias, fade_start, fade_end);
 }
 
 // the short-radius occlusion, at the screen's size, into a texture of ours (raw: the 4x4 pattern still shows)
 float detail_ps(float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float noise = (PATTERN[(pixel.y & 3) * 4 + (pixel.x & 3)] + 0.5) / 16;
-    return occlusion(pixel, noise, detail_radius, detail_strength, detail_bias, DETAIL_FADE_START, DETAIL_FADE_END);
+    return occlusion(pixel, noise, detail_radius, detail_strength, detail_bias, detail_fade_start, detail_fade_end);
 }
 
 // the raw detail (t3) averaged over a 4x4 block, which holds each of the pattern's turns once; neighbours at a very
@@ -197,7 +210,7 @@ float detail_blur_ps(float4 position : SV_Position) : SV_Target {
     uint2 size;
     depth_texture.GetDimensions(size.x, size.y);
     const float centre = distance_at(pixel);
-    if (centre >= DETAIL_FADE_END) {
+    if (centre >= detail_fade_end) {
         return 1; // the detail is faded out here and in every neighbour that would count
     }
     float total = 0;
@@ -220,7 +233,7 @@ float blur(int2 texel, int2 step) {
     uint2 size;
     ao_texture.GetDimensions(size.x, size.y);
     const float centre = distance_at(texel * s);
-    if (centre >= FADE_END) {
+    if (centre >= fade_end) {
         return 1; // faded out (or sky): the occlusion is 1 here, and neighbours this far apart in depth do not count
     }
     float total = 0;
