@@ -32,6 +32,7 @@
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -777,7 +778,7 @@ static double g_cost_total_ms[COST_KINDS];
 static double g_cost_max_ms[COST_KINDS];
 static unsigned g_cost_count[COST_KINDS];
 static unsigned g_cost_frames; // shadow passes begun since the last log
-static ULONGLONG g_cost_log_next;
+static WSModInterval g_cost_interval;
 static int g_cost_map_slot = -1; // the shadow pass being timed
 static int g_cost_frame_slot = -1; // the frame being timed
 static bool g_cost_lit = true; // a lighting draw read the map since the last shadow pass began
@@ -846,14 +847,14 @@ static void cost_collect(ID3D11DeviceContext* c) {
         g_cost_max_ms[t->kind] = ms > g_cost_max_ms[t->kind] ? ms : g_cost_max_ms[t->kind];
         g_cost_count[t->kind]++;
     }
-    const ULONGLONG now = GetTickCount64();
-    if (now < g_cost_log_next) {
+    uint64_t elapsed_ms = 0;
+    if (!wsmod_interval_due(&g_cost_interval, GetTickCount64(), COST_LOG_MS, &elapsed_ms)) {
         return;
     }
-    if (g_cost_log_next && g_cost_frames) {
+    if (g_cost_frames && elapsed_ms) {
         char line[768];
         int used = snprintf(line, sizeof line, "shadows: GPU time per frame over %u frames (%.0f a second):",
-                            g_cost_frames, g_cost_frames * 1000.0 / (double)(now - g_cost_log_next + COST_LOG_MS));
+                            g_cost_frames, g_cost_frames * 1000.0 / (double)elapsed_ms);
         for (int k = 0; k < COST_KINDS && used > 0 && (size_t)used < sizeof line; k++) {
             const unsigned n = g_cost_count[k];
             // the frame's own: its average; the rest may run several times a frame (or not at all): their total over
@@ -881,7 +882,6 @@ static void cost_collect(ID3D11DeviceContext* c) {
     memset(g_cost_max_ms, 0, sizeof g_cost_max_ms);
     memset(g_cost_count, 0, sizeof g_cost_count);
     g_cost_frames = 0;
-    g_cost_log_next = now + COST_LOG_MS;
 }
 
 /// When the game binds the map to render it, the first time since a lighting draw read it: a new frame's shadow pass.
@@ -2651,13 +2651,7 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
 
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
-    ID3D11DeviceContext1* context1 = nullptr;
-    if (SUCCEEDED(ID3D11DeviceContext_QueryInterface(immediate, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1,
-            (void**)&context1)) &&
-        context1) {
-        g_context1 = context1;
-        ID3D11DeviceContext1_Release(context1); // the same object as the immediate context, which the device keeps
-    }
+    g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
@@ -2703,10 +2697,10 @@ static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
         ID3D11RasterizerState_AddRef(recording->pass.game_raster);
     }
     // the character map only when it is made and cleared for this pass (the immediate context does both)
-    recording->characters = g_characters && !g_chars.broken && !g_chars.paused && g_chars.made && !g_chars.clear_due &&
-        g_map_size != 0 &&
-        SUCCEEDED(ID3D11DeviceContext_QueryInterface(deferred, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1,
-            (void**)&recording->context1));
+    if (g_characters && !g_chars.broken && !g_chars.paused && g_chars.made && !g_chars.clear_due && g_map_size != 0) {
+        recording->context1 = wsmod_d3d11_context1(deferred);
+        recording->characters = recording->context1 != nullptr;
+    }
     return recording;
 }
 

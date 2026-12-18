@@ -43,6 +43,8 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/log.h"
+#include "../../platform/memory.h"
+#include "../../utils/interval.h"
 
 #define COBJMACROS
 #include <windows.h>
@@ -976,9 +978,11 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
 
 // kinds of round already logged by the trace, and how often scene rounds went without the occlusion
 #define TRACE_KINDS 64
+#define TRACE_WINDOW_MS 2000
+
 static char g_trace_kinds[TRACE_KINDS][320];
 static unsigned g_trace_window[TRACE_KINDS];
-static ULONGLONG g_trace_window_start;
+static WSModInterval g_trace_interval;
 static unsigned g_trace_kind_count;
 static unsigned g_trace_missed;
 
@@ -1011,12 +1015,12 @@ static void trace_round(const WSModRound* ended) {
         memcpy(g_trace_kinds[g_trace_kind_count++], kind, sizeof kind);
         wsmod_log("ssao trace: kind %u, new (%u draws): %s", index, ended->draws, kind);
     }
-    // every 2 seconds, how many rounds of each kind there were
+    // every TRACE_WINDOW_MS, how many rounds of each kind there were
     if (index < TRACE_KINDS) {
         g_trace_window[index]++;
     }
-    const ULONGLONG now = GetTickCount64();
-    if (now - g_trace_window_start >= 2000) {
+    uint64_t elapsed_ms = 0;
+    if (wsmod_interval_due(&g_trace_interval, GetTickCount64(), TRACE_WINDOW_MS, &elapsed_ms)) {
         char line[512];
         size_t n = 0;
         for (unsigned i = 0; i < g_trace_kind_count && n + 16 < sizeof line; i++) {
@@ -1024,12 +1028,8 @@ static void trace_round(const WSModRound* ended) {
                 n += (size_t)snprintf(line + n, sizeof line - n, " %u:%u", i, g_trace_window[i]);
             }
         }
-        if (g_trace_window_start) {
-            wsmod_log("ssao trace: rounds by kind in the last %.1f s (kind:count):%s",
-                      (double)(now - g_trace_window_start) / 1000.0, line);
-        }
+        wsmod_log("ssao trace: rounds by kind in the last %.1f s (kind:count):%s", (double)elapsed_ms / 1000.0, line);
         memset(g_trace_window, 0, sizeof g_trace_window);
-        g_trace_window_start = now;
     }
     if (ended->scene && (g_outcome != OUTCOME_APPLIED || !g_views_match)) {
         g_trace_missed++;
@@ -1191,22 +1191,6 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
 // ---------------------------------------------------------------------------------------------------------------
 // the device
 
-/// Whether `size` bytes from `start` can be read: committed memory, readable, not a guard page.
-static bool readable(const unsigned char* start, const size_t size) {
-    const unsigned char* at = start;
-    while (at < start + size) {
-        MEMORY_BASIC_INFORMATION info;
-        if (VirtualQuery(at, &info, sizeof info) != sizeof info || info.State != MEM_COMMIT ||
-            (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
-            !(info.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
-                PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
-            return false;
-        }
-        at = (const unsigned char*)info.BaseAddress + info.RegionSize;
-    }
-    return true;
-}
-
 /// Keeps an odd variant (with a reference) unless one is kept already; otherwise gives the reference back.
 static void keep_with_occlusion(const int variant, ID3D11PixelShader* shader) {
     ID3D11PixelShader* none = nullptr;
@@ -1224,12 +1208,12 @@ static void make_partner(ID3D11Device* device, const unsigned char* bytecode, co
     }
     for (SIZE_T gap = 0; gap <= 16; gap += 4) {
         const unsigned char* next = bytecode + size + gap;
-        if (!readable(next, 32) || memcmp(next, "DXBC", 4) != 0) {
+        if (!wsmod_memory_readable(next, 32) || memcmp(next, "DXBC", 4) != 0) {
             continue;
         }
         uint32_t next_size = 0;
         memcpy(&next_size, next + 24, sizeof next_size);
-        if (next_size < 32 || next_size > 1u << 20 || !readable(next, next_size)) {
+        if (next_size < 32 || next_size > 1u << 20 || !wsmod_memory_readable(next, next_size)) {
             return;
         }
         const WSModLightingShader partner = wsmod_lighting_shader(next, next_size);
@@ -1268,13 +1252,7 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 /// When the game has made its device, and every hook is in place.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
-    ID3D11DeviceContext1* context1 = nullptr;
-    if (SUCCEEDED(ID3D11DeviceContext_QueryInterface(immediate, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1,
-            (void**)&context1)) &&
-        context1) {
-        g_context1 = context1;
-        ID3D11DeviceContext1_Release(context1); // the same object as the immediate context, which the device keeps
-    }
+    g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
     atomic_store(&g_context, immediate);
     wsmod_log("ssao: the game made its D3D11 device; waiting for its lighting shaders");
 }

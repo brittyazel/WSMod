@@ -1,4 +1,4 @@
-// memory.c - writing into the game's code
+// memory.c - writing into the game's code, and reading memory that may not be there
 //
 // Code pages are read-only, so a write lifts the protection for the copy, restores it, and flushes
 // the instruction cache.
@@ -16,6 +16,23 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
     SIZE_T got = 0;
     return address >= 0x10000 &&
         ReadProcessMemory(GetCurrentProcess(), (LPCVOID)(uintptr_t)address, out, size, &got) && got == size;
+}
+
+/// Walks the regions VirtualQuery reports, from the one `start` is in to the one the last byte is in.
+bool wsmod_memory_readable(const void* start, const size_t size) {
+    const uint8_t* at = start;
+    const uint8_t* const end = at + size;
+    while (at < end) {
+        MEMORY_BASIC_INFORMATION info;
+        if (VirtualQuery(at, &info, sizeof info) != sizeof info || info.State != MEM_COMMIT ||
+            (info.Protect & (PAGE_GUARD | PAGE_NOACCESS)) ||
+            !(info.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ |
+                PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
+            return false;
+        }
+        at = (const uint8_t*)info.BaseAddress + info.RegionSize;
+    }
+    return true;
 }
 
 /// Makes the pages writable, copies the bytes, restores the old protection and flushes the instruction cache.

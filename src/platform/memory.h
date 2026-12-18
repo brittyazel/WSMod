@@ -1,4 +1,4 @@
-// memory.h - writing to the game's code pages
+// memory.h - writing to the game's code pages, and reading memory that may not be there
 //
 // Code pages are read-only and executable; this is the one place that writes to them.
 //
@@ -28,5 +28,14 @@
 /// @param size     How many bytes to copy.
 /// @return True if all `size` bytes were copied.
 [[nodiscard]] bool wsmod_memory_read(uint64_t address, void* out, size_t size);
+
+/// Call to check, before reading memory in place, that `size` bytes from `start` are there to read: committed,
+/// readable and not a guard page (bytes the game left next to data it gave us, say). Another thread may still free
+/// them later; use it for memory that stays.
+///
+/// @param start  The first byte.
+/// @param size   How many bytes.
+/// @return True if every page they are on can be read.
+[[nodiscard]] bool wsmod_memory_readable(const void* start, size_t size);
 
 #endif

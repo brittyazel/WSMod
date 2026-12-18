@@ -153,4 +153,11 @@ void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, UINT count, ID3D11Ren
 HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* bytecode, SIZE_T size,
                                         ID3D11PixelShader** shader);
 
+/// Call to get a context's ID3D11DeviceContext1 interface (the same object), for what only it has: constant buffers
+/// bound with an offset, as the game binds its own.
+///
+/// @param context  The context.
+/// @return The interface, with a reference; nullptr if the runtime has none.
+[[nodiscard]] ID3D11DeviceContext1* wsmod_d3d11_context1(ID3D11DeviceContext* context);
+
 #endif

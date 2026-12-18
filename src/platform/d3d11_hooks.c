@@ -6,6 +6,7 @@
 
 #include "d3d11_hooks.h"
 
+#include "com.h"
 #include "game_image.h"
 #include "hook.h"
 #include "log.h"
@@ -750,6 +751,14 @@ void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, const UINT count, ID3
 HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* bytecode, const SIZE_T size,
                                         ID3D11PixelShader** shader) {
     return g_real_create_pixel_shader(device, bytecode, size, nullptr, shader);
+}
+
+ID3D11DeviceContext1* wsmod_d3d11_context1(ID3D11DeviceContext* context) {
+    ID3D11DeviceContext1* context1 = nullptr;
+    if (FAILED(ID3D11DeviceContext_QueryInterface(context, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1, (void**)&context1))) {
+        return nullptr;
+    }
+    return context1;
 }
 
 void wsmod_d3d11_log_cost() {

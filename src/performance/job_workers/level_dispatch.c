@@ -118,7 +118,7 @@ static void run_level(uint8_t* traversal) {
 bool wsmod_level_dispatch_install(const bool log_levels) {
     uint8_t* const handoff = wsmod_game_image_rva_to_ptr(HANDOFF_RVA, sizeof HANDOFF_BYTES);
     g_update_loop = (UpdateLoop*)wsmod_game_image_rva_to_ptr(UPDATE_LOOP_RVA, 1);
-    if (!handoff || !g_update_loop || memcmp(handoff, HANDOFF_BYTES, sizeof HANDOFF_BYTES) != 0) {
+    if (!handoff || !g_update_loop || !wsmod_game_image_matches(HANDOFF_RVA, HANDOFF_BYTES, sizeof HANDOFF_BYTES)) {
         wsmod_log("job_workers: the object update's code is not the build this knows, its levels are left alone");
         return false;
     }
