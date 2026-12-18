@@ -78,6 +78,7 @@ Four layers, each allowed to use only those above it in this list:
 | `process` | the real command line, and the machine's physical cores |
 | `clock` | the performance counter: ticks, and ticks to milliseconds |
 | `d3d11_state` | the Direct3D 11 state a context has bound, read from one context and bound on another (onto an empty deferred context, only the slots in use; onto any, every slot read) |
+| `gpu_timer` | GPU time of a stretch of commands, from a ring of D3D11 timestamp queries read back without waiting (a stretch is skipped while the GPU is too far behind); for the graphics features' `debug_log_cost` |
 | `com` | releasing COM objects (`WSMOD_RELEASE`, `WSMOD_RELEASE_CLEAR`) and the interface IDs WSMod asks for |
 | `game_command_line` | shows the game a different command line: the `GetCommandLineW` hook |
 | `stack_trace` | log call stacks: this thread's, one that starts at saved registers (an exception's), or every thread's, with an optional per-frame callback (diagnostic tool; changes nothing) |

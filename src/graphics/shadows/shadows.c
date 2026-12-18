@@ -31,6 +31,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/files.h"
+#include "../../platform/gpu_timer.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
 
@@ -763,90 +764,42 @@ static const char* const COST_NAMES[COST_KINDS] = {
 #define COST_SLOTS 32
 #define COST_LOG_MS 10000
 
-typedef struct {
-    bool pending;
-    CostKind kind;
-    ID3D11Query* disjoint;
-    ID3D11Query* start;
-    ID3D11Query* end;
-} CostSlot;
-
 static bool g_log_cost;
-static CostSlot g_cost_slots[COST_SLOTS];
-static unsigned g_cost_next;
+static WSModGpuTimer* g_cost_timer;
+static CostKind g_cost_kinds[COST_SLOTS]; // what each of the timer's slots times
 static double g_cost_total_ms[COST_KINDS];
 static double g_cost_max_ms[COST_KINDS];
 static unsigned g_cost_count[COST_KINDS];
 static unsigned g_cost_frames; // shadow passes begun since the last log
 static WSModInterval g_cost_interval;
-static int g_cost_map_slot = -1; // the shadow pass being timed
-static int g_cost_frame_slot = -1; // the frame being timed
+static int g_cost_map_slot = WSMOD_GPU_TIMER_NONE; // the shadow pass being timed
+static int g_cost_frame_slot = WSMOD_GPU_TIMER_NONE; // the frame being timed
 static bool g_cost_lit = true; // a lighting draw read the map since the last shadow pass began
 
-/// Starts timing `kind`. Returns the slot, or -1 (off, or the GPU is that far behind).
+/// Starts timing `kind`. Returns the slot, or WSMOD_GPU_TIMER_NONE (off, or the GPU is that far behind).
 static int cost_begin(ID3D11DeviceContext* c, const CostKind kind) {
-    if (!g_log_cost) {
-        return -1;
+    const int slot = wsmod_gpu_timer_begin(g_cost_timer, c);
+    if (slot != WSMOD_GPU_TIMER_NONE) {
+        g_cost_kinds[slot] = kind;
     }
-    CostSlot* t = &g_cost_slots[g_cost_next];
-    if (t->pending) {
-        return -1;
-    }
-    if (!t->disjoint) {
-        const D3D11_QUERY_DESC disjoint = {.Query = D3D11_QUERY_TIMESTAMP_DISJOINT};
-        const D3D11_QUERY_DESC stamp = {.Query = D3D11_QUERY_TIMESTAMP};
-        if (FAILED(ID3D11Device_CreateQuery(g_device, &disjoint, &t->disjoint)) ||
-            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->start)) ||
-            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->end))) {
-            wsmod_log("shadows: could not make timing queries; debug_log_cost is off");
-            g_log_cost = false;
-            return -1;
-        }
-    }
-    t->kind = kind;
-    ID3D11DeviceContext_Begin(c, (ID3D11Asynchronous*)t->disjoint);
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->start);
-    const int slot = (int)g_cost_next;
-    g_cost_next = (g_cost_next + 1) % COST_SLOTS;
     return slot;
 }
 
 static void cost_end(ID3D11DeviceContext* c, const int slot) {
-    if (slot < 0) {
-        return;
-    }
-    CostSlot* t = &g_cost_slots[slot];
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->end);
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->disjoint);
-    t->pending = true;
+    wsmod_gpu_timer_end(g_cost_timer, c, slot);
+}
+
+/// A timing the GPU has finished: added to its kind's.
+static void cost_timed(const int slot, const double ms, [[maybe_unused]] void* user) {
+    const CostKind kind = g_cost_kinds[slot];
+    g_cost_total_ms[kind] += ms;
+    g_cost_max_ms[kind] = ms > g_cost_max_ms[kind] ? ms : g_cost_max_ms[kind];
+    g_cost_count[kind]++;
 }
 
 /// Takes the timings that have reached the CPU, and logs every COST_LOG_MS.
 static void cost_collect(ID3D11DeviceContext* c) {
-    for (int i = 0; i < COST_SLOTS; i++) {
-        CostSlot* t = &g_cost_slots[i];
-        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
-        if (!t->pending || ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->disjoint, &disjoint,
-                                                       sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
-            continue;
-        }
-        UINT64 start = 0;
-        UINT64 end = 0;
-        if (ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->start, &start, sizeof start,
-                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
-            ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->end, &end, sizeof end,
-                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
-            continue;
-        }
-        t->pending = false;
-        if (disjoint.Disjoint || disjoint.Frequency == 0 || end < start) {
-            continue;
-        }
-        const double ms = (double)(end - start) * 1000.0 / (double)disjoint.Frequency;
-        g_cost_total_ms[t->kind] += ms;
-        g_cost_max_ms[t->kind] = ms > g_cost_max_ms[t->kind] ? ms : g_cost_max_ms[t->kind];
-        g_cost_count[t->kind]++;
-    }
+    wsmod_gpu_timer_collect(g_cost_timer, c, cost_timed, nullptr);
     uint64_t elapsed_ms = 0;
     if (!wsmod_interval_due(&g_cost_interval, GetTickCount64(), COST_LOG_MS, &elapsed_ms)) {
         return;
@@ -893,16 +846,16 @@ static void cost_map_bound(ID3D11DeviceContext* c) {
     g_cost_frames++;
     cost_end(c, g_cost_frame_slot);
     g_cost_frame_slot = cost_begin(c, COST_FRAME);
-    if (g_cost_map_slot < 0) {
+    if (g_cost_map_slot == WSMOD_GPU_TIMER_NONE) {
         g_cost_map_slot = cost_begin(c, COST_MAP);
     }
 }
 
 /// Before each of the game's draws: the shadow pass ends at the first draw that is not into the map.
 static void cost_draw_seen(ID3D11DeviceContext* c) {
-    if (g_cost_map_slot >= 0 && !g_into_map) {
+    if (g_cost_map_slot != WSMOD_GPU_TIMER_NONE && !g_into_map) {
         cost_end(c, g_cost_map_slot);
-        g_cost_map_slot = -1;
+        g_cost_map_slot = WSMOD_GPU_TIMER_NONE;
         cost_collect(c);
     }
 }
@@ -2652,6 +2605,10 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
+    if (g_log_cost) {
+        g_cost_timer = wsmod_gpu_timer_create(device, COST_SLOTS, "shadows");
+        g_log_cost = g_cost_timer != nullptr;
+    }
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound

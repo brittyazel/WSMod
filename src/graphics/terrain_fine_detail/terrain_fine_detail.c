@@ -10,6 +10,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
+#include "../../platform/gpu_timer.h"
 #include "../../platform/log.h"
 
 #define COBJMACROS
@@ -31,7 +32,6 @@ static constexpr GUID DETAIL_GUID = {
 // far but cost about twice as much GPU time (measured with debug_log_cost). A bicubic read of the magnified ground,
 // with a light unsharp mask, was tried and dropped: no visible difference, for up to six more reads per layer
 static WSModLandDetail g_detail = {.scale = 8.0f, .strength = 1.0f, .reach = 2.0f, .normals = true};
-static ID3D11Device* g_device; // the game keeps it for as long as it runs
 static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; only compared
 
 static atomic_bool g_said_patched;
@@ -116,19 +116,16 @@ static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
 #define WINDOW_DRAWS 20000
 #define LOG_WINDOWS 6
 
+/// What a timed run was: drawn with detail or without, and how many draws.
 typedef struct {
-    bool pending;
     bool with_detail;
     uint32_t draws;
-    ID3D11Query* disjoint;
-    ID3D11Query* start;
-    ID3D11Query* end;
-} Timing;
+} Run;
 
 static bool g_log_cost;
-static Timing g_timings[TIMINGS];
-static unsigned g_timing_next;
-static int g_run = -1; // the slot timing the run of terrain draws going on, or -1
+static WSModGpuTimer* g_timer;
+static Run g_runs[TIMINGS]; // by the timer's slot
+static int g_run = WSMOD_GPU_TIMER_NONE; // the slot timing the run of terrain draws going on
 static bool g_in_run;
 static bool g_window_detail = true; // whether this window draws with detail
 static uint32_t g_window_draws;
@@ -136,63 +133,11 @@ static unsigned g_windows;
 static double g_ms[2]; // [0] without detail, [1] with, since the last line
 static uint64_t g_draws[2];
 
-/// Starts timing a run, if a slot is free. Returns the slot, or -1.
-static int timing_begin(ID3D11DeviceContext* c) {
-    Timing* t = &g_timings[g_timing_next];
-    if (t->pending) {
-        return -1; // the GPU is that far behind: skip this run
-    }
-    if (!t->disjoint) {
-        const D3D11_QUERY_DESC disjoint = {.Query = D3D11_QUERY_TIMESTAMP_DISJOINT};
-        const D3D11_QUERY_DESC stamp = {.Query = D3D11_QUERY_TIMESTAMP};
-        if (FAILED(ID3D11Device_CreateQuery(g_device, &disjoint, &t->disjoint)) ||
-            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->start)) ||
-            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->end))) {
-            wsmod_log("terrain_fine_detail: could not make timing queries; debug_log_cost is off");
-            g_log_cost = false;
-            return -1;
-        }
-    }
-    ID3D11DeviceContext_Begin(c, (ID3D11Asynchronous*)t->disjoint);
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->start);
-    t->with_detail = g_window_detail;
-    t->draws = 0;
-    const int slot = (int)g_timing_next;
-    g_timing_next = (g_timing_next + 1) % TIMINGS;
-    return slot;
-}
-
-static void timing_end(ID3D11DeviceContext* c, const int slot) {
-    Timing* t = &g_timings[slot];
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->end);
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->disjoint);
-    t->pending = true;
-}
-
-/// Adds up the runs the GPU has finished, without waiting.
-static void timing_collect(ID3D11DeviceContext* c) {
-    for (int i = 0; i < TIMINGS; i++) {
-        Timing* t = &g_timings[i];
-        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
-        if (!t->pending || ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->disjoint, &disjoint,
-                                                       sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
-            continue;
-        }
-        UINT64 start = 0;
-        UINT64 end = 0;
-        if (ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->start, &start, sizeof start,
-                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
-            ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->end, &end, sizeof end,
-                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
-            continue;
-        }
-        t->pending = false;
-        if (disjoint.Disjoint || disjoint.Frequency == 0 || end < start) {
-            continue;
-        }
-        g_ms[t->with_detail] += (double)(end - start) * 1000.0 / (double)disjoint.Frequency;
-        g_draws[t->with_detail] += t->draws;
-    }
+/// A run the GPU has finished: added to its kind's time and draws.
+static void timed(const int slot, const double ms, [[maybe_unused]] void* user) {
+    const Run* run = &g_runs[slot];
+    g_ms[run->with_detail] += ms;
+    g_draws[run->with_detail] += run->draws;
 }
 
 /// Logs the averages once enough windows of both kinds have been timed.
@@ -214,12 +159,10 @@ static void log_cost() {
 static bool cost_step(ID3D11DeviceContext* c, const bool terrain) {
     if (!terrain) {
         if (g_in_run) {
-            if (g_run >= 0) {
-                timing_end(c, g_run);
-            }
+            wsmod_gpu_timer_end(g_timer, c, g_run);
             g_in_run = false;
-            g_run = -1;
-            timing_collect(c);
+            g_run = WSMOD_GPU_TIMER_NONE;
+            wsmod_gpu_timer_collect(g_timer, c, timed, nullptr);
         }
         return false;
     }
@@ -232,10 +175,14 @@ static bool cost_step(ID3D11DeviceContext* c, const bool terrain) {
             }
         }
         g_in_run = true;
-        g_run = timing_begin(c);
+        g_run = wsmod_gpu_timer_begin(g_timer, c);
+        if (g_run != WSMOD_GPU_TIMER_NONE) {
+            g_runs[g_run].with_detail = g_window_detail;
+            g_runs[g_run].draws = 0;
+        }
     }
-    if (g_run >= 0) {
-        g_timings[g_run].draws++;
+    if (g_run != WSMOD_GPU_TIMER_NONE) {
+        g_runs[g_run].draws++;
     }
     g_window_draws++;
     return g_window_detail;
@@ -269,7 +216,10 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, [[maybe_u
 }
 
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
-    g_device = device;
+    if (g_log_cost) {
+        g_timer = wsmod_gpu_timer_create(device, TIMINGS, "terrain_fine_detail");
+        g_log_cost = g_timer != nullptr;
+    }
     atomic_store(&g_context, immediate);
     wsmod_log("terrain_fine_detail: the game made its D3D11 device; waiting for its terrain shaders");
 }

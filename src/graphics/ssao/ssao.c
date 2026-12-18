@@ -42,6 +42,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
+#include "../../platform/gpu_timer.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 #include "../../utils/interval.h"
@@ -169,16 +170,7 @@ static bool g_in_passes; // our own OMSetRenderTargets calls are not the game's
 static unsigned g_computed; // rounds since the last cost line that worked the occlusion out, and that reused it
 static unsigned g_reused;
 
-/// GPU timestamps around our work, with debug_log_cost.
-typedef struct {
-    bool pending;
-    ID3D11Query* disjoint;
-    ID3D11Query* start;
-    ID3D11Query* end;
-} Timing;
-
-static Timing g_timings[TIMINGS];
-static unsigned g_timing_next;
+static WSModGpuTimer* g_timer; // GPU time around our work, with debug_log_cost
 static double g_timing_total_ms;
 static double g_timing_max_ms;
 static unsigned g_timing_count;
@@ -576,78 +568,20 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
 // ---------------------------------------------------------------------------------------------------------------
 // the GPU time our work takes (debug_log_cost)
 
-/// Starts timing, if a slot is free. Returns the slot, or -1.
-static int timing_begin(ID3D11DeviceContext* c) {
-    if (!g_log_cost) {
-        return -1;
-    }
-    Timing* t = &g_timings[g_timing_next];
-    if (t->pending) {
-        return -1; // the GPU is that far behind: skip this one
-    }
-    if (!t->disjoint) {
-        const D3D11_QUERY_DESC disjoint = {.Query = D3D11_QUERY_TIMESTAMP_DISJOINT};
-        const D3D11_QUERY_DESC stamp = {.Query = D3D11_QUERY_TIMESTAMP};
-        if (FAILED(ID3D11Device_CreateQuery(g_device, &disjoint, &t->disjoint)) ||
-            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->start)) ||
-            FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->end))) {
-            wsmod_log("ssao: could not make timing queries; debug_log_cost is off");
-            g_log_cost = false;
-            return -1;
-        }
-    }
-    ID3D11DeviceContext_Begin(c, (ID3D11Asynchronous*)t->disjoint);
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->start);
-    const int slot = (int)g_timing_next;
-    g_timing_next = (g_timing_next + 1) % TIMINGS;
-    return slot;
-}
-
-static void timing_end(ID3D11DeviceContext* c, const int slot) {
-    if (slot < 0) {
-        return;
-    }
-    Timing* t = &g_timings[slot];
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->end);
-    ID3D11DeviceContext_End(c, (ID3D11Asynchronous*)t->disjoint);
-    t->pending = true;
-}
-
-/// Collects the timings the GPU has finished, without waiting, and logs an average now and then.
-static void timing_collect(ID3D11DeviceContext* c) {
-    for (int i = 0; i < TIMINGS; i++) {
-        Timing* t = &g_timings[i];
-        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
-        if (!t->pending || ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->disjoint, &disjoint,
-                                                       sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
-            continue;
-        }
-        UINT64 start = 0;
-        UINT64 end = 0;
-        if (ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->start, &start, sizeof start,
-                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
-            ID3D11DeviceContext_GetData(c, (ID3D11Asynchronous*)t->end, &end, sizeof end,
-                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
-            continue; // the disjoint query ends last, so this should not happen; try again later
-        }
-        t->pending = false;
-        if (disjoint.Disjoint || disjoint.Frequency == 0 || end < start) {
-            continue;
-        }
-        const double ms = (double)(end - start) * 1000.0 / (double)disjoint.Frequency;
-        g_timing_total_ms += ms;
-        g_timing_max_ms = ms > g_timing_max_ms ? ms : g_timing_max_ms;
-        if (++g_timing_count == TIMINGS_PER_LOG) {
-            wsmod_log("ssao: GPU time per lighting round %.3f ms on average, %.3f ms at most (%u rounds, %ux%u; "
-                      "occlusion worked out %u times, reused %u times)",
-                      g_timing_total_ms / g_timing_count, g_timing_max_ms, g_timing_count, g_res.width,
-                      g_res.height, g_computed, g_reused);
-            g_computed = 0;
-            g_reused = 0;
-            g_timing_total_ms = 0;
-            g_timing_max_ms = 0;
-            g_timing_count = 0;
-        }
+/// One lighting round's GPU time: added up, and logged as an average every TIMINGS_PER_LOG rounds.
+static void timed([[maybe_unused]] const int slot, const double ms, [[maybe_unused]] void* user) {
+    g_timing_total_ms += ms;
+    g_timing_max_ms = ms > g_timing_max_ms ? ms : g_timing_max_ms;
+    if (++g_timing_count == TIMINGS_PER_LOG) {
+        wsmod_log("ssao: GPU time per lighting round %.3f ms on average, %.3f ms at most (%u rounds, %ux%u; "
+                  "occlusion worked out %u times, reused %u times)",
+                  g_timing_total_ms / g_timing_count, g_timing_max_ms, g_timing_count, g_res.width, g_res.height,
+                  g_computed, g_reused);
+        g_computed = 0;
+        g_reused = 0;
+        g_timing_total_ms = 0;
+        g_timing_max_ms = 0;
+        g_timing_count = 0;
     }
 }
 
@@ -960,7 +894,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
         return false;
     }
     g_outcome = OUTCOME_APPLIED;
-    const int timing = timing_begin(c);
+    const int timing = wsmod_gpu_timer_begin(g_timer, c);
     if (!g_fresh) {
         // while fresh, the game has not drawn into the normals since the last round put their alpha back from the
         // copy, so the copy still holds them
@@ -971,7 +905,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     // the copy first: whether there is one decides how much of the occlusion the G-buffer's alpha gets
     g_lit_saved = g_direct > 0 && !g_show_ao && save_lit(c);
     run_passes(c, !g_fresh, g_scene.normal_target, g_res.multiply_alpha, nullptr);
-    timing_end(c, timing);
+    wsmod_gpu_timer_end(g_timer, c, timing);
     say_running(width, height);
     return true;
 }
@@ -1143,7 +1077,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (steps.end) {
         end_round(c, &steps.ended);
         if (g_log_cost && draw.shader.role == WSMOD_LIGHTING_NONE) {
-            timing_collect(c);
+            wsmod_gpu_timer_collect(g_timer, c, timed, nullptr);
         }
     }
     if (draw.shader.role == WSMOD_LIGHTING_NONE) {
@@ -1253,6 +1187,10 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
+    if (g_log_cost) {
+        g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");
+        g_log_cost = g_timer != nullptr;
+    }
     atomic_store(&g_context, immediate);
     wsmod_log("ssao: the game made its D3D11 device; waiting for its lighting shaders");
 }

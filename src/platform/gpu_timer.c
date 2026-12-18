@@ -1,0 +1,108 @@
+// gpu_timer.c - a ring of D3D11 timestamp queries (see gpu_timer.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "gpu_timer.h"
+
+#include "com.h"
+#include "log.h"
+
+#include <stdlib.h>
+
+typedef struct {
+    bool pending; ///< Between end() and collect() taking its timing.
+    ID3D11Query* disjoint;
+    ID3D11Query* start;
+    ID3D11Query* end;
+} Slot;
+
+struct WSModGpuTimer {
+    size_t count;
+    size_t next;
+    Slot slots[];
+};
+
+/// Gives back every query made so far, and the timer.
+static void destroy(WSModGpuTimer* timer) {
+    for (size_t i = 0; i < timer->count; i++) {
+        WSMOD_RELEASE(timer->slots[i].disjoint);
+        WSMOD_RELEASE(timer->slots[i].start);
+        WSMOD_RELEASE(timer->slots[i].end);
+    }
+    free(timer);
+}
+
+WSModGpuTimer* wsmod_gpu_timer_create(ID3D11Device* device, const size_t slots, const char* name) {
+    WSModGpuTimer* timer = slots ? calloc(1, sizeof *timer + slots * sizeof(Slot)) : nullptr;
+    if (!timer) {
+        wsmod_log("%s: could not make timing queries; debug_log_cost is off", name);
+        return nullptr;
+    }
+    timer->count = slots;
+    const D3D11_QUERY_DESC disjoint = {.Query = D3D11_QUERY_TIMESTAMP_DISJOINT};
+    const D3D11_QUERY_DESC stamp = {.Query = D3D11_QUERY_TIMESTAMP};
+    for (size_t i = 0; i < slots; i++) {
+        Slot* s = &timer->slots[i];
+        if (FAILED(ID3D11Device_CreateQuery(device, &disjoint, &s->disjoint)) ||
+            FAILED(ID3D11Device_CreateQuery(device, &stamp, &s->start)) ||
+            FAILED(ID3D11Device_CreateQuery(device, &stamp, &s->end))) {
+            wsmod_log("%s: could not make timing queries; debug_log_cost is off", name);
+            destroy(timer);
+            return nullptr;
+        }
+    }
+    return timer;
+}
+
+int wsmod_gpu_timer_begin(WSModGpuTimer* timer, ID3D11DeviceContext* context) {
+    if (!timer) {
+        return WSMOD_GPU_TIMER_NONE;
+    }
+    Slot* s = &timer->slots[timer->next];
+    if (s->pending) {
+        return WSMOD_GPU_TIMER_NONE; // the GPU is that far behind: this stretch is not timed
+    }
+    ID3D11DeviceContext_Begin(context, (ID3D11Asynchronous*)s->disjoint);
+    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)s->start);
+    const int slot = (int)timer->next;
+    timer->next = (timer->next + 1) % timer->count;
+    return slot;
+}
+
+void wsmod_gpu_timer_end(WSModGpuTimer* timer, ID3D11DeviceContext* context, const int slot) {
+    if (!timer || slot < 0 || (size_t)slot >= timer->count) {
+        return;
+    }
+    Slot* s = &timer->slots[slot];
+    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)s->end);
+    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)s->disjoint);
+    s->pending = true;
+}
+
+void wsmod_gpu_timer_collect(WSModGpuTimer* timer, ID3D11DeviceContext* context, WSModGpuTimed* timed, void* user) {
+    if (!timer) {
+        return;
+    }
+    for (size_t i = 0; i < timer->count; i++) {
+        Slot* s = &timer->slots[i];
+        D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
+        if (!s->pending || ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)s->disjoint, &disjoint,
+                                                       sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
+            continue;
+        }
+        UINT64 start = 0;
+        UINT64 end = 0;
+        if (ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)s->start, &start, sizeof start,
+                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
+            ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)s->end, &end, sizeof end,
+                                        D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
+            continue; // the disjoint query ends last, so this should not happen; try again later
+        }
+        s->pending = false;
+        if (disjoint.Disjoint || disjoint.Frequency == 0 || end < start) {
+            continue;
+        }
+        timed((int)i, (double)(end - start) * 1000.0 / (double)disjoint.Frequency, user);
+    }
+}
