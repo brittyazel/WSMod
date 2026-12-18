@@ -11,7 +11,6 @@
 #include "game_image.h"
 #include "hook.h"
 #include "log.h"
-#include "../utils/byte_pattern.h"
 
 #include <stdatomic.h>
 #include <string.h>
@@ -65,10 +64,7 @@ static bool install_hook() {
     if (g_installed) {
         return true;
     }
-    WSModBytePattern expected;
-    const void* actual = wsmod_game_image_rva_to_ptr(HANDLE_MESSAGE_RVA, WSMOD_MAX_PATTERN_BYTES);
-    if (!actual || !wsmod_byte_pattern_parse(HANDLE_MESSAGE_PROLOGUE, &expected) ||
-        !wsmod_byte_pattern_match(&expected, actual)) {
+    if (!wsmod_game_image_matches_pattern(HANDLE_MESSAGE_RVA, HANDLE_MESSAGE_PROLOGUE)) {
         wsmod_log("game_messages: the message handler is not where this build expects, nothing hooked");
         return false;
     }

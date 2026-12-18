@@ -35,6 +35,28 @@
 /// @return True if [rva, rva + size) is inside the image and holds `bytes`.
 [[nodiscard]] bool wsmod_game_image_matches(uint32_t rva, const void* bytes, size_t size);
 
+/// Call, as wsmod_game_image_matches, when what should be there is written as a byte pattern, such as a function's
+/// prologue with its addresses left open: "48 89 5C 24 ?? 57".
+///
+/// @param rva      Offset from the image base.
+/// @param pattern  The pattern text (see utils/byte_pattern.h).
+/// @return True if the pattern is well formed, its bytes are inside the image, and they match.
+[[nodiscard]] bool wsmod_game_image_matches_pattern(uint32_t rva, const char* pattern);
+
+/// One section of the image, as the PE header lists it.
+typedef struct {
+    uint8_t* start; ///< Where it is loaded.
+    size_t size; ///< Its size in memory (VirtualSize).
+    bool executable; ///< Code (IMAGE_SCN_MEM_EXECUTE).
+} WSModImageSection;
+
+/// Call to go through the image's sections, to search the ones that hold data, say.
+///
+/// @param out  Receives up to `max` sections, in the header's order.
+/// @param max  Room in `out`.
+/// @return How many sections the image has (more than `max` if they did not all fit).
+[[nodiscard]] size_t wsmod_game_image_sections(WSModImageSection* out, size_t max);
+
 /// Call to turn an address inside the image, such as a return address, into its RVA.
 ///
 /// @param address  The address.

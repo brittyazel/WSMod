@@ -17,7 +17,6 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
-#include "../../utils/byte_pattern.h"
 
 #include <windows.h>
 
@@ -148,17 +147,6 @@ static uint8_t fire_event_detour(const int64_t context, const char* name, const 
     return g_real_fire_event(context, name, format, arguments);
 }
 
-/// Checks that the game's code at an RVA starts with the bytes this build is known to have there.
-///
-/// @param rva       The function's RVA.
-/// @param prologue  The bytes expected at its start, as a byte pattern.
-/// @return True if the code is the expected one.
-static bool prologue_matches(const uint32_t rva, const char* prologue) {
-    WSModBytePattern expected;
-    const void* actual = wsmod_game_image_rva_to_ptr(rva, WSMOD_MAX_PATTERN_BYTES);
-    return actual && wsmod_byte_pattern_parse(prologue, &expected) && wsmod_byte_pattern_match(&expected, actual);
-}
-
 /// Reads the settings and hooks the two functions. If either is not where this build has it, nothing is hooked at
 /// all, so the log never claims a link between messages and events it cannot see.
 ///
@@ -170,7 +158,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("event_tracer: [event_tracer] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!prologue_matches(FIRE_EVENT_RVA, FIRE_EVENT_PROLOGUE)) {
+    if (!wsmod_game_image_matches_pattern(FIRE_EVENT_RVA, FIRE_EVENT_PROLOGUE)) {
         wsmod_log("event_tracer: the event firer is not where this build expects, nothing hooked");
         return;
     }

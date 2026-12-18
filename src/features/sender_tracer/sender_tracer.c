@@ -14,7 +14,6 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/stack_trace.h"
-#include "../../utils/byte_pattern.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -81,17 +80,6 @@ static void send_alt_detour(const int64_t game, const uint32_t message_id, void*
     g_real_send_alt(game, message_id, message);
 }
 
-/// Checks that the game's code at an RVA starts with the bytes this build is known to have there.
-///
-/// @param rva       The function's RVA.
-/// @param prologue  The bytes expected at its start, as a byte pattern.
-/// @return True if the code is the expected one.
-static bool prologue_matches(const uint32_t rva, const char* prologue) {
-    WSModBytePattern expected;
-    const void* actual = wsmod_game_image_rva_to_ptr(rva, WSMOD_MAX_PATTERN_BYTES);
-    return actual && wsmod_byte_pattern_parse(prologue, &expected) && wsmod_byte_pattern_match(&expected, actual);
-}
-
 /// Reads the settings and hooks the two senders. If either is not where this build has it, nothing is hooked, so the
 /// log is never an incomplete list of what the game sent.
 ///
@@ -103,8 +91,8 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("sender_tracer: [sender_tracer] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!prologue_matches(SEND_MESSAGE_RVA, SEND_MESSAGE_PROLOGUE) ||
-        !prologue_matches(SEND_MESSAGE_ALT_RVA, SEND_MESSAGE_ALT_PROLOGUE)) {
+    if (!wsmod_game_image_matches_pattern(SEND_MESSAGE_RVA, SEND_MESSAGE_PROLOGUE) ||
+        !wsmod_game_image_matches_pattern(SEND_MESSAGE_ALT_RVA, SEND_MESSAGE_ALT_PROLOGUE)) {
         wsmod_log("sender_tracer: a sender is not where this build expects, nothing hooked");
         return;
     }

@@ -39,6 +39,17 @@ void wsmod_stack_describe_address(const uint64_t address, char* out, const size_
     }
 }
 
+/// Finds the module the address would belong to, then checks it against the module's SizeOfImage.
+bool wsmod_stack_in_module(const uint64_t address) {
+    HMODULE module = nullptr;
+    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                            (LPCSTR)(uintptr_t)address, &module)) {
+        return false;
+    }
+    const uint8_t* base = (const uint8_t*)module;
+    const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
+    return address >= (uint64_t)(uintptr_t)base && address - (uint64_t)(uintptr_t)base < nt->OptionalHeader.SizeOfImage;
+}
 
 /// One thread's stack, unwound: each frame's address and the callee-saved registers it ran with.
 typedef struct {

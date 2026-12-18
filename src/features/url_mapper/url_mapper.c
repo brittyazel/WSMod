@@ -18,9 +18,6 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
-#include "../../utils/byte_pattern.h"
-
-#include <windows.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -36,6 +33,7 @@ static constexpr uint32_t STRING_LIMIT_RVA = 0xc3fe70;
 
 static constexpr size_t ROW_BYTES = 0x60; // the row's size: the table's rows are 0x60 bytes apart
 static constexpr size_t MAX_STRING_CHARS = 200;
+static constexpr size_t MAX_SECTIONS = 32; // the game's image has a handful
 
 static WSModUrlMapperOptions g_options; // the rules
 
@@ -151,19 +149,21 @@ static int replace_in_section(uint8_t* section, const size_t size, const WSModUr
 
 /// Applies every rule to the game's image: each section that is not code is searched for the rule's text.
 static void replace_in_image() {
-    const uint8_t* base = (const uint8_t*)wsmod_game_image_base();
-    const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(base + ((const IMAGE_DOS_HEADER*)base)->e_lfanew);
-    const IMAGE_SECTION_HEADER* section = IMAGE_FIRST_SECTION(nt);
+    WSModImageSection sections[MAX_SECTIONS];
+    size_t count = wsmod_game_image_sections(sections, MAX_SECTIONS);
+    if (count > MAX_SECTIONS) {
+        wsmod_log("url_mapper: the game's image has %zu sections; only the first %zu are searched", count,
+                  MAX_SECTIONS);
+        count = MAX_SECTIONS;
+    }
     for (int r = 0; r < g_options.rule_count; r++) {
         int replaced = 0;
-        for (WORD s = 0; s < nt->FileHeader.NumberOfSections; s++) {
-            if (section[s].Characteristics & IMAGE_SCN_MEM_EXECUTE) {
+        for (size_t i = 0; i < count; i++) {
+            if (sections[i].executable) {
                 continue;
             }
-            uint8_t* start = (uint8_t*)(base + section[s].VirtualAddress);
-            const size_t size = section[s].Misc.VirtualSize;
-            replaced += replace_in_section(start, size, &g_options.rules[r], true);
-            replaced += replace_in_section(start, size, &g_options.rules[r], false);
+            replaced += replace_in_section(sections[i].start, sections[i].size, &g_options.rules[r], true);
+            replaced += replace_in_section(sections[i].start, sections[i].size, &g_options.rules[r], false);
         }
         if (replaced > 0) {
             wsmod_log("url_mapper: replaced \"%s\" with \"%s\" in the game's image (%d place%s)",
@@ -253,10 +253,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     replace_in_image();
-    WSModBytePattern expected;
-    const void* actual = wsmod_game_image_rva_to_ptr(ROW_BY_ID_RVA, sizeof expected.bytes);
-    if (!wsmod_byte_pattern_parse(ROW_BY_ID_PROLOGUE, &expected) || !actual ||
-        !wsmod_byte_pattern_match(&expected, actual)) {
+    if (!wsmod_game_image_matches_pattern(ROW_BY_ID_RVA, ROW_BY_ID_PROLOGUE)) {
         wsmod_log("url_mapper: the row lookup is not where this build expects, nothing hooked");
         return;
     }

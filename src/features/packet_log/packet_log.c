@@ -16,7 +16,6 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
-#include "../../utils/byte_pattern.h"
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -200,17 +199,6 @@ static void encrypt_detour(void* cipher, uint8_t* buffer, const uint32_t length)
     g_real_encrypt(cipher, buffer, length);
 }
 
-/// Checks that the game's code at an RVA starts with the bytes this build is known to have there.
-///
-/// @param rva       The function's RVA.
-/// @param prologue  The bytes expected at its start, as a byte pattern.
-/// @return True if the code is the expected one.
-static bool prologue_matches(const uint32_t rva, const char* prologue) {
-    WSModBytePattern expected;
-    const void* actual = wsmod_game_image_rva_to_ptr(rva, WSMOD_MAX_PATTERN_BYTES);
-    return actual && wsmod_byte_pattern_parse(prologue, &expected) && wsmod_byte_pattern_match(&expected, actual);
-}
-
 /// Reads the settings, checks the game's code and hooks the directions asked for.
 ///
 /// @param settings  The [packet_log] section of settings.ini.
@@ -223,8 +211,8 @@ static void apply(const WSModIniSection* settings) {
     }
     const bool incoming = options.incoming;
     const bool outgoing = options.outgoing;
-    if ((incoming && !prologue_matches(DECRYPT_RVA, DECRYPT_PROLOGUE)) ||
-        (outgoing && !prologue_matches(ENCRYPT_RVA, ENCRYPT_PROLOGUE))) {
+    if ((incoming && !wsmod_game_image_matches_pattern(DECRYPT_RVA, DECRYPT_PROLOGUE)) ||
+        (outgoing && !wsmod_game_image_matches_pattern(ENCRYPT_RVA, ENCRYPT_PROLOGUE))) {
         wsmod_log("packet_log: the cipher is not where this build expects, nothing hooked");
         return;
     }

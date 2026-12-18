@@ -36,6 +36,13 @@ typedef void (*WSModFrameVisitor)(int frame, const WSModFrameRegisters* register
 /// @param out_size  Size of `out`, in bytes.
 void wsmod_stack_describe_address(uint64_t address, char* out, size_t out_size);
 
+/// Call to tell code (or a module's data) from the heap: whether an address lies inside a loaded module's image,
+/// not merely near one.
+///
+/// @param address  The address to test.
+/// @return True if it is inside a module's image.
+[[nodiscard]] bool wsmod_stack_in_module(uint64_t address);
+
 /// Call to record where the calling thread is right now: it logs `reason`, then this thread's call stack.
 ///
 /// @param reason  A short label written before the stack.

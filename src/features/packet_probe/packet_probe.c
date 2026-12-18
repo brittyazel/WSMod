@@ -14,7 +14,6 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
-#include "../../utils/byte_pattern.h"
 
 #include <stdatomic.h>
 #include <stdint.h>
@@ -125,10 +124,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("packet_probe: [packet_probe] rejected, nothing changed (%s)", error);
         return;
     }
-    WSModBytePattern expected;
-    const void* actual = wsmod_game_image_rva_to_ptr(RECEIVE_RVA, WSMOD_MAX_PATTERN_BYTES);
-    if (!actual || !wsmod_byte_pattern_parse(RECEIVE_PROLOGUE, &expected) ||
-        !wsmod_byte_pattern_match(&expected, actual)) {
+    if (!wsmod_game_image_matches_pattern(RECEIVE_RVA, RECEIVE_PROLOGUE)) {
         wsmod_log("packet_probe: the receive function is not where this build expects, nothing hooked");
         return;
     }

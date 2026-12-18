@@ -26,22 +26,6 @@
 #define MEMBER_QWORDS (MEMBER_BYTES / 8)
 #define MAX_OBJECTS 128
 
-/// True if `address` lies inside a loaded module's image (not merely near one).
-///
-/// @param address  The address to test.
-/// @return True if it is inside a module's image.
-static bool in_module_image(const uint64_t address) {
-    HMODULE module = nullptr;
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            (LPCSTR)(uintptr_t)address, &module)) {
-        return false;
-    }
-    const uint8_t* base = (const uint8_t*)module;
-    const uint32_t nt_offset = *(const uint32_t*)(base + 0x3c);
-    const uint32_t image_size = *(const uint32_t*)(base + nt_offset + 24 + 56); // OptionalHeader.SizeOfImage
-    return address >= (uint64_t)(uintptr_t)base && address - (uint64_t)(uintptr_t)base < image_size;
-}
-
 /// Describes what an 8-byte value inside an object looks like: a code address, a pointer to an object whose
 /// first word is a code address (its vtable, which names the class), a thread handle, or nothing special.
 ///
@@ -53,12 +37,12 @@ static void annotate_value(const uint64_t value, char* out, const size_t out_siz
     uint64_t first = 0;
 
     out[0] = '\0';
-    if (in_module_image(value)) {
+    if (wsmod_stack_in_module(value)) {
         wsmod_stack_describe_address(value, where, sizeof where);
         snprintf(out, out_size, "code %s", where);
     }
     else if (wsmod_memory_read(value, &first, sizeof first)) {
-        if (in_module_image(first)) {
+        if (wsmod_stack_in_module(first)) {
             wsmod_stack_describe_address(first, where, sizeof where);
             snprintf(out, out_size, "object, vtable %s", where);
         }
