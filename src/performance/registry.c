@@ -6,21 +6,24 @@
 #include "registry.h"
 
 #include "job_workers/job_workers.h"
+#include "parallel_draws/parallel_draws.h"
 
 // the order they run in
 static const WSModFeature* const FEATURES[] = {
         &wsmod_job_workers_feature,
+        &wsmod_parallel_draws_feature,
     };
 
 // The sections of a new settings.ini under the PERFORMANCE banner.
 static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_job_workers_feature,
+        &wsmod_parallel_draws_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 
 // the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
 #define PERFORMANCE_BANNER \
-        "# PERFORMANCE: a higher frame rate. On by default.\n"
+        "# PERFORMANCE: a higher frame rate. On by default, except what is still experimental.\n"
 
 static const WSModSettingsGroup GROUP = WSMOD_SETTINGS_GROUP(SETTINGS_ORDER, PERFORMANCE_BANNER);
 

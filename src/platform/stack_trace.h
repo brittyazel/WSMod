@@ -41,6 +41,13 @@ void wsmod_stack_describe_address(uint64_t address, char* out, size_t out_size);
 /// @param reason  A short label written before the stack.
 void wsmod_stack_log_current_thread(const char* reason);
 
+/// Call to log the call stack that starts at saved registers, e.g. an exception's: it logs `reason`, then the
+/// stack, innermost first. Call it on the thread the registers are from.
+///
+/// @param reason   A short label written before the stack.
+/// @param context  The registers, a CONTEXT (not changed).
+void wsmod_stack_log_context(const char* reason, const void* context);
+
 /// Call to log the call stack of every other thread in the process, one after another; each is suspended only
 /// while it is read. It can take long if a thread cannot be suspended; `detail_thread_id` is always done first
 /// in practice because it is the oldest thread.

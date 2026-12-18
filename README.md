@@ -17,7 +17,8 @@ memory and never modifies a game file on disk. It is made of features, each swit
   grain up close, where its stretched textures look blurred.
 - **A higher frame rate** (on by default). `job_workers` makes the game start fewer job-system worker threads,
   which otherwise spend much of each frame waiting for each other on CPUs with many threads, and has the main
-  thread help with the scene's object update instead of waiting for the workers.
+  thread help with the scene's object update instead of waiting for the workers. `parallel_draws` (experimental, off
+  by default) records the terrain's draws on several threads at once instead of only on the main thread.
 - **A fix** (off by default). `winhttp_timeout` puts a time limit on the game's web requests, so one that is never
   answered cannot freeze it.
 - **Diagnostics** (off by default), for mapping the game's protocol and rendering: `stack_dump`, `event_tracer`,
@@ -123,6 +124,9 @@ enabled = yes
 [job_workers]
 enabled = yes
 
+[parallel_draws]
+enabled = no
+
 [winhttp_timeout]
 enabled = no
 
@@ -153,6 +157,7 @@ enabled = no
 | `args_fixer` | yes | removes the program name from the front of the command line, which the game needs to start. It has no settings |
 | `custom_server` | yes | supplies the client arguments for the configured server (see above) |
 | `job_workers` | yes | two changes to how the game spreads its work over threads. The game starts one job-system worker thread per logical CPU, and they all take turns at one lock, so with many of them they spend much of each frame waiting for it, more so at long view distances: this starts fewer, by default half the physical cores, at least 2 (`workers`, 1-32, sets the number; 0 = the default). Other code still sees every CPU. And when the game updates the scene's objects, a level at a time (parents before children), it hands each level to the workers and waits idle: this has the main thread update objects alongside them, and keeps levels of up to 16 objects on the main thread without waking the workers. On an 8-core, 16-thread CPU under Wine the two together took one spot from about 68 to about 91 FPS. `debug_log_levels = yes` logs every 10 seconds how many levels there were and how big |
+| `parallel_draws` | **no** | experimental. The game sends every draw to the graphics card from its main thread, which is what limits the frame rate. This records the terrain's draws on several threads at once (`threads`, 0-7, besides the main thread; default 2) into Direct3D 11 command lists, which the main thread then only plays back. Each thread draws through its own copy of the game's renderer onto its own deferred context. In one spot at a 600 m view distance it took about 0.35 ms a frame off the main thread; the terrain is a small part of the frame, so the gain is small for now. Creating an empty file `wsmod\parallel_draws_off` in the game folder turns it off while the game runs, to compare; deleting it turns it back on. The ground's fine grain from `terrain_fine_detail` is not drawn on the terrain while it is on. `debug_log_cost = yes` logs every 10 seconds how long recording and playing back took |
 | `winhttp_timeout` | **no** | puts a time limit (`timeout_ms`, default 10000) on the game's web requests. The game waits for its asset downloads forever, so one the server never answers can freeze the game, for example when quitting. `log_requests = yes` logs each request's verb and path |
 | `url_mapper` | yes | replaces web addresses in the game's `RealmDataCenter` table row (the banner host, the auth host and others) and in the game's own image (the crash report address, the default patcher host). Up to twelve rules, `replace` to `replace_12`, each `old text -> new text`; the old text has to match a whole string, and the new text cannot be longer than it. The defaults use nine and leave three for your own |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
@@ -182,7 +187,7 @@ enabled = no
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
 | `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
-| `src/performance/` | the features that make the game run faster (`job_workers`), each a feature like those in `src/features/` and held to the same rules |
+| `src/performance/` | the features that make the game run faster (`job_workers`, `parallel_draws`), each a feature like those in `src/features/` and held to the same rules |
 | `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`), each a feature like those in `src/features/` and held to the same rules; they share the Direct3D 11 hooks in `src/platform/` |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |

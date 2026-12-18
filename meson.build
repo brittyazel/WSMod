@@ -138,6 +138,12 @@ performance_sources = files(
     'src/performance/job_workers/job_workers.c',
     'src/performance/job_workers/level_dispatch.c',
     'src/performance/job_workers/options.c',
+    'src/performance/parallel_draws/context_state.c',
+    'src/performance/parallel_draws/options.c',
+    'src/performance/parallel_draws/parallel_draws.c',
+    'src/performance/parallel_draws/renderer_copy.c',
+    'src/performance/parallel_draws/ring_plan.c',
+    'src/performance/parallel_draws/router.c',
 )
 
 # src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both

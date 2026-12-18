@@ -144,6 +144,16 @@ void wsmod_stack_log_all_threads(const uint32_t detail_thread_id, const WSModFra
     wsmod_log("stack: ---- end of threads ----");
 }
 
+/// Unwinds a copy of the given registers and logs the stack.
+void wsmod_stack_log_context(const char* reason, const void* context) {
+    CONTEXT copy;
+    memcpy(&copy, context, sizeof copy);
+    wsmod_log("stack: %s", reason);
+    Stack stack;
+    unwind(&copy, &stack);
+    log_stack(GetCurrentThreadId(), &stack, false, nullptr);
+}
+
 /// Captures the calling thread's own context and logs its stack.
 void wsmod_stack_log_current_thread(const char* reason) {
     CONTEXT context;
