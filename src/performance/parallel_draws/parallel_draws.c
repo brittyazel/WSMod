@@ -7,10 +7,12 @@
 #include "parallel_draws.h"
 
 #include "context_state.h"
+#include "game_locks.h"
 #include "options.h"
 #include "renderer_copy.h"
 #include "router.h"
 
+#include "../../platform/d3d11_hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
@@ -52,41 +54,6 @@ static constexpr uint32_t UNLOCK_RVA = 0x3d880;
 static constexpr uint8_t UNLOCK_BYTES[] = {
         0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x19, 0x48, 0x8b, 0x43, 0x08, 0x48, 0x83, 0xf8,
     };
-/// The texture getters that the renderer's texture bind calls (FUN_14027f460), for each of the three kinds of
-/// texture: a view of the texture from a mip level, and its sampler. Each makes what it returns the first time it
-/// is asked, without a lock, so they are locked while more than one thread records.
-static constexpr uint32_t VIEW_RVAS[] = {0x2a1370, 0x2a4490, 0x2a7350};
-static constexpr uint32_t SAMPLER_RVAS[] = {0x2a1560, 0x2a45d0, 0x2a7490};
-static constexpr uint8_t VIEW_BYTES[][16] = {
-        {0x40, 0x55, 0x53, 0x57, 0x48, 0x8b, 0xec, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x83},
-        {0x48, 0x89, 0x5c, 0x24, 0x20, 0x57, 0x48, 0x83, 0xec, 0x40, 0x48, 0x83, 0x79, 0x70, 0x00, 0x8b},
-        {0x48, 0x89, 0x5c, 0x24, 0x20, 0x57, 0x48, 0x83, 0xec, 0x40, 0x48, 0x83, 0x79, 0x70, 0x00, 0x8b},
-    };
-static constexpr uint8_t SAMPLER_BYTES[][16] = {
-        {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0x40, 0xe2, 0x96, 0x00},
-        {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0xd0, 0xb1, 0x96, 0x00},
-        {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0x10, 0x83, 0x96, 0x00},
-    };
-static constexpr size_t TEXTURE_KINDS = 3;
-/// Where each kind of texture keeps what the getters return once made: its views by mip level (an array and its
-/// length) and its sampler. A getter that finds it there returns it without making anything, so only then can it
-/// skip the lock.
-static constexpr size_t VIEW_ARRAY[TEXTURE_KINDS] = {0x80, 0x80, 0x140};
-static constexpr size_t VIEW_COUNT[TEXTURE_KINDS] = {0x88, 0x88, 0x148};
-static constexpr size_t SAMPLER_FIELD[TEXTURE_KINDS] = {0xb0, 0x90, 0x150};
-/// The shader getters that the renderer's shader flush calls (FUN_1402798d0): the input layout for a vertex shader
-/// variant (FUN_1402a9c10), the vertex shader (FUN_1402a9a70) and the pixel shader (FUN_1402aa830). Each makes the
-/// D3D11 object the first time it is asked for, without a lock, so they are locked too.
-static constexpr uint32_t LAYOUT_RVA = 0x2a9c10;
-static constexpr uint32_t VERTEX_SHADER_RVA = 0x2a9a70;
-static constexpr uint32_t PIXEL_SHADER_RVA = 0x2aa830;
-/// Where a shader set keeps them once made: input layouts at +0x50 (23 vertex formats per variant), shaders at +0x48.
-static constexpr size_t LAYOUT_ARRAY = 0x50;
-static constexpr uint32_t LAYOUT_FORMATS = 0x17;
-static constexpr size_t SHADER_ARRAY = 0x48;
-static constexpr uint8_t SHADER_GETTER_BYTES[] = {
-        0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x48, 0x89, 0x7c, 0x24, 0x20, 0x55,
-    };
 /// The scene's flags (+0x84) and the callback the tile draw calls when bit 0x20 is set (+0x290, its data at +0x288):
 /// code this does not know, so with it set the tiles are recorded on the main thread alone.
 static constexpr size_t SCENE_FLAGS = 0x84;
@@ -120,14 +87,6 @@ typedef int32_t TileDraw(void* tile, void* textures, uint32_t first_layer, uint3
                          int32_t variant, int32_t scratch);
 /// FUN_140279030: binds the rasterizer, depth-stencil and blend states that `renderer`'s cache says are wanted.
 typedef void StateFlush(uint8_t* renderer);
-/// A texture's view from mip level `mip` (made the first time it is asked for).
-typedef void* TextureView(void* texture, uint32_t mip);
-/// A texture's sampler (made the first time it is asked for).
-typedef void* TextureSampler(void* texture);
-/// A shader set's input layout for vertex shader `variant` and vertex format `format` (made the first time).
-typedef void* ShaderLayout(void* shaders, uint32_t variant, int32_t format);
-/// A shader set's shader `variant` (made the first time it is asked for).
-typedef void* ShaderVariant(void* shaders, uint32_t variant);
 /// FUN_14003d8f0: takes the lock `lock`, noting it in `holder` for the release. Returns `holder`.
 typedef void* LockAcquire(void** holder, void* lock);
 /// FUN_14003d880: releases the lock noted in `holder`.
@@ -137,24 +96,10 @@ typedef void LockRelease(void** holder);
 static TerrainLoop terrain_loop_detour;
 static TileDraw tile_draw_detour;
 static StateFlush state_flush_detour;
-static TextureView view_0_detour;
-static TextureView view_1_detour;
-static TextureView view_2_detour;
-static TextureSampler sampler_0_detour;
-static TextureSampler sampler_1_detour;
-static TextureSampler sampler_2_detour;
-static ShaderLayout layout_detour;
-static ShaderVariant vertex_shader_detour;
-static ShaderVariant pixel_shader_detour;
 
 static TerrainLoop* g_real_terrain_loop;
 static TileDraw* g_real_tile_draw;
 static StateFlush* g_real_state_flush;
-static TextureView* g_real_views[TEXTURE_KINDS];
-static TextureSampler* g_real_samplers[TEXTURE_KINDS];
-static ShaderLayout* g_real_layout;
-static ShaderVariant* g_real_vertex_shader;
-static ShaderVariant* g_real_pixel_shader;
 static LockAcquire* g_lock;
 static LockRelease* g_unlock;
 static uint8_t* const* g_renderer_pointer;
@@ -195,9 +140,6 @@ static Recorder g_recorders[1 + WSMOD_PARALLEL_DRAWS_MAX_THREADS];
 static size_t g_recorder_count; ///< The main thread's, and the threads'.
 static atomic_long g_pending; ///< Threads still recording; the last one sets g_done.
 static HANDLE g_done;
-/// While more than one thread records: the texture and shader getters are locked.
-static atomic_bool g_threads_recording;
-static SRWLOCK g_getters_lock = SRWLOCK_INIT;
 /// Held while a copy's state-object maps are synced with the original's around a flush.
 static SRWLOCK g_maps_lock = SRWLOCK_INIT;
 /// The renderer at the fork, which every recorder copies.
@@ -328,101 +270,6 @@ static void state_flush_detour(uint8_t* renderer) {
     ReleaseSRWLockExclusive(&g_maps_lock);
 }
 
-/// The pointer at `object` + `offset`, read once.
-static void* read_pointer(const void* object, const size_t offset) {
-    void* value;
-    memcpy(&value, (const uint8_t*)object + offset, sizeof value);
-    return value;
-}
-
-/// Entry `index` of the array of pointers at `object` + `offset`, or nullptr if there is no array.
-static void* read_entry(const void* object, const size_t offset, const uint64_t index) {
-    const uint8_t* array = read_pointer(object, offset);
-    return array ? read_pointer(array, index * sizeof(void*)) : nullptr;
-}
-
-/// Begins a getter's call: takes the lock while threads record, unless what it returns is made already (`made`).
-///
-/// @return Whether it took it, for unlock_getter.
-static bool lock_getter(const bool made) {
-    if (made || !atomic_load_explicit(&g_threads_recording, memory_order_acquire)) {
-        return false;
-    }
-    AcquireSRWLockExclusive(&g_getters_lock);
-    return true;
-}
-
-/// Ends a getter's call.
-static void unlock_getter(const bool locked) {
-    if (locked) {
-        ReleaseSRWLockExclusive(&g_getters_lock);
-    }
-}
-
-/// A texture getter, locked while threads record.
-static void* locked_view(const size_t kind, void* texture, const uint32_t mip) {
-    uint64_t count;
-    memcpy(&count, (const uint8_t*)texture + VIEW_COUNT[kind], sizeof count);
-    const bool locked = lock_getter(mip < count && read_entry(texture, VIEW_ARRAY[kind], mip) != nullptr);
-    void* view = g_real_views[kind](texture, mip);
-    unlock_getter(locked);
-    return view;
-}
-
-/// A sampler getter, locked while threads record.
-static void* locked_sampler(const size_t kind, void* texture) {
-    const bool locked = lock_getter(read_pointer(texture, SAMPLER_FIELD[kind]) != nullptr);
-    void* sampler = g_real_samplers[kind](texture);
-    unlock_getter(locked);
-    return sampler;
-}
-
-static void* view_0_detour(void* texture, const uint32_t mip) {
-    return locked_view(0, texture, mip);
-}
-
-static void* view_1_detour(void* texture, const uint32_t mip) {
-    return locked_view(1, texture, mip);
-}
-
-static void* view_2_detour(void* texture, const uint32_t mip) {
-    return locked_view(2, texture, mip);
-}
-
-static void* sampler_0_detour(void* texture) {
-    return locked_sampler(0, texture);
-}
-
-static void* sampler_1_detour(void* texture) {
-    return locked_sampler(1, texture);
-}
-
-static void* sampler_2_detour(void* texture) {
-    return locked_sampler(2, texture);
-}
-
-static void* layout_detour(void* shaders, const uint32_t variant, const int32_t format) {
-    const bool locked = lock_getter(read_entry(shaders, LAYOUT_ARRAY, (uint64_t)variant * LAYOUT_FORMATS +
-                                                (uint64_t)(int64_t)format) != nullptr);
-    void* layout = g_real_layout(shaders, variant, format);
-    unlock_getter(locked);
-    return layout;
-}
-
-static void* vertex_shader_detour(void* shaders, const uint32_t variant) {
-    const bool locked = lock_getter(read_entry(shaders, SHADER_ARRAY, variant) != nullptr);
-    void* shader = g_real_vertex_shader(shaders, variant);
-    unlock_getter(locked);
-    return shader;
-}
-
-static void* pixel_shader_detour(void* shaders, const uint32_t variant) {
-    const bool locked = lock_getter(read_entry(shaders, SHADER_ARRAY, variant) != nullptr);
-    void* shader = g_real_pixel_shader(shaders, variant);
-    unlock_getter(locked);
-    return shader;
-}
-
 /// Draws a recorder's tiles through its copy, from the state at the fork, into its command list.
 static void record_range(Recorder* recorder) {
     recorder->began = ticks();
@@ -462,6 +309,11 @@ static bool make_recorder(Recorder* recorder, ID3D11Device* device, const bool w
     recorder->copy = wsmod_renderer_copy_create(device, wsmod_router_copy_vtable(g_router));
     if (!recorder->copy) {
         return false;
+    }
+    // the graphics features (terrain_fine_detail's ground grain) are told about the draws recorded on it
+    ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(recorder->copy);
+    if (!wsmod_d3d11_watch_deferred(deferred)) {
+        wsmod_log("parallel_draws: the graphics features are not told about the draws recorded on other threads");
     }
     if (!with_thread) {
         return true;
@@ -585,7 +437,7 @@ static void record_and_play(const uint8_t* scene) {
     }
     const int64_t forked = ticks();
 
-    atomic_store_explicit(&g_threads_recording, recorders > 1, memory_order_release);
+    wsmod_game_locks_set_recording(recorders > 1);
     atomic_store_explicit(&g_pending, (long)(recorders - 1), memory_order_release);
     for (size_t i = 1; i < recorders; i++) {
         SetEvent(g_recorders[i].start);
@@ -594,7 +446,7 @@ static void record_and_play(const uint8_t* scene) {
     if (recorders > 1) {
         WaitForSingleObject(g_done, INFINITE);
     }
-    atomic_store_explicit(&g_threads_recording, false, memory_order_release);
+    wsmod_game_locks_set_recording(false);
     wsmod_context_state_clear(g_state); // each deferred context holds its own references now
     const int64_t recorded = ticks();
 
@@ -683,7 +535,7 @@ static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
     const int recorder = recorder_thread_index();
-    const bool recording = atomic_load_explicit(&g_threads_recording, memory_order_acquire);
+    const bool recording = wsmod_game_locks_recording();
     if ((recorder < 0 && !recording) || atomic_exchange(&g_crash_logged, true)) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
@@ -706,25 +558,8 @@ static bool code_matches(const uint32_t rva, const uint8_t* bytes, const size_t 
     return code && memcmp(code, bytes, size) == 0;
 }
 
-/// Hooks the texture getters of the three kinds, and the shader getters.
-///
-/// @return False if one cannot be hooked.
-static bool hook_texture_getters() {
-    TextureView* const views[TEXTURE_KINDS] = {view_0_detour, view_1_detour, view_2_detour};
-    TextureSampler* const samplers[TEXTURE_KINDS] = {sampler_0_detour, sampler_1_detour, sampler_2_detour};
-    for (size_t i = 0; i < TEXTURE_KINDS; i++) {
-        if (!wsmod_hook_install(VIEW_RVAS[i], (void*)views[i], (void**)&g_real_views[i]) ||
-            !wsmod_hook_install(SAMPLER_RVAS[i], (void*)samplers[i], (void**)&g_real_samplers[i])) {
-            return false;
-        }
-    }
-    return wsmod_hook_install(LAYOUT_RVA, (void*)layout_detour, (void**)&g_real_layout) &&
-        wsmod_hook_install(VERTEX_SHADER_RVA, (void*)vertex_shader_detour, (void**)&g_real_vertex_shader) &&
-        wsmod_hook_install(PIXEL_SHADER_RVA, (void*)pixel_shader_detour, (void**)&g_real_pixel_shader);
-}
-
-/// Reads the settings, checks the game's code, then hooks the terrain loop, the tile draw, the state flush and the
-/// texture getters.
+/// Reads the settings, checks the game's code, then hooks the game's lazy code (game_locks), the state flush, the
+/// tile draw and the terrain loop.
 ///
 /// @param settings  The [parallel_draws] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
@@ -739,13 +574,6 @@ static void apply(const WSModIniSection* settings) {
         code_matches(STATE_FLUSH_RVA, STATE_FLUSH_BYTES, sizeof STATE_FLUSH_BYTES) &&
         code_matches(LOCK_RVA, LOCK_BYTES, sizeof LOCK_BYTES) &&
         code_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES);
-    known = known && code_matches(LAYOUT_RVA, SHADER_GETTER_BYTES, sizeof SHADER_GETTER_BYTES) &&
-        code_matches(VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, sizeof SHADER_GETTER_BYTES) &&
-        code_matches(PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, sizeof SHADER_GETTER_BYTES);
-    for (size_t i = 0; known && i < TEXTURE_KINDS; i++) {
-        known = code_matches(VIEW_RVAS[i], VIEW_BYTES[i], sizeof VIEW_BYTES[i]) &&
-            code_matches(SAMPLER_RVAS[i], SAMPLER_BYTES[i], sizeof SAMPLER_BYTES[i]);
-    }
     if (!known) {
         wsmod_log("parallel_draws: the renderer's code is not the build this knows, nothing changed");
         return;
@@ -762,8 +590,11 @@ static void apply(const WSModIniSection* settings) {
     if (!AddVectoredExceptionHandler(1, log_crash)) {
         wsmod_log("parallel_draws: could not watch for crashes (they would not be logged)");
     }
-    if (!hook_texture_getters() ||
-        !wsmod_hook_install(STATE_FLUSH_RVA, (void*)state_flush_detour, (void**)&g_real_state_flush) ||
+    if (!wsmod_game_locks_install()) {
+        wsmod_log("parallel_draws: the game's lazy code cannot be locked, nothing changed");
+        return;
+    }
+    if (!wsmod_hook_install(STATE_FLUSH_RVA, (void*)state_flush_detour, (void**)&g_real_state_flush) ||
         !wsmod_hook_install(TILE_DRAW_RVA, (void*)tile_draw_detour, (void**)&g_real_tile_draw) ||
         !wsmod_hook_install(TERRAIN_LOOP_RVA, (void*)terrain_loop_detour, (void**)&g_real_terrain_loop)) {
         wsmod_log("parallel_draws: hook failed, terrain drawn as before");

@@ -60,6 +60,10 @@ static DrawInstanced draw_instanced_detour;
 static DrawIndexedInstanced draw_indexed_instanced_detour;
 static SetTargets set_targets_detour;
 static SetTargetsAndViews set_targets_and_views_detour;
+static Draw deferred_draw_detour;
+static DrawIndexed deferred_draw_indexed_detour;
+static DrawInstanced deferred_draw_instanced_detour;
+static DrawIndexedInstanced deferred_draw_indexed_instanced_detour;
 
 static const WSModD3D11Listener* g_listeners[MAX_LISTENERS];
 static const char* g_listener_names[MAX_LISTENERS];
@@ -131,10 +135,49 @@ static SetTargetsAndViews* g_real_set_targets_and_views;
 
 static WSModD3D11Draw g_draw; // the immediate context's draw being made now (only its thread writes it)
 
+// the deferred contexts whose draws are the game's, recorded on other threads (wsmod_d3d11_watch_deferred)
+#define MAX_DEFERRED 16
+static _Atomic(ID3D11DeviceContext*) g_deferred[MAX_DEFERRED];
+static atomic_size_t g_deferred_count;
+static SRWLOCK g_deferred_lock = SRWLOCK_INIT; // held while one is added
+static bool g_deferred_hooked;
+// the deferred contexts' own draw calls, when they are not the immediate context's
+static Draw* g_real_deferred_draw;
+static DrawIndexed* g_real_deferred_draw_indexed;
+static DrawInstanced* g_real_deferred_draw_instanced;
+static DrawIndexedInstanced* g_real_deferred_draw_indexed_instanced;
+
+/// Whether `c` is a deferred context given to wsmod_d3d11_watch_deferred.
+static bool is_watched(const ID3D11DeviceContext* c) {
+    const size_t count = atomic_load_explicit(&g_deferred_count, memory_order_acquire);
+    for (size_t i = 0; i < count; i++) {
+        if (atomic_load_explicit(&g_deferred[i], memory_order_relaxed) == c) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Tells each listener about a draw recorded on a watched deferred context. Returns the shader to draw with
+/// instead, or nullptr. Runs on the recording thread.
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c) {
+    ID3D11PixelShader* instead = nullptr;
+    for (size_t i = 0; i < g_listener_count; i++) {
+        if (g_listeners[i]->before_recorded_draw) {
+            ID3D11PixelShader* shader = g_listeners[i]->before_recorded_draw(c);
+            if (!instead) {
+                instead = shader;
+            }
+        }
+    }
+    return instead;
+}
+
 /// Tells each listener about the draw. Returns the shader to draw with instead, or nullptr.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
-        return nullptr;
+        // a deferred context that shares the immediate context's draw calls comes through here too
+        return is_watched(c) ? before_recorded_draw(c) : nullptr;
     }
     g_draw = *draw;
     ID3D11PixelShader* instead = nullptr;
@@ -287,6 +330,58 @@ static void STDMETHODCALLTYPE set_targets_and_views_detour(ID3D11DeviceContext* 
                                                            const UINT* counts) {
     before_set_targets(c, count, targets, depth);
     g_real_set_targets_and_views(c, count, targets, depth, first_view, view_count, views, counts);
+}
+
+// the deferred contexts' draw calls, when they are not the immediate context's: only the watched contexts' draws are
+// passed on, to before_recorded_draw
+
+static void STDMETHODCALLTYPE deferred_draw_detour(ID3D11DeviceContext* c, const UINT count, const UINT first) {
+    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    if (!instead) {
+        g_real_deferred_draw(c, count, first);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, instead);
+    g_real_deferred_draw(c, count, first);
+    swap_out(c, game);
+}
+
+static void STDMETHODCALLTYPE deferred_draw_indexed_detour(ID3D11DeviceContext* c, const UINT count,
+                                                           const UINT first, const INT base) {
+    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    if (!instead) {
+        g_real_deferred_draw_indexed(c, count, first, base);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, instead);
+    g_real_deferred_draw_indexed(c, count, first, base);
+    swap_out(c, game);
+}
+
+static void STDMETHODCALLTYPE deferred_draw_instanced_detour(ID3D11DeviceContext* c, const UINT count,
+                                                             const UINT instances, const UINT first,
+                                                             const UINT first_instance) {
+    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    if (!instead) {
+        g_real_deferred_draw_instanced(c, count, instances, first, first_instance);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, instead);
+    g_real_deferred_draw_instanced(c, count, instances, first, first_instance);
+    swap_out(c, game);
+}
+
+static void STDMETHODCALLTYPE deferred_draw_indexed_instanced_detour(ID3D11DeviceContext* c, const UINT count,
+                                                                     const UINT instances, const UINT first,
+                                                                     const INT base, const UINT first_instance) {
+    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    if (!instead) {
+        g_real_deferred_draw_indexed_instanced(c, count, instances, first, base, first_instance);
+        return;
+    }
+    ID3D11PixelShader* game = swap_in(c, instead);
+    g_real_deferred_draw_indexed_instanced(c, count, instances, first, base, first_instance);
+    swap_out(c, game);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -462,6 +557,68 @@ bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
     g_listener_names[g_listener_count] = name;
     g_listeners[g_listener_count++] = listener;
     return true;
+}
+
+/// Hooks a deferred context's four draw calls, except those it shares with the immediate context (hooked already,
+/// and those detours pass a watched context's draws on too).
+static bool hook_deferred(const ID3D11DeviceContext* deferred) {
+    const ID3D11DeviceContext* immediate = atomic_load(&g_context);
+    if (!immediate) {
+        return true; // the device's calls were never hooked: no listener is told anything
+    }
+    const Method methods[] = {
+            {
+                .target = (void*)deferred->lpVtbl->Draw, .name = "deferred ID3D11DeviceContext::Draw",
+                .detour = (void*)deferred_draw_detour, .original = (void**)&g_real_deferred_draw
+            },
+            {
+                .target = (void*)deferred->lpVtbl->DrawIndexed, .name = "deferred ID3D11DeviceContext::DrawIndexed",
+                .detour = (void*)deferred_draw_indexed_detour, .original = (void**)&g_real_deferred_draw_indexed
+            },
+            {
+                .target = (void*)deferred->lpVtbl->DrawInstanced,
+                .name = "deferred ID3D11DeviceContext::DrawInstanced",
+                .detour = (void*)deferred_draw_instanced_detour, .original = (void**)&g_real_deferred_draw_instanced
+            },
+            {
+                .target = (void*)deferred->lpVtbl->DrawIndexedInstanced,
+                .name = "deferred ID3D11DeviceContext::DrawIndexedInstanced",
+                .detour = (void*)deferred_draw_indexed_instanced_detour,
+                .original = (void**)&g_real_deferred_draw_indexed_instanced
+            },
+        };
+    const void* shared[] = {
+            (void*)immediate->lpVtbl->Draw, (void*)immediate->lpVtbl->DrawIndexed,
+            (void*)immediate->lpVtbl->DrawInstanced, (void*)immediate->lpVtbl->DrawIndexedInstanced,
+        };
+    for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
+        if (methods[i].target == shared[i]) {
+            continue;
+        }
+        if (!wsmod_hook_install_address(methods[i].target, methods[i].name, methods[i].detour,
+                                        methods[i].original)) {
+            wsmod_log("d3d11: could not hook %s; draws recorded on other threads are drawn as the game made them",
+                      methods[i].name);
+            return false;
+        }
+    }
+    return true;
+}
+
+bool wsmod_d3d11_watch_deferred(ID3D11DeviceContext* deferred) {
+    AcquireSRWLockExclusive(&g_deferred_lock);
+    bool watched = g_deferred_hooked || (g_deferred_hooked = hook_deferred(deferred));
+    const size_t count = atomic_load(&g_deferred_count);
+    if (watched && count == MAX_DEFERRED) {
+        wsmod_log("d3d11: too many deferred contexts to watch; the draws on one are drawn as the game made them");
+        watched = false;
+    }
+    if (watched) {
+        atomic_store(&g_deferred[count], deferred);
+        atomic_store_explicit(&g_deferred_count, count + 1, memory_order_release);
+    }
+    ReleaseSRWLockExclusive(&g_deferred_lock);
+    return watched;
 }
 
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, const UINT count, const UINT first) {

@@ -1,0 +1,368 @@
+// game_locks.c - the hooks that lock the game's lazy code while threads record (see game_locks.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "game_locks.h"
+
+#include "../../platform/game_image.h"
+#include "../../platform/hook.h"
+#include "../../platform/log.h"
+
+#include <windows.h>
+
+#include <stdatomic.h>
+#include <stdint.h>
+#include <string.h>
+
+// ---------------------------------------------------------------------------------------------------------------
+// the functions, build 16042
+
+/// The texture getters that the renderer's texture bind (FUN_14027f460) calls, for each of the three kinds of
+/// texture: a view of the texture from a mip level, and its sampler, each made the first time it is asked for.
+static constexpr size_t TEXTURE_KINDS = 3;
+static constexpr uint32_t VIEW_RVAS[TEXTURE_KINDS] = {0x2a1370, 0x2a4490, 0x2a7350};
+static constexpr uint32_t SAMPLER_RVAS[TEXTURE_KINDS] = {0x2a1560, 0x2a45d0, 0x2a7490};
+static constexpr uint8_t VIEW_BYTES[TEXTURE_KINDS][16] = {
+        {0x40, 0x55, 0x53, 0x57, 0x48, 0x8b, 0xec, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x83},
+        {0x48, 0x89, 0x5c, 0x24, 0x20, 0x57, 0x48, 0x83, 0xec, 0x40, 0x48, 0x83, 0x79, 0x70, 0x00, 0x8b},
+        {0x48, 0x89, 0x5c, 0x24, 0x20, 0x57, 0x48, 0x83, 0xec, 0x40, 0x48, 0x83, 0x79, 0x70, 0x00, 0x8b},
+    };
+static constexpr uint8_t SAMPLER_BYTES[TEXTURE_KINDS][16] = {
+        {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0x40, 0xe2, 0x96, 0x00},
+        {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0xd0, 0xb1, 0x96, 0x00},
+        {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0x10, 0x83, 0x96, 0x00},
+    };
+/// Where each kind of texture keeps them once made: its views by mip level (an array and its length), its sampler.
+static constexpr size_t VIEW_ARRAY[TEXTURE_KINDS] = {0x80, 0x80, 0x140};
+static constexpr size_t VIEW_COUNT[TEXTURE_KINDS] = {0x88, 0x88, 0x148};
+static constexpr size_t SAMPLER_FIELD[TEXTURE_KINDS] = {0xb0, 0x90, 0x150};
+
+/// The shader getters that the renderer's shader flush (FUN_1402798d0) calls: the input layout for a vertex shader
+/// variant, the vertex shader and the pixel shader, each made the first time it is asked for.
+static constexpr uint32_t LAYOUT_RVA = 0x2a9c10;
+static constexpr uint32_t VERTEX_SHADER_RVA = 0x2a9a70;
+static constexpr uint32_t PIXEL_SHADER_RVA = 0x2aa830;
+static constexpr uint8_t SHADER_GETTER_BYTES[] = {
+        0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x48, 0x89, 0x7c, 0x24, 0x20, 0x55,
+    };
+/// Where a shader set keeps them once made: input layouts at +0x50 (23 vertex formats per variant), shaders at +0x48.
+static constexpr size_t LAYOUT_ARRAY = 0x50;
+static constexpr uint32_t LAYOUT_FORMATS = 0x17;
+static constexpr size_t SHADER_ARRAY = 0x48;
+
+/// The resources' "resolve" methods (vtable slot 4), which every getter of theirs calls first: when the resource
+/// has a finished load waiting (a pointer at `pending`), they upload it, release the loader and clear the field;
+/// otherwise they do nothing. Textures of the three kinds (C_140b61d40, C_140b61db0, C_140b61e20) and four buffer
+/// classes (C_140b618d0, C_140b61940, C_140b619b0, C_140b61aa0). Their code begins `push rbx; sub rsp, 0x20;
+/// mov rbx, rcx; mov rcx, [rcx + pending]; test rcx, rcx`.
+static constexpr size_t RESOLVES = 7;
+static constexpr uint32_t RESOLVE_RVAS[RESOLVES] = {0x2a1960, 0x2a4ae0, 0x2a7890, 0x28d470, 0x2905b0, 0x293230,
+                                                    0x297920};
+static constexpr uint8_t RESOLVE_PENDING[RESOLVES] = {0x60, 0x60, 0x60, 0x68, 0x70, 0x68, 0x30};
+static constexpr uint8_t RESOLVE_BYTES[16] = {
+        0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9, 0x48, 0x8b, 0x49, 0x00, 0x48, 0x85, 0xc9,
+    };
+static constexpr size_t RESOLVE_PENDING_AT = 12; // the byte of RESOLVE_BYTES that is `pending`
+
+/// A texture handle's (C_140b616b0) resolve (slot 4, FUN_1402890b0): the first time, it picks its texture's mip
+/// level and asks for it; then it finishes its texture's waiting upload. And its texture getter (slot 7,
+/// FUN_1402891f0), which calls the resolve and finishes the upload too. Nothing to do once both bits of its flags
+/// (+0x24) are set and its texture source (+0x8) has no upload waiting (+0x60).
+static constexpr uint32_t HANDLE_RESOLVE_RVA = 0x2890b0;
+static constexpr uint32_t HANDLE_TEXTURE_RVA = 0x2891f0;
+static constexpr uint8_t HANDLE_RESOLVE_BYTES[] = {
+        0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xec, 0x20, 0x8b, 0x41, 0x24, 0x48, 0x8b, 0xf2,
+    };
+static constexpr uint8_t HANDLE_TEXTURE_BYTES[] = {
+        0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57, 0x48, 0x83, 0xec, 0x30, 0xf6,
+    };
+static constexpr size_t HANDLE_SOURCE = 0x8;
+static constexpr size_t HANDLE_FLAGS = 0x24;
+static constexpr uint32_t HANDLE_RESOLVED = 0x3;
+static constexpr size_t SOURCE_PENDING = 0x60;
+
+/// A texture's view from mip level `mip`.
+typedef void* TextureView(void* texture, uint32_t mip);
+/// A texture's sampler.
+typedef void* TextureSampler(void* texture);
+/// A shader set's input layout for vertex shader `variant` and vertex format `format`.
+typedef void* ShaderLayout(void* shaders, uint32_t variant, int32_t format);
+/// A shader set's shader `variant`.
+typedef void* ShaderVariant(void* shaders, uint32_t variant);
+/// A resource's resolve (slot 4). `context` is what the game's getters pass (most resolves do not read it).
+typedef uint64_t Resolve(void* resource, void* context);
+/// A texture handle's texture getter (slot 7).
+typedef void* HandleTexture(void* handle);
+
+// declared through the types, so the compiler checks that the detours match the functions they replace
+static TextureView view_0_detour;
+static TextureView view_1_detour;
+static TextureView view_2_detour;
+static TextureSampler sampler_0_detour;
+static TextureSampler sampler_1_detour;
+static TextureSampler sampler_2_detour;
+static ShaderLayout layout_detour;
+static ShaderVariant vertex_shader_detour;
+static ShaderVariant pixel_shader_detour;
+static Resolve resolve_0_detour;
+static Resolve resolve_1_detour;
+static Resolve resolve_2_detour;
+static Resolve resolve_3_detour;
+static Resolve resolve_4_detour;
+static Resolve resolve_5_detour;
+static Resolve resolve_6_detour;
+static Resolve handle_resolve_detour;
+static HandleTexture handle_texture_detour;
+
+static TextureView* g_real_views[TEXTURE_KINDS];
+static TextureSampler* g_real_samplers[TEXTURE_KINDS];
+static ShaderLayout* g_real_layout;
+static ShaderVariant* g_real_vertex_shader;
+static ShaderVariant* g_real_pixel_shader;
+static Resolve* g_real_resolves[RESOLVES];
+static Resolve* g_real_handle_resolve;
+static HandleTexture* g_real_handle_texture;
+
+// ---------------------------------------------------------------------------------------------------------------
+// the lock: taken again by the thread that holds it
+
+static atomic_bool g_recording;
+static SRWLOCK g_lock = SRWLOCK_INIT;
+static atomic_ulong g_owner; ///< The thread that holds g_lock, or 0.
+static uint32_t g_depth; ///< How many times it has taken it (only that thread reads or writes it).
+
+/// Takes the lock while threads record, unless there is nothing to make (`settled`).
+///
+/// @return Whether it took it, for leave.
+static bool enter(const bool settled) {
+    if (settled || !atomic_load_explicit(&g_recording, memory_order_acquire)) {
+        return false;
+    }
+    const DWORD self = GetCurrentThreadId();
+    if (atomic_load_explicit(&g_owner, memory_order_relaxed) == self) {
+        g_depth++;
+        return true;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    atomic_store_explicit(&g_owner, self, memory_order_relaxed);
+    g_depth = 1;
+    return true;
+}
+
+/// Gives back what enter took.
+static void leave(const bool entered) {
+    if (entered && --g_depth == 0) {
+        atomic_store_explicit(&g_owner, 0, memory_order_relaxed);
+        ReleaseSRWLockExclusive(&g_lock);
+    }
+}
+
+void wsmod_game_locks_set_recording(const bool on) {
+    atomic_store_explicit(&g_recording, on, memory_order_release);
+}
+
+bool wsmod_game_locks_recording() {
+    return atomic_load_explicit(&g_recording, memory_order_acquire);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the detours
+
+/// The pointer at `object` + `offset`, read once.
+static void* read_pointer(const void* object, const size_t offset) {
+    void* value;
+    memcpy(&value, (const uint8_t*)object + offset, sizeof value);
+    return value;
+}
+
+/// Entry `index` of the array of pointers at `object` + `offset`, or nullptr if there is no array.
+static void* read_entry(const void* object, const size_t offset, const uint64_t index) {
+    const uint8_t* array = read_pointer(object, offset);
+    return array ? read_pointer(array, index * sizeof(void*)) : nullptr;
+}
+
+static void* locked_view(const size_t kind, void* texture, const uint32_t mip) {
+    uint64_t count;
+    memcpy(&count, (const uint8_t*)texture + VIEW_COUNT[kind], sizeof count);
+    const bool entered = enter(mip < count && read_entry(texture, VIEW_ARRAY[kind], mip) != nullptr);
+    void* view = g_real_views[kind](texture, mip);
+    leave(entered);
+    return view;
+}
+
+static void* locked_sampler(const size_t kind, void* texture) {
+    const bool entered = enter(read_pointer(texture, SAMPLER_FIELD[kind]) != nullptr);
+    void* sampler = g_real_samplers[kind](texture);
+    leave(entered);
+    return sampler;
+}
+
+static uint64_t locked_resolve(const size_t index, void* resource, void* context) {
+    const bool entered = enter(read_pointer(resource, RESOLVE_PENDING[index]) == nullptr);
+    const uint64_t result = g_real_resolves[index](resource, context);
+    leave(entered);
+    return result;
+}
+
+/// Whether a texture handle has nothing left to resolve.
+static bool handle_resolved(const void* handle) {
+    uint32_t flags;
+    memcpy(&flags, (const uint8_t*)handle + HANDLE_FLAGS, sizeof flags);
+    const void* source = read_pointer(handle, HANDLE_SOURCE);
+    return (flags & HANDLE_RESOLVED) == HANDLE_RESOLVED && source && !read_pointer(source, SOURCE_PENDING);
+}
+
+static void* view_0_detour(void* texture, const uint32_t mip) {
+    return locked_view(0, texture, mip);
+}
+
+static void* view_1_detour(void* texture, const uint32_t mip) {
+    return locked_view(1, texture, mip);
+}
+
+static void* view_2_detour(void* texture, const uint32_t mip) {
+    return locked_view(2, texture, mip);
+}
+
+static void* sampler_0_detour(void* texture) {
+    return locked_sampler(0, texture);
+}
+
+static void* sampler_1_detour(void* texture) {
+    return locked_sampler(1, texture);
+}
+
+static void* sampler_2_detour(void* texture) {
+    return locked_sampler(2, texture);
+}
+
+static void* layout_detour(void* shaders, const uint32_t variant, const int32_t format) {
+    const bool entered = enter(read_entry(shaders, LAYOUT_ARRAY, (uint64_t)variant * LAYOUT_FORMATS +
+                                          (uint64_t)(int64_t)format) != nullptr);
+    void* layout = g_real_layout(shaders, variant, format);
+    leave(entered);
+    return layout;
+}
+
+static void* vertex_shader_detour(void* shaders, const uint32_t variant) {
+    const bool entered = enter(read_entry(shaders, SHADER_ARRAY, variant) != nullptr);
+    void* shader = g_real_vertex_shader(shaders, variant);
+    leave(entered);
+    return shader;
+}
+
+static void* pixel_shader_detour(void* shaders, const uint32_t variant) {
+    const bool entered = enter(read_entry(shaders, SHADER_ARRAY, variant) != nullptr);
+    void* shader = g_real_pixel_shader(shaders, variant);
+    leave(entered);
+    return shader;
+}
+
+static uint64_t resolve_0_detour(void* resource, void* context) {
+    return locked_resolve(0, resource, context);
+}
+
+static uint64_t resolve_1_detour(void* resource, void* context) {
+    return locked_resolve(1, resource, context);
+}
+
+static uint64_t resolve_2_detour(void* resource, void* context) {
+    return locked_resolve(2, resource, context);
+}
+
+static uint64_t resolve_3_detour(void* resource, void* context) {
+    return locked_resolve(3, resource, context);
+}
+
+static uint64_t resolve_4_detour(void* resource, void* context) {
+    return locked_resolve(4, resource, context);
+}
+
+static uint64_t resolve_5_detour(void* resource, void* context) {
+    return locked_resolve(5, resource, context);
+}
+
+static uint64_t resolve_6_detour(void* resource, void* context) {
+    return locked_resolve(6, resource, context);
+}
+
+static uint64_t handle_resolve_detour(void* handle, void* context) {
+    const bool entered = enter(handle_resolved(handle));
+    const uint64_t result = g_real_handle_resolve(handle, context);
+    leave(entered);
+    return result;
+}
+
+static void* handle_texture_detour(void* handle) {
+    const bool entered = enter(handle_resolved(handle));
+    void* texture = g_real_handle_texture(handle);
+    leave(entered);
+    return texture;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// installing
+
+/// One function to hook.
+typedef struct {
+    uint32_t rva;
+    const uint8_t* bytes; ///< Its first 16 bytes, checked first.
+    void* detour;
+    void** original;
+} Target;
+
+/// Checks that `rva` holds `bytes` (16 of them).
+static bool code_matches(const uint32_t rva, const uint8_t* bytes) {
+    const uint8_t* code = wsmod_game_image_rva_to_ptr(rva, 16);
+    return code && memcmp(code, bytes, 16) == 0;
+}
+
+bool wsmod_game_locks_install() {
+    uint8_t resolve_bytes[RESOLVES][16];
+    Target targets[2 * TEXTURE_KINDS + 3 + RESOLVES + 2];
+    size_t n = 0;
+    TextureView* const views[TEXTURE_KINDS] = {view_0_detour, view_1_detour, view_2_detour};
+    TextureSampler* const samplers[TEXTURE_KINDS] = {sampler_0_detour, sampler_1_detour, sampler_2_detour};
+    for (size_t i = 0; i < TEXTURE_KINDS; i++) {
+        targets[n++] = (Target){VIEW_RVAS[i], VIEW_BYTES[i], (void*)views[i], (void**)&g_real_views[i]};
+        targets[n++] = (Target){SAMPLER_RVAS[i], SAMPLER_BYTES[i], (void*)samplers[i], (void**)&g_real_samplers[i]};
+    }
+    targets[n++] = (Target){LAYOUT_RVA, SHADER_GETTER_BYTES, (void*)layout_detour, (void**)&g_real_layout};
+    targets[n++] = (Target){
+            VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, (void*)vertex_shader_detour, (void**)&g_real_vertex_shader,
+        };
+    targets[n++] = (Target){
+            PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, (void*)pixel_shader_detour, (void**)&g_real_pixel_shader,
+        };
+    Resolve* const resolves[RESOLVES] = {
+            resolve_0_detour, resolve_1_detour, resolve_2_detour, resolve_3_detour, resolve_4_detour,
+            resolve_5_detour, resolve_6_detour,
+        };
+    for (size_t i = 0; i < RESOLVES; i++) {
+        memcpy(resolve_bytes[i], RESOLVE_BYTES, sizeof RESOLVE_BYTES);
+        resolve_bytes[i][RESOLVE_PENDING_AT] = RESOLVE_PENDING[i];
+        targets[n++] = (Target){RESOLVE_RVAS[i], resolve_bytes[i], (void*)resolves[i], (void**)&g_real_resolves[i]};
+    }
+    targets[n++] = (Target){
+            HANDLE_RESOLVE_RVA, HANDLE_RESOLVE_BYTES, (void*)handle_resolve_detour, (void**)&g_real_handle_resolve,
+        };
+    targets[n++] = (Target){
+            HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour, (void**)&g_real_handle_texture,
+        };
+    static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2, "every target listed");
+
+    for (size_t i = 0; i < n; i++) {
+        if (!code_matches(targets[i].rva, targets[i].bytes)) {
+            wsmod_log("parallel_draws: the game's code at RVA 0x%x is not the build this knows", targets[i].rva);
+            return false;
+        }
+    }
+    for (size_t i = 0; i < n; i++) {
+        if (!wsmod_hook_install(targets[i].rva, targets[i].detour, targets[i].original)) {
+            wsmod_log("parallel_draws: could not hook the game's code at RVA 0x%x", targets[i].rva);
+            return false;
+        }
+    }
+    return true;
+}

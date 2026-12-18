@@ -79,17 +79,25 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
-/// The shader to draw with in place of `bound`, from what pixel_shader_made kept on it; nullptr for none.
-static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
-    if (bound == g_last_shader) {
-        return g_last_detail;
-    }
+/// The shader that pixel_shader_made kept on `bound`, or nullptr for none: read without any cache, so it can be
+/// asked on several threads at once (it only reads the shader's private data). The game's shader keeps the
+/// reference, so the one returned lives as long as `bound` does.
+static ID3D11PixelShader* kept_detail(ID3D11PixelShader* bound) {
     ID3D11PixelShader* detail = nullptr;
     UINT size = sizeof detail;
     if (FAILED(ID3D11PixelShader_GetPrivateData(bound, &DETAIL_GUID, &size, &detail)) || size != sizeof detail) {
         detail = nullptr;
     }
     RELEASE(detail); // GetPrivateData added a reference; the game's shader holds one for as long as it lives
+    return detail;
+}
+
+/// The shader to draw with in place of `bound`, from what pixel_shader_made kept on it; nullptr for none.
+static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
+    if (bound == g_last_shader) {
+        return g_last_detail;
+    }
+    ID3D11PixelShader* detail = kept_detail(bound);
     RELEASE(g_last_shader);
     ID3D11PixelShader_AddRef(bound);
     g_last_shader = bound;
@@ -248,6 +256,17 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return detail;
 }
 
+/// Before each of the game's draws recorded on another thread (parallel_draws): a terrain draw is made with the
+/// shader that has detail, as on the immediate context. Thread-safe: no cache, and debug_log_cost's switching and
+/// timing are for the immediate context's draws only.
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c) {
+    ID3D11PixelShader* bound = nullptr;
+    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
+    ID3D11PixelShader* detail = bound ? kept_detail(bound) : nullptr;
+    RELEASE(bound); // the context keeps it
+    return detail;
+}
+
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device;
     atomic_store(&g_context, immediate);
@@ -256,6 +275,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .pixel_shader_made = pixel_shader_made, .before_draw = before_draw,
+        .before_recorded_draw = before_recorded_draw,
     };
 
 /// Reads the settings and asks to be told about the game's device.

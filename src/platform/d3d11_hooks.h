@@ -59,6 +59,12 @@ typedef struct {
     /// `count` can be D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL.
     void (*before_set_targets)(ID3D11DeviceContext* context, UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth);
+    /// Before each draw on a deferred context given to wsmod_d3d11_watch_deferred: the game's draws that are
+    /// recorded on other threads (parallel_draws). May return a pixel shader to draw with in place of the game's for
+    /// this one draw (the first listener that returns one wins), or nullptr. It is called on several threads at once,
+    /// so it must be thread-safe, and it is not given the draw's arguments. These draws are never passed to
+    /// before_draw or after_draw, so a listener that follows the immediate context's order of draws never sees them.
+    ID3D11PixelShader* (*before_recorded_draw)(ID3D11DeviceContext* context);
 } WSModD3D11Listener;
 
 /// Registers a listener (the struct must outlive the process: a static one). The first call hooks
@@ -68,6 +74,14 @@ typedef struct {
 /// @param listener  What to tell it.
 /// @return False if D3D11CreateDevice cannot be hooked or there are too many listeners; the reason is logged.
 [[nodiscard]] bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener);
+
+/// Call for each deferred context on which the game's draws are recorded, before the first draw on it: from then
+/// on the listeners' before_recorded_draw is told about each draw on it. The first call hooks the deferred contexts'
+/// draw calls (when they are not the immediate context's, which are hooked already).
+///
+/// @param deferred  The deferred context; it must live as long as the process.
+/// @return False if the draw calls cannot be hooked or too many contexts are watched; the reason is logged.
+[[nodiscard]] bool wsmod_d3d11_watch_deferred(ID3D11DeviceContext* deferred);
 
 /// From now on, logs every 10 seconds the CPU time each listener's callbacks take on the thread that renders (for a
 /// feature's debug_log_cost). Call it from apply, after wsmod_d3d11_listen.
