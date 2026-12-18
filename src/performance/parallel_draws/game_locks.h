@@ -24,6 +24,8 @@
 
 #include "lock_cost.h"
 
+#include <windows.h>
+
 /// Call once, from the feature's apply: checks the functions' code and hooks them all.
 ///
 /// @return False if a function is not the build this knows or cannot be hooked; the reason is logged.
@@ -39,6 +41,12 @@ void wsmod_game_locks_set_recording(bool on);
 ///
 /// @param out  Receives it.
 void wsmod_game_locks_take_cost(WSModLockCost * out);
+
+/// Call once for each recording thread, before it first records: only those threads, and the thread that renders,
+/// take the lock or leave resolves to the thread that renders; the game's own threads never do.
+///
+/// @param id  The thread's id.
+void wsmod_game_locks_add_recording_thread(DWORD id);
 
 /// Call on the thread that renders after the recording threads have finished (with wsmod_game_locks_set_recording
 /// false): gives the streamed loads that a recording thread found unfinished, and left, the resolve's finishing step

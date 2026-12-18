@@ -168,6 +168,16 @@ uint8_t* wsmod_game_renderer_object() {
     return g_renderer_pointer ? *g_renderer_pointer : nullptr;
 }
 
+ID3D11DeviceContext* wsmod_game_renderer_context() {
+    const uint8_t* renderer = wsmod_game_renderer_object();
+    if (!renderer) {
+        return nullptr;
+    }
+    ID3D11DeviceContext* context;
+    memcpy(&context, renderer + WSMOD_RENDERER_CONTEXT, sizeof context);
+    return context;
+}
+
 bool wsmod_game_renderer_shaders_loaded() {
     void* default_vs;
     memcpy(&default_vs, *g_renderer_pointer + RENDERER_DEFAULT_VS, sizeof default_vs);

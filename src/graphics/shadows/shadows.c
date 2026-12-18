@@ -34,6 +34,7 @@
 #include <math.h>
 #include <stdatomic.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SHADOW_ROWS 15 // cb1[0..14]
@@ -124,8 +125,9 @@ static UINT g_camera_rows; // of cb0, copied after cb1
 /// What the draws into the map are given instead of the game's, set once for the whole shadow pass: Direct3D keeps
 /// state between draws, so each draw only checks whether the game has set its own since (swapping and putting back
 /// around every one of its ~580 draws cost a dozen calls each). When the pass ends, the game's own state goes back,
-/// exactly as it had it: its engine may skip setting what it thinks is still set.
-static struct {
+/// exactly as it had it: its engine may skip setting what it thinks is still set. g_map_pass is the immediate
+/// context's; each recording of the pass on another thread (parallel_draws) has its own, started from it.
+typedef struct {
     bool active; // our state is bound for the pass
     ID3D11RasterizerState* bound_raster; // what is bound now, ours or the game's (identity only)
     ID3D11RasterizerState* game_raster; // the game's, with a reference, when ours is bound
@@ -139,7 +141,9 @@ static struct {
     D3D11_RECT game_scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT game_scissor_count;
     bool scissor_swapped;
-} g_map_pass;
+} MapPass;
+
+static MapPass g_map_pass;
 
 /// One of the shadow-map draws caught.
 typedef struct {
@@ -1549,9 +1553,10 @@ static struct {
 } g_biased[BIASED_STATES];
 
 static unsigned g_biased_next;
+static SRWLOCK g_biased_lock = SRWLOCK_INIT; // recordings on other threads ask for them too
 
-/// The game's rasterizer state with the depth bias `bias`, made once.
-static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const int bias) {
+/// The game's rasterizer state with the depth bias `bias`, made once. Call with g_biased_lock held.
+static ID3D11RasterizerState* biased_state_locked(ID3D11RasterizerState* game, const int bias) {
     for (unsigned i = 0; i < BIASED_STATES; i++) {
         if (g_biased[i].game == game && g_biased[i].bias == bias) {
             return g_biased[i].ours;
@@ -1572,6 +1577,18 @@ static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const in
     g_biased[slot].game = game;
     g_biased[slot].bias = bias;
     g_biased[slot].ours = ours;
+    return ours;
+}
+
+/// biased_state_locked, under g_biased_lock, with a reference for the caller: another thread may replace the state's
+/// slot before the caller binds it.
+static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const int bias) {
+    AcquireSRWLockExclusive(&g_biased_lock);
+    ID3D11RasterizerState* ours = biased_state_locked(game, bias);
+    if (ours) {
+        ID3D11RasterizerState_AddRef(ours);
+    }
+    ReleaseSRWLockExclusive(&g_biased_lock);
     return ours;
 }
 
@@ -1607,21 +1624,21 @@ static bool map_viewport(const D3D11_VIEWPORT* game, D3D11_VIEWPORT* ours, float
 /// For the game's rasterizer state `game` (with a reference, which this takes): the same with the depth bias as much
 /// smaller as our texels are, bound for the pass; or, if nothing changes, the game's left bound. With a scissor
 /// rectangle, the whole of our map.
-static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game) {
-    if (g_map_pass.raster_swapped) {
-        RELEASE(g_map_pass.game_raster);
-        g_map_pass.game_raster = nullptr;
-        g_map_pass.raster_swapped = false;
+static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game, MapPass* pass) {
+    if (pass->raster_swapped) {
+        RELEASE(pass->game_raster);
+        pass->game_raster = nullptr;
+        pass->raster_swapped = false;
     }
-    g_map_pass.bound_raster = game;
+    pass->bound_raster = game;
     if (!game) {
         return; // the default state: no bias to make smaller, no scissor
     }
     D3D11_RASTERIZER_DESC desc;
     ID3D11RasterizerState_GetDesc(game, &desc);
-    const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, g_map_pass.texel_factor);
-    g_map_pass.scissor_on = desc.ScissorEnable && g_map_pass.texel_factor != 1.0f;
-    if (g_log_shadow) {
+    const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, pass->texel_factor);
+    pass->scissor_on = desc.ScissorEnable && pass->texel_factor != 1.0f;
+    if (g_log_shadow && pass == &g_map_pass) {
         bool seen = false;
         for (unsigned i = 0; i < g_logged_biases && !seen; i++) {
             seen = g_logged_bias[i][0] == desc.DepthBias && g_logged_bias[i][1] == bias;
@@ -1638,13 +1655,14 @@ static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game) {
         return;
     }
     ID3D11DeviceContext_RSSetState(c, ours);
-    g_map_pass.bound_raster = ours;
-    g_map_pass.game_raster = game; // keeps the reference until the pass ends
-    g_map_pass.raster_swapped = true;
+    ID3D11RasterizerState_Release(ours); // the context keeps it while it is bound
+    pass->bound_raster = ours;
+    pass->game_raster = game; // keeps the reference until the pass ends
+    pass->raster_swapped = true;
 }
 
 /// With a scissor rectangle: the whole of our map, unless it still is (the game's is for its own size of map).
-static void map_scissor(ID3D11DeviceContext* c) {
+static void map_scissor(ID3D11DeviceContext* c, MapPass* pass) {
     D3D11_RECT rects[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
     ID3D11DeviceContext_RSGetScissorRects(c, &count, rects);
@@ -1653,53 +1671,53 @@ static void map_scissor(ID3D11DeviceContext* c) {
         return;
     }
     // what is bound is the game's (its first, or one it set since): that is what goes back when the pass ends
-    memcpy(g_map_pass.game_scissors, rects, count * sizeof rects[0]);
-    g_map_pass.game_scissor_count = count;
-    g_map_pass.scissor_swapped = true;
+    memcpy(pass->game_scissors, rects, count * sizeof rects[0]);
+    pass->game_scissor_count = count;
+    pass->scissor_swapped = true;
     ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
 }
 
 /// At each draw into the map: our viewport and rasterizer state bound, unless they still are.
-static void map_draw(ID3D11DeviceContext* c) {
+static void map_draw(ID3D11DeviceContext* c, MapPass* pass) {
     D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
     ID3D11DeviceContext_RSGetViewports(c, &count, viewports);
-    const bool new_viewport = !g_map_pass.active || !count ||
-        memcmp(&viewports[0], &g_map_pass.bound_viewport, sizeof viewports[0]) != 0;
+    const bool new_viewport = !pass->active || !count ||
+        memcmp(&viewports[0], &pass->bound_viewport, sizeof viewports[0]) != 0;
     if (new_viewport && count) {
         // the game set a viewport of its own (or the pass begins): ours from it
-        if (g_map_pass.viewport_swapped) {
-            g_map_pass.viewport_swapped = false; // the game replaced ours; its own is what it set now
+        if (pass->viewport_swapped) {
+            pass->viewport_swapped = false; // the game replaced ours; its own is what it set now
         }
         D3D11_VIEWPORT ours;
-        if (map_viewport(&viewports[0], &ours, &g_map_pass.texel_factor)) {
-            memcpy(g_map_pass.game_viewports, viewports, count * sizeof viewports[0]);
-            g_map_pass.game_viewport_count = count;
+        if (map_viewport(&viewports[0], &ours, &pass->texel_factor)) {
+            memcpy(pass->game_viewports, viewports, count * sizeof viewports[0]);
+            pass->game_viewport_count = count;
             viewports[0] = ours;
             ID3D11DeviceContext_RSSetViewports(c, count, viewports);
-            g_map_pass.viewport_swapped = true;
+            pass->viewport_swapped = true;
         }
-        g_map_pass.bound_viewport = viewports[0];
+        pass->bound_viewport = viewports[0];
     }
     ID3D11RasterizerState* raster = nullptr;
     ID3D11DeviceContext_RSGetState(c, &raster);
-    if (!g_map_pass.active || new_viewport || raster != g_map_pass.bound_raster) {
+    if (!pass->active || new_viewport || raster != pass->bound_raster) {
         // the game set a state of its own (or the pass or its viewport is new: the bias follows the texels)
-        if (g_map_pass.raster_swapped && raster == g_map_pass.bound_raster) {
+        if (pass->raster_swapped && raster == pass->bound_raster) {
             // ours is still bound, the texels changed: from the game's state again
             ID3D11RasterizerState_Release(raster);
-            raster = g_map_pass.game_raster;
+            raster = pass->game_raster;
             ID3D11RasterizerState_AddRef(raster);
         }
-        map_raster(c, raster); // takes the reference
+        map_raster(c, raster, pass); // takes the reference
     }
     else {
         RELEASE(raster);
     }
-    if (g_map_pass.scissor_on) {
-        map_scissor(c);
+    if (pass->scissor_on) {
+        map_scissor(c, pass);
     }
-    g_map_pass.active = true;
+    pass->active = true;
 }
 
 /// When the shadow pass ends: the game's own state back, exactly as it had it.
@@ -2486,14 +2504,20 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         census_capture(c);
     }
     if (g_into_map) {
-        map_draw(c);
-        if (g_characters && !g_chars.broken && !g_chars.paused) {
+        map_draw(c, &g_map_pass);
+        if (g_characters && !g_chars.broken) {
             LARGE_INTEGER start = {};
             if (g_log_cost) {
                 QueryPerformanceCounter(&start);
             }
             UINT rows = 0;
-            g_chars.redraw = character_draw(c, &rows) && near_draw(c, rows);
+            const bool character = character_draw(c, &rows);
+            if (character) {
+                // drawn a second time and counted in order: it must stay on this context (also while debug_log_cost
+                // pauses the character map, so parallel_draws, which learns which draws are kept, keeps it then too)
+                wsmod_d3d11_keep_draw();
+            }
+            g_chars.redraw = character && !g_chars.paused && near_draw(c, rows);
             if (g_log_cost) {
                 LARGE_INTEGER end;
                 QueryPerformanceCounter(&end);
@@ -2647,11 +2671,64 @@ static void after_played_back(ID3D11DeviceContext* c) {
     filter_draw_seen(c);
 }
 
+/// The state of one recording of the game's draws on another thread (parallel_draws): when they go into the map,
+/// the map pass as on the immediate context, started from it.
+typedef struct {
+    MapPass pass; // its game_raster, when swapped, with a reference of its own
+} MapRecording;
+
+/// While debug_log_shadow is on, every draw of a shadow pass is read on the immediate context: none are recorded.
+static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
+    return !g_log_shadow;
+}
+
+/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound).
+static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
+                             [[maybe_unused]] ID3D11DeviceContext* deferred) {
+    if (!g_into_map) {
+        return nullptr;
+    }
+    MapRecording* recording = calloc(1, sizeof *recording);
+    if (!recording) {
+        return nullptr; // its draws keep the game's state: the shadows are as without the refit for a frame
+    }
+    recording->pass = g_map_pass;
+    if (recording->pass.raster_swapped && recording->pass.game_raster) {
+        ID3D11RasterizerState_AddRef(recording->pass.game_raster);
+    }
+    return recording;
+}
+
+/// A recording's draws are given what the immediate context's would be: nothing to put back (its command list
+/// leaves the deferred context, and the immediate context's state is kept when it is played back).
+static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void* session) {
+    MapRecording* recording = session;
+    if (!recording) {
+        return;
+    }
+    if (recording->pass.raster_swapped) {
+        RELEASE(recording->pass.game_raster);
+    }
+    free(recording);
+}
+
+/// Before a recorded draw into the map: our viewport, rasterizer state and scissor, as at a draw on the immediate
+/// context.
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session) {
+    MapRecording* recording = session;
+    if (recording) {
+        map_draw(c, &recording->pass);
+    }
+    return nullptr;
+}
+
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .pixel_shader_made = pixel_shader_made,
         .vertex_shader_made = vertex_shader_made, .texture_making = texture_making,
         .before_draw = before_draw,
         .after_draw = after_draw, .before_set_targets = before_set_targets, .after_played_back = after_played_back,
+        .recording_allowed = recording_allowed, .recording_begin = recording_begin, .recording_end = recording_end,
+        .before_recorded_draw = before_recorded_draw,
     };
 
 /// Reads the settings and asks to be told about the game's device.

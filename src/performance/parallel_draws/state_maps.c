@@ -151,16 +151,22 @@ static void state_flush_detour(uint8_t* renderer) {
     }
     WSModRendererCopy* copy = wsmod_recorders_copy_of(renderer);
     if (!copy) {
-        // the game's own renderer: while threads record (from another of the game's threads, as the thread that
-        // renders records through its copy), it may add to the maps they read, so it waits for them
-        const bool recording = wsmod_game_locks_recording();
-        if (recording) {
-            take_lock(true);
+        if (!wsmod_game_locks_recording()) {
+            g_real_state_flush(renderer);
+            return;
         }
+        // the game's own renderer while threads record (the thread that renders drawing beside them, or another of
+        // the game's threads): it may add to the maps they read. Like a copy: shared when it only looks states up.
+        take_lock(false);
+        if (states_known(renderer, renderer, dirty)) {
+            g_real_state_flush(renderer);
+            ReleaseSRWLockShared(&g_lock);
+            return;
+        }
+        ReleaseSRWLockShared(&g_lock);
+        take_lock(true);
         g_real_state_flush(renderer);
-        if (recording) {
-            ReleaseSRWLockExclusive(&g_lock);
-        }
+        ReleaseSRWLockExclusive(&g_lock);
         return;
     }
     uint8_t* original = wsmod_recorders_fork_renderer();

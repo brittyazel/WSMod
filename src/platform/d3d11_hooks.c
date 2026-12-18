@@ -147,24 +147,33 @@ static DrawIndexed* g_real_deferred_draw_indexed;
 static DrawInstanced* g_real_deferred_draw_instanced;
 static DrawIndexedInstanced* g_real_deferred_draw_indexed_instanced;
 
-/// Whether `c` is a deferred context given to wsmod_d3d11_watch_deferred.
-static bool is_watched(const ID3D11DeviceContext* c) {
+// each listener's state for the recording on each watched deferred context (recording_begin), by its index in
+// g_deferred: written on the thread that renders before the recording thread starts, read by that thread
+static void* g_sessions[MAX_DEFERRED][MAX_LISTENERS];
+// a listener kept one of the immediate context's draws (wsmod_d3d11_keep_draw; only its thread reads or writes it)
+static bool g_kept;
+
+/// Which watched deferred context `c` is: its index in g_deferred, or -1.
+static int watched_index(const ID3D11DeviceContext* c) {
     const size_t count = atomic_load_explicit(&g_deferred_count, memory_order_acquire);
     for (size_t i = 0; i < count; i++) {
         if (atomic_load_explicit(&g_deferred[i], memory_order_relaxed) == c) {
-            return true;
+            return (int)i;
         }
     }
-    return false;
+    return -1;
 }
 
-/// Tells each listener about a draw recorded on a watched deferred context. Returns the shader to draw with
-/// instead, or nullptr. Runs on the recording thread.
-static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c) {
+/// Tells each listener about a draw recorded on a watched deferred context (its index `index`, or -1 for one that is
+/// not watched: then nothing). Returns the shader to draw with instead, or nullptr. Runs on the recording thread.
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, const int index) {
+    if (index < 0) {
+        return nullptr;
+    }
     ID3D11PixelShader* instead = nullptr;
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_recorded_draw) {
-            ID3D11PixelShader* shader = g_listeners[i]->before_recorded_draw(c);
+            ID3D11PixelShader* shader = g_listeners[i]->before_recorded_draw(c, g_sessions[index][i]);
             if (!instead) {
                 instead = shader;
             }
@@ -177,7 +186,7 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c) {
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         // a deferred context that shares the immediate context's draw calls comes through here too
-        return is_watched(c) ? before_recorded_draw(c) : nullptr;
+        return before_recorded_draw(c, watched_index(c));
     }
     g_draw = *draw;
     ID3D11PixelShader* instead = nullptr;
@@ -336,7 +345,7 @@ static void STDMETHODCALLTYPE set_targets_and_views_detour(ID3D11DeviceContext* 
 // passed on, to before_recorded_draw
 
 static void STDMETHODCALLTYPE deferred_draw_detour(ID3D11DeviceContext* c, const UINT count, const UINT first) {
-    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c));
     if (!instead) {
         g_real_deferred_draw(c, count, first);
         return;
@@ -348,7 +357,7 @@ static void STDMETHODCALLTYPE deferred_draw_detour(ID3D11DeviceContext* c, const
 
 static void STDMETHODCALLTYPE deferred_draw_indexed_detour(ID3D11DeviceContext* c, const UINT count,
                                                            const UINT first, const INT base) {
-    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c));
     if (!instead) {
         g_real_deferred_draw_indexed(c, count, first, base);
         return;
@@ -361,7 +370,7 @@ static void STDMETHODCALLTYPE deferred_draw_indexed_detour(ID3D11DeviceContext* 
 static void STDMETHODCALLTYPE deferred_draw_instanced_detour(ID3D11DeviceContext* c, const UINT count,
                                                              const UINT instances, const UINT first,
                                                              const UINT first_instance) {
-    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c));
     if (!instead) {
         g_real_deferred_draw_instanced(c, count, instances, first, first_instance);
         return;
@@ -374,7 +383,7 @@ static void STDMETHODCALLTYPE deferred_draw_instanced_detour(ID3D11DeviceContext
 static void STDMETHODCALLTYPE deferred_draw_indexed_instanced_detour(ID3D11DeviceContext* c, const UINT count,
                                                                      const UINT instances, const UINT first,
                                                                      const INT base, const UINT first_instance) {
-    ID3D11PixelShader* instead = is_watched(c) ? before_recorded_draw(c) : nullptr;
+    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c));
     if (!instead) {
         g_real_deferred_draw_indexed_instanced(c, count, instances, first, base, first_instance);
         return;
@@ -603,6 +612,49 @@ static bool hook_deferred(const ID3D11DeviceContext* deferred) {
         }
     }
     return true;
+}
+
+bool wsmod_d3d11_recording_allowed(ID3D11DeviceContext* immediate) {
+    for (size_t i = 0; i < g_listener_count; i++) {
+        if (g_listeners[i]->recording_allowed && !g_listeners[i]->recording_allowed(immediate)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void wsmod_d3d11_recording_begin(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred) {
+    const int index = watched_index(deferred);
+    if (index < 0) {
+        return;
+    }
+    for (size_t i = 0; i < g_listener_count; i++) {
+        g_sessions[index][i] = g_listeners[i]->recording_begin ? g_listeners[i]->recording_begin(immediate, deferred)
+                                                               : nullptr;
+    }
+}
+
+void wsmod_d3d11_recording_end(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred) {
+    const int index = watched_index(deferred);
+    if (index < 0) {
+        return;
+    }
+    for (size_t i = 0; i < g_listener_count; i++) {
+        if (g_listeners[i]->recording_end) {
+            g_listeners[i]->recording_end(immediate, g_sessions[index][i]);
+        }
+        g_sessions[index][i] = nullptr;
+    }
+}
+
+void wsmod_d3d11_keep_draw() {
+    g_kept = true;
+}
+
+bool wsmod_d3d11_take_kept() {
+    const bool kept = g_kept;
+    g_kept = false;
+    return kept;
 }
 
 void wsmod_d3d11_played_back(ID3D11DeviceContext* immediate) {

@@ -14,6 +14,10 @@
 #ifndef WSMOD_PARALLEL_DRAWS_GAME_RENDERER_H
 #define WSMOD_PARALLEL_DRAWS_GAME_RENDERER_H
 
+#define COBJMACROS
+#include <windows.h>
+#include <d3d11.h>
+
 #include <stdint.h>
 
 /// Call once, from the feature's apply, before installing anything that uses the renderer.
@@ -46,6 +50,11 @@ void wsmod_game_renderer_install(uint32_t threads);
 ///
 /// @return The object, or nullptr if the game has not made it yet.
 [[nodiscard]] uint8_t* wsmod_game_renderer_object();
+
+/// Call to get the immediate context the renderer draws on.
+///
+/// @return The context, or nullptr if the game has not made the renderer yet.
+[[nodiscard]] ID3D11DeviceContext* wsmod_game_renderer_context();
 
 /// Call to ask whether the renderer has loaded its default vertex shader, which its shader flush loads from disk
 /// the first time it needs it: until then, nothing is recorded.

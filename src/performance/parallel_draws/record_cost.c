@@ -44,8 +44,11 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t now, const uin
               (double)cost->game.wait_ticks * ms);
     char shares[512] = "";
     size_t used = 0;
-    for (size_t i = 0; i < WSMOD_MAX_RECORDERS && cost->share_calls[i] != 0 && used < sizeof shares; i++) {
-        const int n = snprintf(shares + used, sizeof shares - used, "%s%.1f/%.0f/%.3f", i ? ", " : "",
+    for (size_t i = 0; i < WSMOD_MAX_RECORDERS && used < sizeof shares; i++) {
+        if (cost->share_calls[i] == 0 && cost->share_ticks[i] == 0) {
+            continue; // not used (slot 0 records calls, or draws beside the recording)
+        }
+        const int n = snprintf(shares + used, sizeof shares - used, "%s%.1f/%.0f/%.3f", used ? ", " : "",
                                (double)cost->share_calls[i] / loops, (double)cost->share_weight[i] / loops,
                                (double)cost->share_ticks[i] * ms);
         used += n > 0 ? (size_t)n : sizeof shares;

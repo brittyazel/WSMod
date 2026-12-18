@@ -7,8 +7,8 @@
 // there (nearly always) the flush only reads the maps and runs under a shared lock, alongside the other recorders'.
 // Otherwise it may add to them, so it runs under the exclusive lock with the copy's headers taken from the game's
 // renderer before and given back after, so an addition is seen by every renderer (and a map that grows is not left
-// freed under one). While threads record, a flush on the game's own renderer (from another of its threads) takes the
-// exclusive lock too.
+// freed under one). While threads record, a flush on the game's own renderer (the thread that renders drawing beside
+// them, or another of the game's threads) does the same: shared when it only looks states up, exclusive otherwise.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

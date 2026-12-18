@@ -258,8 +258,8 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 
 /// Before each of the game's draws recorded on another thread (parallel_draws): a terrain draw is made with the
 /// shader that has detail, as on the immediate context. Thread-safe: no cache, and debug_log_cost's switching and
-/// timing are for the immediate context's draws only.
-static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c) {
+/// timing are for the immediate context's draws only. It keeps no state for a recording (`session` is nullptr).
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, [[maybe_unused]] void* session) {
     ID3D11PixelShader* bound = nullptr;
     ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
     ID3D11PixelShader* detail = bound ? kept_detail(bound) : nullptr;

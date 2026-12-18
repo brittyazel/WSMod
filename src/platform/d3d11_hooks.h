@@ -59,12 +59,23 @@ typedef struct {
     /// `count` can be D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL.
     void (*before_set_targets)(ID3D11DeviceContext* context, UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth);
+    /// On the thread that renders, before the game's draws are recorded on other threads (parallel_draws), once for
+    /// all of them: false to have them drawn on the immediate context as before (as while the listener captures a
+    /// pass of its own).
+    bool (*recording_allowed)(ID3D11DeviceContext* immediate);
+    /// On the thread that renders, once for each deferred context before its thread records on it (it starts with the
+    /// immediate context's state): the listener's state for that recording, started from what it keeps for the
+    /// immediate context now, or nullptr. before_recorded_draw is given it; recording_end frees it.
+    void* (*recording_begin)(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred);
+    /// On the thread that renders, after that recording was played back on the immediate context.
+    void (*recording_end)(ID3D11DeviceContext* immediate, void* session);
     /// Before each draw on a deferred context given to wsmod_d3d11_watch_deferred: the game's draws that are
-    /// recorded on other threads (parallel_draws). May return a pixel shader to draw with in place of the game's for
-    /// this one draw (the first listener that returns one wins), or nullptr. It is called on several threads at once,
-    /// so it must be thread-safe, and it is not given the draw's arguments. These draws are never passed to
-    /// before_draw or after_draw, so a listener that follows the immediate context's order of draws never sees them.
-    ID3D11PixelShader* (*before_recorded_draw)(ID3D11DeviceContext* context);
+    /// recorded on other threads (parallel_draws). `session` is what recording_begin returned for the context. May
+    /// return a pixel shader to draw with in place of the game's for this one draw (the first listener that returns
+    /// one wins), or nullptr. It is called on several threads at once (each with its own session), so what else it
+    /// reads must not change meanwhile, and it is not given the draw's arguments. These draws are never passed to
+    /// before_draw or after_draw.
+    ID3D11PixelShader* (*before_recorded_draw)(ID3D11DeviceContext* context, void* session);
     /// After command lists of recorded draws were played back on the immediate context (wsmod_d3d11_played_back),
     /// on the thread that renders: for a listener that notes when the game draws into its targets, the draws in
     /// them were made with the targets and states bound now, as if seen by before_draw.
@@ -86,6 +97,35 @@ typedef struct {
 /// @param deferred  The deferred context; it must live as long as the process.
 /// @return False if the draw calls cannot be hooked or too many contexts are watched; the reason is logged.
 [[nodiscard]] bool wsmod_d3d11_watch_deferred(ID3D11DeviceContext* deferred);
+
+/// Call on the thread that renders before recording the game's draws on other threads: asks each listener's
+/// recording_allowed.
+///
+/// @param immediate  The immediate context.
+/// @return False if a listener needs the draws on the immediate context this time.
+[[nodiscard]] bool wsmod_d3d11_recording_allowed(ID3D11DeviceContext* immediate);
+
+/// Call on the thread that renders before a deferred context given to wsmod_d3d11_watch_deferred records: each
+/// listener's recording_begin makes its state for the recording.
+///
+/// @param immediate  The immediate context.
+/// @param deferred   The deferred context.
+void wsmod_d3d11_recording_begin(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred);
+
+/// Call on the thread that renders after that recording was played back: each listener's recording_end.
+///
+/// @param immediate  The immediate context.
+/// @param deferred   The deferred context.
+void wsmod_d3d11_recording_end(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred);
+
+/// Call from a listener's before_draw: the draw must stay on the immediate context, in the game's order (shadows'
+/// characters, which it draws a second time and counts in order). wsmod_d3d11_take_kept tells.
+void wsmod_d3d11_keep_draw();
+
+/// Call on the thread that renders to ask whether a listener kept one of the draws since the last call.
+///
+/// @return True if one did.
+[[nodiscard]] bool wsmod_d3d11_take_kept();
 
 /// Call after playing command lists of the game's recorded draws back on the immediate context, on the thread that
 /// renders: tells each listener's after_played_back.
