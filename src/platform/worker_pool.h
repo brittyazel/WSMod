@@ -4,7 +4,8 @@
 // pool thread i, and returns once every share is done: whatever the threads wrote is then visible to the caller (the
 // job and its context are written before a thread is woken, and each thread's results before it reports itself done,
 // with acquire-release ordering). For work split so that no share waits for another's; a share that blocks on the
-// calling thread would never end. Runs are made from one thread at a time. The pool lives as long as the process.
+// calling thread would never end, except through wsmod_worker_pool_hand_to_caller, which the calling thread serves
+// while it waits. Runs are made from one thread at a time. The pool lives as long as the process.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -53,5 +54,20 @@ typedef struct WSModWorkerPool WSModWorkerPool;
 /// @param job      What each share runs.
 /// @param context  Passed to `job`.
 void wsmod_worker_pool_run(WSModWorkerPool* pool, size_t count, WSModWorkerJob* job, void* context);
+
+/// Work that a pool thread hands to the thread running the pool.
+///
+/// @param context  What was passed to wsmod_worker_pool_hand_to_caller.
+typedef void WSModCallerWork(void* context);
+
+/// Call from a pool thread's share during wsmod_worker_pool_run to have the thread that runs the pool do `work`: once
+/// its own share is done, while it waits for the others. Returns when it has. For work that must not run on a pool
+/// thread, such as a wait that only that thread can help along. `work` must not wait for any pool thread, nor for
+/// anything the calling share holds. Requests from several pool threads are done one after another.
+///
+/// @param pool     The pool.
+/// @param work     What to do.
+/// @param context  Passed to `work`.
+void wsmod_worker_pool_hand_to_caller(WSModWorkerPool* pool, WSModCallerWork* work, void* context);
 
 #endif

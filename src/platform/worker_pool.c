@@ -28,6 +28,11 @@ struct WSModWorkerPool {
     HANDLE done;
     WSModWorkerJob* job; ///< The run's, written before its threads are woken.
     void* context;
+    SRWLOCK handoff_lock; ///< One hand-off at a time.
+    HANDLE handoff_ready; ///< Set by a pool thread that hands work to the caller,
+    HANDLE handoff_done; ///< and by the caller once it has done it.
+    WSModCallerWork* handoff_work; ///< The hand-off's, written before handoff_ready is set.
+    void* handoff_context;
 };
 
 /// A pool thread: runs its share each time it is woken, and the last one of a run to finish wakes the caller. Runs for
@@ -49,8 +54,11 @@ WSModWorkerPool* wsmod_worker_pool_create(const size_t threads, const char* name
     if (!pool) {
         return nullptr;
     }
+    InitializeSRWLock(&pool->handoff_lock);
     pool->done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!pool->done) {
+    pool->handoff_ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    pool->handoff_done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!pool->done || !pool->handoff_ready || !pool->handoff_done) {
         wsmod_log("worker_pool: no event for the %s threads (error %lu): none started", name, GetLastError());
         return pool;
     }
@@ -84,7 +92,8 @@ DWORD wsmod_worker_pool_thread_id(const WSModWorkerPool* pool, const size_t inde
 }
 
 /// Wakes the threads after writing the run (setting an event orders what was written before it), runs share 0 here
-/// (and any share the pool has no thread for), then waits for the last thread.
+/// (and any share the pool has no thread for), then waits for the last thread, doing the work its threads hand over
+/// meanwhile. A thread that hands work over waits for it, so its share, and the run, cannot end before it is done.
 void wsmod_worker_pool_run(WSModWorkerPool* pool, const size_t count, WSModWorkerJob* job, void* context) {
     const size_t threads = count > 1 ? (count - 1 < pool->threads ? count - 1 : pool->threads) : 0;
     pool->job = job;
@@ -97,7 +106,22 @@ void wsmod_worker_pool_run(WSModWorkerPool* pool, const size_t count, WSModWorke
     for (size_t i = threads + 1; i < count; i++) {
         job(i, context); // more shares than threads: here, after its own
     }
-    if (threads > 0) {
-        WaitForSingleObject(pool->done, INFINITE);
+    const HANDLE events[2] = {pool->done, pool->handoff_ready};
+    while (threads > 0) {
+        const DWORD woken = WaitForMultipleObjects(2, events, FALSE, INFINITE);
+        if (woken != WAIT_OBJECT_0 + 1) {
+            break; // done (or the wait failed, which an event wait does not)
+        }
+        pool->handoff_work(pool->handoff_context);
+        SetEvent(pool->handoff_done);
     }
+}
+
+void wsmod_worker_pool_hand_to_caller(WSModWorkerPool* pool, WSModCallerWork* work, void* context) {
+    AcquireSRWLockExclusive(&pool->handoff_lock);
+    pool->handoff_work = work;
+    pool->handoff_context = context;
+    SetEvent(pool->handoff_ready);
+    WaitForSingleObject(pool->handoff_done, INFINITE);
+    ReleaseSRWLockExclusive(&pool->handoff_lock);
 }

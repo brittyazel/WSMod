@@ -85,6 +85,19 @@ static constexpr size_t HANDLE_FLAGS = 0x24;
 static constexpr uint32_t HANDLE_RESOLVED = 0x3;
 static constexpr size_t SOURCE_PENDING = 0x60;
 
+/// The shader sets' resolves (slot 4), which every bind of a set calls first: while the set's file is still loading
+/// (a load job at `pending`), they wait for the job with no time limit. FUN_1402962d0 is the vertex and pixel shader
+/// sets' (C_140b61ea8, C_140b61ed8: job at +0x40), FUN_1402ab7c0 C_140b61f10's (job at +0x28). The game's job wait
+/// helps run jobs on a thread of its job system (the one that renders) and only waits on any other, so a recording
+/// thread hands such a resolve to the thread that renders (see shader_resolve).
+static constexpr size_t SHADER_RESOLVES = 2;
+static constexpr uint32_t SHADER_RESOLVE_RVAS[SHADER_RESOLVES] = {0x2962d0, 0x2ab7c0};
+static constexpr size_t SHADER_RESOLVE_PENDING[SHADER_RESOLVES] = {0x40, 0x28};
+static constexpr uint8_t SHADER_RESOLVE_BYTES[SHADER_RESOLVES][16] = {
+        {0x40, 0x56, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x83, 0x79, 0x40, 0x00, 0x4c},
+        {0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9, 0x48, 0x8b, 0x49, 0x28, 0x48, 0x85, 0xc9},
+    };
+
 /// A texture's view from mip level `mip`.
 typedef void* TextureView(void* texture, uint32_t mip);
 /// A texture's sampler.
@@ -97,6 +110,8 @@ typedef void* ShaderVariant(void* shaders, uint32_t variant);
 typedef uint64_t Resolve(void* resource, void* context);
 /// A texture handle's texture getter (slot 7).
 typedef void* HandleTexture(void* handle);
+/// A shader set's resolve (slot 4). `budget` is what the game's binds pass: how long the job may be waited for.
+typedef uint64_t ShaderResolve(void* set, void* budget);
 
 // declared through the types, so the compiler checks that the detours match the functions they replace
 static TextureView view_0_detour;
@@ -117,6 +132,8 @@ static Resolve resolve_5_detour;
 static Resolve resolve_6_detour;
 static Resolve handle_resolve_detour;
 static HandleTexture handle_texture_detour;
+static ShaderResolve shader_resolve_0_detour;
+static ShaderResolve shader_resolve_1_detour;
 
 static TextureView* g_real_views[TEXTURE_KINDS];
 static TextureSampler* g_real_samplers[TEXTURE_KINDS];
@@ -126,6 +143,7 @@ static ShaderVariant* g_real_pixel_shader;
 static Resolve* g_real_resolves[RESOLVES];
 static Resolve* g_real_handle_resolve;
 static HandleTexture* g_real_handle_texture;
+static ShaderResolve* g_real_shader_resolves[SHADER_RESOLVES];
 
 // ---------------------------------------------------------------------------------------------------------------
 // the lock: taken again by the thread that holds it
@@ -208,6 +226,15 @@ void wsmod_game_locks_set_recording(const bool on) {
 /// the game's own threads).
 static bool on_recording_thread() {
     return atomic_load_explicit(&g_recording, memory_order_acquire) && is_recording_thread(GetCurrentThreadId());
+}
+
+/// The recording threads' pool, whose caller (the thread that renders) takes the shader resolves they hand over.
+static WSModWorkerPool* g_pool;
+/// Set once a hand-over has been logged.
+static atomic_bool g_said_handed;
+
+void wsmod_game_locks_set_pool(WSModWorkerPool* pool) {
+    g_pool = pool;
 }
 
 void wsmod_game_locks_add_recording_thread(const DWORD id) {
@@ -396,6 +423,46 @@ static void* handle_texture_detour(void* handle) {
     return texture;
 }
 
+/// A shader resolve handed to the thread that renders.
+typedef struct {
+    size_t index; ///< Which one (an index into SHADER_RESOLVE_RVAS).
+    void* set;
+    void* budget;
+    uint64_t result;
+} ShaderHandoff;
+
+/// Runs a handed-over shader resolve, on the thread that renders (worker_pool's caller, waiting for the recording
+/// threads): as the game would have, with its job wait able to help the job along.
+static void run_shader_resolve(void* context) {
+    ShaderHandoff* handoff = context;
+    handoff->result = g_real_shader_resolves[handoff->index](handoff->set, handoff->budget);
+}
+
+/// A shader set's resolve: when its file is still loading and this is a recording thread, handed to the thread that
+/// renders and waited for here. Not while this thread holds the lock: the thread that renders may be waiting for it.
+static uint64_t shader_resolve(const size_t index, void* set, void* budget) {
+    const bool loading = read_pointer(set, SHADER_RESOLVE_PENDING[index]) != nullptr;
+    const bool holding = atomic_load_explicit(&g_owner, memory_order_relaxed) == GetCurrentThreadId();
+    if (!loading || !g_pool || holding || !on_recording_thread()) {
+        return g_real_shader_resolves[index](set, budget);
+    }
+    if (!atomic_exchange(&g_said_handed, true)) {
+        wsmod_log("parallel_draws: a shader still loading was bound on a recording thread; the thread that renders "
+                  "waits for it (logged once)");
+    }
+    ShaderHandoff handoff = {.index = index, .set = set, .budget = budget, .result = 0};
+    wsmod_worker_pool_hand_to_caller(g_pool, run_shader_resolve, &handoff);
+    return handoff.result;
+}
+
+static uint64_t shader_resolve_0_detour(void* set, void* budget) {
+    return shader_resolve(0, set, budget);
+}
+
+static uint64_t shader_resolve_1_detour(void* set, void* budget) {
+    return shader_resolve(1, set, budget);
+}
+
 void wsmod_game_locks_finish_deferred() {
     const size_t taken = atomic_exchange_explicit(&g_deferred_count, 0, memory_order_relaxed);
     const size_t count = taken < DEFERRED_MAX ? taken : DEFERRED_MAX;
@@ -428,7 +495,7 @@ static Target target(const uint32_t rva, const uint8_t* bytes, void* detour, voi
 
 bool wsmod_game_locks_install() {
     uint8_t resolve_bytes[RESOLVES][16];
-    Target targets[2 * TEXTURE_KINDS + 3 + RESOLVES + 2];
+    Target targets[2 * TEXTURE_KINDS + 3 + RESOLVES + 2 + SHADER_RESOLVES];
     size_t n = 0;
     TextureView* const views[TEXTURE_KINDS] = {view_0_detour, view_1_detour, view_2_detour};
     TextureSampler* const samplers[TEXTURE_KINDS] = {sampler_0_detour, sampler_1_detour, sampler_2_detour};
@@ -454,7 +521,13 @@ bool wsmod_game_locks_install() {
                           (void**)&g_real_handle_resolve);
     targets[n++] = target(HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour,
                           (void**)&g_real_handle_texture);
-    static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2, "every target listed");
+    ShaderResolve* const shader_resolves[SHADER_RESOLVES] = {shader_resolve_0_detour, shader_resolve_1_detour};
+    for (size_t i = 0; i < SHADER_RESOLVES; i++) {
+        targets[n++] = target(SHADER_RESOLVE_RVAS[i], SHADER_RESOLVE_BYTES[i], (void*)shader_resolves[i],
+                              (void**)&g_real_shader_resolves[i]);
+    }
+    static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2 + SHADER_RESOLVES,
+                  "every target listed");
 
     for (size_t i = 0; i < n; i++) {
         if (!wsmod_game_image_matches(targets[i].rva, targets[i].bytes, 16)) {

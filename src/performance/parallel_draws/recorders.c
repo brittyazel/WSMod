@@ -88,6 +88,7 @@ bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint3
     }
     g_pool = wsmod_worker_pool_create(copies - 1, "parallel_draws recording");
     const size_t started = g_pool ? wsmod_worker_pool_threads(g_pool) : 0;
+    wsmod_game_locks_set_pool(g_pool);
     for (size_t i = 1; i <= started; i++) {
         wsmod_game_locks_add_recording_thread(wsmod_worker_pool_thread_id(g_pool, i));
     }

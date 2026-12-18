@@ -16,6 +16,11 @@
 // on without it, as when the game's streaming budget for the frame is spent), and once the recording is over the
 // thread that renders gives it the resolve's finishing step, without waiting (wsmod_game_locks_finish_deferred).
 //
+// A shader set's resolve cannot answer "not ready": the bind goes on to read the set. While the set's file is still
+// loading, it waits for the load job, which the game's job wait helps along only on the thread that renders. So a
+// recording thread hands that resolve to the thread that renders, which does it while it waits for the recording
+// threads (worker_pool's hand-over), as the game would have, and the recording thread waits for it.
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
@@ -23,6 +28,8 @@
 #define WSMOD_PARALLEL_DRAWS_GAME_LOCKS_H
 
 #include "lock_cost.h"
+
+#include "../../platform/worker_pool.h"
 
 #include <windows.h>
 
@@ -47,6 +54,12 @@ void wsmod_game_locks_take_cost(WSModLockCost* out);
 ///
 /// @param id  The thread's id.
 void wsmod_game_locks_add_recording_thread(DWORD id);
+
+/// Call once, with the pool the recording threads belong to: its caller, the thread that renders, takes the shader
+/// resolves they hand over.
+///
+/// @param pool  The pool.
+void wsmod_game_locks_set_pool(WSModWorkerPool* pool);
 
 /// Call on the thread that renders after the recording threads have finished (with wsmod_game_locks_set_recording
 /// false): gives the streamed loads that a recording thread found unfinished, and left, the resolve's finishing step
