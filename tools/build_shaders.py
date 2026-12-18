@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # every feature's shaders: (source, header, [(entry point, profile, C array name)])
 SHADERS = [
-    ('src/features/ssao/ssao.hlsl', 'src/features/ssao/ssao_shaders.h', [
+    ('src/graphics/ssao/ssao.hlsl', 'src/graphics/ssao/ssao_shaders.h', [
         ('fullscreen_vs', 'vs_4_0', 'ssao_fullscreen_vs'),
         ('occlusion_ps', 'ps_4_0', 'ssao_occlusion_ps'),
         ('blur_across_ps', 'ps_4_0', 'ssao_blur_across_ps'),
@@ -31,7 +31,7 @@ SHADERS = [
         ('direct_ps', 'ps_4_0', 'ssao_direct_ps'),
         ('direct_detail_ps', 'ps_4_0', 'ssao_direct_detail_ps'),
     ]),
-    ('src/features/shadows/shadows.hlsl', 'src/features/shadows/shadows_shaders.h', [
+    ('src/graphics/shadows/shadows.hlsl', 'src/graphics/shadows/shadows_shaders.h', [
         ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
         ('probe_cs', 'cs_5_0', 'shadows_probe_cs'),
         ('fullscreen_vs', 'vs_5_0', 'shadows_fullscreen_vs'),

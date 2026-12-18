@@ -1,0 +1,43 @@
+// registry.c - the list of shipped graphics features
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "registry.h"
+
+#include "shadows/shadows.h"
+#include "ssao/ssao.h"
+#include "terrain_fine_detail/terrain_fine_detail.h"
+
+// order matters: each feature registers its D3D11 listener as it runs, listeners are told in that order, and where
+// two answer the same call the first wins (platform/d3d11_hooks.h). This is the order they have always run in.
+static const WSModFeature* const FEATURES[] = {
+        &wsmod_ssao_feature,
+        &wsmod_shadows_feature,
+        &wsmod_terrain_fine_detail_feature,
+    };
+
+// The sections of a new settings.ini under the GRAPHICS banner: the one players notice most first.
+static const WSModFeature* const SETTINGS_ORDER[] = {
+        &wsmod_shadows_feature,
+        &wsmod_ssao_feature,
+        &wsmod_terrain_fine_detail_feature,
+    };
+static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
+
+// the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
+#define GRAPHICS_BANNER \
+        "# GRAPHICS: better rendering. On by default; none of them can be on together with frame_probe.\n"
+
+static const WSModSettingsGroup GROUP = WSMOD_SETTINGS_GROUP(SETTINGS_ORDER, GRAPHICS_BANNER);
+
+/// Returns the static list.
+const WSModFeature* const* wsmod_graphics_list(size_t* count) {
+    *count = sizeof FEATURES / sizeof FEATURES[0];
+    return FEATURES;
+}
+
+/// Returns the static group.
+const WSModSettingsGroup* wsmod_graphics_settings_group() {
+    return &GROUP;
+}

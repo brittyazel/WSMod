@@ -3,7 +3,7 @@
 // A round is the game's lighting draws (FillPS, LightSunSkyPS, LightPS) on one target through one viewport; it
 // ends at the first draw that is not lighting, or at a lighting draw on another target or through another viewport.
 // Only some rounds light the scene, and only those get the occlusion. What was learnt in the game, each a case in
-// tests/features/ssao/test_rounds.c:
+// tests/graphics/ssao/test_rounds.c:
 // - a round is decided at its first LightSunSkyPS draw, the first that reads the normals (t2) and the depth (t3).
 //   FillPS reads no textures, and what its draws have bound is whatever was left: nothing at first, the water's
 //   linear depth and normals in some views (which made whole scene rounds look like the water's). LightPS does not

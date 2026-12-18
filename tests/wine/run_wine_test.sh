@@ -88,9 +88,15 @@ expect "settings.ini has a [sender_tracer] section"    "$SETTINGS" "[sender_trac
 expect "settings.ini has a [packet_probe] section"     "$SETTINGS" "[packet_probe]"
 expect "settings.ini has a [message_injector] section" "$SETTINGS" "[message_injector]"
 expect "settings.ini has a [packet_log] section"       "$SETTINGS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -5 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper shadows ssao terrain_fine_detail " ]; then echo "ok   settings.ini: custom_server, url_mapper, shadows, ssao, terrain_fine_detail come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -6 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
+banners=$(grep -E '^# (SERVER|GRAPHICS|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
+if [ "$banners" = "SERVER GRAPHICS FIXES DIAGNOSTICS " ]; then echo "ok   settings.ini: a banner above each group, in order"
+else echo "FAIL settings.ini: the banners are $banners"; fail=1; fi
+before_graphics=$(sed -n '/^# GRAPHICS:/q;/^\[/p' "$SETTINGS" | tr -d '[]' | tr '\n' ' ')
+if [ "$before_graphics" = "custom_server url_mapper args_fixer " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
+else echo "FAIL settings.ini: before the graphics banner: $before_graphics"; fail=1; fi
 expect "settings.ini default: auth line"             "$SETTINGS" "auth = bezgelor.com"
 expect "settings.ini default: auth_nc line"          "$SETTINGS" "auth_nc = bezgelor.com"
 expect "settings.ini default: patcher line"          "$SETTINGS" "patcher = bezgelor.com"

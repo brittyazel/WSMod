@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "features/shadows/blob_shadow.h"
+#include "graphics/shadows/blob_shadow.h"
 #include <stddef.h>
 
 // test_blob_shadow: the hash is FNV-1a over the rows, whatever their pitch; only a 128x128 texture whose pixels hash

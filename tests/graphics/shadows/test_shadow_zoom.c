@@ -6,8 +6,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "features/shadows/game_rows.h"
-#include "features/shadows/shadow_zoom.h"
+#include "graphics/shadows/game_rows.h"
+#include "graphics/shadows/shadow_zoom.h"
 #include <math.h>
 #include <string.h>
 
@@ -91,7 +91,7 @@ static void test_shadow_zoom() {
     CHECK(near(span_u, 218.6f, 1.5f) && near(span_v, 218.6f, 1.5f));
     constexpr float no_up[4] = {};
     CHECK(near(wsmod_shadow_zoom_ground_span(GAME_ROWS[0], no_up), 1.0f / sqrtf(0.0022472f * 0.0022472f +
-                   0.000689629f * 0.000689629f + 0.0050865f * 0.0050865f), 0.01f));
+        0.000689629f * 0.000689629f + 0.0050865f * 0.0050865f), 0.01f));
     // the camera's distance: the nearest of the probe's points, sky (-1) left out
     constexpr float probe[] = {-1, 41.5f, 33.2f, -1, 35.0f};
     CHECK(wsmod_shadow_zoom_nearest(probe, 5) == 33.2f);

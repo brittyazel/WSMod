@@ -6,8 +6,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "features/shadows/game_rows.h"
-#include "features/shadows/near_characters.h"
+#include "graphics/shadows/game_rows.h"
+#include "graphics/shadows/near_characters.h"
 
 // test_near_characters: a character's first bone, taken through a light matrix made from the lighting's rows, comes
 // back at its view-space place; the player is the nearest body on the screen's middle line, not one off to the side or

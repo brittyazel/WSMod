@@ -1,29 +1,40 @@
-// registry - the list of every feature the loader ships with
+// registry - the list of every feature in src/features/
 //
 // The one place that names them all. The core never does: startup.c takes this list and runs the features
-// in order. Adding a feature means a new folder here and one line in registry.c.
+// in order. Features that change how the game renders live in src/graphics/ and have their own registry there.
+// Adding a feature means a new folder here and a line in registry.c's FEATURES and in one of its settings groups.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_REGISTRY_H
-#define WSMOD_REGISTRY_H
+#ifndef WSMOD_FEATURES_REGISTRY_H
+#define WSMOD_FEATURES_REGISTRY_H
 
 #include "../core/feature.h"
+#include "../core/settings.h"
 
 #include <stddef.h>
 
-/// Call to get the features to run at startup, in the order they run.
+/// Call to get the features to run at startup, in the order they run. Run them before the graphics features.
 ///
 /// @param count  Receives how many features the list has.
 /// @return The list; it has static lifetime.
-[[nodiscard]] const WSModFeature* const* wsmod_registry_list(size_t* count);
+[[nodiscard]] const WSModFeature* const* wsmod_features_list(size_t* count);
 
-/// Call to get the same features in the order their sections are written into a new settings.ini (the settings
-/// players change most first), which is not the order they run in. Pass it to wsmod_settings_load.
+/// Call to get the settings group for playing on a community server (custom_server, url_mapper, args_fixer): the
+/// first group in a new settings.ini.
 ///
-/// @param count  Receives how many features the list has (as many as wsmod_registry_list's).
-/// @return The list; it has static lifetime.
-[[nodiscard]] const WSModFeature* const* wsmod_registry_settings_list(size_t* count);
+/// @return The group; it has static lifetime.
+[[nodiscard]] const WSModSettingsGroup* wsmod_features_server_group();
+
+/// Call to get the settings group of fixes that only some players need.
+///
+/// @return The group; it has static lifetime.
+[[nodiscard]] const WSModSettingsGroup* wsmod_features_fixes_group();
+
+/// Call to get the settings group of diagnostics: the last group in a new settings.ini.
+///
+/// @return The group; it has static lifetime.
+[[nodiscard]] const WSModSettingsGroup* wsmod_features_diagnostics_group();
 
 #endif

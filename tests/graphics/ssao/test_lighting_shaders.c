@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "features/ssao/lighting_shaders.h"
+#include "graphics/ssao/lighting_shaders.h"
 #include <string.h>
 
 // test_lighting_shaders: the game's lighting shaders are found by checksum (bytes 4-19), with LightSunSkyPS's

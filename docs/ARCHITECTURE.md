@@ -10,7 +10,8 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe, ssao, shadows, terrain_fine_detail), skipping any with enabled = no
+                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe;
+                                    then the list in graphics/registry.c: ssao, shadows, terrain_fine_detail), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
     3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
     4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
@@ -37,8 +38,11 @@ Four layers, each allowed to use only those above it in this list:
 - `src/features/<name>/`: one folder per feature, built on core, platform and utils. A feature may include Windows headers
   (to write the detour for a system API) but never another feature. `src/features/registry.c` is the one place that
   lists them all.
+- `src/graphics/<name>/`: the same, for the features that change how the game renders (`ssao`, `shadows`,
+  `terrain_fine_detail`). Same rules as `src/features/`, and a graphics feature includes no feature from either folder.
+  `src/graphics/registry.c` lists them.
 - `src/startup.c`: the startup order (features, then patches, then mods) and the entry-point hook. It is
-  orchestration, so it is the one file allowed to use both core and features. The proxy (`src/proxy/`) calls only
+  orchestration, so it is the one file allowed to use both core and features (both registries). The proxy (`src/proxy/`) calls only
   `wsmod_startup_install()` and knows neither.
 
 `scripts/check_layering.sh` (run by `meson test --suite host`) enforces these include rules.
@@ -81,9 +85,9 @@ Four layers, each allowed to use only those above it in this list:
 | `patch` | check `expect`, then write; refuse on mismatch; apply a whole manifest file (read, parse, apply, log) | no |
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
 
-**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `registry.c` that is not switched off, then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_patch_apply_file`, then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
+**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `features/registry.c` and then every one in `graphics/registry.c` that is not switched off (the graphics features run last, so `frame_probe` has hooked D3D11 before them), then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_patch_apply_file`, then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
 
-**Features** (`src/features/`)
+**Features** (`src/features/`) and **graphics features** (`src/graphics/`, from `ssao` down)
 
 | Feature | Job | Host-tested |
 |---|---|---|
@@ -104,7 +108,10 @@ Four layers, each allowed to use only those above it in this list:
 
 ### Settings
 
-All settings live in one file, `wsmod/settings.ini`, with a `[section]` per feature named after it. The core owns
+All settings live in one file, `wsmod/settings.ini`, with a `[section]` per feature named after it, in four groups
+that each start with a banner: SERVER, GRAPHICS, FIXES and DIAGNOSTICS. Each registry hands `startup.c` its groups
+(`features/registry.c` the server, fixes and diagnostics groups, `graphics/registry.c` the graphics one), and
+`startup.c` puts them in that order for `wsmod_settings_load`. The core owns
 the file: `core/settings` creates it on first start from each feature's `default_settings` text, parses it with
 `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
@@ -121,6 +128,9 @@ server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`), off for a worka
 
 ### Adding a feature
 
+A feature that changes how the game renders goes in `src/graphics/` instead of `src/features/`; read that folder for
+the other in each step below.
+
 1. Make `src/features/<name>/<name>.c` and `.h`. Define one `const WSModFeature wsmod_<name>_feature` with the
    feature's `name`, whether it is `enabled_by_default`, a `description` (a comment written above its
    `[section]` line) and the `default_settings` text of its section (every key shown with its default value, none
@@ -134,10 +144,12 @@ server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`), off for a worka
    `apply` calls it and logs `[<name>] rejected, nothing changed (...)` on false. Add
    `tests/features/<name>/test_options.c`, which calls `check_options` (`tests/support/options_check.h`): it checks
    that every key is shown in the text and that the text reads back as the defaults.
-3. Add the `.c` files to `feature_sources` in `meson.build`, and the tests (`test_options.c`, and any for its other
+3. Add the `.c` files to `feature_sources` (or `graphics_sources`) in `meson.build`, and the tests (`test_options.c`, and any for its other
    host-testable modules) to `host_tests` in `tests/meson.build`, each with the modules it links.
-4. Include the header in `src/features/registry.c` and add `&wsmod_<name>_feature` to both its lists: `FEATURES`, the
-   order features run in, and `SETTINGS_ORDER`, the order of the sections in a new settings.ini.
+4. Include the header in `src/features/registry.c` and add `&wsmod_<name>_feature` to `FEATURES`, the order features
+   run in, and to one of its settings groups (`SERVER`, `FIXES` or `DIAGNOSTICS`), the order of the sections in a new
+   settings.ini under that group's banner. For a graphics feature, `src/graphics/registry.c`'s `FEATURES` and
+   `SETTINGS_ORDER`. A `static_assert` in each checks that the groups hold every feature.
 
 Nothing in `core`, `platform` or `proxy` changes. If a feature needs something the platform does not offer yet (a new
 kind of hook, a new fact about the process), add that to the platform as a plain tool, not as feature logic.

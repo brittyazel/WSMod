@@ -7,7 +7,7 @@
 
 #include "support/check.h"
 #include "support/options_check.h"
-#include "features/terrain_fine_detail/options.h"
+#include "graphics/terrain_fine_detail/options.h"
 
 OPTIONS_READER(read_terrain_fine_detail, WSModTerrainFineDetailOptions, wsmod_terrain_fine_detail_options_read)
 
@@ -20,9 +20,9 @@ static void test_options() {
     CHECK(read_options("terrain_fine_detail", "", read_terrain_fine_detail, &options, err, sizeof err) &&
         !options.debug_log_cost && !options.debug_show_detail);
     CHECK(rejects("terrain_fine_detail", read_terrain_fine_detail, "debug_show_detail = maybe\n",
-                  "line 2: debug_show_detail"));
+        "line 2: debug_show_detail"));
     CHECK(read_options("terrain_fine_detail", "debug_log_cost = yes\n", read_terrain_fine_detail, &options, err,
-                       sizeof err) && options.debug_log_cost);
+        sizeof err) && options.debug_log_cost);
 }
 
 int main() {

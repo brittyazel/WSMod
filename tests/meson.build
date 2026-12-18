@@ -56,7 +56,7 @@ host_tests = [
      files(src / 'features/message_injector/message_patch.c')],
     ['message_injector/options', 'features/message_injector/test_options.c',
      files(src / 'features/message_injector/options.c',
-                             src / 'features/message_injector/message_patch.c')],
+           src / 'features/message_injector/message_patch.c')],
     ['packet_log/number_list', 'features/packet_log/test_number_list.c',
      files(src / 'features/packet_log/number_list.c')],
     ['packet_log/packed_world', 'features/packet_log/test_packed_world.c',
@@ -67,26 +67,26 @@ host_tests = [
      files(src / 'features/packet_probe/options.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
-    ['shadows/blob_shadow', 'features/shadows/test_blob_shadow.c',
-     files(src / 'features/shadows/blob_shadow.c')],
-    ['shadows/near_characters', 'features/shadows/test_near_characters.c',
-     files(src / 'features/shadows/near_characters.c')],
-    ['shadows/options', 'features/shadows/test_options.c',
-     files(src / 'features/shadows/options.c')],
-    ['shadows/shader_scan', 'features/shadows/test_shader_scan.c',
-     files(src / 'features/shadows/shader_scan.c')],
-    ['shadows/shadow_zoom', 'features/shadows/test_shadow_zoom.c',
-     files(src / 'features/shadows/shadow_zoom.c')],
-    ['ssao/lighting_shaders', 'features/ssao/test_lighting_shaders.c',
-     files(src / 'features/ssao/lighting_shaders.c')],
-    ['ssao/options', 'features/ssao/test_options.c',
-     files(src / 'features/ssao/options.c')],
-    ['ssao/rounds', 'features/ssao/test_rounds.c',
-     files(src / 'features/ssao/rounds.c')],
-    ['terrain_fine_detail/land_patch', 'features/terrain_fine_detail/test_land_patch.c',
-     files(src / 'features/terrain_fine_detail/land_patch.c')],
-    ['terrain_fine_detail/options', 'features/terrain_fine_detail/test_options.c',
-     files(src / 'features/terrain_fine_detail/options.c')],
+    ['shadows/blob_shadow', 'graphics/shadows/test_blob_shadow.c',
+     files(src / 'graphics/shadows/blob_shadow.c')],
+    ['shadows/near_characters', 'graphics/shadows/test_near_characters.c',
+     files(src / 'graphics/shadows/near_characters.c')],
+    ['shadows/options', 'graphics/shadows/test_options.c',
+     files(src / 'graphics/shadows/options.c')],
+    ['shadows/shader_scan', 'graphics/shadows/test_shader_scan.c',
+     files(src / 'graphics/shadows/shader_scan.c')],
+    ['shadows/shadow_zoom', 'graphics/shadows/test_shadow_zoom.c',
+     files(src / 'graphics/shadows/shadow_zoom.c')],
+    ['ssao/lighting_shaders', 'graphics/ssao/test_lighting_shaders.c',
+     files(src / 'graphics/ssao/lighting_shaders.c')],
+    ['ssao/options', 'graphics/ssao/test_options.c',
+     files(src / 'graphics/ssao/options.c')],
+    ['ssao/rounds', 'graphics/ssao/test_rounds.c',
+     files(src / 'graphics/ssao/rounds.c')],
+    ['terrain_fine_detail/land_patch', 'graphics/terrain_fine_detail/test_land_patch.c',
+     files(src / 'graphics/terrain_fine_detail/land_patch.c')],
+    ['terrain_fine_detail/options', 'graphics/terrain_fine_detail/test_options.c',
+     files(src / 'graphics/terrain_fine_detail/options.c')],
     ['url_mapper/options', 'features/url_mapper/test_options.c',
      files(src / 'features/url_mapper/options.c')],
     ['winhttp_timeout/options', 'features/winhttp_timeout/test_options.c',
@@ -107,11 +107,11 @@ endforeach
 
 # include/wsmod_api.h, the interface mods are written against, compiles as C17: mods need not be built as C23
 test('include/wsmod_api', executable(
-        'test_include_wsmod_api', files('include/test_wsmod_api.c'),
-        native : true,
-        override_options : ['c_std=c17']
-    ),
-    suite : 'host'
+         'test_include_wsmod_api', files('include/test_wsmod_api.c'),
+         native : true,
+         override_options : ['c_std=c17']
+     ),
+     suite : 'host'
 )
 
 # the layering rules: utils, platform and core stay independent of what is built on them; core never includes
@@ -124,7 +124,7 @@ test('layering', find_program('bash'),
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(
-    'test_version', utils_sources, platform_sources, core_sources, feature_sources, startup_sources, proxy_sources,
+    'test_version', utils_sources, platform_sources, core_sources, feature_sources, graphics_sources, startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,

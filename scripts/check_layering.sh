@@ -1,5 +1,6 @@
 #!/bin/bash
-# check_layering.sh - enforce the layering between src/utils, src/platform, src/core and src/features
+# check_layering.sh - enforce the layering between src/utils, src/platform, src/core and the features (src/features,
+# and src/graphics for the ones that change how the game renders)
 #
 # Usage: scripts/check_layering.sh        (run by `meson test --suite host`)
 # Rules (see docs/ARCHITECTURE.md):
@@ -9,8 +10,10 @@
 #   2. src/platform/ is the base for everything above it: it never includes core or features.
 #   3. src/core/ is the machinery: it never includes a Windows header (every call into Windows goes through
 #      src/platform/) and never includes a feature (startup.c is what uses them).
-#   4. src/features/<name>/ are separate from each other: a feature includes only its own files, core, platform and
-#      utils, never another feature.
+#   4. src/features/<name>/ and src/graphics/<name>/ are separate from each other: a feature includes only its own
+#      files, core, platform and utils, never another feature. Each folder's registry.c lists only its own folder's
+#      features (startup.c is what puts the two lists together).
+# "Features" in rules 1, 2, 3 and 5 means both folders.
 #   5. src/proxy/ knows neither core nor features: it goes through src/startup.h, the one file that uses both.
 # Exits non-zero and lists each offending line if a rule is broken.
 #
@@ -37,32 +40,35 @@ if hits=$(grep -rnE "${INCLUDE}\"(\./)*src/" src --include='*.[ch]'); then
 fi
 
 # 1. utils stands alone
-if hits=$(grep -nE "${INCLUDE}(${WINDOWS_HEADER}|\"(\.\./)*(platform|core|features)/)" src/utils/*.[ch]); then
-    report "src/utils/ must not include Windows headers, src/platform/, src/core/ or src/features/:" "$hits"
+if hits=$(grep -nE "${INCLUDE}(${WINDOWS_HEADER}|\"(\.\./)*(platform|core|features|graphics)/)" src/utils/*.[ch]); then
+    report "src/utils/ must not include Windows headers, src/platform/, src/core/ or a feature:" "$hits"
 fi
 
 # 2. platform must not depend on core or features
-if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features)/" src/platform/*.[ch]); then
-    report "src/platform/ must not include anything from src/core/ or src/features/:" "$hits"
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features|graphics)/" src/platform/*.[ch]); then
+    report "src/platform/ must not include anything from src/core/ or a feature:" "$hits"
 fi
 
 # 3. core: no Windows headers, no features
 if hits=$(grep -nE "${INCLUDE}${WINDOWS_HEADER}" src/core/*.[ch]); then
     report "src/core/ must not include Windows headers (use src/platform/ instead):" "$hits"
 fi
-if hits=$(grep -nE "${INCLUDE}\"(\.\./)*features/" src/core/*.[ch]); then
-    report "src/core/ must not include anything from src/features/ (startup.c is what uses them):" "$hits"
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(features|graphics)/" src/core/*.[ch]); then
+    report "src/core/ must not include a feature (startup.c is what uses them):" "$hits"
 fi
 
 # 4. a feature may reach only core, platform and utils (and its own files): anything else going up a folder is
 #    another feature
-if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] | grep -vE "\"\.\./\.\./(core|platform|utils)/"); then
-    report "a feature in src/features/<name>/ must not include another feature (only its own files, core, platform, utils):" "$hits"
+if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] src/graphics/*/*.[ch] | grep -vE "\"\.\./\.\./(core|platform|utils)/"); then
+    report "a feature in src/features/<name>/ or src/graphics/<name>/ must not include another feature (only its own files, core, platform, utils):" "$hits"
+fi
+if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/registry.[ch] src/graphics/registry.[ch] | grep -vE "\"\.\./core/"); then
+    report "a registry lists only its own folder's features (startup.c puts the two lists together):" "$hits"
 fi
 
 # 5. the proxy goes through startup.h only
-if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features)/" src/proxy/*.[ch]); then
-    report "src/proxy/ must not include anything from src/core/ or src/features/ (go through src/startup.h):" "$hits"
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features|graphics)/" src/proxy/*.[ch]); then
+    report "src/proxy/ must not include anything from src/core/ or a feature (go through src/startup.h):" "$hits"
 fi
 
 [ $status -eq 0 ] && echo "layering ok"

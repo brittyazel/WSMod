@@ -7,7 +7,7 @@
 
 #include "support/check.h"
 #include "support/options_check.h"
-#include "features/shadows/options.h"
+#include "graphics/shadows/options.h"
 
 OPTIONS_READER(read_shadows, WSModShadowsOptions, wsmod_shadows_options_read)
 

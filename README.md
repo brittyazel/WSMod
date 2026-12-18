@@ -93,8 +93,9 @@ connects you to the wrong server.
 ## Settings (`wsmod/settings.ini`)
 
 One file configures every feature. Each feature has a `[section]` named after it, and every section starts
-with `enabled = yes` or `enabled = no` to switch it on or off. The generated file has a comment above each
-setting saying what it does; stripped of those and of the other settings, it reads:
+with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in four groups, each under a
+banner: server, graphics, fixes and diagnostics. The generated file has a comment above each setting saying what
+it does; stripped of those, the banners and the other settings, it reads:
 
 ```
 [custom_server]
@@ -104,6 +105,9 @@ auth = bezgelor.com
 [url_mapper]
 enabled = yes
 
+[args_fixer]
+enabled = yes
+
 [shadows]
 enabled = yes
 
@@ -111,9 +115,6 @@ enabled = yes
 enabled = yes
 
 [terrain_fine_detail]
-enabled = yes
-
-[args_fixer]
 enabled = yes
 
 [winhttp_timeout]
@@ -173,11 +174,12 @@ enabled = no
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, the shared Direct3D 11 hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`, `ssao`, `shadows`, `terrain_fine_detail`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
+| `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`), each a feature like those in `src/features/` and held to the same rules; they share the Direct3D 11 hooks in `src/platform/` |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
-| `tests/` | the host unit tests, laid out like `src/` (`tests/features/ssao/test_rounds.c` tests `src/features/ssao/rounds.c`), their shared `support/`, and the Wine integration test in `wine/` |
+| `tests/` | the host unit tests, laid out like `src/` (`tests/graphics/ssao/test_rounds.c` tests `src/graphics/ssao/rounds.c`), their shared `support/`, and the Wine integration test in `wine/` |
 
 ## Build and test
 

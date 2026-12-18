@@ -78,7 +78,7 @@ core_sources = files(
 )
 
 # src/features/: individual features (fixes and enhancements), each in its own folder, built on core, platform and utils.
-# registry.c is the one place that lists them all.
+# Its registry.c is the one place that lists them all.
 feature_sources = files(
     'src/features/registry.c',
     'src/features/args_fixer/args_fixer.c',
@@ -93,10 +93,6 @@ feature_sources = files(
     'src/features/frame_probe/frame_probe.c',
     'src/features/frame_probe/frame_record.c',
     'src/features/frame_probe/object_ids.c',
-    'src/features/ssao/lighting_shaders.c',
-    'src/features/ssao/options.c',
-    'src/features/ssao/rounds.c',
-    'src/features/ssao/ssao.c',
     'src/features/message_injector/options.c',
     'src/features/message_injector/message_injector.c',
     'src/features/message_injector/message_patch.c',
@@ -108,25 +104,35 @@ feature_sources = files(
     'src/features/packet_probe/packet_probe.c',
     'src/features/sender_tracer/options.c',
     'src/features/sender_tracer/sender_tracer.c',
-    'src/features/shadows/shader_scan.c',
-    'src/features/shadows/shadow_zoom.c',
-    'src/features/shadows/near_characters.c',
-    'src/features/shadows/blob_shadow.c',
-    'src/features/shadows/options.c',
-    'src/features/shadows/shadows.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
-    'src/features/terrain_fine_detail/land_patch.c',
-    'src/features/terrain_fine_detail/options.c',
-    'src/features/terrain_fine_detail/terrain_fine_detail.c',
     'src/features/url_mapper/options.c',
     'src/features/url_mapper/url_mapper.c',
     'src/features/winhttp_timeout/options.c',
-    'src/features/winhttp_timeout/winhttp_timeout.c'
+    'src/features/winhttp_timeout/winhttp_timeout.c',
+)
+
+# src/graphics/: the features that change how the game renders, each in its own folder, built like those in
+# src/features/. Its registry.c is the one place that lists them all.
+graphics_sources = files(
+    'src/graphics/registry.c',
+    'src/graphics/ssao/lighting_shaders.c',
+    'src/graphics/ssao/options.c',
+    'src/graphics/ssao/rounds.c',
+    'src/graphics/ssao/ssao.c',
+    'src/graphics/shadows/shader_scan.c',
+    'src/graphics/shadows/shadow_zoom.c',
+    'src/graphics/shadows/near_characters.c',
+    'src/graphics/shadows/blob_shadow.c',
+    'src/graphics/shadows/options.c',
+    'src/graphics/shadows/shadows.c',
+    'src/graphics/terrain_fine_detail/land_patch.c',
+    'src/graphics/terrain_fine_detail/options.c',
+    'src/graphics/terrain_fine_detail/terrain_fine_detail.c',
 )
 
 # src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both
-# core and the list of features.
+# core and the lists of features.
 startup_sources = files('src/startup.c')
 
 # the VERSION.dll stand-in (src/proxy/): DllMain plus one forwarding wrapper per VERSION.dll export
@@ -158,7 +164,7 @@ minhook = static_library(
 # This is the DLL that is dropped next to WildStar64.exe as VERSION.dll
 loader_args = ['-static-libgcc', '-Wl,--kill-at', '-Wl,--no-insert-timestamp'] # no PE timestamp: rebuilds match
 shared_library(
-    'version', utils_sources, platform_sources, core_sources, feature_sources, startup_sources, proxy_sources,
+    'version', utils_sources, platform_sources, core_sources, feature_sources, graphics_sources, startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,

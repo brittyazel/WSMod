@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "features/shadows/shader_scan.h"
+#include "graphics/shadows/shader_scan.h"
 #include <stdint.h>
 #include <string.h>
 

@@ -1,9 +1,9 @@
 // startup.c - what runs when, at startup
 //
 // Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook
-// runs the shipped features (the list in features/registry.c), applies the byte patches and the mods, in that order,
-// and continues into the real entry point. This keeps real work out of DllMain, which runs under the loader
-// lock. This file only decides what runs and when; the work itself is in core and features.
+// runs the shipped features (the lists in features/registry.c, then graphics/registry.c), applies the byte patches
+// and the mods, in that order, and continues into the real entry point. This keeps real work out of DllMain, which
+// runs under the loader lock. This file only decides what runs and when; the work itself is in core and features.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -20,6 +20,7 @@
 #include "core/patch.h"
 #include "core/settings.h"
 #include "features/registry.h"
+#include "graphics/registry.h"
 #include "utils/text.h"
 
 // set by the build (meson.build) from the project version; the fallback keeps other builds working
@@ -39,15 +40,12 @@
 
 static uint32_t (*g_original_entry)(); // the exe's entry point returns the exit code, a 32-bit value
 
-/// Loads settings.ini, then runs every shipped feature in list order, skipping any that is switched off: by
-/// `enabled = no` in settings.ini, or by default when settings.ini does not say. A feature that cannot do its job
-/// logs that itself and returns.
-static void apply_features() {
-    size_t count;
-    const WSModFeature* const* in_file_order = wsmod_registry_settings_list(&count);
-    wsmod_settings_load(in_file_order, count);
-
-    const WSModFeature* const* features = wsmod_registry_list(&count);
+/// Runs each feature in a list, in order, skipping any that is switched off: by `enabled = no` in settings.ini, or by
+/// default when settings.ini does not say. A feature that cannot do its job logs that itself and returns.
+///
+/// @param features  The list, from a registry.
+/// @param count     How many features it has.
+static void run_features(const WSModFeature* const* features, size_t count) {
     for (size_t i = 0; i < count; i++) {
         const WSModIniSection settings = wsmod_settings_section(features[i]->name);
         bool enabled = features[i]->enabled_by_default;
@@ -69,6 +67,25 @@ static void apply_features() {
             features[i]->apply(&settings);
         }
     }
+}
+
+/// Loads settings.ini, then runs the features in src/features/, then those in src/graphics/ (frame_probe, the last
+/// of the first list, has to hook D3D11 before the graphics features do).
+static void apply_features() {
+    // the groups of a new settings.ini, in the order they are written: the settings players change most first
+    const WSModSettingsGroup groups[] = {
+            *wsmod_features_server_group(),
+            *wsmod_graphics_settings_group(),
+            *wsmod_features_fixes_group(),
+            *wsmod_features_diagnostics_group(),
+        };
+    wsmod_settings_load(groups, sizeof groups / sizeof groups[0]);
+
+    size_t count;
+    const WSModFeature* const* features = wsmod_features_list(&count);
+    run_features(features, count);
+    features = wsmod_graphics_list(&count);
+    run_features(features, count);
 }
 
 /// Runs in place of the game's entry point, applies the features, patches and mods, then continues into

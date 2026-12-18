@@ -7,7 +7,7 @@
 
 #include "support/check.h"
 #include "support/options_check.h"
-#include "features/ssao/options.h"
+#include "graphics/ssao/options.h"
 
 OPTIONS_READER(read_ssao, WSModSsaoOptions, wsmod_ssao_options_read)
 
@@ -24,7 +24,7 @@ static void test_options() {
     CHECK(rejects("ssao", read_ssao, "detail_strength = 401\n", "line 2: detail_strength"));
     CHECK(rejects("ssao", read_ssao, "direct_light_percent = 101\n", "line 2: direct_light_percent"));
     CHECK(read_options("ssao", "detail_strength = 0\nhalf_resolution = yes\n", read_ssao, &ssao, err,
-                       sizeof err) && ssao.detail_strength == 0 && ssao.half_resolution);
+        sizeof err) && ssao.detail_strength == 0 && ssao.half_resolution);
 }
 
 int main() {

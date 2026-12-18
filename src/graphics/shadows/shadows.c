@@ -1858,7 +1858,8 @@ static bool make_filter_objects() {
         };
     const D3D11_DEPTH_STENCIL_DESC no_depth = {.DepthEnable = FALSE, .DepthFunc = D3D11_COMPARISON_ALWAYS};
     const bool made = SUCCEEDED(ID3D11Device_CreateVertexShader(g_device, shadows_fullscreen_vs,
-            sizeof shadows_fullscreen_vs, nullptr, &g_filter_res.vertex)) &&
+            sizeof shadows_fullscreen_vs, nullptr,
+            &g_filter_res.vertex)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_filter_ps, sizeof shadows_filter_ps,
             &g_filter_res.filter)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_compose_ps, sizeof shadows_compose_ps,

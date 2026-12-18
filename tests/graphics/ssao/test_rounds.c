@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "features/ssao/rounds.h"
+#include "graphics/ssao/rounds.h"
 #include <stdint.h>
 #include <string.h>
 
