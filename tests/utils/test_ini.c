@@ -58,6 +58,23 @@ static void test_ini() {
     CHECK(!wsmod_ini_section_uint(&nums, "big", 1000, 600000, &number, err, sizeof err));
     wsmod_ini_free(&nums_ini);
 
+    // auto or a whole number: unset leaves both; auto in any letter case; a number clears automatic
+    WSModIni auto_ini;
+    CHECK(wsmod_ini_parse("[a]\nauto = Auto\nnumber = 3\nhigh = 9\ntext = some\n", &auto_ini, err, sizeof err));
+    const WSModIniSection autos = {.ini = &auto_ini, .name = "a"};
+    bool automatic = false;
+    number = 7;
+    CHECK(wsmod_ini_section_uint_or_auto(&autos, "missing", 0, 7, &automatic, &number, err, sizeof err) &&
+        !automatic && number == 7);
+    CHECK(wsmod_ini_section_uint_or_auto(&autos, "auto", 0, 7, &automatic, &number, err, sizeof err) && automatic &&
+        number == 7);
+    CHECK(wsmod_ini_section_uint_or_auto(&autos, "number", 0, 7, &automatic, &number, err, sizeof err) &&
+        !automatic && number == 3);
+    CHECK(!wsmod_ini_section_uint_or_auto(&autos, "high", 0, 7, &automatic, &number, err, sizeof err) &&
+        strstr(err, "line 4") && strstr(err, "expected auto or a number from 0 to 7: 9"));
+    CHECK(!wsmod_ini_section_uint_or_auto(&autos, "text", 0, 7, &automatic, &number, err, sizeof err));
+    wsmod_ini_free(&auto_ini);
+
     // typo detection: unknown keys and unknown sections, but `enabled` is always known
     const char* known[] = {"name", "empty", nullptr};
     CHECK(!wsmod_ini_section_unknown_key(&alpha, known, nullptr));

@@ -114,6 +114,22 @@ typedef struct {
 [[nodiscard]] bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, uint32_t minimum,
                                           uint32_t maximum, uint32_t* value, char* err, size_t err_size);
 
+/// Call to read `auto` (any letter case) or a whole number within a range. If the key is not set, `automatic` and
+/// `value` are left as you passed them, so set your defaults first.
+///
+/// @param section    The section.
+/// @param key        The key.
+/// @param minimum    Smallest accepted number.
+/// @param maximum    Largest accepted number.
+/// @param automatic  Receives true for auto, false for a number, if the key is set.
+/// @param value      Receives the number, if the key is set to one.
+/// @param err        Receives a one-line message such as "line 4: threads: expected auto or a number from 0 to 7: x".
+/// @param err_size   Size of `err`, in bytes.
+/// @return False if the key is set to something that is neither auto nor a whole number in range.
+[[nodiscard]] bool wsmod_ini_section_uint_or_auto(const WSModIniSection* section, const char* key, uint32_t minimum,
+                                                  uint32_t maximum, bool* automatic, uint32_t* value, char* err,
+                                                  size_t err_size);
+
 /// Call to find the first key in a section that you do not know, to catch typos. The key `enabled` is always
 /// known: every feature has it.
 ///

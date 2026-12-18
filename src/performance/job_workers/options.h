@@ -15,8 +15,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// `workers` when it is not set: 0, half the physical cores (at least 2).
-#define WSMOD_JOB_WORKERS_DEFAULT_WORKERS 0
 /// The largest `workers` accepted: the game itself never starts more than 32.
 #define WSMOD_JOB_WORKERS_MAX_WORKERS 32
 
@@ -25,7 +23,8 @@ extern const char* const WSMOD_JOB_WORKERS_KEYS[];
 
 /// The settings read from the [job_workers] section.
 typedef struct {
-    uint32_t workers; ///< How many worker threads the game's job system gets; 0 for half the physical cores.
+    bool workers_auto; ///< `workers = auto` (the default, or 0 in older settings files): half the physical cores.
+    uint32_t workers; ///< Otherwise: how many worker threads the game's job system gets.
     bool debug_log_levels; ///< Log the levels' sizes every 10 seconds.
 } WSModJobWorkersOptions;
 
@@ -39,9 +38,9 @@ typedef struct {
 /// the defaults; a test checks that.
 #define WSMOD_JOB_WORKERS_DEFAULT_SETTINGS \
     "# how many worker threads the game's job system starts (1-" WSMOD_INI_TEXT(WSMOD_JOB_WORKERS_MAX_WORKERS) \
-    "; 0 = half the physical cores, at least 2).\n" \
+    "; auto = half the physical cores, at least 2).\n" \
     "# Never more than the game would start by itself\n" \
-    "workers = " WSMOD_INI_TEXT(WSMOD_JOB_WORKERS_DEFAULT_WORKERS) "\n" \
+    "workers = auto\n" \
     "# for checking it: yes = log every 10 seconds how many groups of objects the main thread and the workers\n" \
     "# updated, and how big\n" \
     "debug_log_levels = no\n"
@@ -58,10 +57,11 @@ typedef struct {
 
 /// Call to work out how many workers the game should start.
 ///
-/// @param setting         The `workers` setting (0 for half the physical cores).
+/// @param options         The settings.
 /// @param game_count      What the game would start by itself: the logical CPUs, at most 32.
 /// @param physical_cores  The physical cores, or 0 if they could not be counted.
 /// @return The number to report to the game: never more than `game_count`, never less than 1.
-[[nodiscard]] uint32_t wsmod_job_workers_count(uint32_t setting, uint32_t game_count, uint32_t physical_cores);
+[[nodiscard]] uint32_t wsmod_job_workers_count(const WSModJobWorkersOptions* options, uint32_t game_count,
+                                               uint32_t physical_cores);
 
 #endif

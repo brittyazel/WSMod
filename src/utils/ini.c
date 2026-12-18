@@ -219,6 +219,28 @@ bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, con
     return false;
 }
 
+/// auto, or what wsmod_ini_section_uint accepts, with a message that names both.
+bool wsmod_ini_section_uint_or_auto(const WSModIniSection* section, const char* key, const uint32_t minimum,
+                                    const uint32_t maximum, bool* automatic, uint32_t* value, char* err,
+                                    const size_t err_size) {
+    unsigned line = 0;
+    const char* text = wsmod_ini_section_get(section, key, &line);
+    if (!text) {
+        return true;
+    }
+    if (!wsmod_text_compare_nocase(text, "auto")) {
+        *automatic = true;
+        return true;
+    }
+    if (wsmod_ini_section_uint(section, key, minimum, maximum, value, err, err_size)) {
+        *automatic = false;
+        return true;
+    }
+    snprintf(err, err_size, "line %u: %s: expected auto or a number from %u to %u: %s", line, key,
+             (unsigned)minimum, (unsigned)maximum, text);
+    return false;
+}
+
 /// Looks for a key in the section that is neither `enabled` nor in the list.
 const char* wsmod_ini_section_unknown_key(const WSModIniSection* section, const char* const* known,
                                           unsigned* line) {

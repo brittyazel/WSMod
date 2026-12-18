@@ -1,4 +1,4 @@
-// process.c - the process's command line
+// process.c - the process's command line and the machine's cores
 //
 // Plain facts about the process. Changing what the game sees is a feature's job, not done here.
 //
@@ -9,7 +9,32 @@
 
 #include <windows.h>
 
+#include <stdlib.h>
+
 /// Returns what GetCommandLineW reports.
 const wchar_t* wsmod_process_command_line() {
     return GetCommandLineW();
+}
+
+/// Counts the RelationProcessorCore entries GetLogicalProcessorInformation reports.
+uint32_t wsmod_process_physical_cores() {
+    DWORD size = 0;
+    if (GetLogicalProcessorInformation(nullptr, &size) || GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
+        return 0;
+    }
+    SYSTEM_LOGICAL_PROCESSOR_INFORMATION* entries = malloc(size);
+    if (!entries) {
+        return 0;
+    }
+    uint32_t cores = 0;
+    if (GetLogicalProcessorInformation(entries, &size)) {
+        const size_t count = size / sizeof entries[0];
+        for (size_t i = 0; i < count; i++) {
+            if (entries[i].Relationship == RelationProcessorCore) {
+                cores++;
+            }
+        }
+    }
+    free(entries);
+    return cores;
 }

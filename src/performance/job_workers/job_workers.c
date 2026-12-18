@@ -16,11 +16,11 @@
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../platform/process.h"
 
 #include <windows.h>
 
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 /// Where the job system calls GetSystemInfo: `call [rip + GetSystemInfo]`, then the lines that read
@@ -42,7 +42,7 @@ static SystemInfo get_system_info_detour;
 
 static SystemInfo* g_real_get_system_info;
 static const void* g_job_system_return; // the return address of the job system's call
-static uint32_t g_setting; // the `workers` setting
+static WSModJobWorkersOptions g_options; // the settings
 static uint32_t g_physical_cores; // 0 if they could not be counted
 
 /// Replacement for kernel32!GetSystemInfo. Every caller gets the real answer, except the job system, which gets
@@ -57,35 +57,10 @@ static void WINAPI get_system_info_detour(const LPSYSTEM_INFO info) {
     const uint32_t game_count = info->dwNumberOfProcessors < WSMOD_JOB_WORKERS_MAX_WORKERS
                                     ? info->dwNumberOfProcessors
                                     : WSMOD_JOB_WORKERS_MAX_WORKERS;
-    const uint32_t workers = wsmod_job_workers_count(g_setting, game_count, g_physical_cores);
+    const uint32_t workers = wsmod_job_workers_count(&g_options, game_count, g_physical_cores);
     wsmod_log("job_workers: the job system starts %u worker threads instead of %u (%lu logical CPUs, %u cores)",
               workers, game_count, info->dwNumberOfProcessors, g_physical_cores);
     info->dwNumberOfProcessors = workers;
-}
-
-/// Counts the machine's physical cores (each core once, however many threads it runs).
-///
-/// @return The number of cores, or 0 if Windows cannot tell.
-static uint32_t count_physical_cores() {
-    DWORD size = 0;
-    if (GetLogicalProcessorInformation(nullptr, &size) || GetLastError() != ERROR_INSUFFICIENT_BUFFER) {
-        return 0;
-    }
-    SYSTEM_LOGICAL_PROCESSOR_INFORMATION* entries = malloc(size);
-    if (!entries) {
-        return 0;
-    }
-    uint32_t cores = 0;
-    if (GetLogicalProcessorInformation(entries, &size)) {
-        const size_t count = size / sizeof entries[0];
-        for (size_t i = 0; i < count; i++) {
-            if (entries[i].Relationship == RelationProcessorCore) {
-                cores++;
-            }
-        }
-    }
-    free(entries);
-    return cores;
 }
 
 /// Reads the settings, checks the call site, then hooks GetSystemInfo.
@@ -111,14 +86,14 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     g_job_system_return = call_site + (RETURN_RVA - CALL_RVA);
-    g_setting = options.workers;
-    g_physical_cores = count_physical_cores();
+    g_options = options;
+    g_physical_cores = wsmod_process_physical_cores();
     if (!wsmod_hook_install_api(L"kernel32.dll", "GetSystemInfo", (void*)get_system_info_detour,
                                 (void**)&g_real_get_system_info)) {
         wsmod_log("job_workers: hook failed, the game starts its usual worker threads");
         return;
     }
-    if (options.workers == 0) {
+    if (options.workers_auto) {
         wsmod_log("job_workers: the job system will get a worker thread for every two cores (%u cores)",
                   g_physical_cores);
     }
