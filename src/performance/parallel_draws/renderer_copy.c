@@ -6,6 +6,7 @@
 #include "renderer_copy.h"
 
 #include "ring_plan.h"
+#include "work_plan.h"
 
 #include "../../platform/log.h"
 
@@ -75,14 +76,19 @@ struct WSModRendererCopy {
     uint32_t failures;
     alignas(16) uint8_t scratch[WSMOD_RING_BUFFER_CONSTANTS * 16]; ///< Handed out when the ring cannot serve.
 };
+
 static_assert(offsetof(WSModRendererCopy, object) == 0, "the renderer object must be the copy's first field");
 
 // the slots' types, from the game's code: `this`, then the renderer's own parameters
 /// Begin: the bytes to write, the constant buffer slot, a further amount to check room for, the smallest size.
-typedef void* __attribute__((ms_abi)) ConstantsBegin(uint8_t* renderer, uint64_t bytes, uint32_t slot,
-                                                     int32_t extra, uint32_t min_bytes);
+typedef void* __attribute__((ms_abi)
+)
+ConstantsBegin(uint8_t* renderer, uint64_t bytes, uint32_t slot,
+               int32_t extra, uint32_t min_bytes);
 /// End: unmaps what Begin opened and binds it to its slot.
-typedef void __attribute__((ms_abi)) ConstantsEnd(uint8_t* renderer);
+typedef void __attribute__((ms_abi)
+)
+ConstantsEnd(uint8_t * renderer);
 
 static ConstantsBegin vs_begin;
 static ConstantsEnd vs_end;
@@ -171,8 +177,8 @@ static void end(uint8_t* renderer, const Stage stage) {
 }
 
 /// Slot 32 of a copy.
-static void* __attribute__((ms_abi)) vs_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
-                                               const int32_t extra, const uint32_t min_bytes) {
+static void *__attribute__((ms_abi)) vs_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
+                                              const int32_t extra, const uint32_t min_bytes) {
     (void)extra;
     return begin(renderer, STAGE_VS, bytes, slot, min_bytes);
 }
@@ -183,8 +189,8 @@ static void __attribute__((ms_abi)) vs_end(uint8_t* renderer) {
 }
 
 /// Slot 34 of a copy.
-static void* __attribute__((ms_abi)) ps_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
-                                               const int32_t extra, const uint32_t min_bytes) {
+static void *__attribute__((ms_abi)) ps_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
+                                              const int32_t extra, const uint32_t min_bytes) {
     (void)extra;
     return begin(renderer, STAGE_PS, bytes, slot, min_bytes);
 }
@@ -259,9 +265,7 @@ void wsmod_renderer_copy_drop_references(WSModRendererCopy* copy) {
 void wsmod_renderer_copy_count_growth(const WSModRendererCopy* copy, uint32_t growth[WSMOD_RENDERER_COUNTS]) {
     uint32_t now[WSMOD_RENDERER_COUNTS];
     memcpy(now, copy->object + WSMOD_RENDERER_COUNTS_AT, sizeof now);
-    for (size_t i = 0; i < WSMOD_RENDERER_COUNTS; i++) {
-        growth[i] += now[i] - copy->counts_at_refresh[i]; // unsigned: wraps as the game's own counts do
-    }
+    wsmod_work_add_growth(growth, now, copy->counts_at_refresh, WSMOD_RENDERER_COUNTS);
 }
 
 void wsmod_renderer_copy_add_counts(void* renderer, const uint32_t growth[WSMOD_RENDERER_COUNTS]) {

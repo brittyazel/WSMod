@@ -28,9 +28,10 @@ typedef struct WSModContextState WSModContextState;
 ///
 /// @param state  The state.
 /// @param from   The context to read.
-void wsmod_context_state_read(WSModContextState* state, ID3D11DeviceContext1* from);
+void wsmod_context_state_read(WSModContextState * state, ID3D11DeviceContext1 * from);
 
-/// Call to bind `state` on `to`.
+/// Call to bind `state` on `to`, a context with nothing bound: a deferred context at the start of a command list
+/// (FinishCommandList leaves it so). Only the slots up to the last one bound in each array are set.
 ///
 /// @param state  The state.
 /// @param to     The context to bind it on.

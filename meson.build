@@ -140,12 +140,19 @@ performance_sources = files(
     'src/performance/job_workers/options.c',
     'src/performance/parallel_draws/context_state.c',
     'src/performance/parallel_draws/game_locks.c',
+    'src/performance/parallel_draws/game_renderer.c',
     'src/performance/parallel_draws/options.c',
-    'src/performance/parallel_draws/pass_census.c',
     'src/performance/parallel_draws/parallel_draws.c',
+    'src/performance/parallel_draws/pass_census.c',
+    'src/performance/parallel_draws/record_cost.c',
+    'src/performance/parallel_draws/recorders.c',
+    'src/performance/parallel_draws/render_queue.c',
     'src/performance/parallel_draws/renderer_copy.c',
     'src/performance/parallel_draws/ring_plan.c',
     'src/performance/parallel_draws/router.c',
+    'src/performance/parallel_draws/state_maps.c',
+    'src/performance/parallel_draws/terrain.c',
+    'src/performance/parallel_draws/work_plan.c',
 )
 
 # src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both

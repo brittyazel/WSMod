@@ -1,0 +1,191 @@
+// game_renderer.c - the game's renderer: finding it, its lock, readiness and the off switch (see game_renderer.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "game_renderer.h"
+
+#include "recorders.h"
+#include "renderer_copy.h"
+#include "router.h"
+
+#include "../../platform/files.h"
+#include "../../platform/game_image.h"
+#include "../../platform/log.h"
+
+#include <windows.h>
+
+#include <string.h>
+
+/// The pointer to the renderer object (PTR_140c65670), and the vtable of the D3D11 renderer (C_140b61270).
+static constexpr uint32_t RENDERER_POINTER_RVA = 0xc65670;
+static constexpr uint32_t RENDERER_VTABLE_RVA = 0xb61270;
+/// The game's lock acquire (FUN_14003d8f0) and release (FUN_14003d880), which the renderer takes around its calls
+/// on the immediate context.
+static constexpr uint32_t LOCK_RVA = 0x3d8f0;
+static constexpr uint8_t LOCK_BYTES[] = {
+        0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xda, 0x48, 0x8b, 0xf9,
+    };
+static constexpr uint32_t UNLOCK_RVA = 0x3d880;
+static constexpr uint8_t UNLOCK_BYTES[] = {
+        0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x19, 0x48, 0x8b, 0x43, 0x08, 0x48, 0x83, 0xf8,
+    };
+/// The renderer's default vertex shader (+0x2008), which its shader flush loads from disk the first time it needs
+/// it.
+static constexpr size_t RENDERER_DEFAULT_VS = 0x2008;
+/// The file whose presence turns the feature off while the game runs, and how often it is looked for.
+#define OFF_SWITCH_PATH "wsmod\\parallel_draws_off"
+static constexpr ULONGLONG OFF_SWITCH_CHECK_MS = 1000;
+
+/// FUN_14003d8f0: takes the lock `lock`, noting it in `holder` for the release. Returns `holder`.
+typedef void* LockAcquire(void** holder, void* lock);
+/// FUN_14003d880: releases the lock noted in `holder`.
+typedef void LockRelease(void** holder);
+
+static LockAcquire* g_lock;
+static LockRelease* g_unlock;
+static uint8_t* const* g_renderer_pointer;
+static void* const* g_renderer_vtable;
+static uint32_t g_threads;
+
+/// Made on the first frame that finds the renderer; g_broken stops trying after a failure.
+static WSModRouter* g_router;
+static bool g_ready;
+static bool g_broken;
+static uint64_t g_frames; ///< Frames since the feature got ready.
+
+static char g_off_path[WSMOD_MAX_PATH];
+static bool g_off;
+static ULONGLONG g_off_checked_ms;
+
+/// Checks that `rva` holds `bytes`.
+static bool code_matches(const uint32_t rva, const uint8_t* bytes, const size_t size) {
+    const uint8_t* code = wsmod_game_image_rva_to_ptr(rva, size);
+    return code && memcmp(code, bytes, size) == 0;
+}
+
+bool wsmod_game_renderer_known() {
+    return code_matches(LOCK_RVA, LOCK_BYTES, sizeof LOCK_BYTES) &&
+        code_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES);
+}
+
+void wsmod_game_renderer_install(const uint32_t threads) {
+    g_lock = (LockAcquire*)wsmod_game_image_rva_to_ptr(LOCK_RVA, 1);
+    g_unlock = (LockRelease*)wsmod_game_image_rva_to_ptr(UNLOCK_RVA, 1);
+    g_renderer_pointer = (uint8_t* const*)wsmod_game_image_rva_to_ptr(RENDERER_POINTER_RVA, sizeof(void*));
+    g_renderer_vtable = (void* const*)wsmod_game_image_rva_to_ptr(RENDERER_VTABLE_RVA, sizeof(void*));
+    g_threads = threads;
+    if (!wsmod_files_install_path(OFF_SWITCH_PATH, g_off_path, sizeof g_off_path)) {
+        g_off_path[0] = '\0';
+    }
+}
+
+/// The first time the renderer is there: checks it, then makes the router and the recorders, and installs the
+/// router.
+///
+/// @return Whether the draws can be recorded.
+static bool get_ready() {
+    if (g_ready || g_broken) {
+        return g_ready;
+    }
+    uint8_t* renderer = *g_renderer_pointer;
+    if (!renderer) {
+        return false; // not made yet: try again next frame
+    }
+    g_broken = true; // unless everything below works
+    void* const* vtable;
+    memcpy(&vtable, renderer, sizeof vtable);
+    if (vtable != g_renderer_vtable) {
+        wsmod_log("parallel_draws: the renderer is not the D3D11 one this knows, the game draws as before");
+        return false;
+    }
+    int32_t offsets;
+    memcpy(&offsets, renderer + WSMOD_RENDERER_CBUFFER_OFFSETS, sizeof offsets);
+    if (offsets == 0) {
+        wsmod_log("parallel_draws: the renderer does not bind constants at offsets, the game draws as before");
+        return false;
+    }
+    ID3D11Device* device;
+    memcpy(&device, renderer + WSMOD_RENDERER_DEVICE, sizeof device);
+    g_router = wsmod_router_create(vtable, WSMOD_RENDERER_SLOTS, wsmod_renderer_copy_replacements());
+    if (!g_router || !wsmod_recorders_make(device, g_router, g_threads)) {
+        wsmod_log("parallel_draws: could not make the renderer's copy, the game draws as before");
+        return false;
+    }
+    if (!wsmod_router_install(g_router, renderer)) {
+        wsmod_log("parallel_draws: the renderer's vtable changed under it, the game draws as before");
+        return false;
+    }
+    wsmod_log("parallel_draws: the terrain's and the main scene's models' draws are recorded into command lists by "
+              "the main thread and %zu other threads, and played back", wsmod_recorders_count() - 1);
+    g_broken = false;
+    g_ready = true;
+    return true;
+}
+
+/// Whether the off switch is set, looked for once a second; puts the renderer's own vtable back while it is.
+static bool switched_off() {
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_off_checked_ms < OFF_SWITCH_CHECK_MS) {
+        return g_off;
+    }
+    g_off_checked_ms = now;
+    const bool off = g_off_path[0] != '\0' && wsmod_files_exists(g_off_path);
+    if (off != g_off) {
+        uint8_t* renderer = *g_renderer_pointer;
+        const bool swapped = off
+                                 ? wsmod_router_uninstall(g_router, renderer)
+                                 : wsmod_router_install(g_router, renderer);
+        if (!swapped) {
+            wsmod_log("parallel_draws: the renderer's vtable is not what it was, from now on the game draws as before");
+            g_ready = false;
+            g_broken = true;
+            return true;
+        }
+        g_off = off;
+        wsmod_log("parallel_draws: %s", off ? "off (wsmod\\parallel_draws_off is there)" : "on again");
+    }
+    return g_off;
+}
+
+bool wsmod_game_renderer_frame() {
+    if (!get_ready()) {
+        return false;
+    }
+    g_frames++;
+    return !switched_off() && g_ready;
+}
+
+bool wsmod_game_renderer_recording() {
+    return g_ready && !g_off;
+}
+
+uint64_t wsmod_game_renderer_frames() {
+    return g_frames;
+}
+
+uint8_t* wsmod_game_renderer_object() {
+    return g_renderer_pointer ? *g_renderer_pointer : nullptr;
+}
+
+bool wsmod_game_renderer_shaders_loaded() {
+    void* default_vs;
+    memcpy(&default_vs, *g_renderer_pointer + RENDERER_DEFAULT_VS, sizeof default_vs);
+    return default_vs != nullptr;
+}
+
+void wsmod_game_renderer_lock(void** holder) {
+    *holder = nullptr;
+    g_lock(holder, *g_renderer_pointer + WSMOD_RENDERER_LOCK);
+}
+
+void wsmod_game_renderer_unlock(void** holder) {
+    g_unlock(holder);
+}
+
+void wsmod_game_renderer_give_up(const char* why) {
+    wsmod_log("parallel_draws: %s, from now on the game draws as before", why);
+    (void)wsmod_router_uninstall(g_router, *g_renderer_pointer);
+    g_ready = false;
+    g_broken = true;
+}

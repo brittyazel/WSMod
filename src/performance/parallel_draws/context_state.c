@@ -29,12 +29,16 @@ typedef struct {
     UINT count[CONSTANT_SLOTS];
     ID3D11ShaderResourceView* resources[RESOURCE_SLOTS];
     ID3D11SamplerState* samplers[SAMPLER_SLOTS];
+    UINT constants_used; ///< The slots up to the last one bound, of each array: write binds only those.
+    UINT resources_used;
+    UINT samplers_used;
 } StageState;
 
 struct WSModContextState {
     StageState stages[STAGES];
     ID3D11InputLayout* layout;
     ID3D11Buffer* vertices[VERTEX_SLOTS];
+    UINT vertices_used;
     UINT strides[VERTEX_SLOTS];
     UINT offsets[VERTEX_SLOTS];
     ID3D11Buffer* indices;
@@ -52,6 +56,7 @@ struct WSModContextState {
     ID3D11DepthStencilState* depth;
     UINT stencil_ref;
     ID3D11RenderTargetView* targets[TARGET_SLOTS];
+    UINT targets_used;
     ID3D11DepthStencilView* depth_target;
     ID3D11Predicate* predicate;
     BOOL predicate_value;
@@ -64,6 +69,22 @@ struct WSModContextState {
             (object) = nullptr; \
         } \
     } while (0)
+
+/// The slots of `objects` up to the last one bound: the last non-null entry's index + 1, or 0.
+static UINT used_slots(void* const* objects, const UINT count) {
+    UINT used = count;
+    while (used > 0 && !objects[used - 1]) {
+        used--;
+    }
+    return used;
+}
+
+/// Notes how many of one stage's slots are used.
+static void count_stage(StageState* stage) {
+    stage->constants_used = used_slots((void* const*)stage->constants, CONSTANT_SLOTS);
+    stage->resources_used = used_slots((void* const*)stage->resources, RESOURCE_SLOTS);
+    stage->samplers_used = used_slots((void* const*)stage->samplers, SAMPLER_SLOTS);
+}
 
 WSModContextState* wsmod_context_state_create() {
     return calloc(1, sizeof(WSModContextState));
@@ -161,7 +182,29 @@ void wsmod_context_state_read(WSModContextState* state, ID3D11DeviceContext1* fr
     ID3D11DeviceContext1_OMGetRenderTargets(from, TARGET_SLOTS, state->targets, &state->depth_target);
 
     ID3D11DeviceContext1_GetPredication(from, &state->predicate, &state->predicate_value);
+
+    for (int i = 0; i < STAGES; i++) {
+        count_stage(&s[i]);
+    }
+    state->vertices_used = used_slots((void* const*)state->vertices, VERTEX_SLOTS);
+    state->targets_used = used_slots((void* const*)state->targets, TARGET_SLOTS);
 }
+
+/// Binds one stage's constant buffers, resources and samplers through `set_constants`, `set_resources` and
+/// `set_samplers`, only the slots up to the last one bound (the context has nothing bound before).
+#define WRITE_STAGE(to, st, Stage) \
+    do { \
+        if ((st).constants_used > 0) { \
+            ID3D11DeviceContext1_##Stage##SetConstantBuffers1(to, 0, (st).constants_used, (st).constants, (st).first, \
+                                                              (st).count); \
+        } \
+        if ((st).resources_used > 0) { \
+            ID3D11DeviceContext1_##Stage##SetShaderResources(to, 0, (st).resources_used, (st).resources); \
+        } \
+        if ((st).samplers_used > 0) { \
+            ID3D11DeviceContext1_##Stage##SetSamplers(to, 0, (st).samplers_used, (st).samplers); \
+        } \
+    } while (0)
 
 void wsmod_context_state_write(const WSModContextState* state, ID3D11DeviceContext1* to) {
     // the cast drops const for D3D11's arrays, which it only reads
@@ -170,35 +213,23 @@ void wsmod_context_state_write(const WSModContextState* state, ID3D11DeviceConte
 
     ID3D11DeviceContext1_VSSetShader(to, (ID3D11VertexShader*)st[VS].shader, st[VS].instances,
                                      st[VS].instance_count);
-    ID3D11DeviceContext1_VSSetConstantBuffers1(to, 0, CONSTANT_SLOTS, st[VS].constants, st[VS].first, st[VS].count);
-    ID3D11DeviceContext1_VSSetShaderResources(to, 0, RESOURCE_SLOTS, st[VS].resources);
-    ID3D11DeviceContext1_VSSetSamplers(to, 0, SAMPLER_SLOTS, st[VS].samplers);
-
+    WRITE_STAGE(to, st[VS], VS);
     ID3D11DeviceContext1_HSSetShader(to, (ID3D11HullShader*)st[HS].shader, st[HS].instances, st[HS].instance_count);
-    ID3D11DeviceContext1_HSSetConstantBuffers1(to, 0, CONSTANT_SLOTS, st[HS].constants, st[HS].first, st[HS].count);
-    ID3D11DeviceContext1_HSSetShaderResources(to, 0, RESOURCE_SLOTS, st[HS].resources);
-    ID3D11DeviceContext1_HSSetSamplers(to, 0, SAMPLER_SLOTS, st[HS].samplers);
-
+    WRITE_STAGE(to, st[HS], HS);
     ID3D11DeviceContext1_DSSetShader(to, (ID3D11DomainShader*)st[DS].shader, st[DS].instances,
                                      st[DS].instance_count);
-    ID3D11DeviceContext1_DSSetConstantBuffers1(to, 0, CONSTANT_SLOTS, st[DS].constants, st[DS].first, st[DS].count);
-    ID3D11DeviceContext1_DSSetShaderResources(to, 0, RESOURCE_SLOTS, st[DS].resources);
-    ID3D11DeviceContext1_DSSetSamplers(to, 0, SAMPLER_SLOTS, st[DS].samplers);
-
+    WRITE_STAGE(to, st[DS], DS);
     ID3D11DeviceContext1_GSSetShader(to, (ID3D11GeometryShader*)st[GS].shader, st[GS].instances,
                                      st[GS].instance_count);
-    ID3D11DeviceContext1_GSSetConstantBuffers1(to, 0, CONSTANT_SLOTS, st[GS].constants, st[GS].first, st[GS].count);
-    ID3D11DeviceContext1_GSSetShaderResources(to, 0, RESOURCE_SLOTS, st[GS].resources);
-    ID3D11DeviceContext1_GSSetSamplers(to, 0, SAMPLER_SLOTS, st[GS].samplers);
-
+    WRITE_STAGE(to, st[GS], GS);
     ID3D11DeviceContext1_PSSetShader(to, (ID3D11PixelShader*)st[PS].shader, st[PS].instances,
                                      st[PS].instance_count);
-    ID3D11DeviceContext1_PSSetConstantBuffers1(to, 0, CONSTANT_SLOTS, st[PS].constants, st[PS].first, st[PS].count);
-    ID3D11DeviceContext1_PSSetShaderResources(to, 0, RESOURCE_SLOTS, st[PS].resources);
-    ID3D11DeviceContext1_PSSetSamplers(to, 0, SAMPLER_SLOTS, st[PS].samplers);
+    WRITE_STAGE(to, st[PS], PS);
 
     ID3D11DeviceContext1_IASetInputLayout(to, s->layout);
-    ID3D11DeviceContext1_IASetVertexBuffers(to, 0, VERTEX_SLOTS, s->vertices, s->strides, s->offsets);
+    if (s->vertices_used > 0) {
+        ID3D11DeviceContext1_IASetVertexBuffers(to, 0, s->vertices_used, s->vertices, s->strides, s->offsets);
+    }
     ID3D11DeviceContext1_IASetIndexBuffer(to, s->indices, s->index_format, s->index_offset);
     ID3D11DeviceContext1_IASetPrimitiveTopology(to, s->topology);
 
@@ -208,7 +239,7 @@ void wsmod_context_state_write(const WSModContextState* state, ID3D11DeviceConte
 
     ID3D11DeviceContext1_OMSetBlendState(to, s->blend, s->blend_factor, s->sample_mask);
     ID3D11DeviceContext1_OMSetDepthStencilState(to, s->depth, s->stencil_ref);
-    ID3D11DeviceContext1_OMSetRenderTargets(to, TARGET_SLOTS, s->targets, s->depth_target);
+    ID3D11DeviceContext1_OMSetRenderTargets(to, s->targets_used, s->targets, s->depth_target);
 
     ID3D11DeviceContext1_SetPredication(to, s->predicate, s->predicate_value);
 }

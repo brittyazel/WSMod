@@ -2,19 +2,40 @@
 //
 // The game's renderer (C_140b61270, the D3D11 wrapper at PTR_140c65670, build 16042) is one 0x21e0-byte object that
 // keeps a cache of the D3D11 state it has bound and issues every draw on the immediate context, under its own lock.
-// A copy is a byte-for-byte copy of it taken at a fork, with these changed:
-//   - its vtable: the original methods, except that the four that hand out constants (slots 32-35, the vertex and
-//     pixel shaders' Begin and End) use the copy's own ring of constant buffers instead of the game's pools, which
-//     the copies must not share;
-//   - its immediate context (+0x18d0) and ID3D11DeviceContext1 (+0x18d8): the copy's deferred context;
-//   - its lock (+0x18e0 to +0x1900): free.
-// The state cache holds counted references to game objects (texture views, samplers, shaders) that the renderer
-// releases when it binds something else, so a copy takes its own reference on each at a refresh and gives them back
-// with wsmod_renderer_copy_drop_references. And three of its fields head hash maps of D3D11 state objects that a
-// draw may add to (rasterizer, depth-stencil and blend states), which a copy shares with the original through the
-// copied pointers: wsmod_renderer_copy_sync_maps keeps the two headers the same around such a draw.
-// With the deferred context given the immediate context's state at the fork (context_state), the copied cache
-// matches what is bound, so the copy draws exactly as the original would have from there.
+// A copy is a byte-for-byte copy of it taken at a fork (wsmod_renderer_copy_refresh); with the deferred context given
+// the immediate context's state at the fork (context_state), the copied cache matches what is bound, so the copy
+// draws exactly as the original would have from there. What happens to each part of the object:
+//
+//   +0x0000          vtable           the router's table for copies: the original methods, except slots 32-35
+//                                     (the vertex and pixel shaders' constants Begin and End), which use the copy's
+//                                     own ring of constant buffers (below)
+//   +0x0008-+0x18c0  the base class   copied, as is; the draws read it. Within it:
+//     +0x0470-+0x0488  running counts six uint32_t totals every draw adds to (draws, primitives and the like). A
+//                                     later pass reads them: carried back after playback, the game's renderer gets
+//                                     what each copy's counts grew by (wsmod_renderer_copy_count_growth, _add_counts).
+//                                     Without it the main scene's models came out black.
+//     +0x011c, +0x014c, +0x02fc       written by the terrain's draws too; not carried back, nothing seen to read them
+//   +0x18c0          device           copied: shared, thread-safe
+//   +0x18d0/+0x18d8  contexts         the copy's deferred context (ID3D11DeviceContext and ID3D11DeviceContext1)
+//   +0x18e0-+0x1900  lock             zeroed: the copy's own, free
+//   +0x1924, +0x1940, +0x1a70         read: constants bound at offsets, unbind before binding, pad to the minimum size
+//   +0x1c08-+0x2030  state cache      copied; the copy's own from then on. The game's renderer keeps its own cache,
+//                                     which matches the immediate context again after playback (its state is kept).
+//                                     Within it:
+//     +0x1c38, +0x1ca0, +0x1df0       the heads (0x28 bytes) of hash maps of rasterizer, depth-stencil and blend
+//                                     states, shared through the copied pointers: a flush may add to them, so the
+//                                     copy's heads are synced with the original's around one (state_maps,
+//                                     wsmod_renderer_copy_sync_maps)
+//     +0x1e30 (20), +0x1ef8 (20)      texture views and samplers, counted references that the renderer releases
+//     +0x1ff0, +0x2008, +0x2018, +0x2028  shaders, counted too: the copy takes its own reference on each at a refresh
+//                                     and gives them back after recording (wsmod_renderer_copy_drop_references)
+//   +0x2030-+0x2110  constant pools   the buffer each slot writes (13 per stage) and the open slot: cleared, so
+//                                     nothing reaches the game's pools from a copy, which uses its ring instead
+//   +0x2110          pool object      copied, never reached (the ring is used instead)
+//   +0x2118-+0x21e0  the rest of the cache (topology at +0x21b8): copied, the copy's own
+//
+// A field the draws change that the game reads after the pass must be carried back to the game's renderer, as the
+// running counts are: the copy's changes are lost when the next fork refreshes it.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

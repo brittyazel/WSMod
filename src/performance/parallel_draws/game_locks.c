@@ -172,7 +172,8 @@ static void leave(const bool entered) {
     }
 }
 
-void wsmod_game_locks_take_cost(WSModGameLocksCost* out) {
+void wsmod_game_locks_take_cost(WSModLockCost* out) {
+    out->shared = 0;
     out->taken = atomic_exchange_explicit(&g_taken, 0, memory_order_relaxed);
     out->waited = atomic_exchange_explicit(&g_waited, 0, memory_order_relaxed);
     out->wait_ticks = atomic_exchange_explicit(&g_wait_ticks, 0, memory_order_relaxed);
