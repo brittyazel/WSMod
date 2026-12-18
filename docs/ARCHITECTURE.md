@@ -56,9 +56,11 @@ Four layers, each allowed to use only those above it in this list:
 
 | Module | Job |
 |---|---|
+| `array` | room in a growing array (doubling, overflow-checked) |
 | `byte_pattern` | parse `48 89 ?? 5C` patterns and match them against bytes |
 | `cmdline` | read the first word of a command line and tell a switch from a program name |
 | `text` | trim / comment stripping / case-insensitive compare |
+| `interval` | something done once every so often (a debug log's sums), by a clock the caller reads |
 | `ini` | parse `[section] key = value` text; look up values by section and key, yes/no values, whole numbers in a range (or `auto`), typo detection |
 | `dxbc` | check a shader's DXBC container, find a chunk in it, and work out (and write) its checksum, which D3D11 checks before it makes a shader from changed bytecode |
 

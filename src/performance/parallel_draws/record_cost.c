@@ -23,7 +23,7 @@ static void add_lock_cost(WSModLockCost* sum, const WSModLockCost* more) {
 }
 
 /// Logs `cost`'s sums over `elapsed_ms`, then starts it again.
-static void log_and_restart(WSModRecordCost* cost, const uint64_t now, const uint64_t elapsed_ms) {
+static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
     const double loops = (double)cost->loops;
@@ -55,7 +55,9 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t now, const uin
     }
     wsmod_log("parallel_draws: %s, each thread's share (calls/weight/ms, the main thread's first): %s", cost->forks,
               shares);
-    const WSModRecordCost kept = {.forks = cost->forks, .calls = cost->calls, .on = cost->on, .since_ms = now};
+    const WSModRecordCost kept = {
+            .forks = cost->forks, .calls = cost->calls, .on = cost->on, .interval = cost->interval,
+        };
     *cost = kept;
 }
 
@@ -97,11 +99,8 @@ void wsmod_record_cost_add(WSModRecordCost* cost, const WSModForkReport* report)
     wsmod_game_locks_take_cost(&lock);
     add_lock_cost(&cost->game, &lock);
 
-    const uint64_t now = GetTickCount64();
-    if (cost->since_ms == 0) {
-        cost->since_ms = now;
-    }
-    if (now - cost->since_ms >= 10000) {
-        log_and_restart(cost, now, now - cost->since_ms);
+    uint64_t elapsed_ms;
+    if (wsmod_interval_due(&cost->interval, GetTickCount64(), 10000, &elapsed_ms)) {
+        log_and_restart(cost, elapsed_ms);
     }
 }

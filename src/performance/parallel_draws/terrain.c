@@ -12,11 +12,11 @@
 
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
+#include "../../utils/array.h"
 
 #include <windows.h>
 
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 /// The terrain loop, FUN_1403613f0: sets up the terrain's state, then for each tile in view calls the tile draw.
@@ -76,14 +76,8 @@ static WSModRecordCost g_cost = {.forks = "terrain loops", .calls = "tiles"};
 ///
 /// @return False if there is no memory for it.
 static bool note_call(const TileCall* call) {
-    if (g_call_count == g_call_capacity) {
-        const size_t capacity = g_call_capacity ? 2 * g_call_capacity : 2048;
-        TileCall* grown = realloc(g_calls, capacity * sizeof *grown);
-        if (!grown) {
-            return false;
-        }
-        g_calls = grown;
-        g_call_capacity = capacity;
+    if (!wsmod_array_reserve((void**)&g_calls, &g_call_capacity, g_call_count + 1, sizeof *g_calls, 2048)) {
+        return false;
     }
     g_calls[g_call_count++] = *call;
     return true;

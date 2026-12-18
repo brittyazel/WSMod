@@ -13,6 +13,8 @@
 #include "lock_cost.h"
 #include "recorders.h"
 
+#include "../../utils/interval.h"
+
 #include <stdint.h>
 
 /// What one kind of recording added up since its last log line (only the thread that renders writes it).
@@ -36,7 +38,7 @@ typedef struct {
     uint64_t share_calls[WSMOD_MAX_RECORDERS]; ///< each recorder's calls,
     uint64_t share_weight[WSMOD_MAX_RECORDERS]; ///< their weight,
     int64_t share_ticks[WSMOD_MAX_RECORDERS]; ///< and its recording time, summed over the loops
-    uint64_t since_ms;
+    WSModInterval interval; ///< the log's
 } WSModRecordCost;
 
 /// Call after each fork, on the thread that renders: adds it and what the locks cost meanwhile, and every 10

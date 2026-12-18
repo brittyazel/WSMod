@@ -14,11 +14,11 @@
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
+#include "../../utils/array.h"
 
 #include <windows.h>
 
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 /// The render queue's pass runner, FUN_1407c2170(queue, pass, mask).
@@ -52,6 +52,8 @@ static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 /// What a model batch costs to record besides its items, in items: measured at 600 m (2026-12-18), a batch takes
 /// about 0.0012 ms and an item about 0.0002 ms.
 static constexpr uint64_t BATCH_COST_IN_ITEMS = 6;
+/// The fewest batches, items and the like the arrays that note a pass are made room for.
+static constexpr size_t NOTED_MINIMUM = 1024;
 
 /// FUN_1407c2170: draws pass `pass` of the render queue `queue`, the items whose mask has a bit of `mask`. Returns an
 /// HRESULT.
@@ -129,26 +131,6 @@ static size_t* g_models;
 static size_t g_model_count;
 static size_t g_model_capacity;
 
-/// Makes room for `more` entries of `size` bytes in the array `*array`, which holds `count` of `*capacity`.
-///
-/// @return False if there is no memory for them.
-static bool grow(void** array, size_t* capacity, const size_t count, const size_t more, const size_t size) {
-    if (count + more <= *capacity) {
-        return true;
-    }
-    size_t wanted = *capacity ? 2 * *capacity : 1024;
-    while (wanted < count + more) {
-        wanted *= 2;
-    }
-    void* grown = realloc(*array, wanted * size);
-    if (!grown) {
-        return false;
-    }
-    *array = grown;
-    *capacity = wanted;
-    return true;
-}
-
 /// Draws noted batch `index` on the calling thread, given its `previous` only when `drawn_before` (the batch drawn
 /// just before on this context) is the one the runner drew before it: otherwise as the first of its pass.
 static void draw_batch(const size_t index, const size_t drawn_before) {
@@ -172,8 +154,10 @@ static void draw_batches(const size_t first, const size_t end) {
 static uint64_t note_batch(const size_t kind, void* handler, const int32_t pass, const uint32_t mask,
                            void* const* items, const uint64_t count, void* previous) {
     if (g_noting_thread == GetCurrentThreadId()) {
-        if (grow((void**)&g_batches, &g_batch_capacity, g_batch_count, 1, sizeof *g_batches) &&
-            grow((void**)&g_items, &g_item_capacity, g_item_count, count, sizeof *g_items)) {
+        if (wsmod_array_reserve((void**)&g_batches, &g_batch_capacity, g_batch_count + 1, sizeof *g_batches,
+                                NOTED_MINIMUM) &&
+            wsmod_array_reserve((void**)&g_items, &g_item_capacity, g_item_count + count, sizeof *g_items,
+                                NOTED_MINIMUM)) {
             memcpy(&g_items[g_item_count], items, count * sizeof *items);
             const BatchCall noted = {
                     .kind = kind, .handler = handler, .pass = pass, .mask = mask, .first_item = g_item_count,
@@ -292,7 +276,8 @@ static uint64_t model_weight(const size_t index, [[maybe_unused]] const void* co
 /// too few to share out or a listener needs the pass on the immediate context.
 static void draw_any_order(WSModRecordCost* cost) {
     g_model_count = 0;
-    const bool room = grow((void**)&g_models, &g_model_capacity, 0, g_batch_count, sizeof *g_models);
+    const bool room = wsmod_array_reserve((void**)&g_models, &g_model_capacity, g_batch_count, sizeof *g_models,
+                                          NOTED_MINIMUM);
     for (size_t i = 0; room && i < g_batch_count; i++) {
         if (g_batches[i].kind == MODEL_KIND) {
             g_models[g_model_count++] = i;

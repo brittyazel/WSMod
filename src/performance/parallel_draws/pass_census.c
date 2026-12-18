@@ -7,6 +7,7 @@
 
 #include "../../platform/game_image.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -41,7 +42,7 @@ typedef struct {
 static Site g_sites[MAX_SITES];
 static size_t g_site_count;
 static SRWLOCK g_lock = SRWLOCK_INIT;
-static ULONGLONG g_since_ms;
+static WSModInterval g_interval;
 
 /// The site's counts, made if new; nullptr if the table is full.
 static Site* site_for(const uint32_t site, const int32_t pass) {
@@ -92,9 +93,9 @@ static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const
     }
 }
 
-/// Logs every site seen in the last 10 seconds, the slowest first, then starts counting again.
-static void log_sites(const ULONGLONG now) {
-    const double seconds = (double)(now - g_since_ms) / 1000.0;
+/// Logs every site seen in the last `elapsed_ms` (10 seconds), the slowest first, then starts counting again.
+static void log_sites(const uint64_t elapsed_ms) {
+    const double seconds = (double)elapsed_ms / 1000.0;
     LARGE_INTEGER frequency;
     QueryPerformanceFrequency(&frequency);
     for (size_t done = 0; done < g_site_count; done++) {
@@ -124,7 +125,6 @@ static void log_sites(const ULONGLONG now) {
                   used > 0 ? handlers : "none");
     }
     g_site_count = 0;
-    g_since_ms = now;
 }
 
 void wsmod_pass_census_add(const uint32_t site, const void* queue, const int32_t pass, const uint32_t mask,
@@ -136,12 +136,9 @@ void wsmod_pass_census_add(const uint32_t site, const void* queue, const int32_t
         s->ticks += ticks;
         count_items(s, queue, pass, mask);
     }
-    const ULONGLONG now = GetTickCount64();
-    if (g_since_ms == 0) {
-        g_since_ms = now;
-    }
-    else if (now - g_since_ms >= 10000) {
-        log_sites(now);
+    uint64_t elapsed_ms;
+    if (wsmod_interval_due(&g_interval, GetTickCount64(), 10000, &elapsed_ms)) {
+        log_sites(elapsed_ms);
     }
     ReleaseSRWLockExclusive(&g_lock);
 }

@@ -7,6 +7,7 @@
 
 #include "../../platform/game_image.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 #include "../../platform/memory.h"
 
 #include <windows.h>
@@ -62,35 +63,30 @@ typedef struct {
     uint64_t inline_runs; ///< Of those, run on the calling thread alone.
     uint64_t objects; ///< Objects in all levels.
     uint64_t by_size[6]; ///< Levels of 1, 2-3, 4-7, 8-15, 16-63, 64 or more objects.
-    ULONGLONG since_ms; ///< When counting started.
 } LevelCounts;
 
 static LevelCounts g_counts;
+static WSModInterval g_counts_interval;
 
 /// Counts one level, and logs and restarts the counts every 10 seconds.
 ///
 /// @param objects   How many objects the level has.
 /// @param ran_here  Whether it ran on the calling thread alone.
 static void count_level(const uint64_t objects, const bool ran_here) {
-    const ULONGLONG now = GetTickCount64();
-    if (g_counts.since_ms == 0) {
-        g_counts.since_ms = now;
-    }
     g_counts.levels++;
     g_counts.inline_runs += ran_here ? 1 : 0;
     g_counts.objects += objects;
     const int bucket = objects < 2 ? 0 : objects < 4 ? 1 : objects < 8 ? 2 : objects < 16 ? 3 : objects < 64 ? 4 : 5;
     g_counts.by_size[bucket]++;
-    const ULONGLONG elapsed = now - g_counts.since_ms;
-    if (elapsed >= 10000) {
-        const double seconds = (double)elapsed / 1000.0;
+    uint64_t elapsed_ms;
+    if (wsmod_interval_due(&g_counts_interval, GetTickCount64(), 10000, &elapsed_ms)) {
+        const double seconds = (double)elapsed_ms / 1000.0;
         wsmod_log("job_workers: %.0f levels/s (%.0f on the main thread alone), %.1f objects a level; by size "
                   "1: %llu, 2-3: %llu, 4-7: %llu, 8-15: %llu, 16-63: %llu, 64+: %llu",
                   (double)g_counts.levels / seconds, (double)g_counts.inline_runs / seconds,
                   (double)g_counts.objects / (double)g_counts.levels, g_counts.by_size[0], g_counts.by_size[1],
                   g_counts.by_size[2], g_counts.by_size[3], g_counts.by_size[4], g_counts.by_size[5]);
         memset(&g_counts, 0, sizeof g_counts);
-        g_counts.since_ms = now;
     }
 }
 

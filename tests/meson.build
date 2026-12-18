@@ -30,10 +30,12 @@ test_common = static_library(
 )
 host_tests = [
     # [name, the test, the modules it tests]
+    ['utils/array', 'utils/test_array.c', []],
     ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
     ['utils/cmdline', 'utils/test_cmdline.c', []],
     ['utils/dxbc', 'utils/test_dxbc.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
+    ['utils/interval', 'utils/test_interval.c', []],
     ['utils/text', 'utils/test_text.c', []],
     ['core/manifest', 'core/test_manifest.c', files(src / 'core/manifest.c')],
     ['args_fixer/strip_program_name', 'features/args_fixer/test_strip_program_name.c',

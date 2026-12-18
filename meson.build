@@ -60,10 +60,12 @@ platform_sources = files(
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test
 # natively and any other layer may use them.
 utils_sources = files(
+    'src/utils/array.c',
     'src/utils/byte_pattern.c',
     'src/utils/cmdline.c',
     'src/utils/dxbc.c',
     'src/utils/ini.c',
+    'src/utils/interval.c',
     'src/utils/text.c'
 )
 
