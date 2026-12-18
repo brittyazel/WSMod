@@ -9,6 +9,7 @@
 #include "custom_server/custom_server.h"
 #include "event_tracer/event_tracer.h"
 #include "frame_probe/frame_probe.h"
+#include "job_workers/job_workers.h"
 #include "message_injector/message_injector.h"
 #include "packet_log/packet_log.h"
 #include "packet_probe/packet_probe.h"
@@ -23,6 +24,7 @@
 static const WSModFeature* const FEATURES[] = {
         &wsmod_args_fixer_feature,
         &wsmod_custom_server_feature,
+        &wsmod_job_workers_feature,
         &wsmod_winhttp_timeout_feature,
         &wsmod_url_mapper_feature,
         &wsmod_stack_dump_feature,
@@ -42,6 +44,9 @@ static const WSModFeature* const SERVER[] = {
         &wsmod_url_mapper_feature,
         &wsmod_args_fixer_feature,
     };
+static const WSModFeature* const PERFORMANCE[] = {
+        &wsmod_job_workers_feature,
+    };
 static const WSModFeature* const FIXES[] = {
         &wsmod_winhttp_timeout_feature,
     };
@@ -54,18 +59,21 @@ static const WSModFeature* const DIAGNOSTICS[] = {
         &wsmod_message_injector_feature,
         &wsmod_frame_probe_feature,
     };
-static_assert(sizeof SERVER + sizeof FIXES + sizeof DIAGNOSTICS == sizeof FEATURES,
-              "SERVER, FIXES and DIAGNOSTICS must list every feature in FEATURES");
+static_assert(sizeof SERVER + sizeof PERFORMANCE + sizeof FIXES + sizeof DIAGNOSTICS == sizeof FEATURES,
+              "SERVER, PERFORMANCE, FIXES and DIAGNOSTICS must list every feature in FEATURES");
 
 // each group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
 #define SERVER_BANNER \
         "# SERVER: playing on a community server. On by default; the game needs args_fixer to start.\n"
+#define PERFORMANCE_BANNER \
+        "# PERFORMANCE: a higher frame rate. On by default.\n"
 #define FIXES_BANNER \
         "# FIXES: workarounds that only some need. Off by default.\n"
 #define DIAGNOSTICS_BANNER \
         "# DIAGNOSTICS: for finding out how the game works. Off by default: leave them off to play.\n"
 
 static const WSModSettingsGroup SERVER_GROUP = WSMOD_SETTINGS_GROUP(SERVER, SERVER_BANNER);
+static const WSModSettingsGroup PERFORMANCE_GROUP = WSMOD_SETTINGS_GROUP(PERFORMANCE, PERFORMANCE_BANNER);
 static const WSModSettingsGroup FIXES_GROUP = WSMOD_SETTINGS_GROUP(FIXES, FIXES_BANNER);
 static const WSModSettingsGroup DIAGNOSTICS_GROUP = WSMOD_SETTINGS_GROUP(DIAGNOSTICS, DIAGNOSTICS_BANNER);
 
@@ -78,6 +86,11 @@ const WSModFeature* const* wsmod_features_list(size_t* count) {
 /// Returns the static group.
 const WSModSettingsGroup* wsmod_features_server_group() {
     return &SERVER_GROUP;
+}
+
+/// Returns the static group.
+const WSModSettingsGroup* wsmod_features_performance_group() {
+    return &PERFORMANCE_GROUP;
 }
 
 /// Returns the static group.

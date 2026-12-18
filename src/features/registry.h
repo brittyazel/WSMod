@@ -27,6 +27,11 @@
 /// @return The group; it has static lifetime.
 [[nodiscard]] const WSModSettingsGroup* wsmod_features_server_group();
 
+/// Call to get the settings group of performance features (job_workers): after the graphics group.
+///
+/// @return The group; it has static lifetime.
+[[nodiscard]] const WSModSettingsGroup* wsmod_features_performance_group();
+
 /// Call to get the settings group of fixes that only some players need.
 ///
 /// @return The group; it has static lifetime.

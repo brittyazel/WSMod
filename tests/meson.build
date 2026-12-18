@@ -52,6 +52,8 @@ host_tests = [
      files(src / 'features/frame_probe/object_ids.c')],
     ['frame_probe/options', 'features/frame_probe/test_options.c',
      files(src / 'features/frame_probe/options.c')],
+    ['job_workers/options', 'features/job_workers/test_options.c',
+     files(src / 'features/job_workers/options.c')],
     ['message_injector/message_patch', 'features/message_injector/test_message_patch.c',
      files(src / 'features/message_injector/message_patch.c')],
     ['message_injector/options', 'features/message_injector/test_options.c',

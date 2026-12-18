@@ -10,7 +10,7 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe;
+                                    args_fixer, custom_server, job_workers, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe;
                                     then the list in graphics/registry.c: ssao, shadows, terrain_fine_detail), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
     3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
@@ -94,6 +94,7 @@ Four layers, each allowed to use only those above it in this list:
 | `args_fixer` | removes the program name from the front of the command line (the game expects its first argument there, or it falls into launcher mode and exits). Adds one command-line step (rule in `strip_program_name`) | the rule |
 | `custom_server` | the Custom Server setting: read its `[custom_server]` settings and add a command-line step that supplies `/auth` and the other arguments when the line has no `/auth` (its settings in `options`, the rule in `cmdline_supply`). Runs after `args_fixer` | parts: `options`, `cmdline_supply` |
 | `url_mapper` | on by default, with the Bezgelor rules written into `settings.ini`. Replaces web addresses: in the `RealmDataCenter` row (hooks the row lookup, rules applied to the strings it points to) and in the game's image (searched at startup). The new text may not be longer than the old | its settings, `options` |
+| `job_workers` | on by default. Two changes to the game's job system. Hooks `GetSystemInfo`; when the caller is the one place the job system sizes its worker pool (return address RVA 0x1c80d7 in `FUN_1401c80a0`, build 16042, its bytes checked before hooking), the processor count is lowered to `workers` (0: half the physical cores from `GetLogicalProcessorInformation`, at least 2), never above the game's own count; every other caller gets the real answer. The workers and the main thread share one spin lock on the job queue (`PTR_140c63758`); on 16 logical CPUs about a fifth of the main thread's time in the game's code was spent spinning on it. `level_dispatch`: the game updates its scene objects a level at a time (`FUN_140310730`; an object's level is its depth in its parent chain), and for each level of more than one object starts a job (`+0x228`, vtable `+0x58` = `FUN_1401c6f60`) that runs the update loop `FUN_140310e70` once on every worker, then waits on it (`+0x70` = `FUN_1401c73a0`) without doing any of the work, as the job system only lets worker threads help while they wait: two thread wake-ups a level, most of the main thread's sleeping. The 47-byte hand-off at RVA 0x3109ea (bytes checked first) is replaced with a call to `run_level`, which starts the job, runs the update loop on the calling thread too (the loop takes its objects one at a time with an atomic counter, so any number of threads may run it), then waits; levels of up to 16 objects run on the calling thread alone, as the game does for one (the levels seen in play were either 15 objects or fewer or several hundred). `debug_log_levels` counts the levels by size | its settings and the worker count, `options`; the level hand-off, `level_dispatch` |
 | `winhttp_timeout` | off by default. Hooks `WinHttpOpenRequest` and sets time limits on every request the game opens, so a request the server never answers cannot block the game forever (the cause of the exit hang) | its settings, `options` |
 | `stack_dump` | off by default. Diagnostic: when `wsmod/dump_stacks` appears, log every thread's call stack, and for the main thread the objects its registers point to (`object_dump`) | no |
 | `event_tracer` | off by default. Diagnostic: hooks the game's message handler and its event firer, and logs each Lua event with its arguments and the server message being handled (the argument text is `event_format`; a hook is installed only if the function starts with the bytes this build is known to have) | its settings, `options`; the argument formatter, `event_format` |
@@ -108,15 +109,15 @@ Four layers, each allowed to use only those above it in this list:
 
 ### Settings
 
-All settings live in one file, `wsmod/settings.ini`, with a `[section]` per feature named after it, in four groups
-that each start with a banner: SERVER, GRAPHICS, FIXES and DIAGNOSTICS. Each registry hands `startup.c` its groups
-(`features/registry.c` the server, fixes and diagnostics groups, `graphics/registry.c` the graphics one), and
+All settings live in one file, `wsmod/settings.ini`, with a `[section]` per feature named after it, in five groups
+that each start with a banner: SERVER, GRAPHICS, PERFORMANCE, FIXES and DIAGNOSTICS. Each registry hands `startup.c` its groups
+(`features/registry.c` the server, performance, fixes and diagnostics groups, `graphics/registry.c` the graphics one), and
 `startup.c` puts them in that order for `wsmod_settings_load`. The core owns
 the file: `core/settings` creates it on first start from each feature's `default_settings` text, parses it with
 `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
-server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
+server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`, `job_workers`), off for a workaround or diagnostic that only some need (`winhttp_timeout`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
 
 - The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section

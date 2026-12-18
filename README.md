@@ -15,6 +15,9 @@ memory and never modifies a game file on disk. It is made of features, each swit
 - **Better graphics** (on by default). `ssao` adds ambient occlusion, which the game does not have; `shadows`
   makes the sun's shadows sharper and lets them darken the sky's light too; `terrain_fine_detail` gives the ground fine
   grain up close, where its stretched textures look blurred.
+- **A higher frame rate** (on by default). `job_workers` makes the game start fewer job-system worker threads,
+  which otherwise spend much of each frame waiting for each other on CPUs with many threads, and has the main
+  thread help with the scene's object update instead of waiting for the workers.
 - **A fix** (off by default). `winhttp_timeout` puts a time limit on the game's web requests, so one that is never
   answered cannot freeze it.
 - **Diagnostics** (off by default), for mapping the game's protocol and rendering: `stack_dump`, `event_tracer`,
@@ -93,8 +96,8 @@ connects you to the wrong server.
 ## Settings (`wsmod/settings.ini`)
 
 One file configures every feature. Each feature has a `[section]` named after it, and every section starts
-with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in four groups, each under a
-banner: server, graphics, fixes and diagnostics. The generated file has a comment above each setting saying what
+with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in five groups, each under a
+banner: server, graphics, performance, fixes and diagnostics. The generated file has a comment above each setting saying what
 it does; stripped of those, the banners and the other settings, it reads:
 
 ```
@@ -115,6 +118,9 @@ enabled = yes
 enabled = yes
 
 [terrain_fine_detail]
+enabled = yes
+
+[job_workers]
 enabled = yes
 
 [winhttp_timeout]
@@ -146,6 +152,7 @@ enabled = no
 |---|---|---|
 | `args_fixer` | yes | removes the program name from the front of the command line, which the game needs to start. It has no settings |
 | `custom_server` | yes | supplies the client arguments for the configured server (see above) |
+| `job_workers` | yes | two changes to how the game spreads its work over threads. The game starts one job-system worker thread per logical CPU, and they all take turns at one lock, so with many of them they spend much of each frame waiting for it, more so at long view distances: this starts fewer, by default half the physical cores, at least 2 (`workers`, 1-32, sets the number; 0 = the default). Other code still sees every CPU. And when the game updates the scene's objects, a level at a time (parents before children), it hands each level to the workers and waits idle: this has the main thread update objects alongside them, and keeps levels of up to 16 objects on the main thread without waking the workers. On an 8-core, 16-thread CPU under Wine the two together took one spot from about 68 to about 91 FPS. `debug_log_levels = yes` logs every 10 seconds how many levels there were and how big |
 | `winhttp_timeout` | **no** | puts a time limit (`timeout_ms`, default 10000) on the game's web requests. The game waits for its asset downloads forever, so one the server never answers can freeze the game, for example when quitting. `log_requests = yes` logs each request's verb and path |
 | `url_mapper` | yes | replaces web addresses in the game's `RealmDataCenter` table row (the banner host, the auth host and others) and in the game's own image (the crash report address, the default patcher host). Up to twelve rules, `replace` to `replace_12`, each `old text -> new text`; the old text has to match a whole string, and the new text cannot be longer than it. The defaults use nine and leave three for your own |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
@@ -174,7 +181,7 @@ enabled = no
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, the shared Direct3D 11 hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `job_workers`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
 | `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`), each a feature like those in `src/features/` and held to the same rules; they share the Direct3D 11 hooks in `src/platform/` |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |

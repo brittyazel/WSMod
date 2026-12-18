@@ -82,6 +82,7 @@ static void apply_features() {
     const WSModSettingsGroup groups[] = {
             *wsmod_features_server_group(),
             *wsmod_graphics_settings_group(),
+            *wsmod_features_performance_group(),
             *wsmod_features_fixes_group(),
             *wsmod_features_diagnostics_group(),
         };
