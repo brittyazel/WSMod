@@ -896,21 +896,16 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
 // ---------------------------------------------------------------------------------------------------------------
 // the trigger
 
-/// Thread body: polls for the trigger file; when it appears, deletes it and arms a capture for the next Present.
-static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
-    while (true) {
-        Sleep(POLL_MILLISECONDS);
-        if (wsmod_file_switch_triggered(&g_trigger, GetTickCount64())) {
-            if (!g_swap_chain_hooked) {
-                wsmod_log("frame_probe: capture asked for, but the game has no swap chain hooked yet");
-                continue;
-            }
-            atomic_store(&g_armed, true);
-            wsmod_log("frame_probe: capture asked for; it starts at the next frame");
-        }
+/// Each time the trigger file appears (on the watcher's thread): arms a capture for the next Present.
+///
+/// @param unused  Not used.
+static void arm([[maybe_unused]] void* unused) {
+    if (!g_swap_chain_hooked) {
+        wsmod_log("frame_probe: capture asked for, but the game has no swap chain hooked yet");
+        return;
     }
-    // C23's unreachable() is not in MinGW-w64's <stddef.h>
-    __builtin_unreachable();
+    atomic_store(&g_armed, true);
+    wsmod_log("frame_probe: capture asked for; it starts at the next frame");
 }
 
 /// Reads `frames`, hooks the D3D11 and DXGI entry points and starts the watcher.
@@ -930,11 +925,6 @@ static void apply(const WSModIniSection* settings) {
     g_frames = options.frames;
     g_detail = options.detail;
 
-    // the game loads both later itself; loading them now (the same DLLs, DXVK's under Wine) lets the hooks find them
-    if (!LoadLibraryW(L"d3d11.dll") || !LoadLibraryW(L"dxgi.dll")) {
-        wsmod_log("frame_probe: could not load d3d11.dll or dxgi.dll (error %lu), nothing changed", GetLastError());
-        return;
-    }
     if (!wsmod_hook_install_api(L"d3d11.dll", "D3D11CreateDevice", (void*)create_device_detour,
                                 (void**)&g_real_create_device)) {
         wsmod_log("frame_probe: could not hook D3D11CreateDevice, nothing will be logged");
@@ -950,12 +940,10 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("frame_probe: could not hook the DXGI factory, frames cannot be captured");
     }
 
-    const HANDLE thread = CreateThread(nullptr, 0, watcher_thread, nullptr, 0, nullptr);
-    if (!thread) {
-        wsmod_log("frame_probe: watcher not started (error %lu), frames cannot be captured", GetLastError());
+    if (!wsmod_file_switch_watch(&g_trigger, POLL_MILLISECONDS, arm, nullptr)) {
+        wsmod_log("frame_probe: watcher not started, frames cannot be captured");
         return;
     }
-    CloseHandle(thread);
     wsmod_log("frame_probe: create %s to log the next %u frame(s)%s", g_trigger.path, options.frames,
               options.detail ? ", with each pass's textures and samplers" : "");
 }

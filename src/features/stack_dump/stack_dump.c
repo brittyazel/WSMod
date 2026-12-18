@@ -24,19 +24,11 @@
 static WSModFileSwitch g_trigger; // looked for each time the watcher wakes
 static DWORD g_main_thread_id; // the thread that ran apply: the game's main thread
 
-/// Thread body: wait for the trigger file, dump, delete the file, repeat.
+/// Each time the trigger file appears (on the watcher's thread): logs every thread's stack.
 ///
 /// @param unused  Not used.
-/// @return Never returns.
-static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
-    while (true) {
-        Sleep(POLL_MILLISECONDS);
-        if (wsmod_file_switch_triggered(&g_trigger, GetTickCount64())) {
-            wsmod_stack_log_all_threads(g_main_thread_id, wsmod_object_dump_frame);
-        }
-    }
-    // C23's unreachable() is not in MinGW-w64's <stddef.h>
-    __builtin_unreachable();
+static void dump([[maybe_unused]] void* unused) {
+    wsmod_stack_log_all_threads(g_main_thread_id, wsmod_object_dump_frame);
 }
 
 /// Works out the trigger path and starts the watcher thread.
@@ -49,12 +41,10 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     }
     g_main_thread_id = GetCurrentThreadId();
 
-    const HANDLE thread = CreateThread(nullptr, 0, watcher_thread, nullptr, 0, nullptr);
-    if (!thread) {
-        wsmod_log("stack_dump: watcher not started (error %lu)", GetLastError());
+    if (!wsmod_file_switch_watch(&g_trigger, POLL_MILLISECONDS, dump, nullptr)) {
+        wsmod_log("stack_dump: watcher not started");
         return;
     }
-    CloseHandle(thread);
     wsmod_log("stack_dump: watching for %s", g_trigger.path);
 }
 

@@ -19,6 +19,12 @@ WSModDll* wsmod_dll_load(const char* path, unsigned long* error) {
     return (WSModDll*)module;
 }
 
+/// Loads the DLL by name (from the system's search path, as the game does), then looks the export up.
+void* wsmod_dll_system_export(const wchar_t* module, const char* name) {
+    const HMODULE loaded = LoadLibraryW(module);
+    return loaded ? (void*)GetProcAddress(loaded, name) : nullptr;
+}
+
 /// Looks the name up with GetProcAddress and returns it as a plain pointer.
 void* wsmod_dll_export(WSModDll* dll, const char* name) {
     return (void*)GetProcAddress((HMODULE)dll, name);

@@ -59,6 +59,10 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 
 /// Finds the export by module and function name, creates the MinHook detour and enables it.
 bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original) {
+    if (!LoadLibraryW(module)) { // a reference the process keeps; MinHook finds only DLLs that are loaded
+        wsmod_log("hook: %s failed: its DLL could not be loaded (error %lu)", function, GetLastError());
+        return false;
+    }
     void* target = nullptr;
     const MH_STATUS status = enable_created(MH_CreateHookApiEx(module, function, detour, original, &target), target);
     if (status != MH_OK) {

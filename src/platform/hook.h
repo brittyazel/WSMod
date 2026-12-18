@@ -30,9 +30,11 @@
 [[nodiscard]] bool wsmod_hook_install(uint32_t rva, void* detour, void** original);
 
 /// Call to replace a function exported by a system DLL, e.g. (L"kernel32.dll", "GetCommandLineW"). Use it
-/// instead of wsmod_hook_install when the target has no RVA in the game image.
+/// instead of wsmod_hook_install when the target has no RVA in the game image. The DLL is loaded first if the game
+/// has not loaded it yet (it is the same one the game loads later: d3d11.dll, DXVK's under Wine), so the hook is in
+/// place before the game's first call.
 ///
-/// @param module    Name of the loaded DLL.
+/// @param module    Name of the DLL.
 /// @param function  Name of the exported function.
 /// @param detour    The replacement function.
 /// @param original  Receives the trampoline: a pointer that calls the unmodified function.

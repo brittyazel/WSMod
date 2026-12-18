@@ -11,6 +11,7 @@
 
 #include "options.h"
 
+#include "../../platform/dll.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -92,9 +93,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
 
-    // the game uses winhttp already, so loading it here changes nothing; it just makes sure the hook finds it
-    const HMODULE winhttp = LoadLibraryW(L"winhttp.dll");
-    g_set_timeouts = winhttp ? (SetTimeouts*)(void*)GetProcAddress(winhttp, "WinHttpSetTimeouts") : nullptr;
+    g_set_timeouts = (SetTimeouts*)wsmod_dll_system_export(L"winhttp.dll", "WinHttpSetTimeouts");
     if (!g_set_timeouts) {
         wsmod_log("winhttp_timeout: winhttp.dll has no WinHttpSetTimeouts, nothing changed");
         return;

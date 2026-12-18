@@ -87,4 +87,22 @@ typedef struct {
 /// @return True when the file was there (and has been deleted).
 [[nodiscard]] bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, uint64_t now_ms);
 
+/// What a watched switch does each time its file appears: called on the watcher's own thread.
+///
+/// @param context  What was passed to wsmod_file_switch_watch.
+typedef void WSModFileSwitchAction(void* context);
+
+/// Call once to watch a switch that asks for something on a thread of its own, so that it is seen even while the
+/// game's threads are busy or stuck: every `poll_ms` it looks for the file, and each time it is there, deletes it and
+/// calls `action`. The watcher runs as long as the process.
+///
+/// @param file_switch  The switch, set up with wsmod_file_switch_init; it must live as long as the process (a static
+///                     one). Only the watcher uses it from then on.
+/// @param poll_ms      How long the watcher sleeps between looks.
+/// @param action       What to do when the file is there.
+/// @param context      Passed to `action`.
+/// @return False if the thread cannot be started (the reason is logged).
+[[nodiscard]] bool wsmod_file_switch_watch(WSModFileSwitch* file_switch, uint32_t poll_ms,
+                                           WSModFileSwitchAction* action, void* context);
+
 #endif

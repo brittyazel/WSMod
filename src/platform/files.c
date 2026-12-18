@@ -9,6 +9,7 @@
 #include "files.h"
 
 #include "game_image.h"
+#include "log.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -145,5 +146,51 @@ bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, const uint64_t no
         return false;
     }
     DeleteFileA(file_switch->path);
+    return true;
+}
+
+/// What a watcher thread is given.
+typedef struct {
+    WSModFileSwitch* file_switch;
+    uint32_t poll_ms;
+    WSModFileSwitchAction* action;
+    void* context;
+} Watch;
+
+/// A watcher thread: sleeps, looks, acts; for as long as the process runs.
+///
+/// @param parameter  Its Watch, which it keeps.
+/// @return Never returns.
+static DWORD WINAPI watch_thread(LPVOID parameter) {
+    const Watch* watch = parameter;
+    while (true) {
+        Sleep(watch->poll_ms);
+        if (wsmod_file_switch_triggered(watch->file_switch, GetTickCount64())) {
+            watch->action(watch->context);
+        }
+    }
+    // C23's unreachable() is not in MinGW-w64's <stddef.h>
+    __builtin_unreachable();
+}
+
+bool wsmod_file_switch_watch(WSModFileSwitch* file_switch, const uint32_t poll_ms, WSModFileSwitchAction* action,
+                             void* context) {
+    Watch* watch = malloc(sizeof *watch);
+    if (!watch) {
+        wsmod_log("files: no memory to watch for %s", file_switch->path);
+        return false;
+    }
+    watch->file_switch = file_switch;
+    watch->poll_ms = poll_ms;
+    watch->action = action;
+    watch->context = context;
+    const HANDLE thread = CreateThread(nullptr, 0, watch_thread, watch, 0, nullptr);
+    if (!thread) {
+        wsmod_log("files: could not start the thread that watches for %s (error %lu)", file_switch->path,
+                  GetLastError());
+        free(watch);
+        return false;
+    }
+    CloseHandle(thread);
     return true;
 }

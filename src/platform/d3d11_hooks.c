@@ -575,11 +575,6 @@ bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
         return false;
     }
     if (!g_create_device_hooked) {
-        // the game loads it later itself; loading it now (the same DLL, DXVK's under Wine) lets the hook find it
-        if (!LoadLibraryW(L"d3d11.dll")) {
-            wsmod_log("d3d11: could not load d3d11.dll (error %lu), %s does nothing", GetLastError(), name);
-            return false;
-        }
         if (!wsmod_hook_install_api(L"d3d11.dll", "D3D11CreateDevice", (void*)create_device_detour,
                                     (void**)&g_real_create_device)) {
             wsmod_log("d3d11: could not hook D3D11CreateDevice, %s does nothing (frame_probe hooks the same "
