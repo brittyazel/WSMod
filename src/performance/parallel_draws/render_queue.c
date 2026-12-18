@@ -15,6 +15,7 @@
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
+#include "../../platform/log.h"
 #include "../../utils/array.h"
 
 #include <windows.h>
@@ -45,9 +46,13 @@ static constexpr uint8_t BATCH_DRAW_BYTES[BATCH_KINDS][16] = {
         {0x40, 0x53, 0x55, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0x10},
         {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57},
     };
-/// Models are recorded only after this many frames on the feature's renderer: two of their draw's helpers set up
-/// static data the first time they run, which the main thread has done by then.
+/// Models are recorded only after this many frames on the feature's renderer, and once their draw's two helpers
+/// have set up their static data (the game's compiler does not make that safe for two threads at once): each sets
+/// bit 0 of its guard, then fills its data. FUN_1403282e0's (the material layers' constants) first runs at the first
+/// model drawn with its own constants, which can come later than any number of frames; FUN_140262d50's runs early.
+/// Until both bits are set the model passes are drawn by the game, which sets them.
 static constexpr uint64_t WARM_UP_FRAMES = 300;
+static constexpr uint32_t STATIC_GUARD_RVAS[] = {0xdc0e14, 0xdc0c60};
 /// Fewer batches than this per recorder are not worth waking a thread for.
 static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 /// What a model batch costs to record besides its items, in items: measured at 600 m (2026-12-18), a batch takes
@@ -55,6 +60,14 @@ static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 static constexpr uint64_t BATCH_COST_IN_ITEMS = 6;
 /// The fewest batches, items and the like the arrays that note a pass are made room for.
 static constexpr size_t NOTED_MINIMUM = 1024;
+/// The render queue's lists, as the runner reads them: one list head per pass (8 bytes each, from +0, passes 0-6;
+/// +0x38 is the runner's bit mask of sorted passes), and in each item its mask (+0x08, uint32), its handler (+0x18)
+/// and the next item (+0x28). A handler's draw is its vtable's fourth function.
+static constexpr int32_t QUEUE_PASSES = 7;
+static constexpr size_t ITEM_MASK = 0x08;
+static constexpr size_t ITEM_HANDLER = 0x18;
+static constexpr size_t ITEM_NEXT = 0x28;
+static constexpr size_t HANDLER_DRAW_SLOT = 3;
 
 /// FUN_1407c2170: draws pass `pass` of the render queue `queue`, the items whose mask has a bit of `mask`. Returns an
 /// HRESULT.
@@ -126,6 +139,51 @@ static const RecordedPass RECORDED_PASSES[] = {
         {.site = MAIN_PASS_SITE, .pass = 0, .way = RECORD_MODEL_RUN, .cost = &g_main_cost},
         {.site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost},
     };
+
+/// Set once a handler whose draw is not noted has been logged.
+static bool g_said_unknown_handler;
+
+/// The pointer at `at`.
+static const uint8_t* pointer_at(const uint8_t* at) {
+    const uint8_t* value;
+    memcpy(&value, at, sizeof value);
+    return value;
+}
+
+/// Whether every batch the runner will draw for `pass` (its items whose mask has a bit of `mask`) has a handler whose
+/// draw is one of BATCH_DRAW_RVAS. A batch of any other handler would be drawn at once, inside the runner, ahead of
+/// every noted batch: such a pass is drawn as it was. Consecutive items mostly share a handler, which is looked at
+/// once.
+static bool handlers_known(const uint8_t* queue, const int32_t pass, const uint32_t mask) {
+    if (pass < 0 || pass >= QUEUE_PASSES) {
+        return false;
+    }
+    const uint8_t* checked = nullptr;
+    for (const uint8_t* item = pointer_at(queue + (size_t)pass * 8); item; item = pointer_at(item + ITEM_NEXT)) {
+        uint32_t item_mask;
+        memcpy(&item_mask, item + ITEM_MASK, sizeof item_mask);
+        const uint8_t* handler = pointer_at(item + ITEM_HANDLER);
+        if ((item_mask & mask) == 0 || handler == checked) {
+            continue;
+        }
+        const uint8_t* vtable = pointer_at(handler);
+        const uint32_t draw = wsmod_game_image_rva_of(pointer_at(vtable + HANDLER_DRAW_SLOT * sizeof(void*)));
+        bool known = false;
+        for (size_t k = 0; k < BATCH_KINDS && !known; k++) {
+            known = draw == BATCH_DRAW_RVAS[k];
+        }
+        if (!known) {
+            if (!g_said_unknown_handler) {
+                g_said_unknown_handler = true;
+                wsmod_log("parallel_draws: pass %d has batches of a handler whose draw is not known (RVA 0x%x), so "
+                          "such a pass is drawn as before", pass, draw);
+            }
+            return false;
+        }
+        checked = handler;
+    }
+    return true;
+}
 
 /// The noted model batches of a RECORD_ANY_ORDER pass, recorded: their indices in g_batches.
 static size_t* g_models;
@@ -313,10 +371,21 @@ static const RecordedPass* recorded_pass(const uint32_t site, const int32_t pass
     return nullptr;
 }
 
+/// Whether the model draw's helpers have set up their static data (STATIC_GUARD_RVAS).
+static bool statics_ready() {
+    for (size_t i = 0; i < sizeof STATIC_GUARD_RVAS / sizeof STATIC_GUARD_RVAS[0]; i++) {
+        const volatile uint8_t* guard = wsmod_game_image_rva_to_ptr(STATIC_GUARD_RVAS[i], 1);
+        if (!guard || (*guard & 1) == 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Whether passes can be recorded now.
 static bool passes_recordable() {
     return wsmod_game_renderer_recording() && wsmod_recorders_count() > 1 &&
-        wsmod_game_renderer_frames() >= WARM_UP_FRAMES;
+        wsmod_game_renderer_frames() >= WARM_UP_FRAMES && statics_ready();
 }
 
 /// Replacement for the render queue's pass runner: for a recorded pass, runs it with the handlers' draws only noted,
@@ -326,7 +395,7 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
     const int64_t start = g_census ? wsmod_clock_ticks() : 0;
     const RecordedPass* recorded = recorded_pass(site, pass);
     uint64_t result;
-    if (recorded && passes_recordable()) {
+    if (recorded && passes_recordable() && handlers_known(queue, pass, mask)) {
         g_batch_count = 0;
         g_item_count = 0;
         g_noting_thread = GetCurrentThreadId();

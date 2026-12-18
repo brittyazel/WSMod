@@ -50,6 +50,9 @@ static uint32_t g_threads;
 
 /// Made on the first frame that finds the renderer; g_broken stops trying after a failure.
 static WSModRouter* g_router;
+/// The device the copies' deferred contexts were made on. The game makes a new one when its window moves to a
+/// monitor of another adapter (the renderer's slot 5, between frames); the copies cannot draw for that one.
+static ID3D11Device* g_device;
 static bool g_ready;
 static bool g_broken;
 static uint64_t g_frames; ///< Frames since the feature got ready.
@@ -97,6 +100,7 @@ static bool get_ready() {
     }
     ID3D11Device* device;
     memcpy(&device, renderer + WSMOD_RENDERER_DEVICE, sizeof device);
+    g_device = device;
     g_router = wsmod_router_create(vtable, WSMOD_RENDERER_SLOTS, wsmod_renderer_copy_replacements());
     if (!g_router || !wsmod_recorders_make(device, g_router, g_threads)) {
         wsmod_log("parallel_draws: could not make the renderer's copy, the game draws as before");
@@ -132,16 +136,28 @@ static bool switched_off() {
     return g_off_switch.on;
 }
 
+/// Whether the renderer still draws on the device the copies were made for; gives up for good if not.
+static bool same_device() {
+    ID3D11Device* device;
+    memcpy(&device, *g_renderer_pointer + WSMOD_RENDERER_DEVICE, sizeof device);
+    if (device != g_device) {
+        wsmod_game_renderer_give_up("the game made a new D3D11 device (its window moved to another adapter's "
+                                    "monitor)");
+        return false;
+    }
+    return true;
+}
+
 bool wsmod_game_renderer_frame() {
     if (!get_ready()) {
         return false;
     }
     g_frames++;
-    return !switched_off() && g_ready;
+    return !switched_off() && g_ready && same_device();
 }
 
 bool wsmod_game_renderer_recording() {
-    return g_ready && !g_off_switch.on;
+    return g_ready && !g_off_switch.on && same_device();
 }
 
 uint64_t wsmod_game_renderer_frames() {
