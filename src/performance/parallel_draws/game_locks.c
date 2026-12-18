@@ -130,6 +130,7 @@ static HandleTexture* g_real_handle_texture;
 // the lock: taken again by the thread that holds it
 
 static atomic_bool g_recording;
+static DWORD g_main_thread; ///< The thread that started the recording (the one that renders).
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static atomic_ulong g_owner; ///< The thread that holds g_lock, or 0.
 static uint32_t g_depth; ///< How many times it has taken it (only that thread reads or writes it).
@@ -180,8 +181,50 @@ void wsmod_game_locks_take_cost(WSModLockCost* out) {
 }
 
 void wsmod_game_locks_set_recording(const bool on) {
+    if (on) {
+        g_main_thread = GetCurrentThreadId();
+    }
     atomic_store_explicit(&g_recording, on, memory_order_release);
 }
+
+/// Whether the calling thread is a recording thread while threads record (not the thread that renders).
+static bool on_recording_thread() {
+    return atomic_load_explicit(&g_recording, memory_order_acquire) && GetCurrentThreadId() != g_main_thread;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// resolves left to the thread that renders
+
+/// The game's resolve may wait for a streamed load to finish, and that load can need the thread that renders, which
+/// waits for the recording threads meanwhile: so a recording thread never waits in one. It answers "not ready" (what
+/// the resolve itself answers while the load is unfinished, so the draw goes on without it, as when the game's
+/// streaming budget for the frame is spent) and notes the resource; after the recording, the thread that renders
+/// gives each noted one the resolve's finishing step, without waiting.
+typedef struct {
+    size_t index; ///< Which resolve (an index into RESOLVE_RVAS).
+    void* resource;
+} Deferred;
+
+static constexpr size_t DEFERRED_MAX = 256;
+static Deferred g_deferred[DEFERRED_MAX];
+static atomic_size_t g_deferred_count; ///< Taken, which may pass DEFERRED_MAX (those are not noted: a later frame's).
+
+/// Notes a resolve left to the thread that renders.
+static void defer(const size_t index, void* resource) {
+    const size_t at = atomic_fetch_add_explicit(&g_deferred_count, 1, memory_order_relaxed);
+    if (at < DEFERRED_MAX) {
+        const Deferred noted = {.index = index, .resource = resource};
+        g_deferred[at] = noted;
+    }
+}
+
+/// The resolves' time budget (the game passes one along): milliseconds to wait at most, then the counter's ticks
+/// when it was given. 0 ms: do what can be done now, then answer.
+typedef struct {
+    uint32_t wait_ms;
+    uint32_t unused;
+    int64_t since;
+} ResolveBudget;
 
 bool wsmod_game_locks_recording() {
     return atomic_load_explicit(&g_recording, memory_order_acquire);
@@ -220,7 +263,12 @@ static void* locked_sampler(const size_t kind, void* texture) {
 }
 
 static uint64_t locked_resolve(const size_t index, void* resource, void* context) {
-    const bool entered = enter(read_pointer(resource, RESOLVE_PENDING[index]) == nullptr);
+    const bool settled = read_pointer(resource, RESOLVE_PENDING[index]) == nullptr;
+    if (!settled && on_recording_thread()) {
+        defer(index, resource);
+        return 0; // not ready, as the resolve answers while the load is unfinished
+    }
+    const bool entered = enter(settled);
     const uint64_t result = g_real_resolves[index](resource, context);
     leave(entered);
     return result;
@@ -320,6 +368,21 @@ static void* handle_texture_detour(void* handle) {
     void* texture = g_real_handle_texture(handle);
     leave(entered);
     return texture;
+}
+
+void wsmod_game_locks_finish_deferred() {
+    const size_t taken = atomic_exchange_explicit(&g_deferred_count, 0, memory_order_relaxed);
+    const size_t count = taken < DEFERRED_MAX ? taken : DEFERRED_MAX;
+    for (size_t i = 0; i < count; i++) {
+        const Deferred* d = &g_deferred[i];
+        if (read_pointer(d->resource, RESOLVE_PENDING[d->index]) == nullptr) {
+            continue; // done meanwhile (noted twice, or by another bind)
+        }
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        ResolveBudget budget = {.wait_ms = 0, .since = now.QuadPart};
+        (void)g_real_resolves[d->index](d->resource, &budget);
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

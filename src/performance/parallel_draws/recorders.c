@@ -147,6 +147,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
         WaitForSingleObject(g_done, INFINITE);
     }
     wsmod_game_locks_set_recording(false);
+    wsmod_game_locks_finish_deferred(); // the loads the recording threads found unfinished, finished here
     wsmod_context_state_clear(g_state); // each deferred context holds its own references now
     report->recorded = wsmod_recorders_ticks();
 

@@ -10,6 +10,12 @@
 // way the function itself does, whether there is anything to make or finish, and skips the lock when there is not,
 // which after the first frames is nearly always: so the threads do not wait on each other for every bind.
 //
+// A resolve whose streamed load is unfinished may wait for it, and the load can need the thread that renders, which
+// meanwhile waits for the recording threads (a freeze seen while running into new areas). So on a recording thread
+// such a resolve is not made: it answers "not ready", as the resolve does while the load is unfinished (the draw goes
+// on without it, as when the game's streaming budget for the frame is spent), and once the recording is over the
+// thread that renders gives it the resolve's finishing step, without waiting (wsmod_game_locks_finish_deferred).
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
@@ -33,6 +39,11 @@ void wsmod_game_locks_set_recording(bool on);
 ///
 /// @param out  Receives it.
 void wsmod_game_locks_take_cost(WSModLockCost * out);
+
+/// Call on the thread that renders after the recording threads have finished (with wsmod_game_locks_set_recording
+/// false): gives the streamed loads that a recording thread found unfinished, and left, the resolve's finishing step
+/// without waiting (so a recording thread never waits for a load, which can need this thread).
+void wsmod_game_locks_finish_deferred();
 
 /// Whether threads are recording (as last set).
 ///
