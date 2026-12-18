@@ -653,8 +653,9 @@ void wsmod_d3d11_recording_begin(ID3D11DeviceContext* immediate, ID3D11DeviceCon
         return;
     }
     for (size_t i = 0; i < g_listener_count; i++) {
-        g_sessions[index][i] = g_listeners[i]->recording_begin ? g_listeners[i]->recording_begin(immediate, deferred)
-                                                               : nullptr;
+        g_sessions[index][i] = g_listeners[i]->recording_begin
+                                   ? g_listeners[i]->recording_begin(immediate, deferred)
+                                   : nullptr;
     }
 }
 
@@ -719,8 +720,9 @@ void wsmod_d3d11_redraw(ID3D11DeviceContext* context, const WSModD3D11Draw* draw
         break;
     }
     case WSMOD_D3D11_DRAW_INSTANCED: {
-        DrawInstanced* call = own && g_real_deferred_draw_instanced ? g_real_deferred_draw_instanced
-                                                                    : g_real_draw_instanced;
+        DrawInstanced* call = own && g_real_deferred_draw_instanced
+                                  ? g_real_deferred_draw_instanced
+                                  : g_real_draw_instanced;
         call(context, draw->count, draw->instances, draw->first, draw->first_instance);
         break;
     }

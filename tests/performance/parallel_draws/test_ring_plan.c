@@ -17,24 +17,24 @@ static bool places(const uint32_t buffer, const uint32_t used, const uint64_t by
 }
 
 static void test_rounding() {
-    CHECK(places(0, 0, 1, 0, 0, 16, false));        // one byte: one constant, rounded to 16
-    CHECK(places(0, 0, 256, 0, 0, 16, false));      // exactly 16 constants
-    CHECK(places(0, 0, 257, 0, 0, 32, false));      // one byte more: 32
-    CHECK(places(0, 0, 0x90, 0, 0, 16, false));     // the terrain's 144 bytes
-    CHECK(places(2, 48, 400, 2, 48, 32, false));    // after what is used, in the same buffer
+    CHECK(places(0, 0, 1, 0, 0, 16, false)); // one byte: one constant, rounded to 16
+    CHECK(places(0, 0, 256, 0, 0, 16, false)); // exactly 16 constants
+    CHECK(places(0, 0, 257, 0, 0, 32, false)); // one byte more: 32
+    CHECK(places(0, 0, 0x90, 0, 0, 16, false)); // the terrain's 144 bytes
+    CHECK(places(2, 48, 400, 2, 48, 32, false)); // after what is used, in the same buffer
 }
 
 static void test_next_buffer() {
-    CHECK(places(0, 4080, 256, 0, 4080, 16, false));  // just fits
-    CHECK(places(0, 4080, 257, 1, 0, 32, true));      // does not: the next buffer, from its start
-    CHECK(places(3, 4096, 16, 4, 0, 16, true));       // the buffer is full
-    CHECK(places(0, 0, 65536, 0, 0, 4096, false));    // a whole buffer
+    CHECK(places(0, 4080, 256, 0, 4080, 16, false)); // just fits
+    CHECK(places(0, 4080, 257, 1, 0, 32, true)); // does not: the next buffer, from its start
+    CHECK(places(3, 4096, 16, 4, 0, 16, true)); // the buffer is full
+    CHECK(places(0, 0, 65536, 0, 0, 4096, false)); // a whole buffer
 }
 
 static void test_refused() {
     WSModRingSpot spot;
-    CHECK(!wsmod_ring_place(0, 0, 0, &spot));          // nothing asked
-    CHECK(!wsmod_ring_place(0, 0, 65537, &spot));      // more than one buffer holds
+    CHECK(!wsmod_ring_place(0, 0, 0, &spot)); // nothing asked
+    CHECK(!wsmod_ring_place(0, 0, 65537, &spot)); // more than one buffer holds
 }
 
 int main() {

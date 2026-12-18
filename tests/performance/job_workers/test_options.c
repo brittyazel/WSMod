@@ -29,15 +29,15 @@ static void test_options() {
 
 static void test_count() {
     const WSModJobWorkersOptions automatic = {.workers_auto = true};
-    CHECK(wsmod_job_workers_count(&automatic, 16, 8) == 4);  // half the cores
+    CHECK(wsmod_job_workers_count(&automatic, 16, 8) == 4); // half the cores
     CHECK(wsmod_job_workers_count(&automatic, 32, 16) == 8);
-    CHECK(wsmod_job_workers_count(&automatic, 4, 2) == 2);   // at least 2
-    CHECK(wsmod_job_workers_count(&automatic, 16, 0) == 4);  // cores unknown: a quarter of the logical CPUs
+    CHECK(wsmod_job_workers_count(&automatic, 4, 2) == 2); // at least 2
+    CHECK(wsmod_job_workers_count(&automatic, 16, 0) == 4); // cores unknown: a quarter of the logical CPUs
     CHECK(wsmod_job_workers_count(&automatic, 2, 0) == 2);
-    CHECK(wsmod_job_workers_count(&automatic, 1, 1) == 1);   // never more than the game would start
-    CHECK(wsmod_job_workers_count(&automatic, 0, 0) == 1);   // never none
+    CHECK(wsmod_job_workers_count(&automatic, 1, 1) == 1); // never more than the game would start
+    CHECK(wsmod_job_workers_count(&automatic, 0, 0) == 1); // never none
     const WSModJobWorkersOptions six = {.workers = 6};
-    CHECK(wsmod_job_workers_count(&six, 16, 8) == 6);        // set: taken as it is
+    CHECK(wsmod_job_workers_count(&six, 16, 8) == 6); // set: taken as it is
     const WSModJobWorkersOptions twelve = {.workers = 12};
     CHECK(wsmod_job_workers_count(&twelve, 4, 2) == 4);
 }

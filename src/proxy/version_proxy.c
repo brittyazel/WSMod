@@ -192,14 +192,16 @@ BOOL WINAPI proxy_GetFileVersionInfoW(const LPCWSTR filename, const DWORD handle
 
 /// Forwards GetFileVersionInfoExA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_GetFileVersionInfoExA(const DWORD flags, const LPCSTR filename, const DWORD handle, const DWORD length, LPVOID data) {
+BOOL WINAPI proxy_GetFileVersionInfoExA(const DWORD flags, const LPCSTR filename, const DWORD handle,
+                                        const DWORD length, LPVOID data) {
     REQUIRE(GetFileVersionInfoExA, FALSE);
     return real.GetFileVersionInfoExA(flags, filename, handle, length, data);
 }
 
 /// Forwards GetFileVersionInfoExW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_GetFileVersionInfoExW(const DWORD flags, const LPCWSTR filename, const DWORD handle, const DWORD length, LPVOID data) {
+BOOL WINAPI proxy_GetFileVersionInfoExW(const DWORD flags, const LPCWSTR filename, const DWORD handle,
+                                        const DWORD length, LPVOID data) {
     REQUIRE(GetFileVersionInfoExW, FALSE);
     return real.GetFileVersionInfoExW(flags, filename, handle, length, data);
 }
@@ -234,7 +236,8 @@ DWORD WINAPI proxy_GetFileVersionInfoSizeExW(const DWORD flags, const LPCWSTR fi
 
 /// Forwards VerFindFileA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerFindFileA(const DWORD flags, const LPCSTR file_name, const LPCSTR windows_dir, const LPCSTR app_dir, LPSTR current_dir,
+DWORD WINAPI proxy_VerFindFileA(const DWORD flags, const LPCSTR file_name, const LPCSTR windows_dir,
+                                const LPCSTR app_dir, LPSTR current_dir,
                                 PUINT current_dir_length, LPSTR destination_dir, PUINT destination_dir_length) {
     REQUIRE(VerFindFileA, 0);
     return real.VerFindFileA(flags, file_name, windows_dir, app_dir, current_dir, current_dir_length, destination_dir,
@@ -243,7 +246,8 @@ DWORD WINAPI proxy_VerFindFileA(const DWORD flags, const LPCSTR file_name, const
 
 /// Forwards VerFindFileW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerFindFileW(const DWORD flags, const LPCWSTR file_name, const LPCWSTR windows_dir, const LPCWSTR app_dir,
+DWORD WINAPI proxy_VerFindFileW(const DWORD flags, const LPCWSTR file_name, const LPCWSTR windows_dir,
+                                const LPCWSTR app_dir,
                                 LPWSTR current_dir, PUINT current_dir_length, LPWSTR destination_dir,
                                 PUINT destination_dir_length) {
     REQUIRE(VerFindFileW, 0);
@@ -254,7 +258,8 @@ DWORD WINAPI proxy_VerFindFileW(const DWORD flags, const LPCWSTR file_name, cons
 /// Forwards VerInstallFileA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
 DWORD WINAPI proxy_VerInstallFileA(const DWORD flags, const LPCSTR source_file_name, const LPCSTR destination_file_name,
-                                   const LPCSTR source_dir, const LPCSTR destination_dir, const LPCSTR current_dir, LPSTR temp_file,
+                                   const LPCSTR source_dir, const LPCSTR destination_dir, const LPCSTR current_dir,
+                                   LPSTR temp_file,
                                    PUINT temp_file_length) {
     REQUIRE(VerInstallFileA, 0);
     return real.VerInstallFileA(flags, source_file_name, destination_file_name, source_dir, destination_dir,
@@ -263,8 +268,10 @@ DWORD WINAPI proxy_VerInstallFileA(const DWORD flags, const LPCSTR source_file_n
 
 /// Forwards VerInstallFileW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerInstallFileW(const DWORD flags, const LPCWSTR source_file_name, const LPCWSTR destination_file_name,
-                                   const LPCWSTR source_dir, const LPCWSTR destination_dir, const LPCWSTR current_dir, LPWSTR temp_file,
+DWORD WINAPI proxy_VerInstallFileW(const DWORD flags, const LPCWSTR source_file_name,
+                                   const LPCWSTR destination_file_name,
+                                   const LPCWSTR source_dir, const LPCWSTR destination_dir, const LPCWSTR current_dir,
+                                   LPWSTR temp_file,
                                    PUINT temp_file_length) {
     REQUIRE(VerInstallFileW, 0);
     return real.VerInstallFileW(flags, source_file_name, destination_file_name, source_dir, destination_dir,

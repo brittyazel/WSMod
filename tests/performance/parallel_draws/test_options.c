@@ -27,7 +27,7 @@ static void test_options() {
     CHECK(rejects("parallel_draws", read_parallel_draws, "threads = 8\n", "auto or a number from 0 to 7"));
     CHECK(rejects("parallel_draws", read_parallel_draws, "threads = some\n", "auto or a number from 0 to 7"));
     CHECK(read_options("parallel_draws", "debug_log_passes = yes\n", read_parallel_draws, &options, err,
-                       sizeof err) && options.debug_log_passes);
+        sizeof err) && options.debug_log_passes);
     CHECK(read_options("parallel_draws", "debug_log_cost = yes\n", read_parallel_draws, &options, err, sizeof err) &&
         options.debug_log_cost);
 }

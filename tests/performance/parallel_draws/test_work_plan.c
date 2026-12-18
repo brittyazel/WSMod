@@ -33,10 +33,10 @@ static bool covers(const WSModWorkRange* ranges, const size_t recorders, const s
 }
 
 static void test_recorders() {
-    CHECK(wsmod_work_recorders(362, 8, 5) == 5);    // plenty: every recorder
-    CHECK(wsmod_work_recorders(24, 8, 5) == 3);     // three recorders' worth
-    CHECK(wsmod_work_recorders(15, 8, 5) == 1);     // not two recorders' worth: not shared out
-    CHECK(wsmod_work_recorders(1000, 8, 1) == 1);   // the main thread alone
+    CHECK(wsmod_work_recorders(362, 8, 5) == 5); // plenty: every recorder
+    CHECK(wsmod_work_recorders(24, 8, 5) == 3); // three recorders' worth
+    CHECK(wsmod_work_recorders(15, 8, 5) == 1); // not two recorders' worth: not shared out
+    CHECK(wsmod_work_recorders(1000, 8, 1) == 1); // the main thread alone
     CHECK(wsmod_work_recorders(0, 8, 5) == 1);
 }
 
@@ -46,7 +46,7 @@ static void test_even() {
     CHECK(covers(ranges, 3, 10, nullptr));
     CHECK(ranges[0].end == 3 && ranges[1].end == 6 && ranges[2].end == 10);
     wsmod_work_share(5, 5, nullptr, nullptr, ranges);
-    CHECK(covers(ranges, 5, 5, nullptr));           // one each
+    CHECK(covers(ranges, 5, 5, nullptr)); // one each
 }
 
 static void test_weighted() {
@@ -64,7 +64,7 @@ static void test_weighted() {
         lightest = ranges[r].weight < lightest ? ranges[r].weight : lightest;
         heaviest = ranges[r].weight > heaviest ? ranges[r].weight : heaviest;
     }
-    CHECK(heaviest - lightest <= 50);               // within one heavy call of each other
+    CHECK(heaviest - lightest <= 50); // within one heavy call of each other
     CHECK(ranges[0].end - ranges[0].first > ranges[3].end - ranges[3].first); // more light calls than heavy
 
     // one call far heavier than the rest: it gets a run of its own, and every run still gets a call
@@ -89,7 +89,7 @@ static void test_weighted() {
 static void test_growth() {
     uint32_t growth[2] = {5, 0};
     const uint32_t before[2] = {10, 0xfffffff0u};
-    const uint32_t now[2] = {25, 0x10u};               // the second wrapped past its largest value
+    const uint32_t now[2] = {25, 0x10u}; // the second wrapped past its largest value
     wsmod_work_add_growth(growth, now, before, 2);
     CHECK(growth[0] == 20 && growth[1] == 0x20u);
 }
