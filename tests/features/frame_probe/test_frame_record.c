@@ -34,7 +34,7 @@ static void test_frame_record() {
     char line[256];
     wsmod_frame_draw_format(&a, 12, 4320, line, sizeof line);
     CHECK(strcmp(line, "draw x12 DrawIndexed 4320 | vs 3 ps 45 | rt 7 ds 2 | t 7 x - 12 | vp 3440x1440 | "
-                 "depth test+write") == 0);
+        "depth test+write") == 0);
 
     WSModFrameDraw fullscreen = {
             .call = "DrawInstanced", .count = 4, .instances = 2, .vs = 1, .ps = 9,

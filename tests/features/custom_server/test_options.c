@@ -69,14 +69,14 @@ static void test_custom_server_options() {
 
     // overriding
     CHECK(read_section("[custom_server]\nauth=10.0.0.5:6600\nlanguage=de\nrealm_data_center_id=12\n", &c, err,
-                       sizeof err));
+        sizeof err));
     CHECK(wsmod_custom_server_args(&c, args, sizeof args) && strstr(args, "/auth 10.0.0.5:6600 ") && strstr(args,
         "/lang de ") && strstr(args, "Id 12"));
     // the hosts are independent: a different login server than the NCSoft login and patcher servers
     CHECK(read_section("[custom_server]\nauth = a.example\nauth_nc = b.example\npatcher = c.example\n"
-                       "settings_key = Other_1\n", &c, err, sizeof err));
+        "settings_key = Other_1\n", &c, err, sizeof err));
     CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args,
-                                                                     "/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other_1 /realmDataCenterId 9"));
+        "/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other_1 /realmDataCenterId 9"));
     CHECK(read_section("[custom_server]\nargs = /auth x /authNc x\nauth = ignored.example\n", &c, err, sizeof err));
     CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
 

@@ -31,7 +31,6 @@
 
 #ifdef __cplusplus
 extern "C" {
-
 #endif
 
 // macros, not constexpr: the header must work for mods built as C before C23

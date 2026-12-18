@@ -22,7 +22,7 @@ static void test_options() {
         injector.id == 0 && injector.size == 256 && !injector.deliver && injector.delay_seconds == 5 &&
         injector.count == 1 && injector.patch.count == 0);
     CHECK(read_options("message_injector", "id = 0x00c7\npatch = 0x10=2a000000, 0x20=01\n", read_message_injector,
-                       &injector, err, sizeof err) && injector.id == 0xc7 && injector.patch.count == 2);
+        &injector, err, sizeof err) && injector.id == 0xc7 && injector.patch.count == 2);
     CHECK(read_options("message_injector", "id = 199\n", read_message_injector, &injector, err, sizeof err) &&
         injector.id == 199);
     CHECK(read_options("message_injector", "id = 0\n", read_message_injector, &injector, err, sizeof err) &&
