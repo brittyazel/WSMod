@@ -81,6 +81,7 @@ Four layers, each allowed to use only those above it in this list:
 | `com` | releasing COM objects (`WSMOD_RELEASE`, `WSMOD_RELEASE_CLEAR`) and the interface IDs WSMod asks for |
 | `game_command_line` | shows the game a different command line: the `GetCommandLineW` hook |
 | `stack_trace` | log call stacks: this thread's, one that starts at saved registers (an exception's), or every thread's, with an optional per-frame callback (diagnostic tool; changes nothing) |
+| `worker_pool` | fork-join threads: a run gives share 0 to the calling thread and share i to pool thread i, and returns once all are done (what the threads wrote then visible to the caller) |
 | `encoding` | UTF-8 to UTF-16 conversion |
 | `log` | append-only `wsmod.log` |
 

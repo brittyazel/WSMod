@@ -12,15 +12,13 @@
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/d3d11_state.h"
 #include "../../platform/log.h"
+#include "../../platform/worker_pool.h"
 
-#include <stdatomic.h>
 #include <string.h>
 
 /// One thread's share of the recording: a copy of the renderer on its own deferred context, and the calls it draws.
 typedef struct {
     WSModRendererCopy* copy;
-    HANDLE thread; ///< nullptr for the main thread's.
-    HANDLE start; ///< Set to wake the thread for a fork.
     WSModWorkRange share; ///< The calls it draws.
     ID3D11CommandList* list; ///< What it recorded, for the main thread to play back.
     HRESULT result;
@@ -31,10 +29,9 @@ typedef struct {
 
 static Recorder g_recorders[WSMOD_MAX_RECORDERS];
 static size_t g_recorder_count;
+static WSModWorkerPool* g_pool; ///< Recorder i (from 1) is drawn by its thread i.
 static WSModRouter* g_router;
 static WSModD3D11State* g_state; ///< The immediate context's state at the fork.
-static atomic_long g_pending; ///< Threads still recording; the last one sets g_done.
-static HANDLE g_done;
 /// The fork's renderer, which every recorder copies, and what each records.
 static uint8_t* g_fork_renderer;
 static WSModRecordRange* g_record;
@@ -55,23 +52,15 @@ static void record_share(Recorder* recorder) {
     recorder->ended = wsmod_clock_ticks();
 }
 
-/// A recording thread: records its share each time it is woken, and the last one to finish wakes the main thread.
-/// Runs for as long as the process does.
-[[noreturn]] static DWORD WINAPI recorder_thread(void* parameter) {
-    Recorder* recorder = parameter;
-    for (;;) {
-        WaitForSingleObject(recorder->start, INFINITE);
-        record_share(recorder);
-        if (atomic_fetch_sub_explicit(&g_pending, 1, memory_order_acq_rel) == 1) {
-            SetEvent(g_done);
-        }
-    }
+/// A share of a fork, on the pool thread `index` or (0) the thread that renders: its recorder's calls.
+static void record_job(const size_t index, [[maybe_unused]] void* context) {
+    record_share(&g_recorders[index]);
 }
 
-/// Makes a recorder: its copy and, unless it is the main thread's, its thread.
+/// Makes a recorder's copy of the renderer on its own deferred context.
 ///
-/// @return False if something could not be made; the reason is logged.
-static bool make_recorder(Recorder* recorder, ID3D11Device* device, const bool with_thread) {
+/// @return False if it could not be made; the reason is logged.
+static bool make_recorder(Recorder* recorder, ID3D11Device* device) {
     recorder->copy = wsmod_renderer_copy_create(device, wsmod_router_copy_vtable(g_router));
     if (!recorder->copy) {
         return false;
@@ -81,31 +70,28 @@ static bool make_recorder(Recorder* recorder, ID3D11Device* device, const bool w
     if (!wsmod_d3d11_watch_deferred(deferred)) {
         wsmod_log("parallel_draws: the graphics features are not told about the draws recorded on other threads");
     }
-    if (!with_thread) {
-        return true;
-    }
-    recorder->start = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    recorder->thread = recorder->start ? CreateThread(nullptr, 0, recorder_thread, recorder, 0, nullptr) : nullptr;
-    if (!recorder->thread) {
-        wsmod_log("parallel_draws: could not start a recording thread (error %lu)", GetLastError());
-        return false;
-    }
-    wsmod_game_locks_add_recording_thread(GetThreadId(recorder->thread)); // before it is first woken
     return true;
 }
 
+/// The main thread's recorder and a copy for each thread asked for (as many as can be made), then a thread for each
+/// copy beyond the first, each registered with game_locks before it first records.
 bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint32_t threads) {
     g_router = router;
     g_state = wsmod_d3d11_state_create();
-    g_done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!g_state || !g_done || !make_recorder(&g_recorders[0], device, false)) {
+    if (!g_state || !make_recorder(&g_recorders[0], device)) {
         return false;
     }
-    g_recorder_count = 1;
-    while (g_recorder_count < 1 + (size_t)threads && g_recorder_count < WSMOD_MAX_RECORDERS &&
-        make_recorder(&g_recorders[g_recorder_count], device, true)) {
-        g_recorder_count++;
+    size_t copies = 1;
+    while (copies < 1 + (size_t)threads && copies < WSMOD_MAX_RECORDERS &&
+        make_recorder(&g_recorders[copies], device)) {
+        copies++;
     }
+    g_pool = wsmod_worker_pool_create(copies - 1, "parallel_draws recording");
+    const size_t started = g_pool ? wsmod_worker_pool_threads(g_pool) : 0;
+    for (size_t i = 1; i <= started; i++) {
+        wsmod_game_locks_add_recording_thread(wsmod_worker_pool_thread_id(g_pool, i));
+    }
+    g_recorder_count = 1 + started;
     return true;
 }
 
@@ -136,13 +122,11 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     report->forked = wsmod_clock_ticks();
 
     wsmod_game_locks_set_recording(recorders > 1);
-    atomic_store_explicit(&g_pending, (long)(recorders - 1), memory_order_release);
-    for (size_t i = 1; i < recorders; i++) {
-        SetEvent(g_recorders[i].start);
-    }
-    record_share(&g_recorders[0]);
     if (recorders > 1) {
-        WaitForSingleObject(g_done, INFINITE);
+        wsmod_worker_pool_run(g_pool, recorders, record_job, nullptr);
+    }
+    else {
+        record_share(&g_recorders[0]);
     }
     wsmod_game_locks_set_recording(false);
     wsmod_game_locks_finish_deferred(); // the loads the recording threads found unfinished, finished here
@@ -205,7 +189,7 @@ uint8_t* wsmod_recorders_fork_renderer() {
 int wsmod_recorders_thread_index() {
     const DWORD self = GetCurrentThreadId();
     for (size_t i = 1; i < g_recorder_count; i++) {
-        if (g_recorders[i].thread && GetThreadId(g_recorders[i].thread) == self) {
+        if (wsmod_worker_pool_thread_id(g_pool, i) == self) {
             return (int)i;
         }
     }

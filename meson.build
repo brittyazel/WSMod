@@ -57,7 +57,8 @@ platform_sources = files(
     'src/platform/log.c',
     'src/platform/memory.c',
     'src/platform/process.c',
-    'src/platform/stack_trace.c'
+    'src/platform/stack_trace.c',
+    'src/platform/worker_pool.c'
 )
 
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test

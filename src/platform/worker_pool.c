@@ -1,0 +1,103 @@
+// worker_pool.c - fork-join threads (see worker_pool.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "worker_pool.h"
+
+#include "log.h"
+
+#include <stdatomic.h>
+#include <stdlib.h>
+
+/// The most threads a pool has.
+static constexpr size_t MAX_THREADS = 32;
+
+/// One pool thread.
+typedef struct {
+    WSModWorkerPool* pool;
+    size_t index; ///< From 1.
+    HANDLE thread;
+    HANDLE start; ///< Set to wake it for a run.
+} Worker;
+
+struct WSModWorkerPool {
+    Worker workers[MAX_THREADS + 1]; ///< workers[0] unused: share 0 is the calling thread's.
+    size_t threads;
+    atomic_long pending; ///< Threads still running their share; the last one sets `done`.
+    HANDLE done;
+    WSModWorkerJob* job; ///< The run's, written before its threads are woken.
+    void* context;
+};
+
+/// A pool thread: runs its share each time it is woken, and the last one of a run to finish wakes the caller. Runs for
+/// as long as the process does.
+[[noreturn]] static DWORD WINAPI worker_thread(void* parameter) {
+    Worker* worker = parameter;
+    WSModWorkerPool* pool = worker->pool;
+    for (;;) {
+        WaitForSingleObject(worker->start, INFINITE);
+        pool->job(worker->index, pool->context);
+        if (atomic_fetch_sub_explicit(&pool->pending, 1, memory_order_acq_rel) == 1) {
+            SetEvent(pool->done);
+        }
+    }
+}
+
+WSModWorkerPool* wsmod_worker_pool_create(const size_t threads, const char* name) {
+    WSModWorkerPool* pool = calloc(1, sizeof *pool);
+    if (!pool) {
+        return nullptr;
+    }
+    pool->done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!pool->done) {
+        wsmod_log("worker_pool: no event for the %s threads (error %lu): none started", name, GetLastError());
+        return pool;
+    }
+    const size_t wanted = threads < MAX_THREADS ? threads : MAX_THREADS;
+    while (pool->threads < wanted) {
+        Worker* worker = &pool->workers[pool->threads + 1];
+        worker->pool = pool;
+        worker->index = pool->threads + 1;
+        worker->start = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        worker->thread = worker->start ? CreateThread(nullptr, 0, worker_thread, worker, 0, nullptr) : nullptr;
+        if (!worker->thread) {
+            wsmod_log("worker_pool: could not start a %s thread (error %lu): %zu started", name, GetLastError(),
+                      pool->threads);
+            if (worker->start) {
+                CloseHandle(worker->start);
+                worker->start = nullptr;
+            }
+            break;
+        }
+        pool->threads++;
+    }
+    return pool;
+}
+
+size_t wsmod_worker_pool_threads(const WSModWorkerPool* pool) {
+    return pool->threads;
+}
+
+DWORD wsmod_worker_pool_thread_id(const WSModWorkerPool* pool, const size_t index) {
+    return index >= 1 && index <= pool->threads ? GetThreadId(pool->workers[index].thread) : 0;
+}
+
+/// Wakes the threads after writing the run (setting an event orders what was written before it), runs share 0 here
+/// (and any share the pool has no thread for), then waits for the last thread.
+void wsmod_worker_pool_run(WSModWorkerPool* pool, const size_t count, WSModWorkerJob* job, void* context) {
+    const size_t threads = count > 1 ? (count - 1 < pool->threads ? count - 1 : pool->threads) : 0;
+    pool->job = job;
+    pool->context = context;
+    atomic_store_explicit(&pool->pending, (long)threads, memory_order_release);
+    for (size_t i = 1; i <= threads; i++) {
+        SetEvent(pool->workers[i].start);
+    }
+    job(0, context);
+    for (size_t i = threads + 1; i < count; i++) {
+        job(i, context); // more shares than threads: here, after its own
+    }
+    if (threads > 0) {
+        WaitForSingleObject(pool->done, INFINITE);
+    }
+}
