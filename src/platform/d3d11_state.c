@@ -211,6 +211,10 @@ void wsmod_d3d11_state_write(const WSModD3D11State* state, ID3D11DeviceContext1*
     StageState* st = s->stages;
     const bool all = onto != WSMOD_D3D11_STATE_ONTO_EMPTY;
 
+    // the targets before the textures: D3D11 unbinds a texture that is bound as a target (a pass of ours may have
+    // drawn into one the state has as a texture), so a texture bound first could be undone by the targets
+    ID3D11DeviceContext1_OMSetRenderTargets(to, all ? TARGET_SLOTS : s->targets_used, s->targets, s->depth_target);
+
     ID3D11DeviceContext1_VSSetShader(to, (ID3D11VertexShader*)st[VS].shader, st[VS].instances,
                                      st[VS].instance_count);
     WRITE_STAGE(to, st[VS], VS, all);
@@ -240,7 +244,6 @@ void wsmod_d3d11_state_write(const WSModD3D11State* state, ID3D11DeviceContext1*
 
     ID3D11DeviceContext1_OMSetBlendState(to, s->blend, s->blend_factor, s->sample_mask);
     ID3D11DeviceContext1_OMSetDepthStencilState(to, s->depth, s->stencil_ref);
-    ID3D11DeviceContext1_OMSetRenderTargets(to, all ? TARGET_SLOTS : s->targets_used, s->targets, s->depth_target);
 
     ID3D11DeviceContext1_SetPredication(to, s->predicate, s->predicate_value);
 }

@@ -78,6 +78,7 @@ Four layers, each allowed to use only those above it in this list:
 | `process` | the real command line, and the machine's physical cores |
 | `clock` | the performance counter: ticks, and ticks to milliseconds |
 | `d3d11_state` | the Direct3D 11 state a context has bound, read from one context and bound on another (onto an empty deferred context, only the slots in use; onto any, every slot read) |
+| `d3d11_pass_state` | the game's state around a pass of WSMod's own on its context, saved before and put back after: what a pixel-shader pass changes, with the pixel shader's slot ranges the pass uses (`ssao`'s passes, the `shadows` filter); the targets go back before the textures |
 | `gpu_timer` | GPU time of a stretch of commands, from a ring of D3D11 timestamp queries read back without waiting (a stretch is skipped while the GPU is too far behind); for the graphics features' `debug_log_cost` |
 | `com` | releasing COM objects (`WSMOD_RELEASE`, `WSMOD_RELEASE_CLEAR`) and the interface IDs WSMod asks for |
 | `game_command_line` | shows the game a different command line: the `GetCommandLineW` hook |

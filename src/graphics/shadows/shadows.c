@@ -30,6 +30,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
+#include "../../platform/d3d11_pass_state.h"
 #include "../../platform/files.h"
 #include "../../platform/gpu_timer.h"
 #include "../../platform/log.h"
@@ -1991,105 +1992,18 @@ static bool have_sampler(ID3D11SamplerState* game) {
     return true;
 }
 
-/// The pipeline state the filter's passes change, to put back after them. Objects come with a reference.
-typedef struct {
-    ID3D11InputLayout* layout;
-    D3D11_PRIMITIVE_TOPOLOGY topology;
-    ID3D11VertexShader* vertex;
-    ID3D11GeometryShader* geometry;
-    ID3D11HullShader* hull;
-    ID3D11DomainShader* domain;
-    ID3D11PixelShader* pixel;
-    ID3D11ShaderResourceView* textures[2]; // t10, t11
-    ID3D11SamplerState* sampler; // s10
-    ID3D11Buffer* constants[2]; // b1, b2
-    UINT first[2];
-    UINT count[2];
-    ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
-    ID3D11DepthStencilView* depth_target;
-    ID3D11BlendState* blend;
-    FLOAT blend_factor[4];
-    UINT sample_mask;
-    ID3D11DepthStencilState* depth_state;
-    UINT stencil_ref;
-    ID3D11RasterizerState* raster;
-    D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-    UINT viewport_count;
-} FilterState;
-
-static void save_filter_state(ID3D11DeviceContext* c, FilterState* s) {
-    memset(s, 0, sizeof *s);
-    ID3D11DeviceContext_IAGetInputLayout(c, &s->layout);
-    ID3D11DeviceContext_IAGetPrimitiveTopology(c, &s->topology);
-    ID3D11DeviceContext_VSGetShader(c, &s->vertex, nullptr, nullptr);
-    ID3D11DeviceContext_GSGetShader(c, &s->geometry, nullptr, nullptr);
-    ID3D11DeviceContext_HSGetShader(c, &s->hull, nullptr, nullptr);
-    ID3D11DeviceContext_DSGetShader(c, &s->domain, nullptr, nullptr);
-    ID3D11DeviceContext_PSGetShader(c, &s->pixel, nullptr, nullptr);
-    ID3D11DeviceContext_PSGetShaderResources(c, 10, 2, s->textures);
-    ID3D11DeviceContext_PSGetSamplers(c, 10, 1, &s->sampler);
-    if (g_context1) {
-        ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, 1, 2, s->constants, s->first, s->count);
-    }
-    else {
-        ID3D11DeviceContext_PSGetConstantBuffers(c, 1, 2, s->constants);
-    }
-    ID3D11DeviceContext_OMGetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, s->targets, &s->depth_target);
-    ID3D11DeviceContext_OMGetBlendState(c, &s->blend, s->blend_factor, &s->sample_mask);
-    ID3D11DeviceContext_OMGetDepthStencilState(c, &s->depth_state, &s->stencil_ref);
-    ID3D11DeviceContext_RSGetState(c, &s->raster);
-    s->viewport_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    ID3D11DeviceContext_RSGetViewports(c, &s->viewport_count, s->viewports);
-}
-
-static void restore_filter_state(ID3D11DeviceContext* c, FilterState* s) {
-    ID3D11DeviceContext_IASetInputLayout(c, s->layout);
-    ID3D11DeviceContext_IASetPrimitiveTopology(c, s->topology);
-    ID3D11DeviceContext_VSSetShader(c, s->vertex, nullptr, 0);
-    ID3D11DeviceContext_GSSetShader(c, s->geometry, nullptr, 0);
-    ID3D11DeviceContext_HSSetShader(c, s->hull, nullptr, 0);
-    ID3D11DeviceContext_DSSetShader(c, s->domain, nullptr, 0);
-    ID3D11DeviceContext_PSSetShader(c, s->pixel, nullptr, 0);
-    // targets before textures: the depth target goes back read-only next to the depth texture the lighting reads
-    ID3D11DeviceContext_OMSetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, s->targets, s->depth_target);
-    ID3D11DeviceContext_PSSetShaderResources(c, 10, 2, s->textures);
-    ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &s->sampler);
-    if (g_context1 && (s->count[0] || s->count[1])) {
-        ID3D11DeviceContext1_PSSetConstantBuffers1(g_context1, 1, 2, s->constants, s->first, s->count);
-    }
-    else {
-        ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 2, s->constants);
-    }
-    ID3D11DeviceContext_OMSetBlendState(c, s->blend, s->blend_factor, s->sample_mask);
-    ID3D11DeviceContext_OMSetDepthStencilState(c, s->depth_state, s->stencil_ref);
-    ID3D11DeviceContext_RSSetState(c, s->raster);
-    ID3D11DeviceContext_RSSetViewports(c, s->viewport_count, s->viewports);
-    WSMOD_RELEASE(s->layout);
-    WSMOD_RELEASE(s->vertex);
-    WSMOD_RELEASE(s->geometry);
-    WSMOD_RELEASE(s->hull);
-    WSMOD_RELEASE(s->domain);
-    WSMOD_RELEASE(s->pixel);
-    WSMOD_RELEASE(s->textures[0]);
-    WSMOD_RELEASE(s->textures[1]);
-    WSMOD_RELEASE(s->sampler);
-    WSMOD_RELEASE(s->constants[0]);
-    WSMOD_RELEASE(s->constants[1]);
-    for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
-        WSMOD_RELEASE(s->targets[i]);
-    }
-    WSMOD_RELEASE(s->depth_target);
-    WSMOD_RELEASE(s->blend);
-    WSMOD_RELEASE(s->depth_state);
-    WSMOD_RELEASE(s->raster);
-}
+/// The pixel-shader slots the filter's passes bind their own objects in: b1-b2, t10-t11 and s10.
+static const WSModD3D11PassSlots FILTER_SLOTS = {
+        .constants = {.first = 1, .count = 2}, .textures = {.first = 10, .count = 2},
+        .samplers = {.first = 10, .count = 1},
+    };
 
 /// The filter's passes, as needed: the shadow (from the lighting's own cb0, t2, t3 and t9, still bound, and our
 /// cb1 copy), then the copy of the G-buffer texture with it in its blue.
 static void run_filter_passes(ID3D11DeviceContext* c) {
     g_filter_res.in_passes = true;
-    FilterState saved;
-    save_filter_state(c, &saved);
+    WSModD3D11PassState saved;
+    wsmod_d3d11_pass_state_save(c, g_context1, &FILTER_SLOTS, &saved);
     constexpr FLOAT no_factor[4] = {};
     const D3D11_VIEWPORT viewport = {
             .Width = (FLOAT)g_filter_res.width, .Height = (FLOAT)g_filter_res.height, .MaxDepth = 1.0f,
@@ -2148,7 +2062,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         g_filter_counts[2]++;
         cost_end(c, timing);
     }
-    restore_filter_state(c, &saved);
+    wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
     g_filter_res.in_passes = false;
 }
 

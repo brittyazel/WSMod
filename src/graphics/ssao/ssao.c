@@ -42,6 +42,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
+#include "../../platform/d3d11_pass_state.h"
 #include "../../platform/gpu_timer.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
@@ -339,100 +340,10 @@ static bool ready_for(const UINT width, const UINT height) {
 // ---------------------------------------------------------------------------------------------------------------
 // the game's state around the passes
 
-typedef struct {
-    ID3D11InputLayout* layout;
-    D3D11_PRIMITIVE_TOPOLOGY topology;
-    ID3D11VertexShader* vertex;
-    ID3D11GeometryShader* geometry;
-    ID3D11HullShader* hull;
-    ID3D11DomainShader* domain;
-    ID3D11PixelShader* pixel;
-    ID3D11ShaderResourceView* textures[SAVED_TEXTURES];
-    ID3D11Buffer* constants[2];
-    UINT constants_first[2];
-    UINT constants_count[2];
-    ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT];
-    ID3D11DepthStencilView* depth_target;
-    ID3D11BlendState* blend;
-    FLOAT blend_factor[4];
-    UINT sample_mask;
-    ID3D11DepthStencilState* depth_state;
-    UINT stencil_ref;
-    ID3D11RasterizerState* raster;
-    D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-    UINT viewport_count;
-} SavedState;
-
-/// Takes everything the passes change. Every object comes with a reference, which restore() gives back.
-static void save(ID3D11DeviceContext* c, SavedState* s) {
-    ID3D11DeviceContext_IAGetInputLayout(c, &s->layout);
-    ID3D11DeviceContext_IAGetPrimitiveTopology(c, &s->topology);
-    ID3D11DeviceContext_VSGetShader(c, &s->vertex, nullptr, nullptr);
-    ID3D11DeviceContext_GSGetShader(c, &s->geometry, nullptr, nullptr);
-    ID3D11DeviceContext_HSGetShader(c, &s->hull, nullptr, nullptr);
-    ID3D11DeviceContext_DSGetShader(c, &s->domain, nullptr, nullptr);
-    ID3D11DeviceContext_PSGetShader(c, &s->pixel, nullptr, nullptr);
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, SAVED_TEXTURES, s->textures);
-    if (g_context1) {
-        ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, 0, 2, s->constants, s->constants_first,
-                                                   s->constants_count);
-    }
-    else {
-        ID3D11DeviceContext_PSGetConstantBuffers(c, 0, 2, s->constants);
-    }
-    ID3D11DeviceContext_OMGetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, s->targets, &s->depth_target);
-    ID3D11DeviceContext_OMGetBlendState(c, &s->blend, s->blend_factor, &s->sample_mask);
-    ID3D11DeviceContext_OMGetDepthStencilState(c, &s->depth_state, &s->stencil_ref);
-    ID3D11DeviceContext_RSGetState(c, &s->raster);
-    s->viewport_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    ID3D11DeviceContext_RSGetViewports(c, &s->viewport_count, s->viewports);
-}
-
-
-/// Puts back what save() took, and gives back its references.
-static void restore(ID3D11DeviceContext* c, SavedState* s) {
-    ID3D11DeviceContext_IASetInputLayout(c, s->layout);
-    ID3D11DeviceContext_IASetPrimitiveTopology(c, s->topology);
-    ID3D11DeviceContext_VSSetShader(c, s->vertex, nullptr, 0);
-    ID3D11DeviceContext_GSSetShader(c, s->geometry, nullptr, 0);
-    ID3D11DeviceContext_HSSetShader(c, s->hull, nullptr, 0);
-    ID3D11DeviceContext_DSSetShader(c, s->domain, nullptr, 0);
-    ID3D11DeviceContext_PSSetShader(c, s->pixel, nullptr, 0);
-    // targets before textures: a texture of the game's that our pass had as a target can be bound again
-    ID3D11DeviceContext_OMSetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, s->targets, s->depth_target);
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, SAVED_TEXTURES, s->textures);
-    if (g_context1) {
-        ID3D11DeviceContext1_PSSetConstantBuffers1(g_context1, 0, 2, s->constants, s->constants_first,
-                                                   s->constants_count);
-    }
-    else {
-        ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, s->constants);
-    }
-    ID3D11DeviceContext_OMSetBlendState(c, s->blend, s->blend_factor, s->sample_mask);
-    ID3D11DeviceContext_OMSetDepthStencilState(c, s->depth_state, s->stencil_ref);
-    ID3D11DeviceContext_RSSetState(c, s->raster);
-    ID3D11DeviceContext_RSSetViewports(c, s->viewport_count, s->viewports);
-
-    WSMOD_RELEASE(s->layout);
-    WSMOD_RELEASE(s->vertex);
-    WSMOD_RELEASE(s->geometry);
-    WSMOD_RELEASE(s->hull);
-    WSMOD_RELEASE(s->domain);
-    WSMOD_RELEASE(s->pixel);
-    for (int i = 0; i < SAVED_TEXTURES; i++) {
-        WSMOD_RELEASE(s->textures[i]);
-    }
-    for (int i = 0; i < 2; i++) {
-        WSMOD_RELEASE(s->constants[i]);
-    }
-    for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
-        WSMOD_RELEASE(s->targets[i]);
-    }
-    WSMOD_RELEASE(s->depth_target);
-    WSMOD_RELEASE(s->blend);
-    WSMOD_RELEASE(s->depth_state);
-    WSMOD_RELEASE(s->raster);
-}
+/// The pixel-shader slots our passes bind their own objects in: b0-b1 and t0-t7.
+static const WSModD3D11PassSlots PASS_SLOTS = {
+        .constants = {.first = 0, .count = 2}, .textures = {.first = 0, .count = SAVED_TEXTURES},
+    };
 
 // ---------------------------------------------------------------------------------------------------------------
 // the passes
@@ -463,7 +374,7 @@ static void view_size(ID3D11View* view, UINT* width, UINT* height) {
     }
 }
 
-/// Our passes, between save() and restore() of the game's state. With compute, the occlusion is worked out (into
+/// Our passes, between saving the game's state and putting it back. With compute, the occlusion is worked out (into
 /// our first texture), blurred across (into the second) and blurred down (back into the first), and with the detail
 /// passes the short-radius occlusion is worked out (into the third) and averaged (into the fourth); it is all fresh
 /// from then on. Then the finished occlusion, times the detail, goes into `out` with `blend`; or, given `before` (the
@@ -471,8 +382,8 @@ static void view_size(ID3D11View* view, UINT* width, UINT* height) {
 static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderTargetView* out,
                        ID3D11BlendState* blend, ID3D11ShaderResourceView* before) {
     g_in_passes = true;
-    SavedState saved = {};
-    save(c, &saved);
+    WSModD3D11PassState saved;
+    wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
 
     constexpr ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
     const bool detail = g_detail_radius > 0;
@@ -561,7 +472,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     wsmod_d3d11_draw(c, 3, 0);
 
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
-    restore(c, &saved);
+    wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
     g_in_passes = false;
 }
 
