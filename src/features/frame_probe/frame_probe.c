@@ -29,64 +29,119 @@
 
 
 // interface ids, written out so the loader needs no GUID library
-static constexpr GUID TEXTURE2D_IID = {0x6f15aaf2, 0xd208, 0x4e89, {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}};
-static constexpr GUID FACTORY2_IID = {0x50c83a1c, 0xe072, 0x4c48, {0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}};
-static constexpr GUID SWAP_CHAIN1_IID = {0x790a45f7, 0x0d42, 0x4876, {0x98, 0x3a, 0x0a, 0x55, 0xcf, 0xe6, 0xf4, 0xaa}};
+static constexpr GUID TEXTURE2D_IID = {
+        .Data1 = 0x6f15aaf2, .Data2 = 0xd208, .Data3 = 0x4e89, .Data4 = {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}
+    };
+static constexpr GUID FACTORY2_IID = {
+        .Data1 = 0x50c83a1c, .Data2 = 0xe072, .Data3 = 0x4c48, .Data4 = {0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}
+    };
+static constexpr GUID SWAP_CHAIN1_IID = {
+        .Data1 = 0x790a45f7, .Data2 = 0x0d42, .Data3 = 0x4876, .Data4 = {0x98, 0x3a, 0x0a, 0x55, 0xcf, 0xe6, 0xf4, 0xaa}
+    };
 
-typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*,
-                                         UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
-typedef HRESULT (WINAPI *CreateFactoryFn)(REFIID, void**);
-typedef HRESULT (STDMETHODCALLTYPE *CreateSwapChainFn)(IDXGIFactory*, IUnknown*, DXGI_SWAP_CHAIN_DESC*,
-                                                       IDXGISwapChain**);
-typedef HRESULT (STDMETHODCALLTYPE *CreateSwapChainForHwndFn)(IDXGIFactory2*, IUnknown*, HWND,
-                                                              const DXGI_SWAP_CHAIN_DESC1*,
-                                                              const DXGI_SWAP_CHAIN_FULLSCREEN_DESC*, IDXGIOutput*,
-                                                              IDXGISwapChain1**);
-typedef HRESULT (STDMETHODCALLTYPE *PresentFn)(IDXGISwapChain*, UINT, UINT);
-typedef HRESULT (STDMETHODCALLTYPE *Present1Fn)(IDXGISwapChain1*, UINT, UINT, const DXGI_PRESENT_PARAMETERS*);
-typedef HRESULT (STDMETHODCALLTYPE *ResizeBuffersFn)(IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
-typedef HRESULT (STDMETHODCALLTYPE *CreateTexture2DFn)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
-                                                       const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
-typedef HRESULT (STDMETHODCALLTYPE *CreateVertexShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
-                                                          ID3D11VertexShader**);
-typedef HRESULT (STDMETHODCALLTYPE *CreatePixelShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
-                                                         ID3D11PixelShader**);
-typedef void (STDMETHODCALLTYPE *DrawFn)(ID3D11DeviceContext*, UINT, UINT);
-typedef void (STDMETHODCALLTYPE *DrawIndexedFn)(ID3D11DeviceContext*, UINT, UINT, INT);
-typedef void (STDMETHODCALLTYPE *DrawInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
-typedef void (STDMETHODCALLTYPE *DrawIndexedInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
-typedef void (STDMETHODCALLTYPE *DispatchFn)(ID3D11DeviceContext*, UINT, UINT, UINT);
-typedef void (STDMETHODCALLTYPE *ClearRenderTargetViewFn)(ID3D11DeviceContext*, ID3D11RenderTargetView*,
-                                                          const FLOAT color[4]);
-typedef void (STDMETHODCALLTYPE *ClearDepthStencilViewFn)(ID3D11DeviceContext*, ID3D11DepthStencilView*, UINT,
-                                                          FLOAT, UINT8);
-typedef void (STDMETHODCALLTYPE *CopyResourceFn)(ID3D11DeviceContext*, ID3D11Resource*, ID3D11Resource*);
-typedef void (STDMETHODCALLTYPE *CopySubresourceRegionFn)(ID3D11DeviceContext*, ID3D11Resource*, UINT, UINT, UINT,
-                                                          UINT, ID3D11Resource*, UINT, const D3D11_BOX*);
-typedef void (STDMETHODCALLTYPE *ResolveSubresourceFn)(ID3D11DeviceContext*, ID3D11Resource*, UINT, ID3D11Resource*,
-                                                       UINT, DXGI_FORMAT);
+/// d3d11!D3D11CreateDevice: makes the device and its immediate context.
+typedef HRESULT WINAPI CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE driver_type, HMODULE software, UINT flags,
+                                    const D3D_FEATURE_LEVEL* levels, UINT level_count, UINT sdk_version,
+                                    ID3D11Device** device, D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context);
+/// dxgi!CreateDXGIFactory and CreateDXGIFactory1: make a DXGI factory with the interface `iid`.
+typedef HRESULT WINAPI CreateFactory(REFIID iid, void** factory);
+/// IDXGIFactory::CreateSwapChain: makes the swap chain for a window.
+typedef HRESULT STDMETHODCALLTYPE CreateSwapChain(IDXGIFactory* factory, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
+                                                  IDXGISwapChain** swap_chain);
+/// IDXGIFactory2::CreateSwapChainForHwnd: the same, the newer way.
+typedef HRESULT STDMETHODCALLTYPE CreateSwapChainForHwnd(IDXGIFactory2* factory, IUnknown* device, HWND window,
+                                                         const DXGI_SWAP_CHAIN_DESC1* desc,
+                                                         const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen,
+                                                         IDXGIOutput* output, IDXGISwapChain1** swap_chain);
+/// IDXGISwapChain::Present: shows the finished frame.
+typedef HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* swap_chain, UINT interval, UINT flags);
+/// IDXGISwapChain1::Present1: the same, with dirty rectangles and scrolling.
+typedef HRESULT STDMETHODCALLTYPE Present1(IDXGISwapChain1* swap_chain, UINT interval, UINT flags,
+                                           const DXGI_PRESENT_PARAMETERS* parameters);
+/// IDXGISwapChain::ResizeBuffers: changes the size or format of the swap chain's buffers.
+typedef HRESULT STDMETHODCALLTYPE ResizeBuffers(IDXGISwapChain* swap_chain, UINT count, UINT width, UINT height,
+                                                DXGI_FORMAT format, UINT flags);
+/// ID3D11Device::CreateTexture2D: makes a 2D texture, from `initial` if that is not nullptr.
+typedef HRESULT STDMETHODCALLTYPE CreateTexture2D(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                                                  const D3D11_SUBRESOURCE_DATA* initial, ID3D11Texture2D** texture);
+/// ID3D11Device::CreateVertexShader: makes a vertex shader from its bytecode.
+typedef HRESULT STDMETHODCALLTYPE CreateVertexShader(ID3D11Device* device, const void* bytecode, SIZE_T size,
+                                                     ID3D11ClassLinkage* linkage, ID3D11VertexShader** shader);
+/// ID3D11Device::CreatePixelShader: makes a pixel shader from its bytecode.
+typedef HRESULT STDMETHODCALLTYPE CreatePixelShader(ID3D11Device* device, const void* bytecode, SIZE_T size,
+                                                    ID3D11ClassLinkage* linkage, ID3D11PixelShader** shader);
+/// ID3D11DeviceContext::Draw: draws `count` vertices from `first`.
+typedef void STDMETHODCALLTYPE Draw(ID3D11DeviceContext* context, UINT count, UINT first);
+/// ID3D11DeviceContext::DrawIndexed: draws `count` indices from `first`, each added to `base`.
+typedef void STDMETHODCALLTYPE DrawIndexed(ID3D11DeviceContext* context, UINT count, UINT first, INT base);
+/// ID3D11DeviceContext::DrawInstanced: draws `instances` copies of `count` vertices from `first`.
+typedef void STDMETHODCALLTYPE DrawInstanced(ID3D11DeviceContext* context, UINT count, UINT instances, UINT first,
+                                             UINT first_instance);
+/// ID3D11DeviceContext::DrawIndexedInstanced: draws `instances` copies of `count` indices from `first`.
+typedef void STDMETHODCALLTYPE DrawIndexedInstanced(ID3D11DeviceContext* context, UINT count, UINT instances,
+                                                    UINT first, INT base, UINT first_instance);
+/// ID3D11DeviceContext::Dispatch: runs the bound compute shader over x by y by z thread groups.
+typedef void STDMETHODCALLTYPE Dispatch(ID3D11DeviceContext* context, UINT x, UINT y, UINT z);
+/// ID3D11DeviceContext::ClearRenderTargetView: fills a render target with one colour.
+typedef void STDMETHODCALLTYPE ClearRenderTargetView(ID3D11DeviceContext* context, ID3D11RenderTargetView* view,
+                                                     const FLOAT color[4]);
+/// ID3D11DeviceContext::ClearDepthStencilView: fills a depth target's depth and/or stencil, as `flags` say.
+typedef void STDMETHODCALLTYPE ClearDepthStencilView(ID3D11DeviceContext* context, ID3D11DepthStencilView* view,
+                                                     UINT flags, FLOAT depth, UINT8 stencil);
+/// ID3D11DeviceContext::CopyResource: copies one whole resource into another.
+typedef void STDMETHODCALLTYPE CopyResource(ID3D11DeviceContext* context, ID3D11Resource* to, ID3D11Resource* from);
+/// ID3D11DeviceContext::CopySubresourceRegion: copies the `box` of one subresource to (x, y, z) in another.
+typedef void STDMETHODCALLTYPE CopySubresourceRegion(ID3D11DeviceContext* context, ID3D11Resource* to, UINT to_sub,
+                                                     UINT x, UINT y, UINT z, ID3D11Resource* from, UINT from_sub,
+                                                     const D3D11_BOX* box);
+/// ID3D11DeviceContext::ResolveSubresource: resolves a multisampled subresource into a single-sampled one.
+typedef void STDMETHODCALLTYPE ResolveSubresource(ID3D11DeviceContext* context, ID3D11Resource* to, UINT to_sub,
+                                                  ID3D11Resource* from, UINT from_sub, DXGI_FORMAT format);
 
-static CreateDeviceFn g_real_create_device;
-static CreateFactoryFn g_real_create_factory;
-static CreateFactoryFn g_real_create_factory1;
-static CreateSwapChainFn g_real_create_swap_chain;
-static CreateSwapChainForHwndFn g_real_create_swap_chain_for_hwnd;
-static PresentFn g_real_present;
-static Present1Fn g_real_present1;
-static ResizeBuffersFn g_real_resize_buffers;
-static CreateTexture2DFn g_real_create_texture2d;
-static CreateVertexShaderFn g_real_create_vertex_shader;
-static CreatePixelShaderFn g_real_create_pixel_shader;
-static DrawFn g_real_draw;
-static DrawIndexedFn g_real_draw_indexed;
-static DrawInstancedFn g_real_draw_instanced;
-static DrawIndexedInstancedFn g_real_draw_indexed_instanced;
-static DispatchFn g_real_dispatch;
-static ClearRenderTargetViewFn g_real_clear_rtv;
-static ClearDepthStencilViewFn g_real_clear_dsv;
-static CopyResourceFn g_real_copy_resource;
-static CopySubresourceRegionFn g_real_copy_region;
-static ResolveSubresourceFn g_real_resolve;
+// declared through the types, so the compiler checks that each detour matches the function it replaces
+static CreateDevice create_device_detour;
+static CreateFactory create_factory_detour;
+static CreateFactory create_factory1_detour;
+static CreateSwapChain create_swap_chain_detour;
+static CreateSwapChainForHwnd create_swap_chain_for_hwnd_detour;
+static Present present_detour;
+static Present1 present1_detour;
+static ResizeBuffers resize_buffers_detour;
+static CreateTexture2D create_texture2d_detour;
+static CreateVertexShader create_vertex_shader_detour;
+static CreatePixelShader create_pixel_shader_detour;
+static Draw draw_detour;
+static DrawIndexed draw_indexed_detour;
+static DrawInstanced draw_instanced_detour;
+static DrawIndexedInstanced draw_indexed_instanced_detour;
+static Dispatch dispatch_detour;
+static ClearRenderTargetView clear_rtv_detour;
+static ClearDepthStencilView clear_dsv_detour;
+static CopyResource copy_resource_detour;
+static CopySubresourceRegion copy_region_detour;
+static ResolveSubresource resolve_detour;
+
+static CreateDevice* g_real_create_device;
+static CreateFactory* g_real_create_factory;
+static CreateFactory* g_real_create_factory1;
+static CreateSwapChain* g_real_create_swap_chain;
+static CreateSwapChainForHwnd* g_real_create_swap_chain_for_hwnd;
+static Present* g_real_present;
+static Present1* g_real_present1;
+static ResizeBuffers* g_real_resize_buffers;
+static CreateTexture2D* g_real_create_texture2d;
+static CreateVertexShader* g_real_create_vertex_shader;
+static CreatePixelShader* g_real_create_pixel_shader;
+static Draw* g_real_draw;
+static DrawIndexed* g_real_draw_indexed;
+static DrawInstanced* g_real_draw_instanced;
+static DrawIndexedInstanced* g_real_draw_indexed_instanced;
+static Dispatch* g_real_dispatch;
+static ClearRenderTargetView* g_real_clear_rtv;
+static ClearDepthStencilView* g_real_clear_dsv;
+static CopyResource* g_real_copy_resource;
+static CopySubresourceRegion* g_real_copy_region;
+static ResolveSubresource* g_real_resolve;
 
 // numbers for the game's textures and shaders; objects can be made on any thread, so the tables are behind a lock
 static SRWLOCK g_ids_lock = SRWLOCK_INIT;

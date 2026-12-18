@@ -38,7 +38,13 @@
 
 #define PATCH_MANIFEST_PATH "wsmod\\patches.ini"
 
-static uint32_t (*g_original_entry)(); // the exe's entry point returns the exit code, a 32-bit value
+/// The exe's entry point: takes nothing and returns the exit code, a 32-bit value.
+typedef uint32_t EntryPoint();
+
+// declared through the type, so the compiler checks that the detour matches the entry point it replaces
+static EntryPoint entry_detour;
+
+static EntryPoint* g_original_entry;
 
 /// Runs each feature in a list, in order, skipping any that is switched off: by `enabled = no` in settings.ini, or by
 /// default when settings.ini does not say. A feature that cannot do its job logs that itself and returns.

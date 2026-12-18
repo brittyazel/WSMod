@@ -18,40 +18,111 @@
 // so each is easy to read and to compare with <winver.h>. version.def maps the
 // exported name "X" to "proxy_X".
 
-typedef BOOL (WINAPI *GetFileVersionInfoA_t)(LPCSTR, DWORD, DWORD, LPVOID);
-typedef BOOL (WINAPI *GetFileVersionInfoW_t)(LPCWSTR, DWORD, DWORD, LPVOID);
-typedef BOOL (WINAPI *GetFileVersionInfoExA_t)(DWORD, LPCSTR, DWORD, DWORD, LPVOID);
-typedef BOOL (WINAPI *GetFileVersionInfoExW_t)(DWORD, LPCWSTR, DWORD, DWORD, LPVOID);
-typedef DWORD (WINAPI *GetFileVersionInfoSizeA_t)(LPCSTR, LPDWORD);
-typedef DWORD (WINAPI *GetFileVersionInfoSizeW_t)(LPCWSTR, LPDWORD);
-typedef DWORD (WINAPI *GetFileVersionInfoSizeExA_t)(DWORD, LPCSTR, LPDWORD);
-typedef DWORD (WINAPI *GetFileVersionInfoSizeExW_t)(DWORD, LPCWSTR, LPDWORD);
-typedef DWORD (WINAPI *VerFindFileA_t)(DWORD, LPCSTR, LPCSTR, LPCSTR, LPSTR, PUINT, LPSTR, PUINT);
-typedef DWORD (WINAPI *VerFindFileW_t)(DWORD, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR, PUINT, LPWSTR, PUINT);
-typedef DWORD (WINAPI *VerInstallFileA_t)(DWORD, LPCSTR, LPCSTR, LPCSTR, LPCSTR, LPCSTR, LPSTR, PUINT);
-typedef DWORD (WINAPI *VerInstallFileW_t)(DWORD, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPWSTR, PUINT);
-typedef DWORD (WINAPI *VerLanguageNameA_t)(DWORD, LPSTR, DWORD);
-typedef DWORD (WINAPI *VerLanguageNameW_t)(DWORD, LPWSTR, DWORD);
-typedef BOOL (WINAPI *VerQueryValueA_t)(LPCVOID, LPCSTR, LPVOID*, PUINT);
-typedef BOOL (WINAPI *VerQueryValueW_t)(LPCVOID, LPCWSTR, LPVOID*, PUINT);
+// The type of each export, with the same parameters as its wrapper below.
+typedef BOOL WINAPI GetFileVersionInfoA_t(LPCSTR filename, DWORD handle, DWORD length, LPVOID data);
+typedef BOOL WINAPI GetFileVersionInfoW_t(LPCWSTR filename, DWORD handle, DWORD length, LPVOID data);
+typedef BOOL WINAPI GetFileVersionInfoExA_t(DWORD flags, LPCSTR filename, DWORD handle, DWORD length, LPVOID data);
+typedef BOOL WINAPI GetFileVersionInfoExW_t(DWORD flags, LPCWSTR filename, DWORD handle, DWORD length, LPVOID data);
+typedef DWORD WINAPI GetFileVersionInfoSizeA_t(LPCSTR filename, LPDWORD handle);
+typedef DWORD WINAPI GetFileVersionInfoSizeW_t(LPCWSTR filename, LPDWORD handle);
+typedef DWORD WINAPI GetFileVersionInfoSizeExA_t(DWORD flags, LPCSTR filename, LPDWORD handle);
+typedef DWORD WINAPI GetFileVersionInfoSizeExW_t(DWORD flags, LPCWSTR filename, LPDWORD handle);
+typedef DWORD WINAPI VerFindFileA_t(DWORD flags, LPCSTR file_name, LPCSTR windows_dir, LPCSTR app_dir,
+                                    LPSTR current_dir, PUINT current_dir_length, LPSTR destination_dir,
+                                    PUINT destination_dir_length);
+typedef DWORD WINAPI VerFindFileW_t(DWORD flags, LPCWSTR file_name, LPCWSTR windows_dir, LPCWSTR app_dir,
+                                    LPWSTR current_dir, PUINT current_dir_length, LPWSTR destination_dir,
+                                    PUINT destination_dir_length);
+typedef DWORD WINAPI VerInstallFileA_t(DWORD flags, LPCSTR source_file_name, LPCSTR destination_file_name,
+                                       LPCSTR source_dir, LPCSTR destination_dir, LPCSTR current_dir, LPSTR temp_file,
+                                       PUINT temp_file_length);
+typedef DWORD WINAPI VerInstallFileW_t(DWORD flags, LPCWSTR source_file_name, LPCWSTR destination_file_name,
+                                       LPCWSTR source_dir, LPCWSTR destination_dir, LPCWSTR current_dir,
+                                       LPWSTR temp_file, PUINT temp_file_length);
+typedef DWORD WINAPI VerLanguageNameA_t(DWORD language_id, LPSTR buffer, DWORD buffer_length);
+typedef DWORD WINAPI VerLanguageNameW_t(DWORD language_id, LPWSTR buffer, DWORD buffer_length);
+typedef BOOL WINAPI VerQueryValueA_t(LPCVOID block, LPCSTR sub_block, LPVOID* buffer, PUINT length);
+typedef BOOL WINAPI VerQueryValueW_t(LPCVOID block, LPCWSTR sub_block, LPVOID* buffer, PUINT length);
+
+// Each type must match the function's declaration in <winver.h> and the wrapper exported in its place (declared in
+// version_exports.h), so a wrong parameter is a build error rather than a corrupted call. _Generic only compares
+// types: it does not call the functions or make this DLL import the real ones.
+// VerFindFile and VerInstallFile are checked against their wrappers only: MinGW's <winver.h> declares their input
+// strings LPSTR, where Microsoft's SDK and documentation have LPCSTR (as here). The calls are the same either way.
+static_assert(_Generic(&GetFileVersionInfoA, GetFileVersionInfoA_t*: true, default: false),
+              "GetFileVersionInfoA_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoA, GetFileVersionInfoA_t*: true, default: false),
+              "proxy_GetFileVersionInfoA differs from GetFileVersionInfoA_t");
+static_assert(_Generic(&GetFileVersionInfoW, GetFileVersionInfoW_t*: true, default: false),
+              "GetFileVersionInfoW_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoW, GetFileVersionInfoW_t*: true, default: false),
+              "proxy_GetFileVersionInfoW differs from GetFileVersionInfoW_t");
+static_assert(_Generic(&GetFileVersionInfoExA, GetFileVersionInfoExA_t*: true, default: false),
+              "GetFileVersionInfoExA_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoExA, GetFileVersionInfoExA_t*: true, default: false),
+              "proxy_GetFileVersionInfoExA differs from GetFileVersionInfoExA_t");
+static_assert(_Generic(&GetFileVersionInfoExW, GetFileVersionInfoExW_t*: true, default: false),
+              "GetFileVersionInfoExW_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoExW, GetFileVersionInfoExW_t*: true, default: false),
+              "proxy_GetFileVersionInfoExW differs from GetFileVersionInfoExW_t");
+static_assert(_Generic(&GetFileVersionInfoSizeA, GetFileVersionInfoSizeA_t*: true, default: false),
+              "GetFileVersionInfoSizeA_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoSizeA, GetFileVersionInfoSizeA_t*: true, default: false),
+              "proxy_GetFileVersionInfoSizeA differs from GetFileVersionInfoSizeA_t");
+static_assert(_Generic(&GetFileVersionInfoSizeW, GetFileVersionInfoSizeW_t*: true, default: false),
+              "GetFileVersionInfoSizeW_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoSizeW, GetFileVersionInfoSizeW_t*: true, default: false),
+              "proxy_GetFileVersionInfoSizeW differs from GetFileVersionInfoSizeW_t");
+static_assert(_Generic(&GetFileVersionInfoSizeExA, GetFileVersionInfoSizeExA_t*: true, default: false),
+              "GetFileVersionInfoSizeExA_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoSizeExA, GetFileVersionInfoSizeExA_t*: true, default: false),
+              "proxy_GetFileVersionInfoSizeExA differs from GetFileVersionInfoSizeExA_t");
+static_assert(_Generic(&GetFileVersionInfoSizeExW, GetFileVersionInfoSizeExW_t*: true, default: false),
+              "GetFileVersionInfoSizeExW_t differs from <winver.h>");
+static_assert(_Generic(&proxy_GetFileVersionInfoSizeExW, GetFileVersionInfoSizeExW_t*: true, default: false),
+              "proxy_GetFileVersionInfoSizeExW differs from GetFileVersionInfoSizeExW_t");
+static_assert(_Generic(&proxy_VerFindFileA, VerFindFileA_t*: true, default: false),
+              "proxy_VerFindFileA differs from VerFindFileA_t");
+static_assert(_Generic(&proxy_VerFindFileW, VerFindFileW_t*: true, default: false),
+              "proxy_VerFindFileW differs from VerFindFileW_t");
+static_assert(_Generic(&proxy_VerInstallFileA, VerInstallFileA_t*: true, default: false),
+              "proxy_VerInstallFileA differs from VerInstallFileA_t");
+static_assert(_Generic(&proxy_VerInstallFileW, VerInstallFileW_t*: true, default: false),
+              "proxy_VerInstallFileW differs from VerInstallFileW_t");
+static_assert(_Generic(&VerLanguageNameA, VerLanguageNameA_t*: true, default: false),
+              "VerLanguageNameA_t differs from <winver.h>");
+static_assert(_Generic(&proxy_VerLanguageNameA, VerLanguageNameA_t*: true, default: false),
+              "proxy_VerLanguageNameA differs from VerLanguageNameA_t");
+static_assert(_Generic(&VerLanguageNameW, VerLanguageNameW_t*: true, default: false),
+              "VerLanguageNameW_t differs from <winver.h>");
+static_assert(_Generic(&proxy_VerLanguageNameW, VerLanguageNameW_t*: true, default: false),
+              "proxy_VerLanguageNameW differs from VerLanguageNameW_t");
+static_assert(_Generic(&VerQueryValueA, VerQueryValueA_t*: true, default: false),
+              "VerQueryValueA_t differs from <winver.h>");
+static_assert(_Generic(&proxy_VerQueryValueA, VerQueryValueA_t*: true, default: false),
+              "proxy_VerQueryValueA differs from VerQueryValueA_t");
+static_assert(_Generic(&VerQueryValueW, VerQueryValueW_t*: true, default: false),
+              "VerQueryValueW_t differs from <winver.h>");
+static_assert(_Generic(&proxy_VerQueryValueW, VerQueryValueW_t*: true, default: false),
+              "proxy_VerQueryValueW differs from VerQueryValueW_t");
 
 static struct {
-    GetFileVersionInfoA_t GetFileVersionInfoA;
-    GetFileVersionInfoW_t GetFileVersionInfoW;
-    GetFileVersionInfoExA_t GetFileVersionInfoExA;
-    GetFileVersionInfoExW_t GetFileVersionInfoExW;
-    GetFileVersionInfoSizeA_t GetFileVersionInfoSizeA;
-    GetFileVersionInfoSizeW_t GetFileVersionInfoSizeW;
-    GetFileVersionInfoSizeExA_t GetFileVersionInfoSizeExA;
-    GetFileVersionInfoSizeExW_t GetFileVersionInfoSizeExW;
-    VerFindFileA_t VerFindFileA;
-    VerFindFileW_t VerFindFileW;
-    VerInstallFileA_t VerInstallFileA;
-    VerInstallFileW_t VerInstallFileW;
-    VerLanguageNameA_t VerLanguageNameA;
-    VerLanguageNameW_t VerLanguageNameW;
-    VerQueryValueA_t VerQueryValueA;
-    VerQueryValueW_t VerQueryValueW;
+    GetFileVersionInfoA_t* GetFileVersionInfoA;
+    GetFileVersionInfoW_t* GetFileVersionInfoW;
+    GetFileVersionInfoExA_t* GetFileVersionInfoExA;
+    GetFileVersionInfoExW_t* GetFileVersionInfoExW;
+    GetFileVersionInfoSizeA_t* GetFileVersionInfoSizeA;
+    GetFileVersionInfoSizeW_t* GetFileVersionInfoSizeW;
+    GetFileVersionInfoSizeExA_t* GetFileVersionInfoSizeExA;
+    GetFileVersionInfoSizeExW_t* GetFileVersionInfoSizeExW;
+    VerFindFileA_t* VerFindFileA;
+    VerFindFileW_t* VerFindFileW;
+    VerInstallFileA_t* VerInstallFileA;
+    VerInstallFileW_t* VerInstallFileW;
+    VerLanguageNameA_t* VerLanguageNameA;
+    VerLanguageNameW_t* VerLanguageNameW;
+    VerQueryValueA_t* VerQueryValueA;
+    VerQueryValueW_t* VerQueryValueW;
 } real;
 
 // Export name -> slot in `real`, used once to resolve everything.
@@ -107,63 +178,63 @@ bool wsmod_version_proxy_init() {
 
 /// Forwards GetFileVersionInfoA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_GetFileVersionInfoA(LPCSTR filename, DWORD handle, DWORD length, LPVOID data) {
+BOOL WINAPI proxy_GetFileVersionInfoA(const LPCSTR filename, const DWORD handle, const DWORD length, LPVOID data) {
     REQUIRE(GetFileVersionInfoA, FALSE);
     return real.GetFileVersionInfoA(filename, handle, length, data);
 }
 
 /// Forwards GetFileVersionInfoW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_GetFileVersionInfoW(LPCWSTR filename, DWORD handle, DWORD length, LPVOID data) {
+BOOL WINAPI proxy_GetFileVersionInfoW(const LPCWSTR filename, const DWORD handle, const DWORD length, LPVOID data) {
     REQUIRE(GetFileVersionInfoW, FALSE);
     return real.GetFileVersionInfoW(filename, handle, length, data);
 }
 
 /// Forwards GetFileVersionInfoExA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_GetFileVersionInfoExA(DWORD flags, LPCSTR filename, DWORD handle, DWORD length, LPVOID data) {
+BOOL WINAPI proxy_GetFileVersionInfoExA(const DWORD flags, const LPCSTR filename, const DWORD handle, const DWORD length, LPVOID data) {
     REQUIRE(GetFileVersionInfoExA, FALSE);
     return real.GetFileVersionInfoExA(flags, filename, handle, length, data);
 }
 
 /// Forwards GetFileVersionInfoExW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_GetFileVersionInfoExW(DWORD flags, LPCWSTR filename, DWORD handle, DWORD length, LPVOID data) {
+BOOL WINAPI proxy_GetFileVersionInfoExW(const DWORD flags, const LPCWSTR filename, const DWORD handle, const DWORD length, LPVOID data) {
     REQUIRE(GetFileVersionInfoExW, FALSE);
     return real.GetFileVersionInfoExW(flags, filename, handle, length, data);
 }
 
 /// Forwards GetFileVersionInfoSizeA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_GetFileVersionInfoSizeA(LPCSTR filename, LPDWORD handle) {
+DWORD WINAPI proxy_GetFileVersionInfoSizeA(const LPCSTR filename, LPDWORD handle) {
     REQUIRE(GetFileVersionInfoSizeA, 0);
     return real.GetFileVersionInfoSizeA(filename, handle);
 }
 
 /// Forwards GetFileVersionInfoSizeW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_GetFileVersionInfoSizeW(LPCWSTR filename, LPDWORD handle) {
+DWORD WINAPI proxy_GetFileVersionInfoSizeW(const LPCWSTR filename, LPDWORD handle) {
     REQUIRE(GetFileVersionInfoSizeW, 0);
     return real.GetFileVersionInfoSizeW(filename, handle);
 }
 
 /// Forwards GetFileVersionInfoSizeExA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_GetFileVersionInfoSizeExA(DWORD flags, LPCSTR filename, LPDWORD handle) {
+DWORD WINAPI proxy_GetFileVersionInfoSizeExA(const DWORD flags, const LPCSTR filename, LPDWORD handle) {
     REQUIRE(GetFileVersionInfoSizeExA, 0);
     return real.GetFileVersionInfoSizeExA(flags, filename, handle);
 }
 
 /// Forwards GetFileVersionInfoSizeExW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_GetFileVersionInfoSizeExW(DWORD flags, LPCWSTR filename, LPDWORD handle) {
+DWORD WINAPI proxy_GetFileVersionInfoSizeExW(const DWORD flags, const LPCWSTR filename, LPDWORD handle) {
     REQUIRE(GetFileVersionInfoSizeExW, 0);
     return real.GetFileVersionInfoSizeExW(flags, filename, handle);
 }
 
 /// Forwards VerFindFileA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerFindFileA(DWORD flags, LPCSTR file_name, LPCSTR windows_dir, LPCSTR app_dir, LPSTR current_dir,
+DWORD WINAPI proxy_VerFindFileA(const DWORD flags, const LPCSTR file_name, const LPCSTR windows_dir, const LPCSTR app_dir, LPSTR current_dir,
                                 PUINT current_dir_length, LPSTR destination_dir, PUINT destination_dir_length) {
     REQUIRE(VerFindFileA, 0);
     return real.VerFindFileA(flags, file_name, windows_dir, app_dir, current_dir, current_dir_length, destination_dir,
@@ -172,7 +243,7 @@ DWORD WINAPI proxy_VerFindFileA(DWORD flags, LPCSTR file_name, LPCSTR windows_di
 
 /// Forwards VerFindFileW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerFindFileW(DWORD flags, LPCWSTR file_name, LPCWSTR windows_dir, LPCWSTR app_dir,
+DWORD WINAPI proxy_VerFindFileW(const DWORD flags, const LPCWSTR file_name, const LPCWSTR windows_dir, const LPCWSTR app_dir,
                                 LPWSTR current_dir, PUINT current_dir_length, LPWSTR destination_dir,
                                 PUINT destination_dir_length) {
     REQUIRE(VerFindFileW, 0);
@@ -182,8 +253,8 @@ DWORD WINAPI proxy_VerFindFileW(DWORD flags, LPCWSTR file_name, LPCWSTR windows_
 
 /// Forwards VerInstallFileA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerInstallFileA(DWORD flags, LPCSTR source_file_name, LPCSTR destination_file_name,
-                                   LPCSTR source_dir, LPCSTR destination_dir, LPCSTR current_dir, LPSTR temp_file,
+DWORD WINAPI proxy_VerInstallFileA(const DWORD flags, const LPCSTR source_file_name, const LPCSTR destination_file_name,
+                                   const LPCSTR source_dir, const LPCSTR destination_dir, const LPCSTR current_dir, LPSTR temp_file,
                                    PUINT temp_file_length) {
     REQUIRE(VerInstallFileA, 0);
     return real.VerInstallFileA(flags, source_file_name, destination_file_name, source_dir, destination_dir,
@@ -192,8 +263,8 @@ DWORD WINAPI proxy_VerInstallFileA(DWORD flags, LPCSTR source_file_name, LPCSTR 
 
 /// Forwards VerInstallFileW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerInstallFileW(DWORD flags, LPCWSTR source_file_name, LPCWSTR destination_file_name,
-                                   LPCWSTR source_dir, LPCWSTR destination_dir, LPCWSTR current_dir, LPWSTR temp_file,
+DWORD WINAPI proxy_VerInstallFileW(const DWORD flags, const LPCWSTR source_file_name, const LPCWSTR destination_file_name,
+                                   const LPCWSTR source_dir, const LPCWSTR destination_dir, const LPCWSTR current_dir, LPWSTR temp_file,
                                    PUINT temp_file_length) {
     REQUIRE(VerInstallFileW, 0);
     return real.VerInstallFileW(flags, source_file_name, destination_file_name, source_dir, destination_dir,
@@ -202,28 +273,28 @@ DWORD WINAPI proxy_VerInstallFileW(DWORD flags, LPCWSTR source_file_name, LPCWST
 
 /// Forwards VerLanguageNameA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerLanguageNameA(DWORD language_id, LPSTR buffer, DWORD buffer_length) {
+DWORD WINAPI proxy_VerLanguageNameA(const DWORD language_id, LPSTR buffer, const DWORD buffer_length) {
     REQUIRE(VerLanguageNameA, 0);
     return real.VerLanguageNameA(language_id, buffer, buffer_length);
 }
 
 /// Forwards VerLanguageNameW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-DWORD WINAPI proxy_VerLanguageNameW(DWORD language_id, LPWSTR buffer, DWORD buffer_length) {
+DWORD WINAPI proxy_VerLanguageNameW(const DWORD language_id, LPWSTR buffer, const DWORD buffer_length) {
     REQUIRE(VerLanguageNameW, 0);
     return real.VerLanguageNameW(language_id, buffer, buffer_length);
 }
 
 /// Forwards VerQueryValueA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_VerQueryValueA(LPCVOID block, LPCSTR sub_block, LPVOID* buffer, PUINT length) {
+BOOL WINAPI proxy_VerQueryValueA(const LPCVOID block, const LPCSTR sub_block, LPVOID* buffer, PUINT length) {
     REQUIRE(VerQueryValueA, FALSE);
     return real.VerQueryValueA(block, sub_block, buffer, length);
 }
 
 /// Forwards VerQueryValueW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
 /// lacks it.
-BOOL WINAPI proxy_VerQueryValueW(LPCVOID block, LPCWSTR sub_block, LPVOID* buffer, PUINT length) {
+BOOL WINAPI proxy_VerQueryValueW(const LPCVOID block, const LPCWSTR sub_block, LPVOID* buffer, PUINT length) {
     REQUIRE(VerQueryValueW, FALSE);
     return real.VerQueryValueW(block, sub_block, buffer, length);
 }

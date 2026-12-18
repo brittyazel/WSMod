@@ -20,7 +20,13 @@
 static constexpr uint32_t HANDLE_MESSAGE_RVA = 0x3ec6a0;
 #define HANDLE_MESSAGE_PROLOGUE "48 89 5C 24 18 48 89 74 24 20 55 57 41 57 48 8D"
 
-static uint64_t (*g_real_handle_message)(void*, int, uint32_t, void*);
+/// The game's message handler: handles the decoded `message`, numbered `message_id`, for the game object.
+typedef uint64_t HandleMessage(void* game, int unused, uint32_t message_id, void* message);
+
+// declared through the type, so the compiler checks that the detour matches the game's function
+static HandleMessage handle_message_detour;
+
+static HandleMessage* g_real_handle_message;
 static WSModMessageObserver g_observers[WSMOD_MAX_MESSAGE_OBSERVERS];
 static size_t g_observer_count;
 static bool g_installed;

@@ -27,8 +27,15 @@ static constexpr uint32_t SEND_MESSAGE_RVA = 0x3f4900;
 static constexpr uint32_t SEND_MESSAGE_ALT_RVA = 0x3f4740;
 #define SEND_MESSAGE_ALT_PROLOGUE "48 89 5C 24 18 55 48 8B EC 48 83 EC 70 48 83 B9"
 
-static void (*g_real_send)(int64_t, uint32_t, void*);
-static void (*g_real_send_alt)(int64_t, uint32_t, void*);
+/// The game's two message senders (they have the same form): send `message`, numbered `message_id`, to the server.
+typedef void SendGameMessage(int64_t game, uint32_t message_id, void* message);
+
+// declared through the type, so the compiler checks that each detour matches the game's function
+static SendGameMessage send_detour;
+static SendGameMessage send_alt_detour;
+
+static SendGameMessage* g_real_send;
+static SendGameMessage* g_real_send_alt;
 static bool g_log_stack;
 
 /// Writes the log line for one message about to be sent.

@@ -19,9 +19,23 @@
 
 #include <stdint.h>
 
-static void* (WINAPI *g_real_open_request)(void*, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR, LPCWSTR*, DWORD);
-static void* (WINAPI *g_real_connect)(void*, LPCWSTR, WORD, DWORD);
-static BOOL (WINAPI *g_set_timeouts)(void*, int, int, int, int);
+/// winhttp!WinHttpOpenRequest: opens a request on a connection and returns its handle (nullptr on failure).
+typedef void* WINAPI OpenRequest(void* connect, LPCWSTR verb, LPCWSTR object, LPCWSTR version, LPCWSTR referrer,
+                                 LPCWSTR* accept_types, DWORD flags);
+/// winhttp!WinHttpConnect: opens a connection to a server and returns its handle (nullptr on failure).
+typedef void* WINAPI Connect(void* session, LPCWSTR server, WORD port, DWORD reserved);
+
+// declared through the types, so the compiler checks that each detour matches the function it replaces
+static OpenRequest open_request_detour;
+static Connect connect_detour;
+
+static OpenRequest* g_real_open_request;
+static Connect* g_real_connect;
+
+/// winhttp!WinHttpSetTimeouts: sets a handle's four time limits, in milliseconds. Looked up when the feature is on,
+/// so the proxy does not load winhttp.dll otherwise.
+typedef BOOL WINAPI SetTimeouts(void* handle, int resolve_ms, int connect_ms, int send_ms, int receive_ms);
+static SetTimeouts* g_set_timeouts;
 static int g_timeout_ms = WSMOD_WINHTTP_TIMEOUT_DEFAULT_TIMEOUT_MS;
 static bool g_log_requests;
 
@@ -80,10 +94,7 @@ static void apply(const WSModIniSection* settings) {
 
     // the game uses winhttp already, so loading it here changes nothing; it just makes sure the hook finds it
     const HMODULE winhttp = LoadLibraryW(L"winhttp.dll");
-    g_set_timeouts = winhttp
-                         ? (BOOL (WINAPI *)(void*, int, int, int, int))(void*)GetProcAddress(
-                             winhttp, "WinHttpSetTimeouts")
-                         : nullptr;
+    g_set_timeouts = winhttp ? (SetTimeouts*)(void*)GetProcAddress(winhttp, "WinHttpSetTimeouts") : nullptr;
     if (!g_set_timeouts) {
         wsmod_log("winhttp_timeout: winhttp.dll has no WinHttpSetTimeouts, nothing changed");
         return;

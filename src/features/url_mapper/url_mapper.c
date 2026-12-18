@@ -28,17 +28,24 @@
 
 // RVAs from the decompilation of the 2018 client: the row lookup, and the two globals the game adds to a
 // row's string value to get an address (a base, 0 in practice, and a limit)
-constexpr uint32_t ROW_BY_ID_RVA = 0x22e1c0;
-constexpr uint32_t STRING_BASE_RVA = 0xc3fe68;
-constexpr uint32_t STRING_LIMIT_RVA = 0xc3fe70;
+static constexpr uint32_t ROW_BY_ID_RVA = 0x22e1c0;
+static constexpr uint32_t STRING_BASE_RVA = 0xc3fe68;
+static constexpr uint32_t STRING_LIMIT_RVA = 0xc3fe70;
 // how the function starts, so another build is never hooked by mistake
 #define ROW_BY_ID_PROLOGUE "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 8B D9 48 85 C0 74 18"
 
-constexpr size_t ROW_BYTES = 0x60; // the row's size: the table's rows are 0x60 bytes apart
-constexpr size_t MAX_STRING_CHARS = 200;
+static constexpr size_t ROW_BYTES = 0x60; // the row's size: the table's rows are 0x60 bytes apart
+static constexpr size_t MAX_STRING_CHARS = 200;
 
 static WSModUrlMapperOptions g_options; // the rules
-static uint64_t (*g_real_row_by_id)(uint64_t);
+
+/// The game's RealmDataCenter row lookup: returns the address of the row with this id, or 0 if there is none.
+typedef uint64_t RowById(uint64_t id);
+
+// declared through the type, so the compiler checks that the detour matches the game's function
+static RowById row_by_id_detour;
+
+static RowById* g_real_row_by_id;
 static bool g_logged;
 
 /// Reads a NUL-terminated UTF-16 string made only of printable ASCII, for logging.

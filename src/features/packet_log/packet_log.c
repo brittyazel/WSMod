@@ -36,8 +36,16 @@ static constexpr size_t CIPHER_KEY_BYTES = 128;
 static constexpr size_t TRACKED_CIPHERS = 8; // cipher objects whose key has been written
 static constexpr size_t LINE_BYTES = 240; // payload bytes per log line: the log cuts a line at 1024 characters
 
-static void (*g_real_decrypt)(void*, uint8_t*, uint32_t);
-static void (*g_real_encrypt)(void*, uint8_t*, uint32_t);
+/// The game's packet cipher (decrypt and encrypt have the same form): works on `buffer`, `length` bytes, in place,
+/// with the connection's cipher object.
+typedef void Cipher(void* cipher, uint8_t* buffer, uint32_t length);
+
+// declared through the type, so the compiler checks that each detour matches the game's function
+static Cipher decrypt_detour;
+static Cipher encrypt_detour;
+
+static Cipher* g_real_decrypt;
+static Cipher* g_real_encrypt;
 static bool g_log_keys;
 static uint32_t g_dump_bytes;
 static uint32_t g_limit;

@@ -33,7 +33,14 @@ static constexpr size_t NAME_BYTES = 96; // longest event name or format string 
 static constexpr size_t PAGE_BYTES = 4096;
 // reads stay inside one page, so a string near the end of the mapping still reads
 
-static uint8_t (*g_real_fire_event)(int64_t, const char*, const char*, const uint64_t*);
+/// The game's function that fires a Lua event: `name` is the event, `format` one letter per argument, and
+/// `arguments` the 8-byte argument slots.
+typedef uint8_t FireEvent(int64_t context, const char* name, const char* format, const uint64_t* arguments);
+
+// declared through the type, so the compiler checks that the detour matches the game's function
+static FireEvent fire_event_detour;
+
+static FireEvent* g_real_fire_event;
 static bool g_log_messages;
 static bool g_messages_only;
 

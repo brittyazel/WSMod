@@ -16,7 +16,13 @@ static constexpr int MAX_LINE = 2048;
 
 static wchar_t g_line[MAX_LINE]; // kept for the life of the process: the game holds the pointer we return
 
-static LPWSTR (WINAPI *g_real_get_command_line)();
+/// kernel32!GetCommandLineW: returns the process's command line.
+typedef LPWSTR WINAPI ProcessCommandLine();
+
+// declared through the type, so the compiler checks that the detour matches the function it replaces
+static ProcessCommandLine get_command_line_detour;
+
+static ProcessCommandLine* g_real_get_command_line;
 
 /// Replacement for GetCommandLineW: the game gets the line we were given, every other caller the real one.
 ///

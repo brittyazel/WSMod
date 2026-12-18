@@ -30,7 +30,14 @@ static constexpr size_t DUMP_BYTES = 0x60; // how much of each object is written
 static constexpr size_t DUMP_LINE_BYTES = 16; // bytes per log line
 static constexpr size_t PAGE_BYTES = 4096;
 
-static uint64_t (*g_real_receive)(int64_t, void*, int, uint32_t, void**);
+/// The game's function that takes each decoded server message: `connection` is the connection it came in on,
+/// `message_id` its number and `message` the message object.
+typedef uint64_t Receive(int64_t session, void* context, int connection, uint32_t message_id, void** message);
+
+// declared through the type, so the compiler checks that the detour matches the game's function
+static Receive receive_detour;
+
+static Receive* g_real_receive;
 static bool g_log_ids;
 static uint32_t g_dump_first;
 static _Atomic uint32_t g_dumped; // how many messages have been dumped so far

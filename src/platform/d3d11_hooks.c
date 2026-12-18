@@ -17,23 +17,49 @@
 
 #define MAX_LISTENERS 4
 
-typedef HRESULT (WINAPI *CreateDeviceFn)(IDXGIAdapter*, D3D_DRIVER_TYPE, HMODULE, UINT, const D3D_FEATURE_LEVEL*,
-                                         UINT, UINT, ID3D11Device**, D3D_FEATURE_LEVEL*, ID3D11DeviceContext**);
-typedef HRESULT (STDMETHODCALLTYPE *CreatePixelShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
-                                                         ID3D11PixelShader**);
-typedef HRESULT (STDMETHODCALLTYPE *CreateVertexShaderFn)(ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*,
-                                                          ID3D11VertexShader**);
-typedef HRESULT (STDMETHODCALLTYPE *CreateTexture2DFn)(ID3D11Device*, const D3D11_TEXTURE2D_DESC*,
-                                                       const D3D11_SUBRESOURCE_DATA*, ID3D11Texture2D**);
-typedef void (STDMETHODCALLTYPE *DrawFn)(ID3D11DeviceContext*, UINT, UINT);
-typedef void (STDMETHODCALLTYPE *DrawIndexedFn)(ID3D11DeviceContext*, UINT, UINT, INT);
-typedef void (STDMETHODCALLTYPE *DrawInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, UINT);
-typedef void (STDMETHODCALLTYPE *DrawIndexedInstancedFn)(ID3D11DeviceContext*, UINT, UINT, UINT, INT, UINT);
-typedef void (STDMETHODCALLTYPE *SetTargetsFn)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
-                                               ID3D11DepthStencilView*);
-typedef void (STDMETHODCALLTYPE *SetTargetsAndViewsFn)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
-                                                       ID3D11DepthStencilView*, UINT, UINT,
-                                                       ID3D11UnorderedAccessView* const*, const UINT*);
+/// d3d11!D3D11CreateDevice: makes the device and its immediate context.
+typedef HRESULT WINAPI CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE driver_type, HMODULE software, UINT flags,
+                                    const D3D_FEATURE_LEVEL* levels, UINT level_count, UINT sdk_version,
+                                    ID3D11Device** device, D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context);
+/// ID3D11Device::CreatePixelShader: makes a pixel shader from its bytecode.
+typedef HRESULT STDMETHODCALLTYPE CreatePixelShader(ID3D11Device* device, const void* bytecode, SIZE_T size,
+                                                    ID3D11ClassLinkage* linkage, ID3D11PixelShader** shader);
+/// ID3D11Device::CreateVertexShader: makes a vertex shader from its bytecode.
+typedef HRESULT STDMETHODCALLTYPE CreateVertexShader(ID3D11Device* device, const void* bytecode, SIZE_T size,
+                                                     ID3D11ClassLinkage* linkage, ID3D11VertexShader** shader);
+/// ID3D11Device::CreateTexture2D: makes a 2D texture, from `initial` if that is not nullptr.
+typedef HRESULT STDMETHODCALLTYPE CreateTexture2D(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                                                  const D3D11_SUBRESOURCE_DATA* initial, ID3D11Texture2D** texture);
+/// ID3D11DeviceContext::Draw: draws `count` vertices from `first`.
+typedef void STDMETHODCALLTYPE Draw(ID3D11DeviceContext* context, UINT count, UINT first);
+/// ID3D11DeviceContext::DrawIndexed: draws `count` indices from `first`, each added to `base`.
+typedef void STDMETHODCALLTYPE DrawIndexed(ID3D11DeviceContext* context, UINT count, UINT first, INT base);
+/// ID3D11DeviceContext::DrawInstanced: draws `instances` copies of `count` vertices from `first`.
+typedef void STDMETHODCALLTYPE DrawInstanced(ID3D11DeviceContext* context, UINT count, UINT instances, UINT first,
+                                             UINT first_instance);
+/// ID3D11DeviceContext::DrawIndexedInstanced: draws `instances` copies of `count` indices from `first`.
+typedef void STDMETHODCALLTYPE DrawIndexedInstanced(ID3D11DeviceContext* context, UINT count, UINT instances,
+                                                    UINT first, INT base, UINT first_instance);
+/// ID3D11DeviceContext::OMSetRenderTargets: binds `count` render targets and a depth target.
+typedef void STDMETHODCALLTYPE SetTargets(ID3D11DeviceContext* context, UINT count,
+                                          ID3D11RenderTargetView* const* targets, ID3D11DepthStencilView* depth);
+/// ID3D11DeviceContext::OMSetRenderTargetsAndUnorderedAccessViews: the same, plus unordered-access views.
+typedef void STDMETHODCALLTYPE SetTargetsAndViews(ID3D11DeviceContext* context, UINT count,
+                                                  ID3D11RenderTargetView* const* targets,
+                                                  ID3D11DepthStencilView* depth, UINT first_view, UINT view_count,
+                                                  ID3D11UnorderedAccessView* const* views, const UINT* counts);
+
+// declared through the types, so the compiler checks that each detour matches the function it replaces
+static CreateDevice create_device_detour;
+static CreatePixelShader create_pixel_shader_detour;
+static CreateVertexShader create_vertex_shader_detour;
+static CreateTexture2D create_texture_2d_detour;
+static Draw draw_detour;
+static DrawIndexed draw_indexed_detour;
+static DrawInstanced draw_instanced_detour;
+static DrawIndexedInstanced draw_indexed_instanced_detour;
+static SetTargets set_targets_detour;
+static SetTargetsAndViews set_targets_and_views_detour;
 
 static const WSModD3D11Listener* g_listeners[MAX_LISTENERS];
 static const char* g_listener_names[MAX_LISTENERS];
@@ -89,16 +115,16 @@ static bool g_create_device_hooked;
 static bool g_device_hooked;
 static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are not passed on
 
-static CreateDeviceFn g_real_create_device;
-static CreatePixelShaderFn g_real_create_pixel_shader;
-static CreateVertexShaderFn g_real_create_vertex_shader;
-static CreateTexture2DFn g_real_create_texture_2d;
-static DrawFn g_real_draw;
-static DrawIndexedFn g_real_draw_indexed;
-static DrawInstancedFn g_real_draw_instanced;
-static DrawIndexedInstancedFn g_real_draw_indexed_instanced;
-static SetTargetsFn g_real_set_targets;
-static SetTargetsAndViewsFn g_real_set_targets_and_views;
+static CreateDevice* g_real_create_device;
+static CreatePixelShader* g_real_create_pixel_shader;
+static CreateVertexShader* g_real_create_vertex_shader;
+static CreateTexture2D* g_real_create_texture_2d;
+static Draw* g_real_draw;
+static DrawIndexed* g_real_draw_indexed;
+static DrawInstanced* g_real_draw_instanced;
+static DrawIndexedInstanced* g_real_draw_indexed_instanced;
+static SetTargets* g_real_set_targets;
+static SetTargetsAndViews* g_real_set_targets_and_views;
 
 // ---------------------------------------------------------------------------------------------------------------
 // the draws
