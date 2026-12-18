@@ -32,6 +32,7 @@ host_tests = [
     # [name, the test, the modules it tests]
     ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
     ['utils/cmdline', 'utils/test_cmdline.c', []],
+    ['utils/dxbc', 'utils/test_dxbc.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
     ['utils/text', 'utils/test_text.c', []],
     ['core/manifest', 'core/test_manifest.c', files(src / 'core/manifest.c')],
@@ -82,6 +83,10 @@ host_tests = [
      files(src / 'features/ssao/options.c')],
     ['ssao/rounds', 'features/ssao/test_rounds.c',
      files(src / 'features/ssao/rounds.c')],
+    ['terrain_detail/land_patch', 'features/terrain_detail/test_land_patch.c',
+     files(src / 'features/terrain_detail/land_patch.c')],
+    ['terrain_detail/options', 'features/terrain_detail/test_options.c',
+     files(src / 'features/terrain_detail/options.c')],
     ['url_mapper/options', 'features/url_mapper/test_options.c',
      files(src / 'features/url_mapper/options.c')],
     ['winhttp_timeout/options', 'features/winhttp_timeout/test_options.c',
@@ -94,7 +99,7 @@ foreach t : host_tests
              link_with : test_common,
              native : true,
              c_args : sanitize,
-             link_args : sanitize + ['-lm'] # shadow_zoom and near_characters use sqrtf
+             link_args : sanitize + ['-lm'] # shadow_zoom and near_characters use sqrtf, land_patch log2
          ),
          suite : 'host'
     )

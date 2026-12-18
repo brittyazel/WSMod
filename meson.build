@@ -62,6 +62,7 @@ platform_sources = files(
 utils_sources = files(
     'src/utils/byte_pattern.c',
     'src/utils/cmdline.c',
+    'src/utils/dxbc.c',
     'src/utils/ini.c',
     'src/utils/text.c'
 )
@@ -115,6 +116,9 @@ feature_sources = files(
     'src/features/shadows/shadows.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
+    'src/features/terrain_detail/land_patch.c',
+    'src/features/terrain_detail/options.c',
+    'src/features/terrain_detail/terrain_detail.c',
     'src/features/url_mapper/options.c',
     'src/features/url_mapper/url_mapper.c',
     'src/features/winhttp_timeout/options.c',

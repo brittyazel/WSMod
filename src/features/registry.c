@@ -16,6 +16,7 @@
 #include "sender_tracer/sender_tracer.h"
 #include "shadows/shadows.h"
 #include "stack_dump/stack_dump.h"
+#include "terrain_detail/terrain_detail.h"
 #include "url_mapper/url_mapper.h"
 #include "winhttp_timeout/winhttp_timeout.h"
 
@@ -35,6 +36,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_frame_probe_feature,
         &wsmod_ssao_feature,
         &wsmod_shadows_feature,
+        &wsmod_terrain_detail_feature,
     };
 
 // the order of the sections in a new settings.ini: the settings players change most first, then the rest in the
@@ -44,6 +46,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_url_mapper_feature,
         &wsmod_shadows_feature,
         &wsmod_ssao_feature,
+        &wsmod_terrain_detail_feature,
         &wsmod_args_fixer_feature,
         &wsmod_winhttp_timeout_feature,
         &wsmod_stack_dump_feature,

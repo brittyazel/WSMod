@@ -28,6 +28,7 @@ extern const char* const WSMOD_FRAME_PROBE_KEYS[];
 /// The settings read from the [frame_probe] section.
 typedef struct {
     uint32_t frames; ///< How many frames in a row to log each time the trigger file is created.
+    bool detail; ///< Also log, once per pass, every pixel shader texture and sampler its first draw uses.
 } WSModFrameProbeOptions;
 
 /// The comment written above the [frame_probe] line in a new settings.ini.
@@ -42,7 +43,10 @@ typedef struct {
 #define WSMOD_FRAME_PROBE_DEFAULT_SETTINGS \
     "# how many frames in a row to log each time the file is created (" \
     WSMOD_INI_TEXT(WSMOD_FRAME_PROBE_MIN_FRAMES) "-" WSMOD_INI_TEXT(WSMOD_FRAME_PROBE_MAX_FRAMES) ")\n" \
-    "frames = " WSMOD_INI_TEXT(WSMOD_FRAME_PROBE_DEFAULT_FRAMES) "\n"
+    "frames = " WSMOD_INI_TEXT(WSMOD_FRAME_PROBE_DEFAULT_FRAMES) "\n" \
+    "# yes = also log, for the first draw of each pass, every texture and sampler its pixel shader reads: size,\n" \
+    "# format, the mips the view shows, filter, anisotropy and LOD bias (many more lines)\n" \
+    "detail = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.
 ///

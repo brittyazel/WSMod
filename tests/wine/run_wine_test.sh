@@ -88,8 +88,8 @@ expect "settings.ini has a [sender_tracer] section"    "$SETTINGS" "[sender_trac
 expect "settings.ini has a [packet_probe] section"     "$SETTINGS" "[packet_probe]"
 expect "settings.ini has a [message_injector] section" "$SETTINGS" "[message_injector]"
 expect "settings.ini has a [packet_log] section"       "$SETTINGS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -4 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper shadows ssao " ]; then echo "ok   settings.ini: custom_server, url_mapper, shadows, ssao come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -5 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper shadows ssao terrain_detail " ]; then echo "ok   settings.ini: custom_server, url_mapper, shadows, ssao, terrain_detail come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 expect "settings.ini default: auth line"             "$SETTINGS" "auth = bezgelor.com"
 expect "settings.ini default: auth_nc line"          "$SETTINGS" "auth_nc = bezgelor.com"
@@ -125,6 +125,7 @@ expect_not "off by default: packet_log hooked nothing" "$DIR/wsmod.log"  "packet
 expect_first_setting "settings.ini default: message_injector starts with enabled = no" "$SETTINGS" message_injector "enabled = no"
 expect_first_setting "settings.ini default: ssao starts with enabled = yes" "$SETTINGS" ssao "enabled = yes"
 expect_first_setting "settings.ini default: shadows starts with enabled = yes" "$SETTINGS" shadows "enabled = yes"
+expect_first_setting "settings.ini default: terrain_detail starts with enabled = yes" "$SETTINGS" terrain_detail "enabled = yes"
 expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "direct_light_percent = 50"
 expect_not "settings.ini default: ssao's fixed radius is not a setting" "$SETTINGS" "radius_cm"
 expect "settings.ini default: ssao half_resolution shown with its value" "$SETTINGS" "half_resolution = no"
@@ -242,7 +243,7 @@ expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_detail]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"

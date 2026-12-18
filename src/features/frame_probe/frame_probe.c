@@ -101,6 +101,7 @@ static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; 
 
 static char g_trigger_path[WSMOD_MAX_PATH];
 static uint32_t g_frames = WSMOD_FRAME_PROBE_DEFAULT_FRAMES;
+static bool g_detail; // also log each pass's pixel shader textures and samplers
 static atomic_bool g_armed; // set by the watcher thread, taken by Present
 
 // the capture, only touched by the thread that renders (the immediate context and Present)
@@ -149,7 +150,7 @@ static uint32_t view_id(ID3D11View* view) {
 }
 
 /// Writes a texture number for the log: "x" for one made before the feature could see it.
-static const char* id_text(const uint32_t id, char text[static 12]) {
+static const char* id_text(const uint32_t id, char text[12]) {
     if (id == WSMOD_FRAME_UNTRACKED) {
         return "x";
     }
@@ -309,6 +310,103 @@ static void read_draw(ID3D11DeviceContext* context, const char* call, const UINT
     }
 }
 
+// D3D11 has 128 shader resource slots and 16 sampler slots; the game's shaders use at most a dozen of either
+#define DETAIL_SLOTS 16
+
+/// Names the sampler filters the game could use; anything else is logged as a number.
+static const char* filter_name(const D3D11_FILTER filter) {
+    switch (filter) {
+    case D3D11_FILTER_MIN_MAG_MIP_POINT:
+        return "point";
+    case D3D11_FILTER_MIN_MAG_POINT_MIP_LINEAR:
+        return "point, linear mips";
+    case D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT:
+        return "bilinear";
+    case D3D11_FILTER_MIN_MAG_MIP_LINEAR:
+        return "trilinear";
+    case D3D11_FILTER_ANISOTROPIC:
+        return "anisotropic";
+    case D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT:
+        return "comparison bilinear";
+    case D3D11_FILTER_COMPARISON_MIN_MAG_MIP_LINEAR:
+        return "comparison trilinear";
+    default:
+        return nullptr;
+    }
+}
+
+/// Logs one pixel shader resource: its texture's size, format and mips, and the mips the view shows.
+static void log_detail_texture(const UINT slot, ID3D11ShaderResourceView* view) {
+    D3D11_SHADER_RESOURCE_VIEW_DESC view_desc;
+    ID3D11ShaderResourceView_GetDesc(view, &view_desc);
+    ID3D11Resource* resource = nullptr;
+    ID3D11ShaderResourceView_GetResource(view, &resource);
+    if (!resource) {
+        return;
+    }
+    D3D11_RESOURCE_DIMENSION dimension;
+    ID3D11Resource_GetType(resource, &dimension);
+    char id[12];
+    const char* number = id_text(resource_id(resource), id);
+    if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+        D3D11_TEXTURE2D_DESC desc;
+        ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
+        char format[40];
+        format_text(desc.Format, format, sizeof format);
+        char mips[48] = "";
+        if (view_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D) {
+            snprintf(mips, sizeof mips, ", view mips %u+%d", view_desc.Texture2D.MostDetailedMip,
+                     (int)view_desc.Texture2D.MipLevels);
+        }
+        wsmod_log("frame_probe:   t%u = %s %p %ux%u %s, %u mips, %u layers%s", slot, number, (void*)resource,
+                  desc.Width, desc.Height, format, desc.MipLevels, desc.ArraySize, mips);
+    }
+    else {
+        wsmod_log("frame_probe:   t%u = %s %p, resource dimension %d, view dimension %d", slot, number,
+                  (void*)resource, (int)dimension, (int)view_desc.ViewDimension);
+    }
+    ID3D11Resource_Release(resource);
+}
+
+/// Logs one sampler: filter, anisotropy, LOD bias and range, and how it wraps.
+static void log_detail_sampler(const UINT slot, ID3D11SamplerState* sampler) {
+    D3D11_SAMPLER_DESC desc;
+    ID3D11SamplerState_GetDesc(sampler, &desc);
+    char filter[24];
+    const char* name = filter_name(desc.Filter);
+    if (name) {
+        snprintf(filter, sizeof filter, "%s", name);
+    }
+    else {
+        snprintf(filter, sizeof filter, "filter 0x%x", (unsigned)desc.Filter);
+    }
+    wsmod_log("frame_probe:   s%u = %p %s, max anisotropy %u, lod bias %.2f, lod %.1f to %.1f, address %d/%d/%d",
+              slot, (void*)sampler, filter, desc.MaxAnisotropy, (double)desc.MipLODBias, (double)desc.MinLOD,
+              (double)desc.MaxLOD, (int)desc.AddressU, (int)desc.AddressV, (int)desc.AddressW);
+}
+
+/// Logs every texture and sampler the pixel shader of the draw about to be made can read. Written before the
+/// pass's own line, which is only written when the pass ends.
+static void log_detail(ID3D11DeviceContext* context, const WSModFrameDraw* draw) {
+    wsmod_log("frame_probe: inputs of the next pass (ps %u):", draw->ps);
+    ID3D11ShaderResourceView* views[DETAIL_SLOTS] = {};
+    ID3D11DeviceContext_PSGetShaderResources(context, 0, DETAIL_SLOTS, views);
+    for (UINT i = 0; i < DETAIL_SLOTS; i++) {
+        if (views[i]) {
+            log_detail_texture(i, views[i]);
+            ID3D11ShaderResourceView_Release(views[i]);
+        }
+    }
+    ID3D11SamplerState* samplers[DETAIL_SLOTS] = {};
+    ID3D11DeviceContext_PSGetSamplers(context, 0, DETAIL_SLOTS, samplers);
+    for (UINT i = 0; i < DETAIL_SLOTS; i++) {
+        if (samplers[i]) {
+            log_detail_sampler(i, samplers[i]);
+            ID3D11SamplerState_Release(samplers[i]);
+        }
+    }
+}
+
 /// Called before each draw on the immediate context while capturing: adds it to the current pass, or writes that
 /// pass and starts a new one.
 static void record_draw(ID3D11DeviceContext* context, const char* call, const UINT count, const UINT instances) {
@@ -321,6 +419,9 @@ static void record_draw(ID3D11DeviceContext* context, const char* call, const UI
         return;
     }
     flush_pass();
+    if (g_detail) {
+        log_detail(context, &draw);
+    }
     g_pass = draw;
     g_pass_draws = 1;
     g_pass_count = count;
@@ -773,6 +874,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     g_frames = options.frames;
+    g_detail = options.detail;
 
     // the game loads both later itself; loading them now (the same DLLs, DXVK's under Wine) lets the hooks find them
     if (!LoadLibraryW(L"d3d11.dll") || !LoadLibraryW(L"dxgi.dll")) {
@@ -800,7 +902,8 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     CloseHandle(thread);
-    wsmod_log("frame_probe: create %s to log the next %u frame(s)", g_trigger_path, options.frames);
+    wsmod_log("frame_probe: create %s to log the next %u frame(s)%s", g_trigger_path, options.frames,
+              options.detail ? ", with each pass's textures and samplers" : "");
 }
 
 const WSModFeature wsmod_frame_probe_feature = {

@@ -17,7 +17,10 @@ static void test_options() {
                   sizeof(WSModFrameProbeOptions), false);
 
     WSModFrameProbeOptions frame_probe;
-    CHECK(read_options("frame_probe", "", read_frame_probe, &frame_probe, err, sizeof err) && frame_probe.frames == 1);
+    CHECK(read_options("frame_probe", "", read_frame_probe, &frame_probe, err, sizeof err) && frame_probe.frames == 1 &&
+        !frame_probe.detail);
+    CHECK(read_options("frame_probe", "detail = yes\n", read_frame_probe, &frame_probe, err, sizeof err) &&
+        frame_probe.detail);
     CHECK(rejects("frame_probe", read_frame_probe, "frames = 0\n", "expected a number from 1 to 8"));
 }
 

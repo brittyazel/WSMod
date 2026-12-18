@@ -8,8 +8,9 @@
 // shader (number and the checksum of its bytecode, which tools/frame_map.py turns into the shader's file name).
 // Creating the file wsmod\capture_frame in the game folder then makes the next frame (or `frames` frames) be logged
 // from one Present to the next: every draw with its shaders, targets, inputs, viewport, blending and depth state,
-// draws of the same pass merged into one line, and every clear, copy and dispatch. The file is deleted when it is
-// seen. Changes nothing about the game.
+// draws of the same pass merged into one line, and every clear, copy and dispatch. With `detail`, each pass also
+// gets the textures and samplers its first draw's pixel shader reads (size, format, mips; filter, anisotropy, LOD
+// bias). The file is deleted when it is seen. Changes nothing about the game.
 //
 // How: hooks d3d11!D3D11CreateDevice and dxgi!CreateDXGIFactory/CreateDXGIFactory1; on the game's device the
 // methods that make textures and shaders, on its immediate context the draw, clear, copy and dispatch methods, and on
