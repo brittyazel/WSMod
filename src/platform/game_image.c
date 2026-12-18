@@ -8,8 +8,9 @@
 
 #include "game_image.h"
 
-#include <string.h>
 #include <windows.h>
+
+#include <string.h>
 
 /// Finds the exe's PE header through the DOS header at the start of the image.
 ///
@@ -38,6 +39,17 @@ void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
         return nullptr;
     }
     return (void*)(wsmod_game_image_base() + rva);
+}
+
+/// Compares the bytes at the RVA, when they are inside the image.
+bool wsmod_game_image_matches(const uint32_t rva, const void* bytes, const size_t size) {
+    const void* code = wsmod_game_image_rva_to_ptr(rva, size);
+    return code && memcmp(code, bytes, size) == 0;
+}
+
+/// The address less the image's base, when it is inside the image.
+uint32_t wsmod_game_image_rva_of(const void* address) {
+    return wsmod_game_image_contains(address) ? (uint32_t)((uintptr_t)address - wsmod_game_image_base()) : 0;
 }
 
 /// Compares the address with the image's base and size.

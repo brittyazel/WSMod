@@ -150,15 +150,9 @@ static int32_t terrain_loop_detour(uint8_t* scene) {
     return result;
 }
 
-/// Checks that `rva` holds `bytes`.
-static bool code_matches(const uint32_t rva, const uint8_t* bytes, const size_t size) {
-    const uint8_t* code = wsmod_game_image_rva_to_ptr(rva, size);
-    return code && memcmp(code, bytes, size) == 0;
-}
-
 bool wsmod_terrain_known() {
-    return code_matches(TERRAIN_LOOP_RVA, TERRAIN_LOOP_BYTES, sizeof TERRAIN_LOOP_BYTES) &&
-        code_matches(TILE_DRAW_RVA, TILE_DRAW_BYTES, sizeof TILE_DRAW_BYTES);
+    return wsmod_game_image_matches(TERRAIN_LOOP_RVA, TERRAIN_LOOP_BYTES, sizeof TERRAIN_LOOP_BYTES) &&
+        wsmod_game_image_matches(TILE_DRAW_RVA, TILE_DRAW_BYTES, sizeof TILE_DRAW_BYTES);
 }
 
 bool wsmod_terrain_install(const bool log_cost) {

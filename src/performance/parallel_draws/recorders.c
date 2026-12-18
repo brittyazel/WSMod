@@ -9,6 +9,7 @@
 #include "game_locks.h"
 #include "game_renderer.h"
 
+#include "../../platform/clock.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/log.h"
 
@@ -38,15 +39,9 @@ static HANDLE g_done;
 static uint8_t* g_fork_renderer;
 static WSModRecordRange* g_record;
 
-int64_t wsmod_recorders_ticks() {
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
-    return now.QuadPart;
-}
-
 /// Draws a recorder's share through its copy, from the state at the fork, into its command list.
 static void record_share(Recorder* recorder) {
-    recorder->began = wsmod_recorders_ticks();
+    recorder->began = wsmod_clock_ticks();
     ID3D11DeviceContext1* deferred = wsmod_renderer_copy_context(recorder->copy);
     wsmod_context_state_write(g_state, deferred);
     wsmod_renderer_copy_refresh(recorder->copy, g_fork_renderer);
@@ -57,7 +52,7 @@ static void record_share(Recorder* recorder) {
     recorder->result = ID3D11DeviceContext1_FinishCommandList(deferred, FALSE, &recorder->list);
     wsmod_renderer_copy_drop_references(recorder->copy);
     recorder->failures = wsmod_renderer_copy_failures(recorder->copy);
-    recorder->ended = wsmod_recorders_ticks();
+    recorder->ended = wsmod_clock_ticks();
 }
 
 /// A recording thread: records its share each time it is woken, and the last one to finish wakes the main thread.
@@ -125,7 +120,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     memcpy(&immediate, renderer + WSMOD_RENDERER_CONTEXT1, sizeof immediate);
     g_record = record;
 
-    report->start = wsmod_recorders_ticks();
+    report->start = wsmod_clock_ticks();
     void* holder = nullptr;
     wsmod_game_renderer_lock(&holder);
     wsmod_context_state_read(g_state, immediate);
@@ -138,7 +133,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
         ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);
         wsmod_d3d11_recording_begin((ID3D11DeviceContext*)immediate, deferred);
     }
-    report->forked = wsmod_recorders_ticks();
+    report->forked = wsmod_clock_ticks();
 
     wsmod_game_locks_set_recording(recorders > 1);
     atomic_store_explicit(&g_pending, (long)(recorders - 1), memory_order_release);
@@ -152,7 +147,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     wsmod_game_locks_set_recording(false);
     wsmod_game_locks_finish_deferred(); // the loads the recording threads found unfinished, finished here
     wsmod_context_state_clear(g_state); // each deferred context holds its own references now
-    report->recorded = wsmod_recorders_ticks();
+    report->recorded = wsmod_clock_ticks();
 
     bool all_finished = true;
     uint32_t growth[WSMOD_RENDERER_COUNTS] = {};
@@ -190,7 +185,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
         report->began[i] = r->began;
         report->ended[i] = r->ended;
     }
-    report->end = wsmod_recorders_ticks();
+    report->end = wsmod_clock_ticks();
     return all_finished;
 }
 

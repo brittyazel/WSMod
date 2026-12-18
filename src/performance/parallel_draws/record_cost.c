@@ -8,6 +8,7 @@
 #include "game_locks.h"
 #include "state_maps.h"
 
+#include "../../platform/clock.h"
 #include "../../platform/log.h"
 
 #include <windows.h>
@@ -24,10 +25,8 @@ static void add_lock_cost(WSModLockCost* sum, const WSModLockCost* more) {
 
 /// Logs `cost`'s sums over `elapsed_ms`, then starts it again.
 static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
-    LARGE_INTEGER frequency;
-    QueryPerformanceFrequency(&frequency);
     const double loops = (double)cost->loops;
-    const double ms = 1000.0 / (double)frequency.QuadPart / loops;
+    const double ms = wsmod_clock_ms(1) / loops; // one tick, in milliseconds, per loop
     wsmod_log("parallel_draws: %.0f %s/s, %.0f %s each on %.1f threads; each: state %.3f ms, recording %.3f ms "
               "(threads awake after %.3f ms, the main thread's share %.3f ms, the slowest done after %.3f ms), "
               "playing back %.3f ms; constants not handed out: %llu",

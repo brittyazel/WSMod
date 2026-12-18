@@ -154,7 +154,7 @@ static bool g_factory_hooked;
 static bool g_swap_chain_hooked;
 static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; only compared, never used
 
-static char g_trigger_path[WSMOD_MAX_PATH];
+static WSModFileSwitch g_trigger; // looked for each time the watcher wakes
 static uint32_t g_frames = WSMOD_FRAME_PROBE_DEFAULT_FRAMES;
 static bool g_detail; // also log each pass's pixel shader textures and samplers
 static atomic_bool g_armed; // set by the watcher thread, taken by Present
@@ -900,8 +900,7 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
 static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
     while (true) {
         Sleep(POLL_MILLISECONDS);
-        if (wsmod_files_exists(g_trigger_path)) {
-            DeleteFileA(g_trigger_path);
+        if (wsmod_file_switch_triggered(&g_trigger, GetTickCount64())) {
             if (!g_swap_chain_hooked) {
                 wsmod_log("frame_probe: capture asked for, but the game has no swap chain hooked yet");
                 continue;
@@ -924,7 +923,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("frame_probe: [frame_probe] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!wsmod_files_install_path(TRIGGER_RELATIVE_PATH, g_trigger_path, sizeof g_trigger_path)) {
+    if (!wsmod_file_switch_init(&g_trigger, TRIGGER_RELATIVE_PATH, 0)) {
         wsmod_log("frame_probe: trigger path too long, nothing changed");
         return;
     }
@@ -957,7 +956,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     CloseHandle(thread);
-    wsmod_log("frame_probe: create %s to log the next %u frame(s)%s", g_trigger_path, options.frames,
+    wsmod_log("frame_probe: create %s to log the next %u frame(s)%s", g_trigger.path, options.frames,
               options.detail ? ", with each pass's textures and samplers" : "");
 }
 

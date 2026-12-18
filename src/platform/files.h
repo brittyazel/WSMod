@@ -9,6 +9,7 @@
 #define WSMOD_FILES_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 /// Size for every path buffer in the loader (Windows' MAX_PATH, checked in files.c).
 constexpr int WSMOD_MAX_PATH = 260;
@@ -52,5 +53,38 @@ constexpr int WSMOD_MAX_PATH = 260;
 /// @param text  The contents.
 /// @return False if the file already exists or cannot be written.
 [[nodiscard]] bool wsmod_files_create_text(const char* path, const char* text);
+
+/// A file in the install folder that turns something on while it is there, or asks for something once when it
+/// appears, looked for at most once an interval (looking costs a call into the file system).
+typedef struct {
+    char path[WSMOD_MAX_PATH]; ///< Empty if the path could not be made: then it is never there.
+    uint64_t interval_ms;
+    uint64_t next_ms; ///< When it is next looked for.
+    bool on; ///< It was there when last looked for (wsmod_file_switch_changed).
+} WSModFileSwitch;
+
+/// Call once to set a switch up.
+///
+/// @param file_switch  The switch.
+/// @param relative     The file, relative to the game's folder, such as `wsmod\parallel_draws_off`.
+/// @param interval_ms  How often to look for it, at most.
+/// @return False if the path cannot be made (the switch then never turns on).
+[[nodiscard]] bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, uint64_t interval_ms);
+
+/// Call as often as you like, for a switch that is on while its file is there: looks for it when an interval has
+/// passed and updates `on`.
+///
+/// @param file_switch  The switch.
+/// @param now_ms       The time now, in milliseconds (GetTickCount64).
+/// @return True when `on` changed.
+[[nodiscard]] bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, uint64_t now_ms);
+
+/// Call as often as you like, for a switch that asks for something once each time its file appears: looks for it
+/// when an interval has passed, and when it is there, deletes it.
+///
+/// @param file_switch  The switch.
+/// @param now_ms       The time now, in milliseconds (GetTickCount64).
+/// @return True when the file was there (and has been deleted).
+[[nodiscard]] bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, uint64_t now_ms);
 
 #endif

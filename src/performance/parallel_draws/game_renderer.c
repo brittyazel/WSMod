@@ -35,7 +35,7 @@ static constexpr uint8_t UNLOCK_BYTES[] = {
 static constexpr size_t RENDERER_DEFAULT_VS = 0x2008;
 /// The file whose presence turns the feature off while the game runs, and how often it is looked for.
 #define OFF_SWITCH_PATH "wsmod\\parallel_draws_off"
-static constexpr ULONGLONG OFF_SWITCH_CHECK_MS = 1000;
+static constexpr uint64_t OFF_SWITCH_CHECK_MS = 1000;
 
 /// FUN_14003d8f0: takes the lock `lock`, noting it in `holder` for the release. Returns `holder`.
 typedef void* LockAcquire(void** holder, void* lock);
@@ -54,19 +54,11 @@ static bool g_ready;
 static bool g_broken;
 static uint64_t g_frames; ///< Frames since the feature got ready.
 
-static char g_off_path[WSMOD_MAX_PATH];
-static bool g_off;
-static ULONGLONG g_off_checked_ms;
-
-/// Checks that `rva` holds `bytes`.
-static bool code_matches(const uint32_t rva, const uint8_t* bytes, const size_t size) {
-    const uint8_t* code = wsmod_game_image_rva_to_ptr(rva, size);
-    return code && memcmp(code, bytes, size) == 0;
-}
+static WSModFileSwitch g_off_switch;
 
 bool wsmod_game_renderer_known() {
-    return code_matches(LOCK_RVA, LOCK_BYTES, sizeof LOCK_BYTES) &&
-        code_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES);
+    return wsmod_game_image_matches(LOCK_RVA, LOCK_BYTES, sizeof LOCK_BYTES) &&
+        wsmod_game_image_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES);
 }
 
 void wsmod_game_renderer_install(const uint32_t threads) {
@@ -75,9 +67,7 @@ void wsmod_game_renderer_install(const uint32_t threads) {
     g_renderer_pointer = (uint8_t* const*)wsmod_game_image_rva_to_ptr(RENDERER_POINTER_RVA, sizeof(void*));
     g_renderer_vtable = (void* const*)wsmod_game_image_rva_to_ptr(RENDERER_VTABLE_RVA, sizeof(void*));
     g_threads = threads;
-    if (!wsmod_files_install_path(OFF_SWITCH_PATH, g_off_path, sizeof g_off_path)) {
-        g_off_path[0] = '\0';
-    }
+    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, OFF_SWITCH_CHECK_MS); // else: never off
 }
 
 /// The first time the renderer is there: checks it, then makes the router and the recorders, and installs the
@@ -125,13 +115,8 @@ static bool get_ready() {
 
 /// Whether the off switch is set, looked for once a second; puts the renderer's own vtable back while it is.
 static bool switched_off() {
-    const ULONGLONG now = GetTickCount64();
-    if (now - g_off_checked_ms < OFF_SWITCH_CHECK_MS) {
-        return g_off;
-    }
-    g_off_checked_ms = now;
-    const bool off = g_off_path[0] != '\0' && wsmod_files_exists(g_off_path);
-    if (off != g_off) {
+    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+        const bool off = g_off_switch.on;
         uint8_t* renderer = *g_renderer_pointer;
         const bool swapped = off
                                  ? wsmod_router_uninstall(g_router, renderer)
@@ -142,10 +127,9 @@ static bool switched_off() {
             g_broken = true;
             return true;
         }
-        g_off = off;
         wsmod_log("parallel_draws: %s", off ? "off (wsmod\\parallel_draws_off is there)" : "on again");
     }
-    return g_off;
+    return g_off_switch.on;
 }
 
 bool wsmod_game_renderer_frame() {
@@ -157,7 +141,7 @@ bool wsmod_game_renderer_frame() {
 }
 
 bool wsmod_game_renderer_recording() {
-    return g_ready && !g_off;
+    return g_ready && !g_off_switch.on;
 }
 
 uint64_t wsmod_game_renderer_frames() {

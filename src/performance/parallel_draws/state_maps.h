@@ -32,6 +32,6 @@
 /// Call to read and restart the lock's cost.
 ///
 /// @param out  Receives it.
-void wsmod_state_maps_take_cost(WSModLockCost * out);
+void wsmod_state_maps_take_cost(WSModLockCost* out);
 
 #endif

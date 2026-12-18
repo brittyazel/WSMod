@@ -9,6 +9,7 @@
 #include "recorders.h"
 #include "renderer_copy.h"
 
+#include "../../platform/clock.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 
@@ -128,7 +129,7 @@ static void take_lock(const bool exclusive) {
     }
     const bool taken = exclusive ? TryAcquireSRWLockExclusive(&g_lock) : TryAcquireSRWLockShared(&g_lock);
     if (!taken) {
-        const int64_t before = wsmod_recorders_ticks();
+        const int64_t before = wsmod_clock_ticks();
         if (exclusive) {
             AcquireSRWLockExclusive(&g_lock);
         }
@@ -136,7 +137,7 @@ static void take_lock(const bool exclusive) {
             AcquireSRWLockShared(&g_lock);
         }
         atomic_fetch_add_explicit(&g_waited, 1, memory_order_relaxed);
-        atomic_fetch_add_explicit(&g_wait_ticks, wsmod_recorders_ticks() - before, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_wait_ticks, wsmod_clock_ticks() - before, memory_order_relaxed);
     }
     atomic_fetch_add_explicit(exclusive ? &g_taken : &g_shared, 1, memory_order_relaxed);
 }
@@ -186,8 +187,7 @@ static void state_flush_detour(uint8_t* renderer) {
 }
 
 bool wsmod_state_maps_known() {
-    const uint8_t* code = wsmod_game_image_rva_to_ptr(STATE_FLUSH_RVA, sizeof STATE_FLUSH_BYTES);
-    return code && memcmp(code, STATE_FLUSH_BYTES, sizeof STATE_FLUSH_BYTES) == 0;
+    return wsmod_game_image_matches(STATE_FLUSH_RVA, STATE_FLUSH_BYTES, sizeof STATE_FLUSH_BYTES);
 }
 
 bool wsmod_state_maps_install(const bool counting) {

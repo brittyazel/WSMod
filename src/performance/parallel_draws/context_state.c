@@ -5,6 +5,8 @@
 
 #include "context_state.h"
 
+#include "../../platform/com.h"
+
 #include <stdlib.h>
 #include <string.h>
 
@@ -62,14 +64,6 @@ struct WSModContextState {
     BOOL predicate_value;
 };
 
-#define RELEASE(object) \
-    do { \
-        if (object) { \
-            IUnknown_Release((IUnknown*)(object)); \
-            (object) = nullptr; \
-        } \
-    } while (0)
-
 /// The slots of `objects` up to the last one bound: the last non-null entry's index + 1, or 0.
 static UINT used_slots(void* const* objects, const UINT count) {
     UINT used = count;
@@ -92,19 +86,19 @@ WSModContextState* wsmod_context_state_create() {
 
 /// Drops the references one stage holds.
 static void clear_stage(StageState* stage) {
-    RELEASE(stage->shader);
+    WSMOD_RELEASE_CLEAR(stage->shader);
     for (UINT i = 0; i < stage->instance_count; i++) {
-        RELEASE(stage->instances[i]);
+        WSMOD_RELEASE_CLEAR(stage->instances[i]);
     }
     stage->instance_count = 0;
     for (UINT i = 0; i < CONSTANT_SLOTS; i++) {
-        RELEASE(stage->constants[i]);
+        WSMOD_RELEASE_CLEAR(stage->constants[i]);
     }
     for (UINT i = 0; i < RESOURCE_SLOTS; i++) {
-        RELEASE(stage->resources[i]);
+        WSMOD_RELEASE_CLEAR(stage->resources[i]);
     }
     for (UINT i = 0; i < SAMPLER_SLOTS; i++) {
-        RELEASE(stage->samplers[i]);
+        WSMOD_RELEASE_CLEAR(stage->samplers[i]);
     }
 }
 
@@ -112,19 +106,19 @@ void wsmod_context_state_clear(WSModContextState* state) {
     for (int i = 0; i < STAGES; i++) {
         clear_stage(&state->stages[i]);
     }
-    RELEASE(state->layout);
+    WSMOD_RELEASE_CLEAR(state->layout);
     for (UINT i = 0; i < VERTEX_SLOTS; i++) {
-        RELEASE(state->vertices[i]);
+        WSMOD_RELEASE_CLEAR(state->vertices[i]);
     }
-    RELEASE(state->indices);
-    RELEASE(state->rasterizer);
-    RELEASE(state->blend);
-    RELEASE(state->depth);
+    WSMOD_RELEASE_CLEAR(state->indices);
+    WSMOD_RELEASE_CLEAR(state->rasterizer);
+    WSMOD_RELEASE_CLEAR(state->blend);
+    WSMOD_RELEASE_CLEAR(state->depth);
     for (UINT i = 0; i < TARGET_SLOTS; i++) {
-        RELEASE(state->targets[i]);
+        WSMOD_RELEASE_CLEAR(state->targets[i]);
     }
-    RELEASE(state->depth_target);
-    RELEASE(state->predicate);
+    WSMOD_RELEASE_CLEAR(state->depth_target);
+    WSMOD_RELEASE_CLEAR(state->predicate);
 }
 
 void wsmod_context_state_read(WSModContextState* state, ID3D11DeviceContext1* from) {

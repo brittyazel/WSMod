@@ -40,7 +40,7 @@ void wsmod_game_locks_set_recording(bool on);
 /// Call to read and restart the lock's cost, for debug_log_cost (taking it again while holding it is not counted).
 ///
 /// @param out  Receives it.
-void wsmod_game_locks_take_cost(WSModLockCost * out);
+void wsmod_game_locks_take_cost(WSModLockCost* out);
 
 /// Call once for each recording thread, before it first records: only those threads, and the thread that renders,
 /// take the lock or leave resolves to the thread that renders; the game's own threads never do.

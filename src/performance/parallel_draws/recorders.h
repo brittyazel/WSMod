@@ -92,9 +92,4 @@ typedef struct {
 /// @return Its index (from 1), or -1 for any other thread.
 [[nodiscard]] int wsmod_recorders_thread_index();
 
-/// Call to read the performance counter.
-///
-/// @return Its ticks now.
-[[nodiscard]] int64_t wsmod_recorders_ticks();
-
 #endif

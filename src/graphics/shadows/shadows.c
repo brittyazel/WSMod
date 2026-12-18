@@ -27,6 +27,8 @@
 #include "shadow_zoom.h"
 #include "shadows_shaders.h"
 
+#include "../../platform/clock.h"
+#include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
@@ -79,7 +81,6 @@
 #define NEAR_LOGGED_BODIES 12
 #define FILTER_MAX_RADIUS_M 0.4f // the filter's radius at most, and how far it looks for what casts a shadow
 
-#define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
 
 // marks a pixel shader that reads a shadow map (ID3D11DeviceChild private data; its value is unused)
 static constexpr GUID READS_SHADOW_GUID = {
@@ -92,10 +93,6 @@ static constexpr GUID CHECKSUM_GUID = {
 // marks a vertex shader whose input is a character's (shader_scan; its value is unused)
 static constexpr GUID CHARACTER_VERTEX_GUID = {
         .Data1 = 0x4d8a2f61, .Data2 = 0x9c3e, .Data3 = 0x47b1, .Data4 = {0xa5, 0x0f, 0x2b, 0x71, 0xe8, 0x94, 0x3c, 0xd6}
-    };
-// IID_ID3D11DeviceContext1, written out so the loader needs no GUID library
-static constexpr GUID CONTEXT1_IID = {
-        .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
     };
 
 // settings, fixed after apply
@@ -228,9 +225,9 @@ static bool have_character_map(ID3D11DeviceContext* c) {
     if (!made) {
         wsmod_log("shadows: could not make the character map; characters' shadows take sky light only by their height");
         g_chars.broken = true;
-        RELEASE(g_chars.view);
-        RELEASE(g_chars.target);
-        RELEASE(g_chars.texture);
+        WSMOD_RELEASE(g_chars.view);
+        WSMOD_RELEASE(g_chars.target);
+        WSMOD_RELEASE(g_chars.texture);
         g_chars.view = nullptr;
         g_chars.target = nullptr;
         g_chars.texture = nullptr;
@@ -271,7 +268,7 @@ static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, Ver
         UINT size = sizeof data;
         marked = SUCCEEDED(ID3D11VertexShader_GetPrivateData(vertex, &CHARACTER_VERTEX_GUID, &size, &data)) &&
             size == sizeof data;
-        RELEASE(mark->last);
+        WSMOD_RELEASE(mark->last);
         mark->last = vertex; // keeps the reference, so its address is not reused while remembered
         mark->marked = marked;
     }
@@ -282,7 +279,7 @@ static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, Ver
     UINT first = 0;
     UINT count = 0;
     ID3D11DeviceContext1_VSGetConstantBuffers1(c1, 2, 1, &bones, &first, &count);
-    RELEASE(bones);
+    WSMOD_RELEASE(bones);
     *rows = count;
     return count >= CHARACTER_MIN_BONE_ROWS;
 }
@@ -318,9 +315,9 @@ static void character_redraw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw)
     ID3D11DeviceContext_RSSetViewports(c, viewport_count, viewports);
     ID3D11DeviceContext_RSSetScissorRects(c, scissor_count, scissors);
     for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
-        RELEASE(targets[i]);
+        WSMOD_RELEASE(targets[i]);
     }
-    RELEASE(depth);
+    WSMOD_RELEASE(depth);
 }
 
 // with debug_log_shadow, the census: every draw of one shadow pass, when the file CENSUS_TRIGGER is made. Which of the
@@ -339,8 +336,7 @@ typedef struct {
     bool character; // drawn into the character map too
 } CensusDraw;
 
-static char g_census_path[MAX_PATH];
-static ULONGLONG g_census_next_check;
+static WSModFileSwitch g_census_switch;
 static bool g_census_armed; // the next shadow pass is logged
 static bool g_census_pending; // its constants are on their way
 static CensusDraw g_census[CENSUS_DRAWS];
@@ -436,7 +432,7 @@ static void pass_capture(ID3D11DeviceContext* c) {
     }
     ID3D11VertexShader* vertex = nullptr;
     ID3D11DeviceContext_VSGetShader(c, &vertex, nullptr, nullptr);
-    RELEASE(vertex); // only its identity is kept
+    WSMOD_RELEASE(vertex); // only its identity is kept
     for (UINT i = 0; i < g_pass_count; i++) {
         if (g_pass[i].vertex == vertex) {
             return;
@@ -464,7 +460,7 @@ static void pass_capture(ID3D11DeviceContext* c) {
         ID3D11RasterizerState_GetDesc(game_raster, &draw->raster);
         draw->have_raster = true;
     }
-    RELEASE(raster);
+    WSMOD_RELEASE(raster);
     UINT viewports = 1;
     ID3D11DeviceContext_RSGetViewports(c, &viewports, &draw->viewport);
     if (g_map_pass.active && g_map_pass.viewport_swapped && g_map_pass.game_viewport_count &&
@@ -515,15 +511,9 @@ static void pass_read(ID3D11DeviceContext* c) {
 /// When the game binds the map to render it, with debug_log_shadow: if the trigger file is there, deletes it and logs
 /// every draw of this pass.
 static void census_check() {
-    const ULONGLONG now = GetTickCount64();
-    if (!g_census_path[0] || g_census_armed || g_census_pending || now < g_census_next_check) {
+    if (g_census_armed || g_census_pending || !wsmod_file_switch_triggered(&g_census_switch, GetTickCount64())) {
         return;
     }
-    g_census_next_check = now + CENSUS_CHECK_MS;
-    if (!wsmod_files_exists(g_census_path)) {
-        return;
-    }
-    DeleteFileA(g_census_path);
     if (!make_staging(&g_census_staging, CENSUS_DRAWS * CENSUS_BYTES)) {
         return;
     }
@@ -599,12 +589,12 @@ static void census_capture(ID3D11DeviceContext* c) {
     d->cb1_bytes = census_copy(c, buffers[1], d->first[1], d->count[1], CENSUS_CB1_ROWS, at);
     d->cb2_bytes = census_copy(c, buffers[2], d->first[2], d->count[2], CENSUS_CB2_ROWS, at + CENSUS_CB1_ROWS * 16);
     for (UINT slot = 0; slot < CENSUS_SLOTS; slot++) {
-        RELEASE(buffers[slot]);
+        WSMOD_RELEASE(buffers[slot]);
     }
     ID3D11Buffer* vertices = nullptr;
     UINT offset = 0;
     ID3D11DeviceContext_IAGetVertexBuffers(c, 0, 1, &vertices, &d->stride, &offset);
-    RELEASE(vertices);
+    WSMOD_RELEASE(vertices);
     g_census_count++;
 }
 
@@ -663,8 +653,8 @@ static void census_read(ID3D11DeviceContext* c) {
                              (double)rows[row * 4 + 3]);
         }
         wsmod_log("shadows census: %s", line);
-        RELEASE(d->vertex);
-        RELEASE(d->pixel);
+        WSMOD_RELEASE(d->vertex);
+        WSMOD_RELEASE(d->pixel);
     }
     ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_census_staging, 0);
     g_census_count = 0;
@@ -875,9 +865,7 @@ static void cost_collect(ID3D11DeviceContext* c) {
                              k ? ";" : "", COST_NAMES[k], per_frame, n, g_cost_max_ms[k]);
         }
         if (g_characters) {
-            LARGE_INTEGER frequency;
-            QueryPerformanceFrequency(&frequency);
-            const double cpu_ms = (double)g_chars.cpu_ticks * 1000.0 / (double)frequency.QuadPart / g_cost_frames;
+            const double cpu_ms = wsmod_clock_ms(g_chars.cpu_ticks) / g_cost_frames;
             snprintf(line + used, used > 0 && (size_t)used < sizeof line ? sizeof line - (size_t)used : 0,
                      "; the character map %s: %.1f characters' draws a frame, %.3f ms of CPU a frame",
                      g_chars.paused ? "OFF" : "ON", (double)g_chars.cpu_draws / g_cost_frames, cpu_ms);
@@ -978,18 +966,18 @@ static UINT g_saved_rows_count;
 
 /// Gives back what make_refit_objects made before one of its steps failed.
 static void release_refit_objects() {
-    RELEASE(g_refit_res.shader);
-    RELEASE(g_refit_res.zoom);
-    RELEASE(g_refit_res.raw_view);
-    RELEASE(g_refit_res.raw);
-    RELEASE(g_refit_res.rows);
-    RELEASE(g_refit_res.unshadowed_view);
-    RELEASE(g_refit_res.unshadowed_raw);
-    RELEASE(g_refit_res.unshadowed);
-    RELEASE(g_refit_res.identity);
-    RELEASE(g_refit_res.probe);
-    RELEASE(g_refit_res.probe_view);
-    RELEASE(g_refit_res.probe_raw);
+    WSMOD_RELEASE(g_refit_res.shader);
+    WSMOD_RELEASE(g_refit_res.zoom);
+    WSMOD_RELEASE(g_refit_res.raw_view);
+    WSMOD_RELEASE(g_refit_res.raw);
+    WSMOD_RELEASE(g_refit_res.rows);
+    WSMOD_RELEASE(g_refit_res.unshadowed_view);
+    WSMOD_RELEASE(g_refit_res.unshadowed_raw);
+    WSMOD_RELEASE(g_refit_res.unshadowed);
+    WSMOD_RELEASE(g_refit_res.identity);
+    WSMOD_RELEASE(g_refit_res.probe);
+    WSMOD_RELEASE(g_refit_res.probe_view);
+    WSMOD_RELEASE(g_refit_res.probe_raw);
     g_refit_res.shader = nullptr;
     g_refit_res.zoom = nullptr;
     g_refit_res.raw_view = nullptr;
@@ -1003,7 +991,7 @@ static void release_refit_objects() {
     g_refit_res.probe_view = nullptr;
     g_refit_res.probe_raw = nullptr;
     for (int i = 0; i < READBACK_SLOTS; i++) {
-        RELEASE(g_refit_res.readback[i]);
+        WSMOD_RELEASE(g_refit_res.readback[i]);
         g_refit_res.readback[i] = nullptr;
     }
 }
@@ -1109,12 +1097,12 @@ static void restore_compute(ID3D11DeviceContext* c, ComputeState* s) {
     }
     ID3D11DeviceContext_CSSetShaderResources(c, 0, 1, &s->texture);
     ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 2, s->views, nullptr);
-    RELEASE(s->shader);
-    RELEASE(s->constants[0]);
-    RELEASE(s->constants[1]);
-    RELEASE(s->texture);
-    RELEASE(s->views[0]);
-    RELEASE(s->views[1]);
+    WSMOD_RELEASE(s->shader);
+    WSMOD_RELEASE(s->constants[0]);
+    WSMOD_RELEASE(s->constants[1]);
+    WSMOD_RELEASE(s->texture);
+    WSMOD_RELEASE(s->views[0]);
+    WSMOD_RELEASE(s->views[1]);
 }
 
 /// The lighting draw's pixel-shader buffer `slot` (with its offsets), bound to the compute stage's b0.
@@ -1158,7 +1146,7 @@ static ID3D11ShaderResourceView* hardware_depth(ID3D11DeviceContext* c) {
         ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
         is_depth = (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0 && desc.SampleDesc.Count == 1;
     }
-    RELEASE(resource);
+    WSMOD_RELEASE(resource);
     if (!is_depth) {
         ID3D11ShaderResourceView_Release(depth);
         return nullptr;
@@ -1291,10 +1279,10 @@ static DrawKey draw_key(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     DrawKey key = {.kind = draw->kind, .count = draw->count, .first = draw->first, .base = draw->base};
     DXGI_FORMAT format;
     ID3D11DeviceContext_IAGetIndexBuffer(c, &key.index, &format, &key.index_offset);
-    RELEASE(key.index); // identity only
+    WSMOD_RELEASE(key.index); // identity only
     UINT stride = 0;
     ID3D11DeviceContext_IAGetVertexBuffers(c, 0, 1, &key.vertex, &stride, &key.vertex_offset);
-    RELEASE(key.vertex);
+    WSMOD_RELEASE(key.vertex);
     return key;
 }
 
@@ -1312,7 +1300,7 @@ static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
         UINT first = 0;
         UINT count = 0;
         ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 0, 1, &light, &first, &count);
-        RELEASE(light); // identity only
+        WSMOD_RELEASE(light); // identity only
         bool light_copied = true;
         if (!light || light != g_near.light_buffer || first != g_near.light_first) {
             light_copied = copy_constants(c, true, 0, 0, g_near.staging, at, 4 * 16, nullptr) == 4 * 16;
@@ -1591,8 +1579,8 @@ static ID3D11RasterizerState* biased_state_locked(ID3D11RasterizerState* game, c
     }
     const unsigned slot = g_biased_next;
     g_biased_next = (slot + 1) % BIASED_STATES;
-    RELEASE(g_biased[slot].game);
-    RELEASE(g_biased[slot].ours);
+    WSMOD_RELEASE(g_biased[slot].game);
+    WSMOD_RELEASE(g_biased[slot].ours);
     ID3D11RasterizerState_AddRef(game);
     g_biased[slot].game = game;
     g_biased[slot].bias = bias;
@@ -1646,7 +1634,7 @@ static bool map_viewport(const D3D11_VIEWPORT* game, D3D11_VIEWPORT* ours, float
 /// rectangle, the whole of our map.
 static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game, MapPass* pass) {
     if (pass->raster_swapped) {
-        RELEASE(pass->game_raster);
+        WSMOD_RELEASE(pass->game_raster);
         pass->game_raster = nullptr;
         pass->raster_swapped = false;
     }
@@ -1732,7 +1720,7 @@ static void map_draw(ID3D11DeviceContext* c, MapPass* pass) {
         map_raster(c, raster, pass); // takes the reference
     }
     else {
-        RELEASE(raster);
+        WSMOD_RELEASE(raster);
     }
     if (pass->scissor_on) {
         map_scissor(c, pass);
@@ -1747,7 +1735,7 @@ static void end_map_pass(ID3D11DeviceContext* c) {
     }
     if (g_map_pass.raster_swapped) {
         ID3D11DeviceContext_RSSetState(c, g_map_pass.game_raster);
-        RELEASE(g_map_pass.game_raster);
+        WSMOD_RELEASE(g_map_pass.game_raster);
     }
     if (g_map_pass.viewport_swapped) {
         ID3D11DeviceContext_RSSetViewports(c, g_map_pass.game_viewport_count, g_map_pass.game_viewports);
@@ -1909,13 +1897,13 @@ static bool make_filter_objects() {
     if (!made) {
         wsmod_log("shadows: could not make the filter's shaders or states; the game's filter stays");
         g_filter_res.broken = true;
-        RELEASE(g_filter_res.vertex);
-        RELEASE(g_filter_res.filter);
-        RELEASE(g_filter_res.compose);
-        RELEASE(g_filter_res.settings);
-        RELEASE(g_filter_res.write_blue);
-        RELEASE(g_filter_res.raster);
-        RELEASE(g_filter_res.no_depth);
+        WSMOD_RELEASE(g_filter_res.vertex);
+        WSMOD_RELEASE(g_filter_res.filter);
+        WSMOD_RELEASE(g_filter_res.compose);
+        WSMOD_RELEASE(g_filter_res.settings);
+        WSMOD_RELEASE(g_filter_res.write_blue);
+        WSMOD_RELEASE(g_filter_res.raster);
+        WSMOD_RELEASE(g_filter_res.no_depth);
         g_filter_res.vertex = nullptr;
         g_filter_res.filter = nullptr;
         g_filter_res.compose = nullptr;
@@ -1928,13 +1916,13 @@ static bool make_filter_objects() {
 }
 
 static void forget_filter_textures() {
-    RELEASE(g_filter_res.gbuffer);
-    RELEASE(g_filter_res.copy);
-    RELEASE(g_filter_res.copy_target);
-    RELEASE(g_filter_res.copy_view);
-    RELEASE(g_filter_res.shadow);
-    RELEASE(g_filter_res.shadow_target);
-    RELEASE(g_filter_res.shadow_view);
+    WSMOD_RELEASE(g_filter_res.gbuffer);
+    WSMOD_RELEASE(g_filter_res.copy);
+    WSMOD_RELEASE(g_filter_res.copy_target);
+    WSMOD_RELEASE(g_filter_res.copy_view);
+    WSMOD_RELEASE(g_filter_res.shadow);
+    WSMOD_RELEASE(g_filter_res.shadow_target);
+    WSMOD_RELEASE(g_filter_res.shadow_view);
     g_filter_res.gbuffer = nullptr;
     g_filter_res.copy = nullptr;
     g_filter_res.copy_target = nullptr;
@@ -2000,7 +1988,7 @@ static bool have_filter_textures(ID3D11ShaderResourceView* view) {
             wsmod_log("shadows: could not copy the G-buffer texture (%ux%u, format %u, view format %u); the game's "
                       "filter stays", desc.Width, desc.Height, (unsigned)desc.Format, (unsigned)view_desc.Format);
         }
-        RELEASE(g_filter_res.copy_view);
+        WSMOD_RELEASE(g_filter_res.copy_view);
         g_filter_res.copy_view = nullptr; // marks the texture as unusable
         return false;
     }
@@ -2015,8 +2003,8 @@ static bool have_sampler(ID3D11SamplerState* game) {
     if (game == g_filter_res.game_sampler) {
         return g_filter_res.sampler != nullptr;
     }
-    RELEASE(g_filter_res.game_sampler);
-    RELEASE(g_filter_res.sampler);
+    WSMOD_RELEASE(g_filter_res.game_sampler);
+    WSMOD_RELEASE(g_filter_res.sampler);
     g_filter_res.sampler = nullptr;
     ID3D11SamplerState_AddRef(game);
     g_filter_res.game_sampler = game;
@@ -2123,24 +2111,24 @@ static void restore_filter_state(ID3D11DeviceContext* c, FilterState* s) {
     ID3D11DeviceContext_OMSetDepthStencilState(c, s->depth_state, s->stencil_ref);
     ID3D11DeviceContext_RSSetState(c, s->raster);
     ID3D11DeviceContext_RSSetViewports(c, s->viewport_count, s->viewports);
-    RELEASE(s->layout);
-    RELEASE(s->vertex);
-    RELEASE(s->geometry);
-    RELEASE(s->hull);
-    RELEASE(s->domain);
-    RELEASE(s->pixel);
-    RELEASE(s->textures[0]);
-    RELEASE(s->textures[1]);
-    RELEASE(s->sampler);
-    RELEASE(s->constants[0]);
-    RELEASE(s->constants[1]);
+    WSMOD_RELEASE(s->layout);
+    WSMOD_RELEASE(s->vertex);
+    WSMOD_RELEASE(s->geometry);
+    WSMOD_RELEASE(s->hull);
+    WSMOD_RELEASE(s->domain);
+    WSMOD_RELEASE(s->pixel);
+    WSMOD_RELEASE(s->textures[0]);
+    WSMOD_RELEASE(s->textures[1]);
+    WSMOD_RELEASE(s->sampler);
+    WSMOD_RELEASE(s->constants[0]);
+    WSMOD_RELEASE(s->constants[1]);
     for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
-        RELEASE(s->targets[i]);
+        WSMOD_RELEASE(s->targets[i]);
     }
-    RELEASE(s->depth_target);
-    RELEASE(s->blend);
-    RELEASE(s->depth_state);
-    RELEASE(s->raster);
+    WSMOD_RELEASE(s->depth_target);
+    WSMOD_RELEASE(s->blend);
+    WSMOD_RELEASE(s->depth_state);
+    WSMOD_RELEASE(s->raster);
 }
 
 /// The filter's passes, as needed: the shadow (from the lighting's own cb0, t2, t3 and t9, still bound, and our
@@ -2243,7 +2231,7 @@ static bool filter_draw(ID3D11DeviceContext* c) {
             g_filter_res.depth = depth_resource; // identity only
             g_filter_res.shadow_fresh = false;
         }
-        RELEASE(depth_resource);
+        WSMOD_RELEASE(depth_resource);
         run_filter_passes(c);
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_filter_res.copy_view);
         g_saved_gbuffer = gbuffer; // keeps the reference until after_draw
@@ -2259,10 +2247,10 @@ static bool filter_draw(ID3D11DeviceContext* c) {
                       (double)(FILTER_MAX_RADIUS_M * 100));
         }
     }
-    RELEASE(depth);
-    RELEASE(gbuffer);
-    RELEASE(map);
-    RELEASE(sampler);
+    WSMOD_RELEASE(depth);
+    WSMOD_RELEASE(gbuffer);
+    WSMOD_RELEASE(map);
+    WSMOD_RELEASE(sampler);
     return filtered;
 }
 
@@ -2282,7 +2270,7 @@ static void filter_targets_set(const UINT count, ID3D11RenderTargetView* const* 
             ID3D11DepthStencilView_GetDesc(depth, &desc);
             g_filter_res.depth_target = !(desc.Flags & D3D11_DSV_READ_ONLY_DEPTH);
         }
-        RELEASE(resource);
+        WSMOD_RELEASE(resource);
     }
     g_filter_res.gbuffer_target = false;
     for (UINT i = 0; targets && g_filter_res.gbuffer && i < count && i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT &&
@@ -2291,7 +2279,7 @@ static void filter_targets_set(const UINT count, ID3D11RenderTargetView* const* 
             ID3D11Resource* resource = nullptr;
             ID3D11RenderTargetView_GetResource(targets[i], &resource);
             g_filter_res.gbuffer_target = resource == g_filter_res.gbuffer;
-            RELEASE(resource);
+            WSMOD_RELEASE(resource);
         }
     }
     if (g_filter_res.gbuffer_target) {
@@ -2323,7 +2311,7 @@ static void filter_draw_seen(ID3D11DeviceContext* c) {
             D3D11_DEPTH_STENCIL_DESC desc;
             ID3D11DepthStencilState_GetDesc(state, &desc);
             writes = desc.DepthEnable && desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL;
-            RELEASE(g_last_depth_state);
+            WSMOD_RELEASE(g_last_depth_state);
             g_last_depth_state = state; // keeps the reference, so its address is not reused while remembered
             g_last_depth_writes = writes;
         }
@@ -2398,7 +2386,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
                 if (!g_shadow_texture) {
                     wsmod_log("shadows: found the shadow map, %ux%u", desc.Width, desc.Height);
                 }
-                RELEASE(g_shadow_texture);
+                WSMOD_RELEASE(g_shadow_texture);
                 ID3D11Resource_AddRef(resource);
                 g_shadow_texture = resource;
                 g_map_size = desc.Width;
@@ -2464,7 +2452,7 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
             if (resource == g_shadow_texture) {
                 slot = i;
             }
-            RELEASE(resource);
+            WSMOD_RELEASE(resource);
         }
         ID3D11ShaderResourceView_Release(views[i]);
     }
@@ -2504,7 +2492,7 @@ static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
     UINT size = sizeof mark;
     const bool marked = SUCCEEDED(ID3D11PixelShader_GetPrivateData(*shader, &READS_SHADOW_GUID, &size, &mark)) &&
         size == sizeof mark;
-    RELEASE(g_last_shader);
+    WSMOD_RELEASE(g_last_shader);
     g_last_shader = *shader; // keeps the reference PSGetShader gave
     g_last_marked = marked;
     return marked;
@@ -2526,17 +2514,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (g_into_map) {
         map_draw(c, &g_map_pass);
         if (g_characters && !g_chars.broken && !g_chars.paused) {
-            LARGE_INTEGER start = {};
-            if (g_log_cost) {
-                QueryPerformanceCounter(&start);
-            }
+            const int64_t start = g_log_cost ? wsmod_clock_ticks() : 0;
             UINT rows = 0;
             const bool character = character_draw(c, g_context1, &g_chars.mark, &rows);
             g_chars.redraw = character && near_draw(c, rows);
             if (g_log_cost) {
-                LARGE_INTEGER end;
-                QueryPerformanceCounter(&end);
-                g_chars.cpu_ticks += end.QuadPart - start.QuadPart;
+                g_chars.cpu_ticks += wsmod_clock_ticks() - start;
             }
         }
         return nullptr;
@@ -2581,25 +2564,20 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 static void after_draw(ID3D11DeviceContext* c) {
     if (g_chars.redraw) {
         g_chars.redraw = false;
-        LARGE_INTEGER start = {};
-        if (g_log_cost) {
-            QueryPerformanceCounter(&start);
-        }
+        const int64_t start = g_log_cost ? wsmod_clock_ticks() : 0;
         if (g_map_size && have_character_map(c)) {
             character_map_bound(c); // (if the map was bound before the character map was made)
             character_redraw(c, wsmod_d3d11_current_draw());
             g_chars.draws++;
         }
         if (g_log_cost) {
-            LARGE_INTEGER end;
-            QueryPerformanceCounter(&end);
-            g_chars.cpu_ticks += end.QuadPart - start.QuadPart;
+            g_chars.cpu_ticks += wsmod_clock_ticks() - start;
             g_chars.cpu_draws++;
         }
     }
     if (g_gbuffer_swapped) {
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_saved_gbuffer);
-        RELEASE(g_saved_gbuffer);
+        WSMOD_RELEASE(g_saved_gbuffer);
         g_saved_gbuffer = nullptr;
         g_gbuffer_swapped = false;
     }
@@ -2611,7 +2589,7 @@ static void after_draw(ID3D11DeviceContext* c) {
         else {
             ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 1, &g_saved_rows);
         }
-        RELEASE(g_saved_rows);
+        WSMOD_RELEASE(g_saved_rows);
         g_saved_rows = nullptr;
         g_rows_swapped = false;
     }
@@ -2674,7 +2652,9 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     ID3D11DeviceContext1* context1 = nullptr;
-    if (SUCCEEDED(ID3D11DeviceContext_QueryInterface(immediate, &CONTEXT1_IID, (void**)&context1)) && context1) {
+    if (SUCCEEDED(ID3D11DeviceContext_QueryInterface(immediate, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1,
+            (void**)&context1)) &&
+        context1) {
         g_context1 = context1;
         ID3D11DeviceContext1_Release(context1); // the same object as the immediate context, which the device keeps
     }
@@ -2725,7 +2705,8 @@ static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
     // the character map only when it is made and cleared for this pass (the immediate context does both)
     recording->characters = g_characters && !g_chars.broken && !g_chars.paused && g_chars.made && !g_chars.clear_due &&
         g_map_size != 0 &&
-        SUCCEEDED(ID3D11DeviceContext_QueryInterface(deferred, &CONTEXT1_IID, (void**)&recording->context1));
+        SUCCEEDED(ID3D11DeviceContext_QueryInterface(deferred, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1,
+            (void**)&recording->context1));
     return recording;
 }
 
@@ -2737,14 +2718,14 @@ static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void*
         return;
     }
     if (recording->pass.raster_swapped) {
-        RELEASE(recording->pass.game_raster);
+        WSMOD_RELEASE(recording->pass.game_raster);
     }
     for (UINT i = 0; i < g_near.kept_count; i++) {
         g_near.kept_seen[i] += recording->seen[i];
     }
     g_chars.draws += recording->draws;
-    RELEASE(recording->mark.last);
-    RELEASE(recording->context1);
+    WSMOD_RELEASE(recording->mark.last);
+    WSMOD_RELEASE(recording->context1);
     free(recording);
 }
 
@@ -2807,8 +2788,8 @@ static void apply(const WSModIniSection* settings) {
                   options.map_size_ignored);
     }
     g_map_wanted = map_size;
-    if (log_shadow && !wsmod_files_install_path(CENSUS_TRIGGER, g_census_path, sizeof g_census_path)) {
-        g_census_path[0] = '\0';
+    if (log_shadow) {
+        (void)wsmod_file_switch_init(&g_census_switch, CENSUS_TRIGGER, CENSUS_CHECK_MS); // else: never there
     }
     for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
         const D3D11_SUBRESOURCE_DATA clear_level = {

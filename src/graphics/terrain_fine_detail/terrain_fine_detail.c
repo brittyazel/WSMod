@@ -8,6 +8,7 @@
 #include "land_patch.h"
 #include "options.h"
 
+#include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/log.h"
 
@@ -23,7 +24,6 @@ static constexpr GUID DETAIL_GUID = {
         .Data1 = 0x6c1f3b52, .Data2 = 0x9a4e, .Data3 = 0x4d17, .Data4 = {0xb2, 0x8e, 0x3f, 0x51, 0x0c, 0x77, 0xd4, 0x9a}
     };
 
-#define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
 
 // The grain's settings, fixed: added as it is, 8x finer than the ground's textures (turned by the matrix (8 -3; 3 8),
 // so 8.54x; at 4x small copies of a texture's own shapes, such as clover leaves, could be made out), fading in from
@@ -70,10 +70,10 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
         return;
     }
     if (FAILED(ID3D11PixelShader_SetPrivateDataInterface(shader, &DETAIL_GUID, (const IUnknown*)detail))) {
-        RELEASE(detail);
+        WSMOD_RELEASE(detail);
         return;
     }
-    RELEASE(detail); // the game's shader keeps it now
+    WSMOD_RELEASE(detail); // the game's shader keeps it now
     if (!atomic_exchange(&g_said_patched, true)) {
         wsmod_log("terrain_fine_detail: drawing the game's terrain with detail (first shader: %u layer reads)", reads);
     }
@@ -88,7 +88,7 @@ static ID3D11PixelShader* kept_detail(ID3D11PixelShader* bound) {
     if (FAILED(ID3D11PixelShader_GetPrivateData(bound, &DETAIL_GUID, &size, &detail)) || size != sizeof detail) {
         detail = nullptr;
     }
-    RELEASE(detail); // GetPrivateData added a reference; the game's shader holds one for as long as it lives
+    WSMOD_RELEASE(detail); // GetPrivateData added a reference; the game's shader holds one for as long as it lives
     return detail;
 }
 
@@ -98,7 +98,7 @@ static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
         return g_last_detail;
     }
     ID3D11PixelShader* detail = kept_detail(bound);
-    RELEASE(g_last_shader);
+    WSMOD_RELEASE(g_last_shader);
     ID3D11PixelShader_AddRef(bound);
     g_last_shader = bound;
     g_last_detail = detail;
@@ -249,7 +249,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     ID3D11PixelShader* bound = nullptr;
     ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
     ID3D11PixelShader* detail = bound ? detail_for(bound) : nullptr;
-    RELEASE(bound); // the context keeps it, and g_last_shader holds a reference
+    WSMOD_RELEASE(bound); // the context keeps it, and g_last_shader holds a reference
     if (g_log_cost && !cost_step(c, detail != nullptr)) {
         return nullptr;
     }
@@ -264,7 +264,7 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, [[maybe_u
     ID3D11PixelShader* bound = nullptr;
     ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
     ID3D11PixelShader* detail = bound ? kept_detail(bound) : nullptr;
-    RELEASE(bound); // the context keeps it
+    WSMOD_RELEASE(bound); // the context keeps it
     return detail;
 }
 

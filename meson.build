@@ -43,6 +43,8 @@ add_project_arguments('-Wmissing-prototypes', language : 'c')
 # src/platform/: the raw, dangerous base. Everything that touches Windows, the game image, memory
 # or hooks lives here and exposes a small checked API to the rest of the loader.
 platform_sources = files(
+    'src/platform/clock.c',
+    'src/platform/com.c',
     'src/platform/d3d11_hooks.c',
     'src/platform/dll.c',
     'src/platform/encoding.c',

@@ -107,3 +107,43 @@ bool wsmod_files_create_text(const char* path, const char* text) {
     CloseHandle(file);
     return ok;
 }
+
+bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, const uint64_t interval_ms) {
+    file_switch->interval_ms = interval_ms;
+    file_switch->next_ms = 0;
+    file_switch->on = false;
+    if (!wsmod_files_install_path(relative, file_switch->path, sizeof file_switch->path)) {
+        file_switch->path[0] = '\0';
+        return false;
+    }
+    return true;
+}
+
+/// Whether it is time to look for the file, and it can be looked for; if so, the next time is set.
+static bool time_to_look(WSModFileSwitch* file_switch, const uint64_t now_ms) {
+    if (file_switch->path[0] == '\0' || now_ms < file_switch->next_ms) {
+        return false;
+    }
+    file_switch->next_ms = now_ms + file_switch->interval_ms;
+    return true;
+}
+
+bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, const uint64_t now_ms) {
+    if (!time_to_look(file_switch, now_ms)) {
+        return false;
+    }
+    const bool there = wsmod_files_exists(file_switch->path);
+    if (there == file_switch->on) {
+        return false;
+    }
+    file_switch->on = there;
+    return true;
+}
+
+bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, const uint64_t now_ms) {
+    if (!time_to_look(file_switch, now_ms) || !wsmod_files_exists(file_switch->path)) {
+        return false;
+    }
+    DeleteFileA(file_switch->path);
+    return true;
+}

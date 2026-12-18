@@ -40,6 +40,7 @@
 #include "rounds.h"
 #include "ssao_shaders.h"
 
+#include "../../platform/com.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/log.h"
 
@@ -64,10 +65,6 @@
 // marks a pixel shader with its WSModLightingRole (ID3D11DeviceChild private data)
 static constexpr GUID ROLE_GUID = {
         .Data1 = 0x5e1d0a0c, .Data2 = 0x2b6f, .Data3 = 0x4c9e, .Data4 = {0x9a, 0x51, 0x3d, 0x7c, 0x11, 0xa4, 0x6b, 0x02}
-    };
-// IID_ID3D11DeviceContext1, written out so the loader needs no GUID library
-static constexpr GUID CONTEXT1_IID = {
-        .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
     };
 
 // The reach of the two looks, not settings (tried in game): how far around each point they look, and how far from
@@ -397,7 +394,6 @@ static void save(ID3D11DeviceContext* c, SavedState* s) {
     ID3D11DeviceContext_RSGetViewports(c, &s->viewport_count, s->viewports);
 }
 
-#define RELEASE(object) do { if (object) { (object)->lpVtbl->Release(object); } } while (0)
 
 /// Puts back what save() took, and gives back its references.
 static void restore(ID3D11DeviceContext* c, SavedState* s) {
@@ -423,25 +419,25 @@ static void restore(ID3D11DeviceContext* c, SavedState* s) {
     ID3D11DeviceContext_RSSetState(c, s->raster);
     ID3D11DeviceContext_RSSetViewports(c, s->viewport_count, s->viewports);
 
-    RELEASE(s->layout);
-    RELEASE(s->vertex);
-    RELEASE(s->geometry);
-    RELEASE(s->hull);
-    RELEASE(s->domain);
-    RELEASE(s->pixel);
+    WSMOD_RELEASE(s->layout);
+    WSMOD_RELEASE(s->vertex);
+    WSMOD_RELEASE(s->geometry);
+    WSMOD_RELEASE(s->hull);
+    WSMOD_RELEASE(s->domain);
+    WSMOD_RELEASE(s->pixel);
     for (int i = 0; i < SAVED_TEXTURES; i++) {
-        RELEASE(s->textures[i]);
+        WSMOD_RELEASE(s->textures[i]);
     }
     for (int i = 0; i < 2; i++) {
-        RELEASE(s->constants[i]);
+        WSMOD_RELEASE(s->constants[i]);
     }
     for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
-        RELEASE(s->targets[i]);
+        WSMOD_RELEASE(s->targets[i]);
     }
-    RELEASE(s->depth_target);
-    RELEASE(s->blend);
-    RELEASE(s->depth_state);
-    RELEASE(s->raster);
+    WSMOD_RELEASE(s->depth_target);
+    WSMOD_RELEASE(s->blend);
+    WSMOD_RELEASE(s->depth_state);
+    WSMOD_RELEASE(s->raster);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -657,9 +653,9 @@ static void timing_collect(ID3D11DeviceContext* c) {
 // the game's depth and normals, and the target on the normal texture
 
 static void forget_normal_texture() {
-    RELEASE(g_scene.normal_target);
-    RELEASE(g_scene.normal_backup);
-    RELEASE(g_scene.normal_texture);
+    WSMOD_RELEASE(g_scene.normal_target);
+    WSMOD_RELEASE(g_scene.normal_backup);
+    WSMOD_RELEASE(g_scene.normal_texture);
     g_scene.normal_target = nullptr;
     g_scene.normal_backup = nullptr;
     g_scene.normal_texture = nullptr;
@@ -745,18 +741,18 @@ static void take_camera(ID3D11DeviceContext* c) {
         }
     }
     if (views[0] != g_scene.normal) {
-        RELEASE(g_scene.normal);
+        WSMOD_RELEASE(g_scene.normal);
         g_scene.normal = views[0];
     }
     else {
-        RELEASE(views[0]);
+        WSMOD_RELEASE(views[0]);
     }
     if (views[1] != g_scene.depth) {
-        RELEASE(g_scene.depth);
+        WSMOD_RELEASE(g_scene.depth);
         g_scene.depth = views[1];
     }
     else {
-        RELEASE(views[1]);
+        WSMOD_RELEASE(views[1]);
     }
 }
 
@@ -811,7 +807,7 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
     ID3D11ShaderResourceView* normals = nullptr;
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 1, &normals);
     draw->normals = (uintptr_t)normals;
-    RELEASE(normals); // only its identity is kept
+    WSMOD_RELEASE(normals); // only its identity is kept
     ID3D11ShaderResourceView* depth = nullptr;
     ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
     if (!depth) {
@@ -858,8 +854,8 @@ static bool views_are_the_scenes(ID3D11DeviceContext* c) {
     ID3D11ShaderResourceView* views[2] = {nullptr, nullptr};
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
     const bool same = views[0] == g_scene.normal && views[1] == g_scene.depth;
-    RELEASE(views[0]);
-    RELEASE(views[1]);
+    WSMOD_RELEASE(views[0]);
+    WSMOD_RELEASE(views[1]);
     return same;
 }
 
@@ -892,8 +888,8 @@ static bool save_lit(ID3D11DeviceContext* c) {
             had.SampleDesc.Count == desc.SampleDesc.Count;
     }
     if (!same) {
-        RELEASE(g_scene.lit_backup_view);
-        RELEASE(g_scene.lit_backup);
+        WSMOD_RELEASE(g_scene.lit_backup_view);
+        WSMOD_RELEASE(g_scene.lit_backup);
         g_scene.lit_backup_view = nullptr;
         g_scene.lit_backup = nullptr;
         D3D11_RENDER_TARGET_VIEW_DESC target_desc;
@@ -913,8 +909,8 @@ static bool save_lit(ID3D11DeviceContext* c) {
             SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_scene.lit_backup,
                 &view_desc, &g_scene.lit_backup_view));
         if (!made) {
-            RELEASE(g_scene.lit_backup_view);
-            RELEASE(g_scene.lit_backup);
+            WSMOD_RELEASE(g_scene.lit_backup_view);
+            WSMOD_RELEASE(g_scene.lit_backup);
             g_scene.lit_backup_view = nullptr;
             g_scene.lit_backup = nullptr;
             if (!g_said_no_lit_copy) {
@@ -1065,7 +1061,7 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
         }
     }
     g_lit_saved = false;
-    RELEASE(g_lit);
+    WSMOD_RELEASE(g_lit);
     g_lit = nullptr;
 }
 
@@ -1090,7 +1086,7 @@ static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelSha
         const WSModLightingShader none = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
         shader = none;
     }
-    RELEASE(g_last_shader);
+    WSMOD_RELEASE(g_last_shader);
     ID3D11PixelShader_AddRef(*bound);
     g_last_shader = *bound;
     g_last_role = shader;
@@ -1138,7 +1134,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     ID3D11PixelShader* bound = nullptr;
     WSModRoundDraw draw = {.shader = current_shader(c, &bound)};
-    RELEASE(bound); // the context keeps it; only its mark was needed
+    WSMOD_RELEASE(bound); // the context keeps it; only its mark was needed
     ID3D11RenderTargetView* lit = nullptr;
     if (draw.shader.role != WSMOD_LIGHTING_NONE) {
         describe_draw(c, &draw, &lit);
@@ -1157,7 +1153,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         g_lit = lit; // keeps the reference for the round
     }
     else {
-        RELEASE(lit);
+        WSMOD_RELEASE(lit);
     }
     if (steps.decide && steps.scene && apply_occlusion(c)) {
         wsmod_round_applied(&g_round);
@@ -1184,7 +1180,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         ID3D11Resource* resource = nullptr;
         ID3D11RenderTargetView_GetResource(targets[i], &resource);
         const bool normals = resource == (ID3D11Resource*)g_scene.normal_texture;
-        RELEASE(resource);
+        WSMOD_RELEASE(resource);
         if (normals) {
             g_normal_bound = true;
             return;
@@ -1273,7 +1269,9 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     ID3D11DeviceContext1* context1 = nullptr;
-    if (SUCCEEDED(ID3D11DeviceContext_QueryInterface(immediate, &CONTEXT1_IID, (void**)&context1)) && context1) {
+    if (SUCCEEDED(ID3D11DeviceContext_QueryInterface(immediate, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1,
+            (void**)&context1)) &&
+        context1) {
         g_context1 = context1;
         ID3D11DeviceContext1_Release(context1); // the same object as the immediate context, which the device keeps
     }

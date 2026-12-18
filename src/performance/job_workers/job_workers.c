@@ -21,7 +21,6 @@
 #include <windows.h>
 
 #include <stdint.h>
-#include <string.h>
 
 /// Where the job system calls GetSystemInfo: `call [rip + GetSystemInfo]`, then the lines that read
 /// dwNumberOfProcessors and cap it at 32 (`mov eax, [rsp + 0x50]`, `mov ecx, 0x20`).
@@ -81,7 +80,7 @@ static void apply(const WSModIniSection* settings) {
     }
 
     const uint8_t* call_site = wsmod_game_image_rva_to_ptr(CALL_RVA, sizeof CALL_BYTES);
-    if (!call_site || memcmp(call_site, CALL_BYTES, sizeof CALL_BYTES) != 0) {
+    if (!wsmod_game_image_matches(CALL_RVA, CALL_BYTES, sizeof CALL_BYTES)) {
         wsmod_log("job_workers: the job system's code is not the build this knows, nothing changed");
         return;
     }

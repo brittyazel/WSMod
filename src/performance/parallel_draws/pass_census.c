@@ -5,6 +5,7 @@
 
 #include "pass_census.h"
 
+#include "../../platform/clock.h"
 #include "../../platform/game_image.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
@@ -96,8 +97,6 @@ static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const
 /// Logs every site seen in the last `elapsed_ms` (10 seconds), the slowest first, then starts counting again.
 static void log_sites(const uint64_t elapsed_ms) {
     const double seconds = (double)elapsed_ms / 1000.0;
-    LARGE_INTEGER frequency;
-    QueryPerformanceFrequency(&frequency);
     for (size_t done = 0; done < g_site_count; done++) {
         size_t slowest = done;
         for (size_t i = done + 1; i < g_site_count; i++) {
@@ -119,8 +118,7 @@ static void log_sites(const uint64_t elapsed_ms) {
         wsmod_log("parallel_draws: pass %d from 0x%x: %.0f calls/s, %.3f ms a call (%.2f ms/s), %.0f items and "
                   "%.0f runs a call; items by handler draw: %s",
                   s->pass, s->site, (double)s->calls / seconds,
-                  1000.0 * (double)s->ticks / (double)frequency.QuadPart / (double)s->calls,
-                  1000.0 * (double)s->ticks / (double)frequency.QuadPart / seconds,
+                  wsmod_clock_ms(s->ticks) / (double)s->calls, wsmod_clock_ms(s->ticks) / seconds,
                   (double)s->items / (double)s->calls, (double)s->runs / (double)s->calls,
                   used > 0 ? handlers : "none");
     }

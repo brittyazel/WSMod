@@ -21,7 +21,7 @@
 #define TRIGGER_RELATIVE_PATH "wsmod\\dump_stacks"
 #define POLL_MILLISECONDS 1000
 
-static char g_trigger_path[WSMOD_MAX_PATH];
+static WSModFileSwitch g_trigger; // looked for each time the watcher wakes
 static DWORD g_main_thread_id; // the thread that ran apply: the game's main thread
 
 /// Thread body: wait for the trigger file, dump, delete the file, repeat.
@@ -31,8 +31,7 @@ static DWORD g_main_thread_id; // the thread that ran apply: the game's main thr
 static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
     while (true) {
         Sleep(POLL_MILLISECONDS);
-        if (wsmod_files_exists(g_trigger_path)) {
-            DeleteFileA(g_trigger_path);
+        if (wsmod_file_switch_triggered(&g_trigger, GetTickCount64())) {
             wsmod_stack_log_all_threads(g_main_thread_id, wsmod_object_dump_frame);
         }
     }
@@ -44,7 +43,7 @@ static DWORD WINAPI watcher_thread([[maybe_unused]] LPVOID unused) {
 ///
 /// @param settings  The [stack_dump] section of settings.ini (it has no keys of its own).
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
-    if (!wsmod_files_install_path(TRIGGER_RELATIVE_PATH, g_trigger_path, sizeof g_trigger_path)) {
+    if (!wsmod_file_switch_init(&g_trigger, TRIGGER_RELATIVE_PATH, 0)) {
         wsmod_log("stack_dump: watcher not started (path too long)");
         return;
     }
@@ -56,7 +55,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         return;
     }
     CloseHandle(thread);
-    wsmod_log("stack_dump: watching for %s", g_trigger_path);
+    wsmod_log("stack_dump: watching for %s", g_trigger.path);
 }
 
 const WSModFeature wsmod_stack_dump_feature = {

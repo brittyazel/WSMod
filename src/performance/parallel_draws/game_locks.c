@@ -5,6 +5,7 @@
 
 #include "game_locks.h"
 
+#include "../../platform/clock.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -170,13 +171,10 @@ static bool enter(const bool settled) {
         return true;
     }
     if (!TryAcquireSRWLockExclusive(&g_lock)) {
-        LARGE_INTEGER before;
-        LARGE_INTEGER after;
-        QueryPerformanceCounter(&before);
+        const int64_t before = wsmod_clock_ticks();
         AcquireSRWLockExclusive(&g_lock);
-        QueryPerformanceCounter(&after);
         atomic_fetch_add_explicit(&g_waited, 1, memory_order_relaxed);
-        atomic_fetch_add_explicit(&g_wait_ticks, after.QuadPart - before.QuadPart, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_wait_ticks, wsmod_clock_ticks() - before, memory_order_relaxed);
     }
     atomic_fetch_add_explicit(&g_taken, 1, memory_order_relaxed);
     atomic_store_explicit(&g_owner, self, memory_order_relaxed);
@@ -406,9 +404,7 @@ void wsmod_game_locks_finish_deferred() {
         if (read_pointer(d->resource, RESOLVE_PENDING[d->index]) == nullptr) {
             continue; // done meanwhile (noted twice, or by another bind)
         }
-        LARGE_INTEGER now;
-        QueryPerformanceCounter(&now);
-        ResolveBudget budget = {.wait_ms = 0, .since = now.QuadPart};
+        ResolveBudget budget = {.wait_ms = 0, .since = wsmod_clock_ticks()};
         (void)g_real_resolves[d->index](d->resource, &budget);
     }
 }
@@ -423,12 +419,6 @@ typedef struct {
     void* detour;
     void** original;
 } Target;
-
-/// Checks that `rva` holds `bytes` (16 of them).
-static bool code_matches(const uint32_t rva, const uint8_t* bytes) {
-    const uint8_t* code = wsmod_game_image_rva_to_ptr(rva, 16);
-    return code && memcmp(code, bytes, 16) == 0;
-}
 
 /// One function to hook, for wsmod_game_locks_install's list.
 static Target target(const uint32_t rva, const uint8_t* bytes, void* detour, void** original) {
@@ -467,7 +457,7 @@ bool wsmod_game_locks_install() {
     static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2, "every target listed");
 
     for (size_t i = 0; i < n; i++) {
-        if (!code_matches(targets[i].rva, targets[i].bytes)) {
+        if (!wsmod_game_image_matches(targets[i].rva, targets[i].bytes, 16)) {
             wsmod_log("parallel_draws: the game's code at RVA 0x%x is not the build this knows", targets[i].rva);
             return false;
         }

@@ -8,6 +8,7 @@
 #include "ring_plan.h"
 #include "work_plan.h"
 
+#include "../../platform/com.h"
 #include "../../platform/log.h"
 
 #include <string.h>
@@ -27,10 +28,6 @@ static constexpr uint32_t CONSTANT_SLOTS = 13;
 /// int: when not 0, Begin hands out at least the smallest size it is given.
 static constexpr size_t PAD_TO_MINIMUM = 0x1a70;
 
-// IID_ID3D11DeviceContext1, written out so the loader needs no GUID library
-static constexpr GUID CONTEXT1_IID = {
-        .Data1 = 0xbb2c6faa, .Data2 = 0xb5fb, .Data3 = 0x4082, .Data4 = {0x8e, 0x6b, 0x38, 0x8b, 0x8c, 0xfa, 0x90, 0xe1}
-    };
 
 /// The counted game objects in the state cache (their vtable: AddRef first, Release second): the texture views
 /// (4 for the vertex shader, then 16 for the pixel shader), the samplers (likewise), and four shaders.
@@ -88,7 +85,7 @@ ConstantsBegin(uint8_t* renderer, uint64_t bytes, uint32_t slot,
 /// End: unmaps what Begin opened and binds it to its slot.
 typedef void __attribute__((ms_abi)
 )
-ConstantsEnd(uint8_t * renderer);
+ConstantsEnd(uint8_t* renderer);
 
 static ConstantsBegin vs_begin;
 static ConstantsEnd vs_end;
@@ -178,8 +175,8 @@ static void end(uint8_t* renderer, const Stage stage) {
 }
 
 /// Slot 32 of a copy.
-static void *__attribute__((ms_abi)) vs_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
-                                              const int32_t extra, const uint32_t min_bytes) {
+static void*__attribute__((ms_abi)) vs_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
+                                             const int32_t extra, const uint32_t min_bytes) {
     (void)extra;
     return begin(renderer, STAGE_VS, bytes, slot, min_bytes);
 }
@@ -190,8 +187,8 @@ static void __attribute__((ms_abi)) vs_end(uint8_t* renderer) {
 }
 
 /// Slot 34 of a copy.
-static void *__attribute__((ms_abi)) ps_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
-                                              const int32_t extra, const uint32_t min_bytes) {
+static void*__attribute__((ms_abi)) ps_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
+                                             const int32_t extra, const uint32_t min_bytes) {
     (void)extra;
     return begin(renderer, STAGE_PS, bytes, slot, min_bytes);
 }
@@ -222,7 +219,8 @@ WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const*
     ID3D11DeviceContext* deferred = nullptr;
     HRESULT result = ID3D11Device_CreateDeferredContext(device, 0, &deferred);
     if (SUCCEEDED(result)) {
-        result = ID3D11DeviceContext_QueryInterface(deferred, &CONTEXT1_IID, (void**)&copy->context);
+        result = ID3D11DeviceContext_QueryInterface(deferred, &WSMOD_IID_ID3D11_DEVICE_CONTEXT1,
+                                                    (void**)&copy->context);
         ID3D11DeviceContext_Release(deferred);
     }
     if (FAILED(result)) {

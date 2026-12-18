@@ -26,6 +26,21 @@
 /// @return The pointer, or nullptr if [rva, rva + length) is not inside the image.
 [[nodiscard]] void* wsmod_game_image_rva_to_ptr(uint32_t rva, size_t length);
 
+/// Call to check that the game's code at `rva` is what a hook expects, before hooking it: a different build of the
+/// game is then left alone.
+///
+/// @param rva    Offset from the image base.
+/// @param bytes  What should be there (usually the function's first 16 bytes).
+/// @param size   How many bytes.
+/// @return True if [rva, rva + size) is inside the image and holds `bytes`.
+[[nodiscard]] bool wsmod_game_image_matches(uint32_t rva, const void* bytes, size_t size);
+
+/// Call to turn an address inside the image, such as a return address, into its RVA.
+///
+/// @param address  The address.
+/// @return Its offset from the image base, or 0 if it is not inside the image.
+[[nodiscard]] uint32_t wsmod_game_image_rva_of(const void* address);
+
 /// Call to find out whether an address, such as a return address, belongs to the game's own code.
 ///
 /// @param address  The address to test.

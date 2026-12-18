@@ -11,6 +11,7 @@
 #include "recorders.h"
 #include "work_plan.h"
 
+#include "../../platform/clock.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
@@ -321,11 +322,8 @@ static bool passes_recordable() {
 /// Replacement for the render queue's pass runner: for a recorded pass, runs it with the handlers' draws only noted,
 /// then draws them its way; every other pass as it was. Counts each for debug_log_passes.
 static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t mask) {
-    const void* return_address = __builtin_return_address(0);
-    const uint32_t site = wsmod_game_image_contains(return_address)
-                              ? (uint32_t)((uintptr_t)return_address - wsmod_game_image_base())
-                              : 0;
-    const int64_t start = g_census ? wsmod_recorders_ticks() : 0;
+    const uint32_t site = wsmod_game_image_rva_of(__builtin_return_address(0));
+    const int64_t start = g_census ? wsmod_clock_ticks() : 0;
     const RecordedPass* recorded = recorded_pass(site, pass);
     uint64_t result;
     if (recorded && passes_recordable()) {
@@ -345,19 +343,17 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
         result = g_real_pass_run(queue, pass, mask);
     }
     if (g_census) {
-        wsmod_pass_census_add(site, queue, pass, mask, wsmod_recorders_ticks() - start);
+        wsmod_pass_census_add(site, queue, pass, mask, wsmod_clock_ticks() - start);
     }
     return result;
 }
 
 bool wsmod_render_queue_known() {
-    const uint8_t* code = wsmod_game_image_rva_to_ptr(PASS_RUN_RVA, sizeof PASS_RUN_BYTES);
-    if (!code || memcmp(code, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES) != 0) {
+    if (!wsmod_game_image_matches(PASS_RUN_RVA, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES)) {
         return false;
     }
     for (size_t i = 0; i < BATCH_KINDS; i++) {
-        code = wsmod_game_image_rva_to_ptr(BATCH_DRAW_RVAS[i], sizeof BATCH_DRAW_BYTES[i]);
-        if (!code || memcmp(code, BATCH_DRAW_BYTES[i], sizeof BATCH_DRAW_BYTES[i]) != 0) {
+        if (!wsmod_game_image_matches(BATCH_DRAW_RVAS[i], BATCH_DRAW_BYTES[i], sizeof BATCH_DRAW_BYTES[i])) {
             return false;
         }
     }
