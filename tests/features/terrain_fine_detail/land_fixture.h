@@ -1,4 +1,4 @@
-// land_fixture.h - two small shaders for the terrain_detail tests, compiled from our own HLSL
+// land_fixture.h - two small shaders for the terrain_fine_detail tests, compiled from our own HLSL
 //
 // LAND_FIXTURE is land_fixture.hlsl: LandPS's signature (SV_Position, TEXCOORD0.xyz, TEXCOORD1.xy, TEXCOORD2.xyzw,
 // four outputs) and its kind of reads: two layers, colour t0/t1 and normal t4/t5 at world position x a layer scale,

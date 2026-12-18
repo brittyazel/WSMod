@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "features/terrain_detail/land_fixture.h"
+#include "features/terrain_fine_detail/land_fixture.h"
 #include "utils/dxbc.h"
 
 #include <stdint.h>

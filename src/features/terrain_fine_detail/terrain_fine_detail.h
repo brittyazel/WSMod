@@ -1,4 +1,4 @@
-// terrain_detail - sharper ground up close
+// terrain_fine_detail - sharper ground up close
 //
 // The game stretches each of its ground textures over 1 to 128 m (WorldLayer.tbl's MetersPerTextureTile), so near the
 // camera one texel spans many pixels and the ground looks blurred next to models and buildings, whose textures are
@@ -13,12 +13,12 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_TERRAIN_DETAIL_H
-#define WSMOD_TERRAIN_DETAIL_H
+#ifndef WSMOD_TERRAIN_FINE_DETAIL_H
+#define WSMOD_TERRAIN_FINE_DETAIL_H
 
 #include "../../core/feature.h"
 
 /// The feature, for the list in registry.c.
-extern const WSModFeature wsmod_terrain_detail_feature;
+extern const WSModFeature wsmod_terrain_fine_detail_feature;
 
 #endif

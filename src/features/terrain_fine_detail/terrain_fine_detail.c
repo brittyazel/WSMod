@@ -1,9 +1,9 @@
-// terrain_detail.c - patching the game's terrain shaders and drawing with them (see terrain_detail.h)
+// terrain_fine_detail.c - patching the game's terrain shaders and drawing with them (see terrain_fine_detail.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "terrain_detail.h"
+#include "terrain_fine_detail.h"
 
 #include "land_patch.h"
 #include "options.h"
@@ -64,8 +64,8 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     if (FAILED(hr) || !detail) {
         // a variant with no layers has nothing to patch (patched_size 0); a shader the device refused is logged once
         if (patched_size && !atomic_exchange(&g_said_failed, true)) {
-            wsmod_log("terrain_detail: the device would not make a patched terrain shader (0x%08lx); that one stays "
-                      "as it was", (unsigned long)hr);
+            wsmod_log("terrain_fine_detail: the device would not make a patched terrain shader (0x%08lx); that one "
+                      "stays as it was", (unsigned long)hr);
         }
         return;
     }
@@ -75,7 +75,7 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
     RELEASE(detail); // the game's shader keeps it now
     if (!atomic_exchange(&g_said_patched, true)) {
-        wsmod_log("terrain_detail: drawing the game's terrain with detail (first shader: %u layer reads)", reads);
+        wsmod_log("terrain_fine_detail: drawing the game's terrain with detail (first shader: %u layer reads)", reads);
     }
 }
 
@@ -140,7 +140,7 @@ static int timing_begin(ID3D11DeviceContext* c) {
         if (FAILED(ID3D11Device_CreateQuery(g_device, &disjoint, &t->disjoint)) ||
             FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->start)) ||
             FAILED(ID3D11Device_CreateQuery(g_device, &stamp, &t->end))) {
-            wsmod_log("terrain_detail: could not make timing queries; debug_log_cost is off");
+            wsmod_log("terrain_fine_detail: could not make timing queries; debug_log_cost is off");
             g_log_cost = false;
             return -1;
         }
@@ -194,7 +194,7 @@ static void log_cost() {
     }
     const double without = g_ms[0] * 100.0 / (double)g_draws[0];
     const double with = g_ms[1] * 100.0 / (double)g_draws[1];
-    wsmod_log("terrain_detail: GPU time per 100 terrain draws %.3f ms with detail, %.3f ms without (%+.0f%%; "
+    wsmod_log("terrain_fine_detail: GPU time per 100 terrain draws %.3f ms with detail, %.3f ms without (%+.0f%%; "
               "%llu and %llu draws timed)", with, without, without > 0 ? (with - without) * 100.0 / without : 0.0,
               (unsigned long long)g_draws[1], (unsigned long long)g_draws[0]);
     g_ms[0] = g_ms[1] = 0;
@@ -251,7 +251,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device;
     atomic_store(&g_context, immediate);
-    wsmod_log("terrain_detail: the game made its D3D11 device; waiting for its terrain shaders");
+    wsmod_log("terrain_fine_detail: the game made its D3D11 device; waiting for its terrain shaders");
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -260,29 +260,29 @@ static const WSModD3D11Listener LISTENER = {
 
 /// Reads the settings and asks to be told about the game's device.
 ///
-/// @param settings  The [terrain_detail] section of settings.ini.
+/// @param settings  The [terrain_fine_detail] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    WSModTerrainDetailOptions options;
+    WSModTerrainFineDetailOptions options;
     char error[160];
-    if (!wsmod_terrain_detail_options_read(settings, &options, error, sizeof error)) {
-        wsmod_log("terrain_detail: [terrain_detail] rejected, nothing changed (%s)", error);
+    if (!wsmod_terrain_fine_detail_options_read(settings, &options, error, sizeof error)) {
+        wsmod_log("terrain_fine_detail: [terrain_fine_detail] rejected, nothing changed (%s)", error);
         return;
     }
     g_detail.show = options.debug_show_detail;
     g_log_cost = options.debug_log_cost;
-    if (!wsmod_d3d11_listen("terrain_detail", &LISTENER)) {
+    if (!wsmod_d3d11_listen("terrain_fine_detail", &LISTENER)) {
         return;
     }
-    wsmod_log("terrain_detail: on%s%s",
+    wsmod_log("terrain_fine_detail: on%s%s",
               options.debug_log_cost ? ", debug_log_cost (the detail goes off and on every few seconds)" : "",
               options.debug_show_detail ? ", debug_show_detail (green: drawn with detail, red: how much)" : "");
 }
 
-const WSModFeature wsmod_terrain_detail_feature = {
-        .name = "terrain_detail",
+const WSModFeature wsmod_terrain_fine_detail_feature = {
+        .name = "terrain_fine_detail",
         .enabled_by_default = true,
-        .description = WSMOD_TERRAIN_DETAIL_DESCRIPTION,
-        .default_settings = WSMOD_TERRAIN_DETAIL_DEFAULT_SETTINGS,
-        .keys = WSMOD_TERRAIN_DETAIL_KEYS,
+        .description = WSMOD_TERRAIN_FINE_DETAIL_DESCRIPTION,
+        .default_settings = WSMOD_TERRAIN_FINE_DETAIL_DEFAULT_SETTINGS,
+        .keys = WSMOD_TERRAIN_FINE_DETAIL_KEYS,
         .apply = apply,
     };
