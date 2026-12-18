@@ -73,9 +73,13 @@ typedef struct {
     /// recorded on other threads (parallel_draws). `session` is what recording_begin returned for the context. May
     /// return a pixel shader to draw with in place of the game's for this one draw (the first listener that returns
     /// one wins), or nullptr. It is called on several threads at once (each with its own session), so what else it
-    /// reads must not change meanwhile, and it is not given the draw's arguments. These draws are never passed to
+    /// reads must not change meanwhile. `draw` is the draw's call and arguments. These draws are never passed to
     /// before_draw or after_draw.
-    ID3D11PixelShader* (*before_recorded_draw)(ID3D11DeviceContext* context, void* session);
+    ID3D11PixelShader* (*before_recorded_draw)(ID3D11DeviceContext* context, void* session,
+                                               const WSModD3D11Draw* draw);
+    /// After each such draw, on the thread that records it (for a listener that draws it again: wsmod_d3d11_redraw
+    /// and wsmod_d3d11_set_targets work on the deferred context).
+    void (*after_recorded_draw)(ID3D11DeviceContext* context, void* session, const WSModD3D11Draw* draw);
     /// After command lists of recorded draws were played back on the immediate context (wsmod_d3d11_played_back),
     /// on the thread that renders: for a listener that notes when the game draws into its targets, the draws in
     /// them were made with the targets and states bound now, as if seen by before_draw.
@@ -118,15 +122,6 @@ void wsmod_d3d11_recording_begin(ID3D11DeviceContext* immediate, ID3D11DeviceCon
 /// @param deferred   The deferred context.
 void wsmod_d3d11_recording_end(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred);
 
-/// Call from a listener's before_draw: the draw must stay on the immediate context, in the game's order (shadows'
-/// characters, which it draws a second time and counts in order). wsmod_d3d11_take_kept tells.
-void wsmod_d3d11_keep_draw();
-
-/// Call on the thread that renders to ask whether a listener kept one of the draws since the last call.
-///
-/// @return True if one did.
-[[nodiscard]] bool wsmod_d3d11_take_kept();
-
 /// Call after playing command lists of the game's recorded draws back on the immediate context, on the thread that
 /// renders: tells each listener's after_played_back.
 ///
@@ -144,11 +139,13 @@ void wsmod_d3d11_draw(ID3D11DeviceContext* context, UINT count, UINT first);
 const WSModD3D11Draw* wsmod_d3d11_current_draw();
 
 /// Makes `draw` again, without the hooks, with whatever is bound now: for a listener that draws one of the game's
-/// draws a second time into a target of its own (from after_draw, its state bound around it).
+/// draws a second time into a target of its own (from after_draw, its state bound around it; or from
+/// after_recorded_draw, on the deferred context the draw was recorded on).
 void wsmod_d3d11_redraw(ID3D11DeviceContext* context, const WSModD3D11Draw* draw);
 
 /// The game's OMSetRenderTargets, without the hook: before_set_targets is not called for it, so a feature can bind a
-/// target of its own in the middle of one of the game's passes without the listeners taking it for the game's.
+/// target of its own in the middle of one of the game's passes without the listeners taking it for the game's. Works on
+/// a deferred context given to wsmod_d3d11_watch_deferred too.
 void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, UINT count, ID3D11RenderTargetView* const* targets,
                              ID3D11DepthStencilView* depth);
 

@@ -76,29 +76,6 @@ typedef struct {
 [[nodiscard]] bool wsmod_recorders_fork(size_t count, size_t recorders, WSModRecordRange* record,
                                         WSModWorkWeight* weight, const void* context, WSModForkReport* report);
 
-/// What the thread that renders does while the recording threads record (wsmod_recorders_fork_beside).
-///
-/// @param context  What the caller passed along.
-typedef void WSModMainWork(void* context);
-
-/// Call on the thread that renders to record `count` noted calls on `threads` recording threads, the thread that
-/// renders running `beside` meanwhile (drawing other calls on the immediate context, which may change the game's
-/// renderer: so each recorder is made ready before its thread is woken), then play them back after.
-///
-/// @param count           The calls; at least `threads`.
-/// @param threads         How many recording threads to share them among; at least 1, fewer than
-///                        wsmod_recorders_count().
-/// @param record          Draws a run of the calls.
-/// @param weight          Each call's weight for sharing them out (work_plan), or nullptr for every call alike.
-/// @param context         Passed to `weight`.
-/// @param beside          What the thread that renders does meanwhile.
-/// @param beside_context  Passed to `beside`.
-/// @param report          Receives what the fork did (slot 0: `beside`'s time).
-/// @return False if a command list could not be finished (its draws are lost): the caller gives up.
-[[nodiscard]] bool wsmod_recorders_fork_beside(size_t count, size_t threads, WSModRecordRange* record,
-                                               WSModWorkWeight* weight, const void* context, WSModMainWork* beside,
-                                               void* beside_context, WSModForkReport* report);
-
 /// Call to find the copy that `renderer` is.
 ///
 /// @param renderer  A renderer object.

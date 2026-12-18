@@ -155,8 +155,8 @@ static void state_flush_detour(uint8_t* renderer) {
             g_real_state_flush(renderer);
             return;
         }
-        // the game's own renderer while threads record (the thread that renders drawing beside them, or another of
-        // the game's threads): it may add to the maps they read. Like a copy: shared when it only looks states up.
+        // the game's own renderer while threads record (from another of the game's threads): it may add to the maps
+        // they read. Like a copy: shared when it only looks states up.
         take_lock(false);
         if (states_known(renderer, renderer, dirty)) {
             g_real_state_flush(renderer);

@@ -174,6 +174,14 @@ static ULONGLONG g_pass_next;
 
 static thread_local bool g_making_own; // texture_making leaves our own textures alone
 
+/// The vertex shader the last draw into the map had, with a reference (so its address is not reused while
+/// remembered), and whether it takes a character's input: draws in a row mostly share one, and reading its mark takes
+/// a lock in DXVK. The immediate context's is g_chars.mark; each recording on another thread has its own.
+typedef struct {
+    ID3D11VertexShader* last;
+    bool marked;
+} VertexMark;
+
 static struct {
     bool made;
     bool broken;
@@ -184,8 +192,7 @@ static struct {
     float shift[2]; // its window on the map: the map's texel at its corner (whole texels, fixed for a pass)
     bool clear_due; // the lighting read the maps since it was last cleared: cleared when the map is next bound
     bool redraw; // after_draw draws the game's draw into it
-    ID3D11VertexShader* last_vertex; // the shader the last draw into the map had, with a reference, and its mark
-    bool last_marked;
+    VertexMark mark;
     unsigned draws; // since the last debug log
     // with debug_log_cost: off every other 10-second window, to compare the frame with it and without it; and the CPU
     // time it takes (telling characters' draws apart, and drawing them again), in performance-counter ticks
@@ -243,9 +250,10 @@ static void character_map_bound(ID3D11DeviceContext* c) {
     }
 }
 
-/// Whether the draw into the map now is a character's; puts how many rows of its bone palette it binds in `rows`.
-static bool character_draw(ID3D11DeviceContext* c, UINT* rows) {
-    if (!g_context1) {
+/// Whether the draw into the map now on `c` (`c1`: the same context) is a character's; puts how many rows of its
+/// bone palette it binds in `rows`. `mark` is the context's cache of the last vertex shader's mark.
+static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, VertexMark* mark, UINT* rows) {
+    if (!c1) {
         return false; // how much of the bone palette is bound cannot be told
     }
     ID3D11VertexShader* vertex = nullptr;
@@ -254,18 +262,18 @@ static bool character_draw(ID3D11DeviceContext* c, UINT* rows) {
         return false;
     }
     bool marked;
-    if (vertex == g_chars.last_vertex) {
+    if (vertex == mark->last) {
         ID3D11VertexShader_Release(vertex); // the context keeps it
-        marked = g_chars.last_marked;
+        marked = mark->marked;
     }
     else {
-        BYTE mark = 0;
-        UINT size = sizeof mark;
-        marked = SUCCEEDED(ID3D11VertexShader_GetPrivateData(vertex, &CHARACTER_VERTEX_GUID, &size, &mark)) &&
-            size == sizeof mark;
-        RELEASE(g_chars.last_vertex);
-        g_chars.last_vertex = vertex; // keeps the reference, so its address is not reused while remembered
-        g_chars.last_marked = marked;
+        BYTE data = 0;
+        UINT size = sizeof data;
+        marked = SUCCEEDED(ID3D11VertexShader_GetPrivateData(vertex, &CHARACTER_VERTEX_GUID, &size, &data)) &&
+            size == sizeof data;
+        RELEASE(mark->last);
+        mark->last = vertex; // keeps the reference, so its address is not reused while remembered
+        mark->marked = marked;
     }
     if (!marked) {
         return false;
@@ -273,18 +281,15 @@ static bool character_draw(ID3D11DeviceContext* c, UINT* rows) {
     ID3D11Buffer* bones = nullptr;
     UINT first = 0;
     UINT count = 0;
-    ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 2, 1, &bones, &first, &count);
+    ID3D11DeviceContext1_VSGetConstantBuffers1(c1, 2, 1, &bones, &first, &count);
     RELEASE(bones);
     *rows = count;
     return count >= CHARACTER_MIN_BONE_ROWS;
 }
 
-/// After a character's draw into the map: the same draw into the character map, through the same view.
-static void character_redraw(ID3D11DeviceContext* c) {
-    if (!g_map_size || !have_character_map(c)) {
-        return;
-    }
-    character_map_bound(c); // (if the map was bound before the character map was made)
+/// After a character's draw into the map: the same draw (`draw`) into the character map, through the same view, on
+/// `c` (the immediate context, or a deferred one the draw was recorded on). The character map is made and cleared.
+static void character_redraw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     ID3D11DepthStencilView* depth = nullptr;
     ID3D11DeviceContext_OMGetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, targets, &depth);
@@ -307,8 +312,7 @@ static void character_redraw(ID3D11DeviceContext* c) {
     wsmod_d3d11_set_targets(c, 0, nullptr, g_chars.target);
     ID3D11DeviceContext_RSSetViewports(c, viewport_count, shrunk);
     ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
-    wsmod_d3d11_redraw(c, wsmod_d3d11_current_draw());
-    g_chars.draws++;
+    wsmod_d3d11_redraw(c, draw);
 
     wsmod_d3d11_set_targets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, targets, depth);
     ID3D11DeviceContext_RSSetViewports(c, viewport_count, viewports);
@@ -571,7 +575,9 @@ static void census_capture(ID3D11DeviceContext* c) {
     }
     CensusDraw* d = &g_census[g_census_count];
     UINT rows = 0;
-    const CensusDraw fresh = {.call = *wsmod_d3d11_current_draw(), .character = character_draw(c, &rows)};
+    const CensusDraw fresh = {
+            .call = *wsmod_d3d11_current_draw(), .character = character_draw(c, g_context1, &g_chars.mark, &rows),
+        };
     *d = fresh;
     ID3D11DeviceContext_VSGetShader(c, &d->vertex, nullptr, nullptr); // keeps the reference
     ID3D11DeviceContext_PSGetShader(c, &d->pixel, nullptr, nullptr);
@@ -1280,9 +1286,8 @@ static bool same_key(const DrawKey* a, const DrawKey* b) {
         a->base == b->base;
 }
 
-/// What the draw being made draws.
-static DrawKey draw_key(ID3D11DeviceContext* c) {
-    const WSModD3D11Draw* draw = wsmod_d3d11_current_draw();
+/// What `draw`, being made on `c`, draws.
+static DrawKey draw_key(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     DrawKey key = {.kind = draw->kind, .count = draw->count, .first = draw->first, .base = draw->base};
     DXGI_FORMAT format;
     ID3D11DeviceContext_IAGetIndexBuffer(c, &key.index, &format, &key.index_offset);
@@ -1296,7 +1301,7 @@ static DrawKey draw_key(ID3D11DeviceContext* c) {
 /// At a character's draw into the map (binding `rows` rows of its bone palette): copies what places it, while a pass
 /// is being copied, and tells whether it is one of the draws near the player.
 static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
-    const DrawKey key = draw_key(c);
+    const DrawKey key = draw_key(c, wsmod_d3d11_current_draw());
     if (g_near.capturing && g_near.sampled < NEAR_SAMPLES) {
         const UINT i = g_near.sampled++;
         const UINT at = i * NEAR_SAMPLE_BYTES;
@@ -1323,6 +1328,21 @@ static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
     for (UINT i = 0; i < g_near.kept_count; i++) {
         // every kept draw with the same key counts it, so each knows which of them this is
         if (same_key(&g_near.kept[i], &key) && g_near.kept_seen[i]++ == g_near.kept_ordinal[i]) {
+            is_near = true;
+        }
+    }
+    return is_near;
+}
+
+/// For a character's draw recorded on another thread: whether it draws what a draw near the player drew, counting
+/// it in `seen` (the recording's counts, added to g_near.kept_seen when it ends). Which of the pass's draws with the
+/// same buffers and counts it is cannot be told there (the pass is shared among threads): any of them counts, so a
+/// character far off that draws the same mesh the same way is drawn into the character map too.
+static bool near_recorded(const DrawKey* key, UINT* seen) {
+    bool is_near = false;
+    for (UINT i = 0; i < g_near.kept_count; i++) {
+        if (same_key(&g_near.kept[i], key)) {
+            seen[i]++;
             is_near = true;
         }
     }
@@ -2505,19 +2525,14 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     if (g_into_map) {
         map_draw(c, &g_map_pass);
-        if (g_characters && !g_chars.broken) {
+        if (g_characters && !g_chars.broken && !g_chars.paused) {
             LARGE_INTEGER start = {};
             if (g_log_cost) {
                 QueryPerformanceCounter(&start);
             }
             UINT rows = 0;
-            const bool character = character_draw(c, &rows);
-            if (character) {
-                // drawn a second time and counted in order: it must stay on this context (also while debug_log_cost
-                // pauses the character map, so parallel_draws, which learns which draws are kept, keeps it then too)
-                wsmod_d3d11_keep_draw();
-            }
-            g_chars.redraw = character && !g_chars.paused && near_draw(c, rows);
+            const bool character = character_draw(c, g_context1, &g_chars.mark, &rows);
+            g_chars.redraw = character && near_draw(c, rows);
             if (g_log_cost) {
                 LARGE_INTEGER end;
                 QueryPerformanceCounter(&end);
@@ -2570,7 +2585,11 @@ static void after_draw(ID3D11DeviceContext* c) {
         if (g_log_cost) {
             QueryPerformanceCounter(&start);
         }
-        character_redraw(c);
+        if (g_map_size && have_character_map(c)) {
+            character_map_bound(c); // (if the map was bound before the character map was made)
+            character_redraw(c, wsmod_d3d11_current_draw());
+            g_chars.draws++;
+        }
         if (g_log_cost) {
             LARGE_INTEGER end;
             QueryPerformanceCounter(&end);
@@ -2675,11 +2694,18 @@ static void after_played_back(ID3D11DeviceContext* c) {
 /// the map pass as on the immediate context, started from it.
 typedef struct {
     MapPass pass; // its game_raster, when swapped, with a reference of its own
+    bool characters; // the characters near the player are drawn into the character map
+    ID3D11DeviceContext1* context1; // the deferred context's, with a reference (for the bone palette's size)
+    VertexMark mark;
+    bool redraw; // after_recorded_draw draws the draw into the character map
+    UINT seen[NEAR_KEPT]; // how many draws each kept draw's buffers and counts drew, for g_near.kept_seen
+    unsigned draws; // drawn into the character map, for g_chars.draws
 } MapRecording;
 
-/// While debug_log_shadow is on, every draw of a shadow pass is read on the immediate context: none are recorded.
+/// While debug_log_shadow is on, every draw of a shadow pass is read on the immediate context; and a pass whose
+/// characters' places are being copied is drawn there too (the copies are made in its order). Then none is recorded.
 static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
-    return !g_log_shadow;
+    return !g_log_shadow && !(g_into_map && g_near.capturing);
 }
 
 /// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound).
@@ -2696,6 +2722,10 @@ static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
     if (recording->pass.raster_swapped && recording->pass.game_raster) {
         ID3D11RasterizerState_AddRef(recording->pass.game_raster);
     }
+    // the character map only when it is made and cleared for this pass (the immediate context does both)
+    recording->characters = g_characters && !g_chars.broken && !g_chars.paused && g_chars.made && !g_chars.clear_due &&
+        g_map_size != 0 &&
+        SUCCEEDED(ID3D11DeviceContext_QueryInterface(deferred, &CONTEXT1_IID, (void**)&recording->context1));
     return recording;
 }
 
@@ -2709,17 +2739,40 @@ static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void*
     if (recording->pass.raster_swapped) {
         RELEASE(recording->pass.game_raster);
     }
+    for (UINT i = 0; i < g_near.kept_count; i++) {
+        g_near.kept_seen[i] += recording->seen[i];
+    }
+    g_chars.draws += recording->draws;
+    RELEASE(recording->mark.last);
+    RELEASE(recording->context1);
     free(recording);
 }
 
 /// Before a recorded draw into the map: our viewport, rasterizer state and scissor, as at a draw on the immediate
-/// context.
-static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session) {
+/// context; and whether it is a character's near the player, to be drawn into the character map after it.
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session, const WSModD3D11Draw* draw) {
     MapRecording* recording = session;
-    if (recording) {
-        map_draw(c, &recording->pass);
+    if (!recording) {
+        return nullptr;
+    }
+    map_draw(c, &recording->pass);
+    UINT rows = 0;
+    if (recording->characters && character_draw(c, recording->context1, &recording->mark, &rows)) {
+        const DrawKey key = draw_key(c, draw);
+        recording->redraw = near_recorded(&key, recording->seen);
     }
     return nullptr;
+}
+
+/// After a recorded character's draw near the player: the same draw into the character map, as on the immediate
+/// context.
+static void after_recorded_draw(ID3D11DeviceContext* c, void* session, const WSModD3D11Draw* draw) {
+    MapRecording* recording = session;
+    if (recording && recording->redraw) {
+        recording->redraw = false;
+        character_redraw(c, draw);
+        recording->draws++;
+    }
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -2728,7 +2781,7 @@ static const WSModD3D11Listener LISTENER = {
         .before_draw = before_draw,
         .after_draw = after_draw, .before_set_targets = before_set_targets, .after_played_back = after_played_back,
         .recording_allowed = recording_allowed, .recording_begin = recording_begin, .recording_end = recording_end,
-        .before_recorded_draw = before_recorded_draw,
+        .before_recorded_draw = before_recorded_draw, .after_recorded_draw = after_recorded_draw,
     };
 
 /// Reads the settings and asks to be told about the game's device.

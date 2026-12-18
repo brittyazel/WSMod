@@ -52,16 +52,6 @@ static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 /// What a model batch costs to record besides its items, in items: measured at 600 m (2026-12-18), a batch takes
 /// about 0.0012 ms and an item about 0.0002 ms.
 static constexpr uint64_t BATCH_COST_IN_ITEMS = 6;
-/// A model item's submesh descriptor (+0x40), which the draw takes its bone count from: what a batch draws, so whether
-/// a listener keeps its draws on the immediate context (shadows' characters) is learned by it.
-static constexpr size_t ITEM_SUBMESH = 0x40;
-/// How many submeshes are remembered (in game: under 1,000 after running through several areas), and how far a lookup
-/// looks for one: past that, it counts as not known (drawn on the thread that renders), however full the table.
-static constexpr size_t SUBMESHES = 16384;
-static constexpr size_t SUBMESH_PROBES = 64;
-/// How often a RECORD_STATIC_BESIDE pass is drawn wholly on the thread that renders, to learn its submeshes again: a
-/// submesh freed and its memory reused for another (a character's where a static one was) is seen then.
-static constexpr uint64_t RELEARN_MS = 5000;
 
 /// FUN_1407c2170: draws pass `pass` of the render queue `queue`, the items whose mask has a bit of `mask`. Returns an
 /// HRESULT.
@@ -115,10 +105,10 @@ typedef enum {
     /// The models' batches when they come in one run, in order, on the thread that renders and the recording
     /// threads; the other handlers' before and after them on the thread that renders.
     RECORD_MODEL_RUN,
-    /// The models' batches whose draws no listener keeps on the immediate context (learned per submesh), on the
-    /// recording threads, while the thread that renders draws the others in order. Only for a pass whose result
-    /// does not depend on the order of its draws: the shadow map's (depth only, the nearest depth wins).
-    RECORD_STATIC_BESIDE,
+    /// The models' batches, wherever they are among the others, on the thread that renders and the recording
+    /// threads; the other handlers' drawn here first. Only for a pass whose result does not depend on the order of
+    /// its draws: the shadow map's (depth only, the nearest depth wins).
+    RECORD_ANY_ORDER,
 } PassWay;
 
 /// A pass that is recorded.
@@ -131,23 +121,13 @@ typedef struct {
 
 static const RecordedPass RECORDED_PASSES[] = {
         {.site = MAIN_PASS_SITE, .pass = 0, .way = RECORD_MODEL_RUN, .cost = &g_main_cost},
-        {.site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_STATIC_BESIDE, .cost = &g_shadow_cost},
+        {.site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost},
     };
 
-/// What is known of a submesh: whether a listener kept its draws on the immediate context (as shadows keeps a
-/// character's into its map); one never seen is drawn on the thread that renders, and learned.
-enum { SUBMESH_UNKNOWN = 0, SUBMESH_KEPT = 1, SUBMESH_STATIC = 2 };
-static const void* g_submesh_key[SUBMESHES];
-static uint8_t g_submesh_state[SUBMESHES];
-
-/// The noted batches of a RECORD_STATIC_BESIDE pass, by where they are drawn: their indices in g_batches.
-static size_t* g_static;
-static size_t g_static_count;
-static size_t g_static_capacity;
-static size_t* g_beside;
-static size_t g_beside_count;
-static size_t g_beside_capacity;
-static uint64_t g_relearn_ms; ///< When the next RECORD_STATIC_BESIDE pass is drawn wholly here, to learn.
+/// The noted model batches of a RECORD_ANY_ORDER pass, recorded: their indices in g_batches.
+static size_t* g_models;
+static size_t g_model_count;
+static size_t g_model_capacity;
 
 /// Makes room for `more` entries of `size` bytes in the array `*array`, which holds `count` of `*capacity`.
 ///
@@ -167,42 +147,6 @@ static bool grow(void** array, size_t* capacity, const size_t count, const size_
     *array = grown;
     *capacity = wanted;
     return true;
-}
-
-/// The slot of `submesh` in the table (its own, or the empty one it would take), or SUBMESHES when neither is within
-/// SUBMESH_PROBES of where it hashes.
-static size_t submesh_slot(const void* submesh) {
-    size_t at = ((uintptr_t)submesh >> 4) % SUBMESHES;
-    for (size_t tries = 0; tries < SUBMESH_PROBES; tries++, at = (at + 1) % SUBMESHES) {
-        if (g_submesh_key[at] == submesh || !g_submesh_key[at]) {
-            return at;
-        }
-    }
-    return SUBMESHES;
-}
-
-/// What is known of the submesh of batch `index` (a model batch's).
-static uint8_t submesh_state(const size_t index) {
-    const BatchCall* b = &g_batches[index];
-    const void* submesh;
-    memcpy(&submesh, (const uint8_t*)g_items[b->first_item] + ITEM_SUBMESH, sizeof submesh);
-    const size_t at = submesh ? submesh_slot(submesh) : SUBMESHES;
-    return at < SUBMESHES && g_submesh_key[at] == submesh ? g_submesh_state[at] : SUBMESH_UNKNOWN;
-}
-
-/// Notes whether the submesh of batch `index` (a model batch's) had its draws kept.
-static void learn_submesh(const size_t index, const bool kept) {
-    const BatchCall* b = &g_batches[index];
-    const void* submesh;
-    memcpy(&submesh, (const uint8_t*)g_items[b->first_item] + ITEM_SUBMESH, sizeof submesh);
-    const size_t at = submesh ? submesh_slot(submesh) : SUBMESHES;
-    if (at == SUBMESHES) {
-        return; // no room near where it hashes: it stays unknown, so drawn on the thread that renders
-    }
-    g_submesh_key[at] = submesh;
-    if (g_submesh_state[at] != SUBMESH_KEPT) {
-        g_submesh_state[at] = kept ? SUBMESH_KEPT : SUBMESH_STATIC; // once kept, always kept
-    }
 }
 
 /// Draws noted batch `index` on the calling thread, given its `previous` only when `drawn_before` (the batch drawn
@@ -329,85 +273,45 @@ static void draw_model_run(WSModRecordCost* cost) {
     draw_batches(end, g_batch_count);
 }
 
-/// Draws noted batches here in the runner's order, learning of each model batch whether a listener kept its draws.
-static void draw_and_learn(const size_t* indices, const size_t count) {
-    size_t drawn_before = SIZE_MAX;
-    for (size_t i = 0; i < count; i++) {
-        const size_t index = indices[i];
-        const bool model = g_batches[index].kind == MODEL_KIND;
-        if (model) {
-            (void)wsmod_d3d11_take_kept(); // forget any draw before this batch
-        }
-        draw_batch(index, drawn_before);
-        if (model) {
-            learn_submesh(index, wsmod_d3d11_take_kept());
-        }
-        drawn_before = index;
-    }
-}
-
-/// What the thread that renders draws beside the recording of a RECORD_STATIC_BESIDE pass: the batches kept here.
-static void draw_beside([[maybe_unused]] void* context) {
-    draw_and_learn(g_beside, g_beside_count);
-}
-
-/// Records the static batches from `first` to before `end` of g_static (a recorder's run of them).
-static void record_static(const size_t first, const size_t end) {
+/// Records the model batches from `first` to before `end` of g_models (a recorder's run of them).
+static void record_models(const size_t first, const size_t end) {
     size_t drawn_before = SIZE_MAX;
     for (size_t i = first; i < end; i++) {
-        draw_batch(g_static[i], drawn_before);
-        drawn_before = g_static[i];
+        draw_batch(g_models[i], drawn_before);
+        drawn_before = g_models[i];
     }
 }
 
-/// A static batch's weight for work_plan, as batch_weight.
-static uint64_t static_weight(const size_t index, [[maybe_unused]] const void* context) {
-    return g_batches[g_static[index]].count + BATCH_COST_IN_ITEMS;
+/// A batch of g_models' weight for work_plan, as batch_weight.
+static uint64_t model_weight(const size_t index, [[maybe_unused]] const void* context) {
+    return g_batches[g_models[index]].count + BATCH_COST_IN_ITEMS;
 }
 
-/// Draws the noted batches of a RECORD_STATIC_BESIDE pass: the model batches known to be static recorded on the
-/// recording threads, while the others (kept, not yet known, other handlers') are drawn here in the runner's order;
-/// all here, and learned, when there are too few static ones, a listener needs the pass on the immediate context,
-/// or it is time to learn the submeshes again (RELEARN_MS).
-static void draw_static_beside(WSModRecordCost* cost) {
-    g_static_count = 0;
-    g_beside_count = 0;
-    bool room = grow((void**)&g_static, &g_static_capacity, 0, g_batch_count, sizeof *g_static) &&
-        grow((void**)&g_beside, &g_beside_capacity, 0, g_batch_count, sizeof *g_beside);
+/// Draws the noted batches of a RECORD_ANY_ORDER pass: the other handlers' here first, in the runner's order, then
+/// the models' recorded on the thread that renders and the recording threads and played back; all here when they are
+/// too few to share out or a listener needs the pass on the immediate context.
+static void draw_any_order(WSModRecordCost* cost) {
+    g_model_count = 0;
+    const bool room = grow((void**)&g_models, &g_model_capacity, 0, g_batch_count, sizeof *g_models);
     for (size_t i = 0; room && i < g_batch_count; i++) {
-        if (g_batches[i].kind == MODEL_KIND && submesh_state(i) == SUBMESH_STATIC) {
-            g_static[g_static_count++] = i;
-        }
-        else {
-            g_beside[g_beside_count++] = i;
+        if (g_batches[i].kind == MODEL_KIND) {
+            g_models[g_model_count++] = i;
         }
     }
-    // even one recording thread is worth it: the thread that renders draws the others meanwhile
-    const size_t available = wsmod_recorders_count() - 1;
-    size_t threads = g_static_count / MIN_BATCHES_PER_RECORDER;
-    threads = threads < available ? threads : available;
-    const uint64_t now = GetTickCount64();
-    const bool relearn = now >= g_relearn_ms;
-    if (relearn) {
-        g_relearn_ms = now + RELEARN_MS;
-    }
-    if (!room || relearn || threads < 1 || !wsmod_game_renderer_shaders_loaded() ||
-        !wsmod_d3d11_recording_allowed(wsmod_game_renderer_context())) {
-        g_beside_count = 0;
-        for (size_t i = 0; room && i < g_batch_count; i++) {
-            g_beside[g_beside_count++] = i;
-        }
-        if (room) {
-            draw_and_learn(g_beside, g_beside_count);
-        }
-        else {
-            draw_batches(0, g_batch_count);
-        }
+    const size_t recorders = room ? batch_recorders(g_model_count, wsmod_recorders_count()) : 1;
+    if (recorders < 2 || !wsmod_d3d11_recording_allowed(wsmod_game_renderer_context())) {
+        draw_batches(0, g_batch_count);
         return;
     }
+    size_t drawn_before = SIZE_MAX;
+    for (size_t i = 0; i < g_batch_count; i++) {
+        if (g_batches[i].kind != MODEL_KIND) {
+            draw_batch(i, drawn_before);
+            drawn_before = i;
+        }
+    }
     WSModForkReport report;
-    if (!wsmod_recorders_fork_beside(g_static_count, threads, record_static, static_weight, nullptr, draw_beside,
-                                     nullptr, &report)) {
+    if (!wsmod_recorders_fork(g_model_count, recorders, record_models, model_weight, nullptr, &report)) {
         wsmod_game_renderer_give_up("a command list of the shadow map could not be finished");
     }
     wsmod_record_cost_add(cost, &report);
@@ -449,7 +353,7 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
             draw_model_run(recorded->cost);
         }
         else {
-            draw_static_beside(recorded->cost);
+            draw_any_order(recorded->cost);
         }
     }
     else {

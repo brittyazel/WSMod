@@ -21,7 +21,6 @@ typedef struct {
     HANDLE thread; ///< nullptr for the main thread's.
     HANDLE start; ///< Set to wake the thread for a fork.
     WSModWorkRange share; ///< The calls it draws.
-    bool prepared; ///< Its deferred context and copy were made ready on the thread that renders (record_beside).
     ID3D11CommandList* list; ///< What it recorded, for the main thread to play back.
     HRESULT result;
     uint32_t failures; ///< Constants its copy could not hand out.
@@ -45,20 +44,12 @@ int64_t wsmod_recorders_ticks() {
     return now.QuadPart;
 }
 
-/// Gives a recorder's deferred context the state at the fork and refreshes its copy from the game's renderer.
-static void prepare(const Recorder* recorder) {
-    wsmod_context_state_write(g_state, wsmod_renderer_copy_context(recorder->copy));
-    wsmod_renderer_copy_refresh(recorder->copy, g_fork_renderer);
-}
-
 /// Draws a recorder's share through its copy, from the state at the fork, into its command list.
 static void record_share(Recorder* recorder) {
     recorder->began = wsmod_recorders_ticks();
     ID3D11DeviceContext1* deferred = wsmod_renderer_copy_context(recorder->copy);
-    if (!recorder->prepared) {
-        prepare(recorder);
-    }
-    recorder->prepared = false;
+    wsmod_context_state_write(g_state, deferred);
+    wsmod_renderer_copy_refresh(recorder->copy, g_fork_renderer);
     wsmod_router_set_thread_copy(g_router, wsmod_renderer_copy_object(recorder->copy));
     g_record(recorder->share.first, recorder->share.end);
     wsmod_router_set_thread_copy(g_router, nullptr);
@@ -127,17 +118,12 @@ size_t wsmod_recorders_count() {
     return g_recorder_count;
 }
 
-/// One fork: shares the calls among recorders `first` to before `end` (from 0: the thread that renders records the
-/// first share; from 1: it runs `beside` meanwhile, and makes each recorder ready before waking it, as `beside` may
-/// change the game's renderer), records them, then plays the command lists back in order.
-static bool fork_record_play(const size_t count, const size_t first, const size_t end, WSModRecordRange* record,
-                             WSModWorkWeight* weight, const void* context, WSModMainWork* beside,
-                             void* beside_context, WSModForkReport* report) {
+bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
+                          WSModWorkWeight* weight, const void* context, WSModForkReport* report) {
     uint8_t* renderer = wsmod_game_renderer_object();
     ID3D11DeviceContext1* immediate;
     memcpy(&immediate, renderer + WSMOD_RENDERER_CONTEXT1, sizeof immediate);
     g_record = record;
-    const size_t used = end - first;
 
     report->start = wsmod_recorders_ticks();
     void* holder = nullptr;
@@ -146,36 +132,21 @@ static bool fork_record_play(const size_t count, const size_t first, const size_
     wsmod_game_renderer_unlock(&holder);
     g_fork_renderer = renderer;
     WSModWorkRange shares[WSMOD_MAX_RECORDERS];
-    wsmod_work_share(count, used, weight, context, shares);
-    for (size_t i = 0; i < used; i++) {
-        Recorder* r = &g_recorders[first + i];
-        r->share = shares[i];
-        ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(r->copy);
+    wsmod_work_share(count, recorders, weight, context, shares);
+    for (size_t i = 0; i < recorders; i++) {
+        g_recorders[i].share = shares[i];
+        ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);
         wsmod_d3d11_recording_begin((ID3D11DeviceContext*)immediate, deferred);
-        if (beside) {
-            prepare(r);
-            r->prepared = true;
-        }
     }
     report->forked = wsmod_recorders_ticks();
 
-    const size_t threads = first == 0 ? used - 1 : used;
-    wsmod_game_locks_set_recording(threads > 0);
-    atomic_store_explicit(&g_pending, (long)threads, memory_order_release);
-    for (size_t i = first == 0 ? 1 : first; i < end; i++) {
+    wsmod_game_locks_set_recording(recorders > 1);
+    atomic_store_explicit(&g_pending, (long)(recorders - 1), memory_order_release);
+    for (size_t i = 1; i < recorders; i++) {
         SetEvent(g_recorders[i].start);
     }
-    int64_t main_began = 0;
-    int64_t main_ended = 0;
-    if (first == 0) {
-        record_share(&g_recorders[0]);
-    }
-    else {
-        main_began = wsmod_recorders_ticks();
-        beside(beside_context);
-        main_ended = wsmod_recorders_ticks();
-    }
-    if (threads > 0) {
+    record_share(&g_recorders[0]);
+    if (recorders > 1) {
         WaitForSingleObject(g_done, INFINITE);
     }
     wsmod_game_locks_set_recording(false);
@@ -185,12 +156,12 @@ static bool fork_record_play(const size_t count, const size_t first, const size_
 
     bool all_finished = true;
     uint32_t growth[WSMOD_RENDERER_COUNTS] = {};
-    for (size_t i = first; i < end; i++) {
+    for (size_t i = 0; i < recorders; i++) {
         wsmod_renderer_copy_count_growth(g_recorders[i].copy, growth);
     }
     wsmod_game_renderer_lock(&holder);
     wsmod_renderer_copy_add_counts(renderer, growth); // the game's counts include the recorded draws
-    for (size_t i = first; i < end; i++) {
+    for (size_t i = 0; i < recorders; i++) {
         if (SUCCEEDED(g_recorders[i].result)) {
             ID3D11DeviceContext1_ExecuteCommandList(immediate, g_recorders[i].list, TRUE);
         }
@@ -199,23 +170,16 @@ static bool fork_record_play(const size_t count, const size_t first, const size_
         }
     }
     wsmod_game_renderer_unlock(&holder);
-    for (size_t i = first; i < end; i++) {
+    for (size_t i = 0; i < recorders; i++) {
         ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);
         wsmod_d3d11_recording_end((ID3D11DeviceContext*)immediate, deferred);
     }
     wsmod_d3d11_played_back((ID3D11DeviceContext*)immediate); // what was played back drew into the bound targets
 
-    // the report: slot 0 is the thread that renders, its share or what it did beside
     report->calls = count;
-    report->recorders = first == 0 ? used : used + 1;
+    report->recorders = recorders;
     report->failures = 0;
-    if (first != 0) {
-        const WSModWorkRange none = {};
-        report->shares[0] = none;
-        report->began[0] = main_began;
-        report->ended[0] = main_ended;
-    }
-    for (size_t i = first; i < end; i++) {
+    for (size_t i = 0; i < recorders; i++) {
         Recorder* r = &g_recorders[i];
         if (r->list) {
             ID3D11CommandList_Release(r->list);
@@ -228,17 +192,6 @@ static bool fork_record_play(const size_t count, const size_t first, const size_
     }
     report->end = wsmod_recorders_ticks();
     return all_finished;
-}
-
-bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
-                          WSModWorkWeight* weight, const void* context, WSModForkReport* report) {
-    return fork_record_play(count, 0, recorders, record, weight, context, nullptr, nullptr, report);
-}
-
-bool wsmod_recorders_fork_beside(const size_t count, const size_t threads, WSModRecordRange* record,
-                                 WSModWorkWeight* weight, const void* context, WSModMainWork* beside,
-                                 void* beside_context, WSModForkReport* report) {
-    return fork_record_play(count, 1, 1 + threads, record, weight, context, beside, beside_context, report);
 }
 
 WSModRendererCopy* wsmod_recorders_copy_of(const void* renderer) {
