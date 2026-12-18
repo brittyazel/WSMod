@@ -9,7 +9,6 @@
 
 #include <windows.h>
 
-#include <stdatomic.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -122,17 +121,21 @@ void* const* wsmod_router_copy_vtable(const WSModRouter* router) {
     return router->copy_table;
 }
 
-/// A single aligned 8-byte store, so another thread calling a method meanwhile reads either vtable whole.
+/// Swaps the object's vtable pointer from `expected` to `wanted` with one aligned 8-byte compare-and-exchange, so
+/// another thread calling a method meanwhile reads either vtable whole.
+///
+/// @return False if the object's vtable was not `expected`.
+static bool swap_vtable(void* object, void* const* expected, void* const* wanted) {
+    void* volatile* vtable = (void* volatile*)object;
+    return InterlockedCompareExchangePointer(vtable, (void*)wanted, (void*)expected) == (void*)expected;
+}
+
 bool wsmod_router_install(const WSModRouter* router, void* object) {
-    _Atomic(void* const*)* vtable = (_Atomic(void* const*)*)object;
-    void* const* expected = router->original;
-    return atomic_compare_exchange_strong(vtable, &expected, (void* const*)router->thunk_table);
+    return swap_vtable(object, router->original, (void* const*)router->thunk_table);
 }
 
 bool wsmod_router_uninstall(const WSModRouter* router, void* object) {
-    _Atomic(void* const*)* vtable = (_Atomic(void* const*)*)object;
-    void* const* expected = (void* const*)router->thunk_table;
-    return atomic_compare_exchange_strong(vtable, &expected, router->original);
+    return swap_vtable(object, (void* const*)router->thunk_table, router->original);
 }
 
 void wsmod_router_set_thread_copy(const WSModRouter* router, void* copy) {

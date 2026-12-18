@@ -26,6 +26,7 @@ static constexpr size_t HANDLER_DRAW = 3;
 /// What is counted for one call site and pass.
 #define MAX_SITES 48
 #define MAX_HANDLERS 6
+
 typedef struct {
     uint32_t site; ///< The call's return address, as an RVA.
     int32_t pass;

@@ -137,10 +137,11 @@ static uint64_t note_batch(const size_t kind, void* handler, const int32_t pass,
         if (grow((void**)&g_batches, &g_batch_capacity, g_batch_count, 1, sizeof *g_batches) &&
             grow((void**)&g_items, &g_item_capacity, g_item_count, count, sizeof *g_items)) {
             memcpy(&g_items[g_item_count], items, count * sizeof *items);
-            g_batches[g_batch_count++] = (BatchCall){
+            const BatchCall noted = {
                     .kind = kind, .handler = handler, .pass = pass, .mask = mask, .first_item = g_item_count,
                     .count = count, .previous = previous,
                 };
+            g_batches[g_batch_count++] = noted;
             g_item_count += count;
             return 0;
         }

@@ -339,6 +339,12 @@ static bool code_matches(const uint32_t rva, const uint8_t* bytes) {
     return code && memcmp(code, bytes, 16) == 0;
 }
 
+/// One function to hook, for wsmod_game_locks_install's list.
+static Target target(const uint32_t rva, const uint8_t* bytes, void* detour, void** original) {
+    const Target made = {.rva = rva, .bytes = bytes, .detour = detour, .original = original};
+    return made;
+}
+
 bool wsmod_game_locks_install() {
     uint8_t resolve_bytes[RESOLVES][16];
     Target targets[2 * TEXTURE_KINDS + 3 + RESOLVES + 2];
@@ -346,27 +352,14 @@ bool wsmod_game_locks_install() {
     TextureView* const views[TEXTURE_KINDS] = {view_0_detour, view_1_detour, view_2_detour};
     TextureSampler* const samplers[TEXTURE_KINDS] = {sampler_0_detour, sampler_1_detour, sampler_2_detour};
     for (size_t i = 0; i < TEXTURE_KINDS; i++) {
-        targets[n++] = (Target){
-                .rva = VIEW_RVAS[i], .bytes = VIEW_BYTES[i], .detour = (void*)views[i],
-                .original = (void**)&g_real_views[i]
-            };
-        targets[n++] = (Target){
-                .rva = SAMPLER_RVAS[i], .bytes = SAMPLER_BYTES[i], .detour = (void*)samplers[i],
-                .original = (void**)&g_real_samplers[i]
-            };
+        targets[n++] = target(VIEW_RVAS[i], VIEW_BYTES[i], (void*)views[i], (void**)&g_real_views[i]);
+        targets[n++] = target(SAMPLER_RVAS[i], SAMPLER_BYTES[i], (void*)samplers[i], (void**)&g_real_samplers[i]);
     }
-    targets[n++] = (Target){
-            .rva = LAYOUT_RVA, .bytes = SHADER_GETTER_BYTES, .detour = (void*)layout_detour,
-            .original = (void**)&g_real_layout
-        };
-    targets[n++] = (Target){
-            .rva = VERTEX_SHADER_RVA, .bytes = SHADER_GETTER_BYTES, .detour = (void*)vertex_shader_detour,
-            .original = (void**)&g_real_vertex_shader,
-        };
-    targets[n++] = (Target){
-            .rva = PIXEL_SHADER_RVA, .bytes = SHADER_GETTER_BYTES, .detour = (void*)pixel_shader_detour,
-            .original = (void**)&g_real_pixel_shader,
-        };
+    targets[n++] = target(LAYOUT_RVA, SHADER_GETTER_BYTES, (void*)layout_detour, (void**)&g_real_layout);
+    targets[n++] = target(VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, (void*)vertex_shader_detour,
+                          (void**)&g_real_vertex_shader);
+    targets[n++] = target(PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, (void*)pixel_shader_detour,
+                          (void**)&g_real_pixel_shader);
     Resolve* const resolves[RESOLVES] = {
             resolve_0_detour, resolve_1_detour, resolve_2_detour, resolve_3_detour, resolve_4_detour,
             resolve_5_detour, resolve_6_detour,
@@ -374,19 +367,12 @@ bool wsmod_game_locks_install() {
     for (size_t i = 0; i < RESOLVES; i++) {
         memcpy(resolve_bytes[i], RESOLVE_BYTES, sizeof RESOLVE_BYTES);
         resolve_bytes[i][RESOLVE_PENDING_AT] = RESOLVE_PENDING[i];
-        targets[n++] = (Target){
-                .rva = RESOLVE_RVAS[i], .bytes = resolve_bytes[i], .detour = (void*)resolves[i],
-                .original = (void**)&g_real_resolves[i]
-            };
+        targets[n++] = target(RESOLVE_RVAS[i], resolve_bytes[i], (void*)resolves[i], (void**)&g_real_resolves[i]);
     }
-    targets[n++] = (Target){
-            .rva = HANDLE_RESOLVE_RVA, .bytes = HANDLE_RESOLVE_BYTES, .detour = (void*)handle_resolve_detour,
-            .original = (void**)&g_real_handle_resolve,
-        };
-    targets[n++] = (Target){
-            .rva = HANDLE_TEXTURE_RVA, .bytes = HANDLE_TEXTURE_BYTES, .detour = (void*)handle_texture_detour,
-            .original = (void**)&g_real_handle_texture,
-        };
+    targets[n++] = target(HANDLE_RESOLVE_RVA, HANDLE_RESOLVE_BYTES, (void*)handle_resolve_detour,
+                          (void**)&g_real_handle_resolve);
+    targets[n++] = target(HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour,
+                          (void**)&g_real_handle_texture);
     static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2, "every target listed");
 
     for (size_t i = 0; i < n; i++) {

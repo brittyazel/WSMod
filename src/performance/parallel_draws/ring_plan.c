@@ -12,12 +12,14 @@ bool wsmod_ring_place(const uint32_t buffer, const uint32_t used, const uint64_t
     }
     const uint32_t constants = (uint32_t)((bytes + 15) / 16);
     const uint32_t count = (constants + WSMOD_RING_ALIGN_CONSTANTS - 1) / WSMOD_RING_ALIGN_CONSTANTS *
-                           WSMOD_RING_ALIGN_CONSTANTS;
-    if (used + count <= WSMOD_RING_BUFFER_CONSTANTS) {
-        *out = (WSModRingSpot){.buffer = buffer, .first = used, .count = count, .new_buffer = false};
-    }
-    else {
-        *out = (WSModRingSpot){.buffer = buffer + 1, .first = 0, .count = count, .new_buffer = true};
-    }
+        WSMOD_RING_ALIGN_CONSTANTS;
+    const bool fits = used + count <= WSMOD_RING_BUFFER_CONSTANTS;
+    const WSModRingSpot spot = {
+            .buffer = fits ? buffer : buffer + 1,
+            .first = fits ? used : 0,
+            .count = count,
+            .new_buffer = !fits,
+        };
+    *out = spot;
     return true;
 }

@@ -142,9 +142,10 @@ static void* begin(uint8_t* renderer, const Stage stage, uint64_t bytes, const u
     copy->written[spot.buffer] = true;
     copy->current = spot.buffer;
     copy->used = spot.first + spot.count;
-    copy->open = (OpenConstants){
+    const OpenConstants opened = {
             .open = true, .stage = stage, .slot = slot, .buffer = buffer, .first = spot.first, .count = spot.count,
         };
+    copy->open = opened;
     return (uint8_t*)mapped.pData + (size_t)spot.first * 16;
 }
 

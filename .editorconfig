@@ -1,0 +1,13 @@
+# Editor settings every editor and IDE reads (JetBrains IDEs follow this file by default). Kept to what the code
+# already does, so saving a file changes nothing else: Unix line ends, UTF-8, no trailing spaces, and a final line end
+# (the IDE's own default removed it).
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.md]
+trim_trailing_whitespace = false
