@@ -65,6 +65,7 @@ struct WSModRendererCopy {
     void* const* vtable; ///< What the copy's object carries.
     ID3D11Device* device;
     ID3D11DeviceContext1* context; ///< The deferred context (a reference).
+    uint32_t counts_at_refresh[WSMOD_RENDERER_COUNTS]; ///< The renderer's running counts when it was copied.
     ID3D11Buffer* buffers[RING_BUFFERS]; ///< The ring; made as needed and kept.
     uint32_t buffer_count;
     uint32_t current; ///< The buffer being filled.
@@ -115,8 +116,7 @@ static void* begin(uint8_t* renderer, const Stage stage, uint64_t bytes, const u
     if (copy->open.open || slot >= CONSTANT_SLOTS || !wsmod_ring_place(copy->current, copy->used, bytes, &spot) ||
         spot.buffer >= RING_BUFFERS) {
         copy->failures++;
-        copy->open.open = false;
-        return copy->scratch;
+        return copy->scratch; // what is open stays open, for its own End to unmap
     }
     if (spot.buffer >= copy->buffer_count) {
         copy->buffers[spot.buffer] = make_buffer(copy->device);
@@ -256,6 +256,24 @@ void wsmod_renderer_copy_drop_references(WSModRendererCopy* copy) {
     count_cached(copy, 1, true);
 }
 
+void wsmod_renderer_copy_count_growth(const WSModRendererCopy* copy, uint32_t growth[WSMOD_RENDERER_COUNTS]) {
+    uint32_t now[WSMOD_RENDERER_COUNTS];
+    memcpy(now, copy->object + WSMOD_RENDERER_COUNTS_AT, sizeof now);
+    for (size_t i = 0; i < WSMOD_RENDERER_COUNTS; i++) {
+        growth[i] += now[i] - copy->counts_at_refresh[i]; // unsigned: wraps as the game's own counts do
+    }
+}
+
+void wsmod_renderer_copy_add_counts(void* renderer, const uint32_t growth[WSMOD_RENDERER_COUNTS]) {
+    uint8_t* const at = (uint8_t*)renderer + WSMOD_RENDERER_COUNTS_AT;
+    for (size_t i = 0; i < WSMOD_RENDERER_COUNTS; i++) {
+        uint32_t count;
+        memcpy(&count, at + i * sizeof count, sizeof count);
+        count += growth[i];
+        memcpy(at + i * sizeof count, &count, sizeof count);
+    }
+}
+
 void wsmod_renderer_copy_sync_maps(WSModRendererCopy* copy, void* renderer, const WSModMapsDirection direction) {
     for (size_t i = 0; i < sizeof STATE_MAPS / sizeof STATE_MAPS[0]; i++) {
         uint8_t* ours = copy->object + STATE_MAPS[i];
@@ -284,6 +302,7 @@ void wsmod_renderer_copy_refresh(WSModRendererCopy* copy, const void* renderer) 
     memset(copy->object + PS_CURRENT, 0, CONSTANT_SLOTS * sizeof(void*));
     memcpy(copy->object + VS_OPEN_SLOT, &CONSTANT_SLOTS, sizeof CONSTANT_SLOTS);
     memcpy(copy->object + PS_OPEN_SLOT, &CONSTANT_SLOTS, sizeof CONSTANT_SLOTS);
+    memcpy(copy->counts_at_refresh, copy->object + WSMOD_RENDERER_COUNTS_AT, sizeof copy->counts_at_refresh);
     copy->current = 0;
     copy->used = 0;
     memset(copy->written, 0, sizeof copy->written);

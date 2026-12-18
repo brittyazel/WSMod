@@ -141,6 +141,7 @@ performance_sources = files(
     'src/performance/parallel_draws/context_state.c',
     'src/performance/parallel_draws/game_locks.c',
     'src/performance/parallel_draws/options.c',
+    'src/performance/parallel_draws/pass_census.c',
     'src/performance/parallel_draws/parallel_draws.c',
     'src/performance/parallel_draws/renderer_copy.c',
     'src/performance/parallel_draws/ring_plan.c',

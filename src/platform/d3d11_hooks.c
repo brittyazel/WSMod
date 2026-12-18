@@ -605,6 +605,14 @@ static bool hook_deferred(const ID3D11DeviceContext* deferred) {
     return true;
 }
 
+void wsmod_d3d11_played_back(ID3D11DeviceContext* immediate) {
+    for (size_t i = 0; i < g_listener_count; i++) {
+        if (g_listeners[i]->after_played_back) {
+            g_listeners[i]->after_played_back(immediate);
+        }
+    }
+}
+
 bool wsmod_d3d11_watch_deferred(ID3D11DeviceContext* deferred) {
     AcquireSRWLockExclusive(&g_deferred_lock);
     bool watched = g_deferred_hooked || (g_deferred_hooked = hook_deferred(deferred));

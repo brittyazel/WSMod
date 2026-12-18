@@ -57,8 +57,10 @@ static constexpr size_t SHADER_ARRAY = 0x48;
 /// classes (C_140b618d0, C_140b61940, C_140b619b0, C_140b61aa0). Their code begins `push rbx; sub rsp, 0x20;
 /// mov rbx, rcx; mov rcx, [rcx + pending]; test rcx, rcx`.
 static constexpr size_t RESOLVES = 7;
-static constexpr uint32_t RESOLVE_RVAS[RESOLVES] = {0x2a1960, 0x2a4ae0, 0x2a7890, 0x28d470, 0x2905b0, 0x293230,
-                                                    0x297920};
+static constexpr uint32_t RESOLVE_RVAS[RESOLVES] = {
+        0x2a1960, 0x2a4ae0, 0x2a7890, 0x28d470, 0x2905b0, 0x293230,
+        0x297920
+    };
 static constexpr uint8_t RESOLVE_PENDING[RESOLVES] = {0x60, 0x60, 0x60, 0x68, 0x70, 0x68, 0x30};
 static constexpr uint8_t RESOLVE_BYTES[16] = {
         0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xd9, 0x48, 0x8b, 0x49, 0x00, 0x48, 0x85, 0xc9,
@@ -131,6 +133,9 @@ static atomic_bool g_recording;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static atomic_ulong g_owner; ///< The thread that holds g_lock, or 0.
 static uint32_t g_depth; ///< How many times it has taken it (only that thread reads or writes it).
+static atomic_ullong g_taken;
+static atomic_ullong g_waited;
+static atomic_llong g_wait_ticks;
 
 /// Takes the lock while threads record, unless there is nothing to make (`settled`).
 ///
@@ -144,7 +149,16 @@ static bool enter(const bool settled) {
         g_depth++;
         return true;
     }
-    AcquireSRWLockExclusive(&g_lock);
+    if (!TryAcquireSRWLockExclusive(&g_lock)) {
+        LARGE_INTEGER before;
+        LARGE_INTEGER after;
+        QueryPerformanceCounter(&before);
+        AcquireSRWLockExclusive(&g_lock);
+        QueryPerformanceCounter(&after);
+        atomic_fetch_add_explicit(&g_waited, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_wait_ticks, after.QuadPart - before.QuadPart, memory_order_relaxed);
+    }
+    atomic_fetch_add_explicit(&g_taken, 1, memory_order_relaxed);
     atomic_store_explicit(&g_owner, self, memory_order_relaxed);
     g_depth = 1;
     return true;
@@ -156,6 +170,12 @@ static void leave(const bool entered) {
         atomic_store_explicit(&g_owner, 0, memory_order_relaxed);
         ReleaseSRWLockExclusive(&g_lock);
     }
+}
+
+void wsmod_game_locks_take_cost(WSModGameLocksCost* out) {
+    out->taken = atomic_exchange_explicit(&g_taken, 0, memory_order_relaxed);
+    out->waited = atomic_exchange_explicit(&g_waited, 0, memory_order_relaxed);
+    out->wait_ticks = atomic_exchange_explicit(&g_wait_ticks, 0, memory_order_relaxed);
 }
 
 void wsmod_game_locks_set_recording(const bool on) {
@@ -325,15 +345,26 @@ bool wsmod_game_locks_install() {
     TextureView* const views[TEXTURE_KINDS] = {view_0_detour, view_1_detour, view_2_detour};
     TextureSampler* const samplers[TEXTURE_KINDS] = {sampler_0_detour, sampler_1_detour, sampler_2_detour};
     for (size_t i = 0; i < TEXTURE_KINDS; i++) {
-        targets[n++] = (Target){VIEW_RVAS[i], VIEW_BYTES[i], (void*)views[i], (void**)&g_real_views[i]};
-        targets[n++] = (Target){SAMPLER_RVAS[i], SAMPLER_BYTES[i], (void*)samplers[i], (void**)&g_real_samplers[i]};
+        targets[n++] = (Target){
+                .rva = VIEW_RVAS[i], .bytes = VIEW_BYTES[i], .detour = (void*)views[i],
+                .original = (void**)&g_real_views[i]
+            };
+        targets[n++] = (Target){
+                .rva = SAMPLER_RVAS[i], .bytes = SAMPLER_BYTES[i], .detour = (void*)samplers[i],
+                .original = (void**)&g_real_samplers[i]
+            };
     }
-    targets[n++] = (Target){LAYOUT_RVA, SHADER_GETTER_BYTES, (void*)layout_detour, (void**)&g_real_layout};
     targets[n++] = (Target){
-            VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, (void*)vertex_shader_detour, (void**)&g_real_vertex_shader,
+            .rva = LAYOUT_RVA, .bytes = SHADER_GETTER_BYTES, .detour = (void*)layout_detour,
+            .original = (void**)&g_real_layout
         };
     targets[n++] = (Target){
-            PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, (void*)pixel_shader_detour, (void**)&g_real_pixel_shader,
+            .rva = VERTEX_SHADER_RVA, .bytes = SHADER_GETTER_BYTES, .detour = (void*)vertex_shader_detour,
+            .original = (void**)&g_real_vertex_shader,
+        };
+    targets[n++] = (Target){
+            .rva = PIXEL_SHADER_RVA, .bytes = SHADER_GETTER_BYTES, .detour = (void*)pixel_shader_detour,
+            .original = (void**)&g_real_pixel_shader,
         };
     Resolve* const resolves[RESOLVES] = {
             resolve_0_detour, resolve_1_detour, resolve_2_detour, resolve_3_detour, resolve_4_detour,
@@ -342,13 +373,18 @@ bool wsmod_game_locks_install() {
     for (size_t i = 0; i < RESOLVES; i++) {
         memcpy(resolve_bytes[i], RESOLVE_BYTES, sizeof RESOLVE_BYTES);
         resolve_bytes[i][RESOLVE_PENDING_AT] = RESOLVE_PENDING[i];
-        targets[n++] = (Target){RESOLVE_RVAS[i], resolve_bytes[i], (void*)resolves[i], (void**)&g_real_resolves[i]};
+        targets[n++] = (Target){
+                .rva = RESOLVE_RVAS[i], .bytes = resolve_bytes[i], .detour = (void*)resolves[i],
+                .original = (void**)&g_real_resolves[i]
+            };
     }
     targets[n++] = (Target){
-            HANDLE_RESOLVE_RVA, HANDLE_RESOLVE_BYTES, (void*)handle_resolve_detour, (void**)&g_real_handle_resolve,
+            .rva = HANDLE_RESOLVE_RVA, .bytes = HANDLE_RESOLVE_BYTES, .detour = (void*)handle_resolve_detour,
+            .original = (void**)&g_real_handle_resolve,
         };
     targets[n++] = (Target){
-            HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour, (void**)&g_real_handle_texture,
+            .rva = HANDLE_TEXTURE_RVA, .bytes = HANDLE_TEXTURE_BYTES, .detour = (void*)handle_texture_detour,
+            .original = (void**)&g_real_handle_texture,
         };
     static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2, "every target listed");
 

@@ -16,6 +16,8 @@
 #ifndef WSMOD_PARALLEL_DRAWS_GAME_LOCKS_H
 #define WSMOD_PARALLEL_DRAWS_GAME_LOCKS_H
 
+#include <stdint.h>
+
 /// Call once, from the feature's apply: checks the functions' code and hooks them all.
 ///
 /// @return False if a function is not the build this knows or cannot be hooked; the reason is logged.
@@ -26,6 +28,18 @@
 ///
 /// @param on  Whether threads are recording.
 void wsmod_game_locks_set_recording(bool on);
+
+/// What the lock cost since the last call, for debug_log_cost; the counts start again from 0.
+typedef struct {
+    uint64_t taken; ///< Times a thread took it (not counting taking it again while holding it).
+    uint64_t waited; ///< Times it was held by another thread, so the taker waited.
+    int64_t wait_ticks; ///< Performance-counter ticks spent waiting, summed.
+} WSModGameLocksCost;
+
+/// Call to read and restart the lock's cost.
+///
+/// @param out  Receives it.
+void wsmod_game_locks_take_cost(WSModGameLocksCost* out);
 
 /// Whether threads are recording (as last set).
 ///

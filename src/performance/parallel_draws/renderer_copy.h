@@ -40,6 +40,11 @@
 #define WSMOD_RENDERER_LOCK 0x18e0u ///< its lock: owner thread, count, waiters, event (4 x 8 bytes)
 #define WSMOD_RENDERER_CBUFFER_OFFSETS 0x1924u ///< int: constants are bound at offsets (*SetConstantBuffers1)
 #define WSMOD_RENDERER_CBUFFER_REBIND 0x1940u ///< int: 0 = unbind a slot before binding it at an offset
+/// Six uint32_t running counts that every draw adds to (+0x470 to +0x488: totals of draws, primitives and the like).
+/// A later pass reads them: when the recorded draws were missing from the game's renderer's counts, the models of
+/// the main scene came out black.
+#define WSMOD_RENDERER_COUNTS_AT 0x470u
+#define WSMOD_RENDERER_COUNTS 6u
 
 /// A copy.
 typedef struct WSModRendererCopy WSModRendererCopy;
@@ -82,6 +87,18 @@ typedef enum {
 /// @param renderer   The game's renderer object.
 /// @param direction  Which way to copy.
 void wsmod_renderer_copy_sync_maps(WSModRendererCopy* copy, void* renderer, WSModMapsDirection direction);
+
+/// Adds to `growth` how much the copy's running counts (WSMOD_RENDERER_COUNTS_AT) grew since its refresh.
+///
+/// @param copy    The copy, after recording.
+/// @param growth  Added to, count by count.
+void wsmod_renderer_copy_count_growth(const WSModRendererCopy* copy, uint32_t growth[WSMOD_RENDERER_COUNTS]);
+
+/// Adds `growth` to `renderer`'s running counts, as if the copies' draws had been made through it.
+///
+/// @param renderer  The game's renderer object.
+/// @param growth    What the copies' counts grew by.
+void wsmod_renderer_copy_add_counts(void* renderer, const uint32_t growth[WSMOD_RENDERER_COUNTS]);
 
 /// Whether `object` is this copy's renderer object.
 ///

@@ -2637,11 +2637,21 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     }
 }
 
+/// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
+/// now, so the filtered shadow is no longer fresh if those include the depth or the G-buffer, as at a draw seen by
+/// before_draw. They are never the shadow map's own draws, which stay on the immediate context.
+static void after_played_back(ID3D11DeviceContext* c) {
+    if (g_log_cost) {
+        cost_draw_seen(c);
+    }
+    filter_draw_seen(c);
+}
+
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .pixel_shader_made = pixel_shader_made,
         .vertex_shader_made = vertex_shader_made, .texture_making = texture_making,
         .before_draw = before_draw,
-        .after_draw = after_draw, .before_set_targets = before_set_targets,
+        .after_draw = after_draw, .before_set_targets = before_set_targets, .after_played_back = after_played_back,
     };
 
 /// Reads the settings and asks to be told about the game's device.

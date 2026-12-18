@@ -65,6 +65,10 @@ typedef struct {
     /// so it must be thread-safe, and it is not given the draw's arguments. These draws are never passed to
     /// before_draw or after_draw, so a listener that follows the immediate context's order of draws never sees them.
     ID3D11PixelShader* (*before_recorded_draw)(ID3D11DeviceContext* context);
+    /// After command lists of recorded draws were played back on the immediate context (wsmod_d3d11_played_back),
+    /// on the thread that renders: for a listener that notes when the game draws into its targets, the draws in
+    /// them were made with the targets and states bound now, as if seen by before_draw.
+    void (*after_played_back)(ID3D11DeviceContext* immediate);
 } WSModD3D11Listener;
 
 /// Registers a listener (the struct must outlive the process: a static one). The first call hooks
@@ -82,6 +86,12 @@ typedef struct {
 /// @param deferred  The deferred context; it must live as long as the process.
 /// @return False if the draw calls cannot be hooked or too many contexts are watched; the reason is logged.
 [[nodiscard]] bool wsmod_d3d11_watch_deferred(ID3D11DeviceContext* deferred);
+
+/// Call after playing command lists of the game's recorded draws back on the immediate context, on the thread that
+/// renders: tells each listener's after_played_back.
+///
+/// @param immediate  The immediate context.
+void wsmod_d3d11_played_back(ID3D11DeviceContext* immediate);
 
 /// From now on, logs every 10 seconds the CPU time each listener's callbacks take on the thread that renders (for a
 /// feature's debug_log_cost). Call it from apply, after wsmod_d3d11_listen.

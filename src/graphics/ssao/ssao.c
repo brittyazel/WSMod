@@ -1281,9 +1281,21 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_log("ssao: the game made its D3D11 device; waiting for its lighting shaders");
 }
 
+/// After the game's draws recorded on other threads were played back (parallel_draws): if the normal texture was
+/// bound, they drew into it, so the occlusion is no longer fresh, as at a draw seen by before_draw.
+static void after_played_back(ID3D11DeviceContext* c) {
+    if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
+        return;
+    }
+    if (g_normal_bound) {
+        g_fresh = false;
+        g_normal_bound = false;
+    }
+}
+
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .pixel_shader_made = pixel_shader_made, .before_draw = before_draw,
-        .before_set_targets = before_set_targets,
+        .before_set_targets = before_set_targets, .after_played_back = after_played_back,
     };
 
 /// Reads the settings and asks to be told about the game's device.
