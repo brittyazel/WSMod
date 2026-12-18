@@ -85,8 +85,8 @@ static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
         return g_last_detail;
     }
     ID3D11PixelShader* detail = nullptr;
-    UINT size = sizeof(detail);
-    if (FAILED(ID3D11PixelShader_GetPrivateData(bound, &DETAIL_GUID, &size, &detail)) || size != sizeof(detail)) {
+    UINT size = sizeof detail;
+    if (FAILED(ID3D11PixelShader_GetPrivateData(bound, &DETAIL_GUID, &size, &detail)) || size != sizeof detail) {
         detail = nullptr;
     }
     RELEASE(detail); // GetPrivateData added a reference; the game's shader holds one for as long as it lives
