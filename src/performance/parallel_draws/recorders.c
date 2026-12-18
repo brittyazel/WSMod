@@ -140,6 +140,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     }
     wsmod_game_renderer_lock(&holder);
     wsmod_renderer_copy_add_counts(renderer, growth); // the game's counts include the recorded draws
+    wsmod_d3d11_playing_back((ID3D11DeviceContext*)immediate);
     for (size_t i = 0; i < recorders; i++) {
         if (SUCCEEDED(g_recorders[i].result)) {
             ID3D11DeviceContext1_ExecuteCommandList(immediate, g_recorders[i].list, TRUE);

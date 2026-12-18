@@ -673,6 +673,14 @@ void wsmod_d3d11_recording_end(ID3D11DeviceContext* immediate, ID3D11DeviceConte
     }
 }
 
+void wsmod_d3d11_playing_back(ID3D11DeviceContext* immediate) {
+    for (size_t i = 0; i < g_listener_count; i++) {
+        if (g_listeners[i]->before_played_back) {
+            g_listeners[i]->before_played_back(immediate);
+        }
+    }
+}
+
 void wsmod_d3d11_played_back(ID3D11DeviceContext* immediate) {
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->after_played_back) {

@@ -80,6 +80,11 @@ typedef struct {
     /// After each such draw, on the thread that records it (for a listener that draws it again: wsmod_d3d11_redraw
     /// and wsmod_d3d11_set_targets work on the deferred context).
     void (*after_recorded_draw)(ID3D11DeviceContext* context, void* session, const WSModD3D11Draw* draw);
+    /// Before command lists of recorded draws are played back on the immediate context (wsmod_d3d11_playing_back), on
+    /// the thread that renders, once for all of them: their recording is over (what before_recorded_draw noted in
+    /// each session can be read), and what the listener puts on the immediate context now comes just before them (a
+    /// GPU timestamp, say).
+    void (*before_played_back)(ID3D11DeviceContext* immediate);
     /// After command lists of recorded draws were played back on the immediate context (wsmod_d3d11_played_back),
     /// on the thread that renders: for a listener that notes when the game draws into its targets, the draws in
     /// them were made with the targets and states bound now, as if seen by before_draw.
@@ -121,6 +126,12 @@ void wsmod_d3d11_recording_begin(ID3D11DeviceContext* immediate, ID3D11DeviceCon
 /// @param immediate  The immediate context.
 /// @param deferred   The deferred context.
 void wsmod_d3d11_recording_end(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred);
+
+/// Call right before playing command lists of the game's recorded draws back on the immediate context, on the thread
+/// that renders: tells each listener's before_played_back.
+///
+/// @param immediate  The immediate context.
+void wsmod_d3d11_playing_back(ID3D11DeviceContext* immediate);
 
 /// Call after playing command lists of the game's recorded draws back on the immediate context, on the thread that
 /// renders: tells each listener's after_played_back.
