@@ -1,7 +1,8 @@
 // registry - the list of every feature in src/features/
 //
 // The one place that names them all. The core never does: startup.c takes this list and runs the features
-// in order. Features that change how the game renders live in src/graphics/ and have their own registry there.
+// in order. Features that change how the game renders live in src/graphics/, and those that make it run faster in
+// src/performance/; each has its own registry there.
 // Adding a feature means a new folder here and a line in registry.c's FEATURES and in one of its settings groups.
 //
 // SPDX-License-Identifier: MIT
@@ -15,7 +16,7 @@
 
 #include <stddef.h>
 
-/// Call to get the features to run at startup, in the order they run. Run them before the graphics features.
+/// Call to get the features to run at startup, in the order they run. Run them before the performance and graphics features.
 ///
 /// @param count  Receives how many features the list has.
 /// @return The list; it has static lifetime.
@@ -26,11 +27,6 @@
 ///
 /// @return The group; it has static lifetime.
 [[nodiscard]] const WSModSettingsGroup* wsmod_features_server_group();
-
-/// Call to get the settings group of performance features (job_workers): after the graphics group.
-///
-/// @return The group; it has static lifetime.
-[[nodiscard]] const WSModSettingsGroup* wsmod_features_performance_group();
 
 /// Call to get the settings group of fixes that only some players need.
 ///

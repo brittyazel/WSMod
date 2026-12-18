@@ -52,8 +52,8 @@ host_tests = [
      files(src / 'features/frame_probe/object_ids.c')],
     ['frame_probe/options', 'features/frame_probe/test_options.c',
      files(src / 'features/frame_probe/options.c')],
-    ['job_workers/options', 'features/job_workers/test_options.c',
-     files(src / 'features/job_workers/options.c')],
+    ['job_workers/options', 'performance/job_workers/test_options.c',
+     files(src / 'performance/job_workers/options.c')],
     ['message_injector/message_patch', 'features/message_injector/test_message_patch.c',
      files(src / 'features/message_injector/message_patch.c')],
     ['message_injector/options', 'features/message_injector/test_options.c',
@@ -126,7 +126,8 @@ test('layering', find_program('bash'),
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(
-    'test_version', utils_sources, platform_sources, core_sources, feature_sources, graphics_sources, startup_sources, proxy_sources,
+    'test_version', utils_sources, platform_sources, core_sources, feature_sources, performance_sources, graphics_sources,
+    startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,

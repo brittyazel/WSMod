@@ -1,7 +1,7 @@
 // startup.c - what runs when, at startup
 //
 // Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook
-// runs the shipped features (the lists in features/registry.c, then graphics/registry.c), applies the byte patches
+// runs the shipped features (the lists in features/registry.c, performance/registry.c, then graphics/registry.c), applies the byte patches
 // and the mods, in that order, and continues into the real entry point. This keeps real work out of DllMain, which
 // runs under the loader lock. This file only decides what runs and when; the work itself is in core and features.
 //
@@ -21,6 +21,7 @@
 #include "core/settings.h"
 #include "features/registry.h"
 #include "graphics/registry.h"
+#include "performance/registry.h"
 #include "utils/text.h"
 
 // set by the build (meson.build) from the project version; the fallback keeps other builds working
@@ -75,14 +76,14 @@ static void run_features(const WSModFeature* const* features, size_t count) {
     }
 }
 
-/// Loads settings.ini, then runs the features in src/features/, then those in src/graphics/ (frame_probe, the last
-/// of the first list, has to hook D3D11 before the graphics features do).
+/// Loads settings.ini, then runs the features in src/features/, then those in src/performance/, then those in
+/// src/graphics/ (frame_probe, the last of the first list, has to hook D3D11 before the graphics features do).
 static void apply_features() {
     // the groups of a new settings.ini, in the order they are written: the settings players change most first
     const WSModSettingsGroup groups[] = {
             *wsmod_features_server_group(),
             *wsmod_graphics_settings_group(),
-            *wsmod_features_performance_group(),
+            *wsmod_performance_settings_group(),
             *wsmod_features_fixes_group(),
             *wsmod_features_diagnostics_group(),
         };
@@ -90,6 +91,8 @@ static void apply_features() {
 
     size_t count;
     const WSModFeature* const* features = wsmod_features_list(&count);
+    run_features(features, count);
+    features = wsmod_performance_list(&count);
     run_features(features, count);
     features = wsmod_graphics_list(&count);
     run_features(features, count);

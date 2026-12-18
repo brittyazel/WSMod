@@ -181,7 +181,8 @@ enabled = no
 | `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, the shared Direct3D 11 hooks, files, DLL loading, process facts, stack traces, log) |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
 | `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `job_workers`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
+| `src/performance/` | the features that make the game run faster (`job_workers`), each a feature like those in `src/features/` and held to the same rules |
 | `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`), each a feature like those in `src/features/` and held to the same rules; they share the Direct3D 11 hooks in `src/platform/` |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |

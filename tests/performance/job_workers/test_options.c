@@ -7,7 +7,7 @@
 
 #include "support/check.h"
 #include "support/options_check.h"
-#include "features/job_workers/options.h"
+#include "performance/job_workers/options.h"
 
 OPTIONS_READER(read_job_workers, WSModJobWorkersOptions, wsmod_job_workers_options_read)
 

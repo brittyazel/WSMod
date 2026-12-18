@@ -1,0 +1,36 @@
+// registry.c - the list of shipped performance features
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "registry.h"
+
+#include "job_workers/job_workers.h"
+
+// the order they run in
+static const WSModFeature* const FEATURES[] = {
+        &wsmod_job_workers_feature,
+    };
+
+// The sections of a new settings.ini under the PERFORMANCE banner.
+static const WSModFeature* const SETTINGS_ORDER[] = {
+        &wsmod_job_workers_feature,
+    };
+static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
+
+// the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
+#define PERFORMANCE_BANNER \
+        "# PERFORMANCE: a higher frame rate. On by default.\n"
+
+static const WSModSettingsGroup GROUP = WSMOD_SETTINGS_GROUP(SETTINGS_ORDER, PERFORMANCE_BANNER);
+
+/// Returns the static list.
+const WSModFeature* const* wsmod_performance_list(size_t* count) {
+    *count = sizeof FEATURES / sizeof FEATURES[0];
+    return FEATURES;
+}
+
+/// Returns the static group.
+const WSModSettingsGroup* wsmod_performance_settings_group() {
+    return &GROUP;
+}

@@ -93,9 +93,6 @@ feature_sources = files(
     'src/features/frame_probe/frame_probe.c',
     'src/features/frame_probe/frame_record.c',
     'src/features/frame_probe/object_ids.c',
-    'src/features/job_workers/job_workers.c',
-    'src/features/job_workers/level_dispatch.c',
-    'src/features/job_workers/options.c',
     'src/features/message_injector/options.c',
     'src/features/message_injector/message_injector.c',
     'src/features/message_injector/message_patch.c',
@@ -134,6 +131,15 @@ graphics_sources = files(
     'src/graphics/terrain_fine_detail/terrain_fine_detail.c',
 )
 
+# src/performance/: the features that make the game run faster, each in its own folder, built like those in
+# src/features/. Its registry.c is the one place that lists them all.
+performance_sources = files(
+    'src/performance/registry.c',
+    'src/performance/job_workers/job_workers.c',
+    'src/performance/job_workers/level_dispatch.c',
+    'src/performance/job_workers/options.c',
+)
+
 # src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both
 # core and the lists of features.
 startup_sources = files('src/startup.c')
@@ -167,7 +173,8 @@ minhook = static_library(
 # This is the DLL that is dropped next to WildStar64.exe as VERSION.dll
 loader_args = ['-static-libgcc', '-Wl,--kill-at', '-Wl,--no-insert-timestamp'] # no PE timestamp: rebuilds match
 shared_library(
-    'version', utils_sources, platform_sources, core_sources, feature_sources, graphics_sources, startup_sources, proxy_sources,
+    'version', utils_sources, platform_sources, core_sources, feature_sources, performance_sources, graphics_sources,
+    startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
     link_with : minhook,
