@@ -5,12 +5,12 @@
 
 #include "recorders.h"
 
-#include "context_state.h"
 #include "game_locks.h"
 #include "game_renderer.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/d3d11_hooks.h"
+#include "../../platform/d3d11_state.h"
 #include "../../platform/log.h"
 
 #include <stdatomic.h>
@@ -32,7 +32,7 @@ typedef struct {
 static Recorder g_recorders[WSMOD_MAX_RECORDERS];
 static size_t g_recorder_count;
 static WSModRouter* g_router;
-static WSModContextState* g_state; ///< The immediate context's state at the fork.
+static WSModD3D11State* g_state; ///< The immediate context's state at the fork.
 static atomic_long g_pending; ///< Threads still recording; the last one sets g_done.
 static HANDLE g_done;
 /// The fork's renderer, which every recorder copies, and what each records.
@@ -43,7 +43,7 @@ static WSModRecordRange* g_record;
 static void record_share(Recorder* recorder) {
     recorder->began = wsmod_clock_ticks();
     ID3D11DeviceContext1* deferred = wsmod_renderer_copy_context(recorder->copy);
-    wsmod_context_state_write(g_state, deferred);
+    wsmod_d3d11_state_write(g_state, deferred, WSMOD_D3D11_STATE_ONTO_EMPTY); // as a command list starts
     wsmod_renderer_copy_refresh(recorder->copy, g_fork_renderer);
     wsmod_router_set_thread_copy(g_router, wsmod_renderer_copy_object(recorder->copy));
     g_record(recorder->share.first, recorder->share.end);
@@ -96,7 +96,7 @@ static bool make_recorder(Recorder* recorder, ID3D11Device* device, const bool w
 
 bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint32_t threads) {
     g_router = router;
-    g_state = wsmod_context_state_create();
+    g_state = wsmod_d3d11_state_create();
     g_done = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (!g_state || !g_done || !make_recorder(&g_recorders[0], device, false)) {
         return false;
@@ -123,7 +123,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     report->start = wsmod_clock_ticks();
     void* holder = nullptr;
     wsmod_game_renderer_lock(&holder);
-    wsmod_context_state_read(g_state, immediate);
+    wsmod_d3d11_state_read(g_state, immediate);
     wsmod_game_renderer_unlock(&holder);
     g_fork_renderer = renderer;
     WSModWorkRange shares[WSMOD_MAX_RECORDERS];
@@ -146,7 +146,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     }
     wsmod_game_locks_set_recording(false);
     wsmod_game_locks_finish_deferred(); // the loads the recording threads found unfinished, finished here
-    wsmod_context_state_clear(g_state); // each deferred context holds its own references now
+    wsmod_d3d11_state_clear(g_state); // each deferred context holds its own references now
     report->recorded = wsmod_clock_ticks();
 
     bool all_finished = true;

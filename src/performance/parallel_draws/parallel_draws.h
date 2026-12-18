@@ -9,7 +9,7 @@
 //     batch a handler would draw is only noted, and the models' batches are recorded when they come in one run.
 // The noted calls are then shared out among the main thread and the recording threads (`threads`, auto by default:
 // as many as job_workers gives the game's job system). Each draws its share through its own copy of the renderer
-// (renderer_copy), which records onto its own deferred context given the immediate context's state (context_state),
+// (renderer_copy), which records onto its own deferred context given the immediate context's state (platform's d3d11_state),
 // with every call the game makes on its renderer sent to the calling thread's copy (router). The game's code that
 // makes or loads things on first use runs under a lock while threads record (game_locks). The main thread then plays
 // the command lists back in order, keeping the immediate context's state, and adds what the copies drew to the

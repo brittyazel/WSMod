@@ -3,7 +3,7 @@
 // The game's renderer (C_140b61270, the D3D11 wrapper at PTR_140c65670, build 16042) is one 0x21e0-byte object that
 // keeps a cache of the D3D11 state it has bound and issues every draw on the immediate context, under its own lock.
 // A copy is a byte-for-byte copy of it taken at a fork (wsmod_renderer_copy_refresh); with the deferred context given
-// the immediate context's state at the fork (context_state), the copied cache matches what is bound, so the copy
+// the immediate context's state at the fork (platform's d3d11_state), the copied cache matches what is bound, so the copy
 // draws exactly as the original would have from there. What happens to each part of the object:
 //
 //   +0x0000          vtable           the router's table for copies: the original methods, except slots 32-35
