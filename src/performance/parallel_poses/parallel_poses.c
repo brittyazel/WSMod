@@ -123,14 +123,18 @@ static uint32_t g_seen_frame;
 
 // debug_log_visibility: the frame's pose updates (any thread), each with its model and time, then sorted at the
 // next frame's start by what the frame's recorded passes drew (drawn_models)
-/// One pose the game evaluated (through its own calls: the pool's, evaluated ahead, are not counted; nor calls that
-/// found the pose current).
+/// One call of the game's pose update that did work (through its own calls: the pool's, evaluated ahead, are not
+/// counted). A call that did work moved the pose's stamp, or took at least MIN_POSE_WORK_MS: the stamp moves only at a
+/// model's first evaluation in a frame, and later ones for other flags leave it; a call that finds the pose current
+/// returns in ~0.1 us.
 typedef struct {
     const void* model;
     int64_t ticks;
     bool main; ///< on the main thread
 } PoseRecord;
-static constexpr size_t MAX_POSE_RECORDS = 8192;
+static constexpr size_t MAX_POSE_RECORDS = 65536;
+static constexpr double MIN_POSE_WORK_MS = 0.001;
+static int64_t g_min_pose_ticks = 1; ///< MIN_POSE_WORK_MS in the clock's ticks
 static PoseRecord g_pose_records[MAX_POSE_RECORDS];
 static atomic_size_t g_pose_record_count;
 static atomic_ullong g_pose_records_lost; ///< updates past MAX_POSE_RECORDS in a frame
@@ -501,7 +505,7 @@ static float* lookup_detour(uint8_t* model, float* out, const uint32_t bone, con
 }
 
 /// Replacement for FUN_140300dd0 (see PoseUpdate): claims the model unless this thread is evaluating ahead, and with
-/// debug_log_visibility notes each outermost call that evaluated the pose (its stamp moved) with its model and time.
+/// debug_log_visibility notes each outermost call that did work (see PoseRecord) with its model and time.
 ///
 /// @param model  The model.
 /// @param flags  What the pose must have.
@@ -518,9 +522,9 @@ static uint64_t pose_detour(uint8_t* model, const uint32_t flags) {
     const int64_t start = outermost ? wsmod_clock_ticks() : 0;
     const uint64_t result = g_real_pose(model, flags);
     t_pose_depth--;
-    // only an update that evaluated the pose (its stamp moved): most calls find it current and return at once
-    if (outermost && wsmod_game_model_stamp(model) != stamp) {
-        const int64_t ticks = wsmod_clock_ticks() - start;
+    const int64_t ticks = outermost ? wsmod_clock_ticks() - start : 0;
+    // only a call that did work: most find the pose current and return at once
+    if (outermost && (wsmod_game_model_stamp(model) != stamp || ticks >= g_min_pose_ticks)) {
         const size_t index = atomic_fetch_add_explicit(&g_pose_record_count, 1, memory_order_relaxed);
         if (index < MAX_POSE_RECORDS) {
             g_pose_records[index] = (PoseRecord){
@@ -570,6 +574,9 @@ static void apply(const WSModIniSection* settings) {
     g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
     if (options.debug_log_visibility) {
         wsmod_drawn_models_want(); // parallel_draws notes its passes' models
+        const double tick_ms = wsmod_clock_ms(1);
+        const int64_t ticks = tick_ms > 0.0 ? (int64_t)ceil(MIN_POSE_WORK_MS / tick_ms) : 1;
+        g_min_pose_ticks = ticks > 0 ? ticks : 1;
     }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_poses_off", 1000);
     const uint32_t threads = wsmod_parallel_poses_threads(&options, wsmod_job_system_workers(),
