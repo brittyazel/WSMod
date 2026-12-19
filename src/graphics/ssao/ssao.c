@@ -165,10 +165,14 @@ static bool g_lit_saved; // the round's lit image was copied before its light (d
 
 // Whether our first texture holds the finished occlusion of the G-buffer as it is now. Set when it is worked out;
 // cleared when the game binds the G-buffer's normal texture as a render target (the clutter round and the next
-// frame draw into it), when the views or the size change. While set, a round only applies it: one cheap pass
+// frame draw into it), when the views or the size change, and at the end of every frame. While set, a round only applies it: one cheap pass
 // instead of the occlusion and two blurs.
 static bool g_fresh;
-// Whether the game's render targets now include the G-buffer's normal texture (followed while g_fresh is set). The
+// What g_fresh would still be if a frame's end did not clear it (before_present): kept up like it, so a round that
+// works the occlusion out only because of the frame's end is counted (g_stale_reuses).
+static bool g_carried;
+static unsigned g_stale_reuses;
+// Whether the game's render targets now include the G-buffer's normal texture (followed while g_fresh or g_carried is set). The
 // occlusion stops being fresh at the game's next draw into it, not at the bind: the game binds it between the two
 // halves of a round in some scenes without drawing into it.
 static bool g_normal_bound;
@@ -335,6 +339,7 @@ static bool ready_for(const UINT width, const UINT height) {
     }
     if (g_res.width != width || g_res.height != height) {
         g_fresh = false;
+        g_carried = false;
         release_textures();
         const UINT ao_width = (width + g_scale - 1) / g_scale;
         const UINT ao_height = (height + g_scale - 1) / g_scale;
@@ -483,6 +488,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
             wsmod_d3d11_draw(c, 3, 0);
         }
         g_fresh = true;
+        g_carried = false;
         g_normal_bound = false; // the game's lighting reads the normals, so they are not one of its targets now
     }
 
@@ -547,6 +553,7 @@ static void forget_normal_texture() {
     g_scene.normal_backup = nullptr;
     g_scene.normal_texture = nullptr;
     g_fresh = false; // a new copy holds nothing yet
+    g_carried = false;
 }
 
 /// Makes a target on the texture behind the normal view, and a texture to copy it into, once per texture (a new
@@ -615,6 +622,7 @@ static void take_camera(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
     if (views[0] != g_scene.normal || views[1] != g_scene.depth) {
         g_fresh = false;
+        g_carried = false;
         if (g_trace && (++g_trace_view_changes <= 20 || g_trace_view_changes % 600 == 0)) {
             wsmod_log("ssao trace: the camera's views changed (%u times so far): normals %p -> %p, depth %p -> %p",
                       g_trace_view_changes, (void*)g_scene.normal, (void*)views[0], (void*)g_scene.depth,
@@ -860,6 +868,14 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     }
     g_outcome = OUTCOME_APPLIED;
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
+    if (!g_fresh && g_carried) {
+        const unsigned count = ++g_stale_reuses;
+        if (count == 1 || count % 600 == 0) {
+            wsmod_log("ssao: a lighting round would have reused an earlier frame's occlusion (%u times so far); "
+                      "worked out again", count);
+        }
+    }
+    g_carried = false;
     if (!g_fresh) {
         // while fresh, the game has not drawn into the normals since the last round put their alpha back from the
         // copy, so the copy still holds them
@@ -1043,6 +1059,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     if (g_normal_bound) {
         g_fresh = false; // the game draws into the normal texture
+        g_carried = false;
         g_normal_bound = false;
     }
     ID3D11PixelShader* bound = nullptr;
@@ -1086,7 +1103,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 /// @param depth    The depth-stencil view (not used).
 static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
                                [[maybe_unused]] ID3D11DepthStencilView* depth) {
-    if (!g_fresh || g_in_passes || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
+    if ((!g_fresh && !g_carried) || g_in_passes || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
         c != atomic_load_explicit(&g_context, memory_order_relaxed) || !g_scene.normal_texture) {
         return;
     }
@@ -1211,13 +1228,24 @@ static void after_played_back(ID3D11DeviceContext* c) {
     }
     if (g_normal_bound) {
         g_fresh = false;
+        g_carried = false;
         g_normal_bound = false;
     }
+}
+
+/// At the end of each frame (before Present): the occlusion is worked out again for the next frame, even if no draw
+/// into the normals was seen, so a round never applies an earlier frame's.
+///
+/// @param swap_chain  Unused.
+static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+    g_carried = g_fresh;
+    g_fresh = false;
 }
 
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .pixel_shader_made = pixel_shader_made, .before_draw = before_draw,
         .before_set_targets = before_set_targets, .after_played_back = after_played_back,
+        .before_present = before_present,
     };
 
 /// Reads the settings and asks to be told about the game's device.

@@ -2043,6 +2043,11 @@ static struct {
     ID3D11Resource* depth; // the hardware depth the shadow was worked out from (identity only)
     bool shadow_fresh;
     bool copy_fresh;
+    // what shadow_fresh and copy_fresh would still be if a frame's end did not clear them (before_present): kept up
+    // like them, so a pass that only the frame's end made run is counted (stale_reuses)
+    bool shadow_carried;
+    bool copy_carried;
+    unsigned stale_reuses; // filter passes that would have reused an earlier frame's shadow or copy
     bool depth_target; // the game's depth target now is that depth, writable
     bool gbuffer_target; // the G-buffer texture is one of the game's render targets now
     bool in_passes; // our own OMSetRenderTargets calls are not the game's
@@ -2122,6 +2127,8 @@ static void forget_filter_textures() {
     g_filter_res.shadow_view = nullptr;
     g_filter_res.shadow_fresh = false;
     g_filter_res.copy_fresh = false;
+    g_filter_res.shadow_carried = false;
+    g_filter_res.copy_carried = false;
 }
 
 /// Our textures for the G-buffer texture behind `view` (the copy, and the R8G8 shadow), made once per texture: those
@@ -2235,6 +2242,34 @@ static bool have_sampler(ID3D11SamplerState* game) {
     return true;
 }
 
+/// At the filter's passes: counts, and logs, a pass that runs only because the frame's end made the shadow or the
+/// copy stale (before_present): without that, this lighting draw would have read an earlier frame's.
+static void note_stale_reuse() {
+    const bool stale = (g_filter_res.shadow_carried && !g_filter_res.shadow_fresh) ||
+        (g_filter_res.copy_carried && !g_filter_res.copy_fresh);
+    g_filter_res.shadow_carried = false;
+    g_filter_res.copy_carried = false;
+    if (!stale) {
+        return;
+    }
+    const unsigned count = ++g_filter_res.stale_reuses;
+    if (count == 1 || count % 600 == 0) {
+        wsmod_log("shadows: the filter would have reused an earlier frame's shadow (%u times so far); worked out "
+                  "again", count);
+    }
+}
+
+/// At the end of each frame (before Present): the filter's shadow and copy are worked out again for the next frame,
+/// even if no draw into the scene was seen, so a lighting draw never reads an earlier frame's.
+///
+/// @param swap_chain  Unused.
+static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+    g_filter_res.shadow_carried = g_filter_res.shadow_fresh;
+    g_filter_res.copy_carried = g_filter_res.copy_fresh;
+    g_filter_res.shadow_fresh = false;
+    g_filter_res.copy_fresh = false;
+}
+
 /// The pixel-shader slots the filter's passes bind their own objects in: b1-b2, t10-t11 and s10.
 static const WSModD3D11PassSlots FILTER_SLOTS = {
         .constants = {.first = 1, .count = 2}, .textures = {.first = 10, .count = 2},
@@ -2282,6 +2317,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         ID3D11DeviceContext_PSSetShaderResources(c, 11, 1, &g_chars.view);
     }
 
+    note_stale_reuse();
     if (!g_filter_res.shadow_fresh) {
         const int timing = cost_begin(c, COST_FILTER);
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_filter_res.shadow_target, nullptr);
@@ -2290,6 +2326,8 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         wsmod_d3d11_draw(c, 3, 0);
         g_filter_res.shadow_fresh = true;
         g_filter_res.copy_fresh = false;
+        g_filter_res.shadow_carried = false;
+        g_filter_res.copy_carried = false;
         g_filter_counts[1]++;
         cost_end(c, timing);
     }
@@ -2304,6 +2342,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         ID3D11DeviceContext_PSSetShader(c, g_filter_res.compose, nullptr, 0);
         wsmod_d3d11_draw(c, 3, 0);
         g_filter_res.copy_fresh = true;
+        g_filter_res.copy_carried = false;
         g_filter_counts[2]++;
         cost_end(c, timing);
     }
@@ -2349,6 +2388,7 @@ static bool filter_draw(ID3D11DeviceContext* c) {
         if (depth_resource != g_filter_res.depth) {
             g_filter_res.depth = depth_resource; // identity only
             g_filter_res.shadow_fresh = false;
+            g_filter_res.shadow_carried = false;
         }
         WSMOD_RELEASE(depth_resource);
         run_filter_passes(c);
@@ -2407,6 +2447,7 @@ static void filter_targets_set(const UINT count, ID3D11RenderTargetView* const* 
     }
     if (g_filter_res.gbuffer_target) {
         g_filter_res.copy_fresh = false;
+        g_filter_res.copy_carried = false;
     }
 }
 
@@ -2418,7 +2459,8 @@ static bool g_last_depth_writes;
 ///
 /// @param c  The immediate context.
 static void filter_draw_seen(ID3D11DeviceContext* c) {
-    if (!g_filter_res.shadow_fresh || (!g_filter_res.depth_target && !g_filter_res.gbuffer_target)) {
+    if ((!g_filter_res.shadow_fresh && !g_filter_res.shadow_carried) ||
+        (!g_filter_res.depth_target && !g_filter_res.gbuffer_target)) {
         return;
     }
     bool writes = g_filter_res.gbuffer_target;
@@ -2444,6 +2486,7 @@ static void filter_draw_seen(ID3D11DeviceContext* c) {
     }
     if (writes) {
         g_filter_res.shadow_fresh = false;
+        g_filter_res.shadow_carried = false;
     }
 }
 
@@ -2545,6 +2588,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         }
         cost_map_bound(c);
         g_filter_res.shadow_fresh = false; // a new map: the filter's shadow is worked out again
+        g_filter_res.shadow_carried = false;
         latch_zoom(c);
         if (g_characters) {
             if (g_chars.clear_due) {
@@ -2969,6 +3013,7 @@ static const WSModD3D11Listener LISTENER = {
         .after_draw = after_draw, .before_set_targets = before_set_targets, .after_played_back = after_played_back,
         .recording_allowed = recording_allowed, .recording_begin = recording_begin, .recording_end = recording_end,
         .before_recorded_draw = before_recorded_draw, .after_recorded_draw = after_recorded_draw,
+        .before_present = before_present,
     };
 
 /// Reads the settings and asks to be told about the game's device.
