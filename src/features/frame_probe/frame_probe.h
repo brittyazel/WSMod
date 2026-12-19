@@ -12,9 +12,10 @@
 // gets the textures and samplers its first draw's pixel shader reads (size, format, mips; filter, anisotropy, LOD
 // bias). The file is deleted when it is seen. Changes nothing about the game.
 //
-// How: hooks d3d11!D3D11CreateDevice and dxgi!CreateDXGIFactory/CreateDXGIFactory1; on the game's device the
-// methods that make textures and shaders, on its immediate context the draw, clear, copy and dispatch methods, and on
-// its swap chain Present, Present1 and ResizeBuffers.
+// How: listens to platform's shared D3D11 hooks (d3d11/hooks) for the textures and shaders the game's device makes,
+// the game's draws, clears, copies and dispatches on its immediate context, and its swap chain's frames. So it can be
+// on together with the graphics features: it sees the game's own calls, not theirs, and while it captures it asks
+// parallel_draws to draw on the immediate context, where the draws are seen.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

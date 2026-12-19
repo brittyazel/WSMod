@@ -27,7 +27,7 @@ static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must lis
 
 // the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
 #define GRAPHICS_BANNER \
-        "# GRAPHICS: better rendering. On by default; none of them can be on together with frame_probe.\n"
+        "# GRAPHICS: better rendering. On by default.\n"
 
 static const WSModSettingsGroup GROUP = WSMOD_SETTINGS_GROUP(SETTINGS_ORDER, GRAPHICS_BANNER);
 

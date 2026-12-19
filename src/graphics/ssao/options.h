@@ -46,8 +46,7 @@ typedef struct {
 #define WSMOD_SSAO_DESCRIPTION \
     "# On by default. Ambient occlusion: darkens creases, corners and the ground under things, which the game's\n" \
     "# lighting leaves as bright as open surfaces. It darkens the sky's light fully and the sun's and lamps' light by\n" \
-    "# direct_light_percent; fog, water, particles and the interface are not touched. Cannot be on together with\n" \
-    "# frame_probe.\n"
+    "# direct_light_percent; fog, water, particles and the interface are not touched.\n"
 
 /// The text of the [ssao] section for a new settings.ini, without the [ssao] line. It reads back as
 /// the defaults; a test checks that.

@@ -1,4 +1,4 @@
-// frame_probe.c - the hooks, the trigger file and the capture
+// frame_probe.c - the trigger file, the capture, and what the shared D3D11 hooks tell it
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -9,15 +9,14 @@
 #include "object_ids.h"
 #include "options.h"
 
+#include "../../platform/com.h"
+#include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
-#include "../../platform/game/image.h"
-#include "../../platform/hook.h"
 #include "../../platform/log.h"
 
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11.h>
-#include <dxgi1_2.h>
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -27,137 +26,18 @@
 #define TRIGGER_RELATIVE_PATH "wsmod\\capture_frame"
 #define POLL_MILLISECONDS 500
 
-
-// interface ids, written out so the loader needs no GUID library
-static constexpr GUID TEXTURE2D_IID = {
-        .Data1 = 0x6f15aaf2, .Data2 = 0xd208, .Data3 = 0x4e89, .Data4 = {0x9a, 0xb4, 0x48, 0x95, 0x35, 0xd3, 0x4f, 0x9c}
-    };
-static constexpr GUID FACTORY2_IID = {
-        .Data1 = 0x50c83a1c, .Data2 = 0xe072, .Data3 = 0x4c48, .Data4 = {0x87, 0xb0, 0x36, 0x30, 0xfa, 0x36, 0xa6, 0xd0}
-    };
-static constexpr GUID SWAP_CHAIN1_IID = {
-        .Data1 = 0x790a45f7, .Data2 = 0x0d42, .Data3 = 0x4876, .Data4 = {0x98, 0x3a, 0x0a, 0x55, 0xcf, 0xe6, 0xf4, 0xaa}
-    };
-
-/// d3d11!D3D11CreateDevice: makes the device and its immediate context.
-typedef HRESULT WINAPI CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE driver_type, HMODULE software, UINT flags,
-                                    const D3D_FEATURE_LEVEL* levels, UINT level_count, UINT sdk_version,
-                                    ID3D11Device** device, D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context);
-/// dxgi!CreateDXGIFactory and CreateDXGIFactory1: make a DXGI factory with the interface `iid`.
-typedef HRESULT WINAPI CreateFactory(REFIID iid, void** factory);
-/// IDXGIFactory::CreateSwapChain: makes the swap chain for a window.
-typedef HRESULT STDMETHODCALLTYPE CreateSwapChain(IDXGIFactory* factory, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
-                                                  IDXGISwapChain** swap_chain);
-/// IDXGIFactory2::CreateSwapChainForHwnd: the same, the newer way.
-typedef HRESULT STDMETHODCALLTYPE CreateSwapChainForHwnd(IDXGIFactory2* factory, IUnknown* device, HWND window,
-                                                         const DXGI_SWAP_CHAIN_DESC1* desc,
-                                                         const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen,
-                                                         IDXGIOutput* output, IDXGISwapChain1** swap_chain);
-/// IDXGISwapChain::Present: shows the finished frame.
-typedef HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* swap_chain, UINT interval, UINT flags);
-/// IDXGISwapChain1::Present1: the same, with dirty rectangles and scrolling.
-typedef HRESULT STDMETHODCALLTYPE Present1(IDXGISwapChain1* swap_chain, UINT interval, UINT flags,
-                                           const DXGI_PRESENT_PARAMETERS* parameters);
-/// IDXGISwapChain::ResizeBuffers: changes the size or format of the swap chain's buffers.
-typedef HRESULT STDMETHODCALLTYPE ResizeBuffers(IDXGISwapChain* swap_chain, UINT count, UINT width, UINT height,
-                                                DXGI_FORMAT format, UINT flags);
-/// ID3D11Device::CreateTexture2D: makes a 2D texture, from `initial` if that is not nullptr.
-typedef HRESULT STDMETHODCALLTYPE CreateTexture2D(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
-                                                  const D3D11_SUBRESOURCE_DATA* initial, ID3D11Texture2D** texture);
-/// ID3D11Device::CreateVertexShader: makes a vertex shader from its bytecode.
-typedef HRESULT STDMETHODCALLTYPE CreateVertexShader(ID3D11Device* device, const void* bytecode, SIZE_T size,
-                                                     ID3D11ClassLinkage* linkage, ID3D11VertexShader** shader);
-/// ID3D11Device::CreatePixelShader: makes a pixel shader from its bytecode.
-typedef HRESULT STDMETHODCALLTYPE CreatePixelShader(ID3D11Device* device, const void* bytecode, SIZE_T size,
-                                                    ID3D11ClassLinkage* linkage, ID3D11PixelShader** shader);
-/// ID3D11DeviceContext::Draw: draws `count` vertices from `first`.
-typedef void STDMETHODCALLTYPE Draw(ID3D11DeviceContext* context, UINT count, UINT first);
-/// ID3D11DeviceContext::DrawIndexed: draws `count` indices from `first`, each added to `base`.
-typedef void STDMETHODCALLTYPE DrawIndexed(ID3D11DeviceContext* context, UINT count, UINT first, INT base);
-/// ID3D11DeviceContext::DrawInstanced: draws `instances` copies of `count` vertices from `first`.
-typedef void STDMETHODCALLTYPE DrawInstanced(ID3D11DeviceContext* context, UINT count, UINT instances, UINT first,
-                                             UINT first_instance);
-/// ID3D11DeviceContext::DrawIndexedInstanced: draws `instances` copies of `count` indices from `first`.
-typedef void STDMETHODCALLTYPE DrawIndexedInstanced(ID3D11DeviceContext* context, UINT count, UINT instances,
-                                                    UINT first, INT base, UINT first_instance);
-/// ID3D11DeviceContext::Dispatch: runs the bound compute shader over x by y by z thread groups.
-typedef void STDMETHODCALLTYPE Dispatch(ID3D11DeviceContext* context, UINT x, UINT y, UINT z);
-/// ID3D11DeviceContext::ClearRenderTargetView: fills a render target with one colour.
-typedef void STDMETHODCALLTYPE ClearRenderTargetView(ID3D11DeviceContext* context, ID3D11RenderTargetView* view,
-                                                     const FLOAT color[4]);
-/// ID3D11DeviceContext::ClearDepthStencilView: fills a depth target's depth and/or stencil, as `flags` say.
-typedef void STDMETHODCALLTYPE ClearDepthStencilView(ID3D11DeviceContext* context, ID3D11DepthStencilView* view,
-                                                     UINT flags, FLOAT depth, UINT8 stencil);
-/// ID3D11DeviceContext::CopyResource: copies one whole resource into another.
-typedef void STDMETHODCALLTYPE CopyResource(ID3D11DeviceContext* context, ID3D11Resource* to, ID3D11Resource* from);
-/// ID3D11DeviceContext::CopySubresourceRegion: copies the `box` of one subresource to (x, y, z) in another.
-typedef void STDMETHODCALLTYPE CopySubresourceRegion(ID3D11DeviceContext* context, ID3D11Resource* to, UINT to_sub,
-                                                     UINT x, UINT y, UINT z, ID3D11Resource* from, UINT from_sub,
-                                                     const D3D11_BOX* box);
-/// ID3D11DeviceContext::ResolveSubresource: resolves a multisampled subresource into a single-sampled one.
-typedef void STDMETHODCALLTYPE ResolveSubresource(ID3D11DeviceContext* context, ID3D11Resource* to, UINT to_sub,
-                                                  ID3D11Resource* from, UINT from_sub, DXGI_FORMAT format);
-
-// declared through the types, so the compiler checks that each detour matches the function it replaces
-static CreateDevice create_device_detour;
-static CreateFactory create_factory_detour;
-static CreateFactory create_factory1_detour;
-static CreateSwapChain create_swap_chain_detour;
-static CreateSwapChainForHwnd create_swap_chain_for_hwnd_detour;
-static Present present_detour;
-static Present1 present1_detour;
-static ResizeBuffers resize_buffers_detour;
-static CreateTexture2D create_texture2d_detour;
-static CreateVertexShader create_vertex_shader_detour;
-static CreatePixelShader create_pixel_shader_detour;
-static Draw draw_detour;
-static DrawIndexed draw_indexed_detour;
-static DrawInstanced draw_instanced_detour;
-static DrawIndexedInstanced draw_indexed_instanced_detour;
-static Dispatch dispatch_detour;
-static ClearRenderTargetView clear_rtv_detour;
-static ClearDepthStencilView clear_dsv_detour;
-static CopyResource copy_resource_detour;
-static CopySubresourceRegion copy_region_detour;
-static ResolveSubresource resolve_detour;
-
-static CreateDevice* g_real_create_device;
-static CreateFactory* g_real_create_factory;
-static CreateFactory* g_real_create_factory1;
-static CreateSwapChain* g_real_create_swap_chain;
-static CreateSwapChainForHwnd* g_real_create_swap_chain_for_hwnd;
-static Present* g_real_present;
-static Present1* g_real_present1;
-static ResizeBuffers* g_real_resize_buffers;
-static CreateTexture2D* g_real_create_texture2d;
-static CreateVertexShader* g_real_create_vertex_shader;
-static CreatePixelShader* g_real_create_pixel_shader;
-static Draw* g_real_draw;
-static DrawIndexed* g_real_draw_indexed;
-static DrawInstanced* g_real_draw_instanced;
-static DrawIndexedInstanced* g_real_draw_indexed_instanced;
-static Dispatch* g_real_dispatch;
-static ClearRenderTargetView* g_real_clear_rtv;
-static ClearDepthStencilView* g_real_clear_dsv;
-static CopyResource* g_real_copy_resource;
-static CopySubresourceRegion* g_real_copy_region;
-static ResolveSubresource* g_real_resolve;
-
 // numbers for the game's textures and shaders; objects can be made on any thread, so the tables are behind a lock
 static SRWLOCK g_ids_lock = SRWLOCK_INIT;
 static WSModObjectIds g_textures;
 static WSModObjectIds g_vertex_shaders;
 static WSModObjectIds g_pixel_shaders;
 
-static bool g_device_hooked;
-static bool g_factory_hooked;
-static bool g_swap_chain_hooked;
-static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; only compared, never used
+static atomic_bool g_swap_chain_seen; // the game has made its swap chain, so a capture can start at its Present
 
 static WSModFileSwitch g_trigger; // looked for each time the watcher wakes
 static uint32_t g_frames = WSMOD_FRAME_PROBE_DEFAULT_FRAMES;
 static bool g_detail; // also log each pass's pixel shader textures and samplers
-static atomic_bool g_armed; // set by the watcher thread, taken by Present
+static atomic_bool g_armed; // set by the watcher thread, taken at the next Present
 
 // the capture, only touched by the thread that renders (the immediate context and Present)
 static bool g_capturing;
@@ -513,127 +393,123 @@ static void record_draw(ID3D11DeviceContext* context, const char* call, const UI
     g_pending = true;
 }
 
-/// Tells whether a call should be logged: it is the game's immediate context and a capture is running. The context is
-/// checked first: the hooks also run for other threads' (deferred) contexts, and only the thread that renders, which
-/// alone uses the immediate context, may read the capture state it writes.
-///
-/// @param context  The context the call was made on.
-/// @return True if the call should be logged.
-static bool capturing_on(const ID3D11DeviceContext* context) {
-    const bool immediate = context == atomic_load_explicit(&g_context, memory_order_relaxed);
-    return immediate && g_capturing;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
-// context detours: each logs while capturing, then calls the real method
+// what the shared D3D11 hooks tell it (the game's own calls on its immediate context, not WSMod's)
 
-/// Replacement for ID3D11DeviceContext::Draw: records the draw while the immediate context is being captured, then
-/// draws.
+/// The game made its device: logs its feature level.
 ///
-/// @param context  The context, passed through.
-/// @param count    Vertices to draw, passed through.
-/// @param start    The first vertex, passed through.
-static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* context, const UINT count, const UINT start) {
-    if (capturing_on(context)) {
-        record_draw(context, "Draw", count, 1);
-    }
-    g_real_draw(context, count, start);
+/// @param device     The game's device.
+/// @param immediate  Its immediate context; not used.
+static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
+    wsmod_log("frame_probe: the game made its D3D11 device (feature level 0x%x)",
+              (unsigned)ID3D11Device_GetFeatureLevel(device));
 }
 
-/// Replacement for ID3D11DeviceContext::DrawIndexed: records it as a draw of `count` indices while capturing, then
-/// draws.
+/// A pixel shader was made: numbers it and logs its bytecode checksum.
 ///
-/// @param context  The context, passed through.
-/// @param count    Indices to draw, passed through.
-/// @param start    The first index, passed through.
-/// @param base     Added to each index, passed through.
-static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* context, const UINT count, const UINT start,
-                                                  const INT base) {
-    if (capturing_on(context)) {
-        record_draw(context, "DrawIndexed", count, 1);
-    }
-    g_real_draw_indexed(context, count, start, base);
+/// @param device    The device; not used.
+/// @param bytecode  The compiled shader.
+/// @param size      Its size in bytes.
+/// @param shader    The shader.
+static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                              ID3D11PixelShader* shader) {
+    log_shader(&g_pixel_shaders, "ps", shader, bytecode, size);
 }
 
-/// Replacement for ID3D11DeviceContext::DrawInstanced: records `count` vertices and `instances` while capturing,
-/// then draws.
+/// A vertex shader was made: numbers it and logs its bytecode checksum.
 ///
-/// @param context    The context, passed through.
-/// @param count      Vertices per instance, passed through.
-/// @param instances  Instances to draw, passed through.
-/// @param start      The first vertex, passed through.
-/// @param first      The first instance, passed through.
-static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* context, const UINT count,
-                                                    const UINT instances, const UINT start, const UINT first) {
-    if (capturing_on(context)) {
-        record_draw(context, "DrawInstanced", count, instances);
-    }
-    g_real_draw_instanced(context, count, instances, start, first);
+/// @param device    The device; not used.
+/// @param bytecode  The compiled shader.
+/// @param size      Its size in bytes.
+/// @param shader    The shader.
+static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                               ID3D11VertexShader* shader) {
+    log_shader(&g_vertex_shaders, "vs", shader, bytecode, size);
 }
 
-/// Replacement for ID3D11DeviceContext::DrawIndexedInstanced: records `count` indices and `instances` while
-/// capturing, then draws.
+/// A 2D texture was made: numbers and logs it if it can be a render target or depth target.
 ///
-/// @param context    The context, passed through.
-/// @param count      Indices per instance, passed through.
-/// @param instances  Instances to draw, passed through.
-/// @param start      The first index, passed through.
-/// @param base       Added to each index, passed through.
-/// @param first      The first instance, passed through.
-static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext* context, const UINT count,
-                                                            const UINT instances, const UINT start, const INT base,
-                                                            const UINT first) {
-    if (capturing_on(context)) {
-        record_draw(context, "DrawIndexedInstanced", count, instances);
+/// @param device   The device; not used.
+/// @param desc     How it was made.
+/// @param texture  The texture.
+static void texture_made([[maybe_unused]] ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                         ID3D11Texture2D* texture) {
+    // only what a pass can draw into: the game's thousands of material textures stay "x" in the log
+    if (desc->BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) {
+        log_texture(texture, "");
     }
-    g_real_draw_indexed_instanced(context, count, instances, start, base, first);
 }
 
-/// Replacement for ID3D11DeviceContext::Dispatch: while capturing, writes the pass being merged and logs the thread
-/// group counts, then dispatches.
+/// Names a draw call for the log.
 ///
-/// @param context  The context, passed through.
-/// @param x        Thread groups in x, passed through.
-/// @param y        Thread groups in y, passed through.
-/// @param z        Thread groups in z, passed through.
-static void STDMETHODCALLTYPE dispatch_detour(ID3D11DeviceContext* context, const UINT x, const UINT y,
-                                              const UINT z) {
-    if (capturing_on(context)) {
+/// @param kind  Which draw call.
+/// @return The method's name.
+static const char* draw_name(const WSModD3D11DrawKind kind) {
+    switch (kind) {
+    case WSMOD_D3D11_DRAW:
+        return "Draw";
+    case WSMOD_D3D11_DRAW_INDEXED:
+        return "DrawIndexed";
+    case WSMOD_D3D11_DRAW_INSTANCED:
+        return "DrawInstanced";
+    case WSMOD_D3D11_DRAW_INDEXED_INSTANCED:
+        return "DrawIndexedInstanced";
+    }
+    return "draw";
+}
+
+/// Before each of the game's draws on the immediate context: records it while capturing.
+///
+/// @param context  The immediate context.
+/// @return nullptr: the game's pixel shader is kept.
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
+    if (g_capturing) {
+        const WSModD3D11Draw* draw = wsmod_d3d11_current_draw();
+        record_draw(context, draw_name(draw->kind), draw->count, draw->instances);
+    }
+    return nullptr;
+}
+
+/// Before the game's Dispatch: while capturing, writes the pass being merged and logs the thread group counts.
+///
+/// @param context  The immediate context; not used.
+/// @param x        Thread groups in x.
+/// @param y        Thread groups in y.
+/// @param z        Thread groups in z.
+static void before_dispatch([[maybe_unused]] ID3D11DeviceContext* context, const UINT x, const UINT y, const UINT z) {
+    if (g_capturing) {
         flush_pass();
         wsmod_log("frame_probe: dispatch %ux%ux%u", x, y, z);
     }
-    g_real_dispatch(context, x, y, z);
 }
 
-/// Replacement for ID3D11DeviceContext::ClearRenderTargetView: while capturing, writes the pass being merged and
-/// logs the target's number and colour, then clears.
+/// Before the game's ClearRenderTargetView: while capturing, writes the pass being merged and logs the target's
+/// number and colour.
 ///
-/// @param context  The context, passed through.
-/// @param view     The render target, passed through.
-/// @param color    The colour, passed through.
-static void STDMETHODCALLTYPE clear_rtv_detour(ID3D11DeviceContext* context, ID3D11RenderTargetView* view,
-                                               const FLOAT color[4]) {
-    if (capturing_on(context)) {
+/// @param context  The immediate context; not used.
+/// @param target   The render target.
+/// @param color    The colour.
+static void before_clear_target([[maybe_unused]] ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
+                                const FLOAT color[4]) {
+    if (g_capturing) {
         flush_pass();
         char id[12];
-        wsmod_log("frame_probe: clear rt %s to (%.2f %.2f %.2f %.2f)", id_text(view_id((ID3D11View*)view), id),
-                  (double)color[0],
-                  (double)color[1], (double)color[2], (double)color[3]);
+        wsmod_log("frame_probe: clear rt %s to (%.2f %.2f %.2f %.2f)", id_text(view_id((ID3D11View*)target), id),
+                  (double)color[0], (double)color[1], (double)color[2], (double)color[3]);
     }
-    g_real_clear_rtv(context, view, color);
 }
 
-/// Replacement for ID3D11DeviceContext::ClearDepthStencilView: while capturing, writes the pass being merged and
-/// logs the target's number and the depth and/or stencil value `flags` clears, then clears.
+/// Before the game's ClearDepthStencilView: while capturing, writes the pass being merged and logs the target's
+/// number and the depth and/or stencil value `flags` clears.
 ///
-/// @param context  The context, passed through.
-/// @param view     The depth-stencil target, passed through.
-/// @param flags    D3D11_CLEAR_DEPTH and/or D3D11_CLEAR_STENCIL, passed through.
-/// @param depth    The depth value, passed through.
-/// @param stencil  The stencil value, passed through.
-static void STDMETHODCALLTYPE clear_dsv_detour(ID3D11DeviceContext* context, ID3D11DepthStencilView* view,
-                                               const UINT flags, const FLOAT depth, const UINT8 stencil) {
-    if (capturing_on(context)) {
+/// @param context  The immediate context; not used.
+/// @param target   The depth-stencil target.
+/// @param flags    D3D11_CLEAR_DEPTH and/or D3D11_CLEAR_STENCIL.
+/// @param depth    The depth value.
+/// @param stencil  The stencil value.
+static void before_clear_depth([[maybe_unused]] ID3D11DeviceContext* context, ID3D11DepthStencilView* target,
+                               const UINT flags, const FLOAT depth, const UINT8 stencil) {
+    if (g_capturing) {
         flush_pass();
         char depth_text[24] = "";
         char stencil_text[24] = "";
@@ -644,155 +520,49 @@ static void STDMETHODCALLTYPE clear_dsv_detour(ID3D11DeviceContext* context, ID3
             snprintf(stencil_text, sizeof stencil_text, " stencil %u", (unsigned)stencil);
         }
         char id[12];
-        wsmod_log("frame_probe: clear ds %s to%s%s", id_text(view_id((ID3D11View*)view), id), depth_text,
+        wsmod_log("frame_probe: clear ds %s to%s%s", id_text(view_id((ID3D11View*)target), id), depth_text,
                   stencil_text);
     }
-    g_real_clear_dsv(context, view, flags, depth, stencil);
 }
 
-/// Replacement for ID3D11DeviceContext::CopyResource: while capturing, writes the pass being merged and logs the
-/// source and destination numbers, then copies.
+/// Before the game's CopyResource, CopySubresourceRegion or ResolveSubresource: while capturing, writes the pass being
+/// merged and logs the source and destination numbers (not the subresources or the box).
 ///
-/// @param context  The context, passed through.
-/// @param to       The destination, passed through.
-/// @param from     The source, passed through.
-static void STDMETHODCALLTYPE copy_resource_detour(ID3D11DeviceContext* context, ID3D11Resource* to,
-                                                   ID3D11Resource* from) {
-    if (capturing_on(context)) {
-        flush_pass();
-        char from_id[12];
-        char to_id[12];
-        wsmod_log("frame_probe: copy %s -> %s", id_text(resource_id(from), from_id), id_text(resource_id(to), to_id));
+/// @param context  The immediate context; not used.
+/// @param kind     Which copy call it is.
+/// @param to       The destination.
+/// @param from     The source.
+static void before_copy([[maybe_unused]] ID3D11DeviceContext* context, const WSModD3D11CopyKind kind,
+                        ID3D11Resource* to, ID3D11Resource* from) {
+    if (!g_capturing) {
+        return;
     }
-    g_real_copy_resource(context, to, from);
+    flush_pass();
+    const char* what = kind == WSMOD_D3D11_COPY_RESOURCE ? "copy" : kind == WSMOD_D3D11_COPY_REGION ? "copy region"
+                                                                                                    : "resolve";
+    char from_id[12];
+    char to_id[12];
+    wsmod_log("frame_probe: %s %s -> %s", what, id_text(resource_id(from), from_id), id_text(resource_id(to), to_id));
 }
 
-/// Replacement for ID3D11DeviceContext::CopySubresourceRegion: while capturing, writes the pass being merged and
-/// logs the source and destination numbers (not the subresources or the box), then copies.
+/// The game made its swap chain or resized its buffers: numbers the new back buffer, and notes that a capture can
+/// start.
 ///
-/// @param context   The context, passed through.
-/// @param to        The destination resource, passed through.
-/// @param to_sub    The destination subresource, passed through.
-/// @param x         Destination x, passed through.
-/// @param y         Destination y, passed through.
-/// @param z         Destination z, passed through.
-/// @param from      The source resource, passed through.
-/// @param from_sub  The source subresource, passed through.
-/// @param box       The source region, or nullptr for all of it, passed through.
-static void STDMETHODCALLTYPE copy_region_detour(ID3D11DeviceContext* context, ID3D11Resource* to,
-                                                 const UINT to_sub, const UINT x, const UINT y, const UINT z,
-                                                 ID3D11Resource* from, const UINT from_sub, const D3D11_BOX* box) {
-    if (capturing_on(context)) {
-        flush_pass();
-        char from_id[12];
-        char to_id[12];
-        wsmod_log("frame_probe: copy region %s -> %s", id_text(resource_id(from), from_id),
-                  id_text(resource_id(to), to_id));
-    }
-    g_real_copy_region(context, to, to_sub, x, y, z, from, from_sub, box);
-}
-
-/// Replacement for ID3D11DeviceContext::ResolveSubresource: while capturing, writes the pass being merged and logs
-/// the source and destination numbers, then resolves.
-///
-/// @param context   The context, passed through.
-/// @param to        The single-sampled destination, passed through.
-/// @param to_sub    The destination subresource, passed through.
-/// @param from      The multisampled source, passed through.
-/// @param from_sub  The source subresource, passed through.
-/// @param format    The format to resolve as, passed through.
-static void STDMETHODCALLTYPE resolve_detour(ID3D11DeviceContext* context, ID3D11Resource* to, const UINT to_sub,
-                                             ID3D11Resource* from, const UINT from_sub, const DXGI_FORMAT format) {
-    if (capturing_on(context)) {
-        flush_pass();
-        char from_id[12];
-        char to_id[12];
-        wsmod_log("frame_probe: resolve %s -> %s", id_text(resource_id(from), from_id),
-                  id_text(resource_id(to), to_id));
-    }
-    g_real_resolve(context, to, to_sub, from, from_sub, format);
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// device detours: number what the game makes
-
-/// Replacement for ID3D11Device::CreateTexture2D: makes the texture, then numbers and logs it if it can be a render
-/// target or depth target.
-///
-/// @param device   The device, passed through.
-/// @param desc     The texture's description, passed through.
-/// @param data     Its initial contents or nullptr, passed through.
-/// @param texture  Receives the texture.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE create_texture2d_detour(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
-                                                         const D3D11_SUBRESOURCE_DATA* data,
-                                                         ID3D11Texture2D** texture) {
-    const HRESULT hr = g_real_create_texture2d(device, desc, data, texture);
-    // only what a pass can draw into: the game's thousands of material textures stay "x" in the log
-    if (SUCCEEDED(hr) && desc && texture && *texture &&
-        desc->BindFlags & (D3D11_BIND_RENDER_TARGET | D3D11_BIND_DEPTH_STENCIL)) {
-        log_texture(*texture, "");
-    }
-    return hr;
-}
-
-/// Replacement for ID3D11Device::CreateVertexShader: makes the shader, then numbers it and logs its bytecode
-/// checksum.
-///
-/// @param device    The device, passed through.
-/// @param bytecode  The compiled shader, passed through.
-/// @param length    Its length in bytes, passed through.
-/// @param linkage   The class linkage or nullptr, passed through.
-/// @param shader    Receives the shader.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE create_vertex_shader_detour(ID3D11Device* device, const void* bytecode,
-                                                             const SIZE_T length, ID3D11ClassLinkage* linkage,
-                                                             ID3D11VertexShader** shader) {
-    const HRESULT hr = g_real_create_vertex_shader(device, bytecode, length, linkage, shader);
-    if (SUCCEEDED(hr) && shader && *shader) {
-        log_shader(&g_vertex_shaders, "vs", *shader, bytecode, length);
-    }
-    return hr;
-}
-
-/// Replacement for ID3D11Device::CreatePixelShader: makes the shader, then numbers it and logs its bytecode
-/// checksum.
-///
-/// @param device    The device, passed through.
-/// @param bytecode  The compiled shader, passed through.
-/// @param length    Its length in bytes, passed through.
-/// @param linkage   The class linkage or nullptr, passed through.
-/// @param shader    Receives the shader.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device, const void* bytecode,
-                                                            const SIZE_T length, ID3D11ClassLinkage* linkage,
-                                                            ID3D11PixelShader** shader) {
-    const HRESULT hr = g_real_create_pixel_shader(device, bytecode, length, linkage, shader);
-    if (SUCCEEDED(hr) && shader && *shader) {
-        log_shader(&g_pixel_shaders, "ps", *shader, bytecode, length);
-    }
-    return hr;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// swap chain: Present marks the frames; the back buffer is numbered like the other targets
-
-/// Numbers the swap chain's current back buffer and logs it.
-///
-/// @param swap_chain  The swap chain.
-static void log_back_buffer(IDXGISwapChain* swap_chain) {
+/// @param swap_chain  The game's swap chain.
+static void swap_chain_buffers(IDXGISwapChain* swap_chain) {
     ID3D11Texture2D* back_buffer = nullptr;
-    if (SUCCEEDED(IDXGISwapChain_GetBuffer(swap_chain, 0, &TEXTURE2D_IID, (void**)&back_buffer)) && back_buffer) {
+    if (SUCCEEDED(IDXGISwapChain_GetBuffer(swap_chain, 0, &WSMOD_IID_ID3D11_TEXTURE2D, (void**)&back_buffer)) &&
+        back_buffer) {
         log_texture(back_buffer, "the swap chain's back buffer");
         ID3D11Texture2D_Release(back_buffer);
     }
+    atomic_store(&g_swap_chain_seen, true);
 }
 
-// DXVK's Present calls its Present1, so both hooks run for one frame: only the outer one marks it
-static thread_local bool g_in_present;
-
-/// At each present: ends the frame being captured, and starts a capture if one was asked for.
-static void frame_boundary() {
+/// At each frame the game shows: ends the frame being captured, and starts a capture if one was asked for.
+///
+/// @param swap_chain  The game's swap chain; not used.
+static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (g_capturing) {
         flush_pass();
         wsmod_log("frame_probe: frame %u ends (%u draw calls)", g_frame_number, g_draw_calls);
@@ -815,303 +585,29 @@ static void frame_boundary() {
     }
 }
 
-/// Replacement for IDXGISwapChain::Present: marks the frame boundary (unless called from inside Present1), then
-/// presents.
+/// Before parallel_draws records the game's draws on other threads: not while capturing, so that every draw of the
+/// captured frames is made on the immediate context, where before_draw sees it.
 ///
-/// @param swap_chain  The swap chain, passed through.
-/// @param interval    The sync interval, passed through.
-/// @param flags       Present flags, passed through.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE present_detour(IDXGISwapChain* swap_chain, const UINT interval, const UINT flags) {
-    if (g_in_present) {
-        return g_real_present(swap_chain, interval, flags);
-    }
-    frame_boundary();
-    g_in_present = true;
-    const HRESULT hr = g_real_present(swap_chain, interval, flags);
-    g_in_present = false;
-    return hr;
+/// @param immediate  The immediate context; not used.
+/// @return False while capturing.
+static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
+    return !g_capturing;
 }
 
-/// Replacement for IDXGISwapChain1::Present1: marks the frame boundary (unless called from inside Present), then
-/// presents.
-///
-/// @param swap_chain  The swap chain, passed through.
-/// @param interval    The sync interval, passed through.
-/// @param flags       Present flags, passed through.
-/// @param parameters  Dirty rectangles and scrolling, passed through.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE present1_detour(IDXGISwapChain1* swap_chain, const UINT interval, const UINT flags,
-                                                 const DXGI_PRESENT_PARAMETERS* parameters) {
-    if (g_in_present) {
-        return g_real_present1(swap_chain, interval, flags, parameters);
-    }
-    frame_boundary();
-    g_in_present = true;
-    const HRESULT hr = g_real_present1(swap_chain, interval, flags, parameters);
-    g_in_present = false;
-    return hr;
-}
-
-/// Replacement for IDXGISwapChain::ResizeBuffers: resizes, then numbers the new back buffer if that succeeded.
-///
-/// @param swap_chain  The swap chain, passed through.
-/// @param count       Buffer count, passed through.
-/// @param width       New width, passed through.
-/// @param height      New height, passed through.
-/// @param format      New format, passed through.
-/// @param flags       Swap chain flags, passed through.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE resize_buffers_detour(IDXGISwapChain* swap_chain, const UINT count,
-                                                       const UINT width, const UINT height, const DXGI_FORMAT format,
-                                                       const UINT flags) {
-    const HRESULT hr = g_real_resize_buffers(swap_chain, count, width, height, format, flags);
-    if (SUCCEEDED(hr)) {
-        log_back_buffer(swap_chain); // a new back buffer: number it again
-    }
-    return hr;
-}
-
-/// After either way of making a swap chain: numbers its back buffer, and the first time hooks its Present,
-/// ResizeBuffers and (if it has IDXGISwapChain1) Present1.
-///
-/// @param swap_chain  The new swap chain.
-static void hook_swap_chain(IDXGISwapChain* swap_chain) {
-    log_back_buffer(swap_chain);
-    if (g_swap_chain_hooked) {
-        return;
-    }
-    g_swap_chain_hooked = true;
-    if (!wsmod_hook_install_address((void*)swap_chain->lpVtbl->Present, "IDXGISwapChain::Present",
-                                    (void*)present_detour, (void**)&g_real_present) ||
-        !wsmod_hook_install_address((void*)swap_chain->lpVtbl->ResizeBuffers, "IDXGISwapChain::ResizeBuffers",
-                                    (void*)resize_buffers_detour, (void**)&g_real_resize_buffers)) {
-        wsmod_log("frame_probe: could not hook the swap chain, frames cannot be captured");
-        return;
-    }
-    IDXGISwapChain1* swap_chain1 = nullptr;
-    if (SUCCEEDED(IDXGISwapChain_QueryInterface(swap_chain, &SWAP_CHAIN1_IID, (void**)&swap_chain1)) && swap_chain1) {
-        if (!wsmod_hook_install_address((void*)swap_chain1->lpVtbl->Present1, "IDXGISwapChain1::Present1",
-                                        (void*)present1_detour, (void**)&g_real_present1)) {
-            wsmod_log("frame_probe: could not hook Present1; frames the game shows with it are not seen");
-        }
-        IDXGISwapChain1_Release(swap_chain1);
-    }
-}
-
-/// Replacement for IDXGIFactory::CreateSwapChain: makes the swap chain, then numbers its back buffer and hooks it.
-///
-/// @param factory     The factory, passed through.
-/// @param device      The device, passed through.
-/// @param desc        The swap chain's description, passed through.
-/// @param swap_chain  Receives the swap chain.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE create_swap_chain_detour(IDXGIFactory* factory, IUnknown* device,
-                                                          DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** swap_chain) {
-    const HRESULT hr = g_real_create_swap_chain(factory, device, desc, swap_chain);
-    if (SUCCEEDED(hr) && swap_chain && *swap_chain) {
-        hook_swap_chain(*swap_chain);
-    }
-    return hr;
-}
-
-/// Replacement for IDXGIFactory2::CreateSwapChainForHwnd: makes the swap chain, then numbers its back buffer and
-/// hooks it. The game makes its swap chain this way: it asks its factory for IDXGIFactory2.
-///
-/// @param factory     The factory, passed through.
-/// @param device      The device, passed through.
-/// @param window      The window, passed through.
-/// @param desc        The swap chain's description, passed through.
-/// @param fullscreen  The fullscreen description or nullptr, passed through.
-/// @param output      The output to restrict to or nullptr, passed through.
-/// @param swap_chain  Receives the swap chain.
-/// @return The real method's result.
-static HRESULT STDMETHODCALLTYPE create_swap_chain_for_hwnd_detour(IDXGIFactory2* factory, IUnknown* device,
-                                                                   const HWND window,
-                                                                   const DXGI_SWAP_CHAIN_DESC1* desc,
-                                                                   const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen,
-                                                                   IDXGIOutput* output, IDXGISwapChain1** swap_chain) {
-    const HRESULT hr = g_real_create_swap_chain_for_hwnd(factory, device, window, desc, fullscreen, output,
-                                                         swap_chain);
-    if (SUCCEEDED(hr) && swap_chain && *swap_chain) {
-        hook_swap_chain((IDXGISwapChain*)*swap_chain); // IDXGISwapChain1 begins with IDXGISwapChain's methods
-    }
-    return hr;
-}
-
-/// After either factory function: the first time the game's own code makes a factory, hooks its CreateSwapChain
-/// and, through IDXGIFactory2, its CreateSwapChainForHwnd.
-///
-/// @param hr       What the factory function returned.
-/// @param factory  Where it put the factory.
-/// @param caller   The return address of the factory function's caller, to tell the game's calls from others.
-static void hook_factory(const HRESULT hr, void** factory, const void* caller) {
-    if (FAILED(hr) || !factory || !*factory || g_factory_hooked || !wsmod_game_image_contains(caller)) {
-        return;
-    }
-    g_factory_hooked = true;
-    IDXGIFactory* f = *factory; // IDXGIFactory1 begins with IDXGIFactory's methods
-    const bool hooked_old = wsmod_hook_install_address((void*)f->lpVtbl->CreateSwapChain,
-                                                       "IDXGIFactory::CreateSwapChain",
-                                                       (void*)create_swap_chain_detour,
-                                                       (void**)&g_real_create_swap_chain);
-    bool hooked_hwnd = false;
-    IDXGIFactory2* f2 = nullptr;
-    if (SUCCEEDED(IDXGIFactory_QueryInterface(f, &FACTORY2_IID, (void**)&f2)) && f2) {
-        hooked_hwnd = wsmod_hook_install_address((void*)f2->lpVtbl->CreateSwapChainForHwnd,
-                                                 "IDXGIFactory2::CreateSwapChainForHwnd",
-                                                 (void*)create_swap_chain_for_hwnd_detour,
-                                                 (void**)&g_real_create_swap_chain_for_hwnd);
-        IDXGIFactory2_Release(f2);
-    }
-    if (!hooked_old && !hooked_hwnd) {
-        wsmod_log("frame_probe: could not hook the DXGI factory, frames cannot be captured");
-    }
-}
-
-/// Replacement for dxgi!CreateDXGIFactory: makes the factory, then hooks its swap chain methods if the game's own
-/// code asked for it.
-///
-/// @param iid      The interface wanted, passed through.
-/// @param factory  Receives the factory.
-/// @return The real function's result.
-static HRESULT WINAPI create_factory_detour(REFIID iid, void** factory) {
-    const HRESULT hr = g_real_create_factory(iid, factory);
-    hook_factory(hr, factory, __builtin_return_address(0));
-    return hr;
-}
-
-/// Replacement for dxgi!CreateDXGIFactory1: makes the factory, then hooks its swap chain methods if the game's own
-/// code asked for it.
-///
-/// @param iid      The interface wanted, passed through.
-/// @param factory  Receives the factory.
-/// @return The real function's result.
-static HRESULT WINAPI create_factory1_detour(REFIID iid, void** factory) {
-    const HRESULT hr = g_real_create_factory1(iid, factory);
-    hook_factory(hr, factory, __builtin_return_address(0));
-    return hr;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// the device
-
-/// One method to hook: where it is, what to call it, the detour and where the trampoline goes.
-typedef struct {
-    void* target;
-    const char* name;
-    void* detour;
-    void** original;
-} Method;
-
-/// Hooks the device's and the immediate context's methods, once (the hooks cover every object of the same driver).
-///
-/// @param device   The game's device: CreateTexture2D, CreateVertexShader and CreatePixelShader.
-/// @param context  Its immediate context: the draw, dispatch, clear, copy and resolve methods.
-static void hook_device(const ID3D11Device* device, const ID3D11DeviceContext* context) {
-    if (g_device_hooked) {
-        return;
-    }
-    g_device_hooked = true;
-    const Method methods[] = {
-            {
-                (void*)device->lpVtbl->CreateTexture2D, "ID3D11Device::CreateTexture2D",
-                (void*)create_texture2d_detour, (void**)&g_real_create_texture2d
-            },
-            {
-                (void*)device->lpVtbl->CreateVertexShader, "ID3D11Device::CreateVertexShader",
-                (void*)create_vertex_shader_detour, (void**)&g_real_create_vertex_shader
-            },
-            {
-                (void*)device->lpVtbl->CreatePixelShader, "ID3D11Device::CreatePixelShader",
-                (void*)create_pixel_shader_detour, (void**)&g_real_create_pixel_shader
-            },
-            {
-                (void*)context->lpVtbl->Draw, "ID3D11DeviceContext::Draw",
-                (void*)draw_detour, (void**)&g_real_draw
-            },
-            {
-                (void*)context->lpVtbl->DrawIndexed, "ID3D11DeviceContext::DrawIndexed",
-                (void*)draw_indexed_detour, (void**)&g_real_draw_indexed
-            },
-            {
-                (void*)context->lpVtbl->DrawInstanced, "ID3D11DeviceContext::DrawInstanced",
-                (void*)draw_instanced_detour, (void**)&g_real_draw_instanced
-            },
-            {
-                (void*)context->lpVtbl->DrawIndexedInstanced, "ID3D11DeviceContext::DrawIndexedInstanced",
-                (void*)draw_indexed_instanced_detour, (void**)&g_real_draw_indexed_instanced
-            },
-            {
-                (void*)context->lpVtbl->Dispatch, "ID3D11DeviceContext::Dispatch",
-                (void*)dispatch_detour, (void**)&g_real_dispatch
-            },
-            {
-                (void*)context->lpVtbl->ClearRenderTargetView, "ID3D11DeviceContext::ClearRenderTargetView",
-                (void*)clear_rtv_detour, (void**)&g_real_clear_rtv
-            },
-            {
-                (void*)context->lpVtbl->ClearDepthStencilView, "ID3D11DeviceContext::ClearDepthStencilView",
-                (void*)clear_dsv_detour, (void**)&g_real_clear_dsv
-            },
-            {
-                (void*)context->lpVtbl->CopyResource, "ID3D11DeviceContext::CopyResource",
-                (void*)copy_resource_detour, (void**)&g_real_copy_resource
-            },
-            {
-                (void*)context->lpVtbl->CopySubresourceRegion, "ID3D11DeviceContext::CopySubresourceRegion",
-                (void*)copy_region_detour, (void**)&g_real_copy_region
-            },
-            {
-                (void*)context->lpVtbl->ResolveSubresource, "ID3D11DeviceContext::ResolveSubresource",
-                (void*)resolve_detour, (void**)&g_real_resolve
-            },
-        };
-    for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
-        if (!wsmod_hook_install_address(methods[i].target, methods[i].name, methods[i].detour,
-                                        methods[i].original)) {
-            wsmod_log("frame_probe: could not hook %s, the capture will miss it", methods[i].name);
-        }
-    }
-}
-
-/// Replacement for d3d11!D3D11CreateDevice: makes the device, then, for a device the game's own code made, hooks
-/// its methods and its immediate context's and remembers that context.
-///
-/// @param adapter      The adapter, passed through.
-/// @param driver_type  The driver type, passed through.
-/// @param software     The software rasterizer module, passed through.
-/// @param flags        Creation flags, passed through.
-/// @param levels       The feature levels to try, passed through.
-/// @param level_count  How many, passed through.
-/// @param sdk_version  D3D11_SDK_VERSION, passed through.
-/// @param device       Receives the device; nullptr only asks what the hardware supports.
-/// @param level        Receives the feature level made, or nullptr.
-/// @param context      Receives the immediate context, or nullptr.
-/// @return The real function's result.
-static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIVER_TYPE driver_type,
-                                           const HMODULE software, const UINT flags,
-                                           const D3D_FEATURE_LEVEL* levels, const UINT level_count,
-                                           const UINT sdk_version, ID3D11Device** device,
-                                           D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context) {
-    const HRESULT hr = g_real_create_device(adapter, driver_type, software, flags, levels, level_count, sdk_version,
-                                            device, level, context);
-    // a call without a device pointer only asks what the hardware supports; devices made by anything but the
-    // game (an overlay, say) are left alone
-    if (FAILED(hr) || !device || !*device || !wsmod_game_image_contains(__builtin_return_address(0))) {
-        return hr;
-    }
-    ID3D11DeviceContext* immediate = nullptr;
-    ID3D11Device_GetImmediateContext(*device, &immediate);
-    if (!immediate) {
-        return hr;
-    }
-    hook_device(*device, immediate);
-    atomic_store(&g_context, immediate);
-    ID3D11DeviceContext_Release(immediate); // the device keeps it alive; the pointer is only compared
-    wsmod_log("frame_probe: the game made its D3D11 device (feature level 0x%x)", level ? (unsigned)*level : 0u);
-    return hr;
-}
+static const WSModD3D11Listener LISTENER = {
+        .device_made = device_made,
+        .pixel_shader_made = pixel_shader_made,
+        .vertex_shader_made = vertex_shader_made,
+        .texture_made = texture_made,
+        .before_draw = before_draw,
+        .before_dispatch = before_dispatch,
+        .before_clear_target = before_clear_target,
+        .before_clear_depth = before_clear_depth,
+        .before_copy = before_copy,
+        .swap_chain_buffers = swap_chain_buffers,
+        .before_present = before_present,
+        .recording_allowed = recording_allowed,
+    };
 
 // ---------------------------------------------------------------------------------------------------------------
 // the trigger
@@ -1120,15 +616,15 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
 ///
 /// @param unused  Not used.
 static void arm([[maybe_unused]] void* unused) {
-    if (!g_swap_chain_hooked) {
-        wsmod_log("frame_probe: capture asked for, but the game has no swap chain hooked yet");
+    if (!atomic_load(&g_swap_chain_seen)) {
+        wsmod_log("frame_probe: capture asked for, but the game has no swap chain yet");
         return;
     }
     atomic_store(&g_armed, true);
     wsmod_log("frame_probe: capture asked for; it starts at the next frame");
 }
 
-/// Reads `frames`, hooks the D3D11 and DXGI entry points and starts the watcher.
+/// Reads `frames`, listens to the shared D3D11 hooks and starts the watcher.
 ///
 /// @param settings  The [frame_probe] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {
@@ -1145,21 +641,10 @@ static void apply(const WSModIniSection* settings) {
     g_frames = options.frames;
     g_detail = options.detail;
 
-    if (!wsmod_hook_install_api(L"d3d11.dll", "D3D11CreateDevice", (void*)create_device_detour,
-                                (void**)&g_real_create_device)) {
-        wsmod_log("frame_probe: could not hook D3D11CreateDevice, nothing will be logged");
+    if (!wsmod_d3d11_listen("frame_probe", &LISTENER)) {
+        wsmod_log("frame_probe: not told about the game's device, nothing will be logged");
         return;
     }
-    // the game uses CreateDXGIFactory1 when dxgi.dll has it and falls back to CreateDXGIFactory
-    const bool hooked_factory1 = wsmod_hook_install_api(L"dxgi.dll", "CreateDXGIFactory1",
-                                                        (void*)create_factory1_detour,
-                                                        (void**)&g_real_create_factory1);
-    const bool hooked_factory = wsmod_hook_install_api(L"dxgi.dll", "CreateDXGIFactory", (void*)create_factory_detour,
-                                                       (void**)&g_real_create_factory);
-    if (!hooked_factory1 && !hooked_factory) {
-        wsmod_log("frame_probe: could not hook the DXGI factory, frames cannot be captured");
-    }
-
     if (!wsmod_file_switch_watch(&g_trigger, POLL_MILLISECONDS, arm, nullptr)) {
         wsmod_log("frame_probe: watcher not started, frames cannot be captured");
         return;

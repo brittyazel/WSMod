@@ -42,8 +42,7 @@ typedef struct {
     "# On by default. Sharper sun shadows: the game spreads its one shadow map over far more ground than its\n" \
     "# shadows reach, so they come out soft. This fits the map to where shadows are drawn and smooths their\n" \
     "# edges, lets shadows darken the sky's light too (characters' and other low things', not tree canopies'),\n" \
-    "# and leaves out the soft dark disc the game draws under each character. Cannot be on together with\n" \
-    "# frame_probe.\n"
+    "# and leaves out the soft dark disc the game draws under each character.\n"
 
 /// The text of the [shadows] section for a new settings.ini, without the [shadows] line. It reads back as the
 /// defaults; a test checks that.

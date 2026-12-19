@@ -18,8 +18,7 @@
 #include "winhttp_timeout/winhttp_timeout.h"
 
 // order matters: the command line is settled first (the program name goes before arguments are supplied), then the
-// other features, then diagnostics. frame_probe is last so it hooks D3D11 before the graphics features run (startup.c
-// runs this list before graphics/registry.c's)
+// other features, then diagnostics
 static const WSModFeature* const FEATURES[] = {
         &wsmod_args_fixer_feature,
         &wsmod_custom_server_feature,

@@ -79,8 +79,7 @@ static void run_features(const WSModFeature* const* features, size_t count) {
 }
 
 /// Loads settings.ini and diagnostics.ini, then runs the features in src/features/, then those in src/performance/,
-/// then those in src/graphics/ (frame_probe, the last of the first list, has to hook D3D11 before the graphics
-/// features do).
+/// then those in src/graphics/.
 static void apply_features() {
     // the groups of a new settings.ini, in the order they are written: the settings players change most first; the
     // diagnostics go into diagnostics.ini

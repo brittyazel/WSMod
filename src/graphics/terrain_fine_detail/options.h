@@ -28,8 +28,7 @@ typedef struct {
     "# On by default. Sharper ground up close: the game stretches each ground texture over 1 to 128 m, so near\n" \
     "# the camera one of its texels covers many pixels and the ground looks blurred next to everything else. This\n" \
     "# adds the fine grain of the same texture, read again at a finer scale, where the ground is close enough to\n" \
-    "# be blurred, and leaves distant ground, the textures' colours and where each one shows as they were.\n" \
-    "# Cannot be on together with frame_probe.\n"
+    "# be blurred, and leaves distant ground, the textures' colours and where each one shows as they were.\n"
 
 /// The text of the [terrain_fine_detail] section for a new settings.ini, without the [terrain_fine_detail] line. It
 /// reads back as the defaults; a test checks that.

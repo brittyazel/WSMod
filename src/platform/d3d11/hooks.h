@@ -1,10 +1,13 @@
-// hooks - one set of hooks on the game's Direct3D 11 device, shared by the features that need them
+// hooks - one set of hooks on the game's Direct3D 11 device and its swap chain, shared by the features that need them
 //
-// MinHook cannot hook a function twice, so features that change the game's rendering cannot each hook D3D11 for
-// themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game
+// MinHook cannot hook a function twice, so features that watch or change the game's rendering cannot each hook D3D11
+// for themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game
 // makes its device, its CreatePixelShader, CreateVertexShader and CreateTexture2D, the immediate context's four draw
-// calls and its two OMSetRenderTargets calls are hooked once and each listener is told about them. (frame_probe still
-// hooks the same functions for itself, so it cannot be on together with a feature that uses this.)
+// calls and its two OMSetRenderTargets calls are hooked once and each listener is told about them.
+//
+// Two more sets are hooked only when a listener asks for them (has one of their callbacks), so the others do not pay
+// for them: the immediate context's Dispatch, clears and copies (when the device is made), and the DXGI factory, so
+// that the game's swap chain's Present, Present1 and ResizeBuffers are hooked when the game makes it.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -40,6 +43,13 @@ typedef struct {
     UINT first_instance;
 } WSModD3D11Draw;
 
+/// Which of the context's copy calls a copy is.
+typedef enum {
+    WSMOD_D3D11_COPY_RESOURCE, // CopyResource: one whole resource into another
+    WSMOD_D3D11_COPY_REGION, // CopySubresourceRegion: a box of one subresource into another
+    WSMOD_D3D11_RESOLVE, // ResolveSubresource: a multisampled subresource into a single-sampled one
+} WSModD3D11CopyKind;
+
 /// What a feature is told. Any callback may be nullptr. before_draw, after_draw and before_set_targets run on the
 /// thread that renders.
 typedef struct {
@@ -55,6 +65,9 @@ typedef struct {
     /// listener that returns some wins; it must stay valid for as long as the process runs), or nullptr. If the texture
     /// cannot be made as changed, it is made as the game asked. Can be called on any thread.
     const D3D11_SUBRESOURCE_DATA* (*texture_making)(D3D11_TEXTURE2D_DESC* desc, const D3D11_SUBRESOURCE_DATA* initial);
+    /// A 2D texture was made, as `desc` says (with texture_making's changes, if it could be made with them). Can be
+    /// called on any thread.
+    void (*texture_made)(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc, ID3D11Texture2D* texture);
     /// Before each of the game's draws on the immediate context. May return a pixel shader to draw with in place of
     /// the game's for this one draw (the first listener that returns one wins), or nullptr.
     ID3D11PixelShader* (*before_draw)(ID3D11DeviceContext* context);
@@ -64,6 +77,26 @@ typedef struct {
     /// `count` can be D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL.
     void (*before_set_targets)(ID3D11DeviceContext* context, UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth);
+    /// Before the game's Dispatch on the immediate context: `x` by `y` by `z` thread groups. Like the three callbacks
+    /// after it, only for the game's own calls (made from its code, not WSMod's), and not while command lists of
+    /// recorded draws are played back. Asking for any of the four hooks those calls.
+    void (*before_dispatch)(ID3D11DeviceContext* context, UINT x, UINT y, UINT z);
+    /// Before the game's ClearRenderTargetView on the immediate context, as before_dispatch.
+    void (*before_clear_target)(ID3D11DeviceContext* context, ID3D11RenderTargetView* target, const FLOAT color[4]);
+    /// Before the game's ClearDepthStencilView on the immediate context, as before_dispatch. `flags` holds
+    /// D3D11_CLEAR_DEPTH and/or D3D11_CLEAR_STENCIL: which of `depth` and `stencil` are written.
+    void (*before_clear_depth)(ID3D11DeviceContext* context, ID3D11DepthStencilView* target, UINT flags, FLOAT depth,
+                               UINT8 stencil);
+    /// Before the game's CopyResource, CopySubresourceRegion or ResolveSubresource on the immediate context (`kind`
+    /// says which), from `from` into `to`, as before_dispatch.
+    void (*before_copy)(ID3D11DeviceContext* context, WSModD3D11CopyKind kind, ID3D11Resource* to,
+                        ID3D11Resource* from);
+    /// The game made its swap chain, or changed its buffers (ResizeBuffers): its back buffer is a new texture. Asking
+    /// for this or before_present hooks the DXGI factory (when the listener registers) and the swap chain.
+    void (*swap_chain_buffers)(IDXGISwapChain* swap_chain);
+    /// Before the game shows a frame: once for each, whether it calls Present or Present1 (or one through the other,
+    /// as DXVK's Present does). On the thread that renders.
+    void (*before_present)(IDXGISwapChain* swap_chain);
     /// On the thread that renders, before the game's draws are recorded on other threads (parallel_draws), once for
     /// all of them: false to have them drawn on the immediate context as before (as while the listener captures a
     /// pass of its own).
@@ -97,11 +130,13 @@ typedef struct {
 } WSModD3D11Listener;
 
 /// Registers a listener (the struct must outlive the process: a static one). The first call hooks
-/// D3D11CreateDevice. Call it from a feature's apply, before the game makes its device.
+/// D3D11CreateDevice, and the first that asks for the swap chain hooks the DXGI factory. Call it from a feature's
+/// apply, before the game makes its device.
 ///
 /// @param name      The feature's name, for the log.
 /// @param listener  What to tell it.
-/// @return False if D3D11CreateDevice cannot be hooked or there are too many listeners; the reason is logged.
+/// @return False if D3D11CreateDevice cannot be hooked or there are too many listeners; the reason is logged. (If only
+///         the DXGI factory cannot be hooked, that is logged, and the listener is registered without the swap chain.)
 [[nodiscard]] bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener);
 
 /// Call for each deferred context on which the game's draws are recorded, before the first draw on it: from then

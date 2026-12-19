@@ -1,8 +1,7 @@
 // registry - the list of every feature in src/graphics/, the ones that change how the game renders
 //
-// The one place that names them all. startup.c runs this list last, after src/features/'s and src/performance/'s, so
-// frame_probe has hooked D3D11 before any of these looks at the device. Adding one means a new folder here and a line
-// in each of registry.c's two lists.
+// The one place that names them all. startup.c runs this list last, after src/features/'s and src/performance/'s.
+// Adding one means a new folder here and a line in each of registry.c's two lists.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
