@@ -160,6 +160,11 @@ performance_sources = files(
     'src/performance/parallel_draws/state_maps.c',
     'src/performance/parallel_draws/terrain.c',
     'src/performance/parallel_draws/work_plan.c',
+    'src/performance/parallel_poses/early_poses.c',
+    'src/performance/parallel_poses/game_model.c',
+    'src/performance/parallel_poses/model_set.c',
+    'src/performance/parallel_poses/options.c',
+    'src/performance/parallel_poses/parallel_poses.c',
 )
 
 # src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both

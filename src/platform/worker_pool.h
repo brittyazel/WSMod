@@ -5,7 +5,8 @@
 // job and its context are written before a thread is woken, and each thread's results before it reports itself done,
 // with acquire-release ordering). For work split so that no share waits for another's; a share that blocks on the
 // calling thread would never end, except through wsmod_worker_pool_hand_to_caller, which the calling thread serves
-// while it waits. Runs are made from one thread at a time. The pool lives as long as the process.
+// while it waits. A run can also be started without the calling thread waiting (wsmod_worker_pool_start), and waited
+// for later (wsmod_worker_pool_finish). Runs are made from one thread at a time. The pool lives as long as the process.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -54,6 +55,23 @@ typedef struct WSModWorkerPool WSModWorkerPool;
 /// @param job      What each share runs.
 /// @param context  Passed to `job`.
 void wsmod_worker_pool_run(WSModWorkerPool* pool, size_t count, WSModWorkerJob* job, void* context);
+
+/// Call to start shares 1 to `threads` of some work on pool threads 1 to `threads` and return at once, for work the
+/// calling thread does not wait for. Shares the pool has no thread for are not run: `job` must leave nothing undone
+/// for them (claim its pieces from a shared counter, say). Call wsmod_worker_pool_finish before the next start or run.
+///
+/// @param pool     The pool.
+/// @param threads  How many pool threads to wake (more than wsmod_worker_pool_threads() wakes them all).
+/// @param job      What each share runs.
+/// @param context  Passed to `job`.
+/// @return How many threads were woken (0 if the pool has none).
+size_t wsmod_worker_pool_start(WSModWorkerPool* pool, size_t threads, WSModWorkerJob* job, void* context);
+
+/// Call after wsmod_worker_pool_start, from the thread that started it, to wait until every share is done (doing the
+/// work the pool threads hand over meanwhile). What the threads wrote is then visible.
+///
+/// @param pool  The pool.
+void wsmod_worker_pool_finish(WSModWorkerPool* pool);
 
 /// Work that a pool thread hands to the thread running the pool.
 ///

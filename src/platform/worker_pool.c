@@ -28,6 +28,7 @@ struct WSModWorkerPool {
     HANDLE done;
     WSModWorkerJob* job; ///< The run's, written before its threads are woken.
     void* context;
+    size_t woken; ///< Threads woken by the last start that wsmod_worker_pool_finish has not waited for.
     SRWLOCK handoff_lock; ///< One hand-off at a time.
     HANDLE handoff_ready; ///< Set by a pool thread that hands work to the caller,
     HANDLE handoff_done; ///< and by the caller once it has done it.
@@ -91,30 +92,42 @@ DWORD wsmod_worker_pool_thread_id(const WSModWorkerPool* pool, const size_t inde
     return index >= 1 && index <= pool->threads ? GetThreadId(pool->workers[index].thread) : 0;
 }
 
-/// Wakes the threads after writing the run (setting an event orders what was written before it), runs share 0 here
-/// (and any share the pool has no thread for), then waits for the last thread, doing the work its threads hand over
-/// meanwhile. A thread that hands work over waits for it, so its share, and the run, cannot end before it is done.
-void wsmod_worker_pool_run(WSModWorkerPool* pool, const size_t count, WSModWorkerJob* job, void* context) {
-    const size_t threads = count > 1 ? (count - 1 < pool->threads ? count - 1 : pool->threads) : 0;
+/// Wakes the threads after writing the run (setting an event orders what was written before it).
+size_t wsmod_worker_pool_start(WSModWorkerPool* pool, const size_t threads, WSModWorkerJob* job, void* context) {
+    const size_t woken = threads < pool->threads ? threads : pool->threads;
     pool->job = job;
     pool->context = context;
-    atomic_store_explicit(&pool->pending, (long)threads, memory_order_release);
-    for (size_t i = 1; i <= threads; i++) {
+    pool->woken = woken;
+    atomic_store_explicit(&pool->pending, (long)woken, memory_order_release);
+    for (size_t i = 1; i <= woken; i++) {
         SetEvent(pool->workers[i].start);
     }
-    job(0, context);
-    for (size_t i = threads + 1; i < count; i++) {
-        job(i, context); // more shares than threads: here, after its own
-    }
+    return woken;
+}
+
+/// Waits for the last thread, doing the work its threads hand over meanwhile. A thread that hands work over waits for
+/// it, so its share, and the run, cannot end before it is done.
+void wsmod_worker_pool_finish(WSModWorkerPool* pool) {
     const HANDLE events[2] = {pool->done, pool->handoff_ready};
-    while (threads > 0) {
-        const DWORD woken = WaitForMultipleObjects(2, events, FALSE, INFINITE);
-        if (woken != WAIT_OBJECT_0 + 1) {
+    while (pool->woken > 0) {
+        const DWORD signalled = WaitForMultipleObjects(2, events, FALSE, INFINITE);
+        if (signalled != WAIT_OBJECT_0 + 1) {
             break; // done (or the wait failed, which an event wait does not)
         }
         pool->handoff_work(pool->handoff_context);
         SetEvent(pool->handoff_done);
     }
+    pool->woken = 0;
+}
+
+/// Starts shares 1 and up on the threads, runs share 0 here (and any share the pool has no thread for), then waits.
+void wsmod_worker_pool_run(WSModWorkerPool* pool, const size_t count, WSModWorkerJob* job, void* context) {
+    const size_t threads = count > 1 ? wsmod_worker_pool_start(pool, count - 1, job, context) : 0;
+    job(0, context);
+    for (size_t i = threads + 1; i < count; i++) {
+        job(i, context); // more shares than threads: here, after its own
+    }
+    wsmod_worker_pool_finish(pool);
 }
 
 void wsmod_worker_pool_hand_to_caller(WSModWorkerPool* pool, WSModCallerWork* work, void* context) {

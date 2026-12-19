@@ -89,6 +89,7 @@ expect_not "settings.ini has no diagnostic feature"   "$SETTINGS" "[stack_dump]"
 expect_not "settings.ini has no debugging key"        "$SETTINGS" "debug_"
 expect "diagnostics.ini has ssao's debugging keys"    "$DIAGNOSTICS" "debug_show_ao = no"
 expect "diagnostics.ini has parallel_draws' debugging keys" "$DIAGNOSTICS" "debug_log_passes = no"
+expect "diagnostics.ini has parallel_poses' debugging keys" "$DIAGNOSTICS" "debug_check = no"
 expect_not "diagnostics.ini has no player setting"     "$DIAGNOSTICS" "half_resolution"
 diag_banners=$(grep -E '^# (DIAGNOSTICS|DEBUGGING):' "$DIAGNOSTICS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$diag_banners" = "DIAGNOSTICS DEBUGGING " ]; then echo "ok   diagnostics.ini: the diagnostics, then the debugging keys"
@@ -281,7 +282,7 @@ expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[parallel_poses]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -294,6 +295,7 @@ expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capt
 expect "enabled = yes: ssao says it cannot share frame_probe's hooks" "$DIR/wsmod.log" "it cannot be on together with ssao"
 expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winhttp_timeout: game requests now time out after 2500 ms"
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"
+expect "enabled = yes: parallel_poses refuses a different build" "$DIR/wsmod.log" "parallel_poses: the world update's code is not the build this knows, nothing changed"
 
 # run 4f2b: the two tracers switched on in a program that is not the game: the functions they watch are not there, so
 # each refuses and hooks nothing
