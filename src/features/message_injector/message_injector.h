@@ -1,7 +1,7 @@
 // message_injector - diagnostic: capture one server message and hand the game a copy of it again
 //
 // For testing what the game does with a message. It watches the game's message handler for the message number in
-// settings.ini and keeps a copy of the decoded message the first time it passes, writing its bytes to wsmod.log so
+// diagnostics.ini and keeps a copy of the decoded message the first time it passes, writing its bytes to wsmod.log so
 // the layout can be read. With `deliver = yes` it later hands the game that copy, optionally with bytes changed, as
 // if the server had just sent it. Off by default, and does nothing at all unless `id` is set.
 //

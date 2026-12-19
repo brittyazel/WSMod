@@ -13,6 +13,7 @@
 /// Value of one hex digit, or -1.
 ///
 /// @param c  The character.
+/// @return 0 to 15, or -1 if `c` is not a hex digit.
 static int hex_value(const char c) {
     if (c >= '0' && c <= '9') {
         return c - '0';

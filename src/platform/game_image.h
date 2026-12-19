@@ -13,9 +13,13 @@
 #include <stdint.h>
 
 /// Call to get the address the game exe is loaded at; add an RVA to it to get a pointer.
+///
+/// @return The image base (0x140000000 under Wine; a randomised address on Windows).
 [[nodiscard]] uintptr_t wsmod_game_image_base();
 
 /// Call to find where the exe starts running, as an offset from the image base.
+///
+/// @return The entry point's RVA, from the exe's PE header.
 [[nodiscard]] uint32_t wsmod_game_image_entry_rva();
 
 /// Call to turn an RVA from the decompilation into a pointer you can read or patch, passing how many bytes you

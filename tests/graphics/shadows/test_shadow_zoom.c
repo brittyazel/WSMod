@@ -11,9 +11,8 @@
 #include <math.h>
 #include <string.h>
 
-// test_shadow_zoom: the zoom fits the shadows' reach (and never reaches further than the game), stops at 4 times,
-// gives up on rows that say nothing; and the zoomed viewport puts every point of the map where the changed lookup
-// looks for it.
+/// The zoom fits the shadows' reach (and never reaches further than the game), stops at 4 times, gives up on rows that
+/// say nothing; and the zoomed viewport puts every point of the map where the changed lookup looks for it.
 static void test_shadow_zoom() {
     WSModShadowZoom zoom;
     float reach = 0;
@@ -122,6 +121,9 @@ static void test_shadow_zoom() {
     CHECK(wsmod_shadow_zoom_depth_bias(-1, 2) == -1);
 }
 
+/// Runs test_shadow_zoom.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_shadow_zoom();
     return check_report();

@@ -8,7 +8,11 @@
 #include <math.h>
 #include <string.h>
 
-/// Whether a round with this draw's target, viewport and depth lights the scene.
+/// Whether a round with this draw's target, viewport and depth lights the scene: a target at least
+/// WSMOD_ROUND_MIN_TARGET each way, a viewport that covers it, and a depth buffer in t3.
+///
+/// @param draw  The round's deciding draw.
+/// @return true if it does.
 static bool lights_the_scene(const WSModRoundDraw* draw) {
     if (draw->target_width < WSMOD_ROUND_MIN_TARGET || draw->target_height < WSMOD_ROUND_MIN_TARGET) {
         return false;
@@ -22,6 +26,9 @@ static bool lights_the_scene(const WSModRoundDraw* draw) {
     return draw->depth_bound && draw->depth_is_buffer;
 }
 
+/// A draw that is not lighting ends the round in progress; a lighting draw on another target or through another
+/// viewport ends it and opens the next, and any lighting draw opens one. At the round's first LightSunSkyPS draw it
+/// decides whether the round lights the scene; the scene round's first one that reads the depth takes the camera.
 WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) {
     WSModRoundSteps steps = {};
     if (draw->shader.role == WSMOD_LIGHTING_NONE) {
@@ -73,10 +80,12 @@ WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) 
     return steps;
 }
 
+/// Marks the round in progress as having the occlusion in the G-buffer's alpha.
 void wsmod_round_applied(WSModRound* round) {
     round->applied = true;
 }
 
+/// An even LightSunSkyPS variant (the ones that leave t2.w out) in a round whose occlusion is in the alpha.
 bool wsmod_round_swaps(const WSModRound* round, const WSModLightingShader shader) {
     return round->applied && (shader.role == WSMOD_LIGHTING_SUN || shader.role == WSMOD_LIGHTING_SUN_DEPTH) &&
         shader.variant >= 0 && shader.variant < WSMOD_SUN_VARIANTS && shader.variant % 2 == 0;

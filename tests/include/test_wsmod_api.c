@@ -9,6 +9,9 @@
 
 #include <stdio.h>
 
+/// Fills a WSModApi with the header's macros and checks the values read back.
+///
+/// @return 0 if they do, 1 if not.
 int main(void) {
     const WSModApi api = {WSMOD_API_VERSION, sizeof api, (uintptr_t)WSMOD_PREFERRED_BASE, 0, 0, 0};
     const bool ok = api.version == 1u && api.image_base == 0x140000000ull && api.hook_install == 0;

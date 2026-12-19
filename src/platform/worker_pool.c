@@ -38,6 +38,9 @@ struct WSModWorkerPool {
 
 /// A pool thread: runs its share each time it is woken, and the last one of a run to finish wakes the caller. Runs for
 /// as long as the process does.
+///
+/// @param parameter  Its Worker.
+/// @return Never returns.
 [[noreturn]] static DWORD WINAPI worker_thread(void* parameter) {
     Worker* worker = parameter;
     WSModWorkerPool* pool = worker->pool;
@@ -50,6 +53,8 @@ struct WSModWorkerPool {
     }
 }
 
+/// Allocates the pool and its three events, then starts threads (at most MAX_THREADS), each waiting on its own start
+/// event, until one cannot be started. Without the events, no thread is started.
 WSModWorkerPool* wsmod_worker_pool_create(const size_t threads, const char* name) {
     WSModWorkerPool* pool = calloc(1, sizeof *pool);
     if (!pool) {
@@ -84,10 +89,12 @@ WSModWorkerPool* wsmod_worker_pool_create(const size_t threads, const char* name
     return pool;
 }
 
+/// Returns how many threads were started.
 size_t wsmod_worker_pool_threads(const WSModWorkerPool* pool) {
     return pool->threads;
 }
 
+/// GetThreadId of the thread's handle, for an index from 1 to the thread count.
 DWORD wsmod_worker_pool_thread_id(const WSModWorkerPool* pool, const size_t index) {
     return index >= 1 && index <= pool->threads ? GetThreadId(pool->workers[index].thread) : 0;
 }
@@ -130,6 +137,8 @@ void wsmod_worker_pool_run(WSModWorkerPool* pool, const size_t count, WSModWorke
     wsmod_worker_pool_finish(pool);
 }
 
+/// Under handoff_lock, so one hand-off at a time: writes the work, sets handoff_ready for wsmod_worker_pool_finish to
+/// see, and waits on handoff_done.
 void wsmod_worker_pool_hand_to_caller(WSModWorkerPool* pool, WSModCallerWork* work, void* context) {
     AcquireSRWLockExclusive(&pool->handoff_lock);
     pool->handoff_work = work;

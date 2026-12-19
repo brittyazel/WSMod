@@ -1,7 +1,7 @@
-// options - the frame_probe feature's settings: the [frame_probe] section of wsmod/settings.ini. Pure C
+// options - the frame_probe feature's settings: the [frame_probe] section of wsmod/diagnostics.ini. Pure C
 // (host-testable).
 //
-// The keys, their defaults and ranges, the text a new settings.ini gets for the section, and reading the section.
+// The keys, their defaults and ranges, the text a new diagnostics.ini gets for the section, and reading the section.
 // The defaults and ranges are macros so the text is built from them and cannot say something else.
 //
 // SPDX-License-Identifier: MIT
@@ -31,14 +31,14 @@ typedef struct {
     bool detail; ///< Also log, once per pass, every pixel shader texture and sampler its first draw uses.
 } WSModFrameProbeOptions;
 
-/// The comment written above the [frame_probe] line in a new settings.ini.
+/// The comment written above the [frame_probe] line in a new diagnostics.ini.
 #define WSMOD_FRAME_PROBE_DESCRIPTION \
     "# Off by default. A diagnostic for changing how the game renders: logs every render target and shader the\n" \
     "# game makes, and, when the file wsmod\\capture_frame is created in the game folder, every draw, clear " \
     "and copy\n" \
     "# of the next frame. tools/frame_map.py turns that into a readable list of passes. Changes nothing on screen.\n"
 
-/// The text of the [frame_probe] section for a new settings.ini, without the [frame_probe] line. It reads back as
+/// The text of the [frame_probe] section for a new diagnostics.ini, without the [frame_probe] line. It reads back as
 /// the defaults; a test checks that.
 #define WSMOD_FRAME_PROBE_DEFAULT_SETTINGS \
     "# how many frames in a row to log each time the file is created (" \

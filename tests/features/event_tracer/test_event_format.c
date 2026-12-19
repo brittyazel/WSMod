@@ -22,8 +22,14 @@ typedef struct {
     size_t count;
 } FakeMemory;
 
-// Copies from the fake block, like a mapped page would: the rest of the block's last page reads as zeros, and
-// anything beyond that fails like an unmapped address.
+/// Copies from the fake block, like a mapped page would: the rest of the block's last page reads as zeros, and
+/// anything beyond that fails like an unmapped address.
+///
+/// @param address  Where to read, in the fake memory.
+/// @param out      Receives the bytes.
+/// @param size     How many bytes.
+/// @param context  The FakeMemory.
+/// @return False if the range is not within one block's pages.
 static bool fake_read(const uint64_t address, void* out, const size_t size, void* context) {
     const FakeMemory* memory = context;
     for (size_t i = 0; i < memory->count; i++) {
@@ -42,7 +48,13 @@ static bool fake_read(const uint64_t address, void* out, const size_t size, void
     return false;
 }
 
-// Formats one event with the fake memory and returns the text in a static buffer.
+/// Formats one event's arguments with the fake memory.
+///
+/// @param format  The argument letters.
+/// @param slots   The argument slots.
+/// @param count   How many slots.
+/// @param memory  The fake memory strings are read from.
+/// @return The text, in a static buffer that the next call overwrites.
 static const char* format_event(const char* format, const uint64_t* slots, const size_t count,
                                 const FakeMemory* memory) {
     static char text[256];
@@ -50,7 +62,7 @@ static const char* format_event(const char* format, const uint64_t* slots, const
     return text;
 }
 
-// test_event_format: each argument letter, both string layouts, unreadable pointers and the size limits.
+/// Each argument letter, both string layouts, unreadable pointers and the size limits.
 static void test_event_format() {
     // a std::wstring with its text inline (capacity 7), another on the heap (capacity 15), and bare UTF-16
     constexpr uint16_t inline_text[8] = {'H', 'i', 0};
@@ -118,6 +130,9 @@ static void test_event_format() {
     CHECK(strlen(cut) == strlen("S=\"") + 64 + strlen("...\"") && !strcmp(cut + strlen(cut) - 4, "...\""));
 }
 
+/// Runs test_event_format.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_event_format();
     return check_report();

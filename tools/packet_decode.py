@@ -31,11 +31,12 @@ class R:
     first. `p` is the position in bits."""
 
     def __init__(s, b):
+        """Starts reading at the first bit of `b`, the packet's bytes."""
         s.b = b
         s.p = 0
 
     def bits(s, n):
-        """The next `n` bits as an unsigned number."""
+        """Reads the next `n` bits and returns them as an unsigned number. Raises EOF if fewer than `n` are left."""
         if s.p + n > len(s.b) * 8: raise EOF
         o = s.p
         v = 0
@@ -44,13 +45,14 @@ class R:
         return v
 
     def align(s):
-        """Skips to the start of the next byte."""
+        """Skips to the start of the next byte (nothing if already there). Takes no arguments, returns nothing."""
         s.p = (s.p + 7) // 8 * 8
 
 
 def count_of(spec, scopes):
-    """A count from the layout: a constant ({'const': n}), or a field read earlier ({'field': name}, times 'times'),
-    looked for from the innermost of `scopes` (the dicts of the fields read so far) outward."""
+    """Returns a count from the layout's `spec`: a constant ({'const': n}), or a field read earlier ({'field': name},
+    times 'times'), looked for from the innermost of `scopes` (the dicts of the fields read so far) outward. Raises
+    KeyError if no scope has the field."""
     if 'const' in spec: return spec['const']
     for sc in reversed(scopes):
         if spec['field'] in sc: return sc[spec['field']] * spec.get('times', 1)
@@ -58,8 +60,10 @@ def count_of(spec, scopes):
 
 
 def fields(fs, r, scopes, out, d):
-    """Reads the fields `fs` from `r` into the dict `out`, each under its name (or '_'). `scopes` are the dicts of the
-    structs this one is inside, for counts that name their fields; `d` is the direction, which picks the structs."""
+    """Reads the fields `fs` (a layout's list) from `r` (an R) into the dict `out`, each under its name (or '_').
+    `scopes` are the dicts of the structs this one is inside, for counts that name their fields; `d` ('s2c' or 'c2s')
+    is the direction, which picks the structs. Returns nothing; raises EOF, KeyError or NotImplementedError where the
+    bytes or the layout run out."""
     for f in fs:
         t = f['type']
         n = f.get('name')
@@ -131,13 +135,14 @@ def decode(mid, direction, payload):
 
 
 def hexbytes(text):
-    """The bytes written in `text` as two-digit hex numbers apart by spaces."""
+    """Takes `text`, two-digit hex numbers apart by spaces, and returns them as bytes; other words are skipped."""
     return bytes(int(x, 16) for x in text.split() if len(x) == 2)
 
 
 def load(path):
-    """Captured packets by (direction, number): a list of (size, bytes, cut). Long packets span several log lines,
-    the later ones starting 'more +0x...': those are joined to the packet before them on the same connection."""
+    """Reads the packet_log lines of the log at `path` and returns the captured packets as a dict: (direction 'in' or
+    'out', message number) -> a list of (size, bytes, cut). Long packets span several log lines, the later ones
+    starting 'more +0x...': those are joined to the packet before them on the same connection."""
     seen = collections.defaultdict(list)
     last = {}  # (direction, connection) -> the entry of the last packet seen on it, for its 'more' lines
     for l in open(path, errors='replace'):
@@ -158,8 +163,8 @@ def load(path):
 
 
 def short(v, depth=0):
-    """A decoded value on one line: lists show their first three elements, numbers above 255 are in hex, and strings
-    are cut at 40 characters."""
+    """Returns the decoded value `v` as one line: lists show their first three elements, numbers above 255 are in hex,
+    and strings are cut at 40 characters. `depth` is how deep in `v`'s parents this is (not used to limit it)."""
     if isinstance(v, dict): return '{' + ', '.join('%s=%s' % (k, short(x, depth + 1)) for k, x in v.items()) + '}'
     if isinstance(v, list): return '[%d: ' % len(v) + ', '.join(short(x, depth + 1) for x in v[:3]) + (
         ' ...' if len(v) > 3 else '') + ']'

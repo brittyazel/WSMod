@@ -44,8 +44,8 @@ static const void* g_job_system_return; // the return address of the job system'
 static WSModJobWorkersOptions g_options; // the settings
 static uint32_t g_physical_cores; // 0 if they could not be counted
 
-/// Replacement for kernel32!GetSystemInfo. Every caller gets the real answer, except the job system, which gets
-/// a smaller processor count.
+/// Replacement for kernel32!GetSystemInfo. Every caller gets the real answer, except the job system's call, whose
+/// processor count is replaced by wsmod_job_workers_count's (never more than the game would have started).
 ///
 /// @param info  Receives the facts about the machine.
 static void WINAPI get_system_info_detour(const LPSYSTEM_INFO info) {

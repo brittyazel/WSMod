@@ -9,7 +9,7 @@
 #include "features/packet_log/packed_world.h"
 #include <stdint.h>
 
-// test_packed_world: the client's bundle frame, taken from a real capture, and frames that lie about their length.
+/// The client's bundle frame, taken from a real capture, and frames that lie about their length.
 static void test_packed_world() {
     constexpr uint8_t real[] = {0x13, 0x08, 0x00, 0x00, 0x00, 0x2d, 0x08, 0x01, 0x00};
     uint16_t number = 0;
@@ -33,6 +33,9 @@ static void test_packed_world() {
     CHECK(!wsmod_packed_world_unwrap(huge, sizeof huge, &number, &payload, &size));
 }
 
+/// Runs test_packed_world.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_packed_world();
     return check_report();

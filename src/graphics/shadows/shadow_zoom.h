@@ -57,13 +57,17 @@ typedef struct {
 /// whose depth row (cb1 row 13) points straight up, so the ground is the plane across it. Without that row's
 /// direction, it is the row's own length (the span along it in any direction).
 ///
-/// @return 0 if the row is zero.
+/// @param row        cb1 row 11 or 12.
+/// @param depth_row  cb1 row 13; all zero to measure the row's own length.
+/// @return The metres of ground; 0 if the row is zero.
 [[nodiscard]] float wsmod_shadow_zoom_ground_span(const float row[4], const float depth_row[4]);
 
 /// The nearest of the distances a probe measured around the middle of the screen, in metres: what a third-person
 /// camera looks at, usually the character. Distances of 0 or less (sky) are left out.
 ///
-/// @return 0 if there is none.
+/// @param distances  The distances, in metres (probe_cs's -1 for the sky).
+/// @param count      How many.
+/// @return The nearest, in metres; 0 if there is none.
 [[nodiscard]] float wsmod_shadow_zoom_nearest(const float* distances, size_t count);
 
 /// How far shadows should reach this frame: `setting_m`, or further when the camera is far from what it looks at,
@@ -77,11 +81,16 @@ typedef struct {
 /// @param setting_m  The reach wanted (SHADOW_DISTANCE_M); 0 for the game's own reach (returned as 0).
 /// @param camera_m   wsmod_shadow_zoom_nearest's distance; 0 if unknown.
 /// @param current_m  The reach used last frame; 0 at first.
+/// @return The reach, in metres; 0 when `setting_m` is 0.
 [[nodiscard]] float wsmod_shadow_zoom_reach(float setting_m, float camera_m, float current_m);
 
 /// The depth bias to render the zoomed map with, from the game's: its texels are `scale` times smaller, so a bias
 /// that many times smaller keeps the surfaces clear of their own shadow, and shadows meet what casts them closer.
 /// Never below 2 (the steps of the 16-bit depth), and a game's bias of 2 or less is kept as it is.
+///
+/// @param game_bias  The game's rasterizer state's DepthBias.
+/// @param scale      How many times smaller the map's texels are than the game's (1 or less: no change).
+/// @return The depth bias to render with.
 [[nodiscard]] int wsmod_shadow_zoom_depth_bias(int game_bias, float scale);
 
 /// The viewport to render the map through, from the game's (whose top-left is its half-texel offset, kept as it is).

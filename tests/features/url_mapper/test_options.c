@@ -12,6 +12,8 @@
 
 OPTIONS_READER(read_url_mapper, WSModUrlMapperOptions, wsmod_url_mapper_options_read)
 
+/// Runs the checks every feature's options get (the default text sets rules, so it is not compared with the defaults),
+/// the default and numbered rules, and malformed rules refused.
 static void test_options() {
     char err[256];
     check_options("url_mapper", WSMOD_URL_MAPPER_KEYS, WSMOD_URL_MAPPER_DEFAULT_SETTINGS, read_url_mapper,
@@ -33,6 +35,9 @@ static void test_options() {
     CHECK(rejects("url_mapper", read_url_mapper, "replace = -> x\n", "expected old text -> new text"));
 }
 
+/// Runs test_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     return check_report();

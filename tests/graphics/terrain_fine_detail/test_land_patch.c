@@ -38,12 +38,23 @@ typedef struct {
     bool has_strength; // the immediate 0.75 appears
 } Code;
 
+/// Reads a 32-bit token, which need not be aligned.
+///
+/// @param p  Where the token is.
+/// @return The token.
 static uint32_t token_at(const uint8_t* p) {
     uint32_t v;
     memcpy(&v, p, sizeof v);
     return v;
 }
 
+/// Counts what a shader's code holds by walking the instructions of its SHDR chunk.
+///
+/// @param bytecode  The shader.
+/// @param size      Its size in bytes.
+/// @param out       Receives the counts.
+/// @return False if the container is not valid, has no SHDR chunk, its length token is not the chunk's, or an
+///         instruction's length is 0 or runs past the end.
 static bool read_code(const uint8_t* bytecode, const size_t size, Code* out) {
     memset(out, 0, sizeof *out);
     WSModDxbcChunk shdr;
@@ -75,6 +86,13 @@ static bool read_code(const uint8_t* bytecode, const size_t size, Code* out) {
 }
 
 /// Whether the chunk `name` is byte for byte the same in both containers.
+///
+/// @param a       One container.
+/// @param a_size  Its size in bytes.
+/// @param b       The other.
+/// @param b_size  Its size in bytes.
+/// @param name    The chunk's four-character name.
+/// @return True if both have the chunk and it is the same.
 static bool same_chunk(const uint8_t* a, const size_t a_size, const uint8_t* b, const size_t b_size,
                        const char name[4]) {
     WSModDxbcChunk x;
@@ -83,7 +101,7 @@ static bool same_chunk(const uint8_t* a, const size_t a_size, const uint8_t* b, 
         memcmp(x.data, y.data, x.size) == 0;
 }
 
-// test_recognise: the terrain's signature is recognised; another shader, a cut-short one and nothing are not.
+/// The terrain's signature is recognised; another shader, a cut-short one and nothing are not.
 static void test_recognise() {
     CHECK(wsmod_land_patch_is_land(LAND_FIXTURE, sizeof LAND_FIXTURE));
     CHECK(!wsmod_land_patch_is_land(OTHER_FIXTURE, sizeof OTHER_FIXTURE));
@@ -91,10 +109,10 @@ static void test_recognise() {
     CHECK(!wsmod_land_patch_is_land(nullptr, 0));
 }
 
-// test_patch: each of the four layer reads gets a branch with a detail read and a blurred one; each layer's colour
-// and normal reads share one setup (one texture size); four more temporaries; the blend map's read is left alone;
-// the other chunks are copied; the checksum is right and the result is still recognised. Without normals only the
-// two colour reads get detail.
+/// Each of the four layer reads gets a branch with a detail read and a blurred one; each layer's colour and normal
+/// reads share one setup (one texture size); four more temporaries; the blend map's read is left alone; the other
+/// chunks are copied; the checksum is right and the result is still recognised. Without normals only the two colour
+/// reads get detail.
 static void test_patch() {
     const size_t capacity = wsmod_land_patch_max_size(sizeof LAND_FIXTURE);
     uint8_t* out = malloc(capacity);
@@ -135,8 +153,8 @@ static void test_patch() {
     free(out);
 }
 
-// test_refuse: nothing is made for another shader, a scale under 2, a buffer too small, or a layer read in a form
-// the patch does not know (here, one with an extended opcode token).
+/// Nothing is made for another shader, a scale under 2, a reach under 1, a buffer too small, or a layer read in a form
+/// the patch does not know (here, one with an extended opcode token).
 static void test_refuse() {
     const size_t capacity = wsmod_land_patch_max_size(sizeof LAND_FIXTURE);
     uint8_t* out = malloc(capacity);
@@ -165,6 +183,9 @@ static void test_refuse() {
     free(out);
 }
 
+/// Runs test_recognise, test_patch and test_refuse.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_recognise();
     test_patch();

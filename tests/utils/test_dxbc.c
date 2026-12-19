@@ -12,9 +12,8 @@
 #include <stdint.h>
 #include <string.h>
 
-// test_checksum: the checksum of fxc's output is the one fxc wrote (one fixture's data ends past 56 bytes into its
-// last block, the other's before it, so both of the padding's cases run); sealing a changed copy writes a new one
-// that matches again.
+/// The checksum of fxc's output is the one fxc wrote (one fixture's data ends past 56 bytes into its last block, the
+/// other's before it, so both of the padding's cases run); sealing a changed copy writes a new one that matches again.
 static void test_checksum() {
     uint8_t sum[16];
     wsmod_dxbc_checksum(LAND_FIXTURE, sizeof LAND_FIXTURE, sum);
@@ -32,8 +31,8 @@ static void test_checksum() {
     CHECK(memcmp(copy + 4, sum, 16) == 0);
 }
 
-// test_framing: a whole container is valid and its chunks are found; one cut short, with a chunk past its end or
-// without the magic is not.
+/// A whole container is valid and its chunks are found; one cut short, with a chunk past its end or without the magic
+/// is not.
 static void test_framing() {
     CHECK(wsmod_dxbc_valid(LAND_FIXTURE, sizeof LAND_FIXTURE));
     WSModDxbcChunk chunk;
@@ -53,6 +52,9 @@ static void test_framing() {
     CHECK(!wsmod_dxbc_valid(copy, sizeof copy));
 }
 
+/// Runs test_checksum and test_framing.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_checksum();
     test_framing();

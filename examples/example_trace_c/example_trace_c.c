@@ -32,11 +32,12 @@ static int trace_detour(const int first_argument, const int second_argument) {
     return result;
 }
 
-/// Keeps the API pointer, checks the API version and installs the hook at the RVA in WSMOD_TRACE_RVA.
+/// The mod's entry point, called once by the loader on the main thread before the game starts: keeps the API pointer,
+/// checks the API version and installs the hook at the RVA in WSMOD_TRACE_RVA.
 ///
-/// @param api  The loader's API.
-/// @return False (the loader logs it) if the API version is not the one this mod was built against, no
-///         RVA was configured, or the hook cannot be installed.
+/// @param api  The loader's functions; valid for the life of the process, so it is kept.
+/// @return False if the version is not the one this mod was built against, no RVA is set, or the hook cannot be
+///         installed (the loader logs it; the game still starts).
 WSMOD_EXPORT bool WSModInit(const WSModApi* api) {
     g_api = api;
     if (api->version != WSMOD_API_VERSION) {

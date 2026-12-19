@@ -74,7 +74,9 @@ static atomic_llong g_count_wait_ticks;
 static atomic_ullong g_count_finishes_open;
 static atomic_llong g_count_finish_ticks;
 
-/// Counts an entry settled; the last one notes the time.
+/// Counts an entry settled; the one that settles the last entry notes the time.
+///
+/// @param batch  The entry's batch.
 static void settle(Batch* batch) {
     const size_t settled = atomic_fetch_add_explicit(&batch->settled, 1, memory_order_acq_rel) + 1;
     if (settled == batch->count) {
@@ -82,8 +84,10 @@ static void settle(Batch* batch) {
     }
 }
 
-/// Takes the batch's entries nobody has started, in order, and evaluates them.
+/// Takes the batch's entries nobody has started, in order, and evaluates each pose the game's lookup would evaluate
+/// (marking the others SKIPPED). Sets this thread's evaluating flag meanwhile.
 ///
+/// @param batch  The batch.
 /// @return How many this thread evaluated.
 static uint64_t evaluate_pending(Batch* batch) {
     uint64_t evaluated = 0;
@@ -115,7 +119,10 @@ static uint64_t evaluate_pending(Batch* batch) {
     return evaluated;
 }
 
-/// A pool thread's share: as many entries as it can take.
+/// A pool thread's share: as many entries as it can take, with its count and time added to the counts.
+///
+/// @param index    The pool thread's index (unused).
+/// @param context  The batch.
 static void evaluate_share([[maybe_unused]] const size_t index, void* context) {
     Batch* batch = context;
     const int64_t start = wsmod_clock_ticks();
@@ -124,6 +131,7 @@ static void evaluate_share([[maybe_unused]] const size_t index, void* context) {
     atomic_fetch_add_explicit(&g_count_pool_ticks, wsmod_clock_ticks() - start, memory_order_relaxed);
 }
 
+/// Creates the worker pool and keeps the pose update to call; fails if the pool started no thread.
 bool wsmod_early_poses_init(const uint32_t threads, PoseUpdate* pose) {
     g_pose = pose;
     g_pool = wsmod_worker_pool_create(threads, "parallel_poses");
@@ -138,6 +146,8 @@ bool wsmod_early_poses_init(const uint32_t threads, PoseUpdate* pose) {
     return true;
 }
 
+/// Fills the batch the start before last used: indexes each model in its set, releases those that do not fit or
+/// are listed twice, then opens the batch and starts every pool thread on evaluate_share.
 void wsmod_early_poses_start(uint8_t* const* models, const size_t count) {
     Batch* batch = &g_batches[g_next_batch];
     g_next_batch ^= 1;
@@ -168,6 +178,8 @@ void wsmod_early_poses_start(uint8_t* const* models, const size_t count) {
     (void)wsmod_worker_pool_start(g_pool, g_threads, evaluate_share, batch);
 }
 
+/// Moves the model's entry from PENDING to LEFT when nobody has started it; otherwise reports its state, spinning
+/// (then yielding) while a thread holds it TAKEN.
 WSModEarlyClaim wsmod_early_poses_claim(const uint8_t* model) {
     Batch* batch = atomic_load_explicit(&g_open, memory_order_acquire);
     uint32_t index;
@@ -207,6 +219,8 @@ WSModEarlyClaim wsmod_early_poses_claim(const uint8_t* model) {
     return state == SKIPPED ? WSMOD_EARLY_NOT_NEEDED : WSMOD_EARLY_WAITED;
 }
 
+/// Evaluates the pending entries on this thread, spins (then yields) until every entry is settled, and closes the
+/// batch with a compare-exchange, so only one caller gets true.
 bool wsmod_early_poses_finish() {
     Batch* batch = atomic_load_explicit(&g_open, memory_order_acquire);
     if (!batch) {
@@ -233,6 +247,8 @@ bool wsmod_early_poses_finish() {
                                                    memory_order_relaxed);
 }
 
+/// Finishes the running batch, waits for the pool's threads, adds the batch's time to the counts and releases each
+/// model's reference.
 void wsmod_early_poses_end() {
     Batch* batch = g_running;
     if (!batch) {
@@ -251,10 +267,12 @@ void wsmod_early_poses_end() {
     g_running = nullptr;
 }
 
+/// Reads this thread's flag, which evaluate_pending sets while it runs.
 bool wsmod_early_poses_evaluating() {
     return t_evaluating;
 }
 
+/// Swaps each count for zero.
 void wsmod_early_poses_take_counts(WSModEarlyCounts* out) {
     out->batches = atomic_exchange_explicit(&g_count_batches, 0, memory_order_relaxed);
     out->models = atomic_exchange_explicit(&g_count_models, 0, memory_order_relaxed);

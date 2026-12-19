@@ -14,7 +14,7 @@
 //
 // How: hooks d3d11!D3D11CreateDevice and dxgi!CreateDXGIFactory/CreateDXGIFactory1; on the game's device the
 // methods that make textures and shaders, on its immediate context the draw, clear, copy and dispatch methods, and on
-// its swap chain Present and ResizeBuffers.
+// its swap chain Present, Present1 and ResizeBuffers.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

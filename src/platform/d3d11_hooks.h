@@ -147,23 +147,43 @@ void wsmod_d3d11_played_back(ID3D11DeviceContext* immediate);
 void wsmod_d3d11_log_cost();
 
 /// The game's Draw, without the hook: for a feature's own passes, which listeners must not see.
+///
+/// @param context  The context to draw on.
+/// @param count    How many vertices.
+/// @param first    The first vertex.
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, UINT count, UINT first);
 
 /// The game's draw being made now, for a listener's before_draw and after_draw (on the thread that renders).
+///
+/// @return The draw: which call, and its arguments. Only meaningful during those callbacks.
 const WSModD3D11Draw* wsmod_d3d11_current_draw();
 
 /// Makes `draw` again, without the hooks, with whatever is bound now: for a listener that draws one of the game's
 /// draws a second time into a target of its own (from after_draw, its state bound around it; or from
 /// after_recorded_draw, on the deferred context the draw was recorded on).
+///
+/// @param context  The context to draw on: the immediate one, or the deferred one the draw was recorded on.
+/// @param draw     The draw to make again (wsmod_d3d11_current_draw's, or the one given to after_recorded_draw).
 void wsmod_d3d11_redraw(ID3D11DeviceContext* context, const WSModD3D11Draw* draw);
 
 /// The game's OMSetRenderTargets, without the hook: before_set_targets is not called for it, so a feature can bind a
 /// target of its own in the middle of one of the game's passes without the listeners taking it for the game's. Works on
 /// a deferred context given to wsmod_d3d11_watch_deferred too.
+///
+/// @param context  The context.
+/// @param count    How many render targets in `targets`.
+/// @param targets  The render-target views, or nullptr when `count` is 0.
+/// @param depth    The depth-stencil view, or nullptr for none.
 void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, UINT count, ID3D11RenderTargetView* const* targets,
                              ID3D11DepthStencilView* depth);
 
 /// The game's CreatePixelShader, without the hook: pixel_shader_made is not called for it.
+///
+/// @param device    The game's device.
+/// @param bytecode  The compiled shader (a DXBC container with a valid checksum).
+/// @param size      Its size in bytes.
+/// @param shader    Receives the shader.
+/// @return What CreatePixelShader returned.
 HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* bytecode, SIZE_T size,
                                         ID3D11PixelShader** shader);
 

@@ -24,7 +24,8 @@
 static WSModFileSwitch g_trigger; // looked for each time the watcher wakes
 static DWORD g_main_thread_id; // the thread that ran apply: the game's main thread
 
-/// Each time the trigger file appears (on the watcher's thread): logs every thread's stack.
+/// Each time the trigger file appears (on the watcher's thread): logs every thread's stack, and for the game's main
+/// thread the objects its frames' saved registers point to.
 ///
 /// @param unused  Not used.
 static void dump([[maybe_unused]] void* unused) {
@@ -33,7 +34,7 @@ static void dump([[maybe_unused]] void* unused) {
 
 /// Works out the trigger path and starts the watcher thread.
 ///
-/// @param settings  The [stack_dump] section of settings.ini (it has no keys of its own).
+/// @param settings  The [stack_dump] section of diagnostics.ini (it has no keys of its own).
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
     if (!wsmod_file_switch_init(&g_trigger, TRIGGER_RELATIVE_PATH, 0)) {
         wsmod_log("stack_dump: watcher not started (path too long)");

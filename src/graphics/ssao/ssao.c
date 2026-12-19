@@ -190,7 +190,13 @@ static bool g_said_no_partner[WSMOD_SUN_VARIANTS];
 // ---------------------------------------------------------------------------------------------------------------
 // making our objects
 
-/// Makes one occlusion texture with a target and a view on it.
+/// Makes one occlusion texture (R8_UNORM, one mip) with a target and a view on it; the views keep the texture.
+///
+/// @param width   Its width in pixels.
+/// @param height  Its height in pixels.
+/// @param target  Receives the render-target view.
+/// @param view    Receives the shader-resource view.
+/// @return false if the device would not make one of the three; what was made is left for release_textures.
 static bool make_texture(const UINT width, const UINT height, ID3D11RenderTargetView** target,
                          ID3D11ShaderResourceView** view) {
     const D3D11_TEXTURE2D_DESC desc = {
@@ -210,6 +216,7 @@ static bool make_texture(const UINT width, const UINT height, ID3D11RenderTarget
     return made;
 }
 
+/// Releases the four occlusion textures' targets and views, so they are made again at the next size.
 static void release_textures() {
     for (int i = 0; i < 4; i++) {
         if (g_res.target[i]) {
@@ -228,6 +235,8 @@ static void release_textures() {
 }
 
 /// Makes the shaders, buffers and states, once. They do not depend on the screen size.
+///
+/// @return false if the device would not make one of them.
 static bool make_fixed_objects() {
     const D3D11_BUFFER_DESC camera_desc = {
             .ByteWidth = CAMERA_BYTES, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
@@ -303,8 +312,11 @@ static bool make_fixed_objects() {
         SUCCEEDED(ID3D11Device_CreateDepthStencilState(g_device, &no_depth, &g_res.no_depth));
 }
 
-/// Makes what the passes need for a target of this size. On failure the feature turns itself off.
+/// Makes what the passes need for a target of this size: the fixed objects the first time, the occlusion
+/// textures again when the size changes (the occlusion is stale then). On failure the feature turns itself off.
 ///
+/// @param width   The lit image's width in pixels.
+/// @param height  Its height in pixels.
 /// @return true when everything is ready.
 static bool ready_for(const UINT width, const UINT height) {
     if (g_res.broken) {
@@ -352,6 +364,10 @@ static const WSModD3D11PassSlots PASS_SLOTS = {
 // the passes
 
 /// Size of a 2D texture, or 0x0 if the resource is not one.
+///
+/// @param resource  The resource.
+/// @param width     Receives its width in pixels.
+/// @param height    Receives its height in pixels.
 static void texture_size(ID3D11Resource* resource, UINT* width, UINT* height) {
     *width = 0;
     *height = 0;
@@ -365,7 +381,11 @@ static void texture_size(ID3D11Resource* resource, UINT* width, UINT* height) {
     }
 }
 
-/// Size of the texture behind a view, or 0x0.
+/// Size of the texture behind a view, or 0x0 if it is not a 2D texture.
+///
+/// @param view    A render-target or shader-resource view.
+/// @param width   Receives the width in pixels.
+/// @param height  Receives the height in pixels.
 static void view_size(ID3D11View* view, UINT* width, UINT* height) {
     *width = 0;
     *height = 0;
@@ -382,6 +402,13 @@ static void view_size(ID3D11View* view, UINT* width, UINT* height) {
 /// passes the short-radius occlusion is worked out (into the third) and averaged (into the fourth); it is all fresh
 /// from then on. Then the finished occlusion, times the detail, goes into `out` with `blend`; or, given `before` (the
 /// lit image from before the round), the direct passes darken the light the round added to `out`.
+///
+/// @param c        The game's immediate context.
+/// @param compute  Work the occlusion (and the detail) out again; false to use what our textures hold.
+/// @param out      The target of the last pass: the G-buffer's normal texture, or the round's lit image.
+/// @param blend    The last pass's blend state: multiply_alpha, darken or opaque.
+/// @param before   A view on the copy of the lit image from before the round, for the direct passes; nullptr for the
+///                 others.
 static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderTargetView* out,
                        ID3D11BlendState* blend, ID3D11ShaderResourceView* before) {
     g_in_passes = true;
@@ -413,11 +440,12 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     ID3D11DeviceContext_OMSetDepthStencilState(c, g_res.no_depth, 0);
     ID3D11DeviceContext_OMSetBlendState(c, g_res.opaque, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, constants);
-    // the game's depth target is unbound first so its depth can be read
+    // the game's views in t0-t3 are unbound first; each pass then binds its target without a depth target (which
+    // unbinds the game's, so its depth can be read) before its inputs
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
 
     if (compute) {
-        // 1: occlusion, from the depth (t0) and normals (t1)
+        // 1: occlusion, from the depth (t0); the normals go in t1, but the shader works its normal out from the depth
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[0], nullptr);
         ID3D11ShaderResourceView* const inputs[2] = {g_scene.depth, g_scene.normal};
         ID3D11DeviceContext_PSSetShaderResources(c, 0, 2, inputs);
@@ -438,7 +466,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
         wsmod_d3d11_draw(c, 3, 0);
 
         if (detail) {
-            // 5: the detail at the screen's size, from the depth (t0) and normals (t1), still bound
+            // 5: the detail at the screen's size, from the depth (t0), still bound
             ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, none);
             ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
             ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[2], nullptr);
@@ -482,7 +510,11 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
 // ---------------------------------------------------------------------------------------------------------------
 // the GPU time our work takes (debug_log_cost)
 
-/// One lighting round's GPU time: added up, and logged as an average every TIMINGS_PER_LOG rounds.
+/// One lighting round's GPU time, from the timer: added up, and logged as an average every TIMINGS_PER_LOG rounds.
+///
+/// @param slot  The timer's slot (not used).
+/// @param ms    The GPU time, in milliseconds.
+/// @param user  Not used.
 static void timed([[maybe_unused]] const int slot, const double ms, [[maybe_unused]] void* user) {
     g_timing_total_ms += ms;
     g_timing_max_ms = ms > g_timing_max_ms ? ms : g_timing_max_ms;
@@ -502,6 +534,8 @@ static void timed([[maybe_unused]] const int slot, const double ms, [[maybe_unus
 // ---------------------------------------------------------------------------------------------------------------
 // the game's depth and normals, and the target on the normal texture
 
+/// Drops the target, backup and texture of the G-buffer's normals: the normal view is on a new texture, so
+/// have_normal_target makes them again for it.
 static void forget_normal_texture() {
     WSMOD_RELEASE(g_scene.normal_target);
     WSMOD_RELEASE(g_scene.normal_backup);
@@ -512,7 +546,11 @@ static void forget_normal_texture() {
     g_fresh = false; // a new copy holds nothing yet
 }
 
-/// Makes a target on the texture behind the normal view, and a texture to copy it into, once per texture.
+/// Makes a target on the texture behind the normal view, and a texture to copy it into, once per texture (a new
+/// texture drops the old one's first).
+///
+/// @return true when both are there; false if the texture is not a single-sample 2D render target or making them
+///         failed.
 static bool have_normal_target() {
     ID3D11Resource* resource = nullptr;
     ID3D11ShaderResourceView_GetResource(g_scene.normal, &resource);
@@ -551,6 +589,8 @@ static bool have_normal_target() {
 
 /// At a lighting draw that reads the hardware depth: copies the game's camera constants (cb0[0..2]) into our
 /// buffer on the GPU, and keeps the depth and normal views it reads (t3, t2).
+///
+/// @param c  The game's immediate context, at that draw.
 static void take_camera(ID3D11DeviceContext* c) {
     ID3D11Buffer* buffer = nullptr;
     UINT first = 0;
@@ -606,7 +646,12 @@ static void take_camera(ID3D11DeviceContext* c) {
     }
 }
 
-/// Whether everything the passes need is there, for a target of this size.
+/// Whether everything the passes need is there, for a target of this size: the copy of the camera, and depth and
+/// normal views of that size.
+///
+/// @param width   The lit image's width in pixels.
+/// @param height  Its height in pixels.
+/// @return true when the passes can run.
 static bool scene_fits(const UINT width, const UINT height) {
     if (!g_scene.have_camera || !g_scene.depth || !g_scene.normal) {
         return false;
@@ -623,6 +668,10 @@ static bool scene_fits(const UINT width, const UINT height) {
 // ---------------------------------------------------------------------------------------------------------------
 // following the lighting rounds
 
+/// Logs, once, that the occlusion is being drawn and at what size.
+///
+/// @param width   The lit image's width in pixels.
+/// @param height  Its height in pixels.
 static void say_running(const UINT width, const UINT height) {
     if (!g_said_running) {
         g_said_running = true;
@@ -631,8 +680,12 @@ static void say_running(const UINT width, const UINT height) {
     }
 }
 
-/// What rounds.c needs to know about a lighting draw: its target (whose view comes back with a reference in `lit`),
-/// the target's size, the viewport, and whether t3 holds a depth buffer.
+/// What rounds.c needs to know about a lighting draw: its target and the target's size, the viewport, whether t3
+/// holds a depth buffer, and (for the trace) which view t2 holds.
+///
+/// @param c     The game's immediate context.
+/// @param draw  Receives the facts; what is not there is left as it was.
+/// @param lit   Receives the first render target, with a reference, or nullptr.
 static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11RenderTargetView** lit) {
     ID3D11RenderTargetView* view = nullptr;
     ID3D11DeviceContext_OMGetRenderTargets(c, 1, &view, nullptr);
@@ -699,7 +752,11 @@ static const char* const OUTCOME_NAMES[] = {
 static Outcome g_outcome;
 static bool g_views_match = true;
 
-/// Whether the pixel shader's t2 and t3 now are the normal and depth views the occlusion is worked out from.
+/// Whether the pixel shader's t2 and t3 now are the normal and depth views the occlusion is worked out from (for
+/// the trace).
+///
+/// @param c  The game's immediate context.
+/// @return true if both are.
 static bool views_are_the_scenes(ID3D11DeviceContext* c) {
     ID3D11ShaderResourceView* views[2] = {nullptr, nullptr};
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
@@ -713,6 +770,7 @@ static bool views_are_the_scenes(ID3D11DeviceContext* c) {
 /// texture is made again only when the lit image's size or format changes (the scene's and the clutter's lit images
 /// are alike, so they share it).
 ///
+/// @param c  The game's immediate context.
 /// @return false if the lit image cannot be copied: the round then darkens the sky's light only.
 static bool save_lit(ID3D11DeviceContext* c) {
     ID3D11Resource* resource = nullptr;
@@ -780,7 +838,9 @@ static bool save_lit(ID3D11DeviceContext* c) {
 /// At the draw that decides a round that lights the scene: puts the occlusion into the G-buffer's alpha, before any
 /// of the round's sky light reads it.
 ///
-/// @return true if it did.
+/// @param c  The game's immediate context, at that draw.
+/// @return true if it did; false if the views do not fit, our objects could not be made or the normal texture cannot be
+///         written (g_outcome says which).
 static bool apply_occlusion(ID3D11DeviceContext* c) {
     UINT width = 0;
     UINT height = 0;
@@ -836,6 +896,8 @@ static unsigned g_trace_missed;
 
 /// With trace: logs a kind of round the first time it is seen, and scene rounds that went without the occlusion
 /// (the first 20, then every 600th).
+///
+/// @param ended  The round that ended.
 static void trace_round(const WSModRound* ended) {
     const WSModRoundDraw* d = &ended->deciding;
     char variants[96] = "";
@@ -891,6 +953,9 @@ static void trace_round(const WSModRound* ended) {
 /// When a round ends: if its occlusion went into the G-buffer's alpha, the alpha is put back, the light the round added
 /// is darkened by direct_light_percent of the occlusion, and with debug_show_ao the occlusion is drawn over the lit
 /// image instead. Gives back the reference to the round's target.
+///
+/// @param c      The game's immediate context.
+/// @param ended  The round that ended.
 static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     if (g_trace) {
         trace_round(ended);
@@ -913,11 +978,16 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     g_lit = nullptr;
 }
 
-/// The pixel shader bound now (with a reference, or nullptr), and which lighting shader it is, from the mark
-/// create_pixel_shader_detour left on it.
+/// current_shader's cache: the last draw's pixel shader and the mark pixel_shader_made left on it (ROLE_GUID).
 static ID3D11PixelShader* g_last_shader; // the shader the last draw had, with a reference (so its address is not
 static WSModLightingShader g_last_role; // reused by another while it is remembered), and its mark
 
+/// Which lighting shader the draw binds, from the mark pixel_shader_made left on it. The last shader's answer is
+/// kept, as draws in a row mostly share one.
+///
+/// @param c      The game's immediate context.
+/// @param bound  Receives the bound pixel shader, with a reference, or nullptr.
+/// @return Its role and variant; role WSMOD_LIGHTING_NONE (variant -1) for any other shader, or none.
 static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelShader** bound) {
     WSModLightingShader shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
     *bound = nullptr;
@@ -942,7 +1012,10 @@ static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelSha
 }
 
 /// For an even LightSunSkyPS variant while the occlusion is in the G-buffer's alpha: its odd partner, which applies
-/// it. nullptr to draw with the game's shader.
+/// it. Logs once per variant when the partner is missing, and once at the first swap.
+///
+/// @param shader  The lighting shader the draw binds.
+/// @return The partner, or nullptr to draw with the game's shader.
 static ID3D11PixelShader* partner_for(const WSModLightingShader shader) {
     if (!wsmod_round_swaps(&g_round, shader)) {
         return nullptr;
@@ -963,6 +1036,7 @@ static ID3D11PixelShader* partner_for(const WSModLightingShader shader) {
 
 /// Before each of the game's draws: follows the lighting rounds (rounds.c decides, this does the work).
 ///
+/// @param c  The context the draw is on; only the game's immediate context is followed.
 /// @return the shader to draw with in place of the game's (see partner_for), or nullptr.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
@@ -1014,6 +1088,11 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 
 /// Follows whether the game's render targets include the G-buffer's normal texture, while the occlusion is fresh: the
 /// game's next draw into it makes it stale (before_draw).
+///
+/// @param c        The context the targets are set on; only the game's immediate context is followed.
+/// @param count    How many targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (ignored).
+/// @param targets  The render-target views.
+/// @param depth    The depth-stencil view (not used).
 static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
                                [[maybe_unused]] ID3D11DepthStencilView* depth) {
     if (!g_fresh || g_in_passes || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
@@ -1040,6 +1119,9 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
 // the device
 
 /// Keeps an odd variant (with a reference) unless one is kept already; otherwise gives the reference back.
+///
+/// @param variant  Its LightSunSkyPS variant number.
+/// @param shader   The shader; this takes over the caller's reference.
 static void keep_with_occlusion(const int variant, ID3D11PixelShader* shader) {
     ID3D11PixelShader* none = nullptr;
     if (!atomic_compare_exchange_strong_explicit(&g_with_occlusion[variant], &none, shader, memory_order_acq_rel,
@@ -1050,6 +1132,11 @@ static void keep_with_occlusion(const int variant, ID3D11PixelShader* shader) {
 
 /// When the game makes an even LightSunSkyPS variant, makes its odd partner from the bytecode that follows it in the
 /// game's copy of the .sho file: the next "DXBC" within 16 bytes, if it is readable and has the partner's checksum.
+///
+/// @param device    The game's device.
+/// @param bytecode  The even variant's bytecode, in the game's copy of the .sho file.
+/// @param size      Its size in bytes.
+/// @param variant   Its variant number.
 static void make_partner(ID3D11Device* device, const unsigned char* bytecode, const SIZE_T size, const int variant) {
     if (atomic_load_explicit(&g_with_occlusion[variant + 1], memory_order_acquire)) {
         return;
@@ -1076,8 +1163,13 @@ static void make_partner(ID3D11Device* device, const unsigned char* bytecode, co
     }
 }
 
-/// When the game makes a pixel shader: marks its lighting shaders, so a draw can tell them apart without a lookup table, and
-/// keeps or makes the LightSunSkyPS variants that apply the ambient occlusion.
+/// When the game makes a pixel shader: marks its lighting shaders (ROLE_GUID), so a draw can tell them apart without
+/// a lookup table, and keeps or makes the LightSunSkyPS variants that apply the ambient occlusion.
+///
+/// @param device    The game's device.
+/// @param bytecode  The bytecode the game passed to CreatePixelShader.
+/// @param size      Its size in bytes.
+/// @param shader    The shader the device made from it.
 static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
     const WSModLightingShader found = wsmod_lighting_shader(bytecode, size);
@@ -1097,7 +1189,11 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
-/// When the game has made its device, and every hook is in place.
+/// When the game has made its device, and every hook is in place: keeps the device and the immediate context (and
+/// its ID3D11DeviceContext1, if there is one), and makes the GPU timer for debug_log_cost.
+///
+/// @param device     The game's device.
+/// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
@@ -1111,6 +1207,8 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): if the normal texture was
 /// bound, they drew into it, so the occlusion is no longer fresh, as at a draw seen by before_draw.
+///
+/// @param c  The context they were played back on; only the game's immediate context is followed.
 static void after_played_back(ID3D11DeviceContext* c) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         return;

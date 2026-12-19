@@ -2,7 +2,8 @@
 //
 // Hooks winhttp!WinHttpOpenRequest. When the game opens a request, the new request handle gets resolve, connect,
 // send and receive timeouts from settings.ini, so a request nobody answers ends with an error callback instead
-// of never finishing. With log_requests it also hooks winhttp!WinHttpConnect to log each host and port. Requests opened by anything other than the game's code are left alone.
+// of never finishing. With log_requests it also hooks winhttp!WinHttpConnect to log each host and port. Requests
+// opened by anything other than the game's code are left alone.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

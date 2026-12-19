@@ -10,8 +10,12 @@
 #include <stdint.h>
 #include <string.h>
 
-// A DXBC blob with one SHDR chunk: a dcl_sampler in the given mode (0 default, 1 comparison), then ret. `length` is
-// the dcl_sampler's own length in tokens (3 in real bytecode; 0 makes it malformed). Returns its size.
+/// Writes a DXBC blob with one SHDR chunk: a dcl_sampler in the given mode, then ret. The checksum is left zero.
+///
+/// @param out     Receives the blob; 68 bytes.
+/// @param mode    The sampler's mode: 0 default, 1 comparison.
+/// @param length  The dcl_sampler's own length in tokens (3 in real bytecode; 0 makes it malformed).
+/// @return The blob's size.
 static size_t make_dxbc(unsigned char* out, const uint32_t mode, const uint32_t length) {
     const uint32_t program[] = {
             0x00000040, 6, 0x5a | (mode << 11) | (length << 24), 0x00106000, 0, 0x0100003e,
@@ -31,8 +35,8 @@ static size_t make_dxbc(unsigned char* out, const uint32_t mode, const uint32_t 
     return total;
 }
 
-// test_shader_scan: a comparison sampler is found in the SHDR chunk; a default one, a malformed program, a blob cut
-// short and anything that is not DXBC are not.
+/// A comparison sampler is found in the SHDR chunk; a default one, a malformed program, a blob cut short and anything
+/// that is not DXBC are not.
 static void test_shader_scan() {
     unsigned char blob[128];
     size_t size = make_dxbc(blob, 1, 3);
@@ -46,7 +50,13 @@ static void test_shader_scan() {
     CHECK(!wsmod_shader_scan_compares("not a shader at all, but long enough", 36));
 }
 
-// A DXBC blob with one ISGN chunk of `count` elements, named `names` with semantic indices `indices`. Returns its size.
+/// Writes a DXBC blob with one ISGN chunk of `count` elements. The checksum is left zero.
+///
+/// @param out      Receives the blob.
+/// @param names    The elements' semantic names.
+/// @param indices  Their semantic indices.
+/// @param count    How many elements.
+/// @return The blob's size.
 static size_t make_isgn(unsigned char* out, const char* const* names, const uint32_t* indices, const uint32_t count) {
     unsigned char chunk[512] = {};
     memcpy(chunk, &count, 4);
@@ -75,8 +85,8 @@ static size_t make_isgn(unsigned char* out, const char* const* names, const uint
     return total;
 }
 
-// test_shader_scan_character: ModelVS's three inputs (2026-12-16): bone indices without a second texture coordinate
-// is a character's; with one, the environment's; without bones, a static model's. Not DXBC, or cut short: no.
+/// ModelVS's three inputs (2026-12-16): bone indices without a second texture coordinate is a character's; with one,
+/// the environment's; without bones, a static model's. Not DXBC, or cut short: no.
 static void test_shader_scan_character() {
     unsigned char blob[512];
     const char* const character[] = {
@@ -104,6 +114,9 @@ static void test_shader_scan_character() {
     CHECK(!wsmod_shader_scan_character_vertex("not a shader at all, but long enough", 36));
 }
 
+/// Runs test_shader_scan and test_shader_scan_character.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_shader_scan();
     test_shader_scan_character();

@@ -49,12 +49,14 @@ uint32_t wsmod_process_logical_cpus() {
 /// The job system's worker count, once job_workers has said it; 0 until then (startup only, on the main thread).
 static uint32_t g_job_workers;
 
+/// Stores the count in g_job_workers, unless it is 0.
 void wsmod_process_set_job_workers(const uint32_t workers) {
     if (workers != 0) {
         g_job_workers = workers;
     }
 }
 
+/// Returns g_job_workers.
 uint32_t wsmod_process_job_workers() {
     return g_job_workers;
 }

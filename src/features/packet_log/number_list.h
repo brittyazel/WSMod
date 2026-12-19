@@ -1,4 +1,4 @@
-// number_list - a short list of message numbers from settings.ini
+// number_list - a short list of message numbers from diagnostics.ini
 //
 // Reads text such as `0x111, 0x98b, 2` into a list and answers whether a number is in it. Pure text handling, tested
 // on the host.

@@ -24,7 +24,10 @@ typedef struct {
     size_t used;
 } Line;
 
-/// Appends formatted text to the line.
+/// Appends formatted text to the line, or as much of it as fits.
+///
+/// @param line    The line being built.
+/// @param format  A printf-style format string, followed by its arguments.
 static void append(Line* line, const char* format, ...) {
     if (line->used >= line->size) {
         return;
@@ -39,6 +42,9 @@ static void append(Line* line, const char* format, ...) {
 }
 
 /// Appends one texture id: its number, "x" for an untracked texture, "-" for none.
+///
+/// @param line  The line being built.
+/// @param id    The texture's number, WSMOD_FRAME_UNTRACKED or 0.
 static void append_texture(Line* line, const uint32_t id) {
     if (id == 0) {
         append(line, " -");
@@ -52,6 +58,10 @@ static void append_texture(Line* line, const uint32_t id) {
 }
 
 /// Appends a list of slots up to the last one in use; nothing if all are empty.
+///
+/// @param line   The line being built.
+/// @param label  Written before the list, such as "rt" or "t".
+/// @param ids    WSMOD_FRAME_SLOTS texture numbers, slot 0 first.
 static void append_slots(Line* line, const char* label, const uint32_t* ids) {
     size_t last = WSMOD_FRAME_SLOTS;
     while (last > 0 && ids[last - 1] == 0) {

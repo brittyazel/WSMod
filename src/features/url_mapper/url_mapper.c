@@ -192,7 +192,7 @@ static void apply_rules(const uint64_t address, const char* text) {
     }
 }
 
-/// Logs the row's address and every string its words point at.
+/// Logs the row's address and every string its words point at, and applies the replace rules to those strings.
 ///
 /// @param id   The row id that was asked for.
 /// @param row  The row the game got back.

@@ -166,6 +166,8 @@ bool wsmod_ini_section_usable(const WSModIniSection* section) {
 
 /// Looks the key up in the section's first document, then in its document.
 ///
+/// @param section   The section.
+/// @param key       The key.
 /// @param document  Receives the document it was found in. May be nullptr.
 /// @return The entry, or nullptr.
 static const WSModIniEntry* lookup(const WSModIniSection* section, const char* key, const WSModIni** document) {
@@ -182,6 +184,7 @@ static const WSModIniEntry* lookup(const WSModIniSection* section, const char* k
     return nullptr;
 }
 
+/// Looks the key up in both documents (lookup) and gives the entry's value and line.
 const char* wsmod_ini_section_get(const WSModIniSection* section, const char* key, unsigned* line) {
     const WSModIniEntry* entry = lookup(section, key, nullptr);
     if (!entry) {

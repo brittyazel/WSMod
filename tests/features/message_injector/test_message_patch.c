@@ -9,7 +9,7 @@
 #include "features/message_injector/message_patch.h"
 #include <stdint.h>
 
-// test_message_patch: parsing edits, whole-byte and size limits, and applying them without writing out of range.
+/// Parsing edits, whole-byte and size limits, and applying them without writing out of range.
 static void test_message_patch() {
     WSModMessagePatch patch;
     char err[160];
@@ -43,6 +43,9 @@ static void test_message_patch() {
         wsmod_message_patch_apply(&patch, small, sizeof small) && small[7] == 3);
 }
 
+/// Runs test_message_patch.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_message_patch();
     return check_report();

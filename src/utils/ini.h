@@ -1,6 +1,6 @@
 // ini - a small reader for "[section] key = value" text. Pure C (host-testable).
 //
-// Parses a whole document once, then answers lookups by section and key. A "#" starts a comment and
+// Parses a whole document once, then answers lookups by section and key. A "#" or ";" starts a comment and
 // blank lines are ignored. Every setting must sit under a [section]; a key given twice in one section is
 // an error. A mistake rejects the whole document with a one-line reason that names the line.
 //
@@ -61,7 +61,7 @@ typedef struct {
 /// @param ini  The document.
 void wsmod_ini_free(WSModIni* ini);
 
-/// Call to find the first setting in a section that is not one of the keys you know, to catch typos.
+/// Call to find the first setting whose section is not one of the sections you know, to catch typos.
 ///
 /// @param ini      The document.
 /// @param names    The section names that are allowed, ending with a nullptr.
@@ -120,7 +120,8 @@ void wsmod_ini_section_where(const WSModIniSection* section, const char* key, ch
 /// @param minimum   Smallest accepted value.
 /// @param maximum   Largest accepted value.
 /// @param value     Receives the value if the key is set.
-/// @param err       Receives a one-line message such as "line 4: timeout_ms: expected a number from 1000 to 600000: abc".
+/// @param err       Receives a one-line message such as
+///                  "line 4: timeout_ms: expected a number from 1000 to 600000: abc".
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if the key is set to something that is not a whole number in range.
 [[nodiscard]] bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, uint32_t minimum,
@@ -143,7 +144,7 @@ void wsmod_ini_section_where(const WSModIniSection* section, const char* key, ch
                                                   size_t err_size);
 
 /// Call to find the first key in a section that you do not know, to catch typos. The key `enabled` is always
-/// known: every feature has it.
+/// known: every feature has it. Only `section->ini` is looked in, not `section->first`.
 ///
 /// @param section  The section.
 /// @param known    The keys the feature understands, ending with a nullptr, or nullptr for none.

@@ -9,26 +9,37 @@
 #include <windows.h>
 #include <shellapi.h>
 
-// probe_value: returns 41. The test patches its bytes so that it returns 42.
+/// Returns 41. The Wine test's patches.ini patches its bytes so that it returns 42.
+///
+/// @return 41, or 42 once patched.
 [[gnu::noinline, gnu::used]] static int probe_value() {
     return 41;
 }
 
-// probe_value_untouched: returns 7. A deliberately wrong patch targets it and must be refused.
+/// Returns 7. The Wine test's patches.ini targets it with deliberately wrong `expect` bytes, which must be refused.
+///
+/// @return 7.
 [[gnu::noinline, gnu::used]] static int probe_value_untouched() {
     return 7;
 }
 
-// probe_add: the target of the example mod's hook. The volatile local keeps the body longer than 5
-// bytes, which an inline hook needs.
+/// The target of the example mod's hook. The volatile local keeps the body longer than 5 bytes, which an inline hook
+/// needs.
+///
+/// @param a  The first number.
+/// @param b  The second number.
+/// @return Their sum.
 [[gnu::noinline, gnu::used]] static int probe_add(const int a, const int b) {
     volatile int sum = a;
     sum += b;
     return sum;
 }
 
-// main: calls the three functions through volatile pointers (so the compiler cannot fold the
-// results away), then prints the command line the way the game reads it: argv[0] is its first word.
+/// Calls GetFileVersionInfoSizeW, which goes through the proxy; calls the three functions through volatile pointers
+/// (so the compiler cannot fold the results away) and prints their results; then prints the command line the way
+/// the game reads it: argv[0] is its first word.
+///
+/// @return 0.
 int main() {
     DWORD handle;
     GetFileVersionInfoSizeW(L"C:\\windows\\system32\\kernel32.dll", &handle); // goes through the proxy

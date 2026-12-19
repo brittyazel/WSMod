@@ -94,7 +94,10 @@ static ConstantsEnd vs_end;
 static ConstantsBegin ps_begin;
 static ConstantsEnd ps_end;
 
-/// A buffer of the ring: dynamic, written by the CPU, bound as constants.
+/// Makes a buffer of the ring: WSMOD_RING_BUFFER_CONSTANTS constants, dynamic, written by the CPU, bound as constants.
+///
+/// @param device  The game's device.
+/// @return The buffer, or nullptr if it could not be made.
 static ID3D11Buffer* make_buffer(ID3D11Device* device) {
     const D3D11_BUFFER_DESC desc = {
             .ByteWidth = WSMOD_RING_BUFFER_CONSTANTS * 16,
@@ -106,8 +109,14 @@ static ID3D11Buffer* make_buffer(ID3D11Device* device) {
     return SUCCEEDED(ID3D11Device_CreateBuffer(device, &desc, nullptr, &buffer)) ? buffer : nullptr;
 }
 
-/// Hands out room for constants in the ring, as the renderer's Begin does in its pools.
+/// Hands out room for constants in the ring, as the renderer's Begin does in its pools: maps the buffer they go in
+/// (DISCARD the first time since the refresh, NO_OVERWRITE after) and notes what is open for end.
 ///
+/// @param renderer   The copy's renderer object (the copy itself).
+/// @param stage      The shader stage the constants are for.
+/// @param bytes      The size asked for, in bytes.
+/// @param slot       The constant buffer slot they are bound to.
+/// @param min_bytes  The smallest size, used when the renderer pads to it (PAD_TO_MINIMUM).
 /// @return Where to write them; on any failure the copy's scratch memory, counted as a failure.
 static void* begin(uint8_t* renderer, const Stage stage, uint64_t bytes, const uint32_t slot,
                    const uint32_t min_bytes) {
@@ -148,7 +157,11 @@ static void* begin(uint8_t* renderer, const Stage stage, uint64_t bytes, const u
     return (uint8_t*)mapped.pData + (size_t)spot.first * 16;
 }
 
-/// Unmaps what begin opened and binds it at its offset, as the renderer's End does on its D3D11.1 path.
+/// Unmaps what begin opened and binds it at its offset, as the renderer's End does on its D3D11.1 path (first
+/// unbinding the slot when WSMOD_RENDERER_CBUFFER_REBIND is 0). Nothing when begin handed out scratch memory.
+///
+/// @param renderer  The copy's renderer object (the copy itself).
+/// @param stage     The shader stage whose End was called.
 static void end(uint8_t* renderer, const Stage stage) {
     WSModRendererCopy* copy = (WSModRendererCopy*)renderer;
     if (!copy->open.open || copy->open.stage != stage) {
@@ -189,6 +202,9 @@ typedef void __attribute__((ms_abi)) TargetsPush(uint8_t* renderer);
 static atomic_bool g_said_push;
 
 /// Calls the game's slot `slot` after logging, once, that a copy reached it.
+///
+/// @param renderer  The copy's renderer object.
+/// @param slot      The render-target push's slot.
 static void push_anyway(uint8_t* renderer, const size_t slot) {
     if (!atomic_exchange(&g_said_push, true)) {
         wsmod_log("parallel_draws: a recorded draw pushed the render-target state (slot %zu): a batch that should "
@@ -198,38 +214,63 @@ static void push_anyway(uint8_t* renderer, const size_t slot) {
     vtable[slot](renderer);
 }
 
+/// Slot 63 of a copy, in place of FUN_140280320: push_anyway.
+///
+/// @param renderer  The copy's renderer object.
 static void __attribute__((ms_abi)) targets_push(uint8_t* renderer) {
     push_anyway(renderer, TARGETS_PUSH_SLOT);
 }
 
+/// Slot 64 of a copy, in place of FUN_140280360: push_anyway.
+///
+/// @param renderer  The copy's renderer object.
 static void __attribute__((ms_abi)) targets_push_2(uint8_t* renderer) {
     push_anyway(renderer, TARGETS_PUSH_2_SLOT);
 }
 
-/// Slot 32 of a copy.
+/// Slot 32 of a copy, in place of the vertex shader's constants Begin (FUN_14027d500): begin.
+///
+/// @param renderer   The copy's renderer object.
+/// @param bytes      The size asked for, in bytes.
+/// @param slot       The constant buffer slot.
+/// @param extra      A further amount the game's Begin checks room for; not needed by the ring.
+/// @param min_bytes  The smallest size.
+/// @return Where to write the constants.
 static void*__attribute__((ms_abi)) vs_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
                                              const int32_t extra, const uint32_t min_bytes) {
     (void)extra;
     return begin(renderer, STAGE_VS, bytes, slot, min_bytes);
 }
 
-/// Slot 33 of a copy.
+/// Slot 33 of a copy, in place of the vertex shader's constants End (FUN_14027dd60): end.
+///
+/// @param renderer  The copy's renderer object.
 static void __attribute__((ms_abi)) vs_end(uint8_t* renderer) {
     end(renderer, STAGE_VS);
 }
 
-/// Slot 34 of a copy.
+/// Slot 34 of a copy, in place of the pixel shader's constants Begin (FUN_14027df20): begin.
+///
+/// @param renderer   The copy's renderer object.
+/// @param bytes      The size asked for, in bytes.
+/// @param slot       The constant buffer slot.
+/// @param extra      A further amount the game's Begin checks room for; not needed by the ring.
+/// @param min_bytes  The smallest size.
+/// @return Where to write the constants.
 static void*__attribute__((ms_abi)) ps_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
                                              const int32_t extra, const uint32_t min_bytes) {
     (void)extra;
     return begin(renderer, STAGE_PS, bytes, slot, min_bytes);
 }
 
-/// Slot 35 of a copy.
+/// Slot 35 of a copy, in place of the pixel shader's constants End (FUN_14027e770): end.
+///
+/// @param renderer  The copy's renderer object.
 static void __attribute__((ms_abi)) ps_end(uint8_t* renderer) {
     end(renderer, STAGE_PS);
 }
 
+/// Fills a static table with the constants' Begin and End and the render-target pushes.
 void* const* wsmod_renderer_copy_replacements() {
     static void* table[WSMOD_RENDERER_SLOTS];
     table[VS_BEGIN_SLOT] = (void*)vs_begin;
@@ -252,6 +293,7 @@ void* const* wsmod_renderer_copy_replacements() {
 static constexpr size_t FACTORY_FIRST_SLOT = 0x20 / 8;
 static constexpr size_t FACTORY_LAST_SLOT = 0xc8 / 8;
 
+/// Fills a static table: true for FACTORY_FIRST_SLOT to FACTORY_LAST_SLOT.
 const bool* wsmod_renderer_copy_game_only() {
     static bool table[WSMOD_RENDERER_SLOTS];
     for (size_t slot = FACTORY_FIRST_SLOT; slot <= FACTORY_LAST_SLOT; slot++) {
@@ -260,6 +302,8 @@ const bool* wsmod_renderer_copy_game_only() {
     return table;
 }
 
+/// Allocates the copy zeroed and makes a deferred context, kept as its ID3D11DeviceContext1; the ring's buffers are
+/// made when first needed.
 WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const* vtable) {
     WSModRendererCopy* copy = _aligned_malloc(sizeof *copy, 16);
     if (!copy) {
@@ -286,6 +330,10 @@ WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const*
 
 /// Calls `slot` (0: AddRef, 1: Release) of each counted game object in the copy's state cache; with `clear`, also
 /// empties each field.
+///
+/// @param copy   The copy.
+/// @param slot   The method to call: 0 AddRef, 1 Release.
+/// @param clear  Whether to empty each field after.
 static void count_cached(WSModRendererCopy* copy, const size_t slot, const bool clear) {
     void* fields[2 * VIEW_AND_SAMPLER_COUNT + sizeof SHADERS / sizeof SHADERS[0]];
     size_t n = 0;
@@ -310,16 +358,19 @@ static void count_cached(WSModRendererCopy* copy, const size_t slot, const bool 
     }
 }
 
+/// Releases each counted game object in the state cache and empties its field.
 void wsmod_renderer_copy_drop_references(WSModRendererCopy* copy) {
     count_cached(copy, 1, true);
 }
 
+/// Compares the copy's counts now with those noted at its refresh (wsmod_work_add_growth).
 void wsmod_renderer_copy_count_growth(const WSModRendererCopy* copy, uint32_t growth[WSMOD_RENDERER_COUNTS]) {
     uint32_t now[WSMOD_RENDERER_COUNTS];
     memcpy(now, copy->object + WSMOD_RENDERER_COUNTS_AT, sizeof now);
     wsmod_work_add_growth(growth, now, copy->counts_at_refresh, WSMOD_RENDERER_COUNTS);
 }
 
+/// Adds count by count, in uint32_t.
 void wsmod_renderer_copy_add_counts(void* renderer, const uint32_t growth[WSMOD_RENDERER_COUNTS]) {
     uint8_t* const at = (uint8_t*)renderer + WSMOD_RENDERER_COUNTS_AT;
     for (size_t i = 0; i < WSMOD_RENDERER_COUNTS; i++) {
@@ -330,6 +381,7 @@ void wsmod_renderer_copy_add_counts(void* renderer, const uint32_t growth[WSMOD_
     }
 }
 
+/// Copies the three 0x28-byte map headers one way or the other.
 void wsmod_renderer_copy_sync_maps(WSModRendererCopy* copy, void* renderer, const WSModMapsDirection direction) {
     for (size_t i = 0; i < sizeof STATE_MAPS / sizeof STATE_MAPS[0]; i++) {
         uint8_t* ours = copy->object + STATE_MAPS[i];
@@ -343,10 +395,13 @@ void wsmod_renderer_copy_sync_maps(WSModRendererCopy* copy, void* renderer, cons
     }
 }
 
+/// Compares the address with the copy's object.
 bool wsmod_renderer_copy_is(const WSModRendererCopy* copy, const void* object) {
     return object == copy->object;
 }
 
+/// Copies the whole object, then puts in the copy's vtable and context, frees the lock, clears the pools' fields,
+/// notes the counts, restarts the ring and takes a reference on each counted object in the cache.
 void wsmod_renderer_copy_refresh(WSModRendererCopy* copy, const void* renderer) {
     memcpy(copy->object, renderer, WSMOD_RENDERER_SIZE);
     memcpy(copy->object, &copy->vtable, sizeof copy->vtable);
@@ -367,10 +422,12 @@ void wsmod_renderer_copy_refresh(WSModRendererCopy* copy, const void* renderer) 
     count_cached(copy, 0, false); // the copy's own references, given back by wsmod_renderer_copy_drop_references
 }
 
+/// Returns the copy's object, its first field.
 void* wsmod_renderer_copy_object(WSModRendererCopy* copy) {
     return copy->object;
 }
 
+/// Returns the deferred context the copy holds.
 ID3D11DeviceContext1* wsmod_renderer_copy_context(const WSModRendererCopy* copy) {
     return copy->context;
 }
@@ -385,6 +442,7 @@ void wsmod_renderer_copy_close(WSModRendererCopy* copy) {
     copy->failures++;
 }
 
+/// Reads the copy's failure count.
 uint32_t wsmod_renderer_copy_failures(const WSModRendererCopy* copy) {
     return copy->failures;
 }

@@ -64,7 +64,11 @@ struct WSModD3D11State {
     BOOL predicate_value;
 };
 
-/// The slots of `objects` up to the last one bound: the last non-null entry's index + 1, or 0.
+/// Counts the slots of an array up to the last one bound.
+///
+/// @param objects  The array.
+/// @param count    Its length.
+/// @return The last non-null entry's index + 1, or 0 if all are nullptr.
 static UINT used_slots(void* const* objects, const UINT count) {
     UINT used = count;
     while (used > 0 && !objects[used - 1]) {
@@ -73,18 +77,23 @@ static UINT used_slots(void* const* objects, const UINT count) {
     return used;
 }
 
-/// Notes how many of one stage's slots are used.
+/// Notes how many of one stage's constant buffer, resource and sampler slots are used.
+///
+/// @param stage  The stage.
 static void count_stage(StageState* stage) {
     stage->constants_used = used_slots((void* const*)stage->constants, CONSTANT_SLOTS);
     stage->resources_used = used_slots((void* const*)stage->resources, RESOURCE_SLOTS);
     stage->samplers_used = used_slots((void* const*)stage->samplers, SAMPLER_SLOTS);
 }
 
+/// Allocates a zeroed state: nothing bound, no references held.
 WSModD3D11State* wsmod_d3d11_state_create() {
     return calloc(1, sizeof(WSModD3D11State));
 }
 
-/// Drops the references one stage holds.
+/// Drops the references one stage holds and sets each pointer to nullptr.
+///
+/// @param stage  The stage.
 static void clear_stage(StageState* stage) {
     WSMOD_RELEASE_CLEAR(stage->shader);
     for (UINT i = 0; i < stage->instance_count; i++) {
@@ -102,6 +111,8 @@ static void clear_stage(StageState* stage) {
     }
 }
 
+/// Releases each stage's objects, then the input assembler's, rasterizer's and output merger's and the predicate,
+/// setting each pointer to nullptr.
 void wsmod_d3d11_state_clear(WSModD3D11State* state) {
     for (int i = 0; i < STAGES; i++) {
         clear_stage(&state->stages[i]);
@@ -121,6 +132,8 @@ void wsmod_d3d11_state_clear(WSModD3D11State* state) {
     WSMOD_RELEASE_CLEAR(state->predicate);
 }
 
+/// Clears the state, then reads each stage with its Get calls (constant buffers with Get...ConstantBuffers1, for their
+/// offsets), the input assembler, rasterizer, output merger and predicate, and notes each array's used slots.
 void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) {
     wsmod_d3d11_state_clear(state);
     StageState* s = state->stages;

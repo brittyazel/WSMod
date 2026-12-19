@@ -37,7 +37,11 @@ typedef struct {
     size_t size;
 } Writer;
 
-/// Appends `piece` (nullptr: nothing).
+/// Appends `piece` to the text, doubling the buffer until it fits; when memory runs out the text is freed and set to
+/// nullptr, and every later append does nothing.
+///
+/// @param w      The text being written.
+/// @param piece  The text to append, or nullptr for nothing.
 static void put(Writer* w, const char* piece) {
     if (!w->text || !piece) {
         return;
@@ -61,14 +65,23 @@ static void put(Writer* w, const char* piece) {
     w->used += length;
 }
 
-/// The value settings.ini gives `key` in section `name`, or nullptr (not set, or settings.ini not loaded).
+/// Looks a key up in settings.ini alone (not diagnostics.ini).
+///
+/// @param name  The feature's section.
+/// @param key   The key.
+/// @return The value settings.ini gives `key` in section `name`, or nullptr (not set, or settings.ini not loaded).
 static const char* settings_value(const char* name, const char* key) {
     const WSModIniSection section = {.ini = g_settings.usable ? &g_settings.ini : nullptr, .name = name};
     return wsmod_ini_section_get(&section, key, nullptr);
 }
 
-/// Appends default text for section `name`, line by line, with `carry`: each "key = value" line takes the value
+/// Appends default text for a section, line by line. With `carry`, each "key = value" line takes the value
 /// settings.ini gives the key instead, when it gives one (a new diagnostics.ini keeps what an older settings.ini set).
+///
+/// @param w      The text being written.
+/// @param name   The feature's section, to look the carried values up in.
+/// @param text   The default lines, each ending with a newline; nullptr for none.
+/// @param carry  Whether settings.ini's values replace the defaults.
 static void put_settings(Writer* w, const char* name, const char* text, const bool carry) {
     if (!text) {
         return;
@@ -101,8 +114,11 @@ static void put_settings(Writer* w, const char* name, const char* text, const bo
     }
 }
 
-/// Appends a feature's whole section: its description, [name], `enabled` and its default settings, with `carry` the
-/// values settings.ini gives them instead.
+/// Appends a feature's whole section: its description, [name], `enabled` and its default settings.
+///
+/// @param w      The text being written.
+/// @param f      The feature.
+/// @param carry  Whether the values settings.ini gives replace the defaults (see put_settings).
 static void put_feature(Writer* w, const WSModFeature* f, const bool carry) {
     put(w, "\n");
     put(w, f->description);
@@ -113,9 +129,11 @@ static void put_feature(Writer* w, const WSModFeature* f, const bool carry) {
     put_settings(w, f->name, f->default_settings, carry);
 }
 
-/// The text of a new settings.ini: an explanation, then each group's banner and its features' [section]s with their
-/// defaults.
+/// Builds the text of a new settings.ini: an explanation, then each group's banner and its features' [section]s with
+/// their defaults.
 ///
+/// @param groups  The groups, in the order they are written.
+/// @param count   How many groups.
 /// @return The text (the caller frees it with free()), or nullptr if memory ran out.
 static char* settings_text(const WSModSettingsGroup* groups, const size_t count) {
     Writer w = {.text = malloc(4096), .size = 4096};
@@ -140,9 +158,12 @@ static char* settings_text(const WSModSettingsGroup* groups, const size_t count)
     return w.text;
 }
 
-/// The text of a new diagnostics.ini: an explanation, the diagnostic features' [section]s, then a [section] with the
-/// debugging keys of each feature of settings.ini that has some; every value as settings.ini sets it, if it does.
+/// Builds the text of a new diagnostics.ini: an explanation, the diagnostic features' [section]s, then a [section] with
+/// the debugging keys of each feature of settings.ini that has some; every value as settings.ini sets it, if it does.
 ///
+/// @param groups       The groups of settings.ini, whose features' debugging keys are written.
+/// @param count        How many groups.
+/// @param diagnostics  The diagnostic features, written first.
 /// @return The text (the caller frees it with free()), or nullptr if memory ran out.
 static char* diagnostics_text(const WSModSettingsGroup* groups, const size_t count,
                               const WSModSettingsGroup* diagnostics) {
@@ -179,7 +200,11 @@ static char* diagnostics_text(const WSModSettingsGroup* groups, const size_t cou
     return w.text;
 }
 
-/// Logs a warning for the first unknown section of `file`, and for every unknown key in each feature's section.
+/// Logs a warning for the first unknown section of `file`, and for the first unknown key in each feature's section.
+///
+/// @param file      A loaded, usable file.
+/// @param features  Every feature, of both files.
+/// @param count     How many features; at most MAX_FEATURES.
 static void warn_about_typos(const SettingsFile* file, const WSModFeature* const* features, const size_t count) {
     const char* names[MAX_FEATURES + 1];
     unsigned line;
@@ -215,7 +240,10 @@ static void warn_about_overrides() {
     }
 }
 
-/// Reads `file`, or creates it from `text` (which this frees) when it is missing, then parses what results.
+/// Reads `file`, or creates it from `text` when it is missing, then parses what results; sets `file->usable`.
+///
+/// @param file  The file.
+/// @param text  The text of a new file, or nullptr if building it ran out of memory. Freed here.
 static void load_file(SettingsFile* file, char* text) {
     char path[WSMOD_MAX_PATH];
     char error[256];

@@ -74,6 +74,7 @@ static WSModRecordCost g_cost = {.forks = "terrain loops", .calls = "tiles"};
 
 /// Notes one tile draw.
 ///
+/// @param call  The draw's arguments.
 /// @return False if there is no memory for it.
 static bool note_call(const TileCall* call) {
     if (!wsmod_array_reserve((void**)&g_calls, &g_call_capacity, g_call_count + 1, sizeof *g_calls, 2048)) {
@@ -85,6 +86,9 @@ static bool note_call(const TileCall* call) {
 
 /// Draws the noted tiles from `first` to before `end` on the calling thread: through its copy while it records, on
 /// the game's renderer otherwise.
+///
+/// @param first  The first, an index into g_calls.
+/// @param end    The one after the last.
 static void record_tiles(const size_t first, const size_t end) {
     for (size_t i = first; i < end; i++) {
         const TileCall* c = &g_calls[i];
@@ -94,6 +98,15 @@ static void record_tiles(const size_t first, const size_t end) {
 
 /// Replacement for the tile draw: while the terrain loop runs on this thread, only notes the call. With no memory to
 /// note it, draws the tiles noted so far and this one here, in the loop's order, and notes no more this loop.
+///
+/// @param tile         The tile.
+/// @param textures     The scene's texture set.
+/// @param first_layer  The first texture layer.
+/// @param last_layer   The last texture layer.
+/// @param detail       The terrain detail setting.
+/// @param variant      The shader variant.
+/// @param scratch      The stack slot the function keeps its running sum in (see TileDraw).
+/// @return 0 when noted (the HRESULT for success), else what the game's tile draw returns.
 static int32_t tile_draw_detour(void* tile, void* textures, const uint32_t first_layer, const uint32_t last_layer,
                                 const int32_t detail, const int32_t variant, const int32_t scratch) {
     if (g_noting_thread == GetCurrentThreadId()) {
@@ -112,7 +125,8 @@ static int32_t tile_draw_detour(void* tile, void* textures, const uint32_t first
 }
 
 /// Records the noted tiles on the recorders; draws them here, as the game would have, when they are too few to share
-/// out or while the scene's tile callback is set (code this does not know).
+/// out, before the renderer has loaded its default vertex shader, or while the scene's tile callback is set (code this
+/// does not know).
 ///
 /// @param scene  The scene the terrain loop drew.
 static void record_terrain(const uint8_t* scene) {
@@ -135,7 +149,11 @@ static void record_terrain(const uint8_t* scene) {
     wsmod_record_cost_add(&g_cost, &report);
 }
 
-/// Replacement for the terrain loop: runs it with the tile draws only noted, then records and plays them back.
+/// Replacement for the terrain loop: once a frame asks game_renderer whether to record; if so, runs the loop with the
+/// tile draws only noted, then records and plays them back.
+///
+/// @param scene  The scene whose tiles it draws.
+/// @return The game's loop's result (an HRESULT).
 static int32_t terrain_loop_detour(uint8_t* scene) {
     if (!wsmod_game_renderer_frame()) {
         return g_real_terrain_loop(scene);
@@ -150,11 +168,13 @@ static int32_t terrain_loop_detour(uint8_t* scene) {
     return result;
 }
 
+/// Checks the bytes of the terrain loop and the tile draw.
 bool wsmod_terrain_known() {
     return wsmod_game_image_matches(TERRAIN_LOOP_RVA, TERRAIN_LOOP_BYTES, sizeof TERRAIN_LOOP_BYTES) &&
         wsmod_game_image_matches(TILE_DRAW_RVA, TILE_DRAW_BYTES, sizeof TILE_DRAW_BYTES);
 }
 
+/// Sets the cost flag, then hooks the tile draw and the terrain loop.
 bool wsmod_terrain_install(const bool log_cost) {
     g_cost.on = log_cost;
     return wsmod_hook_install(TILE_DRAW_RVA, (void*)tile_draw_detour, (void**)&g_real_tile_draw) &&

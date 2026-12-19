@@ -35,7 +35,8 @@ static const WSModFeature* const FEATURES[] = {
     };
 
 // The sections of a new settings.ini, in groups under banners (startup.c puts the groups of graphics/registry.c and
-// performance/registry.c after the server group). Together they hold every feature in FEATURES, once.
+// performance/registry.c after the server group); DIAGNOSTICS goes into diagnostics.ini instead. Together they hold
+// every feature in FEATURES, once.
 
 static const WSModFeature* const SERVER[] = {
         &wsmod_custom_server_feature,

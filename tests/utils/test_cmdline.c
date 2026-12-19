@@ -9,7 +9,7 @@
 #include "utils/cmdline.h"
 #include <wchar.h>
 
-// test_cmdline_words: the first-word reader and the switch test.
+/// The first-word reader and the switch test.
 static void test_cmdline_words() {
     const wchar_t* word;
     size_t length;
@@ -25,6 +25,9 @@ static void test_cmdline_words() {
     CHECK(!wcscmp(wsmod_cmdline_skip_space(L" \t x"), L"x"));
 }
 
+/// Runs test_cmdline_words.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_cmdline_words();
     return check_report();

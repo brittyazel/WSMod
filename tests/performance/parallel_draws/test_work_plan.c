@@ -9,11 +9,21 @@
 #include "performance/parallel_draws/work_plan.h"
 
 /// A weight read from an array of them, passed as the context.
+///
+/// @param index    The call.
+/// @param context  The array of weights.
+/// @return The call's weight.
 static uint64_t from_array(const size_t index, const void* context) {
     return ((const uint64_t*)context)[index];
 }
 
 /// Whether `ranges` cover `count` calls in order, each at least one, and their weights add up.
+///
+/// @param ranges     The runs, one per recorder.
+/// @param recorders  How many runs.
+/// @param count      The calls.
+/// @param weights    The calls' weights, or nullptr for a weight of 1 each.
+/// @return True if they do.
 static bool covers(const WSModWorkRange* ranges, const size_t recorders, const size_t count, const uint64_t* weights) {
     size_t next = 0;
     for (size_t r = 0; r < recorders; r++) {
@@ -32,6 +42,8 @@ static bool covers(const WSModWorkRange* ranges, const size_t recorders, const s
     return next == count;
 }
 
+/// wsmod_work_recorders gives one recorder per `per_recorder` calls, at most the ones available, and 1 when that is
+/// under 2.
 static void test_recorders() {
     CHECK(wsmod_work_recorders(362, 8, 5) == 5); // plenty: every recorder
     CHECK(wsmod_work_recorders(24, 8, 5) == 3); // three recorders' worth
@@ -40,6 +52,7 @@ static void test_recorders() {
     CHECK(wsmod_work_recorders(0, 8, 5) == 1);
 }
 
+/// Without weights the calls are split into runs of nearly equal length, down to one call each.
 static void test_even() {
     WSModWorkRange ranges[5];
     wsmod_work_share(10, 3, nullptr, nullptr, ranges);
@@ -49,6 +62,8 @@ static void test_even() {
     CHECK(covers(ranges, 5, 5, nullptr)); // one each
 }
 
+/// With weights the runs come out about equally heavy, and every run still gets at least one call when one call
+/// outweighs the rest or the weight is all at the end.
 static void test_weighted() {
     // the model pass's shape: many light batches first, then few heavy ones
     uint64_t weights[40];
@@ -86,6 +101,7 @@ static void test_weighted() {
     CHECK(covers(two, 2, 5, zeros));
 }
 
+/// wsmod_work_add_growth adds each count's growth, also for a count that wrapped past its largest value.
 static void test_growth() {
     uint32_t growth[2] = {5, 0};
     const uint32_t before[2] = {10, 0xfffffff0u};
@@ -94,6 +110,9 @@ static void test_growth() {
     CHECK(growth[0] == 20 && growth[1] == 0x20u);
 }
 
+/// Runs test_recorders, test_even, test_weighted and test_growth.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_recorders();
     test_even();

@@ -17,7 +17,8 @@ DEFAULT_DIR = '/mnt/storage/WildStar/original_files/Extracted/Shaders'
 
 
 def shader_names(folder):
-    """checksum (hex) -> 'Name#variant' for every DXBC blob in every *_4_0.sho / *_5_0.sho file."""
+    """Names every DXBC blob in every <name>.<stage>_4_0, _4_1, _5_0 or _5_1 .sho file in `folder` (a path).
+    Returns a dict: checksum (32 hex digits) -> 'Name#variant'; the first blob with a checksum keeps it."""
     names = {}
     for file in sorted(os.listdir(folder)):
         m = re.match(r'(.+)\.(ps|vs|gs|hs|ds|cs)_[45]_[01]\.sho$', file)
@@ -35,7 +36,8 @@ def shader_names(folder):
 
 def main():
     """Reads the log's shader checksums, textures and last capture, then prints the capture with its shaders named and
-    a list of the textures it used."""
+    a list of the textures it used. Takes its arguments from sys.argv (the log, and SHADER_DIR if given); returns
+    nothing, and exits with the usage text or a message if the arguments are wrong or the log has no capture."""
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     folder = sys.argv[2] if len(sys.argv) == 3 else os.environ.get('WILDSTAR_SHADERS', DEFAULT_DIR)
@@ -60,7 +62,8 @@ def main():
         sys.exit('no capture in this log: create wsmod\\capture_frame while the game runs')
 
     def name_shaders(m):
-        """'vs 3' or 'ps 45', with the shader's name added."""
+        """Takes a match of 'vs 3' or 'ps 45' (stage, number) and returns its text with the shader's name added, or
+        '?' when the log gave no checksum for it or the checksum is in no .sho file."""
         return f'{m[1]} {m[2]} {shader.get((m[1], m[2]), "?")}'
 
     used = set()  # the textures the capture's draws used, as targets or read

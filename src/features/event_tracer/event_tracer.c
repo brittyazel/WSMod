@@ -150,7 +150,7 @@ static uint8_t fire_event_detour(const int64_t context, const char* name, const 
 /// Reads the settings and hooks the two functions. If either is not where this build has it, nothing is hooked at
 /// all, so the log never claims a link between messages and events it cannot see.
 ///
-/// @param settings  The [event_tracer] section of settings.ini.
+/// @param settings  The [event_tracer] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {
     WSModEventTracerOptions options;
     char error[160];

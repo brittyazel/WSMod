@@ -16,7 +16,8 @@
 
 #include <stddef.h>
 
-/// Call to get the features to run at startup, in the order they run. Run them before the performance and graphics features.
+/// Call to get the features to run at startup, in the order they run. Run them before the performance and graphics
+/// features.
 ///
 /// @param count  Receives how many features the list has.
 /// @return The list; it has static lifetime.
@@ -33,7 +34,7 @@
 /// @return The group; it has static lifetime.
 [[nodiscard]] const WSModSettingsGroup* wsmod_features_fixes_group();
 
-/// Call to get the settings group of diagnostics: the last group in a new settings.ini.
+/// Call to get the settings group of diagnostics, whose sections go into diagnostics.ini instead of settings.ini.
 ///
 /// @return The group; it has static lifetime.
 [[nodiscard]] const WSModSettingsGroup* wsmod_features_diagnostics_group();

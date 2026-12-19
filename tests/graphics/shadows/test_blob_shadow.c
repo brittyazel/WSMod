@@ -9,9 +9,9 @@
 #include "graphics/shadows/blob_shadow.h"
 #include <stddef.h>
 
-// test_blob_shadow: the hash is FNV-1a over the rows, whatever their pitch; only a 128x128 texture whose pixels hash
-// to the blob's is taken for it. (The game's own texture is checked against the hash outside the tests: it is not
-// ours to keep in the repository.)
+/// The hash is FNV-1a over the rows, whatever their pitch; only a 128x128 texture whose pixels hash to the blob's is
+/// taken for it. (The game's own texture is checked against the hash outside the tests: it is not ours to keep in the
+/// repository.)
 static void test_blob_shadow() {
     CHECK(wsmod_blob_shadow_hash("a", 1, 1, 1) == 0xe40c292cu); // the reference value of FNV-1a 32
     CHECK(wsmod_blob_shadow_hash("", 0, 0, 0) == 0x811c9dc5u);
@@ -31,6 +31,9 @@ static void test_blob_shadow() {
     CHECK(!wsmod_blob_shadow_is(128, 128, nullptr, 512));
 }
 
+/// Runs test_blob_shadow.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_blob_shadow();
     return check_report();

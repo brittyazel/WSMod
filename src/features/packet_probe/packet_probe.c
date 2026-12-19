@@ -116,7 +116,7 @@ static uint64_t receive_detour(const int64_t session, void* context, const int c
 
 /// Reads the settings, checks the game's code, and hooks the receive function.
 ///
-/// @param settings  The [packet_probe] section of settings.ini.
+/// @param settings  The [packet_probe] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {
     WSModPacketProbeOptions options;
     char error[160];

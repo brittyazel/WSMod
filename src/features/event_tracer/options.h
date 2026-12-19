@@ -1,7 +1,7 @@
-// options - the event_tracer feature's settings: the [event_tracer] section of wsmod/settings.ini. Pure C
+// options - the event_tracer feature's settings: the [event_tracer] section of wsmod/diagnostics.ini. Pure C
 // (host-testable).
 //
-// The keys, their defaults and ranges, the text a new settings.ini gets for the section, and reading the section.
+// The keys, their defaults and ranges, the text a new diagnostics.ini gets for the section, and reading the section.
 // The defaults and ranges are macros so the text is built from them and cannot say something else.
 //
 // SPDX-License-Identifier: MIT
@@ -24,12 +24,12 @@ typedef struct {
     bool messages_only; ///< Log only events fired while a server message is handled.
 } WSModEventTracerOptions;
 
-/// The comment written above the [event_tracer] line in a new settings.ini.
+/// The comment written above the [event_tracer] line in a new diagnostics.ini.
 #define WSMOD_EVENT_TRACER_DESCRIPTION \
     "# Off by default. A diagnostic for mapping the protocol: every Lua event the game fires is written to\n" \
     "# wsmod.log with the number of the server message being handled when it fired. Changes nothing about the game.\n"
 
-/// The text of the [event_tracer] section for a new settings.ini, without the [event_tracer] line. It reads back as
+/// The text of the [event_tracer] section for a new diagnostics.ini, without the [event_tracer] line. It reads back as
 /// the defaults; a test checks that.
 #define WSMOD_EVENT_TRACER_DEFAULT_SETTINGS \
     "# also log every server message, even those that fire no event (a lot of lines)\n" \

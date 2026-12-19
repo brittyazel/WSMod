@@ -42,14 +42,15 @@ SHADERS = [
 
 
 def windows_path(path):
-    """`path` as fxc under Wine takes it: fxc reads an argument starting with / as an option, and Wine maps Z: to the
-    Unix root."""
+    """Takes an absolute Unix `path` and returns it as fxc under Wine takes it: fxc reads an argument starting with /
+    as an option, and Wine maps Z: to the Unix root."""
     return 'Z:' + path.replace('/', '\\')
 
 
 def compile_one(source, entry, profile, folder):
-    """Compiles the shader `entry` of `source` for `profile`, stripped of reflection and debug data, into `folder`,
-    and returns its bytecode. Exits with fxc's output if it fails."""
+    """Compiles the shader `entry` (an entry point name) of `source` (the .hlsl's path) for `profile` (such as
+    'ps_4_0'), stripped of reflection and debug data, into a file in `folder`, and returns its bytecode as bytes.
+    Exits with fxc's output if it fails."""
     out = os.path.join(folder, entry + '.dxbc')
     env = dict(os.environ, WINEDLLOVERRIDES='d3dcompiler_46=n', WINEDEBUG='-all')
     result = subprocess.run(['wine', FXC, '/nologo', '/O3', '/Qstrip_reflect', '/Qstrip_debug', '/T', profile,
@@ -61,7 +62,8 @@ def compile_one(source, entry, profile, folder):
 
 
 def main():
-    """Writes each header in SHADERS: a C array of bytecode for each of its shaders, laid out as the IDE formats it."""
+    """Writes each header in SHADERS: a C array of bytecode for each of its shaders, laid out as the IDE formats it.
+    Takes no arguments and returns nothing; exits if fxc fails."""
     for source, header, entries in SHADERS:
         lines = [f'// {os.path.basename(header)} - compiled from {os.path.basename(source)} by tools/build_shaders.py. '
                  'Do not edit; run the script.', '//', '// SPDX-License-Identifier: MIT',

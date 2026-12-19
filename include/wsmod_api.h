@@ -55,7 +55,8 @@ typedef struct WSModApi {
     uint32_t struct_size; ///< sizeof(WSModApi) of the loader; check before using newer fields.
     uintptr_t image_base; ///< Where WildStar64.exe is loaded now.
 
-    /// Call to append a printf-style line to wsmod.log.
+    /// Call to append a printf-style line to wsmod.log. The loader puts the date, time and thread id in front of it
+    /// and a newline after it; a line longer than 1022 bytes in all is cut there. Any thread may call it.
     ///
     /// @param format  A printf-style format string.
     /// @param ...     The values the format string refers to.

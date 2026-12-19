@@ -1,7 +1,7 @@
-// options - the packet_log feature's settings: the [packet_log] section of wsmod/settings.ini. Pure C
+// options - the packet_log feature's settings: the [packet_log] section of wsmod/diagnostics.ini. Pure C
 // (host-testable).
 //
-// The keys, their defaults and ranges, the text a new settings.ini gets for the section, and reading the section.
+// The keys, their defaults and ranges, the text a new diagnostics.ini gets for the section, and reading the section.
 // The defaults and ranges are macros so the text is built from them and cannot say something else.
 //
 // SPDX-License-Identifier: MIT
@@ -45,13 +45,13 @@ typedef struct {
     WSModNumberList skip; ///< Message numbers left out.
 } WSModPacketLogOptions;
 
-/// The comment written above the [packet_log] line in a new settings.ini.
+/// The comment written above the [packet_log] line in a new diagnostics.ini.
 #define WSMOD_PACKET_LOG_DESCRIPTION \
     "# Off by default. A diagnostic for mapping the protocol: every packet the game receives (decrypted) or sends\n" \
     "# (before encryption) is written to wsmod.log with its number and first bytes, and each connection's key is\n" \
     "# written once. Changes nothing about the game.\n"
 
-/// The text of the [packet_log] section for a new settings.ini, without the [packet_log] line. It reads back as the
+/// The text of the [packet_log] section for a new diagnostics.ini, without the [packet_log] line. It reads back as the
 /// defaults; a test checks that.
 #define WSMOD_PACKET_LOG_DEFAULT_SETTINGS \
     "# log what the game receives\n" \

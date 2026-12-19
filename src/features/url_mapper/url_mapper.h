@@ -15,7 +15,8 @@
 #include "../../core/feature.h"
 
 /// The feature, for the list in registry.c. It hooks a function at a fixed address, so it first checks that the
-/// bytes there are the ones it expects and does nothing, with a log line saying so, if they are not.
+/// bytes there are the ones it expects and, with a log line saying so, does not hook it if they are not (the
+/// strings in the image are replaced before that check).
 extern const WSModFeature wsmod_url_mapper_feature;
 
 #endif

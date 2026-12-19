@@ -30,6 +30,9 @@ static atomic_bool g_crash_logged;
 /// A vectored exception handler: logs the first access violation on a recording thread, or on any thread while
 /// threads record, with its stack, then lets the exception go on as it would have. (`exception` is not const: the
 /// handler must match PVECTORED_EXCEPTION_HANDLER, which AddVectoredExceptionHandler takes.)
+///
+/// @param exception  The exception's record and the thread's registers.
+/// @return EXCEPTION_CONTINUE_SEARCH always: the exception is handled as without this.
 static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
     const EXCEPTION_RECORD* record = exception->ExceptionRecord;
     if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) {

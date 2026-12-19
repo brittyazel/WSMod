@@ -16,6 +16,9 @@
 #include <stdio.h>
 
 /// Adds `more` to `sum`.
+///
+/// @param sum   Added to.
+/// @param more  What to add.
 static void add_lock_cost(WSModLockCost* sum, const WSModLockCost* more) {
     sum->taken += more->taken;
     sum->shared += more->shared;
@@ -24,6 +27,9 @@ static void add_lock_cost(WSModLockCost* sum, const WSModLockCost* more) {
 }
 
 /// Logs `cost`'s sums over `elapsed_ms`, then starts it again.
+///
+/// @param cost        The kind of recording's sums: emptied, keeping its names, flag and interval.
+/// @param elapsed_ms  Milliseconds since the last log.
 static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
     const double loops = (double)cost->loops;
     const double ms = wsmod_clock_ms(1) / loops; // one tick, in milliseconds, per loop
@@ -60,6 +66,7 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
     *cost = kept;
 }
 
+/// Adds the fork's step times and shares, takes both locks' costs, and logs when 10 seconds have passed.
 void wsmod_record_cost_add(WSModRecordCost* cost, const WSModForkReport* report) {
     if (!cost->on) {
         return;

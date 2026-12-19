@@ -1,6 +1,6 @@
 // text.c - small string helpers
 //
-// Trimming, comment stripping and case-insensitive comparison.
+// Trimming, comment stripping, number reading and case-insensitive comparison.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

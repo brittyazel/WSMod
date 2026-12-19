@@ -46,6 +46,10 @@ static SRWLOCK g_lock = SRWLOCK_INIT;
 static WSModInterval g_interval;
 
 /// The site's counts, made if new; nullptr if the table is full.
+///
+/// @param site  The call's return address, as an RVA.
+/// @param pass  The pass.
+/// @return The counts, or nullptr if the table is full.
 static Site* site_for(const uint32_t site, const int32_t pass) {
     for (size_t i = 0; i < g_site_count; i++) {
         if (g_sites[i].site == site && g_sites[i].pass == pass) {
@@ -63,6 +67,11 @@ static Site* site_for(const uint32_t site, const int32_t pass) {
 }
 
 /// Counts the items of the pass that `mask` selects, and its runs, by handler.
+///
+/// @param s      The site's counts, added to.
+/// @param queue  The render queue.
+/// @param pass   The pass.
+/// @param mask   The runner's mask.
 static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const uint32_t mask) {
     const uint8_t* item;
     memcpy(&item, queue + (size_t)pass * 8, sizeof item);
@@ -95,6 +104,8 @@ static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const
 }
 
 /// Logs every site seen in the last `elapsed_ms` (10 seconds), the slowest first, then starts counting again.
+///
+/// @param elapsed_ms  Milliseconds since the last log.
 static void log_sites(const uint64_t elapsed_ms) {
     const double seconds = (double)elapsed_ms / 1000.0;
     for (size_t done = 0; done < g_site_count; done++) {
@@ -125,6 +136,7 @@ static void log_sites(const uint64_t elapsed_ms) {
     g_site_count = 0;
 }
 
+/// Under g_lock: adds the call to its site's counts (passes 0-7), then logs when 10 seconds have passed.
 void wsmod_pass_census_add(const uint32_t site, const void* queue, const int32_t pass, const uint32_t mask,
                            const int64_t ticks) {
     AcquireSRWLockExclusive(&g_lock);

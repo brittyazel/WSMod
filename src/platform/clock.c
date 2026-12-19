@@ -9,6 +9,7 @@
 
 #include <stdatomic.h>
 
+/// Reads QueryPerformanceCounter.
 int64_t wsmod_clock_ticks() {
     LARGE_INTEGER now;
     QueryPerformanceCounter(&now);

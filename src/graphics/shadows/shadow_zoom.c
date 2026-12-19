@@ -17,10 +17,17 @@
 #define EDGE_FRACTION 0.9f // a reach further than the game's ends this far toward the nearest edge of its map's area
 #define LONGER_STEP_M 2.0f // and in steps of this, so it holds still while the map's area moves a little
 
+/// The length of a three-component vector.
+///
+/// @param v  Its three components.
+/// @return Its length.
 static float length3(const float* v) {
     return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 }
 
+/// Works out the reach (no further than the game's map area goes), the scale that makes a circle of that reach, with a
+/// margin, fill the map (at most `max_scale`), and the offset that puts the camera's place in the map's middle; and
+/// the fade when the reach is not the game's (see shadow_zoom.h).
 bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, const float max_scale,
                             WSModShadowZoom* zoom, float* reach_m, float* game_reach_m) {
     // uv a metre at most, in any direction: what a sphere of the reach around the camera spans in the map
@@ -70,6 +77,7 @@ bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, cons
     return true;
 }
 
+/// The game's viewport scaled by the zoom and moved by its offset, in texels.
 WSModShadowViewport wsmod_shadow_zoom_viewport(const WSModShadowZoom* zoom, const float map_size,
                                                const WSModShadowViewport game) {
     // texel t becomes scale * t + offset * size, the lookup's change in texels: with the game's pixel p = t + its
@@ -81,6 +89,7 @@ WSModShadowViewport wsmod_shadow_zoom_viewport(const WSModShadowZoom* zoom, cons
     return viewport;
 }
 
+/// The row's length across the ground: with the part along the depth row (straight up) taken out first.
 float wsmod_shadow_zoom_ground_span(const float row[4], const float depth_row[4]) {
     float along[3] = {row[0], row[1], row[2]};
     const float up_length = length3(depth_row);
@@ -95,6 +104,7 @@ float wsmod_shadow_zoom_ground_span(const float row[4], const float depth_row[4]
     return per_metre > 0 && isfinite(per_metre) ? 1.0f / per_metre : 0.0f;
 }
 
+/// The smallest positive, finite distance.
 float wsmod_shadow_zoom_nearest(const float* distances, const size_t count) {
     float nearest = 0;
     for (size_t i = 0; i < count; i++) {
@@ -105,6 +115,8 @@ float wsmod_shadow_zoom_nearest(const float* distances, const size_t count) {
     return nearest;
 }
 
+/// The larger of the setting and CAMERA_FACTOR times the camera's distance, in REACH_STEP_M steps; kept while
+/// within a step of the current reach.
 float wsmod_shadow_zoom_reach(const float setting_m, const float camera_m, const float current_m) {
     if (!(setting_m > 0)) {
         return 0;
@@ -118,6 +130,8 @@ float wsmod_shadow_zoom_reach(const float setting_m, const float camera_m, const
     return stepped > setting_m ? stepped : setting_m;
 }
 
+/// The game's bias divided by the scale, rounded, and never below MIN_DEPTH_BIAS (nor changed when it is already
+/// that small or there is no zoom).
 int wsmod_shadow_zoom_depth_bias(const int game_bias, const float scale) {
     if (game_bias <= MIN_DEPTH_BIAS || !(scale > 1)) {
         return game_bias;

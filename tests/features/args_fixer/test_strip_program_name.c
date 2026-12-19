@@ -10,7 +10,11 @@
 #include <stdio.h>
 #include <wchar.h>
 
-// expect_stripped: removing the program name from `original` must give `expected`.
+/// Checks that removing the program name from `original` gives `expected`; if not, a test failure (printed and
+/// counted).
+///
+/// @param original  The command line.
+/// @param expected  What it must become.
 static void expect_stripped(const wchar_t* original, const wchar_t* expected) {
     wchar_t out[256];
     const bool ok = wsmod_strip_program_name(original, out, 256);
@@ -20,7 +24,7 @@ static void expect_stripped(const wchar_t* original, const wchar_t* expected) {
     }
 }
 
-// test_args_fixer: the program name is dropped, a line that starts with a switch is kept, and the too-small-buffer case.
+/// The program name is dropped, a line that starts with a switch is kept, and the too-small-buffer case.
 static void test_args_fixer() {
     expect_stripped(L"/auth h /lang en", L"/auth h /lang en"); // retail form: unchanged
     expect_stripped(L"-AUTH h", L"-AUTH h");
@@ -36,6 +40,9 @@ static void test_args_fixer() {
     CHECK(!wsmod_strip_program_name(L"x.exe /auth aaaaaaaaaaaa", small, 8));
 }
 
+/// Runs test_args_fixer.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_args_fixer();
     return check_report();

@@ -8,7 +8,7 @@
 #include "support/check.h"
 #include "utils/text.h"
 
-// test_text: case-insensitive comparison used for file and executable names.
+/// Case-insensitive comparison used for file and executable names.
 static void test_text() {
     CHECK(wsmod_text_compare_nocase("WildStar64.exe", "wildstar64.EXE") == 0);
     CHECK(wsmod_text_compare_nocase("a.dll", "B.dll") < 0);
@@ -18,7 +18,7 @@ static void test_text() {
     CHECK(wsmod_text_compare_nocase("probe.exe", "WildStar64.exe") != 0);
 }
 
-// test_to_number: decimal or 0x hex, the whole text, and a leading 0 is not octal.
+/// Decimal or 0x hex, the whole text, and a leading 0 is not octal.
 static void test_to_number() {
     uint64_t value = 0;
     CHECK(wsmod_text_to_number("0111", &value) && value == 111);
@@ -39,6 +39,9 @@ static void test_to_number() {
     CHECK(value == 7);
 }
 
+/// Runs test_text and test_to_number.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_text();
     test_to_number();

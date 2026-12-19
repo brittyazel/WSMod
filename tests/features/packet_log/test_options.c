@@ -11,6 +11,8 @@
 
 OPTIONS_READER(read_packet_log, WSModPacketLogOptions, wsmod_packet_log_options_read)
 
+/// Runs the checks every feature's options get, the defaults, a `full` list, and a bad `skip` or `limit` refused with
+/// its line.
 static void test_options() {
     char err[256];
     check_options("packet_log", WSMOD_PACKET_LOG_KEYS, WSMOD_PACKET_LOG_DEFAULT_SETTINGS, read_packet_log,
@@ -27,6 +29,9 @@ static void test_options() {
     CHECK(rejects("packet_log", read_packet_log, "limit = 0\n", "line 2: limit"));
 }
 
+/// Runs test_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     return check_report();

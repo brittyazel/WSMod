@@ -7,6 +7,15 @@ SamplerState s0 : register(s0); SamplerState s1 : register(s1);
 SamplerState s4 : register(s4); SamplerState s5 : register(s5); SamplerState s8 : register(s8);
 cbuffer layers : register(b1) { float4 layer[2]; };
 struct Out { float4 a : SV_Target0; float4 b : SV_Target1; float4 c : SV_Target2; float4 d : SV_Target3; };
+/// Blends the two layers' colour reads and their normal reads by the blend map, and passes the normal, fog and world
+/// position through.
+///
+/// @param pos     The pixel's position (unused).
+/// @param normal  The surface normal: the third output's xyz.
+/// @param fog     Its x is the third output's w.
+/// @param world   The world position: xy and wz give the layers' texture coordinates, xy the blend map's; the fourth
+///                output.
+/// @return The four outputs.
 Out ps(float4 pos : SV_Position, float3 normal : TEXCOORD0, float2 fog : TEXCOORD1, float4 world : TEXCOORD2) {
     float2 uv0 = world.xy * layer[0].z + layer[0].xy;
     float2 uv1 = world.wz * layer[1].z + layer[1].xy;

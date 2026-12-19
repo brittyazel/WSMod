@@ -1,9 +1,10 @@
 // startup.c - what runs when, at startup
 //
-// Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook
-// runs the shipped features (the lists in features/registry.c, performance/registry.c, then graphics/registry.c), applies the byte patches
-// and the mods, in that order, and continues into the real entry point. This keeps real work out of DllMain, which
-// runs under the loader lock. This file only decides what runs and when; the work itself is in core and features.
+// Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook runs the shipped
+// features (the lists in features/registry.c, performance/registry.c, then graphics/registry.c), applies the byte
+// patches and the mods, in that order, and continues into the real entry point. This keeps real work out of DllMain,
+// which runs under the loader lock. This file only decides what runs and when; the work itself is in core and
+// features.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

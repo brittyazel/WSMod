@@ -535,6 +535,7 @@ static constexpr Shader SHADERS[] = {
         },
     };
 
+/// Looks the bytecode's DXBC checksum up in SHADERS, which is sorted by it: a binary search.
 WSModLightingShader wsmod_lighting_shader(const void* bytecode, const size_t size) {
     const WSModLightingShader none = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
     if (!bytecode || size < 20 || memcmp(bytecode, "DXBC", 4) != 0) {

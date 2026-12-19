@@ -9,7 +9,10 @@
 
 #include <string.h>
 
-/// A range cut to what the state has room for.
+/// Cuts a range to what the state has room for.
+///
+/// @param range  The range the pass asked for.
+/// @return The same first slot, with at most WSMOD_D3D11_PASS_SLOTS slots.
 static WSModD3D11SlotRange fitted(const WSModD3D11SlotRange range) {
     const WSModD3D11SlotRange fit = {
             .first = range.first,
@@ -18,6 +21,8 @@ static WSModD3D11SlotRange fitted(const WSModD3D11SlotRange range) {
     return fit;
 }
 
+/// Zeroes `state`, keeps the slot ranges cut to WSMOD_D3D11_PASS_SLOTS, then reads each piece with the context's Get
+/// calls (the constant buffers through `context1` when there is one, for their offsets).
 void wsmod_d3d11_pass_state_save(ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
                                  const WSModD3D11PassSlots* slots, WSModD3D11PassState* state) {
     memset(state, 0, sizeof *state);
@@ -59,8 +64,11 @@ void wsmod_d3d11_pass_state_save(ID3D11DeviceContext* context, ID3D11DeviceConte
     ID3D11DeviceContext_RSGetViewports(context, &state->viewport_count, state->viewports);
 }
 
-/// Whether any of the saved constant buffers read back with a size. If none did, they are bound again whole, with
-/// PSSetConstantBuffers: PSSetConstantBuffers1 with 0 constants is not a whole buffer.
+/// Tells whether any of the saved constant buffers read back with a size. If none did, they are bound again whole,
+/// with PSSetConstantBuffers: PSSetConstantBuffers1 with 0 constants is not a whole buffer.
+///
+/// @param state  What save filled.
+/// @return True if at least one has a non-zero count.
 static bool with_offsets(const WSModD3D11PassState* state) {
     for (UINT i = 0; i < state->slots.constants.count; i++) {
         if (state->constants_count[i] != 0) {
@@ -70,6 +78,8 @@ static bool with_offsets(const WSModD3D11PassState* state) {
     return false;
 }
 
+/// Binds everything back, the targets before the textures and the constant buffers with their offsets only if one
+/// was read with a size, then releases every reference and sets it to nullptr.
 void wsmod_d3d11_pass_state_restore(ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
                                     WSModD3D11PassState* state) {
     const WSModD3D11PassSlots* s = &state->slots;

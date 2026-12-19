@@ -11,6 +11,7 @@
 
 OPTIONS_READER(read_packet_probe, WSModPacketProbeOptions, wsmod_packet_probe_options_read)
 
+/// Runs the checks every feature's options get, and the defaults (dump_first 12, log_ids off).
 static void test_options() {
     char err[256];
     check_options("packet_probe", WSMOD_PACKET_PROBE_KEYS, WSMOD_PACKET_PROBE_DEFAULT_SETTINGS, read_packet_probe,
@@ -20,6 +21,9 @@ static void test_options() {
         packet_probe.dump_first == 12 && !packet_probe.log_ids);
 }
 
+/// Runs test_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     return check_report();

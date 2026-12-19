@@ -11,12 +11,16 @@
 
 OPTIONS_READER(read_event_tracer, WSModEventTracerOptions, wsmod_event_tracer_options_read)
 
+/// Runs the checks every feature's options get, and a messages_only that is not yes or no is refused.
 static void test_options() {
     check_options("event_tracer", WSMOD_EVENT_TRACER_KEYS, WSMOD_EVENT_TRACER_DEFAULT_SETTINGS, read_event_tracer,
                   sizeof(WSModEventTracerOptions), false);
     CHECK(rejects("event_tracer", read_event_tracer, "messages_only = maybe\n", "line 2: messages_only"));
 }
 
+/// Runs test_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     return check_report();

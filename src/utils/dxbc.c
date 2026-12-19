@@ -8,10 +8,15 @@
 #include <string.h>
 
 /// Reads a little-endian 32-bit value.
+///
+/// @param p  The first of its four bytes.
+/// @return The value.
 static uint32_t read32(const uint8_t* p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
+/// Checks the magic, that the size field is within `size` and the chunk table fits, and that each chunk's 8-byte
+/// header and its data end inside the size field's length.
 bool wsmod_dxbc_valid(const void* bytecode, const size_t size) {
     const uint8_t* b = bytecode;
     if (!b || size < WSMOD_DXBC_HEADER_SIZE || memcmp(b, "DXBC", 4) != 0) {
@@ -31,6 +36,7 @@ bool wsmod_dxbc_valid(const void* bytecode, const size_t size) {
     return true;
 }
 
+/// Walks the chunk table and compares each chunk's four-letter name.
 bool wsmod_dxbc_find(const void* bytecode, const size_t size, const char name[4], WSModDxbcChunk* out) {
     const uint8_t* b = bytecode;
     (void)size; // the table was checked against it by wsmod_dxbc_valid
@@ -49,11 +55,19 @@ bool wsmod_dxbc_find(const void* bytecode, const size_t size, const char name[4]
 // ---------------------------------------------------------------------------------------------------------------
 // MD5's block function (RFC 1321)
 
+/// Rotates `x` left by `n` bits.
+///
+/// @param x  The value.
+/// @param n  How many bits, 1 to 31.
+/// @return The rotated value.
 static uint32_t rotate_left(const uint32_t x, const int n) {
     return x << n | x >> (32 - n);
 }
 
 /// Mixes one 64-byte block (sixteen little-endian words) into the state.
+///
+/// @param state  MD5's four state words; updated.
+/// @param m      The block's sixteen words.
 static void md5_block(uint32_t state[4], const uint32_t m[16]) {
     static constexpr uint32_t K[64] = {
             0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
@@ -106,7 +120,10 @@ static void md5_block(uint32_t state[4], const uint32_t m[16]) {
     state[3] += d;
 }
 
-/// Mixes a 64-byte block given as bytes.
+/// Mixes a 64-byte block given as bytes, read as sixteen little-endian words.
+///
+/// @param state  MD5's four state words; updated.
+/// @param block  The block's 64 bytes.
 static void md5_bytes(uint32_t state[4], const uint8_t block[64]) {
     uint32_t m[16];
     for (int i = 0; i < 16; i++) {
@@ -160,6 +177,7 @@ void wsmod_dxbc_checksum(const void* bytecode, const size_t size, uint8_t out[16
     }
 }
 
+/// Computes the checksum with wsmod_dxbc_checksum and copies it over bytes 4 to 19.
 void wsmod_dxbc_seal(void* bytecode, const size_t size) {
     uint8_t checksum[16];
     wsmod_dxbc_checksum(bytecode, size, checksum);

@@ -43,6 +43,11 @@ static ID3D11PixelShader* g_last_shader;
 static ID3D11PixelShader* g_last_detail;
 
 /// When the game makes a pixel shader: if it is a terrain shader, makes it again with detail and keeps that on it.
+///
+/// @param device    The game's device.
+/// @param bytecode  The bytecode the game passed to CreatePixelShader.
+/// @param size      Its size in bytes.
+/// @param shader    The shader the device made from it, which keeps the patched one (DETAIL_GUID).
 static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
     if (!wsmod_land_patch_is_land(bytecode, size)) {
@@ -79,9 +84,12 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
-/// The shader that pixel_shader_made kept on `bound`, or nullptr for none: read without any cache, so it can be
-/// asked on several threads at once (it only reads the shader's private data). The game's shader keeps the
-/// reference, so the one returned lives as long as `bound` does.
+/// The shader that pixel_shader_made kept on `bound`: read without any cache, so it can be asked on several
+/// threads at once (it only reads the shader's private data). The game's shader keeps the reference, so the one
+/// returned lives as long as `bound` does.
+///
+/// @param bound  The game's pixel shader.
+/// @return The patched shader, without a reference of its own, or nullptr for none.
 static ID3D11PixelShader* kept_detail(ID3D11PixelShader* bound) {
     ID3D11PixelShader* detail = nullptr;
     UINT size = sizeof detail;
@@ -92,7 +100,11 @@ static ID3D11PixelShader* kept_detail(ID3D11PixelShader* bound) {
     return detail;
 }
 
-/// The shader to draw with in place of `bound`, from what pixel_shader_made kept on it; nullptr for none.
+/// The shader to draw with in place of `bound`, from what pixel_shader_made kept on it. The last shader's answer
+/// is kept, as draws in a row mostly share one; only on the thread that renders.
+///
+/// @param bound  The game's pixel shader.
+/// @return The patched shader, or nullptr for none.
 static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
     if (bound == g_last_shader) {
         return g_last_detail;
@@ -119,7 +131,7 @@ static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
 #define TIMINGS 64
 #define WINDOW_DRAWS 20000
 #define LOG_WINDOWS 6
-#define MAX_SESSIONS 16 // recordings at once: as many deferred contexts as d3d11_hooks watches
+#define MAX_SESSIONS 16 // recordings of one playback that are counted; any more get no session
 
 /// What a timed run was: drawn with detail or without, and how many draws.
 typedef struct {
@@ -150,6 +162,10 @@ static size_t g_session_count;
 static int g_playback = WSMOD_GPU_TIMER_NONE; // the slot timing the playback going on
 
 /// A run the GPU has finished: added to its kind's time and draws.
+///
+/// @param slot  The timer's slot, which indexes g_runs.
+/// @param ms    The run's GPU time, in milliseconds.
+/// @param user  Not used.
 static void timed(const int slot, const double ms, [[maybe_unused]] void* user) {
     const Run* run = &g_runs[slot];
     g_ms[run->with_detail] += ms;
@@ -183,7 +199,10 @@ static void next_window_if_full() {
     }
 }
 
-/// Ends the run of terrain draws on the immediate context going on, if there is one.
+/// Ends the run of terrain draws on the immediate context going on, if there is one, and collects the timings
+/// the GPU has finished.
+///
+/// @param c  The game's immediate context.
 static void end_run(ID3D11DeviceContext* c) {
     if (g_in_run) {
         wsmod_gpu_timer_end(g_timer, c, g_run);
@@ -193,8 +212,11 @@ static void end_run(ID3D11DeviceContext* c) {
     }
 }
 
-/// Before each draw, with debug_log_cost: follows the runs of terrain draws and times them. Returns whether this
-/// terrain draw is made with detail.
+/// Before each draw, with debug_log_cost: follows the runs of terrain draws and times them.
+///
+/// @param c        The game's immediate context.
+/// @param terrain  Whether the draw is a terrain draw (its shader has a patched one).
+/// @return Whether this terrain draw is made with detail: false for other draws, and in a window without detail.
 static bool cost_step(ID3D11DeviceContext* c, const bool terrain) {
     if (!terrain) {
         end_run(c);
@@ -216,7 +238,11 @@ static bool cost_step(ID3D11DeviceContext* c, const bool terrain) {
     return g_window_detail;
 }
 
-/// Before each of the game's draws: a terrain draw is made with the shader that has detail.
+/// Before each of the game's draws: a terrain draw is made with the shader that has detail (with debug_log_cost,
+/// only in the windows that draw with it).
+///
+/// @param c  The context the draw is on; only the game's immediate context is followed.
+/// @return The patched shader, or nullptr to draw with the game's.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         return nullptr;
@@ -235,6 +261,11 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 /// shader that has detail, as on the immediate context. Thread-safe: no cache. With debug_log_cost, the draw is
 /// counted in its recording's session, and made with detail or without as the window has it (the window changes only
 /// on the thread that renders, between recordings).
+///
+/// @param c        The deferred context the draw is recorded on.
+/// @param session  The recording's Session from recording_begin, or nullptr (without debug_log_cost).
+/// @param draw     The draw (not used).
+/// @return The patched shader, or nullptr to draw with the game's.
 static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session,
                                                [[maybe_unused]] const WSModD3D11Draw* draw) {
     ID3D11PixelShader* bound = nullptr;
@@ -254,6 +285,10 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* ses
 }
 
 /// With debug_log_cost, before each recording (parallel_draws): a session to count its draws in.
+///
+/// @param immediate  The immediate context (not used).
+/// @param deferred   The deferred context that records (not used).
+/// @return The session, or nullptr without debug_log_cost or when all MAX_SESSIONS are taken.
 static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
                              [[maybe_unused]] ID3D11DeviceContext* deferred) {
     if (!g_log_cost || g_session_count == MAX_SESSIONS) {
@@ -265,7 +300,10 @@ static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
     return session;
 }
 
-/// Before the recordings are played back: a playback of terrain draws only is timed.
+/// With debug_log_cost, before the recordings are played back: ends the immediate context's run, counts the
+/// terrain draws into the window, and times a playback of terrain draws only.
+///
+/// @param immediate  The immediate context.
 static void before_played_back(ID3D11DeviceContext* immediate) {
     if (!g_log_cost) {
         return;
@@ -292,7 +330,10 @@ static void before_played_back(ID3D11DeviceContext* immediate) {
     }
 }
 
-/// After they were played back: the timing ends, and the next recordings start with no sessions.
+/// After they were played back: the timing ends, the next recordings start with no sessions, and with
+/// debug_log_cost a full window gives way to the next.
+///
+/// @param immediate  The immediate context.
 static void after_played_back(ID3D11DeviceContext* immediate) {
     g_session_count = 0;
     if (g_playback != WSMOD_GPU_TIMER_NONE) {
@@ -305,6 +346,11 @@ static void after_played_back(ID3D11DeviceContext* immediate) {
     }
 }
 
+/// When the game makes its device: the GPU timer for debug_log_cost, and the immediate context, to tell its draws
+/// apart.
+///
+/// @param device     The game's device.
+/// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "terrain_fine_detail");

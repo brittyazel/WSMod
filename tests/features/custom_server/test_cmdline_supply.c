@@ -10,7 +10,10 @@
 #include <stdio.h>
 #include <wchar.h>
 
-// expect_supplied: supplying "/auth S /lang en" to `in` must give `expected`.
+/// Checks that supplying "/auth S /lang en" to `in` gives `expected`; if not, a test failure (printed and counted).
+///
+/// @param in        The command line.
+/// @param expected  What it must become.
 static void expect_supplied(const wchar_t* in, const wchar_t* expected) {
     wchar_t out[256];
     const bool ok = wsmod_cmdline_supply(in, L"/auth S /lang en", out, 256);
@@ -20,7 +23,7 @@ static void expect_supplied(const wchar_t* in, const wchar_t* expected) {
     }
 }
 
-// test_cmdline_supply: arguments are supplied only when the line has no /auth; extra arguments are kept.
+/// Arguments are supplied only when the line has no /auth; extra arguments are kept.
 static void test_cmdline_supply() {
     expect_supplied(L"/auth h /lang en", L"/auth h /lang en"); // the caller gave its own
     expect_supplied(L"-AUTH h", L"-AUTH h");
@@ -40,6 +43,9 @@ static void test_cmdline_supply() {
     CHECK(!wsmod_cmdline_supply(L"/auth aaaaaaaaaaaa", L"/auth S", small, 8));
 }
 
+/// Runs test_cmdline_supply.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_cmdline_supply();
     return check_report();

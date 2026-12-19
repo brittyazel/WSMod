@@ -11,6 +11,8 @@
 
 OPTIONS_READER(read_message_injector, WSModMessageInjectorOptions, wsmod_message_injector_options_read)
 
+/// Runs the checks every feature's options get, the defaults, ids in hex and decimal with a patch, and a bad id, patch
+/// or size refused with its line.
 static void test_options() {
     char err[256];
     check_options("message_injector", WSMOD_MESSAGE_INJECTOR_KEYS, WSMOD_MESSAGE_INJECTOR_DEFAULT_SETTINGS,
@@ -34,6 +36,9 @@ static void test_options() {
     CHECK(rejects("message_injector", read_message_injector, "size = 15\n", "line 2: size"));
 }
 
+/// Runs test_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     return check_report();

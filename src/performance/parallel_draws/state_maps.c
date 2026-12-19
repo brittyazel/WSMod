@@ -70,6 +70,10 @@ static atomic_llong g_wait_ticks;
 
 /// Whether the description at `description` is in the state map whose header is at `map`, looked up the way the
 /// flush does. Reads the map only: call with g_lock held, shared at least.
+///
+/// @param map          The map's header.
+/// @param description  The wanted state's description.
+/// @return True if an entry with its hash compares equal to it.
 static bool in_state_map(const uint8_t* map, const void* description) {
     uint64_t bucket_count;
     const uint64_t* const* buckets;
@@ -94,6 +98,11 @@ static bool in_state_map(const uint8_t* map, const void* description) {
 /// Whether every state that `copy`'s flush will look up (its `dirty` bits) is in `original`'s maps already, so the
 /// flush only reads them. First makes the changes the flush makes to the depth-stencil description before hashing
 /// it (on the copy, where the flush makes them again). Call with g_lock held, shared at least.
+///
+/// @param copy      The renderer whose flush runs (a copy, or the game's own): its descriptions are looked up.
+/// @param original  The renderer whose maps are looked in.
+/// @param dirty     The renderer's dirty bits.
+/// @return True if every wanted state is in the maps.
 static bool states_known(uint8_t* copy, const uint8_t* original, const uint32_t dirty) {
     if ((dirty & 2) != 0) {
         int32_t write_mask;
@@ -117,6 +126,8 @@ static bool states_known(uint8_t* copy, const uint8_t* original, const uint32_t 
 }
 
 /// Takes the lock, shared or exclusive, counting the waits when g_counting.
+///
+/// @param exclusive  True for exclusive, false for shared.
 static void take_lock(const bool exclusive) {
     if (!g_counting) {
         if (exclusive) {
@@ -142,7 +153,11 @@ static void take_lock(const bool exclusive) {
     atomic_fetch_add_explicit(exclusive ? &g_taken : &g_shared, 1, memory_order_relaxed);
 }
 
-/// Replacement for the state flush (see state_maps.h).
+/// Replacement for the state flush: with no state object to look up, or on the game's renderer while nothing
+/// records, runs it as it was; otherwise under the shared lock when every wanted state is in the maps already, else
+/// under the exclusive lock (on a copy, with the map headers taken from the fork's renderer and given back).
+///
+/// @param renderer  The renderer the flush is for: the game's or a copy.
 static void state_flush_detour(uint8_t* renderer) {
     uint32_t dirty;
     memcpy(&dirty, renderer + RENDERER_STATE_DIRTY, sizeof dirty);
@@ -186,15 +201,18 @@ static void state_flush_detour(uint8_t* renderer) {
     ReleaseSRWLockExclusive(&g_lock);
 }
 
+/// Checks the bytes of the state flush.
 bool wsmod_state_maps_known() {
     return wsmod_game_image_matches(STATE_FLUSH_RVA, STATE_FLUSH_BYTES, sizeof STATE_FLUSH_BYTES);
 }
 
+/// Sets g_counting and hooks the flush.
 bool wsmod_state_maps_install(const bool counting) {
     g_counting = counting;
     return wsmod_hook_install(STATE_FLUSH_RVA, (void*)state_flush_detour, (void**)&g_real_state_flush);
 }
 
+/// Swaps each counter for 0.
 void wsmod_state_maps_take_cost(WSModLockCost* out) {
     out->taken = atomic_exchange_explicit(&g_taken, 0, memory_order_relaxed);
     out->shared = atomic_exchange_explicit(&g_shared, 0, memory_order_relaxed);

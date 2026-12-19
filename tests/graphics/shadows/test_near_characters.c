@@ -9,9 +9,9 @@
 #include "graphics/shadows/game_rows.h"
 #include "graphics/shadows/near_characters.h"
 
-// test_near_characters: a character's first bone, taken through a light matrix made from the lighting's rows, comes
-// back at its view-space place; the player is the nearest body on the screen's middle line, not one off to the side or
-// behind the camera; the radius is inclusive.
+/// A character's first bone, taken through a light matrix made from the lighting's rows, comes back at its view-space
+/// place; the player is the nearest body on the screen's middle line, not one off to the side or behind the camera; the
+/// radius is inclusive.
 static void test_near_characters() {
     // a light matrix to clip space that agrees with GAME_ROWS for a camera at the world's origin (view = world)
     float light[4][4] = {{0}};
@@ -57,6 +57,9 @@ static void test_near_characters() {
     CHECK(wsmod_near_characters_within(edge, centre, 6) && !wsmod_near_characters_within(past, centre, 6));
 }
 
+/// Runs test_near_characters.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_near_characters();
     return check_report();

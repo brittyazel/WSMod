@@ -144,6 +144,9 @@ static const RecordedPass RECORDED_PASSES[] = {
 static bool g_said_unknown_handler;
 
 /// The pointer at `at`.
+///
+/// @param at  Where the pointer is.
+/// @return The pointer.
 static const uint8_t* pointer_at(const uint8_t* at) {
     const uint8_t* value;
     memcpy(&value, at, sizeof value);
@@ -174,6 +177,9 @@ static bool g_said_offscreen;
 
 /// Whether the model draw takes its offscreen branch for noted batch `b` (see above). When the owner's flag is set but
 /// what the kind is read from is missing, it says yes: drawn by the game, as it would have been.
+///
+/// @param b  The noted batch.
+/// @return True if the game must draw it on the thread that renders.
 static bool draws_offscreen(const BatchCall* b) {
     if (b->kind != MODEL_KIND || b->pass != 0 || b->count == 0) {
         return false;
@@ -200,6 +206,8 @@ static bool draws_offscreen(const BatchCall* b) {
 }
 
 /// Logs, once, that batches of the offscreen branch were drawn on the thread that renders.
+///
+/// @param how  What was drawn there, for the log.
 static void say_offscreen(const char* how) {
     if (!g_said_offscreen) {
         g_said_offscreen = true;
@@ -212,6 +220,11 @@ static void say_offscreen(const char* how) {
 /// draw is one of BATCH_DRAW_RVAS. A batch of any other handler would be drawn at once, inside the runner, ahead of
 /// every noted batch: such a pass is drawn as it was. Consecutive items mostly share a handler, which is looked at
 /// once.
+///
+/// @param queue  The render queue.
+/// @param pass   The pass the runner is asked for.
+/// @param mask   The mask it is asked for.
+/// @return True if every batch's draw is noted; false for an unknown handler or a pass outside 0-6.
 static bool handlers_known(const uint8_t* queue, const int32_t pass, const uint32_t mask) {
     if (pass < 0 || pass >= QUEUE_PASSES) {
         return false;
@@ -250,6 +263,9 @@ static size_t g_model_capacity;
 
 /// Draws noted batch `index` on the calling thread, given its `previous` only when `drawn_before` (the batch drawn
 /// just before on this context) is the one the runner drew before it: otherwise as the first of its pass.
+///
+/// @param index         The batch, in g_batches.
+/// @param drawn_before  The batch drawn just before on this context, or SIZE_MAX for none.
 static void draw_batch(const size_t index, const size_t drawn_before) {
     const BatchCall* b = &g_batches[index];
     void* previous = index > 0 && drawn_before == index - 1 ? b->previous : nullptr;
@@ -257,6 +273,9 @@ static void draw_batch(const size_t index, const size_t drawn_before) {
 }
 
 /// Draws the noted batches from `first` to before `end` here, on the immediate context, as the runner would have.
+///
+/// @param first  The first batch, in g_batches.
+/// @param end    The one after the last.
 static void draw_batches(const size_t first, const size_t end) {
     for (size_t i = first; i < end; i++) {
         const BatchCall* b = &g_batches[i];
@@ -268,6 +287,15 @@ static void draw_batches(const size_t first, const size_t end) {
 /// A handler's draw while the model pass runs on this thread: notes the batch (copying its items, as the runner
 /// reuses their array) instead of drawing it. With no memory to note it, draws the batches noted so far and this one
 /// here, in the runner's order, and notes no more this pass.
+///
+/// @param kind      Which handler's draw (an index into BATCH_DRAW_RVAS).
+/// @param handler   The handler.
+/// @param pass      The pass.
+/// @param mask      The runner's mask.
+/// @param items     The batch's items (the runner's array).
+/// @param count     How many.
+/// @param previous  The first item of the batch before when it had the same handler, else nullptr.
+/// @return 0 when noted (the HRESULT for success), else what the game's draw returns.
 static uint64_t note_batch(const size_t kind, void* handler, const int32_t pass, const uint32_t mask,
                            void* const* items, const uint64_t count, void* previous) {
     if (g_noting_thread == GetCurrentThreadId()) {
@@ -292,31 +320,85 @@ static uint64_t note_batch(const size_t kind, void* handler, const int32_t pass,
     return g_real_batch_draws[kind](handler, pass, mask, items, count, previous);
 }
 
+/// Replacement for handler draw FUN_1403283c0 (models) (BATCH_DRAW_RVAS[0]): note_batch.
+///
+/// @param handler   The handler.
+/// @param pass      The pass.
+/// @param mask      The runner's mask.
+/// @param items     The batch's items.
+/// @param count     How many.
+/// @param previous  The first item of the batch before when it had the same handler, else nullptr.
+/// @return 0 when noted, else what the game's draw returns.
 static uint64_t batch_0_detour(void* handler, const int32_t pass, const uint32_t mask, void* const* items,
                                const uint64_t count, void* previous) {
     return note_batch(0, handler, pass, mask, items, count, previous);
 }
 
+/// Replacement for handler draw FUN_14032abb0 (BATCH_DRAW_RVAS[1]): note_batch.
+///
+/// @param handler   The handler.
+/// @param pass      The pass.
+/// @param mask      The runner's mask.
+/// @param items     The batch's items.
+/// @param count     How many.
+/// @param previous  The first item of the batch before when it had the same handler, else nullptr.
+/// @return 0 when noted, else what the game's draw returns.
 static uint64_t batch_1_detour(void* handler, const int32_t pass, const uint32_t mask, void* const* items,
                                const uint64_t count, void* previous) {
     return note_batch(1, handler, pass, mask, items, count, previous);
 }
 
+/// Replacement for handler draw FUN_14032af00 (BATCH_DRAW_RVAS[2]): note_batch.
+///
+/// @param handler   The handler.
+/// @param pass      The pass.
+/// @param mask      The runner's mask.
+/// @param items     The batch's items.
+/// @param count     How many.
+/// @param previous  The first item of the batch before when it had the same handler, else nullptr.
+/// @return 0 when noted, else what the game's draw returns.
 static uint64_t batch_2_detour(void* handler, const int32_t pass, const uint32_t mask, void* const* items,
                                const uint64_t count, void* previous) {
     return note_batch(2, handler, pass, mask, items, count, previous);
 }
 
+/// Replacement for handler draw FUN_14032c4d0 (BATCH_DRAW_RVAS[3]): note_batch.
+///
+/// @param handler   The handler.
+/// @param pass      The pass.
+/// @param mask      The runner's mask.
+/// @param items     The batch's items.
+/// @param count     How many.
+/// @param previous  The first item of the batch before when it had the same handler, else nullptr.
+/// @return 0 when noted, else what the game's draw returns.
 static uint64_t batch_3_detour(void* handler, const int32_t pass, const uint32_t mask, void* const* items,
                                const uint64_t count, void* previous) {
     return note_batch(3, handler, pass, mask, items, count, previous);
 }
 
+/// Replacement for handler draw FUN_14032c620 (BATCH_DRAW_RVAS[4]): note_batch.
+///
+/// @param handler   The handler.
+/// @param pass      The pass.
+/// @param mask      The runner's mask.
+/// @param items     The batch's items.
+/// @param count     How many.
+/// @param previous  The first item of the batch before when it had the same handler, else nullptr.
+/// @return 0 when noted, else what the game's draw returns.
 static uint64_t batch_4_detour(void* handler, const int32_t pass, const uint32_t mask, void* const* items,
                                const uint64_t count, void* previous) {
     return note_batch(4, handler, pass, mask, items, count, previous);
 }
 
+/// Replacement for handler draw FUN_1402d2ba0 (BATCH_DRAW_RVAS[5]): note_batch.
+///
+/// @param handler   The handler.
+/// @param pass      The pass.
+/// @param mask      The runner's mask.
+/// @param items     The batch's items.
+/// @param count     How many.
+/// @param previous  The first item of the batch before when it had the same handler, else nullptr.
+/// @return 0 when noted, else what the game's draw returns.
 static uint64_t batch_5_detour(void* handler, const int32_t pass, const uint32_t mask, void* const* items,
                                const uint64_t count, void* previous) {
     return note_batch(5, handler, pass, mask, items, count, previous);
@@ -324,6 +406,9 @@ static uint64_t batch_5_detour(void* handler, const int32_t pass, const uint32_t
 
 /// Records the noted model batches from `first` to before `end` (counted from g_batch_base). The first has no batch
 /// before it on this thread's context, so it is drawn as the first of its pass (no `previous`): it sets everything.
+///
+/// @param first  The first batch, counted from g_batch_base.
+/// @param end    The one after the last.
 static void record_batches(const size_t first, const size_t end) {
     for (size_t i = first; i < end; i++) {
         const BatchCall* b = &g_batches[g_batch_base + i];
@@ -333,11 +418,20 @@ static void record_batches(const size_t first, const size_t end) {
 }
 
 /// A model batch's weight for work_plan: its items, and what the batch itself costs (counted from g_batch_base).
+///
+/// @param index    The batch, counted from g_batch_base.
+/// @param context  Unused (nullptr).
+/// @return Its items plus BATCH_COST_IN_ITEMS.
 static uint64_t batch_weight(const size_t index, [[maybe_unused]] const void* context) {
     return g_batches[g_batch_base + index].count + BATCH_COST_IN_ITEMS;
 }
 
-/// How many recorders `count` model batches are worth, all of them if the renderer is ready (work_plan).
+/// How many recorders `count` model batches are worth (work_plan); 1 until the renderer has loaded its default vertex
+/// shader (wsmod_game_renderer_shaders_loaded).
+///
+/// @param count      The model batches.
+/// @param available  The recorders there are.
+/// @return The recorders to share them among; 1 to draw them here.
 static size_t batch_recorders(const size_t count, const size_t available) {
     return wsmod_game_renderer_shaders_loaded() ? wsmod_work_recorders(count, MIN_BATCHES_PER_RECORDER, available) : 1;
 }
@@ -346,6 +440,8 @@ static size_t batch_recorders(const size_t count, const size_t available) {
 /// models' here, the models' recorded on the recorders and played back, other handlers' batches after them here.
 /// When another handler's batch comes between two of the models', or there are too few to share out, all are drawn
 /// here.
+///
+/// @param cost  The pass's sums for debug_log_cost.
 static void draw_model_run(WSModRecordCost* cost) {
     size_t first = 0;
     while (first < g_batch_count && g_batches[first].kind != MODEL_KIND) {
@@ -383,6 +479,9 @@ static void draw_model_run(WSModRecordCost* cost) {
 }
 
 /// Records the model batches from `first` to before `end` of g_models (a recorder's run of them).
+///
+/// @param first  The first, an index into g_models.
+/// @param end    The one after the last.
 static void record_models(const size_t first, const size_t end) {
     size_t drawn_before = SIZE_MAX;
     for (size_t i = first; i < end; i++) {
@@ -392,6 +491,10 @@ static void record_models(const size_t first, const size_t end) {
 }
 
 /// A batch of g_models' weight for work_plan, as batch_weight.
+///
+/// @param index    The batch, an index into g_models.
+/// @param context  Unused (nullptr).
+/// @return Its items plus BATCH_COST_IN_ITEMS.
 static uint64_t model_weight(const size_t index, [[maybe_unused]] const void* context) {
     return g_batches[g_models[index]].count + BATCH_COST_IN_ITEMS;
 }
@@ -399,6 +502,8 @@ static uint64_t model_weight(const size_t index, [[maybe_unused]] const void* co
 /// Draws the noted batches of a RECORD_ANY_ORDER pass: the other handlers' here first, in the runner's order, then
 /// the models' recorded on the thread that renders and the recording threads and played back; all here when they are
 /// too few to share out or a listener needs the pass on the immediate context.
+///
+/// @param cost  The pass's sums for debug_log_cost.
 static void draw_any_order(WSModRecordCost* cost) {
     g_model_count = 0;
     const bool room = wsmod_array_reserve((void**)&g_models, &g_model_capacity, g_batch_count, sizeof *g_models,
@@ -431,6 +536,10 @@ static void draw_any_order(WSModRecordCost* cost) {
 }
 
 /// The recorded pass that the runner's call from `site` for `pass` is, or nullptr.
+///
+/// @param site  Where the runner's call returns to, as an RVA.
+/// @param pass  The pass it runs.
+/// @return The entry of RECORDED_PASSES, or nullptr.
 static const RecordedPass* recorded_pass(const uint32_t site, const int32_t pass) {
     for (size_t i = 0; i < sizeof RECORDED_PASSES / sizeof RECORDED_PASSES[0]; i++) {
         if (RECORDED_PASSES[i].site == site && RECORDED_PASSES[i].pass == pass) {
@@ -441,6 +550,8 @@ static const RecordedPass* recorded_pass(const uint32_t site, const int32_t pass
 }
 
 /// Whether the model draw's helpers have set up their static data (STATIC_GUARD_RVAS).
+///
+/// @return True once bit 0 of both guards is set.
 static bool statics_ready() {
     for (size_t i = 0; i < sizeof STATIC_GUARD_RVAS / sizeof STATIC_GUARD_RVAS[0]; i++) {
         const volatile uint8_t* guard = wsmod_game_image_rva_to_ptr(STATIC_GUARD_RVAS[i], 1);
@@ -451,7 +562,10 @@ static bool statics_ready() {
     return true;
 }
 
-/// Whether passes can be recorded now.
+/// Whether passes can be recorded now: the renderer records, there is a recording thread, the warm-up frames have
+/// passed and the model draw's static data is set up.
+///
+/// @return True if they can.
 static bool passes_recordable() {
     return wsmod_game_renderer_recording() && wsmod_recorders_count() > 1 &&
         wsmod_game_renderer_frames() >= WARM_UP_FRAMES && statics_ready();
@@ -459,6 +573,11 @@ static bool passes_recordable() {
 
 /// Replacement for the render queue's pass runner: for a recorded pass, runs it with the handlers' draws only noted,
 /// then draws them its way; every other pass as it was. Counts each for debug_log_passes.
+///
+/// @param queue  The render queue.
+/// @param pass   The pass to draw.
+/// @param mask   Which items: those whose mask has a bit of it.
+/// @return The game's runner's result (an HRESULT).
 static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t mask) {
     const uint32_t site = wsmod_game_image_rva_of(__builtin_return_address(0));
     const int64_t start = g_census ? wsmod_clock_ticks() : 0;
@@ -486,6 +605,7 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
     return result;
 }
 
+/// Checks the bytes of the runner and of each handler's draw.
 bool wsmod_render_queue_known() {
     if (!wsmod_game_image_matches(PASS_RUN_RVA, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES)) {
         return false;
@@ -498,6 +618,7 @@ bool wsmod_render_queue_known() {
     return true;
 }
 
+/// Sets the cost and census flags, then hooks each handler's draw and last the runner.
 bool wsmod_render_queue_install(const bool log_cost, const bool census) {
     g_main_cost.on = log_cost;
     g_shadow_cost.on = log_cost;

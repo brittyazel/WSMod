@@ -145,6 +145,9 @@ static atomic_bool g_crash_logged;
 /// A vectored exception handler: logs the first access violation on a thread evaluating poses ahead, with its stack,
 /// then lets the exception go on as it would have. (`exception` is not const: the handler must match
 /// PVECTORED_EXCEPTION_HANDLER, which AddVectoredExceptionHandler takes.)
+///
+/// @param exception  The exception and the thread's registers.
+/// @return EXCEPTION_CONTINUE_SEARCH, always.
 static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
     const EXCEPTION_RECORD* record = exception->ExceptionRecord;
     if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || !wsmod_early_poses_evaluating() ||
@@ -267,6 +270,12 @@ static void begin_frame(const uint32_t frame) {
 
 /// Replacement for FUN_140459330 (see EntityUpdate). On the main thread: the switch, the log, the group and the
 /// frame, before the game's own update.
+///
+/// @param entity     The entity.
+/// @param step       The frame's time step.
+/// @param budget     A count the pass shares between its entities.
+/// @param passed_on  Handed on as it came.
+/// @return What the game's function returns.
 static uint64_t entity_update_detour(void* entity, const float step, uint32_t* budget, void* passed_on) {
     if (g_main_thread == 0) {
         g_main_thread = GetCurrentThreadId();
@@ -313,9 +322,15 @@ static uint64_t entity_update_detour(void* entity, const float step, uint32_t* b
     return result;
 }
 
-/// In check mode: the bone position from the pose evaluated ahead (already in `out`) is compared with one from the
+/// In check mode: the bone position from the pose evaluated ahead (read into a copy) is compared with one from the
 /// pose evaluated again as the game would have (its stamp put back by one, then the lookup forced). The game keeps
 /// the second, so it runs as without this.
+///
+/// @param model  The model.
+/// @param out    Receives the position from the pose evaluated again (four floats).
+/// @param bone   The bone.
+/// @param force  The game's `force`, for the first lookup.
+/// @return What the game's lookup returns: `out`.
 static float* check_lookup(uint8_t* model, float* out, const uint32_t bone, const int32_t force) {
     float ahead[4];
     (void)g_real_lookup(model, ahead, bone, force);
@@ -336,7 +351,14 @@ static float* check_lookup(uint8_t* model, float* out, const uint32_t bone, cons
 
 /// Replacement for FUN_1402fb0f0 (see BoneLookup). Claims the model first, on any thread; on the main thread inside an
 /// entity update, for a model in the world's scene, also remembers it for next frame when it is its entity's own, in
-/// the frame's first group, looked up for the first time this frame, and does its own pose.
+/// the frame's first group, looked up for the first time this frame, and does its own pose. In check mode it compares
+/// a first lookup of a pose evaluated ahead (check_lookup).
+///
+/// @param model  The model.
+/// @param out    Receives the position (four floats).
+/// @param bone   The bone.
+/// @param force  Nonzero to evaluate the pose whatever its stamp says.
+/// @return What the game's lookup returns: `out`.
 static float* lookup_detour(uint8_t* model, float* out, const uint32_t bone, const int32_t force) {
     WSModEarlyClaim claim = wsmod_early_poses_claim(model);
     if (GetCurrentThreadId() != g_main_thread || g_off_switch.on) {
@@ -400,6 +422,10 @@ static float* lookup_detour(uint8_t* model, float* out, const uint32_t bone, con
 }
 
 /// Replacement for FUN_140300dd0 (see PoseUpdate): claims the model unless this thread is evaluating ahead.
+///
+/// @param model  The model.
+/// @param flags  What the pose must have.
+/// @return What the game's pose update returns.
 static uint64_t pose_detour(uint8_t* model, const uint32_t flags) {
     if (!wsmod_early_poses_evaluating()) {
         (void)wsmod_early_poses_claim(model);
@@ -409,6 +435,10 @@ static uint64_t pose_detour(uint8_t* model, const uint32_t flags) {
 
 /// Replacement for FUN_1403d90b0 (see GroupJob): counts the group, and has the batch settled before the job changes
 /// the models.
+///
+/// @param context     The job's list of entities.
+/// @param parameters  The job's parameters (the time step first).
+/// @param index       Which entity.
 static void group_job_detour(void* context, const float* parameters, const uint32_t index) {
     atomic_fetch_add_explicit(&g_group_jobs, 1, memory_order_relaxed);
     if (wsmod_early_poses_finish()) {
@@ -417,8 +447,8 @@ static void group_job_detour(void* context, const float* parameters, const uint3
     g_real_group_job(context, parameters, index);
 }
 
-/// Reads the settings, checks the game's code, starts the threads, then hooks: the pose update and the group job
-/// first (they only claim and finish), the entity update, which starts the batches, last.
+/// Reads the settings, checks the game's code, hooks the pose update (it only claims), starts the threads, then hooks
+/// the group job (it only finishes), the bone lookup and, last, the entity update, which starts the batches.
 ///
 /// @param settings  The [parallel_poses] section of settings.ini.
 static void apply(const WSModIniSection* settings) {

@@ -78,7 +78,7 @@ void wsmod_d3d11_pass_state_save(ID3D11DeviceContext* context, ID3D11DeviceConte
 ///
 /// @param context   The same context.
 /// @param context1  The same as given to save.
-/// @param state     What save filled; empty afterwards.
+/// @param state     What save filled; its object pointers are nullptr afterwards.
 void wsmod_d3d11_pass_state_restore(ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
                                     WSModD3D11PassState* state);
 

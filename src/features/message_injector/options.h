@@ -1,7 +1,7 @@
-// options - the message_injector feature's settings: the [message_injector] section of wsmod/settings.ini. Pure C
+// options - the message_injector feature's settings: the [message_injector] section of wsmod/diagnostics.ini. Pure C
 // (host-testable).
 //
-// The keys, their defaults and ranges, the text a new settings.ini gets for the section, and reading the section.
+// The keys, their defaults and ranges, the text a new diagnostics.ini gets for the section, and reading the section.
 // The defaults and ranges are macros so the text is built from them and cannot say something else.
 //
 // SPDX-License-Identifier: MIT
@@ -49,14 +49,14 @@ typedef struct {
     WSModMessagePatch patch; ///< Edits to the copy before delivering.
 } WSModMessageInjectorOptions;
 
-/// The comment written above the [message_injector] line in a new settings.ini.
+/// The comment written above the [message_injector] line in a new diagnostics.ini.
 #define WSMOD_MESSAGE_INJECTOR_DESCRIPTION \
     "# Off by default. A diagnostic for testing what the game does with a message: keeps a copy of the first\n" \
     "# message with the number `id` (its bytes go to wsmod.log) and, with deliver = yes, hands the game that copy\n" \
     "# again as if the server had sent it. Does nothing until `id` is set to a message number. A copy of a message\n" \
     "# that points at other data may crash the game: the log says which words look like pointers.\n"
 
-/// The text of the [message_injector] section for a new settings.ini, without the [message_injector] line. It reads
+/// The text of the [message_injector] section for a new diagnostics.ini, without the [message_injector] line. It reads
 /// back as the defaults; a test checks that. (`id` = 0 is none.)
 #define WSMOD_MESSAGE_INJECTOR_DEFAULT_SETTINGS \
     "# the message number to capture, e.g. 0x00c7; 0 = none, the feature does nothing\n" \

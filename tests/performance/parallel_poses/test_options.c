@@ -11,6 +11,8 @@
 
 OPTIONS_READER(read_parallel_poses, WSModParallelPosesOptions, wsmod_parallel_poses_options_read)
 
+/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; threads unset or auto
+/// means auto, 0 and text are refused, a number past the cap is kept as set, and the debug_* flags read.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS
@@ -34,6 +36,8 @@ static void test_options() {
         options.debug_check);
 }
 
+/// wsmod_parallel_poses_threads gives auto the job system's workers (the logical CPUs when job_workers did not set
+/// them), and caps auto or a set number at the logical CPUs and 32.
 static void test_threads() {
     const WSModParallelPosesOptions automatic = {.threads_auto = true};
     CHECK(wsmod_parallel_poses_threads(&automatic, 8, 16) == 8); // the job system's workers
@@ -46,6 +50,9 @@ static void test_threads() {
     CHECK(wsmod_parallel_poses_threads(&many, 8, 16) == 16); // too many: capped at the logical CPUs
 }
 
+/// Runs test_options and test_threads.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     test_threads();

@@ -8,6 +8,17 @@
 // while the shadow fades out by 45 m, so most of its texels are never read: the refit (below) fits the map to the
 // ground the shadows reach.
 //
+// What this file does, in the order of its sections:
+//   - the refit: each draw into the map gets a viewport zoomed around the camera's place in the map and a depth bias
+//     divided by the zoom (map_draw, on the immediate context or a recording's deferred one), and each lighting draw
+//     that reads the map gets a copy of its cb1 with the map rows changed to match (make_rows, refit_cs);
+//   - our filter: at the shadowed lighting draws that cover the screen, filter_ps works the shadow out and compose_ps
+//     puts it into a copy of the G-buffer texture the draw reads instead of the game's own lookup;
+//   - the character map: the characters near the player drawn again into a map of their own, so their shadows also
+//     darken the sky's light under a canopy (near_characters finds them);
+//   - the blob shadow under each character, made from clear texels as the game makes its texture;
+//   - with map_size, the game's map made larger, and with parallel_draws, the same done to recorded draws.
+//
 // The diagnostic, debug_log_shadow: every 10 seconds it reads back and logs the lighting's cb1 and cb0
 // (cb0 rows 10-12 turn view-space directions into world space) with what they mean, and every minute it catches the
 // first draws that render the map (the game renders it before the lighting, so in a later frame) and logs their
@@ -176,10 +187,11 @@ static ULONGLONG g_pass_next;
 //
 // The game's shadow map keeps only what is nearest the sun: under a tree's canopy, a character standing in the
 // canopy's shadow is not in it at all, and its shadow there could take no sky light. So the draws into the map of the
-// characters near the player (the next section's) are drawn a second time into a map of our own, which only they are
-// in, through the same view (the viewport
-// scaled to its size): filter_ps reads it for the shadow that takes sky light. A character's draw is one whose vertex
-// shader takes a character's input (shader_scan) and that binds a bone palette (CHARACTER_MIN_BONE_ROWS).
+// characters near the player (see "the characters near the player" below) are drawn a second time into a map of our
+// own, which only they are in, through the same view (the viewport moved so that a window of the map's texels around
+// the player falls on it, texel for texel: character_window): filter_ps reads it for the shadow that takes sky light.
+// A character's draw is one whose vertex shader takes a character's input (shader_scan) and that binds a bone palette
+// (CHARACTER_MIN_BONE_ROWS).
 
 static thread_local bool g_making_own; // texture_making leaves our own textures alone
 
@@ -210,6 +222,10 @@ static struct {
     unsigned cpu_draws;
 } g_chars = {.clear_depth = 1.0f, .clear_due = true};
 
+/// Makes the character map (its depth texture, depth target and view) the first time, and clears it.
+///
+/// @param c  The immediate context, to clear it on.
+/// @return False if it could not be made (now or at an earlier call: it is not tried again).
 static bool have_character_map(ID3D11DeviceContext* c) {
     if (g_chars.made) {
         return !g_chars.broken;
@@ -252,6 +268,8 @@ static bool have_character_map(ID3D11DeviceContext* c) {
 }
 
 /// When the game binds its map to render it: the character map cleared, once the lighting has read it.
+///
+/// @param c  The immediate context.
 static void character_map_bound(ID3D11DeviceContext* c) {
     if (g_chars.clear_due && g_chars.made && !g_chars.broken) {
         ID3D11DeviceContext_ClearDepthStencilView(c, g_chars.target, D3D11_CLEAR_DEPTH, g_chars.clear_depth, 0);
@@ -259,8 +277,16 @@ static void character_map_bound(ID3D11DeviceContext* c) {
     }
 }
 
-/// Whether the draw into the map now on `c` (`c1`: the same context) is a character's; puts how many rows of its
-/// bone palette it binds in `rows`. `mark` is the context's cache of the last vertex shader's mark.
+/// Whether the draw into the map now on `c` is a character's: its vertex shader takes a character's input (marked by
+/// vertex_shader_made) and it binds at least CHARACTER_MIN_BONE_ROWS rows of its bone palette (cb2).
+///
+/// @param c     The context the draw is on: the immediate one, or a deferred one it is recorded on.
+/// @param c1    The same context's ID3D11DeviceContext1; nullptr: no draw is a character's (how much of the bone
+///              palette is bound cannot be told).
+/// @param mark  The context's cache of the last vertex shader and its mark.
+/// @param rows  Receives how many rows of its bone palette the draw binds (left as it is when the shader is not
+///              marked).
+/// @return True for a character's draw.
 static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, VertexMark* mark, UINT* rows) {
     if (!c1) {
         return false; // how much of the bone palette is bound cannot be told
@@ -296,8 +322,12 @@ static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, Ver
     return count >= CHARACTER_MIN_BONE_ROWS;
 }
 
-/// After a character's draw into the map: the same draw (`draw`) into the character map, through the same view, on
-/// `c` (the immediate context, or a deferred one the draw was recorded on). The character map is made and cleared.
+/// After a character's draw into the map: the same draw into the character map, through the same view moved onto the
+/// character map's window, then the targets, viewports and scissor rectangles put back. The character map must be made
+/// and cleared.
+///
+/// @param c     The immediate context, or a deferred one the draw was recorded on.
+/// @param draw  The draw's call and arguments.
 static void character_redraw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
     ID3D11DepthStencilView* depth = nullptr;
@@ -368,8 +398,17 @@ static UINT g_other_reader_count;
 // reading constants back
 
 /// Copies `bytes` of the constant buffer in a slot, from its row `row` (counted from the binding's first constant),
-/// into a buffer at `at`.
-/// @return the bytes copied, 0 if nothing is bound.
+/// into a buffer at `at`; no more than the binding holds.
+///
+/// @param c          The immediate context.
+/// @param vertex     True for the vertex shader's slot, false for the pixel shader's.
+/// @param slot       The constant-buffer slot.
+/// @param row        The first row copied, counted from the binding's first constant.
+/// @param staging    The buffer copied into.
+/// @param at         Where in `staging` the copy goes, in bytes.
+/// @param bytes      The most bytes copied.
+/// @param first_out  Receives the binding's first constant (0 without an offset). May be nullptr.
+/// @return The bytes copied, 0 if nothing is bound.
 static UINT copy_constants(ID3D11DeviceContext* c, const bool vertex, const UINT slot, const UINT row,
                            ID3D11Buffer* staging, const UINT at, const UINT bytes, UINT* first_out) {
     ID3D11Buffer* buffer = nullptr;
@@ -414,6 +453,12 @@ static UINT copy_constants(ID3D11DeviceContext* c, const bool vertex, const UINT
     return size;
 }
 
+/// Makes a staging buffer for the CPU to read, unless `*buffer` already exists. If it cannot, debug_log_shadow is
+/// turned off (logged).
+///
+/// @param buffer  The buffer, made here if it is nullptr.
+/// @param bytes   Its size, in bytes.
+/// @return False if it could not be made.
 static bool make_staging(ID3D11Buffer** buffer, const UINT bytes) {
     if (*buffer) {
         return true;
@@ -431,6 +476,8 @@ static bool make_staging(ID3D11Buffer** buffer, const UINT bytes) {
 
 /// At each draw while armed: if it renders into the shadow map with a vertex shader not caught yet, copies its
 /// constants and notes its state. Ends when PASS_DRAWS are caught, or at the first draw elsewhere after one was.
+///
+/// @param c  The immediate context, before one of the game's draws.
 static void pass_capture(ID3D11DeviceContext* c) {
     if (!g_pass_armed) {
         return;
@@ -486,6 +533,8 @@ static void pass_capture(ID3D11DeviceContext* c) {
 }
 
 /// If the shadow-map draws' constants have reached the CPU: logs them.
+///
+/// @param c  The immediate context, to map the staging buffer on.
 static void pass_read(ID3D11DeviceContext* c) {
     if (!g_pass_pending) {
         return;
@@ -536,7 +585,15 @@ static void census_check() {
     wsmod_log("shadows census: logging every draw of this shadow pass");
 }
 
-/// Copies `rows` rows of a constant buffer binding into the census's staging buffer at `at`; returns the bytes copied.
+/// Copies at most `rows` rows of a constant-buffer binding into the census's staging buffer at `at`.
+///
+/// @param c       The immediate context.
+/// @param buffer  The bound buffer; nullptr: nothing is copied.
+/// @param first   The binding's first constant.
+/// @param count   How many constants it binds; 0: the rest of the buffer.
+/// @param rows    The most rows copied.
+/// @param at      Where in the staging buffer the copy goes, in bytes.
+/// @return The bytes copied.
 static UINT census_copy(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const UINT first, const UINT count,
                         const UINT rows, const UINT at) {
     if (!buffer) {
@@ -561,6 +618,8 @@ static UINT census_copy(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const UINT
 }
 
 /// At each draw while armed: notes a draw into the map. The first draw elsewhere after some ends the census.
+///
+/// @param c  The immediate context, before one of the game's draws.
 static void census_capture(ID3D11DeviceContext* c) {
     if (!g_census_armed) {
         return;
@@ -611,6 +670,9 @@ static void census_capture(ID3D11DeviceContext* c) {
 }
 
 /// A shader's checksum as hex, from what pixel_shader_made or vertex_shader_made noted; "unknown" without one.
+///
+/// @param shader  The shader. May be nullptr.
+/// @param hex     Receives the 32 hex digits and a terminator, or "unknown".
 static void checksum_hex(ID3D11DeviceChild* shader, char hex[33]) {
     snprintf(hex, 33, "unknown");
     unsigned char checksum[16];
@@ -624,6 +686,8 @@ static void checksum_hex(ID3D11DeviceChild* shader, char hex[33]) {
 }
 
 /// If the census's constants have reached the CPU: logs every draw, one line each.
+///
+/// @param c  The immediate context, to map the staging buffer on.
 static void census_read(ID3D11DeviceContext* c) {
     if (!g_census_pending) {
         return;
@@ -672,7 +736,11 @@ static void census_read(ID3D11DeviceContext* c) {
     g_census_count = 0;
 }
 
-/// At a draw with a shadow-reading pixel shader: copies its cb1 and cb0 on the GPU, to be read a few draws later.
+/// At a draw with a shadow-reading pixel shader: copies its cb1 and cb0 on the GPU, to be read a few draws later, at
+/// most every SHADOW_LOG_MS.
+///
+/// @param c       The immediate context, at the lighting draw.
+/// @param shader  The draw's pixel shader, for the log (identity only).
 static void shadow_capture(ID3D11DeviceContext* c, ID3D11PixelShader* shader) {
     const ULONGLONG now = GetTickCount64();
     if (g_shadow_pending || now < g_shadow_next) {
@@ -694,11 +762,18 @@ static void shadow_capture(ID3D11DeviceContext* c, ID3D11PixelShader* shader) {
     }
 }
 
+/// The length of a three-component vector.
+///
+/// @param v  Its three components.
+/// @return Its length.
 static float length3(const float* v) {
     return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 }
 
-/// If the copy has reached the CPU: logs it, and what it means.
+/// If the copy has reached the CPU: logs it, and what it means, with the filter's counts since the last log; and arms
+/// the catching of the next shadow pass's draws.
+///
+/// @param c  The immediate context, to map the staging buffer on.
 static void shadow_read(ID3D11DeviceContext* c) {
     if (!g_shadow_pending) {
         return;
@@ -755,7 +830,7 @@ static void shadow_read(ID3D11DeviceContext* c) {
 // ---------------------------------------------------------------------------------------------------------------
 // GPU time (debug_log_cost)
 //
-// Timestamps around the game's shadow pass (from the first draw into the map to the first draw elsewhere), our filter's
+// Timestamps around the game's shadow pass (from the game binding the map to the first draw elsewhere), our filter's
 // shadow and its G-buffer copy, and the whole frame (from one shadow pass to the next), read back a few frames later
 // without waiting. Every 10 seconds: what each took per frame on average, and its longest.
 
@@ -786,7 +861,11 @@ static int g_cost_map_slot = WSMOD_GPU_TIMER_NONE; // the shadow pass being time
 static int g_cost_frame_slot = WSMOD_GPU_TIMER_NONE; // the frame being timed
 static bool g_cost_lit = true; // a lighting draw read the map since the last shadow pass began
 
-/// Starts timing `kind`. Returns the slot, or WSMOD_GPU_TIMER_NONE (off, or the GPU is that far behind).
+/// Starts the GPU timing of `kind` (debug_log_cost).
+///
+/// @param c     The immediate context.
+/// @param kind  What is timed.
+/// @return The timer's slot, or WSMOD_GPU_TIMER_NONE (off, or the GPU is that far behind).
 static int cost_begin(ID3D11DeviceContext* c, const CostKind kind) {
     const int slot = wsmod_gpu_timer_begin(g_cost_timer, c);
     if (slot != WSMOD_GPU_TIMER_NONE) {
@@ -795,11 +874,19 @@ static int cost_begin(ID3D11DeviceContext* c, const CostKind kind) {
     return slot;
 }
 
+/// Ends the GPU timing of `slot` (debug_log_cost).
+///
+/// @param c     The immediate context.
+/// @param slot  What cost_begin returned; WSMOD_GPU_TIMER_NONE does nothing.
 static void cost_end(ID3D11DeviceContext* c, const int slot) {
     wsmod_gpu_timer_end(g_cost_timer, c, slot);
 }
 
-/// A timing the GPU has finished: added to its kind's.
+/// wsmod_gpu_timer_collect's callback for a timing the GPU has finished: added to its kind's total, longest and count.
+///
+/// @param slot  The timer's slot, whose kind cost_begin noted.
+/// @param ms    How long it took, in milliseconds.
+/// @param user  Unused.
 static void cost_timed(const int slot, const double ms, [[maybe_unused]] void* user) {
     const CostKind kind = g_cost_kinds[slot];
     g_cost_total_ms[kind] += ms;
@@ -807,7 +894,10 @@ static void cost_timed(const int slot, const double ms, [[maybe_unused]] void* u
     g_cost_count[kind]++;
 }
 
-/// Takes the timings that have reached the CPU, and logs every COST_LOG_MS.
+/// Takes the timings that have reached the CPU, and every COST_LOG_MS logs them per frame (and turns the character map
+/// off or back on for the next window, to compare).
+///
+/// @param c  The immediate context.
 static void cost_collect(ID3D11DeviceContext* c) {
     wsmod_gpu_timer_collect(g_cost_timer, c, cost_timed, nullptr);
     uint64_t elapsed_ms = 0;
@@ -848,6 +938,9 @@ static void cost_collect(ID3D11DeviceContext* c) {
 }
 
 /// When the game binds the map to render it, the first time since a lighting draw read it: a new frame's shadow pass.
+/// Ends the last frame's timing and starts the next frame's and the shadow pass's.
+///
+/// @param c  The immediate context.
 static void cost_map_bound(ID3D11DeviceContext* c) {
     if (!g_log_cost || !g_cost_lit) {
         return;
@@ -861,7 +954,10 @@ static void cost_map_bound(ID3D11DeviceContext* c) {
     }
 }
 
-/// Before each of the game's draws: the shadow pass ends at the first draw that is not into the map.
+/// Before each of the game's draws (and after recorded ones are played back): the shadow pass's timing ends at the
+/// first draw that is not into the map.
+///
+/// @param c  The immediate context.
 static void cost_draw_seen(ID3D11DeviceContext* c) {
     if (g_cost_map_slot != WSMOD_GPU_TIMER_NONE && !g_into_map) {
         cost_end(c, g_cost_map_slot);
@@ -959,7 +1055,10 @@ static void release_refit_objects() {
     }
 }
 
-/// Makes the compute shader and buffers, once. On failure the refit turns itself off.
+/// Makes the refit's and the probe's compute shaders, their buffers and the readback slots, once. On failure (or below
+/// feature level 11_0) the refit and the filter turn themselves off.
+///
+/// @return False if they could not be made, now or before.
 static bool make_refit_objects() {
     if (g_refit_res.made) {
         return !g_refit_res.broken;
@@ -1025,7 +1124,7 @@ static bool make_refit_objects() {
     return made;
 }
 
-/// The compute stage's state our passes change (shader, b0-b1, t0, u0), to put back after them.
+/// The compute stage's state our passes change (shader, b0-b1, t0, u0-u1), to put back after them.
 typedef struct {
     ID3D11ComputeShader* shader;
     ID3D11Buffer* constants[2];
@@ -1035,6 +1134,11 @@ typedef struct {
     ID3D11UnorderedAccessView* views[2];
 } ComputeState;
 
+/// Saves the compute stage's shader, first two constant buffers (with their offsets), first resource and first two
+/// UAVs, which the refit and probe passes change.
+///
+/// @param c  The immediate context.
+/// @param s  Receives the state, with references.
 static void save_compute(ID3D11DeviceContext* c, ComputeState* s) {
     memset(s, 0, sizeof *s);
     ID3D11DeviceContext_CSGetShader(c, &s->shader, nullptr, nullptr);
@@ -1048,6 +1152,10 @@ static void save_compute(ID3D11DeviceContext* c, ComputeState* s) {
     ID3D11DeviceContext_CSGetUnorderedAccessViews(c, 0, 2, s->views);
 }
 
+/// Unbinds our UAVs, binds back everything save_compute saved, then gives back its references.
+///
+/// @param c  The immediate context.
+/// @param s  What save_compute saved.
 static void restore_compute(ID3D11DeviceContext* c, ComputeState* s) {
     ID3D11UnorderedAccessView* const no_views[2] = {nullptr, nullptr};
     ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 2, no_views, nullptr);
@@ -1068,7 +1176,11 @@ static void restore_compute(ID3D11DeviceContext* c, ComputeState* s) {
     WSMOD_RELEASE(s->views[1]);
 }
 
-/// The lighting draw's pixel-shader buffer `slot` (with its offsets), bound to the compute stage's b0.
+/// Binds the lighting draw's pixel-shader constant buffer `slot` (with its offsets) to the compute stage's b0.
+///
+/// @param c     The immediate context.
+/// @param slot  The pixel-shader slot.
+/// @return False if nothing is bound there.
 static bool bind_pixel_constants(ID3D11DeviceContext* c, const UINT slot) {
     ID3D11Buffer* buffer = nullptr;
     UINT first = 0;
@@ -1092,7 +1204,11 @@ static bool bind_pixel_constants(ID3D11DeviceContext* c, const UINT slot) {
     return true;
 }
 
-/// The lighting draw's t3, if it is the hardware depth (the variants that read it there), with a reference.
+/// The lighting draw's t3, if it is the hardware depth (the variants that read it there): a single-sample texture made
+/// to be a depth target.
+///
+/// @param c  The immediate context.
+/// @return Its view, with a reference; nullptr if t3 is empty or something else.
 static ID3D11ShaderResourceView* hardware_depth(ID3D11DeviceContext* c) {
     ID3D11ShaderResourceView* depth = nullptr;
     ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
@@ -1117,8 +1233,13 @@ static ID3D11ShaderResourceView* hardware_depth(ID3D11DeviceContext* c) {
     return depth;
 }
 
-/// Measures, from the lighting draw's depth and camera constants, how far the camera is from the scene around the
-/// middle of the screen, into the staging buffer after the rows.
+/// Runs probe_cs on the lighting draw's depth (t3) and camera constants (cb0), which measures how far the camera is
+/// from the scene around the middle of the screen, and copies the distances into `staging` after the rows. The compute
+/// stage's state is put back.
+///
+/// @param c        The immediate context, at the lighting draw.
+/// @param staging  The readback slot's buffer: the distances go after its 4 rows.
+/// @return False if nothing was measured (no hardware depth, or no cb0).
 static bool probe_camera(ID3D11DeviceContext* c, ID3D11Buffer* staging) {
     ID3D11ShaderResourceView* depth = hardware_depth(c);
     if (!depth) {
@@ -1142,8 +1263,11 @@ static bool probe_camera(ID3D11DeviceContext* c, ID3D11Buffer* staging) {
     return bound;
 }
 
-/// At the first lighting draw that reads the map after the zoom was fixed: copies its cb1 rows 11-14 for the CPU,
-/// and measures how far the camera is from what it looks at.
+/// At the first lighting draw that reads the map after the zoom was fixed: copies its cb1 rows 11-14 for the CPU into
+/// the next readback slot, and measures how far the camera is from what it looks at. Skipped while the slot is still on
+/// its way.
+///
+/// @param c  The immediate context, at the lighting draw.
 static void readback_rows(ID3D11DeviceContext* c) {
     const unsigned slot = g_refit_res.readback_next;
     if (g_refit_res.readback_pending[slot]) {
@@ -1156,7 +1280,10 @@ static void readback_rows(ID3D11DeviceContext* c) {
     }
 }
 
-/// Takes the newest copy that has reached the CPU, without waiting.
+/// Takes every copy that has reached the CPU, oldest first, without waiting: the newest is left in g_rows (and its
+/// distance in g_camera_m, when probed).
+///
+/// @param c  The immediate context.
 static void collect_rows(ID3D11DeviceContext* c) {
     for (unsigned n = 0; n < READBACK_SLOTS; n++) {
         const unsigned slot = (g_refit_res.readback_next + n) % READBACK_SLOTS; // oldest first
@@ -1231,13 +1358,23 @@ static struct {
     ULONGLONG log_next;
 } g_near;
 
+/// Whether two draws draw the same: the same buffers at the same offsets, and the same call and counts.
+///
+/// @param a  One draw's key.
+/// @param b  The other's.
+/// @return True if they match.
 static bool same_key(const DrawKey* a, const DrawKey* b) {
     return a->index == b->index && a->index_offset == b->index_offset && a->vertex == b->vertex &&
         a->vertex_offset == b->vertex_offset && a->kind == b->kind && a->count == b->count && a->first == b->first &&
         a->base == b->base;
 }
 
-/// What `draw`, being made on `c`, draws.
+/// What `draw`, being made on `c`, draws: its call and counts, and the index buffer and vertex buffer 0 bound, with
+/// their offsets.
+///
+/// @param c     The context the draw is on.
+/// @param draw  The draw's call and arguments.
+/// @return Its key (the buffers for identity only, without references).
 static DrawKey draw_key(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     DrawKey key = {.kind = draw->kind, .count = draw->count, .first = draw->first, .base = draw->base};
     DXGI_FORMAT format;
@@ -1249,8 +1386,13 @@ static DrawKey draw_key(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     return key;
 }
 
-/// At a character's draw into the map (binding `rows` rows of its bone palette): copies what places it, while a pass
-/// is being copied, and tells whether it is one of the draws near the player.
+/// At a character's draw into the map: copies what places it, while a pass is being copied, and tells whether it is one
+/// of the draws near the player.
+///
+/// @param c     The immediate context.
+/// @param rows  How many rows of its bone palette the draw binds.
+/// @return True if it is one of the draws kept as near the player (the same key, and the same place among the pass's
+///         draws with that key).
 static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
     const DrawKey key = draw_key(c, wsmod_d3d11_current_draw());
     if (g_near.capturing && g_near.sampled < NEAR_SAMPLES) {
@@ -1285,10 +1427,14 @@ static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
     return is_near;
 }
 
-/// For a character's draw recorded on another thread: whether it draws what a draw near the player drew, counting
-/// it in `seen` (the recording's counts, added to g_near.kept_seen when it ends). Which of the pass's draws with the
-/// same buffers and counts it is cannot be told there (the pass is shared among threads): any of them counts, so a
-/// character far off that draws the same mesh the same way is drawn into the character map too.
+/// For a character's draw recorded on another thread: whether it draws what a draw near the player drew, counting it in
+/// `seen`. Which of the pass's draws with the same buffers and counts it is cannot be told there (the pass is shared
+/// among threads): any of them counts, so a character far off that draws the same mesh the same way is drawn into the
+/// character map too.
+///
+/// @param key   What the draw draws.
+/// @param seen  The recording's counts, one for each kept draw, added to g_near.kept_seen when it ends.
+/// @return True if a kept draw draws the same.
 static bool near_recorded(const DrawKey* key, UINT* seen) {
     bool is_near = false;
     for (UINT i = 0; i < g_near.kept_count; i++) {
@@ -1309,7 +1455,14 @@ static void near_pass_lit() {
     }
 }
 
-/// With debug_log_shadow: the player's place and the bodies nearest it.
+/// With debug_log_shadow, at most every NEAR_LOG_MS: the player's place and the first bodies in the pass.
+///
+/// @param views    The bodies' view-space positions.
+/// @param indices  Each body's index among the draws copied (for its bone palette's rows).
+/// @param bodies   How many bodies.
+/// @param player   The player's index among them, or -1.
+/// @param draws    How many characters' draws were copied.
+/// @param kept     How many draws are kept as near the player.
 static void near_log(const float (*views)[3], const UINT* indices, const UINT bodies, const int player,
                      const UINT draws, const UINT kept) {
     const ULONGLONG now = GetTickCount64();
@@ -1343,6 +1496,8 @@ static void near_log(const float (*views)[3], const UINT* indices, const UINT bo
 
 /// If the copies are back: the player's place, and the draws within NEAR_RADIUS_M of it kept. If no body is the
 /// player's, the draws kept before stay.
+///
+/// @param c  The immediate context, to map the staging buffer on.
 static void near_read(ID3D11DeviceContext* c) {
     D3D11_MAPPED_SUBRESOURCE mapped;
     if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_near.staging, 0, D3D11_MAP_READ,
@@ -1392,8 +1547,11 @@ static void near_read(ID3D11DeviceContext* c) {
     }
 }
 
-/// When the game binds its map to render it, the first time since the lighting read it: a new pass. Takes in the
-/// places copied from an earlier one, if they are back, and starts copying this one's if it is time.
+/// When the game binds its map to render it, the first time since the lighting read it: a new pass. Takes in the places
+/// copied from an earlier one, if they are back, and starts copying this one's if it is time (or soon after a kept draw
+/// went missing).
+///
+/// @param c  The immediate context.
 static void near_new_pass(ID3D11DeviceContext* c) {
     // a kept draw the last pass did not make: what the player draws changed, so look again soon
     bool missed = false;
@@ -1462,13 +1620,17 @@ static void character_window() {
 }
 
 /// The map's size as the game asked for it (it may have been made larger).
+///
+/// @return Its width in texels: what the game asked for, or g_map_size when it was not made larger.
 static UINT game_map_size() {
     const UINT asked = atomic_load_explicit(&g_game_map_size, memory_order_relaxed);
     return asked && asked < g_map_size ? asked : g_map_size;
 }
 
 /// When the game binds the map to render it, the first time since its lighting last read it: fixes the zoom for this
-/// rendering of the map and the lighting that reads it.
+/// rendering of the map and the lighting that reads it, from the rows read back.
+///
+/// @param c  The immediate context (the readback is mapped and the Zoom buffer updated on it).
 static void latch_zoom(ID3D11DeviceContext* c) {
     if (!g_lit_since_latch || !make_refit_objects()) {
         return;
@@ -1527,6 +1689,10 @@ static unsigned g_biased_next;
 static SRWLOCK g_biased_lock = SRWLOCK_INIT; // recordings on other threads ask for them too
 
 /// The game's rasterizer state with the depth bias `bias`, made once. Call with g_biased_lock held.
+///
+/// @param game  The game's rasterizer state.
+/// @param bias  The depth bias ours has.
+/// @return Ours, kept by g_biased (no reference for the caller); nullptr if it could not be made.
 static ID3D11RasterizerState* biased_state_locked(ID3D11RasterizerState* game, const int bias) {
     for (unsigned i = 0; i < BIASED_STATES; i++) {
         if (g_biased[i].game == game && g_biased[i].bias == bias) {
@@ -1553,6 +1719,10 @@ static ID3D11RasterizerState* biased_state_locked(ID3D11RasterizerState* game, c
 
 /// biased_state_locked, under g_biased_lock, with a reference for the caller: another thread may replace the state's
 /// slot before the caller binds it.
+///
+/// @param game  The game's rasterizer state.
+/// @param bias  The depth bias ours has.
+/// @return Ours, with a reference; nullptr if it could not be made.
 static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const int bias) {
     AcquireSRWLockExclusive(&g_biased_lock);
     ID3D11RasterizerState* ours = biased_state_locked(game, bias);
@@ -1564,7 +1734,12 @@ static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const in
 }
 
 /// The game's viewport `game` made to fill our map (which may be larger than the game's) and zoomed onto the shadows'
-/// reach; `texel_factor` receives how many times smaller that makes the texels. False if nothing changes.
+/// reach.
+///
+/// @param game          The game's viewport.
+/// @param ours          Receives ours, when something changes.
+/// @param texel_factor  Receives how many times smaller that makes the texels (1 if nothing changes).
+/// @return False if nothing changes (the map's size not known, or neither enlarged nor zoomed).
 static bool map_viewport(const D3D11_VIEWPORT* game, D3D11_VIEWPORT* ours, float* texel_factor) {
     *texel_factor = 1.0f;
     if (!g_map_size || !(game->Width > 0)) {
@@ -1592,9 +1767,13 @@ static bool map_viewport(const D3D11_VIEWPORT* game, D3D11_VIEWPORT* ours, float
     return true;
 }
 
-/// For the game's rasterizer state `game` (with a reference, which this takes): the same with the depth bias as much
-/// smaller as our texels are, bound for the pass; or, if nothing changes, the game's left bound. With a scissor
-/// rectangle, the whole of our map.
+/// For the game's rasterizer state: the same with the depth bias as much smaller as our texels are, bound for the pass;
+/// or, if nothing changes, the game's left bound. Notes whether the state clips to a scissor rectangle, which map_draw
+/// then makes the whole of our map.
+///
+/// @param c     The context the draw is on.
+/// @param game  The state bound now, with a reference, which this takes; nullptr for the default state.
+/// @param pass  The context's map pass (its texel_factor sets the bias).
 static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game, MapPass* pass) {
     if (pass->raster_swapped) {
         WSMOD_RELEASE(pass->game_raster);
@@ -1633,6 +1812,9 @@ static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game, MapP
 }
 
 /// With a scissor rectangle: the whole of our map, unless it still is (the game's is for its own size of map).
+///
+/// @param c     The context the draw is on.
+/// @param pass  The context's map pass, which keeps the game's rectangles to put back.
 static void map_scissor(ID3D11DeviceContext* c, MapPass* pass) {
     D3D11_RECT rects[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
@@ -1648,7 +1830,10 @@ static void map_scissor(ID3D11DeviceContext* c, MapPass* pass) {
     ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
 }
 
-/// At each draw into the map: our viewport and rasterizer state bound, unless they still are.
+/// At each draw into the map: our viewport and rasterizer state (and scissor) bound, unless they still are.
+///
+/// @param c     The context the draw is on: the immediate one, or a deferred one it is recorded on.
+/// @param pass  The context's map pass: g_map_pass, or the recording's.
 static void map_draw(ID3D11DeviceContext* c, MapPass* pass) {
     D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
@@ -1692,7 +1877,12 @@ static void map_draw(ID3D11DeviceContext* c, MapPass* pass) {
 }
 
 /// map_draw, and with debug_log_recorded when a sample is due: the context's viewport and the pass before it, and the
-/// viewport and rasterizer state bound after it, logged.
+/// viewport, rasterizer state and scissor bound after it, logged.
+///
+/// @param c      The context the draw is on.
+/// @param pass   The context's map pass.
+/// @param due    This kind of draw's sample flag (set by recorded_log), cleared when the sample is taken.
+/// @param where  Which kind of draw it is, for the log.
 static void map_draw_logged(ID3D11DeviceContext* c, MapPass* pass, atomic_bool* due, const char* where) {
     if (!g_log_recorded || !atomic_exchange_explicit(due, false, memory_order_relaxed)) {
         map_draw(c, pass);
@@ -1746,6 +1936,8 @@ static void recorded_log() {
 }
 
 /// When the shadow pass ends: the game's own state back, exactly as it had it.
+///
+/// @param c  The immediate context.
 static void end_map_pass(ID3D11DeviceContext* c) {
     if (!g_map_pass.active) {
         return;
@@ -1763,9 +1955,11 @@ static void end_map_pass(ID3D11DeviceContext* c) {
     memset(&g_map_pass, 0, sizeof g_map_pass);
 }
 
-/// At a lighting draw that reads the map: makes the copies of its cb1 with the map rows changed to match the zoom
-/// (none changed when the zoom is off): g_refit_res.rows with the game's own lookup, g_refit_res.unshadowed without.
-/// @return false if the draw has no cb1.
+/// At a lighting draw that reads the map: makes the copies of its cb1 with the map rows changed to match the zoom (none
+/// changed when the zoom is off): g_refit_res.rows with the game's own lookup, g_refit_res.unshadowed without.
+///
+/// @param c  The immediate context, at the lighting draw.
+/// @return False if the draw has no cb1.
 static bool make_rows(ID3D11DeviceContext* c) {
     ID3D11Buffer* game = nullptr;
     UINT first = 0;
@@ -1803,6 +1997,9 @@ static bool make_rows(ID3D11DeviceContext* c) {
 }
 
 /// Gives the lighting draw `rows` as its cb1, keeping the game's for after_draw.
+///
+/// @param c     The immediate context.
+/// @param rows  The copy to bind: g_refit_res.rows or g_refit_res.unshadowed.
 static void bind_rows(ID3D11DeviceContext* c, ID3D11Buffer* rows) {
     ID3D11Buffer* game = nullptr;
     UINT first = 0;
@@ -1871,7 +2068,7 @@ static struct {
     ID3D11Texture2D* copy; // the G-buffer texture's copy, with our shadow in its blue
     ID3D11RenderTargetView* copy_target;
     ID3D11ShaderResourceView* copy_view;
-    ID3D11Texture2D* shadow; // filter_ps's result, R8
+    ID3D11Texture2D* shadow; // filter_ps's result, R8G8: the shadow, and the share of the sky light left
     ID3D11RenderTargetView* shadow_target;
     ID3D11ShaderResourceView* shadow_view;
     ID3D11Resource* depth; // the hardware depth the shadow was worked out from (identity only)
@@ -1887,6 +2084,9 @@ static ID3D11ShaderResourceView* g_saved_gbuffer; // the game's t2, with a refer
 static bool g_said_filter;
 static bool g_said_no_filter;
 
+/// Makes the filter's shaders, settings buffer and blend, rasterizer and depth states the first time.
+///
+/// @return False if any of them failed, now or before (logged then).
 static bool make_filter_objects() {
     if (g_filter_res.made) {
         return !g_filter_res.broken;
@@ -1934,6 +2134,8 @@ static bool make_filter_objects() {
     return made;
 }
 
+/// Releases the textures made for the G-buffer at its size (the copy and the shadow), so they are made again for
+/// a new G-buffer texture.
 static void forget_filter_textures() {
     WSMOD_RELEASE(g_filter_res.gbuffer);
     WSMOD_RELEASE(g_filter_res.copy);
@@ -1953,7 +2155,11 @@ static void forget_filter_textures() {
     g_filter_res.copy_fresh = false;
 }
 
-/// Our textures for the G-buffer texture behind `view` (the lighting's t2), made once per texture.
+/// Our textures for the G-buffer texture behind `view` (the copy, and the R8G8 shadow), made once per texture: those
+/// for another texture are released first.
+///
+/// @param view  The lighting draw's t2.
+/// @return False if they cannot be made for it (not a single 2D texture, or making one failed).
 static bool have_filter_textures(ID3D11ShaderResourceView* view) {
     ID3D11Resource* resource = nullptr;
     ID3D11ShaderResourceView_GetResource(view, &resource);
@@ -2016,8 +2222,11 @@ static bool have_filter_textures(ID3D11ShaderResourceView* view) {
     return true;
 }
 
-/// Our sampler for the game's comparison sampler `game`: the same, with bilinear filtering; and the sign of a
-/// blocked comparison into the filter's settings. Made once per game sampler.
+/// Our sampler for the game's comparison sampler `game`: the same, with bilinear filtering; and the sign of a blocked
+/// comparison into the filter's settings, and the character map's clear depth. Made once per game sampler.
+///
+/// @param game  The lighting draw's s9.
+/// @return False if its comparison is not LESS, LESS_EQUAL, GREATER or GREATER_EQUAL, or ours could not be made.
 static bool have_sampler(ID3D11SamplerState* game) {
     if (game == g_filter_res.game_sampler) {
         return g_filter_res.sampler != nullptr;
@@ -2063,8 +2272,10 @@ static const WSModD3D11PassSlots FILTER_SLOTS = {
         .samplers = {.first = 10, .count = 1},
     };
 
-/// The filter's passes, as needed: the shadow (from the lighting's own cb0, t2, t3 and t9, still bound, and our
-/// cb1 copy), then the copy of the G-buffer texture with it in its blue.
+/// The filter's passes, as needed: the shadow (from the lighting's own cb0, t2, t3 and t9, still bound, and our cb1
+/// copy), then the copy of the G-buffer texture with it in its blue. The pipeline's state is put back.
+///
+/// @param c  The immediate context, at the lighting draw.
 static void run_filter_passes(ID3D11DeviceContext* c) {
     g_filter_res.in_passes = true;
     WSModD3D11PassState saved;
@@ -2132,6 +2343,11 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
 }
 
 /// Whether the draw's first viewport covers a `width` x `height` target (the game's are offset by half a pixel).
+///
+/// @param c       The immediate context.
+/// @param width   The target's width, in pixels.
+/// @param height  Its height.
+/// @return True if it does, to within a pixel.
 static bool covers(ID3D11DeviceContext* c, const UINT width, const UINT height) {
     D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
@@ -2140,9 +2356,11 @@ static bool covers(ID3D11DeviceContext* c, const UINT width, const UINT height) 
         fabsf(viewports[0].Width - (float)width) <= 1 && fabsf(viewports[0].Height - (float)height) <= 1;
 }
 
-/// At a lighting draw that reads the map, after make_rows: if it reads the hardware depth and lights the whole
-/// target, works out the shadow (as needed) and gives the draw the G-buffer copy that holds it.
-/// @return true if the draw now reads our shadow: it must get g_refit_res.unshadowed as its cb1.
+/// At a lighting draw that reads the map, after make_rows: if it reads the hardware depth and lights the whole target,
+/// works out the shadow (as needed) and gives the draw the G-buffer copy that holds it.
+///
+/// @param c  The immediate context, at the lighting draw.
+/// @return True if the draw now reads our shadow: it must get g_refit_res.unshadowed as its cb1.
 static bool filter_draw(ID3D11DeviceContext* c) {
     if (!make_filter_objects()) {
         return false;
@@ -2188,6 +2406,10 @@ static bool filter_draw(ID3D11DeviceContext* c) {
 
 /// When anything sets render targets: notes whether the game's draws now write the scene's depth or the G-buffer
 /// texture, and makes the copy stale if the G-buffer texture is bound (ssao writes its alpha this way).
+///
+/// @param count    How many render targets.
+/// @param targets  The render targets. May be nullptr.
+/// @param depth    The depth target. May be nullptr.
 static void filter_targets_set(const UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
     if (g_filter_res.in_passes) {
@@ -2222,7 +2444,10 @@ static void filter_targets_set(const UINT count, ID3D11RenderTargetView* const* 
 static ID3D11DepthStencilState* g_last_depth_state; // the last state looked at, with a reference
 static bool g_last_depth_writes;
 
-/// Before each of the game's draws: the shadow is stale if the draw may change the scene.
+/// Before each of the game's draws (and after recorded ones are played back): the shadow is stale if the draw may
+/// change the scene.
+///
+/// @param c  The immediate context.
 static void filter_draw_seen(ID3D11DeviceContext* c) {
     if (!g_filter_res.shadow_fresh || (!g_filter_res.depth_target && !g_filter_res.gbuffer_target)) {
         return;
@@ -2256,7 +2481,13 @@ static void filter_draw_seen(ID3D11DeviceContext* c) {
 // ---------------------------------------------------------------------------------------------------------------
 // following the game's draws
 
-/// When the game makes a pixel shader: marks the ones that read a shadow map.
+/// When the game makes a pixel shader: marks the ones that read a shadow map, and with debug_log_shadow notes its
+/// checksum, to name it in the log.
+///
+/// @param device    Unused.
+/// @param bytecode  Its DXBC bytecode.
+/// @param size      Its size in bytes.
+/// @param shader    The shader made.
 static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
     if (g_log_shadow && size >= 20) {
@@ -2272,8 +2503,13 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
     }
 }
 
-/// When the game makes a vertex shader: marks the ones that take a character's input, and with debug_log_shadow
-/// notes its checksum, to name it in the census.
+/// When the game makes a vertex shader: marks the ones that take a character's input, and with debug_log_shadow notes
+/// its checksum, to name it in the census.
+///
+/// @param device    Unused.
+/// @param bytecode  Its DXBC bytecode.
+/// @param size      Its size in bytes.
+/// @param shader    The shader made.
 static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                                ID3D11VertexShader* shader) {
     if (g_log_shadow && size >= 20) {
@@ -2285,7 +2521,14 @@ static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void
     }
 }
 
-/// When the game sets its targets: notes whether the depth target is the shadow map, recognising it the first time.
+/// When the game sets its targets: puts its own state back if the map pass was on, and notes whether the depth target
+/// is the shadow map (recognising a new one by its format and size). When it is: the census check, the timings, the
+/// zoom fixed, and the character map placed and cleared.
+///
+/// @param c        The immediate context.
+/// @param count    How many render targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (nothing done).
+/// @param targets  The render targets.
+/// @param depth    The depth target. May be nullptr.
 static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
     if (count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL) {
@@ -2347,10 +2590,13 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
     }
 }
 
-/// With debug_log_shadow, at a draw whose pixel shader is not marked as reading a shadow map: if the map is bound to
-/// it anyway, logs the shader once (by checksum) and the slot. The refit zooms the map, so a shader that read it
-/// without the lookup the refit corrects would see it wrong. A slot can also hold the map left over from an earlier
-/// draw without the shader reading it: tools/frame_map.py names the shader, its disassembly says whether it does.
+/// With debug_log_shadow, at a draw whose pixel shader is not marked as reading a shadow map: if the map is bound to it
+/// anyway, logs the shader once (by checksum) and the slot. The refit zooms the map, so a shader that read it without
+/// the lookup the refit corrects would see it wrong. A slot can also hold the map left over from an earlier draw
+/// without the shader reading it: tools/frame_map.py names the shader, its disassembly says whether it does.
+///
+/// @param c       The immediate context.
+/// @param shader  The draw's pixel shader. May be nullptr.
 static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader) {
     if (!g_shadow_texture || !shader || g_other_reader_count == OTHER_READERS) {
         return;
@@ -2405,10 +2651,16 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
               slot, (void*)shader, hex);
 }
 
-/// Whether the bound pixel shader reads a shadow map; returns it (identity only) in `shader`.
+// reads_shadow's answer for the last shader it looked at
 static ID3D11PixelShader* g_last_shader; // the shader the last draw had, with a reference (so its address is not
 static bool g_last_marked; // reused by another while it is remembered), and whether it reads a shadow map
 
+/// Whether the draw's pixel shader reads a shadow map (marked by pixel_shader_made when the game made it). The last
+/// shader's answer is kept, as draws in a row mostly share one.
+///
+/// @param c       The immediate context.
+/// @param shader  Receives the bound pixel shader, identity only (g_last_shader keeps the reference); nullptr if none.
+/// @return True if it is marked.
 static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
     *shader = nullptr;
     ID3D11DeviceContext_PSGetShader(c, shader, nullptr, nullptr);
@@ -2430,6 +2682,12 @@ static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
     return marked;
 }
 
+/// Before each of the game's draws on the immediate context: the diagnostics, then, into the map, our viewport, depth
+/// bias and scissor (and whether the character map's redraw follows it); at a lighting draw that reads the map, the
+/// refit's rows and the filter's shadow.
+///
+/// @param c  The immediate context.
+/// @return nullptr: the game's pixel shader is kept.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (g_log_cost) {
         cost_draw_seen(c);
@@ -2491,8 +2749,11 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return nullptr;
 }
 
-/// After a draw: puts back the game's cb1 or t2, if before_draw changed them. (The map's viewport and rasterizer state
-/// stay for the whole shadow pass: end_map_pass.)
+/// After a draw: a character's draw near the player drawn again into the character map; and the game's cb1 or t2 put
+/// back, if before_draw changed them. (The map's viewport and rasterizer state stay for the whole shadow pass:
+/// end_map_pass.)
+///
+/// @param c  The immediate context.
 static void after_draw(ID3D11DeviceContext* c) {
     if (g_chars.redraw) {
         g_chars.redraw = false;
@@ -2535,6 +2796,10 @@ static D3D11_SUBRESOURCE_DATA g_clear_levels[WSMOD_BLOB_SHADOW_MIPS];
 static atomic_uint g_blobs_hidden;
 static atomic_uint g_blob_lookalikes; // with debug_log_shadow: 128x128 textures that were not it, logged
 
+/// Whether a format has four bytes a texel (the RGBA8 and BGRA8 kinds), as the blob shadow's does.
+///
+/// @param format  The texture's format.
+/// @return True for those formats.
 static bool four_bytes(const DXGI_FORMAT format) {
     return format == DXGI_FORMAT_R8G8B8A8_TYPELESS || format == DXGI_FORMAT_R8G8B8A8_UNORM ||
         format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || format == DXGI_FORMAT_B8G8R8A8_TYPELESS ||
@@ -2543,7 +2808,11 @@ static bool four_bytes(const DXGI_FORMAT format) {
 
 /// When the game makes a texture: the shadow map is made map_size texels across; the blob shadow is made from clear
 /// texels: all 0, as the corners of the game's own disc are, which never show. (White with alpha 0 drew the whole
-/// square black: the game darkens more where the texture is brighter.)
+/// square black: the game darkens more where the texture is brighter.) Our own textures are left alone.
+///
+/// @param desc     The texture's description, which this may change (the map's size).
+/// @param initial  The data it is made from; nullptr if none.
+/// @return g_clear_levels for the blob shadow, else nullptr (the game's own data).
 static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
                                                     const D3D11_SUBRESOURCE_DATA* initial) {
     if (g_making_own) {
@@ -2581,6 +2850,11 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
     return g_clear_levels;
 }
 
+/// When the game makes its device: kept, with its immediate context's ID3D11DeviceContext1 and, for debug_log_cost, the
+/// GPU timer.
+///
+/// @param device     The game's device.
+/// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
@@ -2592,7 +2866,10 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
 /// now, so the filtered shadow is no longer fresh if those include the depth or the G-buffer, as at a draw seen by
-/// before_draw. They are never the shadow map's own draws, which stay on the immediate context.
+/// before_draw. Recorded draws into the map were given our state in before_recorded_draw; with the map bound, the
+/// filter's shadow and the shadow pass's timing are left as they are.
+///
+/// @param c  The immediate context.
 static void after_played_back(ID3D11DeviceContext* c) {
     if (g_log_cost) {
         cost_draw_seen(c);
@@ -2614,11 +2891,19 @@ typedef struct {
 
 /// While debug_log_shadow is on, every draw of a shadow pass is read on the immediate context; and a pass whose
 /// characters' places are being copied is drawn there too (the copies are made in its order). Then none is recorded.
+///
+/// @param immediate  Unused.
+/// @return False while debug_log_shadow is on, or while the map pass's characters' places are being copied.
 static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
     return !g_log_shadow && !(g_into_map && g_near.capturing);
 }
 
-/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound).
+/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound). With
+/// debug_log_recorded, also logs the recordings' counts every 10 seconds (recorded_log).
+///
+/// @param immediate  Unused.
+/// @param deferred   The deferred context the recording is on (its ID3D11DeviceContext1 is kept).
+/// @return The recording's MapRecording, or nullptr when the draws are not into the map (or it could not be made).
 static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
                              [[maybe_unused]] ID3D11DeviceContext* deferred) {
     recorded_log();
@@ -2643,8 +2928,12 @@ static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
     return recording;
 }
 
-/// A recording's draws are given what the immediate context's would be: nothing to put back (its command list
-/// leaves the deferred context, and the immediate context's state is kept when it is played back).
+/// A recording's draws are given what the immediate context's would be: nothing to put back (its command list leaves
+/// the deferred context, and the immediate context's state is kept when it is played back). Adds its counts to g_near
+/// and g_chars, and frees it.
+///
+/// @param immediate  Unused.
+/// @param session    What recording_begin returned. May be nullptr.
 static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void* session) {
     MapRecording* recording = session;
     if (!recording) {
@@ -2664,6 +2953,11 @@ static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void*
 
 /// Before a recorded draw into the map: our viewport, rasterizer state and scissor, as at a draw on the immediate
 /// context; and whether it is a character's near the player, to be drawn into the character map after it.
+///
+/// @param c        The deferred context.
+/// @param session  The recording's MapRecording; nullptr (not into the map): nothing is done.
+/// @param draw     The draw's call and arguments.
+/// @return nullptr: the game's pixel shader is kept.
 static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session, const WSModD3D11Draw* draw) {
     MapRecording* recording = session;
     if (!recording) {
@@ -2681,6 +2975,10 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* ses
 
 /// After a recorded character's draw near the player: the same draw into the character map, as on the immediate
 /// context.
+///
+/// @param c        The deferred context.
+/// @param session  The recording's MapRecording. May be nullptr.
+/// @param draw     The draw's call and arguments.
 static void after_recorded_draw(ID3D11DeviceContext* c, void* session, const WSModD3D11Draw* draw) {
     MapRecording* recording = session;
     if (recording && recording->redraw) {

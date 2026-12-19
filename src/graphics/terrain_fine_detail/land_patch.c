@@ -58,7 +58,13 @@ static constexpr uint32_t Y = 1;
 static constexpr uint32_t Z = 2;
 static constexpr uint32_t W = 3;
 
-/// A swizzle, as an operand token holds it.
+/// A swizzle, as an operand token holds it: two bits a component, the one read into x first.
+///
+/// @param a  The component (X, Y, Z or W) read into x.
+/// @param b  The one read into y.
+/// @param c  The one read into z.
+/// @param d  The one read into w.
+/// @return The 8 bits, to shift into the operand token's bits 4-11.
 static uint32_t swizzle(const uint32_t a, const uint32_t b, const uint32_t c, const uint32_t d) {
     return a | b << 2 | c << 4 | d << 6;
 }
@@ -79,12 +85,20 @@ static constexpr size_t DETAIL_TOKENS = 47;
 static constexpr size_t SHOW_TOKENS = 14;
 static constexpr size_t TOKENS_PER_READ = SETUP_TOKENS + DETAIL_TOKENS + SHOW_TOKENS;
 
+/// A 32-bit little-endian word at `p`, which need not be aligned.
+///
+/// @param p  Where the word starts.
+/// @return The word.
 static uint32_t read32(const uint8_t* p) {
     uint32_t v;
     memcpy(&v, p, sizeof v);
     return v;
 }
 
+/// The bits of a float, for an immediate operand.
+///
+/// @param f  The float.
+/// @return Its 32 bits.
 static uint32_t float_bits(const float f) {
     uint32_t v;
     memcpy(&v, &f, sizeof v);
@@ -95,6 +109,14 @@ static uint32_t float_bits(const float f) {
 // recognising the shader
 
 /// Reads one element of a signature chunk (ISGN or OSGN): its name, semantic index, register and mask.
+///
+/// @param chunk  The chunk.
+/// @param i      The element's number, from 0.
+/// @param name   Receives its semantic name, inside the chunk.
+/// @param index  Receives its semantic index.
+/// @param reg    Receives its register.
+/// @param mask   Receives its component mask.
+/// @return false if the element or its name is not inside the chunk.
 static bool signature_element(const WSModDxbcChunk* chunk, const uint32_t i, const char** name, uint32_t* index,
                               uint32_t* reg, uint32_t* mask) {
     const size_t at = 8 + 24 * (size_t)i;
@@ -112,6 +134,7 @@ static bool signature_element(const WSModDxbcChunk* chunk, const uint32_t i, con
     return true;
 }
 
+/// Recognises LandPS by its signatures: the inputs it reads and its four render-target outputs.
 bool wsmod_land_patch_is_land(const void* bytecode, const size_t size) {
     WSModDxbcChunk inputs;
     WSModDxbcChunk outputs;
@@ -151,6 +174,10 @@ typedef struct {
     bool full; // a write did not fit
 } Writer;
 
+/// Appends one token; past the capacity, marks the writer full and drops it.
+///
+/// @param w      The writer.
+/// @param token  The token.
 static void put(Writer* w, const uint32_t token) {
     if (w->count >= w->capacity) {
         w->full = true;
@@ -159,38 +186,74 @@ static void put(Writer* w, const uint32_t token) {
     w->tokens[w->count++] = token;
 }
 
+/// Appends `count` tokens unchanged.
+///
+/// @param w       The writer.
+/// @param tokens  The tokens.
+/// @param count   How many.
 static void put_all(Writer* w, const uint32_t* tokens, const size_t count) {
     for (size_t i = 0; i < count; i++) {
         put(w, tokens[i]);
     }
 }
 
-/// An instruction's first token. `length` counts every token of the instruction.
+/// An instruction's first token.
+///
+/// @param w       The writer.
+/// @param opcode  One of the OP_ values.
+/// @param length  How many tokens the instruction has, this one included.
+/// @param flags   SATURATE, IF_NONZERO or 0.
 static void op(Writer* w, const uint32_t opcode, const uint32_t length, const uint32_t flags) {
     put(w, opcode | flags | length << 24);
 }
 
+/// A destination operand: temporary register `reg` with write mask `mask`.
+///
+/// @param w     The writer.
+/// @param reg   The temporary's number.
+/// @param mask  The write mask: bit 0 x to bit 3 w.
 static void dst(Writer* w, const uint32_t reg, const uint32_t mask) {
     put(w, TEMP_MASK | mask << 4);
     put(w, reg);
 }
 
+/// A source operand: temporary register `reg` with swizzle `swz`.
+///
+/// @param w    The writer.
+/// @param reg  The temporary's number.
+/// @param swz  The swizzle, from swizzle().
 static void src(Writer* w, const uint32_t reg, const uint32_t swz) {
     put(w, TEMP_SWIZZLE | swz << 4);
     put(w, reg);
 }
 
+/// A source operand negated: temporary register `reg` with swizzle `swz` and the negate modifier token.
+///
+/// @param w    The writer.
+/// @param reg  The temporary's number.
+/// @param swz  The swizzle, from swizzle().
 static void src_negated(Writer* w, const uint32_t reg, const uint32_t swz) {
     put(w, TEMP_SWIZZLE | swz << 4 | NEGATE);
     put(w, NEGATE_TOKEN);
     put(w, reg);
 }
 
+/// A one-component immediate operand (32 bits).
+///
+/// @param w     The writer.
+/// @param bits  The value's bits (a float's from float_bits).
 static void imm1(Writer* w, const uint32_t bits) {
     put(w, IMMEDIATE_1);
     put(w, bits);
 }
 
+/// A four-component immediate operand of floats.
+///
+/// @param w  The writer.
+/// @param a  x.
+/// @param b  y.
+/// @param c  z.
+/// @param d  w.
 static void imm4(Writer* w, const float a, const float b, const float c, const float d) {
     put(w, IMMEDIATE_4);
     put(w, float_bits(a));
@@ -214,6 +277,11 @@ typedef struct {
 } Read;
 
 /// Reads an instruction (its nine tokens) as a plain `sample` from a temporary into a temporary.
+///
+/// @param t    The instruction's tokens.
+/// @param out  Receives the read's registers, mask, coordinate components and its texture and
+///             sampler operands (pointers into `t`).
+/// @return false if it is not that form.
 static bool plain_read(const uint32_t t[9], Read* out) {
     if ((t[1] & ~(0xfu << 4)) != TEMP_MASK || (t[3] & ~(0xffu << 4)) != TEMP_SWIZZLE || t[5] != TEXTURE_OPERAND ||
         t[7] != SAMPLER_OPERAND) {
@@ -241,6 +309,11 @@ typedef struct {
     float matrix_b;
 } Constants;
 
+/// A source operand selecting one component of temporary register `reg`.
+///
+/// @param w          The writer.
+/// @param reg        The temporary's number.
+/// @param component  The component, 0-3 (X to W).
 static void src_scalar(Writer* w, const uint32_t reg, const uint32_t component) {
     put(w, TEMP_SCALAR | component << 4);
     put(w, reg);
@@ -254,6 +327,11 @@ static void src_scalar(Writer* w, const uint32_t reg, const uint32_t component) 
 ///   t2.x   the fade times the strength; t2.y not 0 where it is above 0
 /// The colour and normal reads of a layer share their coordinates, so the second of a pair reuses all this.
 /// At most SETUP_TOKENS tokens.
+///
+/// @param w   The writer.
+/// @param r   The read.
+/// @param t0  The first of the ADDED_TEMPS temporaries after the shader's own (t0 above).
+/// @param k   The constants.
 static void write_setup(Writer* w, const Read* r, const uint32_t t0, const Constants* k) {
     const uint32_t t1 = t0 + 1;
     const uint32_t t2 = t0 + 2;
@@ -356,6 +434,10 @@ static void write_setup(Writer* w, const Read* r, const uint32_t t0, const Const
 }
 
 /// For `show`: after a colour read, adds green everywhere and the fade times the strength as red. SHOW_TOKENS tokens.
+///
+/// @param w   The writer.
+/// @param r   The colour read.
+/// @param t0  The first added temporary, as for write_setup.
 static void write_show(Writer* w, const Read* r, const uint32_t t0) {
     const uint32_t t2 = t0 + 2;
     op(w, OP_ADD, 7, 0); // add r[dest].x, r[dest].x, t2.x
@@ -368,9 +450,14 @@ static void write_show(Writer* w, const Read* r, const uint32_t t0) {
     imm1(w, float_bits(0.25f));
 }
 
-/// Writes what goes after a read: where the fade is above 0, the fine read less the blurred one, times the fade, added
-/// to what the read got (`added_mask` of it). Elsewhere, most of the screen, nothing more is read. DETAIL_TOKENS
-/// tokens.
+/// Writes what goes after a read: where the fade is above 0, the fine read less the blurred one, times the fade and
+/// the strength (t2.x), added to what the read got (`added_mask` of it). Elsewhere, most of the screen, nothing more is
+/// read. DETAIL_TOKENS tokens.
+///
+/// @param w           The writer.
+/// @param r           The read.
+/// @param t0          The first added temporary, as for write_setup.
+/// @param added_mask  The components of the read's destination the detail is added to: rgb, or a normal's y and w.
 static void write_detail(Writer* w, const Read* r, const uint32_t t0, const uint32_t added_mask) {
     const uint32_t t1 = t0 + 1;
     const uint32_t t2 = t0 + 2;
@@ -403,13 +490,22 @@ static void write_detail(Writer* w, const Read* r, const uint32_t t0, const uint
     op(w, OP_ENDIF, 1, 0);
 }
 
+/// The input's size plus room for the instructions added around every texture read it could hold.
 size_t wsmod_land_patch_max_size(const size_t size) {
     // a read is 9 tokens, so a shader of `size` bytes has fewer than size / 36 of them
     return size + (size / 36 + 1) * TOKENS_PER_READ * 4;
 }
 
-/// Rewrites the code of the SHDR chunk (`count` tokens at `code`, which need not be aligned) into `w`. Returns false
-/// if the code is not as expected.
+/// Rewrites the code of the SHDR chunk into `w`: the version, the length (written last), dcl_temps raised by
+/// ADDED_TEMPS, and each layer read of t0-t7 with the setup before it (unless the last instruction was a read that
+/// set it up for the same coordinates) and the detail after it; every other instruction as it was.
+///
+/// @param code    The chunk's code, which need not be aligned.
+/// @param count   How many tokens it has; its own length token must agree.
+/// @param detail  How the detail is added.
+/// @param w       The writer.
+/// @param reads   Receives how many reads got detail.
+/// @return false if the code is not as expected, `w` is too small, or no read got detail.
 static bool patch_code(const uint8_t* code, const size_t count, const WSModLandDetail* detail, Writer* w,
                        uint32_t* reads) {
     if (count < 2 || read32(code + 4) != count) {
@@ -501,6 +597,9 @@ static bool patch_code(const uint8_t* code, const size_t count, const WSModLandD
     return *reads > 0;
 }
 
+/// Copies the container chunk by chunk, rewrites the SHDR chunk's code with the reads patched (patch_code), fixes
+/// the sizes and offsets that grew, and seals the checksum again (Windows refuses a shader whose checksum does
+/// not match).
 size_t wsmod_land_patch(const void* bytecode, const size_t size, const WSModLandDetail* detail, uint8_t* out,
                         const size_t out_size, uint32_t* reads) {
     uint32_t read_count = 0;

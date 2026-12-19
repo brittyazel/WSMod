@@ -2,7 +2,10 @@
 # run_wine_test.sh - integration test of the loader under Wine
 #
 # Integration test under Wine: proxy loads, entry hook fires, a byte patch applies, a
-# wrong-bytes patch is refused, and a mod hooks a function. Uses a throwaway Wine prefix.
+# wrong-bytes patch is refused, and a mod hooks a function. Then probe.exe is run again with other settings.ini
+# files and command lines: the settings files the loader creates, how they are read, and what each feature does at
+# start-up.
+# Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
 # Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR
 # (Meson passes the built files: meson test -C buildDir --suite wine)
@@ -27,7 +30,8 @@ rm -rf "$DIR"; mkdir -p "$DIR/wsmod/mods"
 cp "$PROBE" "$DIR/probe.exe"
 cp "$TEST_DLL" "$DIR/version.dll"
 
-# RVA = address in the exe minus its preferred image base
+# Prints the RVA of a function in probe.exe, in hex: its address (from nm) minus the preferred image base.
+# $1 = the function's symbol name
 rva() { printf '0x%X' $(( 0x$($NM "$DIR/probe.exe" | awk -v s="$1" '$3==s {print $1}') - 0x140000000 )); }
 VALUE_RVA=$(rva probe_value); UNTOUCHED_RVA=$(rva probe_value_untouched); ADD_RVA=$(rva probe_add)
 
@@ -49,10 +53,14 @@ export WSMOD_TRACE_RVA="$ADD_RVA"   # tells example_trace_c which function to ho
 (cd "$DIR" && wine probe.exe | tr -d '\r' > stdout.txt)
 
 fail=0
-expect() { # description, file, fixed string
+# Checks that a file contains a fixed string; prints "ok" or "FAIL" with the description, and sets fail on failure.
+# $1 = description, $2 = file, $3 = the fixed string
+expect() {
     if grep -qF -- "$3" "$2"; then echo "ok   $1"; else echo "FAIL $1 (missing: $3)"; fail=1; fi
 }
-expect_first_setting() { # description, file, section name, the line that must come right after [section]
+# Checks that the line right after "[section]" in a file is the one given; prints "ok" or "FAIL", sets fail on failure.
+# $1 = description, $2 = file, $3 = section name, $4 = the line that must come right after [section]
+expect_first_setting() {
     if [ "$(awk -v h="[$3]" '$0 == h { getline; print; exit }' "$2")" = "$4" ]; then echo "ok   $1"; else echo "FAIL $1 ($3 does not start with: $4)"; fail=1; fi
 }
 expect "program output: patched function returns 42"       "$DIR/stdout.txt" "value=42"
@@ -68,10 +76,15 @@ expect "log: patch applied"                                "$DIR/wsmod.log"  "pa
 expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
 expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialised"
 expect "log: hook ran and saw the call"                    "$DIR/wsmod.log"  "example_trace_c: f(2, 3) -> 5"
-expect_not() { # description, file, fixed string that must be absent
+# Checks that a file does not contain a fixed string; prints "ok" or "FAIL", and sets fail on failure.
+# $1 = description, $2 = file, $3 = the fixed string that must be absent
+expect_not() {
     if grep -qF -- "$3" "$2"; then echo "FAIL $1 (found: $3)"; fail=1; else echo "ok   $1"; fi
 }
-run_again() { # $1 = name of the stdout file, the rest = arguments for probe.exe; the log is cleared first
+# Runs probe.exe again in WORKDIR, saving its output, after deleting wsmod.log and (unless KEEP_DIAGNOSTICS is set)
+# diagnostics.ini.
+# $1 = name of the stdout file (in WORKDIR), the rest = arguments for probe.exe
+run_again() {
     local out="$1"; shift
     # diagnostics.ini goes too unless KEEP_DIAGNOSTICS is set: each run makes it anew from settings.ini (the values an
     # older settings.ini sets are carried over), so a run's settings.ini says what it means even for the diagnostics
@@ -81,8 +94,8 @@ run_again() { # $1 = name of the stdout file, the rest = arguments for probe.exe
 SETTINGS="$DIR/wsmod/settings.ini"
 DIAGNOSTICS="$DIR/wsmod/diagnostics.ini"
 
-# --- wsmod/settings.ini: created on first start, one section per feature -----------------------------
-# run 1 had no settings.ini: the loader must have created it from the features' defaults
+# --- wsmod/settings.ini and diagnostics.ini: created on first start, one section per feature in one of them --------
+# run 1 had neither file: the loader must have created both from the features' defaults
 expect "settings.ini created on first start"          "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini with the default settings"
 expect "diagnostics.ini created on first start"       "$DIR/wsmod.log"   "settings: created wsmod\\diagnostics.ini with the default settings"
 expect_not "settings.ini has no diagnostic feature"   "$SETTINGS" "[stack_dump]"
@@ -234,7 +247,8 @@ expect_not "typo in key: nothing supplied" "$DIR/stdout4b.txt" "bezgelor.com"
 expect "typo in key: rejected, naming the key"        "$DIR/wsmod.log"   "unknown key: sever"
 
 # run 4c: the whole file has a syntax error (a setting outside any section): every feature is told the settings are
-# unusable; custom_server then supplies nothing, and the other features still run
+# unusable; custom_server then supplies nothing, and the other features are still set up (stack_dump from
+# diagnostics.ini)
 printf '%s\n' 'auth = test.example.org' > "$SETTINGS"
 run_again stdout4c.txt
 expect_not "syntax error: nothing supplied" "$DIR/stdout4c.txt" "bezgelor.com"
@@ -250,7 +264,7 @@ expect "unreadable file: logged"                      "$DIR/wsmod.log"   "settin
 rmdir "$SETTINGS"
 
 # --- every feature has `enabled`, handled by the core --------------------------------------------------------
-# run 4e: enabled = no switches the whole feature off, so even the program-name handling is gone; meanwhile
+# run 4e: enabled = no switches the whole feature off: custom_server supplies nothing and logs nothing; meanwhile
 # stack_dump, which is off by default, is switched on
 printf '%s\n' '[custom_server]' 'enabled = no' '[stack_dump]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4e.txt
@@ -297,8 +311,8 @@ expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winh
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_poses refuses a different build" "$DIR/wsmod.log" "parallel_poses: the world update's code is not the build this knows, nothing changed"
 
-# run 4f2b: the two tracers switched on in a program that is not the game: the functions they watch are not there, so
-# each refuses and hooks nothing
+# run 4f2b: event_tracer, sender_tracer, packet_probe, message_injector and packet_log switched on in a program that is
+# not the game: the functions they watch are not there, so each refuses and hooks nothing
 printf '%s\n' '[event_tracer]' 'enabled = yes' 'messages_only = yes' '[sender_tracer]' 'enabled = yes' 'stack = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' 'id = 0xc7' '[packet_log]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2b.txt
 expect "enabled = yes: event_tracer refuses a different build" "$DIR/wsmod.log" "event_tracer: the event firer is not where this build expects, nothing hooked"
@@ -312,7 +326,7 @@ expect "enabled = yes: packet_log refuses a different build" "$DIR/wsmod.log" "p
 expect_not "refused: packet_log hooks nothing"        "$DIR/wsmod.log"   "packet_log: logging"
 expect_not "refused: message_injector watches nothing" "$DIR/wsmod.log"  "message_injector: watching"
 
-# run 4f2c: a bad value is rejected with its line and nothing is hooked
+# run 4f2c: a bad value in each of those five sections is rejected with its diagnostics.ini line, and nothing is hooked
 printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[packet_probe]' 'enabled = yes' 'dump_first = 5000' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'skip = 0x10000' > "$SETTINGS"
 run_again stdout4f2c.txt
 expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (diagnostics.ini line 23: log_messages: expected yes or no: maybe)"
@@ -361,7 +375,8 @@ expect "extra arg: settings.ini supplies /auth"      "$DIR/stdout6.txt" "argv0=/
 expect "extra arg: Bezgelor from settings.ini"       "$DIR/stdout6.txt" "argv1=bezgelor.com"
 expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang fr"
 
-# run 6b: ssao alone hooks the device and reports its settings
+# runs 6b to 6c: ssao and shadows hook the device (once when both are on) and report their settings; each setting is
+# read, a removed setting is warned about as an unknown key and not read, and a value out of range is rejected
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' > "$SETTINGS"
 run_again stdout6b.txt
 expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D11CreateDevice"

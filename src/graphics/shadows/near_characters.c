@@ -8,10 +8,17 @@
 
 #include <math.h>
 
+/// The dot product of a matrix row and a point.
+///
+/// @param row    The row.
+/// @param point  The point, with w.
+/// @return row . point.
 static float dot4(const float row[4], const float point[4]) {
     return row[0] * point[0] + row[1] * point[1] + row[2] * point[2] + row[3] * point[3];
 }
 
+/// Takes the first bone's translation (the model's origin) through the draw's matrix to the map's uv and depth, then
+/// back through the inverse of the lighting's rows 11-13 (view space to the map) into view space.
 bool wsmod_near_characters_view(const float light[4][4], const float bone[3][4], const float rows[4][4],
                                 float view[3]) {
     // where bone 0 takes the model's origin, then into the map's clip space and on to its uv and depth (the viewport
@@ -51,6 +58,7 @@ bool wsmod_near_characters_view(const float light[4][4], const float bone[3][4],
     return true;
 }
 
+/// The nearest body inside the box around the screen's middle (see near_characters.h), or -1.
 int wsmod_near_characters_player(const float (*views)[3], const size_t count) {
     int best = -1;
     float best_distance = 0;
@@ -69,6 +77,7 @@ int wsmod_near_characters_player(const float (*views)[3], const size_t count) {
     return best;
 }
 
+/// Whether `view` is within `radius_m` of `centre`.
 bool wsmod_near_characters_within(const float view[3], const float centre[3], const float radius_m) {
     const float x = view[0] - centre[0];
     const float y = view[1] - centre[1];

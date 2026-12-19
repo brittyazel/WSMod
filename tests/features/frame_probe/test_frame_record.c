@@ -9,7 +9,7 @@
 #include "features/frame_probe/frame_record.h"
 #include <string.h>
 
-// test_frame_record: draws of one pass merge, the line names every part, empty slots are left off.
+/// Draws of one pass merge, the line names every part, empty slots are left off.
 static void test_frame_record() {
     WSModFrameDraw a = {
             .call = "DrawIndexed", .count = 36, .instances = 1, .vs = 3, .ps = 45, .ds = 2,
@@ -53,6 +53,9 @@ static void test_frame_record() {
     CHECK(wsmod_dxgi_format_name(999) == nullptr);
 }
 
+/// Runs test_frame_record.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_frame_record();
     return check_report();

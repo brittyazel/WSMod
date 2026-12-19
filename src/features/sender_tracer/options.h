@@ -1,7 +1,7 @@
-// options - the sender_tracer feature's settings: the [sender_tracer] section of wsmod/settings.ini. Pure C
+// options - the sender_tracer feature's settings: the [sender_tracer] section of wsmod/diagnostics.ini. Pure C
 // (host-testable).
 //
-// The keys, their defaults and ranges, the text a new settings.ini gets for the section, and reading the section.
+// The keys, their defaults and ranges, the text a new diagnostics.ini gets for the section, and reading the section.
 // The defaults and ranges are macros so the text is built from them and cannot say something else.
 //
 // SPDX-License-Identifier: MIT
@@ -23,13 +23,13 @@ typedef struct {
     bool stack; ///< Also log each message's whole call stack.
 } WSModSenderTracerOptions;
 
-/// The comment written above the [sender_tracer] line in a new settings.ini.
+/// The comment written above the [sender_tracer] line in a new diagnostics.ini.
 #define WSMOD_SENDER_TRACER_DESCRIPTION \
     "# Off by default. A diagnostic for mapping the protocol: every message the game sends to the server is written\n" \
     "# to wsmod.log with its number and where in the game's code it was sent from. Changes nothing about the game.\n"
 
-/// The text of the [sender_tracer] section for a new settings.ini, without the [sender_tracer] line. It reads back as
-/// the defaults; a test checks that.
+/// The text of the [sender_tracer] section for a new diagnostics.ini, without the [sender_tracer] line. It reads back
+/// as the defaults; a test checks that.
 #define WSMOD_SENDER_TRACER_DEFAULT_SETTINGS \
     "# also write the whole call stack of each message, to see which part of the interface sent it (long lines)\n" \
     "stack = no\n"

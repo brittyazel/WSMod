@@ -1,6 +1,7 @@
 // files.h - reading and creating text files in the install folder
 //
-// Declares the helpers the loader uses for its small text files next to the game exe.
+// Declares the helpers the loader uses for its small text files next to the game exe, and the file switches: files
+// whose presence turns something on or asks for something.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

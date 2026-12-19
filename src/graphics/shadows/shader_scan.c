@@ -19,12 +19,22 @@
 #define OPCODE_DCL_SAMPLER 0x5a
 #define SAMPLER_MODE_COMPARISON 1
 
+/// A 32-bit little-endian word at `at`, which need not be aligned.
+///
+/// @param at  Its first byte.
+/// @return The word.
 static uint32_t word(const unsigned char* at) {
     uint32_t value;
     memcpy(&value, at, sizeof value);
     return value;
 }
 
+/// Whether the program declares a comparison sampler: walks its declarations, token by token, up to its length.
+///
+/// @param code  The SHDR or SHEX chunk's data.
+/// @param size  Its size in bytes.
+/// @return True if a dcl_sampler with mode_comparison comes before the program's end; false for none or a malformed
+///         program.
 static bool program_compares(const unsigned char* code, const size_t size) {
     const size_t tokens = size / 4;
     if (tokens < 2) {
@@ -59,25 +69,39 @@ static bool program_compares(const unsigned char* code, const size_t size) {
     return false;
 }
 
-/// The first chunk named `name` or `other` (nullptr: only `name`); false if there is none or the blob is not
-/// well-formed DXBC.
+/// The first chunk named `name`, or else `other`.
+///
+/// @param bytecode  DXBC bytecode. May be nullptr.
+/// @param size      Its size in bytes.
+/// @param name      The chunk's four-character name.
+/// @param other     The name tried next; nullptr: only `name`.
+/// @param out       Receives the chunk.
+/// @return False if there is none or the blob is not well-formed DXBC.
 static bool find_chunk(const void* bytecode, const size_t size, const char* name, const char* other,
                        WSModDxbcChunk* out) {
     return wsmod_dxbc_valid(bytecode, size) &&
         (wsmod_dxbc_find(bytecode, size, name, out) || (other && wsmod_dxbc_find(bytecode, size, other, out)));
 }
 
+/// The program chunk (SHDR or SHEX) declares a comparison sampler.
 bool wsmod_shader_scan_compares(const void* bytecode, const size_t size) {
     WSModDxbcChunk program;
     return find_chunk(bytecode, size, "SHDR", "SHEX", &program) && program_compares(program.data, program.size);
 }
 
 /// Whether the signature element's semantic name, at `offset` in the chunk, is `name`.
+///
+/// @param chunk       The signature chunk's data.
+/// @param chunk_size  Its size in bytes.
+/// @param offset      The name's offset from the chunk's start.
+/// @param name        The name looked for.
+/// @return True if the whole name, with its terminator, is there within the chunk.
 static bool named(const unsigned char* chunk, const size_t chunk_size, const uint32_t offset, const char* name) {
     const size_t length = strlen(name) + 1; // with its terminator
     return offset <= chunk_size && chunk_size - offset >= length && memcmp(chunk + offset, name, length) == 0;
 }
 
+/// Reads the input signature: bone indices and no second texture coordinate.
 bool wsmod_shader_scan_character_vertex(const void* bytecode, const size_t size) {
     WSModDxbcChunk signature;
     if (!find_chunk(bytecode, size, "ISGN", nullptr, &signature) || signature.size < 8) {

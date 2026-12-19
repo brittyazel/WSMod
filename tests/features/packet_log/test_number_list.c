@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// test_number_list: lists of message numbers, decimal and hex, and the mistakes refused.
+/// Lists of message numbers, decimal and hex, and the mistakes refused.
 static void test_number_list() {
     WSModNumberList list;
     char err[160];
@@ -36,6 +36,9 @@ static void test_number_list() {
     CHECK(!wsmod_number_list_parse(many, &list, err, sizeof err));
 }
 
+/// Runs test_number_list.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_number_list();
     return check_report();

@@ -76,6 +76,8 @@ static WSModInterval g_counts_interval;
 ///
 /// @param objects   How many objects the level has.
 /// @param ran_here  Whether it ran on the calling thread alone.
+/// @param own       Ticks the calling thread spent running the level (alone, or its share of a handed-off one).
+/// @param wait      Ticks it then waited for the workers; 0 for a level it ran alone.
 static void count_level(const uint64_t objects, const bool ran_here, const int64_t own, const int64_t wait) {
     g_counts.levels++;
     *(ran_here ? &g_counts.inline_ticks : &g_counts.own_ticks) += own;

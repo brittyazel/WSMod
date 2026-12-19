@@ -11,6 +11,8 @@
 
 OPTIONS_READER(read_job_workers, WSModJobWorkersOptions, wsmod_job_workers_options_read)
 
+/// Runs the checks every feature's options get, with debug_log_levels only in diagnostics.ini; workers unset, auto or 0
+/// means auto, a number is kept even past what the game would start, and text is refused.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_JOB_WORKERS_DEFAULT_SETTINGS
@@ -32,6 +34,8 @@ static void test_options() {
     CHECK(rejects("job_workers", read_job_workers, "workers = some\n", "expected auto or a number"));
 }
 
+/// wsmod_job_workers_count gives auto one worker per physical core (half the logical CPUs when the cores are unknown),
+/// at least 1, and caps auto or a set number at the game's own count.
 static void test_count() {
     const WSModJobWorkersOptions automatic = {.workers_auto = true};
     CHECK(wsmod_job_workers_count(&automatic, 16, 8) == 8); // the user's 5800X3D: one per core
@@ -46,6 +50,9 @@ static void test_count() {
     CHECK(wsmod_job_workers_count(&many, 16, 8) == 16); // too many: capped at the logical CPUs
 }
 
+/// Runs test_options and test_count.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     test_count();

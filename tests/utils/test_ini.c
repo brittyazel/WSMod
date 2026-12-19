@@ -11,7 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
-// the whole document with a message that names the line.
+/// Sections and keys are found, comments and blank lines are ignored, and every kind of mistake rejects the whole
+/// document with a message that names the line.
 static void test_ini() {
     WSModIni ini;
     char err[160];
@@ -143,7 +144,7 @@ static void test_ini() {
     CHECK(!wsmod_ini_parse(big, &ini, err, sizeof err) && strstr(err, "too many settings"));
 }
 
-// test_first: a section with a first document looks there before its own, and names the file in messages
+/// A section with a first document looks there before its own, and names the file in messages
 static void test_first() {
     WSModIni settings;
     WSModIni diagnostics;
@@ -167,6 +168,9 @@ static void test_first() {
     wsmod_ini_free(&diagnostics);
 }
 
+/// Runs test_ini and test_first.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_ini();
     test_first();

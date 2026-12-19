@@ -37,6 +37,8 @@ static uint8_t* g_fork_renderer;
 static WSModRecordRange* g_record;
 
 /// Draws a recorder's share through its copy, from the state at the fork, into its command list.
+///
+/// @param recorder  The recorder: its share is drawn, and its list, result, failures and times are set.
 static void record_share(Recorder* recorder) {
     recorder->began = wsmod_clock_ticks();
     ID3D11DeviceContext1* deferred = wsmod_renderer_copy_context(recorder->copy);
@@ -59,6 +61,10 @@ static ULONGLONG g_playbacks_next_log;
 
 /// Compares the immediate context's first viewport after playing back with the one before; logs, at most every 10
 /// seconds, how many playbacks changed it (a D3D11 that does not keep the immediate context's state).
+///
+/// @param immediate     The immediate context, after the command lists were played back.
+/// @param before        Its viewports before.
+/// @param before_count  How many there were.
 static void check_playback_kept_viewport(ID3D11DeviceContext1* immediate, const D3D11_VIEWPORT* before,
                                          const UINT before_count) {
     D3D11_VIEWPORT after[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
@@ -85,12 +91,17 @@ static void check_playback_kept_viewport(ID3D11DeviceContext1* immediate, const 
 }
 
 /// A share of a fork, on the pool thread `index` or (0) the thread that renders: its recorder's calls.
+///
+/// @param index    The share: the recorder in g_recorders.
+/// @param context  Unused (nullptr).
 static void record_job(const size_t index, [[maybe_unused]] void* context) {
     record_share(&g_recorders[index]);
 }
 
-/// Makes a recorder's copy of the renderer on its own deferred context.
+/// Makes a recorder's copy of the renderer on its own deferred context, and has d3d11_hooks watch that context.
 ///
+/// @param recorder  Receives the copy.
+/// @param device    The game's device.
 /// @return False if it could not be made; the reason is logged.
 static bool make_recorder(Recorder* recorder, ID3D11Device* device) {
     recorder->copy = wsmod_renderer_copy_create(device, wsmod_router_copy_vtable(g_router));
@@ -128,10 +139,13 @@ bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint3
     return true;
 }
 
+/// The count wsmod_recorders_make set: the main thread's recorder and the threads that started.
 size_t wsmod_recorders_count() {
     return g_recorder_count;
 }
 
+/// Reads the immediate context's state under the renderer's lock, records the shares on the pool (record_job), then
+/// under the lock again adds the copies' count growth and plays the successful lists back in order.
 bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
                           WSModWorkWeight* weight, const void* context, WSModForkReport* report) {
     uint8_t* renderer = wsmod_game_renderer_object();
@@ -211,6 +225,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     return all_finished;
 }
 
+/// Compares `renderer` with each recorder's copy.
 WSModRendererCopy* wsmod_recorders_copy_of(const void* renderer) {
     for (size_t i = 0; i < g_recorder_count; i++) {
         if (wsmod_renderer_copy_is(g_recorders[i].copy, renderer)) {
@@ -220,10 +235,12 @@ WSModRendererCopy* wsmod_recorders_copy_of(const void* renderer) {
     return nullptr;
 }
 
+/// The renderer the last fork read, kept in g_fork_renderer.
 uint8_t* wsmod_recorders_fork_renderer() {
     return g_fork_renderer;
 }
 
+/// Looks the calling thread's id up among the pool's threads.
 int wsmod_recorders_thread_index() {
     const DWORD self = GetCurrentThreadId();
     for (size_t i = 1; i < g_recorder_count; i++) {

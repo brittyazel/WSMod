@@ -25,7 +25,10 @@ static constexpr size_t RELEASE_SLOT = 1;
 /// @return The count after.
 typedef uint32_t CountMethod(void* object);
 
-/// Calls one of the model's two counting methods through its vtable.
+/// Calls one of the model's two counting methods through its vtable; the count it returns is not needed.
+///
+/// @param model  The model.
+/// @param slot   ADD_REF_SLOT or RELEASE_SLOT.
 static void call_count_method(uint8_t* model, const size_t slot) {
     CountMethod* const* methods;
     memcpy(&methods, model, sizeof methods);
@@ -33,40 +36,51 @@ static void call_count_method(uint8_t* model, const size_t slot) {
     (void)method(model);
 }
 
+/// Reads a pointer stored at any alignment.
+///
+/// @param at  Where it is stored.
+/// @return The pointer.
 static const uint8_t* read_pointer(const uint8_t* at) {
     const uint8_t* pointer;
     memcpy(&pointer, at, sizeof pointer);
     return pointer;
 }
 
+/// Calls the vtable slot 0 method.
 void wsmod_game_model_add_ref(uint8_t* model) {
     call_count_method(model, ADD_REF_SLOT);
 }
 
+/// Calls the vtable slot 1 method.
 void wsmod_game_model_release(uint8_t* model) {
     call_count_method(model, RELEASE_SLOT);
 }
 
+/// Reads the pointer at +0x10.
 const uint8_t* wsmod_game_model_scene(const uint8_t* model) {
     return read_pointer(model + MODEL_SCENE);
 }
 
+/// Reads the counter at +0xdc.
 uint32_t wsmod_game_scene_frame(const uint8_t* scene) {
     uint32_t frame;
     memcpy(&frame, scene + SCENE_FRAME, sizeof frame);
     return frame;
 }
 
+/// Reads the stamp at +0x574.
 uint32_t wsmod_game_model_stamp(const uint8_t* model) {
     uint32_t stamp;
     memcpy(&stamp, model + MODEL_STAMP, sizeof stamp);
     return stamp;
 }
 
+/// Writes the stamp at +0x574.
 void wsmod_game_model_set_stamp(uint8_t* model, const uint32_t stamp) {
     memcpy(model + MODEL_STAMP, &stamp, sizeof stamp);
 }
 
+/// Subtracts the scene's +0xe0 from the model's +0x578 and tests the sign, as the lookup does.
 bool wsmod_game_model_lookup_would_evaluate(const uint8_t* model) {
     const uint8_t* scene = wsmod_game_model_scene(model);
     if (!scene) {
@@ -81,10 +95,12 @@ bool wsmod_game_model_lookup_would_evaluate(const uint8_t* model) {
     return behind < 0;
 }
 
+/// Tests the pointer at +0x4c0 for nullptr.
 bool wsmod_game_model_borrows_pose(const uint8_t* model) {
     return read_pointer(model + MODEL_PARENT_POSE) != nullptr;
 }
 
+/// Reads +0x10 of the model, then +0xdc of the scene, each with wsmod_memory_read.
 bool wsmod_game_model_frame_checked(const uint8_t* model, const uint8_t** scene, uint32_t* frame) {
     if (!model) {
         return false;

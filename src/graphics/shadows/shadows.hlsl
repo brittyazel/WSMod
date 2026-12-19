@@ -27,9 +27,10 @@
 // comparison, so edges come out smooth instead of in steps; the disk is never narrower than 1.5 texels of the map,
 // whose texels grow when the camera zooms out and the reach with it. Each tap's depth follows the plane of the surface,
 // so a wide disk does not shade a surface with itself: the plane of the geometry, from the depth of the pixels beside
-// it (the G-buffer normal has the textures' bumps in it, whose tilts shaded flat ground in grainy patches). With `penumbra_per_m` above 0, 16 taps first look for what
-// casts the shadow, and the disk grows with the distance from it: sharp where an object meets the ground, softer
-// further out, as the sun's own shadows are. Its second channel is the share of the sky light left (compose_ps): a
+// it (the G-buffer normal has the textures' bumps in it, whose tilts shaded flat ground in grainy patches). With
+// `penumbra_per_m` (or ambient_height_m) above 0, 16 taps first look for what casts the shadow, and the disk grows with
+// the distance from it: sharp where an object meets the ground, softer further out, as the sun's own shadows are. Its
+// second channel is the share of the sky light left (compose_ps): a
 // shadow takes `ambient` of it, with ambient_height_m only one cast from near the surface; and so does a character's
 // (the character map, t11), so it still shows under a canopy, where there is no sun.
 //
@@ -56,6 +57,10 @@ RWByteAddressBuffer unshadowed : register(u1);
 #define NO_LOOKUP 1.0e6
 
 [numthreads(15, 1, 1)]
+/// One row of the game's cb1 (b0) into `result` and `unshadowed`: rows 11 and 12 times `scale` plus their offset,
+/// row 14's .w set to `fade` when it is above 0 (and to NO_LOOKUP in `unshadowed`); the others as they are.
+///
+/// @param i  The row, 0-14.
 void refit_cs(uint i : SV_GroupThreadID) {
     float4 row = rows[i];
     if (i == 11) {
@@ -90,6 +95,10 @@ RWByteAddressBuffer distances : register(u0);
 #define PROBE_STEP 0.012
 
 [numthreads(PROBE_SIDE * PROBE_SIDE, 1, 1)]
+/// One point of the probe's grid: the distance from the camera to the scene there, in metres, into `distances`, or -1
+/// where the depth is the sky's.
+///
+/// @param i  The point, row after row of PROBE_SIDE.
 void probe_cs(uint i : SV_GroupThreadID) {
     uint2 size;
     depth_texture.GetDimensions(size.x, size.y);
@@ -108,7 +117,10 @@ void probe_cs(uint i : SV_GroupThreadID) {
 // ---------------------------------------------------------------------------------------------------------------
 // the filter
 
-// a triangle that covers the screen
+/// A triangle that covers the screen, from three vertices without a vertex buffer.
+///
+/// @param id  The vertex, 0-2.
+/// @return Its clip-space position.
 float4 fullscreen_vs(uint id : SV_VertexID) : SV_Position {
     const float2 uv = float2((id << 1) & 2, id & 2);
     return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
@@ -120,7 +132,7 @@ cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound
     float4 depth_to_distance;
 };
 
-cbuffer Light : register(b1) { // the lighting's cb1, as refit_cs made it (with the game's fade)
+cbuffer Light : register(b1) { // the lighting's cb1, as refit_cs made it into `result` (a fade, not NO_LOOKUP)
     float4 light[15];
 };
 
@@ -128,7 +140,7 @@ cbuffer Filter : register(b2) {
     float radius_m; // every edge's softness: the disk's radius on the ground
     float penumbra_per_m; // how much the radius grows for each metre between the shadow and what casts it; 0: not
     float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
-    float blocked_sign; // +1 when the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
+    float blocked_sign; // +1: the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
     float ambient; // how much of the sky light a full shadow takes away too (0-1)
     float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
     float characters; // 1: t11 is the character map, whose shadows take sky light whatever their height
@@ -153,7 +165,11 @@ Texture2D<float> character_map : register(t11); // filter_ps: only the character
 #define CHARACTER_TAPS 8 // every other tap of the disk
 #define CHARACTER_BIAS (3 * DEPTH_STEP) // its texels are coarser than the map's: a character does not shade itself
 
-/// Tap i of TAPS on a disk of radius 1, turned by (cos, sin) `turn`.
+/// Tap i of TAPS on a disk of radius 1 (a Vogel spiral), turned by (cos, sin) `turn`.
+///
+/// @param i     The tap, 0 to TAPS - 1.
+/// @param turn  The cosine and sine of the angle to turn the disk by.
+/// @return The tap's offset from the disk's centre.
 float2 disk(const uint i, const float2 turn) {
     const float r = sqrt((i + 0.5) / TAPS);
     const float a = i * GOLDEN_ANGLE;
@@ -162,12 +178,18 @@ float2 disk(const uint i, const float2 turn) {
 }
 
 /// How far along the view the scene is at a pixel, in metres (the sky: very far).
+///
+/// @param pixel  The pixel.
+/// @return The distance along the view, from the hardware depth (t3).
 float view_distance(const int2 pixel) {
     const float depth = scene_depth.Load(int3(pixel, 0));
     return depth_to_distance.x / (depth * depth_to_distance.y + depth_to_distance.z);
 }
 
 /// The view-space position of the scene at a pixel, as LightSunSkyPS finds it.
+///
+/// @param pixel  The pixel.
+/// @return Its view-space position, in metres (-z ahead).
 float3 view_position(const int2 pixel) {
     const float along = view_distance(pixel);
     const float2 uv = (float2(pixel) + 0.5 - 0.5) * pixel_to_uv.xy + pixel_to_uv.zw;
@@ -176,6 +198,10 @@ float3 view_position(const int2 pixel) {
 
 /// The geometry's normal at a pixel, in view space, from the positions beside it: on each axis the side nearer in
 /// depth, so a pixel at an object's edge takes its own surface's slope.
+///
+/// @param pixel  The pixel.
+/// @param here   Its view-space position (view_position).
+/// @return The unit normal, facing the camera.
 float3 geometry_normal(const int2 pixel, const float3 here) {
     const float3 left = here - view_position(pixel - int2(1, 0));
     const float3 right = view_position(pixel + int2(1, 0)) - here;
@@ -191,6 +217,13 @@ float3 geometry_normal(const int2 pixel, const float3 here) {
 /// far the character that casts the shadow is (as filter_ps does with the map): under a canopy the map's own search
 /// finds the canopy, metres higher, and its disk blurred a character's shadow to a smudge. Never narrower than 1.5 of
 /// the character map's texels.
+///
+/// @param map_point     The point in the map: uv and depth.
+/// @param map_slope     How the surface's depth changes with the map's uv.
+/// @param turn          The pixel's turn of the disk (cos, sin).
+/// @param map_uv_per_m  The map's uv a metre on the ground.
+/// @param depth_per_m   The map's depth a metre.
+/// @return How lit it is, 0-1 (1 outside the character map's window, or with no character near casting a shadow).
 float character_lit(const float3 map_point, const float2 map_slope, const float2 turn, const float map_uv_per_m,
                     const float depth_per_m) {
     float2 size;
@@ -238,6 +271,9 @@ static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 
 /// The pixel's shadow (.x), and the share of the sky light left (.y): `ambient` of it taken by the same shadow, but
 /// only for what casts it from at most ambient_height_m off the surface (characters, not tree canopies), and none of
 /// the game's baked shadow; or by a character's (the character map, with `characters`), whichever leaves less.
+///
+/// @param position  The pixel's position.
+/// @return The shadow (1: lit), and the share of the sky light left.
 float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     const int3 pixel = int3(position.xy, 0);
     const float4 g = gbuffer.Load(pixel);
@@ -348,6 +384,10 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
 /// state that writes blue (t2.z) and alpha only. The alpha is the game's ambient-occlusion slot, which LightSunSkyPS's
 /// odd variants multiply the sky light by: a shadow darkens that light too, so it shows where the sun is weak
 /// (filter_ps's second channel is the share of it left).
+///
+/// @param position  The pixel's position.
+/// @return Blue: the shadow; alpha: the G-buffer's alpha times the share of the sky light left (red and green are not
+///         written).
 float4 compose_ps(const float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float here = view_distance(pixel);

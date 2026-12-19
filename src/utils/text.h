@@ -1,6 +1,6 @@
 // text.h - small string helpers
 //
-// Tiny generic helpers: trimming, comment stripping and case-insensitive comparison, used by the
+// Tiny generic helpers: trimming, comment stripping, number reading and case-insensitive comparison, used by the
 // parsers and the loader. Lives in src/utils/, so it depends on nothing else in the project.
 //
 // SPDX-License-Identifier: MIT

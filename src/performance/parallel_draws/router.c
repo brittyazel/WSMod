@@ -63,13 +63,23 @@ struct WSModRouter {
 };
 
 /// Writes the rel32 at `at` in `thunk` so that the instruction ending at `end` reaches `target`.
+///
+/// @param thunk   The thunk's code.
+/// @param at      Where the rel32 is in it.
+/// @param end     Where the instruction that holds it ends.
+/// @param target  The address the instruction must reach (a table entry the jmp reads).
 static void write_rel32(uint8_t* thunk, const size_t at, const size_t end, const void* target) {
     const int64_t rel = (const uint8_t*)target - (thunk + end);
     const int32_t rel32 = (int32_t)rel;
     memcpy(thunk + at, &rel32, sizeof rel32);
 }
 
-/// Writes one slot's thunk.
+/// Writes one slot's thunk: THUNK_CODE, padded with int3, with the TLS slot's displacement and both jumps written in.
+///
+/// @param thunk          The thunk's THUNK_SIZE bytes.
+/// @param tls            The TLS index whose slot holds the calling thread's copy.
+/// @param original_slot  The slot's entry in the copy of the original vtable, which the first jmp reads.
+/// @param copy_slot      The slot's entry in the copies' vtable, which the second jmp reads.
 static void build_thunk(uint8_t* thunk, const DWORD tls, void* const* original_slot, void* const* copy_slot) {
     memset(thunk, 0xcc, THUNK_SIZE);
     memcpy(thunk, THUNK_CODE, sizeof THUNK_CODE);
@@ -79,7 +89,12 @@ static void build_thunk(uint8_t* thunk, const DWORD tls, void* const* original_s
     write_rel32(thunk, THUNK_COPY_AT, THUNK_COPY_AT + 4, copy_slot);
 }
 
-/// Writes the thunk of a slot that always goes to the object.
+/// Writes the thunk of a slot that always goes to the object: OBJECT_THUNK_CODE, padded with int3, with the object
+/// and the jump written in.
+///
+/// @param thunk          The thunk's THUNK_SIZE bytes.
+/// @param object         The object, loaded into rcx as `this`.
+/// @param original_slot  The slot's entry in the copy of the original vtable, which the jmp reads.
 static void build_object_thunk(uint8_t* thunk, const void* object, void* const* original_slot) {
     memset(thunk, 0xcc, THUNK_SIZE);
     memcpy(thunk, OBJECT_THUNK_CODE, sizeof OBJECT_THUNK_CODE);
@@ -146,6 +161,7 @@ WSModRouter* wsmod_router_create(void* object, void* const* original, const size
     return router;
 }
 
+/// Returns copy_table, built by wsmod_router_create.
 void* const* wsmod_router_copy_vtable(const WSModRouter* router) {
     return router->copy_table;
 }
@@ -153,20 +169,26 @@ void* const* wsmod_router_copy_vtable(const WSModRouter* router) {
 /// Swaps the object's vtable pointer from `expected` to `wanted` with one aligned 8-byte compare-and-exchange, so
 /// another thread calling a method meanwhile reads either vtable whole.
 ///
+/// @param object    The object, whose first 8 bytes are its vtable pointer.
+/// @param expected  The vtable it must have.
+/// @param wanted    The vtable it gets.
 /// @return False if the object's vtable was not `expected`.
 static bool swap_vtable(void* object, void* const* expected, void* const* wanted) {
     void* volatile* vtable = (void* volatile*)object;
     return InterlockedCompareExchangePointer(vtable, (void*)wanted, (void*)expected) == (void*)expected;
 }
 
+/// Swaps the original vtable for the thunks' table.
 bool wsmod_router_install(const WSModRouter* router, void* object) {
     return swap_vtable(object, router->original, (void* const*)router->thunk_table);
 }
 
+/// Swaps the thunks' table for the original vtable.
 bool wsmod_router_uninstall(const WSModRouter* router, void* object) {
     return swap_vtable(object, (void* const*)router->thunk_table, router->original);
 }
 
+/// Sets the calling thread's value of the TLS slot that the thunks read.
 void wsmod_router_set_thread_copy(const WSModRouter* router, void* copy) {
     TlsSetValue(router->tls, copy);
 }

@@ -1,7 +1,7 @@
 // files.c - reading and creating text files in the installation folder
 //
-// Builds paths next to the game exe, reads small text files, tests for existence, and creates a
-// new file without ever overwriting an existing one.
+// Builds paths next to the game exe, reads small text files, lists a folder's files, tests for existence, creates a
+// new file without ever overwriting an existing one, and looks for the file switches' files.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -109,6 +109,8 @@ bool wsmod_files_create_text(const char* path, const char* text) {
     return ok;
 }
 
+/// Resets the timing and `on`, and builds the full path with wsmod_files_install_path; the path is left empty if that
+/// fails.
 bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, const uint64_t interval_ms) {
     file_switch->interval_ms = interval_ms;
     file_switch->next_ms = 0;
@@ -120,7 +122,11 @@ bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, 
     return true;
 }
 
-/// Whether it is time to look for the file, and it can be looked for; if so, the next time is set.
+/// Tells whether it is time to look for the file, and it can be looked for; if so, the next time is set.
+///
+/// @param file_switch  The switch.
+/// @param now_ms       The time now, in milliseconds.
+/// @return True if the path is set and its interval has passed.
 static bool time_to_look(WSModFileSwitch* file_switch, const uint64_t now_ms) {
     if (file_switch->path[0] == '\0' || now_ms < file_switch->next_ms) {
         return false;
@@ -129,6 +135,7 @@ static bool time_to_look(WSModFileSwitch* file_switch, const uint64_t now_ms) {
     return true;
 }
 
+/// When time_to_look allows, tests whether the file exists and compares that with `on`.
 bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, const uint64_t now_ms) {
     if (!time_to_look(file_switch, now_ms)) {
         return false;
@@ -141,6 +148,7 @@ bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, const uint64_t now_
     return true;
 }
 
+/// When time_to_look allows and the file exists, deletes it with DeleteFileA.
 bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, const uint64_t now_ms) {
     if (!time_to_look(file_switch, now_ms) || !wsmod_files_exists(file_switch->path)) {
         return false;
@@ -173,6 +181,8 @@ static DWORD WINAPI watch_thread(LPVOID parameter) {
     __builtin_unreachable();
 }
 
+/// Allocates the thread's Watch (never freed once the thread runs) and starts watch_thread on it; the thread's handle
+/// is closed at once.
 bool wsmod_file_switch_watch(WSModFileSwitch* file_switch, const uint32_t poll_ms, WSModFileSwitchAction* action,
                              void* context) {
     Watch* watch = malloc(sizeof *watch);

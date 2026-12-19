@@ -9,8 +9,8 @@
 #include "graphics/ssao/lighting_shaders.h"
 #include <string.h>
 
-// test_lighting_shaders: the game's lighting shaders are found by checksum (bytes 4-19), with LightSunSkyPS's
-// variant; anything else is not one. #49, FillPS and LightPS are ones the game loaded in a frame_probe capture.
+/// The game's lighting shaders are found by checksum (bytes 4-19), with LightSunSkyPS's variant; anything else is not
+/// one. #49, FillPS and LightPS are ones the game loaded in a frame_probe capture.
 static void test_lighting_shaders() {
     const struct {
         const char* checksum;
@@ -61,6 +61,9 @@ static void test_lighting_shaders() {
     CHECK(wsmod_lighting_shader(nullptr, 32).role == WSMOD_LIGHTING_NONE);
 }
 
+/// Runs test_lighting_shaders.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_lighting_shaders();
     return check_report();

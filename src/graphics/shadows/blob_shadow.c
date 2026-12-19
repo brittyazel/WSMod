@@ -5,6 +5,7 @@
 
 #include "blob_shadow.h"
 
+/// FNV-1a over `rows` rows of `row_bytes` bytes, `pitch` bytes apart.
 uint32_t wsmod_blob_shadow_hash(const void* data, const size_t row_bytes, const size_t rows, const size_t pitch) {
     uint32_t hash = 0x811c9dc5u;
     const unsigned char* row = data;
@@ -16,6 +17,7 @@ uint32_t wsmod_blob_shadow_hash(const void* data, const size_t row_bytes, const 
     return hash;
 }
 
+/// The blob shadow's size, and its full-size level's hash.
 bool wsmod_blob_shadow_is(const unsigned width, const unsigned height, const void* data, const size_t pitch) {
     constexpr size_t row_bytes = (size_t)WSMOD_BLOB_SHADOW_SIZE * 4;
     if (width != WSMOD_BLOB_SHADOW_SIZE || height != WSMOD_BLOB_SHADOW_SIZE || !data || pitch < row_bytes) {

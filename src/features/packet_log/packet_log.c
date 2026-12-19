@@ -73,7 +73,8 @@ static uint64_t hash_bytes(const uint8_t* bytes, const size_t size) {
     return hash;
 }
 
-/// Writes a cipher's key and state to the log if this is the first time it is used or its key has changed.
+/// Writes a cipher's key to the log if this is the first time it is used or its key has changed. Only the first
+/// TRACKED_CIPHERS cipher objects are followed.
 ///
 /// @param cipher  The cipher object the game passed.
 static void log_key_if_new(void* cipher) {
@@ -142,9 +143,9 @@ static void write_line(const char* direction, void* cipher, const char* label, c
     }
 }
 
-/// Logs one packet in the clear: the key if it is new, then a line for the packet, and for a bundle packet from the
-/// client a second line for the message inside it. Numbers in the `skip` list are left out and do not count towards
-/// the limit.
+/// Logs one packet in the clear: the key if it is new, then the packet's lines. With `unwrap`, a bundle packet is
+/// logged as the message inside it instead. Numbers in the `skip` list (for a bundle, its inner number) are left out
+/// and do not count towards the limit.
 ///
 /// @param direction  "in" or "out".
 /// @param cipher     The cipher object, to tell connections apart.
@@ -201,7 +202,7 @@ static void encrypt_detour(void* cipher, uint8_t* buffer, const uint32_t length)
 
 /// Reads the settings, checks the game's code and hooks the directions asked for.
 ///
-/// @param settings  The [packet_log] section of settings.ini.
+/// @param settings  The [packet_log] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {
     static WSModPacketLogOptions options; // keep its lists off the stack
     char error[200];

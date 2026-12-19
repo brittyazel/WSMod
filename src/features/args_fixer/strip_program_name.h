@@ -10,7 +10,8 @@
 //   "C:\...\WildStar64.exe" /lang fr           /lang fr
 //   "C:\...\WildStar64.exe"                    (empty)
 //
-// A first word that starts like a switch ('/' or '-') is an argument, not a program name, and is kept.
+// A first word that starts like a switch ('/', '-', or an en or em dash) is an argument, not a program name, and is
+// kept.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

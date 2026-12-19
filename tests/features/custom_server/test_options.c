@@ -14,8 +14,14 @@
 
 OPTIONS_READER(read_custom_server, WSModCustomServerOptions, wsmod_custom_server_options_read)
 
-// read_section: parses `text` as a settings.ini and reads its [custom_server] section into `c`. Returns whether the
-// section was accepted. An ini that does not even parse is a test failure here (use test_ini for that).
+/// Parses `text` as a settings.ini and reads its [custom_server] section into `c`. An ini that does not even parse is
+/// a test failure here (use test_ini for that).
+///
+/// @param text      The whole settings.ini.
+/// @param c         Receives the options.
+/// @param err       Receives the reader's message when it refuses the section.
+/// @param err_size  Size of `err`.
+/// @return Whether the ini parsed and the section was accepted.
 static bool read_section(const char* text, WSModCustomServerOptions* c, char* err, const size_t err_size) {
     WSModIni ini;
     char ini_err[160];
@@ -30,14 +36,14 @@ static bool read_section(const char* text, WSModCustomServerOptions* c, char* er
     return ok;
 }
 
-// test_options: the checks every feature's options get.
+/// Runs the checks every feature's options get.
 static void test_options() {
     check_options("custom_server", WSMOD_CUSTOM_SERVER_KEYS, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS, read_custom_server,
                   sizeof(WSModCustomServerOptions), false);
 }
 
-// test_custom_server_options: the default section text reads back as the Bezgelor defaults, overrides and
-// `supply_arguments` work, and every bad value (including argument injection) is refused.
+/// The default section text reads back as the Bezgelor defaults, overrides and `supply_arguments` work, and every bad
+/// value (including argument injection) is refused.
 static void test_custom_server_options() {
     WSModCustomServerOptions c;
     char err[160];
@@ -45,7 +51,7 @@ static void test_custom_server_options() {
     const char* bezgelor_args = "/auth bezgelor.com /authNc bezgelor.com /lang en /patcher bezgelor.com "
         "/SettingsKey WildStar /realmDataCenterId 9";
 
-    // the section the loader creates: reads cleanly, means Bezgelor, and shows the three default lines
+    // the section the loader creates: reads cleanly, means Bezgelor, and shows every key with its default
     const char* created = WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS;
     char file[2048];
     snprintf(file, sizeof file, "[custom_server]\n%s", created);
@@ -111,6 +117,9 @@ static void test_custom_server_options() {
         strstr(err, "line 3"));
 }
 
+/// Runs test_options and test_custom_server_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     test_custom_server_options();

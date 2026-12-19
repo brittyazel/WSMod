@@ -9,7 +9,7 @@
 #include "features/frame_probe/object_ids.h"
 #include <stdint.h>
 
-// test_object_ids: numbers in creation order, lookups, an address reused by a new object, nullptr, a full table.
+/// Numbers in creation order, lookups, an address reused by a new object, nullptr, a full table.
 static void test_object_ids() {
     static WSModObjectIds table; // large: static, and so already zeroed
     // only their addresses are used
@@ -40,6 +40,9 @@ static void test_object_ids() {
     CHECK(wsmod_object_ids_find(&table, &many[WSMOD_OBJECT_IDS_CAPACITY - 1]) == 0);
 }
 
+/// Runs test_object_ids.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_object_ids();
     return check_report();

@@ -8,6 +8,9 @@
 #include <stddef.h>
 
 /// Where to start looking for an address: its bits mixed, so objects allocated close together spread out.
+///
+/// @param object  The object's address.
+/// @return A slot index below WSMOD_OBJECT_IDS_CAPACITY.
 static uint32_t slot_of(const void* object) {
     uint64_t x = (uint64_t)(uintptr_t)object;
     x ^= x >> 33;
@@ -16,7 +19,11 @@ static uint32_t slot_of(const void* object) {
     return (uint32_t)(x % WSMOD_OBJECT_IDS_CAPACITY);
 }
 
-/// Finds the address's slot, or the empty slot where it would go.
+/// Finds the address's slot, or the empty slot where it would go, by linear probing from slot_of.
+///
+/// @param table   The table; it must have an empty slot.
+/// @param object  The object's address.
+/// @return The slot that holds `object`, or the first empty slot after its start.
 static uint32_t probe(const WSModObjectIds* table, const void* object) {
     uint32_t slot = slot_of(object);
     while (table->keys[slot] && table->keys[slot] != object) {

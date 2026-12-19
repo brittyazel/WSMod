@@ -1,7 +1,7 @@
 // game_image.c - facts about the running game exe
 //
-// Reads the PE header and process to report where the exe is loaded, its entry point, whether an
-// address lies inside it, and the exe's folder and file name.
+// Reads the PE header and process to report where the exe is loaded, its entry point and sections, whether an
+// address lies inside it, whether its code holds the expected bytes, and the exe's folder and file name.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -10,7 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
-// test_manifest_ok: a valid patch manifest (CRLF line endings, comments, va and rva, enabled flag).
+/// A valid patch manifest (CRLF line endings, comments, va and rva, enabled flag).
 static void test_manifest_ok() {
     static WSModManifest m;
     char err[160];
@@ -35,7 +35,11 @@ static void test_manifest_ok() {
     CHECK(wsmod_manifest_parse("", &m, err, sizeof err) && m.count == 0);
 }
 
-// expect_error: the manifest `text` must be rejected, with `needle` in the error message.
+/// Checks that the manifest `text` is rejected with `needle` in the error message; if not, a test failure (printed
+/// and counted).
+///
+/// @param text    The manifest.
+/// @param needle  Text the error message must contain.
 static void expect_error(const char* text, const char* needle) {
     static WSModManifest m;
     char err[160];
@@ -46,7 +50,7 @@ static void expect_error(const char* text, const char* needle) {
     }
 }
 
-// test_manifest_errors: every way a manifest can be wrong must be rejected with a clear message.
+/// Every way a manifest can be wrong must be rejected with a clear message.
 static void test_manifest_errors() {
     expect_error("va = 1\n", "outside");
     expect_error("[hook x]\n", "unknown section");
@@ -64,6 +68,9 @@ static void test_manifest_errors() {
     expect_error("[patch a]\nrva = 1\nexpect = 9\n", "bad byte pattern");
 }
 
+/// Runs test_manifest_ok and test_manifest_errors.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_manifest_ok();
     test_manifest_errors();

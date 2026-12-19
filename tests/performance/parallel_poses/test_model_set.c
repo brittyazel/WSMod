@@ -12,12 +12,16 @@
 
 static WSModModelSet g_set;
 
-/// A model's address: 16-byte aligned like the game's, spread out.
+/// A model's address: 16-byte aligned like the game's, spread out. It is never read.
+///
+/// @param i  Which model.
+/// @return The address.
 static const void* model(const size_t i) {
     const uintptr_t address = 0x7ff600000000u + i * 0x5f0;
     return (const void*)address;
 }
 
+/// A zeroed set is empty, an added model is found with its value and not added twice, and 599 models are all found.
 static void test_add_find() {
     uint32_t value = 0;
     CHECK(!wsmod_model_set_find(&g_set, model(1), &value)); // zeroed: empty
@@ -36,6 +40,7 @@ static void test_add_find() {
     CHECK(g_set.count == 599);
 }
 
+/// Emptying the set forgets every model, also when the mark wraps past its largest value.
 static void test_clear() {
     wsmod_model_set_clear(&g_set);
     CHECK(g_set.count == 0);
@@ -49,6 +54,7 @@ static void test_clear() {
     CHECK(!wsmod_model_set_find(&g_set, model(5), nullptr));
 }
 
+/// Adds are refused once half the slots are used, and a lookup of a missing model still ends.
 static void test_full() {
     wsmod_model_set_clear(&g_set);
     size_t added = 0;
@@ -59,6 +65,9 @@ static void test_full() {
     CHECK(!wsmod_model_set_find(&g_set, model(WSMOD_MODEL_SET_SLOTS + 5), nullptr));
 }
 
+/// Runs test_add_find, test_clear and test_full, in that order (they share g_set).
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_add_find();
     test_clear();

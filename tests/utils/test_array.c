@@ -11,6 +11,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+/// The capacity starts at the minimum and doubles, the elements are kept, and an overflowing count or a zero element
+/// size is refused with the array left as it was.
 static void test_reserve() {
     int* numbers = nullptr;
     size_t capacity = 0;
@@ -39,6 +41,9 @@ static void test_reserve() {
     free(none);
 }
 
+/// Runs test_reserve.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_reserve();
     return check_report();

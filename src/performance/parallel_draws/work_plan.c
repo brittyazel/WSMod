@@ -5,7 +5,8 @@
 
 #include "work_plan.h"
 
-/// The calls each recorder would get, capped by the recorders there are.
+/// `count / per_recorder` (`count` when per_recorder is 0), capped by the recorders there are; 1 when either is
+/// under 2.
 size_t wsmod_work_recorders(const size_t count, const size_t per_recorder, const size_t available) {
     const size_t worth = per_recorder != 0 ? count / per_recorder : count;
     if (worth < 2 || available < 2) {
@@ -14,8 +15,8 @@ size_t wsmod_work_recorders(const size_t count, const size_t per_recorder, const
     return worth < available ? worth : available;
 }
 
-/// Without weights, equal runs; with them, each run takes calls until it reaches its part of the total, keeping one
-/// call for each run after it.
+/// Without weights, equal runs; with them, each run takes calls until the weight so far reaches its part of the total,
+/// keeping one call for each run after it.
 void wsmod_work_share(const size_t count, const size_t recorders, WSModWorkWeight* weight, const void* context,
                       WSModWorkRange* out) {
     if (!weight) {
@@ -47,6 +48,7 @@ void wsmod_work_share(const size_t count, const size_t recorders, WSModWorkWeigh
     }
 }
 
+/// Subtracts count by count in uint32_t, which wraps, so a count that wrapped still gives its growth.
 void wsmod_work_add_growth(uint32_t* growth, const uint32_t* now, const uint32_t* before, const size_t count) {
     for (size_t i = 0; i < count; i++) {
         growth[i] += now[i] - before[i];

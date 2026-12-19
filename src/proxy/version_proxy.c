@@ -14,9 +14,9 @@
 
 #include <windows.h>
 
-// Everything below is the proxy proper: one typed wrapper per VERSION.dll export. They are written out in full (no macros)
-// so each is easy to read and to compare with <winver.h>. version.def maps the
-// exported name "X" to "proxy_X".
+// Everything below is the proxy proper: one typed wrapper per VERSION.dll export. They are written out in full (no
+// macro generates them) so each is easy to read and to compare with <winver.h>. version.def maps the exported name
+// "X" to "proxy_X".
 
 // The type of each export, with the same parameters as its wrapper below.
 typedef BOOL WINAPI GetFileVersionInfoA_t(LPCSTR filename, DWORD handle, DWORD length, LPVOID data);
@@ -220,15 +220,15 @@ DWORD WINAPI proxy_GetFileVersionInfoSizeW(const LPCWSTR filename, LPDWORD handl
     return real.GetFileVersionInfoSizeW(filename, handle);
 }
 
-/// Forwards GetFileVersionInfoSizeExA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
-/// lacks it.
+/// Forwards GetFileVersionInfoSizeExA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real
+/// DLL lacks it.
 DWORD WINAPI proxy_GetFileVersionInfoSizeExA(const DWORD flags, const LPCSTR filename, LPDWORD handle) {
     REQUIRE(GetFileVersionInfoSizeExA, 0);
     return real.GetFileVersionInfoSizeExA(flags, filename, handle);
 }
 
-/// Forwards GetFileVersionInfoSizeExW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
-/// lacks it.
+/// Forwards GetFileVersionInfoSizeExW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real
+/// DLL lacks it.
 DWORD WINAPI proxy_GetFileVersionInfoSizeExW(const DWORD flags, const LPCWSTR filename, LPDWORD handle) {
     REQUIRE(GetFileVersionInfoSizeExW, 0);
     return real.GetFileVersionInfoSizeExW(flags, filename, handle);

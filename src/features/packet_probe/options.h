@@ -1,7 +1,7 @@
-// options - the packet_probe feature's settings: the [packet_probe] section of wsmod/settings.ini. Pure C
+// options - the packet_probe feature's settings: the [packet_probe] section of wsmod/diagnostics.ini. Pure C
 // (host-testable).
 //
-// The keys, their defaults and ranges, the text a new settings.ini gets for the section, and reading the section.
+// The keys, their defaults and ranges, the text a new diagnostics.ini gets for the section, and reading the section.
 // The defaults and ranges are macros so the text is built from them and cannot say something else.
 //
 // SPDX-License-Identifier: MIT
@@ -29,12 +29,12 @@ typedef struct {
     uint32_t dump_first; ///< How many of the first messages to write the raw bytes of.
 } WSModPacketProbeOptions;
 
-/// The comment written above the [packet_probe] line in a new settings.ini.
+/// The comment written above the [packet_probe] line in a new diagnostics.ini.
 #define WSMOD_PACKET_PROBE_DESCRIPTION \
     "# Off by default. A diagnostic: learns how a message from the server reaches the game's code. The first few\n" \
     "# messages' raw bytes are written to wsmod.log. Changes nothing about the game.\n"
 
-/// The text of the [packet_probe] section for a new settings.ini, without the [packet_probe] line. It reads back as
+/// The text of the [packet_probe] section for a new diagnostics.ini, without the [packet_probe] line. It reads back as
 /// the defaults; a test checks that.
 #define WSMOD_PACKET_PROBE_DEFAULT_SETTINGS \
     "# how many of the first messages to write the raw bytes of (0-" \

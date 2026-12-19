@@ -80,10 +80,16 @@ typedef struct {
 [[nodiscard]] WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw);
 
 /// Records that the occlusion went into the G-buffer's alpha for the round in progress.
+///
+/// @param round  The round in progress.
 void wsmod_round_applied(WSModRound* round);
 
 /// Whether a draw of this shader is to be drawn with its odd LightSunSkyPS partner, which applies the occlusion:
 /// an even LightSunSkyPS variant, while the round's occlusion is in the alpha.
+///
+/// @param round   The round in progress.
+/// @param shader  The lighting shader the draw binds.
+/// @return true to draw with the partner.
 [[nodiscard]] bool wsmod_round_swaps(const WSModRound* round, WSModLightingShader shader);
 
 #endif

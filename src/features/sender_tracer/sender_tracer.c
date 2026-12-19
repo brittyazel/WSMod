@@ -83,7 +83,7 @@ static void send_alt_detour(const int64_t game, const uint32_t message_id, void*
 /// Reads the settings and hooks the two senders. If either is not where this build has it, nothing is hooked, so the
 /// log is never an incomplete list of what the game sent.
 ///
-/// @param settings  The [sender_tracer] section of settings.ini.
+/// @param settings  The [sender_tracer] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {
     WSModSenderTracerOptions options;
     char error[160];

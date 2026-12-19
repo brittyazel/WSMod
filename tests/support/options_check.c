@@ -13,8 +13,7 @@
 static alignas(16) unsigned char g_options_a[16384];
 static alignas(16) unsigned char g_options_b[16384];
 
-// read_options: parses "[name]\n" + `body` and reads the section with `read` into `out`. Returns whether the section
-// was accepted; a document that does not parse is a test failure.
+/// Builds the document in a static buffer, parses it and reads the section; a parse failure is printed and counted.
 bool read_options(const char* name, const char* body, const OptionsRead read, void* out, char* err,
                   const size_t err_size) {
     static char file[16384];
@@ -32,7 +31,12 @@ bool read_options(const char* name, const char* body, const OptionsRead read, vo
     return ok;
 }
 
-// is_key: whether the `length` characters at `text` are one of `keys`
+/// Whether the `length` characters at `text` are one of `keys`.
+///
+/// @param keys    The keys, ending with a nullptr.
+/// @param text    Where the characters start.
+/// @param length  How many characters.
+/// @return True if they are a key.
 static bool is_key(const char* const* keys, const char* text, const size_t length) {
     for (; *keys; keys++) {
         if (strlen(*keys) == length && !strncmp(*keys, text, length)) {
@@ -42,7 +46,12 @@ static bool is_key(const char* const* keys, const char* text, const size_t lengt
     return false;
 }
 
-// key_line: if `line` is "key = ..." or "# key = ...", the key's length and where it starts; else 0
+/// Finds the key a line of default text shows: "key = ..." or, commented out, "# key = ...". Help text such as
+/// "# yes = ..." or "# no = ..." is not a key.
+///
+/// @param line  The line; it runs to the next "\n".
+/// @param key   Receives where the key starts, when there is one.
+/// @return The key's length, or 0 if the line shows no key.
 static size_t key_line(const char* line, const char** key) {
     const char* at = !strncmp(line, "# ", 2) ? line + 2 : line;
     size_t n = 0;
@@ -59,11 +68,8 @@ static size_t key_line(const char* line, const char** key) {
     return n;
 }
 
-// check_options: the checks every feature's options get.
-// - Each key is shown in the default text (unless `text_sets_values`: url_mapper's rules), each "key =" line there
-//   is a key, and none is commented out: a new settings.ini shows every setting with its value.
-// - The default text reads back as the defaults (what an empty section gives), unless `text_sets_values` (the text
-//   is meant to set values: url_mapper's rules).
+/// Checks every key against the default text's "key =" lines, then reads an empty section and the default text and
+/// compares the two results byte for byte.
 void check_options(const char* name, const char* const* keys, const char* text, const OptionsRead read,
                    const size_t size, const bool text_sets_values) {
     char err[256];
@@ -108,7 +114,8 @@ void check_options(const char* name, const char* const* keys, const char* text, 
     }
 }
 
-// check_split: no debug_* key in the settings.ini text, and only debug_* keys in the diagnostics.ini text
+/// Looks at each "key =" line of both texts: a debug_* key belongs in the diagnostics.ini text, any other in the
+/// settings.ini text.
 void check_split(const char* name, const char* settings_text, const char* diagnostics_text) {
     const char* const texts[2] = {settings_text, diagnostics_text};
     for (int t = 0; t < 2; t++) {
@@ -125,7 +132,7 @@ void check_split(const char* name, const char* settings_text, const char* diagno
     }
 }
 
-// rejects: `body` in [name] is refused with a message that contains `reason`
+/// Reads `body` and checks that it is refused with `reason` in the message.
 bool rejects(const char* name, const OptionsRead read, const char* body, const char* reason) {
     char err[256] = "";
     if (read_options(name, body, read, g_options_b, err, sizeof err)) {

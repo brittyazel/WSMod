@@ -11,6 +11,8 @@
 
 OPTIONS_READER(read_terrain_fine_detail, WSModTerrainFineDetailOptions, wsmod_terrain_fine_detail_options_read)
 
+/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults (both
+/// debug_* keys off), debug_show_detail = maybe refused, and debug_log_cost = yes read.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_TERRAIN_FINE_DETAIL_DEFAULT_SETTINGS
@@ -29,6 +31,9 @@ static void test_options() {
         sizeof err) && options.debug_log_cost);
 }
 
+/// Runs test_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     return check_report();

@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include <string.h>
 
-// test_byte_pattern: byte-pattern parsing and matching, including wildcards and malformed input.
+/// Byte-pattern parsing and matching, including wildcards and malformed input.
 static void test_byte_pattern() {
     WSModBytePattern b;
     CHECK(wsmod_byte_pattern_parse("48 89 5c ?? 57", &b));
@@ -36,8 +36,9 @@ static void test_byte_pattern() {
     CHECK(!wsmod_byte_pattern_parse(big, &b));
 }
 
-// test_ini: sections and keys are found, comments and blank lines are ignored, and every kind of mistake rejects
-
+/// Runs test_byte_pattern.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_byte_pattern();
     return check_report();

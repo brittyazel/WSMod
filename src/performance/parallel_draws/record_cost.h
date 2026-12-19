@@ -1,8 +1,9 @@
 // record_cost - what recording costs, for debug_log_cost
 //
-// Each kind of recording (the terrain, the model pass) adds up its forks (recorders' WSModForkReport) and the cost of
-// the locks the recording threads share (the state-object maps', game_locks'), and logs it every 10 seconds: forks a
-// second, calls and threads, the time each step took, each thread's share, and the waiting on the locks.
+// Each kind of recording (the terrain, the main scene's and the shadow map's model passes) adds up its forks
+// (recorders' WSModForkReport) and the cost of the locks the recording threads share (the state-object maps',
+// game_locks'), and logs it every 10 seconds: forks a second, calls and threads, the time each step took, each
+// thread's share, and the waiting on the locks.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

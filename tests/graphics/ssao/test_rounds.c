@@ -14,17 +14,29 @@
 enum { SCENE_A = 0x1000, SCENE_B = 0x2000, PORTRAIT_TARGET = 0x3000 };
 
 /// A lighting shader's role and variant, as the game's checksum table gives them.
+///
+/// @param role     The shader's role.
+/// @param variant  Its variant, or -1.
+/// @return The shader.
 static WSModLightingShader shader_of(const WSModLightingRole role, const int variant) {
     const WSModLightingShader shader = {.role = role, .variant = variant};
     return shader;
 }
 
+/// A draw whose shader is none of the lighting shaders.
+///
+/// @return The draw; every other field is zero.
 static WSModRoundDraw not_lighting() {
     constexpr WSModRoundDraw draw = {.shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1}};
     return draw;
 }
 
 /// A lighting draw on a full-size target, through the game's half-pixel-offset viewport, reading the depth buffer.
+///
+/// @param role     The shader's role.
+/// @param variant  Its variant, or -1.
+/// @param target   The render target it draws to.
+/// @return The draw.
 static WSModRoundDraw lighting(const WSModLightingRole role, const int variant, const uintptr_t target) {
     const WSModRoundDraw draw = {
             .shader = {.role = role, .variant = variant}, .target = target, .target_width = 3440,
@@ -35,11 +47,18 @@ static WSModRoundDraw lighting(const WSModLightingRole role, const int variant, 
 }
 
 /// wsmod_round_step on a draw made here.
+///
+/// @param round  The round so far.
+/// @param draw   The draw.
+/// @return What wsmod_round_step says to do.
 static WSModRoundSteps step(WSModRound* round, const WSModRoundDraw draw) {
     return wsmod_round_step(round, &draw);
 }
 
-/// The FillPS draw a round opens with: no textures bound.
+/// The FillPS draw a round opens with: no depth bound.
+///
+/// @param target  The render target it draws to.
+/// @return The draw.
 static WSModRoundDraw empty_fill(const uintptr_t target) {
     WSModRoundDraw draw = lighting(WSMOD_LIGHTING_FILL, -1, target);
     draw.depth_bound = false;
@@ -48,6 +67,10 @@ static WSModRoundDraw empty_fill(const uintptr_t target) {
 }
 
 /// The character portrait: LightSunSkyPS#49 on the scene's own target through a small viewport.
+///
+/// @param target  The render target it draws to.
+/// @param size    The viewport's width and height.
+/// @return The draw.
 static WSModRoundDraw portrait(const uintptr_t target, const float size) {
     WSModRoundDraw draw = lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, target);
     draw.viewport_width = size;
@@ -55,8 +78,8 @@ static WSModRoundDraw portrait(const uintptr_t target, const float size) {
     return draw;
 }
 
-// test_rounds_scene: a scene round opens with FillPS and LightPS draws (undecided), is decided at its first
-// LightSunSkyPS, takes the camera at its first hardware-depth LightSunSkyPS only, and ends at the first other draw.
+/// A scene round opens with FillPS and LightPS draws (undecided), is decided at its first LightSunSkyPS, takes the
+/// camera at its first hardware-depth LightSunSkyPS only, and ends at the first other draw.
 static void test_rounds_scene() {
     WSModRound round = {};
     WSModRoundSteps steps = step(&round, empty_fill(SCENE_A));
@@ -82,8 +105,8 @@ static void test_rounds_scene() {
     CHECK(!steps.end); // no round to end
 }
 
-// test_rounds_split: a draw in the middle splits the scene's round in two, and each half is decided again; a draw on
-// the clutter round's target ends a round straight into the next.
+/// A draw in the middle splits the scene's round in two, and each half is decided again; a draw on the clutter round's
+/// target ends a round straight into the next.
 static void test_rounds_split() {
     WSModRound round = {};
     WSModRoundSteps steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A));
@@ -100,10 +123,9 @@ static void test_rounds_split() {
     CHECK(steps.end && steps.ended.target == SCENE_A && steps.decide && steps.scene && round.target == SCENE_B);
 }
 
-// test_rounds_portrait: the portrait is lit through a 52x52 viewport on the scene's own target straight before the
-// scene, with no other draw between: it is a round of its own that is not the scene and gives no camera, and the
-// change of viewport starts the scene's round. The 64x64 portrait through an unoffset viewport is not the scene
-// either.
+/// The portrait is lit through a 52x52 viewport on the scene's own target straight before the scene, with no other draw
+/// between: it is a round of its own that is not the scene and gives no camera, and the change of viewport starts the
+/// scene's round. The 64x64 portrait through an unoffset viewport is not the scene either.
 static void test_rounds_portrait() {
     WSModRound round = {};
     WSModRoundSteps steps = step(&round, portrait(SCENE_A, 52));
@@ -131,8 +153,8 @@ static void test_rounds_portrait() {
     CHECK(steps.decide && !steps.scene);
 }
 
-// test_rounds_viewport: the game's viewports are offset by half a pixel; within a pixel is still the whole target,
-// more than a pixel off is not.
+/// The game's viewports are offset by half a pixel; within a pixel is still the whole target, more than a pixel off is
+/// not.
 static void test_rounds_viewport() {
     const struct {
         float x;
@@ -160,9 +182,9 @@ static void test_rounds_viewport() {
     }
 }
 
-// test_rounds_leftovers: in some views (water on screen) the scene's round opens with FillPS draws that still have the
-// water's linear depth and normals bound from an earlier pass. Deciding there called the whole scene round the
-// water's, and the occlusion went missing; it is decided at its LightSunSkyPS, which binds the real ones.
+/// In some views (water on screen) the scene's round opens with FillPS draws that still have the water's linear depth
+/// and normals bound from an earlier pass. Deciding there called the whole scene round the water's, and the occlusion
+/// went missing; it is decided at its LightSunSkyPS, which binds the real ones.
 static void test_rounds_leftovers() {
     WSModRound round = {};
     WSModRoundDraw leftover = lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A);
@@ -186,8 +208,8 @@ static void test_rounds_leftovers() {
     CHECK(steps.end && !steps.ended.decided && !steps.ended.applied);
 }
 
-// test_rounds_water: the water is lit (LightSunSkyPS#14) from a linear depth of its own, not a depth buffer; a round
-// whose deciding draw binds no depth at all is not the scene either.
+/// The water is lit (LightSunSkyPS#14) from a linear depth of its own, not a depth buffer; a round whose deciding draw
+/// binds no depth at all is not the scene either.
 static void test_rounds_water() {
     WSModRound round = {};
     WSModRoundDraw water = lighting(WSMOD_LIGHTING_SUN, 14, SCENE_B);
@@ -203,8 +225,8 @@ static void test_rounds_water() {
     CHECK(steps.decide && !steps.scene);
 }
 
-// test_rounds_swaps: only even LightSunSkyPS variants are swapped for their partner, and only while the round's
-// occlusion is in the alpha.
+/// Only even LightSunSkyPS variants are swapped for their partner, and only while the round's occlusion is in the
+/// alpha.
 static void test_rounds_swaps() {
     WSModRound round = {};
     (void)step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A));
@@ -223,6 +245,10 @@ static void test_rounds_swaps() {
     CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48))); // round over
 }
 
+/// Runs test_rounds_scene, test_rounds_split, test_rounds_portrait, test_rounds_viewport,
+/// test_rounds_leftovers, test_rounds_water and test_rounds_swaps.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_rounds_scene();
     test_rounds_split();

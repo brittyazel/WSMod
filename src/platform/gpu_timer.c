@@ -10,6 +10,7 @@
 
 #include <stdlib.h>
 
+/// One stretch's queries: a disjoint query around a start and an end timestamp.
 typedef struct {
     bool pending; ///< Between end() and collect() taking its timing.
     ID3D11Query* disjoint;
@@ -23,7 +24,9 @@ struct WSModGpuTimer {
     Slot slots[];
 };
 
-/// Gives back every query made so far, and the timer.
+/// Gives back every query made so far, and frees the timer.
+///
+/// @param timer  The timer.
 static void destroy(WSModGpuTimer* timer) {
     for (size_t i = 0; i < timer->count; i++) {
         WSMOD_RELEASE(timer->slots[i].disjoint);
@@ -33,6 +36,8 @@ static void destroy(WSModGpuTimer* timer) {
     free(timer);
 }
 
+/// Allocates the timer and its slots in one block, then makes each slot's disjoint query and two timestamp queries;
+/// if one fails, gives back the queries made so far and returns nullptr.
 WSModGpuTimer* wsmod_gpu_timer_create(ID3D11Device* device, const size_t slots, const char* name) {
     WSModGpuTimer* timer = slots ? calloc(1, sizeof *timer + slots * sizeof(Slot)) : nullptr;
     if (!timer) {
@@ -55,6 +60,8 @@ WSModGpuTimer* wsmod_gpu_timer_create(ID3D11Device* device, const size_t slots, 
     return timer;
 }
 
+/// Takes the slot at `next` unless it is still pending: begins its disjoint query, ends its start timestamp, and moves
+/// `next` on round the ring.
 int wsmod_gpu_timer_begin(WSModGpuTimer* timer, ID3D11DeviceContext* context) {
     if (!timer) {
         return WSMOD_GPU_TIMER_NONE;
@@ -70,6 +77,7 @@ int wsmod_gpu_timer_begin(WSModGpuTimer* timer, ID3D11DeviceContext* context) {
     return slot;
 }
 
+/// Ends the slot's end timestamp, then its disjoint query, and marks the slot pending.
 void wsmod_gpu_timer_end(WSModGpuTimer* timer, ID3D11DeviceContext* context, const int slot) {
     if (!timer || slot < 0 || (size_t)slot >= timer->count) {
         return;
@@ -80,6 +88,8 @@ void wsmod_gpu_timer_end(WSModGpuTimer* timer, ID3D11DeviceContext* context, con
     s->pending = true;
 }
 
+/// Asks each pending slot's queries for their data with D3D11_ASYNC_GETDATA_DONOTFLUSH; once all three have it, frees
+/// the slot and, unless the timing is disjoint, hands `timed` the end less the start in milliseconds.
 void wsmod_gpu_timer_collect(WSModGpuTimer* timer, ID3D11DeviceContext* context, WSModGpuTimed* timed, void* user) {
     if (!timer) {
         return;

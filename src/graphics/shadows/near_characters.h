@@ -44,6 +44,11 @@
 [[nodiscard]] int wsmod_near_characters_player(const float (*views)[3], size_t count);
 
 /// Whether `view` is at most `radius_m` from `centre`.
+///
+/// @param view      The point, in view-space metres.
+/// @param centre    The centre, in view-space metres.
+/// @param radius_m  The radius, in metres.
+/// @return True if it is that near or nearer.
 [[nodiscard]] bool wsmod_near_characters_within(const float view[3], const float centre[3], float radius_m);
 
 #endif

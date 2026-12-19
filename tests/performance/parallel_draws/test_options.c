@@ -11,6 +11,8 @@
 
 OPTIONS_READER(read_parallel_draws, WSModParallelDrawsOptions, wsmod_parallel_draws_options_read)
 
+/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; threads unset or auto
+/// means auto, 0 and numbers past the cap are kept as set, text is refused, and the debug_* flags read.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS
@@ -36,6 +38,8 @@ static void test_options() {
         options.debug_log_cost);
 }
 
+/// wsmod_parallel_draws_recorders, which counts the main thread, gives auto the job system's workers (the logical CPUs
+/// when job_workers did not set them), caps auto or a set number at the logical CPUs and 32, and turns 0 into 1.
 static void test_recorders() {
     const WSModParallelDrawsOptions automatic = {.threads_auto = true};
     CHECK(wsmod_parallel_draws_recorders(&automatic, 8, 16) == 8); // the job system's workers, the main thread one
@@ -52,6 +56,9 @@ static void test_recorders() {
     CHECK(wsmod_parallel_draws_recorders(&none, 8, 16) == 1); // 0 as older files have it: the main thread alone
 }
 
+/// Runs test_options and test_recorders.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     test_recorders();

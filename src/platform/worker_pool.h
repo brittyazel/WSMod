@@ -78,8 +78,9 @@ void wsmod_worker_pool_finish(WSModWorkerPool* pool);
 /// @param context  What was passed to wsmod_worker_pool_hand_to_caller.
 typedef void WSModCallerWork(void* context);
 
-/// Call from a pool thread's share during wsmod_worker_pool_run to have the thread that runs the pool do `work`: once
-/// its own share is done, while it waits for the others. Returns when it has. For work that must not run on a pool
+/// Call from a pool thread's share to have the thread that runs the pool do `work`, in wsmod_worker_pool_finish (which
+/// wsmod_worker_pool_run calls once the calling thread's shares are done) while it waits for the others. Returns when
+/// it has. For work that must not run on a pool
 /// thread, such as a wait that only that thread can help along. `work` must not wait for any pool thread, nor for
 /// anything the calling share holds. Requests from several pool threads are done one after another.
 ///

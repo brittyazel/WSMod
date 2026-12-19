@@ -3,13 +3,14 @@
 // The game's renderer (C_140b61270, the D3D11 wrapper at PTR_140c65670, build 16042) is one 0x21e0-byte object that
 // keeps a cache of the D3D11 state it has bound and issues every draw on the immediate context, under its own lock.
 // A copy is a byte-for-byte copy of it taken at a fork (wsmod_renderer_copy_refresh); with the deferred context given
-// the immediate context's state at the fork (platform's d3d11_state), the copied cache matches what is bound, so the copy
-// draws exactly as the original would have from there. What happens to each part of the object:
+// the immediate context's state at the fork (platform's d3d11_state), the copied cache matches what is bound, so the
+// copy draws exactly as the original would have from there. What happens to each part of the object:
 //
 //   +0x0000          vtable           the router's table for copies: the original methods, except slots 32-35
 //                                     (the vertex and pixel shaders' constants Begin and End), which use the copy's
-//                                     own ring of constant buffers (below), and 63-64 (render-target pushes, which a
-//                                     copy must never make: logged if one is)
+//                                     own ring of constant buffers (below), 63-64 (render-target pushes, which a
+//                                     copy must never make: logged if one is), and 4-25 (the factories), which always
+//                                     run on the game's renderer (wsmod_renderer_copy_game_only)
 //   +0x2190/+0x2198  render targets   stacks of nodes linked through the renderer that a copy shares with the game's:
 //                                     a push or pop on a copy corrupts the game's (render_queue keeps the batches that
 //                                     would on the thread that renders)
@@ -79,9 +80,9 @@ typedef struct WSModRendererCopy WSModRendererCopy;
 /// @return A static table of WSMOD_RENDERER_SLOTS entries.
 [[nodiscard]] void* const* wsmod_renderer_copy_replacements();
 
-/// The slots whose calls must never reach a copy, for wsmod_router_create: the renderer's factories (slots 4-25), which
-/// make textures, buffers and shader sets that remember the renderer they were made by (+0x10) and later queue their
-/// loads' work on its list (+0x1aa8), which the game drains on its own renderer only.
+/// The slots whose calls must never reach a copy, for wsmod_router_create: the renderer's factories (slots 4-25),
+/// which make textures, buffers and shader sets that remember the renderer they were made by (+0x10) and later queue
+/// their loads' work on its list (+0x1aa8), which the game drains on its own renderer only.
 ///
 /// @return A static table of WSMOD_RENDERER_SLOTS entries.
 [[nodiscard]] const bool* wsmod_renderer_copy_game_only();

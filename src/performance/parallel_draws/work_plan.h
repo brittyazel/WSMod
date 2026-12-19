@@ -33,7 +33,8 @@ typedef uint64_t WSModWorkWeight(size_t index, const void* context);
 /// @param count         The calls.
 /// @param per_recorder  The fewest calls worth a recorder of its own.
 /// @param available     The recorders there are.
-/// @return `count / per_recorder`, at most `available`; 1 when that is under 2 (not worth sharing out).
+/// @return `count / per_recorder` (`count` when `per_recorder` is 0), at most `available`; 1 when either is under
+///         2 (not worth sharing out, or nothing to share it with).
 [[nodiscard]] size_t wsmod_work_recorders(size_t count, size_t per_recorder, size_t available);
 
 /// Call to share `count` calls out among `recorders` recorders: runs in order, together all the calls, each at

@@ -59,11 +59,13 @@ static uint64_t g_frames; ///< Frames since the feature got ready.
 
 static WSModFileSwitch g_off_switch;
 
+/// Checks the bytes of the game's lock acquire and release.
 bool wsmod_game_renderer_known() {
     return wsmod_game_image_matches(LOCK_RVA, LOCK_BYTES, sizeof LOCK_BYTES) &&
         wsmod_game_image_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES);
 }
 
+/// Resolves the game's addresses, keeps `threads` for get_ready and sets up the off switch.
 void wsmod_game_renderer_install(const uint32_t threads) {
     g_lock = (LockAcquire*)wsmod_game_image_rva_to_ptr(LOCK_RVA, 1);
     g_unlock = (LockRelease*)wsmod_game_image_rva_to_ptr(UNLOCK_RVA, 1);
@@ -79,6 +81,7 @@ void wsmod_game_renderer_install(const uint32_t threads) {
 /// and whether the driver records command lists itself (when not, Windows' runtime plays them back through the
 /// immediate context's methods: see d3d11_hooks).
 ///
+/// @param device  The game's device.
 /// @return False if either is missing (logged; the game draws as before).
 static bool constants_supported(ID3D11Device* device) {
     D3D11_FEATURE_DATA_D3D11_OPTIONS options = {};
@@ -99,8 +102,9 @@ static bool constants_supported(ID3D11Device* device) {
     return true;
 }
 
-/// The first time the renderer is there: checks it, then makes the router and the recorders, and installs the
-/// router.
+/// The first time the renderer is there: checks its vtable, that it binds constants at offsets and that the device
+/// supports what the copies do, then makes the router and the recorders, and installs the router. After a failure it
+/// does not try again.
 ///
 /// @return Whether the draws can be recorded.
 static bool get_ready() {
@@ -147,7 +151,10 @@ static bool get_ready() {
     return true;
 }
 
-/// Whether the off switch is set, looked for once a second; puts the renderer's own vtable back while it is.
+/// Whether the off switch is set, looked for once a second; puts the renderer's own vtable back while it is, and the
+/// router's when it goes. If the vtable is not what it should be, gives up for good.
+///
+/// @return True while switched off, or after giving up.
 static bool switched_off() {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         const bool off = g_off_switch.on;
@@ -167,6 +174,8 @@ static bool switched_off() {
 }
 
 /// Whether the renderer still draws on the device the copies were made for; gives up for good if not.
+///
+/// @return True if it is the same device.
 static bool same_device() {
     ID3D11Device* device;
     memcpy(&device, *g_renderer_pointer + WSMOD_RENDERER_DEVICE, sizeof device);
@@ -178,6 +187,7 @@ static bool same_device() {
     return true;
 }
 
+/// get_ready, counts the frame, then checks the off switch and the device.
 bool wsmod_game_renderer_frame() {
     if (!get_ready()) {
         return false;
@@ -186,18 +196,22 @@ bool wsmod_game_renderer_frame() {
     return !switched_off() && g_ready && same_device();
 }
 
+/// Ready, the off switch not set, and the same device.
 bool wsmod_game_renderer_recording() {
     return g_ready && !g_off_switch.on && same_device();
 }
 
+/// Reads g_frames.
 uint64_t wsmod_game_renderer_frames() {
     return g_frames;
 }
 
+/// Reads the game's pointer to the renderer (PTR_140c65670).
 uint8_t* wsmod_game_renderer_object() {
     return g_renderer_pointer ? *g_renderer_pointer : nullptr;
 }
 
+/// Reads the renderer's immediate context field.
 ID3D11DeviceContext* wsmod_game_renderer_context() {
     const uint8_t* renderer = wsmod_game_renderer_object();
     if (!renderer) {
@@ -208,21 +222,25 @@ ID3D11DeviceContext* wsmod_game_renderer_context() {
     return context;
 }
 
+/// Whether the renderer's default vertex shader field is set.
 bool wsmod_game_renderer_shaders_loaded() {
     void* default_vs;
     memcpy(&default_vs, *g_renderer_pointer + RENDERER_DEFAULT_VS, sizeof default_vs);
     return default_vs != nullptr;
 }
 
+/// Calls the game's lock acquire on the renderer's lock.
 void wsmod_game_renderer_lock(void** holder) {
     *holder = nullptr;
     g_lock(holder, *g_renderer_pointer + WSMOD_RENDERER_LOCK);
 }
 
+/// Calls the game's lock release.
 void wsmod_game_renderer_unlock(void** holder) {
     g_unlock(holder);
 }
 
+/// Logs why, uninstalls the router and marks the feature broken.
 void wsmod_game_renderer_give_up(const char* why) {
     wsmod_log("parallel_draws: %s, from now on the game draws as before", why);
     (void)wsmod_router_uninstall(g_router, *g_renderer_pointer);

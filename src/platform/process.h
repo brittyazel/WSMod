@@ -14,6 +14,8 @@
 
 /// Call to read the command line the process was really started with. Note that once a feature overrides what
 /// the game sees, this still returns the real line.
+///
+/// @return The command line, as GetCommandLineW gives it (owned by the process; do not free it).
 [[nodiscard]] const wchar_t* wsmod_process_command_line();
 
 /// Call to count the machine's physical cores (each core once, however many threads it runs).

@@ -35,7 +35,7 @@ typedef struct WSModRouter WSModRouter;
 /// The vtable a copy must carry: the original methods, with the replacements given to wsmod_router_create.
 ///
 /// @param router  The router.
-/// @return Its static table.
+/// @return Its table, which lasts as long as the router.
 [[nodiscard]] void* const* wsmod_router_copy_vtable(const WSModRouter* router);
 
 /// Call to swap the object's vtable for the thunks. From then on, calls made on a thread that has set its copy go to

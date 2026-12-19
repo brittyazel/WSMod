@@ -11,6 +11,9 @@
 
 OPTIONS_READER(read_ssao, WSModSsaoOptions, wsmod_ssao_options_read)
 
+/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults, a
+/// strength, detail_strength or direct_light_percent out of range refused, and detail_strength = 0 with
+/// half_resolution = yes read.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_SSAO_DEFAULT_SETTINGS
@@ -30,6 +33,9 @@ static void test_options() {
         sizeof err) && ssao.detail_strength == 0 && ssao.half_resolution);
 }
 
+/// Runs test_options.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
     return check_report();

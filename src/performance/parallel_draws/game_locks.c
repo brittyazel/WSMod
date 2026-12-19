@@ -168,6 +168,9 @@ static atomic_ullong g_waited;
 static atomic_llong g_wait_ticks;
 
 /// Whether thread `id` is one of the recording threads.
+///
+/// @param id  The thread's id.
+/// @return True if wsmod_game_locks_add_recording_thread listed it.
 static bool is_recording_thread(const DWORD id) {
     const size_t count = atomic_load_explicit(&g_recording_thread_count, memory_order_acquire);
     for (size_t i = 0; i < count; i++) {
@@ -178,8 +181,10 @@ static bool is_recording_thread(const DWORD id) {
     return false;
 }
 
-/// Takes the lock while threads record, unless there is nothing to make (`settled`).
+/// Takes the lock while threads record, on the thread that renders or a recording thread, unless there is nothing to
+/// make; again (one level deeper) when this thread holds it already.
 ///
+/// @param settled  True when the function has nothing to make or finish: the lock is not taken.
 /// @return Whether it took it, for leave.
 static bool enter(const bool settled) {
     if (settled || !atomic_load_explicit(&g_recording, memory_order_acquire)) {
@@ -205,7 +210,9 @@ static bool enter(const bool settled) {
     return true;
 }
 
-/// Gives back what enter took.
+/// Gives back what enter took: the lock is released when the outermost enter is left.
+///
+/// @param entered  What enter returned.
 static void leave(const bool entered) {
     if (entered && --g_depth == 0) {
         atomic_store_explicit(&g_owner, 0, memory_order_relaxed);
@@ -213,6 +220,7 @@ static void leave(const bool entered) {
     }
 }
 
+/// Swaps each counter for 0; `shared` is always 0, as this lock is only taken exclusive.
 void wsmod_game_locks_take_cost(WSModLockCost* out) {
     out->shared = 0;
     out->taken = atomic_exchange_explicit(&g_taken, 0, memory_order_relaxed);
@@ -220,6 +228,7 @@ void wsmod_game_locks_take_cost(WSModLockCost* out) {
     out->wait_ticks = atomic_exchange_explicit(&g_wait_ticks, 0, memory_order_relaxed);
 }
 
+/// Notes the calling thread as the one that renders when turned on, then sets the flag.
 void wsmod_game_locks_set_recording(const bool on) {
     if (on) {
         g_main_thread = GetCurrentThreadId();
@@ -229,6 +238,8 @@ void wsmod_game_locks_set_recording(const bool on) {
 
 /// Whether the calling thread is a recording thread while threads record (not the thread that renders, nor one of
 /// the game's own threads).
+///
+/// @return True if threads are recording and this is one of them.
 static bool on_recording_thread() {
     return atomic_load_explicit(&g_recording, memory_order_acquire) && is_recording_thread(GetCurrentThreadId());
 }
@@ -238,10 +249,12 @@ static WSModWorkerPool* g_pool;
 /// Set once a hand-over has been logged.
 static atomic_bool g_said_handed;
 
+/// Keeps the pool in g_pool for shader_resolve.
 void wsmod_game_locks_set_pool(WSModWorkerPool* pool) {
     g_pool = pool;
 }
 
+/// Appends the id to g_recording_threads, or logs that the list is full.
 void wsmod_game_locks_add_recording_thread(const DWORD id) {
     const size_t count = atomic_load_explicit(&g_recording_thread_count, memory_order_relaxed);
     if (count >= RECORDING_THREADS_MAX) {
@@ -270,7 +283,10 @@ static constexpr size_t DEFERRED_MAX = 256;
 static Deferred g_deferred[DEFERRED_MAX];
 static atomic_size_t g_deferred_count; ///< Taken, which may pass DEFERRED_MAX (those are not noted: a later frame's).
 
-/// Notes a resolve left to the thread that renders.
+/// Notes a resolve left to the thread that renders; past DEFERRED_MAX it is counted but not noted.
+///
+/// @param index     Which resolve (an index into RESOLVE_RVAS).
+/// @param resource  The resource it was called on.
 static void defer(const size_t index, void* resource) {
     const size_t at = atomic_fetch_add_explicit(&g_deferred_count, 1, memory_order_relaxed);
     if (at < DEFERRED_MAX) {
@@ -287,6 +303,7 @@ typedef struct {
     int64_t since;
 } ResolveBudget;
 
+/// Reads g_recording.
 bool wsmod_game_locks_recording() {
     return atomic_load_explicit(&g_recording, memory_order_acquire);
 }
@@ -295,6 +312,10 @@ bool wsmod_game_locks_recording() {
 // the detours
 
 /// The pointer at `object` + `offset`, read once.
+///
+/// @param object  The game object.
+/// @param offset  The field's offset in it, in bytes.
+/// @return The pointer.
 static void* read_pointer(const void* object, const size_t offset) {
     void* value;
     memcpy(&value, (const uint8_t*)object + offset, sizeof value);
@@ -302,11 +323,22 @@ static void* read_pointer(const void* object, const size_t offset) {
 }
 
 /// Entry `index` of the array of pointers at `object` + `offset`, or nullptr if there is no array.
+///
+/// @param object  The game object.
+/// @param offset  The offset of its pointer to the array, in bytes.
+/// @param index   The entry.
+/// @return The entry, or nullptr.
 static void* read_entry(const void* object, const size_t offset, const uint64_t index) {
     const uint8_t* array = read_pointer(object, offset);
     return array ? read_pointer(array, index * sizeof(void*)) : nullptr;
 }
 
+/// The texture view getter of texture kind `kind`, under the lock unless the view for `mip` is made already.
+///
+/// @param kind     The texture kind (an index into VIEW_RVAS).
+/// @param texture  The texture.
+/// @param mip      The mip level the view starts from.
+/// @return What the game's getter returns: the view.
 static void* locked_view(const size_t kind, void* texture, const uint32_t mip) {
     uint64_t count;
     memcpy(&count, (const uint8_t*)texture + VIEW_COUNT[kind], sizeof count);
@@ -316,6 +348,11 @@ static void* locked_view(const size_t kind, void* texture, const uint32_t mip) {
     return view;
 }
 
+/// The sampler getter of texture kind `kind`, under the lock unless the texture's sampler is made already.
+///
+/// @param kind     The texture kind (an index into SAMPLER_RVAS).
+/// @param texture  The texture.
+/// @return What the game's getter returns: the sampler.
 static void* locked_sampler(const size_t kind, void* texture) {
     const bool entered = enter(read_pointer(texture, SAMPLER_FIELD[kind]) != nullptr);
     void* sampler = g_real_samplers[kind](texture);
@@ -323,6 +360,13 @@ static void* locked_sampler(const size_t kind, void* texture) {
     return sampler;
 }
 
+/// Resolve `index`: nothing to lock when no load is waiting; on a recording thread with one waiting, noted for
+/// wsmod_game_locks_finish_deferred and answered "not ready"; otherwise run under the lock.
+///
+/// @param index     Which resolve (an index into RESOLVE_RVAS).
+/// @param resource  The resource.
+/// @param context   What the game's getter passed, handed on.
+/// @return The game's resolve's result, or 0 (not ready) when it was left to the thread that renders.
 static uint64_t locked_resolve(const size_t index, void* resource, void* context) {
     const bool settled = read_pointer(resource, RESOLVE_PENDING[index]) == nullptr;
     if (!settled && on_recording_thread()) {
@@ -335,7 +379,11 @@ static uint64_t locked_resolve(const size_t index, void* resource, void* context
     return result;
 }
 
-/// Whether a texture handle has nothing left to resolve.
+/// Whether a texture handle has nothing left to resolve: both bits of its flags set, and its texture source there
+/// with no upload waiting.
+///
+/// @param handle  The texture handle.
+/// @return True if neither of its functions would make or finish anything.
 static bool handle_resolved(const void* handle) {
     uint32_t flags;
     memcpy(&flags, (const uint8_t*)handle + HANDLE_FLAGS, sizeof flags);
@@ -343,30 +391,64 @@ static bool handle_resolved(const void* handle) {
     return (flags & HANDLE_RESOLVED) == HANDLE_RESOLVED && source && !read_pointer(source, SOURCE_PENDING);
 }
 
+/// Replacement for texture kind 0's view getter, FUN_1402a1370: locked_view.
+///
+/// @param texture  The texture.
+/// @param mip      The mip level the view starts from.
+/// @return The view.
 static void* view_0_detour(void* texture, const uint32_t mip) {
     return locked_view(0, texture, mip);
 }
 
+/// Replacement for texture kind 1's view getter, FUN_1402a4490: locked_view.
+///
+/// @param texture  The texture.
+/// @param mip      The mip level the view starts from.
+/// @return The view.
 static void* view_1_detour(void* texture, const uint32_t mip) {
     return locked_view(1, texture, mip);
 }
 
+/// Replacement for texture kind 2's view getter, FUN_1402a7350: locked_view.
+///
+/// @param texture  The texture.
+/// @param mip      The mip level the view starts from.
+/// @return The view.
 static void* view_2_detour(void* texture, const uint32_t mip) {
     return locked_view(2, texture, mip);
 }
 
+/// Replacement for texture kind 0's sampler getter, FUN_1402a1560: locked_sampler.
+///
+/// @param texture  The texture.
+/// @return The sampler.
 static void* sampler_0_detour(void* texture) {
     return locked_sampler(0, texture);
 }
 
+/// Replacement for texture kind 1's sampler getter, FUN_1402a45d0: locked_sampler.
+///
+/// @param texture  The texture.
+/// @return The sampler.
 static void* sampler_1_detour(void* texture) {
     return locked_sampler(1, texture);
 }
 
+/// Replacement for texture kind 2's sampler getter, FUN_1402a7490: locked_sampler.
+///
+/// @param texture  The texture.
+/// @return The sampler.
 static void* sampler_2_detour(void* texture) {
     return locked_sampler(2, texture);
 }
 
+/// Replacement for a shader set's input layout getter, FUN_1402a9c10: under the lock unless the layout for
+/// `variant` and `format` is made already.
+///
+/// @param shaders  The shader set.
+/// @param variant  The vertex shader variant.
+/// @param format   The vertex format.
+/// @return The input layout.
 static void* layout_detour(void* shaders, const uint32_t variant, const int32_t format) {
     const bool entered = enter(read_entry(shaders, LAYOUT_ARRAY, (uint64_t)variant * LAYOUT_FORMATS +
                                           (uint64_t)(int64_t)format) != nullptr);
@@ -375,6 +457,12 @@ static void* layout_detour(void* shaders, const uint32_t variant, const int32_t 
     return layout;
 }
 
+/// Replacement for a shader set's vertex shader getter, FUN_1402a9a70: under the lock unless the shader for
+/// `variant` is made already.
+///
+/// @param shaders  The shader set.
+/// @param variant  The shader variant.
+/// @return The vertex shader.
 static void* vertex_shader_detour(void* shaders, const uint32_t variant) {
     const bool entered = enter(read_entry(shaders, SHADER_ARRAY, variant) != nullptr);
     void* shader = g_real_vertex_shader(shaders, variant);
@@ -382,6 +470,12 @@ static void* vertex_shader_detour(void* shaders, const uint32_t variant) {
     return shader;
 }
 
+/// Replacement for a shader set's pixel shader getter, FUN_1402aa830: under the lock unless the shader for
+/// `variant` is made already.
+///
+/// @param shaders  The shader set.
+/// @param variant  The shader variant.
+/// @return The pixel shader.
 static void* pixel_shader_detour(void* shaders, const uint32_t variant) {
     const bool entered = enter(read_entry(shaders, SHADER_ARRAY, variant) != nullptr);
     void* shader = g_real_pixel_shader(shaders, variant);
@@ -389,34 +483,74 @@ static void* pixel_shader_detour(void* shaders, const uint32_t variant) {
     return shader;
 }
 
+/// Replacement for a texture's resolve FUN_1402a1960 (RESOLVE_RVAS[0]): locked_resolve.
+///
+/// @param resource  The resource.
+/// @param context   What the game's getter passed.
+/// @return The resolve's result, or 0 (not ready) when left to the thread that renders.
 static uint64_t resolve_0_detour(void* resource, void* context) {
     return locked_resolve(0, resource, context);
 }
 
+/// Replacement for a texture's resolve FUN_1402a4ae0 (RESOLVE_RVAS[1]): locked_resolve.
+///
+/// @param resource  The resource.
+/// @param context   What the game's getter passed.
+/// @return The resolve's result, or 0 (not ready) when left to the thread that renders.
 static uint64_t resolve_1_detour(void* resource, void* context) {
     return locked_resolve(1, resource, context);
 }
 
+/// Replacement for a texture's resolve FUN_1402a7890 (RESOLVE_RVAS[2]): locked_resolve.
+///
+/// @param resource  The resource.
+/// @param context   What the game's getter passed.
+/// @return The resolve's result, or 0 (not ready) when left to the thread that renders.
 static uint64_t resolve_2_detour(void* resource, void* context) {
     return locked_resolve(2, resource, context);
 }
 
+/// Replacement for a buffer's resolve FUN_14028d470 (RESOLVE_RVAS[3]): locked_resolve.
+///
+/// @param resource  The resource.
+/// @param context   What the game's getter passed.
+/// @return The resolve's result, or 0 (not ready) when left to the thread that renders.
 static uint64_t resolve_3_detour(void* resource, void* context) {
     return locked_resolve(3, resource, context);
 }
 
+/// Replacement for a buffer's resolve FUN_1402905b0 (RESOLVE_RVAS[4]): locked_resolve.
+///
+/// @param resource  The resource.
+/// @param context   What the game's getter passed.
+/// @return The resolve's result, or 0 (not ready) when left to the thread that renders.
 static uint64_t resolve_4_detour(void* resource, void* context) {
     return locked_resolve(4, resource, context);
 }
 
+/// Replacement for a buffer's resolve FUN_140293230 (RESOLVE_RVAS[5]): locked_resolve.
+///
+/// @param resource  The resource.
+/// @param context   What the game's getter passed.
+/// @return The resolve's result, or 0 (not ready) when left to the thread that renders.
 static uint64_t resolve_5_detour(void* resource, void* context) {
     return locked_resolve(5, resource, context);
 }
 
+/// Replacement for a buffer's resolve FUN_140297920 (RESOLVE_RVAS[6]): locked_resolve.
+///
+/// @param resource  The resource.
+/// @param context   What the game's getter passed.
+/// @return The resolve's result, or 0 (not ready) when left to the thread that renders.
 static uint64_t resolve_6_detour(void* resource, void* context) {
     return locked_resolve(6, resource, context);
 }
 
+/// Replacement for a texture handle's resolve, FUN_1402890b0: under the lock unless the handle is resolved.
+///
+/// @param handle   The texture handle.
+/// @param context  What the game's caller passed.
+/// @return The resolve's result.
 static uint64_t handle_resolve_detour(void* handle, void* context) {
     const bool entered = enter(handle_resolved(handle));
     const uint64_t result = g_real_handle_resolve(handle, context);
@@ -424,6 +558,10 @@ static uint64_t handle_resolve_detour(void* handle, void* context) {
     return result;
 }
 
+/// Replacement for a texture handle's texture getter, FUN_1402891f0: under the lock unless the handle is resolved.
+///
+/// @param handle  The texture handle.
+/// @return Its texture.
 static void* handle_texture_detour(void* handle) {
     const bool entered = enter(handle_resolved(handle));
     void* texture = g_real_handle_texture(handle);
@@ -441,6 +579,8 @@ typedef struct {
 
 /// Runs a handed-over shader resolve, on the thread that renders (worker_pool's caller, waiting for the recording
 /// threads): as the game would have, with its job wait able to help the job along.
+///
+/// @param context  The ShaderHandoff: receives the result.
 static void run_shader_resolve(void* context) {
     ShaderHandoff* handoff = context;
     handoff->result = g_real_shader_resolves[handoff->index](handoff->set, handoff->budget);
@@ -448,6 +588,11 @@ static void run_shader_resolve(void* context) {
 
 /// A shader set's resolve: when its file is still loading and this is a recording thread, handed to the thread that
 /// renders and waited for here. Not while this thread holds the lock: the thread that renders may be waiting for it.
+///
+/// @param index   Which shader resolve (an index into SHADER_RESOLVE_RVAS).
+/// @param set     The shader set.
+/// @param budget  What the game's bind passed: how long the load job may be waited for.
+/// @return The game's resolve's result.
 static uint64_t shader_resolve(const size_t index, void* set, void* budget) {
     const bool loading = read_pointer(set, SHADER_RESOLVE_PENDING[index]) != nullptr;
     const bool holding = atomic_load_explicit(&g_owner, memory_order_relaxed) == GetCurrentThreadId();
@@ -463,14 +608,25 @@ static uint64_t shader_resolve(const size_t index, void* set, void* budget) {
     return handoff.result;
 }
 
+/// Replacement for the shader set resolve FUN_1402962d0: shader_resolve.
+///
+/// @param set     The shader set.
+/// @param budget  What the game's bind passed.
+/// @return The resolve's result.
 static uint64_t shader_resolve_0_detour(void* set, void* budget) {
     return shader_resolve(0, set, budget);
 }
 
+/// Replacement for the shader set resolve FUN_1402ab7c0: shader_resolve.
+///
+/// @param set     The shader set.
+/// @param budget  What the game's bind passed.
+/// @return The resolve's result.
 static uint64_t shader_resolve_1_detour(void* set, void* budget) {
     return shader_resolve(1, set, budget);
 }
 
+/// Runs the game's resolve with a 0 ms budget on each noted resource whose load is still waiting, then forgets them.
 void wsmod_game_locks_finish_deferred() {
     const size_t taken = atomic_exchange_explicit(&g_deferred_count, 0, memory_order_relaxed);
     const size_t count = taken < DEFERRED_MAX ? taken : DEFERRED_MAX;
@@ -496,11 +652,18 @@ typedef struct {
 } Target;
 
 /// One function to hook, for wsmod_game_locks_install's list.
+///
+/// @param rva       Its address in the game's image.
+/// @param bytes     Its first 16 bytes, as this build has them.
+/// @param detour    The replacement.
+/// @param original  Receives what calls the game's function.
+/// @return The entry.
 static Target target(const uint32_t rva, const uint8_t* bytes, void* detour, void** original) {
     const Target made = {.rva = rva, .bytes = bytes, .detour = detour, .original = original};
     return made;
 }
 
+/// Lists every getter and resolve with its detour, checks all their bytes, then hooks them.
 bool wsmod_game_locks_install() {
     uint8_t resolve_bytes[RESOLVES][16];
     Target targets[2 * TEXTURE_KINDS + 3 + RESOLVES + 2 + SHADER_RESOLVES];

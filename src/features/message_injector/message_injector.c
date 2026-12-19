@@ -140,7 +140,7 @@ static void message_done([[maybe_unused]] void* context, [[maybe_unused]] const 
 
 /// Reads the settings and starts watching the message handler.
 ///
-/// @param settings  The [message_injector] section of settings.ini.
+/// @param settings  The [message_injector] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {
     static WSModMessageInjectorOptions options; // keep its patch off the stack
     char error[200];
