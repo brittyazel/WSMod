@@ -157,8 +157,9 @@ static PassPieces* g_pieces;
 
 /// How a pass is recorded.
 typedef enum {
-    /// The models' batches when they come in one run, in order, on the thread that renders and the recording
-    /// threads; the other handlers' before and after them on the thread that renders.
+    /// In the runner's order: each run of model batches recorded on the thread that renders and the recording
+    /// threads and played back, the other handlers' batches (and models' that must stay on the thread that renders,
+    /// draws_offscreen) drawn here in their places between the runs.
     RECORD_MODEL_RUN,
     /// The models' batches, wherever they are among the others, on the thread that renders and the recording
     /// threads; the other handlers' drawn here first. Only for a pass whose result does not depend on the order of
@@ -495,50 +496,79 @@ static size_t batch_recorders(const size_t count, const size_t available) {
     return wsmod_game_renderer_shaders_loaded() ? wsmod_work_recorders(count, MIN_BATCHES_PER_RECORDER, available) : 1;
 }
 
-/// Draws the noted batches of a RECORD_MODEL_RUN pass in the runner's order: other handlers' batches before the
-/// models' here, the models' recorded on the recorders and played back, other handlers' batches after them here.
-/// When another handler's batch comes between two of the models', or there are too few to share out, all are drawn
-/// here.
+/// Draws noted batch `index` here, on the thread that renders, as draw_batch, timing it for debug_log_passes.
+///
+/// @param index         The batch, in g_batches.
+/// @param drawn_before  The batch drawn just before on this context, or SIZE_MAX for none.
+static void draw_here(const size_t index, const size_t drawn_before) {
+    const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
+    draw_batch(index, drawn_before);
+    if (g_pieces) {
+        g_pieces->here_ticks += wsmod_clock_ticks() - start;
+        g_pieces->here_batches++;
+        g_pieces->here_items += g_batches[index].count;
+    }
+}
+
+/// Whether noted batch `index` can be recorded on another thread: a model batch that does not take the model draw's
+/// offscreen branch (logged once when one does).
+///
+/// @param index  The batch, in g_batches.
+/// @return True if it can.
+static bool recordable_model(const size_t index) {
+    if (g_batches[index].kind != MODEL_KIND) {
+        return false;
+    }
+    if (draws_offscreen(&g_batches[index])) {
+        say_offscreen("that batch is drawn by the game on the thread that renders, the others around it recorded");
+        return false;
+    }
+    return true;
+}
+
+/// Draws the noted batches of a RECORD_MODEL_RUN pass in the runner's order: each run of model batches that can be
+/// recorded (recordable_model) is recorded on the recorders and played back; every other batch, and a run too short
+/// to share out, is drawn here in its place. All are drawn here when a listener needs the pass on the immediate
+/// context. A batch drawn here after a run that was played back is drawn as the first of its pass (no `previous`):
+/// the immediate context does not hold what the run's last batch set.
 ///
 /// @param cost  The pass's sums for debug_log_cost.
 static void draw_model_run(WSModRecordCost* cost) {
+    const bool allowed = wsmod_d3d11_recording_allowed(wsmod_game_renderer_context());
+    size_t drawn_before = SIZE_MAX;
     size_t first = 0;
-    while (first < g_batch_count && g_batches[first].kind != MODEL_KIND) {
-        first++;
+    while (first < g_batch_count) {
+        if (!allowed || !recordable_model(first)) {
+            draw_here(first, drawn_before);
+            drawn_before = first++;
+            continue;
+        }
+        size_t end = first + 1;
+        while (end < g_batch_count && recordable_model(end)) {
+            end++;
+        }
+        const size_t recorders = batch_recorders(end - first, wsmod_recorders_count());
+        if (recorders < 2) {
+            for (size_t i = first; i < end; i++) {
+                draw_here(i, drawn_before);
+                drawn_before = i;
+            }
+        }
+        else {
+            g_batch_base = first;
+            WSModForkReport report;
+            const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
+            if (!wsmod_recorders_fork(end - first, recorders, record_batches, batch_weight, nullptr, &report)) {
+                wsmod_game_renderer_give_up("a command list of the models could not be finished");
+            }
+            if (g_pieces) {
+                g_pieces->fork_ticks += wsmod_clock_ticks() - start;
+            }
+            wsmod_record_cost_add(cost, &report);
+            drawn_before = SIZE_MAX;
+        }
+        first = end;
     }
-    size_t end = first;
-    while (end < g_batch_count && g_batches[end].kind == MODEL_KIND) {
-        end++;
-    }
-    size_t later = end;
-    while (later < g_batch_count && g_batches[later].kind != MODEL_KIND) {
-        later++;
-    }
-    bool offscreen = false;
-    for (size_t i = first; i < end && !offscreen; i++) {
-        offscreen = draws_offscreen(&g_batches[i]);
-    }
-    if (offscreen) {
-        say_offscreen("its pass is drawn by the game on the thread that renders");
-    }
-    const size_t recorders = batch_recorders(end - first, wsmod_recorders_count());
-    if (offscreen || later != g_batch_count || recorders < 2 ||
-        !wsmod_d3d11_recording_allowed(wsmod_game_renderer_context())) {
-        draw_batches(0, g_batch_count);
-        return;
-    }
-    draw_batches(0, first);
-    g_batch_base = first;
-    WSModForkReport report;
-    const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
-    if (!wsmod_recorders_fork(end - first, recorders, record_batches, batch_weight, nullptr, &report)) {
-        wsmod_game_renderer_give_up("a command list of the models could not be finished");
-    }
-    if (g_pieces) {
-        g_pieces->fork_ticks += wsmod_clock_ticks() - start;
-    }
-    wsmod_record_cost_add(cost, &report);
-    draw_batches(end, g_batch_count);
 }
 
 /// Records the model batches from `first` to before `end` of g_models (a recorder's run of them).

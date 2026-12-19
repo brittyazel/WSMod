@@ -5,8 +5,9 @@
 // once per batch. This hooks the runner and six handlers' draws. While the runner draws a recorded pass, each batch
 // is only noted, with a copy of its items; after it, the models' batches are shared out among the recorders (by
 // weight: items + 6 a batch, as measured), recorded and played back:
-//   - pass 0 of the main scene (the call returning to RVA 0x360368): when the models' batches come in one run, with
-//     the other handlers' batches drawn before and after them here as the runner would have;
+//   - pass 0 of the main scene (the call returning to RVA 0x360368): in the runner's order, each run of model batches
+//     recorded and played back, the other handlers' batches (and a model batch that draws into targets of its own,
+//     the model draw's offscreen branch) drawn here in their places between the runs;
 //   - pass 0 of the shadow map's view (returning to 0x361395): whose result does not depend on the order of its draws
 //     (depth only, the nearest wins), so all its model batches, wherever they are, with the other handlers' drawn
 //     here first. It is not sorted either: the runner's sort (FUN_1407c2470, also hooked) leaves its list as it is,
