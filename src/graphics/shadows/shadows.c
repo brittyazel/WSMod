@@ -46,6 +46,7 @@
 #include "../../platform/files.h"
 #include "../../platform/gpu_fence.h"
 #include "../../platform/gpu_timer.h"
+#include "../../platform/gpu_vendor.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
 
@@ -2830,6 +2831,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     if (!g_constants) {
         wsmod_log("shadows: could not make the shader that reads the game's constants; copying them directly");
     }
+    wsmod_gpu_note_threaded_optimization(device, "shadows");
     if (g_log_cost) {
         g_cost_timer = wsmod_gpu_timer_create(device, COST_SLOTS, "shadows");
         g_log_cost = g_cost_timer != nullptr;

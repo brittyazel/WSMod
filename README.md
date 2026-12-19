@@ -245,6 +245,10 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
   (`settings.ini` rejected, or `supply_arguments = no`, or the feature switched off with `enabled = no`).
 - **A patch shows `SKIPPED: bytes do not match`:** the manifest is for a different client build; this is the safety
   check working, not an error to bypass.
+- **A faint, warped copy of the scene (a "ghost") with `ssao` or `shadows` on, on an NVIDIA graphics card on
+  Windows:** NVIDIA's "Threaded optimization" causes it. In the NVIDIA Control Panel, open Manage 3D settings, then
+  Program Settings, choose `wildstar64.exe` and set **Threaded optimization** to **Off**. WSMod never changes your
+  driver's settings itself; on an NVIDIA card, `wsmod.log` says this once when the game starts.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](docs/RELEASING.md)), so a
   false positive is possible. Build it yourself from source if in doubt, or compare against the checksum
   published with a release.

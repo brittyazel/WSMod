@@ -45,6 +45,7 @@
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/d3d11_pass_state.h"
 #include "../../platform/gpu_timer.h"
+#include "../../platform/gpu_vendor.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 #include "../../utils/interval.h"
@@ -1191,6 +1192,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     if (!g_constants) {
         wsmod_log("ssao: could not make the shader that reads the game's camera; copying it directly");
     }
+    wsmod_gpu_note_threaded_optimization(device, "ssao");
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");
         g_log_cost = g_timer != nullptr;

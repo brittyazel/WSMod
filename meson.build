@@ -57,6 +57,7 @@ platform_sources = files(
     'src/platform/game_messages.c',
     'src/platform/gpu_fence.c',
     'src/platform/gpu_timer.c',
+    'src/platform/gpu_vendor.c',
     'src/platform/hook.c',
     'src/platform/log.c',
     'src/platform/memory.c',

@@ -28,5 +28,7 @@
 
 /// IID_ID3D11DeviceContext1, written out so the loader needs no GUID library.
 extern const GUID WSMOD_IID_ID3D11_DEVICE_CONTEXT1;
+/// IID_IDXGIDevice, written out the same way.
+extern const GUID WSMOD_IID_IDXGI_DEVICE;
 
 #endif
