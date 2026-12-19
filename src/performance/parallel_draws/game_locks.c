@@ -5,6 +5,8 @@
 
 #include "game_locks.h"
 
+#include "recorders.h"
+
 #include "../../platform/clock.h"
 #include "../../platform/game_image.h"
 #include "../../platform/hook.h"
@@ -151,8 +153,11 @@ static ShaderResolve* g_real_shader_resolves[SHADER_RESOLVES];
 static atomic_bool g_recording;
 static DWORD g_main_thread; ///< The thread that started the recording (the one that renders).
 /// The recording threads (wsmod_game_locks_add_recording_thread): with the thread that renders, the only ones that
-/// take the lock or leave resolves; the game's own threads (its streaming threads finishing loads) never do.
-static constexpr size_t RECORDING_THREADS_MAX = 16;
+/// take the lock or leave resolves; the game's own threads (its streaming threads finishing loads) never do. A
+/// recording thread missing from the list would be taken for one of the game's: it would make things without the lock
+/// and wait in the game's loader. So the list has room for every recorder but the main thread's.
+static constexpr size_t RECORDING_THREADS_MAX = WSMOD_MAX_RECORDERS - 1;
+static_assert(RECORDING_THREADS_MAX + 1 >= WSMOD_MAX_RECORDERS, "every recording thread must fit the list");
 static DWORD g_recording_threads[RECORDING_THREADS_MAX];
 static atomic_size_t g_recording_thread_count;
 static SRWLOCK g_lock = SRWLOCK_INIT;
@@ -239,10 +244,13 @@ void wsmod_game_locks_set_pool(WSModWorkerPool* pool) {
 
 void wsmod_game_locks_add_recording_thread(const DWORD id) {
     const size_t count = atomic_load_explicit(&g_recording_thread_count, memory_order_relaxed);
-    if (count < RECORDING_THREADS_MAX) {
-        g_recording_threads[count] = id;
-        atomic_store_explicit(&g_recording_thread_count, count + 1, memory_order_release);
+    if (count >= RECORDING_THREADS_MAX) {
+        wsmod_log("parallel_draws: more recording threads than game_locks can tell apart (%zu); thread %lu is not "
+                  "one of them", count, id);
+        return;
     }
+    g_recording_threads[count] = id;
+    atomic_store_explicit(&g_recording_thread_count, count + 1, memory_order_release);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
