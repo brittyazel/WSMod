@@ -150,6 +150,64 @@ static const uint8_t* pointer_at(const uint8_t* at) {
     return value;
 }
 
+/// The model draw's offscreen branch (FUN_1403283c0, build 16042): in pass 0, when the handler's owner (handler +0x10)
+/// has bit 0 of +0x570 set and the batch's first item is of kind 1, it pushes the renderer's render-target state
+/// (slots 63 and 64), draws into targets of its own, and pops it (slots 84, 69, 68). Those stacks are lists linked
+/// through the renderer (+0x2190, +0x2198) that a copy shares with the game's renderer, and slot 84 touches shared
+/// render targets and a global counter: on a copy they corrupt the game's lists (a crash later, in its render-target
+/// code). Such a batch is drawn by the game on the thread that renders. The kind: the first item's submesh entry
+/// (item +0x40) has an index (u16 at +0x16) into the model's (item +0x30) entries (+0x450, 0x60 bytes each), whose
+/// byte at +0x58 indexes the int table at the helper object's (PTR_140c65688) +0x450.
+static constexpr uint32_t HELPER_POINTER_RVA = 0xc65688;
+static constexpr size_t HELPER_KIND_TABLE = 0x450;
+static constexpr size_t HANDLER_OWNER = 0x10;
+static constexpr size_t OWNER_FLAGS = 0x570;
+static constexpr size_t ITEM_MODEL = 0x30;
+static constexpr size_t ITEM_SUBMESH = 0x40;
+static constexpr size_t SUBMESH_INDEX = 0x16;
+static constexpr size_t MODEL_ENTRIES = 0x450;
+static constexpr size_t ENTRY_SIZE = 0x60;
+static constexpr size_t ENTRY_KIND = 0x58;
+static constexpr int32_t OFFSCREEN_KIND = 1;
+
+static bool g_said_offscreen;
+
+/// Whether the model draw takes its offscreen branch for noted batch `b` (see above). When the owner's flag is set but
+/// what the kind is read from is missing, it says yes: drawn by the game, as it would have been.
+static bool draws_offscreen(const BatchCall* b) {
+    if (b->kind != MODEL_KIND || b->pass != 0 || b->count == 0) {
+        return false;
+    }
+    const uint8_t* owner = pointer_at((const uint8_t*)b->handler + HANDLER_OWNER);
+    if (!owner || (owner[OWNER_FLAGS] & 1) == 0) {
+        return false;
+    }
+    const uint8_t* item = g_items[b->first_item];
+    const uint8_t* model = item ? pointer_at(item + ITEM_MODEL) : nullptr;
+    const uint8_t* submesh = item ? pointer_at(item + ITEM_SUBMESH) : nullptr;
+    const uint8_t* entries = model ? pointer_at(model + MODEL_ENTRIES) : nullptr;
+    const uint8_t* const* helper = wsmod_game_image_rva_to_ptr(HELPER_POINTER_RVA, sizeof(void*));
+    const uint8_t* table = helper && *helper ? pointer_at(*helper + HELPER_KIND_TABLE) : nullptr;
+    if (!submesh || !entries || !table) {
+        return true;
+    }
+    uint16_t index;
+    memcpy(&index, submesh + SUBMESH_INDEX, sizeof index);
+    const uint8_t kind = entries[(size_t)index * ENTRY_SIZE + ENTRY_KIND];
+    int32_t value;
+    memcpy(&value, table + (size_t)kind * sizeof value, sizeof value);
+    return value == OFFSCREEN_KIND;
+}
+
+/// Logs, once, that batches of the offscreen branch were drawn on the thread that renders.
+static void say_offscreen(const char* how) {
+    if (!g_said_offscreen) {
+        g_said_offscreen = true;
+        wsmod_log("parallel_draws: a model batch draws into targets of its own (the model draw's offscreen branch): "
+                  "%s (logged once)", how);
+    }
+}
+
 /// Whether every batch the runner will draw for `pass` (its items whose mask has a bit of `mask`) has a handler whose
 /// draw is one of BATCH_DRAW_RVAS. A batch of any other handler would be drawn at once, inside the runner, ahead of
 /// every noted batch: such a pass is drawn as it was. Consecutive items mostly share a handler, which is looked at
@@ -301,8 +359,16 @@ static void draw_model_run(WSModRecordCost* cost) {
     while (later < g_batch_count && g_batches[later].kind != MODEL_KIND) {
         later++;
     }
+    bool offscreen = false;
+    for (size_t i = first; i < end && !offscreen; i++) {
+        offscreen = draws_offscreen(&g_batches[i]);
+    }
+    if (offscreen) {
+        say_offscreen("its pass is drawn by the game on the thread that renders");
+    }
     const size_t recorders = batch_recorders(end - first, wsmod_recorders_count());
-    if (later != g_batch_count || recorders < 2 || !wsmod_d3d11_recording_allowed(wsmod_game_renderer_context())) {
+    if (offscreen || later != g_batch_count || recorders < 2 ||
+        !wsmod_d3d11_recording_allowed(wsmod_game_renderer_context())) {
         draw_batches(0, g_batch_count);
         return;
     }
@@ -338,7 +404,7 @@ static void draw_any_order(WSModRecordCost* cost) {
     const bool room = wsmod_array_reserve((void**)&g_models, &g_model_capacity, g_batch_count, sizeof *g_models,
                                           NOTED_MINIMUM);
     for (size_t i = 0; room && i < g_batch_count; i++) {
-        if (g_batches[i].kind == MODEL_KIND) {
+        if (g_batches[i].kind == MODEL_KIND && !draws_offscreen(&g_batches[i])) {
             g_models[g_model_count++] = i;
         }
     }
@@ -349,7 +415,10 @@ static void draw_any_order(WSModRecordCost* cost) {
     }
     size_t drawn_before = SIZE_MAX;
     for (size_t i = 0; i < g_batch_count; i++) {
-        if (g_batches[i].kind != MODEL_KIND) {
+        if (g_batches[i].kind != MODEL_KIND || draws_offscreen(&g_batches[i])) {
+            if (g_batches[i].kind == MODEL_KIND) {
+                say_offscreen("the batch is drawn by the game on the thread that renders");
+            }
             draw_batch(i, drawn_before);
             drawn_before = i;
         }

@@ -9,8 +9,10 @@
 #include "work_plan.h"
 
 #include "../../platform/com.h"
+#include "../../platform/game_image.h"
 #include "../../platform/log.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 /// The renderer's slots for constants (C_140b61270): Begin returns where to write, End unmaps and binds them.
@@ -174,6 +176,36 @@ static void end(uint8_t* renderer, const Stage stage) {
     }
 }
 
+/// The renderer's render-target pushes (slots 63 and 64), which a copy must never make: render_queue draws the
+/// batches that would (the model draw's offscreen branch) on the thread that renders. A copy's slots log, once, if
+/// one is made anyway, then do what the game's would.
+static constexpr size_t TARGETS_PUSH_SLOT = 0x1f8 / 8; // FUN_140280320
+static constexpr size_t TARGETS_PUSH_2_SLOT = 0x200 / 8; // FUN_140280360
+static constexpr uint32_t RENDERER_VTABLE_RVA = 0xb61270;
+
+/// A render-target push: takes only the renderer.
+typedef void __attribute__((ms_abi)) TargetsPush(uint8_t* renderer);
+
+static atomic_bool g_said_push;
+
+/// Calls the game's slot `slot` after logging, once, that a copy reached it.
+static void push_anyway(uint8_t* renderer, const size_t slot) {
+    if (!atomic_exchange(&g_said_push, true)) {
+        wsmod_log("parallel_draws: a recorded draw pushed the render-target state (slot %zu): a batch that should "
+                  "have been drawn by the game was recorded (logged once)", slot);
+    }
+    TargetsPush* const* vtable = wsmod_game_image_rva_to_ptr(RENDERER_VTABLE_RVA, WSMOD_RENDERER_SLOTS * sizeof(void*));
+    vtable[slot](renderer);
+}
+
+static void __attribute__((ms_abi)) targets_push(uint8_t* renderer) {
+    push_anyway(renderer, TARGETS_PUSH_SLOT);
+}
+
+static void __attribute__((ms_abi)) targets_push_2(uint8_t* renderer) {
+    push_anyway(renderer, TARGETS_PUSH_2_SLOT);
+}
+
 /// Slot 32 of a copy.
 static void*__attribute__((ms_abi)) vs_begin(uint8_t* renderer, const uint64_t bytes, const uint32_t slot,
                                              const int32_t extra, const uint32_t min_bytes) {
@@ -204,6 +236,8 @@ void* const* wsmod_renderer_copy_replacements() {
     table[VS_END_SLOT] = (void*)vs_end;
     table[PS_BEGIN_SLOT] = (void*)ps_begin;
     table[PS_END_SLOT] = (void*)ps_end;
+    table[TARGETS_PUSH_SLOT] = (void*)targets_push;
+    table[TARGETS_PUSH_2_SLOT] = (void*)targets_push_2;
     return table;
 }
 

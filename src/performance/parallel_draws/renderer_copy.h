@@ -8,7 +8,11 @@
 //
 //   +0x0000          vtable           the router's table for copies: the original methods, except slots 32-35
 //                                     (the vertex and pixel shaders' constants Begin and End), which use the copy's
-//                                     own ring of constant buffers (below)
+//                                     own ring of constant buffers (below), and 63-64 (render-target pushes, which a
+//                                     copy must never make: logged if one is)
+//   +0x2190/+0x2198  render targets   stacks of nodes linked through the renderer that a copy shares with the game's:
+//                                     a push or pop on a copy corrupts the game's (render_queue keeps the batches that
+//                                     would on the thread that renders)
 //   +0x0008-+0x18c0  the base class   copied, as is; the draws read it. Within it:
 //     +0x0470-+0x0488  running counts six uint32_t totals every draw adds to (draws, primitives and the like). A
 //                                     later pass reads them: carried back after playback, the game's renderer gets
