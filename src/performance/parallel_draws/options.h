@@ -66,7 +66,7 @@ typedef struct {
 /// Call to work out how many recorders there are, the main thread counted.
 ///
 /// @param options       The settings.
-/// @param job_workers   The job system's workers as job_workers set them (wsmod_process_job_workers), or 0 when it
+/// @param job_workers   The job system's workers as job_workers set them (wsmod_job_system_workers), or 0 when it
 ///                      did not: then the game's own count, one per logical CPU.
 /// @param logical_cpus  The machine's logical CPUs.
 /// @return The setting, or for auto the job system's workers; at least 1 (the main thread), at most the logical CPUs

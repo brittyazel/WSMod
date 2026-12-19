@@ -14,6 +14,7 @@
 #include "state_maps.h"
 #include "terrain.h"
 
+#include "../../core/job_system.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
@@ -73,7 +74,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("parallel_draws: the renderer's code is not the build this knows, nothing changed");
         return;
     }
-    const uint32_t recorders = wsmod_parallel_draws_recorders(&options, wsmod_process_job_workers(),
+    const uint32_t recorders = wsmod_parallel_draws_recorders(&options, wsmod_job_system_workers(),
                                                               wsmod_process_logical_cpus());
     const uint32_t threads = recorders - 1; // the main thread is one of them
     wsmod_game_renderer_install(threads);

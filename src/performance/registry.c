@@ -10,7 +10,7 @@
 #include "parallel_poses/parallel_poses.h"
 
 // the order they run in: job_workers first, as it says how many workers the job system gets, which the others'
-// `auto` thread counts follow (wsmod_process_job_workers)
+// `auto` thread counts follow (wsmod_job_system_workers)
 static const WSModFeature* const FEATURES[] = {
         &wsmod_job_workers_feature,
         &wsmod_parallel_draws_feature,

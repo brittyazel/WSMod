@@ -21,6 +21,7 @@
 #include "model_set.h"
 #include "options.h"
 
+#include "../../core/job_system.h"
 #include "../../platform/clock.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
@@ -468,7 +469,7 @@ static void apply(const WSModIniSection* settings) {
     g_options = options;
     g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_poses_off", 1000);
-    const uint32_t threads = wsmod_parallel_poses_threads(&options, wsmod_process_job_workers(),
+    const uint32_t threads = wsmod_parallel_poses_threads(&options, wsmod_job_system_workers(),
                                                           wsmod_process_logical_cpus());
     if (!wsmod_hook_install(POSE_RVA, (void*)pose_detour, (void**)&g_real_pose)) {
         wsmod_log("parallel_poses: hook failed, nothing changed");

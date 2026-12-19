@@ -13,6 +13,7 @@
 #include "level_dispatch.h"
 #include "options.h"
 
+#include "../../core/job_system.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -96,14 +97,14 @@ static void apply(const WSModIniSection* settings) {
     const uint32_t logical_cpus = wsmod_process_logical_cpus();
     const uint32_t game_count = logical_cpus < WSMOD_JOB_WORKERS_MAX_WORKERS ? logical_cpus
                                                                               : WSMOD_JOB_WORKERS_MAX_WORKERS;
-    wsmod_process_set_job_workers(wsmod_job_workers_count(&options, game_count, g_physical_cores));
+    wsmod_job_system_set_workers(wsmod_job_workers_count(&options, game_count, g_physical_cores));
     if (options.workers_auto) {
         wsmod_log("job_workers: the job system will get a worker thread for every core (%u cores)",
                   g_physical_cores);
     }
     else {
         wsmod_log("job_workers: the job system will get %u worker threads (asked for %u, at most one per logical CPU)",
-                  wsmod_process_job_workers(), options.workers);
+                  wsmod_job_system_workers(), options.workers);
     }
 }
 
