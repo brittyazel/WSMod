@@ -172,8 +172,8 @@ bool wsmod_version_proxy_init() {
     return true;
 }
 
-/// Shared first line of every wrapper below. If the real function was not found, fails the call with a
-/// proper error code and returns `failure`; otherwise falls through.
+/// Shared first line of the wrappers below (all but VerFindFile's, which also empty their buffers). If the real
+/// function was not found, fails the call with a proper error code and returns `failure`; otherwise falls through.
 #define REQUIRE(fn, failure) do { if (!real.fn) { SetLastError(ERROR_PROC_NOT_FOUND); return failure; } } while (0)
 
 /// Forwards GetFileVersionInfoA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
@@ -234,46 +234,79 @@ DWORD WINAPI proxy_GetFileVersionInfoSizeExW(const DWORD flags, const LPCWSTR fi
     return real.GetFileVersionInfoSizeExW(flags, filename, handle);
 }
 
-/// Forwards VerFindFileA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
-/// lacks it.
+/// Gives back an empty string in a directory buffer that VerFindFile would have filled, when the real function is
+/// missing: so a caller finds nothing there rather than whatever the buffer held.
+///
+/// @param buffer  The buffer, or nullptr.
+/// @param length  Its length in characters on the way in; set to 1 (the terminator) when the buffer takes it.
+static void empty_directory_a(LPSTR buffer, PUINT length) {
+    if (buffer && length && *length >= 1) {
+        buffer[0] = '\0';
+        *length = 1;
+    }
+}
+
+/// The wide-character version of empty_directory_a.
+///
+/// @param buffer  The buffer, or nullptr.
+/// @param length  Its length in characters on the way in; set to 1 (the terminator) when the buffer takes it.
+static void empty_directory_w(LPWSTR buffer, PUINT length) {
+    if (buffer && length && *length >= 1) {
+        buffer[0] = L'\0';
+        *length = 1;
+    }
+}
+
+/// Forwards VerFindFileA to the real VERSION.dll unchanged. Its VFF_* bits have no failure value, so if the real
+/// DLL lacks it, it returns 0 with both directories empty and the last error ERROR_PROC_NOT_FOUND.
 DWORD WINAPI proxy_VerFindFileA(const DWORD flags, const LPCSTR file_name, const LPCSTR windows_dir,
                                 const LPCSTR app_dir, LPSTR current_dir,
                                 PUINT current_dir_length, LPSTR destination_dir, PUINT destination_dir_length) {
-    REQUIRE(VerFindFileA, 0);
+    if (!real.VerFindFileA) {
+        empty_directory_a(current_dir, current_dir_length);
+        empty_directory_a(destination_dir, destination_dir_length);
+        SetLastError(ERROR_PROC_NOT_FOUND);
+        return 0;
+    }
     return real.VerFindFileA(flags, file_name, windows_dir, app_dir, current_dir, current_dir_length, destination_dir,
                              destination_dir_length);
 }
 
-/// Forwards VerFindFileW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
-/// lacks it.
+/// Forwards VerFindFileW to the real VERSION.dll unchanged. Its VFF_* bits have no failure value, so if the real
+/// DLL lacks it, it returns 0 with both directories empty and the last error ERROR_PROC_NOT_FOUND.
 DWORD WINAPI proxy_VerFindFileW(const DWORD flags, const LPCWSTR file_name, const LPCWSTR windows_dir,
                                 const LPCWSTR app_dir,
                                 LPWSTR current_dir, PUINT current_dir_length, LPWSTR destination_dir,
                                 PUINT destination_dir_length) {
-    REQUIRE(VerFindFileW, 0);
+    if (!real.VerFindFileW) {
+        empty_directory_w(current_dir, current_dir_length);
+        empty_directory_w(destination_dir, destination_dir_length);
+        SetLastError(ERROR_PROC_NOT_FOUND);
+        return 0;
+    }
     return real.VerFindFileW(flags, file_name, windows_dir, app_dir, current_dir, current_dir_length, destination_dir,
                              destination_dir_length);
 }
 
-/// Forwards VerInstallFileA to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
-/// lacks it.
+/// Forwards VerInstallFileA to the real VERSION.dll unchanged. If the real DLL lacks it, it returns
+/// VIF_CANNOTREADSRC with the last error ERROR_PROC_NOT_FOUND: 0 would mean the file was installed.
 DWORD WINAPI proxy_VerInstallFileA(const DWORD flags, const LPCSTR source_file_name, const LPCSTR destination_file_name,
                                    const LPCSTR source_dir, const LPCSTR destination_dir, const LPCSTR current_dir,
                                    LPSTR temp_file,
                                    PUINT temp_file_length) {
-    REQUIRE(VerInstallFileA, 0);
+    REQUIRE(VerInstallFileA, VIF_CANNOTREADSRC);
     return real.VerInstallFileA(flags, source_file_name, destination_file_name, source_dir, destination_dir,
                                 current_dir, temp_file, temp_file_length);
 }
 
-/// Forwards VerInstallFileW to the real VERSION.dll unchanged; fails with ERROR_PROC_NOT_FOUND if the real DLL
-/// lacks it.
+/// Forwards VerInstallFileW to the real VERSION.dll unchanged. If the real DLL lacks it, it returns
+/// VIF_CANNOTREADSRC with the last error ERROR_PROC_NOT_FOUND: 0 would mean the file was installed.
 DWORD WINAPI proxy_VerInstallFileW(const DWORD flags, const LPCWSTR source_file_name,
                                    const LPCWSTR destination_file_name,
                                    const LPCWSTR source_dir, const LPCWSTR destination_dir, const LPCWSTR current_dir,
                                    LPWSTR temp_file,
                                    PUINT temp_file_length) {
-    REQUIRE(VerInstallFileW, 0);
+    REQUIRE(VerInstallFileW, VIF_CANNOTREADSRC);
     return real.VerInstallFileW(flags, source_file_name, destination_file_name, source_dir, destination_dir,
                                 current_dir, temp_file, temp_file_length);
 }

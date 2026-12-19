@@ -162,11 +162,11 @@ def load(path):
     return {k: [tuple(e) for e in v] for k, v in seen.items()}
 
 
-def short(v, depth=0):
+def short(v):
     """Returns the decoded value `v` as one line: lists show their first three elements, numbers above 255 are in hex,
-    and strings are cut at 40 characters. `depth` is how deep in `v`'s parents this is (not used to limit it)."""
-    if isinstance(v, dict): return '{' + ', '.join('%s=%s' % (k, short(x, depth + 1)) for k, x in v.items()) + '}'
-    if isinstance(v, list): return '[%d: ' % len(v) + ', '.join(short(x, depth + 1) for x in v[:3]) + (
+    and strings are cut at 40 characters."""
+    if isinstance(v, dict): return '{' + ', '.join('%s=%s' % (k, short(x)) for k, x in v.items()) + '}'
+    if isinstance(v, list): return '[%d: ' % len(v) + ', '.join(short(x) for x in v[:3]) + (
         ' ...' if len(v) > 3 else '') + ']'
     if isinstance(v, int) and v > 255: return hex(v)
     if isinstance(v, str) and len(v) > 40: return repr(v[:40]) + '...'

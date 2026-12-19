@@ -78,10 +78,10 @@ static uint64_t hash_bytes(const uint8_t* bytes, const size_t size) {
 ///
 /// @param cipher  The cipher object the game passed.
 static void log_key_if_new(void* cipher) {
-    uint8_t key[CIPHER_KEY_BYTES + 8];
+    uint8_t key[CIPHER_KEY_BYTES];
     const uint64_t address = (uint64_t)(uintptr_t)cipher;
-    if (!wsmod_memory_read(address + CIPHER_KEY_OFFSET, key, CIPHER_KEY_BYTES) ||
-        !wsmod_memory_read(address + 0xa8, key + CIPHER_KEY_BYTES, 8)) {
+    // only the key: the running state at +0xa8 changes with every packet, so it would make each one look new
+    if (!wsmod_memory_read(address + CIPHER_KEY_OFFSET, key, CIPHER_KEY_BYTES)) {
         return;
     }
     const uint64_t hash = hash_bytes(key, CIPHER_KEY_BYTES);

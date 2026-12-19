@@ -513,12 +513,15 @@ static void record_draw(ID3D11DeviceContext* context, const char* call, const UI
     g_pending = true;
 }
 
-/// Tells whether a call should be logged: a capture is running and it is the game's immediate context.
+/// Tells whether a call should be logged: it is the game's immediate context and a capture is running. The context is
+/// checked first: the hooks also run for other threads' (deferred) contexts, and only the thread that renders, which
+/// alone uses the immediate context, may read the capture state it writes.
 ///
 /// @param context  The context the call was made on.
 /// @return True if the call should be logged.
 static bool capturing_on(const ID3D11DeviceContext* context) {
-    return g_capturing && context == atomic_load_explicit(&g_context, memory_order_relaxed);
+    const bool immediate = context == atomic_load_explicit(&g_context, memory_order_relaxed);
+    return immediate && g_capturing;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

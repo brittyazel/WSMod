@@ -92,7 +92,8 @@ DWORD WINAPI proxy_GetFileVersionInfoSizeExW(DWORD flags, LPCWSTR filename, LPDW
 /// @param current_dir_length      Room in `current_dir`, in characters; receives the length used.
 /// @param destination_dir         Receives the folder the file should be installed in.
 /// @param destination_dir_length  Room in `destination_dir`, in characters; receives the length used.
-/// @return The real function's VFF_* bits, or 0 if the real DLL lacks the function.
+/// @return The real function's VFF_* bits; if the real DLL lacks the function, 0 with both directories
+///         given back empty (last error ERROR_PROC_NOT_FOUND).
 DWORD WINAPI proxy_VerFindFileA(DWORD flags, LPCSTR file_name, LPCSTR windows_dir, LPCSTR app_dir, LPSTR current_dir,
                                 PUINT current_dir_length, LPSTR destination_dir, PUINT destination_dir_length);
 /// Not called by name: Windows routes the game's call to VerFindFileW here, through the export table in
@@ -106,7 +107,8 @@ DWORD WINAPI proxy_VerFindFileA(DWORD flags, LPCSTR file_name, LPCSTR windows_di
 /// @param current_dir_length      Room in `current_dir`, in characters; receives the length used.
 /// @param destination_dir         Receives the folder the file should be installed in.
 /// @param destination_dir_length  Room in `destination_dir`, in characters; receives the length used.
-/// @return The real function's VFF_* bits, or 0 if the real DLL lacks the function.
+/// @return The real function's VFF_* bits; if the real DLL lacks the function, 0 with both directories
+///         given back empty (last error ERROR_PROC_NOT_FOUND).
 DWORD WINAPI proxy_VerFindFileW(DWORD flags, LPCWSTR file_name, LPCWSTR windows_dir, LPCWSTR app_dir,
                                 LPWSTR current_dir, PUINT current_dir_length, LPWSTR destination_dir,
                                 PUINT destination_dir_length);
@@ -121,7 +123,8 @@ DWORD WINAPI proxy_VerFindFileW(DWORD flags, LPCWSTR file_name, LPCWSTR windows_
 /// @param current_dir            The folder of its current version, from VerFindFile.
 /// @param temp_file              Receives the name of the temporary copy, if one is left.
 /// @param temp_file_length       Room in `temp_file`, in characters; receives the length used.
-/// @return The real function's VIF_* bits (0 is success), or 0 if the real DLL lacks the function.
+/// @return The real function's VIF_* bits (0 is success); VIF_CANNOTREADSRC if the real DLL lacks the
+///         function (last error ERROR_PROC_NOT_FOUND), so a caller sees that nothing was installed.
 DWORD WINAPI proxy_VerInstallFileA(DWORD flags, LPCSTR source_file_name, LPCSTR destination_file_name,
                                    LPCSTR source_dir, LPCSTR destination_dir, LPCSTR current_dir, LPSTR temp_file,
                                    PUINT temp_file_length);
@@ -136,7 +139,8 @@ DWORD WINAPI proxy_VerInstallFileA(DWORD flags, LPCSTR source_file_name, LPCSTR 
 /// @param current_dir            The folder of its current version, from VerFindFile.
 /// @param temp_file              Receives the name of the temporary copy, if one is left.
 /// @param temp_file_length       Room in `temp_file`, in characters; receives the length used.
-/// @return The real function's VIF_* bits (0 is success), or 0 if the real DLL lacks the function.
+/// @return The real function's VIF_* bits (0 is success); VIF_CANNOTREADSRC if the real DLL lacks the
+///         function (last error ERROR_PROC_NOT_FOUND), so a caller sees that nothing was installed.
 DWORD WINAPI proxy_VerInstallFileW(DWORD flags, LPCWSTR source_file_name, LPCWSTR destination_file_name,
                                    LPCWSTR source_dir, LPCWSTR destination_dir, LPCWSTR current_dir, LPWSTR temp_file,
                                    PUINT temp_file_length);
