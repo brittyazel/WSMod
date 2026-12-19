@@ -5,8 +5,10 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 ## Code standards
 - **Clean, modular, small.** One job per module, in four layers, with tools kept apart from what is done with
   them. `src/utils/` holds small generic helpers that depend on nothing else in the project. `src/platform/` is
-  the raw, dangerous base: everything that touches Windows, the game image, memory or hooks. `src/core/` is the
-  machinery built on those: patch engine, manifest parser, mod loader. `src/features/<name>/` is
+  the dangerous base: everything that touches Windows, the game's code or Direct3D 11, including the shared hooks
+  features register with instead of hooking the same function each. `src/core/` is WSMod's own rules, built on
+  those without touching Windows: the feature contract and settings files, the command-line chain, patches, the mod
+  loader. `src/features/<name>/` is
   one feature (a fix or an enhancement) per folder, built on the layers below. `src/startup.c` orders them all at startup. A feature is never implemented inside the core or
   platform, the core never names a feature, and features never include each other. Core code never calls Windows
   itself; a feature may include Windows headers to write the detour for a system API. Anything in `src/utils/`

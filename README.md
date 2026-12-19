@@ -191,9 +191,9 @@ enabled = no
 |---|---|
 | `src/proxy/` | the `VERSION.dll` stand-in (forwarding only, no logic) |
 | `src/utils/` | small generic helpers with no dependencies: byte patterns, string helpers, DXBC (shader bytecode) framing and checksum (host-tested) |
-| `src/platform/` | the raw base: every call into Windows and the game process (game image/RVA helpers, memory writes, hooks, the shared Direct3D 11 hooks, files, DLL loading, process facts, stack traces, log); the Direct3D 11 modules in `d3d11/`, the game's own in `game/` |
+| `src/platform/` | everything that touches Windows, the game's code or Direct3D 11: memory writes, hooks, files, DLL loading, process facts, threads, stack traces, log, and the shared hooks features register with instead of hooking the same function each; the Direct3D 11 modules in `d3d11/`, those about the game's own code in `game/` |
 | `src/startup.c` | the startup order (features, then patches, then mods) and the entry-point hook |
-| `src/core/` | the machinery: patch engine, manifest parser, mod loader, the command-line step chain. It never names a feature |
+| `src/core/` | WSMod's own rules, with no Windows calls of its own: what a feature is and its settings files, the command-line step chain, `patches.ini`, the mod loader. It never names a feature |
 | `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
 | `src/performance/` | the features that make the game run faster (`job_workers`, `parallel_draws`, `parallel_poses`), each a feature like those in `src/features/` and held to the same rules |
 | `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`), each a feature like those in `src/features/` and held to the same rules; they share the Direct3D 11 hooks in `src/platform/d3d11/` |

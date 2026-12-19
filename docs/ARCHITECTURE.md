@@ -32,10 +32,13 @@ Four layers, each allowed to use only those above it in this list:
 
 - `src/utils/`: small generic helpers. They depend on nothing else in the project (no Windows headers, no
   platform, no core, no features), so any layer may use them, and the unit tests build them natively.
-- `src/platform/`: the raw base. Every call into Windows, the game image, memory or hooks lives here and is
-  exposed as a small checked API with no policy in it. It never includes core or features.
-- `src/core/`: the machinery: the patch engine, the manifest parser, the mod loader. Built on utils and
-  platform. No Windows headers, and it never includes a feature.
+- `src/platform/`: everything that touches Windows, the game's code or Direct3D 11: memory, hooks, files, the
+  game image, threads, the GPU. Mostly small checked wrappers, plus the shared hooks that features meet at instead
+  of hooking the same function each (`d3d11/hooks`, `game/messages`), since MinHook hooks a function only once. It
+  holds no feature's policy, and it never includes core or features.
+- `src/core/`: WSMod's own rules, written without touching Windows: what a feature is and how its settings files
+  work, the steps run at startup (the command-line chain, `patches.ini`), and the mods' API. Built on utils and
+  platform. No Windows headers (every call into Windows goes through platform), and it never includes a feature.
 - `src/features/<name>/`: one folder per feature, built on core, platform and utils. A feature may include Windows headers
   (to write the detour for a system API) but never another feature. `src/features/registry.c` is the one place that
   lists them all.
@@ -183,7 +186,8 @@ the other in each step below.
    `SETTINGS_ORDER`. A `static_assert` in each checks that the groups hold every feature.
 
 Nothing in `core`, `platform` or `proxy` changes. If a feature needs something the platform does not offer yet (a new
-kind of hook, a new fact about the process), add that to the platform as a plain tool, not as feature logic.
+kind of hook, a new fact about the process), add that to the platform as a plain tool, not as feature logic. If two
+features need the same hook, it becomes a shared one in platform that each registers with, like `d3d11/hooks`.
 
 ## Rules the code follows
 

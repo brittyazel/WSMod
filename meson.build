@@ -40,8 +40,8 @@ add_project_arguments('-DWSMOD_VERSION="@0@"'.format(meson.project_version()), l
 # accidentally public and fails the build
 add_project_arguments('-Wmissing-prototypes', language : 'c')
 
-# src/platform/: the raw, dangerous base. Everything that touches Windows, the game image, memory
-# or hooks lives here and exposes a small checked API to the rest of the loader.
+# src/platform/: the dangerous base. Everything that touches Windows, the game's code or Direct3D 11 lives here,
+# as small checked APIs and the shared hooks features register with; general modules at the top, d3d11/ and game/.
 platform_sources = files(
     'src/platform/clock.c',
     'src/platform/com.c',
@@ -78,8 +78,8 @@ utils_sources = files(
     'src/utils/text.c'
 )
 
-# src/core/: the machinery: patch engine, manifest parser, mod loader. Built only on utils and the platform
-# API; it never names a feature.
+# src/core/: WSMod's own rules: the feature contract, settings files, command-line chain, patches and mod loader.
+# Built only on utils and the platform API, with no Windows headers; it never names a feature.
 core_sources = files(
     'src/core/command_line.c',
     'src/core/manifest.c',
