@@ -128,7 +128,10 @@ void wsmod_d3d11_recording_begin(ID3D11DeviceContext* immediate, ID3D11DeviceCon
 void wsmod_d3d11_recording_end(ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred);
 
 /// Call right before playing command lists of the game's recorded draws back on the immediate context, on the thread
-/// that renders: tells each listener's before_played_back.
+/// that renders: tells each listener's before_played_back. Until wsmod_d3d11_played_back, the immediate context's
+/// draws and target binds are not passed to the listeners: Windows' D3D11 runtime plays a command list back by calling
+/// the immediate context's own methods when the driver does not record command lists itself (AMD's), and the
+/// listeners had those draws when they were recorded.
 ///
 /// @param immediate  The immediate context.
 void wsmod_d3d11_playing_back(ID3D11DeviceContext* immediate);

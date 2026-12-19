@@ -135,6 +135,10 @@ static SetTargetsAndViews* g_real_set_targets_and_views;
 // the draws
 
 static WSModD3D11Draw g_draw; // the immediate context's draw being made now (only its thread writes it)
+// Recorded command lists are being played back on the immediate context (thread that renders). Windows' D3D11 runtime,
+// when the driver does not record command lists itself (AMD's), plays one back by calling the immediate context's own
+// methods, through these hooks: its draws were given to the listeners when they were recorded, so not again.
+static bool g_playing_back;
 
 // the deferred contexts whose draws are the game's, recorded on other threads (wsmod_d3d11_watch_deferred): one per
 // parallel_draws recorder, up to 32
@@ -200,6 +204,9 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Dr
         // a deferred context that shares the immediate context's draw calls comes through here too
         return before_recorded_draw(c, watched_index(c), draw);
     }
+    if (g_playing_back) {
+        return nullptr; // a recorded draw played back: the listeners had it when it was recorded
+    }
     g_draw = *draw;
     ID3D11PixelShader* instead = nullptr;
     if (g_cost_on) {
@@ -226,6 +233,9 @@ static void after_draw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         // a deferred context that shares the immediate context's draw calls comes through here too
         after_recorded_draw(c, watched_index(c), draw);
+        return;
+    }
+    if (g_playing_back) {
         return;
     }
     for (size_t i = 0; i < g_listener_count; i++) {
@@ -324,8 +334,8 @@ static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext*
 
 static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
-    if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
-        return;
+    if (c != atomic_load_explicit(&g_context, memory_order_relaxed) || g_playing_back) {
+        return; // a deferred context's, or a recorded bind played back
     }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_set_targets) {
@@ -621,6 +631,12 @@ static bool hook_deferred(const ID3D11DeviceContext* deferred) {
             (void*)immediate->lpVtbl->Draw, (void*)immediate->lpVtbl->DrawIndexed,
             (void*)immediate->lpVtbl->DrawInstanced, (void*)immediate->lpVtbl->DrawIndexedInstanced,
         };
+    size_t shared_count = 0;
+    for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
+        shared_count += methods[i].target == shared[i] ? 1 : 0;
+    }
+    wsmod_log("d3d11: deferred contexts share %zu of the immediate context's 4 draw methods (%s)", shared_count,
+              shared_count == 4 ? "their draws come through its hooks" : "theirs are hooked apart");
     for (size_t i = 0; i < sizeof methods / sizeof methods[0]; i++) {
         if (methods[i].target == shared[i]) {
             continue;
@@ -675,9 +691,11 @@ void wsmod_d3d11_playing_back(ID3D11DeviceContext* immediate) {
             g_listeners[i]->before_played_back(immediate);
         }
     }
+    g_playing_back = true; // after the listeners: what they put on the immediate context now is theirs
 }
 
 void wsmod_d3d11_played_back(ID3D11DeviceContext* immediate) {
+    g_playing_back = false; // before the listeners: what they do now is theirs again
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->after_played_back) {
             g_listeners[i]->after_played_back(immediate);

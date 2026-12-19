@@ -145,6 +145,15 @@ typedef struct {
 
 static MapPass g_map_pass;
 
+// with debug_log_recorded: how the map's draws recorded on other threads (parallel_draws) are given ours
+static bool g_log_recorded;
+static atomic_ullong g_rec_into_map; ///< Recordings begun while the map pass was on,
+static atomic_ullong g_rec_sessions; ///< of them given a map pass of their own,
+static atomic_ullong g_rec_draws; ///< and the draws they were given ours for.
+static atomic_bool g_rec_sample_due; ///< Log the next recorded draw into the map in detail,
+static atomic_bool g_imm_sample_due; ///< and the next one on the immediate context.
+static ULONGLONG g_rec_next_log;
+
 /// One of the shadow-map draws caught.
 typedef struct {
     ID3D11VertexShader* vertex; // identity only
@@ -1682,6 +1691,60 @@ static void map_draw(ID3D11DeviceContext* c, MapPass* pass) {
     pass->active = true;
 }
 
+/// map_draw, and with debug_log_recorded when a sample is due: the context's viewport and the pass before it, and the
+/// viewport and rasterizer state bound after it, logged.
+static void map_draw_logged(ID3D11DeviceContext* c, MapPass* pass, atomic_bool* due, const char* where) {
+    if (!g_log_recorded || !atomic_exchange_explicit(due, false, memory_order_relaxed)) {
+        map_draw(c, pass);
+        return;
+    }
+    D3D11_VIEWPORT before[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT before_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext_RSGetViewports(c, &before_count, before);
+    const bool was_active = pass->active;
+    const bool was_swapped = pass->viewport_swapped;
+    const D3D11_VIEWPORT was_bound = pass->bound_viewport;
+    map_draw(c, pass);
+    D3D11_VIEWPORT after[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT after_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext_RSGetViewports(c, &after_count, after);
+    ID3D11RasterizerState* raster = nullptr;
+    ID3D11DeviceContext_RSGetState(c, &raster);
+    D3D11_RASTERIZER_DESC desc = {};
+    if (raster) {
+        ID3D11RasterizerState_GetDesc(raster, &desc);
+        ID3D11RasterizerState_Release(raster);
+    }
+    const D3D11_VIEWPORT none = {};
+    const D3D11_VIEWPORT* b = before_count ? &before[0] : &none;
+    const D3D11_VIEWPORT* a = after_count ? &after[0] : &none;
+    wsmod_log("shadows: recorded check, %s (thread %lu): read %u viewports, first %.1f %.1f %.0fx%.0f; the pass was %s"
+              ", ours %s, bound %.1f %.1f %.0fx%.0f; after: %u viewports, first %.1f %.1f %.0fx%.0f, swapped %s; "
+              "rasterizer %s, depth bias %d, slope %.3f, scissor %s", where, GetCurrentThreadId(), before_count,
+              (double)b->TopLeftX, (double)b->TopLeftY, (double)b->Width, (double)b->Height,
+              was_active ? "on" : "not begun", was_swapped ? "bound" : "not bound", (double)was_bound.TopLeftX,
+              (double)was_bound.TopLeftY, (double)was_bound.Width, (double)was_bound.Height, after_count,
+              (double)a->TopLeftX, (double)a->TopLeftY, (double)a->Width, (double)a->Height,
+              pass->viewport_swapped ? "yes" : "no", raster ? (pass->raster_swapped ? "ours" : "the game's") : "none",
+              desc.DepthBias, (double)desc.SlopeScaledDepthBias, desc.ScissorEnable ? "on" : "off");
+}
+
+/// With debug_log_recorded, every 10 seconds on the thread that renders: the recordings' counts, and a sample of
+/// each kind of draw into the map asked for.
+static void recorded_log() {
+    const ULONGLONG now = GetTickCount64();
+    if (!g_log_recorded || now < g_rec_next_log) {
+        return;
+    }
+    g_rec_next_log = now + 10000;
+    wsmod_log("shadows: recorded, in 10 s: %llu recordings begun during the map pass, %llu given ours, %llu of their "
+              "draws given ours", (unsigned long long)atomic_exchange(&g_rec_into_map, 0),
+              (unsigned long long)atomic_exchange(&g_rec_sessions, 0),
+              (unsigned long long)atomic_exchange(&g_rec_draws, 0));
+    atomic_store(&g_rec_sample_due, true);
+    atomic_store(&g_imm_sample_due, true);
+}
+
 /// When the shadow pass ends: the game's own state back, exactly as it had it.
 static void end_map_pass(ID3D11DeviceContext* c) {
     if (!g_map_pass.active) {
@@ -2379,7 +2442,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         census_capture(c);
     }
     if (g_into_map) {
-        map_draw(c, &g_map_pass);
+        map_draw_logged(c, &g_map_pass, &g_imm_sample_due, "main thread");
         if (g_characters && !g_chars.broken && !g_chars.paused) {
             const int64_t start = g_log_cost ? wsmod_clock_ticks() : 0;
             UINT rows = 0;
@@ -2556,14 +2619,17 @@ static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
 /// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound).
 static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
                              [[maybe_unused]] ID3D11DeviceContext* deferred) {
+    recorded_log();
     if (!g_into_map) {
         return nullptr;
     }
+    atomic_fetch_add_explicit(&g_rec_into_map, 1, memory_order_relaxed);
     MapRecording* recording = calloc(1, sizeof *recording);
     if (!recording) {
         return nullptr; // its draws keep the game's state: the shadows are as without the refit for a frame
     }
     recording->pass = g_map_pass;
+    atomic_fetch_add_explicit(&g_rec_sessions, 1, memory_order_relaxed);
     if (recording->pass.raster_swapped && recording->pass.game_raster) {
         ID3D11RasterizerState_AddRef(recording->pass.game_raster);
     }
@@ -2601,7 +2667,8 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* ses
     if (!recording) {
         return nullptr;
     }
-    map_draw(c, &recording->pass);
+    map_draw_logged(c, &recording->pass, &g_rec_sample_due, "recorded");
+    atomic_fetch_add_explicit(&g_rec_draws, 1, memory_order_relaxed);
     UINT rows = 0;
     if (recording->characters && character_draw(c, recording->context1, &recording->mark, &rows)) {
         const DrawKey key = draw_key(c, draw);
@@ -2646,6 +2713,7 @@ static void apply(const WSModIniSection* settings) {
     const uint32_t map_size = options.map_size;
     g_log_shadow = log_shadow;
     g_log_cost = log_cost;
+    g_log_recorded = options.debug_log_recorded;
     g_ambient = (float)darkness_percent / 100.0f;
     g_characters = darkness_percent > 0;
     if (options.map_size_ignored) {

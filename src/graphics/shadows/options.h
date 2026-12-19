@@ -34,6 +34,7 @@ typedef struct {
     uint32_t shadow_darkness_percent; ///< How much of the sky's light a shadow takes away, in percent.
     bool debug_log_shadow; ///< Log the shadow constants.
     bool debug_log_cost; ///< Log the GPU and CPU time.
+    bool debug_log_recorded; ///< Log how the map's draws recorded on other threads (parallel_draws) get ours.
 } WSModShadowsOptions;
 
 /// The comment written above the [shadows] line in a new settings.ini.
@@ -70,7 +71,10 @@ typedef struct {
     "# CPU time the features' hooks take, every 10 seconds. The character map (the characters near the player\n" \
     "# drawn again so their shadows darken the sky's light under trees too) is left out every other 10 seconds,\n" \
     "# to compare\n" \
-    "debug_log_cost = no\n"
+    "debug_log_cost = no\n" \
+    "# with parallel_draws on: yes = log every 10 seconds how the shadow map's draws recorded on other threads were\n" \
+    "# given our viewport and depth bias, and one such draw and one on the main thread in detail\n" \
+    "debug_log_recorded = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults. A map_size in range that
 /// is not one of the sizes offered is not an error: map_size becomes 0 and map_size_ignored says what was asked.

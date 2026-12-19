@@ -52,6 +52,37 @@ static void record_share(Recorder* recorder) {
     recorder->ended = wsmod_clock_ticks();
 }
 
+// ExecuteCommandList(list, TRUE) must leave the immediate context's state as it was: counted when it did not
+static uint64_t g_playbacks_changed;
+static ULONGLONG g_playbacks_next_log;
+
+/// Compares the immediate context's first viewport after playing back with the one before; logs, at most every 10
+/// seconds, how many playbacks changed it (a D3D11 that does not keep the immediate context's state).
+static void check_playback_kept_viewport(ID3D11DeviceContext1* immediate, const D3D11_VIEWPORT* before,
+                                         const UINT before_count) {
+    D3D11_VIEWPORT after[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT after_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext1_RSGetViewports(immediate, &after_count, after);
+    const bool same = after_count == before_count &&
+        (before_count == 0 || memcmp(&after[0], &before[0], sizeof after[0]) == 0);
+    if (same) {
+        return;
+    }
+    g_playbacks_changed++;
+    const ULONGLONG now = GetTickCount64();
+    if (now < g_playbacks_next_log) {
+        return;
+    }
+    g_playbacks_next_log = now + 10000;
+    const D3D11_VIEWPORT none = {};
+    const D3D11_VIEWPORT* b = before_count ? &before[0] : &none;
+    const D3D11_VIEWPORT* a = after_count ? &after[0] : &none;
+    wsmod_log("parallel_draws: playing back changed the immediate context's viewport (%llu times so far): before "
+              "%.1f %.1f %.0fx%.0f, after %.1f %.1f %.0fx%.0f", (unsigned long long)g_playbacks_changed,
+              (double)b->TopLeftX, (double)b->TopLeftY, (double)b->Width, (double)b->Height, (double)a->TopLeftX,
+              (double)a->TopLeftY, (double)a->Width, (double)a->Height);
+}
+
 /// A share of a fork, on the pool thread `index` or (0) the thread that renders: its recorder's calls.
 static void record_job(const size_t index, [[maybe_unused]] void* context) {
     record_share(&g_recorders[index]);
@@ -142,6 +173,9 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     wsmod_game_renderer_lock(&holder);
     wsmod_renderer_copy_add_counts(renderer, growth); // the game's counts include the recorded draws
     wsmod_d3d11_playing_back((ID3D11DeviceContext*)immediate);
+    D3D11_VIEWPORT before[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT before_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext1_RSGetViewports(immediate, &before_count, before);
     for (size_t i = 0; i < recorders; i++) {
         if (SUCCEEDED(g_recorders[i].result)) {
             ID3D11DeviceContext1_ExecuteCommandList(immediate, g_recorders[i].list, TRUE);
@@ -150,6 +184,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
             all_finished = false;
         }
     }
+    check_playback_kept_viewport(immediate, before, before_count);
     wsmod_game_renderer_unlock(&holder);
     for (size_t i = 0; i < recorders; i++) {
         ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);
