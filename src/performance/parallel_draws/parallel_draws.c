@@ -70,8 +70,9 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("parallel_draws: the renderer's code is not the build this knows, nothing changed");
         return;
     }
-    const uint32_t threads = wsmod_parallel_draws_threads(&options, wsmod_process_physical_cores(),
-                                                          (uint32_t)GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+    const uint32_t recorders = wsmod_parallel_draws_recorders(&options, wsmod_process_job_workers(),
+                                                              wsmod_process_logical_cpus());
+    const uint32_t threads = recorders - 1; // the main thread is one of them
     wsmod_game_renderer_install(threads);
     if (!AddVectoredExceptionHandler(1, log_crash)) {
         wsmod_log("parallel_draws: could not watch for crashes (they would not be logged)");

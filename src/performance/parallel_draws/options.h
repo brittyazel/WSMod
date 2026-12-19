@@ -14,16 +14,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The largest `threads` accepted.
-#define WSMOD_PARALLEL_DRAWS_MAX_THREADS 7
+/// The most recorders, the main thread counted: `threads` is capped at it, and at the logical CPUs.
+#define WSMOD_PARALLEL_DRAWS_MAX_RECORDERS 32
 
 /// The keys of the [parallel_draws] section, ending with a nullptr.
 extern const char* const WSMOD_PARALLEL_DRAWS_KEYS[];
 
 /// The settings read from the [parallel_draws] section.
 typedef struct {
-    bool threads_auto; ///< `threads = auto` (the default): as many as job_workers gives the game's job system.
-    uint32_t threads; ///< Otherwise: threads that record besides the main thread; 0 records on the main thread alone.
+    bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
+    uint32_t threads; ///< Otherwise: how many threads record, the main thread counted (0 or 1: it alone).
     bool debug_log_cost; ///< Log the time recording and playing back takes.
     bool debug_log_passes; ///< Log the render queue's passes: their time, items and handlers.
 } WSModParallelDrawsOptions;
@@ -39,9 +39,10 @@ typedef struct {
 /// The text of the [parallel_draws] section for a new settings.ini, without the [parallel_draws] line. It reads
 /// back as the defaults; a test checks that.
 #define WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS \
-    "# how many threads record besides the main thread (0-" WSMOD_INI_TEXT(WSMOD_PARALLEL_DRAWS_MAX_THREADS) \
-    "; 0 = the main thread alone; auto = half the physical\n" \
-    "# cores, at least 2, as job_workers gives the game's job system)\n" \
+    "# how many threads record, the main thread counted (1 = the main thread alone; auto = as many as the\n" \
+    "# game's job system has workers: job_workers' workers, or one per logical CPU when job_workers is off).\n" \
+    "# A larger number is capped at the logical CPUs, at most " \
+    WSMOD_INI_TEXT(WSMOD_PARALLEL_DRAWS_MAX_RECORDERS) "\n" \
     "threads = auto\n"
 
 /// The section of diagnostics.ini: the debugging keys.
@@ -62,14 +63,15 @@ typedef struct {
 [[nodiscard]] bool wsmod_parallel_draws_options_read(const WSModIniSection* section, WSModParallelDrawsOptions* out,
                                                      char* err, size_t err_size);
 
-/// Call to work out how many threads record besides the main thread.
+/// Call to work out how many recorders there are, the main thread counted.
 ///
-/// @param options         The settings.
-/// @param physical_cores  The machine's physical cores, or 0 if they could not be counted.
-/// @param logical_cpus    Its logical CPUs, for when the cores are unknown.
-/// @return The setting, or for auto half the physical cores (a quarter of the logical CPUs when the cores are
-///         unknown), at least 2; never more than WSMOD_PARALLEL_DRAWS_MAX_THREADS.
-[[nodiscard]] uint32_t wsmod_parallel_draws_threads(const WSModParallelDrawsOptions* options, uint32_t physical_cores,
-                                                    uint32_t logical_cpus);
+/// @param options       The settings.
+/// @param job_workers   The job system's workers as job_workers set them (wsmod_process_job_workers), or 0 when it
+///                      did not: then the game's own count, one per logical CPU.
+/// @param logical_cpus  The machine's logical CPUs.
+/// @return The setting, or for auto the job system's workers; at least 1 (the main thread), at most the logical CPUs
+///         and WSMOD_PARALLEL_DRAWS_MAX_RECORDERS.
+[[nodiscard]] uint32_t wsmod_parallel_draws_recorders(const WSModParallelDrawsOptions* options, uint32_t job_workers,
+                                                      uint32_t logical_cpus);
 
 #endif

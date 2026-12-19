@@ -15,7 +15,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The largest `workers` accepted: the game itself never starts more than 32.
+/// The most workers the game's job system ever starts (its own limit): `workers` is capped at it, and at the logical
+/// CPUs.
 #define WSMOD_JOB_WORKERS_MAX_WORKERS 32
 
 /// The keys of the [job_workers] section, ending with a nullptr.
@@ -23,8 +24,8 @@ extern const char* const WSMOD_JOB_WORKERS_KEYS[];
 
 /// The settings read from the [job_workers] section.
 typedef struct {
-    bool workers_auto; ///< `workers = auto` (the default, or 0 in older settings files): half the physical cores.
-    uint32_t workers; ///< Otherwise: how many worker threads the game's job system gets.
+    bool workers_auto; ///< `workers = auto` (the default, or 0 in older settings files): one per physical core.
+    uint32_t workers; ///< Otherwise: how many worker threads the game's job system gets (capped, never refused).
     bool debug_log_levels; ///< Log the levels' sizes every 10 seconds.
 } WSModJobWorkersOptions;
 
@@ -37,9 +38,9 @@ typedef struct {
 /// The text of the [job_workers] section for a new settings.ini, without the [job_workers] line. It reads back as
 /// the defaults; a test checks that.
 #define WSMOD_JOB_WORKERS_DEFAULT_SETTINGS \
-    "# how many worker threads the game's job system starts (1-" WSMOD_INI_TEXT(WSMOD_JOB_WORKERS_MAX_WORKERS) \
-    "; auto = half the physical cores, at least 2).\n" \
-    "# Never more than the game would start by itself\n" \
+    "# how many worker threads the game's job system starts (auto = one per physical core). A larger number\n" \
+    "# is capped at what the game would start by itself: one per logical CPU, at most " \
+    WSMOD_INI_TEXT(WSMOD_JOB_WORKERS_MAX_WORKERS) "\n" \
     "workers = auto\n"
 
 /// The section of diagnostics.ini: the debugging keys.
@@ -63,7 +64,8 @@ typedef struct {
 /// @param options         The settings.
 /// @param game_count      What the game would start by itself: the logical CPUs, at most 32.
 /// @param physical_cores  The physical cores, or 0 if they could not be counted.
-/// @return The number to report to the game: never more than `game_count`, never less than 1.
+/// @return The setting, or for auto the physical cores (half of `game_count` when they are unknown); never more than
+///         `game_count`, never less than 1.
 [[nodiscard]] uint32_t wsmod_job_workers_count(const WSModJobWorkersOptions* options, uint32_t game_count,
                                                uint32_t physical_cores);
 

@@ -27,8 +27,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The most recorders: the main thread's and WSMOD_PARALLEL_DRAWS_MAX_THREADS threads'.
-#define WSMOD_MAX_RECORDERS (1 + WSMOD_PARALLEL_DRAWS_MAX_THREADS)
+/// The most recorders: the main thread's and the recording threads'.
+#define WSMOD_MAX_RECORDERS WSMOD_PARALLEL_DRAWS_MAX_RECORDERS
 
 /// Draws the noted calls from `first` to before `end` on the calling thread: through its copy while it records.
 ///

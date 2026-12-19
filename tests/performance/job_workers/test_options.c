@@ -27,22 +27,23 @@ static void test_options() {
         options.workers_auto);
     CHECK(read_options("job_workers", "workers = 0\n", read_job_workers, &options, err, sizeof err) &&
         options.workers_auto); // as older settings files have it
-    CHECK(rejects("job_workers", read_job_workers, "workers = 33\n", "auto or a number from 0 to 32"));
+    CHECK(read_options("job_workers", "workers = 64\n", read_job_workers, &options, err, sizeof err) &&
+        !options.workers_auto && options.workers == 64); // too many: capped later, not refused
+    CHECK(rejects("job_workers", read_job_workers, "workers = some\n", "expected auto or a number"));
 }
 
 static void test_count() {
     const WSModJobWorkersOptions automatic = {.workers_auto = true};
-    CHECK(wsmod_job_workers_count(&automatic, 16, 8) == 4); // half the cores
-    CHECK(wsmod_job_workers_count(&automatic, 32, 16) == 8);
-    CHECK(wsmod_job_workers_count(&automatic, 4, 2) == 2); // at least 2
-    CHECK(wsmod_job_workers_count(&automatic, 16, 0) == 4); // cores unknown: a quarter of the logical CPUs
-    CHECK(wsmod_job_workers_count(&automatic, 2, 0) == 2);
-    CHECK(wsmod_job_workers_count(&automatic, 1, 1) == 1); // never more than the game would start
-    CHECK(wsmod_job_workers_count(&automatic, 0, 0) == 1); // never none
+    CHECK(wsmod_job_workers_count(&automatic, 16, 8) == 8); // the user's 5800X3D: one per core
+    CHECK(wsmod_job_workers_count(&automatic, 32, 16) == 16);
+    CHECK(wsmod_job_workers_count(&automatic, 4, 4) == 4); // no SMT: every logical CPU
+    CHECK(wsmod_job_workers_count(&automatic, 16, 0) == 8); // cores unknown: half the logical CPUs
+    CHECK(wsmod_job_workers_count(&automatic, 1, 0) == 1); // never none
+    CHECK(wsmod_job_workers_count(&automatic, 32, 48) == 32); // never more than the game would start
     const WSModJobWorkersOptions six = {.workers = 6};
     CHECK(wsmod_job_workers_count(&six, 16, 8) == 6); // set: taken as it is
-    const WSModJobWorkersOptions twelve = {.workers = 12};
-    CHECK(wsmod_job_workers_count(&twelve, 4, 2) == 4);
+    const WSModJobWorkersOptions many = {.workers = 64};
+    CHECK(wsmod_job_workers_count(&many, 16, 8) == 16); // too many: capped at the logical CPUs
 }
 
 int main() {

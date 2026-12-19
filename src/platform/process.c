@@ -1,4 +1,4 @@
-// process.c - the process's command line and the machine's cores
+// process.c - the process's command line, the machine's CPUs and the job system's worker count
 //
 // Plain facts about the process. Changing what the game sees is a feature's job, not done here.
 //
@@ -37,4 +37,24 @@ uint32_t wsmod_process_physical_cores() {
     }
     free(entries);
     return cores;
+}
+
+/// What GetSystemInfo reports (it does not count beyond the calling thread's processor group, nor does the game).
+uint32_t wsmod_process_logical_cpus() {
+    SYSTEM_INFO system;
+    GetSystemInfo(&system);
+    return system.dwNumberOfProcessors != 0 ? (uint32_t)system.dwNumberOfProcessors : 1;
+}
+
+/// The job system's worker count, once job_workers has said it; 0 until then (startup only, on the main thread).
+static uint32_t g_job_workers;
+
+void wsmod_process_set_job_workers(const uint32_t workers) {
+    if (workers != 0) {
+        g_job_workers = workers;
+    }
+}
+
+uint32_t wsmod_process_job_workers() {
+    return g_job_workers;
 }

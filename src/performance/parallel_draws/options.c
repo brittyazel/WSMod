@@ -16,21 +16,25 @@ bool wsmod_parallel_draws_options_read(const WSModIniSection* section, WSModPara
                                        const size_t err_size) {
     memset(out, 0, sizeof *out);
     out->threads_auto = true;
-    return wsmod_ini_section_uint_or_auto(section, "threads", 0, WSMOD_PARALLEL_DRAWS_MAX_THREADS,
-                                          &out->threads_auto, &out->threads, err, err_size) &&
+    // any number: too many is capped where the count is worked out, not refused
+    return wsmod_ini_section_uint_or_auto(section, "threads", 0, UINT32_MAX, &out->threads_auto, &out->threads, err,
+                                          err_size) &&
         wsmod_ini_section_flag(section, "debug_log_cost", &out->debug_log_cost, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_log_passes", &out->debug_log_passes, err, err_size);
 }
 
-/// The setting, or for auto the same count job_workers gives the game's job system.
-uint32_t wsmod_parallel_draws_threads(const WSModParallelDrawsOptions* options, const uint32_t physical_cores,
-                                      const uint32_t logical_cpus) {
-    uint32_t threads = options->threads;
+/// The setting, or for auto the job system's workers (the game's own count when job_workers did not set them), kept
+/// between 1 and the cap.
+uint32_t wsmod_parallel_draws_recorders(const WSModParallelDrawsOptions* options, const uint32_t job_workers,
+                                        const uint32_t logical_cpus) {
+    const uint32_t cap = logical_cpus < WSMOD_PARALLEL_DRAWS_MAX_RECORDERS ? logical_cpus
+                                                                           : WSMOD_PARALLEL_DRAWS_MAX_RECORDERS;
+    uint32_t wanted = options->threads;
     if (options->threads_auto) {
-        threads = physical_cores != 0 ? physical_cores / 2 : logical_cpus / 4;
-        if (threads < 2) {
-            threads = 2;
-        }
+        wanted = job_workers != 0 ? job_workers : cap;
     }
-    return threads < WSMOD_PARALLEL_DRAWS_MAX_THREADS ? threads : WSMOD_PARALLEL_DRAWS_MAX_THREADS;
+    if (wanted > cap) {
+        wanted = cap;
+    }
+    return wanted != 0 ? wanted : 1;
 }

@@ -136,8 +136,9 @@ static SetTargetsAndViews* g_real_set_targets_and_views;
 
 static WSModD3D11Draw g_draw; // the immediate context's draw being made now (only its thread writes it)
 
-// the deferred contexts whose draws are the game's, recorded on other threads (wsmod_d3d11_watch_deferred)
-#define MAX_DEFERRED 16
+// the deferred contexts whose draws are the game's, recorded on other threads (wsmod_d3d11_watch_deferred): one per
+// parallel_draws recorder, up to 32
+#define MAX_DEFERRED 64
 static _Atomic(ID3D11DeviceContext*) g_deferred[MAX_DEFERRED];
 static atomic_size_t g_deferred_count;
 static SRWLOCK g_deferred_lock = SRWLOCK_INIT; // held while one is added
