@@ -11,6 +11,7 @@
 #include "recorders.h"
 #include "work_plan.h"
 
+#include "../../core/drawn_models.h"
 #include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/game/image.h"
@@ -174,6 +175,7 @@ typedef struct {
     PassWay way;
     WSModRecordCost* cost;
     PassPieces* pieces; ///< where its time goes, for debug_log_passes
+    WSModDrawnPass drawn; ///< which list its models go in, when a feature asks (drawn_models)
     /// Whether it is sorted. The shadow map's pass is not: it writes only depth, the nearest wins in any order, and
     /// its items batch little even sorted (~1.7 items a batch). In a city, not sorting it took ~1.1 ms off the main
     /// thread a frame and added ~0.4 ms of recording (~2,800 batches instead of ~1,700); the GPU's load did not
@@ -184,11 +186,11 @@ typedef struct {
 static const RecordedPass RECORDED_PASSES[] = {
         {
                 .site = MAIN_PASS_SITE, .pass = 0, .way = RECORD_MODEL_RUN, .cost = &g_main_cost,
-                .pieces = &g_main_pieces, .sorted = true,
+                .pieces = &g_main_pieces, .sorted = true, .drawn = WSMOD_DRAWN_MAIN,
             },
         {
                 .site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost,
-                .pieces = &g_shadow_pieces, .sorted = false,
+                .pieces = &g_shadow_pieces, .sorted = false, .drawn = WSMOD_DRAWN_SHADOW,
             },
     };
 
@@ -676,6 +678,21 @@ static bool passes_recordable() {
         wsmod_game_renderer_frames() >= WARM_UP_FRAMES && statics_ready();
 }
 
+/// When a feature asks (drawn_models): adds the model of each item of the noted model batches to the pass's list.
+///
+/// @param pass  Which list.
+static void note_drawn_models(const WSModDrawnPass pass) {
+    for (size_t i = 0; i < g_batch_count; i++) {
+        const BatchCall* b = &g_batches[i];
+        if (b->kind != MODEL_KIND) {
+            continue;
+        }
+        for (uint64_t j = 0; j < b->count; j++) {
+            wsmod_drawn_models_add(pass, pointer_at((const uint8_t*)g_items[b->first_item + j] + ITEM_MODEL));
+        }
+    }
+}
+
 /// The milliseconds a call that `ticks` sum to over `calls` calls.
 ///
 /// @param ticks  The sum, in performance-counter ticks.
@@ -776,6 +793,9 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
             g_pieces->items += g_item_count;
         }
         g_noting_thread = 0;
+        if (wsmod_drawn_models_wanted()) {
+            note_drawn_models(recorded->drawn);
+        }
         if (recorded->way == RECORD_MODEL_RUN) {
             draw_model_run(recorded->cost);
         }

@@ -21,6 +21,7 @@
 #include "model_set.h"
 #include "options.h"
 
+#include "../../core/drawn_models.h"
 #include "../../core/job_system.h"
 #include "../../platform/clock.h"
 #include "../../platform/files.h"
@@ -120,6 +121,34 @@ static size_t g_next_count;
 static WSModModelSet g_seen;
 static uint32_t g_seen_frame;
 
+// debug_log_visibility: the frame's pose updates (any thread), each with its model and time, then sorted at the
+// next frame's start by what the frame's recorded passes drew (drawn_models)
+/// One pose the game evaluated (through its own calls: the pool's, evaluated ahead, are not counted; nor calls that
+/// found the pose current).
+typedef struct {
+    const void* model;
+    int64_t ticks;
+    bool main; ///< on the main thread
+} PoseRecord;
+static constexpr size_t MAX_POSE_RECORDS = 8192;
+static PoseRecord g_pose_records[MAX_POSE_RECORDS];
+static atomic_size_t g_pose_record_count;
+static atomic_ullong g_pose_records_lost; ///< updates past MAX_POSE_RECORDS in a frame
+static thread_local uint32_t t_pose_depth; ///< pose updates under way on this thread (an inner one is the outer's)
+/// What the frame's pose updates' models were drawn in.
+typedef enum {
+    SEEN_MAIN, ///< the main scene's pass
+    SEEN_SHADOW, ///< only the shadow map's
+    SEEN_NEITHER,
+    SEEN_KINDS,
+} Seen;
+static uint64_t g_seen_frames; ///< frames whose passes were recorded (their models known)
+static uint64_t g_unseen_frames; ///< frames whose main pass was not recorded: their updates are not sorted
+static uint64_t g_seen_updates[SEEN_KINDS];
+static int64_t g_seen_ticks[SEEN_KINDS]; ///< on any thread
+static int64_t g_seen_main_ticks[SEEN_KINDS]; ///< on the main thread
+static uint64_t g_seen_drawn[WSMOD_DRAWN_PASSES]; ///< models the passes drew
+
 // counts since the last log (main thread, except the atomic one)
 static ULONGLONG g_next_log;
 static uint64_t g_frames;
@@ -206,6 +235,27 @@ static void log_counts() {
                   (double)g_remembered / frames, (double)g_not_first / frames, (double)g_not_own / frames,
                   (double)g_later_group / frames, (double)g_borrows_pose / frames, (double)g_no_room / frames);
     }
+    if (g_options.debug_log_visibility) {
+        const double seen = g_seen_frames ? (double)g_seen_frames : 1.0;
+        wsmod_log("parallel_poses: visibility, per frame (%llu frames, %llu more without the main pass recorded): "
+                  "pose updates of models drawn in the main pass %.1f (%.3f ms, %.3f of it on the main thread), only "
+                  "in the shadow map %.1f (%.3f ms, %.3f), in neither %.1f (%.3f ms, %.3f); the passes drew %.0f and "
+                  "%.0f models; %llu updates not noted (no room)", (unsigned long long)g_seen_frames,
+                  (unsigned long long)g_unseen_frames, (double)g_seen_updates[SEEN_MAIN] / seen,
+                  wsmod_clock_ms(g_seen_ticks[SEEN_MAIN]) / seen, wsmod_clock_ms(g_seen_main_ticks[SEEN_MAIN]) / seen,
+                  (double)g_seen_updates[SEEN_SHADOW] / seen, wsmod_clock_ms(g_seen_ticks[SEEN_SHADOW]) / seen,
+                  wsmod_clock_ms(g_seen_main_ticks[SEEN_SHADOW]) / seen, (double)g_seen_updates[SEEN_NEITHER] / seen,
+                  wsmod_clock_ms(g_seen_ticks[SEEN_NEITHER]) / seen,
+                  wsmod_clock_ms(g_seen_main_ticks[SEEN_NEITHER]) / seen,
+                  (double)g_seen_drawn[WSMOD_DRAWN_MAIN] / seen, (double)g_seen_drawn[WSMOD_DRAWN_SHADOW] / seen,
+                  (unsigned long long)atomic_exchange_explicit(&g_pose_records_lost, 0, memory_order_relaxed));
+        g_seen_frames = 0;
+        g_unseen_frames = 0;
+        memset(g_seen_updates, 0, sizeof g_seen_updates);
+        memset(g_seen_ticks, 0, sizeof g_seen_ticks);
+        memset(g_seen_main_ticks, 0, sizeof g_seen_main_ticks);
+        memset(g_seen_drawn, 0, sizeof g_seen_drawn);
+    }
     if (g_options.debug_check) {
         wsmod_log("parallel_poses: check: %llu first lookups of a pose evaluated ahead compared with the game's own "
                   "evaluation, %llu differed (largest difference %.6f)", (unsigned long long)g_checked,
@@ -246,11 +296,41 @@ static void keep_current_scene() {
     g_next_count = kept;
 }
 
+/// With debug_log_visibility, at a new frame: ends the last frame's drawn models and sorts its pose updates by what
+/// its recorded passes drew. A frame whose main pass was not recorded is only counted.
+static void sort_poses_by_visibility() {
+    const size_t noted = atomic_exchange_explicit(&g_pose_record_count, 0, memory_order_acq_rel);
+    const size_t count = noted < MAX_POSE_RECORDS ? noted : MAX_POSE_RECORDS;
+    wsmod_drawn_models_end_frame();
+    if (wsmod_drawn_models_count(WSMOD_DRAWN_MAIN) == 0) {
+        g_unseen_frames++;
+        return;
+    }
+    g_seen_frames++;
+    for (size_t i = 0; i < WSMOD_DRAWN_PASSES; i++) {
+        g_seen_drawn[i] += wsmod_drawn_models_count((WSModDrawnPass)i);
+    }
+    for (size_t i = 0; i < count; i++) {
+        const PoseRecord* r = &g_pose_records[i];
+        const Seen seen = wsmod_drawn_models_contains(WSMOD_DRAWN_MAIN, r->model)
+                              ? SEEN_MAIN
+                              : wsmod_drawn_models_contains(WSMOD_DRAWN_SHADOW, r->model) ? SEEN_SHADOW : SEEN_NEITHER;
+        g_seen_updates[seen]++;
+        g_seen_ticks[seen] += r->ticks;
+        if (r->main) {
+            g_seen_main_ticks[seen] += r->ticks;
+        }
+    }
+}
+
 /// When a new frame is seen (at its first entity update, or a lookup inside one): the first group starts, the last
 /// batch ends, and last frame's models still in the world's scene start this frame's.
 ///
 /// @param frame  The world's scene's frame counter.
 static void begin_frame(const uint32_t frame) {
+    if (g_options.debug_log_visibility) {
+        sort_poses_by_visibility();
+    }
     g_have_frame = true;
     g_frame = frame;
     g_group = 0;
@@ -297,7 +377,7 @@ static uint64_t entity_update_detour(void* entity, const float step, uint32_t* b
             drop_next();
         }
     }
-    if ((g_options.debug_log_cost || g_options.debug_check) && now >= g_next_log) {
+    if ((g_options.debug_log_cost || g_options.debug_check || g_options.debug_log_visibility) && now >= g_next_log) {
         g_next_log = now + LOG_INTERVAL_MS;
         log_counts();
     }
@@ -420,7 +500,8 @@ static float* lookup_detour(uint8_t* model, float* out, const uint32_t bone, con
     return g_real_lookup(model, out, bone, force);
 }
 
-/// Replacement for FUN_140300dd0 (see PoseUpdate): claims the model unless this thread is evaluating ahead.
+/// Replacement for FUN_140300dd0 (see PoseUpdate): claims the model unless this thread is evaluating ahead, and with
+/// debug_log_visibility notes each outermost call that evaluated the pose (its stamp moved) with its model and time.
 ///
 /// @param model  The model.
 /// @param flags  What the pose must have.
@@ -429,7 +510,28 @@ static uint64_t pose_detour(uint8_t* model, const uint32_t flags) {
     if (!wsmod_early_poses_evaluating()) {
         (void)wsmod_early_poses_claim(model);
     }
-    return g_real_pose(model, flags);
+    if (!g_options.debug_log_visibility) {
+        return g_real_pose(model, flags);
+    }
+    const bool outermost = t_pose_depth++ == 0;
+    const uint32_t stamp = outermost ? wsmod_game_model_stamp(model) : 0;
+    const int64_t start = outermost ? wsmod_clock_ticks() : 0;
+    const uint64_t result = g_real_pose(model, flags);
+    t_pose_depth--;
+    // only an update that evaluated the pose (its stamp moved): most calls find it current and return at once
+    if (outermost && wsmod_game_model_stamp(model) != stamp) {
+        const int64_t ticks = wsmod_clock_ticks() - start;
+        const size_t index = atomic_fetch_add_explicit(&g_pose_record_count, 1, memory_order_relaxed);
+        if (index < MAX_POSE_RECORDS) {
+            g_pose_records[index] = (PoseRecord){
+                    .model = model, .ticks = ticks, .main = GetCurrentThreadId() == g_main_thread,
+                };
+        }
+        else {
+            atomic_fetch_add_explicit(&g_pose_records_lost, 1, memory_order_relaxed);
+        }
+    }
+    return result;
 }
 
 /// Replacement for FUN_1403d90b0 (see GroupJob): counts the group, and has the batch settled before the job changes
@@ -466,6 +568,9 @@ static void apply(const WSModIniSection* settings) {
     }
     g_options = options;
     g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
+    if (options.debug_log_visibility) {
+        wsmod_drawn_models_want(); // parallel_draws notes its passes' models
+    }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_poses_off", 1000);
     const uint32_t threads = wsmod_parallel_poses_threads(&options, wsmod_job_system_workers(),
                                                           wsmod_process_logical_cpus());

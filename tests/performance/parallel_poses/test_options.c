@@ -22,7 +22,7 @@ static void test_options() {
     check_split("parallel_poses", WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS, WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS);
     WSModParallelPosesOptions options;
     CHECK(read_options("parallel_poses", "", read_parallel_poses, &options, err, sizeof err) &&
-        options.threads_auto && !options.debug_log_cost && !options.debug_check);
+        options.threads_auto && !options.debug_log_cost && !options.debug_check && !options.debug_log_visibility);
     CHECK(read_options("parallel_poses", "threads = 3\n", read_parallel_poses, &options, err, sizeof err) &&
         !options.threads_auto && options.threads == 3);
     CHECK(read_options("parallel_poses", "threads = AUTO\n", read_parallel_poses, &options, err, sizeof err) &&
@@ -34,6 +34,8 @@ static void test_options() {
         options.debug_log_cost);
     CHECK(read_options("parallel_poses", "debug_check = yes\n", read_parallel_poses, &options, err, sizeof err) &&
         options.debug_check);
+    CHECK(read_options("parallel_poses", "debug_log_visibility = yes\n", read_parallel_poses, &options, err,
+        sizeof err) && options.debug_log_visibility);
 }
 
 /// wsmod_parallel_poses_threads gives auto the job system's workers (the logical CPUs when job_workers did not set

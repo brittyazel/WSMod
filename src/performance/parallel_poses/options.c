@@ -8,7 +8,7 @@
 #include <string.h>
 
 const char* const WSMOD_PARALLEL_POSES_KEYS[] = {
-        "threads", "debug_log_cost", "debug_check", nullptr,
+        "threads", "debug_log_cost", "debug_check", "debug_log_visibility", nullptr,
     };
 
 /// Starts from the defaults and reads each key that is set over them.
@@ -20,7 +20,8 @@ bool wsmod_parallel_poses_options_read(const WSModIniSection* section, WSModPara
     return wsmod_ini_section_uint_or_auto(section, "threads", 1, UINT32_MAX, &out->threads_auto, &out->threads, err,
                                           err_size) &&
         wsmod_ini_section_flag(section, "debug_log_cost", &out->debug_log_cost, err, err_size) &&
-        wsmod_ini_section_flag(section, "debug_check", &out->debug_check, err, err_size);
+        wsmod_ini_section_flag(section, "debug_check", &out->debug_check, err, err_size) &&
+        wsmod_ini_section_flag(section, "debug_log_visibility", &out->debug_log_visibility, err, err_size);
 }
 
 /// The setting, or for auto the job system's workers (the game's own count when job_workers did not set them), kept

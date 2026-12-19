@@ -82,6 +82,7 @@ utils_sources = files(
 # Built only on utils and the platform API, with no Windows headers; it never names a feature.
 core_sources = files(
     'src/core/command_line.c',
+    'src/core/drawn_models.c',
     'src/core/job_system.c',
     'src/core/manifest.c',
     'src/core/mod_loader.c',
