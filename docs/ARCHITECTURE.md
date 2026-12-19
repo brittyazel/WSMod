@@ -92,7 +92,7 @@ command line).
 | `d3d11/gpu_vendor` | whether the game's device is on an NVIDIA card with NVIDIA's own Windows driver (not under Wine), and the one-time `wsmod.log` note about "Threaded optimization" for `ssao` and `shadows` |
 | `com` | releasing COM objects (`WSMOD_RELEASE`, `WSMOD_RELEASE_CLEAR`) and the interface IDs WSMod asks for |
 | `game/command_line` | shows the game a different command line: the `GetCommandLineW` hook |
-| `stack_trace` | log call stacks: this thread's, one that starts at saved registers (an exception's), or every thread's, with an optional per-frame callback; an address as module+offset, and whether it is inside a module's image (diagnostic tool; changes nothing) |
+| `stack_trace` | log call stacks: this thread's, one that starts at saved registers (an exception's), or every thread's, with an optional per-frame callback; an address as module+offset, and whether it is inside a module's image; an access violation as where it happened, whether it read or wrote, and the address it touched (diagnostic tool; changes nothing) |
 | `worker_pool` | fork-join threads: a run gives share 0 to the calling thread and share i to pool thread i, and returns once all are done (what the threads wrote then visible to the caller); a pool thread can hand work to the calling thread, which does it while it waits (`parallel_draws`' shader loads); a run can also be started without the calling thread taking part or waiting, and waited for later (`parallel_poses`) |
 | `encoding` | UTF-8 to UTF-16 conversion |
 | `log` | append-only `wsmod.log` |

@@ -36,6 +36,15 @@ typedef void (*WSModFrameVisitor)(int frame, const WSModFrameRegisters* register
 /// @param out_size  Size of `out`, in bytes.
 void wsmod_stack_describe_address(uint64_t address, char* out, size_t out_size);
 
+/// Call to turn an access violation into text for a log line: where it happened, whether it was reading or writing,
+/// and the address it touched, as "module.dll+0xoffset (reading 0x1234)".
+///
+/// @param record    The exception's record, an EXCEPTION_RECORD with the code EXCEPTION_ACCESS_VIOLATION (not
+///                  changed).
+/// @param out       Receives the text.
+/// @param out_size  Size of `out`, in bytes.
+void wsmod_stack_describe_access_violation(const void* record, char* out, size_t out_size);
+
 /// Call to tell code (or a module's data) from the heap: whether an address lies inside a loaded module's image,
 /// not merely near one.
 ///

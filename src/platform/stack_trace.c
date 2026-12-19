@@ -39,6 +39,17 @@ void wsmod_stack_describe_address(const uint64_t address, char* out, const size_
     }
 }
 
+/// Describes the faulting instruction's address, then adds what ExceptionInformation says: [0] is non-zero for a write,
+/// [1] the address touched.
+void wsmod_stack_describe_access_violation(const void* record, char* out, const size_t out_size) {
+    const EXCEPTION_RECORD* r = record;
+    char where[WSMOD_MAX_PATH + 32];
+    wsmod_stack_describe_address((uint64_t)(uintptr_t)r->ExceptionAddress, where, sizeof where);
+    snprintf(out, out_size, "%s (%s 0x%llx)", where,
+             r->NumberParameters > 0 && r->ExceptionInformation[0] ? "writing" : "reading",
+             r->NumberParameters > 1 ? (unsigned long long)r->ExceptionInformation[1] : 0ull);
+}
+
 /// Finds the module the address would belong to, then checks it against the module's SizeOfImage.
 bool wsmod_stack_in_module(const uint64_t address) {
     HMODULE module = nullptr;

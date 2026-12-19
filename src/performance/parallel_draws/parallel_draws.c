@@ -44,14 +44,12 @@ static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
     if ((recorder < 0 && !recording) || atomic_exchange(&g_crash_logged, true)) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    char where[WSMOD_MAX_PATH + 32];
-    wsmod_stack_describe_address((uint64_t)(uintptr_t)record->ExceptionAddress, where, sizeof where);
+    char where[WSMOD_MAX_PATH + 64];
+    wsmod_stack_describe_access_violation(record, where, sizeof where);
     const CONTEXT* c = exception->ContextRecord;
-    wsmod_log("parallel_draws: access violation at %s (%s 0x%llx) on thread %lu (%s, threads %s recording); "
+    wsmod_log("parallel_draws: access violation at %s on thread %lu (%s, threads %s recording); "
               "rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx r8 %llx r9 %llx",
-              where, record->NumberParameters > 0 && record->ExceptionInformation[0] ? "writing" : "reading",
-              record->NumberParameters > 1 ? (unsigned long long)record->ExceptionInformation[1] : 0ull,
-              GetCurrentThreadId(), recorder < 0 ? "not a recording thread" : "a recording thread",
+              where, GetCurrentThreadId(), recorder < 0 ? "not a recording thread" : "a recording thread",
               recording ? "were" : "were not", c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->R8, c->R9);
     wsmod_stack_log_context("parallel_draws: the stack at the access violation", c);
     return EXCEPTION_CONTINUE_SEARCH;

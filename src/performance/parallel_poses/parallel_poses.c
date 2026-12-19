@@ -155,11 +155,9 @@ static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
         atomic_exchange(&g_crash_logged, true)) {
         return EXCEPTION_CONTINUE_SEARCH;
     }
-    char where[WSMOD_MAX_PATH + 32];
-    wsmod_stack_describe_address((uint64_t)(uintptr_t)record->ExceptionAddress, where, sizeof where);
-    wsmod_log("parallel_poses: access violation at %s (%s 0x%llx) on thread %lu, evaluating a pose ahead", where,
-              record->NumberParameters > 0 && record->ExceptionInformation[0] ? "writing" : "reading",
-              record->NumberParameters > 1 ? (unsigned long long)record->ExceptionInformation[1] : 0ull,
+    char where[WSMOD_MAX_PATH + 64];
+    wsmod_stack_describe_access_violation(record, where, sizeof where);
+    wsmod_log("parallel_poses: access violation at %s on thread %lu, evaluating a pose ahead", where,
               GetCurrentThreadId());
     wsmod_stack_log_context("parallel_poses: the stack at the access violation", exception->ContextRecord);
     return EXCEPTION_CONTINUE_SEARCH;
