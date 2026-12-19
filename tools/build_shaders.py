@@ -38,6 +38,9 @@ SHADERS = [
         ('filter_ps', 'ps_5_0', 'shadows_filter_ps'),
         ('compose_ps', 'ps_5_0', 'shadows_compose_ps'),
     ]),
+    ('src/platform/d3d11_constants.hlsl', 'src/platform/d3d11_constants_shaders.h', [
+        ('copy_cs', 'cs_5_0', 'constants_copy_cs'),
+    ]),
 ]
 
 

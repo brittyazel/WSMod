@@ -46,6 +46,7 @@ platform_sources = files(
     'src/platform/clock.c',
     'src/platform/com.c',
     'src/platform/d3d11_hooks.c',
+    'src/platform/d3d11_constants.c',
     'src/platform/d3d11_pass_state.c',
     'src/platform/d3d11_state.c',
     'src/platform/dll.c',

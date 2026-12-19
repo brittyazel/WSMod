@@ -41,6 +41,7 @@
 #include "ssao_shaders.h"
 
 #include "../../platform/com.h"
+#include "../../platform/d3d11_constants.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/d3d11_pass_state.h"
 #include "../../platform/gpu_timer.h"
@@ -97,6 +98,7 @@ static UINT g_scale; // screen pixels per texel of our occlusion textures: 2 wit
 static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are ignored
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
+static WSModD3D11Constants* g_constants; // reads the game's camera; nullptr: copied directly
 static atomic_uint g_lighting_shaders; // how many of the game's lighting shaders were made (for the log)
 // LightSunSkyPS's odd variants (the ones that apply the ambient occlusion), by variant, with a reference; made on
 // any thread, used on the one that renders
@@ -592,33 +594,21 @@ static bool have_normal_target() {
 ///
 /// @param c  The game's immediate context, at that draw.
 static void take_camera(ID3D11DeviceContext* c) {
-    ID3D11Buffer* buffer = nullptr;
-    UINT first = 0;
-    UINT count = 0;
-    if (g_context1) {
-        ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, 0, 1, &buffer, &first, &count);
+    // read as the game's shaders read it (d3d11_constants): a copy of the buffer itself took another version of it
+    // with NVIDIA's "Threaded optimization", and the occlusion was worked out for a camera from elsewhere
+    const UINT copied = wsmod_d3d11_constants_copy(g_constants, c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, 0,
+                                                   g_res.camera, 0, CAMERA_BYTES, nullptr);
+    if (copied == 0) {
+        return; // nothing bound
     }
-    else {
-        ID3D11DeviceContext_PSGetConstantBuffers(c, 0, 1, &buffer);
-    }
-    if (!buffer) {
-        return;
-    }
-    D3D11_BUFFER_DESC desc;
-    ID3D11Buffer_GetDesc(buffer, &desc);
-    const UINT offset = first * 16; // constant offsets count 16-byte constants
-    if (offset + CAMERA_BYTES <= desc.ByteWidth) {
-        const D3D11_BOX box = {.left = offset, .right = offset + CAMERA_BYTES, .bottom = 1, .back = 1};
-        ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)g_res.camera, 0, 0, 0, 0,
-                                                  (ID3D11Resource*)buffer, 0, &box);
+    if (copied == CAMERA_BYTES) {
         g_scene.have_camera = true;
     }
     else if (!g_said_offset_buffer) {
         g_said_offset_buffer = true;
-        wsmod_log("ssao: the lighting constants are not where expected (%u bytes from %u); no occlusion",
-                  desc.ByteWidth, offset);
+        wsmod_log("ssao: the lighting constants hold %u bytes of the camera's %u; no occlusion", copied,
+                  CAMERA_BYTES);
     }
-    ID3D11Buffer_Release(buffer);
 
     ID3D11ShaderResourceView* views[2] = {nullptr, nullptr}; // t2 normals, t3 depth
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
@@ -1197,6 +1187,10 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
+    g_constants = wsmod_d3d11_constants_create(device);
+    if (!g_constants) {
+        wsmod_log("ssao: could not make the shader that reads the game's camera; copying it directly");
+    }
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");
         g_log_cost = g_timer != nullptr;

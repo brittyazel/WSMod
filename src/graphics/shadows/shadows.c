@@ -40,6 +40,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
+#include "../../platform/d3d11_constants.h"
 #include "../../platform/d3d11_hooks.h"
 #include "../../platform/d3d11_pass_state.h"
 #include "../../platform/files.h"
@@ -119,6 +120,7 @@ static unsigned g_filter_counts[3]; // since the last log: draws given the filte
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
+static WSModD3D11Constants* g_constants; // reads the game's constants; nullptr: copied directly
 static atomic_uint g_shadow_shaders; // how many pixel shaders that read a shadow map the game made (for the log)
 
 // only touched by the thread that renders
@@ -398,7 +400,8 @@ static UINT g_other_reader_count;
 // reading constants back
 
 /// Copies `bytes` of the constant buffer in a slot, from its row `row` (counted from the binding's first constant),
-/// into a buffer at `at`; no more than the binding holds.
+/// into a buffer at `at`; no more than the binding holds. Through d3d11_constants, which reads it as the game's shaders
+/// do (a copy of the buffer itself took another version of it with NVIDIA's "Threaded optimization").
 ///
 /// @param c          The immediate context.
 /// @param vertex     True for the vertex shader's slot, false for the pixel shader's.
@@ -411,46 +414,9 @@ static UINT g_other_reader_count;
 /// @return The bytes copied, 0 if nothing is bound.
 static UINT copy_constants(ID3D11DeviceContext* c, const bool vertex, const UINT slot, const UINT row,
                            ID3D11Buffer* staging, const UINT at, const UINT bytes, UINT* first_out) {
-    ID3D11Buffer* buffer = nullptr;
-    UINT first = 0;
-    UINT count = 0;
-    if (g_context1) {
-        if (vertex) {
-            ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, slot, 1, &buffer, &first, &count);
-        }
-        else {
-            ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, slot, 1, &buffer, &first, &count);
-        }
-    }
-    else if (vertex) {
-        ID3D11DeviceContext_VSGetConstantBuffers(c, slot, 1, &buffer);
-    }
-    else {
-        ID3D11DeviceContext_PSGetConstantBuffers(c, slot, 1, &buffer);
-    }
-    if (first_out) {
-        *first_out = first;
-    }
-    if (!buffer) {
-        return 0;
-    }
-    D3D11_BUFFER_DESC desc;
-    ID3D11Buffer_GetDesc(buffer, &desc);
-    const UINT offset = (first + row) * 16;
-    UINT size = offset < desc.ByteWidth ? desc.ByteWidth - offset : 0;
-    if (count && (count <= row || (count - row) * 16 < size)) {
-        size = count > row ? (count - row) * 16 : 0;
-    }
-    if (size > bytes) {
-        size = bytes;
-    }
-    if (size) {
-        const D3D11_BOX box = {.left = offset, .right = offset + size, .bottom = 1, .back = 1};
-        ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)staging, 0, at, 0, 0, (ID3D11Resource*)buffer,
-                                                  0, &box);
-    }
-    ID3D11Buffer_Release(buffer);
-    return size;
+    return wsmod_d3d11_constants_copy(g_constants, c, g_context1,
+                                      vertex ? WSMOD_D3D11_CONSTANTS_VERTEX : WSMOD_D3D11_CONSTANTS_PIXEL, slot, row,
+                                      staging, at, bytes, first_out);
 }
 
 /// Makes a staging buffer for the CPU to read, unless `*buffer` already exists. If it cannot, debug_log_shadow is
@@ -585,36 +551,16 @@ static void census_check() {
     wsmod_log("shadows census: logging every draw of this shadow pass");
 }
 
-/// Copies at most `rows` rows of a constant-buffer binding into the census's staging buffer at `at`.
+/// Copies at most `rows` rows of the vertex shader's constant-buffer binding in `slot` into the census's staging
+/// buffer at `at` (copy_constants).
 ///
-/// @param c       The immediate context.
-/// @param buffer  The bound buffer; nullptr: nothing is copied.
-/// @param first   The binding's first constant.
-/// @param count   How many constants it binds; 0: the rest of the buffer.
-/// @param rows    The most rows copied.
-/// @param at      Where in the staging buffer the copy goes, in bytes.
+/// @param c     The immediate context.
+/// @param slot  The vertex shader's constant-buffer slot; nothing bound there: nothing is copied.
+/// @param rows  The most rows copied.
+/// @param at    Where in the staging buffer the copy goes, in bytes.
 /// @return The bytes copied.
-static UINT census_copy(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const UINT first, const UINT count,
-                        const UINT rows, const UINT at) {
-    if (!buffer) {
-        return 0;
-    }
-    D3D11_BUFFER_DESC desc;
-    ID3D11Buffer_GetDesc(buffer, &desc);
-    const UINT offset = first * 16;
-    UINT size = offset < desc.ByteWidth ? desc.ByteWidth - offset : 0;
-    if (count && count * 16 < size) {
-        size = count * 16;
-    }
-    if (size > rows * 16) {
-        size = rows * 16;
-    }
-    if (size) {
-        const D3D11_BOX box = {.left = offset, .right = offset + size, .bottom = 1, .back = 1};
-        ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)g_census_staging, 0, at, 0, 0,
-                                                  (ID3D11Resource*)buffer, 0, &box);
-    }
-    return size;
+static UINT census_copy(ID3D11DeviceContext* c, const UINT slot, const UINT rows, const UINT at) {
+    return copy_constants(c, true, slot, 0, g_census_staging, at, rows * 16, nullptr);
 }
 
 /// At each draw while armed: notes a draw into the map. The first draw elsewhere after some ends the census.
@@ -657,8 +603,8 @@ static void census_capture(ID3D11DeviceContext* c) {
         }
     }
     const UINT at = g_census_count * CENSUS_BYTES;
-    d->cb1_bytes = census_copy(c, buffers[1], d->first[1], d->count[1], CENSUS_CB1_ROWS, at);
-    d->cb2_bytes = census_copy(c, buffers[2], d->first[2], d->count[2], CENSUS_CB2_ROWS, at + CENSUS_CB1_ROWS * 16);
+    d->cb1_bytes = census_copy(c, 1, CENSUS_CB1_ROWS, at);
+    d->cb2_bytes = census_copy(c, 2, CENSUS_CB2_ROWS, at + CENSUS_CB1_ROWS * 16);
     for (UINT slot = 0; slot < CENSUS_SLOTS; slot++) {
         WSMOD_RELEASE(buffers[slot]);
     }
@@ -2858,6 +2804,10 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
+    g_constants = wsmod_d3d11_constants_create(device);
+    if (!g_constants) {
+        wsmod_log("shadows: could not make the shader that reads the game's constants; copying them directly");
+    }
     if (g_log_cost) {
         g_cost_timer = wsmod_gpu_timer_create(device, COST_SLOTS, "shadows");
         g_log_cost = g_cost_timer != nullptr;
