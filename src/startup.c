@@ -11,11 +11,6 @@
 
 #include "startup.h"
 
-#include "platform/files.h"
-#include "platform/hook.h"
-#include "platform/game_image.h"
-#include "platform/log.h"
-#include "platform/process.h"
 #include "core/command_line.h"
 #include "core/mod_loader.h"
 #include "core/patch.h"
@@ -23,6 +18,11 @@
 #include "features/registry.h"
 #include "graphics/registry.h"
 #include "performance/registry.h"
+#include "platform/files.h"
+#include "platform/game/image.h"
+#include "platform/hook.h"
+#include "platform/log.h"
+#include "platform/process.h"
 #include "utils/text.h"
 
 // set by the build (meson.build) from the project version; the fallback keeps other builds working

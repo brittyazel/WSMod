@@ -1,4 +1,4 @@
-// d3d11_state - the Direct3D 11 state a context has bound, read from one context and bound on another
+// state - the Direct3D 11 state a context has bound, read from one context and bound on another
 //
 // What a draw can use: the input assembler, the shaders of every stage with their constant buffers (at their offsets),
 // shader resources (the first 32 of each stage: WildStar binds far fewer than D3D11's 128) and samplers, the

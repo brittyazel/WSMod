@@ -1,11 +1,11 @@
-// d3d11_pass_state.c - saving and putting back what a pass of ours changes (see d3d11_pass_state.h)
+// pass_state.c - saving and putting back what a pass of ours changes (see pass_state.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "d3d11_pass_state.h"
+#include "pass_state.h"
 
-#include "com.h"
+#include "../com.h"
 
 #include <string.h>
 

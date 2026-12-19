@@ -1,4 +1,4 @@
-// gpu_timer - how long the GPU took for a stretch of commands, read back later without waiting for it
+// timer - how long the GPU took for a stretch of commands, read back later without waiting for it
 //
 // A timer holds a ring of slots, each a set of D3D11 timestamp queries (a disjoint query around two timestamps).
 // begin() takes the next slot and stamps the start, end() stamps the end, and collect() hands each slot the GPU has
@@ -12,8 +12,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_GPU_TIMER_H
-#define WSMOD_GPU_TIMER_H
+#ifndef WSMOD_D3D11_TIMER_H
+#define WSMOD_D3D11_TIMER_H
 
 #define COBJMACROS
 #include <windows.h>

@@ -12,7 +12,7 @@
 #include "number_list.h"
 #include "options.h"
 #include "packed_world.h"
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"

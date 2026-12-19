@@ -9,7 +9,7 @@
 #include "work_plan.h"
 
 #include "../../platform/com.h"
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/log.h"
 
 #include <stdatomic.h>

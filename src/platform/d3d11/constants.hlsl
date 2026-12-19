@@ -1,4 +1,4 @@
-// d3d11_constants.hlsl - the shader of d3d11_constants: rows of a constant buffer, read as one, into a raw buffer
+// constants.hlsl - the shader of constants.c: rows of a constant buffer, read as one, into a raw buffer
 //
 // copy_cs reads `rows` rows of the constant buffer bound as b0 (the game's, with the offset it was bound with),
 // from its row `first_row`, and stores each into `copied`. A copy of the buffer itself (CopySubresourceRegion) is not
@@ -6,7 +6,7 @@
 // a frame, did not hold what its draws had read. Reading it bound as a constant buffer is how the game's own shaders
 // see it, which every driver has to get right.
 //
-// Compiled ahead of time into d3d11_constants_shaders.h by tools/build_shaders.py.
+// Compiled ahead of time into constants_shaders.h by tools/build_shaders.py.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -9,7 +9,7 @@
 #include "patch.h"
 
 #include "../platform/files.h"
-#include "../platform/game_image.h"
+#include "../platform/game/image.h"
 #include "../platform/log.h"
 #include "../platform/memory.h"
 

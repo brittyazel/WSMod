@@ -1,12 +1,12 @@
-// gpu_timer.c - a ring of D3D11 timestamp queries (see gpu_timer.h)
+// timer.c - a ring of D3D11 timestamp queries (see timer.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "gpu_timer.h"
+#include "timer.h"
 
-#include "com.h"
-#include "log.h"
+#include "../com.h"
+#include "../log.h"
 
 #include <stdlib.h>
 

@@ -10,7 +10,7 @@
 #include "router.h"
 
 #include "../../platform/files.h"
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/log.h"
 
 #include <windows.h>
@@ -79,7 +79,7 @@ void wsmod_game_renderer_install(const uint32_t threads) {
 /// dynamic constant buffer with NO_OVERWRITE (on their deferred contexts). The game's renderer binds at offsets only
 /// when it found the first, but Windows refuses a NO_OVERWRITE map without the second, where DXVK allows it. Logs both,
 /// and whether the driver records command lists itself (when not, Windows' runtime plays them back through the
-/// immediate context's methods: see d3d11_hooks).
+/// immediate context's methods: see d3d11/hooks).
 ///
 /// @param device  The game's device.
 /// @return False if either is missing (logged; the game draws as before).

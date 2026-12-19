@@ -1,6 +1,6 @@
 // message_injector.c - capture a server message and deliver a copy of it to the game
 //
-// An observer of the game's message handler (platform/game_messages) does the work on the game's thread. Before the
+// An observer of the game's message handler (platform/game/messages) does the work on the game's thread. Before the
 // game handles the chosen message for the first time, a copy of its bytes is kept and written to the log, with a
 // note of every word in it that looks like a pointer (a copy of such a message points at the original's data, which
 // the game may have freed). With `deliver = yes`, after a later message has been handled and the delay has passed,
@@ -13,7 +13,7 @@
 
 #include "message_patch.h"
 #include "options.h"
-#include "../../platform/game_messages.h"
+#include "../../platform/game/messages.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 

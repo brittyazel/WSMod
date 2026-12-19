@@ -1,4 +1,4 @@
-// game_messages - watching, and delivering, the messages the game handles
+// messages - watching, and delivering, the messages the game handles
 //
 // The game has one function that handles each decoded message from the server: (game object, an int, message number,
 // message). This module owns the single hook on it, so that several features can watch messages without hooking the

@@ -1,4 +1,4 @@
-// d3d11_hooks - one set of hooks on the game's Direct3D 11 device, shared by the features that need them
+// hooks - one set of hooks on the game's Direct3D 11 device, shared by the features that need them
 //
 // MinHook cannot hook a function twice, so features that change the game's rendering cannot each hook D3D11 for
 // themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game

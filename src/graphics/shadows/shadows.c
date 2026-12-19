@@ -40,13 +40,13 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
-#include "../../platform/d3d11_constants.h"
-#include "../../platform/d3d11_hooks.h"
-#include "../../platform/d3d11_pass_state.h"
+#include "../../platform/d3d11/constants.h"
+#include "../../platform/d3d11/fence.h"
+#include "../../platform/d3d11/gpu_vendor.h"
+#include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/pass_state.h"
+#include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
-#include "../../platform/gpu_fence.h"
-#include "../../platform/gpu_timer.h"
-#include "../../platform/gpu_vendor.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
 
@@ -405,7 +405,7 @@ static UINT g_other_reader_count;
 // reading constants back
 
 /// Copies `bytes` of the constant buffer in a slot, from its row `row` (counted from the binding's first constant),
-/// into a buffer at `at`; no more than the binding holds. Through d3d11_constants, which reads it as the game's shaders
+/// into a buffer at `at`; no more than the binding holds. Through d3d11/constants, which reads it as the game's shaders
 /// do (a copy of the buffer itself took another version of it with NVIDIA's "Threaded optimization").
 ///
 /// @param c          The immediate context.

@@ -11,7 +11,7 @@
 // The noted calls are then shared out among the recorders: the main thread and the recording threads, `threads` of
 // them with the main thread counted (auto by default: as many as the game's job system has workers). Each draws its
 // share through its own copy of the renderer (renderer_copy), which records onto its own deferred context given the
-// immediate context's state (platform's d3d11_state), with every call the game makes on its renderer sent to the
+// immediate context's state (platform's d3d11/state), with every call the game makes on its renderer sent to the
 // calling thread's copy, except its factories, which always run on the game's renderer (router). The game's code that
 // makes or loads things on first use runs under a lock while threads record (game_locks). The main thread then plays
 // the command lists back in order, keeping the immediate context's state, and adds what the copies drew to the

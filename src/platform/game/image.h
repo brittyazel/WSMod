@@ -1,4 +1,4 @@
-// game_image - facts about the host executable (WildStar64.exe) loaded in this process.
+// image - facts about the host executable (WildStar64.exe) loaded in this process.
 //
 // Everything the mod system addresses is an RVA (offset from the image base),
 // converted to a real pointer here, so relocation never matters.

@@ -1,4 +1,4 @@
-// game_messages.c - the hook on the game's message handler
+// messages.c - the hook on the game's message handler
 //
 // The detour calls each observer's `before`, lets the game handle the message, then calls each `after`. It also
 // remembers the game object and the int argument of the latest call, which delivering a message of our own needs.
@@ -6,11 +6,12 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "game_messages.h"
+#include "messages.h"
 
-#include "game_image.h"
-#include "hook.h"
-#include "log.h"
+#include "image.h"
+
+#include "../hook.h"
+#include "../log.h"
 
 #include <stdatomic.h>
 #include <string.h>
@@ -65,11 +66,11 @@ static bool install_hook() {
         return true;
     }
     if (!wsmod_game_image_matches_pattern(HANDLE_MESSAGE_RVA, HANDLE_MESSAGE_PROLOGUE)) {
-        wsmod_log("game_messages: the message handler is not where this build expects, nothing hooked");
+        wsmod_log("game/messages: the message handler is not where this build expects, nothing hooked");
         return false;
     }
     if (!wsmod_hook_install(HANDLE_MESSAGE_RVA, (void*)handle_message_detour, (void**)&g_real_handle_message)) {
-        wsmod_log("game_messages: hooking the message handler failed");
+        wsmod_log("game/messages: hooking the message handler failed");
         return false;
     }
     g_installed = true;
@@ -79,7 +80,7 @@ static bool install_hook() {
 /// Adds the observer to the list and installs the hook if this is the first.
 bool wsmod_game_messages_observe(const WSModMessageObserver* observer) {
     if (g_observer_count >= WSMOD_MAX_MESSAGE_OBSERVERS) {
-        wsmod_log("game_messages: too many observers");
+        wsmod_log("game/messages: too many observers");
         return false;
     }
     if (!install_hook()) {

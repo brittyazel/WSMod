@@ -8,8 +8,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_GPU_VENDOR_H
-#define WSMOD_GPU_VENDOR_H
+#ifndef WSMOD_D3D11_GPU_VENDOR_H
+#define WSMOD_D3D11_GPU_VENDOR_H
 
 #define COBJMACROS
 #include <windows.h>

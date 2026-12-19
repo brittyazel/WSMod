@@ -1,15 +1,15 @@
-// d3d11_hooks - one set of hooks on the game's Direct3D 11 device, shared by the features that need them
-// (see d3d11_hooks.h)
+// hooks - one set of hooks on the game's Direct3D 11 device, shared by the features that need them
+// (see hooks.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "d3d11_hooks.h"
+#include "hooks.h"
 
-#include "com.h"
-#include "game_image.h"
-#include "hook.h"
-#include "log.h"
+#include "../com.h"
+#include "../game/image.h"
+#include "../hook.h"
+#include "../log.h"
 
 #include <stdatomic.h>
 #include <stdio.h>

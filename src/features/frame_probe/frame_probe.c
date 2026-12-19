@@ -10,7 +10,7 @@
 #include "options.h"
 
 #include "../../platform/files.h"
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 

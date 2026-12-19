@@ -41,11 +41,11 @@
 #include "ssao_shaders.h"
 
 #include "../../platform/com.h"
-#include "../../platform/d3d11_constants.h"
-#include "../../platform/d3d11_hooks.h"
-#include "../../platform/d3d11_pass_state.h"
-#include "../../platform/gpu_timer.h"
-#include "../../platform/gpu_vendor.h"
+#include "../../platform/d3d11/constants.h"
+#include "../../platform/d3d11/gpu_vendor.h"
+#include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/pass_state.h"
+#include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 #include "../../utils/interval.h"
@@ -595,7 +595,7 @@ static bool have_normal_target() {
 ///
 /// @param c  The game's immediate context, at that draw.
 static void take_camera(ID3D11DeviceContext* c) {
-    // read as the game's shaders read it (d3d11_constants): a copy of the buffer itself took another version of it
+    // read as the game's shaders read it (d3d11/constants): a copy of the buffer itself took another version of it
     // with NVIDIA's "Threaded optimization", and the occlusion was worked out for a camera from elsewhere
     const UINT copied = wsmod_d3d11_constants_copy(g_constants, c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, 0,
                                                    g_res.camera, 0, CAMERA_BYTES, nullptr);

@@ -13,7 +13,7 @@
 
 #include "../../core/feature.h"
 
-/// The feature, for the list in registry.c. It is told about the game's device through d3d11_hooks.
+/// The feature, for the list in registry.c. It is told about the game's device through d3d11/hooks.
 extern const WSModFeature wsmod_shadows_feature;
 
 #endif

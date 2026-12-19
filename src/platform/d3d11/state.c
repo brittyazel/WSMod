@@ -1,11 +1,11 @@
-// d3d11_state.c - reading a context's bound state and binding it on another (see d3d11_state.h)
+// state.c - reading a context's bound state and binding it on another (see state.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "d3d11_state.h"
+#include "state.h"
 
-#include "com.h"
+#include "../com.h"
 
 #include <stdlib.h>
 #include <string.h>

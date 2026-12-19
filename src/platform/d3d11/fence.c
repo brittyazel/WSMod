@@ -1,11 +1,11 @@
-// gpu_fence.c - knowing when the GPU has finished, without waiting (see gpu_fence.h)
+// fence.c - knowing when the GPU has finished, without waiting (see fence.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "gpu_fence.h"
+#include "fence.h"
 
-#include "com.h"
+#include "../com.h"
 
 /// Makes the event query the first time, from the context's device, then ends it: it is reached once the GPU has done
 /// every command before it.

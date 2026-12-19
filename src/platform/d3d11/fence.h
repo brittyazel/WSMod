@@ -1,4 +1,4 @@
-// gpu_fence - knowing when the GPU has finished the commands given so far, without waiting for it
+// fence - knowing when the GPU has finished the commands given so far, without waiting for it
 //
 // A feature that copies something into a staging buffer for the CPU reads it a few draws or frames later. A map with
 // D3D11_MAP_FLAG_DO_NOT_WAIT is meant to fail while the copy is still on its way, but with NVIDIA's "Threaded
@@ -10,8 +10,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_GPU_FENCE_H
-#define WSMOD_GPU_FENCE_H
+#ifndef WSMOD_D3D11_FENCE_H
+#define WSMOD_D3D11_FENCE_H
 
 #define COBJMACROS
 #include <windows.h>

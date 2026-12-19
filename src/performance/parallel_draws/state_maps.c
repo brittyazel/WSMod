@@ -10,7 +10,7 @@
 #include "renderer_copy.h"
 
 #include "../../platform/clock.h"
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 
 #include <windows.h>

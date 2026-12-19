@@ -10,7 +10,7 @@
 #include "terrain_fine_detail/terrain_fine_detail.h"
 
 // order matters: each feature registers its D3D11 listener as it runs, listeners are told in that order, and where
-// two answer the same call the first wins (platform/d3d11_hooks.h). This is the order they have always run in.
+// two answer the same call the first wins (platform/d3d11/hooks.h). This is the order they have always run in.
 static const WSModFeature* const FEATURES[] = {
         &wsmod_ssao_feature,
         &wsmod_shadows_feature,

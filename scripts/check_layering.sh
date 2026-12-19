@@ -45,7 +45,7 @@ if hits=$(grep -nE "${INCLUDE}(${WINDOWS_HEADER}|\"(\.\./)*(platform|core|featur
 fi
 
 # 2. platform must not depend on core or features
-if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features|performance|graphics)/" src/platform/*.[ch]); then
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features|performance|graphics)/" src/platform/*.[ch] src/platform/*/*.[ch]); then
     report "src/platform/ must not include anything from src/core/ or a feature:" "$hits"
 fi
 

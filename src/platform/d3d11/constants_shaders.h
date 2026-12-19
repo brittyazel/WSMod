@@ -1,10 +1,10 @@
-// d3d11_constants_shaders.h - compiled from d3d11_constants.hlsl by tools/build_shaders.py. Do not edit; run the script.
+// constants_shaders.h - compiled from constants.hlsl by tools/build_shaders.py. Do not edit; run the script.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_D3D11_CONSTANTS_SHADERS_H
-#define WSMOD_D3D11_CONSTANTS_SHADERS_H
+#ifndef WSMOD_CONSTANTS_SHADERS_H
+#define WSMOD_CONSTANTS_SHADERS_H
 
 // copy_cs, cs_5_0, 308 bytes
 static const unsigned char constants_copy_cs[] = {

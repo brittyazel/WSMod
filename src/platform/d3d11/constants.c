@@ -1,12 +1,13 @@
-// d3d11_constants.c - copying rows of the game's constant buffers on the GPU (see d3d11_constants.h)
+// constants.c - copying rows of the game's constant buffers on the GPU (see constants.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "d3d11_constants.h"
+#include "constants.h"
 
-#include "com.h"
-#include "d3d11_constants_shaders.h"
+#include "constants_shaders.h"
+
+#include "../com.h"
 
 #include <stdlib.h>
 #include <string.h>

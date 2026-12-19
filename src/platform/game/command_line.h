@@ -1,4 +1,4 @@
-// game_command_line - showing the game a different command line
+// command_line - showing the game a different command line
 //
 // Hooks kernel32!GetCommandLineW so that callers in the game's image get the line given here, while every
 // other caller still gets the real one. The decision of what the line should be belongs to core and features.

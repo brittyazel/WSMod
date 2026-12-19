@@ -7,7 +7,7 @@
 // refreshes its copy from the game's renderer (renderer_copy), sends the game's calls on its renderer to the copy
 // (router) while it draws its calls, and finishes its command list. The main thread waits for the last one, adds
 // what the copies' running counts grew by to the game's renderer, plays the lists back in order keeping the
-// immediate context's state, and tells the graphics features about it all through d3d11_hooks: a recording's start
+// immediate context's state, and tells the graphics features about it all through d3d11/hooks: a recording's start
 // and end (recording_begin, recording_end) and the playback (playing_back before it, played_back after).
 //
 // SPDX-License-Identifier: MIT

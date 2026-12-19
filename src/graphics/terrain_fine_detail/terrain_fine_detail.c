@@ -9,8 +9,8 @@
 #include "options.h"
 
 #include "../../platform/com.h"
-#include "../../platform/d3d11_hooks.h"
-#include "../../platform/gpu_timer.h"
+#include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 
 #define COBJMACROS
@@ -131,7 +131,7 @@ static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
 #define TIMINGS 64
 #define WINDOW_DRAWS 20000
 #define LOG_WINDOWS 6
-// recordings of one playback that are counted: one per deferred context d3d11_hooks watches, so none goes uncounted
+// recordings of one playback that are counted: one per deferred context d3d11/hooks watches, so none goes uncounted
 #define MAX_SESSIONS WSMOD_D3D11_MAX_WATCHED_DEFERRED
 
 /// What a timed run was: drawn with detail or without, and how many draws.

@@ -9,8 +9,8 @@
 #include "game_renderer.h"
 
 #include "../../platform/clock.h"
-#include "../../platform/d3d11_hooks.h"
-#include "../../platform/d3d11_state.h"
+#include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/state.h"
 #include "../../platform/log.h"
 #include "../../platform/worker_pool.h"
 
@@ -98,7 +98,7 @@ static void record_job(const size_t index, [[maybe_unused]] void* context) {
     record_share(&g_recorders[index]);
 }
 
-/// Makes a recorder's copy of the renderer on its own deferred context, and has d3d11_hooks watch that context.
+/// Makes a recorder's copy of the renderer on its own deferred context, and has d3d11/hooks watch that context.
 ///
 /// @param recorder  Receives the copy.
 /// @param device    The game's device.

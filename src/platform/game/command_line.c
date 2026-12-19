@@ -1,12 +1,13 @@
-// game_command_line.c - the GetCommandLineW hook
+// command_line.c - the GetCommandLineW hook
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "game_command_line.h"
+#include "command_line.h"
 
-#include "game_image.h"
-#include "hook.h"
+#include "image.h"
+
+#include "../hook.h"
 
 #include <windows.h>
 

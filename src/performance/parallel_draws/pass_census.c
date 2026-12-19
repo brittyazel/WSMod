@@ -8,7 +8,7 @@
 #include "render_queue.h"
 
 #include "../../platform/clock.h"
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
 

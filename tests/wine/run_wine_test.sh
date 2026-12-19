@@ -321,7 +321,7 @@ expect_not "refused: event_tracer logs no link"       "$DIR/wsmod.log"   "event_
 expect_not "refused: sender_tracer logs no link"      "$DIR/wsmod.log"   "sender_tracer: logging"
 expect "enabled = yes: packet_probe refuses a different build" "$DIR/wsmod.log" "packet_probe: the receive function is not where this build expects, nothing hooked"
 expect_not "refused: packet_probe hooks nothing"      "$DIR/wsmod.log"   "packet_probe: probing"
-expect "enabled = yes: message_injector refuses a different build" "$DIR/wsmod.log" "game_messages: the message handler is not where this build expects, nothing hooked"
+expect "enabled = yes: message_injector refuses a different build" "$DIR/wsmod.log" "game/messages: the message handler is not where this build expects, nothing hooked"
 expect "enabled = yes: packet_log refuses a different build" "$DIR/wsmod.log" "packet_log: the cipher is not where this build expects, nothing hooked"
 expect_not "refused: packet_log hooks nothing"        "$DIR/wsmod.log"   "packet_log: logging"
 expect_not "refused: message_injector watches nothing" "$DIR/wsmod.log"  "message_injector: watching"

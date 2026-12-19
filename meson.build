@@ -45,25 +45,25 @@ add_project_arguments('-Wmissing-prototypes', language : 'c')
 platform_sources = files(
     'src/platform/clock.c',
     'src/platform/com.c',
-    'src/platform/d3d11_hooks.c',
-    'src/platform/d3d11_constants.c',
-    'src/platform/d3d11_pass_state.c',
-    'src/platform/d3d11_state.c',
     'src/platform/dll.c',
     'src/platform/encoding.c',
     'src/platform/files.c',
-    'src/platform/game_command_line.c',
-    'src/platform/game_image.c',
-    'src/platform/game_messages.c',
-    'src/platform/gpu_fence.c',
-    'src/platform/gpu_timer.c',
-    'src/platform/gpu_vendor.c',
     'src/platform/hook.c',
     'src/platform/log.c',
     'src/platform/memory.c',
     'src/platform/process.c',
     'src/platform/stack_trace.c',
-    'src/platform/worker_pool.c'
+    'src/platform/worker_pool.c',
+    'src/platform/d3d11/constants.c',
+    'src/platform/d3d11/fence.c',
+    'src/platform/d3d11/gpu_vendor.c',
+    'src/platform/d3d11/hooks.c',
+    'src/platform/d3d11/pass_state.c',
+    'src/platform/d3d11/state.c',
+    'src/platform/d3d11/timer.c',
+    'src/platform/game/command_line.c',
+    'src/platform/game/image.c',
+    'src/platform/game/messages.c'
 )
 
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test

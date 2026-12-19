@@ -5,7 +5,7 @@
 
 #include "command_line.h"
 
-#include "../platform/game_command_line.h"
+#include "../platform/game/command_line.h"
 #include "../platform/log.h"
 #include "../platform/process.h"
 

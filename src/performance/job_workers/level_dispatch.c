@@ -6,10 +6,10 @@
 #include "level_dispatch.h"
 
 #include "../../platform/clock.h"
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/log.h"
-#include "../../utils/interval.h"
 #include "../../platform/memory.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 

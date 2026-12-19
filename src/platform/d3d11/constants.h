@@ -1,4 +1,4 @@
-// d3d11_constants - copying rows of the game's constant buffers into a buffer of WSMod's, on the GPU
+// constants - copying rows of the game's constant buffers into a buffer of WSMod's, on the GPU
 //
 // A feature that needs the constants a game draw uses (a camera, a shadow map's matrix) copies them while the draw's
 // buffers are bound. Copying the constant buffer itself (CopySubresourceRegion) is not reliable: with NVIDIA's

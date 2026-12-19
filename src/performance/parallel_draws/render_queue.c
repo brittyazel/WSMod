@@ -12,8 +12,8 @@
 #include "work_plan.h"
 
 #include "../../platform/clock.h"
-#include "../../platform/d3d11_hooks.h"
-#include "../../platform/game_image.h"
+#include "../../platform/d3d11/hooks.h"
+#include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/array.h"

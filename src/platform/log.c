@@ -14,7 +14,7 @@
 
 #include "log.h"
 
-#include "game_image.h"
+#include "game/image.h"
 
 #include <stdarg.h>
 #include <stdio.h>

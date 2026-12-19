@@ -1,6 +1,6 @@
 // event_tracer.c - hooks the message handler and the event firer, and logs each event with its message
 //
-// Two things cooperate. An observer of the game's message handler (the shared hook in platform/game_messages)
+// Two things cooperate. An observer of the game's message handler (the shared hook in platform/game/messages)
 // records which message is being handled; the detour on the function that fires a Lua event writes the log line,
 // naming that message. Both pass straight through to the game, so nothing about the game changes. Each target is
 // hooked only if its first bytes are the ones this build is known to have.
@@ -12,8 +12,8 @@
 
 #include "event_format.h"
 #include "options.h"
-#include "../../platform/game_image.h"
-#include "../../platform/game_messages.h"
+#include "../../platform/game/image.h"
+#include "../../platform/game/messages.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"

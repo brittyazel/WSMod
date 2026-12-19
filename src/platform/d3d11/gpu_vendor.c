@@ -5,8 +5,8 @@
 
 #include "gpu_vendor.h"
 
-#include "com.h"
-#include "log.h"
+#include "../com.h"
+#include "../log.h"
 
 #include <dxgi.h>
 #include <stdatomic.h>

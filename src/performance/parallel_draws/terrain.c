@@ -10,7 +10,7 @@
 #include "recorders.h"
 #include "work_plan.h"
 
-#include "../../platform/game_image.h"
+#include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../utils/array.h"
 

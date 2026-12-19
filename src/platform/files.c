@@ -8,7 +8,7 @@
 
 #include "files.h"
 
-#include "game_image.h"
+#include "game/image.h"
 #include "log.h"
 
 #include <stdio.h>
