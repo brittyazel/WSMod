@@ -50,7 +50,7 @@ typedef struct {
     "# for measuring it: yes = log every 10 seconds how long recording and playing back took\n" \
     "debug_log_cost = no\n" \
     "# for finding what to record next: yes = log every 10 seconds the game's render passes, how long each takes\n" \
-    "# and what it draws\n" \
+    "# and what it draws, and where the time of the two recorded passes goes (sort, runner, draws, recording)\n" \
     "debug_log_passes = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

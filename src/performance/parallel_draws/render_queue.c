@@ -17,6 +17,7 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/array.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -27,6 +28,14 @@
 static constexpr uint32_t PASS_RUN_RVA = 0x7c2170;
 static constexpr uint8_t PASS_RUN_BYTES[] = {
         0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x53, 0x57, 0x41, 0x54, 0x41, 0x55, 0x48,
+    };
+/// The render queue's sort, FUN_1407c2470(list, sorters, sorter, pass, count): the runner calls it for a pass not
+/// sorted yet this frame (bit `pass` of queue +0x38 clear). It sorts the list in pieces as jobs and merges them as
+/// jobs; the comparisons (for models, FUN_140327690: material, layers' textures through virtual calls) are what it
+/// costs, ~1.1 ms for ~3,000 items. A recorded pass whose order does not matter is left unsorted (RecordedPass).
+static constexpr uint32_t SORT_RVA = 0x7c2470;
+static constexpr uint8_t SORT_BYTES[] = {
+        0x48, 0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x55, 0x48, 0x8d, 0x6c, 0x24, 0xb1,
     };
 /// The passes that are recorded, each by the call that runs it (where it returns to) and its number: pass 0 of the
 /// main scene (FUN_14035ff70), and pass 0 of the shadow map's view.
@@ -77,6 +86,10 @@ typedef uint64_t PassRun(void* queue, int32_t pass, uint32_t mask);
 /// state that batch set already; with nullptr it sets everything. Returns an HRESULT.
 typedef uint64_t BatchDraw(void* handler, int32_t pass, uint32_t mask, void* const* items, uint64_t count,
                            void* previous);
+/// FUN_1407c2470: sorts the item list at `list` (the queue's head for the pass) with `sorter`, one of the table
+/// `sorters` holds for each pass, for pass `pass` (a pointer to its number); `count` is the queue's item count for it
+/// (queue +0x40 + 8 * pass). Runs part of the work as jobs and waits for them.
+typedef void QueueSort(void* list, void* sorters, void* sorter, void* pass, int64_t count);
 
 // declared through the types, so the compiler checks that the detours match the functions they replace
 static PassRun pass_run_detour;
@@ -89,6 +102,7 @@ static BatchDraw batch_5_detour;
 
 static PassRun* g_real_pass_run;
 static BatchDraw* g_real_batch_draws[BATCH_KINDS];
+static QueueSort* g_real_sort;
 
 /// One batch that the runner asked a handler to draw.
 typedef struct {
@@ -103,6 +117,8 @@ typedef struct {
 
 /// The thread whose batches are being noted (the one running the model pass), or 0.
 static DWORD g_noting_thread;
+/// Whether the pass whose batches are being noted is left unsorted (its RecordedPass's `sorted` is false).
+static bool g_noting_unsorted;
 static BatchCall* g_batches;
 static size_t g_batch_count;
 static size_t g_batch_capacity;
@@ -115,6 +131,29 @@ static size_t g_batch_base;
 static bool g_census;
 static WSModRecordCost g_main_cost = {.forks = "model passes", .calls = "batches"};
 static WSModRecordCost g_shadow_cost = {.forks = "shadow passes", .calls = "batches"};
+
+/// Where a recorded pass's time goes, summed for debug_log_passes (only the thread that renders writes it).
+typedef struct {
+    uint64_t calls; ///< runs of the pass, recorded or not
+    int64_t total_ticks; ///< the whole call of the runner, as the census times it
+    int64_t check_ticks; ///< handlers_known's walk over the pass's items
+    int64_t runner_ticks; ///< the game's runner, noting the batches instead of drawing them (its sort included)
+    int64_t sort_ticks; ///< the game's sort of the pass, inside the runner
+    uint64_t sorts; ///< calls in which the runner asked for the pass to be sorted (and it was, or was left as it is)
+    uint64_t batches; ///< batches noted
+    uint64_t items; ///< items noted
+    int64_t here_ticks; ///< batches drawn here, on the thread that renders (other handlers', and models not recorded)
+    uint64_t here_batches;
+    uint64_t here_items;
+    int64_t fork_ticks; ///< the models' batches recorded on the recorders and played back
+    uint64_t unrecorded; ///< calls drawn as they were (not recordable now, or an unknown handler)
+    WSModInterval interval;
+} PassPieces;
+
+static PassPieces g_main_pieces;
+static PassPieces g_shadow_pieces;
+/// The pieces of the recorded pass running now, while the census is on; else nullptr.
+static PassPieces* g_pieces;
 
 /// How a pass is recorded.
 typedef enum {
@@ -133,11 +172,23 @@ typedef struct {
     int32_t pass;
     PassWay way;
     WSModRecordCost* cost;
+    PassPieces* pieces; ///< where its time goes, for debug_log_passes
+    /// Whether it is sorted. The shadow map's pass is not: it writes only depth, the nearest wins in any order, and
+    /// its items batch little even sorted (~1.7 items a batch). In a city, not sorting it took ~1.1 ms off the main
+    /// thread a frame and added ~0.4 ms of recording (~2,800 batches instead of ~1,700); the GPU's load did not
+    /// change (measured 2026-12-19).
+    bool sorted;
 } RecordedPass;
 
 static const RecordedPass RECORDED_PASSES[] = {
-        {.site = MAIN_PASS_SITE, .pass = 0, .way = RECORD_MODEL_RUN, .cost = &g_main_cost},
-        {.site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost},
+        {
+                .site = MAIN_PASS_SITE, .pass = 0, .way = RECORD_MODEL_RUN, .cost = &g_main_cost,
+                .pieces = &g_main_pieces, .sorted = true,
+            },
+        {
+                .site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost,
+                .pieces = &g_shadow_pieces, .sorted = false,
+            },
     };
 
 /// Set once a handler whose draw is not noted has been logged.
@@ -277,10 +328,18 @@ static void draw_batch(const size_t index, const size_t drawn_before) {
 /// @param first  The first batch, in g_batches.
 /// @param end    The one after the last.
 static void draw_batches(const size_t first, const size_t end) {
+    const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
     for (size_t i = first; i < end; i++) {
         const BatchCall* b = &g_batches[i];
         (void)g_real_batch_draws[b->kind](b->handler, b->pass, b->mask, &g_items[b->first_item], b->count,
                                           b->previous);
+        if (g_pieces) {
+            g_pieces->here_items += b->count;
+        }
+    }
+    if (g_pieces) {
+        g_pieces->here_ticks += wsmod_clock_ticks() - start;
+        g_pieces->here_batches += end - first;
     }
 }
 
@@ -471,8 +530,12 @@ static void draw_model_run(WSModRecordCost* cost) {
     draw_batches(0, first);
     g_batch_base = first;
     WSModForkReport report;
+    const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
     if (!wsmod_recorders_fork(end - first, recorders, record_batches, batch_weight, nullptr, &report)) {
         wsmod_game_renderer_give_up("a command list of the models could not be finished");
+    }
+    if (g_pieces) {
+        g_pieces->fork_ticks += wsmod_clock_ticks() - start;
     }
     wsmod_record_cost_add(cost, &report);
     draw_batches(end, g_batch_count);
@@ -519,6 +582,7 @@ static void draw_any_order(WSModRecordCost* cost) {
         return;
     }
     size_t drawn_before = SIZE_MAX;
+    const int64_t here_start = g_pieces ? wsmod_clock_ticks() : 0;
     for (size_t i = 0; i < g_batch_count; i++) {
         if (g_batches[i].kind != MODEL_KIND || draws_offscreen(&g_batches[i])) {
             if (g_batches[i].kind == MODEL_KIND) {
@@ -526,11 +590,22 @@ static void draw_any_order(WSModRecordCost* cost) {
             }
             draw_batch(i, drawn_before);
             drawn_before = i;
+            if (g_pieces) {
+                g_pieces->here_batches++;
+                g_pieces->here_items += g_batches[i].count;
+            }
         }
     }
+    if (g_pieces) {
+        g_pieces->here_ticks += wsmod_clock_ticks() - here_start;
+    }
     WSModForkReport report;
+    const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
     if (!wsmod_recorders_fork(g_model_count, recorders, record_models, model_weight, nullptr, &report)) {
         wsmod_game_renderer_give_up("a command list of the shadow map could not be finished");
+    }
+    if (g_pieces) {
+        g_pieces->fork_ticks += wsmod_clock_ticks() - start;
     }
     wsmod_record_cost_add(cost, &report);
 }
@@ -571,6 +646,74 @@ static bool passes_recordable() {
         wsmod_game_renderer_frames() >= WARM_UP_FRAMES && statics_ready();
 }
 
+/// The milliseconds a call that `ticks` sum to over `calls` calls.
+///
+/// @param ticks  The sum, in performance-counter ticks.
+/// @param calls  How many calls; 0 gives 0.
+/// @return Milliseconds a call.
+static double ms_a_call(const int64_t ticks, const uint64_t calls) {
+    return calls ? wsmod_clock_ms(ticks) / (double)calls : 0.0;
+}
+
+/// Adds one call of a recorded pass to its pieces, and every 10 seconds logs where its time went and starts again.
+///
+/// @param pieces  The pass's sums.
+/// @param site    Where the runner's call returns to, as an RVA, for the log.
+/// @param pass    The pass, for the log.
+/// @param ticks   The whole call's time, in performance-counter ticks.
+static void pieces_add(PassPieces* pieces, const uint32_t site, const int32_t pass, const int64_t ticks) {
+    pieces->calls++;
+    pieces->total_ticks += ticks;
+    uint64_t elapsed_ms;
+    if (!wsmod_interval_due(&pieces->interval, GetTickCount64(), 10000, &elapsed_ms) || pieces->calls == 0) {
+        return;
+    }
+    const uint64_t n = pieces->calls;
+    const uint64_t recorded = n - pieces->unrecorded;
+    const int64_t known = pieces->check_ticks + pieces->runner_ticks + pieces->here_ticks + pieces->fork_ticks;
+    wsmod_log("parallel_draws: pass %d from 0x%x, a call (%.0f calls/s, %llu drawn as before): %.3f ms; checking its "
+              "handlers %.3f, the game's runner %.3f (%.0f batches of %.0f items noted) of which its sort %.3f (asked "
+              "for in %.0f%% of calls), batches drawn here %.3f "
+              "(%.0f batches, %.0f items), models recorded and played back %.3f, the rest %.3f", pass, site,
+              (double)n * 1000.0 / (double)(elapsed_ms ? elapsed_ms : 1),
+              (unsigned long long)pieces->unrecorded, ms_a_call(pieces->total_ticks, n),
+              ms_a_call(pieces->check_ticks, n), ms_a_call(pieces->runner_ticks, n),
+              recorded ? (double)pieces->batches / (double)recorded : 0.0,
+              recorded ? (double)pieces->items / (double)recorded : 0.0, ms_a_call(pieces->sort_ticks, n),
+              100.0 * (double)pieces->sorts / (double)n,
+              ms_a_call(pieces->here_ticks, n),
+              (double)pieces->here_batches / (double)n, (double)pieces->here_items / (double)n,
+              ms_a_call(pieces->fork_ticks, n), ms_a_call(pieces->total_ticks - known, n));
+    const WSModInterval interval = pieces->interval;
+    memset(pieces, 0, sizeof *pieces);
+    pieces->interval = interval;
+}
+
+/// Replacement for the render queue's sort: leaves the list as it is when the runner of a recorded pass that is not
+/// sorted calls it (on the thread noting that pass's batches; the runner still marks the pass sorted); every other
+/// call is the game's. With debug_log_passes it times the recorded passes' sorts.
+///
+/// @param list     The pass's item list (the queue's head for it).
+/// @param sorters  The table of sorters, one for each pass.
+/// @param sorter   This pass's.
+/// @param pass     A pointer to the pass's number.
+/// @param count    The queue's item count for the pass.
+static void sort_detour(void* list, void* sorters, void* sorter, void* pass, const int64_t count) {
+    if (g_noting_thread != GetCurrentThreadId()) {
+        g_real_sort(list, sorters, sorter, pass, count);
+        return;
+    }
+    PassPieces* pieces = g_pieces;
+    const int64_t start = pieces ? wsmod_clock_ticks() : 0;
+    if (!g_noting_unsorted) {
+        g_real_sort(list, sorters, sorter, pass, count);
+    }
+    if (pieces) {
+        pieces->sort_ticks += wsmod_clock_ticks() - start;
+        pieces->sorts++;
+    }
+}
+
 /// Replacement for the render queue's pass runner: for a recorded pass, runs it with the handlers' draws only noted,
 /// then draws them its way; every other pass as it was. Counts each for debug_log_passes.
 ///
@@ -582,12 +725,26 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
     const uint32_t site = wsmod_game_image_rva_of(__builtin_return_address(0));
     const int64_t start = g_census ? wsmod_clock_ticks() : 0;
     const RecordedPass* recorded = recorded_pass(site, pass);
+    g_pieces = g_census && recorded ? recorded->pieces : nullptr;
     uint64_t result;
-    if (recorded && passes_recordable() && handlers_known(queue, pass, mask)) {
+    const bool recordable = recorded && passes_recordable();
+    const int64_t check_start = g_pieces ? wsmod_clock_ticks() : 0;
+    const bool known = recordable && handlers_known(queue, pass, mask);
+    if (g_pieces) {
+        g_pieces->check_ticks += wsmod_clock_ticks() - check_start;
+    }
+    if (known) {
         g_batch_count = 0;
         g_item_count = 0;
         g_noting_thread = GetCurrentThreadId();
+        g_noting_unsorted = !recorded->sorted;
+        const int64_t runner_start = g_pieces ? wsmod_clock_ticks() : 0;
         result = g_real_pass_run(queue, pass, mask);
+        if (g_pieces) {
+            g_pieces->runner_ticks += wsmod_clock_ticks() - runner_start;
+            g_pieces->batches += g_batch_count;
+            g_pieces->items += g_item_count;
+        }
         g_noting_thread = 0;
         if (recorded->way == RECORD_MODEL_RUN) {
             draw_model_run(recorded->cost);
@@ -597,17 +754,29 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
         }
     }
     else {
+        if (g_pieces) {
+            g_pieces->unrecorded++;
+        }
+        PassPieces* pieces = g_pieces;
+        g_pieces = nullptr; // the game draws it: nothing of it is timed as a piece
         result = g_real_pass_run(queue, pass, mask);
+        g_pieces = pieces;
     }
     if (g_census) {
-        wsmod_pass_census_add(site, queue, pass, mask, wsmod_clock_ticks() - start);
+        const int64_t ticks = wsmod_clock_ticks() - start;
+        wsmod_pass_census_add(site, queue, pass, mask, ticks);
+        if (g_pieces) {
+            pieces_add(g_pieces, site, pass, ticks);
+        }
     }
+    g_pieces = nullptr;
     return result;
 }
 
 /// Checks the bytes of the runner and of each handler's draw.
 bool wsmod_render_queue_known() {
-    if (!wsmod_game_image_matches(PASS_RUN_RVA, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES)) {
+    if (!wsmod_game_image_matches(PASS_RUN_RVA, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES) ||
+        !wsmod_game_image_matches(SORT_RVA, SORT_BYTES, sizeof SORT_BYTES)) {
         return false;
     }
     for (size_t i = 0; i < BATCH_KINDS; i++) {
@@ -630,6 +799,9 @@ bool wsmod_render_queue_install(const bool log_cost, const bool census) {
         if (!wsmod_hook_install(BATCH_DRAW_RVAS[i], (void*)detours[i], (void**)&g_real_batch_draws[i])) {
             return false;
         }
+    }
+    if (!wsmod_hook_install(SORT_RVA, (void*)sort_detour, (void**)&g_real_sort)) {
+        return false;
     }
     return wsmod_hook_install(PASS_RUN_RVA, (void*)pass_run_detour, (void**)&g_real_pass_run);
 }

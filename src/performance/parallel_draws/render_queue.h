@@ -9,11 +9,14 @@
 //     the other handlers' batches drawn before and after them here as the runner would have;
 //   - pass 0 of the shadow map's view (returning to 0x361395): whose result does not depend on the order of its draws
 //     (depth only, the nearest wins), so all its model batches, wherever they are, with the other handlers' drawn
-//     here first.
+//     here first. It is not sorted either: the runner's sort (FUN_1407c2470, also hooked) leaves its list as it is,
+//     which saves the main thread ~1.1 ms a frame in a city.
 // Otherwise, too few to share out, or when a listener needs the pass on the immediate context, all are drawn here as
 // before. A batch is given the batch before it (its `previous`) only when that was drawn just before it on the same
 // context; otherwise it is drawn as the first of its pass and sets everything. With debug_log_passes every runner
-// call is counted (pass_census).
+// call is counted (pass_census), and the two recorded passes' time is split into its pieces every 10 seconds: the
+// check of their handlers, the game's runner and its sort, the batches drawn here, and the models' recording and
+// playback.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -27,10 +30,10 @@
 
 /// Call once, from the feature's apply, before installing.
 ///
-/// @return False if the runner or a handler's draw is not the build this knows.
+/// @return False if the runner, the sort or a handler's draw is not the build this knows.
 [[nodiscard]] bool wsmod_render_queue_known();
 
-/// Call once, from the feature's apply: hooks the handlers' draws, then the runner.
+/// Call once, from the feature's apply: hooks the handlers' draws, the sort, then the runner.
 ///
 /// @param log_cost  debug_log_cost
 /// @param census    debug_log_passes
