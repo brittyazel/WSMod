@@ -25,9 +25,9 @@
 #include <stdint.h>
 
 /// The widest grid the GPU makes, and the map: the cell size is chosen so that the grid fits.
-#define WSMOD_OCCLUSION_MAX_WIDTH 320
+#define WSMOD_OCCLUSION_MAX_WIDTH 192
 /// The tallest grid.
-#define WSMOD_OCCLUSION_MAX_HEIGHT 192
+#define WSMOD_OCCLUSION_MAX_HEIGHT 112
 /// The most levels a map has (the first is the grid's size; each one after is half as large, down to 1 cell).
 #define WSMOD_OCCLUSION_MAX_LEVELS 10
 

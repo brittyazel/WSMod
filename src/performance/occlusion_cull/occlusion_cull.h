@@ -5,8 +5,8 @@
 // box in the scene's view?), so an answer "no" there for a hidden box would give it exactly the state of one outside
 // the view, which the rest of the game already handles (its shadow, for one, comes from the shadow map's own list).
 //
-// This stage only COUNTS: it answers what the game answers, and logs every 10 seconds how many of the boxes the game
-// found in view an earlier frame's depth says are hidden. How it decides (occlusion_map.h, depth_readback.h):
+// A box the game keeps that an earlier frame's depth says is hidden gets that answer: not in view. How it decides
+// (occlusion_map.h, depth_readback.h):
 // - FUN_14035fc90, the main camera's render of the world's scene, is hooked. On the way in, the scene's camera matrix
 //   is found (the one whose frustum is the planes the game culls with) and the newest depth grid read back is turned
 //   into a map for it; on the way out, this frame's depth buffer (the largest bound while it ran with a colour target
@@ -14,8 +14,13 @@
 // - FUN_14035bdf0 is hooked, through a wrapper that keeps every register the game's own function keeps (the prop
 //   list's loop holds values in r9-r11 across the call). Only while the main camera renders the world's scene, and
 //   only for its calls from the prop list (FUN_1403640d0) and the terrain tiles (FUN_1403613f0), is a box the game
-//   keeps tested against the map. The shadow map (the same scene, from the light: FUN_140361040) is never tested.
-// Off by default: in development.
+//   keeps tested against the map, and a hidden one answered 0. The shadow map (the same scene, from the light:
+//   FUN_140361040) is never tested, so what is culled still casts its shadow.
+// Every doubt counts as seen: no camera matched, no depth grid or one more than 4 frames old, a box reaching the
+// camera, part of a box over the sky or over a cell nothing landed in. Something that comes out from behind a moving
+// thing (a character walking past) can show a frame or two late. Off by default: experimental. The file
+// wsmod\occlusion_cull_off turns it off while it is there; debug_count_only only counts; debug_log_counts logs the
+// counts; the file wsmod\occlusion_dump writes one frame's grid and map as images and logs a sample of boxes.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

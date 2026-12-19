@@ -154,6 +154,7 @@ performance_sources = files(
     'src/performance/occlusion_cull/depth_readback.c',
     'src/performance/occlusion_cull/occlusion_cull.c',
     'src/performance/occlusion_cull/occlusion_map.c',
+    'src/performance/occlusion_cull/options.c',
     'src/performance/parallel_draws/game_locks.c',
     'src/performance/parallel_draws/game_renderer.c',
     'src/performance/parallel_draws/options.c',

@@ -1,11 +1,12 @@
-// occlusion_cull.c - the hooks, the camera, the depth buffer, and the counts (see occlusion_cull.h)
+// occlusion_cull.c - the hooks, the camera, the depth buffer, the cull and the counts (see occlusion_cull.h)
 //
 // Hooks (build 16042):
 //   - FUN_14035fc90, the main camera's render of a scene (main thread; sets the scene's mode +0x1818 to 1, starts
 //     the jobs that build its lists, runs the main pass FUN_14035ff70 and waits for the jobs): for the world's scene,
 //     builds the map on the way in and captures the depth buffer on the way out;
 //   - FUN_14035bdf0, the scene's test of a box against its frustum (job threads and the main thread), through
-//     box_visible_thunk: tests the boxes the game keeps, from the two allowed calls, while the map is up.
+//     box_visible_thunk: tests the boxes the game keeps, from the two allowed calls, while the map is up, and
+//     answers 0 (not in view) for a hidden one.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -14,6 +15,7 @@
 
 #include "depth_readback.h"
 #include "occlusion_map.h"
+#include "options.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
@@ -54,6 +56,14 @@ static constexpr uint32_t WORLD_RVA = 0xc65898;
 static constexpr size_t WORLD_SCENE = 0x7248;
 /// The scene's six frustum planes (normal, distance), which FUN_14035bdf0 tests against.
 static constexpr size_t SCENE_PLANES = 0x690;
+/// The scene's frame counter, which the prop list stamps a prop it keeps with (main camera only).
+static constexpr size_t SCENE_FRAME = 0x350;
+/// Where a prop keeps the box the prop list tests (FUN_1403640d0 passes prop + 0x270)...
+static constexpr size_t PROP_BOUNDS = 0x270;
+/// ...and the frame it was last kept in the main camera's view. The game's "drawn this frame" (FUN_140379f50, slot
+/// 32 of the prop classes) compares it with the scene's frame counter; an NPC's overhead icon, for one, shows only
+/// while it is true.
+static constexpr size_t PROP_KEPT_FRAME = 0x46c;
 
 /// How often the counts are logged.
 static constexpr ULONGLONG LOG_INTERVAL_MS = 10000;
@@ -110,6 +120,12 @@ typedef struct {
 static SiteCounts g_sites[SITE_COUNT];
 /// Each site's return address (the image base plus the call's RVA and length).
 static uintptr_t g_site_returns[SITE_COUNT];
+
+static WSModOcclusionCullOptions g_options;
+/// wsmod\occlusion_cull_off: nothing culled (and nothing built) while it is there.
+static WSModFileSwitch g_off_switch;
+/// Hidden boxes are answered "not in view" this frame (set before g_active_scene, read after it).
+static atomic_bool g_culling;
 
 /// The scene being tested: the world's, while its main camera renders and the map is up; 0 otherwise.
 static atomic_uintptr_t g_active_scene;
@@ -177,9 +193,10 @@ typedef struct {
     float max[3];
     WSModOcclusionExplained explained;
 } DumpedBox;
-static constexpr size_t DUMPED_BOXES = 48;
-static DumpedBox g_dumped[DUMPED_BOXES];
-static atomic_size_t g_dumped_count;
+/// Boxes noted for each site (so the terrain tiles, tested first, do not take every slot).
+static constexpr size_t DUMPED_PER_SITE = 24;
+static DumpedBox g_dumped[SITE_COUNT][DUMPED_PER_SITE];
+static atomic_size_t g_dumped_count[SITE_COUNT];
 static WSModOcclusionGrid g_grid; ///< The grid the map was built from this frame (cells valid until the next build).
 static bool g_have_grid;
 
@@ -231,13 +248,67 @@ __asm__(
     ".seh_endproc\n"
 );
 
-/// What box_visible_thunk calls in place of FUN_14035bdf0 (see BoxVisible): the game's answer, always; a box the game
-/// keeps, from an allowed call while the map is up, is also tested and counted.
+/// Counts a test's result for the log.
+///
+/// @param counts  The site's counts.
+/// @param result  What the map said.
+static void count_result(SiteCounts* counts, const WSModOcclusionResult result) {
+    switch (result) {
+    case WSMOD_OCCLUSION_HIDDEN:
+        atomic_fetch_add_explicit(&counts->hidden, 1, memory_order_relaxed);
+        break;
+    case WSMOD_OCCLUSION_NEAR:
+        atomic_fetch_add_explicit(&counts->near_camera, 1, memory_order_relaxed);
+        break;
+    case WSMOD_OCCLUSION_OFF_SCREEN:
+        atomic_fetch_add_explicit(&counts->off_screen, 1, memory_order_relaxed);
+        break;
+    case WSMOD_OCCLUSION_SEEN:
+        break;
+    }
+}
+
+/// Stamps a culled prop with the scene's frame, as the prop list does each prop it keeps: everything that asks whether
+/// it was drawn (an NPC's overhead icon, for one) gets the answer it got before anything was culled for being hidden.
+/// On the prop list's job thread, which writes the same field of the same prop.
+///
+/// @param scene   The scene.
+/// @param bounds  The prop's box (prop + PROP_BOUNDS).
+static void stamp_kept(const uint8_t* scene, const float* bounds) {
+    uint8_t* prop = (uint8_t*)(uintptr_t)bounds - PROP_BOUNDS;
+    int32_t frame = 0;
+    memcpy(&frame, scene + SCENE_FRAME, sizeof frame);
+    memcpy(prop + PROP_KEPT_FRAME, &frame, sizeof frame);
+}
+
+/// Tests a box for the dump: with the reasons, noted in the site's next free slot.
+///
+/// @param site  The site.
+/// @param min   The box's smallest corner.
+/// @param max   Its largest corner.
+/// @return What the map said.
+static WSModOcclusionResult test_for_dump(const Site site, const float min[3], const float max[3]) {
+    WSModOcclusionExplained explained;
+    wsmod_occlusion_map_explain(&g_map, min, max, &explained);
+    const size_t slot = atomic_fetch_add_explicit(&g_dumped_count[site], 1, memory_order_relaxed);
+    if (slot < DUMPED_PER_SITE) {
+        DumpedBox* box = &g_dumped[site][slot];
+        box->site = site;
+        memcpy(box->min, min, sizeof box->min);
+        memcpy(box->max, max, sizeof box->max);
+        box->explained = explained;
+    }
+    return explained.result;
+}
+
+/// What box_visible_thunk calls in place of FUN_14035bdf0 (see BoxVisible): the game's answer, except that a box the
+/// game keeps, from an allowed call while the map is up, that the map says is hidden is answered 0 (not in view) while
+/// culling is on. Counted for the log with debug_log_counts.
 ///
 /// @param scene           The scene.
 /// @param bounds          The box.
 /// @param return_address  Where the game's call returns to.
-/// @return The game's answer.
+/// @return The game's answer, or 0 for a hidden box.
 __attribute__((used)) static uint64_t occlusion_box_visible(const uint8_t* scene, const float* bounds,
                                                             const void* return_address) {
     const uint64_t visible = g_real_box_visible(scene, bounds);
@@ -254,48 +325,39 @@ __attribute__((used)) static uint64_t occlusion_box_visible(const uint8_t* scene
     if (site == SITE_COUNT) {
         return visible;
     }
-    SiteCounts* counts = &g_sites[site];
-    const uint64_t index = atomic_fetch_add_explicit(&counts->in_view, 1, memory_order_relaxed);
-    const bool timed = index % TIMED_EVERY == 0;
-    const int64_t start = timed ? wsmod_clock_ticks() : 0;
     const float min[3] = {bounds[0], bounds[1], bounds[2]};
     const float max[3] = {bounds[4], bounds[5], bounds[6]};
     WSModOcclusionResult result;
     if (atomic_load_explicit(&g_dumping, memory_order_relaxed)) {
-        WSModOcclusionExplained explained;
-        wsmod_occlusion_map_explain(&g_map, min, max, &explained);
-        result = explained.result;
-        const size_t slot = atomic_fetch_add_explicit(&g_dumped_count, 1, memory_order_relaxed);
-        if (slot < DUMPED_BOXES) {
-            DumpedBox* box = &g_dumped[slot];
-            box->site = site;
-            memcpy(box->min, min, sizeof box->min);
-            memcpy(box->max, max, sizeof box->max);
-            box->explained = explained;
+        result = test_for_dump(site, min, max);
+    }
+    else if (g_options.debug_log_counts) {
+        // one test in TIMED_EVERY is timed
+        SiteCounts* counts = &g_sites[site];
+        const uint64_t index = atomic_load_explicit(&counts->in_view, memory_order_relaxed);
+        const bool timed = index % TIMED_EVERY == 0;
+        const int64_t start = timed ? wsmod_clock_ticks() : 0;
+        result = wsmod_occlusion_map_test(&g_map, min, max);
+        if (timed) {
+            atomic_fetch_add_explicit(&counts->timed, 1, memory_order_relaxed);
+            atomic_fetch_add_explicit(&counts->timed_ticks, (uint64_t)(wsmod_clock_ticks() - start),
+                                      memory_order_relaxed);
         }
     }
     else {
         result = wsmod_occlusion_map_test(&g_map, min, max);
     }
-    if (timed) {
-        atomic_fetch_add_explicit(&counts->timed, 1, memory_order_relaxed);
-        atomic_fetch_add_explicit(&counts->timed_ticks, (uint64_t)(wsmod_clock_ticks() - start),
-                                  memory_order_relaxed);
+    if (g_options.debug_log_counts) {
+        atomic_fetch_add_explicit(&g_sites[site].in_view, 1, memory_order_relaxed);
+        count_result(&g_sites[site], result);
     }
-    switch (result) {
-    case WSMOD_OCCLUSION_HIDDEN:
-        atomic_fetch_add_explicit(&counts->hidden, 1, memory_order_relaxed);
-        break;
-    case WSMOD_OCCLUSION_NEAR:
-        atomic_fetch_add_explicit(&counts->near_camera, 1, memory_order_relaxed);
-        break;
-    case WSMOD_OCCLUSION_OFF_SCREEN:
-        atomic_fetch_add_explicit(&counts->off_screen, 1, memory_order_relaxed);
-        break;
-    case WSMOD_OCCLUSION_SEEN:
-        break;
+    if (result == WSMOD_OCCLUSION_HIDDEN && atomic_load_explicit(&g_culling, memory_order_relaxed)) {
+        if (site == SITE_PROPS) {
+            stamp_kept(scene, bounds);
+        }
+        return 0; // as if outside the view: the game skips it, as it does what the frustum leaves out
     }
-    return visible; // counting only: the game's answer stands
+    return visible;
 }
 
 /// The world's scene, or nullptr before there is a world.
@@ -566,9 +628,10 @@ static void log_counts() {
     describe_site(SITE_TERRAIN, g_log_mapped, terrain, sizeof terrain);
     wsmod_depth_readback_describe(depth, sizeof depth);
     const double mapped = g_log_mapped ? (double)g_log_mapped : 1.0;
-    wsmod_log("occlusion_cull (counting only): %llu frames, a map in %llu (no camera %llu, no grid yet %llu, grid too "
+    wsmod_log("occlusion_cull (%s): %llu frames, a map in %llu (no camera %llu, no grid yet %llu, grid too "
               "old %llu); grid %.1f frames old, %.0f%% of cells covered, map built in %.3f ms; %s; %s; depth %s; "
               "captured %llu (GPU behind %llu, unreadable %llu, failed %llu, no depth buffer %llu); other scenes %llu",
+              g_off_switch.on ? "off: the switch file" : g_options.debug_count_only ? "counting only" : "culling",
               (unsigned long long)g_log_frames, (unsigned long long)g_log_mapped,
               (unsigned long long)g_log_no_camera, (unsigned long long)g_log_no_grid,
               (unsigned long long)g_log_old_grid, (double)g_log_grid_age / mapped,
@@ -722,10 +785,13 @@ static void write_dump(const uint8_t* scene, const WSModDepthReadbackTag* tag) {
     wsmod_log("occlusion_cull dump: images %s, %s", grid_written ? "wsmod\\occlusion_grid.pgm" : "(grid not written)",
               map_written ? "wsmod\\occlusion_map.pgm" : "(map not written)");
     static const char* const RESULTS[] = {"seen", "HIDDEN", "near", "off screen"};
-    size_t noted = atomic_load_explicit(&g_dumped_count, memory_order_relaxed);
-    noted = noted < DUMPED_BOXES ? noted : DUMPED_BOXES;
-    for (size_t i = 0; i < noted; i++) {
-        const DumpedBox* box = &g_dumped[i];
+    for (size_t i = 0; i < SITE_COUNT * DUMPED_PER_SITE; i++) {
+        const size_t site = i / DUMPED_PER_SITE;
+        const size_t noted = atomic_load_explicit(&g_dumped_count[site], memory_order_relaxed);
+        if (i % DUMPED_PER_SITE >= noted) {
+            continue;
+        }
+        const DumpedBox* box = &g_dumped[site][i % DUMPED_PER_SITE];
         const WSModOcclusionExplained* e = &box->explained;
         wsmod_log("occlusion_cull dump: %s box (%.1f %.1f %.1f)-(%.1f %.1f %.1f): %s; nearest %.2f m, farthest in "
                   "front %.2f m; screen x %.3f..%.3f y %.3f..%.3f; level %u cells %u-%u x %u-%u",
@@ -756,7 +822,21 @@ static uint64_t main_view_detour(uint8_t* scene) {
         }
         return g_real_main_view(scene);
     }
-    g_frame++;
+    g_frame++; // also while off: a grid from before the switch was made is as old as it is
+    const ULONGLONG now = GetTickCount64();
+    if (wsmod_file_switch_changed(&g_off_switch, now)) {
+        wsmod_log("occlusion_cull: %s", g_off_switch.on ? "off (wsmod\\occlusion_cull_off is there)" : "on again");
+    }
+    const bool dumping = wsmod_file_switch_triggered(&g_dump_switch, now);
+    // off by the switch: no map and no capture, so the comparison is with the game as it is (the counts go on only
+    // if a dump asks for this frame's)
+    if (g_off_switch.on && !dumping) {
+        if (g_options.debug_log_counts) {
+            g_log_frames++;
+            log_counts();
+        }
+        return g_real_main_view(scene);
+    }
     g_log_frames++;
     WSModDepthReadbackTag tag = {.frame = g_frame};
     WSModOcclusionMatrix inverse; // only to know it has one: the map inverts it in double precision itself
@@ -769,11 +849,13 @@ static uint64_t main_view_detour(uint8_t* scene) {
         wsmod_occlusion_map_clear(&g_map);
         g_log_no_camera++;
     }
-    const bool dumping = wsmod_file_switch_triggered(&g_dump_switch, GetTickCount64());
     if (dumping) {
-        atomic_store_explicit(&g_dumped_count, 0, memory_order_relaxed);
+        for (int i = 0; i < SITE_COUNT; i++) {
+            atomic_store_explicit(&g_dumped_count[i], 0, memory_order_relaxed);
+        }
         atomic_store_explicit(&g_dumping, true, memory_order_relaxed);
     }
+    atomic_store_explicit(&g_culling, !g_options.debug_count_only && !g_off_switch.on, memory_order_relaxed);
     if (g_map.levels != 0) {
         atomic_store_explicit(&g_active_scene, (uintptr_t)scene, memory_order_release);
     }
@@ -802,7 +884,9 @@ static uint64_t main_view_detour(uint8_t* scene) {
         ID3D11Texture2D_Release(g_depth);
         g_depth = nullptr;
     }
-    log_counts();
+    if (g_options.debug_log_counts) {
+        log_counts();
+    }
     return result;
 }
 
@@ -813,9 +897,14 @@ static const WSModD3D11Listener LISTENER = {
 
 /// Checks the game's code, listens to the device, then hooks the main camera's render and the box test.
 ///
-/// @param settings  The [occlusion_cull] section of settings.ini (no keys of its own).
+/// @param settings  The [occlusion_cull] section (its debug_* keys, from diagnostics.ini).
 static void apply(const WSModIniSection* settings) {
-    (void)settings;
+    WSModOcclusionCullOptions options;
+    char error[160];
+    if (!wsmod_occlusion_cull_options_read(settings, &options, error, sizeof error)) {
+        wsmod_log("occlusion_cull: [occlusion_cull] rejected, nothing changed (%s)", error);
+        return;
+    }
     if (!wsmod_game_image_matches(BOX_VISIBLE_RVA, BOX_VISIBLE_BYTES, sizeof BOX_VISIBLE_BYTES) ||
         !wsmod_game_image_matches(MAIN_VIEW_RVA, MAIN_VIEW_BYTES, sizeof MAIN_VIEW_BYTES) ||
         !wsmod_game_image_matches(PROPS_CALL_RVA, PROPS_CALL_BYTES, sizeof PROPS_CALL_BYTES) ||
@@ -826,7 +915,9 @@ static void apply(const WSModIniSection* settings) {
     const uintptr_t base = wsmod_game_image_base();
     g_site_returns[SITE_PROPS] = base + PROPS_CALL_RVA + CALL_LENGTH;
     g_site_returns[SITE_TERRAIN] = base + TERRAIN_CALL_RVA + CALL_LENGTH;
+    g_options = options;
     g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off", 1000);
     (void)wsmod_file_switch_init(&g_dump_switch, "wsmod\\occlusion_dump", 500);
     if (!wsmod_d3d11_listen("occlusion_cull", &LISTENER)) {
         wsmod_log("occlusion_cull: cannot watch the device, nothing changed");
@@ -835,19 +926,20 @@ static void apply(const WSModIniSection* settings) {
     // the main view first: until it is hooked, nothing is ever active, and the box test only passes through
     if (!wsmod_hook_install(MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view) ||
         !wsmod_hook_install(BOX_VISIBLE_RVA, (void*)box_visible_thunk, (void**)&g_real_box_visible)) {
-        wsmod_log("occlusion_cull: hook failed, nothing counted");
+        wsmod_log("occlusion_cull: hook failed, nothing culled");
         return;
     }
-    wsmod_log("occlusion_cull: counting only; every 10 s the log says how many props and terrain tiles in view an "
-              "earlier frame's depth hides (nothing is culled)");
+    wsmod_log("occlusion_cull: %s props and terrain tiles an earlier frame's depth hides%s",
+              options.debug_count_only ? "counting (not culling) the" : "culling the",
+              options.debug_log_counts ? "; the counts are logged every 10 s" : "");
 }
 
 const WSModFeature wsmod_occlusion_cull_feature = {
         .name = "occlusion_cull",
         .enabled_by_default = false,
-        .description =
-        "# Off by default: in development. For now it only counts: every 10 seconds it logs how many of the props\n"
-        "# and terrain tiles the game draws are hidden behind nearer things, judged from an earlier frame's depth.\n"
-        "# Nothing is culled yet.\n",
+        .description = WSMOD_OCCLUSION_CULL_DESCRIPTION,
+        .default_settings = WSMOD_OCCLUSION_CULL_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS,
+        .keys = WSMOD_OCCLUSION_CULL_KEYS,
         .apply = apply,
     };
