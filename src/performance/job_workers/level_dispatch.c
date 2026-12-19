@@ -5,6 +5,7 @@
 
 #include "level_dispatch.h"
 
+#include "../../platform/clock.h"
 #include "../../platform/game_image.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
@@ -63,6 +64,9 @@ typedef struct {
     uint64_t inline_runs; ///< Of those, run on the calling thread alone.
     uint64_t objects; ///< Objects in all levels.
     uint64_t by_size[6]; ///< Levels of 1, 2-3, 4-7, 8-15, 16-63, 64 or more objects.
+    int64_t inline_ticks; ///< Time the levels run here alone took.
+    int64_t own_ticks; ///< Of the levels handed to the workers: this thread's own share,
+    int64_t wait_ticks; ///< and its wait for the workers to finish after it.
 } LevelCounts;
 
 static LevelCounts g_counts;
@@ -72,8 +76,10 @@ static WSModInterval g_counts_interval;
 ///
 /// @param objects   How many objects the level has.
 /// @param ran_here  Whether it ran on the calling thread alone.
-static void count_level(const uint64_t objects, const bool ran_here) {
+static void count_level(const uint64_t objects, const bool ran_here, const int64_t own, const int64_t wait) {
     g_counts.levels++;
+    *(ran_here ? &g_counts.inline_ticks : &g_counts.own_ticks) += own;
+    g_counts.wait_ticks += wait;
     g_counts.inline_runs += ran_here ? 1 : 0;
     g_counts.objects += objects;
     const int bucket = objects < 2 ? 0 : objects < 4 ? 1 : objects < 8 ? 2 : objects < 16 ? 3 : objects < 64 ? 4 : 5;
@@ -82,10 +88,13 @@ static void count_level(const uint64_t objects, const bool ran_here) {
     if (wsmod_interval_due(&g_counts_interval, GetTickCount64(), 10000, &elapsed_ms)) {
         const double seconds = (double)elapsed_ms / 1000.0;
         wsmod_log("job_workers: %.0f levels/s (%.0f on the main thread alone), %.1f objects a level; by size "
-                  "1: %llu, 2-3: %llu, 4-7: %llu, 8-15: %llu, 16-63: %llu, 64+: %llu",
-                  (double)g_counts.levels / seconds, (double)g_counts.inline_runs / seconds,
+                  "1: %llu, 2-3: %llu, 4-7: %llu, 8-15: %llu, 16-63: %llu, 64+: %llu; the main thread's time a "
+                  "second: %.1f ms on levels alone, %.1f ms on its share of the others, %.1f ms waiting for the "
+                  "workers after it", (double)g_counts.levels / seconds, (double)g_counts.inline_runs / seconds,
                   (double)g_counts.objects / (double)g_counts.levels, g_counts.by_size[0], g_counts.by_size[1],
-                  g_counts.by_size[2], g_counts.by_size[3], g_counts.by_size[4], g_counts.by_size[5]);
+                  g_counts.by_size[2], g_counts.by_size[3], g_counts.by_size[4], g_counts.by_size[5],
+                  wsmod_clock_ms(g_counts.inline_ticks) / seconds, wsmod_clock_ms(g_counts.own_ticks) / seconds,
+                  wsmod_clock_ms(g_counts.wait_ticks) / seconds);
         memset(&g_counts, 0, sizeof g_counts);
     }
 }
@@ -98,6 +107,8 @@ static void run_level(uint8_t* traversal) {
     uint64_t objects;
     memcpy(&objects, traversal + LEVEL_COUNT_OFFSET, sizeof objects);
     const bool ran_here = objects <= INLINE_ITEMS;
+    const int64_t start = g_log_levels ? wsmod_clock_ticks() : 0;
+    int64_t own_done = start;
     if (ran_here) {
         g_update_loop(traversal);
     }
@@ -107,10 +118,12 @@ static void run_level(uint8_t* traversal) {
         JobMethod* const* methods = *(JobMethod* const* const*)job;
         methods[JOB_START_SLOT](job);
         g_update_loop(traversal); // this thread's share: the workers take what it has not
+        own_done = g_log_levels ? wsmod_clock_ticks() : 0;
         methods[JOB_WAIT_SLOT](job);
     }
     if (g_log_levels) {
-        count_level(objects, ran_here);
+        const int64_t end = wsmod_clock_ticks();
+        count_level(objects, ran_here, ran_here ? end - start : own_done - start, ran_here ? 0 : end - own_done);
     }
 }
 
