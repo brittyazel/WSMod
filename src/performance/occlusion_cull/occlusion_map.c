@@ -6,6 +6,7 @@
 #include "occlusion_map.h"
 
 #include <float.h>
+#include <xmmintrin.h>
 #include <math.h>
 #include <string.h>
 
@@ -529,8 +530,67 @@ bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid*
     return true;
 }
 
-/// Projects the eight corners; finds the cells the box covers in the first level, then climbs levels until it covers
-/// at most 2x2, and compares its nearest corner with the farthest of those cells.
+/// The second half of a box's test, shared by the fast test and the explained one: finds the cells the box's screen
+/// extent covers in the first level, climbs levels until it covers at most 2x2, and compares its nearest corner with
+/// the farthest of those cells.
+///
+/// @param map      The map (with levels).
+/// @param nearest  The box's nearest corner's distance in front of the camera (every corner is in front).
+/// @param left     Its extent on the screen (-1..1 where on it): the smallest x...
+/// @param right    ...the largest x...
+/// @param bottom   ...the smallest y...
+/// @param top      ...and the largest y.
+/// @param out      Receives the reasons, or nullptr.
+/// @return What was found.
+static WSModOcclusionResult judge(const WSModOcclusionMap* map, const float nearest, const float left,
+                                  const float right, const float bottom, const float top,
+                                  WSModOcclusionExplained* out) {
+    if (right < -1.0f || left > 1.0f || top < -1.0f || bottom > 1.0f) {
+        return WSMOD_OCCLUSION_OFF_SCREEN;
+    }
+    const uint32_t width = map->width[0];
+    const uint32_t height = map->height[0];
+    const float column_left = fmaxf(0.0f, (fmaxf(left, -1.0f) * 0.5f + 0.5f) * (float)width);
+    const float column_right = fmaxf(0.0f, (fminf(right, 1.0f) * 0.5f + 0.5f) * (float)width);
+    const float row_top = fmaxf(0.0f, (0.5f - fminf(top, 1.0f) * 0.5f) * (float)height);
+    const float row_bottom = fmaxf(0.0f, (0.5f - fmaxf(bottom, -1.0f) * 0.5f) * (float)height);
+    uint32_t x0 = (uint32_t)column_left;
+    uint32_t x1 = (uint32_t)column_right;
+    uint32_t y0 = (uint32_t)row_top;
+    uint32_t y1 = (uint32_t)row_bottom;
+    x0 = x0 < width ? x0 : width - 1;
+    x1 = x1 < width ? x1 : width - 1;
+    y0 = y0 < height ? y0 : height - 1;
+    y1 = y1 < height ? y1 : height - 1;
+    uint32_t level = 0;
+    while (level + 1 < map->levels && ((x1 >> level) - (x0 >> level) > 1 || (y1 >> level) - (y0 >> level) > 1)) {
+        level++;
+    }
+    const uint32_t level_width = map->width[level];
+    const float* cells = map->level[level];
+    float farthest = 0.0f;
+    for (uint32_t y = y0 >> level; y <= y1 >> level; y++) {
+        for (uint32_t x = x0 >> level; x <= x1 >> level; x++) {
+            const float value = cells[(size_t)y * level_width + x];
+            if (value > farthest) {
+                farthest = value;
+            }
+        }
+    }
+    if (out) {
+        out->farthest_in_front = farthest;
+        out->level = level;
+        out->cells[0] = x0 >> level;
+        out->cells[1] = x1 >> level;
+        out->cells[2] = y0 >> level;
+        out->cells[3] = y1 >> level;
+    }
+    const float hidden_beyond = farthest * (1.0f + HIDDEN_MARGIN_SHARE) + HIDDEN_MARGIN_METRES;
+    return nearest > hidden_beyond ? WSMOD_OCCLUSION_HIDDEN : WSMOD_OCCLUSION_SEEN;
+}
+
+/// Projects the eight corners one by one, the plain way (the reference the fast test is checked against), then
+/// judges the box.
 void wsmod_occlusion_map_explain(const WSModOcclusionMap* map, const float min[3], const float max[3],
                                  WSModOcclusionExplained* out) {
     memset(out, 0, sizeof *out);
@@ -567,52 +627,81 @@ void wsmod_occlusion_map_explain(const WSModOcclusionMap* map, const float min[3
     out->screen[1] = right;
     out->screen[2] = bottom;
     out->screen[3] = top;
-    if (right < -1.0f || left > 1.0f || top < -1.0f || bottom > 1.0f) {
-        out->result = WSMOD_OCCLUSION_OFF_SCREEN;
-        return;
-    }
-    const uint32_t width = map->width[0];
-    const uint32_t height = map->height[0];
-    const float column_left = fmaxf(0.0f, (fmaxf(left, -1.0f) * 0.5f + 0.5f) * (float)width);
-    const float column_right = fmaxf(0.0f, (fminf(right, 1.0f) * 0.5f + 0.5f) * (float)width);
-    const float row_top = fmaxf(0.0f, (0.5f - fminf(top, 1.0f) * 0.5f) * (float)height);
-    const float row_bottom = fmaxf(0.0f, (0.5f - fmaxf(bottom, -1.0f) * 0.5f) * (float)height);
-    uint32_t x0 = (uint32_t)column_left;
-    uint32_t x1 = (uint32_t)column_right;
-    uint32_t y0 = (uint32_t)row_top;
-    uint32_t y1 = (uint32_t)row_bottom;
-    x0 = x0 < width ? x0 : width - 1;
-    x1 = x1 < width ? x1 : width - 1;
-    y0 = y0 < height ? y0 : height - 1;
-    y1 = y1 < height ? y1 : height - 1;
-    uint32_t level = 0;
-    while (level + 1 < map->levels && ((x1 >> level) - (x0 >> level) > 1 || (y1 >> level) - (y0 >> level) > 1)) {
-        level++;
-    }
-    const uint32_t level_width = map->width[level];
-    const float* cells = map->level[level];
-    float farthest = 0.0f;
-    for (uint32_t y = y0 >> level; y <= y1 >> level; y++) {
-        for (uint32_t x = x0 >> level; x <= x1 >> level; x++) {
-            const float value = cells[(size_t)y * level_width + x];
-            if (value > farthest) {
-                farthest = value;
-            }
-        }
-    }
-    out->farthest_in_front = farthest;
-    out->level = level;
-    out->cells[0] = x0 >> level;
-    out->cells[1] = x1 >> level;
-    out->cells[2] = y0 >> level;
-    out->cells[3] = y1 >> level;
-    const float hidden_beyond = farthest * (1.0f + HIDDEN_MARGIN_SHARE) + HIDDEN_MARGIN_METRES;
-    out->result = nearest > hidden_beyond ? WSMOD_OCCLUSION_HIDDEN : WSMOD_OCCLUSION_SEEN;
+    out->result = judge(map, nearest, left, right, bottom, top, out);
 }
 
-/// Explains, and keeps only the result.
+/// The smallest of four lanes.
+///
+/// @param v  The lanes.
+/// @return The smallest.
+static float smallest_lane(const __m128 v) {
+    const __m128 pairs = _mm_min_ps(v, _mm_movehl_ps(v, v));
+    return _mm_cvtss_f32(_mm_min_ss(pairs, _mm_shuffle_ps(pairs, pairs, 1)));
+}
+
+/// The largest of four lanes.
+///
+/// @param v  The lanes.
+/// @return The largest.
+static float largest_lane(const __m128 v) {
+    const __m128 pairs = _mm_max_ps(v, _mm_movehl_ps(v, v));
+    return _mm_cvtss_f32(_mm_max_ss(pairs, _mm_shuffle_ps(pairs, pairs, 1)));
+}
+
+/// Projects the eight corners four at a time (SSE): the min corner's clip position plus none, either or both of the x
+/// and y extents in the four lanes, without and then with the z extent; then judges the box as the explained test
+/// does.
 WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, const float min[3], const float max[3]) {
-    WSModOcclusionExplained explained;
-    wsmod_occlusion_map_explain(map, min, max, &explained);
-    return explained.result;
+    if (map->levels == 0) {
+        return WSMOD_OCCLUSION_SEEN;
+    }
+    const float(*m)[4] = map->view_projection.m;
+    const float extent_x = max[0] - min[0];
+    const float extent_y = max[1] - min[1];
+    const float extent_z = max[2] - min[2];
+    // per clip component (x, y, w): the min corner's value, and what each axis's extent adds
+    float base[4];
+    float along_x[4];
+    float along_y[4];
+    float along_z[4];
+    for (int j = 0; j < 4; j++) {
+        base[j] = min[0] * m[0][j] + min[1] * m[1][j] + min[2] * m[2][j] + m[3][j];
+        along_x[j] = extent_x * m[0][j];
+        along_y[j] = extent_y * m[1][j];
+        along_z[j] = extent_z * m[2][j];
+    }
+    // the four lanes: the min corner, +x, +y, +x+y
+    const __m128 lane_x = _mm_setr_ps(0.0f, 1.0f, 0.0f, 1.0f);
+    const __m128 lane_y = _mm_setr_ps(0.0f, 0.0f, 1.0f, 1.0f);
+    const __m128 near_limit = _mm_set1_ps(NEAR_METRES);
+    __m128 at_camera = _mm_setzero_ps();
+    __m128 nearest = _mm_set1_ps(INFINITY);
+    __m128 left = _mm_set1_ps(INFINITY);
+    __m128 right = _mm_set1_ps(-INFINITY);
+    __m128 bottom = _mm_set1_ps(INFINITY);
+    __m128 top = _mm_set1_ps(-INFINITY);
+    for (int far_z = 0; far_z < 2; far_z++) {
+        __m128 clip[3];
+        const int components[3] = {0, 1, 3}; // x, y, w
+        for (int k = 0; k < 3; k++) {
+            const int j = components[k];
+            const float start = far_z ? base[j] + along_z[j] : base[j];
+            clip[k] = _mm_add_ps(_mm_set1_ps(start), _mm_add_ps(_mm_mul_ps(lane_x, _mm_set1_ps(along_x[j])),
+                                                                  _mm_mul_ps(lane_y, _mm_set1_ps(along_y[j]))));
+        }
+        // not in front by NEAR_METRES (or not a number): at the camera
+        at_camera = _mm_or_ps(at_camera, _mm_cmpngt_ps(clip[2], near_limit));
+        const __m128 screen_x = _mm_div_ps(clip[0], clip[2]);
+        const __m128 screen_y = _mm_div_ps(clip[1], clip[2]);
+        nearest = _mm_min_ps(nearest, clip[2]);
+        left = _mm_min_ps(left, screen_x);
+        right = _mm_max_ps(right, screen_x);
+        bottom = _mm_min_ps(bottom, screen_y);
+        top = _mm_max_ps(top, screen_y);
+    }
+    if (_mm_movemask_ps(at_camera) != 0) {
+        return WSMOD_OCCLUSION_NEAR;
+    }
+    return judge(map, smallest_lane(nearest), smallest_lane(left), largest_lane(right), smallest_lane(bottom),
+                 largest_lane(top), nullptr);
 }

@@ -299,6 +299,55 @@ static void test_steps() {
     CHECK(wsmod_occlusion_map_test(&g_stepped, behind_min, behind_max) == WSMOD_OCCLUSION_HIDDEN);
 }
 
+/// A small, fixed pseudo-random number generator, so the test sees the same boxes every run.
+///
+/// @param state  Its state, updated.
+/// @return A number from 0 to 1.
+static float random_share(uint32_t* state) {
+    *state = *state * 1664525u + 1013904223u;
+    return (float)(*state >> 8) / 16777216.0f;
+}
+
+/// The fast test (four corners at a time) gives exactly the plain one's answer, over 200,000 boxes of all sizes all
+/// around a camera far from the origin (in front, behind, across the camera, off the screen) against a map of walls
+/// at every distance.
+static void test_fast_matches_plain() {
+    const float eye[3] = {4095.07f, -796.19f, -2386.05f};
+    WSModOcclusionGrid grid;
+    CHECK(wall_grid(eye, false, 20.0f, 0, &grid));
+    uint32_t state = 12345;
+    for (uint32_t i = 0; i < GRID_WIDTH * GRID_HEIGHT; i++) {
+        const float depth = depth_at(false, 2.0f + 300.0f * random_share(&state));
+        g_cells[i * 2] = depth;
+        g_cells[i * 2 + 1] = depth;
+    }
+    CHECK(wsmod_occlusion_map_build(&g_map, &grid, &grid.view_projection));
+    uint32_t results[4] = {0, 0, 0, 0};
+    uint32_t differing = 0;
+    for (int i = 0; i < 200000; i++) {
+        float min[3];
+        float max[3];
+        for (int k = 0; k < 3; k++) {
+            const float centre = eye[k] + (random_share(&state) - 0.5f) * 600.0f;
+            const float half = 0.1f + random_share(&state) * (random_share(&state) < 0.1f ? 80.0f : 8.0f);
+            min[k] = centre - half;
+            max[k] = centre + half;
+        }
+        WSModOcclusionExplained plain;
+        wsmod_occlusion_map_explain(&g_map, min, max, &plain);
+        const WSModOcclusionResult fast = wsmod_occlusion_map_test(&g_map, min, max);
+        differing += fast != plain.result ? 1 : 0;
+        results[plain.result]++;
+    }
+    CHECK(differing == 0);
+    // every kind of answer was met
+    CHECK(results[WSMOD_OCCLUSION_SEEN] > 1000 && results[WSMOD_OCCLUSION_HIDDEN] > 1000 &&
+        results[WSMOD_OCCLUSION_NEAR] > 1000 && results[WSMOD_OCCLUSION_OFF_SCREEN] > 1000);
+    if (differing != 0) {
+        printf("fast and plain differ on %u boxes\n", differing);
+    }
+}
+
 /// An empty map, or a grid of the wrong size, hides nothing.
 static void test_empty() {
     wsmod_occlusion_map_clear(&g_map);
@@ -323,6 +372,7 @@ int main() {
     test_moved_camera();
     test_far_from_origin();
     test_steps();
+    test_fast_matches_plain();
     test_empty();
     return check_report();
 }
