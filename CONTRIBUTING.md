@@ -31,13 +31,22 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 - **Comment everything.** Every file starts with a header block saying what it is for, plus
   `SPDX-License-Identifier: MIT`. Every function has a description comment directly above it.
   Add inline comments where the *why* is not obvious.
-  Functions are documented with Doxygen `///` comments, so IDEs such as CLion show them on hover:
-  - A public function's full block (description, `@param`, `@return`) is on its declaration in the
-    header, and the description says **how to use it**: when to call it, what to pass, what to check
-    afterwards. Write it for the caller.
-  - Its definition in the `.c` has a short description of **what it does**, directly above the function,
-    with no `@param` or `@return` (those live in the header). Write it for whoever maintains the code.
-  - A `static` function gets the full block above its definition, describing what it does.
+  Functions are documented with Doxygen `///` comments, so IDEs such as CLion show them on hover.
+  **Every function has one or the other of these, with no exceptions** (static helpers, hook detours,
+  callbacks, test functions, `main`, examples, HLSL functions):
+  - **A full block**: a description, then a `///` blank line, `@param` for every parameter and `@return`
+    when it returns a value. A function that takes nothing and returns nothing needs only the description.
+  - **A streamlined comment**: only for a function whose full block is already on its declaration in a
+    header. Its definition gets a short description of what it does, with no `@param` or `@return`.
+  Where each goes:
+  - A public function's full block is on its declaration in the header, and the description says
+    **how to use it**: when to call it, what to pass, what to check afterwards. Write it for the caller.
+  - Its definition in the `.c` has the streamlined comment saying **what it does**, directly above the
+    function. Write it for whoever maintains the code.
+  - Any other function (a `static` one, a detour declared through its type, a test, `main`, a shader
+    function) gets the full block above its definition, describing what it does.
+  - Python functions get a docstring saying what they do, their arguments and what they return; shell
+    functions a `#` comment above them saying what they do and their arguments.
   - Notes about *how* the code works go inside the body as plain `//` comments, so the doc block stays
     attached to the function.
   Keep a single description per place: do not repeat the header text in the `.c`.
