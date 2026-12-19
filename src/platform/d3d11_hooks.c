@@ -142,7 +142,7 @@ static bool g_playing_back;
 
 // the deferred contexts whose draws are the game's, recorded on other threads (wsmod_d3d11_watch_deferred): one per
 // parallel_draws recorder, up to 32
-#define MAX_DEFERRED 64
+#define MAX_DEFERRED WSMOD_D3D11_MAX_WATCHED_DEFERRED
 static _Atomic(ID3D11DeviceContext*) g_deferred[MAX_DEFERRED];
 static atomic_size_t g_deferred_count;
 static SRWLOCK g_deferred_lock = SRWLOCK_INIT; // held while one is added

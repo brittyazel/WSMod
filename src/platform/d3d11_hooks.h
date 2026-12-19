@@ -12,6 +12,11 @@
 #ifndef WSMOD_D3D11_HOOKS_H
 #define WSMOD_D3D11_HOOKS_H
 
+/// The most deferred contexts wsmod_d3d11_watch_deferred watches: a recording on any other gets no listener session.
+/// A listener that keeps something per recording of one playback needs room for this many (parallel_draws makes one
+/// deferred context per recorder, at most 32).
+#define WSMOD_D3D11_MAX_WATCHED_DEFERRED 64
+
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11_1.h>

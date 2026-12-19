@@ -131,7 +131,8 @@ static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
 #define TIMINGS 64
 #define WINDOW_DRAWS 20000
 #define LOG_WINDOWS 6
-#define MAX_SESSIONS 16 // recordings of one playback that are counted; any more get no session
+// recordings of one playback that are counted: one per deferred context d3d11_hooks watches, so none goes uncounted
+#define MAX_SESSIONS WSMOD_D3D11_MAX_WATCHED_DEFERRED
 
 /// What a timed run was: drawn with detail or without, and how many draws.
 typedef struct {

@@ -5,6 +5,8 @@
 
 #include "pass_census.h"
 
+#include "render_queue.h"
+
 #include "../../platform/clock.h"
 #include "../../platform/game_image.h"
 #include "../../platform/log.h"
@@ -136,11 +138,12 @@ static void log_sites(const uint64_t elapsed_ms) {
     g_site_count = 0;
 }
 
-/// Under g_lock: adds the call to its site's counts (passes 0-7), then logs when 10 seconds have passed.
+/// Under g_lock: adds the call to its site's counts (the queue's passes, 0-6: a pass beyond them has no list to count,
+/// and +0x38 is not one), then logs when 10 seconds have passed.
 void wsmod_pass_census_add(const uint32_t site, const void* queue, const int32_t pass, const uint32_t mask,
                            const int64_t ticks) {
     AcquireSRWLockExclusive(&g_lock);
-    Site* s = pass >= 0 && pass < 8 ? site_for(site, pass) : nullptr;
+    Site* s = pass >= 0 && pass < WSMOD_RENDER_QUEUE_PASSES ? site_for(site, pass) : nullptr;
     if (s) {
         s->calls++;
         s->ticks += ticks;

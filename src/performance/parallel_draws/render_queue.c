@@ -63,7 +63,7 @@ static constexpr size_t NOTED_MINIMUM = 1024;
 /// The render queue's lists, as the runner reads them: one list head per pass (8 bytes each, from +0, passes 0-6;
 /// +0x38 is the runner's bit mask of sorted passes), and in each item its mask (+0x08, uint32), its handler (+0x18)
 /// and the next item (+0x28). A handler's draw is its vtable's fourth function.
-static constexpr int32_t QUEUE_PASSES = 7;
+static constexpr int32_t QUEUE_PASSES = WSMOD_RENDER_QUEUE_PASSES;
 static constexpr size_t ITEM_MASK = 0x08;
 static constexpr size_t ITEM_HANDLER = 0x18;
 static constexpr size_t ITEM_NEXT = 0x28;
