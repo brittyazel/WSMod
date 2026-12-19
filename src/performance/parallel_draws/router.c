@@ -36,6 +36,18 @@ static constexpr uint8_t THUNK_CODE[] = {
         0xff, 0x25, 0, 0, 0, 0,
     };
 static_assert(sizeof THUNK_CODE <= THUNK_SIZE, "a thunk must fit its slot");
+
+/// The code of a thunk for a slot that always goes to the object, with its two operands written in by
+/// build_object_thunk:
+///   mov rcx, <the object>                      48 b9 <imm64>
+///   jmp [rip + original's slot]                ff 25 <rel32>
+static constexpr uint8_t OBJECT_THUNK_CODE[] = {
+        0x48, 0xb9, 0, 0, 0, 0, 0, 0, 0, 0,
+        0xff, 0x25, 0, 0, 0, 0,
+    };
+static_assert(sizeof OBJECT_THUNK_CODE <= THUNK_SIZE, "a thunk must fit its slot");
+static constexpr size_t OBJECT_THUNK_OBJECT_AT = 2; // the imm64
+static constexpr size_t OBJECT_THUNK_ORIGINAL_AT = 12; // rel32 of the jmp, which ends at 16
 static constexpr size_t THUNK_TLS_AT = 5; // the gs displacement
 static constexpr size_t THUNK_ORIGINAL_AT = 16; // rel32 of the first jmp, which ends at 20
 static constexpr size_t THUNK_COPY_AT = 25; // rel32 of the second jmp, which ends at 29
@@ -67,9 +79,19 @@ static void build_thunk(uint8_t* thunk, const DWORD tls, void* const* original_s
     write_rel32(thunk, THUNK_COPY_AT, THUNK_COPY_AT + 4, copy_slot);
 }
 
+/// Writes the thunk of a slot that always goes to the object.
+static void build_object_thunk(uint8_t* thunk, const void* object, void* const* original_slot) {
+    memset(thunk, 0xcc, THUNK_SIZE);
+    memcpy(thunk, OBJECT_THUNK_CODE, sizeof OBJECT_THUNK_CODE);
+    const uint64_t address = (uint64_t)(uintptr_t)object;
+    memcpy(thunk + OBJECT_THUNK_OBJECT_AT, &address, sizeof address);
+    write_rel32(thunk, OBJECT_THUNK_ORIGINAL_AT, OBJECT_THUNK_ORIGINAL_AT + 4, original_slot);
+}
+
 /// Allocates one block for the thunks and the three tables (so every rel32 reaches), fills it, then makes it
 /// read-only and executable.
-WSModRouter* wsmod_router_create(void* const* original, const size_t slots, void* const* replacements) {
+WSModRouter* wsmod_router_create(void* object, void* const* original, const size_t slots, void* const* replacements,
+                                 const bool* to_object) {
     const DWORD tls = TlsAlloc();
     if (tls == TLS_OUT_OF_INDEXES || tls >= TEB_TLS_SLOT_COUNT) {
         wsmod_log("parallel_draws: no TLS slot the thunks can read (got %lu)", tls);
@@ -101,10 +123,17 @@ WSModRouter* wsmod_router_create(void* const* original, const size_t slots, void
     router->original_table[-1] = original[-1];
     router->copy_table[-1] = original[-1];
     for (size_t i = 0; i < slots; i++) {
+        uint8_t* thunk = router->thunks + i * THUNK_SIZE;
         router->original_table[i] = original[i];
+        router->thunk_table[i] = thunk;
+        if (to_object[i]) {
+            // the object's own calls and a copy's both reach the object's original method
+            build_object_thunk(thunk, object, &router->original_table[i]);
+            router->copy_table[i] = thunk;
+            continue;
+        }
         router->copy_table[i] = replacements[i] ? replacements[i] : original[i];
-        build_thunk(router->thunks + i * THUNK_SIZE, tls, &router->original_table[i], &router->copy_table[i]);
-        router->thunk_table[i] = router->thunks + i * THUNK_SIZE;
+        build_thunk(thunk, tls, &router->original_table[i], &router->copy_table[i]);
     }
     DWORD old;
     if (!VirtualProtect(block, size, PAGE_EXECUTE_READ, &old)) {

@@ -101,7 +101,8 @@ static bool get_ready() {
     ID3D11Device* device;
     memcpy(&device, renderer + WSMOD_RENDERER_DEVICE, sizeof device);
     g_device = device;
-    g_router = wsmod_router_create(vtable, WSMOD_RENDERER_SLOTS, wsmod_renderer_copy_replacements());
+    g_router = wsmod_router_create(renderer, vtable, WSMOD_RENDERER_SLOTS, wsmod_renderer_copy_replacements(),
+                                   wsmod_renderer_copy_game_only());
     if (!g_router || !wsmod_recorders_make(device, g_router, g_threads)) {
         wsmod_log("parallel_draws: could not make the renderer's copy, the game draws as before");
         return false;

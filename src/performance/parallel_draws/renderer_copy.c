@@ -241,6 +241,25 @@ void* const* wsmod_renderer_copy_replacements() {
     return table;
 }
 
+/// The factories, FUN_14027aa50 (slot 4) to FUN_14027c930 (slot 25), build 16042. Each allocates an object and gives
+/// it `this`: the texture kinds' (slots 10-15) and shader sets' (20, 21) keep it at +0x10, and their loads make a
+/// loader (FUN_140279ed0) whose steps (FUN_140279d70 -> FUN_1402ae410) append work to that renderer's list at +0x1aa8
+/// under its lock at +0x1a80, for the game's drain (FUN_140279ba0) on its own renderer. Made on a copy, an object's
+/// loads queue on the copy's list, which nothing drains and every refresh overwrites: the first use of such a texture
+/// then waits for the load with no time limit, holding game_locks' lock (seen as a hang when the texture filtering was
+/// changed while threads recorded the terrain). The factories take the renderer's lock, as the game's loading threads
+/// call them too.
+static constexpr size_t FACTORY_FIRST_SLOT = 0x20 / 8;
+static constexpr size_t FACTORY_LAST_SLOT = 0xc8 / 8;
+
+const bool* wsmod_renderer_copy_game_only() {
+    static bool table[WSMOD_RENDERER_SLOTS];
+    for (size_t slot = FACTORY_FIRST_SLOT; slot <= FACTORY_LAST_SLOT; slot++) {
+        table[slot] = true;
+    }
+    return table;
+}
+
 WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const* vtable) {
     WSModRendererCopy* copy = _aligned_malloc(sizeof *copy, 16);
     if (!copy) {

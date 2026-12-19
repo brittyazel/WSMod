@@ -5,7 +5,9 @@
 // object's vtable for one of thunks is enough to send every call elsewhere. Each thunk reads a TLS slot straight from
 // the TEB (gs:[0x1480 + 8 * index]): when the calling thread has set it to a copy, the call goes to the same slot of
 // the copies' vtable with the copy as `this`; when it is zero, as on every thread that never sets it, the call goes
-// to the original method, as if nothing had changed.
+// to the original method, as if nothing had changed. Some slots never go to a copy (`to_object`): their thunk, in the
+// object's vtable and in the copies', calls the original method on the object itself, whichever thread calls and
+// whatever `this` it passed: for methods whose result remembers the renderer it was made by.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -20,11 +22,15 @@ typedef struct WSModRouter WSModRouter;
 
 /// Call once, on any thread, to build the thunks for an object's vtable. Nothing changes for the object yet.
 ///
+/// @param object        The object the thunks will be installed on (wsmod_router_install): `to_object` slots call it.
 /// @param original      The object's vtable.
 /// @param slots         How many methods it has.
 /// @param replacements  `slots` entries: for each slot, the method the copies get, or nullptr for the original.
+/// @param to_object     `slots` entries: true for a slot whose calls always go to `object`'s original method, from
+///                      any thread and from a copy too (its replacement, if any, is not used).
 /// @return The router, or nullptr if there is no TLS slot the thunks can read or no memory; the reason is logged.
-[[nodiscard]] WSModRouter* wsmod_router_create(void* const* original, size_t slots, void* const* replacements);
+[[nodiscard]] WSModRouter* wsmod_router_create(void* object, void* const* original, size_t slots,
+                                               void* const* replacements, const bool* to_object);
 
 /// The vtable a copy must carry: the original methods, with the replacements given to wsmod_router_create.
 ///

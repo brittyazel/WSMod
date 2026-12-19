@@ -79,6 +79,13 @@ typedef struct WSModRendererCopy WSModRendererCopy;
 /// @return A static table of WSMOD_RENDERER_SLOTS entries.
 [[nodiscard]] void* const* wsmod_renderer_copy_replacements();
 
+/// The slots whose calls must never reach a copy, for wsmod_router_create: the renderer's factories (slots 4-25), which
+/// make textures, buffers and shader sets that remember the renderer they were made by (+0x10) and later queue their
+/// loads' work on its list (+0x1aa8), which the game drains on its own renderer only.
+///
+/// @return A static table of WSMOD_RENDERER_SLOTS entries.
+[[nodiscard]] const bool* wsmod_renderer_copy_game_only();
+
 /// Call once per copy, on the thread that renders, to make its deferred context and its ring.
 ///
 /// @param device  The game's device.
