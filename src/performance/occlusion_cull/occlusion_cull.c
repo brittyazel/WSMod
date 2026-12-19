@@ -3,7 +3,11 @@
 // Hooks (build 16042):
 //   - FUN_14035fc90, the main camera's render of a scene (main thread; sets the scene's mode +0x1818 to 1, starts
 //     the jobs that build its lists, runs the main pass FUN_14035ff70 and waits for the jobs): for the world's scene,
-//     builds the map on the way in and captures the depth buffer on the way out;
+//     builds the map on the way in;
+//   - FUN_14025a310, slot 6 of the renderer helper PTR_140c65688 (it steps the frame through its stages): its call
+//     with stage 1 from the main pass (return 0x3603cb), right after the G-buffer is drawn and before the far land,
+//     the lights and the see-through things, captures the depth buffer for a later frame: only what is opaque is in
+//     it then, so glass, water or particles that write depth later never hide anything;
 //   - FUN_14035bdf0, the scene's test of a box against its frustum (job threads and the main thread), through
 //     box_visible_thunk: tests the boxes the game keeps, from the two allowed calls, while the map is up, and
 //     answers 0 (not in view) for a hidden one.
@@ -48,6 +52,15 @@ static constexpr uint8_t PROPS_CALL_BYTES[] = {0xe8, 0x34, 0x7b, 0xff, 0xff, 0x8
 /// The terrain tiles' call of it (FUN_1403613f0), just before each tile is drawn.
 static constexpr uint32_t TERRAIN_CALL_RVA = 0x36173b;
 static constexpr uint8_t TERRAIN_CALL_BYTES[] = {0xe8, 0xb0, 0xa6, 0xff, 0xff, 0x85, 0xc0};
+/// The renderer helper's stage step (slot 6 of PTR_140c65688), and its call with stage 1 in the main pass:
+/// `mov edx, 1; mov rax, [rcx]; call [rax+0x30]`, which returns to STAGE_CALL_RVA + STAGE_CALL_LENGTH.
+static constexpr uint32_t STAGE_RVA = 0x25a310;
+static constexpr uint8_t STAGE_BYTES[] = {
+        0x48, 0x89, 0x5c, 0x24, 0x18, 0x55, 0x56, 0x57, 0x48, 0x8b, 0xec, 0x48, 0x83, 0xec, 0x60,
+    };
+static constexpr uint32_t STAGE_CALL_RVA = 0x3603c0;
+static constexpr uint8_t STAGE_CALL_BYTES[] = {0xba, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x01, 0xff, 0x50, 0x30};
+static constexpr uint32_t STAGE_CALL_LENGTH = sizeof STAGE_CALL_BYTES;
 /// A call instruction's length: its return address is the call's RVA plus this.
 static constexpr uint32_t CALL_LENGTH = 5;
 
@@ -69,8 +82,6 @@ static constexpr size_t PROP_KEPT_FRAME = 0x46c;
 static constexpr ULONGLONG LOG_INTERVAL_MS = 10000;
 /// A grid read back more frames ago than this is not used.
 static constexpr uint64_t MAX_GRID_AGE = 4;
-/// One test in this many is timed.
-static constexpr uint64_t TIMED_EVERY = 16;
 /// A depth buffer narrower than this is never the scene's.
 static constexpr UINT MIN_DEPTH_WIDTH = 256;
 /// A camera matrix must have at least this many of the game's six planes (the four sides; the near and far planes
@@ -90,9 +101,20 @@ typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
 /// @return An HRESULT (negative on failure).
 typedef uint64_t MainView(uint8_t* scene);
 
+/// FUN_14025a310: the renderer helper steps the frame to a stage (slot 6 of C_140b60750).
+///
+/// @param helper  The helper (PTR_140c65688).
+/// @param stage   The stage.
+/// @return What the game's function returns.
+typedef uint64_t RenderStage(void* helper, int32_t stage);
+
 static MainView main_view_detour;
+static RenderStage render_stage_detour;
 static BoxVisible* g_real_box_visible;
 static MainView* g_real_main_view;
+static RenderStage* g_real_render_stage;
+/// Where the main pass's stage-1 call returns to (the image base plus its RVA and length).
+static uintptr_t g_stage_return;
 
 /// The wrapper the box test is hooked with (box_visible_thunk below): keeps rcx, rdx, r8-r11 and xmm0-xmm5 as they
 /// were, then calls occlusion_box_visible with the call's return address. The game's function writes only rax, rcx,
@@ -110,12 +132,11 @@ static const char* const SITE_NAMES[SITE_COUNT] = {"props", "terrain tiles"};
 
 /// Each site's counts, from any thread.
 typedef struct {
+    atomic_ullong out_of_view; ///< Boxes the game's own test left out (outside the camera's view).
     atomic_ullong in_view; ///< Boxes the game kept.
     atomic_ullong hidden; ///< Of them, hidden in the map.
     atomic_ullong near_camera; ///< A corner at or behind the camera.
     atomic_ullong off_screen;
-    atomic_ullong timed; ///< Tests timed.
-    atomic_ullong timed_ticks; ///< Their time.
 } SiteCounts;
 static SiteCounts g_sites[SITE_COUNT];
 /// Each site's return address (the image base plus the call's RVA and length).
@@ -166,6 +187,9 @@ static ID3D11RenderTargetView* g_last_target_view; ///< ...with this first rende
 static ID3D11Texture2D* g_depth; ///< The largest depth buffer bound this render, with a reference.
 static UINT64 g_depth_area;
 static bool g_logged_other_thread;
+static WSModDepthReadbackTag g_tag; ///< This render's camera, for the capture.
+static bool g_have_camera; ///< g_tag holds a camera.
+static bool g_captured; ///< The stage-1 call was seen this render (captured, or tried to).
 
 // the frame counts since the last log (main thread)
 static uint64_t g_log_frames;
@@ -178,6 +202,7 @@ static uint64_t g_log_cells_hit;
 static uint64_t g_log_cells;
 static int64_t g_log_build_ticks;
 static uint64_t g_log_no_depth;
+static uint64_t g_log_no_stage; ///< Renders in which the stage-1 call was not seen: nothing captured.
 static uint64_t g_log_captures[4]; ///< By WSModDepthReadbackOutcome.
 static uint64_t g_log_other_scenes;
 static ULONGLONG g_next_log;
@@ -312,7 +337,7 @@ static WSModOcclusionResult test_for_dump(const Site site, const float min[3], c
 __attribute__((used)) static uint64_t occlusion_box_visible(const uint8_t* scene, const float* bounds,
                                                             const void* return_address) {
     const uint64_t visible = g_real_box_visible(scene, bounds);
-    if ((uintptr_t)scene != atomic_load_explicit(&g_active_scene, memory_order_acquire) || (uint32_t)visible == 0) {
+    if ((uintptr_t)scene != atomic_load_explicit(&g_active_scene, memory_order_acquire)) {
         return visible;
     }
     const uintptr_t returns_to = (uintptr_t)return_address;
@@ -325,24 +350,17 @@ __attribute__((used)) static uint64_t occlusion_box_visible(const uint8_t* scene
     if (site == SITE_COUNT) {
         return visible;
     }
+    if ((uint32_t)visible == 0) {
+        if (g_options.debug_log_counts) {
+            atomic_fetch_add_explicit(&g_sites[site].out_of_view, 1, memory_order_relaxed);
+        }
+        return visible;
+    }
     const float min[3] = {bounds[0], bounds[1], bounds[2]};
     const float max[3] = {bounds[4], bounds[5], bounds[6]};
     WSModOcclusionResult result;
     if (atomic_load_explicit(&g_dumping, memory_order_relaxed)) {
         result = test_for_dump(site, min, max);
-    }
-    else if (g_options.debug_log_counts) {
-        // one test in TIMED_EVERY is timed
-        SiteCounts* counts = &g_sites[site];
-        const uint64_t index = atomic_load_explicit(&counts->in_view, memory_order_relaxed);
-        const bool timed = index % TIMED_EVERY == 0;
-        const int64_t start = timed ? wsmod_clock_ticks() : 0;
-        result = wsmod_occlusion_map_test(&g_map, min, max);
-        if (timed) {
-            atomic_fetch_add_explicit(&counts->timed, 1, memory_order_relaxed);
-            atomic_fetch_add_explicit(&counts->timed_ticks, (uint64_t)(wsmod_clock_ticks() - start),
-                                      memory_order_relaxed);
-        }
     }
     else {
         result = wsmod_occlusion_map_test(&g_map, min, max);
@@ -597,18 +615,18 @@ static void build_map(const WSModOcclusionMatrix* camera) {
 /// @param size    Its size, in bytes.
 static void describe_site(const Site site, const uint64_t frames, char* out, const size_t size) {
     SiteCounts* counts = &g_sites[site];
+    const uint64_t out_of_view = atomic_exchange_explicit(&counts->out_of_view, 0, memory_order_relaxed);
     const uint64_t in_view = atomic_exchange_explicit(&counts->in_view, 0, memory_order_relaxed);
     const uint64_t hidden = atomic_exchange_explicit(&counts->hidden, 0, memory_order_relaxed);
     const uint64_t near_camera = atomic_exchange_explicit(&counts->near_camera, 0, memory_order_relaxed);
     const uint64_t off_screen = atomic_exchange_explicit(&counts->off_screen, 0, memory_order_relaxed);
-    const uint64_t timed = atomic_exchange_explicit(&counts->timed, 0, memory_order_relaxed);
-    const uint64_t timed_ticks = atomic_exchange_explicit(&counts->timed_ticks, 0, memory_order_relaxed);
     const double per_frame = frames ? 1.0 / (double)frames : 0.0;
-    const double test_ms = timed ? wsmod_clock_ms((int64_t)timed_ticks) / (double)timed * (double)in_view : 0.0;
-    snprintf(out, size, "%s %.0f/frame in view, %.0f hidden (%.1f%%), %.0f near, %.0f off screen, tests %.3f ms/frame",
-             SITE_NAMES[site], (double)in_view * per_frame, (double)hidden * per_frame,
+    snprintf(out, size, "%s %.0f/frame tested by the game, %.0f left out by it (outside the view), %.0f in view, "
+             "%.0f hidden (%.1f%%), %.0f near, %.0f off screen", SITE_NAMES[site],
+             (double)(out_of_view + in_view) * per_frame, (double)out_of_view * per_frame,
+             (double)in_view * per_frame, (double)hidden * per_frame,
              in_view ? 100.0 * (double)hidden / (double)in_view : 0.0, (double)near_camera * per_frame,
-             (double)off_screen * per_frame, test_ms * per_frame);
+             (double)off_screen * per_frame);
 }
 
 /// Every LOG_INTERVAL_MS: logs the counts since the last log, and zeroes them.
@@ -621,8 +639,8 @@ static void log_counts() {
     if (g_log_frames == 0) {
         return;
     }
-    char props[200];
-    char terrain[200];
+    char props[300];
+    char terrain[300];
     char depth[120];
     describe_site(SITE_PROPS, g_log_mapped, props, sizeof props);
     describe_site(SITE_TERRAIN, g_log_mapped, terrain, sizeof terrain);
@@ -630,7 +648,8 @@ static void log_counts() {
     const double mapped = g_log_mapped ? (double)g_log_mapped : 1.0;
     wsmod_log("occlusion_cull (%s): %llu frames, a map in %llu (no camera %llu, no grid yet %llu, grid too "
               "old %llu); grid %.1f frames old, %.0f%% of cells covered, map built in %.3f ms; %s; %s; depth %s; "
-              "captured %llu (GPU behind %llu, unreadable %llu, failed %llu, no depth buffer %llu); other scenes %llu",
+              "captured %llu (GPU behind %llu, unreadable %llu, failed %llu, no depth buffer %llu, no stage-1 call %llu); other "
+              "scenes %llu",
               g_off_switch.on ? "off: the switch file" : g_options.debug_count_only ? "counting only" : "culling",
               (unsigned long long)g_log_frames, (unsigned long long)g_log_mapped,
               (unsigned long long)g_log_no_camera, (unsigned long long)g_log_no_grid,
@@ -641,7 +660,7 @@ static void log_counts() {
               (unsigned long long)g_log_captures[WSMOD_DEPTH_READBACK_BUSY],
               (unsigned long long)g_log_captures[WSMOD_DEPTH_READBACK_UNSUPPORTED],
               (unsigned long long)g_log_captures[WSMOD_DEPTH_READBACK_FAILED], (unsigned long long)g_log_no_depth,
-              (unsigned long long)g_log_other_scenes);
+              (unsigned long long)g_log_no_stage, (unsigned long long)g_log_other_scenes);
     g_log_frames = 0;
     g_log_mapped = 0;
     g_log_no_camera = 0;
@@ -652,6 +671,7 @@ static void log_counts() {
     g_log_cells = 0;
     g_log_build_ticks = 0;
     g_log_no_depth = 0;
+    g_log_no_stage = 0;
     memset(g_log_captures, 0, sizeof g_log_captures);
     g_log_other_scenes = 0;
 }
@@ -803,6 +823,34 @@ static void write_dump(const uint8_t* scene, const WSModDepthReadbackTag* tag) {
     }
 }
 
+/// Captures this render's depth buffer (the largest bound so far with a render target of its own size) for a later
+/// frame, tagged with this render's camera, and counts how it went.
+static void capture_depth() {
+    g_captured = true;
+    consider_bound_depth();
+    if (!g_depth) {
+        g_log_no_depth++;
+        return;
+    }
+    if (g_have_camera) {
+        g_log_captures[wsmod_depth_readback_capture(g_depth, &g_tag)]++;
+    }
+}
+
+/// Replacement for FUN_14025a310 (see RenderStage). Its call with stage 1 from the main pass of the world's scene,
+/// on the thread that renders, captures the depth buffer first: the G-buffer is drawn, nothing see-through yet.
+///
+/// @param helper  The helper.
+/// @param stage   The stage.
+/// @return What the game's function returns.
+static uint64_t render_stage_detour(void* helper, const int32_t stage) {
+    if (g_in_view && !g_captured && stage == 1 && (uintptr_t)__builtin_return_address(0) == g_stage_return &&
+        GetCurrentThreadId() == g_render_thread) {
+        capture_depth();
+    }
+    return g_real_render_stage(helper, stage);
+}
+
 /// Replacement for FUN_14035fc90 (see MainView). For the world's scene, on the thread that renders: finds the camera
 /// and builds the map, lets the box tests use it while the game renders, then captures the depth buffer for a later
 /// frame. Any other scene, or a render inside one, is left to the game.
@@ -838,12 +886,13 @@ static uint64_t main_view_detour(uint8_t* scene) {
         return g_real_main_view(scene);
     }
     g_log_frames++;
-    WSModDepthReadbackTag tag = {.frame = g_frame};
+    memset(&g_tag, 0, sizeof g_tag);
+    g_tag.frame = g_frame;
     WSModOcclusionMatrix inverse; // only to know it has one: the map inverts it in double precision itself
-    const bool have_camera = find_camera(scene, &tag.view_projection, &tag.scale) &&
-        wsmod_occlusion_invert(&tag.view_projection, &inverse);
-    if (have_camera) {
-        build_map(&tag.view_projection);
+    g_have_camera = find_camera(scene, &g_tag.view_projection, &g_tag.scale) &&
+        wsmod_occlusion_invert(&g_tag.view_projection, &inverse);
+    if (g_have_camera) {
+        build_map(&g_tag.view_projection);
     }
     else {
         wsmod_occlusion_map_clear(&g_map);
@@ -859,28 +908,25 @@ static uint64_t main_view_detour(uint8_t* scene) {
     if (g_map.levels != 0) {
         atomic_store_explicit(&g_active_scene, (uintptr_t)scene, memory_order_release);
     }
-    // note the depth buffer: the one bound now, and those bound while the game renders
+    // note the depth buffer: the one bound now, and those bound while the game renders; the stage-1 call captures it
     g_in_view = true;
+    g_captured = false;
     g_last_depth_view = nullptr;
     g_last_target_view = nullptr;
     g_depth_area = 0;
     consider_bound_depth();
     const uint64_t result = g_real_main_view(scene);
-    consider_bound_depth();
     g_in_view = false;
     // the game has waited for its jobs: no test is under way any more
     atomic_store_explicit(&g_active_scene, 0, memory_order_release);
     if (dumping) {
         atomic_store_explicit(&g_dumping, false, memory_order_relaxed);
-        write_dump(scene, &tag);
+        write_dump(scene, &g_tag);
     }
-    if (!g_depth) {
-        g_log_no_depth++;
+    if (!g_captured) {
+        g_log_no_stage++; // nothing captured: later depth could hold see-through things
     }
-    else {
-        if (have_camera) {
-            g_log_captures[wsmod_depth_readback_capture(g_depth, &tag)]++;
-        }
+    if (g_depth) {
         ID3D11Texture2D_Release(g_depth);
         g_depth = nullptr;
     }
@@ -895,7 +941,8 @@ static const WSModD3D11Listener LISTENER = {
         .before_set_targets = before_set_targets,
     };
 
-/// Checks the game's code, listens to the device, then hooks the main camera's render and the box test.
+/// Checks the game's code, listens to the device, then hooks the stage step, the main camera's render and the box
+/// test.
 ///
 /// @param settings  The [occlusion_cull] section (its debug_* keys, from diagnostics.ini).
 static void apply(const WSModIniSection* settings) {
@@ -908,13 +955,16 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_game_image_matches(BOX_VISIBLE_RVA, BOX_VISIBLE_BYTES, sizeof BOX_VISIBLE_BYTES) ||
         !wsmod_game_image_matches(MAIN_VIEW_RVA, MAIN_VIEW_BYTES, sizeof MAIN_VIEW_BYTES) ||
         !wsmod_game_image_matches(PROPS_CALL_RVA, PROPS_CALL_BYTES, sizeof PROPS_CALL_BYTES) ||
-        !wsmod_game_image_matches(TERRAIN_CALL_RVA, TERRAIN_CALL_BYTES, sizeof TERRAIN_CALL_BYTES)) {
+        !wsmod_game_image_matches(TERRAIN_CALL_RVA, TERRAIN_CALL_BYTES, sizeof TERRAIN_CALL_BYTES) ||
+        !wsmod_game_image_matches(STAGE_RVA, STAGE_BYTES, sizeof STAGE_BYTES) ||
+        !wsmod_game_image_matches(STAGE_CALL_RVA, STAGE_CALL_BYTES, sizeof STAGE_CALL_BYTES)) {
         wsmod_log("occlusion_cull: the scene's code is not the build this knows, nothing changed");
         return;
     }
     const uintptr_t base = wsmod_game_image_base();
     g_site_returns[SITE_PROPS] = base + PROPS_CALL_RVA + CALL_LENGTH;
     g_site_returns[SITE_TERRAIN] = base + TERRAIN_CALL_RVA + CALL_LENGTH;
+    g_stage_return = base + STAGE_CALL_RVA + STAGE_CALL_LENGTH;
     g_options = options;
     g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off", 1000);
@@ -923,8 +973,10 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("occlusion_cull: cannot watch the device, nothing changed");
         return;
     }
-    // the main view first: until it is hooked, nothing is ever active, and the box test only passes through
-    if (!wsmod_hook_install(MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view) ||
+    // the stage step first (it captures only inside the main view), then the main view: until it is hooked, nothing
+    // is ever active, and the box test only passes through
+    if (!wsmod_hook_install(STAGE_RVA, (void*)render_stage_detour, (void**)&g_real_render_stage) ||
+        !wsmod_hook_install(MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view) ||
         !wsmod_hook_install(BOX_VISIBLE_RVA, (void*)box_visible_thunk, (void**)&g_real_box_visible)) {
         wsmod_log("occlusion_cull: hook failed, nothing culled");
         return;
