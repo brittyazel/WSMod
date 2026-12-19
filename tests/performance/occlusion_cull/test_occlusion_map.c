@@ -268,6 +268,37 @@ static void test_far_from_origin() {
     CHECK(box(eye, 0.0f, 1.0f, 0.5f) == WSMOD_OCCLUSION_SEEN);
 }
 
+static WSModOcclusionMap g_stepped;
+
+/// Built in steps, its rows landed in bands out of order (as threads would), the map is the same as built in one go;
+/// and a map begun but not finished hides nothing.
+static void test_steps() {
+    const float eye[3] = {4095.07f, -796.19f, -2386.05f};
+    WSModOcclusionGrid grid;
+    CHECK(wall_grid(eye, false, 20.0f, GRID_WIDTH / 3, &grid));
+    const float moved[3] = {4096.0f, -796.0f, -2385.0f};
+    WSModOcclusionMatrix camera;
+    camera_at(moved, false, &camera);
+    CHECK(wsmod_occlusion_map_build(&g_map, &grid, &camera));
+    CHECK(wsmod_occlusion_map_begin(&g_stepped, &grid, &camera));
+    const float behind_min[3] = {moved[0] - 2.0f, moved[1] - 2.0f, moved[2] + 48.0f};
+    const float behind_max[3] = {moved[0] + 2.0f, moved[1] + 2.0f, moved[2] + 52.0f};
+    CHECK(wsmod_occlusion_map_test(&g_stepped, behind_min, behind_max) == WSMOD_OCCLUSION_SEEN); // not finished
+    wsmod_occlusion_map_land_rows(&g_stepped, 20, GRID_HEIGHT);
+    wsmod_occlusion_map_land_rows(&g_stepped, 0, 7);
+    wsmod_occlusion_map_land_rows(&g_stepped, 7, 20);
+    wsmod_occlusion_map_finish(&g_stepped);
+    CHECK(g_stepped.levels == g_map.levels && g_stepped.cells_hit == g_map.cells_hit);
+    bool same = true;
+    for (uint32_t level = 0; level < g_map.levels; level++) {
+        const size_t cells = (size_t)g_map.width[level] * g_map.height[level];
+        same = same && g_stepped.width[level] == g_map.width[level] &&
+            memcmp(g_stepped.level[level], g_map.level[level], cells * sizeof(float)) == 0;
+    }
+    CHECK(same);
+    CHECK(wsmod_occlusion_map_test(&g_stepped, behind_min, behind_max) == WSMOD_OCCLUSION_HIDDEN);
+}
+
 /// An empty map, or a grid of the wrong size, hides nothing.
 static void test_empty() {
     wsmod_occlusion_map_clear(&g_map);
@@ -291,6 +322,7 @@ int main() {
     test_half_wall();
     test_moved_camera();
     test_far_from_origin();
+    test_steps();
     test_empty();
     return check_report();
 }

@@ -9,7 +9,7 @@
 // (occlusion_map.h, depth_readback.h):
 // - FUN_14035fc90, the main camera's render of the world's scene, is hooked. On the way in, the scene's camera matrix
 //   is found (the one whose frustum is the planes the game culls with) and the newest depth grid read back is turned
-//   into a map for it. When its main pass has drawn the G-buffer (the renderer helper's step to stage 1, hooked),
+//   into a map for it, its rows split between the main thread and a pool of `threads` threads. When its main pass has drawn the G-buffer (the renderer helper's step to stage 1, hooked),
 //   this frame's depth buffer (the largest bound so far with a colour target of its own size, so never the shadow
 //   map) is shrunk and sent back for a later frame: only opaque things are in it then, never glass, water or
 //   particles drawn later.

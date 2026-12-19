@@ -54,6 +54,12 @@ typedef struct {
     WSModOcclusionDepthScale scale; ///< Its depth scale.
 } WSModOcclusionGrid;
 
+/// Where one cell of the grid landed on the map: the map's cell, and the distance there.
+typedef struct {
+    uint32_t cell; ///< The map's cell (row * width + column), or UINT32_MAX if it landed nowhere.
+    float metres;
+} WSModOcclusionLanded;
+
 /// A map for one camera: the levels, the farthest distance (metres) that hides things in each cell.
 typedef struct {
     uint32_t width[WSMOD_OCCLUSION_MAX_LEVELS];
@@ -62,6 +68,16 @@ typedef struct {
     float* level[WSMOD_OCCLUSION_MAX_LEVELS]; ///< Into `storage`.
     WSModOcclusionMatrix view_projection; ///< The camera boxes are checked for.
     uint32_t cells_hit; ///< Cells of the first level that a point of the grid landed in (before the 3x3 step).
+    // set by wsmod_occlusion_map_begin for wsmod_occlusion_map_land_rows: the grid, and how its cells move
+    const WSModOcclusionGrid* grid;
+    double inverse[16]; ///< The grid's camera, inverted.
+    double to_clip[4][4]; ///< The grid's screen to this camera's clip space.
+    bool farther_is_larger; ///< The depth buffer's values grow with distance.
+    float lowest_depth; ///< The values that hold something lie strictly between these...
+    float highest_depth;
+    float camera_depth; ///< ...and never at this one (the camera itself).
+    /// Where each cell of the grid landed, one entry per grid cell: each band of rows writes only its own.
+    WSModOcclusionLanded landed[WSMOD_OCCLUSION_MAX_WIDTH * WSMOD_OCCLUSION_MAX_HEIGHT];
     /// The levels, then room for the points as they land (before the 3x3 step): the first level, at most a third more
     /// for the others, and the first level again.
     float storage[WSMOD_OCCLUSION_MAX_WIDTH * WSMOD_OCCLUSION_MAX_HEIGHT * 3];
@@ -124,7 +140,7 @@ void wsmod_occlusion_transpose(const WSModOcclusionMatrix* matrix, WSModOcclusio
 [[nodiscard]] float wsmod_occlusion_metres(const WSModOcclusionDepthScale* scale, float depth);
 
 /// Call once a frame, before any box is tested, to build the map for the camera `view_projection` from a grid read
-/// back from an earlier frame.
+/// back from an earlier frame, on one thread: begin, every row landed, then finished.
 ///
 /// @param map              The map, overwritten.
 /// @param grid             The grid and the camera that drew it (at most WSMOD_OCCLUSION_MAX_WIDTH by _HEIGHT cells).
@@ -132,6 +148,33 @@ void wsmod_occlusion_transpose(const WSModOcclusionMatrix* matrix, WSModOcclusio
 /// @return False if the grid's size is out of range: the map is then empty, and every box counts as seen.
 bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid* grid,
                                const WSModOcclusionMatrix* view_projection);
+
+/// Call to start building the map in steps, so that the rows can be landed on several threads: works out how the
+/// grid's cells move to `view_projection`. Then call wsmod_occlusion_map_land_rows for every row (each row once, in any
+/// order, on any threads), then wsmod_occlusion_map_finish. The map counts as empty until it is finished.
+///
+/// @param map              The map, overwritten.
+/// @param grid             The grid; it must not change until the map is finished.
+/// @param view_projection  The camera now.
+/// @return False if the grid's size is out of range or its camera cannot be inverted: then do not go on (the map is
+///         empty, and every box counts as seen).
+[[nodiscard]] bool wsmod_occlusion_map_begin(WSModOcclusionMap* map, const WSModOcclusionGrid* grid,
+                                             const WSModOcclusionMatrix* view_projection);
+
+/// Call after wsmod_occlusion_map_begin for the grid's rows from `first` up to `end`: works out where each of their
+/// cells lands. Writes only those rows' entries of map->landed, so bands of rows can be done on several threads at
+/// once.
+///
+/// @param map    The map, begun.
+/// @param first  The first row.
+/// @param end    The row after the last (at most the grid's height).
+void wsmod_occlusion_map_land_rows(WSModOcclusionMap* map, uint32_t first, uint32_t end);
+
+/// Call once every row is landed, on one thread: puts the landed cells on the map, spreads each cell's farthest over
+/// its neighbours and makes the smaller levels. The map is then ready for boxes.
+///
+/// @param map  The map.
+void wsmod_occlusion_map_finish(WSModOcclusionMap* map);
 
 /// Call to empty a map: every box counts as seen.
 ///

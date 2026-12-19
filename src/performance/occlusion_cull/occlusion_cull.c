@@ -21,6 +21,7 @@
 #include "occlusion_map.h"
 #include "options.h"
 
+#include "../../core/job_system.h"
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
@@ -28,6 +29,8 @@
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../platform/process.h"
+#include "../../platform/worker_pool.h"
 
 #include <windows.h>
 
@@ -143,6 +146,10 @@ static SiteCounts g_sites[SITE_COUNT];
 static uintptr_t g_site_returns[SITE_COUNT];
 
 static WSModOcclusionCullOptions g_options;
+/// The threads that land the map's rows with the main thread, and how many shares a build is split into (the pool's
+/// threads and the main thread; 1 without a pool).
+static WSModWorkerPool* g_pool;
+static size_t g_shares = 1;
 /// wsmod\occlusion_cull_off: nothing culled (and nothing built) while it is there.
 static WSModFileSwitch g_off_switch;
 /// Hidden boxes are answered "not in view" this frame (set before g_active_scene, read after it).
@@ -576,6 +583,19 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     (void)wsmod_depth_readback_init(device, immediate);
 }
 
+/// One share of the map's rows: a band of about height / g_shares rows (the map is begun; the run waits for every
+/// share before the map is finished).
+///
+/// @param index    Which share, from 0 (the main thread's).
+/// @param context  The map.
+static void land_share(const size_t index, void* context) {
+    WSModOcclusionMap* map = context;
+    const uint32_t height = map->grid->height;
+    const uint32_t first = (uint32_t)((uint64_t)height * index / g_shares);
+    const uint32_t end = (uint32_t)((uint64_t)height * (index + 1) / g_shares);
+    wsmod_occlusion_map_land_rows(map, first, end);
+}
+
 /// Builds the map for this frame's camera from the newest grid, or leaves it empty and counts why.
 ///
 /// @param camera  The camera now.
@@ -594,10 +614,18 @@ static void build_map(const WSModOcclusionMatrix* camera) {
         return;
     }
     const int64_t start = wsmod_clock_ticks();
-    if (!wsmod_occlusion_map_build(&g_map, &grid, camera)) {
+    if (!wsmod_occlusion_map_begin(&g_map, &grid, camera)) {
         g_log_no_grid++;
         return;
     }
+    // the rows in bands, one a share: the main thread's and the pool's (each writes only its own rows' entries)
+    if (g_pool && g_shares > 1) {
+        wsmod_worker_pool_run(g_pool, g_shares, land_share, &g_map);
+    }
+    else {
+        wsmod_occlusion_map_land_rows(&g_map, 0, grid.height);
+    }
+    wsmod_occlusion_map_finish(&g_map);
     g_log_build_ticks += wsmod_clock_ticks() - start;
     g_grid = grid;
     g_have_grid = true;
@@ -966,6 +994,10 @@ static void apply(const WSModIniSection* settings) {
     g_site_returns[SITE_TERRAIN] = base + TERRAIN_CALL_RVA + CALL_LENGTH;
     g_stage_return = base + STAGE_CALL_RVA + STAGE_CALL_LENGTH;
     g_options = options;
+    const uint32_t threads = wsmod_occlusion_cull_threads(&options, wsmod_job_system_workers(),
+                                                          wsmod_process_logical_cpus());
+    g_pool = wsmod_worker_pool_create(threads, "occlusion_cull map");
+    g_shares = g_pool ? wsmod_worker_pool_threads(g_pool) + 1 : 1;
     g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off", 1000);
     (void)wsmod_file_switch_init(&g_dump_switch, "wsmod\\occlusion_dump", 500);
@@ -981,8 +1013,9 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("occlusion_cull: hook failed, nothing culled");
         return;
     }
-    wsmod_log("occlusion_cull: %s props and terrain tiles an earlier frame's depth hides%s",
-              options.debug_count_only ? "counting (not culling) the" : "culling the",
+    wsmod_log("occlusion_cull: %s props and terrain tiles an earlier frame's depth hides, the map built by the main "
+              "thread and %zu more%s", options.debug_count_only ? "counting (not culling) the" : "culling the",
+              g_shares - 1,
               options.debug_log_counts ? "; the counts are logged every 10 s" : "");
 }
 
