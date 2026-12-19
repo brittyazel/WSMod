@@ -23,14 +23,15 @@ const char* const WSMOD_MESSAGE_INJECTOR_KEYS[] = {
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if it is set to something that is not a number from 0 to WSMOD_MESSAGE_INJECTOR_MAX_ID.
 static bool read_id(const WSModIniSection* section, uint32_t* out, char* err, const size_t err_size) {
-    unsigned line = 0;
-    const char* text = wsmod_ini_section_get(section, "id", &line);
+    const char* text = wsmod_ini_section_get(section, "id", nullptr);
     if (!text) {
         return true;
     }
     uint64_t value = 0;
     if (!wsmod_text_to_number(text, &value) || value > WSMOD_MESSAGE_INJECTOR_MAX_ID) {
-        snprintf(err, err_size, "line %u: id: expected a message number from 0 (none) to 0x%x: %s", line,
+        char at[64];
+        wsmod_ini_section_where(section, "id", at, sizeof at);
+        snprintf(err, err_size, "%s: id: expected a message number from 0 (none) to 0x%x: %s", at,
                  WSMOD_MESSAGE_INJECTOR_MAX_ID, text);
         return false;
     }
@@ -46,14 +47,15 @@ static bool read_id(const WSModIniSection* section, uint32_t* out, char* err, co
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if it is set to something that is not a list of offset=bytes edits.
 static bool read_patch(const WSModIniSection* section, WSModMessagePatch* out, char* err, const size_t err_size) {
-    unsigned line = 0;
-    const char* text = wsmod_ini_section_get(section, "patch", &line);
+    const char* text = wsmod_ini_section_get(section, "patch", nullptr);
     if (!text) {
         return true;
     }
     char problem[160];
     if (!wsmod_message_patch_parse(text, out, problem, sizeof problem)) {
-        snprintf(err, err_size, "line %u: patch: %s", line, problem);
+        char at[64];
+        wsmod_ini_section_where(section, "patch", at, sizeof at);
+        snprintf(err, err_size, "%s: patch: %s", at, problem);
         return false;
     }
     return true;

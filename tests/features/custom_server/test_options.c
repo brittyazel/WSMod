@@ -24,7 +24,7 @@ static bool read_section(const char* text, WSModCustomServerOptions* c, char* er
         failures++;
         return false;
     }
-    const WSModIniSection section = {&ini, "custom_server"};
+    const WSModIniSection section = {.ini = &ini, .name = "custom_server"};
     const bool ok = wsmod_custom_server_options_read(&section, c, err, err_size);
     wsmod_ini_free(&ini);
     return ok;

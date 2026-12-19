@@ -39,6 +39,8 @@ typedef struct {
 /// A parsed document. Free it with wsmod_ini_free.
 typedef struct {
     char* text; ///< The document's own copy of the text, which the entries point into.
+    const char* name; ///< The file it came from, named in messages ("diagnostics.ini line 4"); nullptr after
+                      ///< parsing, set it if you like.
     size_t count; ///< How many entries are in use.
     WSModIniEntry entries[WSMOD_INI_MAX_ENTRIES];
 } WSModIni;
@@ -72,6 +74,7 @@ void wsmod_ini_free(WSModIni* ini);
 typedef struct {
     const WSModIni* ini; ///< The document, or nullptr if the settings are unusable.
     const char* name; ///< The section's name.
+    const WSModIni* first; ///< A document looked in before `ini`, whose keys win (diagnostics.ini), or nullptr.
 } WSModIniSection;
 
 /// Call to tell a missing key from a settings file that could not be used at all.
@@ -87,6 +90,15 @@ typedef struct {
 /// @param line     Receives the value's line number if it is set. May be nullptr.
 /// @return The value, which lives as long as the document, or nullptr if the key is not set.
 [[nodiscard]] const char* wsmod_ini_section_get(const WSModIniSection* section, const char* key, unsigned* line);
+
+/// Call to name where a key's value was found, for a message about it: "line 4", or "diagnostics.ini line 4" when
+/// the document it is in has a name (WSModIni.name).
+///
+/// @param section   The section.
+/// @param key       The key.
+/// @param out       Receives the text.
+/// @param out_size  Size of `out`, in bytes.
+void wsmod_ini_section_where(const WSModIniSection* section, const char* key, char* out, size_t out_size);
 
 /// Call to read a yes/no value: yes, true or 1 for true; no, false or 0 for false (any letter case). If the key is
 /// not set, `value` is left as you passed it, so set your default first.

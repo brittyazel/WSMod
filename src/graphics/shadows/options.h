@@ -55,9 +55,10 @@ typedef struct {
     "# faint where the sun is weak. Your character's and those within 6 m of it also under a tree's canopy.\n" \
     "# Fully only with ssao on (it draws the shaders that apply it). 0-" \
     WSMOD_INI_TEXT(WSMOD_SHADOWS_MAX_DARKNESS_PERCENT) "\n" \
-    "shadow_darkness_percent = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_DARKNESS_PERCENT) "\n" \
-    "#\n" \
-    "# for debugging only: these fill the log, leave them off to play\n" \
+    "shadow_darkness_percent = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_DARKNESS_PERCENT) "\n"
+
+/// The section of diagnostics.ini: the debugging keys, which fill the log.
+#define WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS \
     "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n" \
     "# and the constants and depth bias of the draws that render the shadow map every minute, and every 5 seconds\n" \
     "# where the player and the other bodies are, and how many characters' draws are near enough for the\n" \

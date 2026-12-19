@@ -42,7 +42,10 @@ typedef struct {
     "# how many threads record besides the main thread (0-" WSMOD_INI_TEXT(WSMOD_PARALLEL_DRAWS_MAX_THREADS) \
     "; 0 = the main thread alone; auto = half the physical\n" \
     "# cores, at least 2, as job_workers gives the game's job system)\n" \
-    "threads = auto\n" \
+    "threads = auto\n"
+
+/// The section of diagnostics.ini: the debugging keys.
+#define WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS \
     "# for measuring it: yes = log every 10 seconds how long recording and playing back took\n" \
     "debug_log_cost = no\n" \
     "# for finding what to record next: yes = log every 10 seconds the game's render passes, how long each takes\n" \

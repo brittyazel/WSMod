@@ -92,7 +92,7 @@ Four layers, each allowed to use only those above it in this list:
 | Module | Job | Host-tested |
 |---|---|---|
 | `feature` | the contract a feature implements (`WSModFeature`: its name, default settings, known keys and an `apply` function) | n/a (header only) |
-| `settings` | read or create `wsmod/settings.ini` from the features' defaults, parse it, warn about typos, hand each feature its section | no (the parsing is `utils/ini`, which is) |
+| `settings` | read or create `wsmod/settings.ini` and `wsmod/diagnostics.ini` from the features' defaults (a new diagnostics.ini keeps what settings.ini sets), parse them, warn about typos and about a key the two set differently, hand each feature its section (diagnostics.ini looked in first) | no (the parsing is `utils/ini`, which is) |
 | `command_line` | the chain of steps that change the command line the game sees: features add steps, startup commits them once (one hook, however many features) | no |
 | `manifest` | parse `patches.ini` into patch records | yes |
 | `patch` | check `expect`, then write; refuse on mismatch; apply a whole manifest file (read, parse, apply, log) | no |
@@ -123,22 +123,29 @@ Four layers, each allowed to use only those above it in this list:
 
 ### Settings
 
-All settings live in one file, `wsmod/settings.ini`, with a `[section]` per feature named after it, in five groups
-that each start with a banner: SERVER, GRAPHICS, PERFORMANCE, FIXES and DIAGNOSTICS. Each registry hands `startup.c` its groups
-(`features/registry.c` the server, fixes and diagnostics groups, `performance/registry.c` the performance one, `graphics/registry.c` the graphics one), and
-`startup.c` puts them in that order for `wsmod_settings_load`. The core owns
-the file: `core/settings` creates it on first start from each feature's `default_settings` text, parses it with
-`utils/ini`, and hands each feature its own section (`WSModIniSection`) when it runs. Every feature gets
+Settings live in two files with a `[section]` per feature named after it. `wsmod/settings.ini` holds what a player
+may change, in four groups that each start with a banner: SERVER, GRAPHICS, PERFORMANCE and FIXES.
+`wsmod/diagnostics.ini` holds what only finding out how the game works or debugging needs: the DIAGNOSTICS group
+(the diagnostic features' whole sections), then, under a DEBUGGING banner, a section for each other feature with
+`debug_*` keys holding only those (its `diagnostics_settings` text). Each registry hands `startup.c` its groups
+(`features/registry.c` the server, fixes and diagnostics groups, `performance/registry.c` the performance one,
+`graphics/registry.c` the graphics one), and `startup.c` passes the first four in that order and the diagnostics
+group to `wsmod_settings_load`. The core owns the files: `core/settings` creates each on first start from the
+features' texts, parses them with `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it
+runs, looked up in diagnostics.ini first (`WSModIniSection.first`), then in settings.ini, so a key may be in either.
+A new diagnostics.ini takes each value that settings.ini already sets (a settings.ini made before diagnostics.ini
+existed holds the diagnostics and the debugging keys): an update keeps a user's choices, and diagnostics.ini is where
+they are changed from then on; a key set differently in the two is logged, with diagnostics.ini's value used. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
 server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`, `job_workers`), off for what is experimental (`parallel_draws`) or a workaround or diagnostic that only some need (`winhttp_timeout`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
 
-- The file is never overwritten. A feature missing from it keeps its defaults, including on or off.
+- The files are never overwritten. A feature missing from them keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section
   (`wsmod_ini_section_usable` is false) and normally carries on with its defaults; a feature for which that would
   be unsafe, like `custom_server`, checks it and does nothing.
 - A bad value is that feature's own business: it validates its keys and refuses what is wrong (again
-  doing nothing is the safe choice), and logs the line number.
+  doing nothing is the safe choice), and logs the file and line (`wsmod_ini_section_where`).
 - Unknown keys and sections are warned about by the core, using each feature's declared `keys`, to catch typos.
 
 ### Adding a feature
@@ -149,7 +156,8 @@ the other in each step below.
 1. Make `src/features/<name>/<name>.c` and `.h`. Define one `const WSModFeature wsmod_<name>_feature` with the
    feature's `name`, whether it is `enabled_by_default`, a `description` (a comment written above its
    `[section]` line) and the `default_settings` text of its section (every key shown with its default value, none
-   commented out; the core writes the `enabled = yes|no` first line itself), its
+   commented out; the core writes the `enabled = yes|no` first line itself), its `diagnostics_settings` text if it
+   has `debug_*` keys (they go into diagnostics.ini, never settings.ini; `check_split` tests that), its
    `keys` (or nullptr) and an `apply` function. `apply` must log what it did and never fail the caller.
 2. If it has settings, put them in `src/features/<name>/options.h` and `options.c`, pure C like every feature's:
    `WSMOD_<NAME>_DESCRIPTION`, `WSMOD_<NAME>_DEFAULT_SETTINGS` and `WSMOD_<NAME>_KEYS` for the feature definition,

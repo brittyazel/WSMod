@@ -164,12 +164,26 @@ bool wsmod_ini_section_usable(const WSModIniSection* section) {
     return section->ini != nullptr;
 }
 
-/// Looks the key up in the section's document.
-const char* wsmod_ini_section_get(const WSModIniSection* section, const char* key, unsigned* line) {
-    if (!section->ini) {
-        return nullptr;
+/// Looks the key up in the section's first document, then in its document.
+///
+/// @param document  Receives the document it was found in. May be nullptr.
+/// @return The entry, or nullptr.
+static const WSModIniEntry* lookup(const WSModIniSection* section, const char* key, const WSModIni** document) {
+    const WSModIni* const documents[2] = {section->first, section->ini};
+    for (size_t i = 0; i < 2; i++) {
+        const WSModIniEntry* entry = documents[i] ? find(documents[i], section->name, key) : nullptr;
+        if (entry) {
+            if (document) {
+                *document = documents[i];
+            }
+            return entry;
+        }
     }
-    const WSModIniEntry* entry = find(section->ini, section->name, key);
+    return nullptr;
+}
+
+const char* wsmod_ini_section_get(const WSModIniSection* section, const char* key, unsigned* line) {
+    const WSModIniEntry* entry = lookup(section, key, nullptr);
     if (!entry) {
         return nullptr;
     }
@@ -179,11 +193,23 @@ const char* wsmod_ini_section_get(const WSModIniSection* section, const char* ke
     return entry->value;
 }
 
+/// The document and line the lookup finds the key at.
+void wsmod_ini_section_where(const WSModIniSection* section, const char* key, char* out, const size_t out_size) {
+    const WSModIni* document = nullptr;
+    const WSModIniEntry* entry = lookup(section, key, &document);
+    const unsigned line = entry ? entry->line : 0;
+    if (document && document->name) {
+        snprintf(out, out_size, "%s line %u", document->name, line);
+    }
+    else {
+        snprintf(out, out_size, "line %u", line);
+    }
+}
+
 /// Reads yes/no/true/false/1/0; leaves `value` alone if the key is not set.
 bool wsmod_ini_section_flag(const WSModIniSection* section, const char* key, bool* value, char* err,
                             const size_t err_size) {
-    unsigned line = 0;
-    const char* text = wsmod_ini_section_get(section, key, &line);
+    const char* text = wsmod_ini_section_get(section, key, nullptr);
     if (!text) {
         return true;
     }
@@ -195,15 +221,16 @@ bool wsmod_ini_section_flag(const WSModIniSection* section, const char* key, boo
         *value = false;
         return true;
     }
-    snprintf(err, err_size, "line %u: %s: expected yes or no: %s", line, key, text);
+    char at[64];
+    wsmod_ini_section_where(section, key, at, sizeof at);
+    snprintf(err, err_size, "%s: %s: expected yes or no: %s", at, key, text);
     return false;
 }
 
 /// Accepts only digits (no sign, no spaces, no text after them) and checks the range.
 bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, const uint32_t minimum,
                             const uint32_t maximum, uint32_t* value, char* err, const size_t err_size) {
-    unsigned line = 0;
-    const char* text = wsmod_ini_section_get(section, key, &line);
+    const char* text = wsmod_ini_section_get(section, key, nullptr);
     if (!text) {
         return true;
     }
@@ -214,7 +241,9 @@ bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, con
         *value = (uint32_t)parsed;
         return true;
     }
-    snprintf(err, err_size, "line %u: %s: expected a number from %u to %u: %s", line, key, (unsigned)minimum,
+    char at[64];
+    wsmod_ini_section_where(section, key, at, sizeof at);
+    snprintf(err, err_size, "%s: %s: expected a number from %u to %u: %s", at, key, (unsigned)minimum,
              (unsigned)maximum, text);
     return false;
 }
@@ -223,8 +252,7 @@ bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, con
 bool wsmod_ini_section_uint_or_auto(const WSModIniSection* section, const char* key, const uint32_t minimum,
                                     const uint32_t maximum, bool* automatic, uint32_t* value, char* err,
                                     const size_t err_size) {
-    unsigned line = 0;
-    const char* text = wsmod_ini_section_get(section, key, &line);
+    const char* text = wsmod_ini_section_get(section, key, nullptr);
     if (!text) {
         return true;
     }
@@ -236,8 +264,10 @@ bool wsmod_ini_section_uint_or_auto(const WSModIniSection* section, const char* 
         *automatic = false;
         return true;
     }
-    snprintf(err, err_size, "line %u: %s: expected auto or a number from %u to %u: %s", line, key,
-             (unsigned)minimum, (unsigned)maximum, text);
+    char at[64];
+    wsmod_ini_section_where(section, key, at, sizeof at);
+    snprintf(err, err_size, "%s: %s: expected auto or a number from %u to %u: %s", at, key, (unsigned)minimum,
+             (unsigned)maximum, text);
     return false;
 }
 

@@ -47,8 +47,8 @@ static EntryPoint entry_detour;
 
 static EntryPoint* g_original_entry;
 
-/// Runs each feature in a list, in order, skipping any that is switched off: by `enabled = no` in settings.ini, or by
-/// default when settings.ini does not say. A feature that cannot do its job logs that itself and returns.
+/// Runs each feature in a list, in order, skipping any that is switched off: by `enabled = no` in settings.ini or
+/// diagnostics.ini, or by default when neither says. A feature that cannot do its job logs that itself and returns.
 ///
 /// @param features  The list, from a registry.
 /// @param count     How many features it has.
@@ -58,15 +58,16 @@ static void run_features(const WSModFeature* const* features, size_t count) {
         bool enabled = features[i]->enabled_by_default;
         char error[160];
 
+        const char* file = wsmod_settings_file(features[i]->name, "enabled");
         if (!wsmod_ini_section_flag(&settings, "enabled", &enabled, error, sizeof error)) {
-            wsmod_log("feature: %s skipped, settings.ini: %s", features[i]->name, error);
+            wsmod_log("feature: %s skipped, %s", features[i]->name, error);
         }
         else if (!enabled) {
             if (wsmod_ini_section_get(&settings, "enabled", nullptr)) {
-                wsmod_log("feature: %s disabled by settings.ini", features[i]->name);
+                wsmod_log("feature: %s disabled by %s", features[i]->name, file);
             }
             else {
-                wsmod_log("feature: %s off by default (enabled = yes in settings.ini turns it on)", features[i]->name);
+                wsmod_log("feature: %s off by default (enabled = yes in %s turns it on)", features[i]->name, file);
             }
         }
         else {
@@ -76,18 +77,19 @@ static void run_features(const WSModFeature* const* features, size_t count) {
     }
 }
 
-/// Loads settings.ini, then runs the features in src/features/, then those in src/performance/, then those in
-/// src/graphics/ (frame_probe, the last of the first list, has to hook D3D11 before the graphics features do).
+/// Loads settings.ini and diagnostics.ini, then runs the features in src/features/, then those in src/performance/,
+/// then those in src/graphics/ (frame_probe, the last of the first list, has to hook D3D11 before the graphics
+/// features do).
 static void apply_features() {
-    // the groups of a new settings.ini, in the order they are written: the settings players change most first
+    // the groups of a new settings.ini, in the order they are written: the settings players change most first; the
+    // diagnostics go into diagnostics.ini
     const WSModSettingsGroup groups[] = {
             *wsmod_features_server_group(),
             *wsmod_graphics_settings_group(),
             *wsmod_performance_settings_group(),
             *wsmod_features_fixes_group(),
-            *wsmod_features_diagnostics_group(),
         };
-    wsmod_settings_load(groups, sizeof groups / sizeof groups[0]);
+    wsmod_settings_load(groups, sizeof groups / sizeof groups[0], wsmod_features_diagnostics_group());
 
     size_t count;
     const WSModFeature* const* features = wsmod_features_list(&count);

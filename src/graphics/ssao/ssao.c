@@ -1170,6 +1170,7 @@ const WSModFeature wsmod_ssao_feature = {
         .enabled_by_default = true,
         .description = WSMOD_SSAO_DESCRIPTION,
         .default_settings = WSMOD_SSAO_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_SSAO_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_SSAO_KEYS,
         .apply = apply,
     };

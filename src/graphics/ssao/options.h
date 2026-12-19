@@ -64,9 +64,10 @@ typedef struct {
     "# a second, close look at full size for what the wide one steps over; 0 = off, and then it costs nothing\n" \
     "detail_strength = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DETAIL_STRENGTH) "\n" \
     "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n" \
-    "half_resolution = no\n" \
-    "#\n" \
-    "# for debugging only: these make the game look broken or fill the log, leave them off to play\n" \
+    "half_resolution = no\n"
+
+/// The section of diagnostics.ini: the debugging keys, which make the game look broken or fill the log.
+#define WSMOD_SSAO_DIAGNOSTICS_SETTINGS \
     "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n" \
     "debug_show_ao = no\n" \
     "# yes = log the GPU time of the occlusion every 600 lighting rounds\n" \

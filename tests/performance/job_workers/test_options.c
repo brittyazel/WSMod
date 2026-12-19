@@ -13,8 +13,11 @@ OPTIONS_READER(read_job_workers, WSModJobWorkersOptions, wsmod_job_workers_optio
 
 static void test_options() {
     char err[256];
-    check_options("job_workers", WSMOD_JOB_WORKERS_KEYS, WSMOD_JOB_WORKERS_DEFAULT_SETTINGS, read_job_workers,
-                  sizeof(WSModJobWorkersOptions), false);
+    static const char texts[] = WSMOD_JOB_WORKERS_DEFAULT_SETTINGS
+            WSMOD_JOB_WORKERS_DIAGNOSTICS_SETTINGS;
+    check_options("job_workers", WSMOD_JOB_WORKERS_KEYS, texts, read_job_workers, sizeof(WSModJobWorkersOptions),
+                  false);
+    check_split("job_workers", WSMOD_JOB_WORKERS_DEFAULT_SETTINGS, WSMOD_JOB_WORKERS_DIAGNOSTICS_SETTINGS);
     WSModJobWorkersOptions options;
     CHECK(read_options("job_workers", "", read_job_workers, &options, err, sizeof err) && options.workers_auto &&
         !options.debug_log_levels);

@@ -6,9 +6,11 @@
 // features/registry.c and graphics/registry.c, and startup.c runs each in order, just before the byte patches and
 // the mods.
 //
-// Each feature has a [section] named after it in wsmod/settings.ini. Every feature accepts `enabled = yes|no`
-// there; the core handles that, so a feature never has to. Whether it is on when the file does not say is the
-// feature's `enabled_by_default`. A feature's own keys are its business.
+// Each feature has a [section] named after it in wsmod/settings.ini, or, for a diagnostic (the DIAGNOSTICS group),
+// in wsmod/diagnostics.ini. Every feature accepts `enabled = yes|no` there; the core handles that, so a feature never
+// has to. Whether it is on when the file does not say is the feature's `enabled_by_default`. A feature's own keys are
+// its business. Keys a player has no use for (`debug_*`: logging, showing a pass) go into a section of the feature's
+// in diagnostics.ini instead of settings.ini; the feature reads one section, looked up in diagnostics.ini first.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -39,6 +41,9 @@ typedef struct WSModFeature {
     /// if it has no settings.
     const char* default_settings;
 
+    /// The text of the feature's section in diagnostics.ini, for a feature that is not a diagnostic itself: its
+    /// `debug_*` keys with their defaults, as default_settings shows the others. nullptr if it has none.
+    const char* diagnostics_settings;
     /// The keys the feature understands, ending with a nullptr, or nullptr if it has none. `enabled` is always known.
     /// The core warns about any other key in the feature's section, to catch typos.
     const char* const* keys;

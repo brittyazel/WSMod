@@ -13,8 +13,11 @@ OPTIONS_READER(read_parallel_draws, WSModParallelDrawsOptions, wsmod_parallel_dr
 
 static void test_options() {
     char err[256];
-    check_options("parallel_draws", WSMOD_PARALLEL_DRAWS_KEYS, WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS,
-                  read_parallel_draws, sizeof(WSModParallelDrawsOptions), false);
+    static const char texts[] = WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS
+            WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS;
+    check_options("parallel_draws", WSMOD_PARALLEL_DRAWS_KEYS, texts, read_parallel_draws,
+                  sizeof(WSModParallelDrawsOptions), false);
+    check_split("parallel_draws", WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS, WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS);
     WSModParallelDrawsOptions options;
     CHECK(read_options("parallel_draws", "", read_parallel_draws, &options, err, sizeof err) &&
         options.threads_auto && !options.debug_log_cost && !options.debug_log_passes);

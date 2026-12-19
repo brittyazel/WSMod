@@ -143,7 +143,32 @@ static void test_ini() {
     CHECK(!wsmod_ini_parse(big, &ini, err, sizeof err) && strstr(err, "too many settings"));
 }
 
+// test_first: a section with a first document looks there before its own, and names the file in messages
+static void test_first() {
+    WSModIni settings;
+    WSModIni diagnostics;
+    char err[160];
+    CHECK(wsmod_ini_parse("[a]\nx = 1\ny = 2\nflag = yes\n", &settings, err, sizeof err));
+    CHECK(wsmod_ini_parse("[a]\ny = 3\nflag = maybe\n", &diagnostics, err, sizeof err));
+    diagnostics.name = "diagnostics.ini";
+    const WSModIniSection both = {.ini = &settings, .name = "a", .first = &diagnostics};
+    unsigned line = 0;
+    CHECK(!strcmp(wsmod_ini_section_get(&both, "x", nullptr), "1")); // only in the second
+    CHECK(!strcmp(wsmod_ini_section_get(&both, "y", &line), "3") && line == 2); // the first wins
+    bool flag = false;
+    CHECK(!wsmod_ini_section_flag(&both, "flag", &flag, err, sizeof err));
+    CHECK(strstr(err, "diagnostics.ini line 3: flag: expected yes or no: maybe") != nullptr);
+    // with no first document, or an unusable second, each still answers from what it has
+    const WSModIniSection only = {.ini = &settings, .name = "a"};
+    CHECK(!strcmp(wsmod_ini_section_get(&only, "y", nullptr), "2"));
+    const WSModIniSection first_only = {.ini = nullptr, .name = "a", .first = &diagnostics};
+    CHECK(!wsmod_ini_section_usable(&first_only) && !strcmp(wsmod_ini_section_get(&first_only, "y", nullptr), "3"));
+    wsmod_ini_free(&settings);
+    wsmod_ini_free(&diagnostics);
+}
+
 int main() {
     test_ini();
+    test_first();
     return check_report();
 }

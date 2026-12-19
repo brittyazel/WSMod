@@ -33,8 +33,10 @@ typedef struct {
 
 /// The text of the [terrain_fine_detail] section for a new settings.ini, without the [terrain_fine_detail] line. It
 /// reads back as the defaults; a test checks that.
-#define WSMOD_TERRAIN_FINE_DETAIL_DEFAULT_SETTINGS \
-    "# for debugging only: leave it off to play\n" \
+#define WSMOD_TERRAIN_FINE_DETAIL_DEFAULT_SETTINGS ""
+
+/// The section of diagnostics.ini: the debugging keys.
+#define WSMOD_TERRAIN_FINE_DETAIL_DIAGNOSTICS_SETTINGS \
     "# yes = log the GPU time of the ground with and without the grain; the grain goes off and on every few\n" \
     "# seconds while this is on (stand still to compare)\n" \
     "debug_log_cost = no\n" \

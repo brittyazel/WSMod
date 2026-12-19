@@ -73,26 +73,39 @@ expect_not() { # description, file, fixed string that must be absent
 }
 run_again() { # $1 = name of the stdout file, the rest = arguments for probe.exe; the log is cleared first
     local out="$1"; shift
+    # diagnostics.ini goes too unless KEEP_DIAGNOSTICS is set: each run makes it anew from settings.ini (the values an
+    # older settings.ini sets are carried over), so a run's settings.ini says what it means even for the diagnostics
+    [ -n "${KEEP_DIAGNOSTICS:-}" ] || rm -f "$DIAGNOSTICS"
     rm -f "$DIR/wsmod.log"; (cd "$DIR" && wine probe.exe "$@" | tr -d '\r' > "$out")
 }
 SETTINGS="$DIR/wsmod/settings.ini"
+DIAGNOSTICS="$DIR/wsmod/diagnostics.ini"
 
 # --- wsmod/settings.ini: created on first start, one section per feature -----------------------------
 # run 1 had no settings.ini: the loader must have created it from the features' defaults
 expect "settings.ini created on first start"          "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini with the default settings"
+expect "diagnostics.ini created on first start"       "$DIR/wsmod.log"   "settings: created wsmod\\diagnostics.ini with the default settings"
+expect_not "settings.ini has no diagnostic feature"   "$SETTINGS" "[stack_dump]"
+expect_not "settings.ini has no debugging key"        "$SETTINGS" "debug_"
+expect "diagnostics.ini has ssao's debugging keys"    "$DIAGNOSTICS" "debug_show_ao = no"
+expect "diagnostics.ini has parallel_draws' debugging keys" "$DIAGNOSTICS" "debug_log_passes = no"
+expect_not "diagnostics.ini has no player setting"     "$DIAGNOSTICS" "half_resolution"
+diag_banners=$(grep -E '^# (DIAGNOSTICS|DEBUGGING):' "$DIAGNOSTICS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
+if [ "$diag_banners" = "DIAGNOSTICS DEBUGGING " ]; then echo "ok   diagnostics.ini: the diagnostics, then the debugging keys"
+else echo "FAIL diagnostics.ini: the banners are $diag_banners"; fail=1; fi
 expect "settings.ini has an [args_fixer] section"      "$SETTINGS" "[args_fixer]"
 expect "settings.ini has a [custom_server] section"   "$SETTINGS" "[custom_server]"
-expect "settings.ini has a [stack_dump] section"      "$SETTINGS" "[stack_dump]"
-expect "settings.ini has an [event_tracer] section"    "$SETTINGS" "[event_tracer]"
-expect "settings.ini has a [sender_tracer] section"    "$SETTINGS" "[sender_tracer]"
-expect "settings.ini has a [packet_probe] section"     "$SETTINGS" "[packet_probe]"
-expect "settings.ini has a [message_injector] section" "$SETTINGS" "[message_injector]"
-expect "settings.ini has a [packet_log] section"       "$SETTINGS" "[packet_log]"
+expect "diagnostics.ini has a [stack_dump] section"      "$DIAGNOSTICS" "[stack_dump]"
+expect "diagnostics.ini has an [event_tracer] section"    "$DIAGNOSTICS" "[event_tracer]"
+expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sender_tracer]"
+expect "diagnostics.ini has a [packet_probe] section"     "$DIAGNOSTICS" "[packet_probe]"
+expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
+expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
 order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -6 | tr '\n' ' ')
 if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
-if [ "$banners" = "SERVER GRAPHICS FIXES DIAGNOSTICS " ]; then echo "ok   settings.ini: a banner above each group, in order"
+if [ "$banners" = "SERVER GRAPHICS FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
 else echo "FAIL settings.ini: the banners are $banners"; fail=1; fi
 before_graphics=$(sed -n '/^# GRAPHICS:/q;/^\[/p' "$SETTINGS" | tr -d '[]' | tr '\n' ' ')
 if [ "$before_graphics" = "custom_server url_mapper args_fixer " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
@@ -116,50 +129,69 @@ expect_first_setting "settings.ini default: custom_server starts with enabled = 
 expect_first_setting "settings.ini default: args_fixer starts with enabled = yes" "$SETTINGS" args_fixer "enabled = yes"
 expect "log: args_fixer ran"                          "$DIR/wsmod.log" "feature: args_fixer"
 expect "log: custom_server ran"                       "$DIR/wsmod.log" "feature: custom_server"
-expect_first_setting "settings.ini default: stack_dump starts with enabled = no" "$SETTINGS" stack_dump "enabled = no"
-expect "log: stack_dump is off, as the file says"     "$DIR/wsmod.log"   "feature: stack_dump disabled by settings.ini"
+expect_first_setting "diagnostics.ini default: stack_dump starts with enabled = no" "$DIAGNOSTICS" stack_dump "enabled = no"
+expect "log: stack_dump is off, as the file says"     "$DIR/wsmod.log"   "feature: stack_dump disabled by diagnostics.ini"
 expect_not "off by default: stack_dump started no watcher" "$DIR/wsmod.log" "stack_dump: watching"
-expect_first_setting "settings.ini default: event_tracer starts with enabled = no" "$SETTINGS" event_tracer "enabled = no"
-expect_first_setting "settings.ini default: sender_tracer starts with enabled = no" "$SETTINGS" sender_tracer "enabled = no"
-expect_first_setting "settings.ini default: packet_probe starts with enabled = no" "$SETTINGS" packet_probe "enabled = no"
-expect "settings.ini default: packet_probe options shown with their values" "$SETTINGS" "dump_first = 12"
-expect_first_setting "settings.ini default: packet_log starts with enabled = no" "$SETTINGS" packet_log "enabled = no"
-expect "settings.ini default: packet_log options shown with their values" "$SETTINGS" "dump_bytes = 32"
-expect "settings.ini default: packet_log shows the full and skip lists" "$SETTINGS" "skip ="
-expect "log: packet_log is off, as the file says"     "$DIR/wsmod.log"   "feature: packet_log disabled by settings.ini"
+expect_first_setting "diagnostics.ini default: event_tracer starts with enabled = no" "$DIAGNOSTICS" event_tracer "enabled = no"
+expect_first_setting "diagnostics.ini default: sender_tracer starts with enabled = no" "$DIAGNOSTICS" sender_tracer "enabled = no"
+expect_first_setting "diagnostics.ini default: packet_probe starts with enabled = no" "$DIAGNOSTICS" packet_probe "enabled = no"
+expect "diagnostics.ini default: packet_probe options shown with their values" "$DIAGNOSTICS" "dump_first = 12"
+expect_first_setting "diagnostics.ini default: packet_log starts with enabled = no" "$DIAGNOSTICS" packet_log "enabled = no"
+expect "diagnostics.ini default: packet_log options shown with their values" "$DIAGNOSTICS" "dump_bytes = 32"
+expect "diagnostics.ini default: packet_log shows the full and skip lists" "$DIAGNOSTICS" "skip ="
+expect "log: packet_log is off, as the file says"     "$DIR/wsmod.log"   "feature: packet_log disabled by diagnostics.ini"
 expect_not "off by default: packet_log hooked nothing" "$DIR/wsmod.log"  "packet_log: logging"
-expect_first_setting "settings.ini default: message_injector starts with enabled = no" "$SETTINGS" message_injector "enabled = no"
+expect_first_setting "diagnostics.ini default: message_injector starts with enabled = no" "$DIAGNOSTICS" message_injector "enabled = no"
 expect_first_setting "settings.ini default: ssao starts with enabled = yes" "$SETTINGS" ssao "enabled = yes"
 expect_first_setting "settings.ini default: shadows starts with enabled = yes" "$SETTINGS" shadows "enabled = yes"
 expect_first_setting "settings.ini default: terrain_fine_detail starts with enabled = yes" "$SETTINGS" terrain_fine_detail "enabled = yes"
 expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "direct_light_percent = 50"
 expect_not "settings.ini default: ssao's fixed radius is not a setting" "$SETTINGS" "radius_cm"
 expect "settings.ini default: ssao half_resolution shown with its value" "$SETTINGS" "half_resolution = no"
-expect "settings.ini default: message_injector options shown with their values" "$SETTINGS" "deliver = no"
-expect "log: message_injector is off, as the file says" "$DIR/wsmod.log" "feature: message_injector disabled by settings.ini"
+expect "diagnostics.ini default: message_injector options shown with their values" "$DIAGNOSTICS" "deliver = no"
+expect "log: message_injector is off, as the file says" "$DIR/wsmod.log" "feature: message_injector disabled by diagnostics.ini"
 expect_not "off by default: message_injector watched nothing" "$DIR/wsmod.log" "message_injector: watching"
-expect "log: packet_probe is off, as the file says"   "$DIR/wsmod.log"   "feature: packet_probe disabled by settings.ini"
+expect "log: packet_probe is off, as the file says"   "$DIR/wsmod.log"   "feature: packet_probe disabled by diagnostics.ini"
 expect_not "off by default: packet_probe hooked nothing" "$DIR/wsmod.log" "packet_probe: probing"
-expect "settings.ini default: event_tracer options shown with their values" "$SETTINGS" "log_messages = no"
-expect "settings.ini default: sender_tracer option shown with its value" "$SETTINGS" "stack = no"
-if grep -qE '^# ?[a-z_0-9]+ = ' "$SETTINGS" && grep -E '^# ?[a-z_0-9]+ = ' "$SETTINGS" | grep -qvE '^# (yes|no) = '; then
-    echo "FAIL settings.ini default: a setting is commented out: $(grep -E '^# ?[a-z_0-9]+ = ' "$SETTINGS" | grep -vE '^# (yes|no) = ' | head -1)"; fail=1
-else echo "ok   settings.ini default: no setting is commented out"; fi
-expect "log: event_tracer is off, as the file says"   "$DIR/wsmod.log"   "feature: event_tracer disabled by settings.ini"
-expect "log: sender_tracer is off, as the file says"  "$DIR/wsmod.log"   "feature: sender_tracer disabled by settings.ini"
+expect "diagnostics.ini default: event_tracer options shown with their values" "$DIAGNOSTICS" "log_messages = no"
+expect "diagnostics.ini default: sender_tracer option shown with its value" "$DIAGNOSTICS" "stack = no"
+for f in "$SETTINGS" "$DIAGNOSTICS"; do
+if grep -qE '^# ?[a-z_0-9]+ = ' "$f" && grep -E '^# ?[a-z_0-9]+ = ' "$f" | grep -qvE '^# (yes|no) = '; then
+    echo "FAIL $(basename "$f") default: a setting is commented out: $(grep -E '^# ?[a-z_0-9]+ = ' "$f" | grep -vE '^# (yes|no) = ' | head -1)"; fail=1
+else echo "ok   $(basename "$f") default: no setting is commented out"; fi
+done
+expect "log: event_tracer is off, as the file says"   "$DIR/wsmod.log"   "feature: event_tracer disabled by diagnostics.ini"
+expect "log: sender_tracer is off, as the file says"  "$DIR/wsmod.log"   "feature: sender_tracer disabled by diagnostics.ini"
 expect_not "off by default: event_tracer hooked nothing" "$DIR/wsmod.log" "event_tracer: logging"
 expect_not "off by default: sender_tracer hooked nothing" "$DIR/wsmod.log" "sender_tracer: logging"
 expect "default: game sees /auth as argv[0]"          "$DIR/stdout.txt"  "argv0=/auth"
 expect "default: game sees bezgelor.com as argv[1]"   "$DIR/stdout.txt"  "argv1=bezgelor.com"
 expect "log: the command line shown"                  "$DIR/wsmod.log"   "command line: the game will see: /auth bezgelor.com /authNc bezgelor.com"
 DEFAULT_INI="$DIR/default_settings.ini"; cp "$SETTINGS" "$DEFAULT_INI"
+DEFAULT_DIAGNOSTICS="$DIR/default_diagnostics.ini"; cp "$DIAGNOSTICS" "$DEFAULT_DIAGNOSTICS"
 
 # run 1b: the default file, read back, is accepted without a single warning
-run_again stdout1b.txt
+KEEP_DIAGNOSTICS=1 run_again stdout1b.txt
 expect "default file read back: Bezgelor again"       "$DIR/stdout1b.txt" "argv1=bezgelor.com"
-expect_not "default file read back: no warnings"      "$DIR/wsmod.log"   "settings: line"
+expect_not "default file read back: no warnings"      "$DIR/wsmod.log"   "unknown"
+expect_not "default file read back: nothing overridden" "$DIR/wsmod.log" "which is used"
 expect_not "default file read back: not recreated"    "$DIR/wsmod.log"   "settings: created"
 expect_not "default file read back: not rejected"     "$DIR/wsmod.log"   "rejected"
+
+# --- diagnostics.ini: made from what an older settings.ini set, then the one that counts ---------------------
+# run 1c: an older settings.ini, with a diagnostic on and a debugging key set, and no diagnostics.ini yet: the new
+# diagnostics.ini keeps both, and they take effect
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' > "$SETTINGS"
+run_again stdout1c.txt
+expect "carried over: stack_dump on in the new diagnostics.ini" "$DIAGNOSTICS" "enabled = yes"
+expect "carried over: debug_log_cost kept"            "$DIAGNOSTICS" "debug_log_cost = yes"
+expect "carried over: stack_dump runs"                "$DIR/wsmod.log"   "stack_dump: watching"
+expect "carried over: ssao reads debug_log_cost"      "$DIR/wsmod.log"   "debug_log_cost"
+# run 1d: diagnostics.ini is kept and edited: its value wins over settings.ini's, and the log says so
+sed -i 's/^debug_log_cost = yes$/debug_log_cost = no/' "$DIAGNOSTICS"
+KEEP_DIAGNOSTICS=1 run_again stdout1d.txt
+expect "diagnostics.ini wins: the difference logged"  "$DIR/wsmod.log"   "settings: [ssao] debug_log_cost is yes in settings.ini (line 5) but no in diagnostics.ini"
+expect_not "diagnostics.ini wins: ssao does not log its cost" "$DIR/wsmod.log" ", debug_log_cost"
 
 # --- the Custom Server feature -------------------------------------------------------------------------
 # run 2: the user edits the file to their own server; the existing file must not be overwritten
@@ -169,7 +201,7 @@ expect "edited: argv[0] is /auth"                     "$DIR/stdout2.txt" "argv0=
 expect "edited: argv[1] is the custom server"         "$DIR/stdout2.txt" "argv1=test.example.org"
 expect "edited: patches still apply"                  "$DIR/stdout2.txt" "value=42"
 expect "edited: file was kept, not recreated"         "$SETTINGS" "test.example.org"
-expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created"
+expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini"
 
 # run 2a: a file saved with a UTF-8 byte order mark (Notepad's "UTF-8 with BOM") is read like any other
 { printf '\xef\xbb\xbf'; printf '%s\n' '# saved by Notepad' '[custom_server]' 'auth = bom.example.org'; } > "$SETTINGS"
@@ -207,7 +239,7 @@ run_again stdout4c.txt
 expect_not "syntax error: nothing supplied" "$DIR/stdout4c.txt" "bezgelor.com"
 expect "syntax error: file rejected, naming the line" "$DIR/wsmod.log"   "settings: wsmod\\settings.ini rejected"
 expect "syntax error: custom_server says why it did nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, nothing will be supplied"
-expect "syntax error: other features unaffected (still off by default)" "$DIR/wsmod.log" "feature: stack_dump off by default"
+expect "syntax error: other features unaffected (still off by default)" "$DIR/wsmod.log" "feature: stack_dump disabled by diagnostics.ini"
 
 # run 4d: the settings file is a directory -> unreadable but present: refused, not replaced by defaults
 rm -f "$SETTINGS"; mkdir "$SETTINGS"
@@ -243,7 +275,7 @@ expect_not "args_fixer disabled: no command line override" "$DIR/wsmod.log" "com
 printf '%s\n' '[winhttp_timeout]' 'enabled = no' '[stack_dump]' 'enabled = false' > "$SETTINGS"
 run_again stdout4f.txt
 expect "winhttp_timeout off: logged"                 "$DIR/wsmod.log"   "feature: winhttp_timeout disabled by settings.ini"
-expect "stack_dump off: logged"                       "$DIR/wsmod.log"   "feature: stack_dump disabled by settings.ini"
+expect "stack_dump off: logged"                       "$DIR/wsmod.log"   "feature: stack_dump disabled by diagnostics.ini"
 expect "missing [custom_server]: the defaults apply"  "$DIR/stdout4f.txt" "argv1=bezgelor.com"
 expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook: WinHttpOpenRequest"
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
@@ -281,12 +313,12 @@ expect_not "refused: message_injector watches nothing" "$DIR/wsmod.log"  "messag
 # run 4f2c: a bad value is rejected with its line and nothing is hooked
 printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[packet_probe]' 'enabled = yes' 'dump_first = 5000' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'skip = 0x10000' > "$SETTINGS"
 run_again stdout4f2c.txt
-expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (line 3: log_messages: expected yes or no: maybe)"
-expect "bad dump_first: rejected, with the line and range" "$DIR/wsmod.log" "packet_probe: [packet_probe] rejected, nothing changed (line 9: dump_first: expected a number from 0 to 1000: 5000)"
-expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (line 13: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
+expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (diagnostics.ini line 23: log_messages: expected yes or no: maybe)"
+expect "bad dump_first: rejected, with the line and range" "$DIR/wsmod.log" "packet_probe: [packet_probe] rejected, nothing changed (diagnostics.ini line 39: dump_first: expected a number from 0 to 1000: 5000)"
+expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (diagnostics.ini line 82: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
 expect_not "bad patch: nothing watched"               "$DIR/wsmod.log"   "message_injector: watching"
-expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (line 16: skip: not a message number from 0 to 0xffff: 0x10000)"
-expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (line 6: stack: expected yes or no: 2)"
+expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 63: skip: not a message number from 0 to 0xffff: 0x10000)"
+expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 32: stack: expected yes or no: 2)"
 
 # run 4f4: a url_mapper rule whose new text is longer than the old text is rejected (it would overwrite the next string)
 printf '%s\n' '[url_mapper]' 'enabled = yes' 'replace = abc -> abcdef' > "$SETTINGS"
@@ -296,19 +328,19 @@ expect "longer replacement: rejected, with the line" "$DIR/wsmod.log" "url_mappe
 # run 4f3: a bad timeout is rejected with its line, and nothing is hooked
 printf '%s\n' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 5' > "$SETTINGS"
 run_again stdout4f3.txt
-expect "bad timeout_ms: rejected, with the line and range" "$DIR/wsmod.log" "winhttp_timeout: [winhttp_timeout] rejected, nothing changed (line 3: timeout_ms: expected a number from 1000 to 600000: 5)"
+expect "bad timeout_ms: rejected, with the line and range" "$DIR/wsmod.log" "winhttp_timeout: [winhttp_timeout] rejected, nothing changed (settings.ini line 3: timeout_ms: expected a number from 1000 to 600000: 5)"
 expect_not "bad timeout_ms: nothing hooked"          "$DIR/wsmod.log"   "hook: WinHttpOpenRequest"
 
 # run 4g: a bad value for `enabled` stops that feature, and says why
 printf '%s\n' '[stack_dump]' 'enabled = maybe' > "$SETTINGS"
 run_again stdout4g.txt
-expect "bad enabled: feature skipped, with the reason" "$DIR/wsmod.log"  "feature: stack_dump skipped, settings.ini: line 2: enabled: expected yes or no: maybe"
+expect "bad enabled: feature skipped, with the reason" "$DIR/wsmod.log"  "feature: stack_dump skipped, diagnostics.ini line 16: enabled: expected yes or no: maybe"
 
 # run 4h: typos are warned about, not fatal
 printf '%s\n' '[stack_dump]' 'enabled = yes' 'enabeld = no' '[no_such_feature]' 'x = 1' > "$SETTINGS"
 run_again stdout4h.txt
-expect "typo in a key: warned about"                  "$DIR/wsmod.log"   "settings: [stack_dump] line 3: unknown key 'enabeld', ignored"
-expect "unknown section: warned about"                "$DIR/wsmod.log"   "settings: line 5: unknown section [no_such_feature], ignored"
+expect "typo in a key: warned about"                  "$DIR/wsmod.log"   "settings: settings.ini [stack_dump] line 3: unknown key 'enabeld', ignored"
+expect "unknown section: warned about"                "$DIR/wsmod.log"   "settings: settings.ini line 5: unknown section [no_such_feature], ignored"
 expect "typos: the feature still ran"                 "$DIR/wsmod.log"   "stack_dump: watching for"
 expect "typos: custom_server unaffected"              "$DIR/stdout4h.txt" "argv1=bezgelor.com"
 

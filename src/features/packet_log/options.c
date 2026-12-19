@@ -23,11 +23,12 @@ const char* const WSMOD_PACKET_LOG_KEYS[] = {
 /// @return False if it is set to something that is not a list of numbers from 0 to 0xffff.
 static bool read_list(const WSModIniSection* section, const char* key, WSModNumberList* out, char* err,
                       const size_t err_size) {
-    unsigned line = 0;
-    const char* text = wsmod_ini_section_get(section, key, &line);
+    const char* text = wsmod_ini_section_get(section, key, nullptr);
     char problem[160];
     if (!wsmod_number_list_parse(text, out, problem, sizeof problem)) {
-        snprintf(err, err_size, "line %u: %s: %s", line, key, problem);
+        char at[64];
+        wsmod_ini_section_where(section, key, at, sizeof at);
+        snprintf(err, err_size, "%s: %s: %s", at, key, problem);
         return false;
     }
     return true;

@@ -5,7 +5,7 @@
 
 WSMod is a client-side mod loader for the WildStar client (`WildStar64.exe`, build 16042). It works only in
 memory and never modifies a game file on disk. It is made of features, each switched on or off in
-`wsmod/settings.ini` (see [Settings](#settings-wsmodsettingsini)), plus two ways to add your own changes:
+`wsmod/settings.ini` (see [Settings](#settings-wsmodsettingsini); the diagnostics in `wsmod/diagnostics.ini`), plus two ways to add your own changes:
 
 - **Playing on a community server** (on by default). `custom_server` starts the game straight into
   [Bezgelor](https://bezgelor.com), or another server you set, with no launcher script; `args_fixer` makes the
@@ -44,8 +44,8 @@ program name). Started the normal Windows way, it opens the old launcher instead
 itself: it hands the game the right arguments, so any way of starting `WildStar64.exe` works, and **the
 default server is [Bezgelor](https://bezgelor.com)**.
 
-The first time the game starts, the loader creates `Client64\wsmod\settings.ini`, the one file that holds the
-settings of every feature, one `[section]` each. The Custom Server section looks like this:
+The first time the game starts, the loader creates `Client64\wsmod\settings.ini`, the file that holds the
+settings of every feature you play with, one `[section]` each (the diagnostics are in `diagnostics.ini` beside it). The Custom Server section looks like this:
 
 ```
 [custom_server]
@@ -97,10 +97,12 @@ connects you to the wrong server.
 
 ## Settings (`wsmod/settings.ini`)
 
-One file configures every feature. Each feature has a `[section]` named after it, and every section starts
-with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in five groups, each under a
-banner: server, graphics, performance, fixes and diagnostics. The generated file has a comment above each setting saying what
-it does; stripped of those, the banners and the other settings, it reads:
+One file configures every feature you play with. Each feature has a `[section]` named after it, and every section
+starts with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in four groups, each under a
+banner: server, graphics, performance and fixes. What is only for finding out how the game works or for debugging,
+the diagnostic features and every feature's `debug_*` keys, is in `wsmod/diagnostics.ini` next to it, made the same way
+the first time the game starts; nothing there is needed to play. The generated settings.ini has a comment above each
+setting saying what it does; stripped of those, the banners and the other settings, it reads:
 
 ```
 [custom_server]

@@ -95,6 +95,7 @@ const WSModFeature wsmod_parallel_draws_feature = {
         .enabled_by_default = false,
         .description = WSMOD_PARALLEL_DRAWS_DESCRIPTION,
         .default_settings = WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_PARALLEL_DRAWS_KEYS,
         .apply = apply,
     };

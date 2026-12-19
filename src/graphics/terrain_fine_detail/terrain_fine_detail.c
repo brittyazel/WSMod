@@ -345,6 +345,7 @@ const WSModFeature wsmod_terrain_fine_detail_feature = {
         .enabled_by_default = true,
         .description = WSMOD_TERRAIN_FINE_DETAIL_DESCRIPTION,
         .default_settings = WSMOD_TERRAIN_FINE_DETAIL_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_TERRAIN_FINE_DETAIL_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_TERRAIN_FINE_DETAIL_KEYS,
         .apply = apply,
     };

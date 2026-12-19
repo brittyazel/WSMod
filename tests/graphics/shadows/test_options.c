@@ -13,8 +13,10 @@ OPTIONS_READER(read_shadows, WSModShadowsOptions, wsmod_shadows_options_read)
 
 static void test_options() {
     char err[256];
-    check_options("shadows", WSMOD_SHADOWS_KEYS, WSMOD_SHADOWS_DEFAULT_SETTINGS, read_shadows,
-                  sizeof(WSModShadowsOptions), false);
+    static const char texts[] = WSMOD_SHADOWS_DEFAULT_SETTINGS
+            WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS;
+    check_options("shadows", WSMOD_SHADOWS_KEYS, texts, read_shadows, sizeof(WSModShadowsOptions), false);
+    check_split("shadows", WSMOD_SHADOWS_DEFAULT_SETTINGS, WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS);
 
     // shadows: the sizes offered are kept, another size in range is not an error but the game's size is used
     WSModShadowsOptions shadows;

@@ -2681,6 +2681,7 @@ const WSModFeature wsmod_shadows_feature = {
         .enabled_by_default = true,
         .description = WSMOD_SHADOWS_DESCRIPTION,
         .default_settings = WSMOD_SHADOWS_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_SHADOWS_KEYS,
         .apply = apply,
     };

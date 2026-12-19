@@ -40,7 +40,10 @@ typedef struct {
     "# how many worker threads the game's job system starts (1-" WSMOD_INI_TEXT(WSMOD_JOB_WORKERS_MAX_WORKERS) \
     "; auto = half the physical cores, at least 2).\n" \
     "# Never more than the game would start by itself\n" \
-    "workers = auto\n" \
+    "workers = auto\n"
+
+/// The section of diagnostics.ini: the debugging keys.
+#define WSMOD_JOB_WORKERS_DIAGNOSTICS_SETTINGS \
     "# for checking it: yes = log every 10 seconds how many groups of objects the main thread and the workers\n" \
     "# updated, and how big\n" \
     "debug_log_levels = no\n"

@@ -106,6 +106,7 @@ const WSModFeature wsmod_job_workers_feature = {
         .enabled_by_default = true,
         .description = WSMOD_JOB_WORKERS_DESCRIPTION,
         .default_settings = WSMOD_JOB_WORKERS_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_JOB_WORKERS_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_JOB_WORKERS_KEYS,
         .apply = apply,
     };

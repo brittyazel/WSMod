@@ -28,6 +28,10 @@ bool read_options(const char* name, const char* body, OptionsRead read, void* ou
 void check_options(const char* name, const char* const* keys, const char* text, OptionsRead read, size_t size,
                    bool text_sets_values);
 
+/// The check a feature with debugging keys gets: its settings.ini text shows none of them (no `debug_*` key), and its
+/// diagnostics.ini text shows only those. Pass both texts joined to check_options.
+void check_split(const char* name, const char* settings_text, const char* diagnostics_text);
+
 /// Whether `body` in [name] is refused with a message that contains `reason`; if not, a test failure.
 bool rejects(const char* name, OptionsRead read, const char* body, const char* reason);
 

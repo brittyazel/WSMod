@@ -108,6 +108,23 @@ void check_options(const char* name, const char* const* keys, const char* text, 
     }
 }
 
+// check_split: no debug_* key in the settings.ini text, and only debug_* keys in the diagnostics.ini text
+void check_split(const char* name, const char* settings_text, const char* diagnostics_text) {
+    const char* const texts[2] = {settings_text, diagnostics_text};
+    for (int t = 0; t < 2; t++) {
+        for (const char* line = texts[t]; *line; line = strchr(line, '\n') + 1) {
+            const char* found = nullptr;
+            const size_t n = key_line(line, &found);
+            const bool debug = n > 6 && !strncmp(found, "debug_", 6);
+            if (n && debug != (t == 1)) {
+                printf("FAIL %s: %.*s belongs in %s\n", name, (int)n, found,
+                       debug ? "diagnostics.ini" : "settings.ini");
+                failures++;
+            }
+        }
+    }
+}
+
 // rejects: `body` in [name] is refused with a message that contains `reason`
 bool rejects(const char* name, const OptionsRead read, const char* body, const char* reason) {
     char err[256] = "";
