@@ -100,6 +100,13 @@ typedef struct WSModRendererCopy WSModRendererCopy;
 /// @param renderer  The game's renderer object.
 void wsmod_renderer_copy_refresh(WSModRendererCopy* copy, const void* renderer);
 
+/// Call after recording, before its command list is finished: unmaps constants still open (a Begin without its End),
+/// counted as a failure. Windows' D3D11 fails FinishCommandList on a deferred context with a resource still mapped,
+/// and the whole command list would be lost (DXVK lets it through).
+///
+/// @param copy  The copy.
+void wsmod_renderer_copy_close(WSModRendererCopy* copy);
+
 /// Call after recording, before the next refresh: gives back the references to game objects that the copy's state
 /// cache holds.
 ///

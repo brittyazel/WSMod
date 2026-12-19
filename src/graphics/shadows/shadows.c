@@ -42,7 +42,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SHADOW_ROWS 15 // cb1[0..14]
+#define SHADOW_ROWS 15 // cb1[0..14]; the rows buffer is SHADOW_ROWS * 16 bytes, a multiple of 16
 #define CAMERA_ROWS 17 // cb0[0..16]
 #define SHADOW_LOG_MS 10000 // how often, at most
 #define PASS_DRAWS 3 // shadow-map draws caught, each with another vertex shader
@@ -1846,6 +1846,8 @@ typedef struct {
     float unused;
     float character_window[4]; // the character map's uv from the map's: uv * [0] + ([1], [2])
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
+// a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
+static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
 
 static struct {
     bool made;

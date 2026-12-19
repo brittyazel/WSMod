@@ -375,6 +375,16 @@ ID3D11DeviceContext1* wsmod_renderer_copy_context(const WSModRendererCopy* copy)
     return copy->context;
 }
 
+/// Unmaps an open slot without binding it: the draw it was for, if any, is already recorded without it.
+void wsmod_renderer_copy_close(WSModRendererCopy* copy) {
+    if (!copy->open.open) {
+        return;
+    }
+    ID3D11DeviceContext1_Unmap(copy->context, (ID3D11Resource*)copy->open.buffer, 0);
+    copy->open.open = false;
+    copy->failures++;
+}
+
 uint32_t wsmod_renderer_copy_failures(const WSModRendererCopy* copy) {
     return copy->failures;
 }

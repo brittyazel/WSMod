@@ -73,6 +73,32 @@ void wsmod_game_renderer_install(const uint32_t threads) {
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, OFF_SWITCH_CHECK_MS); // else: never off
 }
 
+/// Whether the device supports what the copies do with their constants: binding them at offsets, and mapping a
+/// dynamic constant buffer with NO_OVERWRITE (on their deferred contexts). The game's renderer binds at offsets only
+/// when it found the first, but Windows refuses a NO_OVERWRITE map without the second, where DXVK allows it. Logs both,
+/// and whether the driver records command lists itself (when not, Windows' runtime plays them back through the
+/// immediate context's methods: see d3d11_hooks).
+///
+/// @return False if either is missing (logged; the game draws as before).
+static bool constants_supported(ID3D11Device* device) {
+    D3D11_FEATURE_DATA_D3D11_OPTIONS options = {};
+    const HRESULT got = ID3D11Device_CheckFeatureSupport(device, D3D11_FEATURE_D3D11_OPTIONS, &options,
+                                                         sizeof options);
+    D3D11_FEATURE_DATA_THREADING threading = {};
+    const bool threading_known = SUCCEEDED(ID3D11Device_CheckFeatureSupport(device, D3D11_FEATURE_THREADING,
+                                                                            &threading, sizeof threading));
+    wsmod_log("parallel_draws: the device binds constants at offsets: %s; maps them with NO_OVERWRITE: %s; records "
+              "command lists in its driver: %s", SUCCEEDED(got) && options.ConstantBufferOffsetting ? "yes" : "no",
+              SUCCEEDED(got) && options.MapNoOverwriteOnDynamicConstantBuffer ? "yes" : "no",
+              threading_known ? (threading.DriverCommandLists ? "yes" : "no (the runtime does)") : "unknown");
+    if (FAILED(got) || !options.ConstantBufferOffsetting || !options.MapNoOverwriteOnDynamicConstantBuffer) {
+        wsmod_log("parallel_draws: the device cannot give recorded draws their constants as the copies do, the game "
+                  "draws as before");
+        return false;
+    }
+    return true;
+}
+
 /// The first time the renderer is there: checks it, then makes the router and the recorders, and installs the
 /// router.
 ///
@@ -101,6 +127,9 @@ static bool get_ready() {
     ID3D11Device* device;
     memcpy(&device, renderer + WSMOD_RENDERER_DEVICE, sizeof device);
     g_device = device;
+    if (!constants_supported(device)) {
+        return false;
+    }
     g_router = wsmod_router_create(renderer, vtable, WSMOD_RENDERER_SLOTS, wsmod_renderer_copy_replacements(),
                                    wsmod_renderer_copy_game_only());
     if (!g_router || !wsmod_recorders_make(device, g_router, g_threads)) {

@@ -45,6 +45,7 @@ static void record_share(Recorder* recorder) {
     wsmod_router_set_thread_copy(g_router, wsmod_renderer_copy_object(recorder->copy));
     g_record(recorder->share.first, recorder->share.end);
     wsmod_router_set_thread_copy(g_router, nullptr);
+    wsmod_renderer_copy_close(recorder->copy); // nothing may stay mapped: FinishCommandList would fail on Windows
     recorder->list = nullptr;
     recorder->result = ID3D11DeviceContext1_FinishCommandList(deferred, FALSE, &recorder->list);
     wsmod_renderer_copy_drop_references(recorder->copy);

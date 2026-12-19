@@ -61,6 +61,8 @@
 
 // the bytes of the camera constants: cb0[0..2] of the lighting shader
 #define CAMERA_BYTES 48
+// a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
+static_assert(CAMERA_BYTES % 16 == 0, "the camera constants are a constant buffer: a multiple of 16 bytes");
 
 // with debug_log_cost: GPU timings in flight (read back a few frames later), and how many go into each logged average
 #define TIMINGS 8
@@ -238,6 +240,7 @@ static bool make_fixed_objects() {
     float sky_only[12];
     memcpy(sky_only, settings, sizeof sky_only);
     sky_only[7] = 0.0f; // direct
+    static_assert(sizeof settings % 16 == 0, "the settings are a constant buffer: a multiple of 16 bytes");
     const D3D11_BUFFER_DESC settings_desc = {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
