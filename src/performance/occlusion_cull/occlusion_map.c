@@ -1,0 +1,581 @@
+// occlusion_map.c - building the map from a grid read back, and testing boxes against it (see occlusion_map.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "occlusion_map.h"
+
+#include <float.h>
+#include <math.h>
+#include <string.h>
+
+/// A point or corner nearer the camera than this (metres) counts as at the camera: its projection is not trusted.
+static constexpr float NEAR_METRES = 0.1f;
+/// A box is hidden only if its nearest corner is farther than what hides it by this share of that distance...
+static constexpr float HIDDEN_MARGIN_SHARE = 0.02f;
+/// ...plus this many metres.
+static constexpr float HIDDEN_MARGIN_METRES = 0.5f;
+/// Two plane normals are the same if their dot product is at least this (about 2.5 degrees apart).
+static constexpr double SAME_NORMAL = 0.999;
+/// Two planes with the same normal are the same if their distances differ by at most this many metres...
+static constexpr double SAME_DISTANCE_METRES = 0.5;
+/// ...plus this share of the distance (the world's coordinates run to several thousand metres).
+static constexpr double SAME_DISTANCE_SHARE = 0.001;
+/// How far apart (in depth-buffer units) the depth scale may put a point it was not worked out from.
+static constexpr double DEPTH_SCALE_TOLERANCE = 1e-4;
+
+void wsmod_occlusion_multiply(const WSModOcclusionMatrix* first, const WSModOcclusionMatrix* second,
+                              WSModOcclusionMatrix* out) {
+    for (int row = 0; row < 4; row++) {
+        for (int column = 0; column < 4; column++) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                sum += first->m[row][k] * second->m[k][column];
+            }
+            out->m[row][column] = sum;
+        }
+    }
+}
+
+void wsmod_occlusion_transpose(const WSModOcclusionMatrix* matrix, WSModOcclusionMatrix* out) {
+    for (int row = 0; row < 4; row++) {
+        for (int column = 0; column < 4; column++) {
+            out->m[row][column] = matrix->m[column][row];
+        }
+    }
+}
+
+/// Inverts a matrix with cofactors, in double precision.
+///
+/// @param matrix  The matrix.
+/// @param out     Receives the inverse, row by row (16 numbers).
+/// @return False if it has none (or nearly none).
+static bool invert_double(const WSModOcclusionMatrix* matrix, double out[16]) {
+    double a[16];
+    for (int i = 0; i < 16; i++) {
+        a[i] = matrix->m[i / 4][i % 4];
+    }
+    double inverse[16];
+    inverse[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] +
+        a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
+    inverse[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] -
+        a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
+    inverse[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] +
+        a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
+    inverse[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] -
+        a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
+    inverse[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] -
+        a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
+    inverse[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] +
+        a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
+    inverse[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] -
+        a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
+    inverse[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] +
+        a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
+    inverse[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] +
+        a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
+    inverse[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] -
+        a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
+    inverse[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] +
+        a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
+    inverse[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] -
+        a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
+    inverse[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] -
+        a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
+    inverse[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] +
+        a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
+    inverse[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] -
+        a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
+    inverse[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] +
+        a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
+    const double determinant = a[0] * inverse[0] + a[1] * inverse[4] + a[2] * inverse[8] + a[3] * inverse[12];
+    if (!isfinite(determinant) || fabs(determinant) < 1e-30) {
+        return false;
+    }
+    for (int i = 0; i < 16; i++) {
+        out[i] = inverse[i] / determinant;
+    }
+    return true;
+}
+
+/// Inverts in double precision, then rounds to floats.
+bool wsmod_occlusion_invert(const WSModOcclusionMatrix* matrix, WSModOcclusionMatrix* out) {
+    double inverse[16];
+    if (!invert_double(matrix, inverse)) {
+        return false;
+    }
+    for (int i = 0; i < 16; i++) {
+        out->m[i / 4][i % 4] = (float)inverse[i];
+    }
+    return true;
+}
+
+/// One of the matrix's columns: what a point's x, y, z or w comes from (point . column).
+///
+/// @param matrix  The matrix.
+/// @param column  Which (0 x, 1 y, 2 z, 3 w).
+/// @param out     Receives its four numbers.
+static void column_of(const WSModOcclusionMatrix* matrix, const int column, double out[4]) {
+    for (int row = 0; row < 4; row++) {
+        out[row] = matrix->m[row][column];
+    }
+}
+
+/// Scales a plane so that its normal is one long.
+///
+/// @param plane  The plane (normal, then distance), changed.
+/// @return False if its normal is (nearly) nothing.
+static bool normalise_plane(double plane[4]) {
+    const double length = sqrt(plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]);
+    if (!(length > 1e-12)) {
+        return false;
+    }
+    for (int i = 0; i < 4; i++) {
+        plane[i] /= length;
+    }
+    return true;
+}
+
+/// Whether two planes, each with a normal one long, are the same plane, facing either way.
+///
+/// @param a  One plane.
+/// @param b  The other.
+/// @return True if they are.
+static bool same_plane(const double a[4], const double b[4]) {
+    const double facing = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (fabs(facing) < SAME_NORMAL) {
+        return false;
+    }
+    const double b_distance = facing > 0.0 ? b[3] : -b[3];
+    return fabs(a[3] - b_distance) <= SAME_DISTANCE_METRES + SAME_DISTANCE_SHARE * fabs(a[3]);
+}
+
+/// Works out the six planes of the matrix's frustum and compares them with each of the game's.
+uint32_t wsmod_occlusion_planes_matched(const WSModOcclusionMatrix* view_projection, const float planes[6][4]) {
+    double x[4];
+    double y[4];
+    double z[4];
+    double w[4];
+    column_of(view_projection, 0, x);
+    column_of(view_projection, 1, y);
+    column_of(view_projection, 2, z);
+    column_of(view_projection, 3, w);
+    // inside: -w <= x <= w, -w <= y <= w, 0 <= z <= w
+    double own[6][4];
+    for (int i = 0; i < 4; i++) {
+        own[0][i] = w[i] + x[i];
+        own[1][i] = w[i] - x[i];
+        own[2][i] = w[i] + y[i];
+        own[3][i] = w[i] - y[i];
+        own[4][i] = z[i];
+        own[5][i] = w[i] - z[i];
+    }
+    bool usable[6];
+    for (int i = 0; i < 6; i++) {
+        usable[i] = normalise_plane(own[i]);
+    }
+    uint32_t matched = 0;
+    for (int g = 0; g < 6; g++) {
+        double game[4] = {planes[g][0], planes[g][1], planes[g][2], planes[g][3]};
+        if (!normalise_plane(game)) {
+            continue;
+        }
+        for (int i = 0; i < 6; i++) {
+            if (usable[i] && same_plane(game, own[i])) {
+                matched++;
+                break;
+            }
+        }
+    }
+    return matched;
+}
+
+/// The depth-buffer value and the distance in front of the camera of a point.
+///
+/// @param view_projection  The camera.
+/// @param point            The point (x, y, z).
+/// @param depth            Receives z / w.
+/// @return w: metres in front of the camera.
+static double depth_of(const WSModOcclusionMatrix* view_projection, const double point[3], double* depth) {
+    double z = view_projection->m[3][2];
+    double w = view_projection->m[3][3];
+    for (int i = 0; i < 3; i++) {
+        z += point[i] * view_projection->m[i][2];
+        w += point[i] * view_projection->m[i][3];
+    }
+    *depth = z / w;
+    return w;
+}
+
+/// Takes two points straight ahead of the camera, 10 and 100 m out, solves depth = a + b / metres from them, and
+/// checks it on two more: one 1,000 m ahead and one off to the side.
+bool wsmod_occlusion_depth_scale(const WSModOcclusionMatrix* view_projection, WSModOcclusionDepthScale* out) {
+    double ahead[4];
+    column_of(view_projection, 3, ahead); // w grows fastest along its xyz
+    const double length = sqrt(ahead[0] * ahead[0] + ahead[1] * ahead[1] + ahead[2] * ahead[2]);
+    if (!(length > 1e-12)) {
+        return false;
+    }
+    const double metres[3] = {10.0, 100.0, 1000.0};
+    double depths[3];
+    for (int i = 0; i < 3; i++) {
+        const double along = (metres[i] - ahead[3]) / length;
+        const double point[3] = {ahead[0] / length * along, ahead[1] / length * along, ahead[2] / length * along};
+        const double w = depth_of(view_projection, point, &depths[i]);
+        if (!(fabs(w - metres[i]) < 1e-3 * metres[i])) {
+            return false;
+        }
+    }
+    const double b = (depths[0] - depths[1]) / (1.0 / metres[0] - 1.0 / metres[1]);
+    const double a = depths[0] - b / metres[0];
+    if (!isfinite(a) || !isfinite(b) || fabs(b) < 1e-12) {
+        return false;
+    }
+    if (fabs(a + b / metres[2] - depths[2]) > DEPTH_SCALE_TOLERANCE) {
+        return false;
+    }
+    // off to the side: any direction across the view, 30 m over at 100 m out
+    const double across_raw[3] = {ahead[1] - ahead[2], ahead[2] - ahead[0], ahead[0] - ahead[1]};
+    const double across_length = sqrt(across_raw[0] * across_raw[0] + across_raw[1] * across_raw[1] +
+        across_raw[2] * across_raw[2]);
+    if (across_length > 1e-12) {
+        const double along = (metres[1] - ahead[3]) / length;
+        double point[3];
+        for (int i = 0; i < 3; i++) {
+            point[i] = ahead[i] / length * along + across_raw[i] / across_length * 30.0;
+        }
+        double depth = 0.0;
+        const double w = depth_of(view_projection, point, &depth);
+        if (!(w > 0.0) || fabs(a + b / w - depth) > DEPTH_SCALE_TOLERANCE) {
+            return false;
+        }
+    }
+    out->a = a;
+    out->b = b;
+    // the far plane: the farther of the two ends of the buffer's range (with an infinite far plane, one end is
+    // infinitely far)
+    const double at_zero = b / (0.0 - a);
+    const double at_one = b / (1.0 - a);
+    double far_metres = 0.0;
+    if (at_zero > far_metres) {
+        far_metres = at_zero;
+    }
+    if (at_one > far_metres) {
+        far_metres = at_one;
+    }
+    out->far_metres = isfinite(far_metres) && far_metres < FLT_MAX ? (float)far_metres : FLT_MAX;
+    return far_metres > 0.0;
+}
+
+float wsmod_occlusion_metres(const WSModOcclusionDepthScale* scale, const float depth) {
+    const double metres = scale->b / ((double)depth - scale->a);
+    if (!(metres > 0.0) || !isfinite(metres) || metres >= (double)scale->far_metres * 0.999) {
+        return -1.0f;
+    }
+    return (float)metres;
+}
+
+void wsmod_occlusion_map_clear(WSModOcclusionMap* map) {
+    map->levels = 0;
+    map->cells_hit = 0;
+}
+
+/// Puts each cell of the grid back into the world with the camera that drew it and lets it land in the map's cell
+/// for the camera now, keeping the farthest that lands in each. Cells with the sky in them, or that land behind the
+/// camera or off the screen, are skipped.
+///
+/// Both steps are one matrix, the inverse of the old camera times the new one, worked out in double precision: a
+/// point on the old screen goes straight to the new camera's clip space. Going through the world in floats lost the
+/// points near the camera (world coordinates run to thousands of metres, and the near plane is 0.1 m): with the camera
+/// standing still a third of them landed in the wrong cell.
+///
+/// @param grid             The grid read back.
+/// @param view_projection  The camera now.
+/// @param landed           width * height cells, NAN where nothing landed; filled.
+/// @return How many cells something landed in.
+static uint32_t land_points(const WSModOcclusionGrid* grid, const WSModOcclusionMatrix* view_projection,
+                            float* landed) {
+    const uint32_t width = grid->width;
+    const uint32_t height = grid->height;
+    const size_t cells = (size_t)width * height;
+    for (size_t i = 0; i < cells; i++) {
+        landed[i] = NAN;
+    }
+    double inverse[16];
+    if (!invert_double(&grid->view_projection, inverse)) {
+        return 0;
+    }
+    // old screen -> new clip space: inverse * view_projection; and old screen -> the world point's w, to divide by
+    double to_clip[4][4];
+    for (int row = 0; row < 4; row++) {
+        for (int column = 0; column < 4; column++) {
+            double sum = 0.0;
+            for (int k = 0; k < 4; k++) {
+                sum += inverse[row * 4 + k] * view_projection->m[k][column];
+            }
+            to_clip[row][column] = sum;
+        }
+    }
+    // which depths hold something: between the camera and the far plane (the sky). Distance grows with depth when b
+    // is negative (depth 0 near, 1 far) and shrinks with it otherwise; this decides per cell without a division
+    const double a = grid->scale.a;
+    const double b = grid->scale.b;
+    const bool farther_is_larger = b < 0.0;
+    const double sky_depth = a + b / ((double)grid->scale.far_metres * 0.999);
+    const float lowest = (float)(farther_is_larger ? -INFINITY : sky_depth);
+    const float highest = (float)(farther_is_larger ? sky_depth : INFINITY);
+    const float camera_depth = (float)a; // where the distance would be 0 (or infinite): never a real depth
+    uint32_t hit = 0;
+    for (uint32_t row = 0; row < height; row++) {
+        const double ndc_y = 1.0 - ((double)row + 0.5) / (double)height * 2.0;
+        // the parts of the sums that are the same along the row
+        double row_clip[4];
+        for (int i = 0; i < 4; i++) {
+            row_clip[i] = ndc_y * to_clip[1][i] + to_clip[3][i];
+        }
+        const double row_w = ndc_y * inverse[7] + inverse[15];
+        const float* pair = grid->cells + (size_t)row * width * 2;
+        for (uint32_t column = 0; column < width; column++, pair += 2) {
+            const float near_end = pair[0];
+            const float far_end = pair[1];
+            // the sky or something unreadable anywhere in the cell: it hides nothing
+            if (!(near_end > lowest && near_end < highest && far_end > lowest && far_end < highest)) {
+                continue;
+            }
+            if (farther_is_larger ? far_end >= camera_depth : near_end <= camera_depth) {
+                continue;
+            }
+            // the cell's farthest point
+            const double depth = farther_is_larger ? far_end : near_end;
+            const double ndc_x = ((double)column + 0.5) / (double)width * 2.0 - 1.0;
+            // [ndc_x ndc_y depth 1] * inverse gives the world point times its w; the same times to_clip, its clip
+            // position times that w
+            const double world_w = ndc_x * inverse[3] + depth * inverse[11] + row_w;
+            const double clip_x = ndc_x * to_clip[0][0] + depth * to_clip[2][0] + row_clip[0];
+            const double clip_y = ndc_x * to_clip[0][1] + depth * to_clip[2][1] + row_clip[1];
+            const double clip_h = ndc_x * to_clip[0][3] + depth * to_clip[2][3] + row_clip[3];
+            const double clip_w = clip_h / world_w;
+            if (!(clip_w > NEAR_METRES)) {
+                continue;
+            }
+            const double per_h = 1.0 / clip_h;
+            const double screen_x = (clip_x * per_h * 0.5 + 0.5) * (double)width;
+            const double screen_y = (0.5 - clip_y * per_h * 0.5) * (double)height;
+            if (!(screen_x >= 0.0 && screen_x < (double)width && screen_y >= 0.0 && screen_y < (double)height)) {
+                continue;
+            }
+            const float metres = (float)clip_w;
+            float* cell = &landed[(size_t)screen_y * width + (size_t)screen_x];
+            if (isnan(*cell)) {
+                *cell = metres;
+                hit++;
+            }
+            else if (metres > *cell) {
+                *cell = metres;
+            }
+        }
+    }
+    return hit;
+}
+
+/// Fills the first level: each cell the farthest of the 3x3 cells around it in `landed` (cells off the grid are left
+/// out), INFINITY if any of them had nothing land in it. In two passes, across then down; `landed` is changed.
+///
+/// @param landed  What land_points made: across the rows on the way, so it is changed.
+/// @param width   Its width.
+/// @param height  Its height.
+/// @param out     Receives the level.
+static void spread_farthest(float* landed, const uint32_t width, const uint32_t height, float* out) {
+    const size_t cells = (size_t)width * height;
+    for (size_t i = 0; i < cells; i++) {
+        if (isnan(landed[i])) {
+            landed[i] = INFINITY; // nothing landed: open, and everything beside it too
+        }
+    }
+    // across: each cell the farthest of itself and its left and right neighbours, into out
+    for (uint32_t row = 0; row < height; row++) {
+        const float* in = landed + (size_t)row * width;
+        float* across = out + (size_t)row * width;
+        for (uint32_t column = 0; column < width; column++) {
+            float farthest = in[column];
+            if (column > 0 && in[column - 1] > farthest) {
+                farthest = in[column - 1];
+            }
+            if (column + 1 < width && in[column + 1] > farthest) {
+                farthest = in[column + 1];
+            }
+            across[column] = farthest;
+        }
+    }
+    // down: the farthest of the cell above, itself and the one below, from out back into landed, then copied out
+    for (uint32_t row = 0; row < height; row++) {
+        const float* middle = out + (size_t)row * width;
+        const float* above = row > 0 ? middle - width : middle;
+        const float* below = row + 1 < height ? middle + width : middle;
+        float* down = landed + (size_t)row * width;
+        for (uint32_t column = 0; column < width; column++) {
+            float farthest = middle[column];
+            if (above[column] > farthest) {
+                farthest = above[column];
+            }
+            if (below[column] > farthest) {
+                farthest = below[column];
+            }
+            down[column] = farthest;
+        }
+    }
+    memcpy(out, landed, cells * sizeof *out);
+}
+
+/// Fills a level from the one before: each cell the farthest of the (up to) 2x2 cells it covers.
+///
+/// @param from         The level before.
+/// @param from_width   Its width.
+/// @param from_height  Its height.
+/// @param out          Receives the level, half as large (rounded up).
+static void halve(const float* from, const uint32_t from_width, const uint32_t from_height, float* out) {
+    const uint32_t width = (from_width + 1) / 2;
+    const uint32_t height = (from_height + 1) / 2;
+    for (uint32_t row = 0; row < height; row++) {
+        for (uint32_t column = 0; column < width; column++) {
+            float farthest = 0.0f;
+            for (uint32_t y = row * 2; y < row * 2 + 2 && y < from_height; y++) {
+                for (uint32_t x = column * 2; x < column * 2 + 2 && x < from_width; x++) {
+                    const float value = from[(size_t)y * from_width + x];
+                    if (value > farthest) {
+                        farthest = value;
+                    }
+                }
+            }
+            out[(size_t)row * width + column] = farthest;
+        }
+    }
+}
+
+/// Lands the grid's points, spreads each cell's farthest over its neighbours, then makes the smaller levels.
+bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid* grid,
+                               const WSModOcclusionMatrix* view_projection) {
+    wsmod_occlusion_map_clear(map);
+    const uint32_t width = grid->width;
+    const uint32_t height = grid->height;
+    if (width == 0 || height == 0 || width > WSMOD_OCCLUSION_MAX_WIDTH || height > WSMOD_OCCLUSION_MAX_HEIGHT) {
+        return false;
+    }
+    // the levels from the start of storage; the landed points after the largest the levels can take
+    const size_t first_cells = (size_t)width * height;
+    float* landed = map->storage + sizeof map->storage / sizeof map->storage[0] - first_cells;
+    map->cells_hit = land_points(grid, view_projection, landed);
+    float* next = map->storage;
+    uint32_t level_width = width;
+    uint32_t level_height = height;
+    uint32_t levels = 0;
+    while (levels < WSMOD_OCCLUSION_MAX_LEVELS) {
+        map->level[levels] = next;
+        map->width[levels] = level_width;
+        map->height[levels] = level_height;
+        if (levels == 0) {
+            spread_farthest(landed, width, height, next);
+        }
+        else {
+            halve(map->level[levels - 1], map->width[levels - 1], map->height[levels - 1], next);
+        }
+        next += (size_t)level_width * level_height;
+        levels++;
+        if (level_width == 1 && level_height == 1) {
+            break;
+        }
+        level_width = (level_width + 1) / 2;
+        level_height = (level_height + 1) / 2;
+    }
+    map->view_projection = *view_projection;
+    map->levels = levels;
+    return true;
+}
+
+/// Projects the eight corners; finds the cells the box covers in the first level, then climbs levels until it covers
+/// at most 2x2, and compares its nearest corner with the farthest of those cells.
+void wsmod_occlusion_map_explain(const WSModOcclusionMap* map, const float min[3], const float max[3],
+                                 WSModOcclusionExplained* out) {
+    memset(out, 0, sizeof *out);
+    out->result = WSMOD_OCCLUSION_SEEN;
+    if (map->levels == 0) {
+        return;
+    }
+    const float(*m)[4] = map->view_projection.m;
+    float nearest = INFINITY;
+    float left = INFINITY;
+    float right = -INFINITY;
+    float bottom = INFINITY;
+    float top = -INFINITY;
+    for (int corner = 0; corner < 8; corner++) {
+        const float x = (corner & 1) ? max[0] : min[0];
+        const float y = (corner & 2) ? max[1] : min[1];
+        const float z = (corner & 4) ? max[2] : min[2];
+        const float clip_w = x * m[0][3] + y * m[1][3] + z * m[2][3] + m[3][3];
+        if (!(clip_w > NEAR_METRES)) {
+            out->result = WSMOD_OCCLUSION_NEAR;
+            out->nearest = clip_w;
+            return;
+        }
+        const float screen_x = (x * m[0][0] + y * m[1][0] + z * m[2][0] + m[3][0]) / clip_w;
+        const float screen_y = (x * m[0][1] + y * m[1][1] + z * m[2][1] + m[3][1]) / clip_w;
+        nearest = fminf(nearest, clip_w);
+        left = fminf(left, screen_x);
+        right = fmaxf(right, screen_x);
+        bottom = fminf(bottom, screen_y);
+        top = fmaxf(top, screen_y);
+    }
+    out->nearest = nearest;
+    out->screen[0] = left;
+    out->screen[1] = right;
+    out->screen[2] = bottom;
+    out->screen[3] = top;
+    if (right < -1.0f || left > 1.0f || top < -1.0f || bottom > 1.0f) {
+        out->result = WSMOD_OCCLUSION_OFF_SCREEN;
+        return;
+    }
+    const uint32_t width = map->width[0];
+    const uint32_t height = map->height[0];
+    const float column_left = fmaxf(0.0f, (fmaxf(left, -1.0f) * 0.5f + 0.5f) * (float)width);
+    const float column_right = fmaxf(0.0f, (fminf(right, 1.0f) * 0.5f + 0.5f) * (float)width);
+    const float row_top = fmaxf(0.0f, (0.5f - fminf(top, 1.0f) * 0.5f) * (float)height);
+    const float row_bottom = fmaxf(0.0f, (0.5f - fmaxf(bottom, -1.0f) * 0.5f) * (float)height);
+    uint32_t x0 = (uint32_t)column_left;
+    uint32_t x1 = (uint32_t)column_right;
+    uint32_t y0 = (uint32_t)row_top;
+    uint32_t y1 = (uint32_t)row_bottom;
+    x0 = x0 < width ? x0 : width - 1;
+    x1 = x1 < width ? x1 : width - 1;
+    y0 = y0 < height ? y0 : height - 1;
+    y1 = y1 < height ? y1 : height - 1;
+    uint32_t level = 0;
+    while (level + 1 < map->levels && ((x1 >> level) - (x0 >> level) > 1 || (y1 >> level) - (y0 >> level) > 1)) {
+        level++;
+    }
+    const uint32_t level_width = map->width[level];
+    const float* cells = map->level[level];
+    float farthest = 0.0f;
+    for (uint32_t y = y0 >> level; y <= y1 >> level; y++) {
+        for (uint32_t x = x0 >> level; x <= x1 >> level; x++) {
+            const float value = cells[(size_t)y * level_width + x];
+            if (value > farthest) {
+                farthest = value;
+            }
+        }
+    }
+    out->farthest_in_front = farthest;
+    out->level = level;
+    out->cells[0] = x0 >> level;
+    out->cells[1] = x1 >> level;
+    out->cells[2] = y0 >> level;
+    out->cells[3] = y1 >> level;
+    const float hidden_beyond = farthest * (1.0f + HIDDEN_MARGIN_SHARE) + HIDDEN_MARGIN_METRES;
+    out->result = nearest > hidden_beyond ? WSMOD_OCCLUSION_HIDDEN : WSMOD_OCCLUSION_SEEN;
+}
+
+/// Explains, and keeps only the result.
+WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, const float min[3], const float max[3]) {
+    WSModOcclusionExplained explained;
+    wsmod_occlusion_map_explain(map, min, max, &explained);
+    return explained.result;
+}

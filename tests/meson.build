@@ -69,6 +69,8 @@ host_tests = [
      files(src / 'features/packet_log/options.c', src / 'features/packet_log/number_list.c')],
     ['packet_probe/options', 'features/packet_probe/test_options.c',
      files(src / 'features/packet_probe/options.c')],
+    ['occlusion_cull/occlusion_map', 'performance/occlusion_cull/test_occlusion_map.c',
+     files(src / 'performance/occlusion_cull/occlusion_map.c')],
     ['parallel_draws/options', 'performance/parallel_draws/test_options.c',
      files(src / 'performance/parallel_draws/options.c')],
     ['parallel_draws/ring_plan', 'performance/parallel_draws/test_ring_plan.c',

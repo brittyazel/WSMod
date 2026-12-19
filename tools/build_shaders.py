@@ -38,6 +38,9 @@ SHADERS = [
         ('filter_ps', 'ps_5_0', 'shadows_filter_ps'),
         ('compose_ps', 'ps_5_0', 'shadows_compose_ps'),
     ]),
+    ('src/performance/occlusion_cull/occlusion_cull.hlsl', 'src/performance/occlusion_cull/occlusion_cull_shaders.h', [
+        ('reduce_cs', 'cs_5_0', 'occlusion_cull_reduce_cs'),
+    ]),
     ('src/platform/d3d11/constants.hlsl', 'src/platform/d3d11/constants_shaders.h', [
         ('copy_cs', 'cs_5_0', 'constants_copy_cs'),
     ]),
