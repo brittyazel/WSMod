@@ -10,6 +10,7 @@
 #include "recorders.h"
 #include "work_plan.h"
 
+#include "../../platform/d3d11/hooks.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../utils/array.h"
@@ -125,8 +126,9 @@ static int32_t tile_draw_detour(void* tile, void* textures, const uint32_t first
 }
 
 /// Records the noted tiles on the recorders; draws them here, as the game would have, when they are too few to share
-/// out, before the renderer has loaded its default vertex shader, or while the scene's tile callback is set (code this
-/// does not know).
+/// out, before the renderer has loaded its default vertex shader, while the scene's tile callback is set (code this
+/// does not know), or when a listener of d3d11/hooks needs the draws on the immediate context (frame_probe capturing,
+/// shadows copying the characters' places).
 ///
 /// @param scene  The scene the terrain loop drew.
 static void record_terrain(const uint8_t* scene) {
@@ -135,7 +137,8 @@ static void record_terrain(const uint8_t* scene) {
     memcpy(&flags, scene + SCENE_FLAGS, sizeof flags);
     memcpy(&callback, scene + SCENE_TILE_CALLBACK, sizeof callback);
     const bool unknown = (flags & SCENE_TILE_CALLBACK_FLAG) != 0 && callback;
-    const size_t recorders = unknown || !wsmod_game_renderer_shaders_loaded()
+    const size_t recorders = unknown || !wsmod_game_renderer_shaders_loaded() ||
+                             !wsmod_d3d11_recording_allowed(wsmod_game_renderer_context())
                                  ? 1
                                  : wsmod_work_recorders(g_call_count, MIN_TILES_PER_RECORDER, wsmod_recorders_count());
     if (recorders < 2) {

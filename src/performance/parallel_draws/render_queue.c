@@ -519,12 +519,13 @@ static bool recordable_model(const size_t index) {
 /// Draws the noted batches of a RECORD_MODEL_RUN pass in the runner's order: each run of model batches that can be
 /// recorded (recordable_model) is recorded on the recorders and played back; every other batch, and a run too short
 /// to share out, is drawn here in its place. All are drawn here when a listener needs the pass on the immediate
-/// context. A batch drawn here after a run that was played back is drawn as the first of its pass (no `previous`):
-/// the immediate context does not hold what the run's last batch set.
+/// context, and from the first run that could not be finished on (the router is gone then: a later run's recording
+/// threads would all draw through the game's renderer at once). A batch drawn here after a run that was played back is
+/// drawn as the first of its pass (no `previous`): the immediate context does not hold what the run's last batch set.
 ///
 /// @param cost  The pass's sums for debug_log_cost.
 static void draw_model_run(WSModRecordCost* cost) {
-    const bool allowed = wsmod_d3d11_recording_allowed(wsmod_game_renderer_context());
+    bool allowed = wsmod_d3d11_recording_allowed(wsmod_game_renderer_context());
     size_t drawn_before = SIZE_MAX;
     size_t first = 0;
     while (first < g_batch_count) {
@@ -550,6 +551,7 @@ static void draw_model_run(WSModRecordCost* cost) {
             const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
             if (!wsmod_recorders_fork(end - first, recorders, record_batches, batch_weight, nullptr, &report)) {
                 wsmod_game_renderer_give_up("a command list of the models could not be finished");
+                allowed = false; // the rest of the pass is drawn here
             }
             if (g_pieces) {
                 g_pieces->fork_ticks += wsmod_clock_ticks() - start;
