@@ -93,6 +93,7 @@ typedef struct {
     size_t first_item; ///< Its items, in g_items.
     uint64_t count;
     void* previous;
+    int8_t offscreen; ///< draws_offscreen's answer, once it has been asked (-1 before).
 } BatchCall;
 
 /// The thread whose batches are being noted (the one running the model pass), or 0.
@@ -194,6 +195,8 @@ static const uint8_t* pointer_at(const uint8_t* at) {
 /// (item +0x40) has an index (u16 at +0x16) into the model's (item +0x30) entries (+0x450, 0x60 bytes each), whose
 /// byte at +0x58 indexes the int table at the helper object's (PTR_140c65688) +0x450.
 static constexpr uint32_t HELPER_POINTER_RVA = 0xc65688;
+/// The helper's pointer (PTR_140c65688), found at install.
+static const uint8_t* const* g_helper;
 static constexpr size_t HELPER_KIND_TABLE = 0x450;
 static constexpr size_t HANDLER_OWNER = 0x10;
 static constexpr size_t OWNER_FLAGS = 0x570;
@@ -210,7 +213,7 @@ static bool g_said_offscreen;
 ///
 /// @param b  The noted batch.
 /// @return True if the game must draw it on the thread that renders.
-static bool draws_offscreen(const BatchCall* b) {
+static bool works_out_offscreen(const BatchCall* b) {
     if (b->kind != MODEL_KIND || b->pass != 0 || b->count == 0) {
         return false;
     }
@@ -222,8 +225,7 @@ static bool draws_offscreen(const BatchCall* b) {
     const uint8_t* model = item ? pointer_at(item + WSMOD_RENDER_ITEM_MODEL) : nullptr;
     const uint8_t* submesh = item ? pointer_at(item + WSMOD_RENDER_ITEM_SUBMESH) : nullptr;
     const uint8_t* entries = model ? pointer_at(model + MODEL_ENTRIES) : nullptr;
-    const uint8_t* const* helper = wsmod_game_image_rva_to_ptr(HELPER_POINTER_RVA, sizeof(void*));
-    const uint8_t* table = helper && *helper ? pointer_at(*helper + HELPER_KIND_TABLE) : nullptr;
+    const uint8_t* table = g_helper && *g_helper ? pointer_at(*g_helper + HELPER_KIND_TABLE) : nullptr;
     if (!submesh || !entries || !table) {
         return true;
     }
@@ -233,6 +235,18 @@ static bool draws_offscreen(const BatchCall* b) {
     int32_t value;
     memcpy(&value, table + (size_t)kind * sizeof value, sizeof value);
     return value == OFFSCREEN_KIND;
+}
+
+/// works_out_offscreen's answer for noted batch `b`, worked out once and kept in it: a pass asks for a batch more than
+/// once (the shadow pass's two loops, a run's first and last batch). Only the thread noting the pass asks.
+///
+/// @param b  The noted batch.
+/// @return True if the game must draw it on the thread that renders.
+static bool draws_offscreen(BatchCall* b) {
+    if (b->offscreen < 0) {
+        b->offscreen = works_out_offscreen(b) ? 1 : 0;
+    }
+    return b->offscreen != 0;
 }
 
 /// Logs, once, that batches of the offscreen branch were drawn on the thread that renders.
@@ -346,7 +360,7 @@ static uint64_t note_batch(const size_t kind, void* handler, const int32_t pass,
             memcpy(&g_items[g_item_count], items, count * sizeof *items);
             const BatchCall noted = {
                     .kind = kind, .handler = handler, .pass = pass, .mask = mask, .first_item = g_item_count,
-                    .count = count, .previous = previous,
+                    .count = count, .previous = previous, .offscreen = -1,
                 };
             g_batches[g_batch_count++] = noted;
             g_item_count += count;
@@ -804,6 +818,7 @@ bool wsmod_render_queue_install(const bool log_cost, const bool census, WSModHoo
     g_main_cost.on = log_cost;
     g_shadow_cost.on = log_cost;
     g_census = census;
+    g_helper = wsmod_game_image_rva_to_ptr(HELPER_POINTER_RVA, sizeof(void*));
     BatchDraw* const detours[BATCH_KINDS] = {
             batch_0_detour, batch_1_detour, batch_2_detour, batch_3_detour, batch_4_detour, batch_5_detour,
         };
