@@ -31,8 +31,8 @@
 /// @param threads  How many threads record besides the main thread.
 void wsmod_game_renderer_install(uint32_t threads);
 
-/// Call once a frame, on the thread that renders (from the terrain loop): gets ready the first time it can, checks
-/// the off switch, and counts the frame.
+/// Call once a frame, on the thread that renders (from the terrain loop): gets ready the first time it can and checks
+/// the off switch.
 ///
 /// @return Whether the frame's draws may be recorded.
 [[nodiscard]] bool wsmod_game_renderer_frame();
@@ -41,11 +41,6 @@ void wsmod_game_renderer_install(uint32_t threads);
 ///
 /// @return True if they may.
 [[nodiscard]] bool wsmod_game_renderer_recording();
-
-/// Call to ask how many frames have run since the feature got ready.
-///
-/// @return The frames.
-[[nodiscard]] uint64_t wsmod_game_renderer_frames();
 
 /// Call to get the game's renderer object.
 ///

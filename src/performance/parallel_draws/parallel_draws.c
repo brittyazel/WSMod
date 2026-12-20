@@ -78,7 +78,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_log("parallel_draws: hooked the terrain loop and the render queue; recording starts with the first frame "
-              "(%u threads besides the main one), the models' after the game has warmed up", threads);
+              "(%u threads besides the main one), the models' once their draw's static data is set up", threads);
 }
 
 const WSModFeature wsmod_parallel_draws_feature = {

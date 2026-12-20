@@ -54,7 +54,6 @@ static WSModRouter* g_router;
 static ID3D11Device* g_device;
 static bool g_ready;
 static bool g_broken;
-static uint64_t g_frames; ///< Frames since the feature got ready.
 
 static WSModFileSwitch g_off_switch;
 
@@ -186,23 +185,17 @@ static bool same_device() {
     return true;
 }
 
-/// get_ready, counts the frame, then checks the off switch and the device.
+/// get_ready, then checks the off switch and the device.
 bool wsmod_game_renderer_frame() {
     if (!get_ready()) {
         return false;
     }
-    g_frames++;
     return !switched_off() && g_ready && same_device();
 }
 
 /// Ready, the off switch not set, and the same device.
 bool wsmod_game_renderer_recording() {
     return g_ready && !g_off_switch.on && same_device();
-}
-
-/// Reads g_frames.
-uint64_t wsmod_game_renderer_frames() {
-    return g_frames;
 }
 
 /// Reads the game's pointer to the renderer (PTR_140c65670).

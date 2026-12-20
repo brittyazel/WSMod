@@ -48,12 +48,12 @@ static constexpr uint8_t BATCH_DRAW_BYTES[BATCH_KINDS][16] = {
         {0x40, 0x53, 0x55, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0x10},
         {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57},
     };
-/// Models are recorded only after this many frames on the feature's renderer, and once their draw's two helpers
-/// have set up their static data (the game's compiler does not make that safe for two threads at once): each sets
-/// bit 0 of its guard, then fills its data. FUN_1403282e0's (the material layers' constants) first runs at the first
-/// model drawn with its own constants, which can come later than any number of frames; FUN_140262d50's runs early.
-/// Until both bits are set the model passes are drawn by the game, which sets them.
-static constexpr uint64_t WARM_UP_FRAMES = 300;
+/// Models are recorded only once their draw's two helpers have set up their static data (the game's compiler does
+/// not make that safe for two threads at once): each sets bit 0 of its guard, then fills its data. FUN_1403282e0's
+/// (the material layers' constants) first runs at the first model drawn with its own constants; FUN_140262d50's runs
+/// early. Until both bits are set the model passes are drawn by the game on the thread that renders, which sets them,
+/// and a pass is recorded only after one drawn that way has returned. (A wait of 300 frames that stood in for this
+/// check before it was written kept the models on the main thread for the first ~5 s in the world.)
 static constexpr uint32_t STATIC_GUARD_RVAS[] = {0xdc0e14, 0xdc0c60};
 /// Fewer batches than this per recorder are not worth waking a thread for.
 static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
@@ -666,13 +666,12 @@ static bool statics_ready() {
     return true;
 }
 
-/// Whether passes can be recorded now: the renderer records, there is a recording thread, the warm-up frames have
-/// passed and the model draw's static data is set up.
+/// Whether passes can be recorded now: the renderer records, there is a recording thread, and the model draw's static
+/// data is set up.
 ///
 /// @return True if they can.
 static bool passes_recordable() {
-    return wsmod_game_renderer_recording() && wsmod_recorders_count() > 1 &&
-        wsmod_game_renderer_frames() >= WARM_UP_FRAMES && statics_ready();
+    return wsmod_game_renderer_recording() && wsmod_recorders_count() > 1 && statics_ready();
 }
 
 /// The milliseconds a call that `ticks` sum to over `calls` calls.
