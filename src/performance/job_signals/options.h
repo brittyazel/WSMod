@@ -26,7 +26,8 @@ typedef struct {
     "# Off by default: experimental. When a job of the game's job system finishes, the game wakes the job's\n" \
     "# waiters while it holds the one lock all of its threads share, even when no thread waits. Under Wine each\n" \
     "# such wake-up costs about 20 microseconds, thousands of times a second. This skips the wake-up when no\n" \
-    "# thread is waiting, so the lock is held for less time. Turning it off needs a restart of the game.\n"
+    "# thread is waiting, so the lock is held for less time. Turning it off needs a restart of the game; while\n" \
+    "# the file wsmod\\job_signals_off is in the game folder, it signals every time again, to compare.\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_JOB_SIGNALS_DIAGNOSTICS_SETTINGS \

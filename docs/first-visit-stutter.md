@@ -306,6 +306,10 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   likely gain of a few FPS, not a proven one; the dip is still there. What still keeps the lock busy: each job's event
   is made and closed (`CreateEventW`, `CloseHandle`: 3,300-5,000 a second), and the allocator frees pages under its
   lock. Next idea: make the system's event only when a thread first has to wait on it.
+  Checked again once the lock was quiet (late 2026-12-19, `texture_jobs` on, `parallel_sorts` removed): an A/B with the
+  off switch `wsmod\job_signals_off` (every signal goes to the system's event again; the gates are kept), ten 30 s
+  windows standing in the busy city spot, frame rate from `parallel_draws`' main pass: 54.0 FPS on against 51.4 off
+  (+2.6, +5.1%), every on window above both off windows beside it. Kept.
 - **The two scene-list sorts** (built and removed 2026-12-19 with `parallel_sorts`; it was `scene_sort`: their comparisons are a few fields, so each list is sorted whole on the calling thread with the game's `FUN_140370b30`, no jobs). Standing in the busy city spot: ~280 sorts a second of 234 items on average (353 at most), 0.016 ms each on the thread that renders (~0.1 ms a frame); ~650,000 neighbouring pairs a window checked, 0 out of order, 0 broken links. With `parallel_sorts` on, the game made ~2,200 jobs a second against ~5,300 off (58% fewer). The on/off frame-rate A/B (five 30 s windows) leaned ~5% towards on but drifted as much as that within the run, so the scene sorts' own share is not measured; with `parallel_sorts` off the frame rate moved only marginally. The comparisons are in fact `FUN_14038aa00` and `FUN_1403838d0` (a few fields each), not `FUN_140354f50`. Before: About 2,800 list-sort jobs a second remain, from `FUN_140370f00` (list link at
   `+0x70`) and `FUN_140371550` (link `+0x588`), called from `FUN_140359e70` and `FUN_140362750`, with the comparison
   `FUN_140354f50`. Running the game's own chunk sorts and merges (`FUN_140370b30`, `FUN_140370d30`) on WSMod's

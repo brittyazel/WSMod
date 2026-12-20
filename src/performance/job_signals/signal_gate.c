@@ -34,6 +34,11 @@ bool wsmod_signal_gate_set(WSModSignalGate* gate) {
     return true;
 }
 
+/// Sets the flag and "used" in one step, so a reset after it resets the real event the caller signals next.
+void wsmod_signal_gate_set_always(WSModSignalGate* gate) {
+    atomic_fetch_or(gate, WSMOD_SIGNAL_GATE_SIGNALED | WSMOD_SIGNAL_GATE_KERNEL_USED);
+}
+
 /// Clears the flag; the real event needs a reset only if it was ever signalled ("used" stays set).
 bool wsmod_signal_gate_reset(WSModSignalGate* gate) {
     const uint32_t before = atomic_fetch_and(gate, ~WSMOD_SIGNAL_GATE_SIGNALED);

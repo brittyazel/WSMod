@@ -8,6 +8,7 @@
 #include "options.h"
 #include "signal_gate.h"
 
+#include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -37,6 +38,8 @@ static constexpr size_t EVENT_GATE = 0x0c;
 
 /// How often debug_log_counts logs, in milliseconds.
 static constexpr DWORD LOG_INTERVAL_MS = 10000;
+/// How often the off switch is looked for, in milliseconds.
+static constexpr DWORD SWITCH_INTERVAL_MS = 1000;
 
 /// The event maker (FUN_1401a1070): allocates an event object and creates its system event.
 ///
@@ -74,6 +77,10 @@ static EventWait* g_real_wait;
 
 static uintptr_t g_job_event_return; ///< the return address of the job constructor's call
 static bool g_count;                 ///< debug_log_counts
+/// wsmod\job_signals_off is there: every set signals the system's event, as the game does (to compare). Gates stay
+/// gated (the flag and the waiters are still kept), so switching either way while the game runs is safe.
+static atomic_bool g_always_signal;
+static WSModFileSwitch g_off_switch;
 
 // debug_log_counts' counts since the last log
 static atomic_uint g_made;
@@ -133,6 +140,11 @@ static int32_t make_detour(void** out, const int32_t manual_reset, const int32_t
 static uint64_t set_detour(uint8_t* event) {
     WSModSignalGate* gate = gate_of(event);
     if (!wsmod_signal_gate_active(gate)) {
+        return g_real_set(event);
+    }
+    if (atomic_load_explicit(&g_always_signal, memory_order_relaxed)) {
+        wsmod_signal_gate_set_always(gate);
+        count(&g_sets_real);
         return g_real_set(event);
     }
     if (!wsmod_signal_gate_set(gate)) {
@@ -211,6 +223,24 @@ static DWORD WINAPI log_loop(void* unused) {
     return 0;
 }
 
+/// The off switch's thread: looks for wsmod\job_signals_off once a second.
+///
+/// @param unused  Nothing.
+/// @return Nothing: it runs until the game exits.
+static DWORD WINAPI watch_loop(void* unused) {
+    (void)unused;
+    for (;;) {
+        Sleep(SWITCH_INTERVAL_MS);
+        if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+            atomic_store(&g_always_signal, g_off_switch.on);
+            wsmod_log("job_signals: %s", g_off_switch.on ? "off (wsmod\\job_signals_off is there): every signal "
+                                                           "goes to the system's event, as the game does"
+                                                         : "on again");
+        }
+    }
+    return 0;
+}
+
 /// Checks the game's code, then hooks the set, reset and wait and, last, the maker: until the maker's hook is in, no
 /// event is gated and the other three pass everything to the game, so a hook that fails leaves the game as it was.
 ///
@@ -252,7 +282,21 @@ static void apply(const WSModIniSection* settings) {
             CloseHandle(logger);
         }
     }
-    wsmod_log("job_signals: the job system's done signals are skipped when no thread waits");
+    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\job_signals_off", SWITCH_INTERVAL_MS)) {
+        wsmod_log("job_signals: no off switch (the path could not be made)");
+    }
+    else {
+        atomic_store(&g_always_signal, wsmod_file_switch_changed(&g_off_switch, GetTickCount64()) && g_off_switch.on);
+        const HANDLE watcher = CreateThread(nullptr, 0, watch_loop, nullptr, 0, nullptr);
+        if (watcher == nullptr) {
+            wsmod_log("job_signals: no thread for the off switch (error %lu)", GetLastError());
+        }
+        else {
+            CloseHandle(watcher);
+        }
+    }
+    wsmod_log("job_signals: the job system's done signals are skipped when no thread waits%s",
+              atomic_load(&g_always_signal) ? "; off for now (wsmod\\job_signals_off is there)" : "");
 }
 
 const WSModFeature wsmod_job_signals_feature = {

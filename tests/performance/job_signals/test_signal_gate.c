@@ -159,6 +159,14 @@ static void test_one_thread() {
     CHECK(wsmod_signal_gate_reset(&gate));
     CHECK((atomic_load(&gate) & WSMOD_SIGNAL_GATE_MAGIC_MASK) == WSMOD_SIGNAL_GATE_MAGIC);
 
+    // signalled whatever the waiters (the off switch): the real event is used, so the next reset reaches it
+    wsmod_signal_gate_init(&gate, false);
+    wsmod_signal_gate_set_always(&gate);
+    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
+    CHECK(wsmod_signal_gate_wait_begin(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
+    CHECK(wsmod_signal_gate_reset(&gate));
+    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_ASK_REAL);
+
     // made signalled: the system's event is signalled too, so a reset must reach it
     wsmod_signal_gate_init(&gate, true);
     CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_SET);

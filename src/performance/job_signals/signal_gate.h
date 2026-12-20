@@ -61,6 +61,12 @@ void wsmod_signal_gate_init_ungated(WSModSignalGate* gate);
 /// @return True if a thread waits on the real event: then call SetEvent on it.
 [[nodiscard]] bool wsmod_signal_gate_set(WSModSignalGate* gate);
 
+/// Call instead of SetEvent when the real event is to be signalled whatever the waiters (the feature's off switch, to
+/// compare with the game's way): sets the flag and marks the real event used. Then call SetEvent on it.
+///
+/// @param gate  A gated event's word.
+void wsmod_signal_gate_set_always(WSModSignalGate* gate);
+
 /// Call instead of ResetEvent: clears the flag.
 ///
 /// @param gate  A gated event's word.
