@@ -1,4 +1,4 @@
-// parallel_sorts.c - sorting the render queue's lists without the game's jobs (see parallel_sorts.h)
+// parallel_sorts.c - sorting the render queue's and the scene's lists without the game's jobs (see parallel_sorts.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -7,6 +7,7 @@
 
 #include "options.h"
 #include "queue_sort.h"
+#include "scene_sort.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/files.h"
@@ -37,6 +38,8 @@ static int64_t g_sort_ticks;
 static uint64_t g_left_unknown;
 static uint64_t g_left_off; ///< sorts left to the game while wsmod\parallel_sorts_off was there
 static uint64_t g_next_log_ms;
+/// Whether the scene's two list sorts are hooked (scene_sort).
+static bool g_scene_sorts;
 
 /// Logs what the sorts did since the last log, and starts counting again (debug_log_counts). Called by the thread
 /// that holds g_sorting.
@@ -56,6 +59,20 @@ static void log_counts() {
         wsmod_log("parallel_sorts: checked %llu neighbouring pairs against the game's comparison: %llu out of its "
                   "order",
                   (unsigned long long)g_stats.checked, (unsigned long long)g_stats.wrong);
+    }
+    if (g_scene_sorts) {
+        WSModSceneSortStats scene;
+        wsmod_scene_sort_take_stats(&scene);
+        wsmod_log("parallel_sorts: in 10 s, %u scene lists sorted (%u not on the thread that renders), %.0f items "
+                  "each, %u at most; %.3f ms a sort, %.3f ms the longest; left to the game (off): %u",
+                  scene.sorts, scene.sorts_off_main, scene.sorts ? (double)scene.items / scene.sorts : 0.0,
+                  scene.most_items, scene.sorts ? scene.ms / scene.sorts : 0.0, scene.longest_ms, scene.left);
+        if (g_options.debug_check) {
+            wsmod_log("parallel_sorts: checked %llu neighbouring pairs of the scene lists: %llu out of the "
+                      "comparison's order, %llu broken links",
+                      (unsigned long long)scene.checked, (unsigned long long)scene.wrong,
+                      (unsigned long long)scene.broken);
+        }
     }
     memset(&g_stats, 0, sizeof g_stats);
     g_sort_ticks = 0;
@@ -85,6 +102,7 @@ static bool sort(void* context, void* list, void* sorters, void* sorter, void* p
     const uint64_t now = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now)) {
         g_off = g_off_switch.on;
+        wsmod_scene_sort_set_off(g_off);
         wsmod_log("parallel_sorts: %s", g_off ? "off (wsmod\\parallel_sorts_off is there): the game sorts"
                                               : "on again");
     }
@@ -133,7 +151,17 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("parallel_sorts: the render queue's sort could not be hooked, nothing changed");
         return;
     }
-    wsmod_log("parallel_sorts: the render queue is sorted without the game's jobs%s%s%s",
+    // the scene's lists: the off switch reaches them through the render queue's handler, which runs every frame
+    wsmod_scene_sort_set_off(g_off);
+    if (!wsmod_scene_sort_known()) {
+        wsmod_log("parallel_sorts: the scene's list sorts are not the build this knows; they stay the game's");
+    } else if (!wsmod_scene_sort_install(g_options.debug_log_counts, g_options.debug_check)) {
+        wsmod_log("parallel_sorts: the scene's list sorts could not be hooked; they stay the game's");
+    } else {
+        g_scene_sorts = true;
+    }
+    wsmod_log("parallel_sorts: %s sorted without the game's jobs%s%s%s",
+              g_scene_sorts ? "the render queue and the scene's two lists are" : "the render queue is",
               g_off ? "; off for now (wsmod\\parallel_sorts_off is there)" : "",
               g_options.debug_log_counts ? "; the counts are logged every 10 s" : "",
               g_options.debug_check ? "; each sort's order is checked" : "");

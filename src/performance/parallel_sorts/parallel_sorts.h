@@ -5,7 +5,7 @@
 // times (to be made, started, finished and freed, its waiters woken while the lock is held), so every thread of the
 // game queues behind them. In a busy city spot that was ~735 jobs a second (~10 a frame, ~14% of the job system's
 // traffic; counted 2026-12-19). Two sorts of the scene's lists run the same job-based list sort, ~2,800 jobs a second
-// more (FUN_140370f00, FUN_140371550): not handled here yet.
+// more (FUN_140370f00, FUN_140371550).
 //
 // This sorts the render queue's lists instead with queue_sort: a stable merge sort over keys read once per item, the
 // game's comparison (FUN_1407c23a0) called only for items whose keys are equal, so the order is the game's. It acts
@@ -16,7 +16,12 @@
 // thread) to two thirds (the others) and took the frame rate from ~67 to ~73. It did not change the frame rate's dip
 // when running into a place for the first time in a session.
 //
-// Off by default: experimental. The file wsmod\parallel_sorts_off leaves every sort to the game while it is there.
+// The scene's two lists (scene_sort) have comparisons of a few fields, so the jobs cost more than the sorting: each
+// list is sorted whole on the calling thread with the game's own list sort, as the game does for a list of 64 items
+// or fewer, in the same order.
+//
+// Off by default: experimental. The file wsmod\parallel_sorts_off leaves every sort to the game while it is there
+// (the scene's lists follow it from the next frame's render queue sort).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

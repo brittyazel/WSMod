@@ -26,9 +26,9 @@ typedef struct {
 #define WSMOD_PARALLEL_SORTS_DESCRIPTION \
     "# Off by default: experimental. Before drawing, the game sorts what it draws by splitting the list into\n" \
     "# tiny jobs, and every job waits its turn at one lock that all of the game's threads share.\n" \
-    "# This sorts the render queue without the game's jobs, in the same order, so the game's threads wait less\n" \
-    "# for each other. Creating the file wsmod\\parallel_sorts_off in the game folder turns it off while the game\n" \
-    "# runs (deleting it turns it back on), to compare.\n"
+    "# This sorts the render queue and two of the scene's lists without the game's jobs, in the same order, so\n" \
+    "# the game's threads wait less for each other. Creating the file wsmod\\parallel_sorts_off in the game folder\n" \
+    "# turns it off while the game runs (deleting it turns it back on), to compare.\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_PARALLEL_SORTS_DIAGNOSTICS_SETTINGS \
