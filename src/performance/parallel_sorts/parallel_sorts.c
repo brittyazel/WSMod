@@ -112,9 +112,13 @@ static bool sort(void* context, void* list, void* sorters, void* sorter, void* p
         g_left_off++;
     }
     else {
-        const int64_t start = wsmod_clock_ticks();
-        sorted = wsmod_queue_sort(list, sorter, pass, &g_stats);
-        g_sort_ticks += wsmod_clock_ticks() - start;
+        // timed and counted only for debug_log_counts: a clock read costs ~70 ns under Wine
+        const bool counting = g_options.debug_log_counts;
+        const int64_t start = counting ? wsmod_clock_ticks() : 0;
+        sorted = wsmod_queue_sort(list, sorter, pass, counting ? &g_stats : nullptr);
+        if (counting) {
+            g_sort_ticks += wsmod_clock_ticks() - start;
+        }
         if (!sorted) {
             g_left_unknown++;
         }
