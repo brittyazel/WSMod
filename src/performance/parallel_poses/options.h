@@ -24,7 +24,6 @@ typedef struct {
     uint32_t threads; ///< Otherwise: how many threads evaluate the poses, the main thread counted (1: it alone).
     bool debug_log_cost; ///< Log how many poses were evaluated ahead, and how long the main thread waited for them.
     bool debug_check; ///< Evaluate each pose evaluated ahead again the game's way, and count the differences.
-    bool debug_log_visibility; ///< Log the pose updates by whether their models were drawn (parallel_draws' passes).
 } WSModParallelPosesOptions;
 
 /// The comment written above the [parallel_poses] line in a new settings.ini.
@@ -51,10 +50,7 @@ typedef struct {
     "debug_log_cost = no\n" \
     "# for checking it: yes = work out each pose done ahead again the game's way, use the game's, and log every\n" \
     "# 10 seconds how many differed (costs frame rate)\n" \
-    "debug_check = no\n" \
-    "# for deciding what to skip: yes = log every 10 seconds how many pose updates (and how much time) went to\n" \
-    "# models drawn in the main scene, only in the shadow map, or in neither (needs parallel_draws on)\n" \
-    "debug_log_visibility = no\n"
+    "debug_check = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.
 ///
