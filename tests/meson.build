@@ -118,8 +118,6 @@ host_tests = [
      files(src / 'graphics/terrain_fine_detail/options.c')],
     ['url_mapper/options', 'features/url_mapper/test_options.c',
      files(src / 'features/url_mapper/options.c')],
-    ['winhttp_timeout/options', 'features/winhttp_timeout/test_options.c',
-     files(src / 'features/winhttp_timeout/options.c')],
 ]
 foreach t : host_tests
     test(t[0], executable(

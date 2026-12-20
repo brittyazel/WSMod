@@ -29,11 +29,6 @@
 /// @return The group; it has static lifetime.
 [[nodiscard]] const WSModSettingsGroup* wsmod_features_server_group();
 
-/// Call to get the settings group of fixes that only some players need.
-///
-/// @return The group; it has static lifetime.
-[[nodiscard]] const WSModSettingsGroup* wsmod_features_fixes_group();
-
 /// Call to get the settings group of diagnostics, whose sections go into diagnostics.ini instead of settings.ini.
 ///
 /// @return The group; it has static lifetime.

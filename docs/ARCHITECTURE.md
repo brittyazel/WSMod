@@ -10,7 +10,7 @@ WildStar64.exe starts
   the game's entry point runs -> our entry_detour             (src/startup.c)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
-                                    args_fixer, custom_server, winhttp_timeout, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe;
+                                    args_fixer, custom_server, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe;
                                     then the list in performance/registry.c: job_workers, parallel_draws, parallel_poses, occlusion_cull, parallel_sorts, job_signals, texture_jobs;
                                     then the list in graphics/registry.c: ssao, shadows, terrain_fine_detail), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
@@ -82,7 +82,7 @@ command line).
 | `hook` | detours by RVA or by exported system function (its DLL loaded first if the game has not yet), a thin wrapper over MinHook; and a list of game functions hooked as one (`wsmod_hook_list_install`: all created and queued, then enabled together with `MH_ApplyQueued` in one pause of the other threads, or, if any fails, every one taken out again), for a feature whose detours only work together |
 | `d3d11/hooks` | one set of hooks on the game's Direct3D 11 device (`D3D11CreateDevice`, then by address the device's `CreatePixelShader`, `CreateVertexShader` and `CreateTexture2D`, the immediate context's four draws and two `OMSetRenderTargets` calls), shared by the features that change the rendering: each registers a listener, and one listener's draw callback can swap the pixel shader for that draw. The draw being made (which call, and its arguments) can be asked for during the callbacks, and made again without the hooks (`wsmod_d3d11_redraw`), for a feature that draws one of the game's draws into a target of its own. Draws on a deferred context given to `wsmod_d3d11_watch_deferred` (the game's draws that `parallel_draws` records on other threads; the deferred contexts' draw calls are hooked too when they are not the immediate context's) go only to a separate, thread-safe callback, `before_recorded_draw`, which can swap the pixel shader too; the other callbacks see the immediate context's draws only. Right before such draws are played back on the immediate context, `wsmod_d3d11_playing_back` tells each listener's `before_played_back` (`terrain_fine_detail` times the playback there with `debug_log_cost`); until `wsmod_d3d11_played_back`, the immediate context's draws and target binds are not passed to the listeners, as Windows' D3D11 runtime plays a command list back through the immediate context's own methods when the driver does not record command lists itself (AMD's), and the listeners had those draws when they were recorded; after it, `wsmod_d3d11_played_back` tells each listener's `after_played_back`, for a listener that notes when the game draws into its targets (`ssao`, `shadows`). Around each recording, `recording_allowed` lets a listener have a pass drawn on the immediate context instead (shadows while `debug_log_shadow` reads every draw), `recording_begin` gives it state of its own for that deferred context, started from what it keeps for the immediate context (passed to `before_recorded_draw`; `recording_end` frees it); `before_recorded_draw` is given the draw's arguments, and `after_recorded_draw` comes after it, for a listener that draws it again (`wsmod_d3d11_redraw` and `wsmod_d3d11_set_targets` work on a watched deferred context too). `wsmod_d3d11_context1` gives a context's `ID3D11DeviceContext1`, for constant buffers bound with an offset. Two more sets are hooked only when a listener has a callback for them (`frame_probe` does), so the others do not pay for them: the immediate context's `Dispatch`, clears and copies, passed on only when the game's own code makes them (not a feature's, nor a command list's playback); and `CreateDXGIFactory`/`CreateDXGIFactory1`, through which the game's swap chain's `Present`, `Present1` (once a frame, as DXVK's `Present` calls it) and `ResizeBuffers` are hooked. `texture_made` follows every texture made. MinHook cannot hook a function twice, so without it two such features could not be on together |
 | `files` | install-folder paths; read, list, test for and create (never overwrite) text files; switch files (on while there, or asking once when they appear, looked for at most once an interval), and a thread that watches one of the asking kind and acts each time its file appears (`stack_dump`, `frame_probe`) |
-| `dll` | load a DLL (a mod, by its path) and look up its exports; a system DLL's export by name |
+| `dll` | load a DLL (a mod, by its path) and look up its exports |
 | `process` | the real command line, the machine's physical cores, and the logical CPUs as `GetSystemInfo` reports them |
 | `spin` | one round of a short wait for another thread: the CPU paused for the first rounds, then the time slice given away |
 | `clock` | the performance counter: ticks, and ticks to milliseconds |
@@ -118,7 +118,6 @@ command line).
 | `args_fixer` | removes the program name from the front of the command line (the game expects its first argument there, or it falls into launcher mode and exits). Adds one command-line step (rule in `strip_program_name`) | the rule |
 | `custom_server` | the Custom Server setting: read its `[custom_server]` settings and add a command-line step that supplies `/auth` and the other arguments when the line has no `/auth` (its settings in `options`, the rule in `cmdline_supply`). Runs after `args_fixer` | parts: `options`, `cmdline_supply` |
 | `url_mapper` | on by default, with the Bezgelor rules written into `settings.ini`. Replaces web addresses: in the `RealmDataCenter` row (hooks the row lookup, rules applied to the strings it points to) and in the game's image (searched at startup). The new text may not be longer than the old | its settings, `options` |
-| `winhttp_timeout` | off by default. Hooks `WinHttpOpenRequest` and sets time limits on every request the game opens, so a request the server never answers cannot block the game forever (the cause of the exit hang) | its settings, `options` |
 | `stack_dump` | off by default. Diagnostic: when `wsmod/dump_stacks` appears, log every thread's call stack, and for the main thread the objects its registers point to (`object_dump`) | no |
 | `event_tracer` | off by default. Diagnostic: hooks the game's message handler and its event firer, and logs each Lua event with its arguments and the server message being handled (the argument text is `event_format`; a hook is installed only if the function starts with the bytes this build is known to have) | its settings, `options`; the argument formatter, `event_format` |
 | `sender_tracer` | off by default. Diagnostic: hooks the two functions the game sends its messages through and logs each message number with the address it was sent from, optionally the whole call stack. Same prologue check | its settings, `options` |
@@ -140,12 +139,12 @@ command line).
 ### Settings
 
 Settings live in two files with a `[section]` per feature named after it. `wsmod/settings.ini` holds what a player
-may change, in four groups that each start with a banner: SERVER, GRAPHICS, PERFORMANCE and FIXES.
+may change, in three groups that each start with a banner: SERVER, GRAPHICS and PERFORMANCE.
 `wsmod/diagnostics.ini` holds what only finding out how the game works or debugging needs: the DIAGNOSTICS group
 (the diagnostic features' whole sections), then, under a DEBUGGING banner, a section for each other feature with
 `debug_*` keys holding only those (its `diagnostics_settings` text). Each registry hands `startup.c` its groups
-(`features/registry.c` the server, fixes and diagnostics groups, `performance/registry.c` the performance one,
-`graphics/registry.c` the graphics one), and `startup.c` passes the first four in that order and the diagnostics
+(`features/registry.c` the server and diagnostics groups, `performance/registry.c` the performance one,
+`graphics/registry.c` the graphics one), and `startup.c` passes the first three in that order and the diagnostics
 group to `wsmod_settings_load`. The core owns the files: `core/settings` creates each on first start from the
 features' texts, parses them with `utils/ini`, and hands each feature its own section (`WSModIniSection`) when it
 runs, looked up in diagnostics.ini first (`WSModIniSection.first`), then in settings.ini, so a key may be in either.
@@ -154,7 +153,7 @@ existed holds the diagnostics and the debugging keys): an update keeps a user's 
 they are changed from then on; a key set differently in the two is logged, with diagnostics.ini's value used. Every feature gets
 `enabled = yes|no` for free: `startup.c` reads it, so a feature never implements its own off switch. Whether a
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
-server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`, `job_workers`), off for what is experimental (`parallel_draws`, `parallel_poses`) or a workaround or diagnostic that only some need (`winhttp_timeout`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
+server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`, `job_workers`), off for what is experimental (`parallel_draws`, `parallel_poses`) or a diagnostic (`stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
 
 - The files are never overwritten. A feature missing from them keeps its defaults, including on or off.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section
@@ -186,7 +185,7 @@ the other in each step below.
 3. Add the `.c` files to `feature_sources` (or `graphics_sources`) in `meson.build`, and the tests (`test_options.c`, and any for its other
    host-testable modules) to `host_tests` in `tests/meson.build`, each with the modules it links.
 4. Include the header in `src/features/registry.c` and add `&wsmod_<name>_feature` to `FEATURES`, the order features
-   run in, and to one of its settings groups (`SERVER`, `FIXES` or `DIAGNOSTICS`), the order of the sections in a new
+   run in, and to one of its settings groups (`SERVER` or `DIAGNOSTICS`), the order of the sections in a new
    settings.ini under that group's banner. For a graphics feature, `src/graphics/registry.c`'s `FEATURES` and
    `SETTINGS_ORDER`. A `static_assert` in each checks that the groups hold every feature.
 

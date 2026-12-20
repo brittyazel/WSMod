@@ -15,14 +15,12 @@
 #include "sender_tracer/sender_tracer.h"
 #include "stack_dump/stack_dump.h"
 #include "url_mapper/url_mapper.h"
-#include "winhttp_timeout/winhttp_timeout.h"
 
 // order matters: the command line is settled first (the program name goes before arguments are supplied), then the
 // other features, then diagnostics
 static const WSModFeature* const FEATURES[] = {
         &wsmod_args_fixer_feature,
         &wsmod_custom_server_feature,
-        &wsmod_winhttp_timeout_feature,
         &wsmod_url_mapper_feature,
         &wsmod_stack_dump_feature,
         &wsmod_event_tracer_feature,
@@ -42,9 +40,6 @@ static const WSModFeature* const SERVER[] = {
         &wsmod_url_mapper_feature,
         &wsmod_args_fixer_feature,
     };
-static const WSModFeature* const FIXES[] = {
-        &wsmod_winhttp_timeout_feature,
-    };
 static const WSModFeature* const DIAGNOSTICS[] = {
         &wsmod_stack_dump_feature,
         &wsmod_event_tracer_feature,
@@ -54,19 +49,16 @@ static const WSModFeature* const DIAGNOSTICS[] = {
         &wsmod_message_injector_feature,
         &wsmod_frame_probe_feature,
     };
-static_assert(sizeof SERVER + sizeof FIXES + sizeof DIAGNOSTICS == sizeof FEATURES,
-              "SERVER, FIXES and DIAGNOSTICS must list every feature in FEATURES");
+static_assert(sizeof SERVER + sizeof DIAGNOSTICS == sizeof FEATURES,
+              "SERVER and DIAGNOSTICS must list every feature in FEATURES");
 
 // each group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
 #define SERVER_BANNER \
         "# SERVER: playing on a community server. On by default; the game needs args_fixer to start.\n"
-#define FIXES_BANNER \
-        "# FIXES: workarounds that only some need. Off by default.\n"
 #define DIAGNOSTICS_BANNER \
         "# DIAGNOSTICS: for finding out how the game works. Off by default: leave them off to play.\n"
 
 static const WSModSettingsGroup SERVER_GROUP = WSMOD_SETTINGS_GROUP(SERVER, SERVER_BANNER);
-static const WSModSettingsGroup FIXES_GROUP = WSMOD_SETTINGS_GROUP(FIXES, FIXES_BANNER);
 static const WSModSettingsGroup DIAGNOSTICS_GROUP = WSMOD_SETTINGS_GROUP(DIAGNOSTICS, DIAGNOSTICS_BANNER);
 
 /// Returns the static list.
@@ -78,11 +70,6 @@ const WSModFeature* const* wsmod_features_list(size_t* count) {
 /// Returns the static group.
 const WSModSettingsGroup* wsmod_features_server_group() {
     return &SERVER_GROUP;
-}
-
-/// Returns the static group.
-const WSModSettingsGroup* wsmod_features_fixes_group() {
-    return &FIXES_GROUP;
 }
 
 /// Returns the static group.

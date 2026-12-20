@@ -1,7 +1,7 @@
 // dll - loading a DLL and finding its exports
 //
 // The mod loader uses it to load each mod by its path and look up its WSModInit export without touching the
-// Windows API itself; a feature, to call a system DLL's export (hook.c loads the DLLs it hooks itself).
+// Windows API itself.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -28,13 +28,5 @@ typedef struct WSModDll WSModDll;
 /// @param name  The export's name.
 /// @return The export's address, or nullptr if the DLL has none. The caller casts it to the right type.
 [[nodiscard]] void* wsmod_dll_export(WSModDll* dll, const char* name);
-
-/// Call to find an export of a system DLL by its name, such as (L"winhttp.dll", "WinHttpSetTimeouts"), to call it.
-/// The DLL is loaded if the game has not loaded it yet, and stays loaded.
-///
-/// @param module  The DLL's name.
-/// @param name    The export's name.
-/// @return The export's address, or nullptr if the DLL cannot be loaded or has none. The caller casts it.
-[[nodiscard]] void* wsmod_dll_system_export(const wchar_t* module, const char* name);
 
 #endif

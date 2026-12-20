@@ -83,7 +83,6 @@ static void apply_features() {
             *wsmod_features_server_group(),
             *wsmod_graphics_settings_group(),
             *wsmod_performance_settings_group(),
-            *wsmod_features_fixes_group(),
         };
     wsmod_settings_load(groups, sizeof groups / sizeof groups[0], wsmod_features_diagnostics_group());
 

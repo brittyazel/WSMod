@@ -348,7 +348,6 @@ Features involved, each a section in `wsmod\settings.ini`:
 | `args_fixer` | removes the program name from the front of the command line (section 3) |
 | `custom_server` | supplies `/auth`, `/authNc`, `/lang`, `/patcher`, `/SettingsKey`, `/realmDataCenterId` when the game was started without them. One setting per argument, so the login, NCSoft login and patcher servers may differ. Defaults: all `bezgelor.com`, `en`, `WildStar`, `9` |
 | `url_mapper` | overwrites addresses in memory, in the loaded table row and in the executable, using rules `old text -> new text`. The new text cannot be longer than the old one |
-| `winhttp_timeout` | off by default. Gives every web request a time limit, so a dead host can never freeze the client |
 | `stack_dump` | off by default. Diagnostic: logs every thread's call stack to a file |
 
 The default `url_mapper` rules, which are in a new `settings.ini`:
@@ -416,9 +415,8 @@ Run a local listener on any port and point the loader's crash rule at it (rule t
 
 ### 10.4 What the loader logs
 
-`wsmod.log` in the game folder records every redirect it made, and with `winhttp_timeout` set to `log_requests = yes` every
-connection and request: `connect bezgelor.com port 80`, `request HEAD /banners/data.json`. That is the quickest way to see
-what the client asks your server for.
+`wsmod.log` in the game folder records every redirect it made. To see what the client asks your server for, look at
+your server's own request log.
 
 ### 10.5 What we did not verify
 

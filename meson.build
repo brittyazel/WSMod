@@ -121,8 +121,6 @@ feature_sources = files(
     'src/features/stack_dump/stack_dump.c',
     'src/features/url_mapper/options.c',
     'src/features/url_mapper/url_mapper.c',
-    'src/features/winhttp_timeout/options.c',
-    'src/features/winhttp_timeout/winhttp_timeout.c',
 )
 
 # src/graphics/: the features that change how the game renders, each in its own folder, built like those in

@@ -26,8 +26,6 @@ memory and never modifies a game file on disk. It is made of features, each swit
   system, so its threads wait less for each other. `job_signals` (experimental, off by default) skips the job system's wake-ups that no thread waits
   for, which under Wine keep its one lock busy. `texture_jobs` (experimental, off by default) runs the texture loading's
   jobs on threads of WSMod's own, without the job system's lock, and starts the loads off the main thread.
-- **A fix** (off by default). `winhttp_timeout` puts a time limit on the game's web requests, so one that is never
-  answered cannot freeze it.
 - **Diagnostics** (off by default), for mapping the game's protocol and rendering: `stack_dump`, `event_tracer`,
   `sender_tracer`, `packet_probe`, `packet_log`, `message_injector` and `frame_probe`.
 - **Mod DLLs** (`wsmod/mods/*.dll`) that can hook game functions by address and call back into the game.
@@ -102,8 +100,8 @@ connects you to the wrong server.
 ## Settings (`wsmod/settings.ini`)
 
 One file configures every feature you play with. Each feature has a `[section]` named after it, and every section
-starts with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in four groups, each under a
-banner: server, graphics, performance and fixes. What is only for finding out how the game works or for debugging,
+starts with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in three groups, each under a
+banner: server, graphics and performance. What is only for finding out how the game works or for debugging,
 the diagnostic features and every feature's `debug_*` keys, is in `wsmod/diagnostics.ini` next to it, made the same way
 the first time the game starts; nothing there is needed to play. The generated settings.ini has a comment above each
 setting saying what it does; stripped of those, the banners and the other settings, it reads:
@@ -151,9 +149,6 @@ enabled = no
 threads = auto
 start_loads_off_main = yes
 
-[winhttp_timeout]
-enabled = no
-
 [stack_dump]
 enabled = no
 
@@ -187,7 +182,6 @@ enabled = no
 | `parallel_sorts` | **no** | experimental. Every frame the game sorts two of the scene's lists by splitting each into tiny jobs on its job system (about 2,800 jobs a second in a busy city spot), and every job takes the job system's one lock, which all of the game's threads share. Their comparisons are cheap, so this sorts each list whole on the thread that asks, with the game's own list sort, as the game does for short lists, in the same order. Standing in a busy city spot it took the frame rate from 55.1 to 56.9 (+3%) in an on/off comparison. (It also sorted the render queue's lists until 2026-12-20; once `job_signals` and `texture_jobs` had quietened the lock, the game's own sort did better, so that part was removed.) It does not change the dip when you first run into a place. Creating the file `wsmod\parallel_sorts_off` in the game folder leaves the sorting to the game while it exists, to compare. It has no settings; in `diagnostics.ini`, `debug_log_counts = yes` logs what it sorted every 10 seconds and `debug_check = yes` checks each sorted list's order and links |
 | `job_signals` | **no** | experimental. When a job of the game's job system finishes, the game wakes the job's waiters (`SetEvent`) while it holds the job system's one lock, which all of its threads share, even when no thread is waiting. Under Wine such a wake-up costs about 20 microseconds (one with a thread waiting about 2), thousands of times a second: in a test run 80% of them had nobody waiting, 50 to 270 ms of the lock's time every second. This keeps each job's done event's state beside it and calls `SetEvent` only when a thread waits; the job is still marked done and signalled together, under the lock. In a test run it skipped about 78% of them, and the lowest frame rate when first running into a busy place went from 36-38 to about 40 (one run). Standing in a busy city spot, an on/off comparison (ten 30-second windows) gave 54.0 against 51.4 FPS (+5%). Turning it off needs a restart of the game; while the file `wsmod\job_signals_off` is in the game folder it signals every time again, as the game does, to compare. On Windows the saving is likely small. It has no settings; in `diagnostics.ini`, `debug_log_counts = yes` logs every 10 seconds how many signals, resets and waits it answered without the system's event |
 | `texture_jobs` | **no** | experimental. Every texture the game loads is a chain of five small jobs on its job system (reading the file's header, checking it, reading the rest, decoding it, making the texture), and each job takes the job system's one lock, which all of the game's threads share; running into a new place starts up to about 1,400 loads a second and crowds that lock. This hands the texture loader jobs of WSMod's own that answer the same calls and are kept without that lock: the header and decode work runs on threads of WSMod's, one less than `threads` and at least one (`threads` counts the main thread as the other features do, though it runs none of this work: `auto`, the default, as many as the game's job system has workers, or a number from 1, capped at the logical CPUs and 32), the file reads and the texture's making still run where the game runs them. With `start_loads_off_main = yes` (the default), the loads are also started (the file opened, its header asked for) on a thread of WSMod's instead of the main thread, so the main thread goes on at once; a texture can show up a frame or two later, and creating the file `wsmod\texture_starts_off` in the game folder starts them on the main thread again while it exists. The loading is the game's own code. With `job_signals` on too, running into a busy place for the first time went from a low of about 40 FPS to about 46 (one run). Turning it off needs a restart of the game. In `diagnostics.ini`, `debug_log_counts = yes` logs every 10 seconds how many texture jobs ran this way and how many loads were started on WSMod's thread, and `debug_check = yes` logs any texture job older than 10 seconds (a call the game makes that these jobs do not expect is always logged, once for each kind) |
-| `winhttp_timeout` | **no** | puts a time limit (`timeout_ms`, default 10000) on the game's web requests. The game waits for its asset downloads forever, so one the server never answers can freeze the game, for example when quitting. `log_requests = yes` logs each request's verb and path |
 | `url_mapper` | yes | replaces web addresses in the game's `RealmDataCenter` table row (the banner host, the auth host and others) and in the game's own image (the crash report address, the default patcher host). Up to twelve rules, `replace` to `replace_12`, each `old text -> new text`; the old text has to match a whole string, and the new text cannot be longer than it. The defaults use nine and leave three for your own |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
 | `event_tracer` | **no** | a diagnostic for mapping the protocol: every Lua event the game fires is written to `wsmod.log` with its arguments and the number of the server message being handled when it fired. `log_messages = yes` also logs every server message; `messages_only = yes` leaves out events that come from the interface or timers |
@@ -215,7 +209,7 @@ enabled = no
 | `src/platform/` | everything that touches Windows, the game's code or Direct3D 11: memory writes, hooks, files, DLL loading, process facts, threads, stack traces, log, and the shared hooks features register with instead of hooking the same function each; the Direct3D 11 modules in `d3d11/`, those about the game's own code in `game/` |
 | `src/startup.c` | the startup order (features, then mods) and the entry-point hook |
 | `src/core/` | WSMod's own rules, with no Windows calls of its own: what a feature is and its settings files, the command-line step chain, the mod loader. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `winhttp_timeout`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
 | `src/performance/` | the features that make the game run faster (`job_workers`, `parallel_draws`, `parallel_poses`, `occlusion_cull`, `parallel_sorts`, `job_signals`, `texture_jobs`), each a feature like those in `src/features/` and held to the same rules |
 | `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`), each a feature like those in `src/features/` and held to the same rules; they share the Direct3D 11 hooks in `src/platform/d3d11/` |
 | `include/wsmod_api.h` | the interface mods are written against |

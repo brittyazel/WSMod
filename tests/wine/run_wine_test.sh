@@ -101,8 +101,8 @@ expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packe
 order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -6 | tr '\n' ' ')
 if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
-banners=$(grep -E '^# (SERVER|GRAPHICS|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
-if [ "$banners" = "SERVER GRAPHICS FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
+banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
+if [ "$banners" = "SERVER GRAPHICS PERFORMANCE " ]; then echo "ok   settings.ini: a banner above each group, in order"
 else echo "FAIL settings.ini: the banners are $banners"; fail=1; fi
 before_graphics=$(sed -n '/^# GRAPHICS:/q;/^\[/p' "$SETTINGS" | tr -d '[]' | tr '\n' ' ')
 if [ "$before_graphics" = "custom_server url_mapper args_fixer " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
@@ -112,7 +112,7 @@ expect "settings.ini default: auth_nc line"          "$SETTINGS" "auth_nc = bezg
 expect "settings.ini default: patcher line"          "$SETTINGS" "patcher = bezgelor.com"
 expect "settings.ini default: settings_key line"     "$SETTINGS" "settings_key = WildStar"
 expect_first_setting "settings.ini default: url_mapper starts with enabled = yes" "$SETTINGS" url_mapper "enabled = yes"
-expect_first_setting "settings.ini default: winhttp_timeout starts with enabled = no" "$SETTINGS" winhttp_timeout "enabled = no"
+expect_first_setting "settings.ini default: parallel_draws starts with enabled = no" "$SETTINGS" parallel_draws "enabled = no"
 expect "settings.ini default: banner rule"           "$SETTINGS" "replace = http://static.wildstar-online.com/banners/ -> http://bezgelor.com/banners/"
 expect "settings.ini default: crash rule"            "$SETTINGS" "replace_2 = http://crash.na.wildstar-online.com/errors.php -> http://bezgelor.com/errors.php"
 expect "settings.ini default: shop rule"             "$SETTINGS" "replace_7 = https://shop.wildstar-online.com/product/signatureMembership -> https://bezgelor.com/shop/membership"
@@ -269,27 +269,25 @@ expect "args_fixer disabled: the program name stays argv[0]" "$DIR/stdout4e3.txt
 expect_not "args_fixer disabled: no command line override" "$DIR/wsmod.log" "command line: the game will see"
 
 # run 4f: another feature switched off; custom_server (no section of its own) uses the defaults
-printf '%s\n' '[winhttp_timeout]' 'enabled = no' '[stack_dump]' 'enabled = false' > "$SETTINGS"
+printf '%s\n' '[url_mapper]' 'enabled = no' '[stack_dump]' 'enabled = false' > "$SETTINGS"
 run_again stdout4f.txt
-expect "winhttp_timeout off: logged"                 "$DIR/wsmod.log"   "feature: winhttp_timeout disabled by settings.ini"
+expect "url_mapper off: logged"                      "$DIR/wsmod.log"   "feature: url_mapper disabled by settings.ini"
 expect "stack_dump off: logged"                       "$DIR/wsmod.log"   "feature: stack_dump disabled by diagnostics.ini"
 expect "missing [custom_server]: the defaults apply"  "$DIR/stdout4f.txt" "argv1=bezgelor.com"
-expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook: WinHttpOpenRequest"
+expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_mapper:"
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[parallel_poses]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[parallel_poses]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
 expect "enabled = yes, no id: message_injector does nothing" "$DIR/wsmod.log" "message_injector: set id to a message number (1 to 0xfffff) to use it, nothing hooked"
 expect "enabled = yes: url_mapper refuses a different build" "$DIR/wsmod.log" "url_mapper: the row lookup is not where this build expects, nothing hooked"
-expect "enabled = yes: winhttp_timeout hooked WinHttpOpenRequest" "$DIR/wsmod.log" "hook: WinHttpOpenRequest"
 expect "enabled = yes: the shared hooks hooked D3D11CreateDevice" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 expect "enabled = yes: frame_probe had the DXGI factory hooked" "$DIR/wsmod.log" "hook: CreateDXGIFactory1"
 expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
 expect_not "enabled = yes: frame_probe and the graphics features share the hooks" "$DIR/wsmod.log" "could not hook D3D11CreateDevice"
-expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winhttp_timeout: game requests now time out after 2500 ms"
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_poses refuses a different build" "$DIR/wsmod.log" "parallel_poses: the world update's code is not the build this knows, nothing changed"
 expect "enabled = yes: occlusion_cull refuses a different build" "$DIR/wsmod.log" "occlusion_cull: the scene's code is not the build this knows, nothing changed"
@@ -327,11 +325,10 @@ printf '%s\n' '[url_mapper]' 'enabled = yes' 'replace = abc -> abcdef' > "$SETTI
 run_again stdout4f4.txt
 expect "longer replacement: rejected, with the line" "$DIR/wsmod.log" "url_mapper: [url_mapper] rejected, nothing changed (line 3: replace: the new text is 6 characters, longer than the old text (3)"
 
-# run 4f3: a bad timeout is rejected with its line, and nothing is hooked
-printf '%s\n' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 5' > "$SETTINGS"
+# run 4f3: a value out of its range is rejected with its file, line and range
+printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 500' > "$SETTINGS"
 run_again stdout4f3.txt
-expect "bad timeout_ms: rejected, with the line and range" "$DIR/wsmod.log" "winhttp_timeout: [winhttp_timeout] rejected, nothing changed (settings.ini line 3: timeout_ms: expected a number from 1000 to 600000: 5)"
-expect_not "bad timeout_ms: nothing hooked"          "$DIR/wsmod.log"   "hook: WinHttpOpenRequest"
+expect "bad strength: rejected, with the line and range" "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed (settings.ini line 3: strength: expected a number from 0 to 400: 500)"
 
 # run 4g: a bad value for `enabled` stops that feature, and says why
 printf '%s\n' '[stack_dump]' 'enabled = maybe' > "$SETTINGS"
