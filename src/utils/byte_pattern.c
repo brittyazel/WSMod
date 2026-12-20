@@ -69,16 +69,6 @@ bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
     return out->len > 0;
 }
 
-/// Checks that every position of the pattern must match (no wildcards).
-bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern) {
-    for (size_t i = 0; i < pattern->len; i++) {
-        if (pattern->mask[i] != 0xFF) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /// Compares `actual` with the pattern's bytes at every non-wildcard position.
 bool wsmod_byte_pattern_match(const WSModBytePattern* pattern, const uint8_t* actual) {
     for (size_t i = 0; i < pattern->len; i++) {

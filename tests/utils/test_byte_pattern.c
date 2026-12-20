@@ -15,7 +15,6 @@ static void test_byte_pattern() {
     WSModBytePattern b;
     CHECK(wsmod_byte_pattern_parse("48 89 5c ?? 57", &b));
     CHECK(b.len == 5 && b.bytes[0] == 0x48 && b.bytes[2] == 0x5c && b.mask[3] == 0 && b.mask[4] == 0xFF);
-    CHECK(!wsmod_byte_pattern_is_concrete(&b));
 
     constexpr uint8_t hit[] = {0x48, 0x89, 0x5c, 0x99, 0x57};
     constexpr uint8_t miss[] = {0x48, 0x89, 0x5d, 0x99, 0x57};

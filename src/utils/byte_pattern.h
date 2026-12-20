@@ -31,12 +31,6 @@ typedef struct {
 /// @return False on any malformed token, an empty pattern, or more than WSMOD_MAX_PATTERN_BYTES bytes.
 [[nodiscard]] bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out);
 
-/// Call before writing a pattern's bytes to memory: a pattern with wildcards cannot be written.
-///
-/// @param pattern  The pattern to check.
-/// @return True if every byte is concrete (contains no "??").
-[[nodiscard]] bool wsmod_byte_pattern_is_concrete(const WSModBytePattern* pattern);
-
 /// Call to check whether memory holds the bytes a pattern describes. Wildcard positions match anything.
 ///
 /// @param pattern  The pattern to match.

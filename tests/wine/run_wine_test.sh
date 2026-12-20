@@ -1,10 +1,9 @@
 #!/bin/bash
 # run_wine_test.sh - integration test of the loader under Wine
 #
-# Integration test under Wine: proxy loads, entry hook fires, a byte patch applies, a
-# wrong-bytes patch is refused, and a mod hooks a function. Then probe.exe is run again with other settings.ini
-# files and command lines: the settings files the loader creates, how they are read, and what each feature does at
-# start-up.
+# Integration test under Wine: proxy loads, entry hook fires, and a mod hooks a function. Then probe.exe is run
+# again with other settings.ini files and command lines: the settings files the loader creates, how they are read,
+# and what each feature does at start-up.
 # Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
 # Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR
@@ -33,19 +32,7 @@ cp "$TEST_DLL" "$DIR/version.dll"
 # Prints the RVA of a function in probe.exe, in hex: its address (from nm) minus the preferred image base.
 # $1 = the function's symbol name
 rva() { printf '0x%X' $(( 0x$($NM "$DIR/probe.exe" | awk -v s="$1" '$3==s {print $1}') - 0x140000000 )); }
-VALUE_RVA=$(rva probe_value); UNTOUCHED_RVA=$(rva probe_value_untouched); ADD_RVA=$(rva probe_add)
-
-cat > "$DIR/wsmod/patches.ini" <<EOF
-[patch value_41_to_42]            # mov eax,41 -> mov eax,42
-rva    = $VALUE_RVA
-expect = B8 29 00 00 00 C3
-write  = B8 2A 00 00 00 C3
-
-[patch wrong_build_is_refused]    # 'expect' is deliberately wrong: must NOT be applied
-rva    = $UNTOUCHED_RVA
-expect = B8 63 00 00 00 C3
-write  = B8 00 00 00 00 C3
-EOF
+ADD_RVA=$(rva probe_add)
 
 cp "$MOD_DLL" "$DIR/wsmod/mods/"
 export WSMOD_TRACE_RVA="$ADD_RVA"   # tells example_trace_c which function to hook (Wine inherits it)
@@ -63,8 +50,6 @@ expect() {
 expect_first_setting() {
     if [ "$(awk -v h="[$3]" '$0 == h { getline; print; exit }' "$2")" = "$4" ]; then echo "ok   $1"; else echo "FAIL $1 ($3 does not start with: $4)"; fail=1; fi
 }
-expect "program output: patched function returns 42"       "$DIR/stdout.txt" "value=42"
-expect "program output: refused patch left function alone" "$DIR/stdout.txt" "untouched=7"
 expect "program output: hooked function still correct"     "$DIR/stdout.txt" "add=5"
 if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3} \[[0-9]+\] ' "$DIR/wsmod.log")" -eq 0 ]; then
     echo "ok   log: every line starts with a timestamp"; else echo "FAIL log: line without timestamp"; fail=1; fi
@@ -72,8 +57,6 @@ if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]
 if grep -qE 'startup: WSMod [^ ,]+, image base' "$DIR/wsmod.log" && ! grep -qF 'startup: WSMod unknown,' "$DIR/wsmod.log"; then
     echo "ok   log: entry hook ran the startup sequence, with the build's version"
 else echo "FAIL log: no startup line with a version"; fail=1; fi
-expect "log: patch applied"                                "$DIR/wsmod.log"  "patch 'value_41_to_42' (rva $VALUE_RVA): applied"
-expect "log: mismatching patch skipped"                    "$DIR/wsmod.log"  "SKIPPED: bytes do not match"
 expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialised"
 expect "log: hook ran and saw the call"                    "$DIR/wsmod.log"  "example_trace_c: f(2, 3) -> 5"
 # Checks that a file does not contain a fixed string; prints "ok" or "FAIL", and sets fail on failure.
@@ -213,7 +196,6 @@ printf '%s\n' '[custom_server]' 'auth = test.example.org' 'language = en' > "$SE
 run_again stdout2.txt
 expect "edited: argv[0] is /auth"                     "$DIR/stdout2.txt" "argv0=/auth"
 expect "edited: argv[1] is the custom server"         "$DIR/stdout2.txt" "argv1=test.example.org"
-expect "edited: patches still apply"                  "$DIR/stdout2.txt" "value=42"
 expect "edited: file was kept, not recreated"         "$SETTINGS" "test.example.org"
 expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini"
 

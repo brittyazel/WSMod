@@ -14,9 +14,8 @@ WildStar64.exe starts
                                     then the list in performance/registry.c: job_workers, parallel_draws, parallel_poses, occlusion_cull, parallel_sorts, job_signals, texture_jobs;
                                     then the list in graphics/registry.c: ssao, shadows, terrain_fine_detail), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
-    3. apply wsmod/patches.ini     (manifest.c -> patch.c -> memory.c)
-    4. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
-    5. jump to the original entry point
+    3. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
+    4. jump to the original entry point
 ```
 
 Why the entry point: `DllMain` runs under the Windows loader lock, before other DLLs are initialised,
@@ -25,7 +24,7 @@ so loading mods or reading files there is unsafe. By the time the entry point ru
 ## Modules (one job each)
 
 The code has one dividing line: **tools versus what is done with them.** The core and platform provide the
-means to change the game (hooks, patches, mods, a startup order); a feature (a fix or an enhancement) is one
+means to change the game (hooks, code writes, mods, a startup order); a feature (a fix or an enhancement) is one
 specific change made with those means. Features never live inside the core, and the core never names a feature.
 
 Four layers, each allowed to use only those above it in this list:
@@ -37,7 +36,7 @@ Four layers, each allowed to use only those above it in this list:
   of hooking the same function each (`d3d11/hooks`, `game/messages`, `game/render_sort`), since MinHook hooks a function only once. It
   holds no feature's policy, and it never includes core or features.
 - `src/core/`: WSMod's own rules, written without touching Windows: what a feature is and how its settings files
-  work, the steps run at startup (the command-line chain, `patches.ini`), and the mods' API. Built on utils and
+  work, the steps run at startup (the command-line chain), and the mods' API. Built on utils and
   platform. No Windows headers (every call into Windows goes through platform), and it never includes a feature.
 - `src/features/<name>/`: one folder per feature, built on core, platform and utils. A feature may include Windows headers
   (to write the detour for a system API) but never another feature. `src/features/registry.c` is the one place that
@@ -49,7 +48,7 @@ Four layers, each allowed to use only those above it in this list:
 - `src/graphics/<name>/`: the same, for the features that change how the game renders (`ssao`, `shadows`,
   `terrain_fine_detail`). Same rules as `src/features/`, and a graphics feature includes no feature from any of the
   three folders. `src/graphics/registry.c` lists them.
-- `src/startup.c`: the startup order (features, then patches, then mods) and the entry-point hook. It is
+- `src/startup.c`: the startup order (features, then mods) and the entry-point hook. It is
   orchestration, so it is the one file allowed to use both core and features (all three registries). The proxy (`src/proxy/`) calls only
   `wsmod_startup_install()` and knows neither.
 
@@ -108,11 +107,9 @@ command line).
 | `settings` | read or create `wsmod/settings.ini` and `wsmod/diagnostics.ini` from the features' defaults (a new diagnostics.ini keeps what settings.ini sets), parse them, warn about typos and about a key the two set differently, hand each feature its section (diagnostics.ini looked in first) | no (the parsing is `utils/ini`, which is) |
 | `command_line` | the chain of steps that change the command line the game sees: features add steps, startup commits them once (one hook, however many features) | no |
 | `job_system` | the game's job system's worker count as `job_workers` set it at startup (it runs first; 0 when it is off), which the other features' `auto` thread counts follow, and the one rule for those counts (`wsmod_job_system_threads`: the main thread counted, so `auto` with 8 workers is the main thread and 7 of WSMod's; capped at the logical CPUs and 32) | n/a (a stored number) |
-| `manifest` | parse `patches.ini` into patch records | yes |
-| `patch` | check `expect`, then write; refuse on mismatch; apply a whole manifest file (read, parse, apply, log) | no |
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
 
-**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `features/registry.c`, then every one in `performance/registry.c`, then every one in `graphics/registry.c` that is not switched off (the graphics features run last, so `frame_probe` has hooked D3D11 before them), then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_patch_apply_file`, then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
+**Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `features/registry.c`, then every one in `performance/registry.c`, then every one in `graphics/registry.c` that is not switched off (the graphics features run last, so `frame_probe` has hooked D3D11 before them), then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
 
 **Features** (`src/features/`), the **performance features** (`src/performance/`: `job_workers`, `parallel_draws`, `parallel_poses`, `occlusion_cull`, `parallel_sorts`, `job_signals`, `texture_jobs`) and **graphics features** (`src/graphics/`, from `ssao` down)
 
@@ -200,9 +197,8 @@ features need the same hook, it becomes a shared one in platform that each regis
 ## Rules the code follows
 
 - Addresses are RVAs; never absolute.
-- A patch is applied only if the current bytes equal `expect` (wildcards allowed). Otherwise it is
-  skipped and the actual bytes are logged. Wrong build means no change.
-- A manifest with any error is rejected whole; a half-applied patch set is worse than none.
+- Game code is changed only after its bytes are checked against what this build has (wildcards allowed). Otherwise
+  the change is skipped and logged. Wrong build means no change.
 - Every failure is logged and leaves the game running unmodified.
 - The `WSModApi` table has static lifetime: mods keep the pointer.
 - MinHook is only named in `hook.c`.
@@ -212,7 +208,7 @@ features need the same hook, it becomes a shared one in platform that each regis
 - `tests/` mirrors `src/`: the host tests of `src/<path>/<module>.c` are in `tests/<path>/test_<module>.c`, each a
   program of its own built with ASan and UBSan and linked with only `src/utils/` and the modules it tests (`meson test
   -C buildDir --suite host`, or one by name, such as `ssao/rounds`). They cover `byte_pattern`, `text`, `ini`,
-  `cmdline`, `dxbc` (utils) and `manifest` (core); the `args_fixer` rule `strip_program_name`; every feature's `options` (each
+  `cmdline` and `dxbc` (utils); the `args_fixer` rule `strip_program_name`; every feature's `options` (each
   key shown in its default text, the text reading back as the defaults, and each feature's ranges and bad values,
   with the shared checks in `tests/support/options_check.c`); `cmdline_supply` (`custom_server`); `event_format`
   (`event_tracer`); `message_patch` (`message_injector`); `number_list` and `packed_world` (`packet_log`);
@@ -223,7 +219,7 @@ features need the same hook, it becomes a shared one in platform that each regis
   on a small shader with the game's signature compiled from `land_fixture.hlsl`); including malformed input and
   argument-injection attempts. `tests/support/check.h` has `CHECK`.
 - `tests/wine/run_wine_test.sh`: builds `probe.exe` and checks, from the program's output and the log, that
-  the proxy loads, the entry hook fires, a patch applies, a wrong-bytes patch is refused, and a mod's
+  the proxy loads, the entry hook fires, and a mod's
   hook runs and passes the call through; and settings.ini: it is created with every feature's
   defaults on first start, an edited file is used and kept, the uniform `enabled` switches a feature off, typos are
   warned about, a bad value or a broken file stops only the custom server's supplying;
@@ -232,5 +228,5 @@ features need the same hook, it becomes a shared one in platform that each regis
 ## Not done yet
 
 Graphics hooks (the game loads d3d9/d3d11/dxgi by full system path, so they cannot be proxied from
-the game folder; hook the stored function pointers instead), hook-by-manifest, a `wsmod.ini` for
+the game folder; hook the stored function pointers instead), a `wsmod.ini` for
 settings, and any real game fix.

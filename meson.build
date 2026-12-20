@@ -86,9 +86,7 @@ utils_sources = files(
 core_sources = files(
     'src/core/command_line.c',
     'src/core/job_system.c',
-    'src/core/manifest.c',
     'src/core/mod_loader.c',
-    'src/core/patch.c',
     'src/core/settings.c'
 )
 

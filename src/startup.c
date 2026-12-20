@@ -1,10 +1,9 @@
 // startup.c - what runs when, at startup
 //
 // Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook runs the shipped
-// features (the lists in features/registry.c, performance/registry.c, then graphics/registry.c), applies the byte
-// patches and the mods, in that order, and continues into the real entry point. This keeps real work out of DllMain,
-// which runs under the loader lock. This file only decides what runs and when; the work itself is in core and
-// features.
+// features (the lists in features/registry.c, performance/registry.c, then graphics/registry.c), then loads the mods,
+// and continues into the real entry point. This keeps real work out of DllMain, which runs under the loader lock.
+// This file only decides what runs and when; the work itself is in core and features.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -13,7 +12,6 @@
 
 #include "core/command_line.h"
 #include "core/mod_loader.h"
-#include "core/patch.h"
 #include "core/settings.h"
 #include "features/registry.h"
 #include "graphics/registry.h"
@@ -37,8 +35,6 @@
 #ifndef WSMOD_TARGET_EXE
 #define WSMOD_TARGET_EXE "WildStar64.exe"
 #endif
-
-#define PATCH_MANIFEST_PATH "wsmod\\patches.ini"
 
 /// The exe's entry point: takes nothing and returns the exit code, a 32-bit value.
 typedef uint32_t EntryPoint();
@@ -100,7 +96,7 @@ static void apply_features() {
     run_features(features, count);
 }
 
-/// Runs in place of the game's entry point, applies the features, patches and mods, then continues into
+/// Runs in place of the game's entry point, applies the features and loads the mods, then continues into
 /// the real entry point.
 ///
 /// @return Whatever the real entry point returns.
@@ -109,7 +105,6 @@ static uint32_t entry_detour() {
     wsmod_log("startup: the process was started with command line: %ls", wsmod_process_command_line());
     apply_features();
     wsmod_command_line_commit(); // the features that change the command line have each added a step
-    wsmod_patch_apply_file(PATCH_MANIFEST_PATH);
     wsmod_mod_loader_load_all();
     const uint32_t result = g_original_entry();
     wsmod_log("startup: the game's entry point returned %u", result);

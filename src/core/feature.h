@@ -1,10 +1,10 @@
 // feature - the contract between the core and a feature
 //
 // A feature is one self-contained change to the game's behaviour: a setting it applies, a bug it works around,
-// something it adds. The core owns WSMod's rules (settings, patches, mods) and the platform the means (hooks, memory,
-// the game's device); a feature owns only its own policy and is built on top of them. The core never names a
-// feature: the lists live in features/registry.c, performance/registry.c and graphics/registry.c, and startup.c runs
-// each in order, just before the byte patches and the mods.
+// something it adds. The core owns WSMod's rules (settings, the command line, mods) and the platform the means
+// (hooks, memory, the game's device); a feature owns only its own policy and is built on top of them. The core never
+// names a feature: the lists live in features/registry.c, performance/registry.c and graphics/registry.c, and
+// startup.c runs each in order, just before the mods.
 //
 // Each feature has a [section] named after it in wsmod/settings.ini, or, for a diagnostic (the DIAGNOSTICS group),
 // in wsmod/diagnostics.ini. Every feature accepts `enabled = yes|no` there; the core handles that, so a feature never
