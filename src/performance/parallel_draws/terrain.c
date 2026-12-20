@@ -146,7 +146,7 @@ static void record_terrain(const uint8_t* scene) {
         return;
     }
     WSModForkReport report;
-    if (!wsmod_recorders_fork(g_call_count, recorders, record_tiles, nullptr, nullptr, &report)) {
+    if (!wsmod_recorders_fork(g_call_count, recorders, record_tiles, nullptr, nullptr, false, &report)) {
         wsmod_game_renderer_give_up("a command list of the terrain could not be finished");
     }
     wsmod_record_cost_add(&g_cost, &report);

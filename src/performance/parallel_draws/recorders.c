@@ -14,6 +14,7 @@
 #include "../../platform/log.h"
 #include "../../platform/worker_pool.h"
 
+#include <stdatomic.h>
 #include <string.h>
 
 /// One thread's share of the recording: a copy of the renderer on its own deferred context, and the calls it draws.
@@ -36,6 +37,41 @@ static WSModD3D11State* g_state; ///< The immediate context's state at the fork.
 static uint8_t* g_fork_renderer;
 static WSModRecordRange* g_record;
 
+// a fork in any order: the recorders take runs of g_chunk calls from g_next until g_count is reached
+/// About this many runs for each recorder, so that one slowed down (sharing its core) takes fewer.
+static constexpr size_t RUNS_PER_RECORDER = 8;
+/// The fewest calls in a run: each run's first call sets all of its state.
+static constexpr size_t MIN_RUN = 4;
+static bool g_any_order;
+static size_t g_count;
+static size_t g_chunk;
+static atomic_size_t g_next;
+static WSModWorkWeight* g_weight;
+static const void* g_weight_context;
+
+/// A recorder's calls in a fork in any order: runs taken from the shared count until none is left; its share is
+/// set to how many calls it drew (from 0) and their weight, for the cost log.
+///
+/// @param recorder  The recorder.
+static void record_taken_runs(Recorder* recorder) {
+    size_t calls = 0;
+    uint64_t weight = 0;
+    for (;;) {
+        const size_t first = atomic_fetch_add_explicit(&g_next, g_chunk, memory_order_relaxed);
+        if (first >= g_count) {
+            break;
+        }
+        const size_t end = first + g_chunk < g_count ? first + g_chunk : g_count;
+        g_record(first, end);
+        calls += end - first;
+        for (size_t i = first; g_weight && i < end; i++) {
+            weight += g_weight(i, g_weight_context);
+        }
+    }
+    const WSModWorkRange drawn = {.first = 0, .end = calls, .weight = weight};
+    recorder->share = drawn;
+}
+
 /// Draws a recorder's share through its copy, from the state at the fork, into its command list.
 ///
 /// @param recorder  The recorder: its share is drawn, and its list, result, failures and times are set.
@@ -45,7 +81,12 @@ static void record_share(Recorder* recorder) {
     wsmod_d3d11_state_write(g_state, deferred, WSMOD_D3D11_STATE_ONTO_EMPTY); // as a command list starts
     wsmod_renderer_copy_refresh(recorder->copy, g_fork_renderer);
     wsmod_router_set_thread_copy(g_router, wsmod_renderer_copy_object(recorder->copy));
-    g_record(recorder->share.first, recorder->share.end);
+    if (g_any_order) {
+        record_taken_runs(recorder);
+    }
+    else {
+        g_record(recorder->share.first, recorder->share.end);
+    }
     wsmod_router_set_thread_copy(g_router, nullptr);
     wsmod_renderer_copy_close(recorder->copy); // nothing may stay mapped: FinishCommandList would fail on Windows
     recorder->list = nullptr;
@@ -144,10 +185,12 @@ size_t wsmod_recorders_count() {
     return g_recorder_count;
 }
 
-/// Reads the immediate context's state under the renderer's lock, records the shares on the pool (record_job), then
-/// under the lock again adds the copies' count growth and plays the successful lists back in order.
+/// Reads the immediate context's state under the renderer's lock, shares the calls out (or, in any order, sets up the
+/// shared count of runs), records the shares on the pool (record_job), then under the lock again adds the copies'
+/// count growth and plays the successful lists back in order.
 bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
-                          WSModWorkWeight* weight, const void* context, WSModForkReport* report) {
+                          WSModWorkWeight* weight, const void* context, const bool any_order,
+                          WSModForkReport* report) {
     uint8_t* renderer = wsmod_game_renderer_object();
     ID3D11DeviceContext1* immediate;
     memcpy(&immediate, renderer + WSMOD_RENDERER_CONTEXT1, sizeof immediate);
@@ -161,6 +204,14 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     g_fork_renderer = renderer;
     WSModWorkRange shares[WSMOD_MAX_RECORDERS];
     wsmod_work_share(count, recorders, weight, context, shares);
+    // written before the pool's threads are woken, which makes them visible to them
+    g_any_order = any_order && recorders > 1;
+    g_count = count;
+    const size_t chunk = count / (recorders * RUNS_PER_RECORDER);
+    g_chunk = chunk > MIN_RUN ? chunk : MIN_RUN;
+    atomic_store_explicit(&g_next, 0, memory_order_relaxed);
+    g_weight = weight;
+    g_weight_context = context;
     for (size_t i = 0; i < recorders; i++) {
         g_recorders[i].share = shares[i];
         ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);

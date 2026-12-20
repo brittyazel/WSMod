@@ -553,7 +553,7 @@ static void draw_model_run(WSModRecordCost* cost) {
             g_batch_base = first;
             WSModForkReport report;
             const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
-            if (!wsmod_recorders_fork(end - first, recorders, record_batches, batch_weight, nullptr, &report)) {
+            if (!wsmod_recorders_fork(end - first, recorders, record_batches, batch_weight, nullptr, false, &report)) {
                 wsmod_game_renderer_give_up("a command list of the models could not be finished");
                 allowed = false; // the rest of the pass is drawn here
             }
@@ -627,7 +627,8 @@ static void draw_any_order(WSModRecordCost* cost) {
     }
     WSModForkReport report;
     const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
-    if (!wsmod_recorders_fork(g_model_count, recorders, record_models, model_weight, nullptr, &report)) {
+    // the shadow map's depth does not depend on the order of its draws: taken in small runs as the recorders go
+    if (!wsmod_recorders_fork(g_model_count, recorders, record_models, model_weight, nullptr, true, &report)) {
         wsmod_game_renderer_give_up("a command list of the shadow map could not be finished");
     }
     if (g_pieces) {

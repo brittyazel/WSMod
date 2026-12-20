@@ -69,13 +69,17 @@ typedef struct {
 ///
 /// @param count      The calls; at least `recorders`.
 /// @param recorders  How many recorders to share them among (wsmod_work_recorders); at least 1.
-/// @param record     Draws a run of the calls.
+/// @param record     Draws a run of the calls, assuming nothing drawn before its first.
 /// @param weight     Each call's weight for sharing them out (work_plan), or nullptr for every call alike.
 /// @param context    Passed to `weight`.
+/// @param any_order  The calls' order does not matter (the shadow map's depth): instead of one run each, decided
+///                   beforehand, the recorders take small runs from a shared count as they go, so none waits for a
+///                   slower one; the runs land in the command lists in whatever order they were taken.
 /// @param report     Receives what the fork did.
 /// @return False if a command list could not be finished (its draws are lost): the caller gives up.
 [[nodiscard]] bool wsmod_recorders_fork(size_t count, size_t recorders, WSModRecordRange* record,
-                                        WSModWorkWeight* weight, const void* context, WSModForkReport* report);
+                                        WSModWorkWeight* weight, const void* context, bool any_order,
+                                        WSModForkReport* report);
 
 /// Call to find the copy that `renderer` is.
 ///
