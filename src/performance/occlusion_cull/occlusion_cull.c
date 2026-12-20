@@ -85,6 +85,9 @@ static constexpr size_t PROP_KEPT_FRAME = 0x46c;
 static constexpr ULONGLONG LOG_INTERVAL_MS = 10000;
 /// A grid read back more frames ago than this is not used.
 static constexpr uint64_t MAX_GRID_AGE = 4;
+/// Nor one captured longer ago than this, in milliseconds: the frames count only the world's renders, so across a
+/// loading screen a grid of the zone left behind would still count as a frame or two old. (4 frames at 20 FPS.)
+static constexpr uint64_t MAX_GRID_AGE_MS = 200;
 /// A depth buffer narrower than this is never the scene's.
 static constexpr UINT MIN_DEPTH_WIDTH = 256;
 /// A camera matrix must have at least this many of the game's six planes (the four sides; the near and far planes
@@ -157,7 +160,10 @@ static WSModFileSwitch g_off_switch;
 /// Hidden boxes are answered "not in view" this frame (set before g_active_scene, read after it).
 static atomic_bool g_culling;
 
-/// The scene being tested: the world's, while its main camera renders and the map is up; 0 otherwise.
+/// The scene being tested: the world's, while its main camera renders and the map is up; 0 otherwise. The shadow map
+/// renders the same scene and its prop list returns to the same address, but never inside this window: its render
+/// (FUN_140361040) and the main camera's (FUN_14035fc90) are separate calls on the thread that renders, and each
+/// waits for its jobs (the list builds) before it returns.
 static atomic_uintptr_t g_active_scene;
 static WSModOcclusionMap g_map;
 
@@ -612,8 +618,9 @@ static void build_map(const WSModOcclusionMatrix* camera) {
         g_log_no_grid++;
         return;
     }
+    // another scene's grid (a zone left behind) shows walls that are not there
     const uint64_t age = g_frame - tag.frame;
-    if (age > MAX_GRID_AGE) {
+    if (age > MAX_GRID_AGE || GetTickCount64() - tag.ms > MAX_GRID_AGE_MS || tag.scene != world_scene()) {
         g_log_old_grid++;
         return;
     }
@@ -679,7 +686,7 @@ static void log_counts() {
     wsmod_depth_readback_describe(depth, sizeof depth);
     const double mapped = g_log_mapped ? (double)g_log_mapped : 1.0;
     wsmod_log("occlusion_cull (%s): %llu frames, a map in %llu (no camera %llu, no grid yet %llu, grid too "
-              "old %llu); grid %.1f frames old, %.0f%% of cells covered, map built in %.3f ms; %s; %s; depth %s; "
+              "old or another scene's %llu); grid %.1f frames old, %.0f%% of cells covered, map built in %.3f ms; %s; %s; depth %s; "
               "captured %llu (GPU behind %llu, unreadable %llu, failed %llu, no depth buffer %llu, no stage-1 call %llu); other "
               "scenes %llu",
               g_off_switch.on ? "off: the switch file" : g_options.debug_count_only ? "counting only" : "culling",
@@ -920,6 +927,8 @@ static uint64_t main_view_detour(uint8_t* scene) {
     g_log_frames++;
     memset(&g_tag, 0, sizeof g_tag);
     g_tag.frame = g_frame;
+    g_tag.scene = scene;
+    g_tag.ms = now;
     WSModOcclusionMatrix inverse; // only to know it has one: the map inverts it in double precision itself
     g_have_camera = find_camera(scene, &g_tag.view_projection, &g_tag.scale) &&
         wsmod_occlusion_invert(&g_tag.view_projection, &inverse);

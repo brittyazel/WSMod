@@ -27,6 +27,8 @@ typedef struct {
     WSModOcclusionMatrix view_projection;
     WSModOcclusionDepthScale scale;
     uint64_t frame; ///< The caller's frame count.
+    const void* scene; ///< The scene it was rendered for.
+    uint64_t ms; ///< When it was captured (GetTickCount64).
 } WSModDepthReadbackTag;
 
 /// Why wsmod_depth_readback_capture did not capture.
