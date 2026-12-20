@@ -155,6 +155,7 @@ performance_sources = files(
     'src/performance/job_signals/signal_gate.c',
     'src/performance/job_workers/job_workers.c',
     'src/performance/job_workers/level_dispatch.c',
+    'src/performance/job_workers/main_help.c',
     'src/performance/job_workers/options.c',
     'src/performance/occlusion_cull/depth_readback.c',
     'src/performance/occlusion_cull/occlusion_cull.c',

@@ -33,7 +33,9 @@ typedef struct {
 #define WSMOD_JOB_WORKERS_DESCRIPTION \
     "# On by default. The game starts one job-system worker thread per logical CPU, and they all take turns at\n" \
     "# one lock: with many CPUs they spend much of the frame waiting for each other. This starts fewer. And\n" \
-    "# while the workers update the scene's objects, the main thread waits idle: this has it update them too.\n"
+    "# while the workers update the scene's objects, the main thread waits idle: this has it update them too,\n" \
+    "# and run itself any job it waits for that no worker has picked up yet. Creating the file\n" \
+    "# wsmod\\main_helps_off in the game folder leaves those waits to the game while it exists.\n"
 
 /// The text of the [job_workers] section for a new settings.ini, without the [job_workers] line. It reads back as
 /// the defaults; a test checks that.
@@ -46,7 +48,7 @@ typedef struct {
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_JOB_WORKERS_DIAGNOSTICS_SETTINGS \
     "# for checking it: yes = log every 10 seconds how many groups of objects the main thread and the workers\n" \
-    "# updated, and how big\n" \
+    "# updated, and how big, and how many job waits the main thread helped with\n" \
     "debug_log_levels = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

@@ -3,7 +3,8 @@
 // Hooks kernel32!GetSystemInfo. When it is called from the one place where the job system sizes its pool of
 // worker threads (FUN_1401c80a0, build 16042), the processor count it reports is lowered to the configured
 // number; every other caller gets the real answer. The call site's bytes are checked first, so a different build
-// of the game is left alone.
+// of the game is left alone. Then it installs the object update's level hand-off (level_dispatch) and the main
+// thread's job waits (main_help).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -11,6 +12,7 @@
 #include "job_workers.h"
 
 #include "level_dispatch.h"
+#include "main_help.h"
 #include "options.h"
 
 #include "../../core/job_system.h"
@@ -76,6 +78,8 @@ static void apply(const WSModIniSection* settings) {
 
     // the object update's levels: independent of the worker count, so done first (it logs what it did)
     (void)wsmod_level_dispatch_install(options.debug_log_levels);
+    // the main thread's job waits: it runs a queued job it waits for (it logs what it did)
+    (void)wsmod_main_help_install(options.debug_log_levels);
 
     const uint8_t* call_site = wsmod_game_image_rva_to_ptr(CALL_RVA, sizeof CALL_BYTES);
     if (!wsmod_game_image_matches(CALL_RVA, CALL_BYTES, sizeof CALL_BYTES)) {
