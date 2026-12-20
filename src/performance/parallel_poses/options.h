@@ -9,13 +9,11 @@
 #ifndef WSMOD_PARALLEL_POSES_OPTIONS_H
 #define WSMOD_PARALLEL_POSES_OPTIONS_H
 
+#include "../../core/job_system.h"
 #include "../../utils/ini.h"
 
 #include <stddef.h>
 #include <stdint.h>
-
-/// The most threads: `threads` is capped at it, and at the logical CPUs.
-#define WSMOD_PARALLEL_POSES_MAX_THREADS 32
 
 /// The keys of the [parallel_poses] section, ending with a nullptr.
 extern const char* const WSMOD_PARALLEL_POSES_KEYS[];
@@ -23,7 +21,7 @@ extern const char* const WSMOD_PARALLEL_POSES_KEYS[];
 /// The settings read from the [parallel_poses] section.
 typedef struct {
     bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
-    uint32_t threads; ///< Otherwise: how many threads evaluate the poses ahead (capped, never refused).
+    uint32_t threads; ///< Otherwise: how many threads evaluate the poses, the main thread counted (1: it alone).
     bool debug_log_cost; ///< Log how many poses were evaluated ahead, and how long the main thread waited for them.
     bool debug_check; ///< Evaluate each pose evaluated ahead again the game's way, and count the differences.
     bool debug_log_visibility; ///< Log the pose updates by whether their models were drawn (parallel_draws' passes).
@@ -40,9 +38,10 @@ typedef struct {
 /// The text of the [parallel_poses] section for a new settings.ini, without the [parallel_poses] line. It reads
 /// back as the defaults; a test checks that.
 #define WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS \
-    "# how many threads work out the poses (auto = as many as the game's job system has workers: job_workers'\n" \
-    "# workers, or one per logical CPU when job_workers is off). A larger number is capped at the logical\n" \
-    "# CPUs, at most " WSMOD_INI_TEXT(WSMOD_PARALLEL_POSES_MAX_THREADS) "\n" \
+    "# how many threads work out the poses, the main thread counted (1 = the main thread alone, which works\n" \
+    "# nothing out ahead; auto = as many as the game's job system has workers: job_workers' workers, or one per\n" \
+    "# logical CPU when job_workers is off; with 8, the main thread and 7 more). A larger number is capped at\n" \
+    "# the logical CPUs, at most " WSMOD_INI_TEXT(WSMOD_JOB_SYSTEM_MAX_THREADS) "\n" \
     "threads = auto\n"
 
 /// The section of diagnostics.ini: the debugging keys.
@@ -66,16 +65,5 @@ typedef struct {
 /// @return False if a value is wrong: log `err` and leave the game as it was.
 [[nodiscard]] bool wsmod_parallel_poses_options_read(const WSModIniSection* section, WSModParallelPosesOptions* out,
                                                      char* err, size_t err_size);
-
-/// Call to work out how many threads evaluate the poses.
-///
-/// @param options       The settings.
-/// @param job_workers   The job system's workers as job_workers set them (wsmod_job_system_workers), or 0 when it
-///                      did not: then the game's own count, one per logical CPU.
-/// @param logical_cpus  The machine's logical CPUs.
-/// @return The setting, or for auto the job system's workers; at least 1, at most the logical CPUs and
-///         WSMOD_PARALLEL_POSES_MAX_THREADS.
-[[nodiscard]] uint32_t wsmod_parallel_poses_threads(const WSModParallelPosesOptions* options, uint32_t job_workers,
-                                                    uint32_t logical_cpus);
 
 #endif

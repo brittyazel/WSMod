@@ -72,8 +72,8 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("parallel_draws: the renderer's code is not the build this knows, nothing changed");
         return;
     }
-    const uint32_t recorders = wsmod_parallel_draws_recorders(&options, wsmod_job_system_workers(),
-                                                              wsmod_process_logical_cpus());
+    const uint32_t recorders = wsmod_job_system_threads(options.threads_auto, options.threads,
+                                                        wsmod_process_logical_cpus());
     const uint32_t threads = recorders - 1; // the main thread is one of them
     wsmod_game_renderer_install(threads);
     if (!AddVectoredExceptionHandler(1, log_crash)) {

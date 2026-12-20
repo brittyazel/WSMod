@@ -998,9 +998,10 @@ static void apply(const WSModIniSection* settings) {
     g_site_returns[SITE_TERRAIN] = base + TERRAIN_CALL_RVA + CALL_LENGTH;
     g_stage_return = base + STAGE_CALL_RVA + STAGE_CALL_LENGTH;
     g_options = options;
-    const uint32_t threads = wsmod_occlusion_cull_threads(&options, wsmod_job_system_workers(),
-                                                          wsmod_process_logical_cpus());
-    g_pool = wsmod_worker_pool_create(threads, "occlusion_cull map");
+    // the main thread counted: it builds the first share of the map's rows
+    const uint32_t threads = wsmod_job_system_threads(options.threads_auto, options.threads,
+                                                      wsmod_process_logical_cpus()) - 1;
+    g_pool = threads > 0 ? wsmod_worker_pool_create(threads, "occlusion_cull map") : nullptr;
     g_shares = g_pool ? wsmod_worker_pool_threads(g_pool) + 1 : 1;
     g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off", 1000);

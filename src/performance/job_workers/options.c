@@ -16,15 +16,10 @@ bool wsmod_job_workers_options_read(const WSModIniSection* section, WSModJobWork
                                     const size_t err_size) {
     memset(out, 0, sizeof *out);
     out->workers_auto = true;
-    // any number: too many is capped where the count is worked out, not refused
-    if (!wsmod_ini_section_uint_or_auto(section, "workers", 0, UINT32_MAX, &out->workers_auto, &out->workers, err,
-                                        err_size)) {
-        return false;
-    }
-    if (!out->workers_auto && out->workers == 0) {
-        out->workers_auto = true; // 0 meant auto before auto was a word
-    }
-    return wsmod_ini_section_flag(section, "debug_log_levels", &out->debug_log_levels, err, err_size);
+    // any number from 1 (0 is refused: auto took its place); too many is capped where the count is worked out
+    return wsmod_ini_section_uint_or_auto(section, "workers", 1, UINT32_MAX, &out->workers_auto, &out->workers, err,
+                                          err_size) &&
+        wsmod_ini_section_flag(section, "debug_log_levels", &out->debug_log_levels, err, err_size);
 }
 
 /// Takes the setting, or for auto one per physical core (half of `game_count` when the cores are unknown, as most

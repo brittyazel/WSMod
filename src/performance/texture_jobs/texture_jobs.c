@@ -568,8 +568,11 @@ static void apply(const WSModIniSection* settings) {
     InitializeSListHead(&g_free_jobs);
     wsmod_light_jobs_init(&g_host);
 
-    const uint32_t wanted = wsmod_texture_jobs_threads(&g_options, wsmod_job_system_workers(),
-                                                       wsmod_process_logical_cpus());
+    // counted as the other features count theirs, the main thread one of them, though it runs none of this work: so
+    // one less of WSMod's, and at least one
+    const uint32_t given = wsmod_job_system_threads(g_options.threads_auto, g_options.threads,
+                                                    wsmod_process_logical_cpus());
+    const uint32_t wanted = given > 1 ? given - 1 : 1;
     uint32_t started = 0;
     for (uint32_t index = 0; index < wanted; index++) {
         const HANDLE thread = CreateThread(nullptr, 0, pool_loop, nullptr, 0, nullptr);

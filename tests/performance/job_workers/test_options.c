@@ -11,8 +11,8 @@
 
 OPTIONS_READER(read_job_workers, WSModJobWorkersOptions, wsmod_job_workers_options_read)
 
-/// Runs the checks every feature's options get, with debug_log_levels only in diagnostics.ini; workers unset, auto or 0
-/// means auto, a number is kept even past what the game would start, and text is refused.
+/// Runs the checks every feature's options get, with debug_log_levels only in diagnostics.ini; workers unset or auto
+/// means auto, 0 is refused, a number is kept even past what the game would start, and text is refused.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_JOB_WORKERS_DEFAULT_SETTINGS
@@ -27,8 +27,7 @@ static void test_options() {
         !options.workers_auto && options.workers == 6);
     CHECK(read_options("job_workers", "workers = auto\n", read_job_workers, &options, err, sizeof err) &&
         options.workers_auto);
-    CHECK(read_options("job_workers", "workers = 0\n", read_job_workers, &options, err, sizeof err) &&
-        options.workers_auto); // as older settings files have it
+    CHECK(rejects("job_workers", read_job_workers, "workers = 0\n", "expected auto or a number from 1"));
     CHECK(read_options("job_workers", "workers = 64\n", read_job_workers, &options, err, sizeof err) &&
         !options.workers_auto && options.workers == 64); // too many: capped later, not refused
     CHECK(rejects("job_workers", read_job_workers, "workers = some\n", "expected auto or a number"));

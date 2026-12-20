@@ -24,7 +24,7 @@ extern const char* const WSMOD_JOB_WORKERS_KEYS[];
 
 /// The settings read from the [job_workers] section.
 typedef struct {
-    bool workers_auto; ///< `workers = auto` (the default, or 0 in older settings files): one per physical core.
+    bool workers_auto; ///< `workers = auto` (the default): one per physical core.
     uint32_t workers; ///< Otherwise: how many worker threads the game's job system gets (capped, never refused).
     bool debug_log_levels; ///< Log the levels' sizes every 10 seconds.
 } WSModJobWorkersOptions;

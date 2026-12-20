@@ -23,20 +23,3 @@ bool wsmod_parallel_poses_options_read(const WSModIniSection* section, WSModPara
         wsmod_ini_section_flag(section, "debug_check", &out->debug_check, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_log_visibility", &out->debug_log_visibility, err, err_size);
 }
-
-/// The setting, or for auto the job system's workers (the game's own count when job_workers did not set them), kept
-/// between 1 and the cap.
-uint32_t wsmod_parallel_poses_threads(const WSModParallelPosesOptions* options, const uint32_t job_workers,
-                                      const uint32_t logical_cpus) {
-    const uint32_t cap = logical_cpus < WSMOD_PARALLEL_POSES_MAX_THREADS
-                             ? logical_cpus
-                             : WSMOD_PARALLEL_POSES_MAX_THREADS;
-    uint32_t wanted = options->threads;
-    if (options->threads_auto) {
-        wanted = job_workers != 0 ? job_workers : cap;
-    }
-    if (wanted > cap) {
-        wanted = cap;
-    }
-    return wanted != 0 ? wanted : 1;
-}

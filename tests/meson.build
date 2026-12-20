@@ -38,6 +38,7 @@ host_tests = [
     ['utils/interval', 'utils/test_interval.c', []],
     ['utils/text', 'utils/test_text.c', []],
     ['core/manifest', 'core/test_manifest.c', files(src / 'core/manifest.c')],
+    ['core/job_system', 'core/test_job_system.c', files(src / 'core/job_system.c')],
     ['args_fixer/strip_program_name', 'features/args_fixer/test_strip_program_name.c',
      files(src / 'features/args_fixer/strip_program_name.c')],
     ['custom_server/cmdline_supply', 'features/custom_server/test_cmdline_supply.c',

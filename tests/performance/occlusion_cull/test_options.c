@@ -34,25 +34,10 @@ static void test_options() {
         sizeof err) && options.debug_count_only);
 }
 
-/// wsmod_occlusion_cull_threads gives auto the job system's workers (the logical CPUs when job_workers did not set
-/// them), and caps auto or a set number at the logical CPUs and 32.
-static void test_threads() {
-    const WSModOcclusionCullOptions automatic = {.threads_auto = true};
-    CHECK(wsmod_occlusion_cull_threads(&automatic, 8, 16) == 8);
-    CHECK(wsmod_occlusion_cull_threads(&automatic, 0, 16) == 16);
-    CHECK(wsmod_occlusion_cull_threads(&automatic, 0, 64) == 32);
-    CHECK(wsmod_occlusion_cull_threads(&automatic, 8, 4) == 4);
-    const WSModOcclusionCullOptions set = {.threads = 3};
-    CHECK(wsmod_occlusion_cull_threads(&set, 8, 16) == 3);
-    const WSModOcclusionCullOptions many = {.threads = 64};
-    CHECK(wsmod_occlusion_cull_threads(&many, 8, 16) == 16);
-}
-
-/// Runs test_options and test_threads.
+/// Runs test_options.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
-    test_threads();
     return check_report();
 }

@@ -583,8 +583,14 @@ static void apply(const WSModIniSection* settings) {
         g_min_pose_ticks = ticks > 0 ? ticks : 1;
     }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_poses_off", 1000);
-    const uint32_t threads = wsmod_parallel_poses_threads(&options, wsmod_job_system_workers(),
-                                                          wsmod_process_logical_cpus());
+    // the main thread counted: it evaluates what the pool has not started when it needs a pose
+    const uint32_t threads = wsmod_job_system_threads(options.threads_auto, options.threads,
+                                                      wsmod_process_logical_cpus()) - 1;
+    if (threads == 0) {
+        wsmod_log("parallel_poses: threads = 1 is the main thread alone, which evaluates nothing ahead; nothing "
+                  "changed");
+        return;
+    }
     if (!wsmod_hook_install(POSE_RVA, (void*)pose_detour, (void**)&g_real_pose)) {
         wsmod_log("parallel_poses: hook failed, nothing changed");
         return;
@@ -603,7 +609,8 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("parallel_poses: hook failed, nothing evaluated ahead");
         return;
     }
-    wsmod_log("parallel_poses: hooked the world update's bone lookups; %u threads evaluate their poses ahead%s",
+    wsmod_log("parallel_poses: hooked the world update's bone lookups; %u threads besides the main one evaluate "
+              "their poses ahead%s",
               threads, options.debug_check ? " (check mode: each is evaluated again the game's way)" : "");
 }
 

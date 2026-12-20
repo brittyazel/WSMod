@@ -17,25 +17,8 @@ bool wsmod_parallel_draws_options_read(const WSModIniSection* section, WSModPara
     memset(out, 0, sizeof *out);
     out->threads_auto = true;
     // any number: too many is capped where the count is worked out, not refused
-    return wsmod_ini_section_uint_or_auto(section, "threads", 0, UINT32_MAX, &out->threads_auto, &out->threads, err,
+    return wsmod_ini_section_uint_or_auto(section, "threads", 1, UINT32_MAX, &out->threads_auto, &out->threads, err,
                                           err_size) &&
         wsmod_ini_section_flag(section, "debug_log_cost", &out->debug_log_cost, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_log_passes", &out->debug_log_passes, err, err_size);
-}
-
-/// The setting, or for auto the job system's workers (the game's own count when job_workers did not set them), kept
-/// between 1 and the cap.
-uint32_t wsmod_parallel_draws_recorders(const WSModParallelDrawsOptions* options, const uint32_t job_workers,
-                                        const uint32_t logical_cpus) {
-    const uint32_t cap = logical_cpus < WSMOD_PARALLEL_DRAWS_MAX_RECORDERS
-                             ? logical_cpus
-                             : WSMOD_PARALLEL_DRAWS_MAX_RECORDERS;
-    uint32_t wanted = options->threads;
-    if (options->threads_auto) {
-        wanted = job_workers != 0 ? job_workers : cap;
-    }
-    if (wanted > cap) {
-        wanted = cap;
-    }
-    return wanted != 0 ? wanted : 1;
 }
