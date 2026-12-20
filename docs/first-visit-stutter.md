@@ -283,7 +283,10 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   **Re-tested once the lock was quiet** (late 2026-12-19): an A/B of the render queue's sort alone (the switch
   `wsmod\queue_sort_off` of a test build, ten 30 s windows in the busy city spot, the scene lists still sorted by
   WSMod) was a tie, the game's job sort 1.7% ahead within the windows' ±6%. `parallel_sorts` was removed (e25b353),
-  then brought back at the user's request.
+  then brought back at the user's request. Then the whole feature (both sorts, switched together by `wsmod\parallel_sorts_off`, ten
+  30 s windows in the same spot, frame rate from `parallel_draws`' main pass) measured 56.9 FPS on against 55.1 off
+  (+1.8, +3.3%), every on window above both off windows beside it. Since the render queue's sort alone was a tie, the
+  gain most likely comes from the scene-list sorts (not measured apart).
 - **Who waits for the done signals** (probe, 2026-12-19; **measured**). One run, about a minute: the world load and
   about 45 s in the world. Of the done events' signals (all from `FUN_1401c6280`, all under the job lock), **80% had no
   thread waiting**: 231,000 against 57,000. Those cost **about 20 µs each** (85% took 10-50 µs), while a signal with a
