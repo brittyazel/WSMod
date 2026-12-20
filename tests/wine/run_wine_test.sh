@@ -311,7 +311,7 @@ expect "enabled = yes: winhttp_timeout reports its limit" "$DIR/wsmod.log" "winh
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_poses refuses a different build" "$DIR/wsmod.log" "parallel_poses: the world update's code is not the build this knows, nothing changed"
 expect "enabled = yes: occlusion_cull refuses a different build" "$DIR/wsmod.log" "occlusion_cull: the scene's code is not the build this knows, nothing changed"
-expect "enabled = yes: parallel_sorts refuses a different build" "$DIR/wsmod.log" "parallel_sorts: the render queue's comparisons are not the build this knows, nothing changed"
+expect "enabled = yes: parallel_sorts refuses a different build" "$DIR/wsmod.log" "parallel_sorts: the scene's list sorts are not the build this knows, nothing changed"
 expect "enabled = yes: job_signals refuses a different build" "$DIR/wsmod.log" "job_signals: the game's event code is not the build this knows, nothing changed"
 expect "enabled = yes: texture_jobs refuses a different build" "$DIR/wsmod.log" "texture_jobs: the game's job code is not the build this knows, nothing changed"
 

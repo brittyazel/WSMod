@@ -14,9 +14,7 @@
 #include "texture_jobs/texture_jobs.h"
 
 // the order they run in: job_workers first, as it says how many workers the job system gets, which the others'
-// `auto` thread counts follow (wsmod_job_system_workers); parallel_sorts after parallel_draws, so at the render
-// queue's sort (game/render_sort, handlers in the order registered) parallel_draws decides first which recorded pass
-// stays unsorted
+// `auto` thread counts follow (wsmod_job_system_workers)
 static const WSModFeature* const FEATURES[] = {
         &wsmod_job_workers_feature,
         &wsmod_parallel_draws_feature,

@@ -19,23 +19,23 @@ extern const char* const WSMOD_PARALLEL_SORTS_KEYS[];
 /// The settings read from the [parallel_sorts] section.
 typedef struct {
     bool debug_log_counts; ///< Log every 10 seconds how many lists were sorted and what it cost.
-    bool debug_check; ///< Check each sort's order against the game's comparison, pair by pair.
+    bool debug_check; ///< Check each sorted list's order against its comparison, pair by pair, and its links.
 } WSModParallelSortsOptions;
 
 /// The comment written above the [parallel_sorts] line in a new settings.ini.
 #define WSMOD_PARALLEL_SORTS_DESCRIPTION \
-    "# Off by default: experimental. Before drawing, the game sorts what it draws by splitting the list into\n" \
-    "# tiny jobs, and every job waits its turn at one lock that all of the game's threads share.\n" \
-    "# This sorts the render queue and two of the scene's lists without the game's jobs, in the same order, so\n" \
-    "# the game's threads wait less for each other. Creating the file wsmod\\parallel_sorts_off in the game folder\n" \
-    "# turns it off while the game runs (deleting it turns it back on), to compare.\n"
+    "# Off by default: experimental. Every frame the game sorts two of the scene's lists by splitting each into\n" \
+    "# tiny jobs, and every job waits its turn at one lock that all of the game's threads share. This sorts\n" \
+    "# them without the game's jobs, in the same order, so the game's threads wait less for each other.\n" \
+    "# Creating the file wsmod\\parallel_sorts_off in the game folder turns it off while the game runs (deleting\n" \
+    "# it turns it back on), to compare.\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_PARALLEL_SORTS_DIAGNOSTICS_SETTINGS \
     "# yes = log every 10 seconds how many lists were sorted, how long it took and how many were left to the game\n" \
     "debug_log_counts = no\n" \
-    "# yes = check every sort's order against the game's own comparison (costs ~0.2 ms a sort; with\n" \
-    "# debug_log_counts, the log shows any pair found out of order)\n" \
+    "# yes = check every sorted list's order against its comparison, and its links (with debug_log_counts,\n" \
+    "# the log shows any pair found out of order)\n" \
     "debug_check = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

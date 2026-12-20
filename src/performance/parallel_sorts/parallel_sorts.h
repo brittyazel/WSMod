@@ -1,27 +1,21 @@
-// parallel_sorts - the game's per-frame sorts, done without the game's job system
+// parallel_sorts - two of the scene's per-frame list sorts, done without the game's job system
 //
-// Before the game draws a pass of its render queue, it sorts the pass's items (FUN_1407c2470) by splitting the list
-// into pieces it sorts as jobs and merging those as jobs, and every job takes the job system's one global lock several
-// times (to be made, started, finished and freed, its waiters woken while the lock is held), so every thread of the
-// game queues behind them. In a busy city spot that was ~735 jobs a second (~10 a frame, ~14% of the job system's
-// traffic; counted 2026-12-19). Two sorts of the scene's lists run the same job-based list sort, ~2,800 jobs a second
-// more (FUN_140370f00, FUN_140371550).
+// Every frame the game sorts two of the scene's lists (FUN_140370f00, FUN_140371550) with its job-based list sort: a
+// list of more than 64 items is cut into pieces sorted as jobs and merged as jobs, and every job takes the job system's
+// one global lock several times (to be made, started, finished and freed, its waiters woken while the lock is held),
+// so every thread of the game queues behind them: ~2,800 jobs a second in a busy city spot (counted 2026-12-19). Their
+// comparisons are a few fields, so the jobs cost more than the sorting: scene_sort sorts each list whole on the calling
+// thread with the game's own list sort, as the game does for a list of 64 items or fewer, in the same order. Measured
+// in the busy city spot (ten 30 s windows on and off): 56.9 against 55.1 FPS (+3.3%).
 //
-// This sorts the render queue's lists instead with queue_sort: a stable merge sort over keys read once per item, the
-// game's comparison (FUN_1407c23a0) called only for items whose keys are equal, so the order is the game's. It acts
-// through game/render_sort, the hook it shares with parallel_draws (which leaves the shadow map's recorded pass
-// unsorted; registered first, it decides first). One thread sorts at a time; a list sorted on another thread at the
-// same moment, or with a comparison queue_sort does not know, is left to the game. Standing in the busy city spot with
-// parallel_draws on, sorting the main scene's pass this way cut the threads' waits for the lock by a third (main
-// thread) to two thirds (the others) and took the frame rate from ~67 to ~73. It did not change the frame rate's dip
-// when running into a place for the first time in a session.
+// It also sorted the render queue's lists (queue_sort, FUN_1407c2470) until 2026-12-20: that sort's comparisons are
+// costly (models' materials and textures through virtual calls, ~35,000 a frame in a city), and once job_signals and
+// texture_jobs had quietened the job lock, the game's own sort, spread over its workers, did better. Measured that day:
+// 55.6 against 56.4 FPS with the game sorting, and the main thread on the CPU 80.7% against 74.4% (queue_sort and the
+// game's comparison it called were ~73 ms of every second of it). Removed; the render queue is the game's again.
 //
-// The scene's two lists (scene_sort) have comparisons of a few fields, so the jobs cost more than the sorting: each
-// list is sorted whole on the calling thread with the game's own list sort, as the game does for a list of 64 items
-// or fewer, in the same order.
-//
-// Off by default: experimental. The file wsmod\parallel_sorts_off leaves every sort to the game while it is there
-// (the scene's lists follow it from the next frame's render queue sort).
+// Off by default: experimental. The file wsmod\parallel_sorts_off leaves the sorts to the game while it is there,
+// looked for once a second by the feature's own thread, which also logs the counts (debug_log_counts).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
