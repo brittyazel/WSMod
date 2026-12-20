@@ -72,4 +72,21 @@ void wsmod_stack_log_context(const char* reason, const void* context);
 /// @param visitor           Called for each frame of that thread, or nullptr for none.
 void wsmod_stack_log_all_threads(uint32_t detail_thread_id, WSModFrameVisitor visitor);
 
+/// Says whether an access violation on the calling thread is the watcher's to log, and what to add about it. It runs
+/// inside the exception handler: keep it to reading the watcher's own state.
+///
+/// @param detail       Receives a short note for the log line (which thread it is, say), or is left empty.
+/// @param detail_size  Size of `detail`, in bytes.
+/// @return True to log it.
+typedef bool WSModCrashFilter(char* detail, size_t detail_size);
+
+/// Call once, from a feature's apply, to have the first access violation that `filter` claims logged as
+/// "<owner>: access violation at ...", with the thread, the note, the registers that hold a call's arguments and the
+/// stack. The exception then goes on as it would have: this only logs.
+///
+/// @param owner   Who watches, for the log (a feature's name; it must live as long as the process).
+/// @param filter  Says which access violations are the owner's.
+/// @return False if it cannot watch (no room for another watcher, or the handler cannot be added); nothing is logged.
+[[nodiscard]] bool wsmod_stack_watch_access_violations(const char* owner, WSModCrashFilter* filter);
+
 #endif

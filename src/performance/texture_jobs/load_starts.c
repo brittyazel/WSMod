@@ -10,6 +10,8 @@
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../platform/spin.h"
+#include "../../utils/atomics.h"
 
 #include <windows.h>
 
@@ -156,9 +158,7 @@ static uint32_t start_detour(void* loader, const uint32_t kind, const wchar_t* n
     atomic_store_explicit(&start->state, WAITING, memory_order_release);
     g_tail++;
     const uint32_t queued = atomic_fetch_add_explicit(&g_queued, 1, memory_order_release) + 1;
-    if (queued > atomic_load_explicit(&g_queue_max, memory_order_relaxed)) {
-        atomic_store_explicit(&g_queue_max, queued, memory_order_relaxed);
-    }
+    wsmod_atomics_raise_u32(&g_queue_max, queued);
     ReleaseSRWLockExclusive(&g_lock);
     WakeConditionVariable(&g_added);
     atomic_fetch_add_explicit(&g_handed, 1, memory_order_relaxed);
@@ -204,9 +204,10 @@ static uint64_t ready_detour(void* loader, const uint32_t* budget) {
         run(found, false); // ours until DONE: our thread does not move g_head past a start before it is DONE
     }
     else {
+        uint32_t round = 0;
         while (atomic_load_explicit(&found->state, memory_order_acquire) != DONE &&
             atomic_load_explicit(&found->generation, memory_order_relaxed) == generation) {
-            SwitchToThread();
+            wsmod_spin_wait(&round, 0); // a start takes a while: yield at once
         }
     }
     return g_real_ready(loader, budget);
@@ -253,14 +254,13 @@ static DWORD WINAPI starter(void* unused) {
             const int64_t before = wsmod_clock_ticks();
             const int64_t waited = before - start->queued_at;
             atomic_fetch_add_explicit(&g_wait_ticks, waited, memory_order_relaxed);
-            if (waited > atomic_load_explicit(&g_wait_max_ticks, memory_order_relaxed)) {
-                atomic_store_explicit(&g_wait_max_ticks, waited, memory_order_relaxed);
-            }
+            wsmod_atomics_raise_i64(&g_wait_max_ticks, waited);
             run(start, true);
         }
         else {
+            uint32_t round = 0;
             while (atomic_load_explicit(&start->state, memory_order_acquire) != DONE) {
-                SwitchToThread();
+                wsmod_spin_wait(&round, 0); // a start takes a while: yield at once
             }
         }
         free(start->name);

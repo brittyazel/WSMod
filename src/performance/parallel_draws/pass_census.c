@@ -5,10 +5,9 @@
 
 #include "pass_census.h"
 
-#include "render_queue.h"
-
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/render_sort.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
 
@@ -18,14 +17,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/// The queue: the first item of each pass's list at +8 * pass. An item: the passes it is in (a bit mask, +0x08),
-/// its handler (+0x18: an object embedded in the model renderer, whose vtable's four functions are an unused one,
-/// sort, can-batch and draw), the next item (+0x28).
-static constexpr size_t ITEM_MASK = 0x08;
-static constexpr size_t ITEM_HANDLER = 0x18;
-static constexpr size_t ITEM_NEXT = 0x28;
-/// The handler's draw: the fourth function of its vtable.
-static constexpr size_t HANDLER_DRAW = 3;
 
 /// What is counted for one call site and pass.
 #define MAX_SITES 48
@@ -78,20 +69,20 @@ static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const
     const uint8_t* item;
     memcpy(&item, queue + (size_t)pass * 8, sizeof item);
     const void* last_handler = nullptr;
-    for (; item; memcpy(&item, item + ITEM_NEXT, sizeof item)) {
+    for (; item; memcpy(&item, item + WSMOD_RENDER_ITEM_NEXT, sizeof item)) {
         uint32_t item_mask;
-        memcpy(&item_mask, item + ITEM_MASK, sizeof item_mask);
+        memcpy(&item_mask, item + WSMOD_RENDER_ITEM_MASK, sizeof item_mask);
         if ((item_mask & mask) == 0) {
             continue;
         }
         const void* const* const* handler;
-        memcpy(&handler, item + ITEM_HANDLER, sizeof handler);
+        memcpy(&handler, item + WSMOD_RENDER_ITEM_HANDLER, sizeof handler);
         s->items++;
         if (handler != last_handler) {
             s->runs++;
             last_handler = handler;
         }
-        const void* draw_address = handler && *handler ? (*handler)[HANDLER_DRAW] : nullptr;
+        const void* draw_address = handler && *handler ? (*handler)[WSMOD_RENDER_HANDLER_DRAW_SLOT] : nullptr;
         const uint32_t draw = draw_address && wsmod_game_image_contains(draw_address)
                                   ? (uint32_t)((uintptr_t)draw_address - wsmod_game_image_base())
                                   : 0;

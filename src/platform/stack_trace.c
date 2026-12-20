@@ -16,6 +16,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -184,4 +185,72 @@ void wsmod_stack_log_current_thread(const char* reason) {
     Stack stack;
     unwind(&context, &stack);
     log_stack(GetCurrentThreadId(), &stack, false, nullptr);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// watching for access violations
+
+/// The most features that watch for access violations.
+static constexpr size_t MAX_CRASH_WATCHERS = 8;
+
+/// One watcher: its name, its filter, and whether its first access violation has been logged.
+typedef struct {
+    const char* owner;
+    WSModCrashFilter* filter;
+    atomic_bool logged;
+} CrashWatcher;
+
+static CrashWatcher g_crash_watchers[MAX_CRASH_WATCHERS];
+/// How many of g_crash_watchers are set up (each fully before this counts it).
+static atomic_size_t g_crash_watcher_count;
+static PVOID g_crash_handler; ///< The vectored handler, added with the first watcher (apply runs on one thread).
+
+/// A vectored exception handler: offers an access violation to each watcher's filter, and logs it for the first that
+/// claims it and has logged none yet. (`exception` is not const: the handler must match PVECTORED_EXCEPTION_HANDLER.)
+///
+/// @param exception  The exception's record and the thread's registers.
+/// @return EXCEPTION_CONTINUE_SEARCH always: the exception is handled as without this.
+static LONG WINAPI watch_access_violation(EXCEPTION_POINTERS* exception) {
+    const EXCEPTION_RECORD* record = exception->ExceptionRecord;
+    if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    const size_t count = atomic_load_explicit(&g_crash_watcher_count, memory_order_acquire);
+    for (size_t i = 0; i < count; i++) {
+        CrashWatcher* watcher = &g_crash_watchers[i];
+        char detail[160] = "";
+        if (!watcher->filter(detail, sizeof detail) || atomic_exchange(&watcher->logged, true)) {
+            continue;
+        }
+        char where[WSMOD_MAX_PATH + 64];
+        wsmod_stack_describe_access_violation(record, where, sizeof where);
+        const CONTEXT* c = exception->ContextRecord;
+        wsmod_log("%s: access violation at %s on thread %lu%s%s%s; rax %llx rbx %llx rcx %llx rdx %llx rsi %llx "
+                  "rdi %llx r8 %llx r9 %llx", watcher->owner, where, GetCurrentThreadId(), detail[0] ? " (" : "",
+                  detail, detail[0] ? ")" : "", c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->R8, c->R9);
+        char reason[96];
+        snprintf(reason, sizeof reason, "%s: the stack at the access violation", watcher->owner);
+        wsmod_stack_log_context(reason, c);
+        break; // one log for one exception
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/// Adds the watcher to g_crash_watchers, and the vectored handler with the first one.
+bool wsmod_stack_watch_access_violations(const char* owner, WSModCrashFilter* filter) {
+    const size_t count = atomic_load_explicit(&g_crash_watcher_count, memory_order_relaxed);
+    if (count == MAX_CRASH_WATCHERS) {
+        return false;
+    }
+    if (!g_crash_handler) {
+        g_crash_handler = AddVectoredExceptionHandler(1, watch_access_violation);
+        if (!g_crash_handler) {
+            return false;
+        }
+    }
+    g_crash_watchers[count].owner = owner;
+    g_crash_watchers[count].filter = filter;
+    atomic_store_explicit(&g_crash_watchers[count].logged, false, memory_order_relaxed);
+    atomic_store_explicit(&g_crash_watcher_count, count + 1, memory_order_release); // set up before it is counted
+    return true;
 }

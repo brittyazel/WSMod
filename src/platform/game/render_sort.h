@@ -17,6 +17,23 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The render queue's layout (build 16042), for the features that walk its lists. The queue holds one list head per
+// pass, 8 bytes each from +0 (+0x38 is the runner's bit mask of sorted passes, not a list). An item: the passes it is
+// in (a bit mask), its handler (an object embedded in the model renderer, whose vtable's four functions are an unused
+// one, sort, can-batch and draw), where the pointer to it is kept and the next item (the list's links), and for a
+// model's item its model and submesh entry.
+
+/// The render queue's passes: 0 to 6.
+constexpr int32_t WSMOD_RENDER_QUEUE_PASSES = 7;
+constexpr size_t WSMOD_RENDER_ITEM_MASK = 0x08; ///< uint32: the passes the item is in
+constexpr size_t WSMOD_RENDER_ITEM_HANDLER = 0x18; ///< its handler
+constexpr size_t WSMOD_RENDER_ITEM_LINK = 0x20; ///< where the pointer to the item is kept
+constexpr size_t WSMOD_RENDER_ITEM_NEXT = 0x28; ///< the next item, or nullptr
+constexpr size_t WSMOD_RENDER_ITEM_MODEL = 0x30; ///< a model's item: the model
+constexpr size_t WSMOD_RENDER_ITEM_SUBMESH = 0x40; ///< a model's item: its submesh entry
+/// A handler's draw: the fourth function of its vtable.
+constexpr size_t WSMOD_RENDER_HANDLER_DRAW_SLOT = 3;
+
 /// One feature's say over the render queue's sort.
 typedef struct WSModRenderSortHandler {
     /// Runs for each call of the sort, on the thread that calls it (it may be any), until a handler returns true.

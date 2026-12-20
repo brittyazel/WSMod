@@ -62,14 +62,6 @@ static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 static constexpr uint64_t BATCH_COST_IN_ITEMS = 6;
 /// The fewest batches, items and the like the arrays that note a pass are made room for.
 static constexpr size_t NOTED_MINIMUM = 1024;
-/// The render queue's lists, as the runner reads them: one list head per pass (8 bytes each, from +0, passes 0-6;
-/// +0x38 is the runner's bit mask of sorted passes), and in each item its mask (+0x08, uint32), its handler (+0x18)
-/// and the next item (+0x28). A handler's draw is its vtable's fourth function.
-static constexpr int32_t QUEUE_PASSES = WSMOD_RENDER_QUEUE_PASSES;
-static constexpr size_t ITEM_MASK = 0x08;
-static constexpr size_t ITEM_HANDLER = 0x18;
-static constexpr size_t ITEM_NEXT = 0x28;
-static constexpr size_t HANDLER_DRAW_SLOT = 3;
 
 /// FUN_1407c2170: draws pass `pass` of the render queue `queue`, the items whose mask has a bit of `mask`. Returns an
 /// HRESULT.
@@ -205,8 +197,6 @@ static constexpr uint32_t HELPER_POINTER_RVA = 0xc65688;
 static constexpr size_t HELPER_KIND_TABLE = 0x450;
 static constexpr size_t HANDLER_OWNER = 0x10;
 static constexpr size_t OWNER_FLAGS = 0x570;
-static constexpr size_t ITEM_MODEL = 0x30;
-static constexpr size_t ITEM_SUBMESH = 0x40;
 static constexpr size_t SUBMESH_INDEX = 0x16;
 static constexpr size_t MODEL_ENTRIES = 0x450;
 static constexpr size_t ENTRY_SIZE = 0x60;
@@ -229,8 +219,8 @@ static bool draws_offscreen(const BatchCall* b) {
         return false;
     }
     const uint8_t* item = g_items[b->first_item];
-    const uint8_t* model = item ? pointer_at(item + ITEM_MODEL) : nullptr;
-    const uint8_t* submesh = item ? pointer_at(item + ITEM_SUBMESH) : nullptr;
+    const uint8_t* model = item ? pointer_at(item + WSMOD_RENDER_ITEM_MODEL) : nullptr;
+    const uint8_t* submesh = item ? pointer_at(item + WSMOD_RENDER_ITEM_SUBMESH) : nullptr;
     const uint8_t* entries = model ? pointer_at(model + MODEL_ENTRIES) : nullptr;
     const uint8_t* const* helper = wsmod_game_image_rva_to_ptr(HELPER_POINTER_RVA, sizeof(void*));
     const uint8_t* table = helper && *helper ? pointer_at(*helper + HELPER_KIND_TABLE) : nullptr;
@@ -266,19 +256,21 @@ static void say_offscreen(const char* how) {
 /// @param mask   The mask it is asked for.
 /// @return True if every batch's draw is noted; false for an unknown handler or a pass outside 0-6.
 static bool handlers_known(const uint8_t* queue, const int32_t pass, const uint32_t mask) {
-    if (pass < 0 || pass >= QUEUE_PASSES) {
+    if (pass < 0 || pass >= WSMOD_RENDER_QUEUE_PASSES) {
         return false;
     }
     const uint8_t* checked = nullptr;
-    for (const uint8_t* item = pointer_at(queue + (size_t)pass * 8); item; item = pointer_at(item + ITEM_NEXT)) {
+    const uint8_t* first = pointer_at(queue + (size_t)pass * 8);
+    for (const uint8_t* item = first; item; item = pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
         uint32_t item_mask;
-        memcpy(&item_mask, item + ITEM_MASK, sizeof item_mask);
-        const uint8_t* handler = pointer_at(item + ITEM_HANDLER);
+        memcpy(&item_mask, item + WSMOD_RENDER_ITEM_MASK, sizeof item_mask);
+        const uint8_t* handler = pointer_at(item + WSMOD_RENDER_ITEM_HANDLER);
         if ((item_mask & mask) == 0 || handler == checked) {
             continue;
         }
         const uint8_t* vtable = pointer_at(handler);
-        const uint32_t draw = wsmod_game_image_rva_of(pointer_at(vtable + HANDLER_DRAW_SLOT * sizeof(void*)));
+        const uint8_t* draw_slot = vtable + WSMOD_RENDER_HANDLER_DRAW_SLOT * sizeof(void*);
+        const uint32_t draw = wsmod_game_image_rva_of(pointer_at(draw_slot));
         bool known = false;
         for (size_t k = 0; k < BATCH_KINDS && !known; k++) {
             known = draw == BATCH_DRAW_RVAS[k];

@@ -1,5 +1,5 @@
 // parallel_draws.c - reading the settings, checking the game's code, and installing the parts (see
-// parallel_draws.h); and a crash logger for the recording threads
+// parallel_draws.h); and what the crash log claims for it
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -15,44 +15,27 @@
 #include "terrain.h"
 
 #include "../../core/job_system.h"
-#include "../../platform/files.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
 #include "../../platform/stack_trace.h"
 
-#include <windows.h>
-
-#include <stdatomic.h>
 #include <stdint.h>
+#include <stdio.h>
 
-/// Set once a crash has been logged, so only the first is.
-static atomic_bool g_crash_logged;
-
-/// A vectored exception handler: logs the first access violation on a recording thread, or on any thread while
-/// threads record, with its stack, then lets the exception go on as it would have. (`exception` is not const: the
-/// handler must match PVECTORED_EXCEPTION_HANDLER, which AddVectoredExceptionHandler takes.)
+/// Claims, for the crash log, an access violation on a recording thread, or on any thread while threads record.
 ///
-/// @param exception  The exception's record and the thread's registers.
-/// @return EXCEPTION_CONTINUE_SEARCH always: the exception is handled as without this.
-static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
-    const EXCEPTION_RECORD* record = exception->ExceptionRecord;
-    if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) {
-        return EXCEPTION_CONTINUE_SEARCH;
-    }
+/// @param detail       Receives which kind of thread it is and whether threads were recording.
+/// @param detail_size  Size of `detail`, in bytes.
+/// @return True if it is parallel_draws' to log.
+static bool is_recording_crash(char* detail, const size_t detail_size) {
     const int recorder = wsmod_recorders_thread_index();
     const bool recording = wsmod_game_locks_recording();
-    if ((recorder < 0 && !recording) || atomic_exchange(&g_crash_logged, true)) {
-        return EXCEPTION_CONTINUE_SEARCH;
+    if (recorder < 0 && !recording) {
+        return false;
     }
-    char where[WSMOD_MAX_PATH + 64];
-    wsmod_stack_describe_access_violation(record, where, sizeof where);
-    const CONTEXT* c = exception->ContextRecord;
-    wsmod_log("parallel_draws: access violation at %s on thread %lu (%s, threads %s recording); "
-              "rax %llx rbx %llx rcx %llx rdx %llx rsi %llx rdi %llx r8 %llx r9 %llx",
-              where, GetCurrentThreadId(), recorder < 0 ? "not a recording thread" : "a recording thread",
-              recording ? "were" : "were not", c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->R8, c->R9);
-    wsmod_stack_log_context("parallel_draws: the stack at the access violation", c);
-    return EXCEPTION_CONTINUE_SEARCH;
+    snprintf(detail, detail_size, "%s, threads %s recording", recorder < 0 ? "not a recording thread" :
+             "a recording thread", recording ? "were" : "were not");
+    return true;
 }
 
 /// Reads the settings, checks every part's code, then sets up the renderer's readiness and installs the parts' hooks
@@ -76,7 +59,7 @@ static void apply(const WSModIniSection* settings) {
                                                         wsmod_process_logical_cpus());
     const uint32_t threads = recorders - 1; // the main thread is one of them
     wsmod_game_renderer_install(threads);
-    if (!AddVectoredExceptionHandler(1, log_crash)) {
+    if (!wsmod_stack_watch_access_violations("parallel_draws", is_recording_crash)) {
         wsmod_log("parallel_draws: could not watch for crashes (they would not be logged)");
     }
     WSModHookList hooks = {};

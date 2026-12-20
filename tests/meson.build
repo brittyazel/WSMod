@@ -31,6 +31,7 @@ test_common = static_library(
 host_tests = [
     # [name, the test, the modules it tests]
     ['utils/array', 'utils/test_array.c', []],
+    ['utils/atomics', 'utils/test_atomics.c', []],
     ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
     ['utils/cmdline', 'utils/test_cmdline.c', []],
     ['utils/dxbc', 'utils/test_dxbc.c', []],

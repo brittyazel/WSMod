@@ -8,6 +8,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/render_sort.h"
 #include "../../utils/array.h"
 
 #include <stddef.h>
@@ -39,11 +40,6 @@ static constexpr size_t MESH_DATA_ORDER = 0x14;
 
 // the queue's items
 static constexpr size_t ITEM_ORDER = 0x0c; // u32
-static constexpr size_t ITEM_HANDLER = 0x18;
-static constexpr size_t ITEM_LINK = 0x20; // where the pointer to the item is kept
-static constexpr size_t ITEM_NEXT = 0x28;
-static constexpr size_t ITEM_MODEL = 0x30;
-static constexpr size_t ITEM_SUBMESH = 0x40;
 static constexpr size_t ITEM_KIND = 0x48; // -> -> u16 at +6: 2 = later
 static constexpr size_t ITEM_ORDER_2 = 0x54; // u32
 static constexpr size_t ITEM_ORDER_3 = 0x58; // u32
@@ -184,8 +180,8 @@ static const void* virtual_at(const uint8_t* object, const size_t slot) {
 ///
 /// @param key   The item's key: `item` set.
 static void read_model_fields(SortKey* key) {
-    const uint8_t* model = pointer_at(key->item + ITEM_MODEL);
-    const uint8_t* submesh = pointer_at(key->item + ITEM_SUBMESH);
+    const uint8_t* model = pointer_at(key->item + WSMOD_RENDER_ITEM_MODEL);
+    const uint8_t* submesh = pointer_at(key->item + WSMOD_RENDER_ITEM_SUBMESH);
     const uint8_t* data = model ? pointer_at(model + MODEL_DATA) : nullptr;
     const uint8_t* entries = data ? pointer_at(data + DATA_ENTRIES) : nullptr;
     if (!submesh || !entries) {
@@ -237,7 +233,7 @@ static void read_model_fields(SortKey* key) {
 ///
 /// @param key   The item's key: `item` set.
 static void read_mesh_fields(SortKey* key) {
-    const uint8_t* mesh = pointer_at(key->item + ITEM_MODEL);
+    const uint8_t* mesh = pointer_at(key->item + WSMOD_RENDER_ITEM_MODEL);
     const uint8_t* data = pointer_at(key->item + ITEM_MESH_DATA);
     if (!mesh || !data) {
         return;
@@ -261,7 +257,7 @@ static void read_mesh_fields(SortKey* key) {
 /// @param item  The item.
 static void read_key(SortKey* key, const uint8_t* item) {
     key->item = item;
-    key->handler = pointer_at(item + ITEM_HANDLER);
+    key->handler = pointer_at(item + WSMOD_RENDER_ITEM_HANDLER);
     key->item_order = u32_at(item + ITEM_ORDER);
     key->handler_order = u32_at(key->handler + HANDLER_ORDER);
     key->kind = KEY_GAME;
@@ -451,7 +447,7 @@ bool wsmod_queue_sort(void* list, const void* sorter, void* pass, WSModQueueSort
     }
     uint8_t** head = list;
     size_t count = 0;
-    for (const uint8_t* item = *head; item; item = pointer_at(item + ITEM_NEXT)) {
+    for (const uint8_t* item = *head; item; item = pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
         count++;
     }
     if (count > UINT32_MAX ||
@@ -462,7 +458,7 @@ bool wsmod_queue_sort(void* list, const void* sorter, void* pass, WSModQueueSort
     }
     const int64_t keys_start = stats ? wsmod_clock_ticks() : 0;
     size_t index = 0;
-    for (const uint8_t* item = *head; item; item = pointer_at(item + ITEM_NEXT)) {
+    for (const uint8_t* item = *head; item; item = pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
         read_key(&g_keys[index], item);
         g_order[index] = (uint32_t)index;
         index++;
@@ -481,8 +477,8 @@ bool wsmod_queue_sort(void* list, const void* sorter, void* pass, WSModQueueSort
     for (size_t i = 0; i < count; i++) {
         uint8_t* item = (uint8_t*)g_keys[g_order[i]].item;
         *pointer_to_next = item;
-        memcpy(item + ITEM_LINK, &pointer_to_next, sizeof pointer_to_next);
-        pointer_to_next = (uint8_t**)(item + ITEM_NEXT);
+        memcpy(item + WSMOD_RENDER_ITEM_LINK, &pointer_to_next, sizeof pointer_to_next);
+        pointer_to_next = (uint8_t**)(item + WSMOD_RENDER_ITEM_NEXT);
     }
     *pointer_to_next = nullptr;
 

@@ -8,6 +8,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
+#include "../../utils/atomics.h"
 
 #include <windows.h>
 
@@ -70,15 +71,6 @@ static DWORD g_first_thread; ///< the thread that started the game (the one that
 static atomic_uint g_sorts, g_sorts_off_main, g_most_items, g_left;
 static atomic_ullong g_items, g_checked, g_wrong, g_broken;
 static atomic_llong g_ticks, g_longest_ticks;
-
-/// Raises a maximum kept in an atomic.
-///
-/// @param maximum  The maximum.
-/// @param value    A new value.
-static void raise_to(atomic_llong* maximum, const int64_t value) {
-    int64_t seen = atomic_load_explicit(maximum, memory_order_relaxed);
-    while (value > seen && !atomic_compare_exchange_weak(maximum, &seen, value)) {}
-}
 
 /// Walks a sorted list: counts its items and, with debug_check, checks each neighbouring pair against the comparison
 /// and each item's back link.
@@ -150,9 +142,8 @@ static void sort_here(SceneSort* real, const size_t link, void** list, void* unu
         }
         atomic_fetch_add_explicit(&g_items, items, memory_order_relaxed);
         atomic_fetch_add_explicit(&g_ticks, took, memory_order_relaxed);
-        raise_to(&g_longest_ticks, took);
-        uint32_t most = atomic_load_explicit(&g_most_items, memory_order_relaxed);
-        while (items > most && !atomic_compare_exchange_weak(&g_most_items, &most, items)) {}
+        wsmod_atomics_raise_i64(&g_longest_ticks, took);
+        wsmod_atomics_raise_u32(&g_most_items, items);
     }
 }
 

@@ -16,14 +16,16 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/log.h"
+#include "../../platform/spin.h"
 #include "../../platform/worker_pool.h"
-
-#include <windows.h>
 
 #include <stdatomic.h>
 
 static_assert(WSMOD_EARLY_NOT_NEEDED + 1 == WSMOD_EARLY_CLAIMS,
               "WSMOD_EARLY_CLAIMS must count WSModEarlyClaim's values");
+
+/// How many rounds a wait for one model (a few microseconds) only pauses the CPU before it yields.
+static constexpr uint32_t PAUSE_ROUNDS = 4096;
 
 /// Where a model of a batch is.
 enum {
@@ -205,14 +207,9 @@ WSModEarlyClaim wsmod_early_poses_claim(const uint8_t* model) {
     }
     // TAKEN: one model, a few microseconds
     const int64_t start = wsmod_clock_ticks();
-    uint32_t spins = 0;
+    uint32_t round = 0;
     while ((state = atomic_load_explicit(&entry->state, memory_order_acquire)) == TAKEN) {
-        if (++spins < 4096) {
-            YieldProcessor();
-        }
-        else {
-            SwitchToThread();
-        }
+        wsmod_spin_wait(&round, PAUSE_ROUNDS);
     }
     atomic_fetch_add_explicit(&g_count_waits, 1, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_count_wait_ticks, wsmod_clock_ticks() - start, memory_order_relaxed);
@@ -229,14 +226,9 @@ bool wsmod_early_poses_finish() {
     if (atomic_load_explicit(&batch->settled, memory_order_acquire) < batch->count) {
         const int64_t start = wsmod_clock_ticks();
         atomic_fetch_add_explicit(&g_count_by_helpers, evaluate_pending(batch), memory_order_relaxed);
-        uint32_t spins = 0;
+        uint32_t round = 0;
         while (atomic_load_explicit(&batch->settled, memory_order_acquire) < batch->count) {
-            if (++spins < 4096) {
-                YieldProcessor();
-            }
-            else {
-                SwitchToThread();
-            }
+            wsmod_spin_wait(&round, PAUSE_ROUNDS);
         }
         atomic_fetch_add_explicit(&g_count_finishes_open, 1, memory_order_relaxed);
         atomic_fetch_add_explicit(&g_count_finish_ticks, wsmod_clock_ticks() - start, memory_order_relaxed);

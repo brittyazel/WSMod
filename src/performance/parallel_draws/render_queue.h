@@ -27,10 +27,6 @@
 
 #include "../../platform/hook.h"
 
-/// The render queue's passes: 0 to 6, one list head each at +0 to +0x30 (+0x38 holds the runner's mask of sorted
-/// passes, not a list).
-#define WSMOD_RENDER_QUEUE_PASSES 7
-
 /// Call once, from the feature's apply, before installing.
 ///
 /// @return False if the runner, the sort or a handler's draw is not the build this knows.

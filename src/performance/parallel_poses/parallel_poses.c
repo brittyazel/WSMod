@@ -36,6 +36,7 @@
 #include <math.h>
 #include <stdatomic.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static constexpr uint32_t ENTITY_UPDATE_RVA = 0x459330;
@@ -140,27 +141,17 @@ static uint64_t g_checked;
 static uint64_t g_differed;
 static double g_largest_difference;
 
-/// Set once a crash has been logged, so only the first is.
-static atomic_bool g_crash_logged;
-
-/// A vectored exception handler: logs the first access violation on a thread evaluating poses ahead, with its stack,
-/// then lets the exception go on as it would have. (`exception` is not const: the handler must match
-/// PVECTORED_EXCEPTION_HANDLER, which AddVectoredExceptionHandler takes.)
+/// Claims, for the crash log, an access violation on a thread evaluating a pose ahead.
 ///
-/// @param exception  The exception and the thread's registers.
-/// @return EXCEPTION_CONTINUE_SEARCH, always.
-static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
-    const EXCEPTION_RECORD* record = exception->ExceptionRecord;
-    if (record->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || !wsmod_early_poses_evaluating() ||
-        atomic_exchange(&g_crash_logged, true)) {
-        return EXCEPTION_CONTINUE_SEARCH;
+/// @param detail       Receives what the thread was doing.
+/// @param detail_size  Size of `detail`, in bytes.
+/// @return True if it is parallel_poses' to log.
+static bool is_evaluating_crash(char* detail, const size_t detail_size) {
+    if (!wsmod_early_poses_evaluating()) {
+        return false;
     }
-    char where[WSMOD_MAX_PATH + 64];
-    wsmod_stack_describe_access_violation(record, where, sizeof where);
-    wsmod_log("parallel_poses: access violation at %s on thread %lu, evaluating a pose ahead", where,
-              GetCurrentThreadId());
-    wsmod_stack_log_context("parallel_poses: the stack at the access violation", exception->ContextRecord);
-    return EXCEPTION_CONTINUE_SEARCH;
+    snprintf(detail, detail_size, "evaluating a pose ahead");
+    return true;
 }
 
 /// Gives back the references on the models remembered for next frame.
@@ -484,7 +475,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("parallel_poses: no threads, nothing evaluated ahead");
         return;
     }
-    if (!AddVectoredExceptionHandler(1, log_crash)) {
+    if (!wsmod_stack_watch_access_violations("parallel_poses", is_evaluating_crash)) {
         wsmod_log("parallel_poses: could not watch for crashes (they would not be logged)");
     }
     WSModHookList hooks = {};

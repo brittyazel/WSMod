@@ -52,6 +52,7 @@ platform_sources = files(
     'src/platform/log.c',
     'src/platform/memory.c',
     'src/platform/process.c',
+    'src/platform/spin.c',
     'src/platform/stack_trace.c',
     'src/platform/worker_pool.c',
     'src/platform/d3d11/constants.c',
@@ -71,6 +72,7 @@ platform_sources = files(
 # natively and any other layer may use them.
 utils_sources = files(
     'src/utils/array.c',
+    'src/utils/atomics.c',
     'src/utils/byte_pattern.c',
     'src/utils/cmdline.c',
     'src/utils/dxbc.c',
