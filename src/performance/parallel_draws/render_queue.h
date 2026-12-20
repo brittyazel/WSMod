@@ -10,8 +10,8 @@
 //     the model draw's offscreen branch) drawn here in their places between the runs;
 //   - pass 0 of the shadow map's view (returning to 0x361395): whose result does not depend on the order of its draws
 //     (depth only, the nearest wins), so all its model batches, wherever they are, with the other handlers' drawn
-//     here first. It is not sorted either: the runner's sort (FUN_1407c2470, also hooked) leaves its list as it is,
-//     which saves the main thread ~1.1 ms a frame in a city.
+//     here first. It is not sorted either: at the runner's sort (FUN_1407c2470, through game/render_sort, which
+//     other features share) its list is left as it is, which saves the main thread ~1.1 ms a frame in a city.
 // Otherwise, too few to share out, or when a listener needs the pass on the immediate context, all are drawn here as
 // before. A batch is given the batch before it (its `previous`) only when that was drawn just before it on the same
 // context; otherwise it is drawn as the first of its pass and sets everything. With debug_log_passes every runner

@@ -63,7 +63,8 @@ platform_sources = files(
     'src/platform/d3d11/timer.c',
     'src/platform/game/command_line.c',
     'src/platform/game/image.c',
-    'src/platform/game/messages.c'
+    'src/platform/game/messages.c',
+    'src/platform/game/render_sort.c'
 )
 
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test
@@ -155,6 +156,9 @@ performance_sources = files(
     'src/performance/occlusion_cull/occlusion_cull.c',
     'src/performance/occlusion_cull/occlusion_map.c',
     'src/performance/occlusion_cull/options.c',
+    'src/performance/parallel_sorts/options.c',
+    'src/performance/parallel_sorts/parallel_sorts.c',
+    'src/performance/parallel_sorts/queue_sort.c',
     'src/performance/parallel_draws/game_locks.c',
     'src/performance/parallel_draws/game_renderer.c',
     'src/performance/parallel_draws/options.c',

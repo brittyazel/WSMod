@@ -73,6 +73,8 @@ host_tests = [
      files(src / 'performance/occlusion_cull/occlusion_map.c')],
     ['occlusion_cull/options', 'performance/occlusion_cull/test_options.c',
      files(src / 'performance/occlusion_cull/options.c')],
+    ['parallel_sorts/options', 'performance/parallel_sorts/test_options.c',
+     files(src / 'performance/parallel_sorts/options.c')],
     ['parallel_draws/options', 'performance/parallel_draws/test_options.c',
      files(src / 'performance/parallel_draws/options.c')],
     ['parallel_draws/ring_plan', 'performance/parallel_draws/test_ring_plan.c',

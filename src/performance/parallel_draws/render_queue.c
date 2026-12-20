@@ -15,6 +15,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/render_sort.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/array.h"
@@ -29,14 +30,6 @@
 static constexpr uint32_t PASS_RUN_RVA = 0x7c2170;
 static constexpr uint8_t PASS_RUN_BYTES[] = {
         0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x53, 0x57, 0x41, 0x54, 0x41, 0x55, 0x48,
-    };
-/// The render queue's sort, FUN_1407c2470(list, sorters, sorter, pass, count): the runner calls it for a pass not
-/// sorted yet this frame (bit `pass` of queue +0x38 clear). It sorts the list in pieces as jobs and merges them as
-/// jobs; the comparisons (for models, FUN_140327690: material, layers' textures through virtual calls) are what it
-/// costs, ~1.1 ms for ~3,000 items. A recorded pass whose order does not matter is left unsorted (RecordedPass).
-static constexpr uint32_t SORT_RVA = 0x7c2470;
-static constexpr uint8_t SORT_BYTES[] = {
-        0x48, 0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x55, 0x48, 0x8d, 0x6c, 0x24, 0xb1,
     };
 /// The passes that are recorded, each by the call that runs it (where it returns to) and its number: pass 0 of the
 /// main scene (FUN_14035ff70), and pass 0 of the shadow map's view.
@@ -87,10 +80,6 @@ typedef uint64_t PassRun(void* queue, int32_t pass, uint32_t mask);
 /// state that batch set already; with nullptr it sets everything. Returns an HRESULT.
 typedef uint64_t BatchDraw(void* handler, int32_t pass, uint32_t mask, void* const* items, uint64_t count,
                            void* previous);
-/// FUN_1407c2470: sorts the item list at `list` (the queue's head for the pass) with `sorter`, one of the table
-/// `sorters` holds for each pass, for pass `pass` (a pointer to its number); `count` is the queue's item count for it
-/// (queue +0x40 + 8 * pass). Runs part of the work as jobs and waits for them.
-typedef void QueueSort(void* list, void* sorters, void* sorter, void* pass, int64_t count);
 
 // declared through the types, so the compiler checks that the detours match the functions they replace
 static PassRun pass_run_detour;
@@ -103,7 +92,6 @@ static BatchDraw batch_5_detour;
 
 static PassRun* g_real_pass_run;
 static BatchDraw* g_real_batch_draws[BATCH_KINDS];
-static QueueSort* g_real_sort;
 
 /// One batch that the runner asked a handler to draw.
 typedef struct {
@@ -736,29 +724,25 @@ static void pieces_add(PassPieces* pieces, const uint32_t site, const int32_t pa
     pieces->interval = interval;
 }
 
-/// Replacement for the render queue's sort: leaves the list as it is when the runner of a recorded pass that is not
-/// sorted calls it (on the thread noting that pass's batches; the runner still marks the pass sorted); every other
-/// call is the game's. With debug_log_passes it times the recorded passes' sorts.
+/// The render queue's sort (game/render_sort's handler): leaves the list as it is when the runner of a recorded pass
+/// that is not sorted calls it, on the thread noting that pass's batches (the runner still marks the pass sorted).
+/// Every other call is left to the other handlers and the game.
 ///
-/// @param list     The pass's item list (the queue's head for it).
-/// @param sorters  The table of sorters, one for each pass.
+/// @param context  Unused.
+/// @param list     The pass's item list.
+/// @param sorters  The table of comparisons.
 /// @param sorter   This pass's.
 /// @param pass     A pointer to the pass's number.
 /// @param count    The queue's item count for the pass.
-static void sort_detour(void* list, void* sorters, void* sorter, void* pass, const int64_t count) {
-    if (g_noting_thread != GetCurrentThreadId()) {
-        g_real_sort(list, sorters, sorter, pass, count);
-        return;
-    }
-    PassPieces* pieces = g_pieces;
-    const int64_t start = pieces ? wsmod_clock_ticks() : 0;
-    if (!g_noting_unsorted) {
-        g_real_sort(list, sorters, sorter, pass, count);
-    }
-    if (pieces) {
-        pieces->sort_ticks += wsmod_clock_ticks() - start;
-        pieces->sorts++;
-    }
+/// @return True when it leaves the list as it is.
+static bool leave_unsorted(void* context, void* list, void* sorters, void* sorter, void* pass, const int64_t count) {
+    (void)context;
+    (void)list;
+    (void)sorters;
+    (void)sorter;
+    (void)pass;
+    (void)count;
+    return g_noting_thread == GetCurrentThreadId() && g_noting_unsorted;
 }
 
 /// Replacement for the render queue's pass runner: for a recorded pass, runs it with the handlers' draws only noted,
@@ -786,8 +770,12 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
         g_noting_thread = GetCurrentThreadId();
         g_noting_unsorted = !recorded->sorted;
         const int64_t runner_start = g_pieces ? wsmod_clock_ticks() : 0;
+        const WSModRenderSortTally sorts_before = wsmod_render_sort_tally();
         result = g_real_pass_run(queue, pass, mask);
         if (g_pieces) {
+            const WSModRenderSortTally sorts_after = wsmod_render_sort_tally();
+            g_pieces->sort_ticks += sorts_after.ticks - sorts_before.ticks;
+            g_pieces->sorts += sorts_after.calls - sorts_before.calls;
             g_pieces->runner_ticks += wsmod_clock_ticks() - runner_start;
             g_pieces->batches += g_batch_count;
             g_pieces->items += g_item_count;
@@ -823,10 +811,9 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
     return result;
 }
 
-/// Checks the bytes of the runner and of each handler's draw.
+/// Checks the bytes of the runner, of the sort (game/render_sort) and of each handler's draw.
 bool wsmod_render_queue_known() {
-    if (!wsmod_game_image_matches(PASS_RUN_RVA, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES) ||
-        !wsmod_game_image_matches(SORT_RVA, SORT_BYTES, sizeof SORT_BYTES)) {
+    if (!wsmod_game_image_matches(PASS_RUN_RVA, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES) || !wsmod_render_sort_known()) {
         return false;
     }
     for (size_t i = 0; i < BATCH_KINDS; i++) {
@@ -850,7 +837,8 @@ bool wsmod_render_queue_install(const bool log_cost, const bool census) {
             return false;
         }
     }
-    if (!wsmod_hook_install(SORT_RVA, (void*)sort_detour, (void**)&g_real_sort)) {
+    const WSModRenderSortHandler handler = {.sort = leave_unsorted};
+    if (!wsmod_render_sort_handle(&handler)) {
         return false;
     }
     return wsmod_hook_install(PASS_RUN_RVA, (void*)pass_run_detour, (void**)&g_real_pass_run);

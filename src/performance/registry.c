@@ -9,14 +9,18 @@
 #include "occlusion_cull/occlusion_cull.h"
 #include "parallel_draws/parallel_draws.h"
 #include "parallel_poses/parallel_poses.h"
+#include "parallel_sorts/parallel_sorts.h"
 
 // the order they run in: job_workers first, as it says how many workers the job system gets, which the others'
-// `auto` thread counts follow (wsmod_job_system_workers)
+// `auto` thread counts follow (wsmod_job_system_workers); parallel_sorts after parallel_draws, so at the render
+// queue's sort (game/render_sort, handlers in the order registered) parallel_draws decides first which recorded pass
+// stays unsorted
 static const WSModFeature* const FEATURES[] = {
         &wsmod_job_workers_feature,
         &wsmod_parallel_draws_feature,
         &wsmod_parallel_poses_feature,
         &wsmod_occlusion_cull_feature,
+        &wsmod_parallel_sorts_feature,
     };
 
 // The sections of a new settings.ini under the PERFORMANCE banner.
@@ -25,6 +29,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_parallel_draws_feature,
         &wsmod_parallel_poses_feature,
         &wsmod_occlusion_cull_feature,
+        &wsmod_parallel_sorts_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 
