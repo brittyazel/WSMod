@@ -11,6 +11,7 @@
 #include "parallel_draws/parallel_draws.h"
 #include "parallel_poses/parallel_poses.h"
 #include "parallel_sorts/parallel_sorts.h"
+#include "texture_jobs/texture_jobs.h"
 
 // the order they run in: job_workers first, as it says how many workers the job system gets, which the others'
 // `auto` thread counts follow (wsmod_job_system_workers); parallel_sorts after parallel_draws, so at the render
@@ -23,6 +24,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_occlusion_cull_feature,
         &wsmod_parallel_sorts_feature,
         &wsmod_job_signals_feature,
+        &wsmod_texture_jobs_feature,
     };
 
 // The sections of a new settings.ini under the PERFORMANCE banner.
@@ -33,6 +35,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_occlusion_cull_feature,
         &wsmod_parallel_sorts_feature,
         &wsmod_job_signals_feature,
+        &wsmod_texture_jobs_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 

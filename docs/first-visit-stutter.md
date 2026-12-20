@@ -34,7 +34,8 @@ The main thread never waits for a texture to finish loading. Its cost is startin
 
 **Status (2026-12-19): not solved.** Moving the load starts off the main thread and taking the render queue's sort off
 the job system both work as designed, but neither raised the first-visit low (see "Results and what is left").
-`job_signals` (skipping the done signals nobody waits for) raised the low from 36-38 to about 40 in one run.
+`job_signals` (skipping the done signals nobody waits for) raised the low from 36-38 to about 40 in one run;
+`texture_jobs` (the texture loader's jobs kept off the job lock, `docs/texture-jobs-design.md`) to about 46.
 
 ## How the game streams textures
 
