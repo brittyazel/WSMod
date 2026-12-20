@@ -164,6 +164,7 @@ performance_sources = files(
     'src/performance/parallel_sorts/queue_sort.c',
     'src/performance/parallel_sorts/scene_sort.c',
     'src/performance/texture_jobs/light_job.c',
+    'src/performance/texture_jobs/load_starts.c',
     'src/performance/texture_jobs/options.c',
     'src/performance/texture_jobs/texture_jobs.c',
     'src/performance/parallel_draws/game_locks.c',

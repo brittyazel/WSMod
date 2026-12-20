@@ -12,7 +12,8 @@
 OPTIONS_READER(read_texture_jobs, WSModTextureJobsOptions, wsmod_texture_jobs_options_read)
 
 /// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults (threads
-/// auto, both flags off), a wrong flag and threads = 0 refused, a number past the cap kept as set, and each key read.
+/// auto, loads started off the main thread, both debug flags off), a wrong flag and threads = 0 refused, a number past
+/// the cap kept as set, and each key read.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_TEXTURE_JOBS_DEFAULT_SETTINGS WSMOD_TEXTURE_JOBS_DIAGNOSTICS_SETTINGS;
@@ -21,7 +22,9 @@ static void test_options() {
     check_split("texture_jobs", WSMOD_TEXTURE_JOBS_DEFAULT_SETTINGS, WSMOD_TEXTURE_JOBS_DIAGNOSTICS_SETTINGS);
     WSModTextureJobsOptions options;
     CHECK(read_options("texture_jobs", "", read_texture_jobs, &options, err, sizeof err) &&
-        options.threads_auto && !options.debug_log_counts && !options.debug_check);
+        options.threads_auto && options.start_loads_off_main && !options.debug_log_counts && !options.debug_check);
+    CHECK(read_options("texture_jobs", "start_loads_off_main = no\n", read_texture_jobs, &options, err,
+        sizeof err) && !options.start_loads_off_main);
     CHECK(read_options("texture_jobs", "threads = 3\n", read_texture_jobs, &options, err, sizeof err) &&
         !options.threads_auto && options.threads == 3);
     CHECK(rejects("texture_jobs", read_texture_jobs, "threads = 0\n", "expected auto or a number from 1"));

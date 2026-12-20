@@ -6,6 +6,7 @@
 #include "texture_jobs.h"
 
 #include "light_job.h"
+#include "load_starts.h"
 #include "options.h"
 
 #include "../../core/job_system.h"
@@ -477,6 +478,9 @@ static DWORD WINAPI log_loop(void* unused) {
                       atomic_exchange(&g_made_read, 0), atomic_exchange(&g_made_header, 0),
                       atomic_exchange(&g_made_decode, 0), atomic_exchange(&g_made_texture, 0),
                       atomic_exchange(&g_refused, 0), (long long)wsmod_light_jobs_live());
+            if (g_options.start_loads_off_main) {
+                wsmod_load_starts_log_counts();
+            }
         }
         if (g_options.debug_check) {
             OldJobs old = {.now = GetTickCount64()};
@@ -522,7 +526,9 @@ static bool find_address_waits() {
 
 /// Checks the game's code and the system, starts the pool, then hooks in an order where every step is safe on its
 /// own: the report (acts only on light jobs), the function-job maker (acts only when the dependency is light), the
-/// object-job maker (light makings and, once the next hook is in, light reads), the loader's header read.
+/// object-job maker (light makings and, once the next hook is in, light reads), the loader's header read. Last, with
+/// start_loads_off_main, the load starts (load_starts), which the light jobs do not need: if they cannot be moved,
+/// the rest stays.
 ///
 /// @param settings  The [texture_jobs] section.
 static void apply(const WSModIniSection* settings) {
@@ -592,7 +598,18 @@ static void apply(const WSModIniSection* settings) {
             CloseHandle(logger);
         }
     }
-    wsmod_log("texture_jobs: the texture loader's jobs run on %u threads of WSMod's own", started);
+    bool starts_moved = false;
+    if (g_options.start_loads_off_main) {
+        if (!wsmod_load_starts_known()) {
+            wsmod_log("texture_jobs: the texture loader's start is not the build this knows, the loads are started "
+                      "where the game starts them");
+        }
+        else {
+            starts_moved = wsmod_load_starts_install();
+        }
+    }
+    wsmod_log("texture_jobs: the texture loader's jobs run on %u threads of WSMod's own%s", started,
+              starts_moved ? ", and the loads are started on a thread of WSMod's" : "");
 }
 
 const WSModFeature wsmod_texture_jobs_feature = {

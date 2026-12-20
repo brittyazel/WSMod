@@ -24,6 +24,7 @@ extern const char* const WSMOD_TEXTURE_JOBS_KEYS[];
 typedef struct {
     bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
     uint32_t threads; ///< Otherwise: how many threads run the texture work (capped, never refused).
+    bool start_loads_off_main; ///< Start the texture loads on a thread of WSMod's, not the main one (the default).
     bool debug_log_counts; ///< Log every 10 seconds how many texture jobs were made and what was left to the game.
     bool debug_check; ///< Track every texture job and log any older than 10 seconds.
 } WSModTextureJobsOptions;
@@ -32,8 +33,9 @@ typedef struct {
 #define WSMOD_TEXTURE_JOBS_DESCRIPTION \
     "# Off by default: experimental. Every texture the game loads goes through five small jobs on its job\n" \
     "# system, and each job takes the one lock that all of the game's threads share, so running into a new place\n" \
-    "# crowds that lock. This runs the texture loading's jobs on threads of WSMod's own, without that lock; the\n" \
-    "# loading itself is the game's own code. Turning it off needs a restart of the game.\n"
+    "# crowds that lock. This runs the texture loading's jobs on threads of WSMod's own, without that lock, and\n" \
+    "# starts the loads on a thread of WSMod's instead of the main thread; the loading itself is the game's own\n" \
+    "# code. Turning it off needs a restart of the game.\n"
 
 /// The text of the [texture_jobs] section for a new settings.ini, without the [texture_jobs] line. It reads back as
 /// the defaults; a test checks that.
@@ -41,12 +43,16 @@ typedef struct {
     "# how many threads run the texture loading's work (auto = as many as the game's job system has workers:\n" \
     "# job_workers' workers, or one per logical CPU when job_workers is off). A larger number is capped at the\n" \
     "# logical CPUs, at most " WSMOD_INI_TEXT(WSMOD_TEXTURE_JOBS_MAX_THREADS) "\n" \
-    "threads = auto\n"
+    "threads = auto\n" \
+    "# yes = start the texture loads (opening the file, asking for its header) on a thread of WSMod's, so the\n" \
+    "# main thread goes on at once; a texture can show up a frame or two later. Creating the file\n" \
+    "# wsmod\\texture_starts_off in the game folder starts them on the main thread again while it exists\n" \
+    "start_loads_off_main = yes\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_TEXTURE_JOBS_DIAGNOSTICS_SETTINGS \
-    "# yes = log every 10 seconds how many texture jobs ran on WSMod's threads, by step, and how many were left\n" \
-    "# to the game\n" \
+    "# yes = log every 10 seconds how many texture jobs ran on WSMod's threads, by step, how many were left\n" \
+    "# to the game, and how many loads were started on WSMod's thread\n" \
     "debug_log_counts = no\n" \
     "# yes = keep a list of the texture jobs and log any older than 10 seconds (one that never finishes would\n" \
     "# keep the game waiting)\n" \

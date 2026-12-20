@@ -148,6 +148,26 @@ that is still in its start (a read's cancel, `FUN_1401da6b0`, reads the job its 
 work as starting under its own guard; a cancel that comes then is held back and passed on when the start returns. The
 job holds a reference across the start, since the work may report, and the owner let go, before the start returns.
 
+### Load starts off the main thread (`load_starts`, `start_loads_off_main`)
+
+Added after the first runs. With the jobs light, a load's start (`FUN_1402aebb0`: pick the format, open the archive
+file, make the header's read and job) no longer waits on the lock, but it still costs about 35-60 µs on the thread that
+asks for the texture, nearly always the main one: up to ~490 ms in the 10 s of loading into the world. With
+`start_loads_off_main = yes` (the default) the start is hooked and queued, with a reference on the loader and a copy
+of the name, for one thread of WSMod's, which runs the game's own start; the caller is told "started" at once.
+
+- The loader's readiness check (`FUN_1402b1ae0`, its slot 4) is hooked first: it skips stages that have no job yet,
+  so a never-started loader would read as ready. For a loader still queued it answers "not ready" when the caller may
+  not wait (budget 0, nearly every call), and otherwise runs the start there (or waits for WSMod's thread to finish
+  it), then checks as the game would.
+- A loader the game has let go of before its start ran (only WSMod's reference left) is released, not started.
+- A start that fails ends in the loader's own failure path (`FUN_1402b1940`: error code at `+0x30`, marked done), as a
+  later stage's failure does, instead of being returned to `FUN_140279ed0`.
+- The queue is a ring of 4,096; when full, or on WSMod's own thread, the start runs in place. The file
+  `wsmod\texture_starts_off` puts new starts back on the caller's thread while it exists.
+
+One square run with it: low 48.2 FPS against about 46 without (one run each); every start ran off the main thread.
+
 ## What it does not change
 
 - The order and the code of the work: the same game functions, the same results, the same error handling

@@ -261,7 +261,11 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   the same (36-37), because the lock was just as busy and the main thread met it at its own frame jobs instead.
   Pacing the helper (0.3 ms of starts, then 1 ms of sleep) brought the other threads' lock waits back to normal, still
   with no FPS change. Moving work between threads does not help while the lock is the limit; taking work off the job
-  system does.
+  system does. Once `texture_jobs` took the loader's jobs off the lock, a main-thread start was about 35-60 µs with
+  no lock waits in it, so the code came back as part of `texture_jobs` (`start_loads_off_main`, on by default there;
+  without the pacing, which was only for the lock). One square run with it (`job_signals` and `texture_jobs`
+  on): low 48.2 FPS, against about 46 without it, also one run; every start ran off the main thread, about 490 ms
+  of them in the 10 s of loading in (**measured**, but within what one run each can tell apart).
 - **The render queue's sort without jobs**: first `queue_sort` inside `parallel_draws` (a stable merge sort over keys
   read once per item, the game's comparison asked only when two keys are equal, so the order is the game's), now the
   feature `parallel_sorts` on the shared hook `game/render_sort`. It sorts every list whose comparison is the game's
