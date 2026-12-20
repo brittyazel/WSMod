@@ -37,14 +37,16 @@ static constexpr size_t LOADER_REFERENCES = 0x8; // the loader's reference count
 /// The loader's start: the loader, then what FUN_140279ed0 passes on (the file name is a wide string the caller owns).
 typedef uint32_t LoaderStart(void* loader, uint32_t kind, const wchar_t* name, uint32_t format, uint32_t flags,
                              uint32_t usage, uint32_t extra);
-/// The loader's readiness check: `budget` points to how long it may wait (milliseconds first; 0 = do not wait,
-/// 0xffffffff = no limit), or is nullptr. Nonzero when ready; its caller tests the whole register, so it is kept whole.
-typedef uint64_t LoaderReady(void* loader, const uint32_t* budget);
+/// The loader's readiness check: `budget` is a game budget (milliseconds at +0, 0 = do not wait, 0xffffffff = no
+/// limit; the start's time at +8), or nullptr. Nonzero when ready; its caller tests the whole register, so it is kept
+/// whole.
+typedef uint64_t LoaderReady(void* loader, uint32_t* budget);
 /// A reference-counted game object's add-ref (slot 0) or release (slot 1).
 typedef uint64_t ObjectMethod(void* object);
 
 static LoaderStart* g_real_start;
 static LoaderReady* g_real_ready;
+static WSModGameBudgetLeft* g_budget_left;
 
 /// A start handed to our thread. `state`: WAITING until someone takes it, RUNNING while it runs, DONE after.
 typedef struct {
@@ -79,6 +81,14 @@ static atomic_uint g_handed, g_ran_by_us, g_ran_by_reader, g_skipped, g_inline, 
 static atomic_llong g_run_ticks;
 static atomic_llong g_wait_ticks, g_wait_max_ticks; // from handed over to run, by our thread
 static atomic_uint g_queue_max;
+// the readiness checks' work while starts are queued, counted with debug_log_counts
+static bool g_counting;
+static atomic_uint g_scans; ///< checks that looked through the queue
+static atomic_ullong g_scanned; ///< the queue's entries they looked at
+static atomic_llong g_scan_ticks;
+static atomic_uint g_reader_waits; ///< checks that waited for our thread's start of their loader
+static atomic_uint g_reader_gave_up; ///< of those, the ones whose budget ran out first ("not ready")
+static atomic_llong g_reader_wait_ticks, g_reader_wait_max_ticks;
 
 /// Calls a game object's add-ref (slot 0) or release (slot 1).
 ///
@@ -166,21 +176,25 @@ static uint32_t start_detour(void* loader, const uint32_t kind, const wchar_t* n
 }
 
 /// Replacement for the loader's readiness check. For a loader whose start is still queued: "not ready" when the
-/// caller may not wait; otherwise the start runs here (or, if our thread is running it, we wait for it), then the
-/// game's check. Any other loader goes straight to the game's check.
+/// caller may not wait; otherwise the start runs here, or, if our thread is running it, we wait for it within the
+/// caller's budget ("not ready" if it runs out first, as the game's check answers), then the game's check. Any other
+/// loader goes straight to the game's check.
 ///
 /// @param loader  The loader.
-/// @param budget  How long the caller may wait.
+/// @param budget  How long the caller may wait (a game budget), or nullptr.
 /// @return Nonzero when the loader is ready.
-static uint64_t ready_detour(void* loader, const uint32_t* budget) {
+static uint64_t ready_detour(void* loader, uint32_t* budget) {
     if (atomic_load_explicit(&g_queued, memory_order_acquire) == 0) {
         return g_real_ready(loader, budget);
     }
     Start* found = nullptr;
     uint32_t generation = 0;
     bool taken = false;
+    const int64_t scan_start = g_counting ? wsmod_clock_ticks() : 0;
+    uint32_t looked = 0;
     AcquireSRWLockShared(&g_lock);
     for (uint32_t i = g_head; i != g_tail; i++) {
+        looked++;
         Start* start = &g_ring[i % RING];
         if (start->loader == loader && atomic_load_explicit(&start->state, memory_order_acquire) != DONE) {
             found = start;
@@ -193,6 +207,11 @@ static uint64_t ready_detour(void* loader, const uint32_t* budget) {
         }
     }
     ReleaseSRWLockShared(&g_lock);
+    if (g_counting) {
+        atomic_fetch_add_explicit(&g_scans, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_scanned, looked, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_scan_ticks, wsmod_clock_ticks() - scan_start, memory_order_relaxed);
+    }
     if (!found) {
         return g_real_ready(loader, budget);
     }
@@ -204,10 +223,29 @@ static uint64_t ready_detour(void* loader, const uint32_t* budget) {
         run(found, false); // ours until DONE: our thread does not move g_head past a start before it is DONE
     }
     else {
+        // our thread is running it: the game's own start never ran inside a check, so the wait keeps to the budget
+        const int64_t wait_start = wsmod_clock_ticks();
+        bool gave_up = false;
         uint32_t round = 0;
         while (atomic_load_explicit(&found->state, memory_order_acquire) != DONE &&
             atomic_load_explicit(&found->generation, memory_order_relaxed) == generation) {
+            if (g_budget_left(budget) == 0) {
+                gave_up = true;
+                break;
+            }
             wsmod_spin_wait(&round, 0); // a start takes a while: yield at once
+        }
+        if (g_counting) {
+            const int64_t waited = wsmod_clock_ticks() - wait_start;
+            atomic_fetch_add_explicit(&g_reader_waits, 1, memory_order_relaxed);
+            atomic_fetch_add_explicit(&g_reader_wait_ticks, waited, memory_order_relaxed);
+            wsmod_atomics_raise_i64(&g_reader_wait_max_ticks, waited);
+            if (gave_up) {
+                atomic_fetch_add_explicit(&g_reader_gave_up, 1, memory_order_relaxed);
+            }
+        }
+        if (gave_up) {
+            return 0;
         }
     }
     return g_real_ready(loader, budget);
@@ -225,6 +263,17 @@ void wsmod_load_starts_log_counts() {
               atomic_exchange(&g_not_ready, 0), ran ? wsmod_clock_ms(atomic_exchange(&g_wait_ticks, 0)) / ran : 0.0,
               wsmod_clock_ms(atomic_exchange(&g_wait_max_ticks, 0)), atomic_exchange(&g_queue_max, 0),
               atomic_load(&g_off) ? "; OFF (wsmod\\texture_starts_off)" : "");
+    // each taken once, before the call: the order a call's arguments are evaluated in is not fixed
+    const uint32_t scans = atomic_exchange(&g_scans, 0);
+    const uint64_t scanned = atomic_exchange(&g_scanned, 0);
+    const double scan_ms = wsmod_clock_ms(atomic_exchange(&g_scan_ticks, 0));
+    const uint32_t waits = atomic_exchange(&g_reader_waits, 0);
+    wsmod_log("texture_jobs: in 10 s, %u readiness checks looked through the queued starts (%.1f entries each, %.2f "
+              "ms in all, %.2f us each); %u waited for WSMod's thread's start of their loader (%.2f ms in all, %.2f ms "
+              "at most, %u gave up at their budget)", scans, scans ? (double)scanned / scans : 0.0, scan_ms,
+              scans ? 1000.0 * scan_ms / scans : 0.0, waits,
+              wsmod_clock_ms(atomic_exchange(&g_reader_wait_ticks, 0)),
+              wsmod_clock_ms(atomic_exchange(&g_reader_wait_max_ticks, 0)), atomic_exchange(&g_reader_gave_up, 0));
 }
 
 /// Our thread: takes the oldest start, runs it unless a check already took it (then waits for that to finish), drops
@@ -281,8 +330,11 @@ bool wsmod_load_starts_known() {
         wsmod_game_image_matches(READY_RVA, READY_BYTES, sizeof READY_BYTES);
 }
 
-/// Reads the off switch, starts our thread, then hooks the readiness check and the start as one.
-bool wsmod_load_starts_install() {
+/// Keeps the budget helper and the counting flag, reads the off switch, starts our thread, then hooks the readiness
+/// check and the start as one.
+bool wsmod_load_starts_install(WSModGameBudgetLeft* budget_left, const bool counting) {
+    g_budget_left = budget_left;
+    g_counting = counting;
     if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\texture_starts_off", 1000)) {
         wsmod_log("texture_jobs: no off switch for the load starts (the path could not be made)");
     }

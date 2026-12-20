@@ -99,12 +99,6 @@ typedef void ReportResult(void* job, uint32_t hr, uint64_t index);
 /// @return 0, or a failing HRESULT.
 typedef uint32_t LoaderReadHeader(void* loader);
 
-/// The game's budget helper (FUN_14001c520).
-///
-/// @param budget  A game wait budget.
-/// @return -1 for no limit, 0 when used up, else the milliseconds left.
-typedef int32_t BudgetLeft(void* budget);
-
 /// WaitOnAddress, looked up at start-up.
 typedef BOOL WINAPI WaitOnAddressFunction(volatile void* address, void* compare, SIZE_T size, DWORD timeout_ms);
 
@@ -120,7 +114,7 @@ static MakeFunctionJob* g_real_make_function;
 static MakeObjectJob* g_real_make_object;
 static ReportResult* g_real_report;
 static LoaderReadHeader* g_real_loader_read_header;
-static BudgetLeft* g_budget_left;
+static WSModGameBudgetLeft* g_budget_left; ///< FUN_14001c520 (see load_starts.h)
 static WaitOnAddressFunction* g_wait_on_address;
 static WakeByAddressAllFunction* g_wake_by_address_all;
 
@@ -611,7 +605,7 @@ static void apply(const WSModIniSection* settings) {
                 "where the game starts them");
         }
         else {
-            starts_moved = wsmod_load_starts_install();
+            starts_moved = wsmod_load_starts_install(g_budget_left, g_options.debug_log_counts);
         }
     }
     wsmod_log("texture_jobs: the texture loader's jobs run on %u threads of WSMod's own%s", started,
