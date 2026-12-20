@@ -37,6 +37,19 @@
 /// @param end    The one after the last.
 typedef void WSModRecordRange(size_t first, size_t end);
 
+/// How a fork shares its calls among the recorders.
+typedef enum {
+    /// One run for each recorder, cut beforehand by weight; the lists are played back in order.
+    WSMOD_FORK_SHARES,
+    /// More runs than recorders (pieces), cut beforehand by weight, each in a command list of its own, taken by the
+    /// recorders as they become free and played back in the pieces' order: the calls keep their order, and a recorder
+    /// slowed down (sharing its core) takes fewer pieces instead of holding the others up.
+    WSMOD_FORK_ORDERED_PIECES,
+    /// Small runs taken from a shared count into each recorder's one command list, in whatever order they are taken:
+    /// only for calls whose order does not matter (the shadow map's depth).
+    WSMOD_FORK_ANY_ORDER,
+} WSModForkWay;
+
 /// What a fork did, for debug_log_cost: when each step ended, in performance-counter ticks, and each recorder's share.
 typedef struct {
     size_t calls; ///< The calls recorded.
@@ -46,7 +59,8 @@ typedef struct {
     int64_t forked; ///< when the state was read and the calls shared out,
     int64_t recorded; ///< when every command list was finished,
     int64_t end; ///< and when they had been played back.
-    WSModWorkRange shares[WSMOD_MAX_RECORDERS]; ///< Each recorder's calls,
+    WSModWorkRange shares[WSMOD_MAX_RECORDERS]; ///< Each recorder's calls (in the other ways than SHARES, how many
+                                                ///< it drew, from 0),
     int64_t began[WSMOD_MAX_RECORDERS]; ///< when it started recording,
     int64_t ended[WSMOD_MAX_RECORDERS]; ///< and when its command list was finished.
 } WSModForkReport;
@@ -72,13 +86,11 @@ typedef struct {
 /// @param record     Draws a run of the calls, assuming nothing drawn before its first.
 /// @param weight     Each call's weight for sharing them out (work_plan), or nullptr for every call alike.
 /// @param context    Passed to `weight`.
-/// @param any_order  The calls' order does not matter (the shadow map's depth): instead of one run each, decided
-///                   beforehand, the recorders take small runs from a shared count as they go, so none waits for a
-///                   slower one; the runs land in the command lists in whatever order they were taken.
+/// @param way        How to share the calls out (WSModForkWay); with too few calls for pieces, ORDERED_PIECES shares.
 /// @param report     Receives what the fork did.
 /// @return False if a command list could not be finished (its draws are lost): the caller gives up.
 [[nodiscard]] bool wsmod_recorders_fork(size_t count, size_t recorders, WSModRecordRange* record,
-                                        WSModWorkWeight* weight, const void* context, bool any_order,
+                                        WSModWorkWeight* weight, const void* context, WSModForkWay way,
                                         WSModForkReport* report);
 
 /// Call to find the copy that `renderer` is.
