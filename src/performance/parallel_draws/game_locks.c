@@ -157,7 +157,6 @@ static DWORD g_main_thread; ///< The thread that started the recording (the one 
 /// recording thread missing from the list would be taken for one of the game's: it would make things without the lock
 /// and wait in the game's loader. So the list has room for every recorder but the main thread's.
 static constexpr size_t RECORDING_THREADS_MAX = WSMOD_MAX_RECORDERS - 1;
-static_assert(RECORDING_THREADS_MAX + 1 >= WSMOD_MAX_RECORDERS, "every recording thread must fit the list");
 static DWORD g_recording_threads[RECORDING_THREADS_MAX];
 static atomic_size_t g_recording_thread_count;
 static SRWLOCK g_lock = SRWLOCK_INIT;

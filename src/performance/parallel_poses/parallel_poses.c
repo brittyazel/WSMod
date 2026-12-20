@@ -368,7 +368,7 @@ static float* lookup_detour(uint8_t* model, float* out, const uint32_t bone, con
         begin_frame(frame); // the frame moved on inside an entity update whose own model told nothing
         claim = wsmod_early_poses_claim(model); // the new batch may hold it: claimed before going on
     }
-    if (g_seen_frame != frame || g_seen.mark == 0) {
+    if (g_seen_frame != frame) { // (a set never cleared is cleared by its first add)
         wsmod_model_set_clear(&g_seen);
         g_seen_frame = frame;
     }

@@ -19,10 +19,10 @@
 
 /// One thread's share of the recording: a copy of the renderer on its own deferred context, and the calls it draws.
 typedef struct {
-    WSModRendererCopy* copy;
+    WSModRendererCopy* copy; ///< Its copy of the renderer, on its own deferred context.
     WSModWorkRange share; ///< The calls it is given (SHARES), or, in the other ways, how many it drew (from 0).
     ID3D11CommandList* list; ///< What it recorded (SHARES and ANY_ORDER), for the main thread to play back.
-    HRESULT result;
+    HRESULT result; ///< FinishCommandList's result for `list`.
     uint32_t failures; ///< Constants its copy could not hand out, over all its lists.
     /// How much its copy's running counts grew, over all its lists (each refresh starts the copy's own again).
     uint32_t growth[WSMOD_RENDERER_COUNTS];

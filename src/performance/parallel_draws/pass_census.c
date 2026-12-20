@@ -17,11 +17,11 @@
 #include <stdio.h>
 #include <string.h>
 
+/// The most call sites and passes counted, and handlers for each.
+static constexpr size_t MAX_SITES = 48;
+static constexpr size_t MAX_HANDLERS = 6;
 
 /// What is counted for one call site and pass.
-#define MAX_SITES 48
-#define MAX_HANDLERS 6
-
 typedef struct {
     uint32_t site; ///< The call's return address, as an RVA.
     int32_t pass;
@@ -83,9 +83,7 @@ static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const
             last_handler = handler;
         }
         const void* draw_address = handler && *handler ? (*handler)[WSMOD_RENDER_HANDLER_DRAW_SLOT] : nullptr;
-        const uint32_t draw = draw_address && wsmod_game_image_contains(draw_address)
-                                  ? (uint32_t)((uintptr_t)draw_address - wsmod_game_image_base())
-                                  : 0;
+        const uint32_t draw = wsmod_game_image_rva_of(draw_address); // 0 for none
         for (size_t i = 0; i < MAX_HANDLERS; i++) {
             if (s->handler_draw[i] == draw || s->handler_items[i] == 0) {
                 s->handler_draw[i] = draw;

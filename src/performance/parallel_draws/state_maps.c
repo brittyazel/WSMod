@@ -32,8 +32,8 @@ static constexpr uint32_t STATE_OBJECTS_DIRTY = 0x7;
 /// 4 blend), and where in the renderer the wanted state's description is. A map's header: entries (+0x00), buckets
 /// (+0x08), the bucket array (+0x10), the hash function (+0x18) and the compare function (+0x20); a bucket is a chain
 /// of entries: hash (+0x00), next (+0x08), the description (+0x10).
-static constexpr size_t STATE_KINDS = 3;
-static constexpr size_t STATE_MAP[STATE_KINDS] = {0x1c38, 0x1ca0, 0x1df0};
+static constexpr size_t STATE_KINDS = WSMOD_RENDERER_STATE_MAP_COUNT;
+static constexpr size_t STATE_MAP[STATE_KINDS] = WSMOD_RENDERER_STATE_MAPS;
 static constexpr size_t STATE_DESCRIPTION[STATE_KINDS] = {0x1c0c, 0x1c6c, 0x1ce8};
 static constexpr size_t MAP_BUCKET_COUNT = 0x08;
 static constexpr size_t MAP_BUCKETS = 0x10;

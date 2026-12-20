@@ -29,7 +29,7 @@ typedef struct {
 /// The comment written above the [occlusion_cull] line in a new settings.ini.
 #define WSMOD_OCCLUSION_CULL_DESCRIPTION \
     "# Off by default: experimental. The game draws every prop and piece of ground in the camera's view, even\n" \
-    "# what is hidden behind a building or a wall. This skips those, judged from the frame before's depth, so\n" \
+    "# what is hidden behind a building or a wall. This skips those, judged from a recent frame's depth, so\n" \
     "# the game has less to draw in crowded places. Something hidden can show up a frame or two late when it\n" \
     "# comes into view. Creating the file wsmod\\occlusion_cull_off in the game folder turns it off while the\n" \
     "# game runs (deleting it turns it back on), to compare.\n"

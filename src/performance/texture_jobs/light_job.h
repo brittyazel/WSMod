@@ -5,8 +5,8 @@
 // making), each through the job system's one global lock (docs/texture-jobs-design.md). A light job stands in for one:
 // it has the game job's layout where the game's code reads a field directly (the results at +0x10/+0x14/+0x18, the
 // state at +0x28, the job it depends on at +0x60) and a vtable of its own whose slots answer the calls the game's
-// code makes (0 add a reference, 1 release, 2 results count, 3 state, 4 wait with a budget, 5 a result's hr, 13 cancel).
-// Every other slot tells the host (it should never be called) and does nothing.
+// code makes (0 add a reference, 1 release, 2 results count, 3 state, 4 wait with a budget, 5 a result's hr, 13
+// cancel). Every other slot tells the host (it should never be called) and does nothing.
 //
 // Two kinds, as the game's: a function job runs `hr = function(context)` (the game's call type 2) on a host thread
 // once the job it depends on is done; an object job starts a work object (its vtable slot 2, given the job), and the
@@ -33,7 +33,12 @@
 #define WSMOD_LIGHT_JOB_PENDING 0xa0230001u
 /// The game's hr for a cancelled job's results.
 #define WSMOD_LIGHT_JOB_CANCELLED 0xa0230002u
-/// The game's state of a finished job.
+/// The game's states of a job (its slot 3), in the order a job goes through them: made, waiting for what it depends
+/// on, started (its work handed on), running (its work called), done.
+#define WSMOD_LIGHT_JOB_MADE 0u
+#define WSMOD_LIGHT_JOB_WAITING 1u
+#define WSMOD_LIGHT_JOB_STARTED 2u
+#define WSMOD_LIGHT_JOB_RUNNING 3u
 #define WSMOD_LIGHT_JOB_DONE 4u
 
 /// One result, as the game keeps it.

@@ -18,7 +18,8 @@
 /// Call once, from the feature's apply, to replace the hand-off in FUN_140310730. Checks the game's bytes first.
 ///
 /// @param log_levels  Every 10 seconds, log how many levels there were, by size, and how they ran.
-/// @return False if the game's code is not the build this knows or the write failed: nothing is changed then.
+/// @return False if the game's code is not the build this knows or the write failed: nothing is changed then. Either
+///         way it says so in the log.
 [[nodiscard]] bool wsmod_level_dispatch_install(bool log_levels);
 
 #endif

@@ -30,7 +30,6 @@ static constexpr uint32_t CONSTANT_SLOTS = 13;
 /// int: when not 0, Begin hands out at least the smallest size it is given.
 static constexpr size_t PAD_TO_MINIMUM = 0x1a70;
 
-
 /// The counted game objects in the state cache (their vtable: AddRef first, Release second): the texture views
 /// (4 for the vertex shader, then 16 for the pixel shader), the samplers (likewise), and four shaders.
 static constexpr size_t TEXTURE_VIEWS = 0x1e30;
@@ -38,8 +37,8 @@ static constexpr size_t SAMPLERS = 0x1ef8;
 static constexpr size_t VIEW_AND_SAMPLER_COUNT = 20;
 static constexpr size_t SHADERS[] = {0x1ff0, 0x2008, 0x2018, 0x2028};
 /// The three maps of D3D11 state objects (rasterizer, depth-stencil, blend), each a 0x28-byte header.
-static constexpr size_t STATE_MAPS[] = {0x1c38, 0x1ca0, 0x1df0};
-static constexpr size_t STATE_MAP_SIZE = 0x28;
+static constexpr size_t STATE_MAPS[WSMOD_RENDERER_STATE_MAP_COUNT] = WSMOD_RENDERER_STATE_MAPS;
+static constexpr size_t STATE_MAP_SIZE = WSMOD_RENDERER_STATE_MAP_SIZE;
 
 /// AddRef or Release of a counted game object.
 typedef void CountMethod(void* object);
@@ -80,14 +79,10 @@ static_assert(offsetof(WSModRendererCopy, object) == 0, "the renderer object mus
 
 // the slots' types, from the game's code: `this`, then the renderer's own parameters
 /// Begin: the bytes to write, the constant buffer slot, a further amount to check room for, the smallest size.
-typedef void* __attribute__((ms_abi)
-)
-ConstantsBegin(uint8_t* renderer, uint64_t bytes, uint32_t slot,
-               int32_t extra, uint32_t min_bytes);
+typedef void* __attribute__((ms_abi)) ConstantsBegin(uint8_t* renderer, uint64_t bytes, uint32_t slot, int32_t extra,
+                                                    uint32_t min_bytes);
 /// End: unmaps what Begin opened and binds it to its slot.
-typedef void __attribute__((ms_abi)
-)
-ConstantsEnd(uint8_t* renderer);
+typedef void __attribute__((ms_abi)) ConstantsEnd(uint8_t* renderer);
 
 static ConstantsBegin vs_begin;
 static ConstantsEnd vs_end;
@@ -194,7 +189,6 @@ static void end(uint8_t* renderer, const Stage stage) {
 /// one is made anyway, then do what the game's would.
 static constexpr size_t TARGETS_PUSH_SLOT = 0x1f8 / 8; // FUN_140280320
 static constexpr size_t TARGETS_PUSH_2_SLOT = 0x200 / 8; // FUN_140280360
-static constexpr uint32_t RENDERER_VTABLE_RVA = 0xb61270;
 
 /// A render-target push: takes only the renderer.
 typedef void __attribute__((ms_abi)) TargetsPush(uint8_t* renderer);
@@ -210,7 +204,8 @@ static void push_anyway(uint8_t* renderer, const size_t slot) {
         wsmod_log("parallel_draws: a recorded draw pushed the render-target state (slot %zu): a batch that should "
                   "have been drawn by the game was recorded (logged once)", slot);
     }
-    TargetsPush* const* vtable = wsmod_game_image_rva_to_ptr(RENDERER_VTABLE_RVA, WSMOD_RENDERER_SLOTS * sizeof(void*));
+    TargetsPush* const* vtable = wsmod_game_image_rva_to_ptr(WSMOD_RENDERER_VTABLE_RVA,
+                                                             WSMOD_RENDERER_SLOTS * sizeof(void*));
     vtable[slot](renderer);
 }
 

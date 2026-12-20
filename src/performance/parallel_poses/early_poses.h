@@ -37,7 +37,6 @@ typedef enum {
 
 /// What the batches did since the last wsmod_early_poses_take_counts.
 typedef struct {
-    uint64_t batches;
     uint64_t models; ///< In the batches.
     uint64_t by_pool; ///< Evaluated by the pool's threads,
     uint64_t by_helpers; ///< by threads finishing a batch,

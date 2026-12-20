@@ -86,7 +86,7 @@ bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immedi
     g_context = immediate;
     g_context1 = wsmod_d3d11_context1(immediate);
     if (ID3D11Device_GetFeatureLevel(device) < D3D_FEATURE_LEVEL_11_0) {
-        wsmod_log("occlusion_cull: the device is below feature level 11_0 (no compute shaders); nothing counted");
+        wsmod_log("occlusion_cull: the device is below feature level 11_0 (no compute shaders); nothing culled");
         g_failed = true;
         return false;
     }
@@ -97,7 +97,7 @@ bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immedi
     if (FAILED(ID3D11Device_CreateComputeShader(device, occlusion_cull_reduce_cs, sizeof occlusion_cull_reduce_cs,
             nullptr, &g_shader)) ||
         FAILED(ID3D11Device_CreateBuffer(device, &constants, nullptr, &g_constants))) {
-        wsmod_log("occlusion_cull: could not make the depth shader; nothing counted");
+        wsmod_log("occlusion_cull: could not make the depth shader; nothing culled");
         WSMOD_RELEASE_CLEAR(g_shader);
         g_failed = true;
         return false;
@@ -195,7 +195,7 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
         made = SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &staging, nullptr, &g_slots[i].texture));
     }
     if (!made) {
-        wsmod_log("occlusion_cull: could not make the textures for a %ux%u depth buffer (format %d); nothing counted",
+        wsmod_log("occlusion_cull: could not make the textures for a %ux%u depth buffer (format %d); nothing culled",
                   desc->Width, desc->Height, (int)desc->Format);
         release_sized();
         g_failed = true;

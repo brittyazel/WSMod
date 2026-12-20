@@ -223,6 +223,10 @@ static uint64_t g_log_captures[4]; ///< By WSModDepthReadbackOutcome.
 static uint64_t g_log_other_scenes;
 static ULONGLONG g_next_log;
 
+/// A vector of the scene the dump logs beside the camera, to compare (from the counting stage; what it holds was not
+/// checked).
+static constexpr size_t DUMP_SCENE_VECTOR = 0x390;
+
 // the dump: when the file wsmod\occlusion_dump appears, one frame's grid and map are written as images and a sample
 // of its tested boxes is logged with the numbers behind each answer
 static WSModFileSwitch g_dump_switch;
@@ -686,9 +690,9 @@ static void log_counts() {
     wsmod_depth_readback_describe(depth, sizeof depth);
     const double mapped = g_log_mapped ? (double)g_log_mapped : 1.0;
     wsmod_log("occlusion_cull (%s): %llu frames, a map in %llu (no camera %llu, no grid yet %llu, grid too "
-              "old or another scene's %llu); grid %.1f frames old, %.0f%% of cells covered, map built in %.3f ms; %s; %s; depth %s; "
-              "captured %llu (GPU behind %llu, unreadable %llu, failed %llu, no depth buffer %llu, no stage-1 call %llu); other "
-              "scenes %llu",
+              "old or another scene's %llu); grid %.1f frames old, %.0f%% of cells covered, map built in %.3f ms; "
+              "%s; %s; depth %s; captured %llu (GPU behind %llu, unreadable %llu, failed %llu, no depth buffer %llu, "
+              "no stage-1 call %llu); other scenes %llu",
               g_off_switch.on ? "off: the switch file" : g_options.debug_count_only ? "counting only" : "culling",
               (unsigned long long)g_log_frames, (unsigned long long)g_log_mapped,
               (unsigned long long)g_log_no_camera, (unsigned long long)g_log_no_grid,
@@ -813,7 +817,7 @@ static void log_spread(const char* what, float* metres, const size_t count) {
 /// @param tag    This frame's camera.
 static void write_dump(const uint8_t* scene, const WSModDepthReadbackTag* tag) {
     float position[4];
-    memcpy(position, scene + 0x390, sizeof position);
+    memcpy(position, scene + DUMP_SCENE_VECTOR, sizeof position);
     const float (*m)[4] = tag->view_projection.m;
     wsmod_log("occlusion_cull dump: scene +0x390 %.2f %.2f %.2f; camera rows [%.4g %.4g %.4g %.4g] [%.4g %.4g %.4g "
               "%.4g] [%.4g %.4g %.4g %.4g] [%.4g %.4g %.4g %.4g]", (double)position[0], (double)position[1],
@@ -904,7 +908,7 @@ static uint64_t main_view_detour(uint8_t* scene) {
     if (GetCurrentThreadId() != g_render_thread) {
         if (!g_logged_other_thread) {
             wsmod_log("occlusion_cull: the world's scene is rendered on another thread than the device's; nothing "
-                "counted");
+                "culled");
             g_logged_other_thread = true;
         }
         return g_real_main_view(scene);

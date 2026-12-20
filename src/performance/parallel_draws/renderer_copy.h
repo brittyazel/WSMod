@@ -58,6 +58,14 @@
 /// The renderer object's size and its methods.
 #define WSMOD_RENDERER_SIZE 0x21e0u
 #define WSMOD_RENDERER_SLOTS 95u
+/// The D3D11 renderer's vtable (C_140b61270), as an RVA.
+#define WSMOD_RENDERER_VTABLE_RVA 0xb61270u
+/// The three maps of D3D11 state objects in the renderer (rasterizer, depth-stencil, blend: the state flush's dirty
+/// bits 1, 2 and 4), each a header of WSMOD_RENDERER_STATE_MAP_SIZE bytes: an initializer for an array of
+/// WSMOD_RENDERER_STATE_MAP_COUNT offsets.
+#define WSMOD_RENDERER_STATE_MAPS {0x1c38u, 0x1ca0u, 0x1df0u}
+#define WSMOD_RENDERER_STATE_MAP_COUNT 3u
+#define WSMOD_RENDERER_STATE_MAP_SIZE 0x28u
 
 /// Fields of the renderer object.
 #define WSMOD_RENDERER_DEVICE 0x18c0u ///< ID3D11Device*

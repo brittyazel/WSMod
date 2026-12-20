@@ -25,6 +25,7 @@ static constexpr double SAME_DISTANCE_SHARE = 0.001;
 /// How far apart (in depth-buffer units) the depth scale may put a point it was not worked out from.
 static constexpr double DEPTH_SCALE_TOLERANCE = 1e-4;
 
+/// Row by column, in float.
 void wsmod_occlusion_multiply(const WSModOcclusionMatrix* first, const WSModOcclusionMatrix* second,
                               WSModOcclusionMatrix* out) {
     for (int row = 0; row < 4; row++) {
@@ -38,6 +39,7 @@ void wsmod_occlusion_multiply(const WSModOcclusionMatrix* first, const WSModOccl
     }
 }
 
+/// Swaps rows and columns.
 void wsmod_occlusion_transpose(const WSModOcclusionMatrix* matrix, WSModOcclusionMatrix* out) {
     for (int row = 0; row < 4; row++) {
         for (int column = 0; column < 4; column++) {
@@ -268,6 +270,7 @@ bool wsmod_occlusion_depth_scale(const WSModOcclusionMatrix* view_projection, WS
     return far_metres > 0.0;
 }
 
+/// Turns the depth back into metres with the scale's two numbers; -1 for the far plane (the sky) or nonsense.
 float wsmod_occlusion_metres(const WSModOcclusionDepthScale* scale, const float depth) {
     const double metres = scale->b / ((double)depth - scale->a);
     if (!(metres > 0.0) || !isfinite(metres) || metres >= (double)scale->far_metres * 0.999) {
@@ -276,6 +279,7 @@ float wsmod_occlusion_metres(const WSModOcclusionDepthScale* scale, const float 
     return (float)metres;
 }
 
+/// Marks the map empty (no levels): it hides nothing.
 void wsmod_occlusion_map_clear(WSModOcclusionMap* map) {
     map->levels = 0;
     map->cells_hit = 0;

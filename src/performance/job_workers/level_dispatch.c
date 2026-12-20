@@ -157,5 +157,7 @@ bool wsmod_level_dispatch_install(const bool log_levels) {
         wsmod_log("job_workers: could not write the object update's hand-off, its levels are left alone");
         return false;
     }
+    wsmod_log("job_workers: object update: the main thread helps the workers, groups of up to %llu objects stay on it",
+              (unsigned long long)INLINE_ITEMS);
     return true;
 }

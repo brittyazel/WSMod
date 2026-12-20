@@ -41,9 +41,9 @@ typedef void WINAPI SystemInfo(LPSYSTEM_INFO info);
 static SystemInfo get_system_info_detour;
 
 static SystemInfo* g_real_get_system_info;
-static const void* g_job_system_return; // the return address of the job system's call
-static WSModJobWorkersOptions g_options; // the settings
-static uint32_t g_physical_cores; // 0 if they could not be counted
+static const void* g_job_system_return; ///< The return address of the job system's call.
+static WSModJobWorkersOptions g_options; ///< The settings.
+static uint32_t g_physical_cores; ///< 0 if they could not be counted.
 
 /// Replacement for kernel32!GetSystemInfo. Every caller gets the real answer, except the job system's call, whose
 /// processor count is replaced by wsmod_job_workers_count's (never more than the game would have started).
@@ -74,11 +74,8 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
 
-    // the object update's levels: independent of the worker count, so done first
-    if (wsmod_level_dispatch_install(options.debug_log_levels)) {
-        wsmod_log("job_workers: object update: the main thread helps the workers, groups of up to 16 objects stay "
-            "on it");
-    }
+    // the object update's levels: independent of the worker count, so done first (it logs what it did)
+    (void)wsmod_level_dispatch_install(options.debug_log_levels);
 
     const uint8_t* call_site = wsmod_game_image_rva_to_ptr(CALL_RVA, sizeof CALL_BYTES);
     if (!wsmod_game_image_matches(CALL_RVA, CALL_BYTES, sizeof CALL_BYTES)) {

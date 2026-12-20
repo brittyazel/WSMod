@@ -118,14 +118,14 @@ static void complete_cancelled(WSModLightJob* job) {
 /// @param job  The job.
 static void dependency_done(WSModLightJob* job) {
     if (job->kind == WSMOD_LIGHT_JOB_FUNCTION) {
-        atomic_store(&job->state, 2);
+        atomic_store(&job->state, WSMOD_LIGHT_JOB_STARTED);
         g_host->schedule(job);
         return;
     }
     guard_lock(&job->guard);
     const bool cancelled = atomic_load(&job->cancelled) != 0;
     if (!cancelled) {
-        atomic_store(&job->state, 2);
+        atomic_store(&job->state, WSMOD_LIGHT_JOB_STARTED);
         job->starting = 1;
     }
     guard_unlock(&job->guard);
@@ -287,7 +287,7 @@ static uint32_t slot_result(WSModLightJob* job, const uint32_t index) {
 /// @param job  The job.
 static void slot_cancel(WSModLightJob* job) {
     if (job->kind == WSMOD_LIGHT_JOB_FUNCTION) {
-        if (atomic_load(&job->state) < 2) {
+        if (atomic_load(&job->state) < WSMOD_LIGHT_JOB_STARTED) {
             cancel_dependency(job);
         }
         return;
@@ -303,7 +303,7 @@ static void slot_cancel(WSModLightJob* job) {
     if (already || starting) {
         return;
     }
-    if (state < 2) {
+    if (state < WSMOD_LIGHT_JOB_STARTED) {
         cancel_dependency(job);
     }
     else if (state < WSMOD_LIGHT_JOB_DONE) {
@@ -427,7 +427,7 @@ void wsmod_light_job_start(WSModLightJob* job) {
     if (dependency != nullptr) {
         guard_lock(&dependency->guard);
         if (atomic_load(&dependency->state) != WSMOD_LIGHT_JOB_DONE) {
-            atomic_store(&job->state, 1);
+            atomic_store(&job->state, WSMOD_LIGHT_JOB_WAITING);
             job->next_dependent = dependency->dependents;
             dependency->dependents = job;
             guard_unlock(&dependency->guard);
@@ -440,7 +440,7 @@ void wsmod_light_job_start(WSModLightJob* job) {
 
 /// Marks the job running on this thread, has the host call its work, then reports the hr as result 0.
 void wsmod_light_job_run(WSModLightJob* job) {
-    atomic_store(&job->state, 3);
+    atomic_store(&job->state, WSMOD_LIGHT_JOB_RUNNING);
     atomic_store(&job->running_thread, g_host->thread_id());
     const uint32_t hr = g_host->call(job);
     atomic_store(&job->running_thread, 0);

@@ -63,7 +63,6 @@ static PoseUpdate* g_pose;
 static thread_local bool t_evaluating;
 
 // the counts, from any thread
-static atomic_ullong g_count_batches;
 static atomic_ullong g_count_models;
 static atomic_ullong g_count_by_pool;
 static atomic_ullong g_count_by_helpers;
@@ -171,7 +170,6 @@ void wsmod_early_poses_start(uint8_t* const* models, const size_t count) {
     batch->start_ticks = wsmod_clock_ticks();
     atomic_store_explicit(&batch->settled_ticks, batch->start_ticks, memory_order_relaxed);
     g_running = batch;
-    atomic_fetch_add_explicit(&g_count_batches, 1, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_count_models, kept, memory_order_relaxed);
     if (kept == 0) {
         return;
@@ -266,7 +264,6 @@ bool wsmod_early_poses_evaluating() {
 
 /// Swaps each count for zero.
 void wsmod_early_poses_take_counts(WSModEarlyCounts* out) {
-    out->batches = atomic_exchange_explicit(&g_count_batches, 0, memory_order_relaxed);
     out->models = atomic_exchange_explicit(&g_count_models, 0, memory_order_relaxed);
     out->by_pool = atomic_exchange_explicit(&g_count_by_pool, 0, memory_order_relaxed);
     out->by_helpers = atomic_exchange_explicit(&g_count_by_helpers, 0, memory_order_relaxed);
