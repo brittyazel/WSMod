@@ -5,6 +5,7 @@
 
 #include "registry.h"
 
+#include "job_signals/job_signals.h"
 #include "job_workers/job_workers.h"
 #include "occlusion_cull/occlusion_cull.h"
 #include "parallel_draws/parallel_draws.h"
@@ -21,6 +22,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_parallel_poses_feature,
         &wsmod_occlusion_cull_feature,
         &wsmod_parallel_sorts_feature,
+        &wsmod_job_signals_feature,
     };
 
 // The sections of a new settings.ini under the PERFORMANCE banner.
@@ -30,6 +32,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_parallel_poses_feature,
         &wsmod_occlusion_cull_feature,
         &wsmod_parallel_sorts_feature,
+        &wsmod_job_signals_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 

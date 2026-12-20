@@ -34,6 +34,7 @@ The main thread never waits for a texture to finish loading. Its cost is startin
 
 **Status (2026-12-19): not solved.** Moving the load starts off the main thread and taking the render queue's sort off
 the job system both work as designed, but neither raised the first-visit low (see "Results and what is left").
+`job_signals` (skipping the done signals nobody waits for) raised the low from 36-38 to about 40 in one run.
 
 ## How the game streams textures
 
@@ -277,6 +278,25 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   1.15 ms): the gain is the ~735 jobs a second that no longer go through the lock. **It did not help the first-visit
   drop**: running into the square with it on, the lowest FPS was 38.2, within the 36-38 of the earlier runs. That
   fits: it removes about 6% of the lock's traffic during the burst.
+- **Who waits for the done signals** (probe, 2026-12-19; **measured**). One run, about a minute: the world load and
+  about 45 s in the world. Of the done events' signals (all from `FUN_1401c6280`, all under the job lock), **80% had no
+  thread waiting**: 231,000 against 57,000. Those cost **about 20 µs each** (85% took 10-50 µs), while a signal with a
+  thread waiting cost about 2 µs, mostly under 2. So the signals nobody waits for are 50-110 ms of the lock's time a
+  second in the world and up to 270 ms in the load burst; the others 6-23 ms. The likely reason (not proven): Wine looks
+  a handle up in its server the first time a process uses it, and a job's event that nobody waited on has not been
+  looked up yet, while a waiter's wait already did that. If so, native Windows gains little. The same probe found the
+  texture upload `FUN_1402a0ca0` costs the main thread at most 0.5 ms a second (longest call 0.02 ms): not worth
+  moving.
+- **`job_signals`** (committed, off by default): a gate beside each job's done event (32 bits in the event object's padding
+  at `+0x0c`: a flag, the number of threads waiting on the system's event, and whether that event was ever signalled).
+  A signal sets the flag and calls `SetEvent` only when a thread waits; a wait registers before it reads the flag. The
+  job is still marked done and signalled together under the lock, so this keeps the rule the two hangs broke; only
+  what a signal costs changes. See `src/performance/job_signals/`. Square run (fresh session, 2026-12-19): no hang,
+  nothing wrong on screen, about 78% of the done signals skipped (3,100-4,700 a second) and every wait on the system's
+  event matched by a signal to it; the lowest FPS was about 40, against 36-38 in every earlier run. One run, so a
+  likely gain of a few FPS, not a proven one; the dip is still there. What still keeps the lock busy: each job's event
+  is made and closed (`CreateEventW`, `CloseHandle`: 3,300-5,000 a second), and the allocator frees pages under its
+  lock. Next idea: make the system's event only when a thread first has to wait on it.
 - **The two scene-list sorts** (not built). About 2,800 list-sort jobs a second remain, from `FUN_140370f00` (list link at
   `+0x70`) and `FUN_140371550` (link `+0x588`), called from `FUN_140359e70` and `FUN_140362750`, with the comparison
   `FUN_140354f50`. Running the game's own chunk sorts and merges (`FUN_140370b30`, `FUN_140370d30`) on WSMod's

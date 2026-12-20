@@ -149,6 +149,9 @@ graphics_sources = files(
 # src/features/. Its registry.c is the one place that lists them all.
 performance_sources = files(
     'src/performance/registry.c',
+    'src/performance/job_signals/job_signals.c',
+    'src/performance/job_signals/options.c',
+    'src/performance/job_signals/signal_gate.c',
     'src/performance/job_workers/job_workers.c',
     'src/performance/job_workers/level_dispatch.c',
     'src/performance/job_workers/options.c',

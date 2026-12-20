@@ -296,7 +296,7 @@ expect_not "disabled: no hook of winhttp_timeout"       "$DIR/wsmod.log"   "hook
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[parallel_poses]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[winhttp_timeout]' 'enabled = yes' 'timeout_ms = 2500' 'log_requests = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[parallel_poses]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -312,6 +312,7 @@ expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log
 expect "enabled = yes: parallel_poses refuses a different build" "$DIR/wsmod.log" "parallel_poses: the world update's code is not the build this knows, nothing changed"
 expect "enabled = yes: occlusion_cull refuses a different build" "$DIR/wsmod.log" "occlusion_cull: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_sorts refuses a different build" "$DIR/wsmod.log" "parallel_sorts: the render queue's comparisons are not the build this knows, nothing changed"
+expect "enabled = yes: job_signals refuses a different build" "$DIR/wsmod.log" "job_signals: the game's event code is not the build this knows, nothing changed"
 
 # run 4f2b: event_tracer, sender_tracer, packet_probe, message_injector and packet_log switched on in a program that is
 # not the game: the functions they watch are not there, so each refuses and hooks nothing
