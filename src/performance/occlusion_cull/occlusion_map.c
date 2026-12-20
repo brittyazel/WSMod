@@ -328,7 +328,7 @@ void wsmod_occlusion_map_land_rows(WSModOcclusionMap* map, const uint32_t first,
     const uint32_t width = grid->width;
     const uint32_t height = grid->height;
     const double* inverse = map->inverse;
-    const double(*to_clip)[4] = map->to_clip;
+    const double (*to_clip)[4] = map->to_clip;
     const bool farther_is_larger = map->farther_is_larger;
     const float lowest = map->lowest_depth;
     const float highest = map->highest_depth;
@@ -598,7 +598,7 @@ void wsmod_occlusion_map_explain(const WSModOcclusionMap* map, const float min[3
     if (map->levels == 0) {
         return;
     }
-    const float(*m)[4] = map->view_projection.m;
+    const float (*m)[4] = map->view_projection.m;
     float nearest = INFINITY;
     float left = INFINITY;
     float right = -INFINITY;
@@ -655,7 +655,7 @@ WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, cons
     if (map->levels == 0) {
         return WSMOD_OCCLUSION_SEEN;
     }
-    const float(*m)[4] = map->view_projection.m;
+    const float (*m)[4] = map->view_projection.m;
     const float extent_x = max[0] - min[0];
     const float extent_y = max[1] - min[1];
     const float extent_z = max[2] - min[2];
@@ -687,7 +687,7 @@ WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, cons
             const int j = components[k];
             const float start = far_z ? base[j] + along_z[j] : base[j];
             clip[k] = _mm_add_ps(_mm_set1_ps(start), _mm_add_ps(_mm_mul_ps(lane_x, _mm_set1_ps(along_x[j])),
-                                                                  _mm_mul_ps(lane_y, _mm_set1_ps(along_y[j]))));
+                                                                _mm_mul_ps(lane_y, _mm_set1_ps(along_y[j]))));
         }
         // not in front by NEAR_METRES (or not a number): at the camera
         at_camera = _mm_or_ps(at_camera, _mm_cmpngt_ps(clip[2], near_limit));

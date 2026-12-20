@@ -194,7 +194,7 @@ static const WSModLightJobHost HOST = {
 
 /// What a fake work object does when started.
 typedef enum {
-    WORK_HOLD,           ///< keeps the job; the test reports it
+    WORK_HOLD, ///< keeps the job; the test reports it
     WORK_REPORT_AT_ONCE, ///< reports hr 0 inside its start
     WORK_CANCELLED_WHILE_STARTING, ///< the job is cancelled inside its start, before the work has kept the job
     WORK_DONE_AND_LET_GO_WHILE_STARTING, ///< reports, and the job's owner lets go, inside its start
@@ -205,7 +205,7 @@ typedef struct {
     const void* const* vtable;
     atomic_int references;
     WorkMode mode;
-    WSModLightJob* job;  ///< the job it was started with
+    WSModLightJob* job; ///< the job it was started with
     atomic_int started;
     atomic_int cancels;
 } FakeWork;
@@ -623,8 +623,7 @@ static void* asset_thread(void* unused) {
     (void)unused;
     for (int index = CHAINS - 1; index >= 0; index--) {
         Chain* chain = &g_chains[index];
-        while (atomic_load(&chain->read_work.started) == 0) {
-        }
+        while (atomic_load(&chain->read_work.started) == 0) {}
         CHECK(wsmod_light_job_report(chain->read, 0, 0));
         atomic_fetch_sub(&g_reads_to_report, 1);
     }

@@ -22,6 +22,7 @@ typedef struct {
     float offset_v;
     float fade; // cb1[14].w to use, 0 to keep the game's
 } WSModShadowZoom;
+
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(WSModShadowZoom) % 16 == 0, "WSModShadowZoom is a constant buffer: a multiple of 16 bytes");
 

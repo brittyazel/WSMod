@@ -16,7 +16,7 @@ OPTIONS_READER(read_terrain_fine_detail, WSModTerrainFineDetailOptions, wsmod_te
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_TERRAIN_FINE_DETAIL_DEFAULT_SETTINGS
-            WSMOD_TERRAIN_FINE_DETAIL_DIAGNOSTICS_SETTINGS;
+        WSMOD_TERRAIN_FINE_DETAIL_DIAGNOSTICS_SETTINGS;
     check_options("terrain_fine_detail", WSMOD_TERRAIN_FINE_DETAIL_KEYS, texts, read_terrain_fine_detail,
                   sizeof(WSModTerrainFineDetailOptions), false);
     check_split("terrain_fine_detail", WSMOD_TERRAIN_FINE_DETAIL_DEFAULT_SETTINGS,

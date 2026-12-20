@@ -27,8 +27,9 @@ bool wsmod_occlusion_cull_options_read(const WSModIniSection* section, WSModOccl
 /// between 1 and the cap.
 uint32_t wsmod_occlusion_cull_threads(const WSModOcclusionCullOptions* options, const uint32_t job_workers,
                                       const uint32_t logical_cpus) {
-    const uint32_t cap = logical_cpus < WSMOD_OCCLUSION_CULL_MAX_THREADS ? logical_cpus
-                                                                         : WSMOD_OCCLUSION_CULL_MAX_THREADS;
+    const uint32_t cap = logical_cpus < WSMOD_OCCLUSION_CULL_MAX_THREADS
+                             ? logical_cpus
+                             : WSMOD_OCCLUSION_CULL_MAX_THREADS;
     uint32_t wanted = options->threads;
     if (options->threads_auto) {
         wanted = job_workers != 0 ? job_workers : cap;

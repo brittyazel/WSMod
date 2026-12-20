@@ -95,8 +95,9 @@ static void apply(const WSModIniSection* settings) {
     }
     // what the job system will get, for the other features' `auto` thread counts (applied after this one)
     const uint32_t logical_cpus = wsmod_process_logical_cpus();
-    const uint32_t game_count = logical_cpus < WSMOD_JOB_WORKERS_MAX_WORKERS ? logical_cpus
-                                                                              : WSMOD_JOB_WORKERS_MAX_WORKERS;
+    const uint32_t game_count = logical_cpus < WSMOD_JOB_WORKERS_MAX_WORKERS
+                                    ? logical_cpus
+                                    : WSMOD_JOB_WORKERS_MAX_WORKERS;
     wsmod_job_system_set_workers(wsmod_job_workers_count(&options, game_count, g_physical_cores));
     if (options.workers_auto) {
         wsmod_log("job_workers: the job system will get a worker thread for every core (%u cores)",

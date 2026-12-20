@@ -17,7 +17,7 @@ OPTIONS_READER(read_shadows, WSModShadowsOptions, wsmod_shadows_options_read)
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_SHADOWS_DEFAULT_SETTINGS
-            WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS;
+        WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS;
     check_options("shadows", WSMOD_SHADOWS_KEYS, texts, read_shadows, sizeof(WSModShadowsOptions), false);
     check_split("shadows", WSMOD_SHADOWS_DEFAULT_SETTINGS, WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS);
 

@@ -25,16 +25,16 @@
 
 /// What the scene sorts did, for debug_log_counts (since the last wsmod_scene_sort_take_stats).
 typedef struct {
-    uint32_t sorts;          ///< lists sorted here
+    uint32_t sorts; ///< lists sorted here
     uint32_t sorts_off_main; ///< of them, on a thread other than the one that started the game
-    uint64_t items;          ///< their items
-    uint32_t most_items;     ///< the longest list's
-    double ms;               ///< time spent sorting
-    double longest_ms;       ///< the longest sort
-    uint32_t left;           ///< sorts left to the game (off switch)
-    uint64_t checked;        ///< neighbouring pairs checked (debug_check)
-    uint64_t wrong;          ///< of them, out of the comparison's order
-    uint64_t broken;         ///< items whose back link did not point at the link before them
+    uint64_t items; ///< their items
+    uint32_t most_items; ///< the longest list's
+    double ms; ///< time spent sorting
+    double longest_ms; ///< the longest sort
+    uint32_t left; ///< sorts left to the game (off switch)
+    uint64_t checked; ///< neighbouring pairs checked (debug_check)
+    uint64_t wrong; ///< of them, out of the comparison's order
+    uint64_t broken; ///< items whose back link did not point at the link before them
 } WSModSceneSortStats;
 
 /// Call once, from the feature's apply.

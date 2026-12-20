@@ -57,6 +57,7 @@ typedef struct {
     wchar_t* name;
     int64_t queued_at; // counter ticks when it was handed over
 } Start;
+
 enum { WAITING = 0, RUNNING = 1, DONE = 2 };
 
 /// The queue: a ring of starts, oldest at g_head. Only g_lock's holder moves g_head and g_tail; a slot is reused only
@@ -134,7 +135,8 @@ static uint32_t start_detour(void* loader, const uint32_t kind, const wchar_t* n
     call_slot(loader, 0);
 
     AcquireSRWLockExclusive(&g_lock);
-    if (g_tail - g_head >= RING - 1) { // full after all: another thread queued since the quick look above
+    if (g_tail - g_head >= RING - 1) {
+        // full after all: another thread queued since the quick look above
         ReleaseSRWLockExclusive(&g_lock);
         call_slot(loader, 1);
         free(copy);
@@ -203,7 +205,7 @@ static uint64_t ready_detour(void* loader, const uint32_t* budget) {
     }
     else {
         while (atomic_load_explicit(&found->state, memory_order_acquire) != DONE &&
-               atomic_load_explicit(&found->generation, memory_order_relaxed) == generation) {
+            atomic_load_explicit(&found->generation, memory_order_relaxed) == generation) {
             SwitchToThread();
         }
     }
@@ -239,8 +241,8 @@ static DWORD WINAPI starter(void* unused) {
             if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
                 atomic_store(&g_off, g_off_switch.on);
                 wsmod_log("texture_jobs: load starts %s", g_off_switch.on
-                        ? "back on the caller's thread (wsmod\\texture_starts_off is there)"
-                        : "on WSMod's thread again");
+                                                              ? "back on the caller's thread (wsmod\\texture_starts_off is there)"
+                                                              : "on WSMod's thread again");
             }
         }
         Start* start = &g_ring[g_head % RING];

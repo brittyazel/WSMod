@@ -131,6 +131,7 @@ typedef enum {
     SITE_TERRAIN,
     SITE_COUNT,
 } Site;
+
 static const char* const SITE_NAMES[SITE_COUNT] = {"props", "terrain tiles"};
 
 /// Each site's counts, from any thread.
@@ -141,6 +142,7 @@ typedef struct {
     atomic_ullong near_camera; ///< A corner at or behind the camera.
     atomic_ullong off_screen;
 } SiteCounts;
+
 static SiteCounts g_sites[SITE_COUNT];
 /// Each site's return address (the image base plus the call's RVA and length).
 static uintptr_t g_site_returns[SITE_COUNT];
@@ -167,6 +169,7 @@ typedef struct {
     size_t second; ///< 0, or the matrix it is multiplied by.
     bool transposed;
 } CameraSource;
+
 static const CameraSource CAMERA_SOURCES[] = {
         {"+0x5c0", 0x5c0, 0, false},
         {"+0x3c0 * +0x500", 0x3c0, 0x500, false},
@@ -225,6 +228,7 @@ typedef struct {
     float max[3];
     WSModOcclusionExplained explained;
 } DumpedBox;
+
 /// Boxes noted for each site (so the terrain tiles, tested first, do not take every slot).
 static constexpr size_t DUMPED_PER_SITE = 24;
 static DumpedBox g_dumped[SITE_COUNT][DUMPED_PER_SITE];
@@ -803,7 +807,7 @@ static void log_spread(const char* what, float* metres, const size_t count) {
 static void write_dump(const uint8_t* scene, const WSModDepthReadbackTag* tag) {
     float position[4];
     memcpy(position, scene + 0x390, sizeof position);
-    const float(*m)[4] = tag->view_projection.m;
+    const float (*m)[4] = tag->view_projection.m;
     wsmod_log("occlusion_cull dump: scene +0x390 %.2f %.2f %.2f; camera rows [%.4g %.4g %.4g %.4g] [%.4g %.4g %.4g "
               "%.4g] [%.4g %.4g %.4g %.4g] [%.4g %.4g %.4g %.4g]", (double)position[0], (double)position[1],
               (double)position[2], (double)m[0][0], (double)m[0][1], (double)m[0][2], (double)m[0][3],
@@ -893,7 +897,7 @@ static uint64_t main_view_detour(uint8_t* scene) {
     if (GetCurrentThreadId() != g_render_thread) {
         if (!g_logged_other_thread) {
             wsmod_log("occlusion_cull: the world's scene is rendered on another thread than the device's; nothing "
-                      "counted");
+                "counted");
             g_logged_other_thread = true;
         }
         return g_real_main_view(scene);

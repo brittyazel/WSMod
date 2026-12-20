@@ -17,7 +17,7 @@ OPTIONS_READER(read_ssao, WSModSsaoOptions, wsmod_ssao_options_read)
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_SSAO_DEFAULT_SETTINGS
-            WSMOD_SSAO_DIAGNOSTICS_SETTINGS;
+        WSMOD_SSAO_DIAGNOSTICS_SETTINGS;
     check_options("ssao", WSMOD_SSAO_KEYS, texts, read_ssao, sizeof(WSModSsaoOptions), false);
     check_split("ssao", WSMOD_SSAO_DEFAULT_SETTINGS, WSMOD_SSAO_DIAGNOSTICS_SETTINGS);
 

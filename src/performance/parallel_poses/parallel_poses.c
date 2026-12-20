@@ -132,6 +132,7 @@ typedef struct {
     int64_t ticks;
     bool main; ///< on the main thread
 } PoseRecord;
+
 static constexpr size_t MAX_POSE_RECORDS = 65536;
 static constexpr double MIN_POSE_WORK_MS = 0.001;
 static int64_t g_min_pose_ticks = 1; ///< MIN_POSE_WORK_MS in the clock's ticks
@@ -146,6 +147,7 @@ typedef enum {
     SEEN_NEITHER,
     SEEN_KINDS,
 } Seen;
+
 static uint64_t g_seen_frames; ///< frames whose passes were recorded (their models known)
 static uint64_t g_unseen_frames; ///< frames whose main pass was not recorded: their updates are not sorted
 static uint64_t g_seen_updates[SEEN_KINDS];
@@ -318,7 +320,9 @@ static void sort_poses_by_visibility() {
         const PoseRecord* r = &g_pose_records[i];
         const Seen seen = wsmod_drawn_models_contains(WSMOD_DRAWN_MAIN, r->model)
                               ? SEEN_MAIN
-                              : wsmod_drawn_models_contains(WSMOD_DRAWN_SHADOW, r->model) ? SEEN_SHADOW : SEEN_NEITHER;
+                              : wsmod_drawn_models_contains(WSMOD_DRAWN_SHADOW, r->model)
+                              ? SEEN_SHADOW
+                              : SEEN_NEITHER;
         g_seen_updates[seen]++;
         g_seen_ticks[seen] += r->ticks;
         if (r->main) {

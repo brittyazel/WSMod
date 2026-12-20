@@ -68,8 +68,10 @@ WSModD3D11Constants* wsmod_d3d11_constants_create(ID3D11Device* device) {
         };
     const D3D11_UNORDERED_ACCESS_VIEW_DESC copied_view = {
             .Format = DXGI_FORMAT_R32_TYPELESS, .ViewDimension = D3D11_UAV_DIMENSION_BUFFER,
-            .Buffer = {.FirstElement = 0, .NumElements = WSMOD_D3D11_CONSTANTS_MAX_BYTES / 4,
-                       .Flags = D3D11_BUFFER_UAV_FLAG_RAW},
+            .Buffer = {
+                .FirstElement = 0, .NumElements = WSMOD_D3D11_CONSTANTS_MAX_BYTES / 4,
+                .Flags = D3D11_BUFFER_UAV_FLAG_RAW
+            },
         };
     const bool made = SUCCEEDED(ID3D11Device_CreateComputeShader(device, constants_copy_cs, sizeof constants_copy_cs,
             nullptr, &constants->shader)) &&

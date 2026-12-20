@@ -46,8 +46,9 @@ typedef struct {
 
 /// What the CPU read back, and the camera it was drawn with.
 typedef struct {
-    const float* cells; ///< width * height pairs, row by row from the top: the nearest and farthest depth in the cell,
-                        ///< as the depth buffer holds them.
+    const float* cells;
+    ///< width * height pairs, row by row from the top: the nearest and farthest depth in the cell,
+                           ///< as the depth buffer holds them.
     uint32_t width;
     uint32_t height;
     WSModOcclusionMatrix view_projection; ///< The camera that drew the depth.

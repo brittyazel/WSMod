@@ -103,19 +103,22 @@ static bool sort(void* context, void* list, void* sorters, void* sorter, void* p
     if (wsmod_file_switch_changed(&g_off_switch, now)) {
         g_off = g_off_switch.on;
         wsmod_scene_sort_set_off(g_off);
-        wsmod_log("parallel_sorts: %s", g_off ? "off (wsmod\\parallel_sorts_off is there): the game sorts"
-                                              : "on again");
+        wsmod_log("parallel_sorts: %s", g_off
+                                            ? "off (wsmod\\parallel_sorts_off is there): the game sorts"
+                                            : "on again");
     }
     bool sorted = false;
     if (g_off) {
         g_left_off++;
-    } else {
+    }
+    else {
         const int64_t start = wsmod_clock_ticks();
         sorted = wsmod_queue_sort(list, sorter, pass, &g_stats);
         g_sort_ticks += wsmod_clock_ticks() - start;
         if (!sorted) {
             g_left_unknown++;
-        } else if (g_options.debug_check) {
+        }
+        else if (g_options.debug_check) {
             wsmod_queue_sort_check(&g_stats); // after the timing: it is not part of the sort
         }
     }
@@ -142,7 +145,8 @@ static void apply(const WSModIniSection* settings) {
     }
     if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_sorts_off", 1000)) {
         wsmod_log("parallel_sorts: no off switch (the path could not be made)");
-    } else if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+    }
+    else if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         g_off = g_off_switch.on;
     }
     g_next_log_ms = GetTickCount64() + LOG_INTERVAL_MS;
@@ -155,9 +159,11 @@ static void apply(const WSModIniSection* settings) {
     wsmod_scene_sort_set_off(g_off);
     if (!wsmod_scene_sort_known()) {
         wsmod_log("parallel_sorts: the scene's list sorts are not the build this knows; they stay the game's");
-    } else if (!wsmod_scene_sort_install(g_options.debug_log_counts, g_options.debug_check)) {
+    }
+    else if (!wsmod_scene_sort_install(g_options.debug_log_counts, g_options.debug_check)) {
         wsmod_log("parallel_sorts: the scene's list sorts could not be hooked; they stay the game's");
-    } else {
+    }
+    else {
         g_scene_sorts = true;
     }
     wsmod_log("parallel_sorts: %s sorted without the game's jobs%s%s%s",

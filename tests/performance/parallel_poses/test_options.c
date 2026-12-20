@@ -16,7 +16,7 @@ OPTIONS_READER(read_parallel_poses, WSModParallelPosesOptions, wsmod_parallel_po
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS
-            WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS;
+        WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS;
     check_options("parallel_poses", WSMOD_PARALLEL_POSES_KEYS, texts, read_parallel_poses,
                   sizeof(WSModParallelPosesOptions), false);
     check_split("parallel_poses", WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS, WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS);

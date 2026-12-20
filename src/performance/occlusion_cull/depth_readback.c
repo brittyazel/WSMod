@@ -29,6 +29,7 @@ typedef struct {
     uint32_t cell;
     uint32_t unused[3];
 } GridConstants;
+
 static_assert(sizeof(GridConstants) % 16 == 0, "a constant buffer is whole rows of 16 bytes");
 
 /// One staging texture and what it holds.
@@ -79,7 +80,7 @@ bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immedi
             .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
     if (FAILED(ID3D11Device_CreateComputeShader(device, occlusion_cull_reduce_cs, sizeof occlusion_cull_reduce_cs,
-        nullptr, &g_shader)) ||
+            nullptr, &g_shader)) ||
         FAILED(ID3D11Device_CreateBuffer(device, &constants, nullptr, &g_constants))) {
         wsmod_log("occlusion_cull: could not make the depth shader; nothing counted");
         WSMOD_RELEASE_CLEAR(g_shader);

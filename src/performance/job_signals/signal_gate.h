@@ -33,7 +33,7 @@ typedef _Atomic uint32_t WSModSignalGate;
 
 /// What a look at a gate (or the start of a wait) says.
 typedef enum {
-    WSMOD_SIGNAL_GATE_IS_SET,  ///< the event is signalled: done, without the real event
+    WSMOD_SIGNAL_GATE_IS_SET, ///< the event is signalled: done, without the real event
     WSMOD_SIGNAL_GATE_IS_CLEAR, ///< the event is not signalled: done, without the real event
     WSMOD_SIGNAL_GATE_ASK_REAL, ///< ask the real event (wait on it, or look at it)
 } WSModSignalGateAnswer;

@@ -182,9 +182,9 @@ typedef struct {
     WSModSignalGate gate;
     FakeEvent event;
     atomic_uint started; ///< the round the waiter has started
-    atomic_uint done;    ///< the round the worker has finished
-    atomic_uint early;   ///< waits that returned before their round was done
-    atomic_uint missed;  ///< waits that timed out although their round was done (a lost signal)
+    atomic_uint done; ///< the round the worker has finished
+    atomic_uint early; ///< waits that returned before their round was done
+    atomic_uint missed; ///< waits that timed out although their round was done (a lost signal)
 } ReusedJob;
 
 /// The worker: for each round, waits for the start, sometimes dawdles, marks the round done and signals.
@@ -195,8 +195,7 @@ static void* reused_job_worker(void* argument) {
     ReusedJob* job = argument;
     uint32_t noise = 12345u;
     for (uint32_t round = 1; round <= ROUNDS; round++) {
-        while (atomic_load(&job->started) != round) {
-        }
+        while (atomic_load(&job->started) != round) {}
         noise = noise * 1103515245u + 12345u;
         for (uint32_t spin = (noise >> 16) % 2000u; spin > 0; spin--) {
             atomic_signal_fence(memory_order_seq_cst);
@@ -220,7 +219,8 @@ static void reused_job_waiter(ReusedJob* job) {
             const time_t give_up_after = time(nullptr) + 2;
             do {
                 signaled = gated_wait(&job->gate, &job->event, 0);
-            } while (!signaled && (atomic_load(&job->done) != round || time(nullptr) <= give_up_after));
+            }
+            while (!signaled && (atomic_load(&job->done) != round || time(nullptr) <= give_up_after));
             if (!signaled) {
                 atomic_fetch_add(&job->missed, 1);
             }
@@ -234,8 +234,7 @@ static void reused_job_waiter(ReusedJob* job) {
         if (signaled && atomic_load(&job->done) != round) {
             atomic_fetch_add(&job->early, 1);
         }
-        while (atomic_load(&job->done) != round) {
-        }
+        while (atomic_load(&job->done) != round) {}
         gated_reset(&job->gate, &job->event);
     }
 }
@@ -277,8 +276,7 @@ typedef struct {
 /// @return nullptr.
 static void* race_setter(void* argument) {
     Race* race = argument;
-    while (!atomic_load(&race->go)) {
-    }
+    while (!atomic_load(&race->go)) {}
     gated_set(&race->gate, &race->event);
     return nullptr;
 }

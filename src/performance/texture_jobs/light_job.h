@@ -39,7 +39,7 @@
 /// One result, as the game keeps it.
 typedef struct {
     _Atomic uint32_t done; ///< 1 once reported
-    uint32_t hr;           ///< the result
+    uint32_t hr; ///< the result
 } WSModLightJobResult;
 
 /// A function job's work: the game's call type 2.
@@ -51,43 +51,43 @@ typedef uint32_t WSModLightJobFunction(void* context);
 /// What kind of job.
 typedef enum {
     WSMOD_LIGHT_JOB_FUNCTION = 1, ///< runs a function on a host thread
-    WSMOD_LIGHT_JOB_OBJECT = 2,   ///< starts a work object, whose owner reports
+    WSMOD_LIGHT_JOB_OBJECT = 2, ///< starts a work object, whose owner reports
 } WSModLightJobKind;
 
 /// A light job. The fields up to `own` are at the offsets of the game's job (base class C_140b5f830, 0xa0 bytes).
 typedef struct WSModLightJob {
-    const void* const* vtable;            ///< 0x00 the light jobs' vtable
-    _Atomic int32_t references;           ///< 0x08
-    uint32_t flags;                       ///< 0x0c the game's kind flags (8 for an object job)
-    uint32_t result_count;                ///< 0x10
-    _Atomic uint32_t results_due;         ///< 0x14
-    WSModLightJobResult* results;         ///< 0x18
-    void* event;                          ///< 0x20 always nullptr: a light job has no system event
-    _Atomic uint32_t state;               ///< 0x28 0 made, 1 waiting for its dependency, 2 started, 3 running, 4 done
-    int32_t priority;                     ///< 0x2c
-    _Atomic uint32_t cancelled;           ///< 0x30
-    uint32_t unused_34;                   ///< 0x34
-    _Atomic uint32_t running_thread;      ///< 0x38 the thread running a function job's work, else 0
-    uint32_t unused_3c;                   ///< 0x3c
-    void* unused_40[4];                   ///< 0x40-0x5f: the game's completion function and dependency lists, unused
-    struct WSModLightJob* dependency;     ///< 0x60 the job this one depends on (the game's work reads it)
-    void* work;                           ///< 0x68 an object job's work object
-    void* context;                        ///< 0x70 a function job's context
-    WSModLightJobFunction* function;      ///< 0x78 a function job's function
-    void* argument;                       ///< 0x80
-    void* unused_88[3];                   ///< 0x88-0x9f
+    const void* const* vtable; ///< 0x00 the light jobs' vtable
+    _Atomic int32_t references; ///< 0x08
+    uint32_t flags; ///< 0x0c the game's kind flags (8 for an object job)
+    uint32_t result_count; ///< 0x10
+    _Atomic uint32_t results_due; ///< 0x14
+    WSModLightJobResult* results; ///< 0x18
+    void* event; ///< 0x20 always nullptr: a light job has no system event
+    _Atomic uint32_t state; ///< 0x28 0 made, 1 waiting for its dependency, 2 started, 3 running, 4 done
+    int32_t priority; ///< 0x2c
+    _Atomic uint32_t cancelled; ///< 0x30
+    uint32_t unused_34; ///< 0x34
+    _Atomic uint32_t running_thread; ///< 0x38 the thread running a function job's work, else 0
+    uint32_t unused_3c; ///< 0x3c
+    void* unused_40[4]; ///< 0x40-0x5f: the game's completion function and dependency lists, unused
+    struct WSModLightJob* dependency; ///< 0x60 the job this one depends on (the game's work reads it)
+    void* work; ///< 0x68 an object job's work object
+    void* context; ///< 0x70 a function job's context
+    WSModLightJobFunction* function; ///< 0x78 a function job's function
+    void* argument; ///< 0x80
+    void* unused_88[3]; ///< 0x88-0x9f
     // WSMod's own, after the game's layout
     WSModLightJobKind kind;
-    _Atomic uint32_t guard;                ///< spin flag over `dependents` and the state's changes
-    uint32_t starting;                     ///< an object job's work is being started (under `guard`)
-    uint32_t cancel_after_start;           ///< a cancel came while it was (under `guard`)
-    struct WSModLightJob* dependents;      ///< the jobs waiting for this one, linked by next_dependent
-    struct WSModLightJob* next_dependent;  ///< in the list of the job this one depends on
-    struct WSModLightJob* next_queued;     ///< for the host's queue
-    struct WSModLightJob* live_previous;   ///< in the list of live jobs, when the host tracks them
+    _Atomic uint32_t guard; ///< spin flag over `dependents` and the state's changes
+    uint32_t starting; ///< an object job's work is being started (under `guard`)
+    uint32_t cancel_after_start; ///< a cancel came while it was (under `guard`)
+    struct WSModLightJob* dependents; ///< the jobs waiting for this one, linked by next_dependent
+    struct WSModLightJob* next_dependent; ///< in the list of the job this one depends on
+    struct WSModLightJob* next_queued; ///< for the host's queue
+    struct WSModLightJob* live_previous; ///< in the list of live jobs, when the host tracks them
     struct WSModLightJob* live_next;
-    uint64_t made_ms;                      ///< when it was made (the host's clock), when tracked
-    WSModLightJobResult inline_result;     ///< the one result (texture jobs have one)
+    uint64_t made_ms; ///< when it was made (the host's clock), when tracked
+    WSModLightJobResult inline_result; ///< the one result (texture jobs have one)
 } WSModLightJob;
 
 static_assert(offsetof(WSModLightJob, references) == 0x08, "the game's reference count");

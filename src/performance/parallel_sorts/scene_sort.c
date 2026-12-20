@@ -77,8 +77,7 @@ static atomic_llong g_ticks, g_longest_ticks;
 /// @param value    A new value.
 static void raise_to(atomic_llong* maximum, const int64_t value) {
     int64_t seen = atomic_load_explicit(maximum, memory_order_relaxed);
-    while (value > seen && !atomic_compare_exchange_weak(maximum, &seen, value)) {
-    }
+    while (value > seen && !atomic_compare_exchange_weak(maximum, &seen, value)) {}
 }
 
 /// Walks a sorted list: counts its items and, with debug_check, checks each neighbouring pair against the comparison
@@ -153,8 +152,7 @@ static void sort_here(SceneSort* real, const size_t link, void** list, void* unu
         atomic_fetch_add_explicit(&g_ticks, took, memory_order_relaxed);
         raise_to(&g_longest_ticks, took);
         uint32_t most = atomic_load_explicit(&g_most_items, memory_order_relaxed);
-        while (items > most && !atomic_compare_exchange_weak(&g_most_items, &most, items)) {
-        }
+        while (items > most && !atomic_compare_exchange_weak(&g_most_items, &most, items)) {}
     }
 }
 

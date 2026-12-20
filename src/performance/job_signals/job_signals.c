@@ -76,7 +76,7 @@ static EventSignal* g_real_reset;
 static EventWait* g_real_wait;
 
 static uintptr_t g_job_event_return; ///< the return address of the job constructor's call
-static bool g_count;                 ///< debug_log_counts
+static bool g_count; ///< debug_log_counts
 /// wsmod\job_signals_off is there: every set signals the system's event, as the game does (to compare). Gates stay
 /// gated (the flag and the waiters are still kept), so switching either way while the game runs is safe.
 static atomic_bool g_always_signal;
@@ -233,9 +233,10 @@ static DWORD WINAPI watch_loop(void* unused) {
         Sleep(SWITCH_INTERVAL_MS);
         if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
             atomic_store(&g_always_signal, g_off_switch.on);
-            wsmod_log("job_signals: %s", g_off_switch.on ? "off (wsmod\\job_signals_off is there): every signal "
-                                                           "goes to the system's event, as the game does"
-                                                         : "on again");
+            wsmod_log("job_signals: %s", g_off_switch.on
+                                             ? "off (wsmod\\job_signals_off is there): every signal "
+                                             "goes to the system's event, as the game does"
+                                             : "on again");
         }
     }
     return 0;

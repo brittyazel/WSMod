@@ -747,7 +747,7 @@ static bool wants_calls() {
 /// @return True if the listeners are told.
 static bool game_call(const ID3D11DeviceContext* c, const void* caller) {
     return c == atomic_load_explicit(&g_context, memory_order_relaxed) && !g_playing_back &&
-           wsmod_game_image_contains(caller);
+        wsmod_game_image_contains(caller);
 }
 
 /// Replacement for the immediate context's Dispatch: tells the listeners' before_dispatch about the game's, then

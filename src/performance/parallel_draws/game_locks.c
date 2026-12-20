@@ -601,7 +601,7 @@ static uint64_t shader_resolve(const size_t index, void* set, void* budget) {
     }
     if (!atomic_exchange(&g_said_handed, true)) {
         wsmod_log("parallel_draws: a shader still loading was bound on a recording thread; the thread that renders "
-                  "waits for it (logged once)");
+            "waits for it (logged once)");
     }
     ShaderHandoff handoff = {.index = index, .set = set, .budget = budget, .result = 0};
     wsmod_worker_pool_hand_to_caller(g_pool, run_shader_resolve, &handoff);

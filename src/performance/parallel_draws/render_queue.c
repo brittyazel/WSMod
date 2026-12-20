@@ -173,13 +173,13 @@ typedef struct {
 
 static const RecordedPass RECORDED_PASSES[] = {
         {
-                .site = MAIN_PASS_SITE, .pass = 0, .way = RECORD_MODEL_RUN, .cost = &g_main_cost,
-                .pieces = &g_main_pieces, .sorted = true, .drawn = WSMOD_DRAWN_MAIN,
-            },
+            .site = MAIN_PASS_SITE, .pass = 0, .way = RECORD_MODEL_RUN, .cost = &g_main_cost,
+            .pieces = &g_main_pieces, .sorted = true, .drawn = WSMOD_DRAWN_MAIN,
+        },
         {
-                .site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost,
-                .pieces = &g_shadow_pieces, .sorted = false, .drawn = WSMOD_DRAWN_SHADOW,
-            },
+            .site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost,
+            .pieces = &g_shadow_pieces, .sorted = false, .drawn = WSMOD_DRAWN_SHADOW,
+        },
     };
 
 /// Set once a handler whose draw is not noted has been logged.

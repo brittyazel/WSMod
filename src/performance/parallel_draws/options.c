@@ -27,8 +27,9 @@ bool wsmod_parallel_draws_options_read(const WSModIniSection* section, WSModPara
 /// between 1 and the cap.
 uint32_t wsmod_parallel_draws_recorders(const WSModParallelDrawsOptions* options, const uint32_t job_workers,
                                         const uint32_t logical_cpus) {
-    const uint32_t cap = logical_cpus < WSMOD_PARALLEL_DRAWS_MAX_RECORDERS ? logical_cpus
-                                                                           : WSMOD_PARALLEL_DRAWS_MAX_RECORDERS;
+    const uint32_t cap = logical_cpus < WSMOD_PARALLEL_DRAWS_MAX_RECORDERS
+                             ? logical_cpus
+                             : WSMOD_PARALLEL_DRAWS_MAX_RECORDERS;
     uint32_t wanted = options->threads;
     if (options->threads_auto) {
         wanted = job_workers != 0 ? job_workers : cap;

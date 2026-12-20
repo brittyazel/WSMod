@@ -538,8 +538,11 @@ static void before_copy([[maybe_unused]] ID3D11DeviceContext* context, const WSM
         return;
     }
     flush_pass();
-    const char* what = kind == WSMOD_D3D11_COPY_RESOURCE ? "copy" : kind == WSMOD_D3D11_COPY_REGION ? "copy region"
-                                                                                                    : "resolve";
+    const char* what = kind == WSMOD_D3D11_COPY_RESOURCE
+                           ? "copy"
+                           : kind == WSMOD_D3D11_COPY_REGION
+                           ? "copy region"
+                           : "resolve";
     char from_id[12];
     char to_id[12];
     wsmod_log("frame_probe: %s %s -> %s", what, id_text(resource_id(from), from_id), id_text(resource_id(to), to_id));

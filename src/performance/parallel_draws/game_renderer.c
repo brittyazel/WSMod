@@ -89,14 +89,14 @@ static bool constants_supported(ID3D11Device* device) {
                                                          sizeof options);
     D3D11_FEATURE_DATA_THREADING threading = {};
     const bool threading_known = SUCCEEDED(ID3D11Device_CheckFeatureSupport(device, D3D11_FEATURE_THREADING,
-                                                                            &threading, sizeof threading));
+        &threading, sizeof threading));
     wsmod_log("parallel_draws: the device binds constants at offsets: %s; maps them with NO_OVERWRITE: %s; records "
               "command lists in its driver: %s", SUCCEEDED(got) && options.ConstantBufferOffsetting ? "yes" : "no",
               SUCCEEDED(got) && options.MapNoOverwriteOnDynamicConstantBuffer ? "yes" : "no",
               threading_known ? (threading.DriverCommandLists ? "yes" : "no (the runtime does)") : "unknown");
     if (FAILED(got) || !options.ConstantBufferOffsetting || !options.MapNoOverwriteOnDynamicConstantBuffer) {
         wsmod_log("parallel_draws: the device cannot give recorded draws their constants as the copies do, the game "
-                  "draws as before");
+            "draws as before");
         return false;
     }
     return true;
@@ -181,7 +181,7 @@ static bool same_device() {
     memcpy(&device, *g_renderer_pointer + WSMOD_RENDERER_DEVICE, sizeof device);
     if (device != g_device) {
         wsmod_game_renderer_give_up("the game made a new D3D11 device (its window moved to another adapter's "
-                                    "monitor)");
+            "monitor)");
         return false;
     }
     return true;

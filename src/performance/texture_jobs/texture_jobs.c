@@ -37,11 +37,11 @@ static constexpr uint32_t BUDGET_LEFT_RVA = 0x01c520;
 static constexpr uint32_t HEADER_JOB_RVA = 0x2af030; ///< FUN_1402af030, the header job's work
 static constexpr uint32_t DECODE_JOB_RVA = 0x2affc0; ///< FUN_1402affc0, the decode job's work
 static constexpr uint32_t MAKE_TEXTURE_WORK_VTABLE_RVA = 0xb61fd8; ///< C_140b61fd8: a texture's making
-static constexpr uint32_t FILE_READ_WORK_VTABLE_RVA = 0xb5ff20;    ///< C_140b5ff20: a stream's read
-static constexpr uint32_t JOB_SYSTEM_POINTER_RVA = 0xc63758;       ///< PTR_140c63758
-static constexpr size_t JOB_SYSTEM_TLS_SLOT = 0x04;                ///< its thread-local slot's index (a DWORD)
-static constexpr uint32_t CALL_TYPE_CONTEXT = 2;                   ///< the game's call type: hr = function(context)
-static constexpr uint64_t FAILED = 0x80004005;                    ///< E_FAIL, what a failed schedule returns
+static constexpr uint32_t FILE_READ_WORK_VTABLE_RVA = 0xb5ff20; ///< C_140b5ff20: a stream's read
+static constexpr uint32_t JOB_SYSTEM_POINTER_RVA = 0xc63758; ///< PTR_140c63758
+static constexpr size_t JOB_SYSTEM_TLS_SLOT = 0x04; ///< its thread-local slot's index (a DWORD)
+static constexpr uint32_t CALL_TYPE_CONTEXT = 2; ///< the game's call type: hr = function(context)
+static constexpr uint64_t FAILED = 0x80004005; ///< E_FAIL, what a failed schedule returns
 
 /// How often the debug logging runs, and how old a job must be for debug_check to report it.
 static constexpr DWORD LOG_INTERVAL_MS = 10000;
@@ -49,20 +49,21 @@ static constexpr uint64_t OLD_JOB_MS = 10000;
 
 /// What the game hands its function-job maker (FUN_14019dca0's first argument).
 typedef struct {
-    uint32_t flags;        ///< 0x00 the job's kind flags
-    uint32_t call_type;    ///< 0x04
-    void* context;         ///< 0x08
-    void* function;        ///< 0x10
-    void* argument;        ///< 0x18
+    uint32_t flags; ///< 0x00 the job's kind flags
+    uint32_t call_type; ///< 0x04
+    void* context; ///< 0x08
+    void* function; ///< 0x10
+    void* argument; ///< 0x18
     uint32_t result_count; ///< 0x20
 } JobDescription;
+
 static_assert(offsetof(JobDescription, function) == 0x10 && offsetof(JobDescription, result_count) == 0x20,
               "the game's job description");
 
 /// A thread's record in the job system's thread-local slot, as the game's workers keep it.
 typedef struct {
-    uint32_t helps;    ///< 0x00 1 = a worker that helps run jobs while it waits (never, here)
-    uint32_t running;  ///< 0x04 the worker loop's own flag
+    uint32_t helps; ///< 0x00 1 = a worker that helps run jobs while it waits (never, here)
+    uint32_t running; ///< 0x04 the worker loop's own flag
     void* current_job; ///< 0x08 the job whose work is running (the texture work reads its +0x60)
 } ThreadRecord;
 
@@ -149,8 +150,8 @@ static_assert(sizeof(WSModLightJob) >= sizeof(SLIST_ENTRY), "a freed job's block
 
 // debug_log_counts' counts since the last log
 static atomic_uint g_made_header, g_made_decode, g_made_read, g_made_texture;
-static atomic_uint g_refused;          ///< jobs that would have depended on a light job but could not be light
-static atomic_uint g_bad_reports;      ///< a light job's result reported out of range or twice
+static atomic_uint g_refused; ///< jobs that would have depended on a light job but could not be light
+static atomic_uint g_bad_reports; ///< a light job's result reported out of range or twice
 static atomic_uint g_unexpected_slots; ///< bit n: slot n was called (logged once)
 
 // ---- what light jobs need from the game's side ------------------------------------------------------------------
@@ -425,8 +426,8 @@ static constexpr uint32_t OLD_JOBS_DESCRIBED = 5;
 
 /// One old job, as debug_check describes it.
 typedef struct {
-    bool function;       ///< a function job (else an object job)
-    uint32_t rva;        ///< its function, or its work object's class
+    bool function; ///< a function job (else an object job)
+    uint32_t rva; ///< its function, or its work object's class
     uint64_t age_ms;
     uint32_t state;
     int32_t references;
@@ -435,8 +436,8 @@ typedef struct {
 /// What debug_check's walk over the live jobs gathers (under the live list's guard, so nothing is logged there).
 typedef struct {
     uint64_t now;
-    uint32_t old;                         ///< jobs older than OLD_JOB_MS
-    uint32_t described;                   ///< of those, how many are in `jobs`
+    uint32_t old; ///< jobs older than OLD_JOB_MS
+    uint32_t described; ///< of those, how many are in `jobs`
     OldJob jobs[OLD_JOBS_DESCRIBED];
 } OldJobs;
 
@@ -454,8 +455,9 @@ static void visit_job(const WSModLightJob* job, void* context) {
         const bool function = job->kind == WSMOD_LIGHT_JOB_FUNCTION;
         old->jobs[old->described++] = (OldJob){
                 .function = function,
-                .rva = function ? wsmod_game_image_rva_of((const void*)job->function)
-                                : wsmod_game_image_rva_of(*(const void* const*)job->work),
+                .rva = function
+                           ? wsmod_game_image_rva_of((const void*)job->function)
+                           : wsmod_game_image_rva_of(*(const void* const*)job->work),
                 .age_ms = old->now - job->made_ms,
                 .state = atomic_load(&job->state),
                 .references = atomic_load(&job->references),
@@ -602,7 +604,7 @@ static void apply(const WSModIniSection* settings) {
     if (g_options.start_loads_off_main) {
         if (!wsmod_load_starts_known()) {
             wsmod_log("texture_jobs: the texture loader's start is not the build this knows, the loads are started "
-                      "where the game starts them");
+                "where the game starts them");
         }
         else {
             starts_moved = wsmod_load_starts_install();

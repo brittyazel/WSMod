@@ -16,7 +16,7 @@ OPTIONS_READER(read_parallel_draws, WSModParallelDrawsOptions, wsmod_parallel_dr
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS
-            WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS;
+        WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS;
     check_options("parallel_draws", WSMOD_PARALLEL_DRAWS_KEYS, texts, read_parallel_draws,
                   sizeof(WSModParallelDrawsOptions), false);
     check_split("parallel_draws", WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS, WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS);
