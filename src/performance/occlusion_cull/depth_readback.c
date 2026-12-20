@@ -10,6 +10,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fence.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 
 #include <stdio.h>
@@ -47,6 +48,16 @@ static ID3D11ComputeShader* g_shader;
 static ID3D11Buffer* g_constants;
 static bool g_failed; ///< Making something failed: logged, nothing more is captured.
 
+// with timing (debug_log_counts): the GPU's time for the copy and for the shrinking, two stretches a capture
+/// Timer slots: two a capture, for as many captures as the GPU can be behind and some.
+static constexpr size_t TIMER_SLOTS = 16;
+static WSModGpuTimer* g_timer;
+static bool g_timed_copy[TIMER_SLOTS]; ///< What each slot timed: the copy (true) or the shrinking.
+static double g_copy_ms; ///< Summed since the last describe.
+static double g_shrink_ms;
+static uint32_t g_copies_timed;
+static uint32_t g_shrinks_timed;
+
 // made for the depth buffer's size and format; remade when either changes
 static D3D11_TEXTURE2D_DESC g_depth_desc; ///< The depth buffer they were made for (Width 0: none yet).
 static ID3D11Texture2D* g_copy; ///< Our copy of it, which the shader reads.
@@ -66,8 +77,12 @@ static uint32_t g_latest_height;
 static WSModDepthReadbackTag g_latest_tag;
 static bool g_have_latest;
 
-bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
+/// Makes the GPU timer (with timing), the shader and its constant buffer.
+bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immediate, const bool timing) {
     g_device = device;
+    if (timing) {
+        g_timer = wsmod_gpu_timer_create(device, TIMER_SLOTS, "occlusion_cull");
+    }
     g_context = immediate;
     g_context1 = wsmod_d3d11_context1(immediate);
     if (ID3D11Device_GetFeatureLevel(device) < D3D_FEATURE_LEVEL_11_0) {
@@ -256,7 +271,16 @@ WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, c
     if (slot->pending) {
         return WSMOD_DEPTH_READBACK_BUSY;
     }
+    const int copy_timing = wsmod_gpu_timer_begin(g_timer, g_context);
     ID3D11DeviceContext_CopyResource(g_context, (ID3D11Resource*)g_copy, (ID3D11Resource*)depth);
+    wsmod_gpu_timer_end(g_timer, g_context, copy_timing);
+    if (copy_timing != WSMOD_GPU_TIMER_NONE) {
+        g_timed_copy[copy_timing] = true;
+    }
+    const int shrink_timing = wsmod_gpu_timer_begin(g_timer, g_context);
+    if (shrink_timing != WSMOD_GPU_TIMER_NONE) {
+        g_timed_copy[shrink_timing] = false;
+    }
     ComputeState saved;
     save_compute(&saved);
     ID3D11DeviceContext_CSSetShader(g_context, g_shader, nullptr, 0);
@@ -271,6 +295,7 @@ WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, c
     ID3D11DeviceContext_CSSetUnorderedAccessViews(g_context, 0, 1, &no_view, nullptr);
     ID3D11DeviceContext_CSSetShaderResources(g_context, 0, 1, &no_texture);
     restore_compute(&saved);
+    wsmod_gpu_timer_end(g_timer, g_context, shrink_timing);
     ID3D11DeviceContext_CopyResource(g_context, (ID3D11Resource*)slot->texture, (ID3D11Resource*)g_grid);
     wsmod_gpu_fence_set(&slot->fence, g_context);
     slot->tag = *tag;
@@ -292,8 +317,28 @@ static void take_grid(const D3D11_MAPPED_SUBRESOURCE* mapped) {
     g_latest_height = g_cells_height;
 }
 
-/// Maps each pending slot whose fence was reached, oldest first; stops at the first that has not arrived.
+/// Adds a finished timing to the copy's or the shrinking's sum (WSModGpuTimed).
+///
+/// @param slot     The timer slot.
+/// @param ms       The GPU's time.
+/// @param unused   Nothing.
+static void timed(const int slot, const double ms, [[maybe_unused]] void* unused) {
+    if (g_timed_copy[slot]) {
+        g_copy_ms += ms;
+        g_copies_timed++;
+    }
+    else {
+        g_shrink_ms += ms;
+        g_shrinks_timed++;
+    }
+}
+
+/// Takes the finished timings, then maps each pending slot whose fence was reached, oldest first; stops at the first
+/// that has not arrived.
 bool wsmod_depth_readback_latest(WSModOcclusionGrid* grid, WSModDepthReadbackTag* tag) {
+    if (g_context) {
+        wsmod_gpu_timer_collect(g_timer, g_context, timed, nullptr);
+    }
     for (unsigned n = 0; n < READBACK_SLOTS && g_context; n++) {
         Slot* slot = &g_slots[(g_next_slot + n) % READBACK_SLOTS]; // the oldest first
         if (!slot->pending) {
@@ -325,11 +370,22 @@ bool wsmod_depth_readback_latest(WSModOcclusionGrid* grid, WSModDepthReadbackTag
     return true;
 }
 
+/// Writes the depth buffer's size, format and grid, then with timing the average GPU times, and starts the sums again.
 void wsmod_depth_readback_describe(char* out, const size_t size) {
     if (g_depth_desc.Width == 0) {
         snprintf(out, size, "none yet");
         return;
     }
-    snprintf(out, size, "%ux%u format %d, cells of %u px: %ux%u", g_depth_desc.Width, g_depth_desc.Height,
-             (int)g_depth_desc.Format, g_cell, g_cells_width, g_cells_height);
+    const int written = snprintf(out, size, "%ux%u format %d, cells of %u px: %ux%u", g_depth_desc.Width,
+                                 g_depth_desc.Height, (int)g_depth_desc.Format, g_cell, g_cells_width,
+                                 g_cells_height);
+    if (g_timer && written > 0 && (size_t)written < size) {
+        snprintf(out + written, size - (size_t)written, ", GPU %.3f ms copying and %.3f ms shrinking a capture",
+                 g_copies_timed ? g_copy_ms / g_copies_timed : 0.0,
+                 g_shrinks_timed ? g_shrink_ms / g_shrinks_timed : 0.0);
+    }
+    g_copy_ms = 0.0;
+    g_shrink_ms = 0.0;
+    g_copies_timed = 0;
+    g_shrinks_timed = 0;
 }

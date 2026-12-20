@@ -43,8 +43,9 @@ typedef enum {
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
+/// @param timing     Time the copy and the shrinking on the GPU, for wsmod_depth_readback_describe (debug_log_counts).
 /// @return False if the shader cannot be made (logged): nothing is captured then.
-[[nodiscard]] bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immediate);
+[[nodiscard]] bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immediate, bool timing);
 
 /// Call on the thread that renders, once the game has finished drawing into its depth buffer for the frame: shrinks
 /// it into the next staging texture, tagged with `tag`. Objects are (re)made to the depth buffer's size and format.
@@ -62,7 +63,8 @@ WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, c
 /// @return False if no grid has ever arrived.
 [[nodiscard]] bool wsmod_depth_readback_latest(WSModOcclusionGrid* grid, WSModDepthReadbackTag* tag);
 
-/// Call for the log: the depth buffer captured last, as "3440x1440 format 44, cells of 11 px: 313x131".
+/// Call for the log: the depth buffer captured last, as "3440x1440 format 44, cells of 11 px: 313x131", and with
+/// timing the GPU's time for a capture since the last call (whose sums it starts again).
 ///
 /// @param out   Receives the text.
 /// @param size  Its size, in bytes.

@@ -590,7 +590,7 @@ static void before_set_targets(ID3D11DeviceContext* context, const UINT count, I
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_immediate = immediate;
     g_render_thread = GetCurrentThreadId();
-    (void)wsmod_depth_readback_init(device, immediate);
+    (void)wsmod_depth_readback_init(device, immediate, g_options.debug_log_counts);
 }
 
 /// One share of the map's rows: a band of about height / g_shares rows (the map is begun; the run waits for every
@@ -680,7 +680,7 @@ static void log_counts() {
     }
     char props[300];
     char terrain[300];
-    char depth[120];
+    char depth[200];
     describe_site(SITE_PROPS, g_log_mapped, props, sizeof props);
     describe_site(SITE_TERRAIN, g_log_mapped, terrain, sizeof terrain);
     wsmod_depth_readback_describe(depth, sizeof depth);
