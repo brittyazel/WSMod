@@ -5,10 +5,16 @@
 // main thread reads the immediate context's state (under the renderer's lock), shares the calls out (work_plan),
 // wakes the threads it needs and records its own share; each recorder gives its deferred context that state,
 // refreshes its copy from the game's renderer (renderer_copy), sends the game's calls on its renderer to the copy
-// (router) while it draws its calls, and finishes its command list. The main thread waits for the last one, adds
-// what the copies' running counts grew by to the game's renderer, plays the lists back in order keeping the
-// immediate context's state, and tells the graphics features about it all through d3d11/hooks: a recording's start
-// and end (recording_begin, recording_end) and the playback (playing_back before it, played_back after).
+// (router) while it draws its calls, and finishes its command list. The main thread waits for the last one, plays the
+// lists back in order keeping the immediate context's state, adds what the copies' running counts grew by to the
+// game's renderer, and tells the graphics features about it all through d3d11/hooks: a recording's start and end
+// (recording_begin, recording_end) and the playback (playing_back before it, played_back after).
+//
+// Where the driver does not record command lists (AMD's on Windows), Windows' runtime records them and plays each back
+// by sending its calls to the driver again, on the main thread, for about what recording it cost. There the main
+// thread records nothing: the recording threads take ordered pieces, and the main thread plays each back as soon as it
+// is done, so the two overlap. The file wsmod\parallel_draws_other_playback makes the forks play back the other way
+// while it is there, to compare.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -54,10 +60,12 @@ typedef enum {
 typedef struct {
     size_t calls; ///< The calls recorded.
     size_t recorders; ///< The recorders that recorded them.
+    bool streamed; ///< Played back as recorded: the main thread recorded none.
     uint32_t failures; ///< Constants the copies could not hand out.
     int64_t start; ///< When the fork began,
     int64_t forked; ///< when the state was read and the calls shared out,
-    int64_t recorded; ///< when every command list was finished,
+    int64_t recorded; ///< when every command list was finished (played back as recorded: when the main thread found
+                      ///< the last one done),
     int64_t end; ///< and when they had been played back.
     WSModWorkRange shares[WSMOD_MAX_RECORDERS]; ///< Each recorder's calls (in the other ways than SHARES, how many
                                                 ///< it drew, from 0),
@@ -68,11 +76,14 @@ typedef struct {
 /// Call once, on the thread that renders, when the renderer has been found: makes the main thread's recorder and up to
 /// `threads` recording threads (as many as can be made).
 ///
-/// @param device   The game's device.
-/// @param router   The router the copies' calls go through.
-/// @param threads  How many recording threads to make.
+/// @param device        The game's device.
+/// @param router        The router the copies' calls go through.
+/// @param threads       How many recording threads to make.
+/// @param driver_lists  Whether the driver records command lists itself; if not, the main thread plays each piece
+///                      back as soon as it is recorded, and records none.
 /// @return False if not even the main thread's recorder could be made; the reason is logged.
-[[nodiscard]] bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, uint32_t threads);
+[[nodiscard]] bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, uint32_t threads,
+                                        bool driver_lists);
 
 /// Call to ask how many recorders there are: the main thread's, and the threads'.
 ///

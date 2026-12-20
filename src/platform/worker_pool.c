@@ -34,6 +34,9 @@ struct WSModWorkerPool {
     HANDLE handoff_done; ///< and by the caller once it has done it.
     WSModCallerWork* handoff_work; ///< The hand-off's, written before handoff_ready is set.
     void* handoff_context;
+    /// Set before handoff_ready and cleared by the caller that takes the hand-off: lets wsmod_worker_pool_serve look
+    /// for one without a call into the system.
+    atomic_bool handoff_pending;
 };
 
 /// A pool thread: runs its share each time it is woken, and the last one of a run to finish wakes the caller. Runs for
@@ -121,10 +124,24 @@ void wsmod_worker_pool_finish(WSModWorkerPool* pool) {
         if (signalled != WAIT_OBJECT_0 + 1) {
             break; // done (or the wait failed, which an event wait does not)
         }
+        atomic_store_explicit(&pool->handoff_pending, false, memory_order_relaxed);
         pool->handoff_work(pool->handoff_context);
         SetEvent(pool->handoff_done);
     }
     pool->woken = 0;
+}
+
+/// Looks at handoff_pending first; only when it is set takes handoff_ready without waiting (it may not be set yet: the
+/// next call finds it), then does the work and sets handoff_done.
+bool wsmod_worker_pool_serve(WSModWorkerPool* pool) {
+    if (!atomic_load_explicit(&pool->handoff_pending, memory_order_acquire) ||
+        WaitForSingleObject(pool->handoff_ready, 0) != WAIT_OBJECT_0) {
+        return false;
+    }
+    atomic_store_explicit(&pool->handoff_pending, false, memory_order_relaxed);
+    pool->handoff_work(pool->handoff_context);
+    SetEvent(pool->handoff_done);
+    return true;
 }
 
 /// Starts shares 1 and up on the threads, runs share 0 here (and any share the pool has no thread for), then waits.
@@ -143,6 +160,7 @@ void wsmod_worker_pool_hand_to_caller(WSModWorkerPool* pool, WSModCallerWork* wo
     AcquireSRWLockExclusive(&pool->handoff_lock);
     pool->handoff_work = work;
     pool->handoff_context = context;
+    atomic_store_explicit(&pool->handoff_pending, true, memory_order_release);
     SetEvent(pool->handoff_ready);
     WaitForSingleObject(pool->handoff_done, INFINITE);
     ReleaseSRWLockExclusive(&pool->handoff_lock);

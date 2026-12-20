@@ -24,6 +24,7 @@ typedef struct {
     const char* calls; ///< What it records: "tiles", "batches".
     bool on; ///< debug_log_cost
     uint64_t loops;
+    uint64_t streamed; ///< Forks played back as they were recorded.
     uint64_t call_count; ///< calls recorded, summed over the loops
     uint64_t recorders; ///< summed over the loops
     uint64_t failures; ///< constants the copies could not hand out

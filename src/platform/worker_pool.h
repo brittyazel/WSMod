@@ -6,7 +6,8 @@
 // with acquire-release ordering). For work split so that no share waits for another's; a share that blocks on the
 // calling thread would never end, except through wsmod_worker_pool_hand_to_caller, which the calling thread serves
 // while it waits. A run can also be started without the calling thread waiting (wsmod_worker_pool_start), and waited
-// for later (wsmod_worker_pool_finish). Runs are made from one thread at a time. The pool lives as long as the process.
+// for later (wsmod_worker_pool_finish); meanwhile the calling thread does the work handed over when it calls
+// wsmod_worker_pool_serve. Runs are made from one thread at a time. The pool lives as long as the process.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -73,15 +74,23 @@ size_t wsmod_worker_pool_start(WSModWorkerPool* pool, size_t threads, WSModWorke
 /// @param pool  The pool.
 void wsmod_worker_pool_finish(WSModWorkerPool* pool);
 
+/// Call after wsmod_worker_pool_start, from the thread that started it, while it waits for something of the run's in a
+/// loop of its own: does the work a pool thread has handed over, if any, and returns at once otherwise. A pool thread
+/// that hands work over waits for it, so a loop that waits for that thread's work must call this in each round.
+///
+/// @param pool  The pool.
+/// @return True if it did a hand-over's work.
+bool wsmod_worker_pool_serve(WSModWorkerPool* pool);
+
 /// Work that a pool thread hands to the thread running the pool.
 ///
 /// @param context  What was passed to wsmod_worker_pool_hand_to_caller.
 typedef void WSModCallerWork(void* context);
 
 /// Call from a pool thread's share to have the thread that runs the pool do `work`, in wsmod_worker_pool_finish (which
-/// wsmod_worker_pool_run calls once the calling thread's shares are done) while it waits for the others. Returns when
-/// it has. For work that must not run on a pool
-/// thread, such as a wait that only that thread can help along. `work` must not wait for any pool thread, nor for
+/// wsmod_worker_pool_run calls once the calling thread's shares are done) while it waits for the others, or in
+/// wsmod_worker_pool_serve. Returns when it has. For work that must not run on a pool thread, such as a wait that only
+/// that thread can help along. `work` must not wait for any pool thread, nor for
 /// anything the calling share holds. Requests from several pool threads are done one after another.
 ///
 /// @param pool     The pool.

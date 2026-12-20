@@ -11,7 +11,9 @@
 #include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/state.h"
+#include "../../platform/files.h"
 #include "../../platform/log.h"
+#include "../../platform/spin.h"
 #include "../../platform/worker_pool.h"
 
 #include <stdatomic.h>
@@ -48,12 +50,31 @@ static WSModForkWay g_way;
 static constexpr size_t PIECES_PER_RECORDER = 3;
 /// The fewest calls in a piece.
 static constexpr size_t MIN_PIECE = 16;
-static constexpr size_t MAX_PIECES = WSMOD_MAX_RECORDERS * PIECES_PER_RECORDER;
+/// Played back as recorded (see wsmod_recorders_make), about this many pieces for each recording thread: the thread
+/// that renders waits for the first ones before it can start, so they are smaller; each costs a command list.
+static constexpr size_t STREAMED_PIECES_PER_THREAD = 4;
+static constexpr size_t MAX_PIECES = WSMOD_MAX_RECORDERS *
+    (STREAMED_PIECES_PER_THREAD > PIECES_PER_RECORDER ? STREAMED_PIECES_PER_THREAD : PIECES_PER_RECORDER);
 static WSModWorkRange g_pieces[MAX_PIECES];
 static ID3D11CommandList* g_piece_lists[MAX_PIECES];
 static HRESULT g_piece_results[MAX_PIECES];
+/// Set (release) once a piece's list and result are written, for the thread that renders to play it back.
+static atomic_bool g_piece_ready[MAX_PIECES];
 static size_t g_piece_count;
 static atomic_size_t g_next_piece;
+
+// Playing the pieces back as they are recorded: when the driver does not record command lists (Windows' runtime then
+// plays each one back by sending its calls to the driver again, on the thread that renders, which costs as much as
+// recording it), the thread that renders records nothing and plays each piece back, in order, as soon as it is done.
+/// Whether the driver records command lists itself (D3D11_FEATURE_THREADING's DriverCommandLists).
+static bool g_driver_lists;
+/// The file whose presence makes the forks play back the other way than the driver's default, to compare (and to
+/// test playing back as recorded where the driver records command lists), and how often it is looked for.
+#define OTHER_PLAYBACK_PATH "wsmod\\parallel_draws_other_playback"
+static constexpr uint64_t OTHER_PLAYBACK_CHECK_MS = 1000;
+static WSModFileSwitch g_other_playback;
+/// Rounds of waiting for a piece that only pause the CPU before each yields: a piece takes tens of microseconds.
+static constexpr uint32_t PIECE_PAUSE_ROUNDS = 4096;
 
 // ANY_ORDER: the recorders take runs of g_chunk calls from g_next until g_count is reached
 /// About this many runs for each recorder, so that one slowed down (sharing its core) takes fewer.
@@ -139,6 +160,7 @@ static void record_share(Recorder* recorder) {
             }
             record_list(recorder, g_pieces[piece].first, g_pieces[piece].end, &g_piece_lists[piece],
                         &g_piece_results[piece]);
+            atomic_store_explicit(&g_piece_ready[piece], true, memory_order_release);
             calls += g_pieces[piece].end - g_pieces[piece].first;
             weight += g_pieces[piece].weight;
         }
@@ -213,9 +235,13 @@ static bool make_recorder(Recorder* recorder, ID3D11Device* device) {
 }
 
 /// The main thread's recorder and a copy for each thread asked for (as many as can be made), then a thread for each
-/// copy beyond the first, each registered with game_locks before it first records.
-bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint32_t threads) {
+/// copy beyond the first, each registered with game_locks before it first records; notes how the lists are played
+/// back.
+bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint32_t threads,
+                          const bool driver_lists) {
     g_router = router;
+    g_driver_lists = driver_lists;
+    (void)wsmod_file_switch_init(&g_other_playback, OTHER_PLAYBACK_PATH, OTHER_PLAYBACK_CHECK_MS); // else: never
     g_state = wsmod_d3d11_state_create();
     if (!g_state || !make_recorder(&g_recorders[0], device)) {
         return false;
@@ -240,9 +266,140 @@ size_t wsmod_recorders_count() {
     return g_recorder_count;
 }
 
+/// Whether a fork plays its pieces back as they are recorded: by default when the driver does not record command
+/// lists; the other way while the file switch is there (logged when that changes).
+///
+/// @return True to play back as recorded.
+static bool stream_pieces() {
+    if (wsmod_file_switch_changed(&g_other_playback, GetTickCount64())) {
+        wsmod_log("parallel_draws: %s (%s %s)", g_other_playback.on == g_driver_lists ?
+                      "the thread that renders plays each piece back as soon as it is recorded, and records none" :
+                      "every recorder records, then the thread that renders plays the lists back",
+                  OTHER_PLAYBACK_PATH, g_other_playback.on ? "is there" : "is gone");
+    }
+    return g_other_playback.on == g_driver_lists;
+}
+
+/// Waits on the thread that renders until piece `piece` is recorded, doing the work the recording threads hand over
+/// meanwhile (one of them may be waiting for it before it can finish the piece).
+///
+/// @param piece  The piece.
+static void wait_for_piece(const size_t piece) {
+    uint32_t round = 0;
+    while (!atomic_load_explicit(&g_piece_ready[piece], memory_order_acquire)) {
+        if (!wsmod_worker_pool_serve(g_pool)) {
+            wsmod_spin_wait(&round, PIECE_PAUSE_ROUNDS);
+        }
+    }
+}
+
+/// Plays one command list back on the immediate context, keeping its state, if it was finished.
+///
+/// @param immediate  The immediate context.
+/// @param list       The list, or nullptr.
+/// @param result     FinishCommandList's result for it.
+/// @return False if it was not finished (its draws are lost).
+static bool play_back(ID3D11DeviceContext1* immediate, ID3D11CommandList* list, const HRESULT result) {
+    if (FAILED(result) || !list) {
+        return false;
+    }
+    ID3D11DeviceContext1_ExecuteCommandList(immediate, list, TRUE);
+    return true;
+}
+
+/// Records on every recorder, the thread that renders among them, then plays the lists back in order under the
+/// renderer's lock.
+///
+/// @param immediate  The immediate context.
+/// @param recorders  How many recorders.
+/// @param report     Its `recorded` is set.
+/// @param before     Receives the immediate context's viewports before the playback.
+/// @param count      Receives how many.
+/// @return False if a command list was not finished.
+static bool record_then_play_back(ID3D11DeviceContext1* immediate, const size_t recorders, WSModForkReport* report,
+                                  D3D11_VIEWPORT* before, UINT* count) {
+    wsmod_game_locks_set_recording(recorders > 1);
+    if (recorders > 1) {
+        wsmod_worker_pool_run(g_pool, recorders, record_job, nullptr);
+    }
+    else {
+        record_share(&g_recorders[0]);
+    }
+    wsmod_game_locks_set_recording(false);
+    wsmod_game_locks_finish_deferred(); // the loads the recording threads found unfinished, finished here
+    report->recorded = wsmod_clock_ticks();
+
+    bool all_finished = true;
+    void* holder = nullptr;
+    wsmod_game_renderer_lock(&holder);
+    wsmod_d3d11_playing_back((ID3D11DeviceContext*)immediate);
+    ID3D11DeviceContext1_RSGetViewports(immediate, count, before);
+    if (g_way == WSMOD_FORK_ORDERED_PIECES) {
+        for (size_t p = 0; p < g_piece_count; p++) {
+            all_finished &= play_back(immediate, g_piece_lists[p], g_piece_results[p]);
+        }
+    }
+    else {
+        for (size_t i = 0; i < recorders; i++) {
+            all_finished &= play_back(immediate, g_recorders[i].list, g_recorders[i].result);
+        }
+    }
+    wsmod_game_renderer_unlock(&holder);
+    return all_finished;
+}
+
+/// Records the pieces on the recording threads alone, while the thread that renders plays each back, in order, as
+/// soon as it is done (taking the renderer's lock for each, not while it waits); with no thread woken, records them
+/// all itself first.
+///
+/// @param immediate  The immediate context.
+/// @param recorders  How many recorders: the recording threads are all but the first.
+/// @param report     Its `recorded` is set to when the last piece was found done.
+/// @param before     Receives the immediate context's viewports before the playback.
+/// @param count      Receives how many.
+/// @return False if a command list was not finished.
+static bool play_back_as_recorded(ID3D11DeviceContext1* immediate, const size_t recorders, WSModForkReport* report,
+                                  D3D11_VIEWPORT* before, UINT* count) {
+    // a recorder whose thread is not woken (and the thread that renders') keeps nothing from an earlier fork
+    for (size_t i = 0; i < recorders; i++) {
+        Recorder* r = &g_recorders[i];
+        r->began = report->forked;
+        r->ended = report->forked;
+        r->failures = 0;
+        memset(r->growth, 0, sizeof r->growth);
+        r->list = nullptr;
+        r->result = S_OK;
+        r->share = (WSModWorkRange){};
+    }
+    wsmod_game_locks_set_recording(true);
+    if (wsmod_worker_pool_start(g_pool, recorders - 1, record_job, nullptr) == 0) {
+        record_share(&g_recorders[0]); // no thread: the pieces are all recorded here first
+    }
+    bool all_finished = true;
+    for (size_t p = 0; p < g_piece_count; p++) {
+        wait_for_piece(p);
+        if (p + 1 == g_piece_count) {
+            report->recorded = wsmod_clock_ticks();
+        }
+        void* holder = nullptr;
+        wsmod_game_renderer_lock(&holder);
+        if (p == 0) {
+            wsmod_d3d11_playing_back((ID3D11DeviceContext*)immediate);
+            ID3D11DeviceContext1_RSGetViewports(immediate, count, before);
+        }
+        all_finished &= play_back(immediate, g_piece_lists[p], g_piece_results[p]);
+        wsmod_game_renderer_unlock(&holder);
+    }
+    wsmod_worker_pool_finish(g_pool); // every piece is done: the threads are only reporting themselves done
+    wsmod_game_locks_set_recording(false);
+    wsmod_game_locks_finish_deferred();
+    return all_finished;
+}
+
 /// Reads the immediate context's state under the renderer's lock, shares the calls out (or cuts the pieces, or sets
-/// up the shared count of runs), records on the pool (record_job), then under the lock again adds the copies' count
-/// growth and plays the successful lists back in order (the pieces' in theirs).
+/// up the shared count of runs), records on the pool (record_job) and plays the successful lists back in order (the
+/// pieces' in theirs), all recorded first or each piece as soon as it is (stream_pieces), then under the lock adds the
+/// copies' count growth.
 bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
                           WSModWorkWeight* weight, const void* context, const WSModForkWay way,
                           WSModForkReport* report) {
@@ -261,7 +418,21 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     wsmod_work_share(count, recorders, weight, context, shares);
     // written before the pool's threads are woken, which makes them visible to them
     g_way = recorders > 1 ? way : WSMOD_FORK_SHARES;
-    if (g_way == WSMOD_FORK_ORDERED_PIECES) {
+    bool streamed = false;
+    if (recorders > 1 && stream_pieces()) {
+        // every way's calls can be cut into ordered pieces: in order is one of any order
+        const size_t threads = recorders - 1;
+        size_t pieces = threads * STREAMED_PIECES_PER_THREAD;
+        if (pieces > count / MIN_PIECE) {
+            pieces = count / MIN_PIECE;
+        }
+        if (pieces > threads) {
+            g_way = WSMOD_FORK_ORDERED_PIECES;
+            g_piece_count = pieces;
+            streamed = true;
+        }
+    }
+    if (!streamed && g_way == WSMOD_FORK_ORDERED_PIECES) {
         size_t pieces = recorders * PIECES_PER_RECORDER;
         if (pieces > count / MIN_PIECE) {
             pieces = count / MIN_PIECE;
@@ -270,10 +441,15 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
             g_way = WSMOD_FORK_SHARES; // too few calls to cut finer than the shares
         }
         else {
-            wsmod_work_share(count, pieces, weight, context, g_pieces);
             g_piece_count = pieces;
-            atomic_store_explicit(&g_next_piece, 0, memory_order_relaxed);
         }
+    }
+    if (g_way == WSMOD_FORK_ORDERED_PIECES) {
+        wsmod_work_share(count, g_piece_count, weight, context, g_pieces);
+        for (size_t p = 0; p < g_piece_count; p++) {
+            atomic_store_explicit(&g_piece_ready[p], false, memory_order_relaxed);
+        }
+        atomic_store_explicit(&g_next_piece, 0, memory_order_relaxed);
     }
     g_count = count;
     const size_t chunk = count / (recorders * RUNS_PER_RECORDER);
@@ -288,19 +464,12 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     }
     report->forked = wsmod_clock_ticks();
 
-    wsmod_game_locks_set_recording(recorders > 1);
-    if (recorders > 1) {
-        wsmod_worker_pool_run(g_pool, recorders, record_job, nullptr);
-    }
-    else {
-        record_share(&g_recorders[0]);
-    }
-    wsmod_game_locks_set_recording(false);
-    wsmod_game_locks_finish_deferred(); // the loads the recording threads found unfinished, finished here
+    D3D11_VIEWPORT before[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT before_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    const bool all_finished = streamed ? play_back_as_recorded(immediate, recorders, report, before, &before_count)
+                                       : record_then_play_back(immediate, recorders, report, before, &before_count);
     wsmod_d3d11_state_clear(g_state); // each deferred context holds its own references now
-    report->recorded = wsmod_clock_ticks();
 
-    bool all_finished = true;
     uint32_t growth[WSMOD_RENDERER_COUNTS] = {};
     for (size_t i = 0; i < recorders; i++) {
         for (size_t c = 0; c < WSMOD_RENDERER_COUNTS; c++) {
@@ -309,30 +478,6 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     }
     wsmod_game_renderer_lock(&holder);
     wsmod_renderer_copy_add_counts(renderer, growth); // the game's counts include the recorded draws
-    wsmod_d3d11_playing_back((ID3D11DeviceContext*)immediate);
-    D3D11_VIEWPORT before[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-    UINT before_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    ID3D11DeviceContext1_RSGetViewports(immediate, &before_count, before);
-    if (g_way == WSMOD_FORK_ORDERED_PIECES) {
-        for (size_t p = 0; p < g_piece_count; p++) {
-            if (SUCCEEDED(g_piece_results[p]) && g_piece_lists[p]) {
-                ID3D11DeviceContext1_ExecuteCommandList(immediate, g_piece_lists[p], TRUE);
-            }
-            else {
-                all_finished = false;
-            }
-        }
-    }
-    else {
-        for (size_t i = 0; i < recorders; i++) {
-            if (SUCCEEDED(g_recorders[i].result) && g_recorders[i].list) {
-                ID3D11DeviceContext1_ExecuteCommandList(immediate, g_recorders[i].list, TRUE);
-            }
-            else {
-                all_finished = false;
-            }
-        }
-    }
     check_playback_kept_viewport(immediate, before, before_count);
     wsmod_game_renderer_unlock(&holder);
     for (size_t i = 0; i < recorders; i++) {
@@ -351,6 +496,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     }
     report->calls = count;
     report->recorders = recorders;
+    report->streamed = streamed;
     report->failures = 0;
     for (size_t i = 0; i < recorders; i++) {
         Recorder* r = &g_recorders[i];

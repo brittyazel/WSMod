@@ -35,11 +35,13 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
     const double ms = wsmod_clock_ms(1) / loops; // one tick, in milliseconds, per loop
     wsmod_log("parallel_draws: %.0f %s/s, %.0f %s each on %.1f threads; each: state %.3f ms, recording %.3f ms "
               "(threads awake after %.3f ms, the main thread's share %.3f ms, the slowest done after %.3f ms), "
-              "playing back %.3f ms; constants not handed out: %llu",
+              "playing back %.3f ms%s; constants not handed out: %llu",
               loops * 1000.0 / (double)elapsed_ms, cost->forks, (double)cost->call_count / loops, cost->calls,
               (double)cost->recorders / loops, (double)cost->state_ticks * ms, (double)cost->record_ticks * ms,
               (double)cost->wake_ticks * ms, (double)cost->main_ticks * ms, (double)cost->slowest_ticks * ms,
-              (double)cost->play_ticks * ms, (unsigned long long)cost->failures);
+              (double)cost->play_ticks * ms,
+              cost->streamed ? " after the last was recorded (the rest played back while recording)" : "",
+              (unsigned long long)cost->failures);
     wsmod_log("parallel_draws: %s, each: the fastest thread done after %.3f ms; state-object maps' lock taken shared "
               "%.1f times, exclusive %.1f times, waited for %.1f times, %.3f ms waiting; game_locks' lock taken %.1f "
               "times, waited for %.1f times, %.3f ms waiting",
@@ -50,8 +52,8 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
     char shares[512] = "";
     size_t used = 0;
     for (size_t i = 0; i < WSMOD_MAX_RECORDERS && used < sizeof shares; i++) {
-        if (cost->share_calls[i] == 0 && cost->share_ticks[i] == 0) {
-            continue; // not used this time
+        if (i > 0 && cost->share_calls[i] == 0 && cost->share_ticks[i] == 0) {
+            continue; // not used this time (the main thread's is always shown: 0 when it played back as recorded)
         }
         const int n = snprintf(shares + used, sizeof shares - used, "%s%.1f/%.0f/%.3f", used ? ", " : "",
                                (double)cost->share_calls[i] / loops, (double)cost->share_weight[i] / loops,
@@ -78,6 +80,7 @@ void wsmod_record_cost_add(WSModRecordCost* cost, const WSModForkReport* report)
     cost->state_ticks += report->forked - report->start;
     cost->record_ticks += report->recorded - report->forked;
     cost->play_ticks += report->end - report->recorded;
+    cost->streamed += report->streamed;
     int64_t first_awake = report->recorders > 1 ? INT64_MAX : report->forked;
     int64_t last_done = report->forked;
     int64_t first_done = INT64_MAX;
@@ -85,10 +88,12 @@ void wsmod_record_cost_add(WSModRecordCost* cost, const WSModForkReport* report)
         if (i > 0 && report->began[i] < first_awake) {
             first_awake = report->began[i];
         }
-        if (report->ended[i] > last_done) {
+        // played back as recorded, the main thread recorded nothing: neither the fastest nor the slowest
+        const bool recorded = i > 0 || !report->streamed;
+        if (recorded && report->ended[i] > last_done) {
             last_done = report->ended[i];
         }
-        if (report->ended[i] < first_done) {
+        if (recorded && report->ended[i] < first_done) {
             first_done = report->ended[i];
         }
         cost->share_calls[i] += report->shares[i].end - report->shares[i].first;

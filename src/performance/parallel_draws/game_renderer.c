@@ -79,9 +79,10 @@ void wsmod_game_renderer_install(const uint32_t threads) {
 /// and whether the driver records command lists itself (when not, Windows' runtime plays them back through the
 /// immediate context's methods: see d3d11/hooks).
 ///
-/// @param device  The game's device.
+/// @param device        The game's device.
+/// @param driver_lists  Receives whether the driver records command lists (true when the device does not say).
 /// @return False if either is missing (logged; the game draws as before).
-static bool constants_supported(ID3D11Device* device) {
+static bool constants_supported(ID3D11Device* device, bool* driver_lists) {
     D3D11_FEATURE_DATA_D3D11_OPTIONS options = {};
     const HRESULT got = ID3D11Device_CheckFeatureSupport(device, D3D11_FEATURE_D3D11_OPTIONS, &options,
                                                          sizeof options);
@@ -92,6 +93,7 @@ static bool constants_supported(ID3D11Device* device) {
               "command lists in its driver: %s", SUCCEEDED(got) && options.ConstantBufferOffsetting ? "yes" : "no",
               SUCCEEDED(got) && options.MapNoOverwriteOnDynamicConstantBuffer ? "yes" : "no",
               threading_known ? (threading.DriverCommandLists ? "yes" : "no (the runtime does)") : "unknown");
+    *driver_lists = !threading_known || threading.DriverCommandLists;
     if (FAILED(got) || !options.ConstantBufferOffsetting || !options.MapNoOverwriteOnDynamicConstantBuffer) {
         wsmod_log("parallel_draws: the device cannot give recorded draws their constants as the copies do, the game "
             "draws as before");
@@ -129,12 +131,13 @@ static bool get_ready() {
     ID3D11Device* device;
     memcpy(&device, renderer + WSMOD_RENDERER_DEVICE, sizeof device);
     g_device = device;
-    if (!constants_supported(device)) {
+    bool driver_lists;
+    if (!constants_supported(device, &driver_lists)) {
         return false;
     }
     g_router = wsmod_router_create(renderer, vtable, WSMOD_RENDERER_SLOTS, wsmod_renderer_copy_replacements(),
                                    wsmod_renderer_copy_game_only());
-    if (!g_router || !wsmod_recorders_make(device, g_router, g_threads)) {
+    if (!g_router || !wsmod_recorders_make(device, g_router, g_threads, driver_lists)) {
         wsmod_log("parallel_draws: could not make the renderer's copy, the game draws as before");
         return false;
     }
@@ -142,8 +145,16 @@ static bool get_ready() {
         wsmod_log("parallel_draws: the renderer's vtable changed under it, the game draws as before");
         return false;
     }
-    wsmod_log("parallel_draws: the terrain's and the main scene's models' draws are recorded into command lists by "
-              "the main thread and %zu other threads, and played back", wsmod_recorders_count() - 1);
+    if (driver_lists) {
+        wsmod_log("parallel_draws: the terrain's and the main scene's models' draws are recorded into command lists "
+                  "by the main thread and %zu other threads, and played back", wsmod_recorders_count() - 1);
+    }
+    else {
+        wsmod_log("parallel_draws: the terrain's and the main scene's models' draws are recorded into command lists "
+                  "by %zu threads, and the main thread plays each back as soon as it is recorded (the driver does not "
+                  "record command lists, so playing them back costs the main thread what recording them does)",
+                  wsmod_recorders_count() - 1);
+    }
     g_broken = false;
     g_ready = true;
     return true;
