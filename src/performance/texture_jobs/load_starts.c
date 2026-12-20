@@ -281,7 +281,7 @@ bool wsmod_load_starts_known() {
         wsmod_game_image_matches(READY_RVA, READY_BYTES, sizeof READY_BYTES);
 }
 
-/// Reads the off switch, starts our thread, then hooks the readiness check and the start, in that order.
+/// Reads the off switch, starts our thread, then hooks the readiness check and the start as one.
 bool wsmod_load_starts_install() {
     if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\texture_starts_off", 1000)) {
         wsmod_log("texture_jobs: no off switch for the load starts (the path could not be made)");
@@ -295,9 +295,11 @@ bool wsmod_load_starts_install() {
         return false;
     }
     CloseHandle(thread);
-    // the check first: a queued start must never meet the game's own check
-    if (!wsmod_hook_install(READY_RVA, (void*)ready_detour, (void**)&g_real_ready) ||
-        !wsmod_hook_install(START_RVA, (void*)start_detour, (void**)&g_real_start)) {
+    // together: a queued start must never meet the game's own check
+    WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, READY_RVA, (void*)ready_detour, (void**)&g_real_ready);
+    wsmod_hook_list_add(&hooks, START_RVA, (void*)start_detour, (void**)&g_real_start);
+    if (!wsmod_hook_list_install(&hooks, "texture_jobs")) {
         wsmod_log("texture_jobs: a load start hook failed, the starts stay on the caller's thread");
         return false;
     }

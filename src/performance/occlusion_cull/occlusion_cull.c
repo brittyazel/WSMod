@@ -1010,11 +1010,12 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("occlusion_cull: cannot watch the device, nothing changed");
         return;
     }
-    // the stage step first (it captures only inside the main view), then the main view: until it is hooked, nothing
-    // is ever active, and the box test only passes through
-    if (!wsmod_hook_install(STAGE_RVA, (void*)render_stage_detour, (void**)&g_real_render_stage) ||
-        !wsmod_hook_install(MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view) ||
-        !wsmod_hook_install(BOX_VISIBLE_RVA, (void*)box_visible_thunk, (void**)&g_real_box_visible)) {
+    // as one: the box test culls only by a map the main view built, from the depth the stage step captured
+    WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, STAGE_RVA, (void*)render_stage_detour, (void**)&g_real_render_stage);
+    wsmod_hook_list_add(&hooks, MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view);
+    wsmod_hook_list_add(&hooks, BOX_VISIBLE_RVA, (void*)box_visible_thunk, (void**)&g_real_box_visible);
+    if (!wsmod_hook_list_install(&hooks, "occlusion_cull")) {
         wsmod_log("occlusion_cull: hook failed, nothing culled");
         return;
     }

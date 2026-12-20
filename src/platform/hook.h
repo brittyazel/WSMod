@@ -12,8 +12,26 @@
 #ifndef WSMOD_HOOK_H
 #define WSMOD_HOOK_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <wchar.h>
+
+/// The most hooks one list holds.
+#define WSMOD_HOOK_LIST_MAX 48
+
+/// One game function in a list to hook together.
+typedef struct {
+    uint32_t rva; ///< Offset of the target function from the image base.
+    void* detour; ///< The replacement function.
+    void** original; ///< Receives the trampoline: a pointer that calls the unmodified function.
+} WSModHookTarget;
+
+/// Game functions to hook as one (wsmod_hook_list_install): all of them, or none.
+typedef struct {
+    WSModHookTarget targets[WSMOD_HOOK_LIST_MAX]; ///< The first `count` are the list.
+    size_t count;
+    bool overflowed; ///< More were added than fit: the list is refused.
+} WSModHookList;
 
 /// Call once before installing any hook. Calling it again is harmless.
 ///
@@ -51,5 +69,22 @@
 /// @param original  Receives the trampoline: a pointer that calls the unmodified function.
 /// @return False if the hook cannot be installed.
 [[nodiscard]] bool wsmod_hook_install_address(void* target, const char* name, void* detour, void** original);
+
+/// Call to add a game function to a list, for a feature whose hooks only work together. Start from a zeroed list
+/// (`WSModHookList hooks = {};`); then wsmod_hook_list_install puts them all in at once.
+///
+/// @param list      The list.
+/// @param rva       Offset of the target function from the image base.
+/// @param detour    The replacement function.
+/// @param original  Receives the trampoline, once the list is installed.
+void wsmod_hook_list_add(WSModHookList* list, uint32_t rva, void* detour, void** original);
+
+/// Call to hook every function of a list as one: they all take effect in the same instant (the other threads paused),
+/// or, if any cannot be hooked, none does and the game's code is left as it was. Check the functions' bytes before.
+///
+/// @param list   The list, filled by wsmod_hook_list_add.
+/// @param owner  Who hooks them, for the log (a feature's name).
+/// @return False if any cannot be hooked (the reason is logged): none is.
+[[nodiscard]] bool wsmod_hook_list_install(const WSModHookList* list, const char* owner);
 
 #endif

@@ -29,14 +29,17 @@
 
 #include "lock_cost.h"
 
+#include "../../platform/hook.h"
 #include "../../platform/worker_pool.h"
 
 #include <windows.h>
 
-/// Call once, from the feature's apply: checks the functions' code and hooks them all.
+/// Call once, from the feature's apply: checks the functions' code and adds them to the feature's hooks, which the
+/// feature installs as one.
 ///
-/// @return False if a function is not the build this knows or cannot be hooked; the reason is logged.
-[[nodiscard]] bool wsmod_game_locks_install();
+/// @param hooks  The feature's hook list.
+/// @return False if a function is not the build this knows (the reason is logged): nothing is added.
+[[nodiscard]] bool wsmod_game_locks_install(WSModHookList* hooks);
 
 /// Call with true before more than one thread starts recording, and with false once they have all finished: the
 /// functions are locked only in between.

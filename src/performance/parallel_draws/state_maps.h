@@ -18,16 +18,18 @@
 
 #include "lock_cost.h"
 
+#include "../../platform/hook.h"
+
 /// Call once, from the feature's apply, before installing.
 ///
 /// @return False if the flush is not the build this knows.
 [[nodiscard]] bool wsmod_state_maps_known();
 
-/// Call once, from the feature's apply: hooks the flush.
+/// Call once, from the feature's apply: adds the flush to the feature's hooks, which the feature installs as one.
 ///
 /// @param counting  Whether to count the lock's cost (debug_log_cost; the counters are shared by every thread).
-/// @return False if it cannot be hooked.
-[[nodiscard]] bool wsmod_state_maps_install(bool counting);
+/// @param hooks     The feature's hook list.
+void wsmod_state_maps_install(bool counting, WSModHookList* hooks);
 
 /// Call to read and restart the lock's cost.
 ///

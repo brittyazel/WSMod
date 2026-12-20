@@ -174,9 +174,9 @@ bool wsmod_terrain_known() {
         wsmod_game_image_matches(TILE_DRAW_RVA, TILE_DRAW_BYTES, sizeof TILE_DRAW_BYTES);
 }
 
-/// Sets the cost flag, then hooks the tile draw and the terrain loop.
-bool wsmod_terrain_install(const bool log_cost) {
+/// Sets the cost flag, then adds the tile draw and the terrain loop to the list.
+void wsmod_terrain_install(const bool log_cost, WSModHookList* hooks) {
     g_cost.on = log_cost;
-    return wsmod_hook_install(TILE_DRAW_RVA, (void*)tile_draw_detour, (void**)&g_real_tile_draw) &&
-        wsmod_hook_install(TERRAIN_LOOP_RVA, (void*)terrain_loop_detour, (void**)&g_real_terrain_loop);
+    wsmod_hook_list_add(hooks, TILE_DRAW_RVA, (void*)tile_draw_detour, (void**)&g_real_tile_draw);
+    wsmod_hook_list_add(hooks, TERRAIN_LOOP_RVA, (void*)terrain_loop_detour, (void**)&g_real_terrain_loop);
 }

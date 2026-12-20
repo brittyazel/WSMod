@@ -196,8 +196,10 @@ bool wsmod_scene_sort_install(const bool count, const bool check) {
     g_count = count;
     g_check = check;
     g_first_thread = GetCurrentThreadId();
-    return wsmod_hook_install(SORT_70_RVA, (void*)sort_70_detour, (void**)&g_real_sort_70) &&
-        wsmod_hook_install(SORT_588_RVA, (void*)sort_588_detour, (void**)&g_real_sort_588);
+    WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, SORT_70_RVA, (void*)sort_70_detour, (void**)&g_real_sort_70);
+    wsmod_hook_list_add(&hooks, SORT_588_RVA, (void*)sort_588_detour, (void**)&g_real_sort_588);
+    return wsmod_hook_list_install(&hooks, "parallel_sorts");
 }
 
 /// Sets the flag the detours read.

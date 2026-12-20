@@ -88,3 +88,72 @@ bool wsmod_hook_install_address(void* target, const char* name, void* detour, vo
     wsmod_log("hook: %s at %p -> %p", name, target, detour);
     return true;
 }
+
+/// Appends the target, or marks the list overflowed when it is full.
+void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
+    if (list->count >= WSMOD_HOOK_LIST_MAX) {
+        list->overflowed = true;
+        return;
+    }
+    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
+    list->targets[list->count++] = target;
+}
+
+/// Takes out the hooks a list install made, the first `count` of `addresses`, and clears their trampolines, so the
+/// game's code is as it was and nothing can call a freed trampoline.
+///
+/// @param list       The list being installed.
+/// @param addresses  The hooked functions' addresses, in the list's order.
+/// @param count      How many were made.
+static void remove_made(const WSModHookList* list, void* const* addresses, const size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        const MH_STATUS status = MH_RemoveHook(addresses[i]);
+        if (status != MH_OK) {
+            wsmod_log("hook: rva 0x%X could not be taken out again: %s", list->targets[i].rva,
+                      MH_StatusToString(status));
+        }
+        *list->targets[i].original = nullptr;
+    }
+}
+
+/// Creates every hook and queues it to be enabled, then enables them all at once with MH_ApplyQueued (one pause of
+/// the other threads); on any failure, takes out every hook it made.
+bool wsmod_hook_list_install(const WSModHookList* list, const char* owner) {
+    if (list->overflowed) {
+        wsmod_log("hook: %s's list holds more than %d hooks, none installed", owner, WSMOD_HOOK_LIST_MAX);
+        return false;
+    }
+    void* addresses[WSMOD_HOOK_LIST_MAX];
+    for (size_t i = 0; i < list->count; i++) {
+        const WSModHookTarget* target = &list->targets[i];
+        addresses[i] = wsmod_game_image_rva_to_ptr(target->rva, 1);
+        if (!addresses[i]) {
+            wsmod_log("hook: %s: rva 0x%X is outside the image, none installed", owner, target->rva);
+            remove_made(list, addresses, i);
+            return false;
+        }
+        MH_STATUS status = MH_CreateHook(addresses[i], target->detour, target->original);
+        if (status == MH_OK) {
+            status = MH_QueueEnableHook(addresses[i]);
+            if (status != MH_OK) {
+                MH_RemoveHook(addresses[i]);
+            }
+        }
+        if (status != MH_OK) {
+            wsmod_log("hook: %s: rva 0x%X failed: %s; none installed", owner, target->rva, MH_StatusToString(status));
+            remove_made(list, addresses, i);
+            return false;
+        }
+    }
+    const MH_STATUS status = MH_ApplyQueued();
+    if (status != MH_OK) {
+        wsmod_log("hook: %s: enabling the %zu hooks failed: %s; none installed", owner, list->count,
+                  MH_StatusToString(status));
+        remove_made(list, addresses, list->count);
+        return false;
+    }
+    for (size_t i = 0; i < list->count; i++) {
+        wsmod_log("hook: rva 0x%X -> %p (%s)", list->targets[i].rva, list->targets[i].detour, owner);
+    }
+    return true;
+}

@@ -824,22 +824,22 @@ bool wsmod_render_queue_known() {
     return true;
 }
 
-/// Sets the cost and census flags, then hooks each handler's draw and last the runner.
-bool wsmod_render_queue_install(const bool log_cost, const bool census) {
+/// Sets the cost and census flags, registers the sort's handler, then adds each handler's draw and the runner to the
+/// list.
+bool wsmod_render_queue_install(const bool log_cost, const bool census, WSModHookList* hooks) {
     g_main_cost.on = log_cost;
     g_shadow_cost.on = log_cost;
     g_census = census;
     BatchDraw* const detours[BATCH_KINDS] = {
             batch_0_detour, batch_1_detour, batch_2_detour, batch_3_detour, batch_4_detour, batch_5_detour,
         };
-    for (size_t i = 0; i < BATCH_KINDS; i++) {
-        if (!wsmod_hook_install(BATCH_DRAW_RVAS[i], (void*)detours[i], (void**)&g_real_batch_draws[i])) {
-            return false;
-        }
-    }
     const WSModRenderSortHandler handler = {.sort = leave_unsorted};
     if (!wsmod_render_sort_handle(&handler)) {
         return false;
     }
-    return wsmod_hook_install(PASS_RUN_RVA, (void*)pass_run_detour, (void**)&g_real_pass_run);
+    for (size_t i = 0; i < BATCH_KINDS; i++) {
+        wsmod_hook_list_add(hooks, BATCH_DRAW_RVAS[i], (void*)detours[i], (void**)&g_real_batch_draws[i]);
+    }
+    wsmod_hook_list_add(hooks, PASS_RUN_RVA, (void*)pass_run_detour, (void**)&g_real_pass_run);
+    return true;
 }

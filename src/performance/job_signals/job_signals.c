@@ -242,8 +242,8 @@ static DWORD WINAPI watch_loop(void* unused) {
     return 0;
 }
 
-/// Checks the game's code, then hooks the set, reset and wait and, last, the maker: until the maker's hook is in, no
-/// event is gated and the other three pass everything to the game, so a hook that fails leaves the game as it was.
+/// Checks the game's code, then hooks the maker, set, reset and wait as one, so they take effect together or not at
+/// all: a set, reset or wait hooked without the maker would read the word beside events the maker never gated.
 ///
 /// @param settings  The [job_signals] section.
 static void apply(const WSModIniSection* settings) {
@@ -264,14 +264,13 @@ static void apply(const WSModIniSection* settings) {
     g_count = options.debug_log_counts;
     g_job_event_return = wsmod_game_image_base() + JOB_EVENT_CALL_RVA + JOB_EVENT_CALL_LENGTH;
 
-    if (!wsmod_hook_install(EVENT_SET_RVA, (void*)set_detour, (void**)&g_real_set) ||
-        !wsmod_hook_install(EVENT_RESET_RVA, (void*)reset_detour, (void**)&g_real_reset) ||
-        !wsmod_hook_install(EVENT_WAIT_RVA, (void*)wait_detour, (void**)&g_real_wait)) {
-        wsmod_log("job_signals: hooking the event's set, reset or wait failed, nothing gated");
-        return;
-    }
-    if (!wsmod_hook_install(EVENT_MAKE_RVA, (void*)make_detour, (void**)&g_real_make)) {
-        wsmod_log("job_signals: hooking the event maker failed, nothing gated");
+    WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, EVENT_MAKE_RVA, (void*)make_detour, (void**)&g_real_make);
+    wsmod_hook_list_add(&hooks, EVENT_SET_RVA, (void*)set_detour, (void**)&g_real_set);
+    wsmod_hook_list_add(&hooks, EVENT_RESET_RVA, (void*)reset_detour, (void**)&g_real_reset);
+    wsmod_hook_list_add(&hooks, EVENT_WAIT_RVA, (void*)wait_detour, (void**)&g_real_wait);
+    if (!wsmod_hook_list_install(&hooks, "job_signals")) {
+        wsmod_log("job_signals: hook failed, nothing gated");
         return;
     }
     if (g_count) {

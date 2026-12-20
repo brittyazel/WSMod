@@ -603,9 +603,11 @@ static void apply(const WSModIniSection* settings) {
     if (!AddVectoredExceptionHandler(1, log_crash)) {
         wsmod_log("parallel_poses: could not watch for crashes (they would not be logged)");
     }
-    if (!wsmod_hook_install(GROUP_JOB_RVA, (void*)group_job_detour, (void**)&g_real_group_job) ||
-        !wsmod_hook_install(LOOKUP_RVA, (void*)lookup_detour, (void**)&g_real_lookup) ||
-        !wsmod_hook_install(ENTITY_UPDATE_RVA, (void*)entity_update_detour, (void**)&g_real_entity_update)) {
+    WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, GROUP_JOB_RVA, (void*)group_job_detour, (void**)&g_real_group_job);
+    wsmod_hook_list_add(&hooks, LOOKUP_RVA, (void*)lookup_detour, (void**)&g_real_lookup);
+    wsmod_hook_list_add(&hooks, ENTITY_UPDATE_RVA, (void*)entity_update_detour, (void**)&g_real_entity_update);
+    if (!wsmod_hook_list_install(&hooks, "parallel_poses")) {
         wsmod_log("parallel_poses: hook failed, nothing evaluated ahead");
         return;
     }

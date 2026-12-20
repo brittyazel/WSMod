@@ -526,11 +526,10 @@ static bool find_address_waits() {
     return false;
 }
 
-/// Checks the game's code and the system, starts the pool, then hooks in an order where every step is safe on its
-/// own: the report (acts only on light jobs), the function-job maker (acts only when the dependency is light), the
-/// object-job maker (light makings and, once the next hook is in, light reads), the loader's header read. Last, with
-/// start_loads_off_main, the load starts (load_starts), which the light jobs do not need: if they cannot be moved,
-/// the rest stays.
+/// Checks the game's code and the system, starts the pool, then hooks as one the report (acts only on light jobs),
+/// the function-job maker (acts only when the dependency is light), the object-job maker (light makings and light
+/// reads) and the loader's header read. Last, with start_loads_off_main, the load starts (load_starts), which the
+/// light jobs do not need: if they cannot be moved, the rest stays.
 ///
 /// @param settings  The [texture_jobs] section.
 static void apply(const WSModIniSection* settings) {
@@ -586,12 +585,14 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
 
-    if (!wsmod_hook_install(REPORT_RESULT_RVA, (void*)report_detour, (void**)&g_real_report) ||
-        !wsmod_hook_install(MAKE_FUNCTION_JOB_RVA, (void*)make_function_detour, (void**)&g_real_make_function) ||
-        !wsmod_hook_install(MAKE_OBJECT_JOB_RVA, (void*)make_object_detour, (void**)&g_real_make_object) ||
-        !wsmod_hook_install(LOADER_READ_HEADER_RVA, (void*)loader_read_header_detour,
-                            (void**)&g_real_loader_read_header)) {
-        wsmod_log("texture_jobs: a hook failed; the ones in place are safe alone, texture loads may stay the game's");
+    WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, REPORT_RESULT_RVA, (void*)report_detour, (void**)&g_real_report);
+    wsmod_hook_list_add(&hooks, MAKE_FUNCTION_JOB_RVA, (void*)make_function_detour, (void**)&g_real_make_function);
+    wsmod_hook_list_add(&hooks, MAKE_OBJECT_JOB_RVA, (void*)make_object_detour, (void**)&g_real_make_object);
+    wsmod_hook_list_add(&hooks, LOADER_READ_HEADER_RVA, (void*)loader_read_header_detour,
+                        (void**)&g_real_loader_read_header);
+    if (!wsmod_hook_list_install(&hooks, "texture_jobs")) {
+        wsmod_log("texture_jobs: hook failed, the texture loader's jobs stay the game's");
         return;
     }
     if (g_options.debug_log_counts || g_options.debug_check) {

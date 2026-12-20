@@ -25,6 +25,8 @@
 #ifndef WSMOD_PARALLEL_DRAWS_RENDER_QUEUE_H
 #define WSMOD_PARALLEL_DRAWS_RENDER_QUEUE_H
 
+#include "../../platform/hook.h"
+
 /// The render queue's passes: 0 to 6, one list head each at +0 to +0x30 (+0x38 holds the runner's mask of sorted
 /// passes, not a list).
 #define WSMOD_RENDER_QUEUE_PASSES 7
@@ -34,11 +36,14 @@
 /// @return False if the runner, the sort or a handler's draw is not the build this knows.
 [[nodiscard]] bool wsmod_render_queue_known();
 
-/// Call once, from the feature's apply: hooks the handlers' draws, the sort, then the runner.
+/// Call once, from the feature's apply: registers with the render queue's sort (a handler that acts only inside the
+/// runner's detour, so harmless if the feature's hooks then fail), and adds the handlers' draws and the runner to the
+/// feature's hooks, which the feature installs as one.
 ///
 /// @param log_cost  debug_log_cost
 /// @param census    debug_log_passes
-/// @return False if one cannot be hooked.
-[[nodiscard]] bool wsmod_render_queue_install(bool log_cost, bool census);
+/// @param hooks     The feature's hook list.
+/// @return False if the sort cannot be handled (the reason is logged): nothing is added.
+[[nodiscard]] bool wsmod_render_queue_install(bool log_cost, bool census, WSModHookList* hooks);
 
 #endif

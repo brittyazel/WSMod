@@ -663,8 +663,8 @@ static Target target(const uint32_t rva, const uint8_t* bytes, void* detour, voi
     return made;
 }
 
-/// Lists every getter and resolve with its detour, checks all their bytes, then hooks them.
-bool wsmod_game_locks_install() {
+/// Lists every getter and resolve with its detour, checks all their bytes, then adds them to the list.
+bool wsmod_game_locks_install(WSModHookList* hooks) {
     uint8_t resolve_bytes[RESOLVES][16];
     Target targets[2 * TEXTURE_KINDS + 3 + RESOLVES + 2 + SHADER_RESOLVES];
     size_t n = 0;
@@ -707,10 +707,7 @@ bool wsmod_game_locks_install() {
         }
     }
     for (size_t i = 0; i < n; i++) {
-        if (!wsmod_hook_install(targets[i].rva, targets[i].detour, targets[i].original)) {
-            wsmod_log("parallel_draws: could not hook the game's code at RVA 0x%x", targets[i].rva);
-            return false;
-        }
+        wsmod_hook_list_add(hooks, targets[i].rva, targets[i].detour, targets[i].original);
     }
     return true;
 }

@@ -55,9 +55,9 @@ static LONG WINAPI log_crash(EXCEPTION_POINTERS* exception) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
-/// Reads the settings, checks every part's code, then installs them: the renderer's readiness, the lock around the
-/// game's lazy code (game_locks), the state flush, the render queue, and last the terrain, whose loop drives the
-/// frame.
+/// Reads the settings, checks every part's code, then sets up the renderer's readiness and installs the parts' hooks
+/// as one: the lock around the game's lazy code (game_locks), the state flush, the render queue and the terrain,
+/// whose loop drives the frame.
 ///
 /// @param settings  The [parallel_draws] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
@@ -79,13 +79,18 @@ static void apply(const WSModIniSection* settings) {
     if (!AddVectoredExceptionHandler(1, log_crash)) {
         wsmod_log("parallel_draws: could not watch for crashes (they would not be logged)");
     }
-    if (!wsmod_game_locks_install()) {
+    WSModHookList hooks = {};
+    if (!wsmod_game_locks_install(&hooks)) {
         wsmod_log("parallel_draws: the game's lazy code cannot be locked, nothing changed");
         return;
     }
-    if (!wsmod_state_maps_install(options.debug_log_cost) ||
-        !wsmod_render_queue_install(options.debug_log_cost, options.debug_log_passes) ||
-        !wsmod_terrain_install(options.debug_log_cost)) {
+    wsmod_state_maps_install(options.debug_log_cost, &hooks);
+    if (!wsmod_render_queue_install(options.debug_log_cost, options.debug_log_passes, &hooks)) {
+        wsmod_log("parallel_draws: the render queue's sort cannot be handled, nothing changed");
+        return;
+    }
+    wsmod_terrain_install(options.debug_log_cost, &hooks);
+    if (!wsmod_hook_list_install(&hooks, "parallel_draws")) {
         wsmod_log("parallel_draws: hook failed, the game draws as before");
         return;
     }

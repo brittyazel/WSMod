@@ -12,15 +12,18 @@
 #ifndef WSMOD_PARALLEL_DRAWS_TERRAIN_H
 #define WSMOD_PARALLEL_DRAWS_TERRAIN_H
 
+#include "../../platform/hook.h"
+
 /// Call once, from the feature's apply, before installing.
 ///
 /// @return False if the terrain loop or the tile draw is not the build this knows.
 [[nodiscard]] bool wsmod_terrain_known();
 
-/// Call once, from the feature's apply, last: hooks the tile draw, then the terrain loop.
+/// Call once, from the feature's apply: adds the tile draw and the terrain loop to the feature's hooks, which the
+/// feature installs as one.
 ///
 /// @param log_cost  debug_log_cost
-/// @return False if one cannot be hooked.
-[[nodiscard]] bool wsmod_terrain_install(bool log_cost);
+/// @param hooks     The feature's hook list.
+void wsmod_terrain_install(bool log_cost, WSModHookList* hooks);
 
 #endif

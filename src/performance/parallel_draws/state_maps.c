@@ -206,10 +206,10 @@ bool wsmod_state_maps_known() {
     return wsmod_game_image_matches(STATE_FLUSH_RVA, STATE_FLUSH_BYTES, sizeof STATE_FLUSH_BYTES);
 }
 
-/// Sets g_counting and hooks the flush.
-bool wsmod_state_maps_install(const bool counting) {
+/// Sets g_counting and adds the flush to the list.
+void wsmod_state_maps_install(const bool counting, WSModHookList* hooks) {
     g_counting = counting;
-    return wsmod_hook_install(STATE_FLUSH_RVA, (void*)state_flush_detour, (void**)&g_real_state_flush);
+    wsmod_hook_list_add(hooks, STATE_FLUSH_RVA, (void*)state_flush_detour, (void**)&g_real_state_flush);
 }
 
 /// Swaps each counter for 0.
