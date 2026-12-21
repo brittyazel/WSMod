@@ -35,6 +35,7 @@
 #include "near_characters.h"
 #include "options.h"
 #include "shader_scan.h"
+#include "shadow_cost.h"
 #include "shadow_zoom.h"
 #include "shadows_shaders.h"
 
@@ -49,11 +50,9 @@
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/readback.h"
 #include "../../platform/d3d11/textures.h"
-#include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
 #include "../../utils/frame_fresh.h"
-#include "../../utils/interval.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -213,11 +212,6 @@ static struct {
     bool redraw; // after_draw draws the game's draw into it
     WSModD3D11MarkCache mark; // the last vertex shader into the map and its CHARACTER_VERTEX_GUID mark
     unsigned draws; // since the last debug log
-    // with debug_log_cost: off every other 10-second window, to compare the frame with it and without it; and the CPU
-    // time it takes (telling characters' draws apart, and drawing them again), in performance-counter ticks
-    bool paused;
-    LONGLONG cpu_ticks;
-    unsigned cpu_draws;
 } g_chars = {.clear_depth = 1.0f, .clear_due = true};
 
 /// Makes the character map (its depth texture, depth target and view) the first time, and clears it.
@@ -760,145 +754,6 @@ static void shadow_read(ID3D11DeviceContext* c) {
         g_filter_counts[0], g_filter_counts[1], g_filter_counts[2], g_chars.draws);
     memset(g_filter_counts, 0, sizeof g_filter_counts);
     g_chars.draws = 0;
-}
-
-// ---------------------------------------------------------------------------------------------------------------
-// GPU time (debug_log_cost)
-//
-// Timestamps around the game's shadow pass (from the game binding the map to the first draw elsewhere), our filter's
-// shadow and its G-buffer copy, and the whole frame (from one shadow pass to the next), read back a few frames later
-// without waiting. Every 10 seconds: what each took per frame on average, and its longest.
-
-typedef enum {
-    COST_MAP,
-    COST_FILTER,
-    COST_COPY,
-    COST_FRAME,
-    COST_KINDS,
-} CostKind;
-
-static const char* const COST_NAMES[COST_KINDS] = {
-        "the game's shadow pass", "our filter", "the G-buffer copy", "frame"
-    };
-
-#define COST_SLOTS 32
-#define COST_LOG_MS 10000
-
-static bool g_log_cost;
-static WSModGpuTimer* g_cost_timer;
-static CostKind g_cost_kinds[COST_SLOTS]; // what each of the timer's slots times
-static double g_cost_total_ms[COST_KINDS];
-static double g_cost_max_ms[COST_KINDS];
-static unsigned g_cost_count[COST_KINDS];
-static unsigned g_cost_frames; // shadow passes begun since the last log
-static WSModInterval g_cost_interval;
-static int g_cost_map_slot = WSMOD_GPU_TIMER_NONE; // the shadow pass being timed
-static int g_cost_frame_slot = WSMOD_GPU_TIMER_NONE; // the frame being timed
-static bool g_cost_lit = true; // a lighting draw read the map since the last shadow pass began
-
-/// Starts the GPU timing of `kind` (debug_log_cost).
-///
-/// @param c     The immediate context.
-/// @param kind  What is timed.
-/// @return The timer's slot, or WSMOD_GPU_TIMER_NONE (off, or the GPU is that far behind).
-static int cost_begin(ID3D11DeviceContext* c, const CostKind kind) {
-    const int slot = wsmod_gpu_timer_begin(g_cost_timer, c);
-    if (slot != WSMOD_GPU_TIMER_NONE) {
-        g_cost_kinds[slot] = kind;
-    }
-    return slot;
-}
-
-/// Ends the GPU timing of `slot` (debug_log_cost).
-///
-/// @param c     The immediate context.
-/// @param slot  What cost_begin returned; WSMOD_GPU_TIMER_NONE does nothing.
-static void cost_end(ID3D11DeviceContext* c, const int slot) {
-    wsmod_gpu_timer_end(g_cost_timer, c, slot);
-}
-
-/// wsmod_gpu_timer_collect's callback for a timing the GPU has finished: added to its kind's total, longest and count.
-///
-/// @param slot  The timer's slot, whose kind cost_begin noted.
-/// @param ms    How long it took, in milliseconds.
-/// @param user  Unused.
-static void cost_timed(const int slot, const double ms, [[maybe_unused]] void* user) {
-    const CostKind kind = g_cost_kinds[slot];
-    g_cost_total_ms[kind] += ms;
-    g_cost_max_ms[kind] = ms > g_cost_max_ms[kind] ? ms : g_cost_max_ms[kind];
-    g_cost_count[kind]++;
-}
-
-/// Takes the timings that have reached the CPU, and every COST_LOG_MS logs them per frame (and turns the character map
-/// off or back on for the next window, to compare).
-///
-/// @param c  The immediate context.
-static void cost_collect(ID3D11DeviceContext* c) {
-    wsmod_gpu_timer_collect(g_cost_timer, c, cost_timed, nullptr);
-    uint64_t elapsed_ms = 0;
-    if (!wsmod_interval_due(&g_cost_interval, GetTickCount64(), COST_LOG_MS, &elapsed_ms)) {
-        return;
-    }
-    if (g_cost_frames && elapsed_ms) {
-        char line[768];
-        int used = snprintf(line, sizeof line, "shadows: GPU time per frame over %u frames (%.0f a second):",
-                            g_cost_frames, g_cost_frames * 1000.0 / (double)elapsed_ms);
-        for (int k = 0; k < COST_KINDS && used > 0 && (size_t)used < sizeof line; k++) {
-            const unsigned n = g_cost_count[k];
-            // the frame's own: its average; the rest may run several times a frame (or not at all): their total over
-            // the frames
-            const double per_frame = k == COST_FRAME
-                                         ? (n ? g_cost_total_ms[k] / n : 0.0)
-                                         : g_cost_total_ms[k] / g_cost_frames;
-            used += snprintf(line + used, sizeof line - (size_t)used, "%s %s %.3f ms (%u timed, longest %.3f)",
-                             k ? ";" : "", COST_NAMES[k], per_frame, n, g_cost_max_ms[k]);
-        }
-        if (g_characters) {
-            const double cpu_ms = wsmod_clock_ms(g_chars.cpu_ticks) / g_cost_frames;
-            snprintf(line + used, used > 0 && (size_t)used < sizeof line ? sizeof line - (size_t)used : 0,
-                     "; the character map %s: %.1f characters' draws a frame, %.3f ms of CPU a frame",
-                     g_chars.paused ? "OFF" : "ON", (double)g_chars.cpu_draws / g_cost_frames, cpu_ms);
-        }
-        wsmod_log("%s", line);
-    }
-    if (g_characters) {
-        g_chars.paused = !g_chars.paused; // the next window the other way
-        g_chars.cpu_ticks = 0;
-        g_chars.cpu_draws = 0;
-    }
-    memset(g_cost_total_ms, 0, sizeof g_cost_total_ms);
-    memset(g_cost_max_ms, 0, sizeof g_cost_max_ms);
-    memset(g_cost_count, 0, sizeof g_cost_count);
-    g_cost_frames = 0;
-}
-
-/// When the game binds the map to render it, the first time since a lighting draw read it: a new frame's shadow pass.
-/// Ends the last frame's timing and starts the next frame's and the shadow pass's.
-///
-/// @param c  The immediate context.
-static void cost_map_bound(ID3D11DeviceContext* c) {
-    if (!g_log_cost || !g_cost_lit) {
-        return;
-    }
-    g_cost_lit = false;
-    g_cost_frames++;
-    cost_end(c, g_cost_frame_slot);
-    g_cost_frame_slot = cost_begin(c, COST_FRAME);
-    if (g_cost_map_slot == WSMOD_GPU_TIMER_NONE) {
-        g_cost_map_slot = cost_begin(c, COST_MAP);
-    }
-}
-
-/// Before each of the game's draws (and after recorded ones are played back): the shadow pass's timing ends at the
-/// first draw that is not into the map.
-///
-/// @param c  The immediate context.
-static void cost_draw_seen(ID3D11DeviceContext* c) {
-    if (g_cost_map_slot != WSMOD_GPU_TIMER_NONE && !g_into_map) {
-        cost_end(c, g_cost_map_slot);
-        g_cost_map_slot = WSMOD_GPU_TIMER_NONE;
-        cost_collect(c);
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2141,7 +1996,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
 
     note_stale_reuse();
     if (!g_filter_res.shadow_freshness.fresh) {
-        const int timing = cost_begin(c, COST_FILTER);
+        const int timing = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_FILTER);
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_filter_res.shadow_target, nullptr);
         ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
         ID3D11DeviceContext_PSSetShader(c, g_filter_res.filter, nullptr, 0);
@@ -2149,10 +2004,10 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         wsmod_frame_fresh_made(&g_filter_res.shadow_freshness);
         wsmod_frame_fresh_lost(&g_filter_res.copy_freshness); // made from the shadow just replaced
         g_filter_counts[1]++;
-        cost_end(c, timing);
+        wsmod_shadow_cost_end(c, timing);
     }
     if (!g_filter_res.copy_freshness.fresh) {
-        const int timing = cost_begin(c, COST_COPY);
+        const int timing = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_COPY);
         ID3D11RenderTargetView* const none = nullptr;
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &none, nullptr);
         ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_filter_res.copy, g_filter_res.gbuffer);
@@ -2163,7 +2018,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         wsmod_d3d11_fullscreen_draw(c);
         wsmod_frame_fresh_made(&g_filter_res.copy_freshness);
         g_filter_counts[2]++;
-        cost_end(c, timing);
+        wsmod_shadow_cost_end(c, timing);
     }
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
     g_filter_res.in_passes = false;
@@ -2398,7 +2253,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         if (g_log_shadow) {
             census_check();
         }
-        cost_map_bound(c);
+        wsmod_shadow_cost_map_bound(c);
         wsmod_frame_fresh_lost(&g_filter_res.shadow_freshness); // a new map: the filter's shadow is worked out again
         latch_zoom(c);
         if (g_characters) {
@@ -2494,9 +2349,7 @@ static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
 /// @param c  The immediate context.
 /// @return nullptr: the game's pixel shader is kept.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (g_log_cost) {
-        cost_draw_seen(c);
-    }
+    wsmod_shadow_cost_draw_seen(c, g_into_map);
     filter_draw_seen(c);
     // the diagnostic first: it logs what the game bound, not what the refit gives the draw
     if (g_log_shadow) {
@@ -2508,13 +2361,14 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     if (g_into_map) {
         map_draw_logged(c, &g_map_pass, &g_imm_sample_due, "main thread");
-        if (g_characters && !g_chars.broken && !g_chars.paused) {
-            const int64_t start = g_log_cost ? wsmod_clock_ticks() : 0;
+        if (g_characters && !g_chars.broken && !wsmod_shadow_cost_characters_paused()) {
+            const bool log_cost = wsmod_shadow_cost_on();
+            const int64_t start = log_cost ? wsmod_clock_ticks() : 0;
             UINT rows = 0;
             const bool character = character_draw(c, g_context1, &g_chars.mark, &rows);
             g_chars.redraw = character && near_draw(c, rows);
-            if (g_log_cost) {
-                g_chars.cpu_ticks += wsmod_clock_ticks() - start;
+            if (log_cost) {
+                wsmod_shadow_cost_add_characters(wsmod_clock_ticks() - start, 0);
             }
         }
         return nullptr;
@@ -2530,7 +2384,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (g_log_shadow) {
         shadow_capture(c, shader);
     }
-    g_cost_lit = true;
+    wsmod_shadow_cost_lit();
     if (g_characters) {
         near_pass_lit(c);
     }
@@ -2562,15 +2416,15 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 static void after_draw(ID3D11DeviceContext* c) {
     if (g_chars.redraw) {
         g_chars.redraw = false;
-        const int64_t start = g_log_cost ? wsmod_clock_ticks() : 0;
+        const bool log_cost = wsmod_shadow_cost_on();
+        const int64_t start = log_cost ? wsmod_clock_ticks() : 0;
         if (g_map_size && have_character_map(c)) {
             character_map_bound(c); // (if the map was bound before the character map was made)
             character_redraw(c, wsmod_d3d11_current_draw());
             g_chars.draws++;
         }
-        if (g_log_cost) {
-            g_chars.cpu_ticks += wsmod_clock_ticks() - start;
-            g_chars.cpu_draws++;
+        if (log_cost) {
+            wsmod_shadow_cost_add_characters(wsmod_clock_ticks() - start, 1);
         }
     }
     if (g_gbuffer_swapped) {
@@ -2646,8 +2500,8 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
     return g_clear_levels;
 }
 
-/// When the game makes its device: kept, with its immediate context's ID3D11DeviceContext1 and, for debug_log_cost, the
-/// GPU timer.
+/// When the game makes its device: kept, with its immediate context's ID3D11DeviceContext1, and the GPU timer made
+/// for debug_log_cost.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
@@ -2659,10 +2513,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
         wsmod_log("shadows: could not make the shader that reads the game's constants; copying them directly");
     }
     wsmod_gpu_note_threaded_optimization(device, "shadows");
-    if (g_log_cost) {
-        g_cost_timer = wsmod_gpu_timer_create(device, COST_SLOTS, "shadows");
-        g_log_cost = g_cost_timer != nullptr;
-    }
+    wsmod_shadow_cost_device_made(device);
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
@@ -2672,9 +2523,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 ///
 /// @param c  The immediate context.
 static void after_played_back(ID3D11DeviceContext* c) {
-    if (g_log_cost) {
-        cost_draw_seen(c);
-    }
+    wsmod_shadow_cost_draw_seen(c, g_into_map);
     filter_draw_seen(c);
 }
 
@@ -2722,7 +2571,8 @@ static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
         ID3D11RasterizerState_AddRef(recording->pass.game_raster);
     }
     // the character map only when it is made and cleared for this pass (the immediate context does both)
-    if (g_characters && !g_chars.broken && !g_chars.paused && g_chars.made && !g_chars.clear_due && g_map_size != 0) {
+    if (g_characters && !g_chars.broken && !wsmod_shadow_cost_characters_paused() && g_chars.made &&
+        !g_chars.clear_due && g_map_size != 0) {
         recording->context1 = wsmod_d3d11_context1(deferred);
         recording->characters = recording->context1 != nullptr;
     }
@@ -2814,7 +2664,6 @@ static void apply(const WSModIniSection* settings) {
     const uint32_t darkness_percent = options.shadow_darkness_percent;
     const uint32_t map_size = options.map_size;
     g_log_shadow = log_shadow;
-    g_log_cost = log_cost;
     g_log_recorded = options.debug_log_recorded;
     g_ambient = (float)darkness_percent / 100.0f;
     g_characters = darkness_percent > 0;
@@ -2835,7 +2684,8 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
     }
-    if (g_log_cost) {
+    if (log_cost) {
+        wsmod_shadow_cost_enable(g_characters);
         wsmod_d3d11_log_cost();
     }
     char map[48] = "the game's map";
