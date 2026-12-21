@@ -147,6 +147,8 @@ graphics_sources = files(
     'src/graphics/shadows/shadow_cost.c',
     'src/graphics/shadows/shadow_filter.c',
     'src/graphics/shadows/shadow_log.c',
+    'src/graphics/shadows/shadow_map_pass.c',
+    'src/graphics/shadows/shadow_refit.c',
     'src/graphics/shadows/near_characters.c',
     'src/graphics/shadows/blob_shadow.c',
     'src/graphics/shadows/options.c',

@@ -3,7 +3,7 @@
 // The shadow map is rendered through a viewport `scale` times its size, placed so that the area around the camera
 // fills it: texel t becomes scale * (t - centre) + size / 2. The lighting's lookup, uv = dot(cb1 row 11 or 12, the
 // view-space position), gets the same change: each row times `scale`, plus `offset` (0.5 - scale * the centre's uv)
-// on its constant. Pure, so it is tested on the host; shadows.c reads the rows back and applies the result.
+// on its constant. Pure, so it is tested on the host; shadow_refit reads the rows back and applies the result.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
