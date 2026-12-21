@@ -169,7 +169,7 @@ static void cost_log() {
 
 static bool g_create_device_hooked;
 static bool g_device_hooked;
-static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are not passed on
+static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; draws on any other are not passed on
 
 static CreateDevice* g_real_create_device;
 static CreatePixelShader* g_real_create_pixel_shader;
@@ -212,7 +212,7 @@ static bool g_playing_back;
 // the deferred contexts whose draws are the game's, recorded on other threads (wsmod_d3d11_watch_deferred): one per
 // parallel_draws recorder, up to 32
 #define MAX_DEFERRED WSMOD_D3D11_MAX_WATCHED_DEFERRED
-static _Atomic(ID3D11DeviceContext*) g_deferred[MAX_DEFERRED];
+static ID3D11DeviceContext* _Atomic g_deferred[MAX_DEFERRED];
 static atomic_size_t g_deferred_count;
 static SRWLOCK g_deferred_lock = SRWLOCK_INIT; // held while one is added
 static bool g_deferred_hooked;

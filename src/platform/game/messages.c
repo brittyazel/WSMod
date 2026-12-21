@@ -30,7 +30,7 @@ static HandleMessage* g_real_handle_message;
 static WSModMessageObserver g_observers[WSMOD_MAX_MESSAGE_OBSERVERS];
 static size_t g_observer_count;
 static bool g_installed;
-static _Atomic(void*) g_game; // the game object of the latest message, or nullptr before the first
+static void* _Atomic g_game; // the game object of the latest message, or nullptr before the first
 static _Atomic int g_unused_argument; // the int the game passed with it
 
 /// Replacement for the game's message handler: runs the observers around the game's own handling.

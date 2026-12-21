@@ -106,7 +106,7 @@ static WSModD3D11Constants* g_constants; // reads the game's camera; nullptr: co
 static atomic_uint g_lighting_shaders; // how many of the game's lighting shaders were made (for the log)
 // LightSunSkyPS's odd variants (the ones that apply the ambient occlusion), by variant, with a reference; made on
 // any thread, used on the one that renders
-static _Atomic(ID3D11PixelShader*) g_with_occlusion[WSMOD_SUN_VARIANTS];
+static ID3D11PixelShader* _Atomic g_with_occlusion[WSMOD_SUN_VARIANTS];
 
 // ---------------------------------------------------------------------------------------------------------------
 // what is only touched by the thread that renders (all the draws are on the immediate context)
