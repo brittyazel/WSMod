@@ -32,7 +32,6 @@ static constexpr GUID DETAIL_GUID = {
 // far but cost about twice as much GPU time (measured with debug_log_cost). A bicubic read of the magnified ground,
 // with a light unsharp mask, was tried and dropped: no visible difference, for up to six more reads per layer
 static WSModLandDetail g_detail = {.scale = 8.0f, .strength = 1.0f, .reach = 2.0f, .normals = true};
-static ID3D11DeviceContext* _Atomic g_context; // the game's immediate context; only compared
 
 static atomic_bool g_said_patched;
 static atomic_bool g_said_failed;
@@ -242,12 +241,9 @@ static bool cost_step(ID3D11DeviceContext* c, const bool terrain) {
 /// Before each of the game's draws: a terrain draw is made with the shader that has detail (with debug_log_cost,
 /// only in the windows that draw with it).
 ///
-/// @param c  The context the draw is on; only the game's immediate context is followed.
+/// @param c  The game's immediate context (d3d11/hooks passes no other).
 /// @return The patched shader, or nullptr to draw with the game's.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
-        return nullptr;
-    }
     ID3D11PixelShader* bound = nullptr;
     ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
     ID3D11PixelShader* detail = bound ? detail_for(bound) : nullptr;
@@ -347,17 +343,15 @@ static void after_played_back(ID3D11DeviceContext* immediate) {
     }
 }
 
-/// When the game makes its device: the GPU timer for debug_log_cost, and the immediate context, to tell its draws
-/// apart.
+/// When the game makes its device: the GPU timer for debug_log_cost.
 ///
 /// @param device     The game's device.
-/// @param immediate  Its immediate context.
-static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
+/// @param immediate  Its immediate context (not used).
+static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "terrain_fine_detail");
         g_log_cost = g_timer != nullptr;
     }
-    atomic_store(&g_context, immediate);
     wsmod_log("terrain_fine_detail: the game made its D3D11 device; waiting for its terrain shaders");
 }
 

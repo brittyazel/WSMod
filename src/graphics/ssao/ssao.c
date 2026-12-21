@@ -96,7 +96,6 @@ static bool g_trace;
 static unsigned g_trace_view_changes; // with trace: how often the camera's views changed
 static UINT g_scale; // screen pixels per texel of our occlusion textures: 2 with half_resolution, else 1
 
-static _Atomic(ID3D11DeviceContext*) g_context; // the game's immediate context; draws on any other are ignored
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static WSModD3D11Constants* g_constants; // reads the game's camera; nullptr: copied directly
@@ -291,24 +290,24 @@ static bool make_fixed_objects() {
 
     return SUCCEEDED(ID3D11Device_CreateVertexShader(g_device, ssao_fullscreen_vs, sizeof ssao_fullscreen_vs,
             nullptr, &g_res.vertex)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_occlusion_ps, sizeof ssao_occlusion_ps, nullptr,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_occlusion_ps, sizeof ssao_occlusion_ps,
             &g_res.occlusion)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_blur_across_ps, sizeof ssao_blur_across_ps,
-            nullptr, &g_res.blur_across)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_blur_down_ps, sizeof ssao_blur_down_ps, nullptr,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_blur_across_ps, sizeof ssao_blur_across_ps,
+            &g_res.blur_across)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_blur_down_ps, sizeof ssao_blur_down_ps,
             &g_res.blur_down)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_apply_ps, sizeof ssao_apply_ps, nullptr,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_apply_ps, sizeof ssao_apply_ps,
             &g_res.apply)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_detail_ps, sizeof ssao_detail_ps, nullptr,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_detail_ps, sizeof ssao_detail_ps,
             &g_res.detail)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_detail_blur_ps, sizeof ssao_detail_blur_ps,
-            nullptr, &g_res.detail_blur)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_apply_detail_ps, sizeof ssao_apply_detail_ps,
-            nullptr, &g_res.apply_detail)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_direct_ps, sizeof ssao_direct_ps, nullptr,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_detail_blur_ps, sizeof ssao_detail_blur_ps,
+            &g_res.detail_blur)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_apply_detail_ps, sizeof ssao_apply_detail_ps,
+            &g_res.apply_detail)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_direct_ps, sizeof ssao_direct_ps,
             &g_res.direct)) &&
-        SUCCEEDED(ID3D11Device_CreatePixelShader(g_device, ssao_direct_detail_ps, sizeof ssao_direct_detail_ps,
-            nullptr, &g_res.direct_detail)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_direct_detail_ps, sizeof ssao_direct_detail_ps,
+            &g_res.direct_detail)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &camera_desc, nullptr, &g_res.camera)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &sky_only_data, &g_res.sky_only)) &&
@@ -1043,12 +1042,9 @@ static ID3D11PixelShader* partner_for(const WSModLightingShader shader) {
 
 /// Before each of the game's draws: follows the lighting rounds (rounds.c decides, this does the work).
 ///
-/// @param c  The context the draw is on; only the game's immediate context is followed.
+/// @param c  The game's immediate context (d3d11/hooks passes no other).
 /// @return the shader to draw with in place of the game's (see partner_for), or nullptr.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
-        return nullptr;
-    }
     if (g_res.broken) {
         if (g_round.open) {
             const WSModRound ended = g_round;
@@ -1097,14 +1093,15 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 /// Follows whether the game's render targets include the G-buffer's normal texture, while the occlusion is fresh: the
 /// game's next draw into it makes it stale (before_draw).
 ///
-/// @param c        The context the targets are set on; only the game's immediate context is followed.
+/// @param c        The game's immediate context (not used; d3d11/hooks passes no other).
 /// @param count    How many targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (ignored).
 /// @param targets  The render-target views.
 /// @param depth    The depth-stencil view (not used).
-static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
+static void before_set_targets([[maybe_unused]] ID3D11DeviceContext* c, const UINT count,
+                               ID3D11RenderTargetView* const* targets,
                                [[maybe_unused]] ID3D11DepthStencilView* depth) {
     if ((!g_fresh && !g_carried) || g_in_passes || count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL ||
-        c != atomic_load_explicit(&g_context, memory_order_relaxed) || !g_scene.normal_texture) {
+        !g_scene.normal_texture) {
         return;
     }
     g_normal_bound = false;
@@ -1197,8 +1194,8 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
-/// When the game has made its device, and every hook is in place: keeps the device and the immediate context (and
-/// its ID3D11DeviceContext1, if there is one), and makes the GPU timer for debug_log_cost.
+/// When the game has made its device, and every hook is in place: keeps the device and the immediate context's
+/// ID3D11DeviceContext1, if there is one, and makes the GPU timer for debug_log_cost.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
@@ -1214,18 +1211,14 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");
         g_log_cost = g_timer != nullptr;
     }
-    atomic_store(&g_context, immediate);
     wsmod_log("ssao: the game made its D3D11 device; waiting for its lighting shaders");
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): if the normal texture was
 /// bound, they drew into it, so the occlusion is no longer fresh, as at a draw seen by before_draw.
 ///
-/// @param c  The context they were played back on; only the game's immediate context is followed.
-static void after_played_back(ID3D11DeviceContext* c) {
-    if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
-        return;
-    }
+/// @param c  The immediate context they were played back on (not used).
+static void after_played_back([[maybe_unused]] ID3D11DeviceContext* c) {
     if (g_normal_bound) {
         g_fresh = false;
         g_carried = false;
