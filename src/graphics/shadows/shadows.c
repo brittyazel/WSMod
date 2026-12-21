@@ -1997,8 +1997,8 @@ static bool have_filter_textures(ID3D11ShaderResourceView* view) {
     }
     D3D11_SHADER_RESOURCE_VIEW_DESC view_desc;
     ID3D11ShaderResourceView_GetDesc(view, &view_desc);
-    const D3D11_TEXTURE2D_DESC copy = wsmod_d3d11_texture_like(&desc,
-            D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET);
+    const UINT copy_binds = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+    const D3D11_TEXTURE2D_DESC copy = wsmod_d3d11_texture_like(&desc, copy_binds);
     const D3D11_RENDER_TARGET_VIEW_DESC copy_target = {
             .Format = view_desc.Format, .ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D,
         };

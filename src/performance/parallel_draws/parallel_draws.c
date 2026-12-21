@@ -33,8 +33,8 @@ static bool is_recording_crash(char* detail, const size_t detail_size) {
     if (recorder < 0 && !recording) {
         return false;
     }
-    snprintf(detail, detail_size, "%s, threads %s recording", recorder < 0 ? "not a recording thread" :
-             "a recording thread", recording ? "were" : "were not");
+    snprintf(detail, detail_size, "%s, threads %s recording",
+             recorder < 0 ? "not a recording thread" : "a recording thread", recording ? "were" : "were not");
     return true;
 }
 

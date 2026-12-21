@@ -39,9 +39,8 @@ typedef struct {
 /// A parsed document. Free it with wsmod_ini_free.
 typedef struct {
     char* text; ///< The document's own copy of the text, which the entries point into.
+    /// The file it came from, named in messages ("diagnostics.ini line 4"); nullptr after parsing, set it if you like.
     const char* name;
-    ///< The file it came from, named in messages ("diagnostics.ini line 4"); nullptr after
-                         ///< parsing, set it if you like.
     size_t count; ///< How many entries are in use.
     WSModIniEntry entries[WSMOD_INI_MAX_ENTRIES];
 } WSModIni;

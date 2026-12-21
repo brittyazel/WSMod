@@ -45,7 +45,7 @@ bool wsmod_settings_update_version(const char* text, char* out, const size_t out
     }
     size_t length = 0;
     while (start[length] && start[length] != ' ' && start[length] != '\t' && start[length] != '\r' &&
-           start[length] != '\n') {
+        start[length] != '\n') {
         length++;
     }
     if (length >= out_size) {

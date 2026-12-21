@@ -64,11 +64,11 @@ typedef struct {
     uint32_t failures; ///< Constants the copies could not hand out.
     int64_t start; ///< When the fork began,
     int64_t forked; ///< when the state was read and the calls shared out,
-    int64_t recorded; ///< when every command list was finished (played back as recorded: when the main thread found
-                      ///< the last one done),
+    /// when every command list was finished (played back as recorded: when the main thread found the last one done),
+    int64_t recorded;
     int64_t end; ///< and when they had been played back.
-    WSModWorkRange shares[WSMOD_MAX_RECORDERS]; ///< Each recorder's calls (in the other ways than SHARES, how many
-                                                ///< it drew, from 0),
+    /// Each recorder's calls (in the other ways than SHARES, how many it drew, from 0),
+    WSModWorkRange shares[WSMOD_MAX_RECORDERS];
     int64_t began[WSMOD_MAX_RECORDERS]; ///< when it started recording,
     int64_t ended[WSMOD_MAX_RECORDERS]; ///< and when its command list was finished.
 } WSModForkReport;

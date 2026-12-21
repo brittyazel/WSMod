@@ -84,7 +84,8 @@ static const void* g_dxgi_return; ///< The return address of the call before the
 static const void* g_d3d11_return; ///< and of the one before it loads d3d11.dll.
 static wchar_t g_dxvk_folder[WSMOD_MAX_PATH]; ///< The folder DXVK's pair is loaded from, without a trailing backslash.
 static UINT g_dxvk_folder_length;
-static atomic_bool g_active; ///< True once DXVK's pair is loaded: the game's two calls are then answered with its folder.
+/// True once DXVK's pair is loaded: the game's two calls are then answered with its folder.
+static atomic_bool g_active;
 static atomic_bool g_dxgi_logged;
 static atomic_bool g_d3d11_logged;
 

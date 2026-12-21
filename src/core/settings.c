@@ -304,8 +304,9 @@ typedef char* MakeText(Carry* carry);
 static bool back_up(const char* path, const char* version, char* out, const size_t size) {
     const char* label = version[0] ? version : "unversioned";
     for (int n = 1; n <= MAX_BACKUPS; n++) {
-        const int written = n == 1 ? snprintf(out, size, "%s.%s.bak", path, label)
-                                   : snprintf(out, size, "%s.%s.%d.bak", path, label, n);
+        const int written = n == 1
+                                ? snprintf(out, size, "%s.%s.bak", path, label)
+                                : snprintf(out, size, "%s.%s.%d.bak", path, label, n);
         if (written < 0 || (size_t)written >= size) {
             return false;
         }
@@ -345,8 +346,10 @@ static char* update_file(SettingsFile* file, const char* path, char* read, MakeT
     free(read);
     file->updated = true;
     // the old file first, then what the caller adds (a settings.ini's values for a new diagnostics.ini)
-    Carry with_old = {.ini = {parsed ? &file->old : nullptr, carry->ini[0]},
-                      .version = {file->old_version, carry->version[0] ? carry->version[0] : ""}};
+    Carry with_old = {
+            .ini = {parsed ? &file->old : nullptr, carry->ini[0]},
+            .version = {file->old_version, carry->version[0] ? carry->version[0] : ""}
+        };
     char* text = make(&with_old);
     if (!text) {
         wsmod_log("settings: out of memory, the new %s is not made and the defaults are used", file->relative);

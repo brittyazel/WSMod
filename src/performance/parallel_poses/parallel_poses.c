@@ -368,7 +368,8 @@ static float* lookup_detour(uint8_t* model, float* out, const uint32_t bone, con
         begin_frame(frame); // the frame moved on inside an entity update whose own model told nothing
         claim = wsmod_early_poses_claim(model); // the new batch may hold it: claimed before going on
     }
-    if (g_seen_frame != frame) { // (a set never cleared is cleared by its first add)
+    if (g_seen_frame != frame) {
+        // (a set never cleared is cleared by its first add)
         wsmod_model_set_clear(&g_seen);
         g_seen_frame = frame;
     }
@@ -463,7 +464,7 @@ static void apply(const WSModIniSection* settings) {
                                                       wsmod_process_logical_cpus()) - 1;
     if (threads == 0) {
         wsmod_log("parallel_poses: threads = 1 is the main thread alone, which evaluates nothing ahead; nothing "
-                  "changed");
+            "changed");
         return;
     }
     if (!wsmod_hook_install(POSE_RVA, (void*)pose_detour, (void**)&g_real_pose)) {

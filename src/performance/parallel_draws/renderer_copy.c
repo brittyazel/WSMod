@@ -80,7 +80,7 @@ static_assert(offsetof(WSModRendererCopy, object) == 0, "the renderer object mus
 // the slots' types, from the game's code: `this`, then the renderer's own parameters
 /// Begin: the bytes to write, the constant buffer slot, a further amount to check room for, the smallest size.
 typedef void* __attribute__((ms_abi)) ConstantsBegin(uint8_t* renderer, uint64_t bytes, uint32_t slot, int32_t extra,
-                                                    uint32_t min_bytes);
+                                                     uint32_t min_bytes);
 /// End: unmaps what Begin opened and binds it to its slot.
 typedef void __attribute__((ms_abi)) ConstantsEnd(uint8_t* renderer);
 

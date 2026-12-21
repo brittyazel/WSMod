@@ -272,10 +272,11 @@ size_t wsmod_recorders_count() {
 /// @return True to play back as recorded.
 static bool stream_pieces() {
     if (wsmod_file_switch_changed(&g_other_playback, GetTickCount64())) {
-        wsmod_log("parallel_draws: %s (%s %s)", g_other_playback.on == g_driver_lists ?
-                      "the thread that renders plays each piece back as soon as it is recorded, and records none" :
-                      "every recorder records, then the thread that renders plays the lists back",
-                  OTHER_PLAYBACK_PATH, g_other_playback.on ? "is there" : "is gone");
+        const char* way = "every recorder records, then the thread that renders plays the lists back";
+        if (g_other_playback.on == g_driver_lists) {
+            way = "the thread that renders plays each piece back as soon as it is recorded, and records none";
+        }
+        wsmod_log("parallel_draws: %s (%s %s)", way, OTHER_PLAYBACK_PATH, g_other_playback.on ? "is there" : "is gone");
     }
     return g_other_playback.on == g_driver_lists;
 }
@@ -469,8 +470,9 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
 
     D3D11_VIEWPORT before[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT before_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    const bool all_finished = streamed ? play_back_as_recorded(immediate, recorders, report, before, &before_count)
-                                       : record_then_play_back(immediate, recorders, report, before, &before_count);
+    const bool all_finished = streamed
+                                  ? play_back_as_recorded(immediate, recorders, report, before, &before_count)
+                                  : record_then_play_back(immediate, recorders, report, before, &before_count);
     wsmod_d3d11_state_clear(g_state); // each deferred context holds its own references now
 
     uint32_t growth[WSMOD_RENDERER_COUNTS] = {};
