@@ -301,7 +301,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_job_signals_feature = {
         .name = "job_signals",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_JOB_SIGNALS_DESCRIPTION,
         .default_settings = nullptr,
         .diagnostics_settings = WSMOD_JOB_SIGNALS_DIAGNOSTICS_SETTINGS,

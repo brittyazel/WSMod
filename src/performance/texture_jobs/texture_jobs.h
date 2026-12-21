@@ -22,7 +22,7 @@
 // so a header or decode job whose read is light is always made light, or fails like a failed schedule (the loader then
 // gives up that texture) if it cannot be.
 //
-// Off by default: experimental. Turning it off takes a restart: jobs made light stay light.
+// Experimental, on by default. Turning it off takes a restart: jobs made light stay light.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

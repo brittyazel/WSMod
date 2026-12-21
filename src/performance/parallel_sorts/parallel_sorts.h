@@ -14,7 +14,7 @@
 // 55.6 against 56.4 FPS with the game sorting, and the main thread on the CPU 80.7% against 74.4% (queue_sort and the
 // game's comparison it called were ~73 ms of every second of it). Removed; the render queue is the game's again.
 //
-// Off by default: experimental. The file wsmod\parallel_sorts_off leaves the sorts to the game while it is there,
+// Experimental, on by default. The file wsmod\parallel_sorts_off leaves the sorts to the game while it is there,
 // looked for once a second by the feature's own thread, which also logs the counts (debug_log_counts).
 //
 // SPDX-License-Identifier: MIT

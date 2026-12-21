@@ -1040,7 +1040,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_occlusion_cull_feature = {
         .name = "occlusion_cull",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_OCCLUSION_CULL_DESCRIPTION,
         .default_settings = WSMOD_OCCLUSION_CULL_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS,

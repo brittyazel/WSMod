@@ -20,7 +20,7 @@
 //   FUN_140361040) is never tested, so what is culled still casts its shadow.
 // Every doubt counts as seen: no camera matched, no depth grid or one more than 4 frames old, a box reaching the
 // camera, part of a box over the sky or over a cell nothing landed in. Something that comes out from behind a moving
-// thing (a character walking past) can show a frame or two late. Off by default: experimental. The file
+// thing (a character walking past) can show a frame or two late. Experimental, on by default. The file
 // wsmod\occlusion_cull_off turns it off while it is there; debug_count_only only counts; debug_log_counts logs the
 // counts; the file wsmod\occlusion_dump writes one frame's grid and map as images and logs a sample of boxes.
 //

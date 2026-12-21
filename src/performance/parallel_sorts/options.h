@@ -24,7 +24,7 @@ typedef struct {
 
 /// The comment written above the [parallel_sorts] line in a new settings.ini.
 #define WSMOD_PARALLEL_SORTS_DESCRIPTION \
-    "# Off by default: experimental. Every frame the game sorts two of the scene's lists by splitting each into\n" \
+    "# Experimental, on by default. Every frame the game sorts two of the scene's lists by splitting each into\n" \
     "# tiny jobs, and every job waits its turn at one lock that all of the game's threads share. This sorts\n" \
     "# them without the game's jobs, in the same order, so the game's threads wait less for each other.\n" \
     "# Creating the file wsmod\\parallel_sorts_off in the game folder turns it off while the game runs (deleting\n" \

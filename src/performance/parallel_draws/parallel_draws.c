@@ -83,7 +83,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_parallel_draws_feature = {
         .name = "parallel_draws",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_PARALLEL_DRAWS_DESCRIPTION,
         .default_settings = WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS,

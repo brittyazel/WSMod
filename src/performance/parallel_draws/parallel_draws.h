@@ -15,8 +15,8 @@
 // calling thread's copy, except its factories, which always run on the game's renderer (router). The game's code that
 // makes or loads things on first use runs under a lock while threads record (game_locks). The main thread then plays
 // the command lists back in order, keeping the immediate context's state, and adds what the copies drew to the
-// renderer's running counts, which later passes read. Off by default; the file wsmod\parallel_draws_off turns it off
-// while the game runs.
+// renderer's running counts, which later passes read. On by default (experimental); the file wsmod\parallel_draws_off
+// turns it off while the game runs.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

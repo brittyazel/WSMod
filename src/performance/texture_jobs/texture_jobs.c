@@ -614,7 +614,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_texture_jobs_feature = {
         .name = "texture_jobs",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_TEXTURE_JOBS_DESCRIPTION,
         .default_settings = WSMOD_TEXTURE_JOBS_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_TEXTURE_JOBS_DIAGNOSTICS_SETTINGS,

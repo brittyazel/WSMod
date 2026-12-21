@@ -72,20 +72,19 @@ every setting, each commented out: remove the `#` at the start of a line to use 
 `=`. Only the settings that start with `dxvk.`, `dxgi.` or `d3d11.` apply to WildStar; ignore the `d3d9.` ones.
 Restart the game after a change.
 
-## Turn on WSMod's draw recording
+## WSMod's draw recording
 
-The frame-rate gain DXVK makes possible comes from WSMod's `parallel_draws`, which is still experimental and so
-**off by default**. Turn it on in `Client64/wsmod/settings.ini` (the game creates the file on its first start with
-WSMod): in the `[parallel_draws]` section, change `enabled = no` to `enabled = yes`, then restart the game.
+The frame-rate gain DXVK makes possible comes from WSMod's `parallel_draws`, which records the game's draws on other
+threads. It is on by default, like WSMod's other performance features (`parallel_poses`, `occlusion_cull`,
+`parallel_sorts`, `job_signals` and `texture_jobs`); they are still new, so if one gives you trouble, turn it off in
+`Client64/wsmod/settings.ini`: in its section, change `enabled = yes` to `enabled = no`, then restart the game.
 
 ```ini
 [parallel_draws]
-enabled = yes
+enabled = no
 ```
 
-WSMod's other experimental performance features (`parallel_poses`, `occlusion_cull`, `parallel_sorts`, `job_signals`
-and `texture_jobs`) are switched on the same way, each in its own section. The README's
-[settings table](../README.md#settings-wsmodsettingsini) says what each one does.
+The README's [settings table](../README.md#settings-wsmodsettingsini) says what each one does.
 
 ## Check that it works
 
@@ -100,9 +99,9 @@ and `texture_jobs`) are switched on the same way, each in its own section. The R
 
 - With standard DXVK, a stuttery first few minutes, and a stutter the first time you see each new place or effect,
   while the shaders are compiled and cached. With dxvk-gplasync, short pop-in instead.
-- With `parallel_draws` on (see [above](#turn-on-wsmods-draw-recording)), a higher frame rate in busy places, where the
-  main thread is the limit: on DXVK it records the game's draws on other threads and leaves the main thread almost
-  nothing to hand over. With it off, DXVK alone changes the frame rate less.
+- A higher frame rate in busy places, where the main thread is the limit: on DXVK, `parallel_draws` (see
+  [above](#wsmods-draw-recording)) records the game's draws on other threads and leaves the main thread almost nothing
+  to hand over.
 - Smoother frame pacing when moving and turning the camera, most of all on AMD.
 - FreeSync and G-Sync work. Windows 11 Auto HDR works.
 

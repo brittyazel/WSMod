@@ -103,7 +103,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_parallel_sorts_feature = {
         .name = "parallel_sorts",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_PARALLEL_SORTS_DESCRIPTION,
         .default_settings = nullptr,
         .diagnostics_settings = WSMOD_PARALLEL_SORTS_DIAGNOSTICS_SETTINGS,

@@ -28,7 +28,7 @@ typedef struct {
 
 /// The comment written above the [parallel_poses] line in a new settings.ini.
 #define WSMOD_PARALLEL_POSES_DESCRIPTION \
-    "# Off by default: experimental. While the game updates the world, it works out the pose of each character\n" \
+    "# Experimental, on by default. While the game updates the world, it works out the pose of each character\n" \
     "# whose hands or attachments something asks about, one at a time on its main thread. This works out last\n" \
     "# frame's ones on other threads as each frame starts, so the main thread finds them done. Creating the file\n" \
     "# wsmod\\parallel_poses_off in the game folder turns it off while the game runs (deleting it turns it back\n" \

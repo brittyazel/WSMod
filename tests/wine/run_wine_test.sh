@@ -112,7 +112,7 @@ expect "settings.ini default: auth_nc line"          "$SETTINGS" "auth_nc = bezg
 expect "settings.ini default: patcher line"          "$SETTINGS" "patcher = bezgelor.com"
 expect "settings.ini default: settings_key line"     "$SETTINGS" "settings_key = WildStar"
 expect_first_setting "settings.ini default: url_mapper starts with enabled = yes" "$SETTINGS" url_mapper "enabled = yes"
-expect_first_setting "settings.ini default: parallel_draws starts with enabled = no" "$SETTINGS" parallel_draws "enabled = no"
+expect_first_setting "settings.ini default: parallel_draws starts with enabled = yes" "$SETTINGS" parallel_draws "enabled = yes"
 expect "settings.ini default: banner rule"           "$SETTINGS" "replace = http://static.wildstar-online.com/banners/ -> http://bezgelor.com/banners/"
 expect "settings.ini default: crash rule"            "$SETTINGS" "replace_2 = http://crash.na.wildstar-online.com/errors.php -> http://bezgelor.com/errors.php"
 expect "settings.ini default: shop rule"             "$SETTINGS" "replace_7 = https://shop.wildstar-online.com/product/signatureMembership -> https://bezgelor.com/shop/membership"

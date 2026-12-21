@@ -29,7 +29,7 @@ typedef struct {
 
 /// The comment written above the [texture_jobs] line in a new settings.ini.
 #define WSMOD_TEXTURE_JOBS_DESCRIPTION \
-    "# Off by default: experimental. Every texture the game loads goes through five small jobs on its job\n" \
+    "# Experimental, on by default. Every texture the game loads goes through five small jobs on its job\n" \
     "# system, and each job takes the one lock that all of the game's threads share, so running into a new place\n" \
     "# crowds that lock. This runs the texture loading's jobs on threads of WSMod's own, without that lock, and\n" \
     "# starts the loads on a thread of WSMod's instead of the main thread; the loading itself is the game's own\n" \

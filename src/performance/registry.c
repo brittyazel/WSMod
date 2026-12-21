@@ -39,7 +39,7 @@ static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must lis
 
 // the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
 #define PERFORMANCE_BANNER \
-        "# PERFORMANCE: a higher frame rate. On by default, except what is still experimental.\n"
+        "# PERFORMANCE: a higher frame rate. On by default; set enabled = no to turn one off.\n"
 
 static const WSModSettingsGroup GROUP = WSMOD_SETTINGS_GROUP(SETTINGS_ORDER, PERFORMANCE_BANNER);
 

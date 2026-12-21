@@ -9,9 +9,9 @@
 // Only a model looked up as its own entity's model, in the frame's first group of entities, is evaluated ahead:
 // checked exact over ~1,000,000 lookups. Another entity's model can be changed by its owner's update earlier in the
 // pass, and a later group's by the job the world update runs between groups, so those stay on demand; so do models
-// whose pose comes from another model. The batch is finished before that first group job runs. Off by default; the
-// file wsmod\parallel_poses_off turns it off while the game runs. debug_check (diagnostics.ini) compares each pose
-// evaluated ahead with one evaluated again the game's way.
+// whose pose comes from another model. The batch is finished before that first group job runs. On by default
+// (experimental); the file wsmod\parallel_poses_off turns it off while the game runs. debug_check (diagnostics.ini)
+// compares each pose evaluated ahead with one evaluated again the game's way.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

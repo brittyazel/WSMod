@@ -493,7 +493,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_parallel_poses_feature = {
         .name = "parallel_poses",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_PARALLEL_POSES_DESCRIPTION,
         .default_settings = WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS,

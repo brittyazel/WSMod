@@ -19,7 +19,7 @@
 //   FUN_1401a0020, FUN_1401a0030, FUN_1401a0040  the class's set, reset and wait (slots 2-4, the only code that
 //                  touches the event's handle): a gated event goes through its gate, any other straight to the game
 //
-// Off by default: experimental. Turning it off takes a restart, since events gated at start-up stay gated. While the
+// Experimental, on by default. Turning it off takes a restart, since events gated at start-up stay gated. While the
 // file wsmod\job_signals_off is there, every signal goes to the system's event again, as the game does (the gates are
 // still kept), to compare.
 //
