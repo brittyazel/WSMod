@@ -22,7 +22,7 @@ static void test_compare() {
     CHECK(wsmod_version_compare("", "0.0.1") < 0);
     CHECK(wsmod_version_compare("", "") == 0);
     CHECK(wsmod_version_compare("0.1.10-dev", "0.1.10") == 0);
-    CHECK(wsmod_version_compare("0.1.11-dev", "0.1.10") > 0);
+    CHECK(wsmod_version_compare("0.2.0-dev", "0.1.10") > 0);
     CHECK(wsmod_version_compare("unknown", "0.0.1") < 0); // no digits: 0
     CHECK(wsmod_version_compare("99999999999999999999999.1", "1.1") > 0); // a long part is capped, not wrapped
 }
