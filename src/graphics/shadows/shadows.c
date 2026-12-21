@@ -200,8 +200,6 @@ static ULONGLONG g_pass_next;
 // A character's draw is one whose vertex shader takes a character's input (shader_scan) and that binds a bone palette
 // (CHARACTER_MIN_BONE_ROWS).
 
-static thread_local bool g_making_own; // texture_making leaves our own textures alone
-
 static struct {
     bool made;
     bool broken;
@@ -242,13 +240,12 @@ static bool have_character_map(ID3D11DeviceContext* c) {
             .Format = DXGI_FORMAT_R16_UNORM, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
             .Texture2D = {.MipLevels = 1},
         };
-    g_making_own = true;
-    const bool made = SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &desc, nullptr, &g_chars.texture)) &&
+    // made without the hook: texture_making would take it for the game's shadow map and make it map_size across
+    const bool made = SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_chars.texture)) &&
         SUCCEEDED(ID3D11Device_CreateDepthStencilView(g_device, (ID3D11Resource*)g_chars.texture, &target,
             &g_chars.target)) &&
         SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_chars.texture, &view,
             &g_chars.view));
-    g_making_own = false;
     if (!made) {
         wsmod_log("shadows: could not make the character map; characters' shadows take sky light only by their height");
         g_chars.broken = true;
@@ -2013,12 +2010,12 @@ static bool have_filter_textures(ID3D11ShaderResourceView* view) {
         };
     const bool made = desc.SampleDesc.Count == 1 && desc.ArraySize == 1 &&
         view_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D &&
-        SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &copy, nullptr, &g_filter_res.copy)) &&
+        SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &copy, nullptr, &g_filter_res.copy)) &&
         SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)g_filter_res.copy, &copy_target,
             &g_filter_res.copy_target)) &&
         SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_filter_res.copy, &view_desc,
             &g_filter_res.copy_view)) &&
-        SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &shadow, nullptr, &g_filter_res.shadow)) &&
+        SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &shadow, nullptr, &g_filter_res.shadow)) &&
         SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)g_filter_res.shadow, nullptr,
             &g_filter_res.shadow_target)) &&
         SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_filter_res.shadow, nullptr,
@@ -2623,16 +2620,14 @@ static bool four_bytes(const DXGI_FORMAT format) {
 
 /// When the game makes a texture: the shadow map is made map_size texels across; the blob shadow is made from clear
 /// texels: all 0, as the corners of the game's own disc are, which never show. (White with alpha 0 drew the whole
-/// square black: the game darkens more where the texture is brighter.) Our own textures are left alone.
+/// square black: the game darkens more where the texture is brighter.) Our own textures never come here: they are made
+/// with wsmod_d3d11_create_texture_2d, without the hook.
 ///
 /// @param desc     The texture's description, which this may change (the map's size).
 /// @param initial  The data it is made from; nullptr if none.
 /// @return g_clear_levels for the blob shadow, else nullptr (the game's own data).
 static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
                                                     const D3D11_SUBRESOURCE_DATA* initial) {
-    if (g_making_own) {
-        return nullptr;
-    }
     if (g_map_wanted && !initial && desc->Format == DXGI_FORMAT_R16_TYPELESS &&
         (desc->BindFlags & D3D11_BIND_DEPTH_STENCIL) && desc->Width == desc->Height && desc->Width >= MIN_MAP_SIZE &&
         desc->Width < g_map_wanted && desc->ArraySize == 1 && desc->MipLevels <= 1 && desc->SampleDesc.Count == 1) {

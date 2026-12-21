@@ -18,7 +18,7 @@ bool wsmod_d3d11_fullscreen_make(ID3D11Device* device, WSModD3D11Fullscreen* ful
     const D3D11_DEPTH_STENCIL_DESC no_depth = {
             .DepthEnable = FALSE, .DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO, .DepthFunc = D3D11_COMPARISON_ALWAYS,
         };
-    const bool made = SUCCEEDED(ID3D11Device_CreateVertexShader(device, fullscreen_vs, sizeof fullscreen_vs, nullptr,
+    const bool made = SUCCEEDED(wsmod_d3d11_create_vertex_shader(device, fullscreen_vs, sizeof fullscreen_vs,
             &fullscreen->vertex)) &&
         SUCCEEDED(ID3D11Device_CreateRasterizerState(device, &raster, &fullscreen->raster)) &&
         SUCCEEDED(ID3D11Device_CreateDepthStencilState(device, &no_depth, &fullscreen->no_depth));

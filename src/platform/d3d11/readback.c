@@ -6,6 +6,7 @@
 #include "readback.h"
 
 #include "fence.h"
+#include "hooks.h"
 
 #include "../com.h"
 
@@ -77,7 +78,7 @@ WSModD3D11Readback* wsmod_d3d11_readback_create_textures(ID3D11Device* device, c
     staging.MiscFlags = 0;
     for (size_t i = 0; i < slots; i++) {
         ID3D11Texture2D* texture = nullptr;
-        if (FAILED(ID3D11Device_CreateTexture2D(device, &staging, nullptr, &texture)) || !texture) {
+        if (FAILED(wsmod_d3d11_create_texture_2d(device, &staging, nullptr, &texture)) || !texture) {
             wsmod_d3d11_readback_destroy(readback);
             return nullptr;
         }

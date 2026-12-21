@@ -168,10 +168,10 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
             .Format = DXGI_FORMAT_R32G32_FLOAT, .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_UNORDERED_ACCESS,
         };
-    bool made = SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &copy, nullptr, &g_copy)) &&
+    bool made = SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &copy, nullptr, &g_copy)) &&
         SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_copy, &copy_view,
             &g_copy_view)) &&
-        SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &grid, nullptr, &g_grid)) &&
+        SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &grid, nullptr, &g_grid)) &&
         SUCCEEDED(ID3D11Device_CreateUnorderedAccessView(g_device, (ID3D11Resource*)g_grid, nullptr, &g_grid_view));
     if (made) {
         g_readback = wsmod_d3d11_readback_create_textures(g_device, &grid, READBACK_SLOTS);

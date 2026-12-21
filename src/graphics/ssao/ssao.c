@@ -212,7 +212,7 @@ static bool make_texture(const UINT width, const UINT height, ID3D11RenderTarget
             .BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
         };
     ID3D11Texture2D* texture = nullptr;
-    if (FAILED(ID3D11Device_CreateTexture2D(g_device, &desc, nullptr, &texture))) {
+    if (FAILED(wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &texture))) {
         return false;
     }
     const bool made = SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)texture, nullptr,
@@ -532,7 +532,7 @@ static bool have_normal_target() {
     const bool made = (desc.BindFlags & D3D11_BIND_RENDER_TARGET) && desc.SampleDesc.Count == 1 &&
         SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, resource, nullptr,
             &g_scene.normal_target)) &&
-        SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &backup, nullptr, &g_scene.normal_backup));
+        SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &backup, nullptr, &g_scene.normal_backup));
     if (!made && !g_said_no_target) {
         g_said_no_target = true;
         wsmod_log("ssao: cannot write the G-buffer's normal texture (format %u, bind flags 0x%x); "
@@ -737,7 +737,7 @@ static bool save_lit(ID3D11DeviceContext* c) {
             };
         const bool made = desc.SampleDesc.Count == 1 && desc.ArraySize == 1 &&
             target_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D && target_desc.Texture2D.MipSlice == 0 &&
-            SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &backup, nullptr, &g_scene.lit_backup)) &&
+            SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &backup, nullptr, &g_scene.lit_backup)) &&
             SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_scene.lit_backup,
                 &view_desc, &g_scene.lit_backup_view));
         if (!made) {

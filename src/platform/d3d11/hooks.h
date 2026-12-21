@@ -217,7 +217,8 @@ void wsmod_d3d11_redraw(ID3D11DeviceContext* context, const WSModD3D11Draw* draw
 void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, UINT count, ID3D11RenderTargetView* const* targets,
                              ID3D11DepthStencilView* depth);
 
-/// The game's CreatePixelShader, without the hook: pixel_shader_made is not called for it.
+/// The game's CreatePixelShader, without the hook: pixel_shader_made is not called for it. For a feature's own
+/// shaders, after device_made.
 ///
 /// @param device    The game's device.
 /// @param bytecode  The compiled shader (a DXBC container with a valid checksum).
@@ -226,6 +227,28 @@ void wsmod_d3d11_set_targets(ID3D11DeviceContext* context, UINT count, ID3D11Ren
 /// @return What CreatePixelShader returned.
 HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* bytecode, SIZE_T size,
                                         ID3D11PixelShader** shader);
+
+/// The game's CreateVertexShader, without the hook: vertex_shader_made is not called for it. For a feature's own
+/// shaders, after device_made.
+///
+/// @param device    The game's device.
+/// @param bytecode  The compiled shader (a DXBC container with a valid checksum).
+/// @param size      Its size in bytes.
+/// @param shader    Receives the shader.
+/// @return What CreateVertexShader returned.
+HRESULT wsmod_d3d11_create_vertex_shader(ID3D11Device* device, const void* bytecode, SIZE_T size,
+                                         ID3D11VertexShader** shader);
+
+/// The game's CreateTexture2D, without the hook: texture_making and texture_made are not called for it, so a feature's
+/// own texture is never changed as if it were the game's. After device_made.
+///
+/// @param device   The game's device.
+/// @param desc     The texture's description.
+/// @param initial  Its data, or nullptr.
+/// @param texture  Receives the texture.
+/// @return What CreateTexture2D returned.
+HRESULT wsmod_d3d11_create_texture_2d(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                                      const D3D11_SUBRESOURCE_DATA* initial, ID3D11Texture2D** texture);
 
 /// Call to get a context's ID3D11DeviceContext1 interface (the same object), for what only it has: constant buffers
 /// bound with an offset, as the game binds its own.

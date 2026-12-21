@@ -1465,6 +1465,18 @@ HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* byteco
     return g_real_create_pixel_shader(device, bytecode, size, nullptr, shader);
 }
 
+/// Calls the original CreateVertexShader, with no class linkage.
+HRESULT wsmod_d3d11_create_vertex_shader(ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                                         ID3D11VertexShader** shader) {
+    return g_real_create_vertex_shader(device, bytecode, size, nullptr, shader);
+}
+
+/// Calls the original CreateTexture2D.
+HRESULT wsmod_d3d11_create_texture_2d(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                                      const D3D11_SUBRESOURCE_DATA* initial, ID3D11Texture2D** texture) {
+    return g_real_create_texture_2d(device, desc, initial, texture);
+}
+
 /// Asks the context for IID_ID3D11DeviceContext1 with QueryInterface.
 ID3D11DeviceContext1* wsmod_d3d11_context1(ID3D11DeviceContext* context) {
     ID3D11DeviceContext1* context1 = nullptr;
