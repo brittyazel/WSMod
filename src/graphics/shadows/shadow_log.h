@@ -9,8 +9,10 @@
 // declaring a comparison sampler. Shaders are named by their DXBC checksum, noted as the game makes them.
 //
 // What it needs of the rest of the feature (the game's own state under the map pass, and which draws are
-// characters') comes through WSModShadowLogHooks. Every call but wsmod_shadow_log_shader_made is on the thread that
-// renders, with the game's immediate context.
+// characters') comes through WSModShadowLogHooks. Every call is on the thread that renders, with the game's immediate
+// context, but two: wsmod_shadow_log_shader_made, on whichever thread makes the shader; and wsmod_shadow_log_on, read
+// from any thread (as shaders and textures are made, and by draws recorded on other threads), a plain flag that only
+// the thread that renders turns off.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

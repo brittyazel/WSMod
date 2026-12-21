@@ -16,7 +16,9 @@
 // the draws with the same ones in the pass it was (two characters can share a mesh). Each frame, a character's draw
 // that matches one is drawn into the character map. The others' shadows take sky light by their height only.
 //
-// Draws recorded on other threads (parallel_draws) get a WSModShadowCharactersRecording each. Every other call is on
+// Draws recorded on other threads (parallel_draws) get a WSModShadowCharactersRecording each, begun and ended on the
+// thread that renders; wsmod_shadow_characters_recorded_draw and _after_recorded_draw run on the recording's thread.
+// wsmod_shadow_characters_vertex_shader_made is called on whichever thread makes the shader. Every other call is on
 // the thread that renders, with the game's immediate context.
 //
 // SPDX-License-Identifier: MIT

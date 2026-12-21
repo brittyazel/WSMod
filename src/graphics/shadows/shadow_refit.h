@@ -10,7 +10,9 @@
 // few frames before, read back each frame, with how far the camera is from what it looks at (probe_cs, from the
 // lighting's depth); the zoom is fixed ("latched") when the game binds the map to render it, and the lighting after
 // that uses the same zoom, so the map and its lookup always agree. The filter's draws get a second copy, whose fade
-// leaves the game's own lookup out. Every call is on the thread that renders, with the game's immediate context.
+// leaves the game's own lookup out. Every call is on the thread that renders, with the game's immediate context, but
+// wsmod_shadow_refit_zoom, which the draws recorded on other threads (parallel_draws) read too: the zoom it points to
+// is fixed on the thread that renders before the pass's recordings begin, and read there without a lock.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
