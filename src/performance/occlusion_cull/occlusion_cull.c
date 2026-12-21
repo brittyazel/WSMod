@@ -25,6 +25,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
@@ -491,36 +492,6 @@ static bool find_camera(const uint8_t* scene, WSModOcclusionMatrix* camera, WSMo
     return true;
 }
 
-/// The size of the texture behind a view.
-///
-/// @param view    The view (a render-target or depth-stencil view).
-/// @param width   Receives its width (0 if it is not a 2D texture).
-/// @param height  Receives its height.
-/// @param desc    Receives its description, or nullptr.
-/// @return The texture, with a reference, or nullptr if it is not a 2D texture.
-static ID3D11Texture2D* texture_of(ID3D11View* view, UINT* width, UINT* height, D3D11_TEXTURE2D_DESC* desc) {
-    *width = 0;
-    *height = 0;
-    ID3D11Resource* resource = nullptr;
-    ID3D11View_GetResource(view, &resource);
-    if (!resource) {
-        return nullptr;
-    }
-    D3D11_RESOURCE_DIMENSION dimension = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-    ID3D11Resource_GetType(resource, &dimension);
-    if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
-        ID3D11Resource_Release(resource);
-        return nullptr;
-    }
-    ID3D11Texture2D* texture = (ID3D11Texture2D*)resource;
-    D3D11_TEXTURE2D_DESC own;
-    D3D11_TEXTURE2D_DESC* filled = desc ? desc : &own;
-    ID3D11Texture2D_GetDesc(texture, filled);
-    *width = filled->Width;
-    *height = filled->Height;
-    return texture;
-}
-
 /// Considers a depth view bound during the render, with `target` as the first render target: its texture becomes the
 /// one captured if it is bound with a render target of its own size (the shadow map, drawn just before, is bound with
 /// none), is a shader-readable, single-sample 2D texture at least MIN_DEPTH_WIDTH wide, and is larger than any seen so
@@ -534,20 +505,21 @@ static void consider_depth_view(ID3D11DepthStencilView* view, ID3D11RenderTarget
     }
     g_last_depth_view = view;
     g_last_target_view = target;
-    UINT target_width = 0;
-    UINT target_height = 0;
-    ID3D11Texture2D* target_texture = texture_of((ID3D11View*)target, &target_width, &target_height, nullptr);
+    D3D11_TEXTURE2D_DESC target_desc;
+    ID3D11Texture2D* target_texture = wsmod_d3d11_view_texture((ID3D11View*)target, &target_desc);
     if (!target_texture) {
         return;
     }
     ID3D11Texture2D_Release(target_texture);
+    const UINT target_width = target_desc.Width;
+    const UINT target_height = target_desc.Height;
     D3D11_TEXTURE2D_DESC desc;
-    UINT width = 0;
-    UINT height = 0;
-    ID3D11Texture2D* texture = texture_of((ID3D11View*)view, &width, &height, &desc);
+    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)view, &desc);
     if (!texture) {
         return;
     }
+    const UINT width = desc.Width;
+    const UINT height = desc.Height;
     const UINT64 area = (UINT64)width * height;
     if (width == target_width && height == target_height && desc.SampleDesc.Count == 1 &&
         (desc.BindFlags & D3D11_BIND_SHADER_RESOURCE) != 0 && width >= MIN_DEPTH_WIDTH && area > g_depth_area &&

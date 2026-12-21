@@ -63,6 +63,7 @@ platform_sources = files(
     'src/platform/d3d11/pass_state.c',
     'src/platform/d3d11/readback.c',
     'src/platform/d3d11/state.c',
+    'src/platform/d3d11/textures.c',
     'src/platform/d3d11/timer.c',
     'src/platform/game/command_line.c',
     'src/platform/game/dxvk_load.c',

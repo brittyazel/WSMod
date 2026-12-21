@@ -45,6 +45,7 @@
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/pass_state.h"
+#include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
@@ -370,40 +371,6 @@ static const WSModD3D11PassSlots PASS_SLOTS = {
 // ---------------------------------------------------------------------------------------------------------------
 // the passes
 
-/// Size of a 2D texture, or 0x0 if the resource is not one.
-///
-/// @param resource  The resource.
-/// @param width     Receives its width in pixels.
-/// @param height    Receives its height in pixels.
-static void texture_size(ID3D11Resource* resource, UINT* width, UINT* height) {
-    *width = 0;
-    *height = 0;
-    D3D11_RESOURCE_DIMENSION dimension;
-    ID3D11Resource_GetType(resource, &dimension);
-    if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
-        D3D11_TEXTURE2D_DESC desc;
-        ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
-        *width = desc.Width;
-        *height = desc.Height;
-    }
-}
-
-/// Size of the texture behind a view, or 0x0 if it is not a 2D texture.
-///
-/// @param view    A render-target or shader-resource view.
-/// @param width   Receives the width in pixels.
-/// @param height  Receives the height in pixels.
-static void view_size(ID3D11View* view, UINT* width, UINT* height) {
-    *width = 0;
-    *height = 0;
-    ID3D11Resource* resource = nullptr;
-    ID3D11View_GetResource(view, &resource);
-    if (resource) {
-        texture_size(resource, width, height);
-        ID3D11Resource_Release(resource);
-    }
-}
-
 /// Our passes, between saving the game's state and putting it back. With compute, the occlusion is worked out (into
 /// our first texture), blurred across (into the second) and blurred down (back into the first), and with the detail
 /// passes the short-radius occlusion is worked out (into the third) and averaged (into the fourth); it is all fresh
@@ -572,18 +539,11 @@ static bool have_normal_target() {
     }
     forget_normal_texture();
     g_scene.normal_texture = (ID3D11Texture2D*)resource; // keeps the reference
-    D3D11_RESOURCE_DIMENSION dimension;
-    ID3D11Resource_GetType(resource, &dimension);
-    if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+    D3D11_TEXTURE2D_DESC desc;
+    if (!wsmod_d3d11_texture_desc(resource, &desc)) {
         return false;
     }
-    D3D11_TEXTURE2D_DESC desc;
-    ID3D11Texture2D_GetDesc(g_scene.normal_texture, &desc);
-    D3D11_TEXTURE2D_DESC backup = desc;
-    backup.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    backup.CPUAccessFlags = 0;
-    backup.MiscFlags = 0;
-    backup.Usage = D3D11_USAGE_DEFAULT;
+    const D3D11_TEXTURE2D_DESC backup = wsmod_d3d11_texture_like(&desc, D3D11_BIND_SHADER_RESOURCE);
     const bool made = (desc.BindFlags & D3D11_BIND_RENDER_TARGET) && desc.SampleDesc.Count == 1 &&
         SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, resource, nullptr,
             &g_scene.normal_target)) &&
@@ -656,10 +616,10 @@ static bool scene_fits(const UINT width, const UINT height) {
     }
     UINT w = 0;
     UINT h = 0;
-    view_size((ID3D11View*)g_scene.normal, &w, &h);
+    wsmod_d3d11_view_size((ID3D11View*)g_scene.normal, &w, &h);
     UINT dw = 0;
     UINT dh = 0;
-    view_size((ID3D11View*)g_scene.depth, &dw, &dh);
+    wsmod_d3d11_view_size((ID3D11View*)g_scene.depth, &dw, &dh);
     return w == width && h == height && dw == width && dh == height;
 }
 
@@ -692,7 +652,7 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
     if (view) {
         UINT width = 0;
         UINT height = 0;
-        view_size((ID3D11View*)view, &width, &height);
+        wsmod_d3d11_view_size((ID3D11View*)view, &width, &height);
         draw->target_width = width;
         draw->target_height = height;
     }
@@ -715,18 +675,12 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
         return;
     }
     draw->depth_bound = true;
-    ID3D11Resource* resource = nullptr;
-    ID3D11ShaderResourceView_GetResource(depth, &resource);
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)depth, &desc);
     ID3D11ShaderResourceView_Release(depth);
-    if (resource) {
-        D3D11_RESOURCE_DIMENSION dimension;
-        ID3D11Resource_GetType(resource, &dimension);
-        if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
-            D3D11_TEXTURE2D_DESC desc;
-            ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
-            draw->depth_is_buffer = (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0;
-        }
-        ID3D11Resource_Release(resource);
+    if (texture) {
+        draw->depth_is_buffer = (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0;
+        ID3D11Texture2D_Release(texture);
     }
 }
 
@@ -771,20 +725,11 @@ static bool views_are_the_scenes(ID3D11DeviceContext* c) {
 /// @param c  The game's immediate context.
 /// @return false if the lit image cannot be copied: the round then darkens the sky's light only.
 static bool save_lit(ID3D11DeviceContext* c) {
-    ID3D11Resource* resource = nullptr;
-    ID3D11RenderTargetView_GetResource(g_lit, &resource);
-    if (!resource) {
-        return false;
-    }
-    D3D11_RESOURCE_DIMENSION dimension;
-    ID3D11Resource_GetType(resource, &dimension);
-    if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
-        ID3D11Resource_Release(resource);
-        return false;
-    }
-    ID3D11Texture2D* texture = (ID3D11Texture2D*)resource; // keeps the reference
     D3D11_TEXTURE2D_DESC desc;
-    ID3D11Texture2D_GetDesc(texture, &desc);
+    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)g_lit, &desc);
+    if (!texture) {
+        return false;
+    }
     bool same = false;
     if (g_scene.lit_backup) {
         D3D11_TEXTURE2D_DESC had;
@@ -800,11 +745,7 @@ static bool save_lit(ID3D11DeviceContext* c) {
         g_scene.lit_backup = nullptr;
         D3D11_RENDER_TARGET_VIEW_DESC target_desc;
         ID3D11RenderTargetView_GetDesc(g_lit, &target_desc);
-        D3D11_TEXTURE2D_DESC backup = desc;
-        backup.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        backup.CPUAccessFlags = 0;
-        backup.MiscFlags = 0;
-        backup.Usage = D3D11_USAGE_DEFAULT;
+        const D3D11_TEXTURE2D_DESC backup = wsmod_d3d11_texture_like(&desc, D3D11_BIND_SHADER_RESOURCE);
         const D3D11_SHADER_RESOURCE_VIEW_DESC view_desc = {
                 .Format = target_desc.Format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
                 .Texture2D = {.MostDetailedMip = 0, .MipLevels = 1},
@@ -828,7 +769,7 @@ static bool save_lit(ID3D11DeviceContext* c) {
             return false;
         }
     }
-    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.lit_backup, resource);
+    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_scene.lit_backup, (ID3D11Resource*)texture);
     ID3D11Texture2D_Release(texture);
     return true;
 }
@@ -842,7 +783,7 @@ static bool save_lit(ID3D11DeviceContext* c) {
 static bool apply_occlusion(ID3D11DeviceContext* c) {
     UINT width = 0;
     UINT height = 0;
-    view_size((ID3D11View*)g_lit, &width, &height);
+    wsmod_d3d11_view_size((ID3D11View*)g_lit, &width, &height);
     if (g_trace) {
         g_views_match = views_are_the_scenes(c);
     }

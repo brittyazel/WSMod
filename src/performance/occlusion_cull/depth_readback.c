@@ -10,6 +10,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"
 #include "../../platform/d3d11/readback.h"
+#include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
@@ -157,11 +158,7 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
     g_cells_width = (desc->Width + cell - 1) / cell;
     g_cells_height = (desc->Height + cell - 1) / cell;
     // the copy: the same texture, for a shader to read (CopyResource needs the same size, format and mip levels)
-    D3D11_TEXTURE2D_DESC copy = *desc;
-    copy.Usage = D3D11_USAGE_DEFAULT;
-    copy.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    copy.CPUAccessFlags = 0;
-    copy.MiscFlags = 0;
+    const D3D11_TEXTURE2D_DESC copy = wsmod_d3d11_texture_like(desc, D3D11_BIND_SHADER_RESOURCE);
     const D3D11_SHADER_RESOURCE_VIEW_DESC copy_view = {
             .Format = view_format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
             .Texture2D = {.MostDetailedMip = 0, .MipLevels = 1},

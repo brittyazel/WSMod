@@ -46,6 +46,7 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/readback.h"
+#include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
@@ -1118,17 +1119,10 @@ static ID3D11ShaderResourceView* hardware_depth(ID3D11DeviceContext* c) {
     if (!depth) {
         return nullptr;
     }
-    ID3D11Resource* resource = nullptr;
-    ID3D11ShaderResourceView_GetResource(depth, &resource);
-    D3D11_RESOURCE_DIMENSION dimension = D3D11_RESOURCE_DIMENSION_UNKNOWN;
-    ID3D11Resource_GetType(resource, &dimension);
-    bool is_depth = false;
-    if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
-        D3D11_TEXTURE2D_DESC desc;
-        ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
-        is_depth = (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0 && desc.SampleDesc.Count == 1;
-    }
-    WSMOD_RELEASE(resource);
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)depth, &desc);
+    const bool is_depth = texture && (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0 && desc.SampleDesc.Count == 1;
+    WSMOD_RELEASE(texture);
     if (!is_depth) {
         ID3D11ShaderResourceView_Release(depth);
         return nullptr;
@@ -2080,20 +2074,14 @@ static bool have_filter_textures(ID3D11ShaderResourceView* view) {
     }
     forget_filter_textures();
     g_filter_res.gbuffer = resource; // keeps the reference
-    D3D11_RESOURCE_DIMENSION dimension;
-    ID3D11Resource_GetType(resource, &dimension);
-    if (dimension != D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
+    D3D11_TEXTURE2D_DESC desc;
+    if (!wsmod_d3d11_texture_desc(resource, &desc)) {
         return false;
     }
-    D3D11_TEXTURE2D_DESC desc;
-    ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
     D3D11_SHADER_RESOURCE_VIEW_DESC view_desc;
     ID3D11ShaderResourceView_GetDesc(view, &view_desc);
-    D3D11_TEXTURE2D_DESC copy = desc;
-    copy.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    copy.CPUAccessFlags = 0;
-    copy.MiscFlags = 0;
-    copy.Usage = D3D11_USAGE_DEFAULT;
+    const D3D11_TEXTURE2D_DESC copy = wsmod_d3d11_texture_like(&desc,
+            D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET);
     const D3D11_RENDER_TARGET_VIEW_DESC copy_target = {
             .Format = view_desc.Format, .ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D,
         };
@@ -2496,21 +2484,17 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         g_into_map = true;
     }
     else {
-        D3D11_RESOURCE_DIMENSION dimension;
-        ID3D11Resource_GetType(resource, &dimension);
-        if (dimension == D3D11_RESOURCE_DIMENSION_TEXTURE2D) {
-            D3D11_TEXTURE2D_DESC desc;
-            ID3D11Texture2D_GetDesc((ID3D11Texture2D*)resource, &desc);
-            if (desc.Format == DXGI_FORMAT_R16_TYPELESS && desc.Width == desc.Height && desc.Width >= MIN_MAP_SIZE) {
-                if (!g_shadow_texture) {
-                    wsmod_log("shadows: found the shadow map, %ux%u", desc.Width, desc.Height);
-                }
-                WSMOD_RELEASE(g_shadow_texture);
-                ID3D11Resource_AddRef(resource);
-                g_shadow_texture = resource;
-                g_map_size = desc.Width;
-                g_into_map = true;
+        D3D11_TEXTURE2D_DESC desc;
+        if (wsmod_d3d11_texture_desc(resource, &desc) && desc.Format == DXGI_FORMAT_R16_TYPELESS &&
+            desc.Width == desc.Height && desc.Width >= MIN_MAP_SIZE) {
+            if (!g_shadow_texture) {
+                wsmod_log("shadows: found the shadow map, %ux%u", desc.Width, desc.Height);
             }
+            WSMOD_RELEASE(g_shadow_texture);
+            ID3D11Resource_AddRef(resource);
+            g_shadow_texture = resource;
+            g_map_size = desc.Width;
+            g_into_map = true;
         }
     }
     ID3D11Resource_Release(resource);
