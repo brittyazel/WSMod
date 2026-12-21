@@ -42,6 +42,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"
 #include "../../platform/d3d11/constants.h"
+#include "../../platform/d3d11/fullscreen.h"
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
@@ -1882,15 +1883,13 @@ static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant bu
 static struct {
     bool made;
     bool broken;
-    ID3D11VertexShader* vertex;
+    WSModD3D11Fullscreen fullscreen; // the triangle, no-cull rasterizer and no-depth states the passes draw with
     ID3D11PixelShader* filter;
     ID3D11PixelShader* compose;
     ID3D11Buffer* settings; // FilterSettings; blocked_sign follows the game's sampler
     FilterSettings values; // what it holds
     bool values_set;
     ID3D11BlendState* write_blue;
-    ID3D11RasterizerState* raster;
-    ID3D11DepthStencilState* no_depth;
     // the game's comparison sampler, and ours: the same with bilinear filtering
     ID3D11SamplerState* game_sampler; // with a reference, so its address is not reused for another
     ID3D11SamplerState* sampler;
@@ -1936,38 +1935,21 @@ static bool make_filter_objects() {
         };
     D3D11_BLEND_DESC blue = {};
     blue.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_BLUE | D3D11_COLOR_WRITE_ENABLE_ALPHA;
-    const D3D11_RASTERIZER_DESC raster = {
-            .FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE
-        };
-    const D3D11_DEPTH_STENCIL_DESC no_depth = {.DepthEnable = FALSE, .DepthFunc = D3D11_COMPARISON_ALWAYS};
-    const bool made = SUCCEEDED(ID3D11Device_CreateVertexShader(g_device, shadows_fullscreen_vs,
-            sizeof shadows_fullscreen_vs, nullptr,
-            &g_filter_res.vertex)) &&
+    const bool made = wsmod_d3d11_fullscreen_make(g_device, &g_filter_res.fullscreen) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_filter_ps, sizeof shadows_filter_ps,
             &g_filter_res.filter)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_compose_ps, sizeof shadows_compose_ps,
             &g_filter_res.compose)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings, nullptr, &g_filter_res.settings)) &&
-        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &blue, &g_filter_res.write_blue)) &&
-        SUCCEEDED(ID3D11Device_CreateRasterizerState(g_device, &raster, &g_filter_res.raster)) &&
-        SUCCEEDED(ID3D11Device_CreateDepthStencilState(g_device, &no_depth, &g_filter_res.no_depth));
+        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &blue, &g_filter_res.write_blue));
     if (!made) {
         wsmod_log("shadows: could not make the filter's shaders or states; the game's filter stays");
         g_filter_res.broken = true;
-        WSMOD_RELEASE(g_filter_res.vertex);
-        WSMOD_RELEASE(g_filter_res.filter);
-        WSMOD_RELEASE(g_filter_res.compose);
-        WSMOD_RELEASE(g_filter_res.settings);
-        WSMOD_RELEASE(g_filter_res.write_blue);
-        WSMOD_RELEASE(g_filter_res.raster);
-        WSMOD_RELEASE(g_filter_res.no_depth);
-        g_filter_res.vertex = nullptr;
-        g_filter_res.filter = nullptr;
-        g_filter_res.compose = nullptr;
-        g_filter_res.settings = nullptr;
-        g_filter_res.write_blue = nullptr;
-        g_filter_res.raster = nullptr;
-        g_filter_res.no_depth = nullptr;
+        wsmod_d3d11_fullscreen_release(&g_filter_res.fullscreen);
+        WSMOD_RELEASE_CLEAR(g_filter_res.filter);
+        WSMOD_RELEASE_CLEAR(g_filter_res.compose);
+        WSMOD_RELEASE_CLEAR(g_filter_res.settings);
+        WSMOD_RELEASE_CLEAR(g_filter_res.write_blue);
     }
     return made;
 }
@@ -2147,15 +2129,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
             .Width = (FLOAT)g_filter_res.width, .Height = (FLOAT)g_filter_res.height, .MaxDepth = 1.0f,
         };
     ID3D11Buffer* const constants[2] = {g_refit_res.rows, g_filter_res.settings};
-    ID3D11DeviceContext_IASetInputLayout(c, nullptr);
-    ID3D11DeviceContext_IASetPrimitiveTopology(c, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ID3D11DeviceContext_VSSetShader(c, g_filter_res.vertex, nullptr, 0);
-    ID3D11DeviceContext_GSSetShader(c, nullptr, nullptr, 0);
-    ID3D11DeviceContext_HSSetShader(c, nullptr, nullptr, 0);
-    ID3D11DeviceContext_DSSetShader(c, nullptr, nullptr, 0);
-    ID3D11DeviceContext_RSSetState(c, g_filter_res.raster);
-    ID3D11DeviceContext_RSSetViewports(c, 1, &viewport);
-    ID3D11DeviceContext_OMSetDepthStencilState(c, g_filter_res.no_depth, 0);
+    wsmod_d3d11_fullscreen_bind(c, &g_filter_res.fullscreen, &viewport);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 2, constants);
     ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_filter_res.sampler);
     const bool characters = g_characters && g_chars.made && !g_chars.broken;
@@ -2181,7 +2155,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_filter_res.shadow_target, nullptr);
         ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
         ID3D11DeviceContext_PSSetShader(c, g_filter_res.filter, nullptr, 0);
-        wsmod_d3d11_draw(c, 3, 0);
+        wsmod_d3d11_fullscreen_draw(c);
         g_filter_res.shadow_fresh = true;
         g_filter_res.copy_fresh = false;
         g_filter_res.shadow_carried = false;
@@ -2198,7 +2172,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         ID3D11DeviceContext_OMSetBlendState(c, g_filter_res.write_blue, no_factor, 0xffffffff);
         ID3D11DeviceContext_PSSetShaderResources(c, 10, 1, &g_filter_res.shadow_view);
         ID3D11DeviceContext_PSSetShader(c, g_filter_res.compose, nullptr, 0);
-        wsmod_d3d11_draw(c, 3, 0);
+        wsmod_d3d11_fullscreen_draw(c);
         g_filter_res.copy_fresh = true;
         g_filter_res.copy_carried = false;
         g_filter_counts[2]++;

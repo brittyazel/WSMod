@@ -1,5 +1,5 @@
-// ssao.hlsl - the shaders of the ssao feature: a full-screen triangle, the occlusion pass, a two-pass blur and the
-// pass that puts the result out at the screen's size
+// ssao.hlsl - the shaders of the ssao feature: the occlusion pass, a two-pass blur and the pass that puts the
+// result out at the screen's size (each drawn with d3d11/fullscreen's triangle)
 //
 // Compiled ahead of time into ssao_shaders.h by tools/build_shaders.py (Microsoft fxc under Wine); the loader
 // carries the bytecode, so nothing is compiled while the game runs.
@@ -55,15 +55,6 @@ Texture2D<float> depth_texture : register(t0);
 Texture2D<float4> before_texture : register(t1); // the direct passes: the lit image as it was before the round
 Texture2D<float> ao_texture : register(t2);
 Texture2D<float> detail_texture : register(t3);
-
-// one triangle that covers the screen, from the vertex number alone (no vertex buffer)
-//
-// @param id  The vertex number, 0-2.
-// @return The corner's clip-space position.
-float4 fullscreen_vs(uint id : SV_VertexID) : SV_Position {
-    const float2 corner = float2((id << 1) & 2, id & 2);
-    return float4(corner * float2(2, -2) + float2(-1, 1), 0, 1);
-}
 
 // The distance at a depth. In game the terms are 307.2, -3071.9 and 3072 (near 0.1, far 3072), so the game's
 // depth * y + z takes two numbers near 3072 from each other far away and keeps only the last bits of their difference:

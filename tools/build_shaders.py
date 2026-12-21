@@ -20,7 +20,6 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # every feature's shaders: (source, header, [(entry point, profile, C array name)])
 SHADERS = [
     ('src/graphics/ssao/ssao.hlsl', 'src/graphics/ssao/ssao_shaders.h', [
-        ('fullscreen_vs', 'vs_4_0', 'ssao_fullscreen_vs'),
         ('occlusion_ps', 'ps_4_0', 'ssao_occlusion_ps'),
         ('blur_across_ps', 'ps_4_0', 'ssao_blur_across_ps'),
         ('blur_down_ps', 'ps_4_0', 'ssao_blur_down_ps'),
@@ -34,7 +33,6 @@ SHADERS = [
     ('src/graphics/shadows/shadows.hlsl', 'src/graphics/shadows/shadows_shaders.h', [
         ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
         ('probe_cs', 'cs_5_0', 'shadows_probe_cs'),
-        ('fullscreen_vs', 'vs_5_0', 'shadows_fullscreen_vs'),
         ('filter_ps', 'ps_5_0', 'shadows_filter_ps'),
         ('compose_ps', 'ps_5_0', 'shadows_compose_ps'),
     ]),
@@ -43,6 +41,9 @@ SHADERS = [
     ]),
     ('src/platform/d3d11/constants.hlsl', 'src/platform/d3d11/constants_shaders.h', [
         ('copy_cs', 'cs_5_0', 'constants_copy_cs'),
+    ]),
+    ('src/platform/d3d11/fullscreen.hlsl', 'src/platform/d3d11/fullscreen_shaders.h', [
+        ('fullscreen_vs', 'vs_4_0', 'fullscreen_vs'),
     ]),
 ]
 

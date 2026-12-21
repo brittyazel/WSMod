@@ -58,6 +58,7 @@ platform_sources = files(
     'src/platform/d3d11/compute_state.c',
     'src/platform/d3d11/constants.c',
     'src/platform/d3d11/fence.c',
+    'src/platform/d3d11/fullscreen.c',
     'src/platform/d3d11/gpu_vendor.c',
     'src/platform/d3d11/hooks.c',
     'src/platform/d3d11/marks.c',

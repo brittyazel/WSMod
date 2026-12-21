@@ -117,15 +117,6 @@ void probe_cs(uint i : SV_GroupThreadID) {
 // ---------------------------------------------------------------------------------------------------------------
 // the filter
 
-/// A triangle that covers the screen, from three vertices without a vertex buffer.
-///
-/// @param id  The vertex, 0-2.
-/// @return Its clip-space position.
-float4 fullscreen_vs(uint id : SV_VertexID) : SV_Position {
-    const float2 uv = float2((id << 1) & 2, id & 2);
-    return float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
-}
-
 cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound it
     float4 pixel_to_uv;
     float4 uv_to_view;

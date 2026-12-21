@@ -42,6 +42,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/constants.h"
+#include "../../platform/d3d11/fullscreen.h"
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
@@ -113,7 +114,7 @@ static _Atomic(ID3D11PixelShader*) g_with_occlusion[WSMOD_SUN_VARIANTS];
 typedef struct {
     bool made;
     bool broken; // making something failed: the feature does nothing from then on
-    ID3D11VertexShader* vertex;
+    WSModD3D11Fullscreen fullscreen; // the triangle, no-cull rasterizer and no-depth states every pass draws with
     ID3D11PixelShader* occlusion;
     ID3D11PixelShader* blur_across;
     ID3D11PixelShader* blur_down;
@@ -129,8 +130,6 @@ typedef struct {
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11BlendState* darken; // the lit image's colour times the source's alpha, plus the source's colour
-    ID3D11RasterizerState* raster;
-    ID3D11DepthStencilState* no_depth;
     UINT width; // the screen's size (the lit image's)
     UINT height;
     UINT ao_width; // our occlusion textures' size: the screen's divided by g_scale, rounded up
@@ -285,13 +284,8 @@ static bool make_fixed_objects() {
         };
     D3D11_BLEND_DESC darken = opaque;
     darken.RenderTarget[0] = added_times_source;
-    const D3D11_RASTERIZER_DESC raster = {
-            .FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE, .DepthClipEnable = TRUE,
-        };
-    const D3D11_DEPTH_STENCIL_DESC no_depth = {.DepthEnable = FALSE, .DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO};
 
-    return SUCCEEDED(ID3D11Device_CreateVertexShader(g_device, ssao_fullscreen_vs, sizeof ssao_fullscreen_vs,
-            nullptr, &g_res.vertex)) &&
+    return wsmod_d3d11_fullscreen_make(g_device, &g_res.fullscreen) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_occlusion_ps, sizeof ssao_occlusion_ps,
             &g_res.occlusion)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_blur_across_ps, sizeof ssao_blur_across_ps,
@@ -315,9 +309,7 @@ static bool make_fixed_objects() {
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &sky_only_data, &g_res.sky_only)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply_alpha, &g_res.multiply_alpha)) &&
-        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &darken, &g_res.darken)) &&
-        SUCCEEDED(ID3D11Device_CreateRasterizerState(g_device, &raster, &g_res.raster)) &&
-        SUCCEEDED(ID3D11Device_CreateDepthStencilState(g_device, &no_depth, &g_res.no_depth));
+        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &darken, &g_res.darken));
 }
 
 /// Makes what the passes need for a target of this size: the fixed objects the first time, the occlusion
@@ -404,15 +396,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
         };
     constexpr FLOAT no_factor[4] = {};
 
-    ID3D11DeviceContext_IASetInputLayout(c, nullptr);
-    ID3D11DeviceContext_IASetPrimitiveTopology(c, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    ID3D11DeviceContext_VSSetShader(c, g_res.vertex, nullptr, 0);
-    ID3D11DeviceContext_GSSetShader(c, nullptr, nullptr, 0);
-    ID3D11DeviceContext_HSSetShader(c, nullptr, nullptr, 0);
-    ID3D11DeviceContext_DSSetShader(c, nullptr, nullptr, 0);
-    ID3D11DeviceContext_RSSetState(c, g_res.raster);
-    ID3D11DeviceContext_RSSetViewports(c, 1, &ao_viewport);
-    ID3D11DeviceContext_OMSetDepthStencilState(c, g_res.no_depth, 0);
+    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &ao_viewport);
     ID3D11DeviceContext_OMSetBlendState(c, g_res.opaque, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, constants);
     // the game's views in t0-t3 are unbound first; each pass then binds its target without a depth target (which
@@ -425,20 +409,20 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
         ID3D11ShaderResourceView* const inputs[2] = {g_scene.depth, g_scene.normal};
         ID3D11DeviceContext_PSSetShaderResources(c, 0, 2, inputs);
         ID3D11DeviceContext_PSSetShader(c, g_res.occlusion, nullptr, 0);
-        wsmod_d3d11_draw(c, 3, 0);
+        wsmod_d3d11_fullscreen_draw(c);
 
         // 2: blur across, from the first texture (t2) into the second
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[1], nullptr);
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[0]);
         ID3D11DeviceContext_PSSetShader(c, g_res.blur_across, nullptr, 0);
-        wsmod_d3d11_draw(c, 3, 0);
+        wsmod_d3d11_fullscreen_draw(c);
 
         // 3: blur down, from the second texture back into the first
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, none);
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[0], nullptr);
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[1]);
         ID3D11DeviceContext_PSSetShader(c, g_res.blur_down, nullptr, 0);
-        wsmod_d3d11_draw(c, 3, 0);
+        wsmod_d3d11_fullscreen_draw(c);
 
         if (detail) {
             // 5: the detail at the screen's size, from the depth (t0), still bound
@@ -446,13 +430,13 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
             ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
             ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[2], nullptr);
             ID3D11DeviceContext_PSSetShader(c, g_res.detail, nullptr, 0);
-            wsmod_d3d11_draw(c, 3, 0);
+            wsmod_d3d11_fullscreen_draw(c);
 
             // 6: the detail (t3) averaged into the fourth texture
             ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[3], nullptr);
             ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &g_res.view[2]);
             ID3D11DeviceContext_PSSetShader(c, g_res.detail_blur, nullptr, 0);
-            wsmod_d3d11_draw(c, 3, 0);
+            wsmod_d3d11_fullscreen_draw(c);
         }
         g_fresh = true;
         g_carried = false;
@@ -476,7 +460,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     }
     ID3D11DeviceContext_OMSetBlendState(c, blend, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetShader(c, shader, nullptr, 0);
-    wsmod_d3d11_draw(c, 3, 0);
+    wsmod_d3d11_fullscreen_draw(c);
 
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
