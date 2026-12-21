@@ -143,6 +143,7 @@ graphics_sources = files(
     'src/graphics/ssao/ssao.c',
     'src/graphics/shadows/shader_scan.c',
     'src/graphics/shadows/shadow_zoom.c',
+    'src/graphics/shadows/shadow_characters.c',
     'src/graphics/shadows/shadow_cost.c',
     'src/graphics/shadows/shadow_filter.c',
     'src/graphics/shadows/shadow_log.c',
