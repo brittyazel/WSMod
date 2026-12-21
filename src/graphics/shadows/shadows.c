@@ -318,13 +318,11 @@ static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, Ver
     if (!marked) {
         return false;
     }
-    ID3D11Buffer* bones = nullptr;
-    UINT first = 0;
-    UINT count = 0;
-    ID3D11DeviceContext1_VSGetConstantBuffers1(c1, 2, 1, &bones, &first, &count);
-    WSMOD_RELEASE(bones);
-    *rows = count;
-    return count >= CHARACTER_MIN_BONE_ROWS;
+    WSModD3D11ConstantBinding bones;
+    wsmod_d3d11_constants_get(c, c1, WSMOD_D3D11_CONSTANTS_VERTEX, 2, &bones);
+    WSMOD_RELEASE(bones.buffer); // only how much of it is bound is kept
+    *rows = bones.count;
+    return bones.count >= CHARACTER_MIN_BONE_ROWS;
 }
 
 /// After a character's draw into the map: the same draw into the character map, through the same view moved onto the
@@ -976,9 +974,7 @@ static ULONGLONG g_refit_log_next;
 
 // what before_draw changed for the draw, for after_draw to put back
 static bool g_rows_swapped;
-static ID3D11Buffer* g_saved_rows; // the game's cb1, with a reference
-static UINT g_saved_rows_first;
-static UINT g_saved_rows_count;
+static WSModD3D11ConstantBinding g_saved_rows; // the game's cb1, its buffer with a reference
 
 /// Gives back what make_refit_objects made before one of its steps failed.
 static void release_refit_objects() {
@@ -1086,25 +1082,13 @@ static const WSModD3D11ComputeSlots COMPUTE_SLOTS = {.constants = 2, .textures =
 /// @param slot  The pixel-shader slot.
 /// @return False if nothing is bound there.
 static bool bind_pixel_constants(ID3D11DeviceContext* c, const UINT slot) {
-    ID3D11Buffer* buffer = nullptr;
-    UINT first = 0;
-    UINT count = 0;
-    if (g_context1) {
-        ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, slot, 1, &buffer, &first, &count);
-    }
-    else {
-        ID3D11DeviceContext_PSGetConstantBuffers(c, slot, 1, &buffer);
-    }
-    if (!buffer) {
+    WSModD3D11ConstantBinding game;
+    wsmod_d3d11_constants_get(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, slot, &game);
+    if (!game.buffer) {
         return false;
     }
-    if (g_context1 && count) {
-        ID3D11DeviceContext1_CSSetConstantBuffers1(g_context1, 0, 1, &buffer, &first, &count);
-    }
-    else {
-        ID3D11DeviceContext_CSSetConstantBuffers(c, 0, 1, &buffer);
-    }
-    ID3D11Buffer_Release(buffer);
+    wsmod_d3d11_constants_set(c, g_context1, WSMOD_D3D11_CONSTANTS_COMPUTE, 0, &game);
+    ID3D11Buffer_Release(game.buffer);
     return true;
 }
 
@@ -1294,16 +1278,14 @@ static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
         g_near.keys[i] = key;
         g_near.rows[i] = rows;
         // each copy is a step outside the render pass in DXVK: cb0 (the map's matrix) only when its binding changed
-        ID3D11Buffer* light = nullptr;
-        UINT first = 0;
-        UINT count = 0;
-        ID3D11DeviceContext1_VSGetConstantBuffers1(g_context1, 0, 1, &light, &first, &count);
-        WSMOD_RELEASE(light); // identity only
+        WSModD3D11ConstantBinding light;
+        wsmod_d3d11_constants_get(c, g_context1, WSMOD_D3D11_CONSTANTS_VERTEX, 0, &light);
+        WSMOD_RELEASE(light.buffer); // identity only
         bool light_copied = true;
-        if (!light || light != g_near.light_buffer || first != g_near.light_first) {
+        if (!light.buffer || light.buffer != g_near.light_buffer || light.first != g_near.light_first) {
             light_copied = copy_constants(c, true, 0, 0, staging, at, 4 * 16, nullptr) == 4 * 16;
-            g_near.light_buffer = light_copied ? light : nullptr;
-            g_near.light_first = first;
+            g_near.light_buffer = light_copied ? light.buffer : nullptr;
+            g_near.light_first = light.first;
             g_near.light_at = i;
         }
         g_near.light_from[i] = g_near.light_at;
@@ -1856,34 +1838,22 @@ static void end_map_pass(ID3D11DeviceContext* c) {
 /// @param c  The immediate context, at the lighting draw.
 /// @return False if the draw has no cb1.
 static bool make_rows(ID3D11DeviceContext* c) {
-    ID3D11Buffer* game = nullptr;
-    UINT first = 0;
-    UINT count = 0;
-    if (g_context1) {
-        ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, 1, 1, &game, &first, &count);
-    }
-    else {
-        ID3D11DeviceContext_PSGetConstantBuffers(c, 1, 1, &game);
-    }
-    if (!game) {
+    WSModD3D11ConstantBinding game;
+    wsmod_d3d11_constants_get(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 1, &game);
+    if (!game.buffer) {
         return false;
     }
     // the compute pass, with the compute stage's state put back after it
     WSModD3D11ComputeState saved;
     wsmod_d3d11_compute_state_save(c, g_context1, &COMPUTE_SLOTS, &saved);
     ID3D11DeviceContext_CSSetShader(c, g_refit_res.shader, nullptr, 0);
-    if (g_context1 && count) {
-        ID3D11DeviceContext1_CSSetConstantBuffers1(g_context1, 0, 1, &game, &first, &count);
-    }
-    else {
-        ID3D11DeviceContext_CSSetConstantBuffers(c, 0, 1, &game);
-    }
+    wsmod_d3d11_constants_set(c, g_context1, WSMOD_D3D11_CONSTANTS_COMPUTE, 0, &game);
     ID3D11DeviceContext_CSSetConstantBuffers(c, 1, 1, g_zoom_on ? &g_refit_res.zoom : &g_refit_res.identity);
     ID3D11UnorderedAccessView* const views[2] = {g_refit_res.raw_view, g_refit_res.unshadowed_view};
     ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 2, views, nullptr);
     ID3D11DeviceContext_Dispatch(c, 1, 1, 1);
     wsmod_d3d11_compute_state_restore(c, g_context1, &saved);
-    ID3D11Buffer_Release(game);
+    ID3D11Buffer_Release(game.buffer);
 
     ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_refit_res.rows, (ID3D11Resource*)g_refit_res.raw);
     ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_refit_res.unshadowed,
@@ -1896,20 +1866,9 @@ static bool make_rows(ID3D11DeviceContext* c) {
 /// @param c     The immediate context.
 /// @param rows  The copy to bind: g_refit_res.rows or g_refit_res.unshadowed.
 static void bind_rows(ID3D11DeviceContext* c, ID3D11Buffer* rows) {
-    ID3D11Buffer* game = nullptr;
-    UINT first = 0;
-    UINT count = 0;
-    if (g_context1) {
-        ID3D11DeviceContext1_PSGetConstantBuffers1(g_context1, 1, 1, &game, &first, &count);
-    }
-    else {
-        ID3D11DeviceContext_PSGetConstantBuffers(c, 1, 1, &game);
-    }
+    wsmod_d3d11_constants_get(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 1, &g_saved_rows); // kept until after_draw
     ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 1, &rows);
     g_rows_swapped = true;
-    g_saved_rows = game; // keeps the reference until after_draw
-    g_saved_rows_first = first;
-    g_saved_rows_count = count;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -2704,15 +2663,8 @@ static void after_draw(ID3D11DeviceContext* c) {
         g_gbuffer_swapped = false;
     }
     if (g_rows_swapped) {
-        if (g_context1 && g_saved_rows_count) {
-            ID3D11DeviceContext1_PSSetConstantBuffers1(g_context1, 1, 1, &g_saved_rows, &g_saved_rows_first,
-                                                       &g_saved_rows_count);
-        }
-        else {
-            ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 1, &g_saved_rows);
-        }
-        WSMOD_RELEASE(g_saved_rows);
-        g_saved_rows = nullptr;
+        wsmod_d3d11_constants_set(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 1, &g_saved_rows);
+        WSMOD_RELEASE_CLEAR(g_saved_rows.buffer);
         g_rows_swapped = false;
     }
 }
