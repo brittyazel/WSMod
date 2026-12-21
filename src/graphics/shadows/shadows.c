@@ -44,6 +44,7 @@
 #include "../../platform/d3d11/constants.h"
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/readback.h"
 #include "../../platform/d3d11/textures.h"
@@ -200,14 +201,6 @@ static ULONGLONG g_pass_next;
 
 static thread_local bool g_making_own; // texture_making leaves our own textures alone
 
-/// The vertex shader the last draw into the map had, with a reference (so its address is not reused while
-/// remembered), and whether it takes a character's input: draws in a row mostly share one, and reading its mark takes
-/// a lock in DXVK. The immediate context's is g_chars.mark; each recording on another thread has its own.
-typedef struct {
-    ID3D11VertexShader* last;
-    bool marked;
-} VertexMark;
-
 static struct {
     bool made;
     bool broken;
@@ -218,7 +211,7 @@ static struct {
     float shift[2]; // its window on the map: the map's texel at its corner (whole texels, fixed for a pass)
     bool clear_due; // the lighting read the maps since it was last cleared: cleared when the map is next bound
     bool redraw; // after_draw draws the game's draw into it
-    VertexMark mark;
+    WSModD3D11MarkCache mark; // the last vertex shader into the map and its CHARACTER_VERTEX_GUID mark
     unsigned draws; // since the last debug log
     // with debug_log_cost: off every other 10-second window, to compare the frame with it and without it; and the CPU
     // time it takes (telling characters' draws apart, and drawing them again), in performance-counter ticks
@@ -288,33 +281,21 @@ static void character_map_bound(ID3D11DeviceContext* c) {
 /// @param c     The context the draw is on: the immediate one, or a deferred one it is recorded on.
 /// @param c1    The same context's ID3D11DeviceContext1; nullptr: no draw is a character's (how much of the bone
 ///              palette is bound cannot be told).
-/// @param mark  The context's cache of the last vertex shader and its mark.
+/// @param mark  The context's cache of the last vertex shader and its mark (the immediate context's is g_chars.mark;
+///              each recording on another thread has its own).
 /// @param rows  Receives how many rows of its bone palette the draw binds (left as it is when the shader is not
 ///              marked).
 /// @return True for a character's draw.
-static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, VertexMark* mark, UINT* rows) {
+static bool character_draw(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, WSModD3D11MarkCache* mark, UINT* rows) {
     if (!c1) {
         return false; // how much of the bone palette is bound cannot be told
     }
     ID3D11VertexShader* vertex = nullptr;
     ID3D11DeviceContext_VSGetShader(c, &vertex, nullptr, nullptr);
-    if (!vertex) {
-        return false;
-    }
-    bool marked;
-    if (vertex == mark->last) {
-        ID3D11VertexShader_Release(vertex); // the context keeps it
-        marked = mark->marked;
-    }
-    else {
-        BYTE data = 0;
-        UINT size = sizeof data;
-        marked = SUCCEEDED(ID3D11VertexShader_GetPrivateData(vertex, &CHARACTER_VERTEX_GUID, &size, &data)) &&
-            size == sizeof data;
-        WSMOD_RELEASE(mark->last);
-        mark->last = vertex; // keeps the reference, so its address is not reused while remembered
-        mark->marked = marked;
-    }
+    BYTE data = 0;
+    const bool marked = wsmod_d3d11_mark_cached(mark, (ID3D11DeviceChild*)vertex, &CHARACTER_VERTEX_GUID, &data,
+                                                sizeof data);
+    WSMOD_RELEASE(vertex); // the context keeps it, and the cache holds a reference of its own
     if (!marked) {
         return false;
     }
@@ -639,9 +620,7 @@ static void census_capture(ID3D11DeviceContext* c) {
 static void checksum_hex(ID3D11DeviceChild* shader, char hex[33]) {
     snprintf(hex, 33, "unknown");
     unsigned char checksum[16];
-    UINT size = sizeof checksum;
-    if (shader && SUCCEEDED(ID3D11DeviceChild_GetPrivateData(shader, &CHECKSUM_GUID, &size, checksum)) &&
-        size == sizeof checksum) {
+    if (wsmod_d3d11_mark_get(shader, &CHECKSUM_GUID, checksum, sizeof checksum)) {
         for (int i = 0; i < 16; i++) {
             snprintf(hex + i * 2, 3, "%02x", checksum[i]);
         }
@@ -2382,13 +2361,13 @@ static void filter_draw_seen(ID3D11DeviceContext* c) {
 static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
     if (g_log_shadow && size >= 20) {
-        (void)ID3D11PixelShader_SetPrivateData(shader, &CHECKSUM_GUID, 16, (const unsigned char*)bytecode + 4);
+        (void)wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &CHECKSUM_GUID, (const unsigned char*)bytecode + 4, 16);
     }
     if (!wsmod_shader_scan_compares(bytecode, size)) {
         return;
     }
     const BYTE mark = 1;
-    if (SUCCEEDED(ID3D11PixelShader_SetPrivateData(shader, &READS_SHADOW_GUID, sizeof mark, &mark)) &&
+    if (wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &READS_SHADOW_GUID, &mark, sizeof mark) &&
         atomic_fetch_add(&g_shadow_shaders, 1) == 0) {
         wsmod_log("shadows: the game made its first pixel shader that reads a shadow map");
     }
@@ -2404,11 +2383,11 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                                ID3D11VertexShader* shader) {
     if (g_log_shadow && size >= 20) {
-        (void)ID3D11VertexShader_SetPrivateData(shader, &CHECKSUM_GUID, 16, (const unsigned char*)bytecode + 4);
+        (void)wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &CHECKSUM_GUID, (const unsigned char*)bytecode + 4, 16);
     }
     if ((g_characters || g_log_shadow) && wsmod_shader_scan_character_vertex(bytecode, size)) {
         const BYTE mark = 1;
-        (void)ID3D11VertexShader_SetPrivateData(shader, &CHARACTER_VERTEX_GUID, sizeof mark, &mark);
+        (void)wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &CHARACTER_VERTEX_GUID, &mark, sizeof mark);
     }
 }
 
@@ -2526,47 +2505,28 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
         return;
     }
     g_other_readers[g_other_reader_count++] = shader;
-    unsigned char checksum[16] = {};
-    UINT size = sizeof checksum;
-    char hex[33] = "unknown";
-    if (SUCCEEDED(ID3D11PixelShader_GetPrivateData(shader, &CHECKSUM_GUID, &size, checksum)) &&
-        size == sizeof checksum) {
-        for (int i = 0; i < 16; i++) {
-            snprintf(hex + i * 2, 3, "%02x", checksum[i]);
-        }
-    }
+    char hex[33];
+    checksum_hex((ID3D11DeviceChild*)shader, hex);
     wsmod_log("shadows: the map is bound (t%d) to a draw whose pixel shader does not compare: shader %p, checksum %s",
               slot, (void*)shader, hex);
 }
 
-// reads_shadow's answer for the last shader it looked at
-static ID3D11PixelShader* g_last_shader; // the shader the last draw had, with a reference (so its address is not
-static bool g_last_marked; // reused by another while it is remembered), and whether it reads a shadow map
+// reads_shadow's cache: the last draw's pixel shader and its READS_SHADOW_GUID mark
+static WSModD3D11MarkCache g_reads_shadow_cache;
 
-/// Whether the draw's pixel shader reads a shadow map (marked by pixel_shader_made when the game made it). The last
-/// shader's answer is kept, as draws in a row mostly share one.
+/// Whether the draw's pixel shader reads a shadow map (marked by pixel_shader_made when the game made it), through
+/// g_reads_shadow_cache: draws in a row mostly share a shader.
 ///
 /// @param c       The immediate context.
-/// @param shader  Receives the bound pixel shader, identity only (g_last_shader keeps the reference); nullptr if none.
+/// @param shader  Receives the bound pixel shader, identity only (the cache keeps a reference); nullptr if none.
 /// @return True if it is marked.
 static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
     *shader = nullptr;
     ID3D11DeviceContext_PSGetShader(c, shader, nullptr, nullptr);
-    if (!*shader) {
-        return false;
-    }
-    // draws in a row mostly share a shader, and reading its mark takes a lock in DXVK
-    if (*shader == g_last_shader) {
-        ID3D11PixelShader_Release(*shader); // the context keeps it
-        return g_last_marked;
-    }
     BYTE mark = 0;
-    UINT size = sizeof mark;
-    const bool marked = SUCCEEDED(ID3D11PixelShader_GetPrivateData(*shader, &READS_SHADOW_GUID, &size, &mark)) &&
-        size == sizeof mark;
-    WSMOD_RELEASE(g_last_shader);
-    g_last_shader = *shader; // keeps the reference PSGetShader gave
-    g_last_marked = marked;
+    const bool marked = wsmod_d3d11_mark_cached(&g_reads_shadow_cache, (ID3D11DeviceChild*)*shader,
+                                                &READS_SHADOW_GUID, &mark, sizeof mark);
+    WSMOD_RELEASE(*shader); // the context keeps it, and the cache holds a reference of its own
     return marked;
 }
 
@@ -2769,7 +2729,7 @@ typedef struct {
     MapPass pass; // its game_raster, when swapped, with a reference of its own
     bool characters; // the characters near the player are drawn into the character map
     ID3D11DeviceContext1* context1; // the deferred context's, with a reference (for the bone palette's size)
-    VertexMark mark;
+    WSModD3D11MarkCache mark;
     bool redraw; // after_recorded_draw draws the draw into the character map
     UINT seen[NEAR_KEPT]; // how many draws each kept draw's buffers and counts drew, for g_near.kept_seen
     unsigned draws; // drawn into the character map, for g_chars.draws
@@ -2832,7 +2792,7 @@ static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void*
         g_near.kept_seen[i] += recording->seen[i];
     }
     g_chars.draws += recording->draws;
-    WSMOD_RELEASE(recording->mark.last);
+    wsmod_d3d11_mark_cache_clear(&recording->mark);
     WSMOD_RELEASE(recording->context1);
     free(recording);
 }

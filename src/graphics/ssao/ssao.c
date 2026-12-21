@@ -44,6 +44,7 @@
 #include "../../platform/d3d11/constants.h"
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
@@ -926,35 +927,19 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
 }
 
 /// current_shader's cache: the last draw's pixel shader and the mark pixel_shader_made left on it (ROLE_GUID).
-static ID3D11PixelShader* g_last_shader; // the shader the last draw had, with a reference (so its address is not
-static WSModLightingShader g_last_role; // reused by another while it is remembered), and its mark
+static WSModD3D11MarkCache g_role_cache;
 
-/// Which lighting shader the draw binds, from the mark pixel_shader_made left on it. The last shader's answer is
-/// kept, as draws in a row mostly share one.
+/// Which lighting shader the draw binds, from the mark pixel_shader_made left on it (through g_role_cache: draws in
+/// a row mostly share a shader).
 ///
-/// @param c      The game's immediate context.
-/// @param bound  Receives the bound pixel shader, with a reference, or nullptr.
+/// @param c  The game's immediate context.
 /// @return Its role and variant; role WSMOD_LIGHTING_NONE (variant -1) for any other shader, or none.
-static WSModLightingShader current_shader(ID3D11DeviceContext* c, ID3D11PixelShader** bound) {
+static WSModLightingShader current_shader(ID3D11DeviceContext* c) {
     WSModLightingShader shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
-    *bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, bound, nullptr, nullptr);
-    if (!*bound) {
-        return shader;
-    }
-    // draws in a row mostly share a shader, and reading its mark takes a lock in DXVK
-    if (*bound == g_last_shader) {
-        return g_last_role;
-    }
-    UINT size = sizeof shader;
-    if (FAILED(ID3D11PixelShader_GetPrivateData(*bound, &ROLE_GUID, &size, &shader)) || size != sizeof shader) {
-        const WSModLightingShader none = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
-        shader = none;
-    }
-    WSMOD_RELEASE(g_last_shader);
-    ID3D11PixelShader_AddRef(*bound);
-    g_last_shader = *bound;
-    g_last_role = shader;
+    ID3D11PixelShader* bound = nullptr;
+    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
+    (void)wsmod_d3d11_mark_cached(&g_role_cache, (ID3D11DeviceChild*)bound, &ROLE_GUID, &shader, sizeof shader);
+    WSMOD_RELEASE(bound); // the context keeps it, and the cache holds a reference of its own
     return shader;
 }
 
@@ -999,9 +984,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         g_carried = false;
         g_normal_bound = false;
     }
-    ID3D11PixelShader* bound = nullptr;
-    WSModRoundDraw draw = {.shader = current_shader(c, &bound)};
-    WSMOD_RELEASE(bound); // the context keeps it; only its mark was needed
+    WSModRoundDraw draw = {.shader = current_shader(c)};
     ID3D11RenderTargetView* lit = nullptr;
     if (draw.shader.role != WSMOD_LIGHTING_NONE) {
         describe_draw(c, &draw, &lit);
@@ -1120,7 +1103,7 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
                               ID3D11PixelShader* shader) {
     const WSModLightingShader found = wsmod_lighting_shader(bytecode, size);
     if (found.role == WSMOD_LIGHTING_NONE ||
-        FAILED(ID3D11PixelShader_SetPrivateData(shader, &ROLE_GUID, sizeof found, &found))) {
+        !wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &ROLE_GUID, &found, sizeof found)) {
         return;
     }
     atomic_fetch_add(&g_lighting_shaders, 1);

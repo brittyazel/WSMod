@@ -10,6 +10,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 
@@ -36,10 +37,8 @@ static WSModLandDetail g_detail = {.scale = 8.0f, .strength = 1.0f, .reach = 2.0
 static atomic_bool g_said_patched;
 static atomic_bool g_said_failed;
 
-// the shader the last draw had (with a reference, so its address is not reused while it is remembered) and the one
-// drawn in its place (nullptr: the game's); only touched on the thread that renders
-static ID3D11PixelShader* g_last_shader;
-static ID3D11PixelShader* g_last_detail;
+// the shader the last draw had and the one drawn in its place (detail_for); only touched on the thread that renders
+static WSModD3D11MarkCache g_detail_cache;
 
 /// When the game makes a pixel shader: if it is a terrain shader, makes it again with detail and keeps that on it.
 ///
@@ -73,7 +72,7 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
         }
         return;
     }
-    if (FAILED(ID3D11PixelShader_SetPrivateDataInterface(shader, &DETAIL_GUID, (const IUnknown*)detail))) {
+    if (!wsmod_d3d11_mark_set_interface((ID3D11DeviceChild*)shader, &DETAIL_GUID, (IUnknown*)detail)) {
         WSMOD_RELEASE(detail);
         return;
     }
@@ -90,13 +89,8 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 /// @param bound  The game's pixel shader.
 /// @return The patched shader, without a reference of its own, or nullptr for none.
 static ID3D11PixelShader* kept_detail(ID3D11PixelShader* bound) {
-    ID3D11PixelShader* detail = nullptr;
-    UINT size = sizeof detail;
-    if (FAILED(ID3D11PixelShader_GetPrivateData(bound, &DETAIL_GUID, &size, &detail)) || size != sizeof detail) {
-        detail = nullptr;
-    }
-    WSMOD_RELEASE(detail); // GetPrivateData added a reference; the game's shader holds one for as long as it lives
-    return detail;
+    IUnknown* detail = wsmod_d3d11_mark_interface((ID3D11DeviceChild*)bound, &DETAIL_GUID);
+    return (ID3D11PixelShader*)detail;
 }
 
 /// The shader to draw with in place of `bound`, from what pixel_shader_made kept on it. The last shader's answer
@@ -105,15 +99,8 @@ static ID3D11PixelShader* kept_detail(ID3D11PixelShader* bound) {
 /// @param bound  The game's pixel shader.
 /// @return The patched shader, or nullptr for none.
 static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
-    if (bound == g_last_shader) {
-        return g_last_detail;
-    }
-    ID3D11PixelShader* detail = kept_detail(bound);
-    WSMOD_RELEASE(g_last_shader);
-    ID3D11PixelShader_AddRef(bound);
-    g_last_shader = bound;
-    g_last_detail = detail;
-    return detail;
+    IUnknown* detail = wsmod_d3d11_mark_interface_cached(&g_detail_cache, (ID3D11DeviceChild*)bound, &DETAIL_GUID);
+    return (ID3D11PixelShader*)detail;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -247,7 +234,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     ID3D11PixelShader* bound = nullptr;
     ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
     ID3D11PixelShader* detail = bound ? detail_for(bound) : nullptr;
-    WSMOD_RELEASE(bound); // the context keeps it, and g_last_shader holds a reference
+    WSMOD_RELEASE(bound); // the context keeps it, and g_detail_cache holds a reference
     if (g_log_cost && !cost_step(c, detail != nullptr)) {
         return nullptr;
     }
