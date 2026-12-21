@@ -7,9 +7,8 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
   them. `src/utils/` holds small generic helpers that depend on nothing else in the project. `src/platform/` is
   the dangerous base: everything that touches Windows, the game's code or Direct3D 11, including the shared hooks
   features register with instead of hooking the same function each. `src/core/` is WSMod's own rules, built on
-  those without touching Windows: the feature contract and settings files, the command-line chain, patches, the mod
-  loader. `src/features/<name>/` is
-  one feature (a fix or an enhancement) per folder, built on the layers below. `src/startup.c` orders them all at startup. A feature is never implemented inside the core or
+  those without touching Windows: the feature contract and settings files, the command-line chain, the mod loader.
+  `src/features/<name>/` is one feature (a fix or an enhancement) per folder, built on the layers below. `src/startup.c` orders them all at startup. A feature is never implemented inside the core or
   platform, the core never names a feature, and features never include each other. Core code never calls Windows
   itself; a feature may include Windows headers to write the detour for a system API. Anything in `src/utils/`
   must be generic, with no loader-specific knowledge. `scripts/check_layering.sh` (run by
@@ -21,7 +20,7 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
     to look. Shared constants and types go in the header too.
   - *Private* functions are `static` in the `.c`, with short unprefixed names (`parse_key`, `load_one`).
     Private state is a file-scope `static` variable (`g_` prefix), and private constants stay in the `.c`.
-  - Types that carry plain data (`WSModManifest`, `WSModBytePattern`) have public fields. A handle whose
+  - Types that carry plain data (`WSModBytePattern`, `WSModIniSection`) have public fields. A handle whose
     contents callers must not touch is opaque: declare `typedef struct WSModDll WSModDll;` in the header and
     define the struct only in the `.c`.
   - The build enforces this: `-Wmissing-prototypes` fails on a non-`static` function that no header
@@ -55,7 +54,8 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 - **C23 for the loader.** Mods may be C or C++ (see `examples/example_trace_cpp/`).
 - **Warnings are errors.** The build uses `-Wall -Wextra -Werror`; keep it clean.
 - **Addresses are RVAs**, never absolute (the image base can move).
-- **Verify patches.** A byte patch must carry an `expect` pattern and be refused on mismatch.
+- **Check game code before changing it.** A hook or a code write checks the bytes it expects at the address first
+  and changes nothing on a mismatch.
 
 ## Build and test
 ```

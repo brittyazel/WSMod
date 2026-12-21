@@ -414,8 +414,6 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     wsmod_d3d11_state_read(g_state, immediate);
     wsmod_game_renderer_unlock(&holder);
     g_fork_renderer = renderer;
-    WSModWorkRange shares[WSMOD_MAX_RECORDERS];
-    wsmod_work_share(count, recorders, weight, context, shares);
     // written before the pool's threads are woken, which makes them visible to them
     g_way = recorders > 1 ? way : WSMOD_FORK_SHARES;
     bool streamed = false;
@@ -450,6 +448,11 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
             atomic_store_explicit(&g_piece_ready[p], false, memory_order_relaxed);
         }
         atomic_store_explicit(&g_next_piece, 0, memory_order_relaxed);
+    }
+    // the shares by weight, only for the way that uses them: the others set each recorder's share as it records
+    WSModWorkRange shares[WSMOD_MAX_RECORDERS] = {};
+    if (g_way == WSMOD_FORK_SHARES) {
+        wsmod_work_share(count, recorders, weight, context, shares);
     }
     g_count = count;
     const size_t chunk = count / (recorders * RUNS_PER_RECORDER);

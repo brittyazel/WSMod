@@ -38,6 +38,10 @@ static constexpr uint8_t D3D11_CALL_BYTES[] = {
         0x85, 0xc0, // test eax, eax
         0x75, 0x05, // jne +5
     };
+/// The room in the game's path buffer, in characters with the terminator (`mov edi, 0x104` in FUN_140276670), and
+/// the most the game adds to the folder: "\\d3d11.dll", 10 characters.
+static constexpr UINT GAME_PATH_ROOM = 260;
+static constexpr UINT LONGEST_NAME_ADDED = 10;
 /// Each call's return address: the byte after the 6-byte call, which starts 2 bytes into its run.
 static constexpr uint32_t DXGI_RETURN_RVA = DXGI_CALL_RVA + 8;
 static constexpr uint32_t D3D11_RETURN_RVA = D3D11_CALL_RVA + 8;
@@ -129,6 +133,11 @@ void wsmod_game_dxvk_load_install() {
     }
     *slash = L'\0';
     g_game_folder_length = (UINT)(slash - g_game_folder);
+    if (g_game_folder_length + LONGEST_NAME_ADDED >= GAME_PATH_ROOM) {
+        wsmod_log("dxvk_load: the game's folder's path is too long for the game to add \\d3d11.dll to it (%u "
+                  "characters), it loads the system's DirectX", g_game_folder_length);
+        return;
+    }
     g_dxgi_return = wsmod_game_image_rva_to_ptr(DXGI_RETURN_RVA, 1);
     g_d3d11_return = wsmod_game_image_rva_to_ptr(D3D11_RETURN_RVA, 1);
     if (!wsmod_hook_install_api(L"kernel32.dll", "GetSystemDirectoryW", (void*)get_system_directory_detour,

@@ -9,6 +9,9 @@
 
 #include <windows.h>
 
+/// The furthest a real DLL's PE headers start into the file; keeps the offsets below from overflowing a LONG.
+static constexpr LONG MAX_HEADERS_OFFSET = 0x10000000;
+
 /// Loads the DLL and reports GetLastError if it fails. LOAD_WITH_ALTERED_SEARCH_PATH looks for the DLLs it needs
 /// in its own folder first (a mod's own helpers, or a C++ runtime shipped beside it), not only the game's.
 WSModDll* wsmod_dll_load(const char* path, unsigned long* error) {
@@ -48,7 +51,8 @@ bool wsmod_dll_file_is_x64(const char* path) {
     DWORD signature = 0;
     IMAGE_FILE_HEADER header;
     const bool read = read_at(file, 0, &dos, sizeof dos) && dos.e_magic == IMAGE_DOS_SIGNATURE &&
-        dos.e_lfanew > 0 && read_at(file, dos.e_lfanew, &signature, sizeof signature) &&
+        dos.e_lfanew > 0 && dos.e_lfanew < MAX_HEADERS_OFFSET &&
+        read_at(file, dos.e_lfanew, &signature, sizeof signature) &&
         read_at(file, dos.e_lfanew + (LONG)sizeof signature, &header, sizeof header);
     CloseHandle(file);
     return read && signature == IMAGE_NT_SIGNATURE && header.Machine == IMAGE_FILE_MACHINE_AMD64 &&
