@@ -81,10 +81,11 @@ utils_sources = files(
     'src/utils/text.c'
 )
 
-# src/core/: WSMod's own rules: the feature contract, settings files, command-line chain, patches and mod loader.
+# src/core/: WSMod's own rules: the feature contract, settings files, command-line chain, DXVK and mod loader.
 # Built only on utils and the platform API, with no Windows headers; it never names a feature.
 core_sources = files(
     'src/core/command_line.c',
+    'src/core/dxvk_load.c',
     'src/core/job_system.c',
     'src/core/mod_loader.c',
     'src/core/settings.c'

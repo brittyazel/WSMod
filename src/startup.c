@@ -1,8 +1,9 @@
 // startup.c - what runs when, at startup
 //
-// Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook runs the shipped
-// features (the lists in features/registry.c, performance/registry.c, then graphics/registry.c), then loads the mods,
-// and continues into the real entry point. This keeps real work out of DllMain, which runs under the loader lock.
+// Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook has the game use
+// DXVK from its folder if it is there (core/dxvk_load), runs the shipped features (the lists in
+// features/registry.c, performance/registry.c, then graphics/registry.c), then loads the mods, and continues into the
+// real entry point. This keeps real work out of DllMain, which runs under the loader lock.
 // This file only decides what runs and when; the work itself is in core and features.
 //
 // SPDX-License-Identifier: MIT
@@ -11,6 +12,7 @@
 #include "startup.h"
 
 #include "core/command_line.h"
+#include "core/dxvk_load.h"
 #include "core/mod_loader.h"
 #include "core/settings.h"
 #include "features/registry.h"
@@ -95,13 +97,14 @@ static void apply_features() {
     run_features(features, count);
 }
 
-/// Runs in place of the game's entry point, applies the features and loads the mods, then continues into
-/// the real entry point.
+/// Runs in place of the game's entry point, sets DXVK up, applies the features and loads the mods, then continues
+/// into the real entry point.
 ///
 /// @return Whatever the real entry point returns.
 static uint32_t entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
     wsmod_log("startup: the process was started with command line: %ls", wsmod_process_command_line());
+    wsmod_dxvk_load_install(); // before the features: their D3D11 hooks load d3d11.dll and dxgi.dll
     apply_features();
     wsmod_command_line_commit(); // the features that change the command line have each added a step
     wsmod_mod_loader_load_all();
