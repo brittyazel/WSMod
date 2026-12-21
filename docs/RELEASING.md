@@ -6,6 +6,9 @@ and a passing test run.
 ## Steps
 1. Make sure `main` is green in CI.
 2. Set `version` in `meson.build` (e.g. `0.2.0`) and commit it.
+   Players' `settings.ini` and `diagnostics.ini` are made anew for the new version (the old ones kept as backups), so
+   check that every default the release changes has a `WSModDefaultChange` in its feature's `changed_defaults`, with
+   this version: otherwise an older file's old default is kept as if the player had chosen it.
 3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`. The tag **must** equal `v` + the `meson.build`
    version, or the workflow stops before building.
 4. The `release` workflow builds, runs the host and Wine tests, runs `scripts/package_release.sh`, and

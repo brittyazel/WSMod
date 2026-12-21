@@ -299,6 +299,12 @@ static void apply(const WSModIniSection* settings) {
               atomic_load(&g_always_signal) ? "; off for now (wsmod\\job_signals_off is there)" : "");
 }
 
+/// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {.version = "0.2.0", .key = "enabled", .value = "no"},
+        {},
+    };
+
 const WSModFeature wsmod_job_signals_feature = {
         .name = "job_signals",
         .enabled_by_default = true,
@@ -306,5 +312,6 @@ const WSModFeature wsmod_job_signals_feature = {
         .default_settings = nullptr,
         .diagnostics_settings = WSMOD_JOB_SIGNALS_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_JOB_SIGNALS_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

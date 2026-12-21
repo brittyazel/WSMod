@@ -109,6 +109,11 @@ bool wsmod_files_create_text(const char* path, const char* text) {
     return ok;
 }
 
+/// MoveFileExA without MOVEFILE_REPLACE_EXISTING, so an existing `to` makes it fail.
+bool wsmod_files_rename(const char* from, const char* to) {
+    return MoveFileExA(from, to, 0) != 0;
+}
+
 /// Resets the timing and `on`, and builds the full path with wsmod_files_install_path; the path is left empty if that
 /// fails.
 bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, const uint64_t interval_ms) {

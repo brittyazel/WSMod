@@ -491,6 +491,12 @@ static void apply(const WSModIniSection* settings) {
               threads, options.debug_check ? " (check mode: each is evaluated again the game's way)" : "");
 }
 
+/// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {.version = "0.2.0", .key = "enabled", .value = "no"},
+        {},
+    };
+
 const WSModFeature wsmod_parallel_poses_feature = {
         .name = "parallel_poses",
         .enabled_by_default = true,
@@ -498,5 +504,6 @@ const WSModFeature wsmod_parallel_poses_feature = {
         .default_settings = WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_PARALLEL_POSES_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

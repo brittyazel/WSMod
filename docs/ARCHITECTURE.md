@@ -83,7 +83,7 @@ command line).
 | `game/render_sort` | the one hook on the render queue's sort `FUN_1407c2470` (checks the function's first bytes before hooking): features register handlers that run in the order registered until one deals with the list (sorts it as the game would, or leaves it as it is), else the game sorts it; it also keeps each thread's count and time of sorts, for timing a pass; and the queue's layout that the features walking its lists share (passes, an item's mask, handler, links, model and submesh, the handler's draw slot) |
 | `hook` | detours by RVA or by exported system function (its DLL loaded first if the game has not yet), a thin wrapper over MinHook; and a list of game functions hooked as one (`wsmod_hook_list_install`: all created and queued, then enabled together with `MH_ApplyQueued` in one pause of the other threads, or, if any fails, every one taken out again), for a feature whose detours only work together |
 | `d3d11/hooks` | one set of hooks on the game's Direct3D 11 device (`D3D11CreateDevice`, then by address the device's `CreatePixelShader`, `CreateVertexShader` and `CreateTexture2D`, the immediate context's four draws and two `OMSetRenderTargets` calls), shared by the features that change the rendering: each registers a listener, and one listener's draw callback can swap the pixel shader for that draw. The draw being made (which call, and its arguments) can be asked for during the callbacks, and made again without the hooks (`wsmod_d3d11_redraw`), for a feature that draws one of the game's draws into a target of its own. Draws on a deferred context given to `wsmod_d3d11_watch_deferred` (the game's draws that `parallel_draws` records on other threads; the deferred contexts' draw calls are hooked too when they are not the immediate context's) go only to a separate, thread-safe callback, `before_recorded_draw`, which can swap the pixel shader too; the other callbacks see the immediate context's draws only. Right before such draws are played back on the immediate context, `wsmod_d3d11_playing_back` tells each listener's `before_played_back` (`terrain_fine_detail` times the playback there with `debug_log_cost`); until `wsmod_d3d11_played_back`, the immediate context's draws and target binds are not passed to the listeners, as Windows' D3D11 runtime plays a command list back through the immediate context's own methods when the driver does not record command lists itself (AMD's), and the listeners had those draws when they were recorded; after it, `wsmod_d3d11_played_back` tells each listener's `after_played_back`, for a listener that notes when the game draws into its targets (`ssao`, `shadows`). Around each recording, `recording_allowed` lets a listener have a pass drawn on the immediate context instead (shadows while `debug_log_shadow` reads every draw), `recording_begin` gives it state of its own for that deferred context, started from what it keeps for the immediate context (passed to `before_recorded_draw`; `recording_end` frees it); `before_recorded_draw` is given the draw's arguments, and `after_recorded_draw` comes after it, for a listener that draws it again (`wsmod_d3d11_redraw` and `wsmod_d3d11_set_targets` work on a watched deferred context too). `wsmod_d3d11_context1` gives a context's `ID3D11DeviceContext1`, for constant buffers bound with an offset. Two more sets are hooked only when a listener has a callback for them (`frame_probe` does), so the others do not pay for them: the immediate context's `Dispatch`, clears and copies, passed on only when the game's own code makes them (not a feature's, nor a command list's playback); and `CreateDXGIFactory`/`CreateDXGIFactory1`, through which the game's swap chain's `Present`, `Present1` (once a frame, as DXVK's `Present` calls it) and `ResizeBuffers` are hooked. `texture_made` follows every texture made. MinHook cannot hook a function twice, so without it two such features could not be on together |
-| `files` | install-folder paths; read, list, test for and create (never overwrite) text files; switch files (on while there, or asking once when they appear, looked for at most once an interval), and a thread that watches one of the asking kind and acts each time its file appears (`stack_dump`, `frame_probe`) |
+| `files` | install-folder paths; read, list, test for and create (never overwrite) text files, and rename one (never onto another); switch files (on while there, or asking once when they appear, looked for at most once an interval), and a thread that watches one of the asking kind and acts each time its file appears (`stack_dump`, `frame_probe`) |
 | `dll` | load a DLL (a mod, by its path) and look up its exports; check a DLL file is 64-bit without loading it |
 | `process` | the real command line, the machine's physical cores, and the logical CPUs as `GetSystemInfo` reports them |
 | `spin` | one round of a short wait for another thread: the CPU paused for the first rounds, then the time slice given away |
@@ -106,8 +106,9 @@ command line).
 
 | Module | Job | Host-tested |
 |---|---|---|
-| `feature` | the contract a feature implements (`WSModFeature`: its name, default settings, known keys and an `apply` function) | n/a (header only) |
-| `settings` | read or create `wsmod/settings.ini` and `wsmod/diagnostics.ini` from the features' defaults (a new diagnostics.ini keeps what settings.ini sets), parse them, warn about typos and about a key the two set differently, hand each feature its section (diagnostics.ini looked in first) | no (the parsing is `utils/ini`, which is) |
+| `feature` | the contract a feature implements (`WSModFeature`: its name, default settings, known keys, the defaults it changed (`WSModDefaultChange`) and an `apply` function) | n/a (header only) |
+| `settings_update` | what an update of the settings files keeps: the version on a file's first line, and whether an older file's value is the player's or a changed default's old value | yes |
+| `settings` | read or create `wsmod/settings.ini` and `wsmod/diagnostics.ini` from the features' defaults (a new diagnostics.ini keeps what settings.ini sets), replace a file another version made with a new one that keeps the player's values (the old one renamed to a backup), parse them, warn about typos and about a key the two set differently, hand each feature its section (diagnostics.ini looked in first) | no (the parsing is `utils/ini`, which is) |
 | `command_line` | the chain of steps that change the command line the game sees: features add steps, startup commits them once (one hook, however many features) | no |
 | `job_system` | the game's job system's worker count as `job_workers` set it at startup (it runs first; 0 when it is off), which the other features' `auto` thread counts follow, and the one rule for those counts (`wsmod_job_system_threads`: the main thread counted, so `auto` with 8 workers is the main thread and 7 of WSMod's; capped at the logical CPUs and 32) | n/a (a stored number) |
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
@@ -158,7 +159,18 @@ they are changed from then on; a key set differently in the two is logged, with 
 feature is on when the file does not say is its `enabled_by_default`: on for a change most users want (the custom
 server, `url_mapper`, `ssao`, `shadows`, `terrain_fine_detail`, and every performance feature, the experimental ones included until a problem is reported), off for a diagnostic (`stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`). The rules:
 
-- The files are never overwritten. A feature missing from them keeps its defaults, including on or off.
+- Each file starts with the version that made it (`# WSMod <version> settings`, or `diagnostics`). A file another
+  version made (or one too old to say) is replaced at startup: renamed to `<file>.<version>.bak` (`.unversioned.bak`
+  for no version; `.<version>.<n>.bak` when that is taken) and made anew from the features' texts, with each value the
+  old file sets for a key that still exists. A value is carried unless the feature lists the key in
+  `changed_defaults` (`WSModDefaultChange`: the old default, and the first version with the new one) and the value is
+  that old default in a file older than the change; then the new default is written (`core/settings_update`, host-
+  tested). A new diagnostics.ini also takes the debugging keys an older settings.ini set, from the replaced copy when
+  settings.ini was just updated. Otherwise a file is never written: a feature missing from it keeps its defaults,
+  including on or off.
+- **Changing a default:** add a `WSModDefaultChange` to the feature's `changed_defaults` with the release that ships
+  it and the old value (the six performance features' `enabled = no`, changed in 0.2.0, are the example). Without it,
+  an older file's old default would be carried over as if the player had chosen it.
 - A syntax error rejects the whole file. Each feature is then handed an unusable section
   (`wsmod_ini_section_usable` is false) and normally carries on with its defaults; a feature for which that would
   be unsafe, like `custom_server`, checks it and does nothing.
@@ -209,8 +221,8 @@ features need the same hook, it becomes a shared one in platform that each regis
 
 - `tests/` mirrors `src/`: the host tests of `src/<path>/<module>.c` are in `tests/<path>/test_<module>.c`, each a
   program of its own built with ASan and UBSan and linked with only `src/utils/` and the modules it tests (`meson test
-  -C buildDir --suite host`, or one by name, such as `ssao/rounds`). They cover `byte_pattern`, `text`, `ini`,
-  `cmdline` and `dxbc` (utils); the `args_fixer` rule `strip_program_name`; every feature's `options` (each
+  -C buildDir --suite host`, or one by name, such as `ssao/rounds`). They cover `byte_pattern`, `text`, `ini`, `version`,
+  `cmdline` and `dxbc` (utils); `settings_update` (core: a file's version line, and which old values an update keeps); the `args_fixer` rule `strip_program_name`; every feature's `options` (each
   key shown in its default text, the text reading back as the defaults, and each feature's ranges and bad values,
   with the shared checks in `tests/support/options_check.c`); `cmdline_supply` (`custom_server`); `event_format`
   (`event_tracer`); `message_patch` (`message_injector`); `number_list` and `packed_world` (`packet_log`);
@@ -225,6 +237,8 @@ features need the same hook, it becomes a shared one in platform that each regis
   hook runs and passes the call through; and settings.ini: it is created with every feature's
   defaults on first start, an edited file is used and kept, the uniform `enabled` switches a feature off, typos are
   warned about, a bad value or a broken file stops only the custom server's supplying;
+  an update: older files kept as backups and made anew with the player's values, a changed default taking its new
+  value, done once, the next free backup name;
   and the Custom Server setting: normal command-line arguments (`/auth host ...`) work with or without the file.
 
 ## Not done yet

@@ -612,6 +612,12 @@ static void apply(const WSModIniSection* settings) {
               starts_moved ? ", and the loads are started on a thread of WSMod's" : "");
 }
 
+/// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {.version = "0.2.0", .key = "enabled", .value = "no"},
+        {},
+    };
+
 const WSModFeature wsmod_texture_jobs_feature = {
         .name = "texture_jobs",
         .enabled_by_default = true,
@@ -619,5 +625,6 @@ const WSModFeature wsmod_texture_jobs_feature = {
         .default_settings = WSMOD_TEXTURE_JOBS_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_TEXTURE_JOBS_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_TEXTURE_JOBS_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

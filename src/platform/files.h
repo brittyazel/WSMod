@@ -55,6 +55,14 @@ constexpr int WSMOD_MAX_PATH = 260;
 /// @return False if the file already exists or cannot be written.
 [[nodiscard]] bool wsmod_files_create_text(const char* path, const char* text);
 
+/// Call to give a file a new name, such as keeping an old settings file as a backup. It never replaces a file that
+/// is already there.
+///
+/// @param from  Full path of the file.
+/// @param to    Full path it gets; nothing may be there yet.
+/// @return False if `from` is missing, something is already at `to`, or the rename fails.
+[[nodiscard]] bool wsmod_files_rename(const char* from, const char* to);
+
 /// A file in the install folder that turns something on while it is there, or asks for something once when it
 /// appears, looked for at most once an interval (looking costs a call into the file system).
 typedef struct {

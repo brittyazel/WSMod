@@ -20,6 +20,15 @@
 
 #include "../utils/ini.h"
 
+/// A default a feature changed in a release. A settings file made by an older version (or by one too old to say)
+/// wrote `value` for `key` as the default, so when such a file is updated, a value still equal to `value` is taken as
+/// that old default, not as the player's choice, and the new file gets the new default instead.
+typedef struct {
+    const char* version; ///< The first version whose files have the new default; nullptr ends a list.
+    const char* key; ///< The key, in the feature's section (`enabled` too).
+    const char* value; ///< The default it had before.
+} WSModDefaultChange;
+
 /// One feature. Define it in the feature's own folder and list it in its folder's registry.c (src/features/,
 /// src/performance/ or src/graphics/).
 typedef struct WSModFeature {
@@ -47,6 +56,10 @@ typedef struct WSModFeature {
     /// The keys the feature understands, ending with a nullptr, or nullptr if it has none. `enabled` is always known.
     /// The core warns about any other key in the feature's section, to catch typos.
     const char* const* keys;
+
+    /// The defaults the feature has changed (see WSModDefaultChange), ending with an entry whose version is nullptr;
+    /// nullptr if none. Add one whenever a release changes a default, so an updated settings file takes the new one.
+    const WSModDefaultChange* changed_defaults;
 
     /// Called once, on the game's main thread, just before the game's own entry point runs, with the feature's
     /// section of settings.ini. It must never fail the caller: log the problem, leave the game as it was and

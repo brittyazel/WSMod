@@ -81,6 +81,12 @@ static void apply(const WSModIniSection* settings) {
               "(%u threads besides the main one), the models' once their draw's static data is set up", threads);
 }
 
+/// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {.version = "0.2.0", .key = "enabled", .value = "no"},
+        {},
+    };
+
 const WSModFeature wsmod_parallel_draws_feature = {
         .name = "parallel_draws",
         .enabled_by_default = true,
@@ -88,5 +94,6 @@ const WSModFeature wsmod_parallel_draws_feature = {
         .default_settings = WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_PARALLEL_DRAWS_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

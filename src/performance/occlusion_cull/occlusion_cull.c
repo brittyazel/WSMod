@@ -1038,6 +1038,12 @@ static void apply(const WSModIniSection* settings) {
               options.debug_log_counts ? "; the counts are logged every 10 s" : "");
 }
 
+/// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {.version = "0.2.0", .key = "enabled", .value = "no"},
+        {},
+    };
+
 const WSModFeature wsmod_occlusion_cull_feature = {
         .name = "occlusion_cull",
         .enabled_by_default = true,
@@ -1045,5 +1051,6 @@ const WSModFeature wsmod_occlusion_cull_feature = {
         .default_settings = WSMOD_OCCLUSION_CULL_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_OCCLUSION_CULL_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

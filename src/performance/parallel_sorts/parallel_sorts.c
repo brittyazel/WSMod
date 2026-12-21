@@ -101,6 +101,12 @@ static void apply(const WSModIniSection* settings) {
               g_options.debug_check ? "; each sort's order is checked" : "");
 }
 
+/// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {.version = "0.2.0", .key = "enabled", .value = "no"},
+        {},
+    };
+
 const WSModFeature wsmod_parallel_sorts_feature = {
         .name = "parallel_sorts",
         .enabled_by_default = true,
@@ -108,5 +114,6 @@ const WSModFeature wsmod_parallel_sorts_feature = {
         .default_settings = nullptr,
         .diagnostics_settings = WSMOD_PARALLEL_SORTS_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_PARALLEL_SORTS_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

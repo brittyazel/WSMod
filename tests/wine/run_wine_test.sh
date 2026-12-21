@@ -67,11 +67,22 @@ expect_not() {
 # Runs probe.exe again in WORKDIR, saving its output, after deleting wsmod.log and (unless KEEP_DIAGNOSTICS is set)
 # diagnostics.ini.
 # $1 = name of the stdout file (in WORKDIR), the rest = arguments for probe.exe
+# Puts the version line a settings file starts with ("# WSMod <version> settings") at the top of one written by hand
+# without it, after a UTF-8 byte order mark if it has one, so the loader takes it as this version's and does not
+# update it. Does nothing to a file that has it, or to anything that is not a file.
+# $1 = the file
+tag_file() {
+    [ -f "$1" ] || return 0
+    sed -n '1{/^\(\xef\xbb\xbf\)\?# WSMod [0-9]/q1}' "$1" || return 0
+    sed -i "1s/^\(\xef\xbb\xbf\)\?/\1# WSMod $VERSION settings\n/" "$1"
+}
 run_again() {
     local out="$1"; shift
     # diagnostics.ini goes too unless KEEP_DIAGNOSTICS is set: each run makes it anew from settings.ini (the values an
     # older settings.ini sets are carried over), so a run's settings.ini says what it means even for the diagnostics
     [ -n "${KEEP_DIAGNOSTICS:-}" ] || rm -f "$DIAGNOSTICS"
+    # a file written by hand is this version's, unless UNTAGGED is set (to test an update)
+    if [ -z "${UNTAGGED:-}" ]; then tag_file "$SETTINGS"; tag_file "$DIAGNOSTICS"; fi
     rm -f "$DIR/wsmod.log"; (cd "$DIR" && wine probe.exe "$@" | tr -d '\r' > "$out")
 }
 SETTINGS="$DIR/wsmod/settings.ini"
@@ -166,6 +177,12 @@ expect "default: game sees bezgelor.com as argv[1]"   "$DIR/stdout.txt"  "argv1=
 expect "log: the command line shown"                  "$DIR/wsmod.log"   "command line: the game will see: /auth bezgelor.com /authNc bezgelor.com"
 DEFAULT_INI="$DIR/default_settings.ini"; cp "$SETTINGS" "$DEFAULT_INI"
 DEFAULT_DIAGNOSTICS="$DIR/default_diagnostics.ini"; cp "$DIAGNOSTICS" "$DEFAULT_DIAGNOSTICS"
+# the version the files say they were made by: the first line, "# WSMod <version> settings"
+VERSION=$(awk 'NR == 1 { print $3; exit }' "$DEFAULT_INI")
+if head -1 "$DEFAULT_INI" | grep -qE '^# WSMod [0-9][^ ]* settings$'; then echo "ok   settings.ini: starts with the version that made it ($VERSION)"
+else echo "FAIL settings.ini: no version line first: $(head -1 "$DEFAULT_INI")"; fail=1; fi
+if head -1 "$DEFAULT_DIAGNOSTICS" | grep -qF "# WSMod $VERSION diagnostics"; then echo "ok   diagnostics.ini: starts with the same version"
+else echo "FAIL diagnostics.ini: no version line first: $(head -1 "$DEFAULT_DIAGNOSTICS")"; fail=1; fi
 
 # run 1b: the default file, read back, is accepted without a single warning
 KEEP_DIAGNOSTICS=1 run_again stdout1b.txt
@@ -187,8 +204,42 @@ expect "carried over: ssao reads debug_log_cost"      "$DIR/wsmod.log"   "debug_
 # run 1d: diagnostics.ini is kept and edited: its value wins over settings.ini's, and the log says so
 sed -i 's/^debug_log_cost = yes$/debug_log_cost = no/' "$DIAGNOSTICS"
 KEEP_DIAGNOSTICS=1 run_again stdout1d.txt
-expect "diagnostics.ini wins: the difference logged"  "$DIR/wsmod.log"   "settings: [ssao] debug_log_cost is yes in settings.ini (line 5) but no in diagnostics.ini"
+expect "diagnostics.ini wins: the difference logged"  "$DIR/wsmod.log"   "settings: [ssao] debug_log_cost is yes in settings.ini (line 6) but no in diagnostics.ini"
 expect_not "diagnostics.ini wins: ssao does not log its cost" "$DIR/wsmod.log" ", debug_log_cost"
+
+# --- an update: files another WSMod made are kept as backups and made anew, with the player's values -------------
+# run 1e: a settings.ini and a diagnostics.ini from before versions were written: ssao switched off and a server set
+# by the player, parallel_draws at its old default (off), a section no feature has any more
+rm -f "$DIR"/wsmod/*.bak
+printf '%s\n' '# WSMod settings' '[ssao]' 'enabled = no' '[parallel_draws]' 'enabled = no' '[custom_server]' \
+    'auth = old.example.org' '[gone_feature]' 'x = 1' > "$SETTINGS"
+printf '%s\n' '# WSMod diagnostics' '[stack_dump]' 'enabled = yes' > "$DIAGNOSTICS"
+UNTAGGED=1 KEEP_DIAGNOSTICS=1 run_again stdout1e.txt
+expect "update: the old settings.ini kept as a backup"   "$SETTINGS.unversioned.bak"    "auth = old.example.org"
+expect "update: the old diagnostics.ini kept as a backup" "$DIAGNOSTICS.unversioned.bak" "[stack_dump]"
+expect "update: the new settings.ini says its version"   "$SETTINGS"    "# WSMod $VERSION settings"
+expect "update: the new diagnostics.ini says its version" "$DIAGNOSTICS" "# WSMod $VERSION diagnostics"
+expect_first_setting "update: ssao stays off, the player's choice" "$SETTINGS" ssao "enabled = no"
+expect_first_setting "update: parallel_draws takes its new default" "$SETTINGS" parallel_draws "enabled = yes"
+expect "update: the player's server kept"                "$SETTINGS"    "auth = old.example.org"
+expect "update: and used"                                "$DIR/stdout1e.txt" "argv1=old.example.org"
+expect_not "update: a section no feature has is left out" "$SETTINGS"   "gone_feature"
+expect_first_setting "update: stack_dump stays on" "$DIAGNOSTICS" stack_dump "enabled = yes"
+expect "update: settings.ini's logged, with what was kept" "$DIR/wsmod.log" \
+    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with 2 of your values (1 old defaults replaced by the new ones)"
+expect "update: diagnostics.ini's logged" "$DIR/wsmod.log" \
+    "settings: wsmod\\diagnostics.ini was from an older version: kept as diagnostics.ini.unversioned.bak"
+# run 1f: started again, the files are this version's: nothing is updated
+KEEP_DIAGNOSTICS=1 run_again stdout1f.txt
+expect_not "update: once only"                           "$DIR/wsmod.log" "kept as"
+expect "update: the server still the player's"           "$DIR/stdout1f.txt" "argv1=old.example.org"
+# run 1g: a settings.ini from another named version, whose backup name is taken: the next free one
+sed -i "1s/.*/# WSMod 0.0.1 settings/" "$SETTINGS"; : > "$SETTINGS.0.0.1.bak"
+KEEP_DIAGNOSTICS=1 run_again stdout1g.txt
+expect "update: from a named version, the next free backup name" "$DIR/wsmod.log" \
+    "settings: wsmod\\settings.ini was from 0.0.1: kept as settings.ini.0.0.1.2.bak"
+expect_first_setting "update: ssao still off" "$SETTINGS" ssao "enabled = no"
+rm -f "$DIR"/wsmod/*.bak
 
 # --- the Custom Server feature -------------------------------------------------------------------------
 # run 2: the user edits the file to their own server; the existing file must not be overwritten
@@ -220,7 +271,7 @@ expect "supply_arguments = no: logged"                "$DIR/wsmod.log"   "custom
 printf '%s\n' '[custom_server]' 'auth = bad host' > "$SETTINGS"
 run_again stdout4.txt
 expect_not "bad value: nothing supplied" "$DIR/stdout4.txt" "bezgelor.com"
-expect "bad value: rejected in the log, with the line" "$DIR/wsmod.log"  "custom_server: [custom_server] rejected, nothing will be supplied (line 2:"
+expect "bad value: rejected in the log, with the line" "$DIR/wsmod.log"  "custom_server: [custom_server] rejected, nothing will be supplied (line 3:"
 
 # run 4b: a typo in a key name of this feature is refused too
 printf '%s\n' '[custom_server]' 'sever = test.example.org' > "$SETTINGS"
@@ -313,33 +364,33 @@ expect_not "refused: message_injector watches nothing" "$DIR/wsmod.log"  "messag
 # run 4f2c: a bad value in each of those five sections is rejected with its diagnostics.ini line, and nothing is hooked
 printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[packet_probe]' 'enabled = yes' 'dump_first = 5000' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'skip = 0x10000' > "$SETTINGS"
 run_again stdout4f2c.txt
-expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (diagnostics.ini line 23: log_messages: expected yes or no: maybe)"
-expect "bad dump_first: rejected, with the line and range" "$DIR/wsmod.log" "packet_probe: [packet_probe] rejected, nothing changed (diagnostics.ini line 39: dump_first: expected a number from 0 to 1000: 5000)"
-expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (diagnostics.ini line 82: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
+expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (diagnostics.ini line 25: log_messages: expected yes or no: maybe)"
+expect "bad dump_first: rejected, with the line and range" "$DIR/wsmod.log" "packet_probe: [packet_probe] rejected, nothing changed (diagnostics.ini line 41: dump_first: expected a number from 0 to 1000: 5000)"
+expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (diagnostics.ini line 84: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
 expect_not "bad patch: nothing watched"               "$DIR/wsmod.log"   "message_injector: watching"
-expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 63: skip: not a message number from 0 to 0xffff: 0x10000)"
-expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 32: stack: expected yes or no: 2)"
+expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 65: skip: not a message number from 0 to 0xffff: 0x10000)"
+expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 34: stack: expected yes or no: 2)"
 
 # run 4f4: a url_mapper rule whose new text is longer than the old text is rejected (it would overwrite the next string)
 printf '%s\n' '[url_mapper]' 'enabled = yes' 'replace = abc -> abcdef' > "$SETTINGS"
 run_again stdout4f4.txt
-expect "longer replacement: rejected, with the line" "$DIR/wsmod.log" "url_mapper: [url_mapper] rejected, nothing changed (line 3: replace: the new text is 6 characters, longer than the old text (3)"
+expect "longer replacement: rejected, with the line" "$DIR/wsmod.log" "url_mapper: [url_mapper] rejected, nothing changed (line 4: replace: the new text is 6 characters, longer than the old text (3)"
 
 # run 4f3: a value out of its range is rejected with its file, line and range
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 500' > "$SETTINGS"
 run_again stdout4f3.txt
-expect "bad strength: rejected, with the line and range" "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed (settings.ini line 3: strength: expected a number from 0 to 400: 500)"
+expect "bad strength: rejected, with the line and range" "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed (settings.ini line 4: strength: expected a number from 0 to 400: 500)"
 
 # run 4g: a bad value for `enabled` stops that feature, and says why
 printf '%s\n' '[stack_dump]' 'enabled = maybe' > "$SETTINGS"
 run_again stdout4g.txt
-expect "bad enabled: feature skipped, with the reason" "$DIR/wsmod.log"  "feature: stack_dump skipped, diagnostics.ini line 16: enabled: expected yes or no: maybe"
+expect "bad enabled: feature skipped, with the reason" "$DIR/wsmod.log"  "feature: stack_dump skipped, diagnostics.ini line 18: enabled: expected yes or no: maybe"
 
 # run 4h: typos are warned about, not fatal
 printf '%s\n' '[stack_dump]' 'enabled = yes' 'enabeld = no' '[no_such_feature]' 'x = 1' > "$SETTINGS"
 run_again stdout4h.txt
-expect "typo in a key: warned about"                  "$DIR/wsmod.log"   "settings: settings.ini [stack_dump] line 3: unknown key 'enabeld', ignored"
-expect "unknown section: warned about"                "$DIR/wsmod.log"   "settings: settings.ini line 5: unknown section [no_such_feature], ignored"
+expect "typo in a key: warned about"                  "$DIR/wsmod.log"   "settings: settings.ini [stack_dump] line 4: unknown key 'enabeld', ignored"
+expect "unknown section: warned about"                "$DIR/wsmod.log"   "settings: settings.ini line 6: unknown section [no_such_feature], ignored"
 expect "typos: the feature still ran"                 "$DIR/wsmod.log"   "stack_dump: watching for"
 expect "typos: custom_server unaffected"              "$DIR/stdout4h.txt" "argv1=bezgelor.com"
 
@@ -367,7 +418,7 @@ expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: str
 printf '%s\n' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' 'half_resolution = yes' 'debug_ao_trace = yes' 'ambient_only = no' > "$SETTINGS"
 run_again stdout6d.txt
 expect "ssao: debug_log_cost, half_resolution and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, half resolution, debug_log_cost, debug_ao_trace"
-expect "ssao: the removed ambient_only is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 6: unknown key 'ambient_only', ignored"
+expect "ssao: the removed ambient_only is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 7: unknown key 'ambient_only', ignored"
 printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_shadow = yes' > "$SETTINGS"
 run_again stdout6h.txt
 expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, full resolution"
@@ -377,11 +428,11 @@ if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "o
 printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_darkness_percent = 45' > "$SETTINGS"
 run_again stdout6i.txt
 expect "shadows: shadow_darkness_percent is read" "$DIR/wsmod.log" "shadows: a map of 8192x8192, shadows 45% dark"
-expect "shadows: a removed setting is reported, not fatal" "$DIR/wsmod.log" "[shadows] line 3: unknown key 'refit', ignored"
+expect "shadows: a removed setting is reported, not fatal" "$DIR/wsmod.log" "[shadows] line 4: unknown key 'refit', ignored"
 printf '%s\n' '[shadows]' 'enabled = yes' 'map_size = 0' 'shadow_ambient_percent = 45' > "$SETTINGS"
 run_again stdout6l.txt
 expect "shadows: map_size = 0 keeps the game's map" "$DIR/wsmod.log" "shadows: the game's map, shadows 30% dark"
-expect "shadows: the old shadow_ambient_percent is reported, not read" "$DIR/wsmod.log" "[shadows] line 4: unknown key 'shadow_ambient_percent', ignored"
+expect "shadows: the old shadow_ambient_percent is reported, not read" "$DIR/wsmod.log" "[shadows] line 5: unknown key 'shadow_ambient_percent', ignored"
 printf '%s\n' '[shadows]' 'enabled = yes' 'debug_log_cost = yes' > "$SETTINGS"
 run_again stdout6n.txt
 expect "shadows: debug_log_cost is read" "$DIR/wsmod.log" "shadows 30% dark, debug_log_cost"
@@ -391,15 +442,15 @@ expect "shadows: a darkness past 100% is rejected"   "$DIR/wsmod.log" "shadows: 
 expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shadows: a map of"
 printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt
-expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 3: unknown key 'show_ao', ignored"
+expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 4: unknown key 'show_ao', ignored"
 expect "ssao: the old show_ao does not turn the debug view on" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, full resolution"
 printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 120' 'direct_light_percent = 0' 'radius_cm = 80' > "$SETTINGS"
 run_again stdout6e.txt
 expect "ssao: the detail and direct light settings are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 0% on direct light, detail 120% at 50 cm to 100 m, full resolution"
-expect "ssao: the removed radius_cm is reported, not read" "$DIR/wsmod.log" "[ssao] line 5: unknown key 'radius_cm', ignored"
+expect "ssao: the removed radius_cm is reported, not read" "$DIR/wsmod.log" "[ssao] line 6: unknown key 'radius_cm', ignored"
 printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 0' 'enable_detail_pass = yes' > "$SETTINGS"
 run_again stdout6f.txt
-expect "ssao: the removed enable_detail_pass is reported, not read" "$DIR/wsmod.log" "[ssao] line 4: unknown key 'enable_detail_pass', ignored"
+expect "ssao: the removed enable_detail_pass is reported, not read" "$DIR/wsmod.log" "[ssao] line 5: unknown key 'enable_detail_pass', ignored"
 expect "ssao: detail_strength = 0 turns the detail look off" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, no detail, full resolution"
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 401' > "$SETTINGS"
 run_again stdout6c.txt

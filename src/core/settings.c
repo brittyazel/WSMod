@@ -5,6 +5,8 @@
 
 #include "settings.h"
 
+#include "settings_update.h"
+
 #include "../platform/files.h"
 #include "../platform/log.h"
 
@@ -12,10 +14,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+#ifndef WSMOD_VERSION
+#define WSMOD_VERSION "unknown"
+#endif
+
 #define SETTINGS_FILE "settings.ini"
 #define DIAGNOSTICS_FILE "diagnostics.ini"
 
 static constexpr int MAX_FEATURES = 64;
+
+/// The most characters of a version kept from a file's first line.
+static constexpr size_t VERSION_SIZE = 32;
+/// How many backups of one version a file may have (".bak", then ".2.bak" up to this).
+static constexpr int MAX_BACKUPS = 9;
 
 /// One of the two files: where it is, what it holds once loaded, and whether that could be used.
 typedef struct {
@@ -23,12 +34,28 @@ typedef struct {
     const char* relative; ///< Its path in the game's folder.
     WSModIni ini;
     bool usable; ///< False: missing and not created, or there but unreadable or with a mistake.
+    // when another version's file was replaced at this start
+    bool updated; ///< It was: `old` holds what it set, if that could be read.
+    WSModIni old; ///< The replaced file, parsed (empty if it had a mistake).
+    char old_version[VERSION_SIZE]; ///< The version that made it; "" if it did not say.
 } SettingsFile;
+
+/// Where a new file's values come from instead of the defaults: up to two older documents, looked in in order, each
+/// with the version that made it; and how many values were taken.
+typedef struct {
+    const WSModIni* ini[2]; ///< nullptr: none.
+    const char* version[2]; ///< "" if the file did not say.
+    unsigned kept; ///< Values taken that differ from the default.
+    unsigned reset; ///< Old defaults left for the new one (WSModDefaultChange).
+} Carry;
 
 static SettingsFile g_settings = {.name = SETTINGS_FILE, .relative = "wsmod\\" SETTINGS_FILE};
 static SettingsFile g_diagnostics = {.name = DIAGNOSTICS_FILE, .relative = "wsmod\\" DIAGNOSTICS_FILE};
 /// The diagnostic features, whose own file is diagnostics.ini.
 static const WSModSettingsGroup* g_diagnostic_group;
+/// The groups of settings.ini, in the order they are written.
+static const WSModSettingsGroup* g_groups;
+static size_t g_group_count;
 
 /// Text being written: a buffer grown as needed. `text` is nullptr once memory ran out.
 typedef struct {
@@ -65,24 +92,33 @@ static void put(Writer* w, const char* piece) {
     w->used += length;
 }
 
-/// Looks a key up in settings.ini alone (not diagnostics.ini).
+/// Finds the value the older documents of `carry` give a key: the first that sets it.
 ///
-/// @param name  The feature's section.
-/// @param key   The key.
-/// @return The value settings.ini gives `key` in section `name`, or nullptr (not set, or settings.ini not loaded).
-static const char* settings_value(const char* name, const char* key) {
-    const WSModIniSection section = {.ini = g_settings.usable ? &g_settings.ini : nullptr, .name = name};
-    return wsmod_ini_section_get(&section, key, nullptr);
+/// @param carry    Where to look.
+/// @param name     The section.
+/// @param key      The key.
+/// @param version  Receives the version of the document it came from.
+/// @return The value, or nullptr if none sets it.
+static const char* carried_value(const Carry* carry, const char* name, const char* key, const char** version) {
+    for (size_t i = 0; i < 2; i++) {
+        const WSModIniSection section = {.ini = carry->ini[i], .name = name};
+        const char* value = wsmod_ini_section_get(&section, key, nullptr);
+        if (value) {
+            *version = carry->version[i];
+            return value;
+        }
+    }
+    return nullptr;
 }
 
-/// Appends default text for a section, line by line. With `carry`, each "key = value" line takes the value
-/// settings.ini gives the key instead, when it gives one (a new diagnostics.ini keeps what an older settings.ini set).
+/// Appends default text for a feature's section, line by line. With `carry`, each "key = value" line takes the value
+/// an older document gives the key instead, when it gives one and it is the player's (wsmod_settings_update_keeps).
 ///
 /// @param w      The text being written.
-/// @param name   The feature's section, to look the carried values up in.
+/// @param f      The feature whose section it is.
 /// @param text   The default lines, each ending with a newline; nullptr for none.
-/// @param carry  Whether settings.ini's values replace the defaults.
-static void put_settings(Writer* w, const char* name, const char* text, const bool carry) {
+/// @param carry  Where values replacing the defaults come from, counted there; nullptr for the defaults alone.
+static void put_settings(Writer* w, const WSModFeature* f, const char* text, Carry* carry) {
     if (!text) {
         return;
     }
@@ -100,7 +136,16 @@ static void put_settings(Writer* w, const char* name, const char* text, const bo
         const char* carried = nullptr;
         if (carry && line[0] != '#' && setting) {
             *equals = '\0'; // the key alone, to look it up
-            carried = settings_value(name, line);
+            const char* version = "";
+            carried = carried_value(carry, f->name, line, &version);
+            const char* fallback = equals[2] == ' ' ? equals + 3 : "";
+            if (carried && !wsmod_settings_update_keeps(f, line, carried, version)) {
+                carry->reset += strcmp(carried, fallback) != 0;
+                carried = nullptr;
+            }
+            else if (carried) {
+                carry->kept += strcmp(carried, fallback) != 0;
+            }
             if (!carried) {
                 *equals = ' ';
             }
@@ -118,82 +163,84 @@ static void put_settings(Writer* w, const char* name, const char* text, const bo
 ///
 /// @param w      The text being written.
 /// @param f      The feature.
-/// @param carry  Whether the values settings.ini gives replace the defaults (see put_settings).
-static void put_feature(Writer* w, const WSModFeature* f, const bool carry) {
+/// @param carry  Where values replacing the defaults come from (see put_settings); nullptr for none.
+static void put_feature(Writer* w, const WSModFeature* f, Carry* carry) {
     put(w, "\n");
     put(w, f->description);
     put(w, "[");
     put(w, f->name);
     put(w, "]\n");
-    put_settings(w, f->name, f->enabled_by_default ? "enabled = yes\n" : "enabled = no\n", carry);
-    put_settings(w, f->name, f->default_settings, carry);
+    put_settings(w, f, f->enabled_by_default ? "enabled = yes\n" : "enabled = no\n", carry);
+    put_settings(w, f, f->default_settings, carry);
 }
 
-/// Builds the text of a new settings.ini: an explanation, then each group's banner and its features' [section]s with
-/// their defaults.
+/// Builds the text of a new settings.ini: the version that made it, an explanation, then each group's banner and its
+/// features' [section]s with their defaults (or the values `carry` gives).
 ///
-/// @param groups  The groups, in the order they are written.
-/// @param count   How many groups.
+/// @param carry  Where values replacing the defaults come from; nullptr for none.
 /// @return The text (the caller frees it with free()), or nullptr if memory ran out.
-static char* settings_text(const WSModSettingsGroup* groups, const size_t count) {
+static char* settings_text(Carry* carry) {
     Writer w = {.text = malloc(4096), .size = 4096};
     if (w.text) {
         w.text[0] = '\0';
     }
     put(&w,
-        "# WSMod settings\n"
+        "# WSMod " WSMOD_VERSION " settings\n"
         "#\n"
         "# One [section] per feature. Every feature starts with \"enabled = yes\" or \"enabled = no\"; change it to\n"
         "# switch the feature on or off. A line starting with # is a comment. The loader creates this file the\n"
-        "# first time the game starts and never overwrites it; a feature that is missing from it uses its\n"
-        "# defaults. Delete the file to get a fresh one. What is only for finding out how the game works, or for\n"
-        "# debugging, is in " DIAGNOSTICS_FILE " next to it: nothing there is needed to play.\n");
-    for (size_t g = 0; g < count; g++) {
+        "# first time the game starts; a feature that is missing from it uses its defaults. Delete the file to get a\n"
+        "# fresh one. When another version of WSMod starts, it keeps this file as " SETTINGS_FILE ".<version>.bak\n"
+        "# and makes a new one with the values you changed (keep the first line, which says the version). What is\n"
+        "# only for finding out how the game works, or for debugging, is in " DIAGNOSTICS_FILE " next to it: nothing\n"
+        "# there is needed to play.\n");
+    for (size_t g = 0; g < g_group_count; g++) {
         put(&w, "\n");
-        put(&w, groups[g].banner);
-        for (size_t i = 0; i < groups[g].count; i++) {
-            put_feature(&w, groups[g].features[i], false);
+        put(&w, g_groups[g].banner);
+        for (size_t i = 0; i < g_groups[g].count; i++) {
+            put_feature(&w, g_groups[g].features[i], carry);
         }
     }
     return w.text;
 }
 
-/// Builds the text of a new diagnostics.ini: an explanation, the diagnostic features' [section]s, then a [section] with
-/// the debugging keys of each feature of settings.ini that has some; every value as settings.ini sets it, if it does.
+/// Builds the text of a new diagnostics.ini: the version that made it, an explanation, the diagnostic features'
+/// [section]s, then a [section] with the debugging keys of each feature of settings.ini that has some; each value as
+/// `carry` gives it, if it does.
 ///
-/// @param groups       The groups of settings.ini, whose features' debugging keys are written.
-/// @param count        How many groups.
-/// @param diagnostics  The diagnostic features, written first.
+/// @param carry  Where values replacing the defaults come from; nullptr for none.
 /// @return The text (the caller frees it with free()), or nullptr if memory ran out.
-static char* diagnostics_text(const WSModSettingsGroup* groups, const size_t count,
-                              const WSModSettingsGroup* diagnostics) {
+static char* diagnostics_text(Carry* carry) {
+    const WSModSettingsGroup* diagnostics = g_diagnostic_group;
     Writer w = {.text = malloc(4096), .size = 4096};
     if (w.text) {
         w.text[0] = '\0';
     }
     put(&w,
-        "# WSMod diagnostics\n"
+        "# WSMod " WSMOD_VERSION " diagnostics\n"
         "#\n"
         "# For finding out how the game works, and for debugging WSMod: nothing here is needed to play, and much of\n"
         "# it fills wsmod.log or makes the game look broken, so leave it off to play. The diagnostic features come\n"
         "# first, each switched on with \"enabled = yes\"; then the debugging keys of the features in settings.ini,\n"
         "# each under that feature's [section] (a key here wins over the same key in settings.ini). The loader\n"
-        "# creates this file the first time the game starts and never overwrites it. Delete it to get a fresh one.\n");
+        "# creates this file the first time the game starts; delete it to get a fresh one. When another version of\n"
+        "# WSMod starts, it keeps this file as " DIAGNOSTICS_FILE ".<version>.bak and makes a new one with the values\n"
+        "# you changed (keep the first line, which says the version).\n");
     put(&w, "\n");
     put(&w, diagnostics->banner);
     for (size_t i = 0; i < diagnostics->count; i++) {
-        put_feature(&w, diagnostics->features[i], true);
+        put_feature(&w, diagnostics->features[i], carry);
     }
     put(&w, "\n" WSMOD_SETTINGS_RULE "# DEBUGGING: the features in " SETTINGS_FILE ", logging what they do or showing "
         "their work.\n" WSMOD_SETTINGS_RULE);
-    for (size_t g = 0; g < count; g++) {
-        for (size_t i = 0; i < groups[g].count; i++) {
-            const WSModFeature* f = groups[g].features[i];
+    for (size_t g = 0; g < g_group_count; g++) {
+        for (size_t i = 0; i < g_groups[g].count; i++) {
+            const WSModFeature* f = g_groups[g].features[i];
             if (f->diagnostics_settings) {
                 put(&w, "\n[");
                 put(&w, f->name);
                 put(&w, "]\n");
-                put_settings(&w, f->name, f->diagnostics_settings, true);
+                put_settings(&w, f, f->diagnostics_settings, carry);
             }
         }
     }
@@ -240,40 +287,121 @@ static void warn_about_overrides() {
     }
 }
 
-/// Reads `file`, or creates it from `text` when it is missing, then parses what results; sets `file->usable`.
+/// Builds the text of a new file with values from `carry` (settings_text or diagnostics_text).
 ///
-/// @param file  The file.
-/// @param text  The text of a new file, or nullptr if building it ran out of memory. Freed here.
-static void load_file(SettingsFile* file, char* text) {
+/// @param carry  Where values replacing the defaults come from; nullptr for none.
+/// @return The text (the caller frees it with free()), or nullptr if memory ran out.
+typedef char* MakeText(Carry* carry);
+
+/// Renames a file made by another version to "<file>.<version>.bak" (".unversioned.bak" if it did not say), or
+/// ".<version>.<n>.bak" when that is taken.
+///
+/// @param path     The file's full path.
+/// @param version  The version that made it; "".
+/// @param out      Receives the backup's full path.
+/// @param size     Size of `out`.
+/// @return False if no free name worked, or the rename failed.
+static bool back_up(const char* path, const char* version, char* out, const size_t size) {
+    const char* label = version[0] ? version : "unversioned";
+    for (int n = 1; n <= MAX_BACKUPS; n++) {
+        const int written = n == 1 ? snprintf(out, size, "%s.%s.bak", path, label)
+                                   : snprintf(out, size, "%s.%s.%d.bak", path, label, n);
+        if (written < 0 || (size_t)written >= size) {
+            return false;
+        }
+        if (!wsmod_files_exists(out)) {
+            return wsmod_files_rename(path, out);
+        }
+    }
+    return false;
+}
+
+/// Replaces a file made by another version: parses it into `file->old`, renames it to a backup and writes a new one
+/// from `make` with the values the player chose in it (looked up before `carry`'s own documents).
+///
+/// @param file     The file.
+/// @param path     Its full path.
+/// @param read     Its text; freed here, or returned when the file is kept as it was.
+/// @param make     Builds the new text.
+/// @param carry    Further documents to take values from, after the old file.
+/// @return The text to use: the new file's, or `read` itself when the old file could not be renamed.
+static char* update_file(SettingsFile* file, const char* path, char* read, MakeText* make, Carry* carry) {
+    char error[256];
+    const char* made_by = file->old_version[0] ? file->old_version : "an older version";
+    const bool parsed = wsmod_ini_parse(read, &file->old, error, sizeof error);
+    if (!parsed) {
+        wsmod_log("settings: %s from %s has a mistake (%s), so none of its values are kept", file->relative, made_by,
+                  error);
+    }
+    char backup[WSMOD_MAX_PATH + 48];
+    if (!back_up(path, file->old_version, backup, sizeof backup)) {
+        wsmod_log("settings: %s is from %s, but it could not be kept as a backup, so it is used as it is",
+                  file->relative, made_by);
+        if (parsed) {
+            wsmod_ini_free(&file->old);
+        }
+        return read;
+    }
+    free(read);
+    file->updated = true;
+    // the old file first, then what the caller adds (a settings.ini's values for a new diagnostics.ini)
+    Carry with_old = {.ini = {parsed ? &file->old : nullptr, carry->ini[0]},
+                      .version = {file->old_version, carry->version[0] ? carry->version[0] : ""}};
+    char* text = make(&with_old);
+    if (!text) {
+        wsmod_log("settings: out of memory, the new %s is not made and the defaults are used", file->relative);
+        return nullptr;
+    }
+    if (!wsmod_files_create_text(path, text)) {
+        wsmod_log("settings: could not write the new %s, using it without saving", file->relative);
+    }
+    wsmod_log("settings: %s was from %s: kept as %s, and a new one made for %s with %u of your values (%u old "
+              "defaults replaced by the new ones)", file->relative, made_by, strrchr(backup, '\\') + 1,
+              WSMOD_VERSION, with_old.kept, with_old.reset);
+    return text;
+}
+
+/// Reads `file`, or creates it when it is missing; a file another version made is replaced (update_file). Then parses
+/// what results and sets `file->usable`.
+///
+/// @param file   The file.
+/// @param make   Builds the text of a new file.
+/// @param carry  Where a new file's values come from besides an older copy of itself; its first document only.
+static void load_file(SettingsFile* file, MakeText* make, Carry* carry) {
     char path[WSMOD_MAX_PATH];
     char error[256];
     file->usable = false;
     if (!wsmod_files_install_path(file->relative, path, sizeof path)) {
         wsmod_log("settings: path too long, %s is not read", file->relative);
-        free(text);
         return;
     }
     char* read = wsmod_files_read_text(path);
-    if (!read) {
+    if (read) {
+        if (!wsmod_settings_update_version(read, file->old_version, sizeof file->old_version) ||
+            strcmp(file->old_version, WSMOD_VERSION) != 0) {
+            read = update_file(file, path, read, make, carry);
+            if (!read) {
+                return;
+            }
+        }
+    }
+    else {
         if (wsmod_files_exists(path)) {
             wsmod_log("settings: cannot read %s, features that need valid settings will do nothing", file->relative);
-            free(text);
             return;
         }
-        if (!text) {
+        read = make(carry);
+        if (!read) {
             wsmod_log("settings: out of memory, %s is not made and its defaults are used", file->relative);
             return;
         }
-        if (wsmod_files_create_text(path, text)) {
+        if (wsmod_files_create_text(path, read)) {
             wsmod_log("settings: created %s with the default settings", file->relative);
         }
         else {
             wsmod_log("settings: could not create %s, using the default settings", file->relative);
         }
-        read = text;
-        text = nullptr;
     }
-    free(text);
     file->usable = wsmod_ini_parse(read, &file->ini, error, sizeof error);
     free(read);
     if (!file->usable) {
@@ -289,8 +417,24 @@ static void load_file(SettingsFile* file, char* text) {
 void wsmod_settings_load(const WSModSettingsGroup* groups, const size_t count,
                          const WSModSettingsGroup* diagnostics) {
     g_diagnostic_group = diagnostics;
-    load_file(&g_settings, settings_text(groups, count));
-    load_file(&g_diagnostics, diagnostics_text(groups, count, diagnostics));
+    g_groups = groups;
+    g_group_count = count;
+    Carry none = {};
+    load_file(&g_settings, settings_text, &none);
+    // a new diagnostics.ini also takes the debugging keys settings.ini set (one made before diagnostics.ini existed
+    // held them): from the replaced settings.ini when it was just updated
+    Carry from_settings = {};
+    if (g_settings.updated) {
+        from_settings.ini[0] = g_settings.old.text ? &g_settings.old : nullptr;
+        from_settings.version[0] = g_settings.old_version;
+    }
+    else if (g_settings.usable) {
+        from_settings.ini[0] = &g_settings.ini;
+        from_settings.version[0] = WSMOD_VERSION;
+    }
+    load_file(&g_diagnostics, diagnostics_text, &from_settings);
+    wsmod_ini_free(&g_settings.old);
+    wsmod_ini_free(&g_diagnostics.old);
 
     const WSModFeature* features[MAX_FEATURES];
     size_t n = 0;

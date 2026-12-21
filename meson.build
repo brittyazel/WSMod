@@ -79,7 +79,8 @@ utils_sources = files(
     'src/utils/dxbc.c',
     'src/utils/ini.c',
     'src/utils/interval.c',
-    'src/utils/text.c'
+    'src/utils/text.c',
+    'src/utils/version.c'
 )
 
 # src/core/: WSMod's own rules: the feature contract, settings files, command-line chain and mod loader.
@@ -88,7 +89,8 @@ core_sources = files(
     'src/core/command_line.c',
     'src/core/job_system.c',
     'src/core/mod_loader.c',
-    'src/core/settings.c'
+    'src/core/settings.c',
+    'src/core/settings_update.c'
 )
 
 # src/features/: individual features (fixes and enhancements), each in its own folder, built on core, platform and utils.
