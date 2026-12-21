@@ -8,6 +8,7 @@
 #include "occlusion_cull_shaders.h"
 
 #include "../../platform/com.h"
+#include "../../platform/d3d11/compute_state.h"
 #include "../../platform/d3d11/fence.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/timer.h"
@@ -209,53 +210,6 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
     return WSMOD_DEPTH_READBACK_CAPTURED;
 }
 
-/// The compute stage's bindings the pass changes (shader, b0, t0, u0), to put back after it.
-typedef struct {
-    ID3D11ComputeShader* shader;
-    ID3D11Buffer* constants;
-    UINT first;
-    UINT count;
-    ID3D11ShaderResourceView* texture;
-    ID3D11UnorderedAccessView* view;
-} ComputeState;
-
-/// Saves the compute stage's shader, first constant buffer (with its offsets), first resource and first UAV.
-///
-/// @param saved  Receives them, with references.
-static void save_compute(ComputeState* saved) {
-    memset(saved, 0, sizeof *saved);
-    ID3D11DeviceContext_CSGetShader(g_context, &saved->shader, nullptr, nullptr);
-    if (g_context1) {
-        ID3D11DeviceContext1_CSGetConstantBuffers1(g_context1, 0, 1, &saved->constants, &saved->first,
-                                                   &saved->count);
-    }
-    else {
-        ID3D11DeviceContext_CSGetConstantBuffers(g_context, 0, 1, &saved->constants);
-    }
-    ID3D11DeviceContext_CSGetShaderResources(g_context, 0, 1, &saved->texture);
-    ID3D11DeviceContext_CSGetUnorderedAccessViews(g_context, 0, 1, &saved->view);
-}
-
-/// Binds back what save_compute saved, and gives back its references.
-///
-/// @param saved  What save_compute saved.
-static void restore_compute(ComputeState* saved) {
-    ID3D11DeviceContext_CSSetShader(g_context, saved->shader, nullptr, 0);
-    if (g_context1 && saved->count) {
-        ID3D11DeviceContext1_CSSetConstantBuffers1(g_context1, 0, 1, &saved->constants, &saved->first,
-                                                   &saved->count);
-    }
-    else {
-        ID3D11DeviceContext_CSSetConstantBuffers(g_context, 0, 1, &saved->constants);
-    }
-    ID3D11DeviceContext_CSSetShaderResources(g_context, 0, 1, &saved->texture);
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(g_context, 0, 1, &saved->view, nullptr);
-    WSMOD_RELEASE(saved->shader);
-    WSMOD_RELEASE(saved->constants);
-    WSMOD_RELEASE(saved->texture);
-    WSMOD_RELEASE(saved->view);
-}
-
 /// Copies, shrinks, and copies the grid into the next slot with a fence after it.
 WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, const WSModDepthReadbackTag* tag) {
     if (g_failed || !g_shader) {
@@ -281,20 +235,17 @@ WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, c
     if (shrink_timing != WSMOD_GPU_TIMER_NONE) {
         g_timed_copy[shrink_timing] = false;
     }
-    ComputeState saved;
-    save_compute(&saved);
+    // the compute stage's shader, b0, t0 and u0, put back after the pass (ours unbound first)
+    constexpr WSModD3D11ComputeSlots SLOTS = {.constants = 1, .textures = 1, .views = 1};
+    WSModD3D11ComputeState saved;
+    wsmod_d3d11_compute_state_save(g_context, g_context1, &SLOTS, &saved);
     ID3D11DeviceContext_CSSetShader(g_context, g_shader, nullptr, 0);
     ID3D11DeviceContext_CSSetConstantBuffers(g_context, 0, 1, &g_constants);
     ID3D11DeviceContext_CSSetShaderResources(g_context, 0, 1, &g_copy_view);
     ID3D11DeviceContext_CSSetUnorderedAccessViews(g_context, 0, 1, &g_grid_view, nullptr);
     ID3D11DeviceContext_Dispatch(g_context, (g_cells_width + GROUP_SIDE - 1) / GROUP_SIDE,
                                  (g_cells_height + GROUP_SIDE - 1) / GROUP_SIDE, 1);
-    // unbind ours before putting the game's back, so the grid is not left bound as a UAV when it is copied
-    ID3D11UnorderedAccessView* const no_view = nullptr;
-    ID3D11ShaderResourceView* const no_texture = nullptr;
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(g_context, 0, 1, &no_view, nullptr);
-    ID3D11DeviceContext_CSSetShaderResources(g_context, 0, 1, &no_texture);
-    restore_compute(&saved);
+    wsmod_d3d11_compute_state_restore(g_context, g_context1, &saved);
     wsmod_gpu_timer_end(g_timer, g_context, shrink_timing);
     ID3D11DeviceContext_CopyResource(g_context, (ID3D11Resource*)slot->texture, (ID3D11Resource*)g_grid);
     wsmod_gpu_fence_set(&slot->fence, g_context);

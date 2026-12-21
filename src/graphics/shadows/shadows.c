@@ -40,6 +40,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
+#include "../../platform/d3d11/compute_state.h"
 #include "../../platform/d3d11/constants.h"
 #include "../../platform/d3d11/fence.h"
 #include "../../platform/d3d11/gpu_vendor.h"
@@ -1081,57 +1082,8 @@ static bool make_refit_objects() {
     return made;
 }
 
-/// The compute stage's state our passes change (shader, b0-b1, t0, u0-u1), to put back after them.
-typedef struct {
-    ID3D11ComputeShader* shader;
-    ID3D11Buffer* constants[2];
-    UINT first[2];
-    UINT count[2];
-    ID3D11ShaderResourceView* texture;
-    ID3D11UnorderedAccessView* views[2];
-} ComputeState;
-
-/// Saves the compute stage's shader, first two constant buffers (with their offsets), first resource and first two
-/// UAVs, which the refit and probe passes change.
-///
-/// @param c  The immediate context.
-/// @param s  Receives the state, with references.
-static void save_compute(ID3D11DeviceContext* c, ComputeState* s) {
-    memset(s, 0, sizeof *s);
-    ID3D11DeviceContext_CSGetShader(c, &s->shader, nullptr, nullptr);
-    if (g_context1) {
-        ID3D11DeviceContext1_CSGetConstantBuffers1(g_context1, 0, 2, s->constants, s->first, s->count);
-    }
-    else {
-        ID3D11DeviceContext_CSGetConstantBuffers(c, 0, 2, s->constants);
-    }
-    ID3D11DeviceContext_CSGetShaderResources(c, 0, 1, &s->texture);
-    ID3D11DeviceContext_CSGetUnorderedAccessViews(c, 0, 2, s->views);
-}
-
-/// Unbinds our UAVs, binds back everything save_compute saved, then gives back its references.
-///
-/// @param c  The immediate context.
-/// @param s  What save_compute saved.
-static void restore_compute(ID3D11DeviceContext* c, ComputeState* s) {
-    ID3D11UnorderedAccessView* const no_views[2] = {nullptr, nullptr};
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 2, no_views, nullptr);
-    ID3D11DeviceContext_CSSetShader(c, s->shader, nullptr, 0);
-    if (g_context1 && (s->count[0] || s->count[1])) {
-        ID3D11DeviceContext1_CSSetConstantBuffers1(g_context1, 0, 2, s->constants, s->first, s->count);
-    }
-    else {
-        ID3D11DeviceContext_CSSetConstantBuffers(c, 0, 2, s->constants);
-    }
-    ID3D11DeviceContext_CSSetShaderResources(c, 0, 1, &s->texture);
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 2, s->views, nullptr);
-    WSMOD_RELEASE(s->shader);
-    WSMOD_RELEASE(s->constants[0]);
-    WSMOD_RELEASE(s->constants[1]);
-    WSMOD_RELEASE(s->texture);
-    WSMOD_RELEASE(s->views[0]);
-    WSMOD_RELEASE(s->views[1]);
-}
+/// The compute stage's slots the refit and probe passes bind their own objects in: b0-b1, t0 and u0-u1.
+static const WSModD3D11ComputeSlots COMPUTE_SLOTS = {.constants = 2, .textures = 1, .views = 2};
 
 /// Binds the lighting draw's pixel-shader constant buffer `slot` (with its offsets) to the compute stage's b0.
 ///
@@ -1202,8 +1154,8 @@ static bool probe_camera(ID3D11DeviceContext* c, ID3D11Buffer* staging) {
     if (!depth) {
         return false;
     }
-    ComputeState saved;
-    save_compute(c, &saved);
+    WSModD3D11ComputeState saved;
+    wsmod_d3d11_compute_state_save(c, g_context1, &COMPUTE_SLOTS, &saved);
     const bool bound = bind_pixel_constants(c, 0);
     if (bound) {
         ID3D11DeviceContext_CSSetShader(c, g_refit_res.probe, nullptr, 0);
@@ -1211,7 +1163,7 @@ static bool probe_camera(ID3D11DeviceContext* c, ID3D11Buffer* staging) {
         ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 1, &g_refit_res.probe_view, nullptr);
         ID3D11DeviceContext_Dispatch(c, 1, 1, 1);
     }
-    restore_compute(c, &saved);
+    wsmod_d3d11_compute_state_restore(c, g_context1, &saved);
     ID3D11ShaderResourceView_Release(depth);
     if (bound) {
         ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)staging, 0, 4 * 16, 0, 0,
@@ -1943,8 +1895,8 @@ static bool make_rows(ID3D11DeviceContext* c) {
         return false;
     }
     // the compute pass, with the compute stage's state put back after it
-    ComputeState saved;
-    save_compute(c, &saved);
+    WSModD3D11ComputeState saved;
+    wsmod_d3d11_compute_state_save(c, g_context1, &COMPUTE_SLOTS, &saved);
     ID3D11DeviceContext_CSSetShader(c, g_refit_res.shader, nullptr, 0);
     if (g_context1 && count) {
         ID3D11DeviceContext1_CSSetConstantBuffers1(g_context1, 0, 1, &game, &first, &count);
@@ -1956,7 +1908,7 @@ static bool make_rows(ID3D11DeviceContext* c) {
     ID3D11UnorderedAccessView* const views[2] = {g_refit_res.raw_view, g_refit_res.unshadowed_view};
     ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 2, views, nullptr);
     ID3D11DeviceContext_Dispatch(c, 1, 1, 1);
-    restore_compute(c, &saved);
+    wsmod_d3d11_compute_state_restore(c, g_context1, &saved);
     ID3D11Buffer_Release(game);
 
     ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_refit_res.rows, (ID3D11Resource*)g_refit_res.raw);

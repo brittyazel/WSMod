@@ -5,6 +5,7 @@
 
 #include "constants.h"
 
+#include "compute_state.h"
 #include "constants_shaders.h"
 
 #include "../com.h"
@@ -32,15 +33,6 @@ struct WSModD3D11Constants {
     ID3D11Buffer* copied; ///< Its u0: the rows read, WSMOD_D3D11_CONSTANTS_MAX_BYTES of them.
     ID3D11UnorderedAccessView* copied_view;
 };
-
-/// The compute stage's state a copy changes (shader, b0-b1, u0), to put back after it.
-typedef struct {
-    ID3D11ComputeShader* shader;
-    ID3D11Buffer* constants[2];
-    UINT first[2];
-    UINT count[2];
-    ID3D11UnorderedAccessView* view;
-} ComputeState;
 
 /// Gives back the copier's objects and frees it.
 ///
@@ -86,46 +78,6 @@ WSModD3D11Constants* wsmod_d3d11_constants_create(ID3D11Device* device) {
     return constants;
 }
 
-/// Saves the compute stage's shader, first two constant buffers (with their offsets, through `c1` when there is one)
-/// and first UAV.
-///
-/// @param c   The immediate context.
-/// @param c1  Its ID3D11DeviceContext1, or nullptr.
-/// @param s   Receives the state, with references.
-static void save_compute(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, ComputeState* s) {
-    memset(s, 0, sizeof *s);
-    ID3D11DeviceContext_CSGetShader(c, &s->shader, nullptr, nullptr);
-    if (c1) {
-        ID3D11DeviceContext1_CSGetConstantBuffers1(c1, 0, 2, s->constants, s->first, s->count);
-    }
-    else {
-        ID3D11DeviceContext_CSGetConstantBuffers(c, 0, 2, s->constants);
-    }
-    ID3D11DeviceContext_CSGetUnorderedAccessViews(c, 0, 1, &s->view);
-}
-
-/// Unbinds our UAV, binds back everything save_compute saved, then gives back its references.
-///
-/// @param c   The immediate context.
-/// @param c1  Its ID3D11DeviceContext1, or nullptr.
-/// @param s   What save_compute saved.
-static void restore_compute(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, ComputeState* s) {
-    ID3D11UnorderedAccessView* const no_view = nullptr;
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 1, &no_view, nullptr);
-    ID3D11DeviceContext_CSSetShader(c, s->shader, nullptr, 0);
-    if (c1 && (s->count[0] || s->count[1])) {
-        ID3D11DeviceContext1_CSSetConstantBuffers1(c1, 0, 2, s->constants, s->first, s->count);
-    }
-    else {
-        ID3D11DeviceContext_CSSetConstantBuffers(c, 0, 2, s->constants);
-    }
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 1, &s->view, nullptr);
-    WSMOD_RELEASE(s->shader);
-    WSMOD_RELEASE(s->constants[0]);
-    WSMOD_RELEASE(s->constants[1]);
-    WSMOD_RELEASE(s->view);
-}
-
 /// Reads `size` bytes of `buffer`, bound as copy_cs's b0 as the game bound it (`first`, `count`), from its row `row`
 /// into the copier's raw buffer, then copies them into `to` at `at`.
 ///
@@ -148,8 +100,10 @@ static void copy_through_shader(WSModD3D11Constants* constants, ID3D11DeviceCont
         constants->range_set = range;
         constants->range_known = true;
     }
-    ComputeState saved;
-    save_compute(c, c1, &saved);
+    // the compute stage's shader, b0-b1 and u0, put back after the pass
+    constexpr WSModD3D11ComputeSlots SLOTS = {.constants = 2, .views = 1};
+    WSModD3D11ComputeState saved;
+    wsmod_d3d11_compute_state_save(c, c1, &SLOTS, &saved);
     ID3D11DeviceContext_CSSetShader(c, constants->shader, nullptr, 0);
     if (c1 && count) {
         ID3D11DeviceContext1_CSSetConstantBuffers1(c1, 0, 1, &buffer, &first, &count);
@@ -160,7 +114,7 @@ static void copy_through_shader(WSModD3D11Constants* constants, ID3D11DeviceCont
     ID3D11DeviceContext_CSSetConstantBuffers(c, 1, 1, &constants->range);
     ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 1, &constants->copied_view, nullptr);
     ID3D11DeviceContext_Dispatch(c, (range.rows + ROWS_PER_GROUP - 1) / ROWS_PER_GROUP, 1, 1);
-    restore_compute(c, c1, &saved);
+    wsmod_d3d11_compute_state_restore(c, c1, &saved);
 
     const D3D11_BOX box = {.left = 0, .right = size, .bottom = 1, .back = 1};
     ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)to, 0, at, 0, 0, (ID3D11Resource*)constants->copied,

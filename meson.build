@@ -55,6 +55,7 @@ platform_sources = files(
     'src/platform/spin.c',
     'src/platform/stack_trace.c',
     'src/platform/worker_pool.c',
+    'src/platform/d3d11/compute_state.c',
     'src/platform/d3d11/constants.c',
     'src/platform/d3d11/fence.c',
     'src/platform/d3d11/gpu_vendor.c',
