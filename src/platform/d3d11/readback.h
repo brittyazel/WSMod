@@ -61,14 +61,15 @@ void wsmod_d3d11_readback_destroy(WSModD3D11Readback* readback);
 ///
 /// @param readback  The readback.
 /// @param slot      A slot begin() returned.
-/// @return Its resource (no reference for the caller).
+/// @return Its resource (no reference for the caller); nullptr for WSMOD_D3D11_READBACK_NONE.
 [[nodiscard]] ID3D11Resource* wsmod_d3d11_readback_resource(const WSModD3D11Readback* readback, int slot);
 
 /// The staging buffer of a slot, for a readback made by wsmod_d3d11_readback_create_buffers.
 ///
 /// @param readback  The readback.
 /// @param slot      A slot begin() returned.
-/// @return Its buffer (no reference for the caller).
+/// @return Its buffer (no reference for the caller); nullptr for WSMOD_D3D11_READBACK_NONE, or if the slots are
+///         textures.
 [[nodiscard]] ID3D11Buffer* wsmod_d3d11_readback_buffer(const WSModD3D11Readback* readback, int slot);
 
 /// Call after the copies into a slot: sets its fence on `context`, and the next begin() hands out the slot after it.

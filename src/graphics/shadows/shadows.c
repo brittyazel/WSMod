@@ -368,9 +368,9 @@ static UINT g_census_count;
 static UINT g_census_seen; // draws in the pass, also those past CENSUS_DRAWS
 static WSModD3D11Readback* g_census_readback; // its constants, for the CPU (one slot)
 
-// with debug_log_shadow: pixel shaders seen with the map bound that are not marked as reading it (identity only)
+// with debug_log_shadow: pixel shaders seen with the map bound that are not marked as reading it, logged (at most
+// OTHER_READERS)
 #define OTHER_READERS 16
-static ID3D11PixelShader* g_other_readers[OTHER_READERS];
 #define CHECKED_SHADERS 1024 // shaders already looked at (identity only)
 #define CHECKED_SLOTS 16 // the texture slots looked at: the game uses t0-t15
 static ID3D11PixelShader* g_checked_shaders[CHECKED_SHADERS];
@@ -1209,7 +1209,7 @@ static struct {
     float player[3]; // where the player was at the last copy (view space), if `have_player`
     bool have_player;
     ULONGLONG log_next;
-} g_near;
+} g_near = {.slot = WSMOD_D3D11_READBACK_NONE};
 
 /// Whether two draws draw the same: the same buffers at the same offsets, and the same call and counts.
 ///
@@ -2475,7 +2475,7 @@ static void check_other_reader(ID3D11DeviceContext* c, ID3D11PixelShader* shader
     if (slot < 0) {
         return;
     }
-    g_other_readers[g_other_reader_count++] = shader;
+    g_other_reader_count++;
     char hex[33];
     checksum_hex((ID3D11DeviceChild*)shader, hex);
     wsmod_log("shadows: the map is bound (t%d) to a draw whose pixel shader does not compare: shader %p, checksum %s",

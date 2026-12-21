@@ -186,9 +186,11 @@ void wsmod_d3d11_played_back(ID3D11DeviceContext* immediate);
 /// feature's debug_log_cost). Call it from apply, after wsmod_d3d11_listen.
 void wsmod_d3d11_log_cost();
 
-/// The game's Draw, without the hook: for a feature's own passes, which listeners must not see.
+/// The game's Draw, without the hook: for a feature's own passes, which listeners must not see. The immediate
+/// context's Draw: not for a deferred context, whose Draw can be another function (wsmod_d3d11_redraw picks the
+/// right one for a recorded draw).
 ///
-/// @param context  The context to draw on.
+/// @param context  The game's immediate context.
 /// @param count    How many vertices.
 /// @param first    The first vertex.
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, UINT count, UINT first);

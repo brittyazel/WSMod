@@ -107,14 +107,20 @@ int wsmod_d3d11_readback_begin(WSModD3D11Readback* readback) {
     return (int)readback->next;
 }
 
-/// The slot's resource.
+/// The slot's resource, or nullptr for no slot.
 ID3D11Resource* wsmod_d3d11_readback_resource(const WSModD3D11Readback* readback, const int slot) {
+    if (!readback || slot == WSMOD_D3D11_READBACK_NONE) {
+        return nullptr;
+    }
     return readback->slots[slot].resource;
 }
 
-/// The slot's resource as a buffer, or nullptr if the readback's slots are textures.
+/// The slot's resource as a buffer, or nullptr for no slot or if the readback's slots are textures.
 ID3D11Buffer* wsmod_d3d11_readback_buffer(const WSModD3D11Readback* readback, const int slot) {
-    return readback->buffers ? (ID3D11Buffer*)readback->slots[slot].resource : nullptr;
+    if (!readback || !readback->buffers || slot == WSMOD_D3D11_READBACK_NONE) {
+        return nullptr;
+    }
+    return (ID3D11Buffer*)readback->slots[slot].resource;
 }
 
 /// Sets the slot's fence, marks it on its way and moves on to the next.

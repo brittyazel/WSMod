@@ -44,8 +44,9 @@ void wsmod_d3d11_fullscreen_bind(ID3D11DeviceContext* context, const WSModD3D11F
                                  const D3D11_VIEWPORT* viewport);
 
 /// Call to draw the triangle with the pixel shader and targets bound now, without the hooks (no listener sees it).
+/// Through wsmod_d3d11_draw: the immediate context only.
 ///
-/// @param context  The context.
+/// @param context  The game's immediate context.
 void wsmod_d3d11_fullscreen_draw(ID3D11DeviceContext* context);
 
 #endif
