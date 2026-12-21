@@ -355,9 +355,9 @@ static char* update_file(SettingsFile* file, const char* path, char* read, MakeT
     if (!wsmod_files_create_text(path, text)) {
         wsmod_log("settings: could not write the new %s, using it without saving", file->relative);
     }
-    wsmod_log("settings: %s was from %s: kept as %s, and a new one made for %s with %u of your values (%u old "
-              "defaults replaced by the new ones)", file->relative, made_by, strrchr(backup, '\\') + 1,
-              WSMOD_VERSION, with_old.kept, with_old.reset);
+    wsmod_log("settings: %s was from %s: kept as %s, and a new one made for %s with your settings carried over (%u "
+              "differ from the defaults; %u old defaults replaced by new ones)", file->relative, made_by,
+              strrchr(backup, '\\') + 1, WSMOD_VERSION, with_old.kept, with_old.reset);
     return text;
 }
 

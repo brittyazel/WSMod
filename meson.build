@@ -8,7 +8,7 @@
 
 project(
     'wsmod', 'c',
-    version : '0.1.10',
+    version : '0.2.0',
     license : 'MIT',
     default_options : [
         'c_std=c23,c2x',

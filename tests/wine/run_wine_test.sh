@@ -226,7 +226,7 @@ expect "update: and used"                                "$DIR/stdout1e.txt" "ar
 expect_not "update: a section no feature has is left out" "$SETTINGS"   "gone_feature"
 expect_first_setting "update: stack_dump stays on" "$DIAGNOSTICS" stack_dump "enabled = yes"
 expect "update: settings.ini's logged, with what was kept" "$DIR/wsmod.log" \
-    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with 2 of your values (1 old defaults replaced by the new ones)"
+    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with your settings carried over (2 differ from the defaults; 1 old defaults replaced by new ones)"
 expect "update: diagnostics.ini's logged" "$DIR/wsmod.log" \
     "settings: wsmod\\diagnostics.ini was from an older version: kept as diagnostics.ini.unversioned.bak"
 # run 1f: started again, the files are this version's: nothing is updated
