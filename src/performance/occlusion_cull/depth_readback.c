@@ -9,7 +9,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"
-#include "../../platform/d3d11/fence.h"
+#include "../../platform/d3d11/readback.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
@@ -34,14 +34,6 @@ typedef struct {
 
 static_assert(sizeof(GridConstants) % 16 == 0, "a constant buffer is whole rows of 16 bytes");
 
-/// One staging texture and what it holds.
-typedef struct {
-    ID3D11Texture2D* texture;
-    WSModGpuFence fence; ///< Reached once the grid is in it.
-    bool pending; ///< A grid is on its way into it.
-    WSModDepthReadbackTag tag;
-} Slot;
-
 static ID3D11Device* g_device;
 static ID3D11DeviceContext* g_context;
 static ID3D11DeviceContext1* g_context1; ///< For the constant buffers' offsets, when saving the compute stage.
@@ -65,8 +57,8 @@ static ID3D11Texture2D* g_copy; ///< Our copy of it, which the shader reads.
 static ID3D11ShaderResourceView* g_copy_view;
 static ID3D11Texture2D* g_grid; ///< What the shader writes.
 static ID3D11UnorderedAccessView* g_grid_view;
-static Slot g_slots[READBACK_SLOTS];
-static unsigned g_next_slot; ///< The slot the next capture goes into.
+static WSModD3D11Readback* g_readback; ///< The grids on their way to the CPU, READBACK_SLOTS of them at most.
+static WSModDepthReadbackTag g_tags[READBACK_SLOTS]; ///< What each readback slot's grid was captured with.
 static uint32_t g_cell; ///< A cell's side, in pixels.
 static uint32_t g_cells_width;
 static uint32_t g_cells_height;
@@ -112,12 +104,8 @@ static void release_sized() {
     WSMOD_RELEASE_CLEAR(g_copy);
     WSMOD_RELEASE_CLEAR(g_grid_view);
     WSMOD_RELEASE_CLEAR(g_grid);
-    for (int i = 0; i < READBACK_SLOTS; i++) {
-        WSMOD_RELEASE_CLEAR(g_slots[i].texture);
-        wsmod_gpu_fence_release(&g_slots[i].fence);
-        g_slots[i].pending = false;
-    }
-    g_next_slot = 0;
+    wsmod_d3d11_readback_destroy(g_readback);
+    g_readback = nullptr;
     memset(&g_depth_desc, 0, sizeof g_depth_desc);
 }
 
@@ -183,17 +171,14 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
             .Format = DXGI_FORMAT_R32G32_FLOAT, .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_UNORDERED_ACCESS,
         };
-    D3D11_TEXTURE2D_DESC staging = grid;
-    staging.Usage = D3D11_USAGE_STAGING;
-    staging.BindFlags = 0;
-    staging.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
     bool made = SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &copy, nullptr, &g_copy)) &&
         SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_copy, &copy_view,
             &g_copy_view)) &&
         SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &grid, nullptr, &g_grid)) &&
         SUCCEEDED(ID3D11Device_CreateUnorderedAccessView(g_device, (ID3D11Resource*)g_grid, nullptr, &g_grid_view));
-    for (int i = 0; made && i < READBACK_SLOTS; i++) {
-        made = SUCCEEDED(ID3D11Device_CreateTexture2D(g_device, &staging, nullptr, &g_slots[i].texture));
+    if (made) {
+        g_readback = wsmod_d3d11_readback_create_textures(g_device, &grid, READBACK_SLOTS);
+        made = g_readback != nullptr;
     }
     if (!made) {
         wsmod_log("occlusion_cull: could not make the textures for a %ux%u depth buffer (format %d); nothing culled",
@@ -221,8 +206,8 @@ WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, c
     if (made != WSMOD_DEPTH_READBACK_CAPTURED) {
         return made;
     }
-    Slot* slot = &g_slots[g_next_slot];
-    if (slot->pending) {
+    const int slot = wsmod_d3d11_readback_begin(g_readback);
+    if (slot == WSMOD_D3D11_READBACK_NONE) {
         return WSMOD_DEPTH_READBACK_BUSY;
     }
     const int copy_timing = wsmod_gpu_timer_begin(g_timer, g_context);
@@ -247,11 +232,10 @@ WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, c
                                  (g_cells_height + GROUP_SIDE - 1) / GROUP_SIDE, 1);
     wsmod_d3d11_compute_state_restore(g_context, g_context1, &saved);
     wsmod_gpu_timer_end(g_timer, g_context, shrink_timing);
-    ID3D11DeviceContext_CopyResource(g_context, (ID3D11Resource*)slot->texture, (ID3D11Resource*)g_grid);
-    wsmod_gpu_fence_set(&slot->fence, g_context);
-    slot->tag = *tag;
-    slot->pending = true;
-    g_next_slot = (g_next_slot + 1) % READBACK_SLOTS;
+    ID3D11DeviceContext_CopyResource(g_context, wsmod_d3d11_readback_resource(g_readback, slot),
+                                     (ID3D11Resource*)g_grid);
+    wsmod_d3d11_readback_end(g_readback, g_context, slot);
+    g_tags[slot] = *tag;
     return WSMOD_DEPTH_READBACK_CAPTURED;
 }
 
@@ -291,23 +275,15 @@ bool wsmod_depth_readback_latest(WSModOcclusionGrid* grid, WSModDepthReadbackTag
         wsmod_gpu_timer_collect(g_timer, g_context, timed, nullptr);
     }
     for (unsigned n = 0; n < READBACK_SLOTS && g_context; n++) {
-        Slot* slot = &g_slots[(g_next_slot + n) % READBACK_SLOTS]; // the oldest first
-        if (!slot->pending) {
-            continue;
-        }
-        if (!wsmod_gpu_fence_reached(&slot->fence, g_context)) {
-            break; // the later ones are not there either
-        }
         D3D11_MAPPED_SUBRESOURCE mapped;
-        if (FAILED(ID3D11DeviceContext_Map(g_context, (ID3D11Resource*)slot->texture, 0, D3D11_MAP_READ,
-            D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
-            break;
+        const int slot = wsmod_d3d11_readback_map(g_readback, g_context, &mapped); // the oldest first
+        if (slot == WSMOD_D3D11_READBACK_NONE) {
+            break; // none on its way, or the oldest (and so the later ones) not there yet
         }
         take_grid(&mapped);
-        ID3D11DeviceContext_Unmap(g_context, (ID3D11Resource*)slot->texture, 0);
-        g_latest_tag = slot->tag;
+        wsmod_d3d11_readback_unmap(g_readback, g_context, slot);
+        g_latest_tag = g_tags[slot];
         g_have_latest = true;
-        slot->pending = false;
     }
     if (!g_have_latest) {
         return false;

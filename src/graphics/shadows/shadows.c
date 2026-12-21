@@ -42,10 +42,10 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"
 #include "../../platform/d3d11/constants.h"
-#include "../../platform/d3d11/fence.h"
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/pass_state.h"
+#include "../../platform/d3d11/readback.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
@@ -131,9 +131,7 @@ static ID3D11Resource* g_shadow_texture; // the map, with a reference
 static UINT g_map_size; // its width and height, in texels
 static bool g_into_map; // the game's depth target now is the map
 
-static ID3D11Buffer* g_shadow_staging; // copies of cb1, then cb0, the CPU can read
-static bool g_shadow_pending; // a copy is on its way
-static WSModGpuFence g_shadow_fence; // reached once it is there
+static WSModD3D11Readback* g_shadow_readback; // copies of cb1, then cb0, the CPU can read (one slot)
 static ULONGLONG g_shadow_next; // tick count from which the next copy may be taken
 static ID3D11PixelShader* g_shadow_shader; // the lighting shader the copy came from (identity only)
 static D3D11_TEXTURE2D_DESC g_shadow_map;
@@ -183,10 +181,9 @@ typedef struct {
 
 static PassDraw g_pass[PASS_DRAWS];
 static UINT g_pass_count;
-static ID3D11Buffer* g_pass_staging;
+static WSModD3D11Readback* g_pass_readback; // their constants, for the CPU (one slot)
+static int g_pass_slot = WSMOD_D3D11_READBACK_NONE; // the slot the draws caught so far are copied into
 static bool g_pass_armed; // catch the next shadow-map draws
-static bool g_pass_pending; // their constants are on their way
-static WSModGpuFence g_pass_fence; // reached once they are there
 static ULONGLONG g_pass_next;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -387,12 +384,11 @@ typedef struct {
 
 static WSModFileSwitch g_census_switch;
 static bool g_census_armed; // the next shadow pass is logged
-static bool g_census_pending; // its constants are on their way
-static WSModGpuFence g_census_fence; // reached once they are there
+static int g_census_slot = WSMOD_D3D11_READBACK_NONE; // the readback slot its constants are copied into
 static CensusDraw g_census[CENSUS_DRAWS];
 static UINT g_census_count;
 static UINT g_census_seen; // draws in the pass, also those past CENSUS_DRAWS
-static ID3D11Buffer* g_census_staging;
+static WSModD3D11Readback* g_census_readback; // its constants, for the CPU (one slot)
 
 // with debug_log_shadow: pixel shaders seen with the map bound that are not marked as reading it (identity only)
 #define OTHER_READERS 16
@@ -425,25 +421,33 @@ static UINT copy_constants(ID3D11DeviceContext* c, const bool vertex, const UINT
                                       staging, at, bytes, first_out);
 }
 
-/// Makes a staging buffer for the CPU to read, unless `*buffer` already exists. If it cannot, debug_log_shadow is
-/// turned off (logged).
+/// Makes a readback of one staging buffer for debug_log_shadow, unless `*readback` already exists. If it cannot,
+/// debug_log_shadow is turned off (logged).
 ///
-/// @param buffer  The buffer, made here if it is nullptr.
-/// @param bytes   Its size, in bytes.
+/// @param readback  The readback, made here if it is nullptr.
+/// @param bytes     Its buffer's size, in bytes.
 /// @return False if it could not be made.
-static bool make_staging(ID3D11Buffer** buffer, const UINT bytes) {
-    if (*buffer) {
+static bool have_readback(WSModD3D11Readback** readback, const UINT bytes) {
+    if (*readback) {
         return true;
     }
-    const D3D11_BUFFER_DESC desc = {
-            .ByteWidth = bytes, .Usage = D3D11_USAGE_STAGING, .CPUAccessFlags = D3D11_CPU_ACCESS_READ,
-        };
-    if (SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &desc, nullptr, buffer))) {
+    *readback = wsmod_d3d11_readback_create_buffers(g_device, bytes, 1);
+    if (*readback) {
         return true;
     }
     wsmod_log("shadows: could not make a buffer to read the constants into; debug_log_shadow is off");
     g_log_shadow = false;
     return false;
+}
+
+/// When the shadow-map draws caught are all copied: their constants are sent on their way to the CPU, and no more are
+/// caught.
+///
+/// @param c  The immediate context.
+static void pass_sent(ID3D11DeviceContext* c) {
+    g_pass_armed = false;
+    wsmod_d3d11_readback_end(g_pass_readback, c, g_pass_slot);
+    g_pass_slot = WSMOD_D3D11_READBACK_NONE;
 }
 
 /// At each draw while armed: if it renders into the shadow map with a vertex shader not caught yet, copies its
@@ -456,9 +460,7 @@ static void pass_capture(ID3D11DeviceContext* c) {
     }
     if (!g_into_map) {
         if (g_pass_count) {
-            g_pass_armed = false;
-            g_pass_pending = true;
-            wsmod_gpu_fence_set(&g_pass_fence, c);
+            pass_sent(c);
         }
         return;
     }
@@ -470,14 +472,21 @@ static void pass_capture(ID3D11DeviceContext* c) {
             return;
         }
     }
-    if (!make_staging(&g_pass_staging, PASS_DRAWS * PASS_SLOTS * PASS_BYTES)) {
-        return;
+    if (g_pass_slot == WSMOD_D3D11_READBACK_NONE) {
+        if (!have_readback(&g_pass_readback, PASS_DRAWS * PASS_SLOTS * PASS_BYTES)) {
+            return;
+        }
+        g_pass_slot = wsmod_d3d11_readback_begin(g_pass_readback);
+        if (g_pass_slot == WSMOD_D3D11_READBACK_NONE) {
+            return;
+        }
     }
+    ID3D11Buffer* staging = wsmod_d3d11_readback_buffer(g_pass_readback, g_pass_slot);
     PassDraw* draw = &g_pass[g_pass_count];
     const PassDraw fresh = {.vertex = vertex};
     *draw = fresh;
     for (UINT slot = 0; slot < PASS_SLOTS; slot++) {
-        draw->bytes[slot] = copy_constants(c, true, slot, 0, g_pass_staging,
+        draw->bytes[slot] = copy_constants(c, true, slot, 0, staging,
                                            (g_pass_count * PASS_SLOTS + slot) * PASS_BYTES, PASS_BYTES,
                                            &draw->first[slot]);
     }
@@ -500,9 +509,7 @@ static void pass_capture(ID3D11DeviceContext* c) {
         draw->viewport = g_map_pass.game_viewports[0];
     }
     if (++g_pass_count == PASS_DRAWS) {
-        g_pass_armed = false;
-        g_pass_pending = true;
-        wsmod_gpu_fence_set(&g_pass_fence, c);
+        pass_sent(c);
     }
 }
 
@@ -510,15 +517,11 @@ static void pass_capture(ID3D11DeviceContext* c) {
 ///
 /// @param c  The immediate context, to map the staging buffer on.
 static void pass_read(ID3D11DeviceContext* c) {
-    if (!g_pass_pending || !wsmod_gpu_fence_reached(&g_pass_fence, c)) {
-        return;
-    }
     D3D11_MAPPED_SUBRESOURCE mapped;
-    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_pass_staging, 0, D3D11_MAP_READ,
-        D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
+    const int readback_slot = wsmod_d3d11_readback_map(g_pass_readback, c, &mapped);
+    if (readback_slot == WSMOD_D3D11_READBACK_NONE) {
         return;
     }
-    g_pass_pending = false;
     for (UINT i = 0; i < g_pass_count; i++) {
         const PassDraw* d = &g_pass[i];
         wsmod_log("shadows pass: draw %u, vertex shader %p, viewport %.1f,%.1f %.1fx%.1f depth %.2f-%.2f", i,
@@ -539,17 +542,22 @@ static void pass_read(ID3D11DeviceContext* c) {
             }
         }
     }
-    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_pass_staging, 0);
+    wsmod_d3d11_readback_unmap(g_pass_readback, c, readback_slot);
     g_pass_count = 0;
 }
 
 /// When the game binds the map to render it, with debug_log_shadow: if the trigger file is there, deletes it and logs
 /// every draw of this pass.
 static void census_check() {
-    if (g_census_armed || g_census_pending || !wsmod_file_switch_triggered(&g_census_switch, GetTickCount64())) {
+    if (g_census_armed || wsmod_d3d11_readback_pending(g_census_readback) ||
+        !wsmod_file_switch_triggered(&g_census_switch, GetTickCount64())) {
         return;
     }
-    if (!make_staging(&g_census_staging, CENSUS_DRAWS * CENSUS_BYTES)) {
+    if (!have_readback(&g_census_readback, CENSUS_DRAWS * CENSUS_BYTES)) {
+        return;
+    }
+    g_census_slot = wsmod_d3d11_readback_begin(g_census_readback);
+    if (g_census_slot == WSMOD_D3D11_READBACK_NONE) {
         return;
     }
     g_census_armed = true;
@@ -568,7 +576,8 @@ static void census_check() {
 /// @param at    Where in the staging buffer the copy goes, in bytes.
 /// @return The bytes copied.
 static UINT census_copy(ID3D11DeviceContext* c, const UINT slot, const UINT rows, const UINT at) {
-    return copy_constants(c, true, slot, 0, g_census_staging, at, rows * 16, nullptr);
+    ID3D11Buffer* staging = wsmod_d3d11_readback_buffer(g_census_readback, g_census_slot);
+    return copy_constants(c, true, slot, 0, staging, at, rows * 16, nullptr);
 }
 
 /// At each draw while armed: notes a draw into the map. The first draw elsewhere after some ends the census.
@@ -581,8 +590,8 @@ static void census_capture(ID3D11DeviceContext* c) {
     if (!g_into_map) {
         if (g_census_seen) {
             g_census_armed = false;
-            g_census_pending = true;
-            wsmod_gpu_fence_set(&g_census_fence, c);
+            wsmod_d3d11_readback_end(g_census_readback, c, g_census_slot);
+            g_census_slot = WSMOD_D3D11_READBACK_NONE;
         }
         return;
     }
@@ -644,15 +653,11 @@ static void checksum_hex(ID3D11DeviceChild* shader, char hex[33]) {
 ///
 /// @param c  The immediate context, to map the staging buffer on.
 static void census_read(ID3D11DeviceContext* c) {
-    if (!g_census_pending || !wsmod_gpu_fence_reached(&g_census_fence, c)) {
-        return;
-    }
     D3D11_MAPPED_SUBRESOURCE mapped;
-    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_census_staging, 0, D3D11_MAP_READ,
-        D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
+    const int readback_slot = wsmod_d3d11_readback_map(g_census_readback, c, &mapped);
+    if (readback_slot == WSMOD_D3D11_READBACK_NONE) {
         return;
     }
-    g_census_pending = false;
     static const char* const KINDS[] = {"draw", "indexed", "instanced", "indexed-instanced"};
     wsmod_log("shadows census: %u draws into the map%s; each: call, count, instances, vertex stride, vertex shader, "
               "pixel shader (and 'character' if it is drawn into the character map too), vs cb0-3 as "
@@ -687,7 +692,7 @@ static void census_read(ID3D11DeviceContext* c) {
         WSMOD_RELEASE(d->vertex);
         WSMOD_RELEASE(d->pixel);
     }
-    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_census_staging, 0);
+    wsmod_d3d11_readback_unmap(g_census_readback, c, readback_slot);
     g_census_count = 0;
 }
 
@@ -698,18 +703,19 @@ static void census_read(ID3D11DeviceContext* c) {
 /// @param shader  The draw's pixel shader, for the log (identity only).
 static void shadow_capture(ID3D11DeviceContext* c, ID3D11PixelShader* shader) {
     const ULONGLONG now = GetTickCount64();
-    if (g_shadow_pending || now < g_shadow_next) {
+    if (now < g_shadow_next || !have_readback(&g_shadow_readback, (SHADOW_ROWS + CAMERA_ROWS) * 16)) {
         return;
     }
-    if (!make_staging(&g_shadow_staging, (SHADOW_ROWS + CAMERA_ROWS) * 16)) {
+    const int slot = wsmod_d3d11_readback_begin(g_shadow_readback);
+    if (slot == WSMOD_D3D11_READBACK_NONE) {
+        return; // the last copy is still on its way
+    }
+    ID3D11Buffer* staging = wsmod_d3d11_readback_buffer(g_shadow_readback, slot);
+    if (copy_constants(c, false, 1, 0, staging, 0, SHADOW_ROWS * 16, nullptr) < SHADOW_ROWS * 16) {
         return;
     }
-    if (copy_constants(c, false, 1, 0, g_shadow_staging, 0, SHADOW_ROWS * 16, nullptr) < SHADOW_ROWS * 16) {
-        return;
-    }
-    g_camera_rows = copy_constants(c, false, 0, 0, g_shadow_staging, SHADOW_ROWS * 16, CAMERA_ROWS * 16, nullptr) / 16;
-    g_shadow_pending = true;
-    wsmod_gpu_fence_set(&g_shadow_fence, c);
+    g_camera_rows = copy_constants(c, false, 0, 0, staging, SHADOW_ROWS * 16, CAMERA_ROWS * 16, nullptr) / 16;
+    wsmod_d3d11_readback_end(g_shadow_readback, c, slot);
     g_shadow_next = now + SHADOW_LOG_MS;
     g_shadow_shader = shader;
     memset(&g_shadow_map, 0, sizeof g_shadow_map);
@@ -731,20 +737,16 @@ static float length3(const float* v) {
 ///
 /// @param c  The immediate context, to map the staging buffer on.
 static void shadow_read(ID3D11DeviceContext* c) {
-    if (!g_shadow_pending || !wsmod_gpu_fence_reached(&g_shadow_fence, c)) {
-        return;
-    }
     D3D11_MAPPED_SUBRESOURCE mapped;
-    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_shadow_staging, 0, D3D11_MAP_READ,
-        D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
-        return; // still on its way
+    const int slot = wsmod_d3d11_readback_map(g_shadow_readback, c, &mapped);
+    if (slot == WSMOD_D3D11_READBACK_NONE) {
+        return; // none taken, or still on its way
     }
     float cb[SHADOW_ROWS][4];
     memcpy(cb, mapped.pData, sizeof cb);
     float camera[CAMERA_ROWS][4];
     memcpy(camera, (const char*)mapped.pData + sizeof cb, sizeof camera);
-    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_shadow_staging, 0);
-    g_shadow_pending = false;
+    wsmod_d3d11_readback_unmap(g_shadow_readback, c, slot);
 
     wsmod_log("shadows: the lighting's pixel shader %p, shadow map %ux%u, format %u", (void*)g_shadow_shader,
               g_shadow_map.Width, g_shadow_map.Height, (unsigned)g_shadow_map.Format);
@@ -758,7 +760,7 @@ static void shadow_read(ID3D11DeviceContext* c) {
     }
     // the draws that render the map come before the lighting: catch them in a later frame
     const ULONGLONG now = GetTickCount64();
-    if (!g_pass_armed && !g_pass_pending && now >= g_pass_next) {
+    if (!g_pass_armed && !wsmod_d3d11_readback_pending(g_pass_readback) && now >= g_pass_next) {
         g_pass_armed = true;
         g_pass_count = 0;
         g_pass_next = now + PASS_LOG_MS;
@@ -955,11 +957,8 @@ static struct {
     ID3D11ComputeShader* probe; // measures how far the camera is from what it looks at
     ID3D11Buffer* probe_raw; // its distances
     ID3D11UnorderedAccessView* probe_view;
-    ID3D11Buffer* readback[READBACK_SLOTS]; // cb1 rows 11-14 and the probe's distances, for the CPU
-    bool readback_pending[READBACK_SLOTS];
-    WSModGpuFence readback_fence[READBACK_SLOTS]; // each reached once its slot's copies are there
+    WSModD3D11Readback* readback; // cb1 rows 11-14 and the probe's distances, for the CPU
     bool readback_probed[READBACK_SLOTS]; // the slot's copy has the probe's distances too
-    unsigned readback_next; // the slot the next copy goes into
 } g_refit_res;
 
 static float g_rows[4][4]; // cb1 rows 11-14 of the latest frame read back
@@ -1006,11 +1005,8 @@ static void release_refit_objects() {
     g_refit_res.probe = nullptr;
     g_refit_res.probe_view = nullptr;
     g_refit_res.probe_raw = nullptr;
-    for (int i = 0; i < READBACK_SLOTS; i++) {
-        WSMOD_RELEASE(g_refit_res.readback[i]);
-        g_refit_res.readback[i] = nullptr;
-        wsmod_gpu_fence_release(&g_refit_res.readback_fence[i]);
-    }
+    wsmod_d3d11_readback_destroy(g_refit_res.readback);
+    g_refit_res.readback = nullptr;
 }
 
 /// Makes the refit's and the probe's compute shaders, their buffers and the readback slots, once. On failure (or below
@@ -1041,9 +1037,6 @@ static bool make_refit_objects() {
     const D3D11_BUFFER_DESC rows = {
             .ByteWidth = SHADOW_ROWS * 16, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
-    const D3D11_BUFFER_DESC readback = {
-            .ByteWidth = READBACK_BYTES, .Usage = D3D11_USAGE_STAGING, .CPUAccessFlags = D3D11_CPU_ACCESS_READ,
-        };
     const D3D11_BUFFER_DESC probe_raw = {
             .ByteWidth = PROBE_POINTS * 4, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_UNORDERED_ACCESS,
             .MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS,
@@ -1071,8 +1064,9 @@ static bool make_refit_objects() {
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &probe_raw, nullptr, &g_refit_res.probe_raw)) &&
         SUCCEEDED(ID3D11Device_CreateUnorderedAccessView(g_device, (ID3D11Resource*)g_refit_res.probe_raw,
             &probe_view, &g_refit_res.probe_view));
-    for (int i = 0; made && i < READBACK_SLOTS; i++) {
-        made = SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &readback, nullptr, &g_refit_res.readback[i]));
+    if (made) {
+        g_refit_res.readback = wsmod_d3d11_readback_create_buffers(g_device, READBACK_BYTES, READBACK_SLOTS);
+        made = g_refit_res.readback != nullptr;
     }
     if (!made) {
         wsmod_log("shadows: could not make the refit's shader or buffers; no refit and no filter");
@@ -1178,15 +1172,14 @@ static bool probe_camera(ID3D11DeviceContext* c, ID3D11Buffer* staging) {
 ///
 /// @param c  The immediate context, at the lighting draw.
 static void readback_rows(ID3D11DeviceContext* c) {
-    const unsigned slot = g_refit_res.readback_next;
-    if (g_refit_res.readback_pending[slot]) {
+    const int slot = wsmod_d3d11_readback_begin(g_refit_res.readback);
+    if (slot == WSMOD_D3D11_READBACK_NONE) {
         return; // the GPU is more than READBACK_SLOTS frames behind: skip a frame
     }
-    if (copy_constants(c, false, 1, 11, g_refit_res.readback[slot], 0, 4 * 16, nullptr) == 4 * 16) {
-        g_refit_res.readback_probed[slot] = probe_camera(c, g_refit_res.readback[slot]);
-        g_refit_res.readback_pending[slot] = true;
-        wsmod_gpu_fence_set(&g_refit_res.readback_fence[slot], c);
-        g_refit_res.readback_next = (slot + 1) % READBACK_SLOTS;
+    ID3D11Buffer* staging = wsmod_d3d11_readback_buffer(g_refit_res.readback, slot);
+    if (copy_constants(c, false, 1, 11, staging, 0, 4 * 16, nullptr) == 4 * 16) {
+        g_refit_res.readback_probed[slot] = probe_camera(c, staging);
+        wsmod_d3d11_readback_end(g_refit_res.readback, c, slot);
     }
 }
 
@@ -1196,17 +1189,10 @@ static void readback_rows(ID3D11DeviceContext* c) {
 /// @param c  The immediate context.
 static void collect_rows(ID3D11DeviceContext* c) {
     for (unsigned n = 0; n < READBACK_SLOTS; n++) {
-        const unsigned slot = (g_refit_res.readback_next + n) % READBACK_SLOTS; // oldest first
-        if (!g_refit_res.readback_pending[slot]) {
-            continue;
-        }
-        if (!wsmod_gpu_fence_reached(&g_refit_res.readback_fence[slot], c)) {
-            return; // the later ones are not there either
-        }
         D3D11_MAPPED_SUBRESOURCE mapped;
-        if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_refit_res.readback[slot], 0, D3D11_MAP_READ,
-            D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
-            return; // the later ones are not there either
+        const int slot = wsmod_d3d11_readback_map(g_refit_res.readback, c, &mapped); // oldest first
+        if (slot == WSMOD_D3D11_READBACK_NONE) {
+            return; // none on its way, or the oldest (and so the later ones) not there yet
         }
         memcpy(g_rows, mapped.pData, sizeof g_rows);
         if (g_refit_res.readback_probed[slot]) {
@@ -1214,8 +1200,7 @@ static void collect_rows(ID3D11DeviceContext* c) {
             memcpy(distances, (const BYTE*)mapped.pData + 4 * 16, sizeof distances);
             g_camera_m = wsmod_shadow_zoom_nearest(distances, PROBE_POINTS);
         }
-        ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_refit_res.readback[slot], 0);
-        g_refit_res.readback_pending[slot] = false;
+        wsmod_d3d11_readback_unmap(g_refit_res.readback, c, slot);
         g_have_rows = true;
     }
 }
@@ -1244,11 +1229,10 @@ typedef struct {
 } DrawKey;
 
 static struct {
-    ID3D11Buffer* staging;
-    bool broken; // the staging buffer could not be made
+    WSModD3D11Readback* readback; // the copies, for the CPU (one slot)
+    int slot; // the readback slot this pass's copies go into, while capturing
+    bool broken; // the readback could not be made
     bool capturing; // this pass's character draws are being copied
-    bool pending; // their copies are on their way
-    WSModGpuFence fence; // reached once they are there
     ULONGLONG next; // tick count from which the next pass may be copied
     ULONGLONG last; // when the last copy was started
     bool quick_used; // a quick look (NEAR_RESAMPLE_MS) was taken since the last regular one
@@ -1310,6 +1294,7 @@ static DrawKey draw_key(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
 static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
     const DrawKey key = draw_key(c, wsmod_d3d11_current_draw());
     if (g_near.capturing && g_near.sampled < NEAR_SAMPLES) {
+        ID3D11Buffer* staging = wsmod_d3d11_readback_buffer(g_near.readback, g_near.slot);
         const UINT i = g_near.sampled++;
         const UINT at = i * NEAR_SAMPLE_BYTES;
         g_near.keys[i] = key;
@@ -1322,14 +1307,14 @@ static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
         WSMOD_RELEASE(light); // identity only
         bool light_copied = true;
         if (!light || light != g_near.light_buffer || first != g_near.light_first) {
-            light_copied = copy_constants(c, true, 0, 0, g_near.staging, at, 4 * 16, nullptr) == 4 * 16;
+            light_copied = copy_constants(c, true, 0, 0, staging, at, 4 * 16, nullptr) == 4 * 16;
             g_near.light_buffer = light_copied ? light : nullptr;
             g_near.light_first = first;
             g_near.light_at = i;
         }
         g_near.light_from[i] = g_near.light_at;
         g_near.copied[i] = light_copied &&
-            copy_constants(c, true, 2, 2, g_near.staging, at + 4 * 16, 3 * 16, nullptr) == 3 * 16;
+            copy_constants(c, true, 2, 2, staging, at + 4 * 16, 3 * 16, nullptr) == 3 * 16;
     }
     bool is_near = false;
     for (UINT i = 0; i < g_near.kept_count; i++) {
@@ -1360,15 +1345,15 @@ static bool near_recorded(const DrawKey* key, UINT* seen) {
     return is_near;
 }
 
-/// At the lighting's first draw that reads the map: the pass is over, and its copies are on their way (the fence set
-/// after them says when they are there).
+/// At the lighting's first draw that reads the map: the pass is over, and its copies, if it made any, are on their way.
 ///
 /// @param c  The immediate context.
 static void near_pass_lit(ID3D11DeviceContext* c) {
     if (g_near.capturing) {
         g_near.capturing = false;
-        g_near.pending = g_near.sampled > 0;
-        wsmod_gpu_fence_set(&g_near.fence, c);
+        if (g_near.sampled > 0) {
+            wsmod_d3d11_readback_end(g_near.readback, c, g_near.slot);
+        }
         g_near.next = GetTickCount64() + NEAR_SAMPLE_MS;
     }
 }
@@ -1417,15 +1402,11 @@ static void near_log(const float (*views)[3], const UINT* indices, const UINT bo
 ///
 /// @param c  The immediate context, to map the staging buffer on.
 static void near_read(ID3D11DeviceContext* c) {
-    if (!wsmod_gpu_fence_reached(&g_near.fence, c)) {
-        return; // still on its way
-    }
     D3D11_MAPPED_SUBRESOURCE mapped;
-    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)g_near.staging, 0, D3D11_MAP_READ,
-        D3D11_MAP_FLAG_DO_NOT_WAIT, &mapped))) {
-        return; // still on its way
+    const int slot = wsmod_d3d11_readback_map(g_near.readback, c, &mapped);
+    if (slot == WSMOD_D3D11_READBACK_NONE) {
+        return; // none on its way, or still on its way
     }
-    g_near.pending = false;
     static float views[NEAR_SAMPLES][3];
     static bool placed[NEAR_SAMPLES];
     static float body_views[NEAR_SAMPLES][3];
@@ -1443,7 +1424,7 @@ static void near_read(ID3D11DeviceContext* c) {
             body_indices[bodies++] = i;
         }
     }
-    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)g_near.staging, 0);
+    wsmod_d3d11_readback_unmap(g_near.readback, c, slot);
 
     const int player = wsmod_near_characters_player(body_views, bodies);
     if (player >= 0) {
@@ -1483,27 +1464,26 @@ static void near_new_pass(ID3D11DeviceContext* c) {
     if (g_near.broken) {
         return;
     }
-    if (g_near.pending) {
-        near_read(c);
-    }
+    near_read(c);
     // a quick look at most once between regular ones: a draw the game makes only some frames must not keep it looking
     const ULONGLONG now = GetTickCount64();
     const bool regular = now >= g_near.next;
     const bool quick = !regular && missed && !g_near.quick_used && now >= g_near.last + NEAR_RESAMPLE_MS;
-    if (g_near.pending || g_near.capturing || !g_have_rows || (!regular && !quick)) {
+    if (wsmod_d3d11_readback_pending(g_near.readback) || g_near.capturing || !g_have_rows || (!regular && !quick)) {
         return;
     }
-    if (!g_near.staging) {
-        const D3D11_BUFFER_DESC desc = {
-                .ByteWidth = NEAR_SAMPLES * NEAR_SAMPLE_BYTES, .Usage = D3D11_USAGE_STAGING,
-                .CPUAccessFlags = D3D11_CPU_ACCESS_READ,
-            };
-        if (FAILED(ID3D11Device_CreateBuffer(g_device, &desc, nullptr, &g_near.staging))) {
+    if (!g_near.readback) {
+        g_near.readback = wsmod_d3d11_readback_create_buffers(g_device, NEAR_SAMPLES * NEAR_SAMPLE_BYTES, 1);
+        if (!g_near.readback) {
             wsmod_log("shadows: could not make a buffer to read the characters' places into; no character is drawn "
                 "into the character map");
             g_near.broken = true;
             return;
         }
+    }
+    g_near.slot = wsmod_d3d11_readback_begin(g_near.readback);
+    if (g_near.slot == WSMOD_D3D11_READBACK_NONE) {
+        return;
     }
     memcpy(g_near.rows_used, g_rows, sizeof g_rows);
     g_near.last = now;
