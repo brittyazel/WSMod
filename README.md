@@ -7,6 +7,13 @@ WSMod is a client-side mod loader for the WildStar client (`WildStar64.exe`, bui
 memory and never modifies a game file on disk. It is made of features, each switched on or off in
 `wsmod/settings.ini` (see [Settings](#settings-wsmodsettingsini); the diagnostics in `wsmod/diagnostics.ini`), plus a way to add your own changes:
 
+- **[DXVK on Windows](docs/DXVK.md)** (automatic; recommended for every Windows player). Copy DXVK's two DLLs into `Client64/` and
+  the game runs its Direct3D 11 through Vulkan. WSMod's performance features are built and tuned on DXVK and do the
+  most there: DXVK takes the drawing work off the game's main thread, which is what limits the frame rate in busy
+  places, and on AMD graphics cards it also removes the DX11 driver's choppiness. WildStar normally loads Direct3D
+  only from the Windows system folder, so without WSMod it would not use DXVK from its own folder. We recommend the
+  [dxvk-gplasync](https://gitlab.com/Ph42oN/dxvk-gplasync) version, which compiles shaders without stopping the game,
+  so there is no shader stutter. How to set it up: **[Running WildStar on DXVK under Windows](docs/DXVK.md)**.
 - **Playing on a community server** (on by default). `custom_server` starts the game straight into
   [Bezgelor](https://bezgelor.com), or another server you set, with no launcher script; `args_fixer` makes the
   game accept a normal command line; `url_mapper` points the game's dead web addresses (store banners,
@@ -243,11 +250,11 @@ The example mod hooks the function whose RVA is in the environment variable `WSM
 3. Start `WildStar64.exe` as usual (double-click, Steam, or Bottles). The first start creates
    `Client64/wsmod/settings.ini` with the Bezgelor defaults and the game goes straight to that server.
 4. Optional: edit `settings.ini` (see above), or drop mods into `Client64/wsmod/mods/`.
-5. Optional, on Windows: to run the game on [DXVK](https://github.com/doitsujin/dxvk) (Direct3D 11 through Vulkan),
-   copy DXVK's 64-bit `d3d11.dll` and `dxgi.dll` into `Client64/`. The game itself loads them from the Windows
-   system folder; WSMod has it load these two instead when both are there (`wsmod.log` says so). On some PCs,
-   especially with AMD graphics, this takes much of the drawing work off the game's main thread, which is what
-   limits the frame rate in busy places. Delete the two files to go back.
+5. Recommended on Windows, with any graphics card: run the game on DXVK (Direct3D 11 through Vulkan), which WSMod's
+   performance features are built and tuned for. Copy the 64-bit `d3d11.dll` and `dxgi.dll` of
+   [dxvk-gplasync](https://gitlab.com/Ph42oN/dxvk-gplasync/-/releases) into `Client64/`; it needs no configuration.
+   The game itself loads Direct3D from the Windows system folder; WSMod has it load these two instead when both are
+   there (`wsmod.log` says so). Delete the two files to go back. Step by step: [docs/DXVK.md](docs/DXVK.md).
 
 **Wine / Bottles:** the loader is a native-named `version.dll`, and Wine normally prefers its own built-in
 copy. In the program's DLL overrides set `version` to **Native, then Built-in** (`WINEDLLOVERRIDES="version=n,b"`).
@@ -267,6 +274,8 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
   Windows:** NVIDIA's "Threaded optimization" causes it. In the NVIDIA Control Panel, open Manage 3D settings, then
   Program Settings, choose `wildstar64.exe` and set **Threaded optimization** to **Off**. WSMod never changes your
   driver's settings itself; on an NVIDIA card, `wsmod.log` says this once when the game starts.
+- **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](docs/DXVK.md#troubleshooting).
+  Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` puts the game back on Windows' own Direct3D.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](docs/RELEASING.md)), so a
   false positive is possible. Build it yourself from source if in doubt, or compare against the checksum
   published with a release.
