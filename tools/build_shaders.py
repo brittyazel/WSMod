@@ -33,6 +33,8 @@ SHADERS = [
     ('src/graphics/shadows/shadows.hlsl', 'src/graphics/shadows/shadows_shaders.h', [
         ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
         ('probe_cs', 'cs_5_0', 'shadows_probe_cs'),
+    ]),
+    ('src/graphics/shadows/shadow_filter.hlsl', 'src/graphics/shadows/shadow_filter_shaders.h', [
         ('filter_ps', 'ps_5_0', 'shadows_filter_ps'),
         ('compose_ps', 'ps_5_0', 'shadows_compose_ps'),
     ]),
