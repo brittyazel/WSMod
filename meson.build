@@ -89,6 +89,7 @@ core_sources = files(
     'src/core/command_line.c',
     'src/core/job_system.c',
     'src/core/mod_loader.c',
+    'src/core/mod_names.c',
     'src/core/settings.c',
     'src/core/settings_update.c'
 )

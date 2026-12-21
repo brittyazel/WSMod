@@ -262,7 +262,8 @@ The example mod hooks the function whose RVA is in the environment variable `WSM
    performance features are built and tuned for. Copy the 64-bit `d3d11.dll` and `dxgi.dll` of
    [dxvk-gplasync](https://gitlab.com/Ph42oN/dxvk-gplasync/-/releases) into `Client64/`; it needs no configuration.
    The game itself loads Direct3D from the Windows system folder; WSMod has it load these two instead when both are
-   there (`wsmod.log` says so). Delete the two files to go back. Step by step: [docs/DXVK.md](docs/DXVK.md).
+   there (`wsmod.log` says so). An add-on installer may put them in `Client64/wsmod/mods/` instead, which WSMod also
+   reads; it never loads them as mods. Delete the two files to go back. Step by step: [docs/DXVK.md](docs/DXVK.md).
 
 **Wine / Bottles:** the loader is a native-named `version.dll`, and Wine normally prefers its own built-in
 copy. In the program's DLL overrides set `version` to **Native, then Built-in** (`WINEDLLOVERRIDES="version=n,b"`).
@@ -283,7 +284,7 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
   Program Settings, choose `wildstar64.exe` and set **Threaded optimization** to **Off**. WSMod never changes your
   driver's settings itself; on an NVIDIA card, `wsmod.log` says this once when the game starts.
 - **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](docs/DXVK.md#troubleshooting).
-  Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` puts the game back on Windows' own Direct3D.
+  Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` (or `Client64/wsmod/mods/`) puts the game back on Windows' own Direct3D.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](docs/RELEASING.md)), so a
   false positive is possible. Build it yourself from source if in doubt, or compare against the checksum
   published with a release.

@@ -8,15 +8,17 @@ WildStar64.exe starts
     DllMain: open log, load the real system version.dll, hook the exe's entry point
   ... all other DLLs finish initialising ...
   the game's entry point runs -> our entry_detour             (src/startup.c)
-    0. DXVK from the game folder   (platform/game/dxvk_load.c: with DXVK's 64-bit d3d11.dll and dxgi.dll both there,
-                                    the game loads them from it: its two GetSystemDirectoryW calls get the game folder)
+    0. DXVK                        (platform/game/dxvk_load.c: with DXVK's 64-bit d3d11.dll and dxgi.dll both in the
+                                    game folder, or else both in wsmod/mods, loads them by full path, then the game's
+                                    two GetSystemDirectoryW calls get that folder)
     1. load wsmod/settings.ini     (core/settings.c; created from the features' defaults if missing)
     2. run each feature, in order  (startup.c, over the list in features/registry.c:
                                     args_fixer, custom_server, url_mapper, stack_dump, event_tracer, sender_tracer, packet_probe, packet_log, message_injector, frame_probe;
                                     then the list in performance/registry.c: job_workers, parallel_draws, parallel_poses, occlusion_cull, parallel_sorts, job_signals, texture_jobs;
                                     then the list in graphics/registry.c: ssao, shadows, terrain_fine_detail), skipping any with enabled = no
     2b. show the game its command line (core/command_line.c: runs the steps the features added, once)
-    3. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api)
+    3. load wsmod/mods/*.dll       (mod_loader.c), calling each WSModInit(api); never Direct3D's DLL names
+                                    (core/mod_names.c: d3d8, d3d9, d3d10core, d3d11, dxgi), which are DXVK's
     4. jump to the original entry point
 ```
 
@@ -95,7 +97,7 @@ command line).
 | `d3d11/fence` | whether the GPU has finished the commands given so far, from a D3D11 event query, without waiting: a staging buffer is mapped only once its copy is there (with NVIDIA's "Threaded optimization", a map with `DO_NOT_WAIT` returned the buffer's old contents) |
 | `d3d11/gpu_vendor` | whether the game's device is on an NVIDIA card with NVIDIA's own Windows driver (not under Wine), and the one-time `wsmod.log` note about "Threaded optimization" for `ssao` and `shadows` |
 | `com` | releasing COM objects (`WSMOD_RELEASE`, `WSMOD_RELEASE_CLEAR`) and the interface IDs WSMod asks for |
-| `game/dxvk_load` | DXVK on Windows. WildStar loads `dxgi.dll` and `d3d11.dll` by their full path in the system folder (`FUN_140276670`: `GetSystemDirectoryW`, then `LoadLibraryW`), so DXVK's copies in the game folder were found only by loads by name: WSMod's own D3D11 hooks', and the system `d3d11.dll`'s import of `dxgi.dll`, which then ran the system's Direct3D 11 on DXVK's DXGI. When both are in the game folder and both are 64-bit DLLs (`dll`), this hooks `GetSystemDirectoryW` and answers only the game's two calls before those loads (return RVAs 0x2766ab and 0x27674e, their bytes checked first) with the game's folder, so the game's own code loads them from there; with one alone, or one not 64-bit, nothing changes (logged). Called first by startup |
+| `game/dxvk_load` | DXVK on Windows. WildStar loads `dxgi.dll` and `d3d11.dll` by their full path in the system folder (`FUN_140276670`: `GetSystemDirectoryW`, then `LoadLibraryW`), so DXVK's copies in the game folder were found only by loads by name: WSMod's own D3D11 hooks', and the system `d3d11.dll`'s import of `dxgi.dll`, which then ran the system's Direct3D 11 on DXVK's DXGI. The pair is looked for in the game folder, then in `wsmod\mods` (an add-on installer's folder); both DLLs must be in one folder and 64-bit (`dll`), and the game folder's wins (logged). It hooks `GetSystemDirectoryW`, then loads the pair itself by full path, `dxgi.dll` first, before any feature hooks them: later loads by name (WSMod's hooks', DXVK's `d3d11.dll`'s import of `dxgi.dll`) then get the same modules, as Windows reuses a loaded DLL of that name, which a pair in `wsmod\mods` (a folder Windows does not search) needs. Only once both are loaded does the hook answer the game's two calls before those loads (return RVAs 0x2766ab and 0x27674e, their bytes checked first) with the pair's folder; a load that fails lets the other go and leaves the system's. For a pair in `wsmod\mods`, a `dxvk.conf` beside it is named in `DXVK_CONFIG_FILE` unless that is set. With one alone, or one not 64-bit, nothing changes (logged). Called first by startup |
 | `game/command_line` | shows the game a different command line: the `GetCommandLineW` hook |
 | `stack_trace` | log call stacks: this thread's, one that starts at saved registers (an exception's), or every thread's, with an optional per-frame callback; an address as module+offset, and whether it is inside a module's image; an access violation as where it happened, whether it read or wrote, and the address it touched; and a watch for access violations, where each feature's filter claims its own and the first it claims is logged with its registers and stack (diagnostic tool; changes nothing) |
 | `worker_pool` | fork-join threads: a run gives share 0 to the calling thread and share i to pool thread i, and returns once all are done (what the threads wrote then visible to the caller); a pool thread can hand work to the calling thread, which does it while it waits (`parallel_draws`' shader loads); a run can also be started without the calling thread taking part or waiting, and waited for later (`parallel_poses`) |
@@ -112,6 +114,7 @@ command line).
 | `command_line` | the chain of steps that change the command line the game sees: features add steps, startup commits them once (one hook, however many features) | no |
 | `job_system` | the game's job system's worker count as `job_workers` set it at startup (it runs first; 0 when it is off), which the other features' `auto` thread counts follow, and the one rule for those counts (`wsmod_job_system_threads`: the main thread counted, so `auto` with 8 workers is the main thread and 7 of WSMod's; capped at the logical CPUs and 32) | n/a (a stored number) |
 | `mod_loader` | find and load mod DLLs, build the `WSModApi` table | no |
+| `mod_names` | the DLL names in `wsmod\mods` the mod loader never loads (Direct3D's: `d3d8`, `d3d9`, `d3d10core`, `d3d11`, `dxgi`), as DXVK's may be there | yes |
 
 **Startup** (`src/startup.c`): orchestration only. It hooks the game's entry point; when that runs it loads the settings, then calls, in order, every feature in `features/registry.c`, then every one in `performance/registry.c`, then every one in `graphics/registry.c` that is not switched off (the graphics features run last, so `frame_probe` has hooked D3D11 before them), then `wsmod_command_line_commit` (which runs the command-line steps the features added), then `wsmod_mod_loader_load_all`, then the game. It does no work itself. Acts only inside `WSMOD_TARGET_EXE`. Not host-tested.
 

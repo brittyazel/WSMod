@@ -63,6 +63,13 @@ Intel.
 Both DLLs are needed, and both must be the 64-bit ones: with only one of them, or one from the `x32` folder, WSMod
 leaves the game on Windows' own Direct3D and says why in `wsmod.log`.
 
+**Installed by an add-on installer:** WSMod also takes DXVK's two DLLs from **`Client64\wsmod\mods`**, where an
+add-on installer puts every DLL it installs. WSMod never loads `d3d8.dll`, `d3d9.dll`, `d3d10core.dll`, `d3d11.dll`
+or `dxgi.dll` from that folder as a mod. The two must be in the same folder. If both `Client64` and `wsmod\mods` have
+the pair, the one in `Client64` is used and `wsmod.log` says so. A `dxvk.conf` next to the pair in `wsmod\mods` is
+the one DXVK reads (WSMod names it in the `DXVK_CONFIG_FILE` environment variable, unless that is set already).
+DXVK in `wsmod\mods` does nothing without WSMod, so uninstalling WSMod alone puts the game back on Windows' Direct3D.
+
 ## Configure (optional): `dxvk.conf`
 
 DXVK, dxvk-gplasync included, needs no configuration. To change one of its settings anyway, put a plain text file
@@ -89,7 +96,8 @@ The README's [settings table](../README.md#settings-wsmodsettingsini) says what 
 ## Check that it works
 
 - **`Client64/wsmod.log`** has the line
-  `dxvk_load: the game loads dxgi.dll and d3d11.dll from its own folder (DXVK's) instead of the system's`, and once
+  `dxvk_load: the game loads dxgi.dll and d3d11.dll from the game folder (DXVK's) instead of the system's` (or
+  `from wsmod\mods`), and once
   the game starts drawing, `dxvk_load: the game loads dxgi.dll from ...` and the same for `d3d11.dll`.
 - **`WildStar64_dxgi.log`** and **`WildStar64_d3d11.log`** appear in `Client64`. DXVK writes them, so their being
   there means DXVK is running. Open `WildStar64_d3d11.log` in a text editor: near the top it names your graphics card
@@ -120,7 +128,7 @@ game is back on Windows' Direct3D 11. You may also delete `dxvk.conf` (if you ma
 
 - **First, look at `Client64/wsmod.log`.** Its `dxvk_load:` lines say whether the game was given DXVK, and if not,
   why:
-  - `only ... is in the game folder, not DXVK's pair`: copy both DLLs.
+  - `only ... is in the game folder, not DXVK's pair` (or `in wsmod\mods`): copy both DLLs into the same folder.
   - `... is not a 64-bit DLL (DXVK's are in its x64 folder)`: copy them from the archive's `x64` folder.
   - `the game's DirectX loading is not the build this knows`: your `WildStar64.exe` is not build 16042, the one WSMod
     supports.
@@ -128,7 +136,10 @@ game is back on Windows' Direct3D 11. You may also delete `dxvk.conf` (if you ma
   - No `Client64/wsmod.log` either: WSMod is not installed or did not load, and without it the game does not load
     DXVK's `d3d11.dll`. Install WSMod (see the [README](../README.md#install-into-a-client)).
   - `wsmod.log` is there but has no `dxvk_load:` line: the two DLLs are not where WSMod looks. They go in
-    `WildStar\Client64\`, next to `WildStar64.exe`, not in the `WildStar\` folder above it.
+    `WildStar\Client64\`, next to `WildStar64.exe` (or in `WildStar\Client64\wsmod\mods\`), not in the
+    `WildStar\` folder above it.
+  - `wsmod\mods holds DXVK's pair too; the pair in the game folder is used`: two copies are installed, and the one
+    in `Client64` wins. Delete the one you do not want.
   - `wsmod.log` has a `dxvk_load:` line saying why not: see above.
 - **The game does not start, or says it cannot start Direct3D:**
   - Check that your graphics card and driver support Vulkan: [GPU-Z](https://www.techpowerup.com/gpuz/) shows whether

@@ -462,6 +462,31 @@ run_again stdout7.txt /auth custom.example.org /authNc custom.example.org
 expect "supply_arguments = no + args: still works"   "$DIR/stdout7.txt" "argv1=custom.example.org"
 expect "supply_arguments = no + args: argv[0] is /auth" "$DIR/stdout7.txt" "argv0=/auth"
 
+# --- DXVK's DLLs in wsmod/mods: never loaded as mods, and taken as DXVK's pair -------------------------------------
+# Copies of the example mod stand in for DXVK's two DLLs: 64-bit DLLs, so the pair is ready, and with a WSModInit, so
+# a mod loader that loaded them as mods would say they initialised. probe.exe is not WildStar, so dxvk_load stops at
+# the game's call sites and loads nothing.
+rm -f "$SETTINGS"
+cp "$MOD_DLL" "$DIR/wsmod/mods/d3d11.dll"; cp "$MOD_DLL" "$DIR/wsmod/mods/DXGI.dll"
+run_again stdout8a.txt
+expect "mods: d3d11.dll is never loaded as a mod"         "$DIR/wsmod.log" "mods: 'd3d11.dll' is never loaded as a mod"
+expect "mods: dxgi.dll is never loaded as a mod, in any case" "$DIR/wsmod.log" "mods: 'DXGI.dll' is never loaded as a mod"
+expect_not "mods: d3d11.dll was not initialised as a mod"  "$DIR/wsmod.log" "mod 'd3d11.dll'"
+expect_not "mods: dxgi.dll was not initialised as a mod"   "$DIR/wsmod.log" "mod 'DXGI.dll'"
+expect "mods: the real mod still loads beside them"        "$DIR/wsmod.log" "mod 'example_trace_c.dll': initialised"
+expect "mods: they are not counted as mods"                "$DIR/wsmod.log" "mods: 1 of 1 initialised"
+expect "dxvk_load: wsmod/mods' pair is taken (then refused: not WildStar)" "$DIR/wsmod.log" "dxvk_load: the game's DirectX loading is not the build this knows"
+expect_not "dxvk_load: nothing is said to be missing"      "$DIR/wsmod.log" "dxvk_load: only"
+rm -f "$DIR/wsmod/mods/DXGI.dll"
+run_again stdout8b.txt
+expect "dxvk_load: one of the pair in wsmod/mods is not used" "$DIR/wsmod.log" "dxvk_load: only d3d11.dll is in wsmod\\mods, not DXVK's pair (d3d11.dll and dxgi.dll): it is not used"
+expect_not "dxvk_load: one of the pair is not taken"       "$DIR/wsmod.log" "dxvk_load: the game's DirectX loading"
+expect "mods: d3d11.dll alone is still never loaded as a mod" "$DIR/wsmod.log" "mods: 'd3d11.dll' is never loaded as a mod"
+cp "$MOD_DLL" "$DIR/wsmod/mods/dxgi.dll"; cp "$MOD_DLL" "$DIR/d3d11.dll"; cp "$MOD_DLL" "$DIR/dxgi.dll"
+run_again stdout8c.txt
+expect "dxvk_load: with a pair in both, the game folder's is used" "$DIR/wsmod.log" "dxvk_load: wsmod\\mods holds DXVK's pair too; the pair in the game folder is used"
+rm -f "$DIR/wsmod/mods/d3d11.dll" "$DIR/wsmod/mods/dxgi.dll" "$DIR/d3d11.dll" "$DIR/dxgi.dll"
+
 if [ "$fail" -eq 0 ]; then
     echo "wine integration test passed"
 else

@@ -1,12 +1,16 @@
 // mod_loader.c - loading mod DLLs
 //
 // Finds *.dll in wsmod\mods, loads each in name order, and calls its WSModInit with the WSModApi
-// table (include/wsmod_api.h). One failing mod never stops the others.
+// table (include/wsmod_api.h). One failing mod never stops the others. DXVK's DLLs may be in the same folder
+// (core/mod_names): those are never loaded here, whatever else happens, as platform/game/dxvk_load loads them as
+// the game's Direct3D.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "mod_loader.h"
+
+#include "mod_names.h"
 
 #include "../../include/wsmod_api.h"
 #include "../platform/dll.h"
@@ -115,7 +119,8 @@ static bool load_one(const char* path, const char* name, const WSModApi* api) {
     return true;
 }
 
-/// Lists the DLLs in `wsmod\mods`, sorts them by name, loads each one and calls its WSModInit.
+/// Lists the DLLs in `wsmod\mods`, sorts them by name, and loads each one but Direct3D's (core/mod_names) and calls
+/// its WSModInit.
 size_t wsmod_mod_loader_load_all() {
     static char names[MAX_MODS][WSMOD_MAX_PATH]; // static: 16 KB is too much for the stack
     char folder[WSMOD_MAX_PATH];
@@ -129,7 +134,15 @@ size_t wsmod_mod_loader_load_all() {
     strncat(folder, "\\wsmod\\mods", sizeof folder - strlen(folder) - 1);
 
     const size_t count = list_dlls(folder, names);
+    size_t never_loaded = 0;
     for (size_t i = 0; i < count; i++) {
+        if (wsmod_mod_names_never_loaded(names[i])) {
+            // DXVK's: the game's Direct3D (platform/game/dxvk_load), never a mod
+            wsmod_log("mods: '%s' is never loaded as a mod (a Direct3D DLL; DXVK's are loaded as the game's "
+                      "Direct3D)", names[i]);
+            never_loaded++;
+            continue;
+        }
         const int n = snprintf(path, sizeof path, "%s\\%s", folder, names[i]);
         if (n < 0 || (size_t)n >= sizeof path) {
             wsmod_log("mod '%s': path too long, skipped", names[i]);
@@ -139,6 +152,6 @@ size_t wsmod_mod_loader_load_all() {
             loaded++;
         }
     }
-    wsmod_log("mods: %zu of %zu initialised", loaded, count);
+    wsmod_log("mods: %zu of %zu initialised", loaded, count - never_loaded);
     return loaded;
 }

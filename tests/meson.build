@@ -40,6 +40,7 @@ host_tests = [
     ['utils/text', 'utils/test_text.c', []],
     ['utils/version', 'utils/test_version.c', []],
     ['core/job_system', 'core/test_job_system.c', files(src / 'core/job_system.c')],
+    ['core/mod_names', 'core/test_mod_names.c', files(src / 'core/mod_names.c')],
     ['core/settings_update', 'core/test_settings_update.c', files(src / 'core/settings_update.c')],
     ['args_fixer/strip_program_name', 'features/args_fixer/test_strip_program_name.c',
      files(src / 'features/args_fixer/strip_program_name.c')],
