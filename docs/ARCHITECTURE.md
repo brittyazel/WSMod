@@ -225,7 +225,7 @@ features need the same hook, it becomes a shared one in platform that each regis
 - `tests/` mirrors `src/`: the host tests of `src/<path>/<module>.c` are in `tests/<path>/test_<module>.c`, each a
   program of its own built with ASan and UBSan and linked with only `src/utils/` and the modules it tests (`meson test
   -C buildDir --suite host`, or one by name, such as `ssao/rounds`). They cover `byte_pattern`, `text`, `ini`, `version`,
-  `cmdline` and `dxbc` (utils); `settings_update` (core: a file's version line, and which old values an update keeps); the `args_fixer` rule `strip_program_name`; every feature's `options` (each
+  `cmdline` and `dxbc` (utils); `settings_update` (core: a file's version line, and which old values an update keeps); `mod_names` (core: the Direct3D DLL names the mod loader never loads, in any letter case); the `args_fixer` rule `strip_program_name`; every feature's `options` (each
   key shown in its default text, the text reading back as the defaults, and each feature's ranges and bad values,
   with the shared checks in `tests/support/options_check.c`); `cmdline_supply` (`custom_server`); `event_format`
   (`event_tracer`); `message_patch` (`message_injector`); `number_list` and `packed_world` (`packet_log`);
@@ -242,9 +242,13 @@ features need the same hook, it becomes a shared one in platform that each regis
   warned about, a bad value or a broken file stops only the custom server's supplying;
   an update: older files kept as backups and made anew with the player's values, a changed default taking its new
   value, done once, the next free backup name;
-  and the Custom Server setting: normal command-line arguments (`/auth host ...`) work with or without the file.
+  and the Custom Server setting: normal command-line arguments (`/auth host ...`) work with or without the file;
+  and DXVK's DLLs in `wsmod/mods` (copies of the example mod named `d3d11.dll` and `DXGI.dll`): never loaded as mods,
+  taken by `dxvk_load` as the pair, one alone reported, and the game folder's pair used when both folders have one.
 
 ## Not done yet
+
+What was tried and not kept, with the measurements, is in [tried-and-dropped.md](tried-and-dropped.md).
 
 Graphics hooks (the game loads d3d9/d3d11/dxgi by full system path, so they cannot be proxied from
 the game folder; hook the stored function pointers instead), a `wsmod.ini` for

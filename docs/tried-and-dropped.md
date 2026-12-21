@@ -1,0 +1,82 @@
+# Tried and dropped
+
+Ideas that were built or measured and then not kept, with what was found. Read this before proposing an
+optimisation or a graphics change: most of these looked promising before they were measured. An entry says when it
+would be worth trying again. Addresses are for `WildStar64.exe` build 16042.
+
+Measurements come from the maintainer's machine (Linux, Wine through Bottles, DXVK, Ryzen 7 5800X3D, Radeon RX 7900
+XT) unless an entry says otherwise. Frame rates are from busy places in the cities, where the main thread is the limit.
+
+## CPU and the job system
+
+- **Tracking Direct3D state per draw instead of asking for it** (2026-12-17). The graphics features' draw hooks call
+  `Get` methods on the context for each draw. Following the `Set` calls instead (eight more hooks), prefiltering
+  `near_draw` by the draw's index count, and caching the last depth buffer saved together about 2.1 ms of CPU a
+  second, about 0.024 ms a frame. On DXVK a `Get` plus its `Release` costs about 5 ns; most of a hook's cost is the
+  fixed hook overhead and the calls into each listener. Retry only if the number of hooked calls can be cut.
+- **Read-before-write spin loops in the job system** (2026-12-17). The job system's global lock (`PTR_140c63758`) is
+  taken with a spin loop that retries `lock cmpxchg` without reading first. Rewriting four hot loops in place to read
+  first changed nothing measurable (main thread spinning 5.0% to 4.8% of its samples): the threads spin because the
+  holder really holds the lock, not because they fight over its cache line. Do not retry.
+- **The AMD occlusion-predicate and dynamic-texture switches** (2026-12-17). On AMD cards the game turns both off
+  unless started with `/AMDOcclusionPredicates` and `/AMDDynamicTextures` (`FUN_140277890`). Started with both, the
+  frame rate did not change. The predicates gate two `D3D11_QUERY_OCCLUSION_PREDICATE` queries, not culling of the
+  world, and the dynamic-texture flag (renderer `+0xdc`) is never read. Do not retry.
+- **Signalling finished jobs outside the job system's lock** (2026-12-19). Two versions hung the game at once. One
+  swapped a job's work pointer for a wrapper that read thread-local state, but several workers run a shared job at
+  once. The other moved the "done" flag and its event outside the lock, but jobs are reused: the waiter restarts a
+  job it sees done, and a late signal lands on the next run. Done and its signal must stay together under the lock,
+  and a job's own fields (its work pointer, its state) must not be changed. `job_signals` takes another route: it
+  keeps both under the lock and skips `SetEvent` when no thread waits, with a gate kept in unused padding of the
+  job's event object.
+- **Skipping the poses of hidden models** (2026-12-19). Hidden models' poses cost about 0.19 ms of the main thread
+  a frame in a crowd, out of about 2.5 ms for all poses. Not worth the risk of a model drawn with an old pose.
+- **Waking fewer `parallel_poses` threads for small batches** (2026-12-20). The batches are always larger than the
+  thread count, so there was nothing to gain.
+- **Culling the prop list by tile** (2026-12). Skipping tiles whose props' combined bounding box is out of view
+  removed no props: props reach far outside their tile's ground box (up to about 730 m across and 400 m up). Dropped
+  together with the work on the prop list's jobs.
+- **Running the user interface on another thread.** About 1 ms of the main thread a frame, but it is driven by the
+  interface's scripts and depends on the order things run in. Not worth it.
+
+## Streaming
+
+- **`texture_budget` and `texture_loads`** (2026-12-19). `texture_loads` started the game's texture loads on a
+  thread of WSMod's own; it worked, with no gain in frame rate. Both were removed, with their probes. The first-visit
+  drop came from the job system's global lock, not from the loads themselves (see
+  [first-visit-stutter.md](first-visit-stutter.md)). `texture_jobs` later moved the load starts off the main thread
+  together with the loader's jobs, which does help.
+- **Fewer `texture_jobs` threads, or a lower thread priority for them** (2026-12-20). With 3 threads or 1 instead of
+  7 the steady frame rate was the same, and textures arrived later. `SetThreadPriority` succeeds under the Wine
+  runner used for testing, but the Linux threads' priorities do not change, so priorities do nothing there. Untested
+  on Windows.
+
+## Graphics
+
+- **Post-process antialiasing (SMAA, with CMAA2 as a fallback).** SMAA replaced the game's FXAA draw and worked, but
+  showed no visible improvement over FXAA. Never committed. Retry only with a reason it would look different.
+- **Snapping the shadow map to whole texels** (2026-12-17, tried twice). Rounding the map's zoom and offset to keep
+  shadow edges from crawling as the camera moves rounded the maintainer's usual zoom down to x1.00: about 2.7 cm a
+  texel instead of about 2 cm, visibly softer. No edge crawl was seen without it. Retry only if crawl is seen.
+- **Reading the bound constant buffer with a compute shader**, for the "ghost" image reported with `ssao` or
+  `shadows` on NVIDIA cards on Windows (2026-12-19). Written, then reverted. NVIDIA's Threaded optimization causes
+  the ghost; turning it off for `wildstar64.exe` removes it (README, Troubleshooting).
+- **Fine detail on models** (2026-12-17, shelved). The terrain's grain (`terrain_fine_detail`) could go on buildings
+  and boulders: `ModelPS` has the terrain's layer layout, but it has 16,958 variants, 20-29% of its layer reads clamp
+  (and must be skipped), and many model textures are small. Not rejected: nobody has measured whether models look
+  blurred. Start, if ever, with a debug-only patch that tints pixels by texels per pixel.
+
+## Startup and the window
+
+- **Starting the game without command-line arguments.** The game needs `/auth` as its first argument (no program
+  name: `args_fixer` strips it) and a non-empty value, or it exits before reading its realm table, and table strings
+  cannot replace it: the check comes first. `/authNc` is needed to log in. So `custom_server` supplies both and
+  `args_fixer` stays a feature of its own.
+- **A time limit on the game's banner download** (`winhttp_timeout`). The exit hang came from the login screen's
+  WinHTTP request to a host whose DNS no longer answers, waited for without a limit and joined at shutdown. A 10 s
+  limit fixed it (added in `55ee39d`), and so did `url_mapper` sending the request to a host that answers;
+  `url_mapper` was kept and `winhttp_timeout` removed (`a769006`).
+- **Keeping the frame rate up when the game is not in focus on Windows.** One Windows player's frame rate halved
+  (44 to 22) whenever another window had focus. Holding the timer at 1 ms with power throttling off, patching the
+  game's check for an occluded window (RVA `0x29e44d`), and keeping the process's priority up each did nothing on
+  that player's PC, and the module was removed. Still open: measure frame times on such a PC before guessing again.
