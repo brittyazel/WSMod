@@ -52,6 +52,7 @@
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
+#include "../../utils/frame_fresh.h"
 #include "../../utils/interval.h"
 
 #include <math.h>
@@ -1901,12 +1902,10 @@ static struct {
     ID3D11RenderTargetView* shadow_target;
     ID3D11ShaderResourceView* shadow_view;
     ID3D11Resource* depth; // the hardware depth the shadow was worked out from (identity only)
-    bool shadow_fresh;
-    bool copy_fresh;
-    // what shadow_fresh and copy_fresh would still be if a frame's end did not clear them (before_present): kept up
-    // like them, so a pass that only the frame's end made run is counted (stale_reuses)
-    bool shadow_carried;
-    bool copy_carried;
+    // whether the shadow, and the copy, hold for the scene as it is now; a pass that only the frame's end made run is
+    // counted (stale_reuses)
+    WSModFrameFresh shadow_freshness;
+    WSModFrameFresh copy_freshness;
     unsigned stale_reuses; // filter passes that would have reused an earlier frame's shadow or copy
     bool depth_target; // the game's depth target now is that depth, writable
     bool gbuffer_target; // the G-buffer texture is one of the game's render targets now
@@ -1968,10 +1967,8 @@ static void forget_filter_textures() {
     g_filter_res.shadow = nullptr;
     g_filter_res.shadow_target = nullptr;
     g_filter_res.shadow_view = nullptr;
-    g_filter_res.shadow_fresh = false;
-    g_filter_res.copy_fresh = false;
-    g_filter_res.shadow_carried = false;
-    g_filter_res.copy_carried = false;
+    wsmod_frame_fresh_lost(&g_filter_res.shadow_freshness);
+    wsmod_frame_fresh_lost(&g_filter_res.copy_freshness);
 }
 
 /// Our textures for the G-buffer texture behind `view` (the copy, and the R8G8 shadow), made once per texture: those
@@ -2082,11 +2079,9 @@ static bool have_sampler(ID3D11SamplerState* game) {
 /// At the filter's passes: counts, and logs, a pass that runs only because the frame's end made the shadow or the
 /// copy stale (before_present): without that, this lighting draw would have read an earlier frame's.
 static void note_stale_reuse() {
-    const bool stale = (g_filter_res.shadow_carried && !g_filter_res.shadow_fresh) ||
-        (g_filter_res.copy_carried && !g_filter_res.copy_fresh);
-    g_filter_res.shadow_carried = false;
-    g_filter_res.copy_carried = false;
-    if (!stale) {
+    const bool shadow_stale = wsmod_frame_fresh_take_stale(&g_filter_res.shadow_freshness);
+    const bool copy_stale = wsmod_frame_fresh_take_stale(&g_filter_res.copy_freshness);
+    if (!shadow_stale && !copy_stale) {
         return;
     }
     const unsigned count = ++g_filter_res.stale_reuses;
@@ -2101,10 +2096,8 @@ static void note_stale_reuse() {
 ///
 /// @param swap_chain  Unused.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
-    g_filter_res.shadow_carried = g_filter_res.shadow_fresh;
-    g_filter_res.copy_carried = g_filter_res.copy_fresh;
-    g_filter_res.shadow_fresh = false;
-    g_filter_res.copy_fresh = false;
+    wsmod_frame_fresh_frame_end(&g_filter_res.shadow_freshness);
+    wsmod_frame_fresh_frame_end(&g_filter_res.copy_freshness);
 }
 
 /// The pixel-shader slots the filter's passes bind their own objects in: b1-b2, t10-t11 and s10.
@@ -2147,20 +2140,18 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
     }
 
     note_stale_reuse();
-    if (!g_filter_res.shadow_fresh) {
+    if (!g_filter_res.shadow_freshness.fresh) {
         const int timing = cost_begin(c, COST_FILTER);
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_filter_res.shadow_target, nullptr);
         ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
         ID3D11DeviceContext_PSSetShader(c, g_filter_res.filter, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
-        g_filter_res.shadow_fresh = true;
-        g_filter_res.copy_fresh = false;
-        g_filter_res.shadow_carried = false;
-        g_filter_res.copy_carried = false;
+        wsmod_frame_fresh_made(&g_filter_res.shadow_freshness);
+        wsmod_frame_fresh_lost(&g_filter_res.copy_freshness); // made from the shadow just replaced
         g_filter_counts[1]++;
         cost_end(c, timing);
     }
-    if (!g_filter_res.copy_fresh) {
+    if (!g_filter_res.copy_freshness.fresh) {
         const int timing = cost_begin(c, COST_COPY);
         ID3D11RenderTargetView* const none = nullptr;
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &none, nullptr);
@@ -2170,8 +2161,7 @@ static void run_filter_passes(ID3D11DeviceContext* c) {
         ID3D11DeviceContext_PSSetShaderResources(c, 10, 1, &g_filter_res.shadow_view);
         ID3D11DeviceContext_PSSetShader(c, g_filter_res.compose, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
-        g_filter_res.copy_fresh = true;
-        g_filter_res.copy_carried = false;
+        wsmod_frame_fresh_made(&g_filter_res.copy_freshness);
         g_filter_counts[2]++;
         cost_end(c, timing);
     }
@@ -2216,8 +2206,7 @@ static bool filter_draw(ID3D11DeviceContext* c) {
         ID3D11ShaderResourceView_GetResource(depth, &depth_resource);
         if (depth_resource != g_filter_res.depth) {
             g_filter_res.depth = depth_resource; // identity only
-            g_filter_res.shadow_fresh = false;
-            g_filter_res.shadow_carried = false;
+            wsmod_frame_fresh_lost(&g_filter_res.shadow_freshness);
         }
         WSMOD_RELEASE(depth_resource);
         run_filter_passes(c);
@@ -2275,8 +2264,7 @@ static void filter_targets_set(const UINT count, ID3D11RenderTargetView* const* 
         }
     }
     if (g_filter_res.gbuffer_target) {
-        g_filter_res.copy_fresh = false;
-        g_filter_res.copy_carried = false;
+        wsmod_frame_fresh_lost(&g_filter_res.copy_freshness);
     }
 }
 
@@ -2288,7 +2276,7 @@ static bool g_last_depth_writes;
 ///
 /// @param c  The immediate context.
 static void filter_draw_seen(ID3D11DeviceContext* c) {
-    if ((!g_filter_res.shadow_fresh && !g_filter_res.shadow_carried) ||
+    if (!wsmod_frame_fresh_followed(&g_filter_res.shadow_freshness) ||
         (!g_filter_res.depth_target && !g_filter_res.gbuffer_target)) {
         return;
     }
@@ -2314,8 +2302,7 @@ static void filter_draw_seen(ID3D11DeviceContext* c) {
         }
     }
     if (writes) {
-        g_filter_res.shadow_fresh = false;
-        g_filter_res.shadow_carried = false;
+        wsmod_frame_fresh_lost(&g_filter_res.shadow_freshness);
     }
 }
 
@@ -2412,8 +2399,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
             census_check();
         }
         cost_map_bound(c);
-        g_filter_res.shadow_fresh = false; // a new map: the filter's shadow is worked out again
-        g_filter_res.shadow_carried = false;
+        wsmod_frame_fresh_lost(&g_filter_res.shadow_freshness); // a new map: the filter's shadow is worked out again
         latch_zoom(c);
         if (g_characters) {
             if (g_chars.clear_due) {

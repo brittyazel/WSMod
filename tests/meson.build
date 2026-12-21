@@ -35,6 +35,7 @@ host_tests = [
     ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
     ['utils/cmdline', 'utils/test_cmdline.c', []],
     ['utils/dxbc', 'utils/test_dxbc.c', []],
+    ['utils/frame_fresh', 'utils/test_frame_fresh.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
     ['utils/interval', 'utils/test_interval.c', []],
     ['utils/text', 'utils/test_text.c', []],

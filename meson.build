@@ -82,6 +82,7 @@ utils_sources = files(
     'src/utils/byte_pattern.c',
     'src/utils/cmdline.c',
     'src/utils/dxbc.c',
+    'src/utils/frame_fresh.c',
     'src/utils/ini.c',
     'src/utils/interval.c',
     'src/utils/text.c',
