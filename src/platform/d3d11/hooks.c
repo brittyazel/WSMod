@@ -122,7 +122,7 @@ static ResizeBuffers resize_buffers_detour;
 static const WSModD3D11Listener* g_listeners[MAX_LISTENERS];
 static const char* g_listener_names[MAX_LISTENERS];
 
-static size_t g_listener_count;
+static atomic_size_t g_listener_count; // 0 again once the game's device was replaced (device_replaced)
 
 // wsmod_d3d11_log_cost: the CPU time each listener takes on the thread that renders, in time-stamp counter ticks
 // (rdtsc: a timer call per hook would cost as much as what it measures), turned into milliseconds against the tick
@@ -1222,9 +1222,29 @@ static void hook_calls(const ID3D11DeviceContext* context) {
     }
 }
 
+/// The game made another device in place of its first (FUN_140276df0, build 16042: after a display error, or when its
+/// window moved to a monitor of another graphics card). What the listeners made belongs to the first one and cannot be
+/// used with the new one, so each is told its device is gone, and from then on none is told anything: the new device's
+/// draws, shaders and textures are the game's own. The old context's address is forgotten first, as the new one could
+/// get the same.
+static void device_replaced() {
+    if (!atomic_exchange(&g_context, nullptr)) {
+        return; // the listeners were never told of a device, or are done with it already
+    }
+    const size_t count = atomic_exchange(&g_listener_count, 0);
+    for (size_t i = 0; i < count; i++) {
+        if (g_listeners[i]->device_lost) {
+            g_listeners[i]->device_lost();
+        }
+    }
+    wsmod_log("d3d11: the game made a new Direct3D device (after a display error, or its window moved to a monitor of "
+              "another graphics card): WSMod's graphics features are off until the game is started again");
+}
+
 /// Replacement for D3D11CreateDevice: makes the device, and for the game's first one (called from the game's image),
 /// hooks the device's and the immediate context's methods (Dispatch, the clears and the copies too if a listener asks)
-/// and, if all of the first were hooked, tells each listener's device_made.
+/// and, if all of the first were hooked, tells each listener's device_made. A later one of the game's replaces the
+/// first (device_replaced).
 ///
 /// @param adapter      Passed through.
 /// @param driver_type  Passed through.
@@ -1245,9 +1265,12 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
                                            D3D_FEATURE_LEVEL* level, ID3D11DeviceContext** context) {
     const HRESULT hr = g_real_create_device(adapter, driver_type, software, flags, levels, level_count, sdk_version,
                                             device, level, context);
-    // only the game's first real device; a call without a device pointer only asks what the hardware supports
-    if (FAILED(hr) || !device || !*device || g_device_hooked ||
-        !wsmod_game_image_contains(__builtin_return_address(0))) {
+    // only the game's real devices; a call without a device pointer only asks what the hardware supports
+    if (FAILED(hr) || !device || !*device || !wsmod_game_image_contains(__builtin_return_address(0))) {
+        return hr;
+    }
+    if (g_device_hooked) {
+        device_replaced();
         return hr;
     }
     g_device_hooked = true;

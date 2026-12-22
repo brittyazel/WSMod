@@ -185,12 +185,23 @@ test_router = executable(
     build_by_default : false
 )
 
+# the test of the shared D3D11 hooks, on a stand-in Direct3D it exports itself (no graphics card needed)
+test_d3d11_hooks = executable(
+    'test_d3d11_hooks', 'wine/d3d11_hooks/test_d3d11_hooks.c', 'support/check.c',
+    files(src / 'utils/byte_pattern.c', src / 'platform/com.c', src / 'platform/d3d11/hooks.c',
+          src / 'platform/game/image.c', src / 'platform/hook.c'),
+    include_directories : [test_inc, minhook_inc],
+    link_with : minhook,
+    build_by_default : false
+)
+
 wine = find_program('wine', required : get_option('wine_test')) # -Dwine_test=enabled makes it required
 if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
-        args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router],
-        depends : [probe, test_version, example_mod, test_router],
+        args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
+                test_d3d11_hooks],
+        depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

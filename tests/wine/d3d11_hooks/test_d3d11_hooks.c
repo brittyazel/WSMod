@@ -1,0 +1,295 @@
+// test_d3d11_hooks.c - tests of `platform/d3d11/hooks`: what listeners are told of the game's devices
+//
+// A Windows program, run under Wine by run_wine_test.sh. It is the game and Direct3D at once: it exports a
+// D3D11CreateDevice that hands out stand-in devices, whose methods only count their calls, so no graphics card or
+// display is needed. wsmod_game_directx_path names this program as d3d11.dll, so the hooks go into it.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "support/check.h"
+#include "platform/d3d11/hooks.h"
+#include "platform/game/dxvk_load.h"
+#include "platform/hook.h"
+#include "platform/log.h"
+
+#include <windows.h>
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+/// A stand-in device or context: only a vtable, of which the hooks use a few entries.
+typedef struct {
+    ID3D11DeviceVtbl* vtable;
+} Device;
+
+typedef struct {
+    ID3D11DeviceContextVtbl* vtable;
+} Context;
+
+static ID3D11DeviceVtbl g_device_vtable;
+static ID3D11DeviceContextVtbl g_context_vtable;
+static Device g_devices[3] = {{&g_device_vtable}, {&g_device_vtable}, {&g_device_vtable}};
+static Context g_the_context = {&g_context_vtable}; // every device's: a new one can get the freed one's address
+static int g_shader_object; // stands for a shader or a texture
+
+// what the stand-ins were asked for
+static size_t g_next_device;
+static HRESULT g_create_result = S_OK;
+static volatile int g_drawn;
+static volatile int g_targets_set;
+static UINT g_texture_width;
+
+// what the listener was told
+static int g_told_made;
+static int g_told_lost;
+static int g_told_draws;
+static int g_told_targets;
+static int g_told_shaders;
+static int g_told_textures;
+static char g_last_log[512];
+
+/// Keeps the last line logged.
+void wsmod_log(const char* format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(g_last_log, sizeof g_last_log, format, arguments);
+    va_end(arguments);
+}
+
+/// This program's own path: it exports D3D11CreateDevice.
+bool wsmod_game_directx_path([[maybe_unused]] const wchar_t* name, wchar_t* out, const size_t size) {
+    const DWORD length = GetModuleFileNameW(nullptr, out, (DWORD)size);
+    return length > 0 && length < size;
+}
+
+/// Direct3D's D3D11CreateDevice: the next stand-in device, or g_create_result's failure.
+///
+/// @return g_create_result.
+__declspec(dllexport) HRESULT WINAPI D3D11CreateDevice([[maybe_unused]] IDXGIAdapter* adapter,
+                                                       [[maybe_unused]] const D3D_DRIVER_TYPE driver_type,
+                                                       [[maybe_unused]] const HMODULE software,
+                                                       [[maybe_unused]] const UINT flags,
+                                                       [[maybe_unused]] const D3D_FEATURE_LEVEL* levels,
+                                                       [[maybe_unused]] const UINT level_count,
+                                                       [[maybe_unused]] const UINT sdk_version, ID3D11Device** device,
+                                                       [[maybe_unused]] D3D_FEATURE_LEVEL* level,
+                                                       ID3D11DeviceContext** context) {
+    if (SUCCEEDED(g_create_result) && device) {
+        *device = (ID3D11Device*)&g_devices[g_next_device++];
+        *context = (ID3D11DeviceContext*)&g_the_context;
+    }
+    return g_create_result;
+}
+
+// the stand-ins' methods, each a function of its own (the hooks go into the functions)
+
+static void STDMETHODCALLTYPE get_context([[maybe_unused]] ID3D11Device* device, ID3D11DeviceContext** context) {
+    *context = (ID3D11DeviceContext*)&g_the_context;
+}
+
+static ULONG STDMETHODCALLTYPE release_context([[maybe_unused]] ID3D11DeviceContext* context) {
+    return 1;
+}
+
+static void STDMETHODCALLTYPE get_shader([[maybe_unused]] ID3D11DeviceContext* context, ID3D11PixelShader** shader,
+                                         [[maybe_unused]] ID3D11ClassInstance** instances,
+                                         [[maybe_unused]] UINT* count) {
+    *shader = nullptr;
+}
+
+static HRESULT STDMETHODCALLTYPE create_pixel_shader([[maybe_unused]] ID3D11Device* device,
+                                                     [[maybe_unused]] const void* bytecode,
+                                                     [[maybe_unused]] const SIZE_T size,
+                                                     [[maybe_unused]] ID3D11ClassLinkage* linkage,
+                                                     ID3D11PixelShader** shader) {
+    *shader = (ID3D11PixelShader*)&g_shader_object;
+    return S_OK;
+}
+
+static HRESULT STDMETHODCALLTYPE create_vertex_shader([[maybe_unused]] ID3D11Device* device,
+                                                      [[maybe_unused]] const void* bytecode,
+                                                      [[maybe_unused]] const SIZE_T size,
+                                                      [[maybe_unused]] ID3D11ClassLinkage* linkage,
+                                                      ID3D11VertexShader** shader) {
+    *shader = (ID3D11VertexShader*)&g_shader_object;
+    return S_FALSE;
+}
+
+static HRESULT STDMETHODCALLTYPE create_texture([[maybe_unused]] ID3D11Device* device,
+                                                const D3D11_TEXTURE2D_DESC* desc,
+                                                [[maybe_unused]] const D3D11_SUBRESOURCE_DATA* initial,
+                                                ID3D11Texture2D** texture) {
+    g_texture_width = desc->Width;
+    *texture = (ID3D11Texture2D*)&g_shader_object;
+    return S_OK;
+}
+
+static void STDMETHODCALLTYPE draw([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] const UINT count,
+                                   [[maybe_unused]] const UINT first) {
+    g_drawn += 1;
+}
+
+static void STDMETHODCALLTYPE draw_indexed([[maybe_unused]] ID3D11DeviceContext* context,
+                                           [[maybe_unused]] const UINT count, [[maybe_unused]] const UINT first,
+                                           [[maybe_unused]] const INT base) {
+    g_drawn += 10;
+}
+
+static void STDMETHODCALLTYPE draw_instanced([[maybe_unused]] ID3D11DeviceContext* context,
+                                             [[maybe_unused]] const UINT count, [[maybe_unused]] const UINT instances,
+                                             [[maybe_unused]] const UINT first,
+                                             [[maybe_unused]] const UINT first_instance) {
+    g_drawn += 100;
+}
+
+static void STDMETHODCALLTYPE draw_indexed_instanced([[maybe_unused]] ID3D11DeviceContext* context,
+                                                     [[maybe_unused]] const UINT count,
+                                                     [[maybe_unused]] const UINT instances,
+                                                     [[maybe_unused]] const UINT first,
+                                                     [[maybe_unused]] const INT base,
+                                                     [[maybe_unused]] const UINT first_instance) {
+    g_drawn += 1000;
+}
+
+static void STDMETHODCALLTYPE set_targets([[maybe_unused]] ID3D11DeviceContext* context,
+                                          [[maybe_unused]] const UINT count,
+                                          [[maybe_unused]] ID3D11RenderTargetView* const* targets,
+                                          [[maybe_unused]] ID3D11DepthStencilView* depth) {
+    g_targets_set += 1;
+}
+
+static void STDMETHODCALLTYPE set_targets_and_views([[maybe_unused]] ID3D11DeviceContext* context,
+                                                    [[maybe_unused]] const UINT count,
+                                                    [[maybe_unused]] ID3D11RenderTargetView* const* targets,
+                                                    [[maybe_unused]] ID3D11DepthStencilView* depth,
+                                                    [[maybe_unused]] const UINT first_view,
+                                                    [[maybe_unused]] const UINT view_count,
+                                                    [[maybe_unused]] ID3D11UnorderedAccessView* const* views,
+                                                    [[maybe_unused]] const UINT* counts) {
+    g_targets_set += 10;
+}
+
+// the listener: counts what it is told, and makes every texture twice as wide, as shadows does its map
+
+static void told_made([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
+    g_told_made++;
+}
+
+static void told_lost() {
+    g_told_lost++;
+}
+
+static ID3D11PixelShader* told_draw([[maybe_unused]] ID3D11DeviceContext* context) {
+    g_told_draws++;
+    return nullptr;
+}
+
+static void told_targets([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] const UINT count,
+                         [[maybe_unused]] ID3D11RenderTargetView* const* targets,
+                         [[maybe_unused]] ID3D11DepthStencilView* depth) {
+    g_told_targets++;
+}
+
+static void told_shader([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] const void* bytecode,
+                        [[maybe_unused]] const SIZE_T size, [[maybe_unused]] ID3D11PixelShader* shader) {
+    g_told_shaders++;
+}
+
+static const D3D11_SUBRESOURCE_DATA* told_texture(D3D11_TEXTURE2D_DESC* desc,
+                                                  [[maybe_unused]] const D3D11_SUBRESOURCE_DATA* initial) {
+    g_told_textures++;
+    desc->Width *= 2;
+    return nullptr;
+}
+
+static const WSModD3D11Listener LISTENER = {
+        .device_made = told_made, .device_lost = told_lost, .before_draw = told_draw,
+        .before_set_targets = told_targets, .pixel_shader_made = told_shader, .texture_making = told_texture,
+    };
+// one without device_lost, as most features are: it must not be called through a null pointer
+static const WSModD3D11Listener PLAIN_LISTENER = {.before_draw = told_draw};
+
+/// Makes a device as the game does.
+///
+/// @param device  Receives the device; nullptr to only ask what the hardware supports.
+/// @return What D3D11CreateDevice returned.
+static HRESULT make_device(ID3D11Device** device) {
+    // through a volatile pointer, so the compiler cannot call past the hook
+    __typeof__(D3D11CreateDevice)* volatile create = D3D11CreateDevice;
+    ID3D11DeviceContext* context = nullptr;
+    return create(nullptr, D3D_DRIVER_TYPE_UNKNOWN, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, device, nullptr,
+                  device ? &context : nullptr);
+}
+
+/// Draws, binds targets and makes a shader and a texture on a device, each once.
+///
+/// @param device  The device.
+static void use(ID3D11Device* device) {
+    ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_the_context;
+    ID3D11DeviceContext_Draw(context, 3, 0);
+    ID3D11DeviceContext_OMSetRenderTargets(context, 0, nullptr, nullptr);
+    ID3D11PixelShader* shader = nullptr;
+    ID3D11Device_CreatePixelShader(device, "", 0, nullptr, &shader);
+    const D3D11_TEXTURE2D_DESC desc = {.Width = 100, .Height = 100};
+    ID3D11Texture2D* texture = nullptr;
+    ID3D11Device_CreateTexture2D(device, &desc, nullptr, &texture);
+}
+
+/// The first device is told of and used; asking what the hardware supports and a device that could not be made change
+/// nothing; and once the game makes another, the listeners are told their device is gone, once, and then nothing,
+/// though the new context has the old one's address: the new device's draws and textures are the game's own.
+static void test_devices() {
+    CHECK(wsmod_hook_init());
+    CHECK(wsmod_d3d11_listen("test", &LISTENER));
+    CHECK(wsmod_d3d11_listen("plain", &PLAIN_LISTENER));
+
+    ID3D11Device* device = nullptr;
+    CHECK(make_device(&device) == S_OK && g_told_made == 1);
+    use(device);
+    CHECK(g_drawn == 1 && g_targets_set == 1 && g_texture_width == 200);
+    CHECK(g_told_draws == 2 && g_told_targets == 1 && g_told_shaders == 1 && g_told_textures == 1);
+
+    CHECK(make_device(nullptr) == S_OK);
+    g_create_result = E_FAIL;
+    ID3D11Device* none = nullptr;
+    CHECK(make_device(&none) == E_FAIL);
+    g_create_result = S_OK;
+    CHECK(g_told_lost == 0);
+    use(device);
+    CHECK(g_drawn == 2 && g_told_draws == 4 && g_texture_width == 200);
+
+    ID3D11Device* second = nullptr;
+    CHECK(make_device(&second) == S_OK && second != device);
+    CHECK(g_told_lost == 1 && g_told_made == 1 && strstr(g_last_log, "made a new Direct3D device"));
+    use(second);
+    CHECK(g_drawn == 3 && g_targets_set == 3 && g_texture_width == 100);
+    CHECK(g_told_draws == 4 && g_told_targets == 2 && g_told_shaders == 2 && g_told_textures == 2);
+
+    ID3D11Device* third = nullptr;
+    g_last_log[0] = '\0'; // said once
+    CHECK(make_device(&third) == S_OK && g_told_lost == 1 && g_told_made == 1 && g_last_log[0] == '\0');
+    use(third);
+    CHECK(g_drawn == 4 && g_told_draws == 4 && g_texture_width == 100);
+}
+
+/// Fills the stand-ins' vtables and runs test_devices.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
+int main() {
+    g_device_vtable.GetImmediateContext = get_context;
+    g_device_vtable.CreatePixelShader = create_pixel_shader;
+    g_device_vtable.CreateVertexShader = create_vertex_shader;
+    g_device_vtable.CreateTexture2D = create_texture;
+    g_context_vtable.Release = release_context;
+    g_context_vtable.PSGetShader = get_shader;
+    g_context_vtable.Draw = draw;
+    g_context_vtable.DrawIndexed = draw_indexed;
+    g_context_vtable.DrawInstanced = draw_instanced;
+    g_context_vtable.DrawIndexedInstanced = draw_indexed_instanced;
+    g_context_vtable.OMSetRenderTargets = set_targets;
+    g_context_vtable.OMSetRenderTargetsAndUnorderedAccessViews = set_targets_and_views;
+    test_devices();
+    return check_report();
+}

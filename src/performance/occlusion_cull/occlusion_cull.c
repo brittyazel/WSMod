@@ -569,6 +569,12 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     (void)wsmod_depth_readback_init(device, immediate, g_options.debug_log_counts);
 }
 
+/// Listener: the game made another device, so the context depth is read from is gone. Without it the main camera's
+/// render is left to the game (main_view_detour) and nothing is culled.
+static void device_lost() {
+    g_immediate = nullptr;
+}
+
 /// One share of the map's rows: a band of about height / g_shares rows (the map is begun; the run waits for every
 /// share before the map is finished).
 ///
@@ -955,6 +961,7 @@ static uint64_t main_view_detour(uint8_t* scene) {
 
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made,
+        .device_lost = device_lost,
         .before_set_targets = before_set_targets,
     };
 

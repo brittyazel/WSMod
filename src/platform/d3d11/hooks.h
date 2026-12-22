@@ -3,7 +3,8 @@
 // MinHook cannot hook a function twice, so features that watch or change the game's rendering cannot each hook D3D11
 // for themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game
 // makes its device, its CreatePixelShader, CreateVertexShader and CreateTexture2D, the immediate context's four draw
-// calls and its two OMSetRenderTargets calls are hooked once and each listener is told about them.
+// calls and its two OMSetRenderTargets calls are hooked once and each listener is told about them. If the game replaces
+// that device by another, the listeners are told so and nothing more: the features stay off until the game restarts.
 //
 // Two more sets are hooked only when a listener asks for them (has one of their callbacks), so the others do not pay
 // for them: the immediate context's Dispatch, clears and copies (when the device is made), and the DXGI factory, so
@@ -55,6 +56,11 @@ typedef enum {
 typedef struct {
     /// The game made its device, and every hook is in place. `immediate` is the context the draws are watched on.
     void (*device_made)(ID3D11Device* device, ID3D11DeviceContext* immediate);
+    /// The game made another device in place of that one (a display error, or its window moved to a monitor of another
+    /// graphics card). The listener is told nothing more after this, and must not use the old context again. Only a
+    /// listener that uses it outside these callbacks (from a hook of its own) needs this one. On the thread that makes
+    /// the device, between frames.
+    void (*device_lost)();
     /// The game made a pixel shader (`shader` is the game's; a listener that keeps it takes its own reference).
     /// Can be called on any thread.
     void (*pixel_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11PixelShader* shader);
