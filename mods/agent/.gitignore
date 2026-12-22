@@ -1,0 +1,5 @@
+# the test launcher's own settings: paths on the machine it runs on (test_launcher.example.ini is the example)
+test_launcher.ini
+# the networks this machine's agent may connect to, if not only loopback (see meson.build)
+networks.local
+__pycache__/

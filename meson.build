@@ -266,3 +266,10 @@ endif
 # --------------------------------------------------------------
 # the unit tests, the layering check and the Wine test: see tests/meson.build
 subdir('tests')
+
+# --------------------------------------------------------------
+# ---------------------------- Agent ---------------------------
+# --------------------------------------------------------------
+# the mod that drives automated test runs against a local Bezgelor server, with its own tests (after tests/, whose
+# test DLL they use): see mods/agent/README.md
+subdir('mods/agent')

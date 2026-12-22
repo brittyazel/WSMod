@@ -229,6 +229,7 @@ enabled = no
 | `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`), each a feature like those in `src/features/` and held to the same rules; they share the Direct3D 11 hooks in `src/platform/d3d11/` |
 | `include/wsmod_api.h` | the interface mods are written against |
 | `examples/` | example mods; `example_trace_c/` (C) and `example_trace_cpp/` (C++) are templates |
+| `mods/agent/` | the agent: a mod, with its launcher, that runs the game as an automated test against a local Bezgelor server. Never part of a release; see its `README.md` |
 | `libs/minhook/` | MinHook (BSD-2), the detour engine; see its `SOURCE.md` |
 | `tests/` | the host unit tests, laid out like `src/` (`tests/graphics/ssao/test_rounds.c` tests `src/graphics/ssao/rounds.c`), their shared `support/`, and the Wine integration test in `wine/` |
 
