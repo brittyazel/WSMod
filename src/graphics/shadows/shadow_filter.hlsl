@@ -43,7 +43,8 @@ cbuffer Filter : register(b2) {
     float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
     float characters; // 1: t11 is the character map: the characters around the player are in it, not in the map
     float character_fade; // how much of their darker share fades out over each metre before character_from.w
-    float4 character_window; // the character map's uv from the map's: uv * .x + .yz (a window around the player)
+    float4 character_window; // the character map's uv from the map's: uv * .x + .yz (a window around the player); and
+                             // how much of it fades in over each unit of that uv from its sides
     float4 character_from; // the player (view space), and how far from it, in metres, their darker share is gone
     float2 character_depth; // the character map's depth from the map's: depth * .x + .y
     float character_radius_m; // radius_m and penumbra_per_m for the characters' shadows
@@ -167,7 +168,10 @@ float2 character_shadow(const float3 map_point, const float2 map_slope, const fl
         const float reference = at.z + dot(slope, offset) - bias;
         lit += character_map.SampleCmpLevelZero(compare_linear, at.xy + offset, reference);
     }
-    return float2(lit / TAPS, 1 - saturate((gap_m * facing - ambient_height_m) / AMBIENT_FADE_M));
+    // gone at the window's sides: what is near them is in the map too
+    const float2 from_side = min(at.xy, 1 - at.xy);
+    const float shown = saturate(min(from_side.x, from_side.y) * character_window.w);
+    return float2(lerp(1, lit / TAPS, shown), 1 - saturate((gap_m * facing - ambient_height_m) / AMBIENT_FADE_M));
 }
 
 static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; // 4x4 Bayer

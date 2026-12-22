@@ -26,7 +26,8 @@
 /// The character map, for the filter: the shadows of the characters around the player.
 typedef struct {
     ID3D11ShaderResourceView* view; ///< The character map, bound as t11; nullptr: none for this draw.
-    float window[4]; ///< Its uv from the map's: uv * [0] + ([1], [2]) (a window around the player).
+    float window[4]; ///< Its uv from the map's: uv * [0] + ([1], [2]) (a window around the player); and how much of
+                     ///< it fades in over each unit of that uv from its sides.
     float depth[2]; ///< Its depth from the map's: depth * [0] + [1].
     float player[4]; ///< Where the player is (view space), and how far from it, in metres, these shadows are gone.
     float fade_per_m; ///< How much of them fades out over each metre before that.

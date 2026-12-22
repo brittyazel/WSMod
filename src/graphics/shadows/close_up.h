@@ -25,7 +25,7 @@ typedef struct {
 typedef enum {
     WSMOD_CLOSE_UP_OUTSIDE, ///< None of its shadow falls in the window.
     WSMOD_CLOSE_UP_OVERLAPS, ///< Some of it may.
-    WSMOD_CLOSE_UP_INSIDE, ///< All of it does, wherever it lands.
+    WSMOD_CLOSE_UP_INSIDE, ///< All of it does, wherever it lands, and clear of the window's edge.
 } WSModCloseUpFit;
 
 /// Call once for each shadow map to place the window.
@@ -47,9 +47,11 @@ typedef enum {
 /// @param to_clip   The matrix it was placed with.
 /// @param min       The box's smallest corner, in the world.
 /// @param max       Its largest.
+/// @param edge      How much of the window along each side is its edge, as a part of its width (0: none).
 /// @return How; outside too for a box that is not one.
 [[nodiscard]] WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_clip[4][4],
-                                                 const float min[3], const float max[3]);
+                                                 const float min[3], const float max[3],
+                                                 float edge);
 
 /// Call to turn a matrix to the game's map's clip space (from any space) into one to the close-up's.
 ///

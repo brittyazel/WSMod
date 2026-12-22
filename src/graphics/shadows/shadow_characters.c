@@ -27,6 +27,10 @@
 
 static constexpr UINT CHARACTER_MAP_SIZE = 4096; ///< Texels across (32 MB).
 static constexpr float CLOSE_UP_M = 26.0f; ///< How much ground it spans.
+/// Along its sides what it shows fades out over this much ground. A character reaching in there is in both maps: the
+/// close-up's shadow is darker under a tree (it takes sky light where the big map holds the tree above it), and would
+/// end at the side in a straight line that moves with the player.
+static constexpr float EDGE_M = 3.0f;
 /// How far above and below the player casters keep their depth in it; past that they are flattened onto its ends.
 static constexpr float DEPTH_M = 80.0f;
 /// The depth bias in place of the game's 8 steps of 1.8 cm, in this map's steps of 2.4 mm.
@@ -174,7 +178,7 @@ static bool find_characters(const uint8_t* scene, float to_clip[4][4]) {
         float max[3];
         memcpy(min, character + CHARACTER_BOX_MIN, sizeof min);
         memcpy(max, character + CHARACTER_BOX_MAX, sizeof max);
-        const WSModCloseUpFit fit = wsmod_close_up_fit(&g_pass.close_up, to_clip, min, max);
+        const WSModCloseUpFit fit = wsmod_close_up_fit(&g_pass.close_up, to_clip, min, max, EDGE_M / CLOSE_UP_M);
         const uint8_t* model = pointer_at(character + WSMOD_CHARACTER_MODEL);
         if (fit == WSMOD_CLOSE_UP_OUTSIDE || !model) {
             continue;
@@ -427,6 +431,7 @@ WSModShadowFilterCharacters wsmod_shadow_characters_for_filter(const WSModShadow
     with.view = g_map.view;
     wsmod_close_up_lookup(&g_map.close_up, zoom ? zoom->scale : 1.0f, zoom ? zoom->offset_u : 0.0f,
                           zoom ? zoom->offset_v : 0.0f, with.window, with.depth);
+    with.window[3] = CLOSE_UP_M / EDGE_M;
     memcpy(with.player, g_map.player, sizeof g_map.player);
     with.player[3] = GONE_M;
     with.fade_per_m = 1.0f / (GONE_M - FULL_M);

@@ -46,7 +46,7 @@ typedef struct {
     float ambient_height_m;
     float characters; // 1: the character map is bound as t11
     float character_fade; // how much of the characters' shadows fades out over each metre before character_from[3]
-    float character_window[4]; // the character map's uv from the map's: uv * [0] + ([1], [2])
+    float character_window[4]; // the character map's uv from the map's: uv * [0] + ([1], [2]); [3]: its fade-in
     float character_from[4]; // the player (view space), and how far from it, in metres, they are gone
     float character_depth[2]; // its depth from the map's: depth * [0] + [1]
     float character_radius_m;

@@ -48,7 +48,7 @@ bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const fl
 
 /// The box's middle and half its size on each axis of the window.
 WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_clip[4][4], const float min[3],
-                                   const float max[3]) {
+                                   const float max[3], const float edge) {
     float middle[3];
     for (int i = 0; i < 3; i++) {
         if (!(min[i] < max[i]) || !isfinite(min[i]) || !isfinite(max[i])) {
@@ -67,7 +67,7 @@ WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_
         if (away - half >= 1.0) {
             return WSMOD_CLOSE_UP_OUTSIDE;
         }
-        inside = inside && away + half <= 1.0;
+        inside = inside && away + half <= 1.0 - 2.0 * (double)edge; // the window is 2 across
     }
     return inside ? WSMOD_CLOSE_UP_INSIDE : WSMOD_CLOSE_UP_OVERLAPS;
 }

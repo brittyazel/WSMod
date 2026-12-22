@@ -10,7 +10,7 @@
 // after it, the game's runner draws them alone, with the light's matrix in the model renderer changed to the close-up's
 // (close_up) and our map as the target. The sun's rays are parallel, so all of such a character's shadow falls in the
 // window wherever it lands: it is not missed in the game's map, and its blurred edge does not show around the sharp
-// one. A character only partly in the window is in both.
+// one. A character only partly in the window, or near its sides, is in both, and the close-up fades out along them.
 //
 // The game's map is drawn every second frame (shadow_reuse). A crisp shadow drawn that seldom shows twice as its
 // character runs: in its place, then a step behind. So in the frames between, the game renders the characters around

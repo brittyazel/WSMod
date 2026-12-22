@@ -102,30 +102,39 @@ static void test_lookup() {
 /// @param away      How far off along x, in metres.
 /// @param up        How far up, moved back along the sun's ray so its shadow falls as far off.
 /// @param half      Half its size.
+/// @param edge      How much of the window along each side is its edge.
 /// @return How it fits.
-static WSModCloseUpFit fit(const WSModCloseUp* close_up, const float away, const float up, const float half) {
+static WSModCloseUpFit fit(const WSModCloseUp* close_up, const float away, const float up, const float half,
+                           const float edge) {
     const float middle[3] = {PLAYER[0] + away - up * 0.7071f, PLAYER[1] + up, PLAYER[2] - up * 0.7071f};
     const float min[3] = {middle[0] - half, middle[1] - half, middle[2] - half};
     const float max[3] = {middle[0] + half, middle[1] + half, middle[2] + half};
-    return wsmod_close_up_fit(close_up, GAME, min, max);
+    return wsmod_close_up_fit(close_up, GAME, min, max, edge);
 }
 
 /// Inside with all of its shadow in the window, however high it is; overlapping at the edge; outside past it.
 static void test_fit() {
     WSModCloseUp close_up;
     CHECK(wsmod_close_up_place(GAME, PLAYER, 26.0f, 80.0f, TEXELS, &close_up));
-    CHECK(fit(&close_up, 0.0f, 0.0f, 4.0f) == WSMOD_CLOSE_UP_INSIDE);
-    CHECK(fit(&close_up, 0.0f, 30.0f, 4.0f) == WSMOD_CLOSE_UP_INSIDE);
+    CHECK(fit(&close_up, 0.0f, 0.0f, 4.0f, 0.0f) == WSMOD_CLOSE_UP_INSIDE);
+    CHECK(fit(&close_up, 0.0f, 30.0f, 4.0f, 0.0f) == WSMOD_CLOSE_UP_INSIDE);
     // a cube's shadow reaches 1.707 times its half size along x: up it leans that way too
-    CHECK(fit(&close_up, 9.4f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_INSIDE);
-    CHECK(fit(&close_up, 9.8f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_OVERLAPS);
-    CHECK(fit(&close_up, 16.2f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_OVERLAPS);
-    CHECK(fit(&close_up, 16.6f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_OUTSIDE);
-    CHECK(fit(&close_up, 0.0f, 0.0f, 20.0f) == WSMOD_CLOSE_UP_OVERLAPS); // larger than the window
+    CHECK(fit(&close_up, 9.4f, 0.0f, 2.0f, 0.0f) == WSMOD_CLOSE_UP_INSIDE);
+    CHECK(fit(&close_up, 9.8f, 0.0f, 2.0f, 0.0f) == WSMOD_CLOSE_UP_OVERLAPS);
+    CHECK(fit(&close_up, 16.2f, 0.0f, 2.0f, 0.0f) == WSMOD_CLOSE_UP_OVERLAPS);
+    CHECK(fit(&close_up, 16.6f, 0.0f, 2.0f, 0.0f) == WSMOD_CLOSE_UP_OUTSIDE);
+    CHECK(fit(&close_up, 0.0f, 0.0f, 20.0f, 0.0f) == WSMOD_CLOSE_UP_OVERLAPS); // larger than the window
+    // with 3 m of edge the window's middle reaches 10 m: 6.4 m off fits, 6.8 m is too near the side; what is outside
+    // stays so
+    constexpr float edge = 3.0f / 26.0f;
+    CHECK(fit(&close_up, 6.4f, 0.0f, 2.0f, edge) == WSMOD_CLOSE_UP_INSIDE);
+    CHECK(fit(&close_up, 6.8f, 0.0f, 2.0f, edge) == WSMOD_CLOSE_UP_OVERLAPS);
+    CHECK(fit(&close_up, 16.2f, 0.0f, 2.0f, edge) == WSMOD_CLOSE_UP_OVERLAPS);
+    CHECK(fit(&close_up, 16.6f, 0.0f, 2.0f, edge) == WSMOD_CLOSE_UP_OUTSIDE);
     const float empty[3] = {PLAYER[0], PLAYER[1], PLAYER[2]};
-    CHECK(wsmod_close_up_fit(&close_up, GAME, empty, empty) == WSMOD_CLOSE_UP_OUTSIDE);
+    CHECK(wsmod_close_up_fit(&close_up, GAME, empty, empty, 0.0f) == WSMOD_CLOSE_UP_OUTSIDE);
     const float not_a_number[3] = {NAN, 0, 0};
-    CHECK(wsmod_close_up_fit(&close_up, GAME, not_a_number, PLAYER) == WSMOD_CLOSE_UP_OUTSIDE);
+    CHECK(wsmod_close_up_fit(&close_up, GAME, not_a_number, PLAYER, 0.0f) == WSMOD_CLOSE_UP_OUTSIDE);
 }
 
 /// A view with perspective, an empty matrix or a place that is not a number is refused.
