@@ -25,6 +25,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <wchar.h>
 #if !defined(__cplusplus) && (!defined(__STDC_VERSION__) || __STDC_VERSION__ < 202311L)
 #include <stdbool.h> // bool is a keyword only from C23 on
 #endif
@@ -48,6 +49,12 @@ extern "C" {
 #else
 #define WSMOD_EXPORT
 #endif
+
+/// Tells whether the loader a mod was given has a WSModApi entry: entries added after the first version are appended
+/// at the end, so a mod checks this before it calls one (`WSMOD_API_HAS(api, hook_install_api)`). A loader older than
+/// the entry simply has a shorter struct_size.
+#define WSMOD_API_HAS(api, entry) \
+    ((api)->struct_size >= offsetof(WSModApi, entry) + sizeof((api)->entry))
 
 /// What the loader gives each mod: information about the game and a few functions to act on it.
 typedef struct WSModApi {
@@ -78,6 +85,18 @@ typedef struct WSModApi {
     ///                  it from the detour to continue with the game's own behaviour.
     /// @return False on failure (logged).
     bool (*hook_install)(uint32_t rva, void* detour, void** original);
+
+    /// Call to replace a function a system DLL exports, such as (L"ws2_32.dll", "connect"), with your own detour:
+    /// for functions the game imports, which have no RVA in its image. The DLL is loaded first if the game has not
+    /// loaded it yet, so the hook is in place before the game's first call. The detour must use the same calling
+    /// convention and signature as the target. Added after WSMod 0.2.0: check WSMOD_API_HAS(api, hook_install_api).
+    ///
+    /// @param module    Name of the DLL.
+    /// @param function  Name of the exported function.
+    /// @param detour    The replacement function.
+    /// @param original  Receives a pointer that calls the unmodified function (the "trampoline").
+    /// @return False on failure (logged).
+    bool (*hook_install_api)(const wchar_t* module, const char* function, void* detour, void** original);
 } WSModApi;
 
 /// The type of WSModInit.

@@ -47,6 +47,7 @@ static const WSModApi* api_table() {
     api.log = wsmod_log;
     api.rva_to_ptr = api_rva_to_ptr;
     api.hook_install = wsmod_hook_install;
+    api.hook_install_api = wsmod_hook_install_api;
     return &api;
 }
 
