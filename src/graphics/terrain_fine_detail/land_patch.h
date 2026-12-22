@@ -6,14 +6,16 @@
 // close a texel spans several pixels. Every variant has no flow control and reads textures only with `sample`.
 //
 // For each read of t0-t7 this inserts, before the read, from its coordinates: how many texels one pixel spans (the
-// coordinates' screen derivatives times the texture's size), a fade from it, and the coordinates of a second read
-// of the same texture at about `scale` times the frequency, turned so its grid does not line up with the first (by
-// an integer matrix, so the detail still meets at the terrain chunks' edges, as the layer's texture does).
-// After the read, only where the fade is above 0 (a branch: distant ground, most of the screen, reads nothing more),
-// it reads the texture there and again blurred by log2(scale) mips, and adds the difference, times the fade and
-// `strength`, to the colour's rgb (layers 0-3) or the normal's y and w (layers 4-7, if `normals`). That difference is
-// the detail finer than one of the layer's own texels, with the large shapes and the average colour taken out. The
-// two reads are made with explicit gradients of the same length in both directions, so the hardware filters them
+// coordinates' screen derivatives times the texture's size), a fade from it, and the coordinates of a second read of
+// the same texture at about `scale` times the frequency, turned so its grid does not line up with the first (by an
+// integer matrix, so the detail still meets at the terrain chunks' edges, as the layer's texture does). After the
+// read, only where the fade is above 0 (a branch: distant ground, most of the screen, reads nothing more), it reads
+// the texture there and again blurred by log2(scale) mips, and adds the difference, times the fade and `strength`,
+// to the colour's rgb (layers 0-3) or the normal's y and w (layers 4-7, if `normals`; turned back by the angle the
+// coordinates are turned by, so its bumps lean the way its colours show them). A normal map read for its height
+// alone, as the variants that move the ground's coordinates by it do first, is left as it is. That difference is the
+// detail finer than one of the layer's own texels, with the large shapes and the average colour taken out. The two
+// reads are made with explicit gradients of the same length in both directions, so the hardware filters them
 // trilinearly instead of with the sampler's 16x anisotropy (one lookup instead of up to sixteen); the game's own
 // read is untouched. The fade is 0 where a texel spans 1 / `reach` pixels or fewer and reaches 1 where it spans
 // `scale` / `reach` pixels. A layer's colour and normal reads share their coordinates, so the second of such a pair

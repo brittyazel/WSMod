@@ -32,6 +32,7 @@ enum {
     OP_MOV = 54,
     OP_MUL = 56,
     OP_RESINFO = 61,
+    OP_RET = 62,
     OP_SQRT = 75,
     OP_SAMPLE = 69,
     OP_SAMPLE_D = 73,
@@ -75,13 +76,16 @@ static constexpr uint32_t XYZW = 0xe4; // swizzle(X, Y, Z, W)
 // That turns the detail's grid against the layer's (14 degrees at 4x), so the two do not line up, and maps a shift
 // of whole tiles to whole tiles. Each terrain chunk has its own offset in the layer's coordinates, and neighbours
 // differ by whole tiles, which is why the layer's texture meets at their edges; a turn by any other angle, such as
-// 37 degrees, would make the detail jump there. The detail's frequency is sqrt(a^2 + b^2) times the layer's
+// 37 degrees, would make the detail jump there. The detail's frequency is sqrt(a^2 + b^2) times the layer's.
+// A normal map's bumps lean along its own axes, so what is read there is turned back by the same angle. Its w holds
+// the lean along u and its y the one against v (checked on 39 of the game's ground textures: only so are they the
+// slopes of a surface).
 
 static constexpr uint32_t ADDED_TEMPS = 4;
 
 // the most tokens the inserted instructions take for one read (see write_setup and write_detail)
 static constexpr size_t SETUP_TOKENS = 143;
-static constexpr size_t DETAIL_TOKENS = 47;
+static constexpr size_t DETAIL_TOKENS = 67;
 static constexpr size_t SHOW_TOKENS = 14;
 static constexpr size_t TOKENS_PER_READ = SETUP_TOKENS + DETAIL_TOKENS + SHOW_TOKENS;
 
@@ -307,6 +311,8 @@ typedef struct {
     float scale;
     float matrix_a; // a and b of the matrix (see above)
     float matrix_b;
+    float turn_cos; // of the angle the matrix turns by
+    float turn_sin;
 } Constants;
 
 /// A source operand selecting one component of temporary register `reg`.
@@ -357,8 +363,8 @@ static void write_setup(Writer* w, const Read* r, const uint32_t t0, const Const
     src(w, t2, swizzle(X, X, X, X));
     src(w, t2, swizzle(Y, Y, Y, Y));
 
-    // the texture's width in t1.x and one texel, 1 / width, in t1.y. The width stands for the height too: the
-    // game's ground textures are square
+    // the texture's width in t1.x and one texel, 1 / width, in t1.y. The width stands for the height too: nearly
+    // all of the game's ground textures are square
     op(w, OP_RESINFO, 7, 0); // resinfo t1.x, l(0), t[n]
     dst(w, t1, 0x1);
     imm1(w, 0);
@@ -451,14 +457,17 @@ static void write_show(Writer* w, const Read* r, const uint32_t t0) {
 }
 
 /// Writes what goes after a read: where the fade is above 0, the fine read less the blurred one, times the fade and
-/// the strength (t2.x), added to what the read got (`added_mask` of it). Elsewhere, most of the screen, nothing more is
-/// read. DETAIL_TOKENS tokens.
+/// the strength (t2.x), added to what the read got (`added_mask` of it); a normal's y and w turned back first, as the
+/// detail's coordinates are turned. Elsewhere, most of the screen, nothing more is read. At most DETAIL_TOKENS tokens.
 ///
 /// @param w           The writer.
 /// @param r           The read.
 /// @param t0          The first added temporary, as for write_setup.
 /// @param added_mask  The components of the read's destination the detail is added to: rgb, or a normal's y and w.
-static void write_detail(Writer* w, const Read* r, const uint32_t t0, const uint32_t added_mask) {
+/// @param normal      Whether it is a normal map's read.
+/// @param k           The constants.
+static void write_detail(Writer* w, const Read* r, const uint32_t t0, const uint32_t added_mask, const bool normal,
+                         const Constants* k) {
     const uint32_t t1 = t0 + 1;
     const uint32_t t2 = t0 + 2;
     const uint32_t t3 = t0 + 3;
@@ -482,12 +491,127 @@ static void write_detail(Writer* w, const Read* r, const uint32_t t0, const uint
     dst(w, t1, 0xf);
     src(w, t1, XYZW);
     src_negated(w, t3, XYZW);
-    op(w, OP_MAD, 9, 0); // mad r[dest].mask, t1, t2.x, r[dest]
+    uint32_t added = t1;
+    if (normal) {
+        op(w, OP_DP2, 10, 0); // dp2 t3.y, t1.yw, l(cos, sin, 0, 0)
+        dst(w, t3, 0x2);
+        src(w, t1, swizzle(Y, W, Y, Y));
+        imm4(w, k->turn_cos, k->turn_sin, 0.0f, 0.0f);
+        op(w, OP_DP2, 10, 0); // dp2 t3.w, t1.wy, l(cos, -sin, 0, 0)
+        dst(w, t3, 0x8);
+        src(w, t1, swizzle(W, Y, W, W));
+        imm4(w, k->turn_cos, -k->turn_sin, 0.0f, 0.0f);
+        added = t3;
+    }
+    op(w, OP_MAD, 9, 0); // mad r[dest].mask, added, t2.x, r[dest]
     dst(w, r->dest, added_mask);
-    src(w, t1, XYZW);
+    src(w, added, XYZW);
     src(w, t2, swizzle(X, X, X, X));
     src(w, r->dest, XYZW);
     op(w, OP_ENDIF, 1, 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// which reads matter
+
+/// What one operand does to a temporary register's components, a bit each (bit 0 x to bit 3 w).
+typedef struct {
+    bool temp; // it is the register asked about
+    bool written; // as a destination; else as a source
+    uint32_t components;
+    size_t length; // in tokens
+} Use;
+
+/// Reads one operand.
+///
+/// @param code   Its first token, which need not be aligned.
+/// @param count  How many tokens there are from there to the instruction's end.
+/// @param reg    The temporary register asked about.
+/// @param use    Receives what it does.
+/// @return false if it is a form this does not know, or runs past the end.
+static bool read_operand(const uint8_t* code, const size_t count, const uint32_t reg, Use* use) {
+    const uint32_t token = read32(code);
+    const uint32_t components = token & 3; // how many: 0, 1, or 2 for four
+    const uint32_t mode = token >> 2 & 3; // of four: 0 a mask, 1 a swizzle, 2 one of them
+    const uint32_t type = token >> 12 & 0xff; // 0: a temporary, 4: an immediate
+    const uint32_t indices = token >> 20 & 3;
+    size_t length = 1;
+    for (uint32_t extended = token; extended >> 31; length++) {
+        if (length >= count) {
+            return false;
+        }
+        extended = read32(code + 4 * length);
+    }
+    const size_t index_at = length;
+    if (type == 4) {
+        length += components == 2 ? 4 : components;
+    }
+    else {
+        for (uint32_t i = 0; i < indices; i++) {
+            if (i > 1 || (token >> (22 + 3 * i) & 7) != 0) {
+                return false; // not a plain number
+            }
+            length++;
+        }
+    }
+    if (length > count) {
+        return false;
+    }
+    use->length = length;
+    use->temp = type == 0 && indices == 1 && components == 2 && read32(code + 4 * index_at) == reg;
+    use->written = mode == 0;
+    use->components = 0;
+    if (mode == 0) {
+        use->components = token >> 4 & 0xf;
+    }
+    else if (mode == 1) {
+        for (uint32_t i = 0; i < 4; i++) {
+            use->components |= 1u << (token >> (4 + 2 * i) & 3); // the ones the instruction ignores repeat others
+        }
+    }
+    else {
+        use->components = 1u << (token >> 4 & 3);
+    }
+    return true;
+}
+
+/// Whether components of a register are read before all of them are written again or the shader ends. Some variants
+/// read a layer's normal map first for its height alone, to move the ground's coordinates by: grain in its other
+/// components would show nowhere.
+///
+/// @param code   The chunk's code.
+/// @param count  How many tokens it has.
+/// @param at     The instruction to start from.
+/// @param reg    The temporary register.
+/// @param mask   The components, a bit each.
+/// @return true if one is, or may be (flow control, or a form this does not know).
+static bool used_later(const uint8_t* code, const size_t count, size_t at, const uint32_t reg, uint32_t mask) {
+    while (at < count && mask) {
+        const uint32_t token = read32(code + 4 * at);
+        const uint32_t opcode = token & 0x7ff;
+        const size_t length = token >> 24 & 0x7f;
+        if (opcode == OP_RET) {
+            return false;
+        }
+        if (opcode == OP_IF || opcode == OP_CUSTOMDATA || token >> 31 || length == 0 || length > count - at) {
+            return true;
+        }
+        uint32_t written = 0;
+        for (size_t i = 1; i < length;) {
+            Use use;
+            if (!read_operand(code + 4 * (at + i), length - i, reg, &use)) {
+                return true;
+            }
+            if (use.temp && !use.written && (use.components & mask)) {
+                return true;
+            }
+            written |= use.temp && use.written ? use.components : 0;
+            i += use.length;
+        }
+        mask &= ~written;
+        at += length;
+    }
+    return false;
 }
 
 /// The input's size plus room for the instructions added around every texture read it could hold.
@@ -521,6 +645,8 @@ static bool patch_code(const uint8_t* code, const size_t count, const WSModLandD
             .scale = (float)scale,
             .matrix_a = (float)a,
             .matrix_b = (float)b,
+            .turn_cos = (float)(a / scale),
+            .turn_sin = (float)(b / scale),
         };
     put(w, read32(code)); // the version
     put(w, 0); // the length, written at the end
@@ -567,12 +693,12 @@ static bool patch_code(const uint8_t* code, const size_t count, const WSModLandD
             }
             const bool colour = t[6] < 4;
             const uint32_t added_mask = (colour ? 0x7u : 0xau) & r.mask; // rgb; or the normal's y and w
-            if ((colour || detail->normals) && added_mask) {
+            if ((colour || detail->normals) && used_later(code, count, i + length, r.dest, added_mask)) {
                 if (!setup_valid || setup_coord[0] != t[3] || setup_coord[1] != t[4]) {
                     write_setup(w, &r, first_added, &k);
                 }
                 put_all(w, t, 9); // the game's read, as it was
-                write_detail(w, &r, first_added, added_mask);
+                write_detail(w, &r, first_added, added_mask, !colour, &k);
                 if (detail->show && colour) {
                     write_show(w, &r, first_added);
                 }

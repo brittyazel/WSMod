@@ -3,7 +3,8 @@
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // The game's 1537 LandPS variants are not in the repository; they were checked by patching all of them and making
-// the results with a D3D11 device under Wine (2026-12-17: 1530 patched and made, 7 with no layer to patch).
+// the results with a D3D11 device under Wine (2026-12-22: 1530 patched and made, 7 with no layer to patch; 7,680 reads
+// with detail, as many as have their colours or normals used).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -36,6 +37,8 @@ typedef struct {
     uint32_t branches;
     uint32_t resinfos;
     bool has_strength; // the immediate 0.75 appears
+    uint32_t turns; // of an immediate (cos, sin) or (cos, -sin) of the angle DETAIL's coordinates are turned by
+    uint32_t turns_back; // of them, the ones with -sin
 } Code;
 
 /// Reads a 32-bit token, which need not be aligned.
@@ -79,6 +82,10 @@ static bool read_code(const uint8_t* bytecode, const size_t size, Code* out) {
         out->resinfos += opcode == OP_RESINFO;
         for (size_t j = 1; j < length; j++) {
             out->has_strength |= token_at(shdr.data + 4 * (i + j)) == 0x3f400000; // 0.75f
+            const bool cosine = token_at(shdr.data + 4 * (i + j)) == 0x3f785b42; // 4 / sqrt(17)
+            const uint32_t next = cosine && j + 1 < length ? token_at(shdr.data + 4 * (i + j + 1)) : 0;
+            out->turns += next == 0x3e785b42 || next == 0xbe785b42; // 1 / sqrt(17), and less than 0
+            out->turns_back += next == 0xbe785b42;
         }
         i += length;
     }
@@ -126,6 +133,7 @@ static void test_patch() {
     CHECK(read_code(out, size, &after));
     CHECK(after.temps == before.temps + 4 && after.samples == 5 && after.gradient_samples == 8 &&
         after.branches == 4 && after.resinfos == 2 && after.has_strength);
+    CHECK(after.turns == 4 && after.turns_back == 2); // each normal's y and w turned back; the colours not
 
     uint8_t sum[16];
     wsmod_dxbc_checksum(out, size, sum);
@@ -150,6 +158,20 @@ static void test_patch() {
     const WSModLandDetail as_is = {.scale = 4.0f, .strength = 1.0f, .reach = 2.0f, .normals = true};
     const size_t as_is_size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &as_is, out, capacity, &reads);
     CHECK(as_is_size == size - 2 * 7 * 4 && reads == 4 && read_code(out, as_is_size, &after) && !after.has_strength);
+    free(out);
+}
+
+/// A normal map read for its height alone gets nothing: only the four reads whose colours or normals are used do, and
+/// each layer's two still share one setup.
+static void test_height_only() {
+    const size_t capacity = wsmod_land_patch_max_size(sizeof HEIGHT_FIXTURE);
+    uint8_t* out = malloc(capacity);
+    uint32_t reads = 0;
+    Code code;
+    CHECK(read_code(HEIGHT_FIXTURE, sizeof HEIGHT_FIXTURE, &code) && code.samples == 6);
+    const size_t size = wsmod_land_patch(HEIGHT_FIXTURE, sizeof HEIGHT_FIXTURE, &DETAIL, out, capacity, &reads);
+    CHECK(size && reads == 4 && read_code(out, size, &code));
+    CHECK(code.samples == 6 && code.gradient_samples == 8 && code.branches == 4 && code.resinfos == 2);
     free(out);
 }
 
@@ -183,12 +205,13 @@ static void test_refuse() {
     free(out);
 }
 
-/// Runs test_recognise, test_patch and test_refuse.
+/// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_recognise();
     test_patch();
+    test_height_only();
     test_refuse();
     return check_report();
 }
