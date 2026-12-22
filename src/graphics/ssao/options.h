@@ -36,7 +36,6 @@ typedef struct {
     uint32_t strength; ///< How dark hidden places get, in percent.
     uint32_t detail_strength; ///< The second, close look's strength, in percent; 0: no second look.
     uint32_t direct_light_percent; ///< How much of the occlusion the sun's and the lamps' light gets too, in percent.
-    bool half_resolution; ///< Work the occlusion out at half the screen's size.
     bool debug_show_ao; ///< Show only the occlusion.
     bool debug_log_cost; ///< Log the GPU time.
     bool debug_ao_trace; ///< Log the kinds of lighting round.
@@ -60,10 +59,8 @@ typedef struct {
     "direct_light_percent = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DIRECT_LIGHT_PERCENT) "\n" \
     "# how dark small detail such as grass and creases gets, in percent (" WSMOD_INI_TEXT(WSMOD_SSAO_MIN_STRENGTH) \
     "-" WSMOD_INI_TEXT(WSMOD_SSAO_MAX_STRENGTH) ")\n" \
-    "# a second, close look at full size for what the wide one steps over; 0 = off, and then it costs nothing\n" \
-    "detail_strength = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DETAIL_STRENGTH) "\n" \
-    "# yes = work the occlusion out at half the screen's size (about a quarter of the cost), no = at full size\n" \
-    "half_resolution = no\n"
+    "# a second, close look for what the wide one steps over; 0 = off, and then it costs nothing\n" \
+    "detail_strength = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DETAIL_STRENGTH) "\n"
 
 /// The section of diagnostics.ini: the debugging keys, which make the game look broken or fill the log.
 #define WSMOD_SSAO_DIAGNOSTICS_SETTINGS \

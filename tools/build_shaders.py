@@ -20,15 +20,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # every feature's shaders: (source, header, [(entry point, profile, C array name)])
 SHADERS = [
     ('src/graphics/ssao/ssao.hlsl', 'src/graphics/ssao/ssao_shaders.h', [
-        ('occlusion_ps', 'ps_4_0', 'ssao_occlusion_ps'),
-        ('blur_across_ps', 'ps_4_0', 'ssao_blur_across_ps'),
-        ('blur_down_ps', 'ps_4_0', 'ssao_blur_down_ps'),
-        ('apply_ps', 'ps_4_0', 'ssao_apply_ps'),
-        ('detail_ps', 'ps_4_0', 'ssao_detail_ps'),
-        ('detail_blur_ps', 'ps_4_0', 'ssao_detail_blur_ps'),
-        ('apply_detail_ps', 'ps_4_0', 'ssao_apply_detail_ps'),
-        ('direct_ps', 'ps_4_0', 'ssao_direct_ps'),
-        ('direct_detail_ps', 'ps_4_0', 'ssao_direct_detail_ps'),
+        ('halve_ps', 'ps_5_0', 'ssao_halve_ps'),
+        ('looks_ps', 'ps_5_0', 'ssao_looks_ps'),
+        ('blur_ps', 'ps_5_0', 'ssao_blur_ps'),
+        ('apply_ps', 'ps_5_0', 'ssao_apply_ps'),
+        ('direct_ps', 'ps_5_0', 'ssao_direct_ps'),
     ]),
     ('src/graphics/shadows/shadows.hlsl', 'src/graphics/shadows/shadows_shaders.h', [
         ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),

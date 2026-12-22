@@ -89,8 +89,8 @@ static constexpr GUID ROLE_GUID = {
 // settings, fixed after apply
 static float g_radius;
 static float g_strength;
-static float g_detail_radius; // 0: no detail passes (detail_strength = 0)
-static float g_detail_strength;
+static float g_detail_radius;
+static float g_detail_strength; // 0: no detail
 static float g_fade; // metres from the camera where the occlusion is gone (it fades from half of that)
 static float g_detail_fade;
 static float g_direct; // 0..1: how much of the occlusion the sun's and the lamps' light gets (direct_light_percent)
@@ -98,7 +98,6 @@ static bool g_show_ao;
 static bool g_log_cost;
 static bool g_trace;
 static unsigned g_trace_view_changes; // with trace: how often the camera's views changed
-static UINT g_scale; // screen pixels per texel of our occlusion textures: 2 with half_resolution, else 1
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
@@ -116,29 +115,25 @@ typedef struct {
     bool made;
     bool broken; // making something failed: the feature does nothing from then on
     WSModD3D11Fullscreen fullscreen; // the triangle, no-cull rasterizer and no-depth states every pass draws with
-    ID3D11PixelShader* occlusion;
-    ID3D11PixelShader* blur_across;
-    ID3D11PixelShader* blur_down;
+    ID3D11PixelShader* halve;
+    ID3D11PixelShader* looks;
+    ID3D11PixelShader* blur;
     ID3D11PixelShader* apply;
-    ID3D11PixelShader* detail;
-    ID3D11PixelShader* detail_blur;
-    ID3D11PixelShader* apply_detail;
     ID3D11PixelShader* direct;
-    ID3D11PixelShader* direct_detail;
+    ID3D11SamplerState* clamped; // point, clamped to the edge: for the blur
     ID3D11Buffer* camera; // the copy of the game's camera constants
-    ID3D11Buffer* settings; // radius, strength, bias, scale; the same for the detail, and direct; the fades
+    ID3D11Buffer* settings; // radius, strength, bias and direct; the first three for the detail; the fades
     ID3D11Buffer* sky_only; // the same with direct 0: for a round whose lit image could not be copied
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11BlendState* darken; // the lit image's colour times the source's alpha, plus the source's colour
     UINT width; // the screen's size (the lit image's)
     UINT height;
-    UINT ao_width; // our occlusion textures' size: the screen's divided by g_scale, rounded up
-    UINT ao_height;
-    // [0] the raw occlusion, then the finished one; [1] the half-blurred one; at the screen's size, with the detail
-    // passes: [2] the raw detail, [3] the finished detail
-    ID3D11RenderTargetView* target[4];
-    ID3D11ShaderResourceView* view[4];
+    // the distances at half that size (rounded up); and at that size the two looks, [0] raw and [1] finished
+    ID3D11RenderTargetView* half_target;
+    ID3D11ShaderResourceView* half_view;
+    ID3D11RenderTargetView* looks_target[2];
+    ID3D11ShaderResourceView* looks_view[2];
 } Resources;
 
 static Resources g_res;
@@ -164,11 +159,11 @@ static WSModRound g_round;
 static ID3D11RenderTargetView* g_lit;
 static bool g_lit_saved; // the round's lit image was copied before its light (direct_light_percent)
 
-// Whether our first texture holds the finished occlusion of the G-buffer as it is now. Made when it is worked out;
+// Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out;
 // lost when the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the
 // views or the size change; not fresh after the end of every frame. While fresh, a round only applies it: one cheap
-// pass instead of the occlusion and two blurs. A round that works the occlusion out only because of the frame's end
-// is counted (g_stale_reuses).
+// pass instead of four. A round that works the occlusion out only because of the frame's end is counted
+// (g_stale_reuses).
 static WSModFrameFresh g_occlusion;
 static unsigned g_stale_reuses;
 // Whether the game's render targets now include the G-buffer's normal texture (followed while g_occlusion is fresh
@@ -196,17 +191,18 @@ static bool g_said_no_partner[WSMOD_SUN_VARIANTS];
 // ---------------------------------------------------------------------------------------------------------------
 // making our objects
 
-/// Makes one occlusion texture (R8_UNORM, one mip) with a target and a view on it; the views keep the texture.
+/// Makes one of our textures (one mip) with a target and a view on it; the views keep the texture.
 ///
+/// @param format  Its format.
 /// @param width   Its width in pixels.
 /// @param height  Its height in pixels.
 /// @param target  Receives the render-target view.
 /// @param view    Receives the shader-resource view.
 /// @return false if the device would not make one of the three; what was made is left for release_textures.
-static bool make_texture(const UINT width, const UINT height, ID3D11RenderTargetView** target,
-                         ID3D11ShaderResourceView** view) {
+static bool make_texture(const DXGI_FORMAT format, const UINT width, const UINT height,
+                         ID3D11RenderTargetView** target, ID3D11ShaderResourceView** view) {
     const D3D11_TEXTURE2D_DESC desc = {
-            .Width = width, .Height = height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R8_UNORM,
+            .Width = width, .Height = height, .MipLevels = 1, .ArraySize = 1, .Format = format,
             .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
         };
@@ -222,22 +218,16 @@ static bool make_texture(const UINT width, const UINT height, ID3D11RenderTarget
     return made;
 }
 
-/// Releases the four occlusion textures' targets and views, so they are made again at the next size.
+/// Releases our textures' targets and views, so they are made again at the next size.
 static void release_textures() {
-    for (int i = 0; i < 4; i++) {
-        if (g_res.target[i]) {
-            ID3D11RenderTargetView_Release(g_res.target[i]);
-            g_res.target[i] = nullptr;
-        }
-        if (g_res.view[i]) {
-            ID3D11ShaderResourceView_Release(g_res.view[i]);
-            g_res.view[i] = nullptr;
-        }
+    WSMOD_RELEASE_CLEAR(g_res.half_target);
+    WSMOD_RELEASE_CLEAR(g_res.half_view);
+    for (int i = 0; i < 2; i++) {
+        WSMOD_RELEASE_CLEAR(g_res.looks_target[i]);
+        WSMOD_RELEASE_CLEAR(g_res.looks_view[i]);
     }
     g_res.width = 0;
     g_res.height = 0;
-    g_res.ao_width = 0;
-    g_res.ao_height = 0;
 }
 
 /// Makes the shaders, buffers and states, once. They do not depend on the screen size.
@@ -248,13 +238,13 @@ static bool make_fixed_objects() {
             .ByteWidth = CAMERA_BYTES, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
     float settings[12] = {
-            g_radius, g_strength, g_radius * 0.02f, (float)g_scale,
-            g_detail_radius, g_detail_strength, g_detail_radius * 0.02f, g_direct,
+            g_radius, g_strength, g_radius * 0.02f, g_direct,
+            g_detail_radius, g_detail_strength, g_detail_radius * 0.02f, 0.0f,
             g_fade * 0.5f, g_fade, g_detail_fade * 0.5f, g_detail_fade,
         };
     float sky_only[12];
     memcpy(sky_only, settings, sizeof sky_only);
-    sky_only[7] = 0.0f; // direct
+    sky_only[3] = 0.0f; // direct
     static_assert(sizeof settings % 16 == 0, "the settings are a constant buffer: a multiple of 16 bytes");
     const D3D11_BUFFER_DESC settings_desc = {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
@@ -284,25 +274,20 @@ static bool make_fixed_objects() {
     D3D11_BLEND_DESC darken = opaque;
     darken.RenderTarget[0] = added_times_source;
 
+    const D3D11_SAMPLER_DESC clamped = {
+            .Filter = D3D11_FILTER_MIN_MAG_MIP_POINT, .AddressU = D3D11_TEXTURE_ADDRESS_CLAMP,
+            .AddressV = D3D11_TEXTURE_ADDRESS_CLAMP, .AddressW = D3D11_TEXTURE_ADDRESS_CLAMP,
+            .ComparisonFunc = D3D11_COMPARISON_NEVER, .MaxLOD = D3D11_FLOAT32_MAX,
+        };
+
     return wsmod_d3d11_fullscreen_make(g_device, &g_res.fullscreen) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_occlusion_ps, sizeof ssao_occlusion_ps,
-            &g_res.occlusion)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_blur_across_ps, sizeof ssao_blur_across_ps,
-            &g_res.blur_across)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_blur_down_ps, sizeof ssao_blur_down_ps,
-            &g_res.blur_down)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_apply_ps, sizeof ssao_apply_ps,
-            &g_res.apply)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_detail_ps, sizeof ssao_detail_ps,
-            &g_res.detail)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_detail_blur_ps, sizeof ssao_detail_blur_ps,
-            &g_res.detail_blur)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_apply_detail_ps, sizeof ssao_apply_detail_ps,
-            &g_res.apply_detail)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_halve_ps, sizeof ssao_halve_ps, &g_res.halve)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_looks_ps, sizeof ssao_looks_ps, &g_res.looks)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_blur_ps, sizeof ssao_blur_ps, &g_res.blur)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_apply_ps, sizeof ssao_apply_ps, &g_res.apply)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_direct_ps, sizeof ssao_direct_ps,
             &g_res.direct)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_direct_detail_ps, sizeof ssao_direct_detail_ps,
-            &g_res.direct_detail)) &&
+        SUCCEEDED(ID3D11Device_CreateSamplerState(g_device, &clamped, &g_res.clamped)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &camera_desc, nullptr, &g_res.camera)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &sky_only_data, &g_res.sky_only)) &&
@@ -332,12 +317,11 @@ static bool ready_for(const UINT width, const UINT height) {
     if (g_res.width != width || g_res.height != height) {
         wsmod_frame_fresh_lost(&g_occlusion);
         release_textures();
-        const UINT ao_width = (width + g_scale - 1) / g_scale;
-        const UINT ao_height = (height + g_scale - 1) / g_scale;
-        if (!make_texture(ao_width, ao_height, &g_res.target[0], &g_res.view[0]) ||
-            !make_texture(ao_width, ao_height, &g_res.target[1], &g_res.view[1]) ||
-            (g_detail_radius > 0 && (!make_texture(width, height, &g_res.target[2], &g_res.view[2]) ||
-                !make_texture(width, height, &g_res.target[3], &g_res.view[3])))) {
+        const DXGI_FORMAT looks_format = DXGI_FORMAT_R8G8_UNORM; // the wide look and the detail
+        if (!make_texture(DXGI_FORMAT_R32_FLOAT, (width + 1) / 2, (height + 1) / 2, &g_res.half_target,
+                          &g_res.half_view) ||
+            !make_texture(looks_format, width, height, &g_res.looks_target[0], &g_res.looks_view[0]) ||
+            !make_texture(looks_format, width, height, &g_res.looks_target[1], &g_res.looks_view[1])) {
             wsmod_log("ssao: could not make its %ux%u textures; the picture stays as it was", width, height);
             release_textures();
             g_res.broken = true;
@@ -345,8 +329,6 @@ static bool ready_for(const UINT width, const UINT height) {
         }
         g_res.width = width;
         g_res.height = height;
-        g_res.ao_width = ao_width;
-        g_res.ao_height = ao_height;
     }
     return true;
 }
@@ -354,22 +336,22 @@ static bool ready_for(const UINT width, const UINT height) {
 // ---------------------------------------------------------------------------------------------------------------
 // the game's state around the passes
 
-/// The pixel-shader slots our passes bind their own objects in: b0-b1 and t0-t7.
+/// The pixel-shader slots our passes bind their own objects in: b0-b1, t0-t7 and s0.
 static const WSModD3D11PassSlots PASS_SLOTS = {
         .constants = {.first = 0, .count = 2}, .textures = {.first = 0, .count = SAVED_TEXTURES},
+        .samplers = {.first = 0, .count = 1},
     };
 
 // ---------------------------------------------------------------------------------------------------------------
 // the passes
 
-/// Our passes, between saving the game's state and putting it back. With compute, the occlusion is worked out (into
-/// our first texture), blurred across (into the second) and blurred down (back into the first), and with the detail
-/// passes the short-radius occlusion is worked out (into the third) and averaged (into the fourth); it is all fresh
-/// from then on. Then the finished occlusion, times the detail, goes into `out` with `blend`; or, given `before` (the
-/// lit image from before the round), the direct passes darken the light the round added to `out`.
+/// Our passes, between saving the game's state and putting it back. With compute, the distances are copied at half the
+/// size, both looks of the occlusion are worked out into our first texture and averaged into the second; it is fresh
+/// from then on. Then the finished occlusion goes into `out` with `blend`; or, given `before` (the lit image from
+/// before the round), the direct pass darkens the light the round added to `out`.
 ///
 /// @param c        The game's immediate context.
-/// @param compute  Work the occlusion (and the detail) out again; false to use what our textures hold.
+/// @param compute  Work the occlusion out again; false to use what our textures hold.
 /// @param out      The target of the last pass: the G-buffer's normal texture, or the round's lit image.
 /// @param blend    The last pass's blend state: multiply_alpha, darken or opaque.
 /// @param before   A view on the copy of the lit image from before the round, for the direct passes; nullptr for the
@@ -381,11 +363,10 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
 
     constexpr ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
-    const bool detail = g_detail_radius > 0;
     // without the copy of the lit image there are no direct passes, so the G-buffer's alpha gets all the occlusion
     ID3D11Buffer* const constants[2] = {g_res.camera, g_lit_saved ? g_res.settings : g_res.sky_only};
-    const D3D11_VIEWPORT ao_viewport = {
-            .Width = (FLOAT)g_res.ao_width, .Height = (FLOAT)g_res.ao_height,
+    const D3D11_VIEWPORT half_viewport = {
+            .Width = (FLOAT)((g_res.width + 1) / 2), .Height = (FLOAT)((g_res.height + 1) / 2),
             .MaxDepth = 1.0f
         };
     const D3D11_VIEWPORT screen_viewport = {
@@ -394,7 +375,7 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
         };
     constexpr FLOAT no_factor[4] = {};
 
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &ao_viewport);
+    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &half_viewport);
     ID3D11DeviceContext_OMSetBlendState(c, g_res.opaque, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, constants);
     // the game's views in t0-t3 are unbound first; each pass then binds its target without a depth target (which
@@ -402,61 +383,39 @@ static void run_passes(ID3D11DeviceContext* c, const bool compute, ID3D11RenderT
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
 
     if (compute) {
-        // 1: occlusion, from the depth (t0); the normals go in t1, but the shader works its normal out from the depth
-        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[0], nullptr);
-        ID3D11ShaderResourceView* const inputs[2] = {g_scene.depth, g_scene.normal};
-        ID3D11DeviceContext_PSSetShaderResources(c, 0, 2, inputs);
-        ID3D11DeviceContext_PSSetShader(c, g_res.occlusion, nullptr, 0);
+        // 1: the distances at half the size, from the depth (t0)
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.half_target, nullptr);
+        ID3D11DeviceContext_PSSetShaderResources(c, 0, 1, &g_scene.depth);
+        ID3D11DeviceContext_PSSetShader(c, g_res.halve, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
 
-        // 2: blur across, from the first texture (t2) into the second
-        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[1], nullptr);
-        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[0]);
-        ID3D11DeviceContext_PSSetShader(c, g_res.blur_across, nullptr, 0);
+        // 2: both looks, from the depth (t0) and those distances (t1), into the first texture
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.looks_target[0], nullptr);
+        ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
+        ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &g_res.half_view);
+        ID3D11DeviceContext_PSSetShader(c, g_res.looks, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
 
-        // 3: blur down, from the second texture back into the first
-        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, none);
-        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[0], nullptr);
-        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[1]);
-        ID3D11DeviceContext_PSSetShader(c, g_res.blur_down, nullptr, 0);
+        // 3: averaged, from the first texture (t2) into the second
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.looks_target[1], nullptr);
+        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.looks_view[0]);
+        ID3D11DeviceContext_PSSetSamplers(c, 0, 1, &g_res.clamped);
+        ID3D11DeviceContext_PSSetShader(c, g_res.blur, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
-
-        if (detail) {
-            // 5: the detail at the screen's size, from the depth (t0), still bound
-            ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, none);
-            ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
-            ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[2], nullptr);
-            ID3D11DeviceContext_PSSetShader(c, g_res.detail, nullptr, 0);
-            wsmod_d3d11_fullscreen_draw(c);
-
-            // 6: the detail (t3) averaged into the fourth texture
-            ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.target[3], nullptr);
-            ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &g_res.view[2]);
-            ID3D11DeviceContext_PSSetShader(c, g_res.detail_blur, nullptr, 0);
-            wsmod_d3d11_fullscreen_draw(c);
-        }
         wsmod_frame_fresh_made(&g_occlusion);
         g_normal_bound = false; // the game's lighting reads the normals, so they are not one of its targets now
     }
 
-    // 4: the finished occlusion (t2), times the finished detail (t3), into `out` at the screen's size, with the
-    // depth (t0) to bring a half-size one up; the normals are unbound, `out` may be their texture
+    // 4: the finished occlusion (t2) into `out`, whose texture may be the normals': unbound with the rest
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     ID3D11DeviceContext_OMSetRenderTargets(c, 1, &out, nullptr);
     ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 1, &g_scene.depth);
-    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.view[0]);
-    if (detail) {
-        ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &g_res.view[3]);
-    }
-    ID3D11PixelShader* shader = detail ? g_res.apply_detail : g_res.apply;
+    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.looks_view[1]);
     if (before) {
         ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &before);
-        shader = detail ? g_res.direct_detail : g_res.direct;
     }
     ID3D11DeviceContext_OMSetBlendState(c, blend, no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetShader(c, shader, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(c, before ? g_res.direct : g_res.apply, nullptr, 0);
     wsmod_d3d11_fullscreen_draw(c);
 
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
@@ -1157,13 +1116,12 @@ static void apply(const WSModIniSection* settings) {
     // debug_show_ao skips the direct passes, and with the share off it draws exactly what it drew before
     // direct_light_percent (the shown alpha is the occlusion too), so the two can be compared
     g_direct = options.debug_show_ao ? 0.0f : (float)options.direct_light_percent / 100.0f;
-    g_detail_radius = options.detail_strength > 0 ? DETAIL_RADIUS_CM / 100.0f : 0.0f;
+    g_detail_radius = DETAIL_RADIUS_CM / 100.0f;
     g_fade = FADE_M;
     g_detail_fade = DETAIL_FADE_M;
     g_show_ao = options.debug_show_ao;
     g_log_cost = options.debug_log_cost;
     g_trace = options.debug_ao_trace;
-    g_scale = options.half_resolution ? 2 : 1;
 
     if (!wsmod_d3d11_listen("ssao", &LISTENER)) {
         return;
@@ -1172,13 +1130,13 @@ static void apply(const WSModIniSection* settings) {
         wsmod_d3d11_log_cost();
     }
     char detail_text[64] = "no detail";
-    if (g_detail_radius > 0) {
+    if (options.detail_strength > 0) {
         snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm to %u m", options.detail_strength,
                  DETAIL_RADIUS_CM, DETAIL_FADE_M);
     }
-    wsmod_log("ssao: strength %u%%, radius %u cm to %u m, %u%% on direct light, %s, %s resolution%s%s%s",
+    wsmod_log("ssao: strength %u%%, radius %u cm to %u m, %u%% on direct light, %s%s%s%s",
               options.strength, RADIUS_CM, FADE_M, (unsigned)(g_direct * 100.0f + 0.5f),
-              detail_text, options.half_resolution ? "half" : "full",
+              detail_text,
               options.debug_show_ao ? ", debug_show_ao" : "", options.debug_log_cost ? ", debug_log_cost" : "",
               options.debug_ao_trace ? ", debug_ao_trace" : "");
 }

@@ -1,5 +1,5 @@
-// ssao.hlsl - the shaders of the ssao feature: the occlusion pass, a two-pass blur and the pass that puts the
-// result out at the screen's size (each drawn with d3d11/fullscreen's triangle)
+// ssao.hlsl - the shaders of the ssao feature: a half-size copy of the distances, the occlusion, its blur, and the
+// passes that put the result out (each drawn with d3d11/fullscreen's triangle)
 //
 // Compiled ahead of time into ssao_shaders.h by tools/build_shaders.py (Microsoft fxc under Wine); the loader
 // carries the bytecode, so nothing is compiled while the game runs.
@@ -15,14 +15,9 @@
 // (the target the lighting reads as t2, octahedral, view space) has the textures' bumps in it, and with those tilts
 // flat ground rose above itself within the radius and came out in dark, grainy blotches that followed the textures.
 //
-// The occlusion and the blurs can run at half the screen's size (`scale` 2): each of their texels stands for the
-// top-left screen pixel of its 2x2 block, and apply_ps brings the result back to the screen's size, weighting the
-// four nearest texels by how close their depth is to the pixel's so the occlusion does not bleed across edges.
-//
 // One radius cannot see both scales: the test points sit at fractions of it, so a wide one (for roofs and corners)
-// steps over the gaps between grass blades. The detail passes look again with a short radius, at the screen's own
-// size, turning the kernel by a 4x4 pattern that a 4x4 depth-aware average then evens out; apply_detail_ps multiplies
-// the two.
+// steps over the gaps between grass blades. So there are two looks, a wide one and a short one for detail, and the
+// occlusion is the two multiplied.
 //
 // The sky's light gets all of the occlusion, through the G-buffer's alpha; the sun's and the lamps' get `direct` of it,
 // at the round's end, from the direct passes (see direct_part).
@@ -37,24 +32,28 @@ cbuffer Camera : register(b0) {
 };
 
 cbuffer Settings : register(b1) {
-    float radius;   // world units the samples reach
+    float radius;   // the wide look's reach, in world units
     float strength; // 1 = full occlusion
     float bias;     // world units a point must rise above the surface (along its normal) to count
-    float scale;    // screen pixels per texel of the occlusion: 1 or 2
-    float detail_radius;   // the same three for the detail passes
+    float direct;   // 0..1: how much of the occlusion the sun's and the lamps' light gets too
+    float detail_radius; // the first three for the detail; strength 0: no detail
     float detail_strength;
     float detail_bias;
-    float direct;   // 0..1: how much of the occlusion the sun's and the lamps' light gets too
+    float unused;
     float fade_start; // world units from the camera where the occlusion starts to fade, and where it is gone
     float fade_end;
-    float detail_fade_start; // the same for the detail passes
+    float detail_fade_start; // the same for the detail
     float detail_fade_end;
 };
 
 Texture2D<float> depth_texture : register(t0);
-Texture2D<float4> before_texture : register(t1); // the direct passes: the lit image as it was before the round
-Texture2D<float> ao_texture : register(t2);
-Texture2D<float> detail_texture : register(t3);
+Texture2D<float> half_distances : register(t1); // looks_ps: texel k is the distance at screen pixel 2k, or SKY
+Texture2D<float4> before_texture : register(t1); // direct_ps: the lit image as it was before the round
+Texture2D<float2> looks_texture : register(t2); // blur_ps: the raw looks; the passes after it: the finished ones
+SamplerState clamped : register(s0); // blur_ps: point, clamped to the edge
+
+#define SKY 1.0e6 // world units, in half_distances: too far to hide anything
+#define NEAR_PIXELS 16.0 // a detail sample this far off or farther is read from half_distances
 
 // The distance at a depth. In game the terms are 307.2, -3071.9 and 3072 (near 0.1, far 3072), so the game's
 // depth * y + z takes two numbers near 3072 from each other far away and keeps only the last bits of their difference:
@@ -101,15 +100,6 @@ float3 view_position(float2 uv, float distance) {
     return float3((uv * uv_to_ray.xy + uv_to_ray.zw) * distance, -distance);
 }
 
-// the inverse of view_position then pixel_to_uv: where on screen a view-space point lands
-//
-// @param position  The view-space point.
-// @return The position in SV_Position terms (pixel i covers i to i + 1).
-float2 screen_pixel(float3 position) {
-    const float2 uv = (position.xy / -position.z - uv_to_ray.zw) / uv_to_ray.xy;
-    return (uv - screen_to_uv.zw) / screen_to_uv.xy + 0.5;
-}
-
 // the view-space point a screen pixel shows, at its centre
 //
 // @param pixel  The screen pixel.
@@ -135,7 +125,7 @@ float3 normal_at(int2 pixel, float3 here) {
     return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
-// the detail passes' turns of the kernel, one per pixel of a 4x4 block (a Bayer matrix: neighbours differ most)
+// the turns of the kernel, one per pixel of a 4x4 block (a Bayer matrix: neighbours differ most)
 static const float PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
 // 12 points in a half ball, more of them near the centre; turned per pixel and flipped onto the normal's side
@@ -156,19 +146,72 @@ static const float3 KERNEL[12] = {
 
 // As in Scalable Ambient Obscurance (McGuire, Mara, Luebke, HPG 2012), each sample looks up the point the screen
 // really shows there, and that point hides this one by how steeply it rises above the surface, fading to nothing at
-// `reach` in 3D. So a character standing two metres in front of the ground barely darkens it, where a plain depth test
-// would draw a dark halo around it. (SAO divides by the squared distance instead of using the cosine; with this
+// the reach in 3D. So a character standing two metres in front of the ground barely darkens it, where a plain depth
+// test would draw a dark halo around it. (SAO divides by the squared distance instead of using the cosine; with this
 // kernel's many close samples that went black in every crease.)
 //
-// @param pixel       The screen pixel.
-// @param noise       0..1: how far the kernel is turned.
-// @param reach       The radius, in world units.
-// @param amount      The strength: 1 = full occlusion.
-// @param rise        The bias: world units a point must rise above the surface to count.
-// @param fade_start  World units from the camera where the occlusion starts to fade.
-// @param fade_end    World units from the camera where it is gone.
+// The two looks turn the same kernel the same way over the same surface, so looks_ps works them out together. Most of
+// their cost is reading the full-size depth buffer all over the place (3.5 m is about 1,100 pixels at 5 m), so what
+// lies NEAR_PIXELS or more away is read from a copy of half the size (halve_ps): every second texel as it is, not an
+// average, so each still belongs to one screen pixel and the point it shows is exact. The wide look reads only that
+// copy. Smaller copies still were no faster and left smudges on open ground. One 4x4 average evens the pattern out for
+// both (blur_ps).
+
+// what a pixel's centre looks along: (pixel * RAY_SCALE + RAY_START, -1), pixel_to_uv and view_position in one
+static const float2 RAY_SCALE = screen_to_uv.xy * uv_to_ray.xy;
+static const float2 RAY_START = (screen_to_uv.zw - 0.5 * screen_to_uv.xy) * uv_to_ray.xy + uv_to_ray.zw;
+
+// the distance at every second screen pixel, into a texture of half the size (rounded up)
+//
+// @param position  SV_Position: the texel's centre (+0.5).
+// @return The distance in world units, or SKY.
+float halve_ps(float4 position : SV_Position) : SV_Target {
+    const float depth = depth_texture.Load(int3(int2(position.xy) * 2, 0));
+    return depth >= 1 ? SKY : distance_from(depth);
+}
+
+// where on screen a view-space point lands
+//
+// @param position  The view-space point.
+// @return The position in SV_Position terms (pixel i covers i to i + 1).
+float2 lands_on(float3 position) {
+    return (position.xy / -position.z - RAY_START) / RAY_SCALE;
+}
+
+// how much the point a screen pixel shows hides the surface: how steeply it rises above it (the cosine), fading to
+// nothing at the reach
+//
+// @param distance    The pixel's distance from the camera.
+// @param pixel       The pixel.
+// @param here        The surface's view-space point.
+// @param normal      Its normal.
+// @param lift        World units a point must rise above the surface to count.
+// @param per_reach2  1 / the reach squared.
+// @return 0 to 1.
+float hides(float distance, int2 pixel, float3 here, float3 normal, float lift, float per_reach2) {
+    const float3 v = float3(((float2(pixel) + 0.5) * RAY_SCALE + RAY_START) * distance, -distance) - here;
+    const float vv = dot(v, v);
+    return saturate((dot(v, normal) - lift) * rsqrt(vv + 1e-8)) * saturate(1 - vv * per_reach2);
+}
+
+// a look's share of light left, from its samples
+//
+// @param sum         What its 12 samples hide, added up.
+// @param amount      Its strength: 1 = full occlusion.
+// @param distance    The surface's distance from the camera.
+// @param from        Where the look starts to fade.
+// @param to          Where it is gone.
 // @return 1 = open, 0 = fully occluded.
-float occlusion(int2 pixel, float noise, float reach, float amount, float rise, float fade_start, float fade_end) {
+float light_left(float sum, float amount, float distance, float from, float to) {
+    return lerp(saturate(1 - sum / 12 * amount), 1, saturate((distance - from) / (to - from)));
+}
+
+// both looks at a pixel (raw: the 4x4 pattern still shows)
+//
+// @param position  SV_Position: the pixel's centre (+0.5).
+// @return The wide occlusion and the detail, 1 = open.
+float2 looks_ps(float4 position : SV_Position) : SV_Target {
+    const int2 pixel = int2(position.xy);
     const float depth = depth_texture.Load(int3(pixel, 0));
     if (depth >= 1) {
         return 1; // sky
@@ -179,181 +222,92 @@ float occlusion(int2 pixel, float noise, float reach, float amount, float rise, 
     }
     const float3 here = view_position(pixel_to_uv(float2(pixel) + 0.5), distance);
     const float3 normal = normal_at(pixel, here);
-
-    const float angle = noise * 6.2831853;
-    const float3 turn = normalize(float3(cos(angle), sin(angle), noise * 2 - 1));
+    const float noise = (PATTERN[(pixel.y & 3) * 4 + (pixel.x & 3)] + 0.5) / 16;
+    float2 spin;
+    sincos(noise * 6.2831853, spin.y, spin.x);
+    const float3 turn = normalize(float3(spin, noise * 2 - 1));
 
     uint2 size;
     depth_texture.GetDimensions(size.x, size.y);
-    const float radius2 = reach * reach;
     // a few of the depth buffer's steps on top, so its rounding never counts as rising above the surface far away
-    const float lift = rise + 4 * depth_step(distance);
-    float sum = 0;
+    const float rounding = 4 * depth_step(distance);
+    const bool with_detail = detail_strength > 0 && distance < detail_fade_end;
+    float wide_sum = 0;
+    float detail_sum = 0;
     [unroll] for (int i = 0; i < 12; i++) {
         float3 offset = reflect(KERNEL[i], turn);
-        if (dot(offset, normal) < 0) {
-            offset = -offset;
+        offset *= dot(offset, normal) < 0 ? -1 : 1;
+
+        // off the screen a Load gives 0, a point at the camera, which would hide what is close to it: checked first
+        const float2 wide_lands = lands_on(here + offset * radius);
+        if (all(wide_lands >= 0) && all(wide_lands < float2(size))) {
+            const int2 texel = int2(wide_lands) >> 1;
+            wide_sum += hides(half_distances.Load(int3(texel, 0)), texel << 1, here, normal, bias + rounding,
+                              1 / (radius * radius));
         }
-        const float2 sample_pixel = screen_pixel(here + offset * reach);
-        if (any(sample_pixel < 0) || any(sample_pixel >= float2(size))) {
-            continue;
+        [branch] if (with_detail) {
+            const float2 lands = lands_on(here + offset * detail_radius);
+            if (all(lands >= 0) && all(lands < float2(size))) {
+                const float2 away = abs(lands - position.xy);
+                int2 at = int2(lands);
+                float there;
+                [branch] if (max(away.x, away.y) >= NEAR_PIXELS) {
+                    there = half_distances.Load(int3(at >> 1, 0));
+                    at &= ~1;
+                }
+                else {
+                    there = distance_from(depth_texture.Load(int3(at, 0)));
+                }
+                detail_sum += hides(there, at, here, normal, detail_bias + rounding,
+                                    1 / (detail_radius * detail_radius));
+            }
         }
-        const int2 at = int2(sample_pixel);
-        const float sample_depth = depth_texture.Load(int3(at, 0));
-        if (sample_depth >= 1) {
-            continue; // sky hides nothing
-        }
-        const float sample_distance = distance_from(sample_depth);
-        const float3 v = view_position(pixel_to_uv(float2(at) + 0.5), sample_distance) - here;
-        const float vv = dot(v, v);
-        const float vn = dot(v, normal);
-        // how steeply the point rises above the surface (the cosine), fading to nothing at the radius
-        sum += saturate((vn - lift) / (sqrt(vv) + 0.0001)) * saturate(1 - vv / radius2);
     }
-    const float occluded = sum / 12 * amount;
-    // fade out toward fade_end rather than stop there
-    const float fade = saturate((distance - fade_start) / (fade_end - fade_start));
-    return lerp(saturate(1 - occluded), 1, fade);
+    return float2(light_left(wide_sum, strength, distance, fade_start, fade_end),
+                  with_detail ? light_left(detail_sum, detail_strength, distance, detail_fade_start, detail_fade_end)
+                              : 1);
 }
 
-// the wide occlusion into our first texture, one texel per `scale` screen pixels (raw: the 4x4 pattern still shows)
-//
-// @param position  SV_Position: the texel's centre (+0.5), at our occlusion textures' size.
-// @return The occlusion, 1 = open.
-float occlusion_ps(float4 position : SV_Position) : SV_Target {
-    uint2 size;
-    depth_texture.GetDimensions(size.x, size.y);
-    // the screen pixel this texel stands for (the last column or row of an odd-sized screen at half size has none)
-    const int2 pixel = min(int2(position.xy) * int(scale), int2(size) - 1);
-    // the 4x4 pattern turns the kernel differently at each texel; the blur, about as wide as the pattern repeats, evens
-    // it out (interleaved gradient noise left diagonal streaks the blur let through)
-    const int2 texel = int2(position.xy);
-    const float noise = (PATTERN[(texel.y & 3) * 4 + (texel.x & 3)] + 0.5) / 16;
-    return occlusion(pixel, noise, radius, strength, bias, fade_start, fade_end);
-}
-
-// the short-radius occlusion, at the screen's size, into a texture of ours (raw: the 4x4 pattern still shows)
+// the raw looks (t2) averaged over the 4x4 pixels around, which hold each of the pattern's turns once; neighbours at a
+// very different distance (another object) count less. Read four texels at a time.
 //
 // @param position  SV_Position: the pixel's centre (+0.5).
-// @return The occlusion, 1 = open.
-float detail_ps(float4 position : SV_Position) : SV_Target {
+// @return The finished wide occlusion and detail, 1 = open.
+float2 blur_ps(float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
-    const float noise = (PATTERN[(pixel.y & 3) * 4 + (pixel.x & 3)] + 0.5) / 16;
-    return occlusion(pixel, noise, detail_radius, detail_strength, detail_bias, detail_fade_start, detail_fade_end);
-}
-
-// the raw detail (t3) averaged over a 4x4 block, which holds each of the pattern's turns once; neighbours at a very
-// different distance (another blade, the ground behind it) count less
-//
-// @param position  SV_Position: the pixel's centre (+0.5).
-// @return The finished detail, 1 = open.
-float detail_blur_ps(float4 position : SV_Position) : SV_Target {
-    const int2 pixel = int2(position.xy);
-    uint2 size;
-    depth_texture.GetDimensions(size.x, size.y);
-    const float centre = distance_at(pixel);
-    if (centre >= detail_fade_end) {
-        return 1; // the detail is faded out here and in every neighbour that would count
+    const float centre_depth = depth_texture.Load(int3(pixel, 0));
+    if (centre_depth >= 1) {
+        return 1; // sky
     }
-    float total = 0;
-    float weight = 0;
-    [unroll] for (int y = -2; y < 2; y++) {
-        [unroll] for (int x = -2; x < 2; x++) {
-            const int2 at = clamp(pixel + int2(x, y), 0, int2(size) - 1);
-            const float difference = abs(distance_at(at) - centre) / max(centre, 0.001);
-            const float w = saturate(1 - difference * 20);
-            total += detail_texture.Load(int3(at, 0)) * w;
-            weight += w;
-        }
-    }
-    return total / max(weight, 0.0001);
-}
-
-// depth-aware blur of the occlusion (t2) over nine texels in a line: neighbours at a very different distance
-// (another object) count less
-//
-// @param texel  The occlusion texel.
-// @param step   The direction: (1, 0) across or (0, 1) down.
-// @return The blurred occlusion.
-float blur(int2 texel, int2 step) {
-    const int s = int(scale);
-    uint2 size;
-    ao_texture.GetDimensions(size.x, size.y);
-    const float centre = distance_at(texel * s);
+    const float centre = distance_from(centre_depth);
     if (centre >= fade_end) {
-        return 1; // faded out (or sky): the occlusion is 1 here, and neighbours this far apart in depth do not count
+        return 1; // faded out here, and in every neighbour that would count
     }
-    float total = 0;
+    uint2 size;
+    depth_texture.GetDimensions(size.x, size.y);
+    float2 total = 0;
     float weight = 0;
-    [unroll] for (int i = -4; i <= 4; i++) {
-        const int2 at = clamp(texel + step * i, 0, int2(size) - 1); // off the edge a Load gives 0, not the edge
-        const float difference = abs(distance_at(at * s) - centre) / max(centre, 0.001);
-        const float w = exp(-i * i / 8.0) * saturate(1 - difference * 20);
-        total += ao_texture.Load(int3(at, 0)) * w;
-        weight += w;
+    [unroll] for (int y = -1; y <= 1; y += 2) {
+        [unroll] for (int x = -1; x <= 1; x += 2) {
+            const float2 uv = (float2(pixel) + float2(x, y)) / float2(size); // the corner the four texels share
+            const float4 depths = depth_texture.Gather(clamped, uv);
+            const float4 distances = linearize.x / ((linearize.y + linearize.z) + linearize.y * (depths - 1));
+            const float4 w = saturate(1 - abs(distances - centre) / max(centre, 0.001) * 20);
+            total.x += dot(looks_texture.GatherRed(clamped, uv), w);
+            total.y += dot(looks_texture.GatherGreen(clamped, uv), w);
+            weight += dot(w, 1);
+        }
     }
     return total / max(weight, 0.0001);
 }
 
-// the raw occlusion (t2) blurred along x, into our second texture
-//
-// @param position  SV_Position: the texel's centre (+0.5), at our occlusion textures' size.
-// @return The half-blurred occlusion.
-float blur_across_ps(float4 position : SV_Position) : SV_Target {
-    return blur(int2(position.xy), int2(1, 0));
-}
-
-// the half-blurred occlusion (t2) blurred along y: the finished occlusion, into our first texture, which later
-// rounds of the same frame reuse
-//
-// @param position  SV_Position: the texel's centre (+0.5), at our occlusion textures' size.
-// @return The finished occlusion.
-float blur_down_ps(float4 position : SV_Position) : SV_Target {
-    return blur(int2(position.xy), int2(0, 1));
-}
-
-// half-size occlusion at a screen pixel: the texels around it, weighted as a bilinear filter would and by how close
-// their depth is to the pixel's; if none is close (a thin edge), the one closest in depth. Texel k stands for screen
-// pixel 2k, so an even pixel is its texel's own and an odd one lies halfway between two texels.
+// the occlusion at a screen pixel from the finished looks (t2): both, multiplied
 //
 // @param pixel  The screen pixel.
-// @return The occlusion there.
-float upsample(int2 pixel) {
-    const float centre = distance_at(pixel);
-    const int2 base = pixel / 2;
-    const float2 next = float2(pixel & 1) * 0.5; // the bilinear weight of the next texel on each axis: 0 or 0.5
-    uint2 size;
-    ao_texture.GetDimensions(size.x, size.y);
-    float total = 0;
-    float weight = 0;
-    float nearest = 1;
-    float nearest_difference = 1e30;
-    [unroll] for (int i = 0; i < 4; i++) {
-        const int2 corner = int2(i & 1, i >> 1);
-        const float bilinear = (corner.x ? next.x : 1 - next.x) * (corner.y ? next.y : 1 - next.y);
-        if (bilinear == 0) {
-            continue; // not between the pixel's texels
-        }
-        const int2 at = min(base + corner, int2(size) - 1);
-        const float difference = abs(distance_at(at * 2) - centre) / max(centre, 0.001);
-        const float ao = ao_texture.Load(int3(at, 0));
-        const float w = bilinear * saturate(1 - difference * 20);
-        total += ao * w;
-        weight += w;
-        if (difference < nearest_difference) {
-            nearest_difference = difference;
-            nearest = ao;
-        }
-    }
-    return weight > 0.0001 ? total / weight : nearest;
-}
-
-// the finished wide occlusion (t2) at a screen pixel: brought up from half size (`scale` 2) or read as it is
-//
-// @param pixel  The screen pixel.
-// @return The occlusion there.
-float wide(int2 pixel) {
-    return scale > 1 ? upsample(pixel) : ao_texture.Load(int3(pixel, 0));
+// @return The occlusion, 1 = open.
+float both_looks(int2 pixel) {
+    const float2 looks = looks_texture.Load(int3(pixel, 0));
+    return looks.x * looks.y;
 }
 
 // The occlusion `ao` reaches the lit image in two parts: the sky's light gets all of it, the rest of the light
@@ -376,26 +330,6 @@ float sky_part(float ao) {
     return ao / max(direct_part(ao), 0.001);
 }
 
-// the finished occlusion (t2) out to the game at the screen's size: the blend state decides where it goes (the alpha,
-// the sky's share, multiplied into the G-buffer's ambient occlusion; or the colour, the occlusion itself, shown)
-//
-// @param position  SV_Position: the pixel's centre (+0.5).
-// @return The occlusion in rgb, the sky's share in alpha.
-float4 apply_ps(float4 position : SV_Position) : SV_Target {
-    const float ao = wide(int2(position.xy));
-    return float4(ao, ao, ao, sky_part(ao));
-}
-
-// the same, times the finished detail (t3)
-//
-// @param position  SV_Position: the pixel's centre (+0.5).
-// @return The occlusion in rgb, the sky's share in alpha.
-float4 apply_detail_ps(float4 position : SV_Position) : SV_Target {
-    const int2 pixel = int2(position.xy);
-    const float ao = wide(pixel) * detail_texture.Load(int3(pixel, 0));
-    return float4(ao, ao, ao, sky_part(ao));
-}
-
 // the light the round added, times m: with the blend (colour = source + lit image * source alpha) the lit image
 // becomes before + (lit - before) * m, so what was in it before the round (the sky, far land, the round's first
 // half) stays as it was
@@ -408,20 +342,21 @@ float4 darken(int2 pixel, float ao) {
     return float4(before_texture.Load(int3(pixel, 0)).rgb * (1 - m), m);
 }
 
-// the direct pass without the detail passes: the round's light darkened by the wide occlusion's m
+// the finished occlusion out to the game: the blend state decides where it goes (the alpha, the sky's share, multiplied
+// into the G-buffer's ambient occlusion; or the colour, the occlusion itself, shown)
+//
+// @param position  SV_Position: the pixel's centre (+0.5).
+// @return The occlusion in rgb, the sky's share in alpha.
+float4 apply_ps(float4 position : SV_Position) : SV_Target {
+    const float ao = both_looks(int2(position.xy));
+    return float4(ao, ao, ao, sky_part(ao));
+}
+
+// the direct pass: the round's light darkened by the occlusion's m
 //
 // @param position  SV_Position: the pixel's centre (+0.5).
 // @return What darken gives.
 float4 direct_ps(float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
-    return darken(pixel, wide(pixel));
-}
-
-// the same, with the occlusion times the finished detail (t3), as apply_detail_ps has it
-//
-// @param position  SV_Position: the pixel's centre (+0.5).
-// @return What darken gives.
-float4 direct_detail_ps(float4 position : SV_Position) : SV_Target {
-    const int2 pixel = int2(position.xy);
-    return darken(pixel, wide(pixel) * detail_texture.Load(int3(pixel, 0)));
+    return darken(pixel, both_looks(pixel));
 }
