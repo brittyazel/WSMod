@@ -14,6 +14,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   `near_draw` by the draw's index count, and caching the last depth buffer saved together about 2.1 ms of CPU a
   second, about 0.024 ms a frame. On DXVK a `Get` plus its `Release` costs about 5 ns; most of a hook's cost is the
   fixed hook overhead and the calls into each listener. Retry only if the number of hooked calls can be cut.
+- **Not sending shader constants that repeat the last ones** (2026-12-22). Of the constant updates the main thread
+  sends on the game's own renderer (`FUN_14027d500` to `FUN_14027e770`), about a third are byte for byte the last ones
+  of the same stage and slot: 34% of 3,430 a frame facing a crowd in a city, 32% of 2,155 facing away. Sending those
+  takes 0.10 and 0.05 ms a frame, and comparing every update to find them 0.09 and 0.05 ms. With `parallel_draws` off
+  (10,640 and 5,140 updates) comparing cost slightly more than the repeats. Measured standing still, Wine and DXVK. Do
+  not retry unless repeats can be known without comparing, or a driver is found where an update costs much more.
 - **Read-before-write spin loops in the job system** (2026-12-17). The job system's global lock (`PTR_140c63758`) is
   taken with a spin loop that retries `lock cmpxchg` without reading first. Rewriting four hot loops in place to read
   first changed nothing measurable (main thread spinning 5.0% to 4.8% of its samples): the threads spin because the
