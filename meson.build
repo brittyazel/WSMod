@@ -203,6 +203,8 @@ performance_sources = files(
     'src/performance/parallel_draws/view_array.c',
     'src/performance/parallel_draws/work_plan.c',
     'src/performance/pose_cull/distance_poses.c',
+    'src/performance/pose_cull/face_turns.c',
+    'src/performance/pose_cull/far_faces.c',
     'src/performance/pose_cull/game_model.c',
     'src/performance/pose_cull/model_set.c',
     'src/performance/pose_cull/options.c',

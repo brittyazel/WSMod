@@ -27,6 +27,7 @@ static constexpr uint32_t QUEUE_POSE_RVA = 0x2f64d0;
 /// The queueing by distance's two calls (seven bytes each), and the direction to the sun.
 static constexpr uint32_t DISTANCE_CALL_RVAS[] = {0x356b15, 0x356e29};
 static constexpr uint32_t HAS_BONE_RVA = 0x2fb070;
+static constexpr uint32_t WORK_OUT_FACE_RVA = 0x1e3e40;
 /// The character update's two questions whether a model has a bone (seven bytes each).
 static constexpr uint32_t QUESTION_RVAS[] = {0x467b90, 0x467be3};
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
@@ -38,6 +39,7 @@ typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* in
 typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, void* passed_on);
 typedef void QueuePose(uint8_t* model, int32_t on);
 /// The code put at a distance call: `methods` holds the function called at +0x128.
+typedef void WorkOutFace(uint8_t* body, float weight);
 typedef uint64_t HasBone(uint8_t* model, uint32_t bone);
 /// The code put at a question: `methods` holds the function called at +0x350.
 typedef uint64_t Question(uint8_t* model, uint32_t bone, const void* methods);
@@ -70,6 +72,7 @@ static ShadowRender* g_shadow_render;
 static ListCharacters* g_list_characters;
 static QueuePose* g_queue_pose;
 static HasBone* g_has_bone;
+static WorkOutFace* g_work_out_face;
 
 // the stand-ins for the characters out of view: the game's image (only the two calls and the sun are in it), the
 // world's drawing scene and one character prop a model, the first half of them out of view
@@ -163,6 +166,17 @@ static uint64_t game_has_bone([[maybe_unused]] uint8_t* model, const uint32_t bo
     return bone == 46;
 }
 
+static size_t g_faces; ///< Faces the game worked out.
+
+/// Works out a face: notes the weight, as the game does.
+///
+/// @param body    The body.
+/// @param weight  The weight.
+static void game_work_out_face(uint8_t* body, const float weight) {
+    memcpy(body + 0xc68, &weight, sizeof weight);
+    g_faces++;
+}
+
 // what the feature asks of WSMod's platform
 
 /// The stand-in image.
@@ -191,6 +205,10 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     case LIST_CHARACTERS_RVA:
         g_list_characters = (ListCharacters*)detour;
         *original = (void*)game_list_characters;
+        return true;
+    case WORK_OUT_FACE_RVA:
+        g_work_out_face = (WorkOutFace*)detour;
+        *original = (void*)game_work_out_face;
         return true;
     case HAS_BONE_RVA:
         g_has_bone = (HasBone*)detour;
@@ -363,6 +381,45 @@ static void test_unseen() {
     CHECK(get_pointer(g_drawing_scene + 0x14a8) == g_props[0]);
 }
 
+/// Asks 100 times in a row for the face of a character `metres` along x from the camera, which is at (5, 0, 0).
+///
+/// @param metres  How far.
+/// @param model   Whether it has a model yet.
+/// @return How many times the game worked it out.
+static size_t faces_at(const float metres, const bool model) {
+    static uint8_t bodies[8][0xc80];
+    static uint8_t models[8][0x100];
+    static size_t next;
+    uint8_t* body = bodies[next]; // one not asked about yet
+    const float place[3] = {5.0f + metres, 0.0f, 0.0f};
+    const float eye[3] = {5.0f, 0.0f, 0.0f};
+    memcpy(models[next] + 0x80, place, sizeof place);
+    put_pointer(body + 0x128, model ? models[next] : nullptr);
+    memcpy(g_drawing_scene + 0x390, eye, sizeof eye);
+    next++;
+    g_faces = 0;
+    for (int i = 0; i < 100; i++) {
+        g_work_out_face(body, 1.0f);
+    }
+    const size_t asked_alike = g_faces;
+    g_work_out_face(body, 0.5f); // another weight: not left for later
+    CHECK(g_faces == asked_alike + 1);
+    return asked_alike;
+}
+
+/// A near character's face is worked out every time it is asked for, a far one's when its turn comes: the first time
+/// (as the weight is new), the second (as it is not known yet) and hardly again in the moment this takes. One with no
+/// model, or before there is a world, is taken for near.
+static void test_faces() {
+    CHECK(faces_at(39.0f, true) == 100);
+    const size_t far_away = faces_at(41.0f, true);
+    CHECK(far_away >= 2 && far_away <= 4);
+    CHECK(faces_at(41.0f, false) == 100);
+    put_pointer(g_image + WORLD_RVA, nullptr);
+    CHECK(faces_at(41.0f, true) == 100);
+    put_pointer(g_image + WORLD_RVA, g_world_object);
+}
+
 /// Applies the feature, then runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -382,12 +439,14 @@ int main() {
     }
     const WSModIniSection section = {.ini = &ini, .name = "pose_cull"};
     wsmod_pose_cull_feature.apply(&section);
-    if (!g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone) {
+    if (!g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone ||
+        !g_work_out_face) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;
     }
     test_unseen();
     test_distances();
+    test_faces();
     wsmod_ini_free(&ini);
     return check_report();
 }

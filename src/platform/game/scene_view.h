@@ -26,6 +26,8 @@
 
 /// The scene's six frustum planes (normals outwards, distance), for the view it is set to.
 constexpr size_t WSMOD_SCENE_PLANES = 0x690;
+/// Where the scene's camera is (three floats): the last frame's until the next frame is rendered.
+constexpr size_t WSMOD_SCENE_EYE = 0x390;
 
 /// One feature's say over the box test.
 typedef struct {

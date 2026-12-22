@@ -1,9 +1,10 @@
 // pose_cull - works out no pose of a character that nothing will show
 //
-// The game works out the skeletal poses of far more characters than it draws. This leaves two kinds out:
+// The game works out the skeletal poses of far more characters than it draws. This leaves out:
 //   - a pose worked out only to tell how far away a character is, for the detail of its textures (distance_poses);
 //   - those of characters out of view whose shadows cannot show, which are left out of the shadow map too
 //     (unseen_characters).
+// And the faces of characters far off, which nobody can make out, are worked out about twice a second (far_faces).
 // No pose is ever shown out of date: the game works out that of everything it lists for a view.
 //
 // (Up to 0.2.0 this was parallel_poses, which worked those first poses out ahead on other threads, before they turned

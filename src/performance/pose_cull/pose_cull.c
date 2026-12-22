@@ -1,4 +1,4 @@
-// pose_cull.c - reading the settings, installing the two parts, and their log (see pose_cull.h)
+// pose_cull.c - reading the settings, installing the three parts, and their log (see pose_cull.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -6,6 +6,7 @@
 #include "pose_cull.h"
 
 #include "distance_poses.h"
+#include "far_faces.h"
 #include "options.h"
 #include "unseen_characters.h"
 
@@ -18,15 +19,19 @@
 /// How often the counts are logged.
 static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 
+static bool g_log_counts; ///< debug_log_cost
 static WSModInterval g_log_interval;
 
-/// As the world's shadow map is about to be rendered, once a frame: counts it, and logs both parts' counts when due.
+/// As the world's shadow map is about to be rendered, once a frame: counts it, and with debug_log_cost logs the parts'
+/// counts when due.
 static void frame_starts() {
     wsmod_distance_poses_frame();
+    wsmod_far_faces_frame();
     uint64_t elapsed_ms;
-    if (wsmod_interval_due(&g_log_interval, GetTickCount64(), LOG_INTERVAL_MS, &elapsed_ms)) {
+    if (g_log_counts && wsmod_interval_due(&g_log_interval, GetTickCount64(), LOG_INTERVAL_MS, &elapsed_ms)) {
         wsmod_distance_poses_log();
         wsmod_unseen_characters_log();
+        wsmod_far_faces_log();
     }
 }
 
@@ -45,8 +50,10 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_unseen_characters_install();
-    if (options.debug_log_cost && !wsmod_scene_view_watch_shadows(frame_starts)) {
-        wsmod_log("pose_cull: the frames cannot be watched, no counts are logged");
+    wsmod_far_faces_install();
+    g_log_counts = options.debug_log_cost;
+    if (!wsmod_scene_view_watch_shadows(frame_starts)) {
+        wsmod_log("pose_cull: the frames cannot be watched: no counts are logged, and skip_far_faces_off does nothing");
     }
 }
 

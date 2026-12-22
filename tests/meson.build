@@ -99,6 +99,8 @@ host_tests = [
      files(src / 'performance/parallel_draws/view_array.c')],
     ['parallel_draws/work_plan', 'performance/parallel_draws/test_work_plan.c',
      files(src / 'performance/parallel_draws/work_plan.c')],
+    ['pose_cull/face_turns', 'performance/pose_cull/test_face_turns.c',
+     files(src / 'performance/pose_cull/face_turns.c')],
     ['pose_cull/model_set', 'performance/pose_cull/test_model_set.c',
      files(src / 'performance/pose_cull/model_set.c')],
     ['pose_cull/options', 'performance/pose_cull/test_options.c',
@@ -202,7 +204,8 @@ test_d3d11_hooks = executable(
 # the test of which characters pose_cull leaves out, on stand-ins for the game's functions
 test_pose_cull = executable(
     'test_pose_cull', 'wine/pose_cull/test_pose_cull.c', 'support/check.c',
-    files(src / 'performance/pose_cull/distance_poses.c', src / 'performance/pose_cull/game_model.c',
+    files(src / 'performance/pose_cull/distance_poses.c', src / 'performance/pose_cull/face_turns.c',
+          src / 'performance/pose_cull/far_faces.c', src / 'performance/pose_cull/game_model.c',
           src / 'performance/pose_cull/model_set.c', src / 'performance/pose_cull/options.c',
           src / 'performance/pose_cull/pose_cull.c', src / 'performance/pose_cull/unseen_characters.c',
           src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c', src / 'utils/ini.c',

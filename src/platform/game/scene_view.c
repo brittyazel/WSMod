@@ -33,8 +33,6 @@ static constexpr uint8_t LIST_CHARACTERS_BYTES[] = {
 /// The game's world object (a pointer to it), and where it keeps its scene (a pointer).
 static constexpr uint32_t WORLD_RVA = 0xc65898;
 static constexpr size_t WORLD_SCENE = 0x7248;
-/// Where the camera is (the scene keeps it while its shadow map renders).
-static constexpr size_t SCENE_EYE = 0x390;
 /// The kind of view the scene is drawing (2: the shadow map's).
 static constexpr size_t SCENE_VIEW = 0x1818;
 static constexpr int32_t SHADOW_VIEW = 2;
@@ -195,7 +193,7 @@ static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const fl
         return g_real_shadow_render(scene, view, inverse, projection);
     }
     memcpy(g_shadow_camera.planes, scene + WSMOD_SCENE_PLANES, sizeof g_shadow_camera.planes);
-    memcpy(g_shadow_camera.eye, scene + SCENE_EYE, sizeof g_shadow_camera.eye);
+    memcpy(g_shadow_camera.eye, scene + WSMOD_SCENE_EYE, sizeof g_shadow_camera.eye);
     g_shadow_camera.distance_m = g_shadow_distance;
     atomic_store_explicit(&g_shadow_scene, (uintptr_t)scene, memory_order_release);
     const uint64_t result = g_real_shadow_render(scene, view, inverse, projection);
