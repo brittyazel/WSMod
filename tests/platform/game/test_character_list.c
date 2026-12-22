@@ -1,4 +1,4 @@
-// test_shadow_casters.c - host unit tests of `parallel_poses`' `shadow_casters`
+// test_character_list.c - host unit tests of `game/character_list`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,21 +6,13 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "performance/parallel_poses/shadow_casters.h"
+#include "platform/game/character_list.h"
 
 #include <math.h>
 #include <string.h>
 
-/// A view that is a box, x and z from -10 to 10, y from -5 to 20; and the game's light: down, towards +x and +z.
-static const WSModShadowCamera CAMERA = {
-        .planes = {
-                {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
-            },
-        .from_sun = {0.5f, -0.70710677f, 0.5f},
-    };
-
 static constexpr size_t PROPS = 5;
-static uint8_t g_scene[WSMOD_CASTERS_LIST + 8];
+static uint8_t g_scene[WSMOD_CHARACTER_LIST + 8];
 static uint8_t g_props[PROPS][0x450];
 static uint8_t g_models[PROPS];
 
@@ -46,7 +38,7 @@ static const void* get(const uint8_t* at) {
 ///
 /// @param x  Their places.
 static void build(const float x[PROPS]) {
-    uint8_t* link = g_scene + WSMOD_CASTERS_LIST;
+    uint8_t* link = g_scene + WSMOD_CHARACTER_LIST;
     for (size_t i = 0; i < PROPS; i++) {
         uint8_t* prop = g_props[i];
         const float min[3] = {x[i] - 0.5f, 0.0f, -0.5f};
@@ -66,7 +58,7 @@ static void build(const float x[PROPS]) {
 /// @param kept  One flag a prop.
 /// @return True if so.
 static bool list_is(const bool kept[PROPS]) {
-    const uint8_t* link = g_scene + WSMOD_CASTERS_LIST;
+    const uint8_t* link = g_scene + WSMOD_CHARACTER_LIST;
     for (size_t i = 0; i < PROPS; i++) {
         const uint8_t* prop = g_props[i];
         if (!kept[i]) {
@@ -83,47 +75,57 @@ static bool list_is(const bool kept[PROPS]) {
     return get(link) == nullptr;
 }
 
-/// The first, a middle and the last prop come off, the set holds their models only, and the rest stay linked.
-static void test_drop() {
-    static WSModModelSet unseen;
-    const float x[PROPS] = {20, 0, 30, -20, 40}; // -20: out of view, its shadow falls towards it
-    const bool kept[PROPS] = {false, true, false, true, false};
-    build(x);
-    wsmod_model_set_clear(&unseen);
-    const WSModCastersDropped dropped = wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen);
-    CHECK(dropped.listed == PROPS && dropped.dropped == 3);
-    CHECK(list_is(kept));
-    for (size_t i = 0; i < PROPS; i++) {
-        CHECK(wsmod_model_set_find(&unseen, &g_models[i], nullptr) == !kept[i]);
-    }
+static size_t g_asked; ///< Characters the decision was asked about.
+
+/// Leaves out every character standing past x = 10.
+///
+/// @param context    A pointer to g_asked.
+/// @param character  Its box is checked against the one handed over.
+/// @param min        Its box: the smallest corner.
+/// @param max        The largest.
+/// @return True past x = 10.
+static bool past_ten(void* context, uint8_t* character, const float min[3], const float max[3]) {
+    CHECK(context == &g_asked);
+    CHECK(memcmp(character + 0x100, min, 3 * sizeof(float)) == 0 && memcmp(character + 0x110, max,
+        3 * sizeof(float)) == 0);
+    g_asked++;
+    return min[0] > 10.0f;
 }
 
-/// A list wholly unseen empties; an empty one is fine; a prop just past the edge (within the margin), one with no
-/// model and one whose box is not numbers stay.
+/// The first, a middle and the last character come off, and the rest stay linked.
+static void test_filter() {
+    const float x[PROPS] = {20, 0, 30, -20, 40};
+    const bool kept[PROPS] = {false, true, false, true, false};
+    build(x);
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(g_scene, past_ten, &g_asked);
+    CHECK(result.listed == PROPS && result.left_out == 3 && g_asked == PROPS);
+    CHECK(list_is(kept));
+}
+
+/// A list left out whole empties; an empty one is fine; a character with no model, one whose box is not numbers and one
+/// whose box is empty stay without being asked about.
 static void test_edges() {
-    static WSModModelSet unseen;
     const float away[PROPS] = {20, 21, 22, 23, 24};
     const bool none[PROPS] = {};
     build(away);
-    wsmod_model_set_clear(&unseen);
-    CHECK(wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen).dropped == PROPS && list_is(none));
-    CHECK(wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen).listed == 0);
-    const float mixed[PROPS] = {11, 20, 20, 20, 20};
+    CHECK(wsmod_character_list_filter(g_scene, past_ten, &g_asked).left_out == PROPS && list_is(none));
+    CHECK(wsmod_character_list_filter(g_scene, past_ten, &g_asked).listed == 0);
+    const float mixed[PROPS] = {0, 20, 20, 20, 20};
     const bool kept[PROPS] = {true, true, true, true, false};
     build(mixed);
     put(g_props[1] + 0x20, nullptr);
     const float not_a_number = NAN;
     memcpy(g_props[2] + 0x100, &not_a_number, sizeof not_a_number);
     memcpy(g_props[3] + 0x110, g_props[3] + 0x100, 3 * sizeof(float)); // empty
-    wsmod_model_set_clear(&unseen);
-    CHECK(wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen).dropped == 1 && list_is(kept));
+    g_asked = 0;
+    CHECK(wsmod_character_list_filter(g_scene, past_ten, &g_asked).left_out == 1 && list_is(kept) && g_asked == 2);
 }
 
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
-    test_drop();
+    test_filter();
     test_edges();
     return check_report();
 }

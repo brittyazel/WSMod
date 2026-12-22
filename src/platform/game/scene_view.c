@@ -1,4 +1,4 @@
-// scene_view.c - the hooks on the box test and on the shadow map's render (see scene_view.h)
+// scene_view.c - the hooks on the box test, the shadow map's render and the characters' listing (see scene_view.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -22,6 +22,12 @@ static constexpr uint32_t SHADOW_RENDER_RVA = 0x36f190;
 static constexpr uint8_t SHADOW_RENDER_BYTES[] = {
         0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x10, 0x55, 0x56, 0x57, 0x48, 0x8d, 0xa8, 0xf8, 0xfd, 0xff,
         0xff, 0x48, 0x81, 0xec, 0xf0, 0x02, 0x00, 0x00,
+    };
+
+static constexpr uint32_t LIST_CHARACTERS_RVA = 0x35b0e0;
+static constexpr uint8_t LIST_CHARACTERS_BYTES[] = {
+        0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c, 0x24, 0x18, 0x56, 0x41, 0x56, 0x41, 0x57, 0x48,
+        0x83, 0xec, 0x60, 0x4c, 0x8d, 0xb1, 0xa8, 0x14, 0x00, 0x00,
     };
 
 /// The game's world object (a pointer to it), and where it keeps its scene (a pointer).
@@ -51,9 +57,20 @@ typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
 /// @return An HRESULT.
 typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* inverse, const float* projection);
 
+/// FUN_14035b0e0: a job (one thread at a time) that lists the characters in the view being drawn. The game's function
+/// reads only the scene; the job system's other arguments are handed on as they came.
+///
+/// @param scene       The scene.
+/// @param parameters  The job's parameters.
+/// @param index       Which of the job's shares.
+/// @param passed_on   Handed on as it came.
+typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, void* passed_on);
+
 static ShadowRender shadow_render_detour;
+static ListCharacters list_characters_detour;
 static BoxVisible* g_real_box_visible;
 static ShadowRender* g_real_shadow_render;
+static ListCharacters* g_real_list_characters;
 
 /// The wrapper the box test is hooked with (box_visible_thunk below): keeps rcx, rdx, r8-r11 and xmm0-xmm5 as they
 /// were, then calls scene_box_visible with the call's return address. The game's function writes only rax, rcx,
@@ -65,6 +82,8 @@ static WSModBoxHandler g_handlers[WSMOD_MAX_SCENE_VIEW_HANDLERS];
 static size_t g_handler_count;
 static WSModShadowRenderStarts* g_starts[WSMOD_MAX_SCENE_VIEW_HANDLERS];
 static size_t g_starts_count;
+static WSModCharactersListed* g_listed[WSMOD_MAX_SCENE_VIEW_HANDLERS];
+static size_t g_listed_count;
 
 /// One shadow render's camera: written by the main thread before g_shadow_scene, read by the render's jobs after it.
 static WSModShadowCamera g_shadow_camera;
@@ -184,13 +203,27 @@ static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const fl
     return result;
 }
 
-/// Checks both functions' first bytes, until they have matched once: after that one may start with this module's own
+/// Replacement for FUN_14035b0e0 (see ListCharacters): the game's, then the features.
+///
+/// @param scene       The scene.
+/// @param parameters  The job's parameters.
+/// @param index       Which of the job's shares.
+/// @param passed_on   Handed on as it came.
+static void list_characters_detour(uint8_t* scene, void* parameters, const uint64_t index, void* passed_on) {
+    g_real_list_characters(scene, parameters, index, passed_on);
+    for (size_t i = 0; i < g_listed_count; i++) {
+        g_listed[i](scene);
+    }
+}
+
+/// Checks the functions' first bytes, until they have matched once: after that one may start with this module's own
 /// hook, and a feature that asks later must still be told yes.
 bool wsmod_scene_view_known() {
     static bool known;
     if (!known) {
         known = wsmod_game_image_matches(BOX_VISIBLE_RVA, BOX_VISIBLE_BYTES, sizeof BOX_VISIBLE_BYTES) &&
-            wsmod_game_image_matches(SHADOW_RENDER_RVA, SHADOW_RENDER_BYTES, sizeof SHADOW_RENDER_BYTES);
+            wsmod_game_image_matches(SHADOW_RENDER_RVA, SHADOW_RENDER_BYTES, sizeof SHADOW_RENDER_BYTES) &&
+            wsmod_game_image_matches(LIST_CHARACTERS_RVA, LIST_CHARACTERS_BYTES, sizeof LIST_CHARACTERS_BYTES);
     }
     return known;
 }
@@ -253,6 +286,20 @@ bool wsmod_scene_view_watch_shadows(WSModShadowRenderStarts* starts) {
     }
     g_starts[g_starts_count] = starts;
     g_starts_count++;
+    return true;
+}
+
+/// Adds the function, as wsmod_scene_view_handle_boxes does a handler.
+bool wsmod_scene_view_watch_characters(WSModCharactersListed* listed) {
+    if (g_listed_count >= WSMOD_MAX_SCENE_VIEW_HANDLERS) {
+        wsmod_log("game/scene_view: too many watching the characters' list");
+        return false;
+    }
+    if (!hook_once(LIST_CHARACTERS_RVA, (void*)list_characters_detour, (void**)&g_real_list_characters)) {
+        return false;
+    }
+    g_listed[g_listed_count] = listed;
+    g_listed_count++;
     return true;
 }
 

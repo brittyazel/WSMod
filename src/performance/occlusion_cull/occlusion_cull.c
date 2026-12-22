@@ -18,6 +18,7 @@
 #include "occlusion_cull.h"
 
 #include "depth_readback.h"
+#include "hidden_characters.h"
 #include "occlusion_map.h"
 #include "options.h"
 #include "unseen_props.h"
@@ -512,6 +513,18 @@ static void land_share(const size_t index, void* context) {
     wsmod_occlusion_map_land_rows(map, first, end);
 }
 
+/// Once a view's characters are listed: leaves the hidden ones out of the camera's, while the map is up.
+///
+/// @param scene  The scene.
+static void characters_listed(uint8_t* scene) {
+    if ((uintptr_t)scene != atomic_load_explicit(&g_active_scene, memory_order_acquire)) {
+        return;
+    }
+    int32_t frame;
+    memcpy(&frame, scene + SCENE_FRAME, sizeof frame);
+    wsmod_hidden_characters_leave_out(scene, &g_map, frame);
+}
+
 /// Builds the map for this frame's camera from the newest grid, or leaves it empty and counts why.
 ///
 /// @param camera  The camera now.
@@ -582,6 +595,7 @@ static void log_counts() {
     }
     g_next_log = now + LOG_INTERVAL_MS;
     wsmod_unseen_props_log();
+    wsmod_hidden_characters_log();
     if (g_log_frames == 0) {
         return;
     }
@@ -853,7 +867,11 @@ static uint64_t main_view_detour(uint8_t* scene) {
         }
         atomic_store_explicit(&g_dumping, true, memory_order_relaxed);
     }
-    atomic_store_explicit(&g_culling, !g_options.debug_count_only && !g_off_switch.on, memory_order_relaxed);
+    const bool culling = !g_options.debug_count_only && !g_off_switch.on;
+    atomic_store_explicit(&g_culling, culling, memory_order_relaxed);
+    if (g_options.hide_characters) {
+        wsmod_hidden_characters_frame(culling);
+    }
     if (g_map.levels != 0) {
         atomic_store_explicit(&g_active_scene, (uintptr_t)scene, memory_order_release);
     }
@@ -946,6 +964,16 @@ static void apply(const WSModIniSection* settings) {
               "thread and %zu more%s", options.debug_count_only ? "counting (not culling) the" : "culling the",
               g_shares - 1,
               options.debug_log_counts ? "; the counts are logged every 10 s" : "");
+    if (options.hide_characters) {
+        wsmod_hidden_characters_init();
+        if (wsmod_scene_view_watch_characters(characters_listed)) {
+            wsmod_log("occlusion_cull: hide_characters: %s characters hidden behind things",
+                      options.debug_count_only ? "counting (not leaving out)" : "leaving out");
+        }
+        else {
+            wsmod_log("occlusion_cull: hide_characters: the characters' list cannot be watched, all are drawn");
+        }
+    }
     if (options.skip_unseen_shadows && wsmod_unseen_props_start(options.debug_count_only)) {
         wsmod_log("occlusion_cull: skip_unseen_shadows: %s the shadow map the props out of view whose shadows are too",
                   options.debug_count_only ? "counting (not leaving out of)" : "leaving out of");

@@ -6,9 +6,9 @@
 #include "unseen_characters.h"
 
 #include "model_set.h"
-#include "shadow_casters.h"
 
 #include "../../platform/files.h"
+#include "../../platform/game/character_list.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/hook.h"
@@ -19,11 +19,6 @@
 #include <stdatomic.h>
 #include <string.h>
 
-static constexpr uint32_t LIST_CHARACTERS_RVA = 0x35b0e0;
-static constexpr uint8_t LIST_CHARACTERS_BYTES[] = {
-        0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c, 0x24, 0x18, 0x56, 0x41, 0x56, 0x41, 0x57, 0x48,
-        0x83, 0xec, 0x60, 0x4c, 0x8d, 0xb1, 0xa8, 0x14, 0x00, 0x00,
-    };
 static constexpr uint32_t QUEUE_POSE_RVA = 0x2f64d0;
 static constexpr uint8_t QUEUE_POSE_BYTES[] = {
         0x48, 0x83, 0xb9, 0xc0, 0x04, 0x00, 0x00, 0x00, 0x75, 0x5e, 0x4c, 0x8b, 0x89, 0x58, 0x01, 0x00,
@@ -33,24 +28,13 @@ static constexpr uint32_t DISTANCE_CALL_RVAS[] = {0x356b15, 0x356e29};
 static constexpr uint8_t DISTANCE_CALL_BYTES[] = {0x41, 0xff, 0x90, 0x28, 0x01, 0x00, 0x00};
 static constexpr size_t DISTANCE_CALLS = sizeof DISTANCE_CALL_RVAS / sizeof DISTANCE_CALL_RVAS[0];
 
-/// FUN_14035b0e0: a job (one thread at a time) that lists the characters in the view being drawn. The game's function
-/// reads only the scene; the job system's other arguments are handed on as they came.
-///
-/// @param scene       The scene.
-/// @param parameters  The job's parameters.
-/// @param index       Which of the job's shares.
-/// @param passed_on   Handed on as it came.
-typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, void* passed_on);
-
 /// FUN_1402f64d0: puts a model on, or takes it off, its scene's list of models to work out poses for.
 ///
 /// @param model  The model.
 /// @param on     Nonzero to put it on.
 typedef void QueuePose(uint8_t* model, int32_t on);
 
-static ListCharacters list_characters_detour;
 static QueuePose queue_pose_detour;
-static ListCharacters* g_real_list_characters;
 static QueuePose* g_real_queue_pose;
 
 /// Where the queueing by distance's two calls return to.
@@ -83,22 +67,36 @@ static void shadow_render_starts() {
     atomic_store_explicit(&g_leaving_out, leaving_out, memory_order_relaxed); // the job starts after it
 }
 
-/// Replacement for FUN_14035b0e0 (see ListCharacters): once the shadow map's list is built, takes the unseen
-/// characters off it. The job that queues and draws the list waits for this one.
+/// Decides about one character on the shadow map's list: left out when its shadow cannot show, and its model remembered
+/// (one that does not fit stays).
 ///
-/// @param scene       The scene.
-/// @param parameters  The job's parameters.
-/// @param index       Which of the job's shares.
-/// @param passed_on   Handed on as it came.
-static void list_characters_detour(uint8_t* scene, void* parameters, const uint64_t index, void* passed_on) {
-    g_real_list_characters(scene, parameters, index, passed_on);
-    const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
-    if (!camera || !atomic_load_explicit(&g_leaving_out, memory_order_relaxed)) {
+/// @param context    What the shadow map is drawn for (a WSModShadowCamera).
+/// @param character  The character.
+/// @param min        Its box: the smallest corner.
+/// @param max        The largest.
+/// @return True to leave it out.
+static bool leave_out(void* context, uint8_t* character, const float min[3], const float max[3]) {
+    const WSModShadowCamera* camera = context;
+    if (wsmod_shadow_reach_may_show(camera, min, max)) {
+        return false;
+    }
+    const void* model;
+    memcpy(&model, character + WSMOD_CHARACTER_MODEL, sizeof model);
+    return wsmod_model_set_add(&g_unseen, model, 0);
+}
+
+/// Once a view's characters are listed: takes the unseen ones off the shadow map's list.
+///
+/// @param scene  The scene.
+static void characters_listed(uint8_t* scene) {
+    const WSModShadowCamera* shadow_camera = wsmod_scene_view_shadow_camera(scene);
+    if (!shadow_camera || !atomic_load_explicit(&g_leaving_out, memory_order_relaxed)) {
         return;
     }
-    const WSModCastersDropped dropped = wsmod_shadow_casters_drop(scene, camera, &g_unseen);
-    atomic_fetch_add_explicit(&g_listed, dropped.listed, memory_order_relaxed);
-    atomic_fetch_add_explicit(&g_dropped, dropped.dropped, memory_order_relaxed);
+    WSModShadowCamera camera = *shadow_camera;
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, leave_out, &camera);
+    atomic_fetch_add_explicit(&g_listed, result.listed, memory_order_relaxed);
+    atomic_fetch_add_explicit(&g_dropped, result.left_out, memory_order_relaxed);
 }
 
 /// Replacement for FUN_1402f64d0 (see QueuePose): a character left out at the last shadow render is not queued by
@@ -116,11 +114,10 @@ static void queue_pose_detour(uint8_t* model, const int32_t on) {
     g_real_queue_pose(model, on);
 }
 
-/// Checks the bytes, then hooks both functions or none, then watches the shadow map's render, without which nothing is
-/// left out.
+/// Checks the bytes, hooks the queueing (which leaves nothing out until the list does), then watches the shadow map's
+/// render and the list: without either, nothing is left out.
 void wsmod_unseen_characters_install() {
     bool known = wsmod_scene_view_known() &&
-        wsmod_game_image_matches(LIST_CHARACTERS_RVA, LIST_CHARACTERS_BYTES, sizeof LIST_CHARACTERS_BYTES) &&
         wsmod_game_image_matches(QUEUE_POSE_RVA, QUEUE_POSE_BYTES, sizeof QUEUE_POSE_BYTES);
     for (size_t i = 0; i < DISTANCE_CALLS; i++) {
         const uint32_t call = DISTANCE_CALL_RVAS[i];
@@ -132,14 +129,12 @@ void wsmod_unseen_characters_install() {
         return;
     }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_unseen_off", 1000);
-    WSModHookList hooks = {};
-    wsmod_hook_list_add(&hooks, QUEUE_POSE_RVA, (void*)queue_pose_detour, (void**)&g_real_queue_pose);
-    wsmod_hook_list_add(&hooks, LIST_CHARACTERS_RVA, (void*)list_characters_detour, (void**)&g_real_list_characters);
-    if (!wsmod_hook_list_install(&hooks, "parallel_poses: skip_unseen")) {
+    if (!wsmod_hook_install(QUEUE_POSE_RVA, (void*)queue_pose_detour, (void**)&g_real_queue_pose)) {
         wsmod_log("parallel_poses: skip_unseen: hook failed, no pose left out");
         return;
     }
-    if (!wsmod_scene_view_watch_shadows(shadow_render_starts)) {
+    if (!wsmod_scene_view_watch_shadows(shadow_render_starts) ||
+        !wsmod_scene_view_watch_characters(characters_listed)) {
         wsmod_log("parallel_poses: skip_unseen: the shadow map cannot be watched, no pose left out");
         return;
     }

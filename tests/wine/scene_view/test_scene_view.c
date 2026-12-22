@@ -1,4 +1,5 @@
-// test_scene_view.c - tests of `game/scene_view`, and of `occlusion_cull`'s `unseen_props` through it
+// test_scene_view.c - tests of `game/scene_view`, and of `occlusion_cull`'s `unseen_props` and `hidden_characters`
+// through it
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours scene_view
 // asks to install and calls them as the game would, on a scene that is plain memory. The box test's detour is the
@@ -8,6 +9,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "performance/occlusion_cull/hidden_characters.h"
 #include "performance/occlusion_cull/unseen_props.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
@@ -23,6 +25,7 @@
 
 static constexpr uint32_t BOX_VISIBLE_RVA = 0x35bdf0;
 static constexpr uint32_t SHADOW_RENDER_RVA = 0x36f190;
+static constexpr uint32_t LIST_CHARACTERS_RVA = 0x35b0e0;
 static constexpr uint32_t WORLD_RVA = 0xc65898;
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
 static constexpr size_t IMAGE_SIZE = 0xc80000;
@@ -30,7 +33,12 @@ static constexpr size_t IMAGE_SIZE = 0xc80000;
 typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
 typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* inverse, const float* projection);
 
+typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, void* passed_on);
+
 static uint8_t* g_image;
+static ListCharacters* g_list_characters;
+static uint8_t g_characters[2][0x4b0]; ///< One in the open, one hidden (see wsmod_occlusion_map_test here).
+static WSModOcclusionMap g_map;
 static uint8_t g_world[0x7250];
 static uint8_t g_scene[0x1a00];
 static uint8_t g_other_scene[0x1a00];
@@ -72,7 +80,8 @@ void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
 /// As g_known says, but never for a function already hooked: its first bytes are the hook's jump by then.
 bool wsmod_game_image_matches(const uint32_t rva, [[maybe_unused]] const void* bytes,
                               [[maybe_unused]] const size_t size) {
-    const bool hooked = (rva == BOX_VISIBLE_RVA && g_box_visible) || (rva == SHADOW_RENDER_RVA && g_shadow_render);
+    const bool hooked = (rva == BOX_VISIBLE_RVA && g_box_visible) || (rva == SHADOW_RENDER_RVA && g_shadow_render) ||
+        (rva == LIST_CHARACTERS_RVA && g_list_characters);
     return g_known && !hooked;
 }
 
@@ -146,6 +155,46 @@ static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float*
     return 7;
 }
 
+/// Stores a pointer.
+///
+/// @param at       Where.
+/// @param pointer  The pointer.
+static void put_pointer(uint8_t* at, const void* pointer) {
+    memcpy(at, &pointer, sizeof pointer);
+}
+
+/// The depth map: everything past x = 100 is hidden.
+WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, const float min[3],
+                                              [[maybe_unused]] const float max[3]) {
+    CHECK(map == &g_map);
+    return min[0] > 100.0f ? WSMOD_OCCLUSION_HIDDEN : WSMOD_OCCLUSION_SEEN;
+}
+
+/// The game's listing: both characters, none marked as drawn.
+///
+/// @param scene       The scene.
+/// @param parameters  Handed on.
+/// @param index       Handed on.
+/// @param passed_on   Handed on.
+static void game_list_characters(uint8_t* scene, void* parameters, const uint64_t index, void* passed_on) {
+    CHECK(parameters == &g_map && index == 0x123456789u && passed_on == g_image);
+    uint8_t* link = scene + 0x14a8;
+    for (size_t i = 0; i < 2; i++) {
+        uint8_t* character = g_characters[i];
+        const float x = i == 0 ? 0.0f : 200.0f;
+        const float min[3] = {x, 0, 0};
+        const float max[3] = {x + 1, 2, 1};
+        memset(character, 0, sizeof g_characters[i]);
+        put_pointer(character + 0x20, &g_map);
+        memcpy(character + 0x100, min, sizeof min);
+        memcpy(character + 0x110, max, sizeof max);
+        put_pointer(character + 0x440, link);
+        put_pointer(link, character);
+        link = character + 0x448;
+    }
+    put_pointer(link, nullptr);
+}
+
 /// Keeps the detour and hands out the stand-in for the function at that RVA.
 bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     if (rva == BOX_VISIBLE_RVA) {
@@ -158,6 +207,12 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
         CHECK(!g_shadow_render);
         g_shadow_render = (ShadowRender*)detour;
         *original = (void*)game_shadow_render;
+        return true;
+    }
+    if (rva == LIST_CHARACTERS_RVA) {
+        CHECK(!g_list_characters);
+        g_list_characters = (ListCharacters*)detour;
+        *original = (void*)game_list_characters;
         return true;
     }
     return false;
@@ -189,14 +244,6 @@ static bool leave_out([[maybe_unused]] void* context, const uint8_t* scene, cons
     CHECK(returns_to > (uintptr_t)box_visible && returns_to < (uintptr_t)box_visible + 0x400);
     const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
     return in_view && camera && wsmod_unseen_props_leave_out(camera, bounds);
-}
-
-/// Stores a pointer.
-///
-/// @param at       Where.
-/// @param pointer  The pointer.
-static void put_pointer(uint8_t* at, const void* pointer) {
-    memcpy(at, &pointer, sizeof pointer);
 }
 
 /// Renders a scene's shadow map, with the camera seeing x and z from -10 to 10.
@@ -254,6 +301,51 @@ static void test_props() {
         "left out"));
 }
 
+/// As occlusion_cull does for the camera's list of the world.
+///
+/// @param scene  The scene.
+static void characters_listed(uint8_t* scene) {
+    if (scene == g_scene) {
+        wsmod_hidden_characters_leave_out(scene, &g_map, 77);
+    }
+}
+
+/// Lists a scene's characters.
+///
+/// @param scene  The scene.
+/// @return Whether the hidden one is still listed; checks the other always is, and that the hidden one is marked as
+///         drawn exactly when it was left out.
+static bool hidden_listed(uint8_t* scene) {
+    g_list_characters(scene, &g_map, 0x123456789u, g_image);
+    const uint8_t* first;
+    const uint8_t* second;
+    memcpy(&first, scene + 0x14a8, sizeof first);
+    memcpy(&second, g_characters[0] + 0x448, sizeof second);
+    CHECK(first == g_characters[0] && (!second || second == g_characters[1]));
+    int32_t drawn[2];
+    memcpy(&drawn[0], g_characters[0] + 0x3c0, sizeof drawn[0]);
+    memcpy(&drawn[1], g_characters[1] + 0x3c0, sizeof drawn[1]);
+    CHECK(drawn[0] == 0 && drawn[1] == (second ? 0 : 77));
+    return second != nullptr;
+}
+
+/// The hidden character is left out of the world's list while culling, and not by the switch, when only counting, or of
+/// another scene's.
+static void test_characters() {
+    wsmod_hidden_characters_frame(true);
+    CHECK(!hidden_listed(g_scene) && hidden_listed(g_other_scene));
+    g_switch_on = true;
+    wsmod_hidden_characters_frame(true);
+    CHECK(strstr(g_last_log, "hide_characters off") && hidden_listed(g_scene));
+    g_switch_on = false;
+    wsmod_hidden_characters_frame(false);
+    CHECK(hidden_listed(g_scene));
+    wsmod_hidden_characters_frame(true);
+    CHECK(!hidden_listed(g_scene));
+    wsmod_hidden_characters_log();
+    CHECK(strstr(g_last_log, "(4 frames): 2.0 characters in view, 1.0 hidden, left out"));
+}
+
 /// Checks a build it does not know is left alone, then registers as occlusion_cull does and runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -270,15 +362,19 @@ int main() {
     const WSModBoxHandler handler = {.leave_out = leave_out};
     g_known = false;
     CHECK(!wsmod_scene_view_handle_boxes(&handler) && !wsmod_unseen_props_start(false));
-    CHECK(!g_box_visible && !g_shadow_render);
+    CHECK(!wsmod_scene_view_watch_characters(characters_listed));
+    CHECK(!g_box_visible && !g_shadow_render && !g_list_characters);
     g_known = true;
     // as at start-up: parallel_poses watches the shadow map before occlusion_cull checks the code and hooks
     CHECK(wsmod_unseen_props_start(false) && wsmod_scene_view_known());
     CHECK(wsmod_scene_view_handle_boxes(&handler) && wsmod_scene_view_known());
-    if (!g_box_visible || !g_shadow_render) {
+    wsmod_hidden_characters_init();
+    CHECK(wsmod_scene_view_watch_characters(characters_listed) && wsmod_scene_view_known());
+    if (!g_box_visible || !g_shadow_render || !g_list_characters) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;
     }
     test_props();
+    test_characters();
     return check_report();
 }

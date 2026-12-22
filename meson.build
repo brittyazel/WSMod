@@ -67,6 +67,7 @@ platform_sources = files(
     'src/platform/d3d11/state.c',
     'src/platform/d3d11/textures.c',
     'src/platform/d3d11/timer.c',
+    'src/platform/game/character_list.c',
     'src/platform/game/command_line.c',
     'src/platform/game/dxvk_load.c',
     'src/platform/game/image.c',
@@ -173,6 +174,7 @@ performance_sources = files(
     'src/performance/job_workers/main_help.c',
     'src/performance/job_workers/options.c',
     'src/performance/occlusion_cull/depth_readback.c',
+    'src/performance/occlusion_cull/hidden_characters.c',
     'src/performance/occlusion_cull/occlusion_cull.c',
     'src/performance/occlusion_cull/occlusion_map.c',
     'src/performance/occlusion_cull/options.c',
@@ -205,7 +207,6 @@ performance_sources = files(
     'src/performance/parallel_poses/model_set.c',
     'src/performance/parallel_poses/options.c',
     'src/performance/parallel_poses/parallel_poses.c',
-    'src/performance/parallel_poses/shadow_casters.c',
     'src/performance/parallel_poses/unseen_characters.c',
 )
 

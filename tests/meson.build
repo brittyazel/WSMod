@@ -103,8 +103,7 @@ host_tests = [
      files(src / 'performance/parallel_poses/model_set.c')],
     ['parallel_poses/options', 'performance/parallel_poses/test_options.c',
      files(src / 'performance/parallel_poses/options.c')],
-    ['parallel_poses/shadow_casters', 'performance/parallel_poses/test_shadow_casters.c',
-     files(src / 'performance/parallel_poses/model_set.c', src / 'performance/parallel_poses/shadow_casters.c')],
+    ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
     ['shadows/blob_shadow', 'graphics/shadows/test_blob_shadow.c',
@@ -206,9 +205,9 @@ test_parallel_poses = executable(
     files(src / 'core/job_system.c', src / 'performance/parallel_poses/early_poses.c',
           src / 'performance/parallel_poses/game_model.c', src / 'performance/parallel_poses/model_set.c',
           src / 'performance/parallel_poses/options.c', src / 'performance/parallel_poses/parallel_poses.c',
-          src / 'performance/parallel_poses/shadow_casters.c',
           src / 'performance/parallel_poses/unseen_characters.c',
-          src / 'platform/clock.c', src / 'platform/game/scene_view.c', src / 'platform/memory.c', src / 'platform/spin.c',
+          src / 'platform/clock.c', src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c',
+          src / 'platform/memory.c', src / 'platform/spin.c',
           src / 'platform/worker_pool.c', src / 'utils/ini.c', src / 'utils/shadow_reach.c',
           src / 'utils/text.c'),
     include_directories : test_inc,
@@ -218,7 +217,8 @@ test_parallel_poses = executable(
 # the test of the shared say over what is in the scene's view, and of occlusion_cull's props left out of the shadow map
 test_scene_view = executable(
     'test_scene_view', 'wine/scene_view/test_scene_view.c', 'support/check.c',
-    files(src / 'performance/occlusion_cull/unseen_props.c', src / 'platform/game/scene_view.c',
+    files(src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/unseen_props.c',
+          src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c',
           src / 'utils/shadow_reach.c'),
     include_directories : test_inc,
     build_by_default : false

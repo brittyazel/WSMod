@@ -35,9 +35,10 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   shadows are out of view cost more, and `parallel_poses`' `skip_unseen` leaves those out, with no old pose used.)
 - **Working out the poses of shadows in view less often** (2026-12-22). For characters out of view whose shadow, near
   their feet, is in view: 0.04-0.14 ms of the main thread a frame in a city. Not worth a shadow that moves in steps.
-- **Hiding characters behind walls, as `occlusion_cull` does props** (2026-12-22). They are listed apart from props
-  (`FUN_14035b0e0`), and it leaves them alone. In a city spot, the poses of characters drawn though hidden took at most
-  0.04 ms of the main thread a frame. Their draws were not measured; worth another look where walls hide a crowd.
+- **Hiding decals behind walls** (2026-12-22). The game lists them (scene `+0x1508`, and another list at `+0x14f0`)
+  through the box test `occlusion_cull` has a say over, and draws each with a stencil volume and an occlusion query. In
+  two city spots there were none at all. Worth another look where there are many. (Hiding characters, first dropped here
+  because their poses alone cost nothing, was measured again with their draws, and is `hide_characters`.)
 - **Waking fewer `parallel_poses` threads for small batches** (2026-12-20). The batches are always larger than the
   thread count, so there was nothing to gain.
 - **Culling the prop list by tile** (2026-12). Skipping tiles whose props' combined bounding box is out of view

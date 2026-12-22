@@ -12,8 +12,8 @@
 // out before. A bone looked up on a character left out is worked out by the lookup, as the game does for characters
 // too far to be queued; parallel_poses does those ahead on its threads, which is why this is part of it.
 //
-// Hooks (build 16042): FUN_14035b0e0, the job that lists a view's characters; FUN_1402f64d0, a model's queueing for its
-// pose; and through game/scene_view, the world's shadow map's render, for the camera it is drawn for. The file
+// Hooks FUN_1402f64d0 (build 16042), a model's queueing for its pose; and through game/scene_view, the world's shadow
+// map's render, for the camera it is drawn for, and the job that lists a view's characters. The file
 // wsmod\skip_unseen_off turns it off while the game runs.
 //
 // SPDX-License-Identifier: MIT

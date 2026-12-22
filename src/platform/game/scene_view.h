@@ -7,7 +7,9 @@
 //     a box the game keeps, which gives it exactly the state of one outside the view;
 //   - FUN_14036f190, the shadow map's render (main thread): the camera is already set as it starts, so while it runs
 //     the camera and the direction of the sunlight are known, and what casts no shadow that shows can be left out
-//     (utils/shadow_reach).
+//     (utils/shadow_reach);
+//   - FUN_14035b0e0, the job that lists the characters in a view, for either: told once it is done, a feature may take
+//     some off the list (game/character_list).
 // What is in view and what casts a shadow into view are different questions: an object left out of one list says
 // nothing about the other. Each hook is installed only if the function starts with the bytes this build has.
 //
@@ -43,10 +45,16 @@ typedef struct {
 /// Runs on the main thread each time the world's shadow map is about to be rendered.
 typedef void WSModShadowRenderStarts();
 
+/// Runs each time the characters in a scene's view have been listed, for any scene and view, on the job's thread; what
+/// queues and draws them waits for it.
+///
+/// @param scene  The scene.
+typedef void WSModCharactersListed(uint8_t* scene);
+
 /// How many of each can be registered.
 constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 
-/// Call to check, before hooking anything, that both functions are the build this was written for.
+/// Call to check, before hooking anything, that the three functions are the build this was written for.
 ///
 /// @return True if their first bytes are what this build has.
 [[nodiscard]] bool wsmod_scene_view_known();
@@ -70,6 +78,12 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 /// @param starts  The function to run.
 /// @return False as wsmod_scene_view_handle_boxes.
 [[nodiscard]] bool wsmod_scene_view_watch_shadows(WSModShadowRenderStarts* starts);
+
+/// Call from a feature's apply to be told when a view's characters have been listed. The first call installs the hook.
+///
+/// @param listed  The function to run.
+/// @return False as wsmod_scene_view_handle_boxes.
+[[nodiscard]] bool wsmod_scene_view_watch_characters(WSModCharactersListed* listed);
 
 /// Call, on the thread that renders, whenever it changes, to say how far from the camera the world's shadows have faded
 /// out: what casts only past it can then be left out of the shadow map. For the feature that sets that distance.

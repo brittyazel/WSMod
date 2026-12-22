@@ -38,8 +38,9 @@ meson test -C buildDir --suite wine        # integration test under Wine
   read only when the game starts. Debugging and diagnostic features are off by default in the repository.
 - Some performance features have off switches that work while the game runs: an empty file named
   `wsmod\<name>_off` in the game folder (`parallel_draws_off`, `parallel_poses_off`, `skip_unseen_off`,
-  `parallel_sorts_off`, `occlusion_cull_off`, `skip_unseen_shadows_off`, `skip_blobs_off`,
-  `skip_far_shadows_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`), polled about once a second.
+  `parallel_sorts_off`, `occlusion_cull_off`, `hide_characters_off`, `skip_unseen_shadows_off`,
+  `skip_blobs_off`, `skip_far_shadows_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`), polled
+  about once a second.
   They make A/B tests possible without a restart.
 - `wsmod.log` in the game folder is the evidence for what happened. Before judging a test, read that feature's own
   log lines and check they come from the build you meant to test.
