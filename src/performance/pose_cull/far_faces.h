@@ -6,6 +6,7 @@
 // 0.6 on the main one, and four fifths of the characters were over 80 m away, their heads a few pixels high.
 //
 // Past 40 m from the camera a face is worked out when its turn comes (face_turns) and keeps its last values in between.
+// Only the world's characters: those the game shows in its windows are always worked out.
 // This is not work that cannot show, as the rest of pose_cull leaves out, but work nobody will notice: an eye may move
 // up to half a second late there. The file wsmod\skip_far_faces_off turns it off while the game runs.
 //
@@ -15,11 +16,18 @@
 #ifndef WSMOD_POSE_CULL_FAR_FACES_H
 #define WSMOD_POSE_CULL_FAR_FACES_H
 
+#include <stdint.h>
+
 /// Call once, from pose_cull's apply, to check the game's code and hook it. Logs what happened; if it cannot, every
 /// face is worked out every frame, as before.
 void wsmod_far_faces_install();
 
-/// Call on the main thread once a frame: looks at the switch, and counts the frame for the log.
+/// Call on the main thread, as often as wanted: looks at the switch when a second has passed.
+///
+/// @param now_ms  GetTickCount64 now.
+void wsmod_far_faces_look_at_switch(uint64_t now_ms);
+
+/// Call on the main thread once a frame: counts the frame for the log.
 void wsmod_far_faces_frame();
 
 /// Call on the main thread to log the counts since the last call, and start again.

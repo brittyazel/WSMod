@@ -92,6 +92,10 @@ static struct {
 static bool g_gbuffer_swapped;
 static ID3D11ShaderResourceView* g_saved_gbuffer; // the game's t2, with a reference
 static bool g_said_filter;
+/// The filter last did its work then (GetTickCount64); 0: never.
+static uint64_t g_worked_ms;
+/// How long after that it counts as working: longer than a hitch.
+static constexpr uint64_t WORKS_MS = 1000;
 static bool g_said_no_filter;
 
 /// Makes the filter's shaders, settings buffer and blend, rasterizer and depth states the first time.
@@ -392,6 +396,7 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* 
         g_gbuffer_swapped = true;
         filtered = true;
         g_counts.draws++;
+        g_worked_ms = GetTickCount64();
         if (!g_said_filter) {
             g_said_filter = true;
             wsmod_log("shadows: filtering the sun's shadows at %ux%u (radius %.0f cm, %.1f cm more a metre from what "
@@ -404,6 +409,11 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* 
     WSMOD_RELEASE(map);
     WSMOD_RELEASE(sampler);
     return filtered;
+}
+
+/// By g_worked_ms.
+bool wsmod_shadow_filter_works() {
+    return g_worked_ms != 0 && GetTickCount64() - g_worked_ms < WORKS_MS;
 }
 
 /// Notes depth and G-buffer targets; the copy is stale if the G-buffer texture is bound.

@@ -40,7 +40,8 @@ static QueuePose* g_real_queue_pose;
 /// Where the queueing by distance's two calls return to.
 static uintptr_t g_distance_returns[DISTANCE_CALLS];
 static WSModFileSwitch g_off_switch;
-/// Characters are left out of the shadow map being drawn (set as its render starts, read by its job).
+/// Characters are left out of the shadow map being drawn, and of the queueing by distance after it: set as the render
+/// starts, cleared by the off switch; read by the render's job and the queueing.
 static atomic_bool g_leaving_out;
 /// The models left out at the last shadow render: filled by the job while the main thread waits for it in the
 /// render, read by the next frame's queueing.
@@ -58,10 +59,6 @@ static atomic_ullong g_not_queued; ///< Queueings by distance left out.
 static void shadow_render_starts(const bool rendered) {
     if (!rendered) {
         return;
-    }
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("pose_cull: skip_unseen %s", g_off_switch.on ? "off (every character's pose worked out)"
-                                                                    : "on again");
     }
     wsmod_model_set_clear(&g_unseen);
     const bool leaving_out = !g_off_switch.on;
@@ -111,7 +108,8 @@ static void characters_listed(uint8_t* scene) {
 static void queue_pose_detour(uint8_t* model, const int32_t on) {
     const uintptr_t returns_to = (uintptr_t)__builtin_return_address(0);
     const bool by_distance = returns_to == g_distance_returns[0] || returns_to == g_distance_returns[1];
-    if (by_distance && on != 0 && wsmod_model_set_find(&g_unseen, model)) {
+    if (by_distance && on != 0 && atomic_load_explicit(&g_leaving_out, memory_order_relaxed) &&
+        wsmod_model_set_find(&g_unseen, model)) {
         atomic_fetch_add_explicit(&g_not_queued, 1, memory_order_relaxed);
         return;
     }
@@ -144,6 +142,17 @@ void wsmod_unseen_characters_install() {
     }
     wsmod_log("pose_cull: skip_unseen: characters out of view whose shadows are too are left out of the shadow "
               "map and of the poses");
+}
+
+/// Turned off, no pose is left out from now on, whether or not another shadow map is rendered.
+void wsmod_unseen_characters_look_at_switch(const uint64_t now_ms) {
+    if (!wsmod_file_switch_changed(&g_off_switch, now_ms)) {
+        return;
+    }
+    wsmod_log("pose_cull: skip_unseen %s", g_off_switch.on ? "off (every character's pose worked out)" : "on again");
+    if (g_off_switch.on) {
+        atomic_store_explicit(&g_leaving_out, false, memory_order_relaxed);
+    }
 }
 
 /// Per shadow render; nothing before the first.

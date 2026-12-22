@@ -2,7 +2,7 @@
 // the camera probe
 //
 // The shadow map is rendered through a viewport `scale` times its size, placed so that what is near the camera fills
-// it: texel t becomes scale * (t - centre) + 2048. The lighting finds a point's place in the map as
+// it: texel t becomes scale * (t - centre) + half the map's size. The lighting finds a point's place in the map as
 // uv = dot(cb1[11 or 12], view-space position), so the same change to the map is the same change to those two rows:
 // each times `scale`, plus `offset` (0.5 - scale * the centre's uv) on its constant. refit_cs copies the game's cb1
 // (rows 0-14, bound as b0) with those two rows changed, and, with `fade` above 0, cb1[14].w (how far the shadow

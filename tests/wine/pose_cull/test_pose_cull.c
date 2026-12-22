@@ -28,6 +28,8 @@ static constexpr uint32_t QUEUE_POSE_RVA = 0x2f64d0;
 static constexpr uint32_t DISTANCE_CALL_RVAS[] = {0x356b15, 0x356e29};
 static constexpr uint32_t HAS_BONE_RVA = 0x2fb070;
 static constexpr uint32_t WORK_OUT_FACE_RVA = 0x1e3e40;
+/// The world's characters' call of the face step (six bytes).
+static constexpr uint32_t FACE_CALL_RVA = 0x470314;
 /// The character update's two questions whether a model has a bone (seven bytes each).
 static constexpr uint32_t QUESTION_RVAS[] = {0x467b90, 0x467be3};
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
@@ -40,6 +42,8 @@ typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, vo
 typedef void QueuePose(uint8_t* model, int32_t on);
 /// The code put at a distance call: `methods` holds the function called at +0x128.
 typedef void WorkOutFace(uint8_t* body, float weight);
+/// The code put at the world's face call: `methods` holds the function called at +0x158.
+typedef void FaceCall(uint8_t* body, float weight, const void* methods);
 typedef uint64_t HasBone(uint8_t* model, uint32_t bone);
 /// The code put at a question: `methods` holds the function called at +0x350.
 typedef uint64_t Question(uint8_t* model, uint32_t bone, const void* methods);
@@ -241,15 +245,21 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
     return true;
 }
 
-/// No off switch file.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative,
+/// Keeps the file's name.
+bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative,
                             [[maybe_unused]] const uint64_t interval_ms) {
+    snprintf(file_switch->path, sizeof file_switch->path, "%s", relative);
     return true;
 }
 
-/// It never appears.
-bool wsmod_file_switch_changed([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    return false;
+static const char* g_switch_file; ///< The one off switch file there is, or nullptr.
+
+/// Whether the switch's file is there is whether g_switch_file names it.
+bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
+    const bool there = g_switch_file && strcmp(g_switch_file, file_switch->path) == 0;
+    const bool changed = there != file_switch->on;
+    file_switch->on = there;
+    return changed;
 }
 
 /// Makes the stand-in image: at each distance call `sub rsp, 40`, the game's own `call [r8 + 0x128]` at its own
@@ -274,6 +284,11 @@ static bool make_image() {
         question[8] = 0x03;
         memcpy(g_image + QUESTION_RVAS[i] - 4, question, sizeof question);
     }
+    // sub rsp, 40; mov rax, r8; call [rax + 0x158]; add rsp, 40; ret
+    static constexpr uint8_t FACE_CODE[] = {
+            0x48, 0x83, 0xec, 0x28, 0x4c, 0x89, 0xc0, 0xff, 0x90, 0x58, 0x01, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x28, 0xc3,
+        };
+    memcpy(g_image + FACE_CALL_RVA - 7, FACE_CODE, sizeof FACE_CODE);
     const float to_sun[3] = {-0.5f, 0.70710677f, -0.5f};
     memcpy(g_image + TO_SUN_RVA, to_sun, sizeof to_sun);
     put_pointer(g_image + WORLD_RVA, g_world_object);
@@ -385,10 +400,11 @@ static void test_unseen() {
 ///
 /// @param metres  How far.
 /// @param model   Whether it has a model yet.
+/// @param world   Asked by the world's call; false: by another, as the game's character windows do.
 /// @return How many times the game worked it out.
-static size_t faces_at(const float metres, const bool model) {
-    static uint8_t bodies[8][0xc80];
-    static uint8_t models[8][0x100];
+static size_t faces_at(const float metres, const bool model, const bool world) {
+    static uint8_t bodies[16][0xc80];
+    static uint8_t models[16][0x100];
     static size_t next;
     uint8_t* body = bodies[next]; // one not asked about yet
     const float place[3] = {5.0f + metres, 0.0f, 0.0f};
@@ -398,26 +414,52 @@ static size_t faces_at(const float metres, const bool model) {
     memcpy(g_drawing_scene + 0x390, eye, sizeof eye);
     next++;
     g_faces = 0;
+    const void* methods[0x158 / 8 + 1] = {};
+    methods[0x158 / 8] = (const void*)g_work_out_face;
+    uint8_t* code = g_image + FACE_CALL_RVA - 7;
+    FaceCall* call = (FaceCall*)code;
     for (int i = 0; i < 100; i++) {
-        g_work_out_face(body, 1.0f);
+        if (world) {
+            call(body, 1.0f, methods);
+        } else {
+            g_work_out_face(body, 1.0f);
+        }
     }
     const size_t asked_alike = g_faces;
-    g_work_out_face(body, 0.5f); // another weight: not left for later
+    call(body, 0.5f, methods); // another weight: not left for later
     CHECK(g_faces == asked_alike + 1);
     return asked_alike;
 }
 
 /// A near character's face is worked out every time it is asked for, a far one's when its turn comes: the first time
 /// (as the weight is new), the second (as it is not known yet) and hardly again in the moment this takes. One with no
-/// model, or before there is a world, is taken for near.
+/// model, or before there is a world, is taken for near, and so is any that another call asks for.
 static void test_faces() {
-    CHECK(faces_at(39.0f, true) == 100);
-    const size_t far_away = faces_at(41.0f, true);
+    CHECK(faces_at(39.0f, true, true) == 100);
+    const size_t far_away = faces_at(41.0f, true, true);
     CHECK(far_away >= 2 && far_away <= 4);
-    CHECK(faces_at(41.0f, false) == 100);
+    CHECK(faces_at(41.0f, true, false) == 100);
+    CHECK(faces_at(41.0f, false, true) == 100);
     put_pointer(g_image + WORLD_RVA, nullptr);
-    CHECK(faces_at(41.0f, true) == 100);
+    CHECK(faces_at(41.0f, true, true) == 100);
     put_pointer(g_image + WORLD_RVA, g_world_object);
+}
+
+/// The off switches work from the characters' update alone, as when the game's shadows are off and no map is rendered.
+static void test_switches() {
+    g_view = 2;
+    CHECK(render_shadows() == MODELS / 2 && queue_by_distance(0) == MODELS / 2);
+    g_switch_file = "wsmod\\skip_unseen_off";
+    (void)ask(0, &g_models[0], 46);
+    CHECK(queue_by_distance(0) == MODELS);
+    CHECK(render_shadows() == MODELS);
+    g_switch_file = "wsmod\\skip_far_faces_off";
+    (void)ask(0, &g_models[0], 46);
+    CHECK(render_shadows() == MODELS / 2 && queue_by_distance(0) == MODELS / 2);
+    CHECK(faces_at(41.0f, true, true) == 100);
+    g_switch_file = nullptr;
+    (void)ask(0, &g_models[0], 46);
+    CHECK(faces_at(41.0f, true, true) <= 4);
 }
 
 /// Applies the feature, then runs the tests.
@@ -447,6 +489,7 @@ int main() {
     test_unseen();
     test_distances();
     test_faces();
+    test_switches();
     wsmod_ini_free(&ini);
     return check_report();
 }

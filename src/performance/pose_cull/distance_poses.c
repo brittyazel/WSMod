@@ -38,6 +38,7 @@ static HasBone* g_real_has_bone;
 /// Where the two questions return to.
 static uintptr_t g_question_returns[QUESTIONS];
 static WSModFileSwitch g_off_switch;
+static WSModPoseCullSwitches* g_look_at_switches; ///< The other parts'.
 
 // since the last log (the characters' update runs on the main thread)
 static uint64_t g_frames;
@@ -56,9 +57,13 @@ static uint64_t has_bone_detour(uint8_t* model, const uint32_t bone) {
     if (!first && returns_to != g_question_returns[1]) {
         return g_real_has_bone(model, bone);
     }
-    if (first && wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("pose_cull: poses only to tell how far characters are: %s",
-                  g_off_switch.on ? "worked out" : "left out again");
+    if (first) {
+        const uint64_t now_ms = GetTickCount64();
+        if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
+            wsmod_log("pose_cull: poses only to tell how far characters are: %s",
+                      g_off_switch.on ? "worked out" : "left out again");
+        }
+        g_look_at_switches(now_ms);
     }
     const bool spared = !g_off_switch.on && wsmod_game_model_lookup_would_evaluate(model);
     if (first) {
@@ -69,7 +74,8 @@ static uint64_t has_bone_detour(uint8_t* model, const uint32_t bone) {
 }
 
 /// Checks the function's bytes and both calls', then hooks it.
-bool wsmod_distance_poses_install() {
+bool wsmod_distance_poses_install(WSModPoseCullSwitches* look_at_switches) {
+    g_look_at_switches = look_at_switches;
     bool known = wsmod_game_image_matches(HAS_BONE_RVA, HAS_BONE_BYTES, sizeof HAS_BONE_BYTES);
     for (size_t i = 0; i < QUESTIONS; i++) {
         const uint32_t question = QUESTION_RVAS[i];

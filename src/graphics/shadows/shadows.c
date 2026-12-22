@@ -21,9 +21,8 @@
 //   - the map drawn every second frame only, and used again in the one between (shadow_reuse), when just the character
 //     map is drawn;
 //   - the diagnostic, debug_log_shadow (shadow_log), and the GPU time, debug_log_cost (shadow_cost).
-// Here too: the blob shadow under each character, made from clear texels as the game makes its texture (its draws are
-// then left out, blob_draws); with map_size, the game's map made larger; and how far shadows show, told to
-// game/scene_view, so that what casts only farther off is left out of the map.
+// Here too: the blob shadow under each character, left out while the map is drawn (blob_draws); with map_size, the
+// game's map made larger; and how far shadows show, told to game/scene_view, so that what casts only farther off is left out of the map.
 //
 // The map is recognised when the game binds it as a depth target: an R16 depth texture, square, 1024 or larger.
 //
@@ -33,7 +32,6 @@
 #include "shadows.h"
 
 #include "blob_draws.h"
-#include "blob_texture.h"
 #include "options.h"
 #include "shader_scan.h"
 #include "shadow_characters.h"
@@ -179,6 +177,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
     }
     ID3D11Resource_Release(resource);
     if (g_into_map) {
+        wsmod_blob_draws_map_bound(GetTickCount64());
         wsmod_shadow_cost_map_bound(c);
         wsmod_shadow_filter_map_new();
         if (wsmod_shadow_characters_alone()) {
@@ -288,13 +287,12 @@ static void after_draw(ID3D11DeviceContext* c) {
 // ---------------------------------------------------------------------------------------------------------------
 // the game's textures and device
 
-/// When the game makes a texture: the shadow map is made map_size texels across, and the blob shadow clear
-/// (blob_texture). Our own textures never come here: they are made with wsmod_d3d11_create_texture_2d, without the
-/// hook.
+/// When the game makes a texture: the shadow map is made map_size texels across. Our own textures
+/// never come here: they are made with wsmod_d3d11_create_texture_2d, without the hook.
 ///
 /// @param desc     The texture's description, which this may change (the map's size).
 /// @param initial  The data it is made from; nullptr if none.
-/// @return Clear texels for the blob shadow, else nullptr (the game's own data).
+/// @return nullptr: the game's own data.
 static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
                                                     const D3D11_SUBRESOURCE_DATA* initial) {
     if (g_map_wanted && !initial && desc->Format == DXGI_FORMAT_R16_TYPELESS &&
@@ -306,9 +304,8 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
         }
         desc->Width = g_map_wanted;
         desc->Height = g_map_wanted;
-        return nullptr;
     }
-    return wsmod_blob_texture_making(desc, initial);
+    return nullptr;
 }
 
 /// When the game makes its device: kept, with its immediate context's ID3D11DeviceContext1, and passed to the filter;
@@ -333,10 +330,9 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_shadow_map_pass_device_made(device);
 }
 
-/// When the game replaces its device: from then on it draws as without WSMod. It makes the blob's texture again, from
-/// its own data, so the blobs are drawn again; and how far its shadows show is not known.
+/// When the game replaces its device: from then on it draws as without WSMod, and how far its shadows show is not
+/// known.
 static void device_lost() {
-    wsmod_blob_draws_set_clear(false);
     wsmod_scene_view_set_shadow_distance(0.0f);
     wsmod_scene_view_forget_shadow_map();
     wsmod_shadow_characters_device_lost();

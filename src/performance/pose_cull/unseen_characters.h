@@ -21,9 +21,16 @@
 #ifndef WSMOD_POSE_CULL_UNSEEN_CHARACTERS_H
 #define WSMOD_POSE_CULL_UNSEEN_CHARACTERS_H
 
-/// Call once, from pose_cull' apply after distance_poses is in, to check the game's code and hook it. Logs what
+#include <stdint.h>
+
+/// Call once, from pose_cull's apply after distance_poses is in, to check the game's code and hook it. Logs what
 /// happened; if it cannot, the game (and the rest of pose_cull) runs as before.
 void wsmod_unseen_characters_install();
+
+/// Call on the main thread, as often as wanted: looks at the switch when a second has passed.
+///
+/// @param now_ms  GetTickCount64 now.
+void wsmod_unseen_characters_look_at_switch(uint64_t now_ms);
 
 /// Call on the main thread to log what was left out since the last call, and start counting again.
 void wsmod_unseen_characters_log();

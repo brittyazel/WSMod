@@ -30,6 +30,7 @@ struct WSModShadowMapPass {
     bool scissor_on; // the bound state clips to a scissor rectangle
     D3D11_RECT game_scissors[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
     UINT game_scissor_count;
+    D3D11_RECT bound_scissor; // ours, when scissor_swapped
     bool scissor_swapped;
 };
 
@@ -138,6 +139,7 @@ static void map_scissor(ID3D11DeviceContext* c, WSModShadowMapPass* pass, const 
     // what is bound is the game's (its first, or one it set since): that is what goes back when the pass ends
     memcpy(pass->game_scissors, rects, count * sizeof rects[0]);
     pass->game_scissor_count = count;
+    pass->bound_scissor = whole;
     pass->scissor_swapped = true;
     ID3D11DeviceContext_RSSetScissorRects(c, 1, &whole);
 }
@@ -191,19 +193,38 @@ static void map_draw(ID3D11DeviceContext* c, WSModShadowMapPass* pass, const UIN
     pass->active = true;
 }
 
-/// Puts back what the pass swapped, then forgets it.
+/// Whether our scissor rectangle is still the one bound.
+///
+/// @param c     The immediate context.
+/// @param pass  Its map pass, with scissor_swapped.
+/// @return True if it is.
+static bool scissor_still_ours(ID3D11DeviceContext* c, const WSModShadowMapPass* pass) {
+    D3D11_RECT rects[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+    UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    ID3D11DeviceContext_RSGetScissorRects(c, &count, rects);
+    return count == 1 && memcmp(&rects[0], &pass->bound_scissor, sizeof rects[0]) == 0;
+}
+
+/// Puts back what the pass swapped, then forgets it. Before a draw the game binds its rasterizer state first and its
+/// targets after it (FUN_140279030, then FUN_140279560), so by now the next pass's may be bound: that one stays. The
+/// viewport it sets after the targets.
 void wsmod_shadow_map_pass_end(ID3D11DeviceContext* c) {
     if (!g_map_pass.active) {
         return;
     }
     if (g_map_pass.raster_swapped) {
-        ID3D11DeviceContext_RSSetState(c, g_map_pass.game_raster);
+        ID3D11RasterizerState* bound = nullptr;
+        ID3D11DeviceContext_RSGetState(c, &bound);
+        if (bound == g_map_pass.bound_raster) {
+            ID3D11DeviceContext_RSSetState(c, g_map_pass.game_raster);
+        }
+        WSMOD_RELEASE(bound);
         WSMOD_RELEASE(g_map_pass.game_raster);
     }
     if (g_map_pass.viewport_swapped) {
         ID3D11DeviceContext_RSSetViewports(c, g_map_pass.game_viewport_count, g_map_pass.game_viewports);
     }
-    if (g_map_pass.scissor_swapped) {
+    if (g_map_pass.scissor_swapped && scissor_still_ours(c, &g_map_pass)) {
         ID3D11DeviceContext_RSSetScissorRects(c, g_map_pass.game_scissor_count, g_map_pass.game_scissors);
     }
     memset(&g_map_pass, 0, sizeof g_map_pass);

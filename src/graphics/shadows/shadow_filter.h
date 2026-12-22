@@ -65,6 +65,12 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
 [[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth,
                                             ID3D11Buffer* rows, const WSModShadowFilterCharacters* characters);
 
+/// Whether the filter works the sun's shadow out in these frames: only it reads the character map, so without it the
+/// characters must stay in the game's.
+///
+/// @return True if wsmod_shadow_filter_draw did its work within the last second.
+[[nodiscard]] bool wsmod_shadow_filter_works();
+
 /// After each of the game's draws: puts the game's t2 back, if wsmod_shadow_filter_draw changed it.
 ///
 /// @param c  The immediate context.

@@ -160,8 +160,6 @@ graphics_sources = files(
     'src/graphics/shadows/shadow_refit.c',
     'src/graphics/shadows/close_up.c',
     'src/graphics/shadows/pass_items.c',
-    'src/graphics/shadows/blob_shadow.c',
-    'src/graphics/shadows/blob_texture.c',
     'src/graphics/shadows/blob_draws.c',
     'src/graphics/shadows/raster_states.c',
     'src/graphics/shadows/reuse_rule.c',

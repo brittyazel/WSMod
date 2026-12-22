@@ -190,7 +190,8 @@ static bool find_characters(const uint8_t* scene, float to_clip[4][4]) {
     return g_items.model_count > 0;
 }
 
-/// Before the world's shadow map's pass: takes the characters around the player out of it. When they alone are
+/// Before the world's shadow map's pass: takes the characters around the player out of it, if the filter that reads
+/// their own map works. When they alone are
 /// rendered, nothing else is drawn: the map stays as it is.
 ///
 /// @param queue  The render queue.
@@ -208,7 +209,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         memcpy(g_map_clip, scene + SCENE_TO_CLIP, sizeof g_map_clip);
         g_map_clip_known = true;
     }
-    if (wsmod_shadow_cost_characters_paused() || !have_map()) {
+    if (wsmod_shadow_cost_characters_paused() || !wsmod_shadow_filter_works() || !have_map()) {
         return draw_rest;
     }
     const int64_t start = wsmod_shadow_cost_on() ? wsmod_clock_ticks() : 0;

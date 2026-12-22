@@ -1,4 +1,5 @@
-// test_blob_draws.c - tests of `shadows`' `blob_draws`: the blobs' draws are left out only while their texture is clear
+// test_blob_draws.c - tests of `shadows`' `blob_draws`: the blobs' draws are left out only while the
+// game draws its shadow map
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detour blob_draws asks
 // to install and calls it as the game would.
@@ -12,6 +13,8 @@
 #include "platform/game/image.h"
 #include "platform/hook.h"
 #include "platform/log.h"
+
+#include <windows.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -87,15 +90,19 @@ int main() {
     g_known = true;
     wsmod_blob_draws_install();
     if (g_draw_blobs) {
-        CHECK(draws()); // the texture is the game's own so far
-        wsmod_blob_draws_set_clear(true);
+        CHECK(draws()); // no shadow map yet
+        wsmod_blob_draws_map_bound(GetTickCount64());
         CHECK(!draws());
         g_switch_on = true;
         CHECK(draws());
         g_switch_on = false;
         CHECK(!draws());
-        wsmod_blob_draws_set_clear(false); // the device was replaced
+        wsmod_blob_draws_map_bound(GetTickCount64() - 900); // a hitch
+        CHECK(!draws());
+        wsmod_blob_draws_map_bound(GetTickCount64() - 1100); // the game's shadows were turned off
         CHECK(draws());
+        wsmod_blob_draws_map_bound(GetTickCount64());
+        CHECK(!draws());
     }
     else {
         CHECK(false);

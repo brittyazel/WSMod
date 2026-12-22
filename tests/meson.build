@@ -108,8 +108,6 @@ host_tests = [
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
-    ['shadows/blob_shadow', 'graphics/shadows/test_blob_shadow.c',
-     files(src / 'graphics/shadows/blob_shadow.c')],
     ['shadows/close_up', 'graphics/shadows/test_close_up.c',
      files(src / 'graphics/shadows/close_up.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
@@ -229,7 +227,7 @@ test_scene_view = executable(
     build_by_default : false
 )
 
-# the test of when shadows leaves the clear blob shadows' draws out
+# the test of when shadows leaves the blob shadows' draws out
 test_blob_draws = executable(
     'test_blob_draws', 'wine/blob_draws/test_blob_draws.c', 'support/check.c',
     files(src / 'graphics/shadows/blob_draws.c'),

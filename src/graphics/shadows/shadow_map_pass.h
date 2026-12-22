@@ -4,8 +4,8 @@
 //
 // It is set once for the whole shadow pass: Direct3D keeps state between draws, so each draw only checks whether the
 // game has set its own since (swapping and putting back around every one of its ~580 draws cost a dozen calls each).
-// When the pass ends, the game's own state goes back, exactly as it had it: its engine may skip setting what it thinks
-// is still set. The immediate context's pass is kept here; each recording of the pass on another thread
+// When the pass ends, the game's own state goes back, unless it has set another since: its engine may skip setting what
+// it thinks is still set. The immediate context's pass is kept here; each recording of the pass on another thread
 // (parallel_draws) gets a WSModShadowMapPass of its own, started from it. The biased rasterizer states are made once
 // and shared (raster_states).
 //
@@ -43,7 +43,7 @@ void wsmod_shadow_map_pass_device_made(ID3D11Device* device);
 void wsmod_shadow_map_pass_draw(ID3D11DeviceContext* c, UINT map_size, const WSModShadowZoom* zoom);
 
 /// When the shadow pass ends on the immediate context (the game binds other targets, or draws elsewhere): the game's
-/// own state back, exactly as it had it.
+/// own state back, except what it has set anew since.
 ///
 /// @param c  The immediate context.
 void wsmod_shadow_map_pass_end(ID3D11DeviceContext* c);

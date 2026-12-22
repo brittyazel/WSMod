@@ -22,6 +22,15 @@ static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 static bool g_log_counts; ///< debug_log_cost
 static WSModInterval g_log_interval;
 
+/// Looks at the other two parts' off switches: called from the characters' update, which runs with the game's shadows
+/// turned off too.
+///
+/// @param now_ms  GetTickCount64 now.
+static void look_at_switches(const uint64_t now_ms) {
+    wsmod_unseen_characters_look_at_switch(now_ms);
+    wsmod_far_faces_look_at_switch(now_ms);
+}
+
 /// As the world's shadow map is about to be rendered or used again, once a frame: counts it, and with debug_log_cost
 /// logs the parts' counts when due.
 ///
@@ -48,14 +57,14 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("pose_cull: [pose_cull] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!wsmod_distance_poses_install()) {
+    if (!wsmod_distance_poses_install(look_at_switches)) {
         return;
     }
     wsmod_unseen_characters_install();
     wsmod_far_faces_install();
     g_log_counts = options.debug_log_cost;
     if (!wsmod_scene_view_watch_shadows(frame_starts)) {
-        wsmod_log("pose_cull: the frames cannot be watched: no counts are logged, and skip_far_faces_off does nothing");
+        wsmod_log("pose_cull: the frames cannot be watched: no counts are logged");
     }
 }
 
