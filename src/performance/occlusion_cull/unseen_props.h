@@ -1,10 +1,9 @@
-// unseen_props - leaves out of the sun's shadow map the props neither which nor whose shadows can be in view
-// (skip_unseen_shadows)
+// unseen_props - leaves out of the sun's shadow map the props whose shadows cannot show (skip_unseen_shadows)
 //
 // The shadow map covers far more ground than the camera sees, and the game draws every prop on it. The sunlight has
 // one direction, so where a prop's shadow can fall is known (utils/shadow_reach): while the world's shadow map renders
-// (game/scene_view), a prop whose box and shadow are out of the camera's view is answered "not in view", as the game
-// answers for one outside the map. The camera's view is not touched, so nothing that shows is ever left out of it;
+// (game/scene_view), a prop whose box and shadow are out of the camera's view, or stay farther from it than shadows
+// show, is answered "not in view", as the game answers for one outside the map. The camera's view is not touched, so nothing that shows is ever left out of it;
 // the depth map is not used either, since a prop hidden behind a wall can cast a shadow in front of it. Ground tiles
 // are left alone: leaving them out measured no gain. The file wsmod\skip_unseen_shadows_off turns it off while the
 // game runs.

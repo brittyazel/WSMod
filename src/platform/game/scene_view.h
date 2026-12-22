@@ -6,7 +6,7 @@
 //   - FUN_14035bdf0, the box test (job threads and the main thread): registered handlers may answer "not in view" for
 //     a box the game keeps, which gives it exactly the state of one outside the view;
 //   - FUN_14036f190, the shadow map's render (main thread): the camera is already set as it starts, so while it runs
-//     the camera's frustum and the direction of the sunlight are known, and what cannot show can be left out
+//     the camera and the direction of the sunlight are known, and what casts no shadow that shows can be left out
 //     (utils/shadow_reach).
 // What is in view and what casts a shadow into view are different questions: an object left out of one list says
 // nothing about the other. Each hook is installed only if the function starts with the bytes this build has.
@@ -17,17 +17,13 @@
 #ifndef WSMOD_GAME_SCENE_VIEW_H
 #define WSMOD_GAME_SCENE_VIEW_H
 
+#include "../../utils/shadow_reach.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
 /// The scene's six frustum planes (normals outwards, distance), for the view it is set to.
 constexpr size_t WSMOD_SCENE_PLANES = 0x690;
-
-/// What the sun's shadow map is being drawn for.
-typedef struct {
-    float planes[6][4]; ///< The camera's frustum: normals outwards (inside: normal . point + distance <= 0).
-    float from_sun[3]; ///< The direction the sunlight travels, a unit vector pointing down.
-} WSModShadowCamera;
 
 /// One feature's say over the box test.
 typedef struct {
@@ -74,6 +70,12 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 /// @param starts  The function to run.
 /// @return False as wsmod_scene_view_handle_boxes.
 [[nodiscard]] bool wsmod_scene_view_watch_shadows(WSModShadowRenderStarts* starts);
+
+/// Call, on the thread that renders, whenever it changes, to say how far from the camera the world's shadows have faded
+/// out: what casts only past it can then be left out of the shadow map. For the feature that sets that distance.
+///
+/// @param metres  The distance, or 0 when it is not known (the start): nothing is left out for being far.
+void wsmod_scene_view_set_shadow_distance(float metres);
 
 /// Call, on any thread working for a scene's view, to learn whether that view is the world's shadow map.
 ///

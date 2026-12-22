@@ -1,7 +1,8 @@
-// shadow_reach - whether a box, or the shadow it casts, can be in the camera's view. Pure C (host-testable).
+// shadow_reach - whether the shadow a box casts can show on screen. Pure C (host-testable).
 //
 // The game's sun never moves, so a shadow falls from its caster along one fixed direction: where it can land is the
-// space the caster's box passes through along that direction.
+// space the caster's box passes through along that direction. It shows only where that is in the camera's view, and
+// only near the camera: shadows fade out with the distance from it, and past some distance there are none.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -21,16 +22,26 @@
 [[nodiscard]] bool wsmod_shadow_reach_in_view(const float planes[6][4], const float min[3], const float max[3],
                                               const float direction[3], float length);
 
-/// Call to learn whether an object or its shadow may be in view. The shadow is followed without end (how far below the
-/// object the ground is, is not known), and the box is taken a metre larger on every side: what a character holds or a
-/// moving part can reach a little past it. A box that is not one (empty, or not numbers) counts as in view.
+/// What shadows are drawn for.
+typedef struct {
+    float planes[6][4]; ///< The camera's frustum: normals outwards (inside: normal . point + distance <= 0).
+    float eye[3]; ///< Where the camera is.
+    float from_sun[3]; ///< The direction the light travels, a unit vector pointing down.
+    float distance_m; ///< How far from the camera shadows have faded out, in metres; 0: not known, so no limit.
+} WSModShadowCamera;
+
+/// Call to learn whether an object matters to the shadows on screen: whether it, or the space its shadow falls through,
+/// may be both in view and near enough to the camera. The shadow is followed without end (how far below the object the
+/// ground is, is not known), and the box is taken a metre larger on every side: what a character holds or a moving part
+/// can reach a little past it. A box that is not one (empty, or not numbers) counts as one that may.
 ///
-/// @param planes    The camera's six planes, normals outwards.
-/// @param min       The object's box: its smallest corner.
-/// @param max       Its largest corner.
-/// @param from_sun  The direction the light travels, a unit vector.
-/// @return False only if neither can be.
-[[nodiscard]] bool wsmod_shadow_reach_may_show(const float planes[6][4], const float min[3], const float max[3],
-                                               const float from_sun[3]);
+/// It says nothing about the object itself: one in plain view, but far off, casts no shadow that shows.
+///
+/// @param camera  What the shadows are drawn for.
+/// @param min     The object's box: its smallest corner.
+/// @param max     Its largest corner.
+/// @return False only if no shadow of it can show.
+[[nodiscard]] bool wsmod_shadow_reach_may_show(const WSModShadowCamera* camera, const float min[3],
+                                               const float max[3]);
 
 #endif

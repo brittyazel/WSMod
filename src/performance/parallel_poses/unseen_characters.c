@@ -96,8 +96,7 @@ static void list_characters_detour(uint8_t* scene, void* parameters, const uint6
     if (!camera || !atomic_load_explicit(&g_leaving_out, memory_order_relaxed)) {
         return;
     }
-    const WSModCastersDropped dropped =
-        wsmod_shadow_casters_drop(scene, camera->planes, camera->from_sun, &g_unseen);
+    const WSModCastersDropped dropped = wsmod_shadow_casters_drop(scene, camera, &g_unseen);
     atomic_fetch_add_explicit(&g_listed, dropped.listed, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_dropped, dropped.dropped, memory_order_relaxed);
 }

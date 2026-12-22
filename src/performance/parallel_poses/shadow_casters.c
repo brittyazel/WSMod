@@ -5,8 +5,6 @@
 
 #include "shadow_casters.h"
 
-#include "../../utils/shadow_reach.h"
-
 #include <string.h>
 
 static constexpr size_t PROP_MODEL = 0x20;
@@ -34,18 +32,17 @@ static void write_pointer(uint8_t* at, const uint8_t* pointer) {
     memcpy(at, &pointer, sizeof pointer);
 }
 
-/// Whether a prop or its shadow may be in view.
+/// Whether a prop's shadow may show.
 ///
-/// @param prop      The prop.
-/// @param planes    The camera's frustum.
-/// @param from_sun  The direction the light travels.
+/// @param prop    The prop.
+/// @param camera  What the shadow map is drawn for.
 /// @return True if it may.
-static bool may_be_seen(const uint8_t* prop, const float planes[6][4], const float from_sun[3]) {
+static bool may_show(const uint8_t* prop, const WSModShadowCamera* camera) {
     float min[3];
     float max[3];
     memcpy(min, prop + PROP_BOX_MIN, sizeof min);
     memcpy(max, prop + PROP_BOX_MAX, sizeof max);
-    return wsmod_shadow_reach_may_show(planes, min, max, from_sun);
+    return wsmod_shadow_reach_may_show(camera, min, max);
 }
 
 /// Unlinks a prop: the pointer to it now points at the next, which knows it, and its own links are cleared.
@@ -65,7 +62,7 @@ static void unlink_prop(uint8_t* prop) {
 }
 
 /// Walks the list, the next prop read before the prop is unlinked.
-WSModCastersDropped wsmod_shadow_casters_drop(uint8_t* scene, const float planes[6][4], const float from_sun[3],
+WSModCastersDropped wsmod_shadow_casters_drop(uint8_t* scene, const WSModShadowCamera* camera,
                                               WSModModelSet* unseen) {
     WSModCastersDropped result = {};
     uint8_t* prop = read_pointer(scene + WSMOD_CASTERS_LIST);
@@ -73,7 +70,7 @@ WSModCastersDropped wsmod_shadow_casters_drop(uint8_t* scene, const float planes
         uint8_t* next = read_pointer(prop + PROP_NEXT);
         const uint8_t* model = read_pointer(prop + PROP_MODEL);
         result.listed++;
-        if (model && !may_be_seen(prop, planes, from_sun) && wsmod_model_set_add(unseen, model, 0)) {
+        if (model && !may_show(prop, camera) && wsmod_model_set_add(unseen, model, 0)) {
             unlink_prop(prop);
             result.dropped++;
         }

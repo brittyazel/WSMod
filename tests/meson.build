@@ -224,14 +224,22 @@ test_scene_view = executable(
     build_by_default : false
 )
 
+# the test of when shadows leaves the clear blob shadows' draws out
+test_blob_draws = executable(
+    'test_blob_draws', 'wine/blob_draws/test_blob_draws.c', 'support/check.c',
+    files(src / 'graphics/shadows/blob_draws.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 wine = find_program('wine', required : get_option('wine_test')) # -Dwine_test=enabled makes it required
 if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks, test_parallel_poses, test_scene_view],
+                test_d3d11_hooks, test_parallel_poses, test_scene_view, test_blob_draws],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_parallel_poses,
-                   test_scene_view],
+                   test_scene_view, test_blob_draws],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

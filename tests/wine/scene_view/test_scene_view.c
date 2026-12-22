@@ -137,6 +137,7 @@ static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float*
     const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
     g_had_camera = camera != nullptr;
     g_camera_right = camera && memcmp(camera->planes, camera_planes, sizeof camera_planes) == 0 &&
+        camera->eye[0] == 1.0f && camera->eye[1] == 2.0f && camera->eye[2] == 3.0f &&
         camera->from_sun[0] == 0.5f && camera->from_sun[1] < -0.7f && camera->from_sun[2] == 0.5f;
     g_answers[0] = box_visible(scene, IN_VIEW);
     g_answers[1] = box_visible(scene, SHADOW_IN_VIEW);
@@ -206,7 +207,9 @@ static unsigned render(uint8_t* scene) {
     static const float VIEW[6][4] = {
             {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
         };
+    static const float EYE[3] = {1, 2, 3};
     memcpy(scene + WSMOD_SCENE_PLANES, VIEW, sizeof VIEW);
+    memcpy(scene + 0x390, EYE, sizeof EYE);
     CHECK(g_shadow_render(scene, nullptr, nullptr, nullptr) == 7);
     CHECK(wsmod_scene_view_shadow_camera(scene) == nullptr); // over
     unsigned bits = 0;
@@ -238,9 +241,17 @@ static void test_props() {
     CHECK(render(g_scene) == 0b111 && !g_had_camera); // no world
     put_pointer(g_image + WORLD_RVA, g_world);
     CHECK(render(g_scene) == 0b011);
+    // shadows that show only near the camera: the box whose shadow falls into view does so 15 m from it
+    wsmod_scene_view_set_shadow_distance(100.0f);
+    CHECK(render(g_scene) == 0b011);
+    wsmod_scene_view_set_shadow_distance(1.0f);
+    CHECK(render(g_scene) == 0b001);
+    wsmod_scene_view_set_shadow_distance(0.0f);
+    CHECK(render(g_scene) == 0b011);
     // the world's renders, three boxes the game keeps in each, but in the one with no sun set
     wsmod_unseen_props_log();
-    CHECK(strstr(g_last_log, "(6 frames): 2.5 props in the shadow map's reach, 0.8 that cannot show, left out"));
+    CHECK(strstr(g_last_log, "(9 frames): 2.7 props in the shadow map's reach, 1.0 whose shadows cannot show, "
+        "left out"));
 }
 
 /// Checks a build it does not know is left alone, then registers as occlusion_cull does and runs the test.

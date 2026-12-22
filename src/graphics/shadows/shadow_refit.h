@@ -53,6 +53,12 @@ void wsmod_shadow_refit_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// @param game_map_size  The width the game asked for (the map may have been made larger), for the log.
 void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, UINT map_size, UINT game_map_size);
 
+/// Call after wsmod_shadow_refit_map_bound to get how far from the camera shadows have faded out with the zoom it
+/// fixed.
+///
+/// @return The distance, in metres, or 0 when it is not known (no refit: the game's own applies).
+[[nodiscard]] float wsmod_shadow_refit_distance();
+
 /// The zoom fixed for this pass, for the draws into the map.
 ///
 /// @return The zoom, or nullptr when the map is not zoomed.

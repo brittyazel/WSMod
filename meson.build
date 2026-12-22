@@ -153,6 +153,7 @@ graphics_sources = files(
     'src/graphics/shadows/shadow_refit.c',
     'src/graphics/shadows/near_characters.c',
     'src/graphics/shadows/blob_shadow.c',
+    'src/graphics/shadows/blob_draws.c',
     'src/graphics/shadows/options.c',
     'src/graphics/shadows/shadows.c',
     'src/graphics/terrain_fine_detail/land_patch.c',

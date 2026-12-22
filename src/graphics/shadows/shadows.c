@@ -19,8 +19,9 @@
 //   - the character map (shadow_characters): the characters near the player drawn again into a map of their own, so
 //     their shadows also darken the sky's light under a canopy;
 //   - the diagnostic, debug_log_shadow (shadow_log), and the GPU time, debug_log_cost (shadow_cost).
-// Here too: the blob shadow under each character, made from clear texels as the game makes its texture, and with
-// map_size, the game's map made larger.
+// Here too: the blob shadow under each character, made from clear texels as the game makes its texture (its draws are
+// then left out, blob_draws); with map_size, the game's map made larger; and how far shadows show, told to
+// game/scene_view, so that what casts only farther off is left out of the map.
 //
 // The map is recognised when the game binds it as a depth target: an R16 depth texture, square, 1024 or larger.
 //
@@ -29,6 +30,7 @@
 
 #include "shadows.h"
 
+#include "blob_draws.h"
 #include "blob_shadow.h"
 #include "options.h"
 #include "shader_scan.h"
@@ -45,6 +47,8 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
+#include "../../platform/files.h"
+#include "../../platform/game/scene_view.h"
 #include "../../platform/log.h"
 
 #include <math.h>
@@ -119,6 +123,25 @@ static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void
     wsmod_shadow_characters_vertex_shader_made(shader, bytecode, size);
 }
 
+/// wsmod\skip_far_shadows_off: everything is drawn into the map, however far its shadow falls, while it is there.
+static WSModFileSwitch g_far_shadows_switch;
+
+/// Once the zoom is fixed for a pass: tells game/scene_view how far its shadows show, for the next pass.
+static void tell_shadow_distance() {
+    static bool said;
+    if (wsmod_file_switch_changed(&g_far_shadows_switch, GetTickCount64())) {
+        wsmod_log("shadows: what casts only past where shadows show is %s",
+                  g_far_shadows_switch.on ? "drawn into the map" : "left out of the map again");
+    }
+    const float distance = wsmod_shadow_refit_distance();
+    if (distance > 0.0f && !said) {
+        said = true;
+        wsmod_log("shadows: they show to %.0f m from the camera now; what casts only past that can be left out of "
+                  "the map", (double)distance);
+    }
+    wsmod_scene_view_set_shadow_distance(g_far_shadows_switch.on ? 0.0f : distance);
+}
+
 /// When the game sets its targets: puts its own state back if the map pass was on, and notes whether the depth target
 /// is the shadow map (recognising a new one by its format and size). When it is: the census check, the timings, the
 /// zoom fixed, and the character map placed and cleared.
@@ -174,6 +197,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
                 .rows = refit.rows, .camera_m = refit.camera_m, .zoom = refit.zoom, .map_size = g_map_size,
             };
         wsmod_shadow_characters_map_bound(c, &place);
+        tell_shadow_distance();
     }
 }
 
@@ -312,6 +336,7 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
         wsmod_log("shadows: the game made its blob shadow texture (format %u); it is made clear, so characters keep "
                   "only their real shadow", (unsigned)desc->Format);
     }
+    wsmod_blob_draws_set_clear(true);
     return g_clear_levels;
 }
 
@@ -338,6 +363,13 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_shadow_characters_device_made(device, g_context1, g_constants);
     wsmod_shadow_refit_device_made(device, g_context1, g_constants);
     wsmod_shadow_map_pass_device_made(device);
+}
+
+/// When the game replaces its device: from then on it draws as without WSMod. It makes the blob's texture again, from
+/// its own data, so the blobs are drawn again; and how far its shadows show is not known.
+static void device_lost() {
+    wsmod_blob_draws_set_clear(false);
+    wsmod_scene_view_set_shadow_distance(0.0f);
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
@@ -442,7 +474,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
 }
 
 static const WSModD3D11Listener LISTENER = {
-        .device_made = device_made, .pixel_shader_made = pixel_shader_made,
+        .device_made = device_made, .device_lost = device_lost, .pixel_shader_made = pixel_shader_made,
         .vertex_shader_made = vertex_shader_made, .texture_making = texture_making,
         .before_draw = before_draw,
         .after_draw = after_draw, .before_set_targets = before_set_targets, .after_played_back = after_played_back,
@@ -489,6 +521,8 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
     }
+    wsmod_blob_draws_install();
+    (void)wsmod_file_switch_init(&g_far_shadows_switch, "wsmod\\skip_far_shadows_off", 1000);
     if (log_cost) {
         wsmod_shadow_cost_enable(wsmod_shadow_characters_on());
         wsmod_d3d11_log_cost();

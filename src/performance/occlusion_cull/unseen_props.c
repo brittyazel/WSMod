@@ -52,13 +52,13 @@ void wsmod_unseen_props_pause(const bool paused) {
     g_paused = paused;
 }
 
-/// The box and its shadow against the camera's planes.
+/// The box and its shadow against what the shadows are drawn for.
 bool wsmod_unseen_props_leave_out(const WSModShadowCamera* camera, const float* bounds) {
     if (!g_started) {
         return false;
     }
     atomic_fetch_add_explicit(&g_listed, 1, memory_order_relaxed);
-    if (wsmod_shadow_reach_may_show(camera->planes, bounds, bounds + 4, camera->from_sun)) {
+    if (wsmod_shadow_reach_may_show(camera, bounds, bounds + 4)) {
         return false;
     }
     atomic_fetch_add_explicit(&g_unseen, 1, memory_order_relaxed);
@@ -73,7 +73,7 @@ void wsmod_unseen_props_log() {
         const double renders = (double)g_renders;
         const bool leaving_out = atomic_load_explicit(&g_leaving_out, memory_order_relaxed);
         wsmod_log("occlusion_cull: skip_unseen_shadows: per frame (%llu frames): %.1f props in the shadow map's reach, "
-                  "%.1f that cannot show, %s", (unsigned long long)g_renders, (double)listed / renders,
+                  "%.1f whose shadows cannot show, %s", (unsigned long long)g_renders, (double)listed / renders,
                   (double)unseen / renders, leaving_out ? "left out" : "drawn all the same");
     }
     g_renders = 0;

@@ -11,12 +11,13 @@
 #include <math.h>
 #include <string.h>
 
-/// A view that is a box: x and z from -10 to 10, y from -5 to 20.
-static const float VIEW[6][4] = {
-        {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
+/// A view that is a box, x and z from -10 to 10, y from -5 to 20; and the game's light: down, towards +x and +z.
+static const WSModShadowCamera CAMERA = {
+        .planes = {
+                {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
+            },
+        .from_sun = {0.5f, -0.70710677f, 0.5f},
     };
-/// The game's light: down, towards +x and +z.
-static const float FROM_SUN[3] = {0.5f, -0.70710677f, 0.5f};
 
 static constexpr size_t PROPS = 5;
 static uint8_t g_scene[WSMOD_CASTERS_LIST + 8];
@@ -89,7 +90,7 @@ static void test_drop() {
     const bool kept[PROPS] = {false, true, false, true, false};
     build(x);
     wsmod_model_set_clear(&unseen);
-    const WSModCastersDropped dropped = wsmod_shadow_casters_drop(g_scene, VIEW, FROM_SUN, &unseen);
+    const WSModCastersDropped dropped = wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen);
     CHECK(dropped.listed == PROPS && dropped.dropped == 3);
     CHECK(list_is(kept));
     for (size_t i = 0; i < PROPS; i++) {
@@ -105,8 +106,8 @@ static void test_edges() {
     const bool none[PROPS] = {};
     build(away);
     wsmod_model_set_clear(&unseen);
-    CHECK(wsmod_shadow_casters_drop(g_scene, VIEW, FROM_SUN, &unseen).dropped == PROPS && list_is(none));
-    CHECK(wsmod_shadow_casters_drop(g_scene, VIEW, FROM_SUN, &unseen).listed == 0);
+    CHECK(wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen).dropped == PROPS && list_is(none));
+    CHECK(wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen).listed == 0);
     const float mixed[PROPS] = {11, 20, 20, 20, 20};
     const bool kept[PROPS] = {true, true, true, true, false};
     build(mixed);
@@ -115,7 +116,7 @@ static void test_edges() {
     memcpy(g_props[2] + 0x100, &not_a_number, sizeof not_a_number);
     memcpy(g_props[3] + 0x110, g_props[3] + 0x100, 3 * sizeof(float)); // empty
     wsmod_model_set_clear(&unseen);
-    CHECK(wsmod_shadow_casters_drop(g_scene, VIEW, FROM_SUN, &unseen).dropped == 1 && list_is(kept));
+    CHECK(wsmod_shadow_casters_drop(g_scene, &CAMERA, &unseen).dropped == 1 && list_is(kept));
 }
 
 /// Runs the tests.

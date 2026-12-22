@@ -74,6 +74,7 @@ static struct {
 static float g_rows[4][4]; // cb1 rows 11-14 of the latest frame read back
 static bool g_have_rows;
 static float g_camera_m; // how far the camera is from what it looks at, from the latest probe read back; 0: unknown
+static float g_distance_m; // where shadows have faded out with the zoom fixed last; 0: not known
 static float g_reach_m; // the reach the zoom was last made for, followed toward the one wanted
 static WSModShadowZoom g_zoom; // fixed when the game binds the map to render it
 static bool g_zoom_on;
@@ -295,6 +296,7 @@ void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, const UINT map_size, c
     g_lit_since_latch = false;
     collect_rows(c);
     g_zoom_on = false;
+    g_distance_m = 0;
     if (!g_have_rows) {
         return;
     }
@@ -306,6 +308,7 @@ void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, const UINT map_size, c
     if (!wsmod_shadow_zoom_make(g_rows, g_reach_m, max_scale, &g_zoom, &reach, &game_reach)) {
         return; // nothing to change, or nothing usable read back
     }
+    g_distance_m = reach;
     const float ground_m = fmaxf(wsmod_shadow_zoom_ground_span(g_rows[0], g_rows[2]),
                                  wsmod_shadow_zoom_ground_span(g_rows[1], g_rows[2]));
     ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.zoom, 0, nullptr, &g_zoom, 0, 0);
@@ -323,6 +326,11 @@ void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, const UINT map_size, c
                   (double)(100.0f * ground_m / ((float)map_size * g_zoom.scale)),
                   (double)(100.0f * ground_m / (float)game_map_size), biases);
     }
+}
+
+/// Set with the zoom.
+float wsmod_shadow_refit_distance() {
+    return g_distance_m;
 }
 
 /// At a lighting draw that reads the map: makes the copies of its cb1 with the map rows changed to match the zoom (none
