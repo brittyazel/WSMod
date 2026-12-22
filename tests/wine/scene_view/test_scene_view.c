@@ -1,5 +1,5 @@
-// test_scene_view.c - tests of `game/scene_view`, and of `occlusion_cull`'s `unseen_props` and `hidden_characters`
-// through it
+// test_scene_view.c - tests of `game/scene_view` (its shadow map used again too), and of `occlusion_cull`'s
+// `unseen_props` and `hidden_characters` through it
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours scene_view
 // asks to install and calls them as the game would, on a scene that is plain memory. The box test's detour is the
@@ -47,6 +47,8 @@ static ShadowRender* g_shadow_render;
 static bool g_known = true; ///< The game's bytes match.
 static bool g_switch_on; ///< The off switch file is there.
 static char g_last_log[512];
+static uint64_t g_result = 7; ///< What the game's shadow render returns.
+static unsigned g_renders; ///< How often it ran.
 
 /// Boxes: in view; out of it with the shadow falling in; out of it for good; and one the game itself leaves out.
 static const float IN_VIEW[8] = {0, 0, 0, 0, 1, 2, 1, 0};
@@ -132,7 +134,7 @@ static bool box_visible(const uint8_t* scene, const float* bounds) {
 /// @param view        Unused.
 /// @param inverse     Unused.
 /// @param projection  Unused.
-/// @return 7, to see it handed on.
+/// @return g_result, to see it handed on.
 static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float* view,
                                    [[maybe_unused]] const float* inverse, [[maybe_unused]] const float* projection) {
     float camera_planes[6][4];
@@ -152,7 +154,10 @@ static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float*
     g_answers[1] = box_visible(scene, SHADOW_IN_VIEW);
     g_answers[2] = box_visible(scene, UNSEEN);
     g_answers[3] = box_visible(scene, GAME_LEAVES_OUT);
-    return 7;
+    g_renders++;
+    memset(scene + 0xd10, (int)(g_renders & 0xff), 64); // the matrix from the world to the map
+    memcpy(scene + 0xda8, scene + 0x1578, 8); // the map the lighting reads
+    return g_result;
 }
 
 /// Stores a pointer.
@@ -297,8 +302,101 @@ static void test_props() {
     CHECK(render(g_scene) == 0b011);
     // the world's renders, three boxes the game keeps in each, but in the one with no sun set
     wsmod_unseen_props_log();
-    CHECK(strstr(g_last_log, "(9 frames): 2.7 props in the shadow map's reach, 1.0 whose shadows cannot show, "
+    CHECK(strstr(g_last_log, "per map drawn (9): 2.7 props in the shadow map's reach, 1.0 whose shadows cannot show, "
         "left out"));
+}
+
+static bool g_use_again; ///< What use_again answers.
+static bool g_kept; ///< What it was told.
+static unsigned g_told[2]; ///< How often a frame was told of: [1] with the map rendered.
+
+/// As shadows decides.
+///
+/// @param kept        Whether the last map is there.
+/// @param inverse     Checked to be the render's.
+/// @param projection  Checked to be the render's.
+/// @return g_use_again.
+static bool use_again(const bool kept, const float* inverse, const float* projection) {
+    CHECK(inverse == (const float*)g_world && projection == (const float*)g_image);
+    g_kept = kept;
+    return g_use_again;
+}
+
+/// As pose_cull counts frames.
+///
+/// @param rendered  Whether the map is rendered.
+static void frame_told(const bool rendered) {
+    g_told[rendered ? 1 : 0]++;
+}
+
+/// Whether what the lighting reads in a scene is what the last render left: the scene's map, and a matrix of the
+/// render's number.
+///
+/// @param scene   The scene.
+/// @param render  The render's number (g_renders after it).
+/// @return True if it is.
+static bool lit_by(const uint8_t* scene, const unsigned render) {
+    uint8_t matrix[64];
+    memset(matrix, (int)(render & 0xff), sizeof matrix);
+    return memcmp(scene + 0xd10, matrix, sizeof matrix) == 0 && memcmp(scene + 0xda8, scene + 0x1578, 8) == 0;
+}
+
+/// One frame of a scene, whose light block the game has set up afresh: the shadow map's render as the game calls it.
+///
+/// @param scene  The scene.
+/// @return Whether the game's render ran.
+static bool frame(uint8_t* scene) {
+    memset(scene + 0xd10, 0xee, 64);
+    memset(scene + 0xda8, 0xee, 8);
+    const unsigned before = g_renders;
+    const uint64_t result = g_shadow_render(scene, nullptr, (const float*)g_world, (const float*)g_image);
+    const bool rendered = g_renders != before;
+    CHECK(result == (rendered ? g_result : 0));
+    CHECK(wsmod_scene_view_shadow_camera(scene) == nullptr);
+    return rendered;
+}
+
+/// The last map is used again when that is decided and it is still the scene's, with what its render left put back; and
+/// never after another scene's render, into another map, for another world's scene, after a render that failed or once
+/// it is forgotten.
+static void test_reuse() {
+    int maps[2];
+    put_pointer(g_scene + 0x1578, &maps[0]);
+    put_pointer(g_other_scene + 0x1578, &maps[0]);
+    CHECK(wsmod_scene_view_watch_shadows(frame_told) && wsmod_scene_view_reuse_shadows(use_again));
+    CHECK(!wsmod_scene_view_reuse_shadows(use_again)); // one decides
+    g_use_again = false;
+    memset(g_told, 0, sizeof g_told);
+    CHECK(frame(g_scene) && lit_by(g_scene, g_renders));
+    CHECK(frame(g_scene) && g_kept && lit_by(g_scene, g_renders));
+    CHECK(g_told[1] == 2 && g_told[0] == 0);
+    g_use_again = true;
+    CHECK(!frame(g_scene) && lit_by(g_scene, g_renders));
+    CHECK(!frame(g_scene) && lit_by(g_scene, g_renders));
+    CHECK(g_told[1] == 2 && g_told[0] == 2);
+    CHECK(frame(g_other_scene) && g_told[1] == 2); // not the world's: not told of, but it may be the same map
+    CHECK(frame(g_scene) && !g_kept);
+    CHECK(!frame(g_scene) && g_kept);
+    put_pointer(g_scene + 0x1578, &maps[1]);
+    CHECK(frame(g_scene) && !g_kept && lit_by(g_scene, g_renders));
+    CHECK(!frame(g_scene));
+    put_pointer(g_other_scene + 0x1578, &maps[1]);
+    put_pointer(g_world + 0x7248, g_other_scene);
+    CHECK(frame(g_other_scene) && !g_kept);
+    put_pointer(g_world + 0x7248, g_scene);
+    CHECK(frame(g_scene) && !g_kept);
+    CHECK(!frame(g_scene));
+    wsmod_scene_view_forget_shadow_map();
+    CHECK(frame(g_scene) && !g_kept);
+    g_use_again = false;
+    g_result = 0x80004005u;
+    CHECK(frame(g_scene));
+    g_use_again = true;
+    g_result = 7;
+    CHECK(frame(g_scene) && !g_kept);
+    CHECK(!frame(g_scene));
+    put_pointer(g_scene + 0x1578, nullptr);
+    CHECK(frame(g_scene) && !g_kept); // no map
 }
 
 /// As occlusion_cull does for the camera's list of the world.
@@ -376,5 +474,6 @@ int main() {
     }
     test_props();
     test_characters();
+    test_reuse();
     return check_report();
 }

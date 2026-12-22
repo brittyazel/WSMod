@@ -114,6 +114,8 @@ host_tests = [
      files(src / 'graphics/shadows/near_characters.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
      files(src / 'graphics/shadows/options.c')],
+    ['shadows/reuse_rule', 'graphics/shadows/test_reuse_rule.c',
+     files(src / 'graphics/shadows/reuse_rule.c')],
     ['shadows/shader_scan', 'graphics/shadows/test_shader_scan.c',
      files(src / 'graphics/shadows/shader_scan.c')],
     ['shadows/shadow_zoom', 'graphics/shadows/test_shadow_zoom.c',

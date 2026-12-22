@@ -7,7 +7,8 @@
 //     a box the game keeps, which gives it exactly the state of one outside the view;
 //   - FUN_14036f190, the shadow map's render (main thread): the camera is already set as it starts, so while it runs
 //     the camera and the direction of the sunlight are known, and what casts no shadow that shows can be left out
-//     (utils/shadow_reach);
+//     (utils/shadow_reach). One feature may have it left out in a frame: the map drawn last is then used again, since
+//     the game keeps where it lies in the world and works the rest out from each frame's camera;
 //   - FUN_14035b0e0, the job that lists the characters in a view, for either: told once it is done, a feature may take
 //     some off the list (game/character_list).
 // What is in view and what casts a shadow into view are different questions: an object left out of one list says
@@ -44,8 +45,20 @@ typedef struct {
     void* context; ///< Passed to `leave_out`.
 } WSModBoxHandler;
 
-/// Runs on the main thread each time the world's shadow map is about to be rendered.
-typedef void WSModShadowRenderStarts();
+/// Runs on the main thread once a frame, when the world's shadow map is about to be rendered or would be.
+///
+/// @param rendered  False when the map rendered last is used again instead: nothing is listed for it in this frame.
+typedef void WSModShadowRenderStarts(bool rendered);
+
+/// Decides, on the main thread once a frame, whether the world's shadow map rendered last is used again instead of
+/// rendering it.
+///
+/// @param kept        Whether it can be: the last render worked, was this scene's and into the same map. If not, the
+///                    map is rendered whatever this returns.
+/// @param inverse     The camera's inverse view matrix (rows: its axes in the world, then where it is).
+/// @param projection  Its projection matrix.
+/// @return True to use it again.
+typedef bool WSModShadowReuseDecision(bool kept, const float* inverse, const float* projection);
 
 /// Runs each time the characters in a scene's view have been listed, for any scene and view, on the job's thread; what
 /// queues and draws them waits for it.
@@ -74,12 +87,24 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 ///         reason is in the log; the game is untouched.
 [[nodiscard]] bool wsmod_scene_view_handle_boxes(const WSModBoxHandler* handler);
 
-/// Call from a feature's apply to be told when the world's shadow map is about to be rendered, and to make
-/// wsmod_scene_view_shadow_camera work. The first call installs the hook.
+/// Call from a feature's apply to be told, once a frame, when the world's shadow map is about to be rendered (or is
+/// used again), and to make wsmod_scene_view_shadow_camera work. The first call installs the hook.
 ///
 /// @param starts  The function to run.
 /// @return False as wsmod_scene_view_handle_boxes.
 [[nodiscard]] bool wsmod_scene_view_watch_shadows(WSModShadowRenderStarts* starts);
+
+/// Call from a feature's apply to decide in which frames the world's shadow map is rendered. The first call installs
+/// the hook. One feature can.
+///
+/// @param decision  The function to ask.
+/// @return False as wsmod_scene_view_handle_boxes, or if another feature decides already: the map is rendered every
+///         frame.
+[[nodiscard]] bool wsmod_scene_view_reuse_shadows(WSModShadowReuseDecision* decision);
+
+/// Call, on the thread that renders, when what the shadow map holds may be gone (the game replaced its device): the
+/// next frame renders it.
+void wsmod_scene_view_forget_shadow_map();
 
 /// Call from a feature's apply to be told when a view's characters have been listed. The first call installs the hook.
 ///

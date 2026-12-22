@@ -36,6 +36,12 @@ static constexpr size_t WORLD_SCENE = 0x7248;
 /// The kind of view the scene is drawing (2: the shadow map's).
 static constexpr size_t SCENE_VIEW = 0x1818;
 static constexpr int32_t SHADOW_VIEW = 2;
+/// What a shadow render leaves in the scene for the lighting: the map's view (a pointer), and the matrix from the world
+/// to the map; and the scene's own map, which it renders into.
+static constexpr size_t SCENE_LIT_MAP = 0xda8;
+static constexpr size_t SCENE_WORLD_TO_MAP = 0xd10;
+static constexpr size_t SCENE_OWN_MAP = 0x1578;
+static constexpr size_t MATRIX_BYTES = 64;
 /// The game's direction to the sun (three floats, a unit vector), set as the game starts and never changed.
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
 
@@ -82,6 +88,14 @@ static WSModShadowRenderStarts* g_starts[WSMOD_MAX_SCENE_VIEW_HANDLERS];
 static size_t g_starts_count;
 static WSModCharactersListed* g_listed[WSMOD_MAX_SCENE_VIEW_HANDLERS];
 static size_t g_listed_count;
+
+static WSModShadowReuseDecision* g_reuse;
+/// What the world's last shadow render left, to put back in a frame that uses its map again (main thread).
+static struct {
+    const uint8_t* scene; ///< nullptr: there is none.
+    const void* map;
+    uint8_t world_to_map[MATRIX_BYTES];
+} g_kept;
 
 /// One shadow render's camera: written by the main thread before g_shadow_scene, read by the render's jobs after it.
 static WSModShadowCamera g_shadow_camera;
@@ -173,8 +187,36 @@ static bool read_sun(float from_sun[3]) {
     return fabsf(squared - 1.0f) < 0.01f && from_sun[1] < -0.1f;
 }
 
-/// Replacement for FUN_14036f190 (see ShadowRender). For the world's scene: tells the features, then keeps the camera's
-/// planes, which the render replaces with the light's, for as long as it runs.
+/// Whether the map of the world's last shadow render can be used again: the scene's own map is still that one.
+///
+/// @param scene  The world's scene.
+/// @return True if it can.
+static bool map_kept(const uint8_t* scene) {
+    const void* map;
+    memcpy(&map, scene + SCENE_OWN_MAP, sizeof map);
+    return g_kept.scene == scene && map && g_kept.map == map;
+}
+
+/// Renders the world's shadow map with the game's function, and keeps what it leaves for the lighting.
+///
+/// @param scene       The world's scene.
+/// @param view        The camera's view matrix.
+/// @param inverse     Its inverse.
+/// @param projection  Its projection.
+/// @return What the game's function returns.
+static uint64_t render_world(uint8_t* scene, const float* view, const float* inverse, const float* projection) {
+    const uint64_t result = g_real_shadow_render(scene, view, inverse, projection);
+    const int32_t status = (int32_t)(uint32_t)result;
+    g_kept.scene = status >= 0 ? scene : nullptr;
+    memcpy(&g_kept.map, scene + SCENE_LIT_MAP, sizeof g_kept.map);
+    memcpy(g_kept.world_to_map, scene + SCENE_WORLD_TO_MAP, sizeof g_kept.world_to_map);
+    return result;
+}
+
+/// Replacement for FUN_14036f190 (see ShadowRender). For the world's scene: asks whether the last map is used again,
+/// and tells the features. If it is, puts back what its render left and is done: the game sets the scene to the camera
+/// again after this function in any case. If not, keeps the camera's planes, which the render replaces with the
+/// light's, for as long as it runs.
 ///
 /// @param scene       The scene.
 /// @param view        The camera's view matrix.
@@ -184,19 +226,27 @@ static bool read_sun(float from_sun[3]) {
 static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const float* inverse,
                                      const float* projection) {
     if (scene != wsmod_scene_view_world()) {
+        g_kept.scene = nullptr; // it may render into the same map
         return g_real_shadow_render(scene, view, inverse, projection);
     }
+    const bool kept = map_kept(scene);
+    const bool again = g_reuse && g_reuse(kept, inverse, projection) && kept;
     for (size_t i = 0; i < g_starts_count; i++) {
-        g_starts[i]();
+        g_starts[i](!again);
+    }
+    if (again) {
+        memcpy(scene + SCENE_LIT_MAP, &g_kept.map, sizeof g_kept.map);
+        memcpy(scene + SCENE_WORLD_TO_MAP, g_kept.world_to_map, sizeof g_kept.world_to_map);
+        return 0;
     }
     if (!read_sun(g_shadow_camera.from_sun)) {
-        return g_real_shadow_render(scene, view, inverse, projection);
+        return render_world(scene, view, inverse, projection);
     }
     memcpy(g_shadow_camera.planes, scene + WSMOD_SCENE_PLANES, sizeof g_shadow_camera.planes);
     memcpy(g_shadow_camera.eye, scene + WSMOD_SCENE_EYE, sizeof g_shadow_camera.eye);
     g_shadow_camera.distance_m = g_shadow_distance;
     atomic_store_explicit(&g_shadow_scene, (uintptr_t)scene, memory_order_release);
-    const uint64_t result = g_real_shadow_render(scene, view, inverse, projection);
+    const uint64_t result = render_world(scene, view, inverse, projection);
     atomic_store_explicit(&g_shadow_scene, 0, memory_order_release); // it has waited for its jobs
     return result;
 }
@@ -285,6 +335,24 @@ bool wsmod_scene_view_watch_shadows(WSModShadowRenderStarts* starts) {
     g_starts[g_starts_count] = starts;
     g_starts_count++;
     return true;
+}
+
+/// Hooks the render, then keeps the function.
+bool wsmod_scene_view_reuse_shadows(WSModShadowReuseDecision* decision) {
+    if (g_reuse) {
+        wsmod_log("game/scene_view: another feature decides when the shadow map is rendered");
+        return false;
+    }
+    if (!hook_once(SHADOW_RENDER_RVA, (void*)shadow_render_detour, (void**)&g_real_shadow_render)) {
+        return false;
+    }
+    g_reuse = decision;
+    return true;
+}
+
+/// Forgets what the last render left.
+void wsmod_scene_view_forget_shadow_map() {
+    g_kept.scene = nullptr;
 }
 
 /// Adds the function, as wsmod_scene_view_handle_boxes does a handler.

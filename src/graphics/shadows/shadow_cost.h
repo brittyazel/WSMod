@@ -1,10 +1,10 @@
 // shadow_cost - the GPU time of the shadows' work, logged with debug_log_cost
 //
 // Timestamps around the game's shadow pass (from the game binding the map to the first draw elsewhere), the filter's
-// shadow and its G-buffer copy, and the whole frame (from one shadow pass to the next), read back a few frames later
-// without waiting. Every 10 seconds: what each took per frame on average, and its longest. With the character map,
-// the map is also turned off every other 10-second window, to compare the frame with it and without it, and the CPU
-// time it takes is logged. Every call is on the thread that renders, with the game's immediate context.
+// shadow and its G-buffer copy, and the whole frame (from its first draw to the next one's), read back a few frames
+// later without waiting. Every 10 seconds: what each took per frame on average, and its longest. With the character
+// map, the map is also turned off every other 10-second window, to compare the frame with it and without it, and the
+// CPU time it takes is logged. Every call is on the thread that renders, with the game's immediate context.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -23,7 +23,7 @@ typedef enum {
     WSMOD_SHADOW_COST_MAP, ///< The game's shadow pass (begun and ended by map_bound and draw_seen).
     WSMOD_SHADOW_COST_FILTER, ///< The filter's shadow.
     WSMOD_SHADOW_COST_COPY, ///< The filter's G-buffer copy.
-    WSMOD_SHADOW_COST_FRAME, ///< The frame, from one shadow pass to the next (map_bound).
+    WSMOD_SHADOW_COST_FRAME, ///< The frame, from its first draw to the next one's (frame_end and draw_seen).
     WSMOD_SHADOW_COST_KINDS,
 } WSModShadowCostKind;
 
@@ -57,17 +57,20 @@ void wsmod_shadow_cost_device_made(ID3D11Device* device);
 void wsmod_shadow_cost_end(ID3D11DeviceContext* c, int slot);
 
 /// Call when the game binds the map to render it: the first time since a lighting draw read it (wsmod_shadow_cost_lit),
-/// a new frame's shadow pass. Ends the last frame's timing and starts the next frame's and the shadow pass's.
+/// a new shadow pass, whose timing starts.
 ///
 /// @param c  The immediate context.
 void wsmod_shadow_cost_map_bound(ID3D11DeviceContext* c);
 
-/// Call at each lighting draw that reads the map: the next binding of the map begins a new frame's shadow pass.
+/// Call at each lighting draw that reads the map: the next binding of the map begins a new shadow pass.
 void wsmod_shadow_cost_lit();
 
-/// Call before each of the game's draws (and after recorded ones are played back): the shadow pass's timing ends at
-/// the first draw that is not into the map, and the timings the GPU has finished are taken (and logged every 10
-/// seconds).
+/// Call at the end of each frame (before Present): the next draw begins a new frame's timing.
+void wsmod_shadow_cost_frame_end();
+
+/// Call before each of the game's draws (and after recorded ones are played back): at a frame's first, the last frame's
+/// timing ends, the timings the GPU has finished are taken (and logged every 10 seconds) and the frame's own begins;
+/// the shadow pass's ends at the first draw that is not into the map.
 ///
 /// @param c         The immediate context.
 /// @param into_map  Whether the game's depth target now is the map.

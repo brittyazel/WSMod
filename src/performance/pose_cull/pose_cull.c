@@ -22,9 +22,11 @@ static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 static bool g_log_counts; ///< debug_log_cost
 static WSModInterval g_log_interval;
 
-/// As the world's shadow map is about to be rendered, once a frame: counts it, and with debug_log_cost logs the parts'
-/// counts when due.
-static void frame_starts() {
+/// As the world's shadow map is about to be rendered or used again, once a frame: counts it, and with debug_log_cost
+/// logs the parts' counts when due.
+///
+/// @param rendered  Whether the map is rendered in this frame (not used).
+static void frame_starts([[maybe_unused]] const bool rendered) {
     wsmod_distance_poses_frame();
     wsmod_far_faces_frame();
     uint64_t elapsed_ms;

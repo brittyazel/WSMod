@@ -52,8 +52,13 @@ static atomic_ullong g_dropped; ///< ...of them, taken off.
 static atomic_ullong g_not_queued; ///< Queueings by distance left out.
 
 /// As the world's shadow map is about to be rendered: forgets the models left out before, and decides whether the list
-/// job leaves characters out.
-static void shadow_render_starts() {
+/// job leaves characters out. In a frame that uses the last map again they stay remembered: none is listed for it.
+///
+/// @param rendered  Whether the map is rendered in this frame.
+static void shadow_render_starts(const bool rendered) {
+    if (!rendered) {
+        return;
+    }
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         wsmod_log("pose_cull: skip_unseen %s", g_off_switch.on ? "off (every character's pose worked out)"
                                                                     : "on again");
@@ -148,7 +153,7 @@ void wsmod_unseen_characters_log() {
     const uint64_t not_queued = atomic_exchange_explicit(&g_not_queued, 0, memory_order_relaxed);
     if (g_renders > 0) {
         const double renders = (double)g_renders;
-        wsmod_log("pose_cull: skip_unseen: per frame (%llu frames): %.1f characters in the shadow map's reach, "
+        wsmod_log("pose_cull: skip_unseen: per map drawn (%llu): %.1f characters in the shadow map's reach, "
                   "%.1f left out of it; %.1f not queued by distance", (unsigned long long)g_renders,
                   (double)listed / renders, (double)dropped / renders, (double)not_queued / renders);
     }

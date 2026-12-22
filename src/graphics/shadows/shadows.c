@@ -18,6 +18,7 @@
 //     and compose_ps puts it into a copy of the G-buffer texture the draw reads instead of the game's own lookup;
 //   - the character map (shadow_characters): the characters near the player drawn again into a map of their own, so
 //     their shadows also darken the sky's light under a canopy;
+//   - the map drawn every second frame only, and used again in the one between (shadow_reuse);
 //   - the diagnostic, debug_log_shadow (shadow_log), and the GPU time, debug_log_cost (shadow_cost).
 // Here too: the blob shadow under each character, made from clear texels as the game makes its texture (its draws are
 // then left out, blob_draws); with map_size, the game's map made larger; and how far shadows show, told to
@@ -40,6 +41,7 @@
 #include "shadow_log.h"
 #include "shadow_map_pass.h"
 #include "shadow_refit.h"
+#include "shadow_reuse.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/constants.h"
@@ -370,6 +372,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void device_lost() {
     wsmod_blob_draws_set_clear(false);
     wsmod_scene_view_set_shadow_distance(0.0f);
+    wsmod_scene_view_forget_shadow_map();
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
@@ -466,11 +469,13 @@ static void after_recorded_draw(ID3D11DeviceContext* c, void* session, const WSM
     }
 }
 
-/// At the end of each frame (before Present): the filter's shadow and copy are worked out again for the next frame.
+/// At the end of each frame (before Present): the filter's shadow and copy are worked out again for the next frame, and
+/// the frame's timing ends.
 ///
 /// @param swap_chain  Unused.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_shadow_filter_frame_end();
+    wsmod_shadow_cost_frame_end();
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -522,6 +527,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_blob_draws_install();
+    wsmod_shadow_reuse_install(log_cost);
     (void)wsmod_file_switch_init(&g_far_shadows_switch, "wsmod\\skip_far_shadows_off", 1000);
     if (log_cost) {
         wsmod_shadow_cost_enable(wsmod_shadow_characters_on());
