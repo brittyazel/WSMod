@@ -3,4 +3,5 @@
 buildDir/
 __pycache__/
 
+/mods/agent/test_launcher.ini
 NOTES.local.md
