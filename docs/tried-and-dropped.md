@@ -36,7 +36,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
 - **Skipping the poses of hidden models** (2026-12-19). Hidden models' poses cost about 0.19 ms of the main thread
   a frame in a crowd, out of about 2.5 ms for all poses. Not worth the risk of a model drawn with an old pose.
   (That counted only models neither the camera nor the shadow map drew. Characters the shadow map draws though their
-  shadows are out of view cost more, and `parallel_poses`' `skip_unseen` leaves those out, with no old pose used.)
+  shadows are out of view cost more, and `pose_cull`'s `skip_unseen` leaves those out, with no old pose used.)
 - **Working out the poses of shadows in view less often** (2026-12-22). For characters out of view whose shadow, near
   their feet, is in view: 0.04-0.14 ms of the main thread a frame in a city. Not worth a shadow that moves in steps.
 - **Hiding decals behind walls** (2026-12-22). The game lists them (scene `+0x1508`, and another list at `+0x14f0`)

@@ -13,10 +13,10 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_PARALLEL_POSES_DISTANCE_POSES_H
-#define WSMOD_PARALLEL_POSES_DISTANCE_POSES_H
+#ifndef WSMOD_POSE_CULL_DISTANCE_POSES_H
+#define WSMOD_POSE_CULL_DISTANCE_POSES_H
 
-/// Call once, from parallel_poses' apply, to check the game's code and hook it. Logs what happened.
+/// Call once, from pose_cull' apply, to check the game's code and hook it. Logs what happened.
 ///
 /// @return False if it cannot: the game works those poses out as before.
 [[nodiscard]] bool wsmod_distance_poses_install();

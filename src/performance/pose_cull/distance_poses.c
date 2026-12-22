@@ -57,7 +57,7 @@ static uint64_t has_bone_detour(uint8_t* model, const uint32_t bone) {
         return g_real_has_bone(model, bone);
     }
     if (first && wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("parallel_poses: poses only to tell how far characters are: %s",
+        wsmod_log("pose_cull: poses only to tell how far characters are: %s",
                   g_off_switch.on ? "worked out" : "left out again");
     }
     const bool spared = !g_off_switch.on && wsmod_game_model_lookup_would_evaluate(model);
@@ -77,16 +77,16 @@ bool wsmod_distance_poses_install() {
         g_question_returns[i] = wsmod_game_image_base() + question + sizeof QUESTION_BYTES;
     }
     if (!known) {
-        wsmod_log("parallel_poses: the character update's code is not the build this knows; poses are still worked out "
+        wsmod_log("pose_cull: the character update's code is not the build this knows; poses are still worked out "
                   "to tell how far characters are");
         return false;
     }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_distance_poses_off", 1000);
     if (!wsmod_hook_install(HAS_BONE_RVA, (void*)has_bone_detour, (void**)&g_real_has_bone)) {
-        wsmod_log("parallel_poses: hook failed; poses are still worked out to tell how far characters are");
+        wsmod_log("pose_cull: hook failed; poses are still worked out to tell how far characters are");
         return false;
     }
-    wsmod_log("parallel_poses: no pose is worked out only to tell how far a character is");
+    wsmod_log("pose_cull: no pose is worked out only to tell how far a character is");
     return true;
 }
 
@@ -99,7 +99,7 @@ void wsmod_distance_poses_frame() {
 void wsmod_distance_poses_log() {
     if (g_frames > 0) {
         const double frames = (double)g_frames;
-        wsmod_log("parallel_poses: distances: per frame (%llu frames): %.1f characters measured to a bone, %.1f to "
+        wsmod_log("pose_cull: distances: per frame (%llu frames): %.1f characters measured to a bone, %.1f to "
                   "their own point, whose poses are out of date (%s)", (unsigned long long)g_frames,
                   (double)(g_asked - g_spared) / frames, (double)g_spared / frames, g_off_switch.on ? "off" : "on");
     }

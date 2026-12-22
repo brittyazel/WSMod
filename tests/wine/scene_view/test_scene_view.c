@@ -365,7 +365,7 @@ int main() {
     CHECK(!wsmod_scene_view_watch_characters(characters_listed));
     CHECK(!g_box_visible && !g_shadow_render && !g_list_characters);
     g_known = true;
-    // as at start-up: parallel_poses watches the shadow map before occlusion_cull checks the code and hooks
+    // as at start-up: pose_cull watches the shadow map before occlusion_cull checks the code and hooks
     CHECK(wsmod_unseen_props_start(false) && wsmod_scene_view_known());
     CHECK(wsmod_scene_view_handle_boxes(&handler) && wsmod_scene_view_known());
     wsmod_hidden_characters_init();

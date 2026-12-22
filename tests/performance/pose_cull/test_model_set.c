@@ -1,4 +1,4 @@
-// test_model_set.c - host unit tests of `parallel_poses`' `model_set`
+// test_model_set.c - host unit tests of `pose_cull`' `model_set`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "performance/parallel_poses/model_set.h"
+#include "performance/pose_cull/model_set.h"
 
 #include <stdint.h>
 

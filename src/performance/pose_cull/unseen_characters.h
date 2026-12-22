@@ -19,11 +19,11 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_PARALLEL_POSES_UNSEEN_CHARACTERS_H
-#define WSMOD_PARALLEL_POSES_UNSEEN_CHARACTERS_H
+#ifndef WSMOD_POSE_CULL_UNSEEN_CHARACTERS_H
+#define WSMOD_POSE_CULL_UNSEEN_CHARACTERS_H
 
-/// Call once, from parallel_poses' apply after distance_poses is in, to check the game's code and hook it. Logs what
-/// happened; if it cannot, the game (and the rest of parallel_poses) runs as before.
+/// Call once, from pose_cull' apply after distance_poses is in, to check the game's code and hook it. Logs what
+/// happened; if it cannot, the game (and the rest of pose_cull) runs as before.
 void wsmod_unseen_characters_install();
 
 /// Call on the main thread to log what was left out since the last call, and start counting again.

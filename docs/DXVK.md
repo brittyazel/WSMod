@@ -82,7 +82,7 @@ Restart the game after a change.
 ## WSMod's draw recording
 
 The frame-rate gain DXVK makes possible comes from WSMod's `parallel_draws`, which records the game's draws on other
-threads. It is on by default, like WSMod's other performance features (`parallel_poses`, `occlusion_cull`,
+threads. It is on by default, like WSMod's other performance features (`pose_cull`, `occlusion_cull`,
 `parallel_sorts`, `job_signals` and `texture_jobs`); they are still new, so if one gives you trouble, turn it off in
 `Client64/wsmod/settings.ini`: in its section, change `enabled = yes` to `enabled = no`, then restart the game.
 

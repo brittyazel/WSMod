@@ -1,10 +1,10 @@
-// game_model - what parallel_poses reads of the game's model instances (class C_140b63970, build 16042)
+// game_model - what pose_cull reads of the game's model instances (class C_140b63970, build 16042)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_PARALLEL_POSES_GAME_MODEL_H
-#define WSMOD_PARALLEL_POSES_GAME_MODEL_H
+#ifndef WSMOD_POSE_CULL_GAME_MODEL_H
+#define WSMOD_POSE_CULL_GAME_MODEL_H
 
 #include <stdint.h>
 

@@ -55,7 +55,7 @@ static atomic_ullong g_not_queued; ///< Queueings by distance left out.
 /// job leaves characters out.
 static void shadow_render_starts() {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("parallel_poses: skip_unseen %s", g_off_switch.on ? "off (every character's pose worked out)"
+        wsmod_log("pose_cull: skip_unseen %s", g_off_switch.on ? "off (every character's pose worked out)"
                                                                     : "on again");
     }
     wsmod_model_set_clear(&g_unseen);
@@ -124,20 +124,20 @@ void wsmod_unseen_characters_install() {
         g_distance_returns[i] = wsmod_game_image_base() + call + sizeof DISTANCE_CALL_BYTES;
     }
     if (!known) {
-        wsmod_log("parallel_poses: skip_unseen: the scene's code is not the build this knows, no pose left out");
+        wsmod_log("pose_cull: skip_unseen: the scene's code is not the build this knows, no pose left out");
         return;
     }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_unseen_off", 1000);
     if (!wsmod_hook_install(QUEUE_POSE_RVA, (void*)queue_pose_detour, (void**)&g_real_queue_pose)) {
-        wsmod_log("parallel_poses: skip_unseen: hook failed, no pose left out");
+        wsmod_log("pose_cull: skip_unseen: hook failed, no pose left out");
         return;
     }
     if (!wsmod_scene_view_watch_shadows(shadow_render_starts) ||
         !wsmod_scene_view_watch_characters(characters_listed)) {
-        wsmod_log("parallel_poses: skip_unseen: the shadow map cannot be watched, no pose left out");
+        wsmod_log("pose_cull: skip_unseen: the shadow map cannot be watched, no pose left out");
         return;
     }
-    wsmod_log("parallel_poses: skip_unseen: characters out of view whose shadows are too are left out of the shadow "
+    wsmod_log("pose_cull: skip_unseen: characters out of view whose shadows are too are left out of the shadow "
               "map and of the poses");
 }
 
@@ -148,7 +148,7 @@ void wsmod_unseen_characters_log() {
     const uint64_t not_queued = atomic_exchange_explicit(&g_not_queued, 0, memory_order_relaxed);
     if (g_renders > 0) {
         const double renders = (double)g_renders;
-        wsmod_log("parallel_poses: skip_unseen: per frame (%llu frames): %.1f characters in the shadow map's reach, "
+        wsmod_log("pose_cull: skip_unseen: per frame (%llu frames): %.1f characters in the shadow map's reach, "
                   "%.1f left out of it; %.1f not queued by distance", (unsigned long long)g_renders,
                   (double)listed / renders, (double)dropped / renders, (double)not_queued / renders);
     }

@@ -1,4 +1,4 @@
-// test_parallel_poses.c - tests of `parallel_poses`: which characters' poses and shadows it leaves out
+// test_pose_cull.c - tests of `pose_cull`: which characters' poses and shadows it leaves out
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours the feature
 // asks to install and calls them as the game would, on models and scenes that are plain memory with the few fields
@@ -8,7 +8,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "performance/parallel_poses/parallel_poses.h"
+#include "performance/pose_cull/pose_cull.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
@@ -369,7 +369,7 @@ static void test_skip_unseen() {
 int main() {
     WSModIni ini;
     char error[160];
-    if (!wsmod_ini_parse("[parallel_poses]\nskip_unseen = yes\ndebug_log_cost = yes\n", &ini, error, sizeof error)) {
+    if (!wsmod_ini_parse("[pose_cull]\nskip_unseen = yes\ndebug_log_cost = yes\n", &ini, error, sizeof error)) {
         printf("FAIL the settings: %s\n", error);
         return 1;
     }
@@ -380,8 +380,8 @@ int main() {
     for (size_t i = 0; i < MODELS; i++) {
         g_models[i].scene = &g_world;
     }
-    const WSModIniSection section = {.ini = &ini, .name = "parallel_poses"};
-    wsmod_parallel_poses_feature.apply(&section);
+    const WSModIniSection section = {.ini = &ini, .name = "pose_cull"};
+    wsmod_pose_cull_feature.apply(&section);
     if (!g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;

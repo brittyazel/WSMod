@@ -99,10 +99,10 @@ host_tests = [
      files(src / 'performance/parallel_draws/view_array.c')],
     ['parallel_draws/work_plan', 'performance/parallel_draws/test_work_plan.c',
      files(src / 'performance/parallel_draws/work_plan.c')],
-    ['parallel_poses/model_set', 'performance/parallel_poses/test_model_set.c',
-     files(src / 'performance/parallel_poses/model_set.c')],
-    ['parallel_poses/options', 'performance/parallel_poses/test_options.c',
-     files(src / 'performance/parallel_poses/options.c')],
+    ['pose_cull/model_set', 'performance/pose_cull/test_model_set.c',
+     files(src / 'performance/pose_cull/model_set.c')],
+    ['pose_cull/options', 'performance/pose_cull/test_options.c',
+     files(src / 'performance/pose_cull/options.c')],
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
@@ -199,12 +199,12 @@ test_d3d11_hooks = executable(
     build_by_default : false
 )
 
-# the test of which characters parallel_poses leaves out, on stand-ins for the game's functions
-test_parallel_poses = executable(
-    'test_parallel_poses', 'wine/parallel_poses/test_parallel_poses.c', 'support/check.c',
-    files(src / 'performance/parallel_poses/distance_poses.c', src / 'performance/parallel_poses/game_model.c',
-          src / 'performance/parallel_poses/model_set.c', src / 'performance/parallel_poses/options.c',
-          src / 'performance/parallel_poses/parallel_poses.c', src / 'performance/parallel_poses/unseen_characters.c',
+# the test of which characters pose_cull leaves out, on stand-ins for the game's functions
+test_pose_cull = executable(
+    'test_pose_cull', 'wine/pose_cull/test_pose_cull.c', 'support/check.c',
+    files(src / 'performance/pose_cull/distance_poses.c', src / 'performance/pose_cull/game_model.c',
+          src / 'performance/pose_cull/model_set.c', src / 'performance/pose_cull/options.c',
+          src / 'performance/pose_cull/pose_cull.c', src / 'performance/pose_cull/unseen_characters.c',
           src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c', src / 'utils/ini.c',
           src / 'utils/interval.c', src / 'utils/shadow_reach.c', src / 'utils/text.c'),
     include_directories : test_inc,
@@ -234,8 +234,8 @@ if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks, test_parallel_poses, test_scene_view, test_blob_draws],
-        depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_parallel_poses,
+                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws],
+        depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws],
         suite : 'wine', is_parallel : false, timeout : 300
     )

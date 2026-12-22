@@ -6,8 +6,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_PARALLEL_POSES_MODEL_SET_H
-#define WSMOD_PARALLEL_POSES_MODEL_SET_H
+#ifndef WSMOD_POSE_CULL_MODEL_SET_H
+#define WSMOD_POSE_CULL_MODEL_SET_H
 
 #include <stddef.h>
 #include <stdint.h>
