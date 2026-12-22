@@ -53,7 +53,7 @@ typedef struct {
 /// @param now_ms  The time now, in milliseconds.
 /// @param kept    Whether the last map is still there to use.
 /// @return What to do.
-[[nodiscard]] WSModShadowReuseAnswer wsmod_shadow_reuse_step(WSModShadowReuse* reuse,
+[[nodiscard]] WSModShadowReuseAnswer wsmod_reuse_rule_step(WSModShadowReuse* reuse,
                                                              const WSModShadowReuseCamera* camera, double now_ms,
                                                              bool kept);
 

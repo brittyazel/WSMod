@@ -5,6 +5,7 @@
 
 #include "shadow_map_pass.h"
 
+#include "raster_states.h"
 #include "shadow_log.h"
 
 #include "../../platform/com.h"
@@ -50,63 +51,6 @@ static ULONGLONG g_rec_next_log;
 static int g_logged_bias[LOGGED_BIASES][2];
 static unsigned g_logged_biases;
 static_assert(WSMOD_SHADOW_MAP_PASS_BIASES_SIZE >= LOGGED_BIASES * 24 + 8, "room for every pair");
-
-// the game's rasterizer states for the map, each with the depth bias made smaller for the zoom: the game keeps few
-#define BIASED_STATES 8
-
-static struct {
-    ID3D11RasterizerState* game; // with a reference, so its address is not reused for another
-    int bias;
-    ID3D11RasterizerState* ours;
-} g_biased[BIASED_STATES];
-
-static unsigned g_biased_next;
-static SRWLOCK g_biased_lock = SRWLOCK_INIT; // recordings on other threads ask for them too
-
-/// The game's rasterizer state with the depth bias `bias`, made once. Call with g_biased_lock held.
-///
-/// @param game  The game's rasterizer state.
-/// @param bias  The depth bias ours has.
-/// @return Ours, kept by g_biased (no reference for the caller); nullptr if it could not be made.
-static ID3D11RasterizerState* biased_state_locked(ID3D11RasterizerState* game, const int bias) {
-    for (unsigned i = 0; i < BIASED_STATES; i++) {
-        if (g_biased[i].game == game && g_biased[i].bias == bias) {
-            return g_biased[i].ours;
-        }
-    }
-    D3D11_RASTERIZER_DESC desc;
-    ID3D11RasterizerState_GetDesc(game, &desc);
-    desc.DepthBias = bias;
-    ID3D11RasterizerState* ours = nullptr;
-    if (FAILED(ID3D11Device_CreateRasterizerState(g_device, &desc, &ours)) || !ours) {
-        return nullptr;
-    }
-    const unsigned slot = g_biased_next;
-    g_biased_next = (slot + 1) % BIASED_STATES;
-    WSMOD_RELEASE(g_biased[slot].game);
-    WSMOD_RELEASE(g_biased[slot].ours);
-    ID3D11RasterizerState_AddRef(game);
-    g_biased[slot].game = game;
-    g_biased[slot].bias = bias;
-    g_biased[slot].ours = ours;
-    return ours;
-}
-
-/// biased_state_locked, under g_biased_lock, with a reference for the caller: another thread may replace the state's
-/// slot before the caller binds it.
-///
-/// @param game  The game's rasterizer state.
-/// @param bias  The depth bias ours has.
-/// @return Ours, with a reference; nullptr if it could not be made.
-static ID3D11RasterizerState* biased_state(ID3D11RasterizerState* game, const int bias) {
-    AcquireSRWLockExclusive(&g_biased_lock);
-    ID3D11RasterizerState* ours = biased_state_locked(game, bias);
-    if (ours) {
-        ID3D11RasterizerState_AddRef(ours);
-    }
-    ReleaseSRWLockExclusive(&g_biased_lock);
-    return ours;
-}
 
 /// The game's viewport `game` made to fill our map (which may be larger than the game's) and zoomed onto the shadows'
 /// reach.
@@ -176,7 +120,8 @@ static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game, WSMo
             g_logged_biases++;
         }
     }
-    ID3D11RasterizerState* ours = bias != desc.DepthBias ? biased_state(game, bias) : nullptr;
+    const WSModRasterChange change = {.depth_bias = bias};
+    ID3D11RasterizerState* ours = bias != desc.DepthBias ? wsmod_raster_states_get(g_device, game, change) : nullptr;
     if (!ours) {
         ID3D11RasterizerState_Release(game);
         return;

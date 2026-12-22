@@ -3,16 +3,14 @@
 // Every 10 seconds it reads back and logs the shadowed lighting's cb1 and cb0 (cb0 rows 10-12 turn view-space
 // directions into world space) with what they mean, and the filter's and the character map's counts; every minute it
 // catches the first draws that render the map (the game renders it before the lighting, so in a later frame) and logs
-// their vertex shaders' constants (where the matrix that renders the map must be), depth bias and viewport. When the
-// file wsmod\dump_shadow_draws is made, it logs every draw of the next shadow pass (the census), to find which draws
-// are characters, and deletes the file. It also logs, once each, the pixel shaders that have the map bound without
-// declaring a comparison sampler. Shaders are named by their DXBC checksum, noted as the game makes them.
+// their vertex shaders' constants (where the matrix that renders the map must be), depth bias and viewport. It also
+// logs, once each, the pixel shaders that have the map bound without declaring a comparison sampler, named by their
+// DXBC checksum, noted as the game makes them.
 //
-// What it needs of the rest of the feature (the game's own state under the map pass, and which draws are
-// characters') comes through WSModShadowLogHooks. Every call is on the thread that renders, with the game's immediate
-// context, but two: wsmod_shadow_log_shader_made, on whichever thread makes the shader; and wsmod_shadow_log_on, read
-// from any thread (as shaders and textures are made, and by draws recorded on other threads), a plain flag that only
-// the thread that renders turns off.
+// The game's own state under the map pass comes through a WSModShadowLogGameMapState. Every call is on the thread
+// that renders, with the game's immediate context, but two: wsmod_shadow_log_shader_made, on whichever thread makes
+// the shader; and wsmod_shadow_log_on, read from any thread (as shaders and textures are made, and by draws recorded
+// on other threads), a plain flag that only the thread that renders turns off.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -36,17 +34,6 @@
 typedef void WSModShadowLogGameMapState(ID3D11DeviceContext* c, D3D11_RASTERIZER_DESC* raster, bool* have_raster,
                                         D3D11_VIEWPORT* viewport);
 
-/// Whether the draw now made is a character's into the character map.
-///
-/// @return True if it is.
-typedef bool WSModShadowLogIsCharacter();
-
-/// What the diagnostic asks of the rest of the feature.
-typedef struct {
-    WSModShadowLogGameMapState* game_map_state;
-    WSModShadowLogIsCharacter* is_character;
-} WSModShadowLogHooks;
-
 /// Call from the feature's apply, with debug_log_shadow on.
 void wsmod_shadow_log_enable();
 
@@ -57,13 +44,13 @@ void wsmod_shadow_log_enable();
 
 /// Call when the game makes its device.
 ///
-/// @param device     The game's device.
-/// @param context1   Its immediate context's ID3D11DeviceContext1, for constant buffers bound with an offset. May be
-///                   nullptr.
-/// @param constants  Reads the game's constants (d3d11/constants). May be nullptr: copied directly.
-/// @param hooks      What it asks of the rest of the feature; kept.
+/// @param device          The game's device.
+/// @param context1        Its immediate context's ID3D11DeviceContext1, for constant buffers bound with an offset. May
+///                        be nullptr.
+/// @param constants       Reads the game's constants (d3d11/constants). May be nullptr: copied directly.
+/// @param game_map_state  Gives the game's own state for a draw into the map.
 void wsmod_shadow_log_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1,
-                                  WSModD3D11Constants* constants, const WSModShadowLogHooks* hooks);
+                                  WSModD3D11Constants* constants, WSModShadowLogGameMapState* game_map_state);
 
 /// When the game makes a shader (on any thread): notes its checksum, to name it in the log, if on.
 ///
@@ -71,10 +58,6 @@ void wsmod_shadow_log_device_made(ID3D11Device* device, ID3D11DeviceContext1* co
 /// @param bytecode  Its DXBC bytecode.
 /// @param size      Its size in bytes.
 void wsmod_shadow_log_shader_made(ID3D11DeviceChild* shader, const void* bytecode, SIZE_T size);
-
-/// When the game binds the map to render it: if the census's trigger file is there, deletes it and logs every draw of
-/// this pass.
-void wsmod_shadow_log_map_bound();
 
 /// Before each of the game's draws: logs what has reached the CPU, and catches the draws into the map when armed.
 ///

@@ -26,7 +26,7 @@ SHADERS = [
         ('apply_ps', 'ps_5_0', 'ssao_apply_ps'),
         ('direct_ps', 'ps_5_0', 'ssao_direct_ps'),
     ]),
-    ('src/graphics/shadows/shadows.hlsl', 'src/graphics/shadows/shadows_shaders.h', [
+    ('src/graphics/shadows/shadow_refit.hlsl', 'src/graphics/shadows/shadow_refit_shaders.h', [
         ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
         ('probe_cs', 'cs_5_0', 'shadows_probe_cs'),
     ]),

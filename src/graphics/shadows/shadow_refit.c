@@ -8,7 +8,7 @@
 
 #include "shadow_log.h"
 #include "shadow_map_pass.h"
-#include "shadows_shaders.h"
+#include "shadow_refit_shaders.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"

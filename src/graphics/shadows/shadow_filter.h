@@ -23,7 +23,7 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
-/// The character map, for the filter's shadow that takes sky light.
+/// The character map, for the filter: the shadows of the characters around the player.
 typedef struct {
     ID3D11ShaderResourceView* view; ///< The character map, bound as t11; nullptr: none for this draw.
     float window[4]; ///< Its uv from the map's: uv * [0] + ([1], [2]) (a window around the player).

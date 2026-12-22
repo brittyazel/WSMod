@@ -1,4 +1,4 @@
-// shadows.hlsl - the compute shaders of the shadows feature: the refit's correction of the shadow-map lookup, and
+// shadow_refit.hlsl - the compute shaders of the shadows feature: the refit's correction of the shadow-map lookup, and
 // the camera probe
 //
 // The shadow map is rendered through a viewport `scale` times its size, placed so that what is near the camera fills
@@ -17,7 +17,7 @@
 //
 // The shadow filter's shaders are in shadow_filter.hlsl.
 //
-// Compiled ahead of time into shadows_shaders.h by tools/build_shaders.py.
+// Compiled ahead of time into shadow_refit_shaders.h by tools/build_shaders.py.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

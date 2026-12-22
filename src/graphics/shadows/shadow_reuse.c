@@ -60,7 +60,7 @@ static bool use_again(const bool kept, const float* inverse, const float* projec
     memcpy(camera.eye, inverse + 12, sizeof camera.eye);
     camera.projection[0] = projection[0];
     camera.projection[1] = projection[5];
-    const WSModShadowReuseAnswer answer = wsmod_shadow_reuse_step(&g_reuse, &camera,
+    const WSModShadowReuseAnswer answer = wsmod_reuse_rule_step(&g_reuse, &camera,
                                                                   wsmod_clock_ms(wsmod_clock_ticks()),
                                                                   kept && !g_off_switch.on);
     g_answers[answer]++;

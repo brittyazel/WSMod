@@ -33,7 +33,7 @@
 #include "shadows.h"
 
 #include "blob_draws.h"
-#include "blob_shadow.h"
+#include "blob_texture.h"
 #include "options.h"
 #include "shader_scan.h"
 #include "shadow_characters.h"
@@ -113,17 +113,6 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
     }
 }
 
-/// When the game makes a vertex shader: with debug_log_shadow notes its checksum, to name it in the census.
-///
-/// @param device    Unused.
-/// @param bytecode  Its DXBC bytecode.
-/// @param size      Its size in bytes.
-/// @param shader    The shader made.
-static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
-                               ID3D11VertexShader* shader) {
-    wsmod_shadow_log_shader_made((ID3D11DeviceChild*)shader, bytecode, size);
-}
-
 /// wsmod\skip_far_shadows_off: everything is drawn into the map, however far its shadow falls, while it is there.
 static WSModFileSwitch g_far_shadows_switch;
 
@@ -144,9 +133,9 @@ static void tell_shadow_distance() {
 }
 
 /// When the game sets its targets: puts its own state back if the map pass was on, and notes whether the depth target
-/// is the shadow map (recognising a new one by its format and size). When it is: the census check, the timings, the
-/// zoom fixed, and the character map no longer used until its characters are drawn; or, when only they are rendered,
-/// the zoom and the character map kept.
+/// is the shadow map (recognising a new one by its format and size). When it is: the timings, the zoom fixed, and the
+/// character map no longer used until its characters are drawn; or, when only they are rendered, the zoom and the
+/// character map kept.
 ///
 /// @param c        The immediate context.
 /// @param count    How many render targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (nothing done).
@@ -195,7 +184,6 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         if (wsmod_shadow_characters_alone()) {
             return; // the map stays as it was drawn, with its zoom
         }
-        wsmod_shadow_log_map_bound();
         wsmod_shadow_refit_map_bound(c, g_map_size, game_map_size());
         wsmod_shadow_characters_map_bound();
         tell_shadow_distance();
@@ -263,8 +251,9 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     wsmod_shadow_cost_draw_seen(c, g_into_map);
     wsmod_shadow_filter_draw_seen(c);
     // the diagnostic first: it logs what the game bound, not what the refit gives the draw
-    wsmod_shadow_log_before_draw(c, g_into_map);
-    if (wsmod_shadow_characters_drawing()) {
+    const bool characters = wsmod_shadow_characters_drawing();
+    wsmod_shadow_log_before_draw(c, g_into_map && !characters);
+    if (characters) {
         wsmod_shadow_characters_before_draw(c); // into the character map: not the map's viewport
         return nullptr;
     }
@@ -297,31 +286,15 @@ static void after_draw(ID3D11DeviceContext* c) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// the game's blob shadow (see blob_shadow.h)
+// the game's textures and device
 
-static unsigned char g_clear_texels[WSMOD_BLOB_SHADOW_SIZE * WSMOD_BLOB_SHADOW_SIZE * 4]; // all 0
-static D3D11_SUBRESOURCE_DATA g_clear_levels[WSMOD_BLOB_SHADOW_MIPS];
-static atomic_uint g_blobs_hidden;
-static atomic_uint g_blob_lookalikes; // with debug_log_shadow: 128x128 textures that were not it, logged
-
-/// Whether a format has four bytes a texel (the RGBA8 and BGRA8 kinds), as the blob shadow's does.
-///
-/// @param format  The texture's format.
-/// @return True for those formats.
-static bool four_bytes(const DXGI_FORMAT format) {
-    return format == DXGI_FORMAT_R8G8B8A8_TYPELESS || format == DXGI_FORMAT_R8G8B8A8_UNORM ||
-        format == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || format == DXGI_FORMAT_B8G8R8A8_TYPELESS ||
-        format == DXGI_FORMAT_B8G8R8A8_UNORM || format == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
-}
-
-/// When the game makes a texture: the shadow map is made map_size texels across; the blob shadow is made from clear
-/// texels: all 0, as the corners of the game's own disc are, which never show. (White with alpha 0 drew the whole
-/// square black: the game darkens more where the texture is brighter.) Our own textures never come here: they are made
-/// with wsmod_d3d11_create_texture_2d, without the hook.
+/// When the game makes a texture: the shadow map is made map_size texels across, and the blob shadow clear
+/// (blob_texture). Our own textures never come here: they are made with wsmod_d3d11_create_texture_2d, without the
+/// hook.
 ///
 /// @param desc     The texture's description, which this may change (the map's size).
 /// @param initial  The data it is made from; nullptr if none.
-/// @return g_clear_levels for the blob shadow, else nullptr (the game's own data).
+/// @return Clear texels for the blob shadow, else nullptr (the game's own data).
 static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
                                                     const D3D11_SUBRESOURCE_DATA* initial) {
     if (g_map_wanted && !initial && desc->Format == DXGI_FORMAT_R16_TYPELESS &&
@@ -335,31 +308,8 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
         desc->Height = g_map_wanted;
         return nullptr;
     }
-    if (!initial || desc->Width != WSMOD_BLOB_SHADOW_SIZE || desc->Height != WSMOD_BLOB_SHADOW_SIZE ||
-        desc->ArraySize != 1 || desc->MipLevels > WSMOD_BLOB_SHADOW_MIPS || !four_bytes(desc->Format)) {
-        return nullptr;
-    }
-    if (!wsmod_blob_shadow_is(desc->Width, desc->Height, initial[0].pSysMem, initial[0].SysMemPitch)) {
-        if (wsmod_shadow_log_on() && atomic_fetch_add(&g_blob_lookalikes, 1) < 8) {
-            wsmod_log("shadows: a 128x128 texture (format %u, %u mip levels) that is not the blob shadow: hash 0x%08x",
-                      (unsigned)desc->Format, desc->MipLevels,
-                      initial[0].pSysMem && initial[0].SysMemPitch >= 512
-                          ? wsmod_blob_shadow_hash(initial[0].pSysMem, 512, 128, initial[0].SysMemPitch)
-                          : 0u);
-        }
-        return nullptr;
-    }
-    if (atomic_fetch_add(&g_blobs_hidden, 1) == 0) {
-        wsmod_log("shadows: the game made its blob shadow texture (format %u); it is made clear, so characters keep "
-                  "only their real shadow", (unsigned)desc->Format);
-    }
-    wsmod_blob_draws_set_clear(true);
-    return g_clear_levels;
+    return wsmod_blob_texture_making(desc, initial);
 }
-
-static const WSModShadowLogHooks LOG_HOOKS = {
-        .game_map_state = wsmod_shadow_map_pass_game_state, .is_character = wsmod_shadow_characters_drawing,
-    };
 
 /// When the game makes its device: kept, with its immediate context's ID3D11DeviceContext1, and passed to the filter;
 /// the GPU timer made for debug_log_cost.
@@ -376,7 +326,8 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_gpu_note_ghost(device, "shadows");
     wsmod_shadow_cost_device_made(device);
     wsmod_shadow_filter_device_made(device, g_context1, g_ambient);
-    wsmod_shadow_log_device_made(device, g_context1, g_constants, &LOG_HOOKS);
+    wsmod_shadow_log_device_made(device, g_context1, g_constants,
+                                 wsmod_shadow_map_pass_game_state);
     wsmod_shadow_characters_device_made(device, immediate);
     wsmod_shadow_refit_device_made(device, g_context1, g_constants);
     wsmod_shadow_map_pass_device_made(device);
@@ -457,7 +408,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
 
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .device_lost = device_lost, .pixel_shader_made = pixel_shader_made,
-        .vertex_shader_made = vertex_shader_made, .texture_making = texture_making,
+        .texture_making = texture_making,
         .before_draw = before_draw,
         .after_draw = after_draw, .before_set_targets = before_set_targets,
         .leave_out_clear_depth = leave_out_clear_depth, .after_played_back = after_played_back,
@@ -492,12 +443,6 @@ static void apply(const WSModIniSection* settings) {
     g_map_wanted = map_size;
     if (log_shadow) {
         wsmod_shadow_log_enable();
-    }
-    for (UINT level = 0; level < WSMOD_BLOB_SHADOW_MIPS; level++) {
-        const D3D11_SUBRESOURCE_DATA clear_level = {
-                .pSysMem = g_clear_texels, .SysMemPitch = (WSMOD_BLOB_SHADOW_SIZE >> level) * 4,
-            };
-        g_clear_levels[level] = clear_level;
     }
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;

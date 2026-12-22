@@ -7,6 +7,7 @@
 
 #include "close_up.h"
 #include "pass_items.h"
+#include "raster_states.h"
 #include "shadow_cost.h"
 #include "shadow_log.h"
 #include "shadow_map_pass.h"
@@ -83,18 +84,10 @@ static WSModPassItems g_items;
 // while the characters are drawn: what is bound for them, and what the game bound last
 static bool g_drawing;
 static ID3D11RasterizerState* g_game_raster; ///< With a reference; nullptr for the default state.
-static ID3D11RasterizerState* g_our_raster; ///< Identity only: kept by g_rasters.
+static ID3D11RasterizerState* g_our_raster; ///< Identity only: the context keeps it.
 static D3D11_VIEWPORT g_game_viewport;
 static ID3D11RenderTargetView* g_game_targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]; ///< With references.
 static ID3D11DepthStencilView* g_game_depth; ///< With a reference.
-
-/// The game's rasterizer states for the shadow map, and ours made from each: the game keeps few.
-static constexpr size_t RASTERS = 8;
-static struct {
-    ID3D11RasterizerState* game; ///< With a reference, so its address is not reused for another.
-    ID3D11RasterizerState* ours;
-} g_rasters[RASTERS];
-static size_t g_raster_next;
 
 /// Reads a pointer.
 ///
@@ -224,36 +217,6 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         wsmod_shadow_cost_add_characters(wsmod_clock_ticks() - start, 0);
     }
     return draw_rest;
-}
-
-/// Ours for one of the game's rasterizer states: its depth bias in this map's steps, nothing clipped by depth (what is
-/// past DEPTH_M is flattened onto the map's ends) nor by a scissor.
-///
-/// @param game  The game's state.
-/// @return Ours, kept by g_rasters (no reference for the caller); nullptr if it could not be made.
-static ID3D11RasterizerState* raster_for(ID3D11RasterizerState* game) {
-    for (size_t i = 0; i < RASTERS; i++) {
-        if (g_rasters[i].game == game) {
-            return g_rasters[i].ours;
-        }
-    }
-    D3D11_RASTERIZER_DESC desc;
-    ID3D11RasterizerState_GetDesc(game, &desc);
-    desc.DepthBias = desc.DepthBias > 0 ? DEPTH_BIAS : 0;
-    desc.DepthClipEnable = FALSE;
-    desc.ScissorEnable = FALSE;
-    ID3D11RasterizerState* ours = nullptr;
-    if (FAILED(ID3D11Device_CreateRasterizerState(g_device, &desc, &ours)) || !ours) {
-        return nullptr;
-    }
-    const size_t slot = g_raster_next;
-    g_raster_next = (slot + 1) % RASTERS;
-    WSMOD_RELEASE(g_rasters[slot].game);
-    WSMOD_RELEASE(g_rasters[slot].ours);
-    ID3D11RasterizerState_AddRef(game);
-    g_rasters[slot].game = game;
-    g_rasters[slot].ours = ours;
-    return ours;
 }
 
 /// Remembers the targets bound now as the game's, in place of those remembered before, and binds the character map.
@@ -441,9 +404,17 @@ void wsmod_shadow_characters_before_draw(ID3D11DeviceContext* c) {
     }
     WSMOD_RELEASE(g_game_raster);
     g_game_raster = raster; // keeps the reference
-    g_our_raster = raster ? raster_for(raster) : nullptr;
+    g_our_raster = nullptr;
+    if (!raster) {
+        return; // the default state: no bias, no scissor
+    }
+    D3D11_RASTERIZER_DESC desc;
+    ID3D11RasterizerState_GetDesc(raster, &desc);
+    const WSModRasterChange change = {.depth_bias = desc.DepthBias > 0 ? DEPTH_BIAS : 0, .unclipped = true};
+    g_our_raster = wsmod_raster_states_get(g_device, raster, change);
     if (g_our_raster) {
         ID3D11DeviceContext_RSSetState(c, g_our_raster);
+        ID3D11RasterizerState_Release(g_our_raster); // the context keeps it while it is bound
     }
 }
 

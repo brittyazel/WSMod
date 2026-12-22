@@ -60,16 +60,11 @@ typedef struct {
 /// The section of diagnostics.ini: the debugging keys, which fill the log.
 #define WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS \
     "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n" \
-    "# and the constants and depth bias of the draws that render the shadow map every minute, and every 5 seconds\n" \
-    "# where the player and the other bodies are, and how many characters' draws are near enough for the\n" \
-    "# character map\n" \
-    "# (with it on, creating an empty file wsmod\\dump_shadow_draws in the game folder logs every draw of the\n" \
-    "# next shadow pass, then deletes the file)\n" \
+    "# and the constants and depth bias of the draws that render the shadow map every minute\n" \
     "debug_log_shadow = no\n" \
     "# yes = log the GPU time of the game's shadow pass, of our filter and copy, and of the whole frame, and the\n" \
-    "# CPU time the features' hooks take, every 10 seconds. The character map (the characters near the player\n" \
-    "# drawn again so their shadows darken the sky's light under trees too) is left out every other 10 seconds,\n" \
-    "# to compare\n" \
+    "# CPU time the features' hooks take, every 10 seconds. The character map (the close-up that gives the player\n" \
+    "# and the characters near them a crisp shadow) is left out every other 10 seconds, to compare\n" \
     "debug_log_cost = no\n" \
     "# with parallel_draws on: yes = log every 10 seconds how the shadow map's draws recorded on other threads were\n" \
     "# given our viewport and depth bias, and one such draw and one on the main thread in detail\n" \

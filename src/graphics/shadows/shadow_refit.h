@@ -1,10 +1,10 @@
 // shadow_refit - the shadow map fitted to the ground the shadows reach, and the lighting's lookup changed to match
 //
 // The game spreads its map over about 218 m of ground while its shadows fade out by 45 m, so most texels are never
-// read. While the game renders the map, its viewport is made `scale` times larger and placed so that the ground within
-// reach of the camera fills the texture (shadow_map_pass, with the zoom from here); at each lighting draw that reads
-// the map, a compute pass (refit_cs, shadows.hlsl) copies the lighting's cb1 with its two map rows changed to match,
-// and that draw gets the copy. The game's shaders, draws and constants are otherwise its own.
+// read. While the game renders the map, its viewport is made `scale` times larger and placed so that the ground
+// within reach of the camera fills the texture (shadow_map_pass, with the zoom from here); at each lighting draw
+// that reads the map, a compute pass (refit_cs, shadow_refit.hlsl) copies the lighting's cb1 with its two map rows
+// changed to match, and that draw gets the copy. The game's shaders, draws and constants are otherwise its own.
 //
 // Where the camera is in the map, and how many uv a metre is, come from the lighting's cb1 rows 11, 12 and 14 of a
 // few frames before, read back each frame, with how far the camera is from what it looks at (probe_cs, from the

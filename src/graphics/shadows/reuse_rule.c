@@ -38,7 +38,7 @@ static bool camera_close(const WSModShadowReuseCamera* drawn, const WSModShadowR
 }
 
 /// Uses the last map again once, if it is there, new enough and drawn for nearly this camera; else notes this frame's.
-WSModShadowReuseAnswer wsmod_shadow_reuse_step(WSModShadowReuse* reuse, const WSModShadowReuseCamera* camera,
+WSModShadowReuseAnswer wsmod_reuse_rule_step(WSModShadowReuse* reuse, const WSModShadowReuseCamera* camera,
                                                const double now_ms, const bool kept) {
     WSModShadowReuseAnswer answer = WSMOD_SHADOW_REUSED;
     const double age_ms = now_ms - reuse->drawn_ms;

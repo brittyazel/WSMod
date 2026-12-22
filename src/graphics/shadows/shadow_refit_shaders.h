@@ -1,10 +1,10 @@
-// shadows_shaders.h - compiled from shadows.hlsl by tools/build_shaders.py. Do not edit; run the script.
+// shadow_refit_shaders.h - compiled from shadow_refit.hlsl by tools/build_shaders.py. Do not edit; run the script.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_SHADOWS_SHADERS_H
-#define WSMOD_SHADOWS_SHADERS_H
+#ifndef WSMOD_SHADOW_REFIT_SHADERS_H
+#define WSMOD_SHADOW_REFIT_SHADERS_H
 
 // refit_cs, cs_5_0, 716 bytes
 static const unsigned char shadows_refit_cs[] = {

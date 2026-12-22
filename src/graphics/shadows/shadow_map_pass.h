@@ -7,7 +7,7 @@
 // When the pass ends, the game's own state goes back, exactly as it had it: its engine may skip setting what it thinks
 // is still set. The immediate context's pass is kept here; each recording of the pass on another thread
 // (parallel_draws) gets a WSModShadowMapPass of its own, started from it. The biased rasterizer states are made once
-// and shared, under a lock. With debug_log_recorded it logs every 10 seconds how many recordings were given ours, and
+// and shared (raster_states). With debug_log_recorded it logs every 10 seconds how many recordings were given ours, and
 // one recorded and one immediate draw in detail.
 //
 // SPDX-License-Identifier: MIT
