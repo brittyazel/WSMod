@@ -26,7 +26,12 @@
 // a character's draw binds this much of its bone palette (cb2) or more: rigid pieces such as shoulder pads bind 16
 // rows (a few bones); props near the player come along, which the radius keeps to a few
 #define CHARACTER_MIN_BONE_ROWS 16
-#define NEAR_RADIUS_M 6.0f // only characters this near the player are drawn into the character map
+// the characters' shadows from the character map are full this near the player, and gone this far from it
+#define FULL_M 5.0f
+#define GONE_M 8.0f
+// the draws whose shadow passes the player this near are drawn into the character map: past GONE_M by about what a big
+// character's limb reaches from the bone it is placed by, so none comes or goes where its shadow shows
+#define NEAR_RADIUS_M 11.0f
 #define NEAR_SAMPLE_MS 500 // how often the characters' places are read back, at most
 // how soon the places are read back again when a pass missed one of the draws kept (the game changed the player's
 // detail level, as when the camera is pushed in by a wall)
@@ -237,10 +242,8 @@ static struct {
     bool copied[NEAR_SAMPLES]; // both its copies were whole
     UINT light_from[NEAR_SAMPLES]; // the draw whose slot holds its cb0 rows
     float rows_used[4][4]; // the lighting's rows when the copy was made
-    // the draws near the player: what each draws, which of the pass's draws with that it is, and (this pass) how many
-    // of them have been seen
+    // what the draws near the player draw, each once, and (this pass) how many draws drew it
     DrawKey kept[NEAR_KEPT];
-    UINT kept_ordinal[NEAR_KEPT];
     UINT kept_seen[NEAR_KEPT];
     UINT kept_count;
     float player[3]; // where the player was at the last copy (view space), if `have_player`
@@ -276,13 +279,31 @@ static DrawKey draw_key(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
     return key;
 }
 
+/// Whether a character's draw draws what a draw near the player drew, counting it in `seen`. Which of the pass's draws
+/// with the same buffers and counts it is does not matter: draws recorded on other threads cannot tell (the pass is
+/// shared among them), and telling it only in the passes drawn on the immediate context made a shadow blink each time
+/// the places were copied. A character far off that draws the same is drawn into the character map too, where its
+/// shadow has faded out.
+///
+/// @param key   What the draw draws.
+/// @param seen  The counts, one for each kept draw: g_near.kept_seen, or a recording's, added to it when it ends.
+/// @return True if a kept draw draws the same.
+static bool near_key(const DrawKey* key, UINT* seen) {
+    for (UINT i = 0; i < g_near.kept_count; i++) {
+        if (same_key(&g_near.kept[i], key)) {
+            seen[i]++;
+            return true;
+        }
+    }
+    return false;
+}
+
 /// At a character's draw into the map: copies what places it, while a pass is being copied, and tells whether it is one
 /// of the draws near the player.
 ///
 /// @param c     The immediate context.
 /// @param rows  How many rows of its bone palette the draw binds.
-/// @return True if it is one of the draws kept as near the player (the same key, and the same place among the pass's
-///         draws with that key).
+/// @return True if it draws what one of the draws kept as near the player drew (near_key).
 static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
     const DrawKey key = draw_key(c, wsmod_d3d11_current_draw());
     if (g_near.capturing && g_near.sampled < NEAR_SAMPLES) {
@@ -306,33 +327,7 @@ static bool near_draw(ID3D11DeviceContext* c, const UINT rows) {
         g_near.copied[i] = light_copied &&
             copy_vertex_constants(c, 2, 2, staging, at + 4 * 16, 3 * 16) == 3 * 16;
     }
-    bool is_near = false;
-    for (UINT i = 0; i < g_near.kept_count; i++) {
-        // every kept draw with the same key counts it, so each knows which of them this is
-        if (same_key(&g_near.kept[i], &key) && g_near.kept_seen[i]++ == g_near.kept_ordinal[i]) {
-            is_near = true;
-        }
-    }
-    return is_near;
-}
-
-/// For a character's draw recorded on another thread: whether it draws what a draw near the player drew, counting it in
-/// `seen`. Which of the pass's draws with the same buffers and counts it is cannot be told there (the pass is shared
-/// among threads): any of them counts, so a character far off that draws the same mesh the same way is drawn into the
-/// character map too.
-///
-/// @param key   What the draw draws.
-/// @param seen  The recording's counts, one for each kept draw, added to g_near.kept_seen when it ends.
-/// @return True if a kept draw draws the same.
-static bool near_recorded(const DrawKey* key, UINT* seen) {
-    bool is_near = false;
-    for (UINT i = 0; i < g_near.kept_count; i++) {
-        if (same_key(&g_near.kept[i], key)) {
-            seen[i]++;
-            is_near = true;
-        }
-    }
-    return is_near;
+    return near_key(&key, g_near.kept_seen);
 }
 
 /// At the lighting's first draw that reads the map: the pass is over, and its copies, if it made any, are on their way.
@@ -388,8 +383,8 @@ static void near_log(const float (*views)[3], const UINT* indices, const UINT bo
     wsmod_log("shadows: near characters: %u bodies, the first in the pass:%s", bodies, line);
 }
 
-/// If the copies are back: the player's place, and the draws within NEAR_RADIUS_M of it kept. If no body is the
-/// player's, the draws kept before stay.
+/// If the copies are back: the player's place, and what the draws whose shadow passes it within NEAR_RADIUS_M draw. If
+/// no body is the player's, what was kept before stays.
 ///
 /// @param c         The immediate context, to map the staging buffer on.
 /// @param camera_m  How far the camera is from what it looks at, for the log; 0: unknown.
@@ -425,15 +420,17 @@ static void near_read(ID3D11DeviceContext* c, const float camera_m) {
         g_near.have_player = true;
         g_near.kept_count = 0;
         for (UINT i = 0; i < g_near.sampled && g_near.kept_count < NEAR_KEPT; i++) {
-            if (!placed[i] || !wsmod_near_characters_within(views[i], centre, NEAR_RADIUS_M)) {
+            if (!placed[i] || !wsmod_near_characters_shades(views[i], centre, g_near.rows_used[2], NEAR_RADIUS_M)) {
                 continue;
             }
-            UINT ordinal = 0;
-            for (UINT j = 0; j < i; j++) {
-                ordinal += same_key(&g_near.keys[j], &g_near.keys[i]) ? 1 : 0;
+            bool kept_already = false;
+            for (UINT j = 0; j < g_near.kept_count && !kept_already; j++) {
+                kept_already = same_key(&g_near.kept[j], &g_near.keys[i]);
             }
-            g_near.kept[g_near.kept_count] = g_near.keys[i];
-            g_near.kept_ordinal[g_near.kept_count++] = ordinal;
+            if (!kept_already) {
+                g_near.kept[g_near.kept_count] = g_near.keys[i];
+                g_near.kept_count++;
+            }
         }
     }
     if (wsmod_shadow_log_on()) {
@@ -451,7 +448,7 @@ static void near_new_pass(ID3D11DeviceContext* c, const WSModShadowCharactersPla
     // a kept draw the last pass did not make: what the player draws changed, so look again soon
     bool missed = false;
     for (UINT i = 0; i < g_near.kept_count; i++) {
-        missed = missed || g_near.kept_seen[i] <= g_near.kept_ordinal[i];
+        missed = missed || g_near.kept_seen[i] == 0;
     }
     memset(g_near.kept_seen, 0, sizeof g_near.kept_seen);
     if (g_near.broken) {
@@ -611,13 +608,15 @@ void wsmod_shadow_characters_lit(ID3D11DeviceContext* c) {
 
 /// Its view only once made; the window always.
 WSModShadowFilterCharacters wsmod_shadow_characters_for_filter(const UINT map_size) {
-    const bool characters = g_on && g_chars.made && !g_chars.broken;
+    const bool characters = g_on && g_chars.made && !g_chars.broken && g_near.have_player;
     const WSModShadowFilterCharacters with = {
             .view = characters ? g_chars.view : nullptr,
             .window = {
                     (float)map_size / CHARACTER_MAP_SIZE, -g_chars.shift[0] / CHARACTER_MAP_SIZE,
                     -g_chars.shift[1] / CHARACTER_MAP_SIZE, 0,
                 },
+            .player = {g_near.player[0], g_near.player[1], g_near.player[2], GONE_M},
+            .fade_per_m = 1.0f / (GONE_M - FULL_M),
         };
     return with;
 }
@@ -661,7 +660,7 @@ void wsmod_shadow_characters_recorded_draw(WSModShadowCharactersRecording* recor
     UINT rows = 0;
     if (character_draw(c, recording->context1, &recording->mark, &rows)) {
         const DrawKey key = draw_key(c, draw);
-        recording->redraw = near_recorded(&key, recording->seen);
+        recording->redraw = near_key(&key, recording->seen);
     }
 }
 

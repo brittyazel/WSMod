@@ -11,10 +11,11 @@
 // Only the characters near the player are drawn into it: each redraw binds our map and the game's again, which in DXVK
 // ends and begins a render pass, and redrawing all ~475 characters' draws a frame made the shadow pass half again as
 // long. Every 500 ms, the constants that place each character's draw are copied as it is made (the game refills its
-// constant buffers during the pass, so they cannot be read later), and once they reach the CPU, the draws within 6 m
-// of the player (near_characters) are remembered by what they draw: their buffers and the call's counts, and which of
-// the draws with the same ones in the pass it was (two characters can share a mesh). Each frame, a character's draw
-// that matches one is drawn into the character map. The others' shadows take sky light by their height only.
+// constant buffers during the pass, so they cannot be read later), and once they reach the CPU, the draws whose shadow
+// passes within 11 m of the player (near_characters) are remembered by what they draw: their buffers and the call's
+// counts. Each frame, a character's draw that matches one is drawn into the character map. The filter fades its shadow
+// out between 5 and 8 m from the player, so none is seen to come or go: a hard limit had a big character's shadow
+// switch between darker and lighter as it moved. The others' shadows take sky light by their height only.
 //
 // Draws recorded on other threads (parallel_draws) get a WSModShadowCharactersRecording each, begun and ended on the
 // thread that renders; wsmod_shadow_characters_recorded_draw and _after_recorded_draw run on the recording's thread.

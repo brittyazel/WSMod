@@ -42,8 +42,9 @@ cbuffer Filter : register(b2) {
     float ambient; // how much of the sky light a full shadow takes away too (0-1)
     float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
     float characters; // 1: t11 is the character map, whose shadows take sky light whatever their height
-    float unused;
+    float character_fade; // how much of the characters' shadows fades out over each metre before character_from.w
     float4 character_window; // the character map's uv from the map's: uv * .x + .yz (a window around the player)
+    float4 character_from; // the player (view space), and how far from it, in metres, those shadows are gone
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -270,8 +271,14 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     float sky = lerp(1, lerp(1, lit, takes_sky), ambient); // the share of the sky light left
     if (by_height && characters > 0) {
         // a character under something taller (a canopy) is not in the map: its shadow comes from the character map,
-        // with its own strength (under a canopy there is only sky light for it to take)
-        sky = min(sky, lerp(1, character_lit(map, slope, turn, uv_per_m, depth_per_m), ambient));
+        // with its own strength (under a canopy there is only sky light for it to take). It fades out with the distance
+        // from the player to what it falls on: only the characters near it are in the map
+        const float away = distance(view.xyz, character_from.xyz);
+        const float near_player = saturate((character_from.w - away) * character_fade);
+        [branch] if (near_player > 0) {
+            const float left = character_lit(map, slope, turn, uv_per_m, depth_per_m);
+            sky = min(sky, lerp(1, left, ambient * near_player));
+        }
     }
     const float shadow = lerp(lit, baked, fade);
     return float2(shadow, by_height ? lerp(sky, 1, fade) : lerp(1, shadow, ambient));

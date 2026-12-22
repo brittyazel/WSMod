@@ -51,10 +51,24 @@ static void test_near_characters() {
     CHECK(wsmod_near_characters_player(bodies, 6) == 2);
     CHECK(wsmod_near_characters_player(bodies, 2) == -1);
     CHECK(wsmod_near_characters_player(bodies, 0) == -1);
+    // across the sun's rays, of any length, up to the radius; along them, any distance
     constexpr float centre[3] = {0, 0, -8};
-    constexpr float edge[3] = {0, 6, -8};
-    constexpr float past[3] = {0, 6.01f, -8};
-    CHECK(wsmod_near_characters_within(edge, centre, 6) && !wsmod_near_characters_within(past, centre, 6));
+    constexpr float sunward[3] = {0, 0.01f, 0};
+    constexpr float edge[3] = {6, 0, -8};
+    constexpr float past[3] = {6.01f, 0, -8};
+    constexpr float high_edge[3] = {-5.9f, 25, -8};
+    constexpr float low_past[3] = {0, -25, -14.1f};
+    CHECK(wsmod_near_characters_shades(edge, centre, sunward, 6));
+    CHECK(!wsmod_near_characters_shades(past, centre, sunward, 6));
+    CHECK(wsmod_near_characters_shades(high_edge, centre, sunward, 6));
+    CHECK(!wsmod_near_characters_shades(low_past, centre, sunward, 6));
+    constexpr float slanted[3] = {-0.5f, 0.7071f, -0.5f}; // as the game's sun
+    constexpr float head[3] = {-10, 14.142f, -18}; // 20 m up the ray that ends at the centre
+    constexpr float feet[3] = {-10, 0, -18}; // straight under it
+    CHECK(wsmod_near_characters_shades(head, centre, slanted, 1));
+    CHECK(!wsmod_near_characters_shades(feet, centre, slanted, 9));
+    constexpr float nowhere[3] = {0, 0, 0};
+    CHECK(!wsmod_near_characters_shades(edge, centre, nowhere, 6)); // no direction
 }
 
 /// Runs test_near_characters.

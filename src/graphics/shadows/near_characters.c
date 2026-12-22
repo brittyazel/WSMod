@@ -77,10 +77,17 @@ int wsmod_near_characters_player(const float (*views)[3], const size_t count) {
     return best;
 }
 
-/// Whether `view` is within `radius_m` of `centre`.
-bool wsmod_near_characters_within(const float view[3], const float centre[3], const float radius_m) {
-    const float x = view[0] - centre[0];
-    const float y = view[1] - centre[1];
-    const float z = view[2] - centre[2];
-    return x * x + y * y + z * z <= radius_m * radius_m;
+/// The distance squared less its part along the rays.
+bool wsmod_near_characters_shades(const float view[3], const float centre[3], const float sunward[3],
+                                  const float radius_m) {
+    float apart_squared = 0.0f;
+    float along = 0.0f;
+    float length_squared = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        const float apart = view[i] - centre[i];
+        apart_squared += apart * apart;
+        along += apart * sunward[i];
+        length_squared += sunward[i] * sunward[i];
+    }
+    return apart_squared - along * along / length_squared <= radius_m * radius_m;
 }

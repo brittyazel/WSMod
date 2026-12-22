@@ -43,12 +43,15 @@
 /// @return The player's index, or -1 if none is on the line.
 [[nodiscard]] int wsmod_near_characters_player(const float (*views)[3], size_t count);
 
-/// Whether `view` is at most `radius_m` from `centre`.
+/// Whether the shadow of something at `view` passes `centre` at most `radius_m` away: how far apart the two are across
+/// the sun's rays. How far along them does not count: the head of something tall casts its shadow metres from its feet.
 ///
-/// @param view      The point, in view-space metres.
+/// @param view      Where it is, in view-space metres.
 /// @param centre    The centre, in view-space metres.
+/// @param sunward   The direction to the sun in view space, of any length but 0 (the lighting's depth row, cb1 row 13).
 /// @param radius_m  The radius, in metres.
-/// @return True if it is that near or nearer.
-[[nodiscard]] bool wsmod_near_characters_within(const float view[3], const float centre[3], float radius_m);
+/// @return True if it passes that near or nearer; false too if a value is not a number.
+[[nodiscard]] bool wsmod_near_characters_shades(const float view[3], const float centre[3], const float sunward[3],
+                                                float radius_m);
 
 #endif
