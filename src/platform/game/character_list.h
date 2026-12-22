@@ -17,8 +17,6 @@
 constexpr size_t WSMOD_CHARACTER_LIST = 0x14a8;
 /// Where a character keeps its model (a pointer).
 constexpr size_t WSMOD_CHARACTER_MODEL = 0x20;
-/// Where a character keeps the frame it was last drawn for the camera in (int32), as the scene counts them (+0x350).
-constexpr size_t WSMOD_CHARACTER_DRAWN_FRAME = 0x3c0;
 
 /// Decides about one listed character.
 ///

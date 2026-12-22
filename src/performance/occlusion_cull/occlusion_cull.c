@@ -520,9 +520,7 @@ static void characters_listed(uint8_t* scene) {
     if ((uintptr_t)scene != atomic_load_explicit(&g_active_scene, memory_order_acquire)) {
         return;
     }
-    int32_t frame;
-    memcpy(&frame, scene + SCENE_FRAME, sizeof frame);
-    wsmod_hidden_characters_leave_out(scene, &g_map, frame);
+    wsmod_hidden_characters_leave_out(scene, &g_map);
 }
 
 /// Builds the map for this frame's camera from the newest grid, or leaves it empty and counts why.

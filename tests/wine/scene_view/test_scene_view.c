@@ -306,15 +306,15 @@ static void test_props() {
 /// @param scene  The scene.
 static void characters_listed(uint8_t* scene) {
     if (scene == g_scene) {
-        wsmod_hidden_characters_leave_out(scene, &g_map, 77);
+        wsmod_hidden_characters_leave_out(scene, &g_map);
     }
 }
 
 /// Lists a scene's characters.
 ///
 /// @param scene  The scene.
-/// @return Whether the hidden one is still listed; checks the other always is, and that the hidden one is marked as
-///         drawn exactly when it was left out.
+/// @return Whether the hidden one is still listed; checks the other always is, and that neither is marked as drawn: for
+///         one marked, the game works out its face and its whole pose for the interface.
 static bool hidden_listed(uint8_t* scene) {
     g_list_characters(scene, &g_map, 0x123456789u, g_image);
     const uint8_t* first;
@@ -325,7 +325,7 @@ static bool hidden_listed(uint8_t* scene) {
     int32_t drawn[2];
     memcpy(&drawn[0], g_characters[0] + 0x3c0, sizeof drawn[0]);
     memcpy(&drawn[1], g_characters[1] + 0x3c0, sizeof drawn[1]);
-    CHECK(drawn[0] == 0 && drawn[1] == (second ? 0 : 77));
+    CHECK(drawn[0] == 0 && drawn[1] == 0);
     return second != nullptr;
 }
 

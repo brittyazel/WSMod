@@ -1,4 +1,4 @@
-// hidden_characters.c - the test, the mark, the switch and the counts (see hidden_characters.h)
+// hidden_characters.c - the test, the switch and the counts (see hidden_characters.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -12,7 +12,6 @@
 #include <windows.h>
 
 #include <stdatomic.h>
-#include <string.h>
 
 static WSModFileSwitch g_off_switch;
 /// Hidden characters are left out this frame (set before the render starts, read by its job).
@@ -22,31 +21,20 @@ static uint64_t g_frames; ///< Since the last log (main thread).
 static atomic_ullong g_listed; ///< Characters in the camera's view...
 static atomic_ullong g_hidden; ///< ...of them, hidden.
 
-/// What the walk of the list needs to decide.
-typedef struct {
-    const WSModOcclusionMap* map;
-    int32_t frame;
-    bool leaving_out;
-} Walk;
-
-/// Decides about one character: counted when hidden, and marked as drawn when left out for it.
+/// Decides about one character, and counts it when hidden.
 ///
-/// @param context    The Walk.
-/// @param character  The character.
+/// @param context    The depth map.
+/// @param character  Unused.
 /// @param min        Its box: the smallest corner.
 /// @param max        The largest.
 /// @return True to leave it out.
-static bool leave_out(void* context, uint8_t* character, const float min[3], const float max[3]) {
-    const Walk* walk = context;
-    if (wsmod_occlusion_map_test(walk->map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
+static bool leave_out(void* context, [[maybe_unused]] uint8_t* character, const float min[3], const float max[3]) {
+    const WSModOcclusionMap* map = context;
+    if (wsmod_occlusion_map_test(map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
         return false;
     }
     atomic_fetch_add_explicit(&g_hidden, 1, memory_order_relaxed);
-    if (!walk->leaving_out) {
-        return false;
-    }
-    memcpy(character + WSMOD_CHARACTER_DRAWN_FRAME, &walk->frame, sizeof walk->frame);
-    return true;
+    return atomic_load_explicit(&g_leaving_out, memory_order_relaxed);
 }
 
 /// Its path and how often it is looked for.
@@ -65,11 +53,9 @@ void wsmod_hidden_characters_frame(const bool culling) {
 }
 
 /// Walks the list.
-void wsmod_hidden_characters_leave_out(uint8_t* scene, const WSModOcclusionMap* map, const int32_t frame) {
-    Walk walk = {
-            .map = map, .frame = frame, .leaving_out = atomic_load_explicit(&g_leaving_out, memory_order_relaxed),
-        };
-    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, leave_out, &walk);
+void wsmod_hidden_characters_leave_out(uint8_t* scene, const WSModOcclusionMap* map) {
+    void* context = (void*)map; // only read
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, leave_out, context);
     atomic_fetch_add_explicit(&g_listed, result.listed, memory_order_relaxed);
 }
 
