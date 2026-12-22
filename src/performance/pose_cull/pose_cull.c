@@ -44,9 +44,7 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_distance_poses_install()) {
         return;
     }
-    if (options.skip_unseen) {
-        wsmod_unseen_characters_install();
-    }
+    wsmod_unseen_characters_install();
     if (options.debug_log_cost && !wsmod_scene_view_watch_shadows(frame_starts)) {
         wsmod_log("pose_cull: the frames cannot be watched, no counts are logged");
     }
@@ -56,7 +54,7 @@ const WSModFeature wsmod_pose_cull_feature = {
         .name = "pose_cull",
         .enabled_by_default = true,
         .description = WSMOD_POSE_CULL_DESCRIPTION,
-        .default_settings = WSMOD_POSE_CULL_DEFAULT_SETTINGS,
+        .default_settings = nullptr,
         .diagnostics_settings = WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_POSE_CULL_KEYS,
         .apply = apply,

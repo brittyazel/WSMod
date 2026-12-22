@@ -11,21 +11,16 @@
 
 OPTIONS_READER(read_pose_cull, WSModPoseCullOptions, wsmod_pose_cull_options_read)
 
-/// Runs the checks every feature's options get, with the debug_* key only in diagnostics.ini; the defaults, a wrong
-/// flag refused, and each key read.
+/// Runs the checks every feature's options get, with the debug_* key only in diagnostics.ini (it has no other keys);
+/// the default (off), a wrong flag refused, and the key read.
 static void test_options() {
     char err[256];
-    static const char texts[] = WSMOD_POSE_CULL_DEFAULT_SETTINGS
-        WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS;
-    check_options("pose_cull", WSMOD_POSE_CULL_KEYS, texts, read_pose_cull,
+    check_options("pose_cull", WSMOD_POSE_CULL_KEYS, WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS, read_pose_cull,
                   sizeof(WSModPoseCullOptions), false);
-    check_split("pose_cull", WSMOD_POSE_CULL_DEFAULT_SETTINGS, WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS);
+    check_split("pose_cull", "", WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS);
     WSModPoseCullOptions options;
-    CHECK(read_options("pose_cull", "", read_pose_cull, &options, err, sizeof err) &&
-        options.skip_unseen && !options.debug_log_cost);
-    CHECK(read_options("pose_cull", "skip_unseen = no\n", read_pose_cull, &options, err, sizeof err) &&
-        !options.skip_unseen);
-    CHECK(rejects("pose_cull", read_pose_cull, "skip_unseen = maybe\n", "line 2: skip_unseen"));
+    CHECK(read_options("pose_cull", "", read_pose_cull, &options, err, sizeof err) && !options.debug_log_cost);
+    CHECK(rejects("pose_cull", read_pose_cull, "debug_log_cost = maybe\n", "line 2: debug_log_cost"));
     CHECK(read_options("pose_cull", "debug_log_cost = yes\n", read_pose_cull, &options, err, sizeof err) &&
         options.debug_log_cost);
 }

@@ -71,8 +71,8 @@ static ListCharacters* g_list_characters;
 static QueuePose* g_queue_pose;
 static HasBone* g_has_bone;
 
-// skip_unseen's stand-ins: the game's image (only the two calls and the sun are in it), the world's drawing scene and
-// one character prop a model, the first half of them out of view
+// the stand-ins for the characters out of view: the game's image (only the two calls and the sun are in it), the
+// world's drawing scene and one character prop a model, the first half of them out of view
 static uint8_t* g_image;
 static uint8_t g_drawing_scene[0x1a00];
 static uint8_t g_world_object[0x7250];
@@ -339,7 +339,7 @@ static void test_distances() {
 
 /// The unseen half is left out of the shadow map and of the queueing by distance, never of a view's; another view,
 /// another scene and a sun not set leave nothing out.
-static void test_skip_unseen() {
+static void test_unseen() {
     g_view = 2;
     CHECK(queue_by_distance(0) == MODELS); // no shadow map yet
     CHECK(render_shadows() == MODELS / 2);
@@ -369,7 +369,7 @@ static void test_skip_unseen() {
 int main() {
     WSModIni ini;
     char error[160];
-    if (!wsmod_ini_parse("[pose_cull]\nskip_unseen = yes\ndebug_log_cost = yes\n", &ini, error, sizeof error)) {
+    if (!wsmod_ini_parse("[pose_cull]\ndebug_log_cost = yes\n", &ini, error, sizeof error)) {
         printf("FAIL the settings: %s\n", error);
         return 1;
     }
@@ -386,7 +386,7 @@ int main() {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;
     }
-    test_skip_unseen();
+    test_unseen();
     test_distances();
     wsmod_ini_free(&ini);
     return check_report();

@@ -1,5 +1,4 @@
 // unseen_characters - leaves out the poses of characters that are out of view and whose shadows cannot show
-// (skip_unseen)
 //
 // The game works out the pose of every character within a distance, in view or not, and of every one the shadow map
 // draws, which covers far more ground than the camera sees. The sun never moves, so where a shadow can fall is known:
