@@ -94,9 +94,3 @@ IUnknown* wsmod_d3d11_mark_interface_cached(WSModD3D11MarkCache* cache, ID3D11De
     }
     return value;
 }
-
-/// Releases the last object, and forgets it.
-void wsmod_d3d11_mark_cache_clear(WSModD3D11MarkCache* cache) {
-    WSMOD_RELEASE_CLEAR(cache->last);
-    cache->found = false;
-}

@@ -14,13 +14,6 @@
 #include <windows.h>
 #include <d3d11.h>
 
-/// Call to know whether the device runs on an NVIDIA graphics card with NVIDIA's own Windows driver (not under Wine,
-/// where DXVK stands in for D3D11).
-///
-/// @param device  The game's device.
-/// @return True for an NVIDIA adapter, on Windows itself.
-[[nodiscard]] bool wsmod_gpu_native_nvidia(ID3D11Device* device);
-
 /// Call when a feature that can draw the ghost starts on the game's device: the first time, on an NVIDIA
 /// card on Windows itself, logs what to do if the scene shows a ghost.
 ///

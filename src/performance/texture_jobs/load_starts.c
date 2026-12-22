@@ -387,9 +387,10 @@ static DWORD WINAPI starter(void* unused) {
             SleepConditionVariableSRW(&g_added, &g_lock, 1000, 0);
             if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
                 atomic_store(&g_off, g_off_switch.on);
-                wsmod_log("texture_jobs: load starts %s", g_off_switch.on
-                                                              ? "back on the caller's thread (wsmod\\texture_starts_off is there)"
-                                                              : "on WSMod's thread again");
+                const char* where = g_off_switch.on
+                                        ? "back on the caller's thread (wsmod\\texture_starts_off is there)"
+                                        : "on WSMod's thread again";
+                wsmod_log("texture_jobs: load starts %s", where);
             }
         }
         Start* start = &g_ring[g_head % RING];

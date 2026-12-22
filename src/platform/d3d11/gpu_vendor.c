@@ -22,8 +22,12 @@ static bool under_wine() {
     return ntdll && GetProcAddress(ntdll, "wine_get_version");
 }
 
-/// Asks the device for its DXGI adapter and compares the adapter's vendor ID with NVIDIA's.
-bool wsmod_gpu_native_nvidia(ID3D11Device* device) {
+/// Whether the device runs on an NVIDIA graphics card with NVIDIA's own Windows driver (not under Wine, where DXVK
+/// stands in for D3D11): its DXGI adapter's vendor ID is NVIDIA's.
+///
+/// @param device  The game's device.
+/// @return True for an NVIDIA adapter, on Windows itself.
+static bool native_nvidia(ID3D11Device* device) {
     if (!device || under_wine()) {
         return false;
     }
@@ -45,7 +49,7 @@ bool wsmod_gpu_native_nvidia(ID3D11Device* device) {
 /// Logs the note once for the whole process, whichever feature asks first.
 void wsmod_gpu_note_ghost(ID3D11Device* device, const char* feature) {
     static atomic_bool noted;
-    if (atomic_load(&noted) || !wsmod_gpu_native_nvidia(device) || atomic_exchange(&noted, true)) {
+    if (atomic_load(&noted) || !native_nvidia(device) || atomic_exchange(&noted, true)) {
         return;
     }
     wsmod_log("%s: the graphics card is NVIDIA's. If the scene shows a faint, warped copy of itself (a ghost) with "

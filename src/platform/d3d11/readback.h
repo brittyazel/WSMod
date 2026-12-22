@@ -5,9 +5,9 @@
 // slot's resource, and end() sets the fence and counts the slot as on its way. map() maps the oldest slot on its way
 // once its fence is reached (with D3D11_MAP_FLAG_DO_NOT_WAIT besides), and unmap() frees it. Nothing waits: a slot
 // stays taken until the GPU is done with it, and begin() returns WSMOD_D3D11_READBACK_NONE meanwhile, so the ring needs
-// as many slots as copies in flight over the frames the GPU is behind. A feature keeps whatever it wants to know about a
-// copy (what it holds, how much) in an array of its own, indexed by the slot. Used from the thread that renders, on the
-// context the copies are on.
+// as many slots as copies in flight over the frames the GPU is behind. A feature keeps whatever it wants to know about
+// a copy (what it holds, how much) in an array of its own, indexed by the slot. Used from the thread that renders, on
+// the context the copies are on.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

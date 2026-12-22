@@ -81,9 +81,4 @@ bool wsmod_d3d11_mark_set_interface(ID3D11DeviceChild* object, const GUID* guid,
 [[nodiscard]] IUnknown* wsmod_d3d11_mark_interface_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object,
                                                           const GUID* guid);
 
-/// Call to give back the reference a cache holds (it can be used again after).
-///
-/// @param cache  The cache.
-void wsmod_d3d11_mark_cache_clear(WSModD3D11MarkCache* cache);
-
 #endif
