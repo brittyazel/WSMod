@@ -7,8 +7,7 @@
 // When the pass ends, the game's own state goes back, exactly as it had it: its engine may skip setting what it thinks
 // is still set. The immediate context's pass is kept here; each recording of the pass on another thread
 // (parallel_draws) gets a WSModShadowMapPass of its own, started from it. The biased rasterizer states are made once
-// and shared (raster_states). With debug_log_recorded it logs every 10 seconds how many recordings were given ours, and
-// one recorded and one immediate draw in detail.
+// and shared (raster_states).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -35,9 +34,6 @@ typedef struct WSModShadowMapPass WSModShadowMapPass;
 /// @param device  The game's device, which makes the biased rasterizer states.
 void wsmod_shadow_map_pass_device_made(ID3D11Device* device);
 
-/// Call from the feature's apply, with debug_log_recorded on.
-void wsmod_shadow_map_pass_log_recorded();
-
 /// At each of the game's draws into the map on the immediate context: our viewport and rasterizer state (and scissor)
 /// bound, unless they still are.
 ///
@@ -62,9 +58,8 @@ void wsmod_shadow_map_pass_end(ID3D11DeviceContext* c);
 void wsmod_shadow_map_pass_game_state(ID3D11DeviceContext* c, D3D11_RASTERIZER_DESC* raster, bool* have_raster,
                                       D3D11_VIEWPORT* viewport);
 
-/// When a recording of the game's draws begins on another thread, on the thread that renders: with debug_log_recorded,
-/// the counts logged every 10 seconds; when the draws go into the map, the immediate context's pass so far, for the
-/// recording (the deferred context starts with what is bound).
+/// When a recording of the game's draws begins on another thread, on the thread that renders: if they are into the
+/// map, starts the recording's map pass from the immediate context's.
 ///
 /// @param into_map  Whether the game's depth target now is the map.
 /// @return The recording's pass, or nullptr when the draws are not into the map (or it could not be made: its draws

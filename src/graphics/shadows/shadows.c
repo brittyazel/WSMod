@@ -361,8 +361,7 @@ static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
     return !wsmod_shadow_log_on();
 }
 
-/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound). With
-/// debug_log_recorded, also logs the recordings' counts every 10 seconds.
+/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound).
 ///
 /// @param immediate  Unused.
 /// @param deferred   Unused.
@@ -431,9 +430,6 @@ static void apply(const WSModIniSection* settings) {
     const bool log_cost = options.debug_log_cost;
     const uint32_t darkness_percent = options.shadow_darkness_percent;
     const uint32_t map_size = options.map_size;
-    if (options.debug_log_recorded) {
-        wsmod_shadow_map_pass_log_recorded();
-    }
     g_ambient = (float)darkness_percent / 100.0f;
     wsmod_shadow_characters_install();
     if (options.map_size_ignored) {

@@ -9,10 +9,8 @@
 #include "shadow_log.h"
 
 #include "../../platform/com.h"
-#include "../../platform/log.h"
 
 #include <math.h>
-#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,15 +34,6 @@ struct WSModShadowMapPass {
 };
 
 static WSModShadowMapPass g_map_pass; // the immediate context's
-
-// with debug_log_recorded: how the map's draws recorded on other threads (parallel_draws) are given ours
-static bool g_log_recorded;
-static atomic_ullong g_rec_into_map; ///< Recordings begun while the map pass was on,
-static atomic_ullong g_rec_sessions; ///< of them given a map pass of their own,
-static atomic_ullong g_rec_draws; ///< and the draws they were given ours for.
-static atomic_bool g_rec_sample_due; ///< Log the next recorded draw into the map in detail,
-static atomic_bool g_imm_sample_due; ///< and the next one on the immediate context.
-static ULONGLONG g_rec_next_log;
 
 // with debug_log_shadow: the pairs of the game's depth bias and ours seen since the last refit log line
 #define LOGGED_BIASES 6
@@ -202,68 +191,6 @@ static void map_draw(ID3D11DeviceContext* c, WSModShadowMapPass* pass, const UIN
     pass->active = true;
 }
 
-/// map_draw, and with debug_log_recorded when a sample is due: the context's viewport and the pass before it, and the
-/// viewport, rasterizer state and scissor bound after it, logged.
-///
-/// @param c         The context the draw is on.
-/// @param pass      The context's map pass.
-/// @param map_size  The map's width and height, in texels; 0: unknown.
-/// @param zoom      The zoom fixed for this pass; nullptr: not zoomed.
-/// @param due       This kind of draw's sample flag (set by recorded_log), cleared when the sample is taken.
-/// @param where     Which kind of draw it is, for the log.
-static void map_draw_logged(ID3D11DeviceContext* c, WSModShadowMapPass* pass, const UINT map_size,
-                            const WSModShadowZoom* zoom, atomic_bool* due, const char* where) {
-    if (!g_log_recorded || !atomic_exchange_explicit(due, false, memory_order_relaxed)) {
-        map_draw(c, pass, map_size, zoom);
-        return;
-    }
-    D3D11_VIEWPORT before[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-    UINT before_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    ID3D11DeviceContext_RSGetViewports(c, &before_count, before);
-    const bool was_active = pass->active;
-    const bool was_swapped = pass->viewport_swapped;
-    const D3D11_VIEWPORT was_bound = pass->bound_viewport;
-    map_draw(c, pass, map_size, zoom);
-    D3D11_VIEWPORT after[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-    UINT after_count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-    ID3D11DeviceContext_RSGetViewports(c, &after_count, after);
-    ID3D11RasterizerState* raster = nullptr;
-    ID3D11DeviceContext_RSGetState(c, &raster);
-    D3D11_RASTERIZER_DESC desc = {};
-    if (raster) {
-        ID3D11RasterizerState_GetDesc(raster, &desc);
-        ID3D11RasterizerState_Release(raster);
-    }
-    const D3D11_VIEWPORT none = {};
-    const D3D11_VIEWPORT* b = before_count ? &before[0] : &none;
-    const D3D11_VIEWPORT* a = after_count ? &after[0] : &none;
-    wsmod_log("shadows: recorded check, %s (thread %lu): read %u viewports, first %.1f %.1f %.0fx%.0f; the pass was %s"
-              ", ours %s, bound %.1f %.1f %.0fx%.0f; after: %u viewports, first %.1f %.1f %.0fx%.0f, swapped %s; "
-              "rasterizer %s, depth bias %d, slope %.3f, scissor %s", where, GetCurrentThreadId(), before_count,
-              (double)b->TopLeftX, (double)b->TopLeftY, (double)b->Width, (double)b->Height,
-              was_active ? "on" : "not begun", was_swapped ? "bound" : "not bound", (double)was_bound.TopLeftX,
-              (double)was_bound.TopLeftY, (double)was_bound.Width, (double)was_bound.Height, after_count,
-              (double)a->TopLeftX, (double)a->TopLeftY, (double)a->Width, (double)a->Height,
-              pass->viewport_swapped ? "yes" : "no", raster ? (pass->raster_swapped ? "ours" : "the game's") : "none",
-              desc.DepthBias, (double)desc.SlopeScaledDepthBias, desc.ScissorEnable ? "on" : "off");
-}
-
-/// With debug_log_recorded, every 10 seconds on the thread that renders: the recordings' counts, and a sample of
-/// each kind of draw into the map asked for.
-static void recorded_log() {
-    const ULONGLONG now = GetTickCount64();
-    if (!g_log_recorded || now < g_rec_next_log) {
-        return;
-    }
-    g_rec_next_log = now + 10000;
-    wsmod_log("shadows: recorded, in 10 s: %llu recordings begun during the map pass, %llu given ours, %llu of their "
-              "draws given ours", (unsigned long long)atomic_exchange(&g_rec_into_map, 0),
-              (unsigned long long)atomic_exchange(&g_rec_sessions, 0),
-              (unsigned long long)atomic_exchange(&g_rec_draws, 0));
-    atomic_store(&g_rec_sample_due, true);
-    atomic_store(&g_imm_sample_due, true);
-}
-
 /// Puts back what the pass swapped, then forgets it.
 void wsmod_shadow_map_pass_end(ID3D11DeviceContext* c) {
     if (!g_map_pass.active) {
@@ -310,40 +237,31 @@ void wsmod_shadow_map_pass_device_made(ID3D11Device* device) {
     g_device = device;
 }
 
-/// Turns the recorded draws' log on.
-void wsmod_shadow_map_pass_log_recorded() {
-    g_log_recorded = true;
-}
-
-/// map_draw on g_map_pass, sampled for debug_log_recorded.
+/// map_draw on g_map_pass.
 void wsmod_shadow_map_pass_draw(ID3D11DeviceContext* c, const UINT map_size, const WSModShadowZoom* zoom) {
-    map_draw_logged(c, &g_map_pass, map_size, zoom, &g_imm_sample_due, "main thread");
+    map_draw(c, &g_map_pass, map_size, zoom);
 }
 
 /// A copy of g_map_pass, with a reference of its own to the game's rasterizer state.
 WSModShadowMapPass* wsmod_shadow_map_pass_recording_begin(const bool into_map) {
-    recorded_log();
     if (!into_map) {
         return nullptr;
     }
-    atomic_fetch_add_explicit(&g_rec_into_map, 1, memory_order_relaxed);
     WSModShadowMapPass* pass = calloc(1, sizeof *pass);
     if (!pass) {
         return nullptr; // its draws keep the game's state: the shadows are as without the refit for a frame
     }
     *pass = g_map_pass;
-    atomic_fetch_add_explicit(&g_rec_sessions, 1, memory_order_relaxed);
     if (pass->raster_swapped && pass->game_raster) {
         ID3D11RasterizerState_AddRef(pass->game_raster);
     }
     return pass;
 }
 
-/// map_draw on the recording's pass, sampled and counted for debug_log_recorded.
+/// map_draw on the recording's pass.
 void wsmod_shadow_map_pass_recorded_draw(WSModShadowMapPass* pass, ID3D11DeviceContext* c, const UINT map_size,
                                          const WSModShadowZoom* zoom) {
-    map_draw_logged(c, pass, map_size, zoom, &g_rec_sample_due, "recorded");
-    atomic_fetch_add_explicit(&g_rec_draws, 1, memory_order_relaxed);
+    map_draw(c, pass, map_size, zoom);
 }
 
 /// Releases its reference, and frees it.

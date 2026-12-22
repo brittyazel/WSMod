@@ -8,7 +8,7 @@
 #include <string.h>
 
 const char* const WSMOD_SHADOWS_KEYS[] = {
-        "map_size", "shadow_darkness_percent", "debug_log_cost", "debug_log_shadow", "debug_log_recorded", nullptr
+        "map_size", "shadow_darkness_percent", "debug_log_cost", "debug_log_shadow", nullptr
     };
 
 /// Starts from the defaults and reads each key that is set over them; a map_size in range but not one of the sizes
@@ -23,8 +23,7 @@ bool wsmod_shadows_options_read(const WSModIniSection* section, WSModShadowsOpti
         !wsmod_ini_section_uint(section, "shadow_darkness_percent", 0, WSMOD_SHADOWS_MAX_DARKNESS_PERCENT,
                                 &out->shadow_darkness_percent, err, err_size) ||
         !wsmod_ini_section_flag(section, "debug_log_shadow", &out->debug_log_shadow, err, err_size) ||
-        !wsmod_ini_section_flag(section, "debug_log_cost", &out->debug_log_cost, err, err_size) ||
-        !wsmod_ini_section_flag(section, "debug_log_recorded", &out->debug_log_recorded, err, err_size)) {
+        !wsmod_ini_section_flag(section, "debug_log_cost", &out->debug_log_cost, err, err_size)) {
         return false;
     }
     if (out->map_size != 0 && out->map_size != 4096 && out->map_size != 8192 && out->map_size != 16384) {
