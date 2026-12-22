@@ -9,8 +9,8 @@
 //
 // Nothing is ever drawn with an old pose: the game queues every character it lists for a view again, after the camera
 // is set, so one that comes into view (or whose shadow does) has its pose worked out in that frame whatever was left
-// out before. A bone looked up on a character left out is worked out by the lookup, as the game does for characters
-// too far to be queued; parallel_poses does those ahead on its threads, which is why this is part of it.
+// out before. A bone looked up on a character left out is worked out by the lookup, on the main thread; nearly all of
+// those lookups only told how far away it is, and distance_poses spares them, which is why this goes with it.
 //
 // Hooks FUN_1402f64d0 (build 16042), a model's queueing for its pose; and through game/scene_view, the world's shadow
 // map's render, for the camera it is drawn for, and the job that lists a view's characters. The file
@@ -22,17 +22,9 @@
 #ifndef WSMOD_PARALLEL_POSES_UNSEEN_CHARACTERS_H
 #define WSMOD_PARALLEL_POSES_UNSEEN_CHARACTERS_H
 
-#include <stdint.h>
-
-/// Call once, from parallel_poses' apply after its own hooks are in, to check the game's code and hook it. Logs what
+/// Call once, from parallel_poses' apply after distance_poses is in, to check the game's code and hook it. Logs what
 /// happened; if it cannot, the game (and the rest of parallel_poses) runs as before.
 void wsmod_unseen_characters_install();
-
-/// Call on the main thread to say whether characters may be left out: not before parallel_poses has seen the world,
-/// while it is switched off, or once the world has closed.
-///
-/// @param on  True if they may.
-void wsmod_unseen_characters_set_on(bool on);
 
 /// Call on the main thread to log what was left out since the last call, and start counting again.
 void wsmod_unseen_characters_log();

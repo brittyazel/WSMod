@@ -40,7 +40,6 @@ static QueuePose* g_real_queue_pose;
 /// Where the queueing by distance's two calls return to.
 static uintptr_t g_distance_returns[DISTANCE_CALLS];
 static WSModFileSwitch g_off_switch;
-static bool g_on; ///< parallel_poses is on, so characters may be left out (main thread).
 /// Characters are left out of the shadow map being drawn (set as its render starts, read by its job).
 static atomic_bool g_leaving_out;
 /// The models left out at the last shadow render: filled by the job while the main thread waits for it in the
@@ -60,7 +59,7 @@ static void shadow_render_starts() {
                                                                     : "on again");
     }
     wsmod_model_set_clear(&g_unseen);
-    const bool leaving_out = g_on && !g_off_switch.on;
+    const bool leaving_out = !g_off_switch.on;
     if (leaving_out) {
         g_renders++;
     }
@@ -82,7 +81,7 @@ static bool leave_out(void* context, uint8_t* character, const float min[3], con
     }
     const void* model;
     memcpy(&model, character + WSMOD_CHARACTER_MODEL, sizeof model);
-    return wsmod_model_set_add(&g_unseen, model, 0);
+    return wsmod_model_set_add(&g_unseen, model);
 }
 
 /// Once a view's characters are listed: takes the unseen ones off the shadow map's list.
@@ -107,7 +106,7 @@ static void characters_listed(uint8_t* scene) {
 static void queue_pose_detour(uint8_t* model, const int32_t on) {
     const uintptr_t returns_to = (uintptr_t)__builtin_return_address(0);
     const bool by_distance = returns_to == g_distance_returns[0] || returns_to == g_distance_returns[1];
-    if (by_distance && on != 0 && wsmod_model_set_find(&g_unseen, model, nullptr)) {
+    if (by_distance && on != 0 && wsmod_model_set_find(&g_unseen, model)) {
         atomic_fetch_add_explicit(&g_not_queued, 1, memory_order_relaxed);
         return;
     }
@@ -140,14 +139,6 @@ void wsmod_unseen_characters_install() {
     }
     wsmod_log("parallel_poses: skip_unseen: characters out of view whose shadows are too are left out of the shadow "
               "map and of the poses");
-}
-
-/// Keeps it; turning it off forgets the models left out.
-void wsmod_unseen_characters_set_on(const bool on) {
-    g_on = on;
-    if (!on) {
-        wsmod_model_set_clear(&g_unseen);
-    }
 }
 
 /// Per shadow render; nothing before the first.

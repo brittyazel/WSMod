@@ -14,7 +14,6 @@
 
 #include <windows.h>
 
-#include <stdatomic.h>
 #include <stdint.h>
 
 static constexpr uint32_t HAS_BONE_RVA = 0x2fb070;
@@ -39,11 +38,11 @@ static HasBone* g_real_has_bone;
 /// Where the two questions return to.
 static uintptr_t g_question_returns[QUESTIONS];
 static WSModFileSwitch g_off_switch;
-static atomic_bool g_on; ///< The questions are answered here (main thread writes).
 
-static uint64_t g_frames; ///< Since the last log (main thread).
-static atomic_ullong g_asked; ///< First questions, one a character...
-static atomic_ullong g_spared; ///< ...of them, those whose pose was not worked out for it.
+// since the last log (the characters' update runs on the main thread)
+static uint64_t g_frames;
+static uint64_t g_asked; ///< First questions, one a character...
+static uint64_t g_spared; ///< ...of them, those whose pose was not worked out for it.
 
 /// Replacement for FUN_1402fb070 (see HasBone): "no" to the character update when finding the bone would work out the
 /// model's pose; every other question is the game's.
@@ -57,19 +56,20 @@ static uint64_t has_bone_detour(uint8_t* model, const uint32_t bone) {
     if (!first && returns_to != g_question_returns[1]) {
         return g_real_has_bone(model, bone);
     }
-    const bool spared = atomic_load_explicit(&g_on, memory_order_relaxed) &&
-        wsmod_game_model_lookup_would_evaluate(model);
+    if (first && wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+        wsmod_log("parallel_poses: poses only to tell how far characters are: %s",
+                  g_off_switch.on ? "worked out" : "left out again");
+    }
+    const bool spared = !g_off_switch.on && wsmod_game_model_lookup_would_evaluate(model);
     if (first) {
-        atomic_fetch_add_explicit(&g_asked, 1, memory_order_relaxed);
-        if (spared) {
-            atomic_fetch_add_explicit(&g_spared, 1, memory_order_relaxed);
-        }
+        g_asked++;
+        g_spared += spared ? 1 : 0;
     }
     return spared ? 0 : g_real_has_bone(model, bone);
 }
 
 /// Checks the function's bytes and both calls', then hooks it.
-void wsmod_distance_poses_install() {
+bool wsmod_distance_poses_install() {
     bool known = wsmod_game_image_matches(HAS_BONE_RVA, HAS_BONE_BYTES, sizeof HAS_BONE_BYTES);
     for (size_t i = 0; i < QUESTIONS; i++) {
         const uint32_t question = QUESTION_RVAS[i];
@@ -79,39 +79,31 @@ void wsmod_distance_poses_install() {
     if (!known) {
         wsmod_log("parallel_poses: the character update's code is not the build this knows; poses are still worked out "
                   "to tell how far characters are");
-        return;
+        return false;
     }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_distance_poses_off", 1000);
     if (!wsmod_hook_install(HAS_BONE_RVA, (void*)has_bone_detour, (void**)&g_real_has_bone)) {
         wsmod_log("parallel_poses: hook failed; poses are still worked out to tell how far characters are");
-        return;
+        return false;
     }
-    atomic_store_explicit(&g_on, true, memory_order_relaxed);
     wsmod_log("parallel_poses: no pose is worked out only to tell how far a character is");
+    return true;
 }
 
-/// Logs a change.
+/// Counts it.
 void wsmod_distance_poses_frame() {
-    if (!g_real_has_bone) {
-        return;
-    }
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        wsmod_log("parallel_poses: poses only to tell how far characters are: %s",
-                  g_off_switch.on ? "worked out" : "left out again");
-        atomic_store_explicit(&g_on, !g_off_switch.on, memory_order_relaxed);
-    }
     g_frames++;
 }
 
 /// Per frame; nothing before the first.
 void wsmod_distance_poses_log() {
-    const uint64_t asked = atomic_exchange_explicit(&g_asked, 0, memory_order_relaxed);
-    const uint64_t spared = atomic_exchange_explicit(&g_spared, 0, memory_order_relaxed);
     if (g_frames > 0) {
         const double frames = (double)g_frames;
         wsmod_log("parallel_poses: distances: per frame (%llu frames): %.1f characters measured to a bone, %.1f to "
                   "their own point, whose poses are out of date (%s)", (unsigned long long)g_frames,
-                  (double)(asked - spared) / frames, (double)spared / frames, g_off_switch.on ? "off" : "on");
+                  (double)(g_asked - g_spared) / frames, (double)g_spared / frames, g_off_switch.on ? "off" : "on");
     }
     g_frames = 0;
+    g_asked = 0;
+    g_spared = 0;
 }

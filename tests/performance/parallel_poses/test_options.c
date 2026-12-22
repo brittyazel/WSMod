@@ -11,8 +11,8 @@
 
 OPTIONS_READER(read_parallel_poses, WSModParallelPosesOptions, wsmod_parallel_poses_options_read)
 
-/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; threads unset or auto
-/// means auto, 0 and text are refused, a number past the cap is kept as set, and the debug_* flags read.
+/// Runs the checks every feature's options get, with the debug_* key only in diagnostics.ini; the defaults, a wrong
+/// flag refused, and each key read.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS
@@ -22,20 +22,12 @@ static void test_options() {
     check_split("parallel_poses", WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS, WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS);
     WSModParallelPosesOptions options;
     CHECK(read_options("parallel_poses", "", read_parallel_poses, &options, err, sizeof err) &&
-        options.threads_auto && options.skip_unseen && !options.debug_log_cost && !options.debug_check);
-    CHECK(read_options("parallel_poses", "threads = 3\n", read_parallel_poses, &options, err, sizeof err) &&
-        !options.threads_auto && options.threads == 3);
-    CHECK(read_options("parallel_poses", "threads = AUTO\n", read_parallel_poses, &options, err, sizeof err) &&
-        options.threads_auto);
-    CHECK(rejects("parallel_poses", read_parallel_poses, "threads = 0\n", "expected auto or a number from 1"));
-    CHECK(read_options("parallel_poses", "threads = 64\n", read_parallel_poses, &options, err, sizeof err) &&
-        options.threads == 64); // too many: capped later, not refused
+        options.skip_unseen && !options.debug_log_cost);
     CHECK(read_options("parallel_poses", "skip_unseen = no\n", read_parallel_poses, &options, err, sizeof err) &&
         !options.skip_unseen);
+    CHECK(rejects("parallel_poses", read_parallel_poses, "skip_unseen = maybe\n", "line 2: skip_unseen"));
     CHECK(read_options("parallel_poses", "debug_log_cost = yes\n", read_parallel_poses, &options, err, sizeof err) &&
         options.debug_log_cost);
-    CHECK(read_options("parallel_poses", "debug_check = yes\n", read_parallel_poses, &options, err, sizeof err) &&
-        options.debug_check);
 }
 
 /// Runs test_options.

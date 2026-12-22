@@ -1,7 +1,7 @@
 // job_system - how many worker threads the game's job system was given, and the thread counts that follow it
 //
 // job_workers decides the count at startup; the performance features with a `threads` setting (parallel_draws,
-// parallel_poses, occlusion_cull, texture_jobs) size their own work by it when it is `auto`. Features never include
+// occlusion_cull, texture_jobs) size their own work by it when it is `auto`. Features never include
 // each other, so the count is kept here: job_workers runs first (performance/registry.c), says it, and the others
 // read it.
 //

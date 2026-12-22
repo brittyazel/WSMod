@@ -29,6 +29,10 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   and a job's own fields (its work pointer, its state) must not be changed. `job_signals` takes another route: it
   keeps both under the lock and skips `SetEvent` when no thread waits, with a gate kept in unused padding of the
   job's event object.
+- **Working out looked-up poses ahead on other threads** (0.1.10 to 0.2.0, removed 2026-12-22). `parallel_poses` took
+  the poses the character update looks bones up in off the main thread, up to 340 a frame. They turned out to be worked
+  out only to tell how far away a character is; not asking for them does better (`distance_poses`), and left the
+  threads nothing to do. Find out what a result is used for before making it faster to get.
 - **Skipping the poses of hidden models** (2026-12-19). Hidden models' poses cost about 0.19 ms of the main thread
   a frame in a crowd, out of about 2.5 ms for all poses. Not worth the risk of a model drawn with an old pose.
   (That counted only models neither the camera nor the shadow map drew. Characters the shadow map draws though their

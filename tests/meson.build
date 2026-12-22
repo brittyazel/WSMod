@@ -199,18 +199,14 @@ test_d3d11_hooks = executable(
     build_by_default : false
 )
 
-# the test of parallel_poses' hold on models when their scene closes, on stand-ins for the game's functions
+# the test of which characters parallel_poses leaves out, on stand-ins for the game's functions
 test_parallel_poses = executable(
     'test_parallel_poses', 'wine/parallel_poses/test_parallel_poses.c', 'support/check.c',
-    files(src / 'core/job_system.c', src / 'performance/parallel_poses/distance_poses.c',
-          src / 'performance/parallel_poses/early_poses.c',
-          src / 'performance/parallel_poses/game_model.c', src / 'performance/parallel_poses/model_set.c',
-          src / 'performance/parallel_poses/options.c', src / 'performance/parallel_poses/parallel_poses.c',
-          src / 'performance/parallel_poses/unseen_characters.c',
-          src / 'platform/clock.c', src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c',
-          src / 'platform/memory.c', src / 'platform/spin.c',
-          src / 'platform/worker_pool.c', src / 'utils/ini.c', src / 'utils/shadow_reach.c',
-          src / 'utils/text.c'),
+    files(src / 'performance/parallel_poses/distance_poses.c', src / 'performance/parallel_poses/game_model.c',
+          src / 'performance/parallel_poses/model_set.c', src / 'performance/parallel_poses/options.c',
+          src / 'performance/parallel_poses/parallel_poses.c', src / 'performance/parallel_poses/unseen_characters.c',
+          src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c', src / 'utils/ini.c',
+          src / 'utils/interval.c', src / 'utils/shadow_reach.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false
 )

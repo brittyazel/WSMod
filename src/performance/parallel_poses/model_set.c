@@ -33,7 +33,7 @@ void wsmod_model_set_clear(WSModModelSet* set) {
 }
 
 /// Probes from the first slot along the slots in use with this mark; stores the model in the first empty one.
-bool wsmod_model_set_add(WSModModelSet* set, const void* key, const uint32_t value) {
+bool wsmod_model_set_add(WSModModelSet* set, const void* key) {
     if (set->mark == 0) {
         wsmod_model_set_clear(set);
     }
@@ -48,23 +48,19 @@ bool wsmod_model_set_add(WSModModelSet* set, const void* key, const uint32_t val
         return false;
     }
     set->keys[slot] = key;
-    set->values[slot] = value;
     set->marks[slot] = set->mark;
     set->count++;
     return true;
 }
 
 /// Probes from the first slot along the slots in use with this mark until it meets the model or an empty one.
-bool wsmod_model_set_find(const WSModModelSet* set, const void* key, uint32_t* value) {
+bool wsmod_model_set_find(const WSModModelSet* set, const void* key) {
     if (set->mark == 0) {
         return false;
     }
     size_t slot = first_slot(key);
     while (set->marks[slot] == set->mark) {
         if (set->keys[slot] == key) {
-            if (value) {
-                *value = set->values[slot];
-            }
             return true;
         }
         slot = (slot + 1) & (WSMOD_MODEL_SET_SLOTS - 1);
