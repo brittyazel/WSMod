@@ -1,0 +1,145 @@
+// close_up.c - the close-up's place, matrix and lookup (see close_up.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "close_up.h"
+
+#include <math.h>
+#include <stddef.h>
+
+/// A point's clip coordinate.
+///
+/// @param to_clip  The matrix.
+/// @param point    The point.
+/// @param column   0 for x, 1 for y, 2 for the depth.
+/// @return It.
+static double clip_of(const float to_clip[4][4], const float point[3], const int column) {
+    return (double)point[0] * (double)to_clip[0][column] + (double)point[1] * (double)to_clip[1][column] +
+        (double)point[2] * (double)to_clip[2][column] + (double)to_clip[3][column];
+}
+
+/// The scale makes size_m of ground span clip space (2 units); the middle is moved to a whole texel from the origin's.
+bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const float size_m, const float depth_m,
+                          const unsigned texels, WSModCloseUp* close_up) {
+    const bool no_perspective = to_clip[0][3] == 0.0f && to_clip[1][3] == 0.0f && to_clip[2][3] == 0.0f &&
+        fabsf(to_clip[3][3] - 1.0f) < 1e-3f;
+    // clip units a metre across the ground (x and z in the world; y is up), and a metre along the depth
+    const double across = fmax(hypot((double)to_clip[0][0], (double)to_clip[2][0]),
+                               hypot((double)to_clip[0][1], (double)to_clip[2][1]));
+    const double deep = sqrt((double)to_clip[0][2] * (double)to_clip[0][2] +
+                             (double)to_clip[1][2] * (double)to_clip[1][2] +
+                             (double)to_clip[2][2] * (double)to_clip[2][2]);
+    if (!no_perspective || !(across > 0.0) || !(deep > 0.0) || !(size_m > 0.0f) || !(depth_m > 0.0f) || !texels) {
+        return false;
+    }
+    close_up->scale = 2.0 / ((double)size_m * across);
+    const double texel = 2.0 / (double)texels / close_up->scale;
+    for (int axis = 0; axis < 2; axis++) {
+        const double origin = (double)to_clip[3][axis];
+        close_up->centre[axis] = origin + round((clip_of(to_clip, at, axis) - origin) / texel) * texel;
+    }
+    // the depths from depth_m above the point to depth_m below it become 0 to 1
+    close_up->depth_scale = 1.0 / (2.0 * (double)depth_m * deep);
+    close_up->depth_move = 0.5 - clip_of(to_clip, at, 2) * close_up->depth_scale;
+    return isfinite(close_up->scale) && isfinite(close_up->centre[0]) && isfinite(close_up->centre[1]) &&
+        isfinite(close_up->depth_scale) && isfinite(close_up->depth_move);
+}
+
+/// The box's middle and half its size on each axis of the window.
+WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_clip[4][4], const float min[3],
+                                   const float max[3]) {
+    float middle[3];
+    for (int i = 0; i < 3; i++) {
+        if (!(min[i] < max[i]) || !isfinite(min[i]) || !isfinite(max[i])) {
+            return WSMOD_CLOSE_UP_OUTSIDE;
+        }
+        middle[i] = (min[i] + max[i]) * 0.5f;
+    }
+    bool inside = true;
+    for (int axis = 0; axis < 2; axis++) {
+        double half = 0.0;
+        for (int i = 0; i < 3; i++) {
+            half += fabs((double)to_clip[i][axis]) * (double)(max[i] - min[i]) * 0.5;
+        }
+        half *= close_up->scale;
+        const double away = fabs((clip_of(to_clip, middle, axis) - close_up->centre[axis]) * close_up->scale);
+        if (away - half >= 1.0) {
+            return WSMOD_CLOSE_UP_OUTSIDE;
+        }
+        inside = inside && away + half <= 1.0;
+    }
+    return inside ? WSMOD_CLOSE_UP_INSIDE : WSMOD_CLOSE_UP_OVERLAPS;
+}
+
+/// Each row's x, y and depth, moved by its share of w.
+void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]) {
+    for (int row = 0; row < 4; row++) {
+        const double w = (double)matrix[row][3];
+        for (int axis = 0; axis < 2; axis++) {
+            matrix[row][axis] = (float)(((double)matrix[row][axis] - close_up->centre[axis] * w) * close_up->scale);
+        }
+        matrix[row][2] = (float)((double)matrix[row][2] * close_up->depth_scale + close_up->depth_move * w);
+    }
+}
+
+/// How one matrix's clip coordinate is worked out from the other's: from = to * scale + move.
+///
+/// @param from    The one.
+/// @param to      The other.
+/// @param column  0 for x, 1 for y, 2 for the depth.
+/// @param scale   Receives the scale.
+/// @param move    Receives what is added.
+/// @return False if the two do not see that coordinate along the same line.
+static bool relate(const float from[4][4], const float to[4][4], const int column, double* scale, double* move) {
+    double both = 0.0;
+    double squared = 0.0;
+    for (int row = 0; row < 3; row++) {
+        both += (double)from[row][column] * (double)to[row][column];
+        squared += (double)to[row][column] * (double)to[row][column];
+    }
+    if (!(squared > 0.0) || !(both > 0.0)) {
+        return false;
+    }
+    *scale = both / squared;
+    *move = (double)from[3][column] - (double)to[3][column] * *scale;
+    double apart = 0.0;
+    for (int row = 0; row < 3; row++) {
+        const double gap = (double)from[row][column] - (double)to[row][column] * *scale;
+        apart += gap * gap;
+    }
+    return isfinite(*move) && apart < 1e-6 * *scale * *scale * squared; // a thousandth of its length
+}
+
+/// x and y must keep one scale; the depth may have another (the game fits its range to the camera's height).
+bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const float to[4][4]) {
+    double scale[3];
+    double move[3];
+    for (int column = 0; column < 3; column++) {
+        if (!relate(from, to, column, &scale[column], &move[column])) {
+            return false;
+        }
+    }
+    if (fabs(scale[0] - 1.0) > 1e-3 || fabs(scale[1] - scale[0]) > 1e-4) {
+        return false;
+    }
+    for (int axis = 0; axis < 2; axis++) {
+        close_up->centre[axis] = (close_up->centre[axis] - move[axis]) / scale[axis];
+    }
+    close_up->scale *= scale[0];
+    close_up->depth_move += move[2] * close_up->depth_scale;
+    close_up->depth_scale *= scale[2];
+    return true;
+}
+
+/// The game's u is x / 2 + 0.5 and its v is 0.5 - y / 2; the refit's are those times `zoom` plus its offsets.
+void wsmod_close_up_lookup(const WSModCloseUp* close_up, const float zoom, const float offset_u, const float offset_v,
+                           float window[4], float depth[2]) {
+    const double by = close_up->scale / (double)zoom;
+    window[0] = (float)by;
+    window[1] = (float)(0.5 - 0.5 * close_up->scale * (1.0 + close_up->centre[0]) - by * (double)offset_u);
+    window[2] = (float)(0.5 - 0.5 * close_up->scale * (1.0 - close_up->centre[1]) - by * (double)offset_v);
+    window[3] = 0.0f;
+    depth[0] = (float)close_up->depth_scale;
+    depth[1] = (float)close_up->depth_move;
+}

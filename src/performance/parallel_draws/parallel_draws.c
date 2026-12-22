@@ -77,6 +77,10 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("parallel_draws: hook failed, the game draws as before");
         return;
     }
+    if (!wsmod_render_queue_start()) {
+        wsmod_log("parallel_draws: the render queue's passes cannot be drawn; only the terrain's draws are recorded");
+        return;
+    }
     wsmod_log("parallel_draws: hooked the terrain loop and the render queue; recording starts with the first frame "
               "(%u threads besides the main one), the models' once their draw's static data is set up", threads);
 }

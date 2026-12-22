@@ -33,13 +33,20 @@
 [[nodiscard]] bool wsmod_render_queue_known();
 
 /// Call once, from the feature's apply: registers with the render queue's sort (a handler that acts only inside the
-/// runner's detour, so harmless if the feature's hooks then fail), and adds the handlers' draws and the runner to the
-/// feature's hooks, which the feature installs as one.
+/// runner's detour, so harmless if the feature's hooks then fail), and adds the handlers' draws to the feature's hooks,
+/// which the feature installs as one.
 ///
 /// @param log_cost  debug_log_cost
 /// @param census    debug_log_passes
 /// @param hooks     The feature's hook list.
 /// @return False if the sort cannot be handled (the reason is logged): nothing is added.
 [[nodiscard]] bool wsmod_render_queue_install(bool log_cost, bool census, WSModHookList* hooks);
+
+/// Call once, from the feature's apply, when those hooks are in place: draws the passes from then on. Without it the
+/// hooks change nothing.
+///
+/// @return False if the runner cannot be hooked, or another feature draws the passes (the reason is logged): the game
+///         draws them as before.
+[[nodiscard]] bool wsmod_render_queue_start();
 
 #endif

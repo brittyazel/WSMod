@@ -9,6 +9,9 @@
 //     the camera and the direction of the sunlight are known, and what casts no shadow that shows can be left out
 //     (utils/shadow_reach). One feature may have it left out in a frame: the map drawn last is then used again, since
 //     the game keeps where it lies in the world and works the rest out from each frame's camera;
+//   - FUN_14036ec90, which sets the scene to a view: in a frame that uses the last map again, one feature may have the
+//     characters around a point rendered alone, for a map of its own: the light's view is narrowed to them there, and
+//     the scene's scenery, ground and effects are left out;
 //   - FUN_14035b0e0, the job that lists the characters in a view, for either: told once it is done, a feature may take
 //     some off the list (game/character_list).
 // What is in view and what casts a shadow into view are different questions: an object left out of one list says
@@ -60,6 +63,22 @@ typedef void WSModShadowRenderStarts(bool rendered);
 /// @return True to use it again.
 typedef bool WSModShadowReuseDecision(bool kept, const float* inverse, const float* projection);
 
+/// What a feature has rendered in a frame that uses the last shadow map again: the characters around a point. Both run
+/// on the main thread. In between, the game binds its shadow map, clears it and runs the map's pass as ever: the
+/// feature keeps the map from being changed.
+typedef struct {
+    /// Runs before it.
+    ///
+    /// @param scene    The world's scene.
+    /// @param at       Receives the point, in the world.
+    /// @param reach_m  Receives how far from the line along the light through the point the view reaches, in metres.
+    /// @return False to render nothing in this frame.
+    bool (*begins)(const uint8_t* scene, float at[3], float* reach_m);
+
+    /// Runs after it, if `begins` returned true.
+    void (*ends)();
+} WSModShadowCharactersRender;
+
 /// Runs each time the characters in a scene's view have been listed, for any scene and view, on the job's thread; what
 /// queues and draws them waits for it.
 ///
@@ -69,7 +88,7 @@ typedef void WSModCharactersListed(uint8_t* scene);
 /// How many of each can be registered.
 constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 
-/// Call to check, before hooking anything, that the three functions are the build this was written for.
+/// Call to check, before hooking anything, that the four functions are the build this was written for.
 ///
 /// @return True if their first bytes are what this build has.
 [[nodiscard]] bool wsmod_scene_view_known();
@@ -78,6 +97,11 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 ///
 /// @return The scene, or nullptr before there is a world.
 [[nodiscard]] const uint8_t* wsmod_scene_view_world();
+
+/// Call to get the player's character: what draws its unit in the world (game/character_list has its layout).
+///
+/// @return It, or nullptr before there is one.
+[[nodiscard]] const uint8_t* wsmod_scene_view_player();
 
 /// Call from a feature's apply to have a say over the box test. The first call installs the hook. The handler is
 /// copied; handlers run in the order they were registered.
@@ -101,6 +125,14 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 /// @return False as wsmod_scene_view_handle_boxes, or if another feature decides already: the map is rendered every
 ///         frame.
 [[nodiscard]] bool wsmod_scene_view_reuse_shadows(WSModShadowReuseDecision* decision);
+
+/// Call from a feature's apply to have the characters around a point rendered in the frames that use the last shadow
+/// map again. The first call installs the hooks. One feature can. While it renders, wsmod_scene_view_shadow_camera
+/// returns nullptr, and those told by wsmod_scene_view_watch_shadows were told the map is not rendered.
+///
+/// @param render  What to run around it; copied.
+/// @return False as wsmod_scene_view_handle_boxes, or if another feature does already.
+[[nodiscard]] bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* render);
 
 /// Call, on the thread that renders, when what the shadow map holds may be gone (the game replaced its device): the
 /// next frame renders it.

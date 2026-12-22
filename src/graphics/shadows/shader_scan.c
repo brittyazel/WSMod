@@ -69,59 +69,10 @@ static bool program_compares(const unsigned char* code, const size_t size) {
     return false;
 }
 
-/// The first chunk named `name`, or else `other`.
-///
-/// @param bytecode  DXBC bytecode. May be nullptr.
-/// @param size      Its size in bytes.
-/// @param name      The chunk's four-character name.
-/// @param other     The name tried next; nullptr: only `name`.
-/// @param out       Receives the chunk.
-/// @return False if there is none or the blob is not well-formed DXBC.
-static bool find_chunk(const void* bytecode, const size_t size, const char* name, const char* other,
-                       WSModDxbcChunk* out) {
-    return wsmod_dxbc_valid(bytecode, size) &&
-        (wsmod_dxbc_find(bytecode, size, name, out) || (other && wsmod_dxbc_find(bytecode, size, other, out)));
-}
-
 /// The program chunk (SHDR or SHEX) declares a comparison sampler.
 bool wsmod_shader_scan_compares(const void* bytecode, const size_t size) {
     WSModDxbcChunk program;
-    return find_chunk(bytecode, size, "SHDR", "SHEX", &program) && program_compares(program.data, program.size);
-}
-
-/// Whether the signature element's semantic name, at `offset` in the chunk, is `name`.
-///
-/// @param chunk       The signature chunk's data.
-/// @param chunk_size  Its size in bytes.
-/// @param offset      The name's offset from the chunk's start.
-/// @param name        The name looked for.
-/// @return True if the whole name, with its terminator, is there within the chunk.
-static bool named(const unsigned char* chunk, const size_t chunk_size, const uint32_t offset, const char* name) {
-    const size_t length = strlen(name) + 1; // with its terminator
-    return offset <= chunk_size && chunk_size - offset >= length && memcmp(chunk + offset, name, length) == 0;
-}
-
-/// Reads the input signature: bone indices and no second texture coordinate.
-bool wsmod_shader_scan_character_vertex(const void* bytecode, const size_t size) {
-    WSModDxbcChunk signature;
-    if (!find_chunk(bytecode, size, "ISGN", nullptr, &signature) || signature.size < 8) {
-        return false;
-    }
-    const unsigned char* chunk = signature.data;
-    const size_t chunk_size = signature.size;
-    const uint32_t elements = word(chunk);
-    if (elements > 64 || 8 + (size_t)elements * 24 > chunk_size) {
-        return false;
-    }
-    bool bones = false;
-    for (uint32_t e = 0; e < elements; e++) {
-        const unsigned char* element = chunk + 8 + e * 24;
-        const uint32_t name = word(element);
-        const uint32_t index = word(element + 4);
-        if (named(chunk, chunk_size, name, "TEXCOORD") && index == 1) {
-            return false; // the environment's models
-        }
-        bones = bones || named(chunk, chunk_size, name, "BLENDINDICES");
-    }
-    return bones;
+    return wsmod_dxbc_valid(bytecode, size) &&
+        (wsmod_dxbc_find(bytecode, size, "SHDR", &program) || wsmod_dxbc_find(bytecode, size, "SHEX", &program)) &&
+        program_compares(program.data, program.size);
 }

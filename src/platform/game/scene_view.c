@@ -1,4 +1,5 @@
-// scene_view.c - the hooks on the box test, the shadow map's render and the characters' listing (see scene_view.h)
+// scene_view.c - the hooks on the box test, the shadow map's render, the scene's view and the characters' listing (see
+// scene_view.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -24,6 +25,11 @@ static constexpr uint8_t SHADOW_RENDER_BYTES[] = {
         0xff, 0x48, 0x81, 0xec, 0xf0, 0x02, 0x00, 0x00,
     };
 
+static constexpr uint32_t SET_VIEW_RVA = 0x36ec90;
+static constexpr uint8_t SET_VIEW_BYTES[] = {
+        0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x55, 0x57, 0x41, 0x56, 0x48,
+        0x8d, 0x68, 0xa9, 0x48, 0x81, 0xec, 0xd0, 0x00, 0x00, 0x00,
+    };
 static constexpr uint32_t LIST_CHARACTERS_RVA = 0x35b0e0;
 static constexpr uint8_t LIST_CHARACTERS_BYTES[] = {
         0x48, 0x89, 0x5c, 0x24, 0x10, 0x48, 0x89, 0x6c, 0x24, 0x18, 0x56, 0x41, 0x56, 0x41, 0x57, 0x48,
@@ -33,6 +39,9 @@ static constexpr uint8_t LIST_CHARACTERS_BYTES[] = {
 /// The game's world object (a pointer to it), and where it keeps its scene (a pointer).
 static constexpr uint32_t WORLD_RVA = 0xc65898;
 static constexpr size_t WORLD_SCENE = 0x7248;
+/// Where the world keeps the player's unit, and a unit its character (pointers).
+static constexpr size_t WORLD_PLAYER = 0x78;
+static constexpr size_t UNIT_CHARACTER = 0x16f0;
 /// The kind of view the scene is drawing (2: the shadow map's).
 static constexpr size_t SCENE_VIEW = 0x1818;
 static constexpr int32_t SHADOW_VIEW = 2;
@@ -42,6 +51,10 @@ static constexpr size_t SCENE_LIT_MAP = 0xda8;
 static constexpr size_t SCENE_WORLD_TO_MAP = 0xd10;
 static constexpr size_t SCENE_OWN_MAP = 0x1578;
 static constexpr size_t MATRIX_BYTES = 64;
+/// What the scene draws (bits). For the shadow map: 0x4 the ground, 0x60 the scenery, 0x1000 the effects' models; the
+/// characters are 0x880.
+static constexpr size_t SCENE_DRAWS = 0x80;
+static constexpr uint32_t DRAWS_ALL_BUT_CHARACTERS = 0x4 | 0x60 | 0x1000;
 /// The game's direction to the sun (three floats, a unit vector), set as the game starts and never changed.
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
 
@@ -61,6 +74,17 @@ typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
 /// @return An HRESULT.
 typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* inverse, const float* projection);
 
+/// FUN_14036ec90: sets the scene to a view: its matrices and frustum planes.
+///
+/// @param scene       The scene.
+/// @param view        The view matrix.
+/// @param inverse     Its inverse.
+/// @param projection  The projection.
+/// @param corners     The planes in the view's own space.
+/// @return An HRESULT.
+typedef uint64_t SetView(uint8_t* scene, const void* view, const void* inverse, const float* projection,
+                         const float* corners);
+
 /// FUN_14035b0e0: a job (one thread at a time) that lists the characters in the view being drawn. The game's function
 /// reads only the scene; the job system's other arguments are handed on as they came.
 ///
@@ -71,9 +95,11 @@ typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* in
 typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, void* passed_on);
 
 static ShadowRender shadow_render_detour;
+static SetView set_view_detour;
 static ListCharacters list_characters_detour;
 static BoxVisible* g_real_box_visible;
 static ShadowRender* g_real_shadow_render;
+static SetView* g_real_set_view;
 static ListCharacters* g_real_list_characters;
 
 /// The wrapper the box test is hooked with (box_visible_thunk below): keeps rcx, rdx, r8-r11 and xmm0-xmm5 as they
@@ -96,6 +122,16 @@ static struct {
     const void* map;
     uint8_t world_to_map[MATRIX_BYTES];
 } g_kept;
+
+static WSModShadowCharactersRender g_characters;
+static bool g_has_characters;
+/// While the characters alone are rendered (main thread): what the light's view is narrowed to.
+static struct {
+    bool on;
+    float at[3];
+    float reach_m;
+    float from_sun[3];
+} g_narrowed;
 
 /// One shadow render's camera: written by the main thread before g_shadow_scene, read by the render's jobs after it.
 static WSModShadowCamera g_shadow_camera;
@@ -213,10 +249,54 @@ static uint64_t render_world(uint8_t* scene, const float* view, const float* inv
     return result;
 }
 
+/// Replacement for FUN_14036ec90 (see SetView): while the characters alone are rendered, the light's view narrowed to
+/// what is around them. The game works out what is in it from the planes: the tiles, then the characters.
+///
+/// @param scene       The scene.
+/// @param view        The view matrix.
+/// @param inverse     Its inverse.
+/// @param projection  The projection.
+/// @param corners     The planes in the view's own space.
+/// @return What the game's function returns.
+static uint64_t set_view_detour(uint8_t* scene, const void* view, const void* inverse, const float* projection,
+                                const float* corners) {
+    const uint64_t result = g_real_set_view(scene, view, inverse, projection, corners);
+    if (g_narrowed.on) {
+        float planes[6][4];
+        memcpy(planes, scene + WSMOD_SCENE_PLANES, sizeof planes);
+        wsmod_shadow_reach_narrow(planes, g_narrowed.at, g_narrowed.from_sun, g_narrowed.reach_m);
+        memcpy(scene + WSMOD_SCENE_PLANES, planes, sizeof planes);
+    }
+    return result;
+}
+
+/// In a frame that uses the last map again: has the game's function render the characters around a point, if a feature
+/// asks for them.
+///
+/// @param scene       The world's scene.
+/// @param view        The camera's view matrix.
+/// @param inverse     Its inverse.
+/// @param projection  Its projection.
+static void render_characters(uint8_t* scene, const float* view, const float* inverse, const float* projection) {
+    if (!g_has_characters || !read_sun(g_narrowed.from_sun) ||
+        !g_characters.begins(scene, g_narrowed.at, &g_narrowed.reach_m)) {
+        return;
+    }
+    uint32_t draws;
+    memcpy(&draws, scene + SCENE_DRAWS, sizeof draws);
+    const uint32_t characters_only = draws & ~DRAWS_ALL_BUT_CHARACTERS;
+    memcpy(scene + SCENE_DRAWS, &characters_only, sizeof characters_only);
+    g_narrowed.on = true;
+    (void)g_real_shadow_render(scene, view, inverse, projection); // it waits for its jobs
+    g_narrowed.on = false;
+    memcpy(scene + SCENE_DRAWS, &draws, sizeof draws);
+    g_characters.ends();
+}
+
 /// Replacement for FUN_14036f190 (see ShadowRender). For the world's scene: asks whether the last map is used again,
-/// and tells the features. If it is, puts back what its render left and is done: the game sets the scene to the camera
-/// again after this function in any case. If not, keeps the camera's planes, which the render replaces with the
-/// light's, for as long as it runs.
+/// and tells the features. If it is, renders the characters a feature asks for, puts back what the map's render left
+/// and is done: the game sets the scene to the camera again after this function in any case. If not, keeps the
+/// camera's planes, which the render replaces with the light's, for as long as it runs.
 ///
 /// @param scene       The scene.
 /// @param view        The camera's view matrix.
@@ -235,6 +315,7 @@ static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const fl
         g_starts[i](!again);
     }
     if (again) {
+        render_characters(scene, view, inverse, projection);
         memcpy(scene + SCENE_LIT_MAP, &g_kept.map, sizeof g_kept.map);
         memcpy(scene + SCENE_WORLD_TO_MAP, g_kept.world_to_map, sizeof g_kept.world_to_map);
         return 0;
@@ -271,6 +352,7 @@ bool wsmod_scene_view_known() {
     if (!known) {
         known = wsmod_game_image_matches(BOX_VISIBLE_RVA, BOX_VISIBLE_BYTES, sizeof BOX_VISIBLE_BYTES) &&
             wsmod_game_image_matches(SHADOW_RENDER_RVA, SHADOW_RENDER_BYTES, sizeof SHADOW_RENDER_BYTES) &&
+            wsmod_game_image_matches(SET_VIEW_RVA, SET_VIEW_BYTES, sizeof SET_VIEW_BYTES) &&
             wsmod_game_image_matches(LIST_CHARACTERS_RVA, LIST_CHARACTERS_BYTES, sizeof LIST_CHARACTERS_BYTES);
     }
     return known;
@@ -285,6 +367,22 @@ const uint8_t* wsmod_scene_view_world() {
     const uint8_t* scene = nullptr;
     memcpy(&scene, *world_global + WORLD_SCENE, sizeof scene);
     return scene;
+}
+
+/// Reads the world's pointer to the player's unit, then its to its character.
+const uint8_t* wsmod_scene_view_player() {
+    uint8_t* const* world_global = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));
+    if (!world_global || !*world_global) {
+        return nullptr;
+    }
+    const uint8_t* unit = nullptr;
+    memcpy(&unit, *world_global + WORLD_PLAYER, sizeof unit);
+    if (!unit) {
+        return nullptr;
+    }
+    const uint8_t* character = nullptr;
+    memcpy(&character, unit + UNIT_CHARACTER, sizeof character);
+    return character;
 }
 
 /// Checks the game's code and hooks a function, unless it is hooked already.
@@ -347,6 +445,21 @@ bool wsmod_scene_view_reuse_shadows(WSModShadowReuseDecision* decision) {
         return false;
     }
     g_reuse = decision;
+    return true;
+}
+
+/// Hooks the render and the scene's view, then keeps the functions.
+bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* render) {
+    if (g_has_characters) {
+        wsmod_log("game/scene_view: another feature has characters rendered already");
+        return false;
+    }
+    if (!hook_once(SHADOW_RENDER_RVA, (void*)shadow_render_detour, (void**)&g_real_shadow_render) ||
+        !hook_once(SET_VIEW_RVA, (void*)set_view_detour, (void**)&g_real_set_view)) {
+        return false;
+    }
+    g_characters = *render;
+    g_has_characters = true;
     return true;
 }
 

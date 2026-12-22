@@ -28,13 +28,6 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
-/// What the refit knows of where the map is.
-typedef struct {
-    const float (*rows)[4]; ///< The lighting's cb1 rows 11-14 read back last; nullptr until some are.
-    float camera_m; ///< How far the camera is from what it looks at, from the last probe read back; 0: unknown.
-    const WSModShadowZoom* zoom; ///< The zoom fixed for this pass; nullptr: not zoomed.
-} WSModShadowRefitView;
-
 /// Call when the game makes its device.
 ///
 /// @param device     The game's device.
@@ -63,11 +56,6 @@ void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, UINT map_size, UINT ga
 ///
 /// @return The zoom, or nullptr when the map is not zoomed.
 [[nodiscard]] const WSModShadowZoom* wsmod_shadow_refit_zoom();
-
-/// Where the map is, as the refit knows it.
-///
-/// @return The rows read back, the camera's distance and the zoom.
-[[nodiscard]] WSModShadowRefitView wsmod_shadow_refit_view();
 
 /// At a lighting draw that reads the map: the first since the zoom was fixed copies its rows for the CPU; then the
 /// copies of its cb1 are made with the map rows changed to match the zoom (none changed when the zoom is off).

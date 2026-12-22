@@ -110,10 +110,12 @@ host_tests = [
      files(src / 'features/sender_tracer/options.c')],
     ['shadows/blob_shadow', 'graphics/shadows/test_blob_shadow.c',
      files(src / 'graphics/shadows/blob_shadow.c')],
-    ['shadows/near_characters', 'graphics/shadows/test_near_characters.c',
-     files(src / 'graphics/shadows/near_characters.c')],
+    ['shadows/close_up', 'graphics/shadows/test_close_up.c',
+     files(src / 'graphics/shadows/close_up.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
      files(src / 'graphics/shadows/options.c')],
+    ['shadows/pass_items', 'graphics/shadows/test_pass_items.c',
+     files(src / 'graphics/shadows/pass_items.c')],
     ['shadows/reuse_rule', 'graphics/shadows/test_reuse_rule.c',
      files(src / 'graphics/shadows/reuse_rule.c')],
     ['shadows/shader_scan', 'graphics/shadows/test_shader_scan.c',
@@ -140,7 +142,7 @@ foreach t : host_tests
              link_with : test_common,
              native : true,
              c_args : sanitize,
-             # -lm: shadow_zoom and near_characters use sqrtf, land_patch log2; -pthread: job_signals/signal_gate's
+             # -lm: shadow_zoom and close_up use sqrt, land_patch log2; -pthread: job_signals/signal_gate's
              # threads
              link_args : sanitize + ['-lm', '-pthread']
          ),

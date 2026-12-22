@@ -386,14 +386,6 @@ const WSModShadowZoom* wsmod_shadow_refit_zoom() {
     return g_zoom_on ? &g_zoom : nullptr;
 }
 
-/// The rows once any are read back, the camera's distance, and the zoom.
-WSModShadowRefitView wsmod_shadow_refit_view() {
-    const WSModShadowRefitView view = {
-            .rows = g_have_rows ? g_rows : nullptr, .camera_m = g_camera_m, .zoom = wsmod_shadow_refit_zoom(),
-        };
-    return view;
-}
-
 /// The objects are made here too: the refit makes them when the map is first rendered, and the filter needs them.
 bool wsmod_shadow_refit_lighting(ID3D11DeviceContext* c) {
     if (!make_objects()) {

@@ -729,11 +729,13 @@ static HRESULT STDMETHODCALLTYPE create_texture_2d_detour(ID3D11Device* device, 
 
 /// Whether a listener has one of the callbacks for the context's other calls.
 ///
-/// @return True if one has before_dispatch, before_clear_target, before_clear_depth or before_copy.
+/// @return True if one has before_dispatch, before_clear_target, before_clear_depth, before_copy or
+///         leave_out_clear_depth.
 static bool wants_calls() {
     for (size_t i = 0; i < g_listener_count; i++) {
         const WSModD3D11Listener* l = g_listeners[i];
-        if (l->before_dispatch || l->before_clear_target || l->before_clear_depth || l->before_copy) {
+        if (l->before_dispatch || l->before_clear_target || l->before_clear_depth || l->before_copy ||
+            l->leave_out_clear_depth) {
             return true;
         }
     }
@@ -787,7 +789,8 @@ static void STDMETHODCALLTYPE clear_target_detour(ID3D11DeviceContext* c, ID3D11
     g_real_clear_target(c, target, color);
 }
 
-/// Replacement for ClearDepthStencilView: tells the listeners' before_clear_depth about the game's, then clears.
+/// Replacement for ClearDepthStencilView: unless a listener leaves it out, tells the listeners' before_clear_depth
+/// about the game's, then clears.
 ///
 /// @param c        The context.
 /// @param target   The depth-stencil target.
@@ -796,6 +799,13 @@ static void STDMETHODCALLTYPE clear_target_detour(ID3D11DeviceContext* c, ID3D11
 /// @param stencil  The stencil value.
 static void STDMETHODCALLTYPE clear_depth_detour(ID3D11DeviceContext* c, ID3D11DepthStencilView* target,
                                                  const UINT flags, const FLOAT depth, const UINT8 stencil) {
+    if (c == atomic_load_explicit(&g_context, memory_order_relaxed) && !g_playing_back) {
+        for (size_t i = 0; i < g_listener_count; i++) {
+            if (g_listeners[i]->leave_out_clear_depth && g_listeners[i]->leave_out_clear_depth(c, target)) {
+                return;
+            }
+        }
+    }
     if (game_call(c, __builtin_return_address(0))) {
         for (size_t i = 0; i < g_listener_count; i++) {
             if (g_listeners[i]->before_clear_depth) {
@@ -1220,6 +1230,11 @@ static void hook_calls(const ID3D11DeviceContext* context) {
             wsmod_log("d3d11: could not hook %s; the features that asked are not told about it", methods[i].name);
         }
     }
+}
+
+/// g_real_clear_depth is set as its hook is installed.
+bool wsmod_d3d11_clear_depth_hooked() {
+    return g_real_clear_depth != nullptr;
 }
 
 /// The game made another device in place of its first (FUN_140276df0, build 16042: after a display error, or when its

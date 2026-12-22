@@ -93,6 +93,9 @@ typedef struct {
     /// D3D11_CLEAR_DEPTH and/or D3D11_CLEAR_STENCIL: which of `depth` and `stencil` are written.
     void (*before_clear_depth)(ID3D11DeviceContext* context, ID3D11DepthStencilView* target, UINT flags, FLOAT depth,
                                UINT8 stencil);
+    /// Before any ClearDepthStencilView on the immediate context, WSMod's own too: true to leave it out, so the target
+    /// keeps what it holds. Asking for it hooks the same calls.
+    bool (*leave_out_clear_depth)(ID3D11DeviceContext* context, ID3D11DepthStencilView* target);
     /// Before the game's CopyResource, CopySubresourceRegion or ResolveSubresource on the immediate context (`kind`
     /// says which), from `from` into `to`, as before_dispatch.
     void (*before_copy)(ID3D11DeviceContext* context, WSModD3D11CopyKind kind, ID3D11Resource* to,
@@ -264,5 +267,10 @@ HRESULT wsmod_d3d11_create_texture_2d(ID3D11Device* device, const D3D11_TEXTURE2
 /// @param context  The context.
 /// @return The interface, with a reference; nullptr if the runtime has none.
 [[nodiscard]] ID3D11DeviceContext1* wsmod_d3d11_context1(ID3D11DeviceContext* context);
+
+/// Call, once the game has its device, to learn whether leave_out_clear_depth is asked: its hook can fail alone.
+///
+/// @return True if it is.
+[[nodiscard]] bool wsmod_d3d11_clear_depth_hooked();
 
 #endif

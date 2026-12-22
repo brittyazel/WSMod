@@ -1,0 +1,81 @@
+// close_up - the sun's view of the ground around the player, close up. Pure C (host-testable).
+//
+// The game's shadow map sees about 218 m of ground through one matrix, from the world (or the camera's view space) to
+// clip space: across the ground in x and y, along the sun's rays in z, with no perspective. A close-up of it is the
+// same view with x, y and z scaled and moved, so this works out that scale and move for a square window around the
+// player, applies it to a matrix, and says how a lookup into the game's map becomes one into the close-up. The window
+// moves in whole texels, measured from where the world's origin lies on the map, so a still shadow does not shimmer as
+// the player moves.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_CLOSE_UP_H
+#define WSMOD_CLOSE_UP_H
+
+/// A close-up: clip x and y become (value - centre) * scale, and depth becomes depth * depth_scale + depth_move.
+typedef struct {
+    double centre[2];
+    double scale;
+    double depth_scale;
+    double depth_move;
+} WSModCloseUp;
+
+/// How a box lies to a close-up's window, seen along the sun's rays.
+typedef enum {
+    WSMOD_CLOSE_UP_OUTSIDE, ///< None of its shadow falls in the window.
+    WSMOD_CLOSE_UP_OVERLAPS, ///< Some of it may.
+    WSMOD_CLOSE_UP_INSIDE, ///< All of it does, wherever it lands.
+} WSModCloseUpFit;
+
+/// Call once for each shadow map to place the window.
+///
+/// @param to_clip   From the world to the game's map's clip space: a point's x is x * [0][0] + y * [1][0] +
+///                  z * [2][0] + [3][0], and so on.
+/// @param at        The point in its middle, in the world.
+/// @param size_m    How much ground it spans, in metres.
+/// @param depth_m   How far above and below the point, along the depth, casters keep their depth.
+/// @param texels    How many texels the close-up's map has across.
+/// @param close_up  Receives it.
+/// @return False if the matrix is not such a view (it has perspective, or a value is not usable).
+[[nodiscard]] bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], float size_m, float depth_m,
+                                        unsigned texels, WSModCloseUp* close_up);
+
+/// Call to learn how a box lies to the window.
+///
+/// @param close_up  The close-up.
+/// @param to_clip   The matrix it was placed with.
+/// @param min       The box's smallest corner, in the world.
+/// @param max       Its largest.
+/// @return How; outside too for a box that is not one.
+[[nodiscard]] WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_clip[4][4],
+                                                 const float min[3], const float max[3]);
+
+/// Call to turn a matrix to the game's map's clip space (from any space) into one to the close-up's.
+///
+/// @param close_up  The close-up.
+/// @param matrix    The matrix, laid out as wsmod_close_up_place's; changed.
+void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]);
+
+/// Call when the close-up was placed with the matrix of one frame, but the game's map was drawn with another's: works
+/// out the same close-up for that map's clip space. The two matrices see along the same rays at the same scale, moved.
+///
+/// @param close_up  The close-up, as placed with `from`; changed.
+/// @param from      The matrix it was placed with.
+/// @param to        The one the map was drawn with.
+/// @return False if they do not see along the same rays at the same scale: the close-up is left as it was.
+[[nodiscard]] bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const float to[4][4]);
+
+/// Call to learn how a lookup into the game's map, zoomed by the refit, becomes one into the close-up:
+/// uv * window[0] + (window[1], window[2]), and depth * depth[0] + depth[1].
+///
+/// @param close_up  The close-up.
+/// @param zoom      The refit's scale of the game's uv (1 without).
+/// @param offset_u  What it adds to u after that.
+/// @param offset_v  What it adds to v.
+/// @param window    Receives the three numbers for the uv, and 0.
+/// @param depth     Receives the two for the depth.
+void wsmod_close_up_lookup(const WSModCloseUp* close_up, float zoom, float offset_u, float offset_v, float window[4],
+                           float depth[2]);
+
+#endif

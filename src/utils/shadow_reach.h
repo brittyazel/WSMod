@@ -44,4 +44,13 @@ typedef struct {
 [[nodiscard]] bool wsmod_shadow_reach_may_show(const WSModShadowCamera* camera, const float min[3],
                                                const float max[3]);
 
+/// Call to narrow a view along the light (the shadow map's) to what lies near a line along it: its four side planes
+/// are moved in, to within `reach` of a point. The two across the light, and a side nearer already, stay.
+///
+/// @param planes     The view's six planes, unit normals outwards; changed.
+/// @param at         The point.
+/// @param direction  The light's direction, a unit vector.
+/// @param reach      How far from the line through the point the sides may be, in metres.
+void wsmod_shadow_reach_narrow(float planes[6][4], const float at[3], const float direction[3], float reach);
+
 #endif

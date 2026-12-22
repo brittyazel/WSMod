@@ -11,6 +11,8 @@
 static constexpr float BOX_MARGIN = 1.0f;
 /// Added to the distance shadows show to, in metres: it is the last frame's, and it changes with the camera.
 static constexpr float DISTANCE_MARGIN = 5.0f;
+/// A plane is a side of a view along the light if the light runs along it to within this (the sine of the angle).
+static constexpr float ALONG = 0.05f;
 
 /// For each plane: the box's corner farthest inside, where the box starts and where it ends.
 bool wsmod_shadow_reach_in_view(const float planes[6][4], const float min[3], const float max[3],
@@ -77,4 +79,19 @@ bool wsmod_shadow_reach_may_show(const WSModShadowCamera* camera, const float mi
         return false;
     }
     return wsmod_shadow_reach_in_view(camera->planes, grown_min, grown_max, camera->from_sun, INFINITY);
+}
+
+/// A side's distance made the one at which the point is `reach` inside it, if that is further in.
+void wsmod_shadow_reach_narrow(float planes[6][4], const float at[3], const float direction[3], const float reach) {
+    for (int i = 0; i < 6; i++) {
+        float* plane = planes[i];
+        const float slope = plane[0] * direction[0] + plane[1] * direction[1] + plane[2] * direction[2];
+        if (!(fabsf(slope) < ALONG)) {
+            continue; // across the light: how far up and down it the view reaches
+        }
+        const float nearer = -(plane[0] * at[0] + plane[1] * at[1] + plane[2] * at[2]) - reach;
+        if (nearer > plane[3]) {
+            plane[3] = nearer;
+        }
+    }
 }

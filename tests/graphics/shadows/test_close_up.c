@@ -1,0 +1,202 @@
+// test_close_up.c - host unit tests of `shadows`' `close_up`
+//
+// Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "support/check.h"
+#include "graphics/shadows/close_up.h"
+
+#include <math.h>
+#include <string.h>
+
+/// The game's matrix from the world to its shadow map's clip space, as read in a city (2026-12-22): x and z across the
+/// ground, y up, the sun's rays slanted.
+static const float GAME[4][4] = {
+        {0.00915f, 0.0f, 0.0f, 0.0f},
+        {0.00647f, -0.00647f, -0.000938f, 0.0f},
+        {0.0f, -0.00915f, 0.0f, 0.0f},
+        {-33.629f, -26.172f, 0.2106f, 1.0f},
+    };
+static constexpr float PLAYER[3] = {4231.0f, -804.0f, -2286.5f};
+static constexpr unsigned TEXELS = 4096;
+
+/// A point through a matrix.
+///
+/// @param matrix  The matrix.
+/// @param point   The point.
+/// @param clip    Receives x, y and the depth.
+static void through(const float matrix[4][4], const float point[3], float clip[3]) {
+    for (int i = 0; i < 3; i++) {
+        clip[i] = point[0] * matrix[0][i] + point[1] * matrix[1][i] + point[2] * matrix[2][i] + matrix[3][i];
+    }
+}
+
+/// The window spans the ground asked for with the player in its middle, to within a texel; what is up or down the sun's
+/// ray from a point falls on the same place, at another depth.
+static void test_place() {
+    WSModCloseUp close_up;
+    CHECK(wsmod_close_up_place(GAME, PLAYER, 26.0f, 80.0f, TEXELS, &close_up));
+    float matrix[4][4];
+    memcpy(matrix, GAME, sizeof matrix);
+    wsmod_close_up_apply(&close_up, matrix);
+    float clip[3];
+    through(matrix, PLAYER, clip);
+    CHECK(near(clip[0], 0.0f, 0.01f) && near(clip[1], 0.0f, 0.01f) && near(clip[2], 0.5f, 0.01f));
+    const float edge[3] = {PLAYER[0] + 13.0f, PLAYER[1], PLAYER[2] - 13.0f};
+    through(matrix, edge, clip);
+    CHECK(near(clip[0], 1.0f, 0.01f) && near(clip[1], 1.0f, 0.01f));
+    const float higher[3] = {PLAYER[0] - 0.7071f * 40, PLAYER[1] + 40, PLAYER[2] - 0.7071f * 40};
+    through(matrix, higher, clip);
+    CHECK(near(clip[0], 0.0f, 0.02f) && near(clip[1], 0.0f, 0.02f) && near(clip[2], 0.25f, 0.01f));
+}
+
+/// Moving the player moves the window by whole texels from the world's origin, so the origin's place on them is always
+/// the same.
+static void test_whole_texels() {
+    for (int step = 0; step < 50; step++) {
+        const float at[3] = {PLAYER[0] + 0.0137f * (float)step, PLAYER[1], PLAYER[2] + 0.0211f * (float)step};
+        WSModCloseUp close_up;
+        CHECK(wsmod_close_up_place(GAME, at, 26.0f, 80.0f, TEXELS, &close_up));
+        for (int axis = 0; axis < 2; axis++) {
+            const double texels = ((double)GAME[3][axis] - close_up.centre[axis]) * close_up.scale * TEXELS / 2;
+            CHECK(fabs(texels - round(texels)) < 1e-4);
+        }
+    }
+}
+
+/// The game's uv and depth of a point, zoomed as the refit does, looked up in the close-up: where its matrix puts it.
+static void test_lookup() {
+    WSModCloseUp close_up;
+    CHECK(wsmod_close_up_place(GAME, PLAYER, 26.0f, 80.0f, TEXELS, &close_up));
+    float matrix[4][4];
+    memcpy(matrix, GAME, sizeof matrix);
+    wsmod_close_up_apply(&close_up, matrix);
+    constexpr float zoom = 1.43f;
+    constexpr float offset_u = -0.18f;
+    constexpr float offset_v = -0.44f;
+    float window[4];
+    float depth[2];
+    wsmod_close_up_lookup(&close_up, zoom, offset_u, offset_v, window, depth);
+    const float points[3][3] = {
+            {PLAYER[0], PLAYER[1], PLAYER[2]}, {PLAYER[0] + 5, PLAYER[1] + 2, PLAYER[2] - 7},
+            {PLAYER[0] - 9, PLAYER[1] - 1, PLAYER[2] + 3},
+        };
+    for (int i = 0; i < 3; i++) {
+        float game[3];
+        float ours[3];
+        through(GAME, points[i], game);
+        through(matrix, points[i], ours);
+        const float u = zoom * (0.5f + game[0] * 0.5f) + offset_u;
+        const float v = zoom * (0.5f - game[1] * 0.5f) + offset_v;
+        CHECK(near(u * window[0] + window[1], 0.5f + ours[0] * 0.5f, 0.001f));
+        CHECK(near(v * window[0] + window[2], 0.5f - ours[1] * 0.5f, 0.001f));
+        CHECK(near(game[2] * depth[0] + depth[1], ours[2], 0.001f));
+    }
+}
+
+/// How a box of a given half size, some way off across the ground and up, fits.
+///
+/// @param close_up  The close-up.
+/// @param away      How far off along x, in metres.
+/// @param up        How far up, moved back along the sun's ray so its shadow falls as far off.
+/// @param half      Half its size.
+/// @return How it fits.
+static WSModCloseUpFit fit(const WSModCloseUp* close_up, const float away, const float up, const float half) {
+    const float middle[3] = {PLAYER[0] + away - up * 0.7071f, PLAYER[1] + up, PLAYER[2] - up * 0.7071f};
+    const float min[3] = {middle[0] - half, middle[1] - half, middle[2] - half};
+    const float max[3] = {middle[0] + half, middle[1] + half, middle[2] + half};
+    return wsmod_close_up_fit(close_up, GAME, min, max);
+}
+
+/// Inside with all of its shadow in the window, however high it is; overlapping at the edge; outside past it.
+static void test_fit() {
+    WSModCloseUp close_up;
+    CHECK(wsmod_close_up_place(GAME, PLAYER, 26.0f, 80.0f, TEXELS, &close_up));
+    CHECK(fit(&close_up, 0.0f, 0.0f, 4.0f) == WSMOD_CLOSE_UP_INSIDE);
+    CHECK(fit(&close_up, 0.0f, 30.0f, 4.0f) == WSMOD_CLOSE_UP_INSIDE);
+    // a cube's shadow reaches 1.707 times its half size along x: up it leans that way too
+    CHECK(fit(&close_up, 9.4f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_INSIDE);
+    CHECK(fit(&close_up, 9.8f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_OVERLAPS);
+    CHECK(fit(&close_up, 16.2f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_OVERLAPS);
+    CHECK(fit(&close_up, 16.6f, 0.0f, 2.0f) == WSMOD_CLOSE_UP_OUTSIDE);
+    CHECK(fit(&close_up, 0.0f, 0.0f, 20.0f) == WSMOD_CLOSE_UP_OVERLAPS); // larger than the window
+    const float empty[3] = {PLAYER[0], PLAYER[1], PLAYER[2]};
+    CHECK(wsmod_close_up_fit(&close_up, GAME, empty, empty) == WSMOD_CLOSE_UP_OUTSIDE);
+    const float not_a_number[3] = {NAN, 0, 0};
+    CHECK(wsmod_close_up_fit(&close_up, GAME, not_a_number, PLAYER) == WSMOD_CLOSE_UP_OUTSIDE);
+}
+
+/// A view with perspective, an empty matrix or a place that is not a number is refused.
+static void test_refused() {
+    WSModCloseUp close_up;
+    float matrix[4][4];
+    memcpy(matrix, GAME, sizeof matrix);
+    matrix[2][3] = -1.0f;
+    CHECK(!wsmod_close_up_place(matrix, PLAYER, 26.0f, 80.0f, TEXELS, &close_up));
+    constexpr float none[4][4] = {};
+    CHECK(!wsmod_close_up_place(none, PLAYER, 26.0f, 80.0f, TEXELS, &close_up));
+    const float nowhere[3] = {NAN, 0, 0};
+    CHECK(!wsmod_close_up_place(GAME, nowhere, 26.0f, 80.0f, TEXELS, &close_up));
+}
+
+/// A close-up placed with this frame's matrix, for a map drawn with the last one's (moved, and with another range of
+/// depths): a point's place in the last map becomes the one this frame's matrix gives it.
+static void test_rebase() {
+    float last[4][4];
+    memcpy(last, GAME, sizeof last);
+    last[3][0] += 0.0123f;
+    last[3][1] -= 0.0077f;
+    for (int row = 0; row < 3; row++) {
+        last[row][2] *= 0.9f;
+    }
+    last[3][2] = 0.2806f;
+    WSModCloseUp drawn;
+    CHECK(wsmod_close_up_place(GAME, PLAYER, 26.0f, 80.0f, TEXELS, &drawn));
+    float matrix[4][4];
+    memcpy(matrix, GAME, sizeof matrix);
+    wsmod_close_up_apply(&drawn, matrix);
+    WSModCloseUp looked_up = drawn;
+    CHECK(wsmod_close_up_rebase(&looked_up, GAME, last));
+    float from_last[4][4];
+    memcpy(from_last, last, sizeof from_last);
+    wsmod_close_up_apply(&looked_up, from_last);
+    const float point[3] = {PLAYER[0] + 3.0f, PLAYER[1] + 2.0f, PLAYER[2] - 5.0f};
+    float want[3];
+    float got[3];
+    through(matrix, point, want);
+    through(from_last, point, got);
+    CHECK(fabsf(want[0]) > 0.1f && fabsf(want[1]) > 0.1f);
+    // float matrices with offsets of 33 clip units: good to a few hundredths of a texel, but not better
+    CHECK(near(got[0], want[0], 2e-4f) && near(got[1], want[1], 2e-4f) && near(got[2], want[2], 2e-4f));
+
+    const WSModCloseUp before = looked_up;
+    memcpy(last, GAME, sizeof last);
+    for (int row = 0; row < 3; row++) { // another scale, the same for x and y
+        last[row][0] *= 1.1f;
+        last[row][1] *= 1.1f;
+    }
+    CHECK(!wsmod_close_up_rebase(&looked_up, GAME, last));
+    float turned[4][4];
+    memcpy(turned, GAME, sizeof turned);
+    turned[2][0] = 0.004f; // at a right angle to x's own direction, so the scale stays 1
+    CHECK(!wsmod_close_up_rebase(&looked_up, turned, GAME));
+    constexpr float none[4][4] = {};
+    CHECK(!wsmod_close_up_rebase(&looked_up, GAME, none));
+    CHECK(looked_up.scale == before.scale && looked_up.centre[0] == before.centre[0] &&
+        looked_up.depth_move == before.depth_move);
+}
+
+/// Runs the tests.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
+int main() {
+    test_place();
+    test_whole_texels();
+    test_lookup();
+    test_fit();
+    test_refused();
+    test_rebase();
+    return check_report();
+}

@@ -16,9 +16,10 @@
 //     given a viewport zoomed around the camera's place in the map and a depth bias divided by the zoom;
 //   - the filter (shadow_filter): at the shadowed lighting draws that cover the screen, filter_ps works the shadow out
 //     and compose_ps puts it into a copy of the G-buffer texture the draw reads instead of the game's own lookup;
-//   - the character map (shadow_characters): the characters near the player drawn again into a map of their own, so
-//     their shadows also darken the sky's light under a canopy;
-//   - the map drawn every second frame only, and used again in the one between (shadow_reuse);
+//   - the character map (shadow_characters): the characters around the player taken out of the map and drawn into one
+//     of their own, close up, so their shadows are crisp, and darken the sky's light under a canopy too;
+//   - the map drawn every second frame only, and used again in the one between (shadow_reuse), when just the character
+//     map is drawn;
 //   - the diagnostic, debug_log_shadow (shadow_log), and the GPU time, debug_log_cost (shadow_cost).
 // Here too: the blob shadow under each character, made from clear texels as the game makes its texture (its draws are
 // then left out, blob_draws); with map_size, the game's map made larger; and how far shadows show, told to
@@ -112,8 +113,7 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
     }
 }
 
-/// When the game makes a vertex shader: marks the ones that take a character's input, and with debug_log_shadow notes
-/// its checksum, to name it in the census.
+/// When the game makes a vertex shader: with debug_log_shadow notes its checksum, to name it in the census.
 ///
 /// @param device    Unused.
 /// @param bytecode  Its DXBC bytecode.
@@ -122,7 +122,6 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 static void vertex_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                                ID3D11VertexShader* shader) {
     wsmod_shadow_log_shader_made((ID3D11DeviceChild*)shader, bytecode, size);
-    wsmod_shadow_characters_vertex_shader_made(shader, bytecode, size);
 }
 
 /// wsmod\skip_far_shadows_off: everything is drawn into the map, however far its shadow falls, while it is there.
@@ -146,7 +145,8 @@ static void tell_shadow_distance() {
 
 /// When the game sets its targets: puts its own state back if the map pass was on, and notes whether the depth target
 /// is the shadow map (recognising a new one by its format and size). When it is: the census check, the timings, the
-/// zoom fixed, and the character map placed and cleared.
+/// zoom fixed, and the character map no longer used until its characters are drawn; or, when only they are rendered,
+/// the zoom and the character map kept.
 ///
 /// @param c        The immediate context.
 /// @param count    How many render targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (nothing done).
@@ -190,17 +190,32 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
     }
     ID3D11Resource_Release(resource);
     if (g_into_map) {
-        wsmod_shadow_log_map_bound();
         wsmod_shadow_cost_map_bound(c);
         wsmod_shadow_filter_map_new();
+        if (wsmod_shadow_characters_alone()) {
+            return; // the map stays as it was drawn, with its zoom
+        }
+        wsmod_shadow_log_map_bound();
         wsmod_shadow_refit_map_bound(c, g_map_size, game_map_size());
-        const WSModShadowRefitView refit = wsmod_shadow_refit_view(); // the zoom just fixed
-        const WSModShadowCharactersPlace place = { // the window is placed in the zoomed map
-                .rows = refit.rows, .camera_m = refit.camera_m, .zoom = refit.zoom, .map_size = g_map_size,
-            };
-        wsmod_shadow_characters_map_bound(c, &place);
+        wsmod_shadow_characters_map_bound();
         tell_shadow_distance();
     }
+}
+
+/// Before a depth target is cleared: the map keeps what it holds while the characters alone are rendered.
+///
+/// @param c       Unused.
+/// @param target  The depth target.
+/// @return True to leave the clear out.
+static bool leave_out_clear_depth([[maybe_unused]] ID3D11DeviceContext* c, ID3D11DepthStencilView* target) {
+    if (!wsmod_shadow_characters_alone() || !target) {
+        return false;
+    }
+    ID3D11Resource* resource = nullptr;
+    ID3D11DepthStencilView_GetResource(target, &resource);
+    const bool is_map = resource && resource == g_shadow_texture;
+    WSMOD_RELEASE(resource);
+    return is_map;
 }
 
 // reads_shadow's cache: the last draw's pixel shader and its READS_SHADOW_GUID mark
@@ -231,7 +246,7 @@ static bool filter_lighting(ID3D11DeviceContext* c) {
     if (!wsmod_shadow_filter_ready()) {
         return false;
     }
-    const WSModShadowFilterCharacters with = wsmod_shadow_characters_for_filter(g_map_size);
+    const WSModShadowFilterCharacters with = wsmod_shadow_characters_for_filter(wsmod_shadow_refit_zoom());
     ID3D11ShaderResourceView* depth = wsmod_shadow_refit_hardware_depth(c);
     const bool filtered = wsmod_shadow_filter_draw(c, depth, wsmod_shadow_refit_rows(), &with);
     WSMOD_RELEASE(depth);
@@ -239,7 +254,7 @@ static bool filter_lighting(ID3D11DeviceContext* c) {
 }
 
 /// Before each of the game's draws on the immediate context: the diagnostics, then, into the map, our viewport, depth
-/// bias and scissor (and whether the character map's redraw follows it); at a lighting draw that reads the map, the
+/// bias and scissor, or, into the character map, its own; at a lighting draw that reads the map, the
 /// refit's rows and the filter's shadow.
 ///
 /// @param c  The immediate context.
@@ -249,9 +264,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     wsmod_shadow_filter_draw_seen(c);
     // the diagnostic first: it logs what the game bound, not what the refit gives the draw
     wsmod_shadow_log_before_draw(c, g_into_map);
+    if (wsmod_shadow_characters_drawing()) {
+        wsmod_shadow_characters_before_draw(c); // into the character map: not the map's viewport
+        return nullptr;
+    }
     if (g_into_map) {
         wsmod_shadow_map_pass_draw(c, g_map_size, wsmod_shadow_refit_zoom());
-        wsmod_shadow_characters_map_draw(c);
         return nullptr;
     }
     wsmod_shadow_map_pass_end(c); // (the targets changed first, but in case)
@@ -262,7 +280,6 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     wsmod_shadow_log_lighting(c, shader, g_shadow_texture);
     wsmod_shadow_cost_lit();
-    wsmod_shadow_characters_lit(c);
     if (wsmod_shadow_refit_lighting(c)) {
         const bool filtered = filter_lighting(c);
         wsmod_shadow_refit_bind(c, filtered);
@@ -270,13 +287,11 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return nullptr;
 }
 
-/// After a draw: a character's draw near the player drawn again into the character map; and the game's cb1 or t2 put
-/// back, if before_draw changed them. (The map's viewport and rasterizer state stay for the whole shadow pass:
-/// wsmod_shadow_map_pass_end.)
+/// After a draw: the game's cb1 or t2 put back, if before_draw changed them. (The map's viewport and rasterizer state
+/// stay for the whole shadow pass: wsmod_shadow_map_pass_end.)
 ///
 /// @param c  The immediate context.
 static void after_draw(ID3D11DeviceContext* c) {
-    wsmod_shadow_characters_after_draw(c, g_map_size);
     wsmod_shadow_filter_after_draw(c);
     wsmod_shadow_refit_after_draw(c);
 }
@@ -343,7 +358,7 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
 }
 
 static const WSModShadowLogHooks LOG_HOOKS = {
-        .game_map_state = wsmod_shadow_map_pass_game_state, .is_character = wsmod_shadow_characters_is_draw,
+        .game_map_state = wsmod_shadow_map_pass_game_state, .is_character = wsmod_shadow_characters_drawing,
     };
 
 /// When the game makes its device: kept, with its immediate context's ID3D11DeviceContext1, and passed to the filter;
@@ -362,7 +377,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_shadow_cost_device_made(device);
     wsmod_shadow_filter_device_made(device, g_context1, g_ambient);
     wsmod_shadow_log_device_made(device, g_context1, g_constants, &LOG_HOOKS);
-    wsmod_shadow_characters_device_made(device, g_context1, g_constants);
+    wsmod_shadow_characters_device_made(device, immediate);
     wsmod_shadow_refit_device_made(device, g_context1, g_constants);
     wsmod_shadow_map_pass_device_made(device);
 }
@@ -373,6 +388,7 @@ static void device_lost() {
     wsmod_blob_draws_set_clear(false);
     wsmod_scene_view_set_shadow_distance(0.0f);
     wsmod_scene_view_forget_shadow_map();
+    wsmod_shadow_characters_device_lost();
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
@@ -386,87 +402,48 @@ static void after_played_back(ID3D11DeviceContext* c) {
     wsmod_shadow_filter_draw_seen(c);
 }
 
-/// The state of one recording of the game's draws on another thread (parallel_draws): when they go into the map,
-/// the map pass as on the immediate context, started from it.
-typedef struct {
-    WSModShadowMapPass* pass; // the map pass as on the immediate context, started from it
-    WSModShadowCharactersRecording* characters; // the character map's part; nullptr: none drawn into it
-} MapRecording;
-
-/// While debug_log_shadow is on, every draw of a shadow pass is read on the immediate context; and a pass whose
-/// characters' places are being copied is drawn there too (the copies are made in its order). Then none is recorded.
+/// While debug_log_shadow is on, every draw of a shadow pass is read on the immediate context: then none is recorded.
 ///
 /// @param immediate  Unused.
-/// @return False while debug_log_shadow is on, or while the map pass's characters' places are being copied.
+/// @return False while debug_log_shadow is on.
 static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
-    return !wsmod_shadow_log_on() && !(g_into_map && wsmod_shadow_characters_capturing());
+    return !wsmod_shadow_log_on();
 }
 
-/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound), and
-/// the character map's part. With debug_log_recorded, also logs the recordings' counts every 10 seconds.
+/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound). With
+/// debug_log_recorded, also logs the recordings' counts every 10 seconds.
 ///
 /// @param immediate  Unused.
-/// @param deferred   The deferred context the recording is on (its ID3D11DeviceContext1 is kept).
-/// @return The recording's MapRecording, or nullptr when the draws are not into the map (or it could not be made).
-static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate, ID3D11DeviceContext* deferred) {
-    WSModShadowMapPass* pass = wsmod_shadow_map_pass_recording_begin(g_into_map);
-    if (!pass) {
-        return nullptr; // not into the map; or its draws keep the game's state, as without the refit, for a frame
-    }
-    MapRecording* recording = calloc(1, sizeof *recording);
-    if (!recording) {
-        wsmod_shadow_map_pass_recording_end(pass);
-        return nullptr;
-    }
-    recording->pass = pass;
-    recording->characters = wsmod_shadow_characters_recording_begin(deferred, g_map_size);
-    return recording;
+/// @param deferred   Unused.
+/// @return The recording's WSModShadowMapPass, or nullptr when the draws are not into the map, or keep the game's
+///         state, as without the refit, for a frame.
+static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
+                             [[maybe_unused]] ID3D11DeviceContext* deferred) {
+    return wsmod_shadow_map_pass_recording_begin(g_into_map);
 }
 
 /// A recording's draws are given what the immediate context's would be: nothing to put back (its command list leaves
-/// the deferred context, and the immediate context's state is kept when it is played back). Ends its map pass and the
-/// character map's part, and frees it.
+/// the deferred context, and the immediate context's state is kept when it is played back). Frees its map pass.
 ///
 /// @param immediate  Unused.
 /// @param session    What recording_begin returned. May be nullptr.
 static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void* session) {
-    MapRecording* recording = session;
-    if (!recording) {
-        return;
-    }
-    wsmod_shadow_map_pass_recording_end(recording->pass);
-    wsmod_shadow_characters_recording_end(recording->characters);
-    free(recording);
+    wsmod_shadow_map_pass_recording_end(session);
 }
 
 /// Before a recorded draw into the map: our viewport, rasterizer state and scissor, as at a draw on the immediate
-/// context; and whether it is a character's near the player, to be drawn into the character map after it.
-///
-/// @param c        The deferred context.
-/// @param session  The recording's MapRecording; nullptr (not into the map): nothing is done.
-/// @param draw     The draw's call and arguments.
-/// @return nullptr: the game's pixel shader is kept.
-static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session, const WSModD3D11Draw* draw) {
-    MapRecording* recording = session;
-    if (!recording) {
-        return nullptr;
-    }
-    wsmod_shadow_map_pass_recorded_draw(recording->pass, c, g_map_size, wsmod_shadow_refit_zoom());
-    wsmod_shadow_characters_recorded_draw(recording->characters, c, draw);
-    return nullptr;
-}
-
-/// After a recorded character's draw near the player: the same draw into the character map, as on the immediate
 /// context.
 ///
 /// @param c        The deferred context.
-/// @param session  The recording's MapRecording. May be nullptr.
-/// @param draw     The draw's call and arguments.
-static void after_recorded_draw(ID3D11DeviceContext* c, void* session, const WSModD3D11Draw* draw) {
-    MapRecording* recording = session;
-    if (recording) {
-        wsmod_shadow_characters_after_recorded_draw(recording->characters, c, draw);
+/// @param session  The recording's map pass; nullptr (not into the map): nothing is done.
+/// @param draw     Unused.
+/// @return nullptr: the game's pixel shader is kept.
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session,
+                                               [[maybe_unused]] const WSModD3D11Draw* draw) {
+    if (session) {
+        wsmod_shadow_map_pass_recorded_draw(session, c, g_map_size, wsmod_shadow_refit_zoom());
     }
+    return nullptr;
 }
 
 /// At the end of each frame (before Present): the filter's shadow and copy are worked out again for the next frame, and
@@ -482,9 +459,10 @@ static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .device_lost = device_lost, .pixel_shader_made = pixel_shader_made,
         .vertex_shader_made = vertex_shader_made, .texture_making = texture_making,
         .before_draw = before_draw,
-        .after_draw = after_draw, .before_set_targets = before_set_targets, .after_played_back = after_played_back,
+        .after_draw = after_draw, .before_set_targets = before_set_targets,
+        .leave_out_clear_depth = leave_out_clear_depth, .after_played_back = after_played_back,
         .recording_allowed = recording_allowed, .recording_begin = recording_begin, .recording_end = recording_end,
-        .before_recorded_draw = before_recorded_draw, .after_recorded_draw = after_recorded_draw,
+        .before_recorded_draw = before_recorded_draw,
         .before_present = before_present,
     };
 
@@ -506,9 +484,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_shadow_map_pass_log_recorded();
     }
     g_ambient = (float)darkness_percent / 100.0f;
-    if (darkness_percent > 0) {
-        wsmod_shadow_characters_enable();
-    }
+    wsmod_shadow_characters_install();
     if (options.map_size_ignored) {
         wsmod_log("shadows: map_size %u is not 0, 4096, 8192 or 16384; the game's size is kept",
                   options.map_size_ignored);

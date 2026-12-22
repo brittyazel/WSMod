@@ -92,6 +92,50 @@ static void test_distance() {
     CHECK(!near_enough(-100, 141.4f, 0, 60)); // comes down past the camera, 87 m from it
 }
 
+/// A view along the light narrowed around (100, 10, 50): a box up or down the light from there stays in it, one 20 m
+/// to any side does not; its ends stay where they were; and a side that was nearer already stays too.
+static void test_narrow() {
+    constexpr float at[3] = {100.0f, 10.0f, 50.0f};
+    // across the light: level, and at a right angle to both (the light's steepness is 45 degrees)
+    constexpr float level[3] = {0.70710677f, 0.0f, -0.70710677f};
+    constexpr float other[3] = {0.5f, 0.70710677f, 0.5f};
+    float planes[6][4];
+    for (int axis = 0; axis < 3; axis++) {
+        planes[0][axis] = level[axis];
+        planes[1][axis] = -level[axis];
+        planes[2][axis] = other[axis];
+        planes[3][axis] = -other[axis];
+        planes[4][axis] = FROM_SUN[axis];
+        planes[5][axis] = -FROM_SUN[axis];
+    }
+    for (int i = 0; i < 6; i++) {
+        planes[i][3] = -500.0f;
+    }
+    planes[1][3] = -5.0f - (planes[1][0] * at[0] + planes[1][1] * at[1] + planes[1][2] * at[2]); // 5 m away already
+    const float nearer = planes[1][3];
+    wsmod_shadow_reach_narrow(planes, at, FROM_SUN, 13.0f);
+    CHECK(planes[1][3] == nearer && planes[4][3] == -500.0f && planes[5][3] == -500.0f);
+    for (int side = -1; side <= 1; side += 2) {
+        float min[3];
+        float max[3];
+        for (int axis = 0; axis < 3; axis++) { // 60 m up and down the light
+            min[axis] = at[axis] + (float)side * 60.0f * FROM_SUN[axis] - 0.5f;
+            max[axis] = min[axis] + 1.0f;
+        }
+        CHECK(wsmod_shadow_reach_in_view(planes, min, max, FROM_SUN, 0.0f));
+        for (int axis = 0; axis < 3; axis++) {
+            min[axis] = at[axis] + (float)side * 20.0f * level[axis] - 0.5f;
+            max[axis] = min[axis] + 1.0f;
+        }
+        CHECK(!wsmod_shadow_reach_in_view(planes, min, max, FROM_SUN, 0.0f));
+        for (int axis = 0; axis < 3; axis++) {
+            min[axis] = at[axis] + (float)side * 20.0f * other[axis] - 0.5f;
+            max[axis] = min[axis] + 1.0f;
+        }
+        CHECK(!wsmod_shadow_reach_in_view(planes, min, max, FROM_SUN, 0.0f));
+    }
+}
+
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -99,5 +143,6 @@ int main() {
     test_reach();
     test_view();
     test_distance();
+    test_narrow();
     return check_report();
 }

@@ -284,7 +284,7 @@ static void census_capture(ID3D11DeviceContext* c, const bool into_map) {
         return;
     }
     CensusDraw* d = &g_census[g_census_count];
-    const CensusDraw fresh = {.call = *wsmod_d3d11_current_draw(), .character = g_hooks.is_character(c)};
+    const CensusDraw fresh = {.call = *wsmod_d3d11_current_draw(), .character = g_hooks.is_character()};
     *d = fresh;
     ID3D11DeviceContext_VSGetShader(c, &d->vertex, nullptr, nullptr); // keeps the reference
     ID3D11DeviceContext_PSGetShader(c, &d->pixel, nullptr, nullptr);

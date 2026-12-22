@@ -41,10 +41,13 @@ cbuffer Filter : register(b2) {
     float blocked_sign; // +1: the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
     float ambient; // how much of the sky light a full shadow takes away too (0-1)
     float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
-    float characters; // 1: t11 is the character map, whose shadows take sky light whatever their height
-    float character_fade; // how much of the characters' shadows fades out over each metre before character_from.w
+    float characters; // 1: t11 is the character map: the characters around the player are in it, not in the map
+    float character_fade; // how much of their darker share fades out over each metre before character_from.w
     float4 character_window; // the character map's uv from the map's: uv * .x + .yz (a window around the player)
-    float4 character_from; // the player (view space), and how far from it, in metres, those shadows are gone
+    float4 character_from; // the player (view space), and how far from it, in metres, their darker share is gone
+    float2 character_depth; // the character map's depth from the map's: depth * .x + .y
+    float character_radius_m; // radius_m and penumbra_per_m for the characters' shadows
+    float character_penumbra_per_m;
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -54,15 +57,16 @@ Texture2D<float> scene_depth : register(t3); // the game's hardware depth
 Texture2D<float> shadow_map : register(t9);
 SamplerComparisonState compare_linear : register(s10); // the game's comparison, with bilinear filtering
 Texture2D<float2> shadow : register(t10); // compose_ps: filter_ps's result
-Texture2D<float> character_map : register(t11); // filter_ps: only the characters, drawn through the map's own view
+Texture2D<float> character_map : register(t11); // filter_ps: the characters around the player, close up
 
 #define TAPS 16
 #define GOLDEN_ANGLE 2.39996323
 #define DEPTH_STEP (1.0 / 65535.0) // of the 16-bit map
 #define MIN_RADIUS_TEXELS 1.5 // the disk is never narrower: below this the map's texel steps show through
 #define SLOPE_BIAS_TEXELS 1.5 // how far along the surface's slope a comparison allows for
-#define CHARACTER_TAPS 8 // every other tap of the disk
-#define CHARACTER_BIAS (3 * DEPTH_STEP) // its texels are coarser than the map's: a character does not shade itself
+#define CHARACTER_SEARCH_TAPS 8 // every other tap of the disk
+#define CHARACTER_MIN_RADIUS_TEXELS 1.0
+#define CHARACTER_BIAS (3 * DEPTH_STEP) // of the character map's own depth: about 7 mm
 
 /// Tap i of TAPS on a disk of radius 1 (a Vogel spiral), turned by (cos, sin) `turn`.
 ///
@@ -112,57 +116,58 @@ float3 geometry_normal(const int2 pixel, const float3 here) {
     return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
-/// How lit the point is by the characters alone: the character map, read as the map is. Its disk is its own, from how
-/// far the character that casts the shadow is (as filter_ps does with the map): under a canopy the map's own search
-/// finds the canopy, metres higher, and its disk blurred a character's shadow to a smudge. Never narrower than 1.5 of
-/// the character map's texels.
+/// The shadow of the characters around the player, from the character map: looked up as the map is, with a disk of its
+/// own from how far the character that casts it is. Its texels are a few millimetres, so the disk can be small and the
+/// edge crisp.
 ///
 /// @param map_point     The point in the map: uv and depth.
 /// @param map_slope     How the surface's depth changes with the map's uv.
 /// @param turn          The pixel's turn of the disk (cos, sin).
 /// @param map_uv_per_m  The map's uv a metre on the ground.
-/// @param depth_per_m   The map's depth a metre.
-/// @return How lit it is, 0-1 (1 outside the character map's window, or with no character near casting a shadow).
-float character_lit(const float3 map_point, const float2 map_slope, const float2 turn, const float map_uv_per_m,
-                    const float depth_per_m) {
+/// @param map_depth_per_m  The map's depth a metre.
+/// @param facing        The cosine of the angle between the surface's normal and straight up the depth.
+/// @return How lit it is (1 outside the character map's window, or with no character near casting a shadow), and how
+///         much of the shadow takes sky light by the caster's height (as filter_ps has it for the map).
+float2 character_shadow(const float3 map_point, const float2 map_slope, const float2 turn, const float map_uv_per_m,
+                        const float map_depth_per_m, const float facing) {
     float2 size;
     character_map.GetDimensions(size.x, size.y);
-    // in the character map's uv: its window on the map
     const float k = character_window.x;
-    const float3 map = float3(map_point.xy * k + character_window.yz, map_point.z);
-    if (any(map.xy < 0) || any(map.xy > 1)) {
-        return 1; // outside the window: no character there is drawn
+    const float3 at = float3(map_point.xy * k + character_window.yz,
+                             map_point.z * character_depth.x + character_depth.y);
+    if (any(at.xy < 0) || any(at.xy > 1)) {
+        return float2(1, 1); // outside the window: no character there is drawn
     }
-    const float2 slope = map_slope / k;
+    const float2 slope = map_slope * character_depth.x / k;
     const float uv_per_m = map_uv_per_m * k;
+    const float depth_per_m = map_depth_per_m * character_depth.x;
+    const float bias = ((abs(slope.x) + abs(slope.y)) * SLOPE_BIAS_TEXELS / size.x + CHARACTER_BIAS) * blocked_sign;
     const float search_uv = max_radius_m * uv_per_m;
     float sum = 0;
     float count = 0;
     [unroll]
-    for (uint s = 0; s < CHARACTER_TAPS; s++) {
-        const float2 offset = disk(s * (TAPS / CHARACTER_TAPS), turn.yx * float2(-1, 1)) * search_uv;
-        const float2 texel = clamp((map.xy + offset) * size, 0, size - 1);
+    for (uint s = 0; s < CHARACTER_SEARCH_TAPS; s++) {
+        const float2 offset = disk(s * (TAPS / CHARACTER_SEARCH_TAPS), turn.yx * float2(-1, 1)) * search_uv;
+        const float2 texel = clamp((at.xy + offset) * size, 0, size - 1);
         const float stored = character_map.Load(int3(texel, 0));
-        const float reference = map.z + dot(slope, offset) - CHARACTER_BIAS * blocked_sign;
+        const float reference = at.z + dot(slope, offset) - bias;
         if ((reference - stored) * blocked_sign > 2 * DEPTH_STEP) {
             sum += stored;
             count += 1;
         }
     }
-    if (count == 0) {
-        return 1; // no character near casts a shadow on it
-    }
-    const float gap_m = max((map.z - sum / count) * blocked_sign, 0) / depth_per_m;
-    const float radius = max(min(radius_m + gap_m * penumbra_per_m, max_radius_m) * uv_per_m,
-                             MIN_RADIUS_TEXELS / size.x);
+    // the search's taps are far apart: a thin part they all missed still shades by the filter's
+    const float gap_m = count > 0 ? max((at.z - sum / count) * blocked_sign, 0) / depth_per_m : 0;
+    const float radius = max(min(character_radius_m + gap_m * character_penumbra_per_m, max_radius_m) * uv_per_m,
+                             CHARACTER_MIN_RADIUS_TEXELS / size.x);
     float lit = 0;
     [unroll]
-    for (uint i = 0; i < CHARACTER_TAPS; i++) {
-        const float2 offset = disk(i * (TAPS / CHARACTER_TAPS), turn) * radius;
-        const float reference = map.z + dot(slope, offset) - CHARACTER_BIAS * blocked_sign;
-        lit += character_map.SampleCmpLevelZero(compare_linear, map.xy + offset, reference);
+    for (uint i = 0; i < TAPS; i++) {
+        const float2 offset = disk(i, turn) * radius;
+        const float reference = at.z + dot(slope, offset) - bias;
+        lit += character_map.SampleCmpLevelZero(compare_linear, at.xy + offset, reference);
     }
-    return lit / CHARACTER_TAPS;
+    return float2(lit / TAPS, 1 - saturate((gap_m * facing - ambient_height_m) / AMBIENT_FADE_M));
 }
 
 static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; // 4x4 Bayer
@@ -227,6 +232,7 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
 
     float radius_uv = radius_m * uv_per_m;
     float takes_sky = 1; // how much of the shadow takes sky light too
+    bool shaded = true;
     if (penumbra_per_m > 0 || by_height) {
         // what casts the shadow: the taps that would shade the point, and their mean depth
         const float search_uv = max_radius_m * uv_per_m;
@@ -243,11 +249,8 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
                 count += 1;
             }
         }
-        if (count == 0) {
-            const float far = lerp(1, baked, fade); // nothing near casts a shadow on it
-            return float2(far, by_height ? 1 : lerp(1, far, ambient));
-        }
-        const float gap_m = max((map.z - sum / count) * blocked_sign, 0) / depth_per_m;
+        shaded = count > 0; // else nothing near in the map casts a shadow on it
+        const float gap_m = shaded ? max((map.z - sum / count) * blocked_sign, 0) / depth_per_m : 0;
         if (penumbra_per_m > 0) {
             radius_uv = min(radius_m + gap_m * penumbra_per_m, max_radius_m) * uv_per_m;
         }
@@ -260,25 +263,27 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     }
     // never narrower than 1.5 of the map's texels: a camera zoomed far out spreads the map wider, its texels grow
     radius_uv = max(radius_uv, MIN_RADIUS_TEXELS / size.x);
-    float lit = 0;
-    [unroll]
-    for (uint i = 0; i < TAPS; i++) {
-        const float2 offset = disk(i, turn) * radius_uv;
-        const float reference = map.z + dot(slope, offset) - slope_bias;
-        lit += shadow_map.SampleCmpLevelZero(compare_linear, map.xy + offset, reference);
-    }
-    lit /= TAPS;
-    float sky = lerp(1, lerp(1, lit, takes_sky), ambient); // the share of the sky light left
-    if (by_height && characters > 0) {
-        // a character under something taller (a canopy) is not in the map: its shadow comes from the character map,
-        // with its own strength (under a canopy there is only sky light for it to take). It fades out with the distance
-        // from the player to what it falls on: only the characters near it are in the map
-        const float away = distance(view.xyz, character_from.xyz);
-        const float near_player = saturate((character_from.w - away) * character_fade);
-        [branch] if (near_player > 0) {
-            const float left = character_lit(map, slope, turn, uv_per_m, depth_per_m);
-            sky = min(sky, lerp(1, left, ambient * near_player));
+    float lit = 1;
+    [branch] if (shaded) {
+        float sum = 0;
+        [unroll]
+        for (uint i = 0; i < TAPS; i++) {
+            const float2 offset = disk(i, turn) * radius_uv;
+            const float reference = map.z + dot(slope, offset) - slope_bias;
+            sum += shadow_map.SampleCmpLevelZero(compare_linear, map.xy + offset, reference);
         }
+        lit = sum / TAPS;
+    }
+    float sky = lerp(1, lerp(1, lit, takes_sky), ambient); // the share of the sky light left
+    [branch] if (characters > 0) {
+        // the characters around the player are not in the map. Near the player their shadow takes sky light whatever
+        // its height, so it shows under a tree's canopy too, where there is no sun; that fades out with the distance
+        // from the player to what it falls on, down to what its height gives it, as everything else's
+        const float2 near_by = character_shadow(map, slope, turn, uv_per_m, depth_per_m, abs(dot(n, up)));
+        const float away = distance(view.xyz, character_from.xyz);
+        const float share = max(saturate((character_from.w - away) * character_fade), by_height ? near_by.y : 1);
+        sky = min(sky, lerp(1, near_by.x, ambient * share));
+        lit = min(lit, near_by.x);
     }
     const float shadow = lerp(lit, baked, fade);
     return float2(shadow, by_height ? lerp(sky, 1, fade) : lerp(1, shadow, ambient));

@@ -1,26 +1,27 @@
-// shadow_characters - the characters near the player drawn again into a shadow map of their own (with
-// shadow_darkness_percent above 0)
+// shadow_characters - the shadows of the characters around the player, from a close-up of the sun's view
 //
-// The game's shadow map keeps only what is nearest the sun: under a tree's canopy, a character standing in the
-// canopy's shadow is not in it at all, and its shadow there could take no sky light. So the draws into the map of the
-// characters near the player are drawn a second time into a map of our own (the character map), which only they are
-// in, through the same view (the viewport moved so that a window of the map's texels around the player falls on it,
-// texel for texel): the filter reads it for the shadow that takes sky light. A character's draw is one whose vertex
-// shader takes a character's input (shader_scan) and that binds a bone palette.
+// One shadow map spread over the ground the shadows reach has texels of a couple of centimetres. Seen from a few metres
+// their steps show, so the filter blurs every edge by more than a texel, and a character's shadow has no crisp outline.
+// So the characters around the player get a map of their own (the character map), CHARACTER_MAP_SIZE texels over
+// CLOSE_UP_M of ground: about four times as fine, for the same memory.
 //
-// Only the characters near the player are drawn into it: each redraw binds our map and the game's again, which in DXVK
-// ends and begins a render pass, and redrawing all ~475 characters' draws a frame made the shadow pass half again as
-// long. Every 500 ms, the constants that place each character's draw are copied as it is made (the game refills its
-// constant buffers during the pass, so they cannot be read later), and once they reach the CPU, the draws whose shadow
-// passes within 11 m of the player (near_characters) are remembered by what they draw: their buffers and the call's
-// counts. Each frame, a character's draw that matches one is drawn into the character map. The filter fades its shadow
-// out between 5 and 8 m from the player, so none is seen to come or go: a hard limit had a big character's shadow
-// switch between darker and lighter as it moved. The others' shadows take sky light by their height only.
+// The world's shadow map is drawn as one pass of the game's render queue, whose items each carry their model. Before it
+// is drawn, the items of the characters whose whole box lies in the close-up's window are taken out of it (pass_items);
+// after it, the game's runner draws them alone, with the light's matrix in the model renderer changed to the close-up's
+// (close_up) and our map as the target. The sun's rays are parallel, so all of such a character's shadow falls in the
+// window wherever it lands: it is not missed in the game's map, and its blurred edge does not show around the sharp
+// one. A character only partly in the window is in both.
 //
-// Draws recorded on other threads (parallel_draws) get a WSModShadowCharactersRecording each, begun and ended on the
-// thread that renders; wsmod_shadow_characters_recorded_draw and _after_recorded_draw run on the recording's thread.
-// wsmod_shadow_characters_vertex_shader_made is called on whichever thread makes the shader. Every other call is on
-// the thread that renders, with the game's immediate context.
+// The game's map is drawn every second frame (shadow_reuse). A crisp shadow drawn that seldom shows twice as its
+// character runs: in its place, then a step behind. So in the frames between, the game renders the characters around
+// the player alone (game/scene_view), into this map only: the game binds its own map and clears it as ever, and the
+// feature has that clear left out while wsmod_shadow_characters_alone.
+//
+// The filter (filter_ps) takes the darker of the two maps. A character's shadow also darkens the sky's light, whatever
+// its height, on what is up to FULL_M from the player, less and less as far as GONE_M; past that by its height, as
+// everything's does.
+//
+// Every call is on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -31,28 +32,15 @@
 #include "shadow_filter.h"
 #include "shadow_zoom.h"
 
-#include "../../platform/d3d11/constants.h"
-#include "../../platform/d3d11/hooks.h"
-
 #define COBJMACROS
 #include <windows.h>
-#include <d3d11_1.h>
+#include <d3d11.h>
 
-/// Where the shadow map is, as the refit knows it, when the game binds the map to render it.
-typedef struct {
-    const float (*rows)[4]; ///< The lighting's cb1 rows 11-14 read back; nullptr until some are.
-    float camera_m; ///< How far the camera is from what it looks at (for the log); 0: unknown.
-    const WSModShadowZoom* zoom; ///< The zoom fixed for this pass; nullptr: not zoomed.
-    UINT map_size; ///< The map's width and height, in texels.
-} WSModShadowCharactersPlace;
+/// Call once, from the feature's apply. Logs what happened; if the game's code is not known, the characters stay in the
+/// game's map.
+void wsmod_shadow_characters_install();
 
-/// The character map's part of one recording of the game's draws into the map on another thread.
-typedef struct WSModShadowCharactersRecording WSModShadowCharactersRecording;
-
-/// Call from the feature's apply, with shadow_darkness_percent above 0.
-void wsmod_shadow_characters_enable();
-
-/// Whether the character map is on (enabled; it may still fail to be made).
+/// Whether the character map is on (installed; it may still fail to be made).
 ///
 /// @return True if on.
 [[nodiscard]] bool wsmod_shadow_characters_on();
@@ -60,94 +48,35 @@ void wsmod_shadow_characters_enable();
 /// Call when the game makes its device.
 ///
 /// @param device     The game's device.
-/// @param context1   Its immediate context's ID3D11DeviceContext1; nullptr: no draw is a character's (how much of
-///                   the bone palette is bound cannot be told).
-/// @param constants  Reads the game's constants (d3d11/constants). May be nullptr: copied directly.
-void wsmod_shadow_characters_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1,
-                                         WSModD3D11Constants* constants);
+/// @param immediate  Its immediate context.
+void wsmod_shadow_characters_device_made(ID3D11Device* device, ID3D11DeviceContext* immediate);
 
-/// When the game makes a vertex shader (on any thread): marks the ones that take a character's input, while the
-/// character map or debug_log_shadow is on.
-///
-/// @param shader    The shader made.
-/// @param bytecode  Its DXBC bytecode.
-/// @param size      Its size in bytes.
-void wsmod_shadow_characters_vertex_shader_made(ID3D11VertexShader* shader, const void* bytecode, SIZE_T size);
+/// Call when the game replaces its device.
+void wsmod_shadow_characters_device_lost();
 
-/// When the game binds the map to render it: the first time since the lighting read it, a new pass (the places of an
-/// earlier one taken in, this one's copied if it is time, and the window placed); the character map made and cleared.
-///
-/// @param c      The immediate context.
-/// @param place  Where the map is.
-void wsmod_shadow_characters_map_bound(ID3D11DeviceContext* c, const WSModShadowCharactersPlace* place);
-
-/// Before each of the game's draws into the map on the immediate context: whether it is a character's near the player,
-/// to be drawn into the character map after it (wsmod_shadow_characters_after_draw).
-///
-/// @param c  The immediate context.
-void wsmod_shadow_characters_map_draw(ID3D11DeviceContext* c);
-
-/// After each of the game's draws on the immediate context: a character's draw near the player drawn again into the
-/// character map.
-///
-/// @param c         The immediate context.
-/// @param map_size  The map's width and height, in texels; 0: nothing is drawn.
-void wsmod_shadow_characters_after_draw(ID3D11DeviceContext* c, UINT map_size);
-
-/// At each lighting draw that reads the map: the pass is over (its copies, if any, are on their way), and the
-/// character map is cleared when the map is next bound.
-///
-/// @param c  The immediate context.
-void wsmod_shadow_characters_lit(ID3D11DeviceContext* c);
-
-/// The character map and its window, for the filter.
-///
-/// @param map_size  The map's width and height, in texels.
-/// @return Its view (nullptr if it is off or not made) and window.
-[[nodiscard]] WSModShadowFilterCharacters wsmod_shadow_characters_for_filter(UINT map_size);
-
-/// Whether the draw into the map now on the immediate context is a character's (for debug_log_shadow's census).
-///
-/// @param c  The immediate context.
-/// @return True if it is.
-[[nodiscard]] bool wsmod_shadow_characters_is_draw(ID3D11DeviceContext* c);
-
-/// Whether this pass's characters' places are being copied: its draws must be made on the immediate context, in
-/// order.
+/// Whether the characters alone are being rendered: the game's map must keep what it holds, and its zoom.
 ///
 /// @return True while they are.
-[[nodiscard]] bool wsmod_shadow_characters_capturing();
+[[nodiscard]] bool wsmod_shadow_characters_alone();
 
-/// When a recording of draws into the map begins on another thread: its part, if the character map is made and
-/// cleared for this pass (the immediate context does both).
-///
-/// @param deferred  The deferred context the recording is on (its ID3D11DeviceContext1 is kept).
-/// @param map_size  The map's width and height, in texels.
-/// @return The recording's part, or nullptr: none of its draws is drawn into the character map.
-[[nodiscard]] WSModShadowCharactersRecording* wsmod_shadow_characters_recording_begin(ID3D11DeviceContext* deferred,
-                                                                                    UINT map_size);
+/// Call when the game binds its shadow map to render all of it: what the character map held is no longer used.
+void wsmod_shadow_characters_map_bound();
 
-/// Before a recorded draw into the map: whether it is a character's near the player, to be drawn into the character
-/// map after it. Which of the pass's draws with the same buffers and counts it is cannot be told there (the pass is
-/// shared among threads): any of them counts.
+/// Whether the characters are being drawn into the character map now: then a draw of the game's is one of theirs, and
+/// wsmod_shadow_characters_before_draw is called for it in place of the map pass.
 ///
-/// @param recording  The recording's part. May be nullptr: nothing is done.
-/// @param c          The deferred context.
-/// @param draw       The draw's call and arguments.
-void wsmod_shadow_characters_recorded_draw(WSModShadowCharactersRecording* recording, ID3D11DeviceContext* c,
-                                           const WSModD3D11Draw* draw);
+/// @return True while they are.
+[[nodiscard]] bool wsmod_shadow_characters_drawing();
 
-/// After a recorded draw into the map: a character's near the player drawn again into the character map.
+/// Call before each such draw: our targets, viewport and rasterizer state bound, unless they still are.
 ///
-/// @param recording  The recording's part. May be nullptr: nothing is done.
-/// @param c          The deferred context.
-/// @param draw       The draw's call and arguments.
-void wsmod_shadow_characters_after_recorded_draw(WSModShadowCharactersRecording* recording, ID3D11DeviceContext* c,
-                                                 const WSModD3D11Draw* draw);
+/// @param c  The immediate context.
+void wsmod_shadow_characters_before_draw(ID3D11DeviceContext* c);
 
-/// When the recording ends: its counts added to the pass's and the log's, and its part freed.
+/// Call at a lighting draw that reads the map, for the filter.
 ///
-/// @param recording  The recording's part. May be nullptr.
-void wsmod_shadow_characters_recording_end(WSModShadowCharactersRecording* recording);
+/// @param zoom  The refit's zoom the game's map was drawn with; nullptr: not zoomed.
+/// @return The character map and how it is looked up; no view when it holds nothing.
+[[nodiscard]] WSModShadowFilterCharacters wsmod_shadow_characters_for_filter(const WSModShadowZoom* zoom);
 
 #endif

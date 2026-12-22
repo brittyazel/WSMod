@@ -73,6 +73,7 @@ platform_sources = files(
     'src/platform/game/image.c',
     'src/platform/game/messages.c',
     'src/platform/game/render_sort.c',
+    'src/platform/game/pass_run.c',
     'src/platform/game/scene_view.c'
 )
 
@@ -152,7 +153,8 @@ graphics_sources = files(
     'src/graphics/shadows/shadow_log.c',
     'src/graphics/shadows/shadow_map_pass.c',
     'src/graphics/shadows/shadow_refit.c',
-    'src/graphics/shadows/near_characters.c',
+    'src/graphics/shadows/close_up.c',
+    'src/graphics/shadows/pass_items.c',
     'src/graphics/shadows/blob_shadow.c',
     'src/graphics/shadows/blob_draws.c',
     'src/graphics/shadows/reuse_rule.c',

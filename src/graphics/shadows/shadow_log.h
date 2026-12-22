@@ -36,11 +36,10 @@
 typedef void WSModShadowLogGameMapState(ID3D11DeviceContext* c, D3D11_RASTERIZER_DESC* raster, bool* have_raster,
                                         D3D11_VIEWPORT* viewport);
 
-/// Whether the draw into the map now bound is a character's (it is drawn into the character map too).
+/// Whether the draw now made is a character's into the character map.
 ///
-/// @param c  The immediate context, before the draw.
 /// @return True if it is.
-typedef bool WSModShadowLogIsCharacter(ID3D11DeviceContext* c);
+typedef bool WSModShadowLogIsCharacter();
 
 /// What the diagnostic asks of the rest of the feature.
 typedef struct {

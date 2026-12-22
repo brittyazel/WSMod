@@ -14,6 +14,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/pass_run.h"
 #include "../../platform/game/render_sort.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -25,11 +26,6 @@
 #include <stdint.h>
 #include <string.h>
 
-/// The render queue's pass runner, FUN_1407c2170(queue, pass, mask).
-static constexpr uint32_t PASS_RUN_RVA = 0x7c2170;
-static constexpr uint8_t PASS_RUN_BYTES[] = {
-        0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x53, 0x57, 0x41, 0x54, 0x41, 0x55, 0x48,
-    };
 /// The passes that are recorded, each by the call that runs it (where it returns to) and its number: pass 0 of the
 /// main scene (FUN_14035ff70), and pass 0 of the shadow map's view.
 static constexpr uint32_t MAIN_PASS_SITE = 0x360368;
@@ -63,9 +59,6 @@ static constexpr uint64_t BATCH_COST_IN_ITEMS = 6;
 /// The fewest batches, items and the like the arrays that note a pass are made room for.
 static constexpr size_t NOTED_MINIMUM = 1024;
 
-/// FUN_1407c2170: draws pass `pass` of the render queue `queue`, the items whose mask has a bit of `mask`. Returns an
-/// HRESULT.
-typedef uint64_t PassRun(void* queue, int32_t pass, uint32_t mask);
 /// A handler's draw: draws `count` items of pass `pass` (`items`, which the runner reuses for the next batch).
 /// `previous` is the first item of the batch before when it had the same handler, else nullptr: the draw then skips
 /// state that batch set already; with nullptr it sets everything. Returns an HRESULT.
@@ -73,7 +66,7 @@ typedef uint64_t BatchDraw(void* handler, int32_t pass, uint32_t mask, void* con
                            void* previous);
 
 // declared through the types, so the compiler checks that the detours match the functions they replace
-static PassRun pass_run_detour;
+static WSModPassDrawer draw_pass;
 static BatchDraw batch_0_detour;
 static BatchDraw batch_1_detour;
 static BatchDraw batch_2_detour;
@@ -81,7 +74,6 @@ static BatchDraw batch_3_detour;
 static BatchDraw batch_4_detour;
 static BatchDraw batch_5_detour;
 
-static PassRun* g_real_pass_run;
 static BatchDraw* g_real_batch_draws[BATCH_KINDS];
 
 /// One batch that the runner asked a handler to draw.
@@ -738,15 +730,15 @@ static bool leave_unsorted(void* context, void* list, void* sorters, void* sorte
     return g_noting_thread == GetCurrentThreadId() && g_noting_unsorted;
 }
 
-/// Replacement for the render queue's pass runner: for a recorded pass, runs it with the handlers' draws only noted,
-/// then draws them its way; every other pass as it was. Counts each for debug_log_passes.
+/// Draws each pass in the runner's place (game/pass_run): for a recorded pass, runs it with the handlers' draws only
+/// noted, then draws them its way; every other pass as it was. Counts each for debug_log_passes.
 ///
 /// @param queue  The render queue.
 /// @param pass   The pass to draw.
 /// @param mask   Which items: those whose mask has a bit of it.
+/// @param site   Where the game's call returns to, as an RVA.
 /// @return The game's runner's result (an HRESULT).
-static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t mask) {
-    const uint32_t site = wsmod_game_image_rva_of(__builtin_return_address(0));
+static uint64_t draw_pass(void* queue, const int32_t pass, const uint32_t mask, const uint32_t site) {
     const int64_t start = g_census ? wsmod_clock_ticks() : 0;
     const RecordedPass* recorded = recorded_pass(site, pass);
     g_pieces = g_census && recorded ? recorded->pieces : nullptr;
@@ -764,7 +756,7 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
         g_noting_unsorted = !recorded->sorted;
         const int64_t runner_start = g_pieces ? wsmod_clock_ticks() : 0;
         const WSModRenderSortTally sorts_before = wsmod_render_sort_tally();
-        result = g_real_pass_run(queue, pass, mask);
+        result = wsmod_pass_run_game(queue, pass, mask);
         if (g_pieces) {
             const WSModRenderSortTally sorts_after = wsmod_render_sort_tally();
             g_pieces->sort_ticks += sorts_after.ticks - sorts_before.ticks;
@@ -787,7 +779,7 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
         }
         PassPieces* pieces = g_pieces;
         g_pieces = nullptr; // the game draws it: nothing of it is timed as a piece
-        result = g_real_pass_run(queue, pass, mask);
+        result = wsmod_pass_run_game(queue, pass, mask);
         g_pieces = pieces;
     }
     if (g_census) {
@@ -803,7 +795,7 @@ static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t 
 
 /// Checks the bytes of the runner, of the sort (game/render_sort) and of each handler's draw.
 bool wsmod_render_queue_known() {
-    if (!wsmod_game_image_matches(PASS_RUN_RVA, PASS_RUN_BYTES, sizeof PASS_RUN_BYTES) || !wsmod_render_sort_known()) {
+    if (!wsmod_pass_run_known() || !wsmod_render_sort_known()) {
         return false;
     }
     for (size_t i = 0; i < BATCH_KINDS; i++) {
@@ -814,8 +806,7 @@ bool wsmod_render_queue_known() {
     return true;
 }
 
-/// Sets the cost and census flags, registers the sort's handler, then adds each handler's draw and the runner to the
-/// list.
+/// Sets the cost and census flags, registers the sort's handler, then adds each handler's draw to the list.
 bool wsmod_render_queue_install(const bool log_cost, const bool census, WSModHookList* hooks) {
     g_main_cost.on = log_cost;
     g_shadow_cost.on = log_cost;
@@ -831,6 +822,10 @@ bool wsmod_render_queue_install(const bool log_cost, const bool census, WSModHoo
     for (size_t i = 0; i < BATCH_KINDS; i++) {
         wsmod_hook_list_add(hooks, BATCH_DRAW_RVAS[i], (void*)detours[i], (void**)&g_real_batch_draws[i]);
     }
-    wsmod_hook_list_add(hooks, PASS_RUN_RVA, (void*)pass_run_detour, (void**)&g_real_pass_run);
     return true;
+}
+
+/// Hands the passes to draw_pass.
+bool wsmod_render_queue_start() {
+    return wsmod_pass_run_draw_with(draw_pass);
 }
