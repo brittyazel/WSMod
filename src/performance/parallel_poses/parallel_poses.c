@@ -9,7 +9,8 @@
 //     worth evaluating ahead next frame, and in check mode compares;
 //   - FUN_140300dd0, the pose update: claims its model, so no other code evaluates a pose a thread is on;
 //   - FUN_1403d90b0, one entity of the job the world update runs after each group (job system threads): counts the
-//     groups, and finishes the batch before the job changes the models.
+//     groups, and finishes the batch before the job changes the models;
+//   - FUN_14030fff0, a scene's destructor: every model held here is given back before the scene goes.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -55,6 +56,12 @@ static constexpr uint32_t GROUP_JOB_RVA = 0x3d90b0;
 static constexpr uint8_t GROUP_JOB_BYTES[] = {
         0x48, 0x8b, 0x4a, 0x08, 0xf3, 0x0f, 0x10, 0x0a, 0x41, 0x8b, 0xc0, 0x48, 0x8b, 0x0c, 0xc1, 0xe9,
     };
+static constexpr uint32_t SCENE_CLOSE_RVA = 0x30fff0;
+// (up to the vtable it stores: the first 16 bytes are a prologue many functions have)
+static constexpr uint8_t SCENE_CLOSE_BYTES[] = {
+        0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x6c, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x57,
+        0x48, 0x83, 0xec, 0x30, 0x33, 0xed, 0x48, 0x8d, 0x05, 0x73, 0x41, 0x85, 0x00, 0x48, 0x8b, 0xd9,
+    };
 
 /// An entity's own model (FUN_140459330's param_1[0x2dd]).
 static constexpr size_t ENTITY_MODEL = 0x16e8;
@@ -88,16 +95,24 @@ typedef float* BoneLookup(uint8_t* model, float* out, uint32_t bone, int32_t for
 /// @param index       Which entity.
 typedef void GroupJob(void* context, const float* parameters, uint32_t index);
 
+/// FUN_14030fff0: a scene's destructor (class C_140b64180), called when its last reference goes. It takes the scene
+/// from every model still in it (+0x10 set to nullptr); such a model freed later makes the game report an error.
+///
+/// @param scene  The scene.
+typedef void SceneClose(uint8_t* scene);
+
 // declared through the types, so the compiler checks that each detour matches the function it replaces
 static EntityUpdate entity_update_detour;
 static BoneLookup lookup_detour;
 static PoseUpdate pose_detour;
 static GroupJob group_job_detour;
+static SceneClose scene_close_detour;
 
 static EntityUpdate* g_real_entity_update;
 static BoneLookup* g_real_lookup;
 static PoseUpdate* g_real_pose;
 static GroupJob* g_real_group_job;
+static SceneClose* g_real_scene_close;
 
 static WSModParallelPosesOptions g_options;
 /// wsmod\parallel_poses_off: nothing evaluated ahead while it is there.
@@ -154,12 +169,18 @@ static bool is_evaluating_crash(char* detail, const size_t detail_size) {
     return true;
 }
 
-/// Gives back the references on the models remembered for next frame.
-static void drop_next() {
-    for (size_t i = 0; i < g_next_count; i++) {
-        wsmod_game_model_release(g_next[i]);
+/// Gives back the references on the models remembered for next frame. Each is off the list before its release, which
+/// can run the game's code and, through a scene's close, come back here.
+///
+/// @return How many were given back.
+static size_t drop_next() {
+    size_t dropped = 0;
+    while (g_next_count > 0) {
+        g_next_count--;
+        wsmod_game_model_release(g_next[g_next_count]);
+        dropped++;
     }
-    g_next_count = 0;
+    return dropped;
 }
 
 /// Logs the counts since the last log, per frame, and starts them again.
@@ -220,10 +241,13 @@ static void log_counts() {
 }
 
 /// Keeps the models remembered for next frame that are still in the world's scene and gives the others back: the
-/// references keep the models alive, not their scenes, and after a zone change the old scene may be gone.
+/// references keep the models alive, not their scenes, and a model can leave its scene while the scene stays. (The
+/// list is empty meanwhile, for a release that comes back through scene_close_detour.)
 static void keep_current_scene() {
+    const size_t count = g_next_count;
+    g_next_count = 0;
     size_t kept = 0;
-    for (size_t i = 0; i < g_next_count; i++) {
+    for (size_t i = 0; i < count; i++) {
         uint8_t* model = g_next[i];
         if (wsmod_game_model_scene(model) == g_scene) {
             g_next[kept] = model;
@@ -246,9 +270,9 @@ static void begin_frame(const uint32_t frame) {
     g_frame = frame;
     g_group = 0;
     g_group_jobs_seen = atomic_load_explicit(&g_group_jobs, memory_order_relaxed);
-    wsmod_early_poses_end();
+    (void)wsmod_early_poses_end();
     if (g_off_switch.on) {
-        drop_next();
+        (void)drop_next();
     }
     else {
         keep_current_scene();
@@ -284,8 +308,8 @@ static uint64_t entity_update_detour(void* entity, const float step, uint32_t* b
     if (wsmod_file_switch_changed(&g_off_switch, now)) {
         wsmod_log("parallel_poses: %s", g_off_switch.on ? "off (nothing evaluated ahead)" : "on again");
         if (g_off_switch.on) {
-            wsmod_early_poses_end();
-            drop_next();
+            (void)wsmod_early_poses_end();
+            (void)drop_next();
         }
     }
     if ((g_options.debug_log_cost || g_options.debug_check) && now >= g_next_log) {
@@ -438,8 +462,34 @@ static void group_job_detour(void* context, const float* parameters, const uint3
     g_real_group_job(context, parameters, index);
 }
 
+/// Replacement for FUN_14030fff0 (see SceneClose): gives back every model held here before the scene goes, whichever
+/// scene it is. That a small scene (a portrait's) closes too only costs that frame its poses evaluated ahead. Scenes
+/// close on the main thread (their reference count is not atomic); on another, nothing here may be touched.
+///
+/// @param scene  The scene.
+static void scene_close_detour(uint8_t* scene) {
+    if (GetCurrentThreadId() == g_main_thread) {
+        const size_t in_batch = wsmod_early_poses_end();
+        const size_t remembered = drop_next();
+        const size_t held = in_batch + remembered;
+        const bool is_world = scene == g_scene;
+        if (is_world) {
+            // a new scene may get this one's address and frame number
+            g_scene = nullptr;
+            g_have_frame = false;
+            wsmod_model_set_clear(&g_seen);
+        }
+        if (g_options.debug_log_cost && (held > 0 || is_world)) {
+            wsmod_log("parallel_poses: %s scene closes; %zu references on models given back first",
+                      is_world ? "the world's" : "another", held);
+        }
+    }
+    g_real_scene_close(scene);
+}
+
 /// Reads the settings, checks the game's code, hooks the pose update (it only claims), starts the threads, then hooks
-/// the group job (it only finishes), the bone lookup and, last, the entity update, which starts the batches.
+/// the group job (it only finishes), a scene's close (it only gives back), the bone lookup and, last, the entity
+/// update, which starts the batches.
 ///
 /// @param settings  The [parallel_poses] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
@@ -452,7 +502,8 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_game_image_matches(ENTITY_UPDATE_RVA, ENTITY_UPDATE_BYTES, sizeof ENTITY_UPDATE_BYTES) ||
         !wsmod_game_image_matches(LOOKUP_RVA, LOOKUP_BYTES, sizeof LOOKUP_BYTES) ||
         !wsmod_game_image_matches(POSE_RVA, POSE_BYTES, sizeof POSE_BYTES) ||
-        !wsmod_game_image_matches(GROUP_JOB_RVA, GROUP_JOB_BYTES, sizeof GROUP_JOB_BYTES)) {
+        !wsmod_game_image_matches(GROUP_JOB_RVA, GROUP_JOB_BYTES, sizeof GROUP_JOB_BYTES) ||
+        !wsmod_game_image_matches(SCENE_CLOSE_RVA, SCENE_CLOSE_BYTES, sizeof SCENE_CLOSE_BYTES)) {
         wsmod_log("parallel_poses: the world update's code is not the build this knows, nothing changed");
         return;
     }
@@ -481,6 +532,7 @@ static void apply(const WSModIniSection* settings) {
     }
     WSModHookList hooks = {};
     wsmod_hook_list_add(&hooks, GROUP_JOB_RVA, (void*)group_job_detour, (void**)&g_real_group_job);
+    wsmod_hook_list_add(&hooks, SCENE_CLOSE_RVA, (void*)scene_close_detour, (void**)&g_real_scene_close);
     wsmod_hook_list_add(&hooks, LOOKUP_RVA, (void*)lookup_detour, (void**)&g_real_lookup);
     wsmod_hook_list_add(&hooks, ENTITY_UPDATE_RVA, (void*)entity_update_detour, (void**)&g_real_entity_update);
     if (!wsmod_hook_list_install(&hooks, "parallel_poses")) {

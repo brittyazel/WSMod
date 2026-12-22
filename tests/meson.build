@@ -195,13 +195,25 @@ test_d3d11_hooks = executable(
     build_by_default : false
 )
 
+# the test of parallel_poses' hold on models when their scene closes, on stand-ins for the game's functions
+test_parallel_poses = executable(
+    'test_parallel_poses', 'wine/parallel_poses/test_parallel_poses.c', 'support/check.c',
+    files(src / 'core/job_system.c', src / 'performance/parallel_poses/early_poses.c',
+          src / 'performance/parallel_poses/game_model.c', src / 'performance/parallel_poses/model_set.c',
+          src / 'performance/parallel_poses/options.c', src / 'performance/parallel_poses/parallel_poses.c',
+          src / 'platform/clock.c', src / 'platform/memory.c', src / 'platform/spin.c',
+          src / 'platform/worker_pool.c', src / 'utils/ini.c', src / 'utils/text.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 wine = find_program('wine', required : get_option('wine_test')) # -Dwine_test=enabled makes it required
 if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks],
-        depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks],
+                test_d3d11_hooks, test_parallel_poses],
+        depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_parallel_poses],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

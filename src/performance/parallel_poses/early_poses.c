@@ -238,11 +238,11 @@ bool wsmod_early_poses_finish() {
 }
 
 /// Finishes the running batch, waits for the pool's threads, adds the batch's time to the counts and releases each
-/// model's reference.
-void wsmod_early_poses_end() {
+/// model's reference. No batch counts as running by then: a release can run the game's code and come back here.
+size_t wsmod_early_poses_end() {
     Batch* batch = g_running;
     if (!batch) {
-        return;
+        return 0;
     }
     (void)wsmod_early_poses_finish();
     if (batch->count) {
@@ -250,11 +250,13 @@ void wsmod_early_poses_end() {
     }
     const int64_t took = atomic_load_explicit(&batch->settled_ticks, memory_order_relaxed) - batch->start_ticks;
     atomic_fetch_add_explicit(&g_count_batch_ticks, took, memory_order_relaxed);
-    for (size_t i = 0; i < batch->count; i++) {
-        wsmod_game_model_release(batch->entries[i].model);
-    }
+    const size_t count = batch->count;
     batch->count = 0;
     g_running = nullptr;
+    for (size_t i = 0; i < count; i++) {
+        wsmod_game_model_release(batch->entries[i].model);
+    }
+    return count;
 }
 
 /// Reads this thread's flag, which evaluate_pending sets while it runs.

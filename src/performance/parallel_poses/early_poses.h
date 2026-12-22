@@ -78,8 +78,11 @@ void wsmod_early_poses_start(uint8_t* const* models, size_t count);
 /// @return True if this call closed the batch (false if none was open, or another thread closed it first).
 bool wsmod_early_poses_finish();
 
-/// Call on the main thread to finish the batch, wait for the pool's threads and give the references back.
-void wsmod_early_poses_end();
+/// Call on the main thread to finish the batch, wait for the pool's threads and give the references back. Does nothing
+/// when no batch was started since the last call, or when a release it makes comes back to it.
+///
+/// @return How many references it gave back.
+size_t wsmod_early_poses_end();
 
 /// Call to ask whether this thread is evaluating a pose for a batch (its calls into the game need no claim).
 ///
