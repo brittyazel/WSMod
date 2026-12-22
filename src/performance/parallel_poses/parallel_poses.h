@@ -13,6 +13,9 @@
 // (experimental); the file wsmod\parallel_poses_off turns it off while the game runs. debug_check (diagnostics.ini)
 // compares each pose evaluated ahead with one evaluated again the game's way.
 //
+// skip_unseen (on by default) also leaves out the poses of characters out of view whose shadows are too
+// (unseen_characters).
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 

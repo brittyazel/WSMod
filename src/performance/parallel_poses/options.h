@@ -22,6 +22,7 @@ extern const char* const WSMOD_PARALLEL_POSES_KEYS[];
 typedef struct {
     bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
     uint32_t threads; ///< Otherwise: how many threads evaluate the poses, the main thread counted (1: it alone).
+    bool skip_unseen; ///< Leave out the poses of characters out of view whose shadows are too.
     bool debug_log_cost; ///< Log how many poses were evaluated ahead, and how long the main thread waited for them.
     bool debug_check; ///< Evaluate each pose evaluated ahead again the game's way, and count the differences.
 } WSModParallelPosesOptions;
@@ -41,12 +42,16 @@ typedef struct {
     "# nothing out ahead; auto = as many as the game's job system has workers: job_workers' workers, or one per\n" \
     "# logical CPU when job_workers is off; with 8, the main thread and 7 more). A larger number is capped at\n" \
     "# the logical CPUs, at most " WSMOD_INI_TEXT(WSMOD_JOB_SYSTEM_MAX_THREADS) "\n" \
-    "threads = auto\n"
+    "threads = auto\n" \
+    "# yes = leave out the poses and the shadows of characters when neither they nor their shadows can be in\n" \
+    "# view (not with threads = 1); no = leave none out. Creating the file wsmod\\skip_unseen_off in the game\n" \
+    "# folder turns it off while the game runs, to compare\n" \
+    "skip_unseen = yes\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS \
     "# for measuring it: yes = log every 10 seconds how many poses were worked out ahead, how long that took and\n" \
-    "# how long the main thread waited for them\n" \
+    "# how long the main thread waited for them, and how many characters skip_unseen left out\n" \
     "debug_log_cost = no\n" \
     "# for checking it: yes = work out each pose done ahead again the game's way, use the game's, and log every\n" \
     "# 10 seconds how many differed (costs frame rate)\n" \

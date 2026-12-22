@@ -22,7 +22,7 @@ static void test_options() {
     check_split("parallel_poses", WSMOD_PARALLEL_POSES_DEFAULT_SETTINGS, WSMOD_PARALLEL_POSES_DIAGNOSTICS_SETTINGS);
     WSModParallelPosesOptions options;
     CHECK(read_options("parallel_poses", "", read_parallel_poses, &options, err, sizeof err) &&
-        options.threads_auto && !options.debug_log_cost && !options.debug_check);
+        options.threads_auto && options.skip_unseen && !options.debug_log_cost && !options.debug_check);
     CHECK(read_options("parallel_poses", "threads = 3\n", read_parallel_poses, &options, err, sizeof err) &&
         !options.threads_auto && options.threads == 3);
     CHECK(read_options("parallel_poses", "threads = AUTO\n", read_parallel_poses, &options, err, sizeof err) &&
@@ -30,6 +30,8 @@ static void test_options() {
     CHECK(rejects("parallel_poses", read_parallel_poses, "threads = 0\n", "expected auto or a number from 1"));
     CHECK(read_options("parallel_poses", "threads = 64\n", read_parallel_poses, &options, err, sizeof err) &&
         options.threads == 64); // too many: capped later, not refused
+    CHECK(read_options("parallel_poses", "skip_unseen = no\n", read_parallel_poses, &options, err, sizeof err) &&
+        !options.skip_unseen);
     CHECK(read_options("parallel_poses", "debug_log_cost = yes\n", read_parallel_poses, &options, err, sizeof err) &&
         options.debug_log_cost);
     CHECK(read_options("parallel_poses", "debug_check = yes\n", read_parallel_poses, &options, err, sizeof err) &&

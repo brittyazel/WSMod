@@ -31,6 +31,13 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   job's event object.
 - **Skipping the poses of hidden models** (2026-12-19). Hidden models' poses cost about 0.19 ms of the main thread
   a frame in a crowd, out of about 2.5 ms for all poses. Not worth the risk of a model drawn with an old pose.
+  (That counted only models neither the camera nor the shadow map drew. Characters the shadow map draws though their
+  shadows are out of view cost more, and `parallel_poses`' `skip_unseen` leaves those out, with no old pose used.)
+- **Working out the poses of shadows in view less often** (2026-12-22). For characters out of view whose shadow, near
+  their feet, is in view: 0.04-0.14 ms of the main thread a frame in a city. Not worth a shadow that moves in steps.
+- **Hiding characters behind walls, as `occlusion_cull` does props** (2026-12-22). They are listed apart from props
+  (`FUN_14035b0e0`), and it leaves them alone. In a city spot, the poses of characters drawn though hidden took at most
+  0.04 ms of the main thread a frame. Their draws were not measured; worth another look where walls hide a crowd.
 - **Waking fewer `parallel_poses` threads for small batches** (2026-12-20). The batches are always larger than the
   thread count, so there was nothing to gain.
 - **Culling the prop list by tile** (2026-12). Skipping tiles whose props' combined bounding box is out of view

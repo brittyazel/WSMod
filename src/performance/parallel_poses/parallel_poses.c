@@ -21,6 +21,7 @@
 #include "game_model.h"
 #include "model_set.h"
 #include "options.h"
+#include "unseen_characters.h"
 
 #include "../../core/job_system.h"
 #include "../../platform/clock.h"
@@ -218,6 +219,9 @@ static void log_counts() {
                   (double)g_remembered / frames, (double)g_not_first / frames, (double)g_not_own / frames,
                   (double)g_later_group / frames, (double)g_borrows_pose / frames, (double)g_no_room / frames);
     }
+    if (g_options.debug_log_cost && g_options.skip_unseen) {
+        wsmod_unseen_characters_log();
+    }
     if (g_options.debug_check) {
         wsmod_log("parallel_poses: check: %llu first lookups of a pose evaluated ahead compared with the game's own "
                   "evaluation, %llu differed (largest difference %.6f)", (unsigned long long)g_checked,
@@ -271,6 +275,8 @@ static void begin_frame(const uint32_t frame) {
     g_group = 0;
     g_group_jobs_seen = atomic_load_explicit(&g_group_jobs, memory_order_relaxed);
     (void)wsmod_early_poses_end();
+    // while nothing is evaluated ahead, the lookups on characters left out would all fall to the main thread
+    wsmod_unseen_characters_set_world(g_off_switch.on ? nullptr : g_scene);
     if (g_off_switch.on) {
         (void)drop_next();
     }
@@ -476,6 +482,7 @@ static void scene_close_detour(uint8_t* scene) {
         if (is_world) {
             // a new scene may get this one's address and frame number
             g_scene = nullptr;
+            wsmod_unseen_characters_set_world(nullptr);
             g_have_frame = false;
             wsmod_model_set_clear(&g_seen);
         }
@@ -542,6 +549,9 @@ static void apply(const WSModIniSection* settings) {
     wsmod_log("parallel_poses: hooked the world update's bone lookups; %u threads besides the main one evaluate "
               "their poses ahead%s",
               threads, options.debug_check ? " (check mode: each is evaluated again the game's way)" : "");
+    if (options.skip_unseen) {
+        wsmod_unseen_characters_install();
+    }
 }
 
 /// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
