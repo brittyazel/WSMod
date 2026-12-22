@@ -142,8 +142,12 @@ feature_sources = files(
 graphics_sources = files(
     'src/graphics/registry.c',
     'src/graphics/ssao/lighting_shaders.c',
+    'src/graphics/ssao/occlusion_passes.c',
     'src/graphics/ssao/options.c',
+    'src/graphics/ssao/round_trace.c',
     'src/graphics/ssao/rounds.c',
+    'src/graphics/ssao/scene_images.c',
+    'src/graphics/ssao/sky_variants.c',
     'src/graphics/ssao/ssao.c',
     'src/graphics/shadows/shader_scan.c',
     'src/graphics/shadows/shadow_zoom.c',
