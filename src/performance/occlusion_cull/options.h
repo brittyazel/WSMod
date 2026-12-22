@@ -29,12 +29,12 @@ typedef struct {
 
 /// The comment written above the [occlusion_cull] line in a new settings.ini.
 #define WSMOD_OCCLUSION_CULL_DESCRIPTION \
-    "# Experimental, on by default. The game draws every prop and piece of ground in the camera's view, even\n" \
-    "# what is hidden behind a building or a wall. This skips those, judged from a recent frame's depth, so\n" \
-    "# the game has less to draw in crowded places. Something hidden can show up a frame or two late when it\n" \
-    "# comes into view. Out of the sun's shadow map it leaves the props whose shadows cannot be seen. Creating\n" \
-    "# the file wsmod\\occlusion_cull_off in the game folder turns it all off while the game runs (deleting it\n" \
-    "# turns it back on), to compare; wsmod\\skip_unseen_shadows_off, only the part about shadows.\n"
+    "# Experimental, on by default. The game draws every prop, character and piece of ground in the camera's\n" \
+    "# view, even what is hidden behind a building or a wall. This skips those, judged from a recent frame's\n" \
+    "# depth, so the game has less to draw in crowded places. Something hidden can show up a frame or two late\n" \
+    "# when it comes into view. Out of the sun's shadow map it leaves the props whose shadows cannot be seen.\n" \
+    "# Creating the file wsmod\\occlusion_cull_off in the game folder turns it all off while the game runs\n" \
+    "# (deleting it turns it back on), to compare; wsmod\\skip_unseen_shadows_off, only the part about shadows.\n"
 
 /// The text of the [occlusion_cull] section for a new settings.ini, without the [occlusion_cull] line. It reads back
 /// as the defaults; a test checks that.

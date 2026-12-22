@@ -1,10 +1,8 @@
 # Protocol findings from live capture (build 16042, Bezgelor server)
 
 ## How this was produced (read first)
-- **Gemma servers:** local `http://127.0.0.1:13305` and the household PC `http://192.168.0.61:13305`, model `Gemma-4-26B-A4B-it-MTP-GGUF`.
-  **At most 2 parallel streams per server.** Check the open connections after launching a batch.
-- **Jobs:** `/mnt/storage/WildStar/protocol_mining/tools/jobrun.py <server-url> <worker>` (claim-based queue, 2 workers per server). Full process, scripts,
-  data and resume steps: `/mnt/storage/WildStar/protocol_mining/README.md` (also linked from `/mnt/storage/WildStar/AGENTS.md` section 9).
+- **Model:** `Gemma-4-26B-A4B-it-MTP-GGUF`, run locally on two machines from a job queue: verification and field-naming jobs over the
+  client's message handlers. The job scripts and their raw output are not in this repository.
 - **Live data:** the WSMod proxy DLL (`packet_log`, `event_tracer`, `sender_tracer`) on the game under Wine; decode with `tools/packet_decode.py`.
 - **Gemma answers are leads.** Every name here is checked against live captures, Lua event links or the code; each row says which.
 
@@ -55,7 +53,7 @@ than our captures do, and our live samples agree with all of it. Nothing below i
 - **0x00fb (client):** one float, 0.0049, sent from the player's movement update (`FUN_1403a25c0`) only when a float in the movement state is above 0; upstream calls it `impact_severity` (placeholder name).
 - **Retracted:** 0x0937 `Unknown0` is not `HasShield`. The handler (`FUN_1403da270`) only calls the dead-flag routine `0x14045ec90` when the bit is set and health is 0; 14 live deaths all had the bit at 0.
   0x0905 `Unknown6` is not `IsPartialUpdate`: the handler (`FUN_1403dbb70`) always applies race and sex to the unit's current look and writes its second stored copy (`+0xe8`, `+0xec`) only when the bit is 0.
-  The only difference from upstream's docs is that second one: the facts about 0x0905 `Unknown6` are offered to Bezgelor as a doc comment (branch `docs/entity-visual-update-unknown6` in `/mnt/storage/bezgelor`, uncommitted; the three names below are on the same branch).
+  The only difference from upstream's docs is that second one: the facts about 0x0905 `Unknown6` are offered to Bezgelor as a doc comment (branch `docs/entity-visual-update-unknown6`; the three names below are on the same branch).
 - **What 0x0905 `Unknown6` is for (code reading, not confirmed):** the model refresh `FUN_140467990` looks something up by race and sex (`FUN_1400323e0`) and gives it to the model only when the bit is 0 and the stored copy
   (`+0xe8`, `+0xec`) still equals the displayed one (`+0xd8`, `+0x34`); the entity-create path writes both copies of sex together. `Unit:GetRaceId` / `GetGender` read the displayed copies, `GetUnitRaceId` reads `+0xd0`;
   nothing in Lua reads the stored copy or the bit. So a set bit marks a race and sex that are not the unit's own: possibly a disguise (the client's spell effects include `Disguise`, `MimicDisguise`, `DisguiseOutfit`;

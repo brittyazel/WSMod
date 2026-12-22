@@ -221,7 +221,7 @@ performance_sources = files(
     'src/performance/pose_cull/unseen_characters.c',
 )
 
-# src/startup.c: the startup order: the shipped features, then patches, then mods. The one file that uses both
+# src/startup.c: the startup order: DXVK, the shipped features, then mods. The one file that uses both
 # core and the lists of features.
 startup_sources = files('src/startup.c')
 

@@ -1,7 +1,8 @@
 """frame_map.py - name the shaders in a frame_probe capture, using the game's extracted .sho shader files.
 Usage: python3 tools/frame_map.py wsmod.log [SHADER_DIR]
 Prints the last capture in the log with "ps 45" turned into "ps 45 LightPS#3" (#3 is the variant: its
-place in the .sho file). SHADER_DIR defaults to $WILDSTAR_SHADERS or the extracted Shaders folder.
+place in the .sho file). SHADER_DIR is the folder the game's shader files were extracted to; without it,
+$WILDSTAR_SHADERS is used.
 A .sho file holds the compiled variants of one shader one after another, each a DXBC blob: "DXBC", a
 16-byte checksum, then a 4-byte version and the 4-byte total size. frame_probe logs that checksum."""
 
@@ -11,9 +12,6 @@ A .sho file holds the compiled variants of one shader one after another, each a 
 import os
 import re
 import sys
-
-# where the game's shader files were extracted to, unless SHADER_DIR or $WILDSTAR_SHADERS says otherwise
-DEFAULT_DIR = '/mnt/storage/WildStar/original_files/Extracted/Shaders'
 
 
 def shader_names(folder):
@@ -40,7 +38,9 @@ def main():
     nothing, and exits with the usage text or a message if the arguments are wrong or the log has no capture."""
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    folder = sys.argv[2] if len(sys.argv) == 3 else os.environ.get('WILDSTAR_SHADERS', DEFAULT_DIR)
+    folder = sys.argv[2] if len(sys.argv) == 3 else os.environ.get('WILDSTAR_SHADERS')
+    if not folder:
+        sys.exit(__doc__)
     names = shader_names(folder)
     shader = {}  # ('ps', '45') -> name
     texture = {}  # '7' -> '3440x1440 R16G16B16A16_FLOAT rt srv'

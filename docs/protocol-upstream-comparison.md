@@ -2,7 +2,7 @@
 
 Source: the opcode tables in `jrimmer/bezgelor` at commit `4aaa2cf1f733e0b3dc457b7aa9605c67c57a7d1b`
 (`apps/bezgelor_protocol/lib/bezgelor_protocol/opcode/table.ex` and `opcode.ex`), compared on 2026-12-13 with the 194 messages still unnamed in the
-generated docs here (`unknown-messages.md`, `messages.json`; the generated docs lag the repo's own opcode tables).
+generated docs there (`unknown-messages.md`, `messages.json`; the generated docs lag the repo's own opcode tables).
 
 **30 of the 194 already have a name upstream.** Our independent work (live captures, Lua event links, Gemma and analyst proposals) agrees with 19,
 differs on 6 and had no proposal for 5. The upstream packet modules cite the client's own handlers and some retail captures, so where we differ their

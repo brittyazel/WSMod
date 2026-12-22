@@ -1,7 +1,7 @@
 """build_shaders.py - compile a feature's HLSL into a C header of bytecode arrays, with Microsoft fxc under Wine.
-Usage: python3 tools/build_shaders.py
+Usage: FXC=/path/to/fxc.exe python3 tools/build_shaders.py
 The loader carries compiled bytecode so the game never compiles a shader. Run this after changing a .hlsl file and
-commit the header with it. fxc is the one in the WildStar toolchain (set FXC to use another); Wine must use the
+commit the header with it. FXC is the path of Windows Kit 8.0's fxc.exe (the game's own compiler); Wine must use the
 native d3dcompiler_46 next to it, not its own (WINEDLLOVERRIDES below)."""
 
 # SPDX-License-Identifier: MIT
@@ -12,8 +12,8 @@ import subprocess
 import sys
 import tempfile
 
-# the shader compiler, from the toolchain the game was built with
-FXC = os.environ.get('FXC', '/mnt/storage/WildStar/toolchain/msvc2012u5/Windows Kits/8.0/bin/x64/fxc.exe')
+# the shader compiler: Windows Kit 8.0's fxc.exe, as the game was built with
+FXC = os.environ.get('FXC')
 # the repository, which the paths in SHADERS start from
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -68,7 +68,9 @@ def compile_one(source, entry, profile, folder):
 
 def main():
     """Writes each header in SHADERS: a C array of bytecode for each of its shaders, laid out as the IDE formats it.
-    Takes no arguments and returns nothing; exits if fxc fails."""
+    Takes no arguments and returns nothing; exits with the usage text if FXC is not set, or if fxc fails."""
+    if not FXC:
+        sys.exit(__doc__)
     for source, header, entries in SHADERS:
         lines = [f'// {os.path.basename(header)} - compiled from {os.path.basename(source)} by tools/build_shaders.py. '
                  'Do not edit; run the script.', '//', '// SPDX-License-Identifier: MIT',

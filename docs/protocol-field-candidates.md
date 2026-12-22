@@ -1,6 +1,6 @@
 # Candidate names for placeholder fields
 
-Generated 2026-12-13 from the Gemma field-naming pass (`jobrun.py`, `fields` jobs) over the 85 named server messages that still have `Unknown*` / `Field*` fields
+Generated 2026-12-13 from the Gemma field-naming pass over the 85 named server messages that still have `Unknown*` / `Field*` fields
 and a handler in the client. Gemma is told to answer "unknown" when a field is stored but never read. **Leads, not facts**: only rows marked high or medium are
 listed, and a field is "live" when the 2026-12-13 captures also constrain it (see `protocol-findings.md`).
 

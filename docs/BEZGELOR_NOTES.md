@@ -341,14 +341,14 @@ features, and what the pages are.
 WSMod is a `version.dll` that sits next to `WildStar64.exe`. It changes nothing on disk in the game folder other than
 adding `version.dll` and a `wsmod\` settings folder.
 
-Features involved, each a section in `wsmod\settings.ini`:
+Features involved, each a section in `wsmod\settings.ini` (`stack_dump` in `wsmod\diagnostics.ini`):
 
 | Feature | Job |
 |---|---|
 | `args_fixer` | removes the program name from the front of the command line (section 3) |
 | `custom_server` | supplies `/auth`, `/authNc`, `/lang`, `/patcher`, `/SettingsKey`, `/realmDataCenterId` when the game was started without them. One setting per argument, so the login, NCSoft login and patcher servers may differ. Defaults: all `bezgelor.com`, `en`, `WildStar`, `9` |
 | `url_mapper` | overwrites addresses in memory, in the loaded table row and in the executable, using rules `old text -> new text`. The new text cannot be longer than the old one |
-| `stack_dump` | off by default. Diagnostic: logs every thread's call stack to a file |
+| `stack_dump` | off by default. Diagnostic: logs every thread's call stack to `wsmod.log` |
 
 The default `url_mapper` rules, which are in a new `settings.ini`:
 

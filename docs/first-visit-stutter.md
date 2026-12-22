@@ -1,7 +1,7 @@
 # The first-visit frame drop: texture streaming and the job system's lock
 
 Findings from 2026-12-19, WildStar client build 16042 under Wine (Bottles, DXVK), Ryzen 5800X3D, RX 7900 XT, with WSMod's
-`job_workers` (8 workers, one per core), `parallel_draws`, `parallel_poses` and `occlusion_cull` on.
+`job_workers` (8 workers, one per core), `parallel_draws`, `parallel_poses` (now `pose_cull`) and `occlusion_cull` on.
 
 Addresses are RVAs: the address minus `0x140000000`. `FUN_14xxxxxxx` names are the decompiler's, so they are full addresses.
 A claim is **measured** when a probe in the running game showed it, and **read** when it comes from the decompiled code or
@@ -221,7 +221,7 @@ cheaper. That fits the drop being smaller but still there on a native PC.
 
 | Attempt | Result |
 |---|---|
-| `texture_budget`: limit sharper-level requests (handle slot 6) to N a second | No change. It rarely engaged: about 90% of the loads come from a handle's first set-up, not from slot 6. To be removed. |
+| `texture_budget`: limit sharper-level requests (handle slot 6) to N a second | No change. It rarely engaged: about 90% of the loads come from a handle's first set-up, not from slot 6. Removed. |
 | Prefetch: start loads when a handle or model is made | Not built. Handles and models are made just before use, so there is no lead time to use. |
 | Spin up to 50 µs before the game's lock sleeps (`FUN_14019fb60`) | No change: the time just moved from sleeping to spinning. The lock is really held. |
 | Read-before-CAS spin loops (2026-12-17, `job_workers` work) | No change, for the same reason. |
@@ -247,7 +247,8 @@ A read-only count of completed jobs by what they run (2026-12-19, `texture_loads
 The two list-sort jobs are a parallel merge sort over linked lists that three of the game's sorts use: the render
 queue's (`FUN_1407c2470`, which cuts each pass's list into chunks sorted as jobs and merges them pairwise in a tree of
 jobs built by `FUN_140370c80`), and two sorts of the scene's lists (`FUN_140370f00`, list link at `+0x70`, and
-`FUN_140371550`, link `+0x588`, called from `FUN_140359e70` and `FUN_140362750` with the comparison `FUN_140354f50`).
+`FUN_140371550`, link `+0x588`, called from `FUN_140359e70` and `FUN_140362750` with the comparisons `FUN_14038aa00` and
+`FUN_1403838d0`).
 Together they are about 65 tiny jobs a frame, **58% of all the job system's traffic in the world, every frame, calm
 or not**. Textures dominate only while the world loads. The A/B below split it: the render queue's sort is about 735
 jobs a second (about 10 a frame), the two scene-list sorts about 2,800. Earlier work (2026-12-19) found the render
@@ -267,8 +268,8 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   on): low 48.2 FPS, against about 46 without it, also one run; every start ran off the main thread, about 490 ms
   of them in the 10 s of loading in (**measured**, but within what one run each can tell apart).
 - **The render queue's sort without jobs**: first `queue_sort` inside `parallel_draws` (a stable merge sort over keys
-  read once per item, the game's comparison asked only when two keys are equal, so the order is the game's), now the
-  feature `parallel_sorts` on the shared hook `game/render_sort`. It sorts every list whose comparison is the game's
+  read once per item, the game's comparison asked only when two keys are equal, so the order is the game's), then,
+  until 2026-12-20, in `parallel_sorts` on the shared hook `game/render_sort`. It sorted every list whose comparison is the game's
   `FUN_1407c23a0`; its order check found 0 of about 3.5 million neighbouring pairs out of the game's order. A/B of the
   main pass in the busy city spot (`parallel_draws` on, the off switch toggled every 30 s, five windows; **measured**):
 
@@ -305,7 +306,7 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   looked up yet, while a waiter's wait already did that. If so, native Windows gains little. The same probe found the
   texture upload `FUN_1402a0ca0` costs the main thread at most 0.5 ms a second (longest call 0.02 ms): not worth
   moving.
-- **`job_signals`** (committed, off by default): a gate beside each job's done event (32 bits in the event object's padding
+- **`job_signals`** (on by default since 0.2.0): a gate beside each job's done event (32 bits in the event object's padding
   at `+0x0c`: a flag, the number of threads waiting on the system's event, and whether that event was ever signalled).
   A signal sets the flag and calls `SetEvent` only when a thread waits; a wait registers before it reads the flag. The
   job is still marked done and signalled together under the lock, so this keeps the rule the two hangs broke; only

@@ -1,6 +1,6 @@
 # Candidate names for the unnamed messages
 
-Generated 2026-12-13 by `/mnt/storage/WildStar/protocol_mining/tools/build_report.py` from the analyst results, the Gemma passes (two servers, see
+Generated 2026-12-13 by a script that is not in this repository, from the analyst results, the Gemma passes (two servers, see
 `protocol-findings.md`, "How this was produced") and the Lua event links. **These are proposals for review, not facts.** Live-verified names are in
 `protocol-findings.md`; the field-level proposals are in `protocol-field-candidates.md`.
 

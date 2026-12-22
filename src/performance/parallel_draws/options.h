@@ -29,10 +29,10 @@ typedef struct {
 /// The comment written above the [parallel_draws] line in a new settings.ini.
 #define WSMOD_PARALLEL_DRAWS_DESCRIPTION \
     "# Experimental, on by default. The game sends every draw to the graphics card from its main thread, which\n" \
-    "# is what limits the frame rate. This records the draws of the terrain and of the scene's models on several\n" \
-    "# threads at once into command lists, which the main thread then only plays back. Creating the file\n" \
-    "# wsmod\\parallel_draws_off in the game folder turns it off while the game runs (deleting it turns it back\n" \
-    "# on), to compare.\n"
+    "# is what limits the frame rate. This records the draws of the terrain, of the scene's models and of the\n" \
+    "# shadow map on several threads at once into command lists, which the main thread then only plays back.\n" \
+    "# Creating the file wsmod\\parallel_draws_off in the game folder turns it off while the game runs (deleting\n" \
+    "# it turns it back on), to compare.\n"
 
 /// The text of the [parallel_draws] section for a new settings.ini, without the [parallel_draws] line. It reads
 /// back as the defaults; a test checks that.

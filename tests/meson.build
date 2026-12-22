@@ -7,7 +7,7 @@
 # Part of WSMod. See the LICENSE file in the repository root.
 
 #   meson test -C buildDir --suite host    unit tests of the host-testable core and feature modules, with ASan/UBSan
-#   meson test -C buildDir --suite wine    proxy + entry hook + patch + hook, then settings and features, under Wine
+#   meson test -C buildDir --suite wine    proxy + entry hook + mod hook, then settings and features, under Wine
 
 # host unit tests: built for the build machine, with sanitizers. All of src/utils/ plus the core and feature modules
 # that never call into src/platform/ can be built this way; the rest are covered by the Wine test below. tests/

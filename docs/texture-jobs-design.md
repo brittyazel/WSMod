@@ -1,6 +1,6 @@
 # Design: texture loads on jobs of WSMod's own, off the game's job lock
 
-Status: built 2026-12-19 as `texture_jobs` (src/performance/texture_jobs), off by default. One run into the square
+Status: built 2026-12-19 as `texture_jobs` (src/performance/texture_jobs); on by default since 0.2.0. One run into the square
 (fresh session, with `job_signals`): lowest FPS about 46 against about 40 with `job_signals` alone; no unexpected
 slot calls, no job older than 10 s, nothing refused, every load ended in a texture making (8,368 header jobs and 8,368
 makings in the busiest 10 s); the game's own jobs fell by about 40%. A review afterwards fixed a cancel that could
@@ -8,7 +8,7 @@ reach a read's work while it was still being started (see "Cancel while starting
 global lock limits the frame rate when the player first runs into a busy place.
 
 Addresses are RVAs (address minus `0x140000000`); `FUN_14xxxxxxx` names are the decompiler's. Everything here was
-**read** from the decompiled code and the disassembly of build 16042; nothing in this document was measured in a run.
+**read** from the decompiled code and the disassembly of build 16042; nothing below was measured, except where a run is named.
 
 ## The idea, in short
 
@@ -94,7 +94,7 @@ waits treat 1 as "a worker that can help"), `+0x04` running, `+0x08` current job
 
 ## The design
 
-A new performance feature, off by default: `texture_jobs`.
+A performance feature, on by default since 0.2.0: `texture_jobs`.
 
 ### Light jobs
 
@@ -132,7 +132,7 @@ through `FUN_14019e200` as today; only their job wrapper changes. Step 5 still r
 
 ### WSMod's threads
 
-A pool of `threads` threads (`auto`: as many as `job_workers` gives the game, as the other features do) with a private
+A pool of one thread less than `threads`, at least one (it counts the main thread, as the other features do; `auto`: as many as `job_workers` gives the game, as the other features do) with a private
 queue (a slim lock and a condition variable, held for a few instructions). Each thread runs light function jobs: it
 puts a 16-byte record of its own into the job system's thread-local slot, with `+0x00` = 0 (so the game's waits never
 treat it as a worker that can help) and `+0x08` = the job, calls the function as `FUN_1401c89c0` does for call type 2,
@@ -173,7 +173,7 @@ One square run with it: low 48.2 FPS against about 46 without (one run each); ev
 ## What it does not change
 
 - The order and the code of the work: the same game functions, the same results, the same error handling
-  (`FUN_1402b1940`). Loads still start on the main thread, throttled as the game does; the upload is unchanged.
+  (`FUN_1402b1940`). Loads start on a thread of WSMod's (`start_loads_off_main`), throttled as the game does; the upload is unchanged.
 - The game's other jobs (the scene update, the sorts, everything that is not a texture load).
 - `job_signals`: light jobs have no done event, so its gate never sees them.
 - `parallel_draws`: its `game_locks` wraps the readiness check and keeps recording threads out of the loader; the
@@ -192,7 +192,8 @@ One square run with it: low 48.2 FPS against about 46 without (one run each); ev
 | Reused jobs (what hung the game twice) | texture jobs are never reused: the loader only waits, cancels and releases them (slots 4, 13, 1), never slot 14 |
 | `WaitOnAddress` on Windows | exists from Windows 8 on (not on Windows 7); under Wine it is a futex. If it is missing, the feature turns itself off and says so |
 
-Off by default; `enabled = no` and a restart turn it off. A file switch is not offered: jobs made light stay light.
+`enabled = no` and a restart turn it off. No file switch turns the jobs off while the game runs (jobs made light stay
+light); `wsmod\texture_starts_off` puts only the load starts back on the main thread.
 
 ## Expected gain
 

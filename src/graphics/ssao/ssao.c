@@ -331,7 +331,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         if (g_round.open) {
             const WSModRound ended = g_round;
             memset(&g_round, 0, sizeof g_round);
-            end_round(c, &ended); // gives back the round's reference (and the G-buffer's alpha)
+            end_round(c, &ended); // gives back the round's reference
         }
         return nullptr;
     }

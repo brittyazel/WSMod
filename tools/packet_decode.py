@@ -1,6 +1,6 @@
 """packet_decode.py - decode packets captured by packet_log, using Bezgelor's messages.json (struct-aware).
-Usage: python3 tools/packet_decode.py wsmod.log [0x0111 ...]
-The layouts come from Bezgelor's docs/community/protocol/messages.json; set BEZGELOR_MESSAGES_JSON to its path."""
+Usage: BEZGELOR_MESSAGES_JSON=/path/to/messages.json python3 tools/packet_decode.py wsmod.log [0x0111 ...]
+The layouts come from Bezgelor's docs/community/protocol/messages.json; BEZGELOR_MESSAGES_JSON is its path."""
 
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
@@ -13,8 +13,10 @@ import struct
 import sys
 
 # Bezgelor's protocol description: every message by number, and the structs the messages are made of
-J = json.load(
-    open(os.environ.get('BEZGELOR_MESSAGES_JSON', '/mnt/storage/bezgelor/docs/community/protocol/messages.json')))
+MESSAGES_JSON = os.environ.get('BEZGELOR_MESSAGES_JSON')
+if not MESSAGES_JSON:
+    sys.exit(__doc__)
+J = json.load(open(MESSAGES_JSON))
 # message number -> its description, for the messages whose layout is known (they have 'directions')
 BY = {m['id']: m for m in J['messages'] if 'directions' in m}
 # direction ('s2c' or 'c2s') -> struct name -> its description

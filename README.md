@@ -7,13 +7,13 @@ WSMod is a client-side mod loader for the WildStar client (`WildStar64.exe`, bui
 memory and never modifies a game file on disk. It is made of features, each switched on or off in
 `wsmod/settings.ini` (see [Settings](#settings-wsmodsettingsini); the diagnostics in `wsmod/diagnostics.ini`), plus a way to add your own changes:
 
-- **[DXVK on Windows](docs/DXVK.md)** (automatic; recommended for every Windows player). Copy DXVK's two DLLs into `Client64/` and
+- **[DXVK on Windows](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md)** (automatic; recommended for every Windows player). Copy DXVK's two DLLs into `Client64/` and
   the game runs its Direct3D 11 through Vulkan. WSMod's performance features are built and tuned on DXVK and do the
   most there: DXVK takes the drawing work off the game's main thread, which is what limits the frame rate in busy
   places, and on AMD graphics cards it also removes the DX11 driver's choppiness. WildStar normally loads Direct3D
   only from the Windows system folder, so without WSMod it would not use DXVK from its own folder. We recommend the
   [dxvk-gplasync](https://gitlab.com/Ph42oN/dxvk-gplasync) version, which compiles shaders without stopping the game,
-  so there is no shader stutter. How to set it up: **[Running WildStar on DXVK under Windows](docs/DXVK.md)**.
+  so there is no shader stutter. How to set it up: **[Running WildStar on DXVK under Windows](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md)**.
 - **Playing on a community server** (on by default). `custom_server` starts the game straight into
   [Bezgelor](https://bezgelor.com), or another server you set, with no launcher script; `args_fixer` makes the
   game accept a normal command line; `url_mapper` points the game's dead web addresses (store banners,
@@ -24,10 +24,10 @@ memory and never modifies a game file on disk. It is made of features, each swit
   grain up close, where its stretched textures look blurred.
 - **A higher frame rate** (on by default). `job_workers` makes the game start fewer job-system worker threads,
   which otherwise spend much of each frame waiting for each other on CPUs with many threads, and has the main
-  thread help with the scene's object update, and run the jobs it waits for, instead of waiting for the workers. `parallel_draws` (experimental) records the draws of the terrain and of the scene's models on several threads at once instead of
+  thread help with the scene's object update, and run the jobs it waits for, instead of waiting for the workers. `parallel_draws` (experimental) records the draws of the terrain, of the scene's models and of the shadow map on several threads at once instead of
   only on the main thread. `pose_cull` (experimental) leaves out the poses of characters
   that nothing on screen will show, and their shadows. `occlusion_cull`
-  (experimental) skips the props and ground hidden behind nearer things. `parallel_sorts`
+  (experimental) skips the props, ground and characters hidden behind nearer things. `parallel_sorts`
   (experimental) sorts two of the scene's lists without the game's job
   system, so its threads wait less for each other. `job_signals` (experimental) skips the job system's wake-ups that no thread waits
   for, which under Wine keep its one lock busy. `texture_jobs` (experimental) runs the texture loading's
@@ -43,7 +43,7 @@ Nothing is installed beyond one DLL: `version.dll` placed in `Client64/`.
 `WildStar64.exe` imports `VERSION.dll`, so a `version.dll` in its folder is loaded first. Ours forwards
 every export to the real system DLL, then hooks the game's entry point. When the game starts, the hook
 starts the features, loads the mods, and continues into the real entry point. See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+[docs/ARCHITECTURE.md](https://github.com/brittyazel/WSMod/blob/main/docs/ARCHITECTURE.md).
 
 ## WildStar Custom Server (the loader's base feature)
 
@@ -138,54 +138,34 @@ enabled = yes
 enabled = yes
 
 [parallel_draws]
-enabled = no
+enabled = yes
 
 [pose_cull]
-enabled = no
+enabled = yes
 
 [occlusion_cull]
-enabled = no
+enabled = yes
 
 [parallel_sorts]
-enabled = no
+enabled = yes
 
 [job_signals]
-enabled = no
+enabled = yes
 
 [texture_jobs]
-enabled = no
-threads = auto
-start_loads_off_main = yes
-
-[stack_dump]
-enabled = no
-
-[event_tracer]
-enabled = no
-
-[sender_tracer]
-enabled = no
-
-[packet_probe]
-enabled = no
-
-[packet_log]
-enabled = no
-
-[message_injector]
-enabled = no
-
-[frame_probe]
-enabled = no
+enabled = yes
 ```
+
+`diagnostics.ini` has a section for each of `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`,
+`message_injector` and `frame_probe`, all `enabled = no`, and the `debug_*` keys of the features above.
 
 | Feature | On by default? | What it does |
 |---|---|---|
 | `args_fixer` | yes | removes the program name from the front of the command line, which the game needs to start. It has no settings |
 | `custom_server` | yes | supplies the client arguments for the configured server (see above) |
-| `job_workers` | yes | two changes to how the game spreads its work over threads. The game starts one job-system worker thread per logical CPU, and they all take turns at one lock, so with many of them they spend much of each frame waiting for it, more so at long view distances: this starts fewer, by default one per physical core (`workers`: `auto`, the default, or a number from 1, capped at the logical CPUs and at 32, the game's own limit). Other code still sees every CPU. And when the game updates the scene's objects, a level at a time (parents before children), it hands each level to the workers and waits idle: this has the main thread update objects alongside them, and keeps levels of up to 16 objects on the main thread without waking the workers. And when the main thread waits for any other job the workers have not picked up yet, it runs the job itself instead of sleeping until one does (about 56 to 57.5 FPS in a busy city spot; creating the file `wsmod\main_helps_off` in the game folder leaves those waits to the game while it exists). On an 8-core, 16-thread CPU under Wine the first two together took one spot from about 68 to about 91 FPS. `parallel_draws`, `occlusion_cull` and `texture_jobs` follow it: every `threads` counts the main thread, and `auto` is as many as `workers` gives (with `job_workers` off, as many as the game's own workers: one per logical CPU), so with 8 workers a feature's work runs on the main thread and 7 threads of WSMod's; 0 is refused. `debug_log_levels = yes` logs every 10 seconds how many levels there were and how big, and how many job waits the main thread helped with |
-| `parallel_draws` | yes | experimental. The game sends every draw to the graphics card from its main thread, which is what limits the frame rate. This records the draws of the terrain, of the main scene's models and of the shadow map on several threads at once (`threads`, the main thread counted: `auto`, the default, as many as the game's job system has workers, or a number from 1, 1 for the main thread alone, capped at the logical CPUs and 32) into Direct3D 11 command lists, which the main thread then only plays back. Each thread draws through its own copy of the game's renderer onto its own deferred context. In one spot at a 600 m view distance it took about 2 ms a frame off the main thread, about 13 FPS (84 to 97). With `shadows` on, a character drawn into its character map is told by what it draws only, so a character farther off with the same mesh and the same draw may be drawn into it too. Where the graphics driver cannot record command lists itself (AMD's on Windows), playing them back costs the main thread about what recording them saves; there the main thread records none and plays each piece back as soon as another thread has recorded it, so the two overlap (an empty file `wsmod\parallel_draws_other_playback` in the game folder plays them back the other way while it is there, to compare; DXVK records command lists itself, and runs WildStar on Windows too: see Install). Creating an empty file `wsmod\parallel_draws_off` in the game folder turns it off while the game runs, to compare; deleting it turns it back on. `debug_log_cost = yes` logs every 10 seconds how long recording and playing back took, how each thread's share went and what the locks cost; `debug_log_passes = yes` logs the game's render passes, how long each takes and what it draws |
-| `pose_cull` | yes | experimental. The game works out the poses of many characters that nothing on screen will show, and this leaves them out. Some it works out only to tell how far away a character is, which is how it picks the detail of its textures: one that nothing drew is measured to its middle instead, as the game does for others (in one city spot, with the crowd behind the camera, 96.1 to 105.8 FPS; an empty file `wsmod\skip_distance_poses_off` in the game folder turns that off while the game runs, to compare). It also leaves out the poses and the shadows of characters when neither they nor their shadows can show: in one city spot about 1.6 FPS facing the crowd (55.9 to 57.5) and 11 with it behind the camera (72.7 to 83.9); an empty file `wsmod\skip_unseen_off` turns that off while the game runs. And it works the faces (their shape, eyes and blinks) of characters more than 40 m from the camera out about twice a second instead of every frame, about 2 to 4 FPS facing a crowd; an empty file `wsmod\skip_far_faces_off` turns that off while the game runs. `debug_log_cost = yes` logs every 10 seconds how many were left out. (Up to 0.2.0 this was `parallel_poses`, which worked those first poses out ahead on other threads; a settings file's `[parallel_poses]` section does nothing now) |
+| `job_workers` | yes | three changes to how the game spreads its work over threads. The game starts one job-system worker thread per logical CPU, and they all take turns at one lock, so with many of them they spend much of each frame waiting for it, more so at long view distances: this starts fewer, by default one per physical core (`workers`: `auto`, the default, or a number from 1, capped at the logical CPUs and at 32, the game's own limit). Other code still sees every CPU. And when the game updates the scene's objects, a level at a time (parents before children), it hands each level to the workers and waits idle: this has the main thread update objects alongside them, and keeps levels of up to 16 objects on the main thread without waking the workers. And when the main thread waits for any other job the workers have not picked up yet, it runs the job itself instead of sleeping until one does (about 56 to 57.5 FPS in a busy city spot; creating the file `wsmod\main_helps_off` in the game folder leaves those waits to the game while it exists). On an 8-core, 16-thread CPU under Wine the first two together took one spot from about 68 to about 91 FPS. `parallel_draws`, `occlusion_cull` and `texture_jobs` follow it: every `threads` counts the main thread, and `auto` is as many as `workers` gives (with `job_workers` off, as many as the game's own workers: one per logical CPU), so with 8 workers a feature's work runs on the main thread and 7 threads of WSMod's; 0 is refused. `debug_log_levels = yes` logs every 10 seconds how many levels there were and how big, and how many job waits the main thread helped with |
+| `parallel_draws` | yes | experimental. The game sends every draw to the graphics card from its main thread, which is what limits the frame rate. This records the draws of the terrain, of the main scene's models and of the shadow map on several threads at once (`threads`, the main thread counted: `auto`, the default, as many as the game's job system has workers, or a number from 1, 1 for the main thread alone, capped at the logical CPUs and 32) into Direct3D 11 command lists, which the main thread then only plays back. Each thread draws through its own copy of the game's renderer onto its own deferred context. In one spot at a 600 m view distance it took about 2 ms a frame off the main thread, about 13 FPS (84 to 97). Where the graphics driver cannot record command lists itself (AMD's on Windows), playing them back costs the main thread about what recording them saves; there the main thread records none and plays each piece back as soon as another thread has recorded it, so the two overlap (an empty file `wsmod\parallel_draws_other_playback` in the game folder plays them back the other way while it is there, to compare; DXVK records command lists itself, and runs WildStar on Windows too: see Install). Creating an empty file `wsmod\parallel_draws_off` in the game folder turns it off while the game runs, to compare; deleting it turns it back on. `debug_log_cost = yes` logs every 10 seconds how long recording and playing back took, how each thread's share went and what the locks cost; `debug_log_passes = yes` logs the game's render passes, how long each takes and what it draws |
+| `pose_cull` | yes | experimental. The game works out the poses of many characters that nothing on screen will show, and this leaves them out. Some it works out only to tell how far away a character is, which is how it picks the detail of its textures: one that nothing drew is measured to its middle instead, as the game does for others (in one city spot, with the crowd behind the camera, 96.1 to 105.8 FPS; an empty file `wsmod\skip_distance_poses_off` in the game folder turns that off while the game runs, to compare). It also leaves out the poses and the shadows of characters when neither they nor their shadows can show: in one city spot about 1.6 FPS facing the crowd (55.9 to 57.5) and 11 with it behind the camera (72.7 to 83.9); an empty file `wsmod\skip_unseen_off` turns that off while the game runs. And it works the faces (their shape, eyes and blinks) of characters more than 40 m from the camera out about twice a second instead of every frame, about 2 to 4 FPS facing a crowd; an empty file `wsmod\skip_far_faces_off` turns that off while the game runs. `debug_log_cost = yes` logs every 10 seconds how many were left out. (Up to 0.2.0 this was `parallel_poses`, which worked those first poses out ahead on other threads; a settings file's `[parallel_poses]` section does nothing now, so if you had turned that off, turn `pose_cull` off instead) |
 | `occlusion_cull` | yes | experimental. The game draws every prop and piece of ground (terrain tile) inside the camera's view, even one hidden behind a building. This shrinks each frame's depth buffer on the GPU, reads it back a few frames later without waiting, moves it to the current camera, and has the game skip each prop and terrain tile it would draw that is entirely behind what that depth holds, just as it skips what is outside the view. What it hides behind something still casts its shadow. `hide_characters` (`yes` by default) does the same for characters, with what they wear and their effects: facing a wall with a city crowd behind it (212 of 222 characters hidden), 97.2 to 125.5 FPS; next to nothing where the crowd is in plain sight. An empty file `wsmod\hide_characters_off` turns that off while the game runs. It also leaves out of the sun's shadow map the props whose shadows cannot show: in one city spot about 4.6 FPS with the crowd behind the camera (92.9 to 97.6), nothing measurable facing it; an empty file `wsmod\skip_unseen_shadows_off` turns that off while the game runs. Anything in doubt is drawn; something that comes out from behind a moving thing can appear a frame or two late. In game (3440x1440) it found about half the props in view hidden in a busy city street, 91% behind a wall and about 30% in an open battle zone. Creating an empty file `wsmod\occlusion_cull_off` in the game folder turns it off while the game runs, to compare; deleting it turns it back on. `threads` (`auto`, the default, as many as the game's job system has workers, or a number from 1, capped at the logical CPUs and 32) is how many threads turn the last frame's depth into this frame's map, the main thread counted. In diagnostics.ini, `debug_log_counts = yes` logs every 10 seconds how many were in view and hidden, how old the depth was and what it cost; `debug_count_only = yes` counts without skipping anything. An empty file `wsmod\occlusion_dump` writes one frame's depth and map as images in `wsmod` and logs a sample of boxes with the numbers behind each answer |
 | `parallel_sorts` | yes | experimental. Every frame the game sorts two of the scene's lists by splitting each into tiny jobs on its job system (about 2,800 jobs a second in a busy city spot), and every job takes the job system's one lock, which all of the game's threads share. Their comparisons are cheap, so this sorts each list whole on the thread that asks, with the game's own list sort, as the game does for short lists, in the same order. Standing in a busy city spot it took the frame rate from 55.1 to 56.9 (+3%) in an on/off comparison. (It also sorted the render queue's lists until 2026-12-20; once `job_signals` and `texture_jobs` had quietened the lock, the game's own sort did better, so that part was removed.) It does not change the dip when you first run into a place. Creating the file `wsmod\parallel_sorts_off` in the game folder leaves the sorting to the game while it exists, to compare. It has no settings; in `diagnostics.ini`, `debug_log_counts = yes` logs what it sorted every 10 seconds and `debug_check = yes` checks each sorted list's order and links |
 | `job_signals` | yes | experimental. When a job of the game's job system finishes, the game wakes the job's waiters (`SetEvent`) while it holds the job system's one lock, which all of its threads share, even when no thread is waiting. Under Wine such a wake-up costs about 20 microseconds (one with a thread waiting about 2), thousands of times a second: in a test run 80% of them had nobody waiting, 50 to 270 ms of the lock's time every second. This keeps each job's done event's state beside it and calls `SetEvent` only when a thread waits; the job is still marked done and signalled together, under the lock. In a test run it skipped about 78% of them, and the lowest frame rate when first running into a busy place went from 36-38 to about 40 (one run). Standing in a busy city spot, an on/off comparison (ten 30-second windows) gave 54.0 against 51.4 FPS (+5%). Turning it off needs a restart of the game; while the file `wsmod\job_signals_off` is in the game folder it signals every time again, as the game does, to compare. On Windows the saving is likely small. It has no settings; in `diagnostics.ini`, `debug_log_counts = yes` logs every 10 seconds how many signals, resets and waits it answered without the system's event |
@@ -203,7 +183,7 @@ enabled = no
 | `terrain_fine_detail` | **yes** | fine grain on the ground up close. The game stretches each ground texture over 1 to 128 m of ground, so near the camera one of its texels covers many pixels and the ground looks blurred next to everything else, though the game already uses the textures' full resolution. Where the ground is that close, this reads the same texture again 8.5 times smaller, turned 21 degrees, keeps only its detail finer than the original's texels (that read less a blurred one) and adds it to the ground's colour and bumps. It fades in from where a texel spans half a pixel, so distant ground, the textures' colours and where each one shows are left as they were; it is a few percent of the terrain's own GPU time, about 0.5% of the frame's. It has no settings to play with; for checking it: `debug_show_detail = yes` tints the ground green where it is drawn with the grain and red by how much, `debug_log_cost = yes` logs the terrain's GPU time with the grain and without, switching it off and on every few seconds. Can be on together with `ssao` and `shadows` |
 
 - The file is created on the first start with every feature's defaults; its first line says which version of WSMod made
-  it (`# WSMod 0.2.0 settings`), so keep that line. A feature that is missing from it keeps its default, on or off.
+  it (`# WSMod <version> settings`), so keep that line. A feature that is missing from it keeps its default, on or off.
   Delete the file to get a fresh one.
 - **After an update.** The first time a new version of WSMod starts, it renames `settings.ini` and `diagnostics.ini` to
   `settings.ini.<old version>.bak` and `diagnostics.ini.<old version>.bak` (`.unversioned.bak` for files from before
@@ -254,7 +234,7 @@ The example mod hooks the function whose RVA is in the environment variable `WSM
 
 ## Install into a client
 
-1. Build it (see above) or download a [release](../../releases) and check it against `SHA256SUMS` (see [docs/RELEASING.md](docs/RELEASING.md)). Keep `THIRD_PARTY_NOTICES.txt` with it if you share it.
+1. Build it (see above) or download a [release](https://github.com/brittyazel/WSMod/releases) and check it against `SHA256SUMS` (see [docs/RELEASING.md](https://github.com/brittyazel/WSMod/blob/main/docs/RELEASING.md)). Keep `THIRD_PARTY_NOTICES.txt` with it if you share it.
 2. Copy `version.dll` into the game's `Client64/` folder, next to `WildStar64.exe`.
 3. Start `WildStar64.exe` as usual (double-click, Steam, or Bottles). The first start creates
    `Client64/wsmod/settings.ini` with the Bezgelor defaults and the game goes straight to that server.
@@ -264,7 +244,7 @@ The example mod hooks the function whose RVA is in the environment variable `WSM
    [dxvk-gplasync](https://gitlab.com/Ph42oN/dxvk-gplasync/-/releases) into `Client64/`; it needs no configuration.
    The game itself loads Direct3D from the Windows system folder; WSMod has it load these two instead when both are
    there (`wsmod.log` says so). An add-on installer may put them in `Client64/wsmod/mods/` instead, which WSMod also
-   reads; it never loads them as mods. Delete the two files to go back. Step by step: [docs/DXVK.md](docs/DXVK.md).
+   reads; it never loads them as mods. Delete the two files to go back. Step by step: [docs/DXVK.md](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md).
 
 **Wine / Bottles:** the loader is a native-named `version.dll`, and Wine normally prefers its own built-in
 copy. In the program's DLL overrides set `version` to **Native, then Built-in** (`WINEDLLOVERRIDES="version=n,b"`).
@@ -282,14 +262,14 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
   (`settings.ini` rejected, or `supply_arguments = no`, or the feature switched off with `enabled = no`).
 - **A faint, warped copy of the scene (a "ghost") with `ssao` or `shadows` on, on an NVIDIA graphics card on
   Windows:** a known problem. The likely cause: the game tells the graphics card to skip lights that are out of sight,
-  and WSMod's work was skipped with them. Versions after 0.2.0 keep its work from being skipped, but nobody has
+  and WSMod's work was skipped with them. Since 0.3.0 its work is no longer skipped with them, but nobody has
   confirmed on an NVIDIA card yet that the ghost is gone ([issue 1](https://github.com/brittyazel/WSMod/issues/1)): a
-  report there, either way, would help. If you still see it, run the game on DXVK ([docs/DXVK.md](docs/DXVK.md)), where
+  report there, either way, would help. If you still see it, run the game on DXVK ([docs/DXVK.md](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md)), where
   the player who reported it did not see it, or set `enabled = no` for both `ssao` and `shadows`. Turning off NVIDIA's "Threaded optimization", as this page used to say, did not help them. On an
   NVIDIA card, `wsmod.log` says this once when the game starts.
-- **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](docs/DXVK.md#troubleshooting).
+- **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md#troubleshooting).
   Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` (or `Client64/wsmod/mods/`) puts the game back on Windows' own Direct3D.
-- **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](docs/RELEASING.md)), so a
+- **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](https://github.com/brittyazel/WSMod/blob/main/docs/RELEASING.md)), so a
   false positive is possible. Build it yourself from source if in doubt, or compare against the checksum
   published with a release.
 
