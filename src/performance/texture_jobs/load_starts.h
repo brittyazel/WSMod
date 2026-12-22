@@ -45,6 +45,18 @@ typedef int32_t WSModGameBudgetLeft(void* budget);
 /// @return False if the thread or a hook could not be made: then the starts stay on the caller's thread.
 [[nodiscard]] bool wsmod_load_starts_install(WSModGameBudgetLeft* budget_left, bool counting);
 
+/// Call before the loader's header read (FUN_1402aee80), which is where a load's work begins, to count and time it.
+///
+/// @return What wsmod_load_starts_header_read_end needs; 0 when nothing is counted.
+[[nodiscard]] int64_t wsmod_load_starts_header_read_begin();
+
+/// Call after the header read, on the same thread. A read the game had held back (over its limit of loads under way)
+/// is counted apart: the readiness check makes it, on whichever thread asks.
+///
+/// @param loader  The loader, still marked as the game marks it during the read.
+/// @param start   What wsmod_load_starts_header_read_begin returned.
+void wsmod_load_starts_header_read_end(const void* loader, int64_t start);
+
 /// Call every 10 seconds (debug_log_counts) to log the counts since the last call and take them back to 0.
 void wsmod_load_starts_log_counts();
 

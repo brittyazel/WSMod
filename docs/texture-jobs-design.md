@@ -42,8 +42,10 @@ For a `.tex` file (nearly all textures; `FUN_1402aebb0` picks the format):
 Then the main thread uploads (`FUN_1402a0ca0`, from the load's resolve `FUN_1402a1960`).
 
 Other formats (`.dds`, `.tga`, ...) go straight to step 5 with `FUN_1402b0970`. The game also throttles load starts
-per frame (`FUN_14029cec0`: `DAT_140c657a8` against a table at `DAT_140c40660`; a start over the limit is queued and
-run later from the readiness check, under the loader lock `DAT_140c79b50`).
+(`FUN_14029cec0`): at most 20 under way at once (`DAT_140c657a8` against a table at `DAT_140c40660`, by the mode at
+`*DAT_140c63750`). A load over the limit is parked (loader `+0x0c`), and only its readiness check begins it, when it
+asks and there is room again, on the thread that asks and under the loader lock `DAT_140c79b50` (loader `+0x10` is 1
+meanwhile). What begins there is the header read; the file is open already. `debug_log_counts` counts them.
 
 ## What the game expects of a job
 

@@ -50,6 +50,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   7 the steady frame rate was the same, and textures arrived later. `SetThreadPriority` succeeds under the Wine
   runner used for testing, but the Linux threads' priorities do not change, so priorities do nothing there. Untested
   on Windows.
+- **Moving the parked texture loads off the main thread** (2026-12-21). The game holds back loads over 20 under way,
+  and begins each later in a readiness check, mostly on the main thread. Measured in one session (Wine, DXVK) with
+  `texture_jobs`' `debug_log_counts`: 371 loads were parked while the world loaded and none in the 5.5 minutes of
+  running after it, with up to 4,900 load starts in 10 seconds. The main thread began 42 left over from the loading,
+  1 ms together. All its readiness checks that may not wait took 0.8 ms in the worst second. Not built. Worth another
+  look if a log from another PC (a slower disk) shows loads parked during play.
 
 ## Graphics
 

@@ -5,6 +5,8 @@
 
 #include "load_starts.h"
 
+#include "cost_tally.h"
+
 #include "../../platform/clock.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
@@ -33,6 +35,8 @@ static constexpr uint8_t READY_BYTES[] = {
         0x40, 0x53, 0x57, 0x41, 0x56, 0x48, 0x83, 0xec, 0x20, 0x83, 0x79, 0x18, 0x00, 0x4c, 0x8b, 0xf2,
     };
 static constexpr size_t LOADER_REFERENCES = 0x8; // the loader's reference count (its slots 0 and 1)
+static constexpr size_t LOADER_HELD_BACK = 0xc; // 1 while it is parked, over the game's limit of loads under way
+static constexpr size_t LOADER_LATE_START = 0x10; // 1 while the readiness check starts a load that was parked
 
 /// The loader's start: the loader, then what FUN_140279ed0 passes on (the file name is a wide string the caller owns).
 typedef uint32_t LoaderStart(void* loader, uint32_t kind, const wchar_t* name, uint32_t format, uint32_t flags,
@@ -89,6 +93,16 @@ static atomic_llong g_scan_ticks;
 static atomic_uint g_reader_waits; ///< checks that waited for our thread's start of their loader
 static atomic_uint g_reader_gave_up; ///< of those, the ones whose budget ran out first ("not ready")
 static atomic_llong g_reader_wait_ticks, g_reader_wait_max_ticks;
+// where the loads' header reads run, and what the main thread spends on them, counted with debug_log_counts
+static DWORD g_main_thread; ///< the thread that installs this
+static atomic_uint g_parked; ///< starts on our thread that the game parked, over its limit
+static atomic_uint g_reads_ours, g_reads_elsewhere; ///< header reads made at once, on our thread and on others
+static atomic_uint g_late_elsewhere; ///< header reads of parked loads, not on the main thread
+static SRWLOCK g_main_costs_lock = SRWLOCK_INIT; ///< The main thread adds, the logging thread takes.
+static WSModCostTally g_main_reads; ///< header reads made at once on the main thread
+static WSModCostTally g_main_late_reads; ///< header reads of parked loads on the main thread
+static WSModCostTally g_main_checks; ///< readiness checks on the main thread that may not wait (late reads included)
+static WSModCostTally g_main_waiting_checks; ///< those that may wait
 
 /// Calls a game object's add-ref (slot 0) or release (slot 1).
 ///
@@ -97,6 +111,62 @@ static atomic_llong g_reader_wait_ticks, g_reader_wait_max_ticks;
 /// @return What it returns.
 static uint64_t call_slot(void* object, const size_t slot) {
     return (*(ObjectMethod* const*)(*(uint8_t* const*)object + slot * sizeof(void*)))(object);
+}
+
+/// Reads one of a loader's flags, which other threads may be changing.
+///
+/// @param loader  The loader.
+/// @param offset  Where the flag is.
+/// @return Whether it is set.
+static bool loader_flag(const void* loader, const size_t offset) {
+    return atomic_load_explicit((const _Atomic uint32_t*)((const uint8_t*)loader + offset), memory_order_relaxed) != 0;
+}
+
+/// Adds the time since `start` to one of the main thread's tallies.
+///
+/// @param tally  The tally.
+/// @param start  Counter ticks when it began.
+static void add_main_cost(WSModCostTally* tally, const int64_t start) {
+    const int64_t end = wsmod_clock_ticks();
+    const uint64_t second = (uint64_t)(wsmod_clock_ms(end) / 1000.0);
+    AcquireSRWLockExclusive(&g_main_costs_lock);
+    wsmod_cost_tally_add(tally, end - start, second);
+    ReleaseSRWLockExclusive(&g_main_costs_lock);
+}
+
+/// Logs one of the main thread's tallies and takes it back to 0.
+///
+/// @param tally  The tally.
+/// @param what   What it counts, for the log.
+static void log_main_cost(WSModCostTally* tally, const char* what) {
+    AcquireSRWLockExclusive(&g_main_costs_lock);
+    const WSModCostTally taken = wsmod_cost_tally_take(tally);
+    ReleaseSRWLockExclusive(&g_main_costs_lock);
+    wsmod_log("texture_jobs: in 10 s, main thread: %u %s: %.2f ms in all, %.3f ms the longest, %.2f ms in the worst "
+              "second", taken.count, what, wsmod_clock_ms(taken.total), wsmod_clock_ms(taken.worst),
+              wsmod_clock_ms(taken.worst_second));
+}
+
+/// Reads the clock when counting.
+int64_t wsmod_load_starts_header_read_begin() {
+    return g_counting ? wsmod_clock_ticks() : 0;
+}
+
+/// Tells a parked load's read by the loader's late-start flag, and counts it by thread.
+void wsmod_load_starts_header_read_end(const void* loader, const int64_t start) {
+    if (!g_counting) {
+        return;
+    }
+    const bool late = loader_flag(loader, LOADER_LATE_START);
+    if (GetCurrentThreadId() == g_main_thread) {
+        add_main_cost(late ? &g_main_late_reads : &g_main_reads, start);
+    }
+    else if (late) {
+        atomic_fetch_add_explicit(&g_late_elsewhere, 1, memory_order_relaxed);
+    }
+    else {
+        atomic_fetch_add_explicit(g_on_our_thread ? &g_reads_ours : &g_reads_elsewhere, 1, memory_order_relaxed);
+    }
 }
 
 /// Runs a start the caller has taken (its state RUNNING), unless the game has let go of the loader (only our
@@ -115,6 +185,9 @@ static void run(Start* start, const bool ours) {
                      start->extra);
         atomic_fetch_add_explicit(&g_run_ticks, wsmod_clock_ticks() - before, memory_order_relaxed);
         atomic_fetch_add_explicit(ours ? &g_ran_by_us : &g_ran_by_reader, 1, memory_order_relaxed);
+        if (g_counting && loader_flag(start->loader, LOADER_HELD_BACK)) {
+            atomic_fetch_add_explicit(&g_parked, 1, memory_order_relaxed);
+        }
     }
     atomic_store_explicit(&start->state, DONE, memory_order_release);
 }
@@ -175,15 +248,15 @@ static uint32_t start_detour(void* loader, const uint32_t kind, const wchar_t* n
     return 0;
 }
 
-/// Replacement for the loader's readiness check. For a loader whose start is still queued: "not ready" when the
-/// caller may not wait; otherwise the start runs here, or, if our thread is running it, we wait for it within the
-/// caller's budget ("not ready" if it runs out first, as the game's check answers), then the game's check. Any other
-/// loader goes straight to the game's check.
+/// The loader's readiness, with starts still queued. For a loader whose start is: "not ready" when the caller may not
+/// wait; otherwise the start runs here, or, if our thread is running it, we wait for it within the caller's budget
+/// ("not ready" if it runs out first, as the game's check answers), then the game's check. Any other loader goes
+/// straight to the game's check.
 ///
 /// @param loader  The loader.
 /// @param budget  How long the caller may wait (a game budget), or nullptr.
 /// @return Nonzero when the loader is ready.
-static uint64_t ready_detour(void* loader, uint32_t* budget) {
+static uint64_t check_ready(void* loader, uint32_t* budget) {
     if (atomic_load_explicit(&g_queued, memory_order_acquire) == 0) {
         return g_real_ready(loader, budget);
     }
@@ -251,6 +324,22 @@ static uint64_t ready_detour(void* loader, uint32_t* budget) {
     return g_real_ready(loader, budget);
 }
 
+/// Replacement for the loader's readiness check: check_ready, timed on the main thread when counting.
+///
+/// @param loader  The loader.
+/// @param budget  How long the caller may wait (a game budget), or nullptr.
+/// @return Nonzero when the loader is ready.
+static uint64_t ready_detour(void* loader, uint32_t* budget) {
+    if (!g_counting || GetCurrentThreadId() != g_main_thread) {
+        return check_ready(loader, budget);
+    }
+    const bool may_wait = budget && *budget != 0; // (read first: a used-up budget is set to 0)
+    const int64_t start = wsmod_clock_ticks();
+    const uint64_t ready = check_ready(loader, budget);
+    add_main_cost(may_wait ? &g_main_waiting_checks : &g_main_checks, start);
+    return ready;
+}
+
 /// Logs the counts since the last call and takes them back to 0.
 void wsmod_load_starts_log_counts() {
     const uint32_t ran = atomic_exchange(&g_ran_by_us, 0);
@@ -274,6 +363,14 @@ void wsmod_load_starts_log_counts() {
               scans ? 1000.0 * scan_ms / scans : 0.0, waits,
               wsmod_clock_ms(atomic_exchange(&g_reader_wait_ticks, 0)),
               wsmod_clock_ms(atomic_exchange(&g_reader_wait_max_ticks, 0)), atomic_exchange(&g_reader_gave_up, 0));
+    wsmod_log("texture_jobs: in 10 s, header reads: %u at once on WSMod's thread, %u at once on other threads but the "
+              "main one; %u loads parked over the game's limit, %u parked loads begun off the main thread",
+              atomic_exchange(&g_reads_ours, 0), atomic_exchange(&g_reads_elsewhere, 0),
+              atomic_exchange(&g_parked, 0), atomic_exchange(&g_late_elsewhere, 0));
+    log_main_cost(&g_main_late_reads, "parked loads begun");
+    log_main_cost(&g_main_reads, "loads begun at once");
+    log_main_cost(&g_main_checks, "readiness checks that may not wait (parked loads begun included)");
+    log_main_cost(&g_main_waiting_checks, "readiness checks that may wait");
 }
 
 /// Our thread: takes the oldest start, runs it unless a check already took it (then waits for that to finish), drops
@@ -335,6 +432,7 @@ bool wsmod_load_starts_known() {
 bool wsmod_load_starts_install(WSModGameBudgetLeft* budget_left, const bool counting) {
     g_budget_left = budget_left;
     g_counting = counting;
+    g_main_thread = GetCurrentThreadId(); // features are applied at the game's entry point
     if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\texture_starts_off", 1000)) {
         wsmod_log("texture_jobs: no off switch for the load starts (the path could not be made)");
     }

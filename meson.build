@@ -176,6 +176,7 @@ performance_sources = files(
     'src/performance/parallel_sorts/options.c',
     'src/performance/parallel_sorts/parallel_sorts.c',
     'src/performance/parallel_sorts/scene_sort.c',
+    'src/performance/texture_jobs/cost_tally.c',
     'src/performance/texture_jobs/light_job.c',
     'src/performance/texture_jobs/load_starts.c',
     'src/performance/texture_jobs/options.c',

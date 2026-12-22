@@ -407,9 +407,11 @@ static void report_detour(void* job, const uint32_t hr, const uint64_t index) {
 /// @param loader  Passed through.
 /// @return What the game's header read returned.
 static uint32_t loader_read_header_detour(void* loader) {
+    const int64_t start = wsmod_load_starts_header_read_begin();
     t_in_loader++;
     const uint32_t result = g_real_loader_read_header(loader);
     t_in_loader--;
+    wsmod_load_starts_header_read_end(loader, start);
     return result;
 }
 
