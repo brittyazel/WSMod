@@ -115,6 +115,16 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   it run on Windows. The code is on the maintainer's local branch `lighting-experiment`. Retry only for something that
   needs the light above white, and never by dimming what the game draws bright.
 
+- **The characters' shadows on the water's surface** (2026-12-22). The characters near the player are taken out of the
+  game's shadow map, and only our filter reads the map they are in instead. The water is lit by a `LightSunSkyPS` of
+  its own (variant 14), which reads the surface's distance in metres from an R16G16_FLOAT texture, so the filter leaves
+  it alone and those characters cast no shadow on it (their shadow on the ground under the water is there). Taught to
+  read that distance, with the surface taken for level, the filter put the shadows in the right place, but they hardly
+  show: the water's shader copies in the scene behind it, already shaded, and the sun adds only a faint tint and the
+  glints. All the water switched between no sun and full sun was "very, very subtle" on clear water. It cost an
+  estimated 0.35 to 0.5 ms of the GPU a frame (of about 9, at 3440x1440), and ran with no water to be seen too. Retry
+  only if it is missed on murky water, which was not looked at, and then only on the part of the screen near the player.
+
 ## Startup and the window
 
 - **Starting the game without command-line arguments.** The game needs `/auth` as its first argument (no program

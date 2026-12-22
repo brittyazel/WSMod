@@ -22,7 +22,8 @@
 //     map is drawn;
 //   - the diagnostic, debug_log_shadow (shadow_log), and the GPU time, debug_log_cost (shadow_cost).
 // Here too: the blob shadow under each character, left out while the map is drawn (blob_draws); with map_size, the
-// game's map made larger; and how far shadows show, told to game/scene_view, so that what casts only farther off is left out of the map.
+// game's map made larger; and how far shadows show, told to game/scene_view, so that what casts only farther off is
+// left out of the map.
 //
 // The map is recognised when the game binds it as a depth target: an R16 depth texture, square, 1024 or larger.
 //
