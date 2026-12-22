@@ -9,6 +9,7 @@
 #include "game_renderer.h"
 
 #include "../../platform/clock.h"
+#include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/state.h"
 #include "../../platform/files.h"
@@ -112,7 +113,8 @@ static void record_taken_runs(Recorder* recorder) {
 
 /// Records one command list on a recorder: its deferred context starts from the state at the fork and its copy from
 /// the fork's renderer, then the calls are drawn through the copy (`first` to before `end`, or in ANY_ORDER the runs
-/// it takes), and the list is finished. The copy's constants failures and count growth are added to the recorder's.
+/// it takes), and the list is finished. If the thread cannot be given its copy, nothing is drawn (it would be on the
+/// game's renderer) and the result says so. The copy's constants failures and count growth are added to the recorder's.
 ///
 /// @param recorder  The recorder.
 /// @param first     The first call (not in ANY_ORDER).
@@ -124,17 +126,25 @@ static void record_list(Recorder* recorder, const size_t first, const size_t end
     ID3D11DeviceContext1* deferred = wsmod_renderer_copy_context(recorder->copy);
     wsmod_d3d11_state_write(g_state, deferred, WSMOD_D3D11_STATE_ONTO_EMPTY); // as a command list starts
     wsmod_renderer_copy_refresh(recorder->copy, g_fork_renderer);
-    wsmod_router_set_thread_copy(g_router, wsmod_renderer_copy_object(recorder->copy));
-    if (g_way == WSMOD_FORK_ANY_ORDER) {
+    const bool on_copy = wsmod_router_set_thread_copy(g_router, wsmod_renderer_copy_object(recorder->copy));
+    if (!on_copy) {
+        const WSModWorkRange none = {};
+        recorder->share = none;
+    }
+    else if (g_way == WSMOD_FORK_ANY_ORDER) {
         record_taken_runs(recorder);
     }
     else {
         g_record(first, end);
     }
-    wsmod_router_set_thread_copy(g_router, nullptr);
+    (void)wsmod_router_set_thread_copy(g_router, nullptr);
     wsmod_renderer_copy_close(recorder->copy); // nothing may stay mapped: FinishCommandList would fail on Windows
     *list = nullptr;
     *result = ID3D11DeviceContext1_FinishCommandList(deferred, FALSE, list);
+    if (!on_copy) {
+        WSMOD_RELEASE_CLEAR(*list);
+        *result = E_OUTOFMEMORY; // its draws are missing: the fork fails and the feature gives up
+    }
     wsmod_renderer_copy_drop_references(recorder->copy);
     recorder->failures += wsmod_renderer_copy_failures(recorder->copy);
     wsmod_renderer_copy_count_growth(recorder->copy, recorder->growth); // before the next refresh starts it again

@@ -63,13 +63,15 @@ bool wsmod_game_renderer_known() {
         wsmod_game_image_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES);
 }
 
-/// Resolves the game's addresses, keeps `threads` for get_ready and sets up the off switch.
+/// Resolves the game's addresses, keeps `threads` for get_ready, reserves the router's TLS slot and sets up the off
+/// switch.
 void wsmod_game_renderer_install(const uint32_t threads) {
     g_lock = (LockAcquire*)wsmod_game_image_rva_to_ptr(LOCK_RVA, 1);
     g_unlock = (LockRelease*)wsmod_game_image_rva_to_ptr(UNLOCK_RVA, 1);
     g_renderer_pointer = (uint8_t* const*)wsmod_game_image_rva_to_ptr(RENDERER_POINTER_RVA, sizeof(void*));
     g_renderer_vtable = (void* const*)wsmod_game_image_rva_to_ptr(WSMOD_RENDERER_VTABLE_RVA, sizeof(void*));
     g_threads = threads;
+    wsmod_router_reserve();
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, OFF_SWITCH_CHECK_MS); // else: never off
 }
 

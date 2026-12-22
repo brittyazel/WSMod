@@ -175,12 +175,20 @@ probe = executable(
     build_by_default : false
 )
 
+# the test of parallel_draws' router: it writes x64 code and reads the TEB, so it is a program run_wine_test.sh runs
+test_router = executable(
+    'test_router', 'wine/router/test_router.c', 'support/check.c',
+    files(src / 'performance/parallel_draws/router.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 wine = find_program('wine', required : get_option('wine_test')) # -Dwine_test=enabled makes it required
 if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
-        args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work'],
-        depends : [probe, test_version, example_mod],
+        args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router],
+        depends : [probe, test_version, example_mod, test_router],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

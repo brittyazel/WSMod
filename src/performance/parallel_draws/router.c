@@ -16,10 +16,15 @@
 static constexpr uint32_t TEB_TLS_SLOTS = 0x1480;
 /// How many TLS slots the TEB holds itself; a TLS index from TlsAlloc below this is read at TEB_TLS_SLOTS.
 static constexpr DWORD TEB_TLS_SLOT_COUNT = 64;
-/// Each thunk's size: 29 bytes of code, padded with int3.
-static constexpr size_t THUNK_SIZE = 32;
+/// Where the TEB points to the thread's table of the later slots (TlsExpansionSlots): nullptr until the thread first
+/// sets one of them.
+static constexpr uint32_t TEB_TLS_EXPANSION = 0x1780;
+/// How many slots that table holds.
+static constexpr DWORD TEB_TLS_EXPANSION_COUNT = 1024;
+/// Each thunk's size: at most 41 bytes of code, padded with int3.
+static constexpr size_t THUNK_SIZE = 48;
 
-/// One thunk's code, with its three operands written in by build_thunk:
+/// One thunk's code for a TLS slot in the TEB, with its three operands written in by build_thunk:
 ///   mov rax, gs:[TEB_TLS_SLOTS + 8 * index]   65 48 8b 04 25 <disp32>
 ///   test rax, rax                              48 85 c0
 ///   jnz copy                                   75 06
@@ -37,6 +42,31 @@ static constexpr uint8_t THUNK_CODE[] = {
     };
 static_assert(sizeof THUNK_CODE <= THUNK_SIZE, "a thunk must fit its slot");
 
+/// The same for a TLS slot in the thread's expansion table:
+///   mov rax, gs:[TEB_TLS_EXPANSION]            65 48 8b 04 25 <disp32>
+///   test rax, rax                              48 85 c0
+///   jz original                                74 0c
+///   mov rax, [rax + 8 * (index - 64)]          48 8b 80 <disp32>
+///   test rax, rax                              48 85 c0
+///   jnz copy                                   75 06
+/// original:
+///   jmp [rip + original's slot]                ff 25 <rel32>
+/// copy:
+///   mov rcx, rax                               48 89 c1
+///   jmp [rip + the copies' slot]               ff 25 <rel32>
+static constexpr uint8_t EXPANSION_THUNK_CODE[] = {
+        0x65, 0x48, 0x8b, 0x04, 0x25, 0, 0, 0, 0,
+        0x48, 0x85, 0xc0,
+        0x74, 0x0c,
+        0x48, 0x8b, 0x80, 0, 0, 0, 0,
+        0x48, 0x85, 0xc0,
+        0x75, 0x06,
+        0xff, 0x25, 0, 0, 0, 0,
+        0x48, 0x89, 0xc1,
+        0xff, 0x25, 0, 0, 0, 0,
+    };
+static_assert(sizeof EXPANSION_THUNK_CODE <= THUNK_SIZE, "a thunk must fit its slot");
+
 /// The code of a thunk for a slot that always goes to the object, with its two operands written in by
 /// build_object_thunk:
 ///   mov rcx, <the object>                      48 b9 <imm64>
@@ -51,6 +81,13 @@ static constexpr size_t OBJECT_THUNK_ORIGINAL_AT = 12; // rel32 of the jmp, whic
 static constexpr size_t THUNK_TLS_AT = 5; // the gs displacement
 static constexpr size_t THUNK_ORIGINAL_AT = 16; // rel32 of the first jmp, which ends at 20
 static constexpr size_t THUNK_COPY_AT = 25; // rel32 of the second jmp, which ends at 29
+static constexpr size_t EXPANSION_THUNK_TABLE_AT = 5; // the gs displacement
+static constexpr size_t EXPANSION_THUNK_SLOT_AT = 17; // the slot's displacement in the table
+static constexpr size_t EXPANSION_THUNK_ORIGINAL_AT = 28; // rel32 of the first jmp, which ends at 32
+static constexpr size_t EXPANSION_THUNK_COPY_AT = 37; // rel32 of the second jmp, which ends at 41
+
+/// The TLS index wsmod_router_reserve took, until a router has it; TLS_OUT_OF_INDEXES if none.
+static DWORD g_reserved = TLS_OUT_OF_INDEXES;
 
 struct WSModRouter {
     DWORD tls; ///< The TLS index whose slot holds the calling thread's copy.
@@ -74,7 +111,8 @@ static void write_rel32(uint8_t* thunk, const size_t at, const size_t end, const
     memcpy(thunk + at, &rel32, sizeof rel32);
 }
 
-/// Writes one slot's thunk: THUNK_CODE, padded with int3, with the TLS slot's displacement and both jumps written in.
+/// Writes one slot's thunk: THUNK_CODE, or EXPANSION_THUNK_CODE for a TLS index past the TEB's own slots, padded with
+/// int3, with the TLS slot's displacement and both jumps written in.
 ///
 /// @param thunk          The thunk's THUNK_SIZE bytes.
 /// @param tls            The TLS index whose slot holds the calling thread's copy.
@@ -82,6 +120,15 @@ static void write_rel32(uint8_t* thunk, const size_t at, const size_t end, const
 /// @param copy_slot      The slot's entry in the copies' vtable, which the second jmp reads.
 static void build_thunk(uint8_t* thunk, const DWORD tls, void* const* original_slot, void* const* copy_slot) {
     memset(thunk, 0xcc, THUNK_SIZE);
+    if (tls >= TEB_TLS_SLOT_COUNT) {
+        memcpy(thunk, EXPANSION_THUNK_CODE, sizeof EXPANSION_THUNK_CODE);
+        const uint32_t in_table = 8 * (tls - TEB_TLS_SLOT_COUNT);
+        memcpy(thunk + EXPANSION_THUNK_TABLE_AT, &TEB_TLS_EXPANSION, sizeof TEB_TLS_EXPANSION);
+        memcpy(thunk + EXPANSION_THUNK_SLOT_AT, &in_table, sizeof in_table);
+        write_rel32(thunk, EXPANSION_THUNK_ORIGINAL_AT, EXPANSION_THUNK_ORIGINAL_AT + 4, original_slot);
+        write_rel32(thunk, EXPANSION_THUNK_COPY_AT, EXPANSION_THUNK_COPY_AT + 4, copy_slot);
+        return;
+    }
     memcpy(thunk, THUNK_CODE, sizeof THUNK_CODE);
     const uint32_t displacement = TEB_TLS_SLOTS + 8 * tls;
     memcpy(thunk + THUNK_TLS_AT, &displacement, sizeof displacement);
@@ -103,17 +150,30 @@ static void build_object_thunk(uint8_t* thunk, const void* object, void* const* 
     write_rel32(thunk, OBJECT_THUNK_ORIGINAL_AT, OBJECT_THUNK_ORIGINAL_AT + 4, original_slot);
 }
 
-/// Allocates one block for the thunks and the three tables (so every rel32 reaches), fills it, then makes it
-/// read-only and executable.
+/// Takes a TLS index and keeps it in g_reserved.
+void wsmod_router_reserve() {
+    if (g_reserved == TLS_OUT_OF_INDEXES) {
+        g_reserved = TlsAlloc();
+    }
+}
+
+/// Takes the reserved TLS index (or a new one), allocates one block for the thunks and the three tables (so every rel32
+/// reaches), fills it, then makes it read-only and executable.
 WSModRouter* wsmod_router_create(void* object, void* const* original, const size_t slots, void* const* replacements,
                                  const bool* to_object) {
-    const DWORD tls = TlsAlloc();
-    if (tls == TLS_OUT_OF_INDEXES || tls >= TEB_TLS_SLOT_COUNT) {
+    wsmod_router_reserve(); // if it was not, or a router has it
+    const DWORD tls = g_reserved;
+    g_reserved = TLS_OUT_OF_INDEXES;
+    if (tls == TLS_OUT_OF_INDEXES || tls >= TEB_TLS_SLOT_COUNT + TEB_TLS_EXPANSION_COUNT) {
         wsmod_log("parallel_draws: no TLS slot the thunks can read (got %lu)", tls);
         if (tls != TLS_OUT_OF_INDEXES) {
             TlsFree(tls);
         }
         return nullptr;
+    }
+    if (tls >= TEB_TLS_SLOT_COUNT) {
+        wsmod_log("parallel_draws: the first %lu TLS slots are taken; the thunks read slot %lu from each thread's "
+                  "expansion table", TEB_TLS_SLOT_COUNT, tls);
     }
     const size_t code_size = slots * THUNK_SIZE;
     // each table is preceded by the original's entry before slot 0 (its type information), as a C++ vtable is
@@ -189,6 +249,6 @@ bool wsmod_router_uninstall(const WSModRouter* router, void* object) {
 }
 
 /// Sets the calling thread's value of the TLS slot that the thunks read.
-void wsmod_router_set_thread_copy(const WSModRouter* router, void* copy) {
-    TlsSetValue(router->tls, copy);
+bool wsmod_router_set_thread_copy(const WSModRouter* router, void* copy) {
+    return TlsSetValue(router->tls, copy) != FALSE;
 }

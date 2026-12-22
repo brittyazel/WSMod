@@ -3,7 +3,8 @@
 // The game reaches its renderer (the D3D11 wrapper at PTR_140c65670) only through its vtable: outside the
 // wrapper's own code there are 2,108 calls through the vtable and no reads or writes of its fields. So swapping the
 // object's vtable for one of thunks is enough to send every call elsewhere. Each thunk reads a TLS slot straight from
-// the TEB (gs:[0x1480 + 8 * index]): when the calling thread has set it to a copy, the call goes to the same slot of
+// the TEB (gs:[0x1480 + 8 * index], or, for an index past the 64 slots the TEB holds, the table that gs:[0x1780] points
+// to, if the thread has one): when the calling thread has set it to a copy, the call goes to the same slot of
 // the copies' vtable with the copy as `this`; when it is zero, as on every thread that never sets it, the call goes
 // to the original method, as if nothing had changed. Some slots never go to a copy (`to_object`): their thunk, in the
 // object's vtable and in the copies', calls the original method on the object itself, whichever thread calls and
@@ -19,6 +20,11 @@
 
 /// The method table that the copies use, and the thunks that send calls to them.
 typedef struct WSModRouter WSModRouter;
+
+/// Call as the game starts, before other code has taken the TLS slots the TEB holds itself: takes the one the next
+/// router will use. Without it wsmod_router_create takes one then, which costs each thunk a second read if it is a
+/// later slot.
+void wsmod_router_reserve();
 
 /// Call once, on any thread, to build the thunks for an object's vtable. Nothing changes for the object yet.
 ///
@@ -57,6 +63,8 @@ typedef struct WSModRouter WSModRouter;
 ///
 /// @param router  The router.
 /// @param copy    The copy, or nullptr.
-void wsmod_router_set_thread_copy(const WSModRouter* router, void* copy);
+/// @return False if the thread's value could not be set (no memory for its expansion table): its calls still go to the
+///         object itself, so a thread that records must not draw.
+bool wsmod_router_set_thread_copy(const WSModRouter* router, void* copy);
 
 #endif
