@@ -38,6 +38,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   together with the work on the prop list's jobs.
 - **Running the user interface on another thread.** About 1 ms of the main thread a frame, but it is driven by the
   interface's scripts and depends on the order things run in. Not worth it.
+- **Taking more pose work off the main thread** (2026-12-21). In a busy city the main thread spends about 2.8 ms of a
+  19 ms frame on skeletal poses. Counted by caller, 96% of it is its own share of the game's object update
+  (`FUN_140310e70`), which `job_workers` already splits evenly between it and the workers: without that share it would
+  wait for them. About 37 poses a frame are worked out a second time when the view changes from the shadow map's to
+  the camera's, and take 1.5 ms, but timed step by step only the first step (0.06 ms) had been done before: the bones
+  and the attached models are worked out once. There is nothing to reuse. Measured standing still, Wine and DXVK.
 
 ## Streaming
 
