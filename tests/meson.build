@@ -199,6 +199,7 @@ test_router = executable(
 test_d3d11_hooks = executable(
     'test_d3d11_hooks', 'wine/d3d11_hooks/test_d3d11_hooks.c', 'support/check.c',
     files(src / 'utils/byte_pattern.c', src / 'platform/com.c', src / 'platform/d3d11/hooks.c',
+          src / 'platform/d3d11/predication.c',
           src / 'platform/game/image.c', src / 'platform/hook.c'),
     include_directories : [test_inc, minhook_inc],
     link_with : minhook,
@@ -236,14 +237,22 @@ test_blob_draws = executable(
     build_by_default : false
 )
 
+# the test of the game's predicate taken off its context, on a stand-in one
+test_predication = executable(
+    'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
+    files(src / 'platform/d3d11/predication.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 wine = find_program('wine', required : get_option('wine_test')) # -Dwine_test=enabled makes it required
 if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws],
+                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
-                   test_scene_view, test_blob_draws],
+                   test_scene_view, test_blob_draws, test_predication],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

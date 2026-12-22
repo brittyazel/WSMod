@@ -6,6 +6,8 @@
 
 #include "hooks.h"
 
+#include "predication.h"
+
 #include "../com.h"
 #include "../files.h"
 #include "../game/dxvk_load.h"
@@ -205,6 +207,7 @@ static ResizeBuffers* g_real_resize_buffers;
 // ---------------------------------------------------------------------------------------------------------------
 // the draws
 
+static bool g_said_predicate; // the first draw under a predicate was logged
 static WSModD3D11Draw g_draw; // the immediate context's draw being made now (only its thread writes it)
 // Recorded command lists are being played back on the immediate context (thread that renders). Windows' D3D11 runtime,
 // when the driver does not record command lists itself (AMD's), plays one back by calling the immediate context's own
@@ -282,7 +285,7 @@ static void after_recorded_draw(ID3D11DeviceContext* c, const int index, const W
 
 /// Tells each listener's before_draw about a draw on the immediate context, after noting it in g_draw (and timing the
 /// listeners for wsmod_d3d11_log_cost); a draw on another context goes to before_recorded_draw, and one played back
-/// to no one.
+/// to no one. The game's predicate is off the context meanwhile (see predication.h), and back for its draw.
 ///
 /// @param c     The context the draw is on.
 /// @param draw  The draw's call and arguments.
@@ -301,6 +304,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Dr
         g_cost_draws++;
         cost_log();
     }
+    WSModD3D11Predication held;
+    if (wsmod_d3d11_predication_lift(c, &held) && !g_said_predicate) {
+        g_said_predicate = true;
+        wsmod_log("d3d11: the game draws under a predicate (the GPU may skip the draw); it is taken off while WSMod's "
+                  "own passes run");
+    }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_draw) {
             const unsigned long long start = g_cost_on ? __rdtsc() : 0;
@@ -313,6 +322,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Dr
             }
         }
     }
+    wsmod_d3d11_predication_restore(c, &held);
     return instead;
 }
 

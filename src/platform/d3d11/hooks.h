@@ -75,9 +75,11 @@ typedef struct {
     /// called on any thread.
     void (*texture_made)(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc, ID3D11Texture2D* texture);
     /// Before each of the game's draws on the immediate context. May return a pixel shader to draw with in place of
-    /// the game's for this one draw (the first listener that returns one wins), or nullptr.
+    /// the game's for this one draw (the first listener that returns one wins), or nullptr. A predicate the game set is
+    /// off the context meanwhile, so the listener's own draws, dispatches and copies always run.
     ID3D11PixelShader* (*before_draw)(ID3D11DeviceContext* context);
-    /// After each of the game's draws on the immediate context: to put back what before_draw changed.
+    /// After each of the game's draws on the immediate context: to put back what before_draw changed. The game's
+    /// predicate is set, so a draw made again here is skipped when the game's was.
     void (*after_draw)(ID3D11DeviceContext* context);
     /// Before the game sets render targets on the immediate context (both OMSetRenderTargets calls).
     /// `count` can be D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL.

@@ -63,6 +63,7 @@ platform_sources = files(
     'src/platform/d3d11/hooks.c',
     'src/platform/d3d11/marks.c',
     'src/platform/d3d11/pass_state.c',
+    'src/platform/d3d11/predication.c',
     'src/platform/d3d11/readback.c',
     'src/platform/d3d11/state.c',
     'src/platform/d3d11/textures.c',

@@ -42,6 +42,10 @@ static volatile int g_targets_set;
 static UINT g_texture_width;
 
 // what the listener was told
+static ID3D11Predicate* g_predicate; // the context's
+static BOOL g_predicate_value;
+static int g_drawn_under_it; // draws that reached Direct3D with it set, to the value it was given
+static int g_told_under_it; // times a listener was told of a draw with it still set
 static int g_told_made;
 static int g_told_lost;
 static int g_told_draws;
@@ -126,9 +130,26 @@ static HRESULT STDMETHODCALLTYPE create_texture([[maybe_unused]] ID3D11Device* d
     return S_OK;
 }
 
+static ULONG STDMETHODCALLTYPE keep_predicate([[maybe_unused]] ID3D11Predicate* predicate) {
+    return 1;
+}
+
+static void STDMETHODCALLTYPE get_predication([[maybe_unused]] ID3D11DeviceContext* context,
+                                              ID3D11Predicate** predicate, BOOL* value) {
+    *predicate = g_predicate;
+    *value = g_predicate_value;
+}
+
+static void STDMETHODCALLTYPE set_predication([[maybe_unused]] ID3D11DeviceContext* context,
+                                              ID3D11Predicate* predicate, const BOOL value) {
+    g_predicate = predicate;
+    g_predicate_value = value;
+}
+
 static void STDMETHODCALLTYPE draw([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] const UINT count,
                                    [[maybe_unused]] const UINT first) {
     g_drawn += 1;
+    g_drawn_under_it += g_predicate && g_predicate_value;
 }
 
 static void STDMETHODCALLTYPE draw_indexed([[maybe_unused]] ID3D11DeviceContext* context,
@@ -183,6 +204,7 @@ static void told_lost() {
 
 static ID3D11PixelShader* told_draw([[maybe_unused]] ID3D11DeviceContext* context) {
     g_told_draws++;
+    g_told_under_it += g_predicate != nullptr;
     return nullptr;
 }
 
@@ -237,6 +259,22 @@ static void use(ID3D11Device* device) {
     ID3D11Device_CreateTexture2D(device, &desc, nullptr, &texture);
 }
 
+/// A draw the game makes under a predicate (the GPU may skip it): the listeners are told with it off the context, so
+/// what they draw is not skipped too, and the game's own draw is made with it back.
+static void test_predicate() {
+    ID3D11PredicateVtbl methods = {.AddRef = keep_predicate, .Release = keep_predicate};
+    ID3D11Predicate predicate = {.lpVtbl = &methods};
+    ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_the_context;
+    const int drawn = g_drawn;
+    const int told = g_told_draws;
+    ID3D11DeviceContext_SetPredication(context, &predicate, TRUE);
+    ID3D11DeviceContext_Draw(context, 3, 0);
+    CHECK(g_drawn == drawn + 1 && g_told_draws == told + 2);
+    CHECK(g_told_under_it == 0 && g_drawn_under_it == 1);
+    CHECK(g_predicate == &predicate && g_predicate_value);
+    ID3D11DeviceContext_SetPredication(context, nullptr, FALSE);
+}
+
 /// The first device is told of and used; asking what the hardware supports and a device that could not be made change
 /// nothing; and once the game makes another, the listeners are told their device is gone, once, and then nothing,
 /// though the new context has the old one's address: the new device's draws and textures are the game's own.
@@ -250,6 +288,9 @@ static void test_devices() {
     use(device);
     CHECK(g_drawn == 1 && g_targets_set == 1 && g_texture_width == 200);
     CHECK(g_told_draws == 2 && g_told_targets == 1 && g_told_shaders == 1 && g_told_textures == 1);
+    test_predicate();
+    g_drawn = 1;
+    g_told_draws = 2;
 
     CHECK(make_device(nullptr) == S_OK);
     g_create_result = E_FAIL;
@@ -284,6 +325,8 @@ int main() {
     g_device_vtable.CreateTexture2D = create_texture;
     g_context_vtable.Release = release_context;
     g_context_vtable.PSGetShader = get_shader;
+    g_context_vtable.GetPredication = get_predication;
+    g_context_vtable.SetPredication = set_predication;
     g_context_vtable.Draw = draw;
     g_context_vtable.DrawIndexed = draw_indexed;
     g_context_vtable.DrawInstanced = draw_instanced;
