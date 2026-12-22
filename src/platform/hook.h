@@ -49,10 +49,10 @@ typedef struct {
 
 /// Call to replace a function exported by a system DLL, e.g. (L"kernel32.dll", "GetCommandLineW"). Use it
 /// instead of wsmod_hook_install when the target has no RVA in the game image. The DLL is loaded first if the game
-/// has not loaded it yet (it is the same one the game loads later: d3d11.dll, DXVK's under Wine), so the hook is in
-/// place before the game's first call.
+/// has not loaded it yet, so the hook is in place before the game's first call. Name the DLL as the game loads it: by
+/// name alone, one of that name in the game folder is found before the system's; by full path, only that one is.
 ///
-/// @param module    Name of the DLL.
+/// @param module    The DLL's name, or its full path.
 /// @param function  Name of the exported function.
 /// @param detour    The replacement function.
 /// @param original  Receives the trampoline: a pointer that calls the unmodified function.

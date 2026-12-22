@@ -7,6 +7,8 @@
 #include "hooks.h"
 
 #include "../com.h"
+#include "../files.h"
+#include "../game/dxvk_load.h"
 #include "../game/image.h"
 #include "../hook.h"
 #include "../log.h"
@@ -1077,6 +1079,23 @@ static HRESULT WINAPI create_factory1_detour(REFIID iid, void** factory) {
     return hr;
 }
 
+/// Hooks a function of the DirectX DLL the game loads: by its full path, since by name alone another tool's in the game
+/// folder would be found first.
+///
+/// @param module    The DLL's name.
+/// @param function  The function's name.
+/// @param detour    The replacement function.
+/// @param original  Receives the trampoline.
+/// @return False if it cannot be hooked (logged).
+static bool hook_directx(const wchar_t* module, const char* function, void* detour, void** original) {
+    wchar_t path[WSMOD_MAX_PATH];
+    if (!wsmod_game_directx_path(module, path, WSMOD_MAX_PATH)) {
+        wsmod_log("d3d11: could not tell where the game loads %ls from", module);
+        return false;
+    }
+    return wsmod_hook_install_api(path, function, detour, original);
+}
+
 /// Hooks dxgi's two factory functions, once: the game uses CreateDXGIFactory1 when dxgi.dll has it and falls back to
 /// CreateDXGIFactory.
 ///
@@ -1086,10 +1105,10 @@ static void hook_factory_functions(const char* name) {
         return;
     }
     g_factory_functions_hooked = true;
-    const bool hooked1 = wsmod_hook_install_api(L"dxgi.dll", "CreateDXGIFactory1", (void*)create_factory1_detour,
-                                                (void**)&g_real_create_factory1);
-    const bool hooked = wsmod_hook_install_api(L"dxgi.dll", "CreateDXGIFactory", (void*)create_factory_detour,
-                                               (void**)&g_real_create_factory);
+    const bool hooked1 = hook_directx(L"dxgi.dll", "CreateDXGIFactory1", (void*)create_factory1_detour,
+                                      (void**)&g_real_create_factory1);
+    const bool hooked = hook_directx(L"dxgi.dll", "CreateDXGIFactory", (void*)create_factory_detour,
+                                     (void**)&g_real_create_factory);
     if (!hooked1 && !hooked) {
         wsmod_log("d3d11: could not hook the DXGI factory; %s is not told about the swap chain", name);
     }
@@ -1260,8 +1279,8 @@ bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
         return false;
     }
     if (!g_create_device_hooked) {
-        if (!wsmod_hook_install_api(L"d3d11.dll", "D3D11CreateDevice", (void*)create_device_detour,
-                                    (void**)&g_real_create_device)) {
+        if (!hook_directx(L"d3d11.dll", "D3D11CreateDevice", (void*)create_device_detour,
+                          (void**)&g_real_create_device)) {
             wsmod_log("d3d11: could not hook D3D11CreateDevice, %s does nothing", name);
             return false;
         }

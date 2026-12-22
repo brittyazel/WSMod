@@ -174,8 +174,8 @@ static bool dxvk_folder_path(const wchar_t* name, wchar_t* out, const size_t out
 }
 
 /// Says so if a load by name alone would not get the DLLs just loaded: another copy of one, loaded before WSMod
-/// started (by an overlay that injects itself, say), is found first. The game still loads DXVK's, by full path, but
-/// WSMod's own D3D11 hooks, which find their DLL by name, may then miss it.
+/// started (by an overlay that injects itself, say), is found first. The game and WSMod's D3D11 hooks still get DXVK's,
+/// by full path, but DXVK's d3d11.dll imports dxgi.dll by name.
 ///
 /// @param loaded  The pair just loaded, in the order of DLLS.
 static void warn_if_shadowed(const HMODULE loaded[DLL_COUNT]) {
@@ -188,8 +188,8 @@ static void warn_if_shadowed(const HMODULE loaded[DLL_COUNT]) {
         if (by_name) {
             (void)GetModuleFileNameW(by_name, other, WSMOD_MAX_PATH);
         }
-        wsmod_log("dxvk_load: another %s (%ls) was loaded before WSMod started, and a load by name finds it: WSMod's "
-                  "graphics features may not see DXVK's", DLLS[i], other);
+        wsmod_log("dxvk_load: another %s (%ls) was loaded before WSMod started, and a load by name finds it: "
+                  "DXVK may not work with it", DLLS[i], other);
     }
 }
 
@@ -294,4 +294,18 @@ void wsmod_game_dxvk_load_install() {
     atomic_store_explicit(&g_active, true, memory_order_release);
     wsmod_log("dxvk_load: the game loads dxgi.dll and d3d11.dll from %s (DXVK's) instead of the system's",
               folder->name);
+}
+
+/// Once DXVK's pair is loaded, its folder, as the game's calls are answered; until then the real GetSystemDirectoryW's.
+bool wsmod_game_directx_path(const wchar_t* name, wchar_t* out, const size_t size) {
+    if (atomic_load_explicit(&g_active, memory_order_acquire)) {
+        return dxvk_folder_path(name, out, size);
+    }
+    wchar_t folder[WSMOD_MAX_PATH];
+    const UINT length = GetSystemDirectoryW(folder, WSMOD_MAX_PATH); // hooked or not: we are not the game's callers
+    if (length == 0 || length >= WSMOD_MAX_PATH) {
+        return false;
+    }
+    const int written = swprintf(out, size, L"%ls\\%ls", folder, name);
+    return written > 0 && (size_t)written < size;
 }
