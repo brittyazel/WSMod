@@ -11,9 +11,9 @@
 // out before. A bone looked up on a character left out is worked out by the lookup, as the game does for characters
 // too far to be queued; parallel_poses does those ahead on its threads, which is why this is part of it.
 //
-// Hooks (build 16042): FUN_14036f190, the shadow map's render (notes the camera's planes); FUN_14035b0e0, the job
-// that lists a view's characters; FUN_1402f64d0, a model's queueing for its pose. The file wsmod\skip_unseen_off turns
-// it off while the game runs.
+// Hooks (build 16042): FUN_14035b0e0, the job that lists a view's characters; FUN_1402f64d0, a model's queueing for its
+// pose; and through game/scene_view, the world's shadow map's render, for the camera it is drawn for. The file
+// wsmod\skip_unseen_off turns it off while the game runs.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -27,11 +27,11 @@
 /// happened; if it cannot, the game (and the rest of parallel_poses) runs as before.
 void wsmod_unseen_characters_install();
 
-/// Call on the main thread as a frame starts to say which model scene (class C_140b64180) is the world's: only
-/// characters in it are left out.
+/// Call on the main thread to say whether characters may be left out: not before parallel_poses has seen the world,
+/// while it is switched off, or once the world has closed.
 ///
-/// @param scene  The scene, or nullptr to leave nothing out.
-void wsmod_unseen_characters_set_world(const uint8_t* scene);
+/// @param on  True if they may.
+void wsmod_unseen_characters_set_on(bool on);
 
 /// Call on the main thread to log what was left out since the last call, and start counting again.
 void wsmod_unseen_characters_log();

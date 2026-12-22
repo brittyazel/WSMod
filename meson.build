@@ -71,7 +71,8 @@ platform_sources = files(
     'src/platform/game/dxvk_load.c',
     'src/platform/game/image.c',
     'src/platform/game/messages.c',
-    'src/platform/game/render_sort.c'
+    'src/platform/game/render_sort.c',
+    'src/platform/game/scene_view.c'
 )
 
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test
@@ -85,6 +86,7 @@ utils_sources = files(
     'src/utils/frame_fresh.c',
     'src/utils/ini.c',
     'src/utils/interval.c',
+    'src/utils/shadow_reach.c',
     'src/utils/text.c',
     'src/utils/version.c'
 )
@@ -173,6 +175,7 @@ performance_sources = files(
     'src/performance/occlusion_cull/occlusion_cull.c',
     'src/performance/occlusion_cull/occlusion_map.c',
     'src/performance/occlusion_cull/options.c',
+    'src/performance/occlusion_cull/unseen_props.c',
     'src/performance/parallel_sorts/options.c',
     'src/performance/parallel_sorts/parallel_sorts.c',
     'src/performance/parallel_sorts/scene_sort.c',
@@ -202,7 +205,6 @@ performance_sources = files(
     'src/performance/parallel_poses/options.c',
     'src/performance/parallel_poses/parallel_poses.c',
     'src/performance/parallel_poses/shadow_casters.c',
-    'src/performance/parallel_poses/shadow_reach.c',
     'src/performance/parallel_poses/unseen_characters.c',
 )
 

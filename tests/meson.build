@@ -38,6 +38,7 @@ host_tests = [
     ['utils/frame_fresh', 'utils/test_frame_fresh.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
     ['utils/interval', 'utils/test_interval.c', []],
+    ['utils/shadow_reach', 'utils/test_shadow_reach.c', []],
     ['utils/text', 'utils/test_text.c', []],
     ['utils/version', 'utils/test_version.c', []],
     ['core/job_system', 'core/test_job_system.c', files(src / 'core/job_system.c')],
@@ -103,8 +104,7 @@ host_tests = [
     ['parallel_poses/options', 'performance/parallel_poses/test_options.c',
      files(src / 'performance/parallel_poses/options.c')],
     ['parallel_poses/shadow_casters', 'performance/parallel_poses/test_shadow_casters.c',
-     files(src / 'performance/parallel_poses/model_set.c', src / 'performance/parallel_poses/shadow_casters.c',
-           src / 'performance/parallel_poses/shadow_reach.c')],
+     files(src / 'performance/parallel_poses/model_set.c', src / 'performance/parallel_poses/shadow_casters.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
     ['shadows/blob_shadow', 'graphics/shadows/test_blob_shadow.c',
@@ -206,10 +206,20 @@ test_parallel_poses = executable(
     files(src / 'core/job_system.c', src / 'performance/parallel_poses/early_poses.c',
           src / 'performance/parallel_poses/game_model.c', src / 'performance/parallel_poses/model_set.c',
           src / 'performance/parallel_poses/options.c', src / 'performance/parallel_poses/parallel_poses.c',
-          src / 'performance/parallel_poses/shadow_casters.c', src / 'performance/parallel_poses/shadow_reach.c',
+          src / 'performance/parallel_poses/shadow_casters.c',
           src / 'performance/parallel_poses/unseen_characters.c',
-          src / 'platform/clock.c', src / 'platform/memory.c', src / 'platform/spin.c',
-          src / 'platform/worker_pool.c', src / 'utils/ini.c', src / 'utils/text.c'),
+          src / 'platform/clock.c', src / 'platform/game/scene_view.c', src / 'platform/memory.c', src / 'platform/spin.c',
+          src / 'platform/worker_pool.c', src / 'utils/ini.c', src / 'utils/shadow_reach.c',
+          src / 'utils/text.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
+# the test of the shared say over what is in the scene's view, and of occlusion_cull's props left out of the shadow map
+test_scene_view = executable(
+    'test_scene_view', 'wine/scene_view/test_scene_view.c', 'support/check.c',
+    files(src / 'performance/occlusion_cull/unseen_props.c', src / 'platform/game/scene_view.c',
+          src / 'utils/shadow_reach.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -219,8 +229,9 @@ if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks, test_parallel_poses],
-        depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_parallel_poses],
+                test_d3d11_hooks, test_parallel_poses, test_scene_view],
+        depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_parallel_poses,
+                   test_scene_view],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

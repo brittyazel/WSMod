@@ -8,9 +8,9 @@
 //     with stage 1 from the main pass (return 0x3603cb), right after the G-buffer is drawn and before the far land,
 //     the lights and the see-through things, captures the depth buffer for a later frame: only what is opaque is in
 //     it then, so glass, water or particles that write depth later never hide anything;
-//   - FUN_14035bdf0, the scene's test of a box against its frustum (job threads and the main thread), through
-//     box_visible_thunk: tests the boxes the game keeps, from the two allowed calls, while the map is up, and
-//     answers 0 (not in view) for a hidden one.
+// and through game/scene_view, FUN_14035bdf0, the scene's test of a box against its frustum (job threads and the main
+// thread): tests the boxes the game keeps, from the two allowed calls, while the map is up, and answers "not in view"
+// for a hidden one.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -20,6 +20,7 @@
 #include "depth_readback.h"
 #include "occlusion_map.h"
 #include "options.h"
+#include "unseen_props.h"
 
 #include "../../core/job_system.h"
 #include "../../platform/clock.h"
@@ -28,6 +29,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/scene_view.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
@@ -42,10 +44,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static constexpr uint32_t BOX_VISIBLE_RVA = 0x35bdf0;
-static constexpr uint8_t BOX_VISIBLE_BYTES[] = {
-        0x48, 0x83, 0xec, 0x18, 0x83, 0xb9, 0x70, 0x07, 0x00, 0x00, 0x00, 0x0f, 0x29, 0x34, 0x24, 0x0f,
-    };
 static constexpr uint32_t MAIN_VIEW_RVA = 0x35fc90;
 static constexpr uint8_t MAIN_VIEW_BYTES[] = {
         0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0xc7, 0x81, 0x18, 0x18, 0x00, 0x00,
@@ -68,11 +66,6 @@ static constexpr uint32_t STAGE_CALL_LENGTH = sizeof STAGE_CALL_BYTES;
 /// A call instruction's length: its return address is the call's RVA plus this.
 static constexpr uint32_t CALL_LENGTH = 5;
 
-/// The game's world object (a pointer to it), and where it keeps its scene (a pointer).
-static constexpr uint32_t WORLD_RVA = 0xc65898;
-static constexpr size_t WORLD_SCENE = 0x7248;
-/// The scene's six frustum planes (normal, distance), which FUN_14035bdf0 tests against.
-static constexpr size_t SCENE_PLANES = 0x690;
 /// The scene's frame counter, which the prop list stamps a prop it keeps with (main camera only).
 static constexpr size_t SCENE_FRAME = 0x350;
 /// Where a prop keeps the box the prop list tests (FUN_1403640d0 passes prop + 0x270)...
@@ -95,13 +88,6 @@ static constexpr UINT MIN_DEPTH_WIDTH = 256;
 /// may be the game's own).
 static constexpr uint32_t MIN_PLANES = 4;
 
-/// FUN_14035bdf0: whether a box (min +0, max +0x10, sphere centre +0x20, radius +0x30) is in the scene's view.
-///
-/// @param scene   The scene.
-/// @param bounds  The box.
-/// @return 1 in view, 0 not (in eax).
-typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
-
 /// FUN_14035fc90: the main camera's render of a scene.
 ///
 /// @param scene  The scene.
@@ -117,17 +103,10 @@ typedef uint64_t RenderStage(void* helper, int32_t stage);
 
 static MainView main_view_detour;
 static RenderStage render_stage_detour;
-static BoxVisible* g_real_box_visible;
 static MainView* g_real_main_view;
 static RenderStage* g_real_render_stage;
 /// Where the main pass's stage-1 call returns to (the image base plus its RVA and length).
 static uintptr_t g_stage_return;
-
-/// The wrapper the box test is hooked with (box_visible_thunk below): keeps rcx, rdx, r8-r11 and xmm0-xmm5 as they
-/// were, then calls occlusion_box_visible with the call's return address. The game's function writes only rax, rcx,
-/// r8 and xmm0-xmm6 (saving xmm6), and the prop list's loop keeps values in r9, r10 and r11 across the call: a C
-/// function in its place would lose them.
-void box_visible_thunk();
 
 /// The calls of the box test that are counted.
 typedef enum {
@@ -247,54 +226,6 @@ static atomic_size_t g_dumped_count[SITE_COUNT];
 static WSModOcclusionGrid g_grid; ///< The grid the map was built from this frame (cells valid until the next build).
 static bool g_have_grid;
 
-// box_visible_thunk: six pushes (48 bytes) and 136 more keep rsp 16-byte aligned at the call (it is 8 past a multiple
-// of 16 on entry); xmm0-xmm5 go above the 32-byte home area; the game's return address is at 136 + 48.
-__asm__(
-    ".text\n"
-    ".p2align 4\n"
-    ".def box_visible_thunk; .scl 3; .type 32; .endef\n"
-    "box_visible_thunk:\n"
-    ".seh_proc box_visible_thunk\n"
-    "    pushq %rcx\n"
-    ".seh_pushreg %rcx\n"
-    "    pushq %rdx\n"
-    ".seh_pushreg %rdx\n"
-    "    pushq %r8\n"
-    ".seh_pushreg %r8\n"
-    "    pushq %r9\n"
-    ".seh_pushreg %r9\n"
-    "    pushq %r10\n"
-    ".seh_pushreg %r10\n"
-    "    pushq %r11\n"
-    ".seh_pushreg %r11\n"
-    "    subq $136, %rsp\n"
-    ".seh_stackalloc 136\n"
-    "    movaps %xmm0, 32(%rsp)\n"
-    "    movaps %xmm1, 48(%rsp)\n"
-    "    movaps %xmm2, 64(%rsp)\n"
-    "    movaps %xmm3, 80(%rsp)\n"
-    "    movaps %xmm4, 96(%rsp)\n"
-    "    movaps %xmm5, 112(%rsp)\n"
-    ".seh_endprologue\n"
-    "    movq 184(%rsp), %r8\n"
-    "    call occlusion_box_visible\n"
-    "    movaps 32(%rsp), %xmm0\n"
-    "    movaps 48(%rsp), %xmm1\n"
-    "    movaps 64(%rsp), %xmm2\n"
-    "    movaps 80(%rsp), %xmm3\n"
-    "    movaps 96(%rsp), %xmm4\n"
-    "    movaps 112(%rsp), %xmm5\n"
-    "    addq $136, %rsp\n"
-    "    popq %r11\n"
-    "    popq %r10\n"
-    "    popq %r9\n"
-    "    popq %r8\n"
-    "    popq %rdx\n"
-    "    popq %rcx\n"
-    "    ret\n"
-    ".seh_endproc\n"
-);
-
 /// Counts a test's result for the log.
 ///
 /// @param counts  The site's counts.
@@ -348,21 +279,27 @@ static WSModOcclusionResult test_for_dump(const Site site, const float min[3], c
     return explained.result;
 }
 
-/// What box_visible_thunk calls in place of FUN_14035bdf0 (see BoxVisible): the game's answer, except that a box the
-/// game keeps, from an allowed call while the map is up, that the map says is hidden is answered 0 (not in view) while
-/// culling is on. Counted for the log with debug_log_counts.
+/// The box test's handler (game/scene_view): leaves out a box the game keeps, from an allowed call while the map is
+/// up, that the map says is hidden, while culling is on; and in the shadow map's view, a prop that cannot show
+/// (unseen_props). Counted for the log with debug_log_counts.
 ///
-/// @param scene           The scene.
-/// @param bounds          The box.
-/// @param return_address  Where the game's call returns to.
-/// @return The game's answer, or 0 for a hidden box.
-__attribute__((used)) static uint64_t occlusion_box_visible(const uint8_t* scene, const float* bounds,
-                                                            const void* return_address) {
-    const uint64_t visible = g_real_box_visible(scene, bounds);
-    if ((uintptr_t)scene != atomic_load_explicit(&g_active_scene, memory_order_acquire)) {
-        return visible;
+/// @param context     Unused.
+/// @param scene       The scene.
+/// @param bounds      The box.
+/// @param returns_to  Where the game's call returns to.
+/// @param in_view     The game's answer.
+/// @return True for a box to leave out.
+static bool leave_out_box([[maybe_unused]] void* context, const uint8_t* scene, const float* bounds,
+                          const uintptr_t returns_to, const bool in_view) {
+    if (in_view && returns_to == g_site_returns[SITE_PROPS]) {
+        const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
+        if (camera) {
+            return wsmod_unseen_props_leave_out(camera, bounds);
+        }
     }
-    const uintptr_t returns_to = (uintptr_t)return_address;
+    if ((uintptr_t)scene != atomic_load_explicit(&g_active_scene, memory_order_acquire)) {
+        return false;
+    }
     Site site = SITE_COUNT;
     for (int i = 0; i < SITE_COUNT; i++) {
         if (returns_to == g_site_returns[i]) {
@@ -370,13 +307,13 @@ __attribute__((used)) static uint64_t occlusion_box_visible(const uint8_t* scene
         }
     }
     if (site == SITE_COUNT) {
-        return visible;
+        return false;
     }
-    if ((uint32_t)visible == 0) {
+    if (!in_view) {
         if (g_options.debug_log_counts) {
             atomic_fetch_add_explicit(&g_sites[site].out_of_view, 1, memory_order_relaxed);
         }
-        return visible;
+        return false;
     }
     const float min[3] = {bounds[0], bounds[1], bounds[2]};
     const float max[3] = {bounds[4], bounds[5], bounds[6]};
@@ -395,22 +332,9 @@ __attribute__((used)) static uint64_t occlusion_box_visible(const uint8_t* scene
         if (site == SITE_PROPS) {
             stamp_kept(scene, bounds);
         }
-        return 0; // as if outside the view: the game skips it, as it does what the frustum leaves out
+        return true; // as if outside the view: the game skips it, as it does what the frustum leaves out
     }
-    return visible;
-}
-
-/// The world's scene, or nullptr before there is a world.
-///
-/// @return The scene.
-static const uint8_t* world_scene() {
-    uint8_t* const* world_global = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));
-    if (!world_global || !*world_global) {
-        return nullptr;
-    }
-    const uint8_t* scene = nullptr;
-    memcpy(&scene, *world_global + WORLD_SCENE, sizeof scene);
-    return scene;
+    return false;
 }
 
 /// Reads a camera source's matrix from the scene.
@@ -463,7 +387,7 @@ static uint32_t try_camera(const uint8_t* scene, const float planes[6][4], const
 /// @return False if none matches.
 static bool find_camera(const uint8_t* scene, WSModOcclusionMatrix* camera, WSModOcclusionDepthScale* scale) {
     float planes[6][4];
-    memcpy(planes, scene + SCENE_PLANES, sizeof planes);
+    memcpy(planes, scene + WSMOD_SCENE_PLANES, sizeof planes);
     if (g_camera_source < CAMERA_SOURCE_COUNT &&
         try_camera(scene, planes, &CAMERA_SOURCES[g_camera_source], camera, scale) != 0) {
         return true;
@@ -602,7 +526,7 @@ static void build_map(const WSModOcclusionMatrix* camera) {
     }
     // another scene's grid (a zone left behind) shows walls that are not there
     const uint64_t age = g_frame - tag.frame;
-    if (age > MAX_GRID_AGE || GetTickCount64() - tag.ms > MAX_GRID_AGE_MS || tag.scene != world_scene()) {
+    if (age > MAX_GRID_AGE || GetTickCount64() - tag.ms > MAX_GRID_AGE_MS || tag.scene != wsmod_scene_view_world()) {
         g_log_old_grid++;
         return;
     }
@@ -657,6 +581,7 @@ static void log_counts() {
         return;
     }
     g_next_log = now + LOG_INTERVAL_MS;
+    wsmod_unseen_props_log();
     if (g_log_frames == 0) {
         return;
     }
@@ -879,7 +804,7 @@ static uint64_t render_stage_detour(void* helper, const int32_t stage) {
 /// @param scene  The scene.
 /// @return What the game's function returns.
 static uint64_t main_view_detour(uint8_t* scene) {
-    if (g_in_view || !g_immediate || scene != world_scene()) {
+    if (g_in_view || !g_immediate || scene != wsmod_scene_view_world()) {
         g_log_other_scenes += g_in_view ? 0 : 1;
         return g_real_main_view(scene);
     }
@@ -895,6 +820,7 @@ static uint64_t main_view_detour(uint8_t* scene) {
     const ULONGLONG now = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now)) {
         wsmod_log("occlusion_cull: %s", g_off_switch.on ? "off (wsmod\\occlusion_cull_off is there)" : "on again");
+        wsmod_unseen_props_pause(g_off_switch.on);
     }
     const bool dumping = wsmod_file_switch_triggered(&g_dump_switch, now);
     // off by the switch: no map and no capture, so the comparison is with the game as it is (the counts go on only
@@ -976,7 +902,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("occlusion_cull: [occlusion_cull] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!wsmod_game_image_matches(BOX_VISIBLE_RVA, BOX_VISIBLE_BYTES, sizeof BOX_VISIBLE_BYTES) ||
+    if (!wsmod_scene_view_known() ||
         !wsmod_game_image_matches(MAIN_VIEW_RVA, MAIN_VIEW_BYTES, sizeof MAIN_VIEW_BYTES) ||
         !wsmod_game_image_matches(PROPS_CALL_RVA, PROPS_CALL_BYTES, sizeof PROPS_CALL_BYTES) ||
         !wsmod_game_image_matches(TERRAIN_CALL_RVA, TERRAIN_CALL_BYTES, sizeof TERRAIN_CALL_BYTES) ||
@@ -1002,11 +928,16 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("occlusion_cull: cannot watch the device, nothing changed");
         return;
     }
-    // as one: the box test culls only by a map the main view built, from the depth the stage step captured
+    // before the other two: it leaves nothing out until the main view builds a map
+    const WSModBoxHandler handler = {.leave_out = leave_out_box};
+    if (!wsmod_scene_view_handle_boxes(&handler)) {
+        wsmod_log("occlusion_cull: no say over what is in view, nothing culled");
+        return;
+    }
+    // as one: the main view builds its map from the depth the stage step captured
     WSModHookList hooks = {};
     wsmod_hook_list_add(&hooks, STAGE_RVA, (void*)render_stage_detour, (void**)&g_real_render_stage);
     wsmod_hook_list_add(&hooks, MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view);
-    wsmod_hook_list_add(&hooks, BOX_VISIBLE_RVA, (void*)box_visible_thunk, (void**)&g_real_box_visible);
     if (!wsmod_hook_list_install(&hooks, "occlusion_cull")) {
         wsmod_log("occlusion_cull: hook failed, nothing culled");
         return;
@@ -1015,6 +946,10 @@ static void apply(const WSModIniSection* settings) {
               "thread and %zu more%s", options.debug_count_only ? "counting (not culling) the" : "culling the",
               g_shares - 1,
               options.debug_log_counts ? "; the counts are logged every 10 s" : "");
+    if (options.skip_unseen_shadows && wsmod_unseen_props_start(options.debug_count_only)) {
+        wsmod_log("occlusion_cull: skip_unseen_shadows: %s the shadow map the props out of view whose shadows are too",
+                  options.debug_count_only ? "counting (not leaving out of)" : "leaving out of");
+    }
 }
 
 /// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.

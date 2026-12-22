@@ -1,0 +1,273 @@
+// test_scene_view.c - tests of `game/scene_view`, and of `occlusion_cull`'s `unseen_props` through it
+//
+// A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours scene_view
+// asks to install and calls them as the game would, on a scene that is plain memory. The box test's detour is the
+// real assembly wrapper, called with the registers the game's prop list keeps across the call.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "support/check.h"
+#include "performance/occlusion_cull/unseen_props.h"
+#include "platform/files.h"
+#include "platform/game/image.h"
+#include "platform/game/scene_view.h"
+#include "platform/hook.h"
+#include "platform/log.h"
+
+#include <windows.h>
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+static constexpr uint32_t BOX_VISIBLE_RVA = 0x35bdf0;
+static constexpr uint32_t SHADOW_RENDER_RVA = 0x36f190;
+static constexpr uint32_t WORLD_RVA = 0xc65898;
+static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
+static constexpr size_t IMAGE_SIZE = 0xc80000;
+
+typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
+typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* inverse, const float* projection);
+
+static uint8_t* g_image;
+static uint8_t g_world[0x7250];
+static uint8_t g_scene[0x1a00];
+static uint8_t g_other_scene[0x1a00];
+static void* g_box_visible; ///< The wrapper.
+static ShadowRender* g_shadow_render;
+static bool g_known = true; ///< The game's bytes match.
+static bool g_switch_on; ///< The off switch file is there.
+static char g_last_log[512];
+
+/// Boxes: in view; out of it with the shadow falling in; out of it for good; and one the game itself leaves out.
+static const float IN_VIEW[8] = {0, 0, 0, 0, 1, 2, 1, 0};
+static const float SHADOW_IN_VIEW[8] = {-20, 0, 0, 0, -19, 2, 1, 0};
+static const float UNSEEN[8] = {50, 0, 0, 0, 51, 2, 1, 0};
+static const float GAME_LEAVES_OUT[8] = {1000, 0, 0, 0, 1001, 2, 1, 0};
+
+// what the shadow render saw
+static bool g_answers[4];
+static bool g_had_camera;
+static bool g_camera_right;
+
+/// Keeps the last line logged.
+void wsmod_log(const char* format, ...) {
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(g_last_log, sizeof g_last_log, format, arguments);
+    va_end(arguments);
+}
+
+/// The stand-in image.
+uintptr_t wsmod_game_image_base() {
+    return (uintptr_t)g_image;
+}
+
+/// Into the stand-in image.
+void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
+    return rva + length <= IMAGE_SIZE ? g_image + rva : nullptr;
+}
+
+/// As g_known says, but never for a function already hooked: its first bytes are the hook's jump by then.
+bool wsmod_game_image_matches(const uint32_t rva, [[maybe_unused]] const void* bytes,
+                              [[maybe_unused]] const size_t size) {
+    const bool hooked = (rva == BOX_VISIBLE_RVA && g_box_visible) || (rva == SHADOW_RENDER_RVA && g_shadow_render);
+    return g_known && !hooked;
+}
+
+/// The game's box test: everything short of x = 1000 is in view. Writes over the registers the game's own may.
+///
+/// @param scene   Unused.
+/// @param bounds  The box.
+/// @return 1 or 0 in eax, with rubbish above it.
+static uint64_t game_box_visible([[maybe_unused]] const uint8_t* scene, const float* bounds) {
+    const uint64_t rubbish = 0xabcd00000000u;
+    return rubbish | (bounds[0] < 1000.0f ? 1u : 0u);
+}
+
+/// Calls the wrapper with values in the registers the game keeps across the call, and checks they are kept.
+///
+/// @param scene   The scene.
+/// @param bounds  The box.
+/// @return Whether the box is in view.
+static bool box_visible(const uint8_t* scene, const float* bounds) {
+    uint64_t answer = (uint64_t)(uintptr_t)g_box_visible;
+    uint64_t kept_9 = 0;
+    uint64_t kept_10 = 0;
+    uint64_t kept_11 = 0;
+    uint64_t kept_xmm = 0;
+    __asm__ volatile(
+        "movq $0x1909, %%r9\n"
+        "movq $0x1910, %%r10\n"
+        "movq $0x1911, %%r11\n"
+        "movq %%r11, %%xmm5\n"
+        "subq $32, %%rsp\n"
+        "callq *%%rax\n"
+        "addq $32, %%rsp\n"
+        "movq %%r9, %[r9]\n"
+        "movq %%r10, %[r10]\n"
+        "movq %%r11, %[r11]\n"
+        "movq %%xmm5, %[xmm]\n"
+        : "+a"(answer), [r9] "=&r"(kept_9), [r10] "=&r"(kept_10), [r11] "=&r"(kept_11), [xmm] "=&r"(kept_xmm),
+          "+c"(scene), "+d"(bounds)
+        :
+        : "r8", "r9", "r10", "r11", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "memory", "cc");
+    CHECK(kept_9 == 0x1909 && kept_10 == 0x1910 && kept_11 == 0x1911 && kept_xmm == 0x1911);
+    return (uint32_t)answer != 0;
+}
+
+/// The game's shadow render: replaces the planes with the light's (which see everything), then lists the boxes.
+///
+/// @param scene       The scene.
+/// @param view        Unused.
+/// @param inverse     Unused.
+/// @param projection  Unused.
+/// @return 7, to see it handed on.
+static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float* view,
+                                   [[maybe_unused]] const float* inverse, [[maybe_unused]] const float* projection) {
+    float camera_planes[6][4];
+    memcpy(camera_planes, scene + WSMOD_SCENE_PLANES, sizeof camera_planes);
+    memset(scene + WSMOD_SCENE_PLANES, 0, sizeof camera_planes);
+    int32_t kind = 1;
+    memcpy(scene + 0x1818, &kind, sizeof kind);
+    CHECK(wsmod_scene_view_shadow_camera(scene) == nullptr); // the camera's view, still
+    kind = 2;
+    memcpy(scene + 0x1818, &kind, sizeof kind);
+    const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
+    g_had_camera = camera != nullptr;
+    g_camera_right = camera && memcmp(camera->planes, camera_planes, sizeof camera_planes) == 0 &&
+        camera->from_sun[0] == 0.5f && camera->from_sun[1] < -0.7f && camera->from_sun[2] == 0.5f;
+    g_answers[0] = box_visible(scene, IN_VIEW);
+    g_answers[1] = box_visible(scene, SHADOW_IN_VIEW);
+    g_answers[2] = box_visible(scene, UNSEEN);
+    g_answers[3] = box_visible(scene, GAME_LEAVES_OUT);
+    return 7;
+}
+
+/// Keeps the detour and hands out the stand-in for the function at that RVA.
+bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
+    if (rva == BOX_VISIBLE_RVA) {
+        CHECK(!g_box_visible); // hooked once
+        g_box_visible = detour;
+        *original = (void*)game_box_visible;
+        return true;
+    }
+    if (rva == SHADOW_RENDER_RVA) {
+        CHECK(!g_shadow_render);
+        g_shadow_render = (ShadowRender*)detour;
+        *original = (void*)game_shadow_render;
+        return true;
+    }
+    return false;
+}
+
+/// Nothing to set up.
+bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative,
+                            [[maybe_unused]] const uint64_t interval_ms) {
+    return true;
+}
+
+/// Follows g_switch_on.
+bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
+    const bool changed = file_switch->on != g_switch_on;
+    file_switch->on = g_switch_on;
+    return changed;
+}
+
+/// As occlusion_cull's handler does for props.
+///
+/// @param context     Unused.
+/// @param scene       The scene.
+/// @param bounds      The box.
+/// @param returns_to  Unused (the wrapper's caller is checked by where it is, in the test).
+/// @param in_view     The game's answer.
+/// @return True to leave the box out.
+static bool leave_out([[maybe_unused]] void* context, const uint8_t* scene, const float* bounds,
+                      const uintptr_t returns_to, const bool in_view) {
+    CHECK(returns_to > (uintptr_t)box_visible && returns_to < (uintptr_t)box_visible + 0x400);
+    const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
+    return in_view && camera && wsmod_unseen_props_leave_out(camera, bounds);
+}
+
+/// Stores a pointer.
+///
+/// @param at       Where.
+/// @param pointer  The pointer.
+static void put_pointer(uint8_t* at, const void* pointer) {
+    memcpy(at, &pointer, sizeof pointer);
+}
+
+/// Renders a scene's shadow map, with the camera seeing x and z from -10 to 10.
+///
+/// @param scene  The scene.
+/// @return The boxes' answers as bits, IN_VIEW the lowest.
+static unsigned render(uint8_t* scene) {
+    static const float VIEW[6][4] = {
+            {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
+        };
+    memcpy(scene + WSMOD_SCENE_PLANES, VIEW, sizeof VIEW);
+    CHECK(g_shadow_render(scene, nullptr, nullptr, nullptr) == 7);
+    CHECK(wsmod_scene_view_shadow_camera(scene) == nullptr); // over
+    unsigned bits = 0;
+    for (unsigned i = 0; i < 4; i++) {
+        bits |= (g_answers[i] ? 1u : 0u) << i;
+    }
+    return bits;
+}
+
+/// Only the prop that cannot show is left out, only of the world's shadow map, and none while the switch or the
+/// feature is off or before the sun is set; outside the render the camera's view keeps every box.
+static void test_props() {
+    CHECK(render(g_scene) == 0b011 && g_had_camera && g_camera_right);
+    CHECK(render(g_other_scene) == 0b111 && !g_had_camera);
+    CHECK(box_visible(g_scene, UNSEEN) && !box_visible(g_scene, GAME_LEAVES_OUT));
+    g_switch_on = true;
+    CHECK(render(g_scene) == 0b111 && strstr(g_last_log, "skip_unseen_shadows off") != nullptr);
+    g_switch_on = false;
+    CHECK(render(g_scene) == 0b011);
+    wsmod_unseen_props_pause(true);
+    CHECK(render(g_scene) == 0b111);
+    wsmod_unseen_props_pause(false);
+    float to_sun[3];
+    memcpy(to_sun, g_image + TO_SUN_RVA, sizeof to_sun);
+    memset(g_image + TO_SUN_RVA, 0, sizeof to_sun);
+    CHECK(render(g_scene) == 0b111 && !g_had_camera);
+    memcpy(g_image + TO_SUN_RVA, to_sun, sizeof to_sun);
+    put_pointer(g_image + WORLD_RVA, nullptr);
+    CHECK(render(g_scene) == 0b111 && !g_had_camera); // no world
+    put_pointer(g_image + WORLD_RVA, g_world);
+    CHECK(render(g_scene) == 0b011);
+    // the world's renders, three boxes the game keeps in each, but in the one with no sun set
+    wsmod_unseen_props_log();
+    CHECK(strstr(g_last_log, "(6 frames): 2.5 props in the shadow map's reach, 0.8 that cannot show, left out"));
+}
+
+/// Checks a build it does not know is left alone, then registers as occlusion_cull does and runs the test.
+///
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
+int main() {
+    g_image = VirtualAlloc(nullptr, IMAGE_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    if (!g_image) {
+        printf("FAIL no memory for the image\n");
+        return 1;
+    }
+    const float to_sun[3] = {-0.5f, 0.70710677f, -0.5f};
+    memcpy(g_image + TO_SUN_RVA, to_sun, sizeof to_sun);
+    put_pointer(g_image + WORLD_RVA, g_world);
+    put_pointer(g_world + 0x7248, g_scene);
+    const WSModBoxHandler handler = {.leave_out = leave_out};
+    g_known = false;
+    CHECK(!wsmod_scene_view_handle_boxes(&handler) && !wsmod_unseen_props_start(false));
+    CHECK(!g_box_visible && !g_shadow_render);
+    g_known = true;
+    // as at start-up: parallel_poses watches the shadow map before occlusion_cull checks the code and hooks
+    CHECK(wsmod_unseen_props_start(false) && wsmod_scene_view_known());
+    CHECK(wsmod_scene_view_handle_boxes(&handler) && wsmod_scene_view_known());
+    if (!g_box_visible || !g_shadow_render) {
+        printf("FAIL not every function was hooked (%s)\n", g_last_log);
+        return 1;
+    }
+    test_props();
+    return check_report();
+}

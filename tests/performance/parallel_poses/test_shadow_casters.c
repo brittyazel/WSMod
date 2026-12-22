@@ -1,4 +1,4 @@
-// test_shadow_casters.c - host unit tests of `parallel_poses`' `shadow_casters` and `shadow_reach`
+// test_shadow_casters.c - host unit tests of `parallel_poses`' `shadow_casters`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -7,7 +7,6 @@
 
 #include "support/check.h"
 #include "performance/parallel_poses/shadow_casters.h"
-#include "performance/parallel_poses/shadow_reach.h"
 
 #include <math.h>
 #include <string.h>
@@ -23,27 +22,6 @@ static constexpr size_t PROPS = 5;
 static uint8_t g_scene[WSMOD_CASTERS_LIST + 8];
 static uint8_t g_props[PROPS][0x450];
 static uint8_t g_models[PROPS];
-
-/// Whether a 1 x 2 x 1 m box standing at x, y, 0 passes through the view when moved along the light.
-///
-/// @param x       Its middle.
-/// @param y       Its bottom.
-/// @param length  How far it moves.
-/// @return What wsmod_shadow_reach_in_view says.
-static bool reaches(const float x, const float y, const float length) {
-    const float min[3] = {x - 0.5f, y, -0.5f};
-    const float max[3] = {x + 0.5f, y + 2.0f, 0.5f};
-    return wsmod_shadow_reach_in_view(VIEW, min, max, FROM_SUN, length);
-}
-
-/// A box alone, a shadow that comes in after a distance, one that falls away from the view, from above and below.
-static void test_reach() {
-    CHECK(reaches(0, 0, 0));
-    CHECK(!reaches(-12, 0, 0) && !reaches(-12, 0, 1) && reaches(-12, 0, 7) && reaches(-12, 0, INFINITY));
-    CHECK(!reaches(12, 0, 0) && !reaches(12, 0, INFINITY));
-    CHECK(!reaches(0, 30, 5) && reaches(0, 30, INFINITY));
-    CHECK(!reaches(0, -9, INFINITY));
-}
 
 /// Stores a pointer.
 ///
@@ -144,7 +122,6 @@ static void test_edges() {
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
-    test_reach();
     test_drop();
     test_edges();
     return check_report();

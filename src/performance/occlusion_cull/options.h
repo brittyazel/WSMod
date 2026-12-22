@@ -22,6 +22,7 @@ extern const char* const WSMOD_OCCLUSION_CULL_KEYS[];
 typedef struct {
     bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
     uint32_t threads; ///< Otherwise: how many threads build the map, the main thread counted (1: it alone).
+    bool skip_unseen_shadows; ///< Leave out of the shadow map the props out of view whose shadows are too.
     bool debug_log_counts; ///< Log every 10 seconds how many boxes were in view and hidden, and what it cost.
     bool debug_count_only; ///< Count what would be hidden, but cull nothing.
 } WSModOcclusionCullOptions;
@@ -41,14 +42,18 @@ typedef struct {
     "# thread alone; auto = as many as the game's job system has workers: job_workers' workers, or one per\n" \
     "# logical CPU when job_workers is off; with 8, the main thread and 7 more). A larger number is capped at\n" \
     "# the logical CPUs, at most " WSMOD_INI_TEXT(WSMOD_JOB_SYSTEM_MAX_THREADS) "\n" \
-    "threads = auto\n"
+    "threads = auto\n" \
+    "# yes = also leave out of the sun's shadow map the props that are out of view and whose shadows are too; no =\n" \
+    "# leave none out. Creating the file wsmod\\skip_unseen_shadows_off in the game folder turns it off while the\n" \
+    "# game runs, to compare\n" \
+    "skip_unseen_shadows = yes\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS \
     "# yes = log every 10 seconds how many props and pieces of ground were in view, how many were hidden, how old\n" \
-    "# the depth was and what it cost\n" \
+    "# the depth was and what it cost, and how many props skip_unseen_shadows left out\n" \
     "debug_log_counts = no\n" \
-    "# yes = only count what is hidden (with debug_log_counts), and draw everything as the game would\n" \
+    "# yes = only count what would be left out (with debug_log_counts), and draw everything as the game would\n" \
     "debug_count_only = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

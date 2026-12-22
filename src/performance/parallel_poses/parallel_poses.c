@@ -276,7 +276,7 @@ static void begin_frame(const uint32_t frame) {
     g_group_jobs_seen = atomic_load_explicit(&g_group_jobs, memory_order_relaxed);
     (void)wsmod_early_poses_end();
     // while nothing is evaluated ahead, the lookups on characters left out would all fall to the main thread
-    wsmod_unseen_characters_set_world(g_off_switch.on ? nullptr : g_scene);
+    wsmod_unseen_characters_set_on(!g_off_switch.on);
     if (g_off_switch.on) {
         (void)drop_next();
     }
@@ -482,7 +482,7 @@ static void scene_close_detour(uint8_t* scene) {
         if (is_world) {
             // a new scene may get this one's address and frame number
             g_scene = nullptr;
-            wsmod_unseen_characters_set_world(nullptr);
+            wsmod_unseen_characters_set_on(false);
             g_have_frame = false;
             wsmod_model_set_clear(&g_seen);
         }

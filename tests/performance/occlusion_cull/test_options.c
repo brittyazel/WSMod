@@ -21,12 +21,14 @@ static void test_options() {
     check_split("occlusion_cull", WSMOD_OCCLUSION_CULL_DEFAULT_SETTINGS, WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS);
     WSModOcclusionCullOptions options;
     CHECK(read_options("occlusion_cull", "", read_occlusion_cull, &options, err, sizeof err) &&
-        options.threads_auto && !options.debug_log_counts && !options.debug_count_only);
+        options.threads_auto && options.skip_unseen_shadows && !options.debug_log_counts && !options.debug_count_only);
     CHECK(read_options("occlusion_cull", "threads = 3\n", read_occlusion_cull, &options, err, sizeof err) &&
         !options.threads_auto && options.threads == 3);
     CHECK(rejects("occlusion_cull", read_occlusion_cull, "threads = 0\n", "expected auto or a number from 1"));
     CHECK(read_options("occlusion_cull", "threads = 64\n", read_occlusion_cull, &options, err, sizeof err) &&
         options.threads == 64); // too many: capped later, not refused
+    CHECK(read_options("occlusion_cull", "skip_unseen_shadows = no\n", read_occlusion_cull, &options, err,
+        sizeof err) && !options.skip_unseen_shadows);
     CHECK(rejects("occlusion_cull", read_occlusion_cull, "debug_count_only = maybe\n", "line 2: debug_count_only"));
     CHECK(read_options("occlusion_cull", "debug_log_counts = yes\n", read_occlusion_cull, &options, err,
         sizeof err) && options.debug_log_counts && !options.debug_count_only);

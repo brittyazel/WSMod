@@ -1,0 +1,262 @@
+// scene_view.c - the hooks on the box test and on the shadow map's render (see scene_view.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "scene_view.h"
+
+#include "image.h"
+
+#include "../hook.h"
+#include "../log.h"
+
+#include <math.h>
+#include <stdatomic.h>
+#include <string.h>
+
+static constexpr uint32_t BOX_VISIBLE_RVA = 0x35bdf0;
+static constexpr uint8_t BOX_VISIBLE_BYTES[] = {
+        0x48, 0x83, 0xec, 0x18, 0x83, 0xb9, 0x70, 0x07, 0x00, 0x00, 0x00, 0x0f, 0x29, 0x34, 0x24, 0x0f,
+    };
+static constexpr uint32_t SHADOW_RENDER_RVA = 0x36f190;
+static constexpr uint8_t SHADOW_RENDER_BYTES[] = {
+        0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x10, 0x55, 0x56, 0x57, 0x48, 0x8d, 0xa8, 0xf8, 0xfd, 0xff,
+        0xff, 0x48, 0x81, 0xec, 0xf0, 0x02, 0x00, 0x00,
+    };
+
+/// The game's world object (a pointer to it), and where it keeps its scene (a pointer).
+static constexpr uint32_t WORLD_RVA = 0xc65898;
+static constexpr size_t WORLD_SCENE = 0x7248;
+/// The kind of view the scene is drawing (2: the shadow map's).
+static constexpr size_t SCENE_VIEW = 0x1818;
+static constexpr int32_t SHADOW_VIEW = 2;
+/// The game's direction to the sun (three floats, a unit vector), set as the game starts and never changed.
+static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
+
+/// FUN_14035bdf0: whether a box (min +0, max +0x10, sphere centre +0x20, radius +0x30) is in the scene's view.
+///
+/// @param scene   The scene.
+/// @param bounds  The box.
+/// @return 1 in view, 0 not (in eax).
+typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
+
+/// FUN_14036f190: renders the shadow map for the camera the scene was just set to.
+///
+/// @param scene       The scene.
+/// @param view        The camera's view matrix.
+/// @param inverse     Its inverse.
+/// @param projection  Its projection.
+/// @return An HRESULT.
+typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* inverse, const float* projection);
+
+static ShadowRender shadow_render_detour;
+static BoxVisible* g_real_box_visible;
+static ShadowRender* g_real_shadow_render;
+
+/// The wrapper the box test is hooked with (box_visible_thunk below): keeps rcx, rdx, r8-r11 and xmm0-xmm5 as they
+/// were, then calls scene_box_visible with the call's return address. The game's function writes only rax, rcx,
+/// r8 and xmm0-xmm6 (saving xmm6), and the prop list's loop keeps values in r9, r10 and r11 across the call: a C
+/// function in its place would lose them.
+void box_visible_thunk();
+
+static WSModBoxHandler g_handlers[WSMOD_MAX_SCENE_VIEW_HANDLERS];
+static size_t g_handler_count;
+static WSModShadowRenderStarts* g_starts[WSMOD_MAX_SCENE_VIEW_HANDLERS];
+static size_t g_starts_count;
+
+/// One shadow render's camera: written by the main thread before g_shadow_scene, read by the render's jobs after it.
+static WSModShadowCamera g_shadow_camera;
+static atomic_uintptr_t g_shadow_scene; ///< The world's scene while its shadow map renders; 0 otherwise.
+
+// box_visible_thunk: six pushes (48 bytes) and 136 more keep rsp 16-byte aligned at the call (it is 8 past a multiple
+// of 16 on entry); xmm0-xmm5 go above the 32-byte home area; the game's return address is at 136 + 48.
+__asm__(
+    ".text\n"
+    ".p2align 4\n"
+    ".def box_visible_thunk; .scl 3; .type 32; .endef\n"
+    "box_visible_thunk:\n"
+    ".seh_proc box_visible_thunk\n"
+    "    pushq %rcx\n"
+    ".seh_pushreg %rcx\n"
+    "    pushq %rdx\n"
+    ".seh_pushreg %rdx\n"
+    "    pushq %r8\n"
+    ".seh_pushreg %r8\n"
+    "    pushq %r9\n"
+    ".seh_pushreg %r9\n"
+    "    pushq %r10\n"
+    ".seh_pushreg %r10\n"
+    "    pushq %r11\n"
+    ".seh_pushreg %r11\n"
+    "    subq $136, %rsp\n"
+    ".seh_stackalloc 136\n"
+    "    movaps %xmm0, 32(%rsp)\n"
+    "    movaps %xmm1, 48(%rsp)\n"
+    "    movaps %xmm2, 64(%rsp)\n"
+    "    movaps %xmm3, 80(%rsp)\n"
+    "    movaps %xmm4, 96(%rsp)\n"
+    "    movaps %xmm5, 112(%rsp)\n"
+    ".seh_endprologue\n"
+    "    movq 184(%rsp), %r8\n"
+    "    call scene_box_visible\n"
+    "    movaps 32(%rsp), %xmm0\n"
+    "    movaps 48(%rsp), %xmm1\n"
+    "    movaps 64(%rsp), %xmm2\n"
+    "    movaps 80(%rsp), %xmm3\n"
+    "    movaps 96(%rsp), %xmm4\n"
+    "    movaps 112(%rsp), %xmm5\n"
+    "    addq $136, %rsp\n"
+    "    popq %r11\n"
+    "    popq %r10\n"
+    "    popq %r9\n"
+    "    popq %r8\n"
+    "    popq %rdx\n"
+    "    popq %rcx\n"
+    "    ret\n"
+    ".seh_endproc\n"
+);
+
+/// What box_visible_thunk calls in place of FUN_14035bdf0 (see BoxVisible): the game's answer, unless a handler leaves
+/// the box out.
+///
+/// @param scene           The scene.
+/// @param bounds          The box.
+/// @param return_address  Where the game's call returns to.
+/// @return The game's answer, or 0.
+__attribute__((used)) static uint64_t scene_box_visible(const uint8_t* scene, const float* bounds,
+                                                        const void* return_address) {
+    const uint64_t visible = g_real_box_visible(scene, bounds);
+    const bool in_view = (uint32_t)visible != 0;
+    for (size_t i = 0; i < g_handler_count; i++) {
+        const WSModBoxHandler* handler = &g_handlers[i];
+        if (handler->leave_out(handler->context, scene, bounds, (uintptr_t)return_address, in_view)) {
+            return 0;
+        }
+    }
+    return visible;
+}
+
+/// Reads the direction the light travels.
+///
+/// @param from_sun  Receives it.
+/// @return False if it is not a unit vector pointing down (not set yet).
+static bool read_sun(float from_sun[3]) {
+    const float* to_sun = wsmod_game_image_rva_to_ptr(TO_SUN_RVA, 3 * sizeof(float));
+    if (!to_sun) {
+        return false;
+    }
+    float squared = 0.0f;
+    for (int axis = 0; axis < 3; axis++) {
+        from_sun[axis] = -to_sun[axis];
+        squared += to_sun[axis] * to_sun[axis];
+    }
+    return fabsf(squared - 1.0f) < 0.01f && from_sun[1] < -0.1f;
+}
+
+/// Replacement for FUN_14036f190 (see ShadowRender). For the world's scene: tells the features, then keeps the camera's
+/// planes, which the render replaces with the light's, for as long as it runs.
+///
+/// @param scene       The scene.
+/// @param view        The camera's view matrix.
+/// @param inverse     Its inverse.
+/// @param projection  Its projection.
+/// @return What the game's function returns.
+static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const float* inverse,
+                                     const float* projection) {
+    if (scene != wsmod_scene_view_world()) {
+        return g_real_shadow_render(scene, view, inverse, projection);
+    }
+    for (size_t i = 0; i < g_starts_count; i++) {
+        g_starts[i]();
+    }
+    if (!read_sun(g_shadow_camera.from_sun)) {
+        return g_real_shadow_render(scene, view, inverse, projection);
+    }
+    memcpy(g_shadow_camera.planes, scene + WSMOD_SCENE_PLANES, sizeof g_shadow_camera.planes);
+    atomic_store_explicit(&g_shadow_scene, (uintptr_t)scene, memory_order_release);
+    const uint64_t result = g_real_shadow_render(scene, view, inverse, projection);
+    atomic_store_explicit(&g_shadow_scene, 0, memory_order_release); // it has waited for its jobs
+    return result;
+}
+
+/// Checks both functions' first bytes, until they have matched once: after that one may start with this module's own
+/// hook, and a feature that asks later must still be told yes.
+bool wsmod_scene_view_known() {
+    static bool known;
+    if (!known) {
+        known = wsmod_game_image_matches(BOX_VISIBLE_RVA, BOX_VISIBLE_BYTES, sizeof BOX_VISIBLE_BYTES) &&
+            wsmod_game_image_matches(SHADOW_RENDER_RVA, SHADOW_RENDER_BYTES, sizeof SHADOW_RENDER_BYTES);
+    }
+    return known;
+}
+
+/// Reads the world object's pointer to it.
+const uint8_t* wsmod_scene_view_world() {
+    uint8_t* const* world_global = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));
+    if (!world_global || !*world_global) {
+        return nullptr;
+    }
+    const uint8_t* scene = nullptr;
+    memcpy(&scene, *world_global + WORLD_SCENE, sizeof scene);
+    return scene;
+}
+
+/// Checks the game's code and hooks a function, unless it is hooked already.
+///
+/// @param rva       The function.
+/// @param detour    Its replacement.
+/// @param original  Receives the original; not nullptr once hooked.
+/// @return True if the hook is in place.
+static bool hook_once(const uint32_t rva, void* detour, void** original) {
+    if (*original) {
+        return true;
+    }
+    if (!wsmod_scene_view_known()) {
+        wsmod_log("game/scene_view: the scene's code is not where this build expects, nothing hooked");
+        return false;
+    }
+    if (!wsmod_hook_install(rva, detour, original)) {
+        wsmod_log("game/scene_view: hooking 0x%x failed", rva);
+        return false;
+    }
+    return true;
+}
+
+/// Adds the handler, then hooks the box test if it is the first. Handlers are only added during startup (the features'
+/// apply, on the main thread, before the game renders), so the detour reads the list without a lock.
+bool wsmod_scene_view_handle_boxes(const WSModBoxHandler* handler) {
+    if (g_handler_count >= WSMOD_MAX_SCENE_VIEW_HANDLERS) {
+        wsmod_log("game/scene_view: too many handlers");
+        return false;
+    }
+    if (!hook_once(BOX_VISIBLE_RVA, (void*)box_visible_thunk, (void**)&g_real_box_visible)) {
+        return false;
+    }
+    g_handlers[g_handler_count] = *handler;
+    g_handler_count++;
+    return true;
+}
+
+/// Adds the function, as wsmod_scene_view_handle_boxes does a handler.
+bool wsmod_scene_view_watch_shadows(WSModShadowRenderStarts* starts) {
+    if (g_starts_count >= WSMOD_MAX_SCENE_VIEW_HANDLERS) {
+        wsmod_log("game/scene_view: too many watching the shadow map");
+        return false;
+    }
+    if (!hook_once(SHADOW_RENDER_RVA, (void*)shadow_render_detour, (void**)&g_real_shadow_render)) {
+        return false;
+    }
+    g_starts[g_starts_count] = starts;
+    g_starts_count++;
+    return true;
+}
+
+/// Only inside the render, while the scene's view is the shadow map's.
+const WSModShadowCamera* wsmod_scene_view_shadow_camera(const uint8_t* scene) {
+    if ((uintptr_t)scene != atomic_load_explicit(&g_shadow_scene, memory_order_acquire)) {
+        return nullptr;
+    }
+    int32_t view;
+    memcpy(&view, scene + SCENE_VIEW, sizeof view);
+    return view == SHADOW_VIEW ? &g_shadow_camera : nullptr;
+}

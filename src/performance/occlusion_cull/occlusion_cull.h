@@ -13,11 +13,12 @@
 //   has drawn the G-buffer (the renderer helper's step to stage 1, hooked), this frame's depth buffer (the largest
 //   bound so far with a colour target of its own size, so never the shadow map) is shrunk and sent back for a later
 //   frame: only opaque things are in it then, never glass, water or particles drawn later.
-// - FUN_14035bdf0 is hooked, through a wrapper that keeps every register the game's own function keeps (the prop
-//   list's loop holds values in r9-r11 across the call). Only while the main camera renders the world's scene, and
+// - FUN_14035bdf0 is hooked through game/scene_view. Only while the main camera renders the world's scene, and
 //   only for its calls from the prop list (FUN_1403640d0) and the terrain tiles (FUN_1403613f0), is a box the game
 //   keeps tested against the map, and a hidden one answered 0. The shadow map (the same scene, from the light:
-//   FUN_140361040) is never tested, so what is culled still casts its shadow.
+//   FUN_140361040) is never tested against it, so what is culled still casts its shadow.
+// Out of the shadow map, skip_unseen_shadows leaves the props that are out of the camera's view with their shadows
+// (unseen_props).
 // Every doubt counts as seen: no camera matched, no depth grid or one more than 4 frames old, a box reaching the
 // camera, part of a box over the sky or over a cell nothing landed in. Something that comes out from behind a moving
 // thing (a character walking past) can show a frame or two late. Experimental, on by default. The file

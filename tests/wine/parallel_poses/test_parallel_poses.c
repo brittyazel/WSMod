@@ -35,6 +35,8 @@ static constexpr uint32_t QUEUE_POSE_RVA = 0x2f64d0;
 /// The queueing by distance's two calls (seven bytes each), and the direction to the sun.
 static constexpr uint32_t DISTANCE_CALL_RVAS[] = {0x356b15, 0x356e29};
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
+/// The pointer to the game's world, which keeps its scene at +0x7248.
+static constexpr uint32_t WORLD_RVA = 0xc65898;
 static constexpr size_t IMAGE_SIZE = 0xc80000;
 
 typedef uint64_t EntityUpdate(void* entity, float step, uint32_t* budget, void* passed_on);
@@ -102,6 +104,7 @@ static QueuePose* g_queue_pose;
 // one character prop a model, the first half of them out of view
 static uint8_t* g_image;
 static uint8_t g_drawing_scene[0x1a00];
+static uint8_t g_world_object[0x7250];
 static uint8_t g_props[MODELS][0x4b0];
 static int32_t g_view; ///< The kind of view the next shadow render draws: 2, or another to see it left alone.
 static size_t g_listed; ///< Characters on the list when the render read it.
@@ -518,6 +521,8 @@ static bool make_image() {
     }
     const float to_sun[3] = {-0.5f, 0.70710677f, -0.5f};
     memcpy(g_image + TO_SUN_RVA, to_sun, sizeof to_sun);
+    put_pointer(g_image + WORLD_RVA, g_world_object);
+    put_pointer(g_world_object + 0x7248, g_drawing_scene);
     return true;
 }
 
@@ -530,7 +535,6 @@ static size_t render_shadows() {
             {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
         };
     memcpy(g_drawing_scene + 0x690, VIEW, sizeof VIEW);
-    put_pointer(g_drawing_scene + 0x28, &g_world);
     for (size_t i = 0; i < MODELS; i++) {
         const float x = i < MODELS / 2 ? 50.0f : 0.0f;
         const float min[3] = {x, 0.0f, 0.0f};
@@ -593,9 +597,12 @@ static void test_skip_unseen() {
     CHECK(render_shadows() == MODELS / 2);
     g_scene_close((uint8_t*)&g_world);
     CHECK(queue_by_distance(0) == MODELS && render_shadows() == MODELS);
-    // the camera's own listing, outside a shadow render
+    // another scene's shadow map, then the camera's own listing, outside a shadow render
     open_world(800);
     run_frame();
+    put_pointer(g_world_object + 0x7248, &g_portrait);
+    CHECK(render_shadows() == MODELS);
+    put_pointer(g_world_object + 0x7248, g_drawing_scene);
     g_list_characters(g_drawing_scene, nullptr, 0, nullptr);
     CHECK(get_pointer(g_drawing_scene + 0x14a8) == g_props[0]);
     g_scene_close((uint8_t*)&g_world);

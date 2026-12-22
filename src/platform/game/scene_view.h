@@ -1,0 +1,84 @@
+// scene_view - what the world's scene is being drawn for, shared by the features that leave things out of a view
+//
+// The game draws the world's scene twice a frame: into the sun's shadow map, then for the camera (build 16042). For
+// each it lists what is in that view, asking FUN_14035bdf0 whether a box is in it. This module owns the hooks more
+// than one feature needs for that, so none hooks a function twice:
+//   - FUN_14035bdf0, the box test (job threads and the main thread): registered handlers may answer "not in view" for
+//     a box the game keeps, which gives it exactly the state of one outside the view;
+//   - FUN_14036f190, the shadow map's render (main thread): the camera is already set as it starts, so while it runs
+//     the camera's frustum and the direction of the sunlight are known, and what cannot show can be left out
+//     (utils/shadow_reach).
+// What is in view and what casts a shadow into view are different questions: an object left out of one list says
+// nothing about the other. Each hook is installed only if the function starts with the bytes this build has.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_GAME_SCENE_VIEW_H
+#define WSMOD_GAME_SCENE_VIEW_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/// The scene's six frustum planes (normals outwards, distance), for the view it is set to.
+constexpr size_t WSMOD_SCENE_PLANES = 0x690;
+
+/// What the sun's shadow map is being drawn for.
+typedef struct {
+    float planes[6][4]; ///< The camera's frustum: normals outwards (inside: normal . point + distance <= 0).
+    float from_sun[3]; ///< The direction the sunlight travels, a unit vector pointing down.
+} WSModShadowCamera;
+
+/// One feature's say over the box test.
+typedef struct {
+    /// Runs for each box tested, for any scene and view, on the thread that tests it (it may be any).
+    ///
+    /// @param context     The `context` field below.
+    /// @param scene       The scene.
+    /// @param bounds      The box: smallest corner (three floats at 0), largest (at 4).
+    /// @param returns_to  Where the game's call returns to, to tell what is being tested.
+    /// @param in_view     The game's answer.
+    /// @return True to answer "not in view" (the later handlers are then skipped).
+    bool (*leave_out)(void* context, const uint8_t* scene, const float* bounds, uintptr_t returns_to, bool in_view);
+
+    void* context; ///< Passed to `leave_out`.
+} WSModBoxHandler;
+
+/// Runs on the main thread each time the world's shadow map is about to be rendered.
+typedef void WSModShadowRenderStarts();
+
+/// How many of each can be registered.
+constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
+
+/// Call to check, before hooking anything, that both functions are the build this was written for.
+///
+/// @return True if their first bytes are what this build has.
+[[nodiscard]] bool wsmod_scene_view_known();
+
+/// Call to get the world's scene.
+///
+/// @return The scene, or nullptr before there is a world.
+[[nodiscard]] const uint8_t* wsmod_scene_view_world();
+
+/// Call from a feature's apply to have a say over the box test. The first call installs the hook. The handler is
+/// copied; handlers run in the order they were registered.
+///
+/// @param handler  The function to run.
+/// @return False if the game's code is not known, the hook cannot be installed or there are too many handlers. The
+///         reason is in the log; the game is untouched.
+[[nodiscard]] bool wsmod_scene_view_handle_boxes(const WSModBoxHandler* handler);
+
+/// Call from a feature's apply to be told when the world's shadow map is about to be rendered, and to make
+/// wsmod_scene_view_shadow_camera work. The first call installs the hook.
+///
+/// @param starts  The function to run.
+/// @return False as wsmod_scene_view_handle_boxes.
+[[nodiscard]] bool wsmod_scene_view_watch_shadows(WSModShadowRenderStarts* starts);
+
+/// Call, on any thread working for a scene's view, to learn whether that view is the world's shadow map.
+///
+/// @param scene  The scene.
+/// @return What it is drawn for (valid while the thread works for the view), or nullptr if it is not.
+[[nodiscard]] const WSModShadowCamera* wsmod_scene_view_shadow_camera(const uint8_t* scene);
+
+#endif

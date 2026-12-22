@@ -5,9 +5,8 @@
 
 #include "shadow_casters.h"
 
-#include "shadow_reach.h"
+#include "../../utils/shadow_reach.h"
 
-#include <math.h>
 #include <string.h>
 
 static constexpr size_t PROP_MODEL = 0x20;
@@ -16,8 +15,6 @@ static constexpr size_t PROP_BOX_MIN = 0x100;
 static constexpr size_t PROP_BOX_MAX = 0x110;
 static constexpr size_t PROP_LINK = 0x440;
 static constexpr size_t PROP_NEXT = 0x448;
-/// Added to the box on every side, in metres: what a character holds or a moving limb can reach a little past it.
-static constexpr float BOX_MARGIN = 1.0f;
 
 /// Reads a pointer field.
 ///
@@ -37,7 +34,7 @@ static void write_pointer(uint8_t* at, const uint8_t* pointer) {
     memcpy(at, &pointer, sizeof pointer);
 }
 
-/// Whether a prop or its shadow may be in view. A box that is not one (empty, or not numbers) counts as in view.
+/// Whether a prop or its shadow may be in view.
 ///
 /// @param prop      The prop.
 /// @param planes    The camera's frustum.
@@ -48,16 +45,7 @@ static bool may_be_seen(const uint8_t* prop, const float planes[6][4], const flo
     float max[3];
     memcpy(min, prop + PROP_BOX_MIN, sizeof min);
     memcpy(max, prop + PROP_BOX_MAX, sizeof max);
-    for (int axis = 0; axis < 3; axis++) {
-        const bool is_box = isfinite(min[axis]) && isfinite(max[axis]) && min[axis] < max[axis];
-        if (!is_box) {
-            return true;
-        }
-        min[axis] -= BOX_MARGIN;
-        max[axis] += BOX_MARGIN;
-    }
-    // with no end: how far below it the ground is, is not known
-    return wsmod_shadow_reach_in_view(planes, min, max, from_sun, INFINITY);
+    return wsmod_shadow_reach_may_show(planes, min, max, from_sun);
 }
 
 /// Unlinks a prop: the pointer to it now points at the next, which knows it, and its own links are cleared.
