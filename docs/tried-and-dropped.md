@@ -63,6 +63,17 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   (and must be skipped), and many model textures are small. Not rejected: nobody has measured whether models look
   blurred. Start, if ever, with a debug-only patch that tints pixels by texels per pixel.
 
+- **Light kept above white: float light targets, a highlight roll-off, more bloom** (2026-12-21, `lighting`). The game
+  adds up its light in 8-bit targets that cut off at white, though its bloom keeps light up to 4 times that. Making
+  the three targets 16-bit float works, but little is lost to begin with: about 40% of the picture is above white when
+  looking up at a daytime sky, nearly all of it by less than a quarter, and otherwise 0.01 to 0.5% (the sun, lit
+  screens, glints, up to 8 times white). Rolling colours off above 80% of white, their hue kept, looked worse: the
+  sun on water and the sky lost their brightness, and the original looked more dynamic. Without the roll-off, with
+  bloom from light up to 2 times white instead of 1, the maintainer saw no difference (a view of water with 0.07% of
+  the picture above white). It costs about 60 MB of video memory at 3440x1440; its GPU time was not measured, nor was
+  it run on Windows. The code is on the maintainer's local branch `lighting-experiment`. Retry only for something that
+  needs the light above white, and never by dimming what the game draws bright.
+
 ## Startup and the window
 
 - **Starting the game without command-line arguments.** The game needs `/auth` as its first argument (no program
