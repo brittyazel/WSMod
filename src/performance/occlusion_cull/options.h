@@ -23,7 +23,6 @@ typedef struct {
     bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
     uint32_t threads; ///< Otherwise: how many threads build the map, the main thread counted (1: it alone).
     bool hide_characters; ///< Leave out characters hidden behind nearer things, as props and terrain tiles are.
-    bool skip_unseen_shadows; ///< Leave out of the shadow map the props out of view whose shadows are too.
     bool debug_log_counts; ///< Log every 10 seconds how many boxes were in view and hidden, and what it cost.
     bool debug_count_only; ///< Count what would be hidden, but cull nothing.
 } WSModOcclusionCullOptions;
@@ -33,8 +32,9 @@ typedef struct {
     "# Experimental, on by default. The game draws every prop and piece of ground in the camera's view, even\n" \
     "# what is hidden behind a building or a wall. This skips those, judged from a recent frame's depth, so\n" \
     "# the game has less to draw in crowded places. Something hidden can show up a frame or two late when it\n" \
-    "# comes into view. Creating the file wsmod\\occlusion_cull_off in the game folder turns it off while the\n" \
-    "# game runs (deleting it turns it back on), to compare.\n"
+    "# comes into view. Out of the sun's shadow map it leaves the props whose shadows cannot be seen. Creating\n" \
+    "# the file wsmod\\occlusion_cull_off in the game folder turns it all off while the game runs (deleting it\n" \
+    "# turns it back on), to compare; wsmod\\skip_unseen_shadows_off, only the part about shadows.\n"
 
 /// The text of the [occlusion_cull] section for a new settings.ini, without the [occlusion_cull] line. It reads back
 /// as the defaults; a test checks that.
@@ -47,11 +47,7 @@ typedef struct {
     "# yes = also leave out characters hidden behind something, with what they wear and their effects (their\n" \
     "# shadows stay); no = draw them. Creating the file wsmod\\hide_characters_off in the game folder turns it\n" \
     "# off while the game runs, to compare\n" \
-    "hide_characters = yes\n" \
-    "# yes = also leave out of the sun's shadow map the props that are out of view and whose shadows are too; no =\n" \
-    "# leave none out. Creating the file wsmod\\skip_unseen_shadows_off in the game folder turns it off while the\n" \
-    "# game runs, to compare\n" \
-    "skip_unseen_shadows = yes\n"
+    "hide_characters = yes\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS \

@@ -49,7 +49,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   removed no props: props reach far outside their tile's ground box (up to about 730 m across and 400 m up). Dropped
   together with the work on the prop list's jobs.
 - **Leaving unseen ground tiles out of the sun's shadow map** (2026-12-22). 16 to 39 of about 70 tiles could go, with
-  no gain over leaving the props out (`skip_unseen_shadows`), facing the crowd or away from it.
+  no gain over leaving the props out (`occlusion_cull` does), facing the crowd or away from it.
 - **Running the user interface on another thread.** About 1 ms of the main thread a frame, but it is driven by the
   interface's scripts and depends on the order things run in. Not worth it.
 - **Taking more pose work off the main thread** (2026-12-21). In a busy city the main thread spends about 2.8 ms of a

@@ -1,4 +1,4 @@
-// unseen_props - leaves out of the sun's shadow map the props whose shadows cannot show (skip_unseen_shadows)
+// unseen_props - leaves out of the sun's shadow map the props whose shadows cannot show
 //
 // The shadow map covers far more ground than the camera sees, and the game draws every prop on it. The sunlight has
 // one direction, so where a prop's shadow can fall is known (utils/shadow_reach): while the world's shadow map renders

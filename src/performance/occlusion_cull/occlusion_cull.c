@@ -974,7 +974,7 @@ static void apply(const WSModIniSection* settings) {
             wsmod_log("occlusion_cull: hide_characters: the characters' list cannot be watched, all are drawn");
         }
     }
-    if (options.skip_unseen_shadows && wsmod_unseen_props_start(options.debug_count_only)) {
+    if (wsmod_unseen_props_start(options.debug_count_only)) {
         wsmod_log("occlusion_cull: skip_unseen_shadows: %s the shadow map the props out of view whose shadows are too",
                   options.debug_count_only ? "counting (not leaving out of)" : "leaving out of");
     }
