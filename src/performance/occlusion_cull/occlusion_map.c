@@ -298,6 +298,13 @@ bool wsmod_occlusion_map_begin(WSModOcclusionMap* map, const WSModOcclusionGrid*
     if (width == 0 || height == 0 || width > WSMOD_OCCLUSION_MAX_WIDTH || height > WSMOD_OCCLUSION_MAX_HEIGHT) {
         return false;
     }
+    // the picture ends in the last column and row
+    if (!(grid->picture_width > (float)(width - 1) && grid->picture_width <= (float)width &&
+          grid->picture_height > (float)(height - 1) && grid->picture_height <= (float)height)) {
+        return false;
+    }
+    map->picture_width = grid->picture_width;
+    map->picture_height = grid->picture_height;
     if (!invert_double(&grid->view_projection, map->inverse)) {
         return false;
     }
@@ -324,6 +331,18 @@ bool wsmod_occlusion_map_begin(WSModOcclusionMap* map, const WSModOcclusionGrid*
     return true;
 }
 
+/// The middle of the part of a column (or row) that is in the picture, in cells from its left (or top): the last one
+/// may reach past the picture's edge.
+///
+/// @param index    The column or row.
+/// @param picture  The picture's width or height, in cells.
+/// @return The middle.
+static double middle_of(const uint32_t index, const double picture) {
+    const double first = index;
+    const double end = first + 1.0 < picture ? first + 1.0 : picture;
+    return (first + end) * 0.5;
+}
+
 /// For each cell of the rows: its farthest point, put back into the world with the camera that drew it and taken to
 /// the new camera's screen. Cells with the sky in them, or that land behind the camera or off the screen, land
 /// nowhere.
@@ -331,6 +350,8 @@ void wsmod_occlusion_map_land_rows(WSModOcclusionMap* map, const uint32_t first,
     const WSModOcclusionGrid* grid = map->grid;
     const uint32_t width = grid->width;
     const uint32_t height = grid->height;
+    const double picture_width = grid->picture_width;
+    const double picture_height = grid->picture_height;
     const double* inverse = map->inverse;
     const double (*to_clip)[4] = map->to_clip;
     const bool farther_is_larger = map->farther_is_larger;
@@ -338,7 +359,7 @@ void wsmod_occlusion_map_land_rows(WSModOcclusionMap* map, const uint32_t first,
     const float highest = map->highest_depth;
     const float camera_depth = map->camera_depth;
     for (uint32_t row = first; row < end && row < height; row++) {
-        const double ndc_y = 1.0 - ((double)row + 0.5) / (double)height * 2.0;
+        const double ndc_y = 1.0 - middle_of(row, picture_height) / picture_height * 2.0;
         // the parts of the sums that are the same along the row
         double row_clip[4];
         for (int i = 0; i < 4; i++) {
@@ -360,7 +381,7 @@ void wsmod_occlusion_map_land_rows(WSModOcclusionMap* map, const uint32_t first,
             }
             // the cell's farthest point
             const double depth = farther_is_larger ? far_end : near_end;
-            const double ndc_x = ((double)column + 0.5) / (double)width * 2.0 - 1.0;
+            const double ndc_x = middle_of(column, picture_width) / picture_width * 2.0 - 1.0;
             // [ndc_x ndc_y depth 1] * inverse gives the world point times its w; the same times to_clip, its clip
             // position times that w
             const double world_w = ndc_x * inverse[3] + depth * inverse[11] + row_w;
@@ -372,9 +393,9 @@ void wsmod_occlusion_map_land_rows(WSModOcclusionMap* map, const uint32_t first,
                 continue;
             }
             const double per_h = 1.0 / clip_h;
-            const double screen_x = (clip_x * per_h * 0.5 + 0.5) * (double)width;
-            const double screen_y = (0.5 - clip_y * per_h * 0.5) * (double)height;
-            if (!(screen_x >= 0.0 && screen_x < (double)width && screen_y >= 0.0 && screen_y < (double)height)) {
+            const double screen_x = (clip_x * per_h * 0.5 + 0.5) * picture_width;
+            const double screen_y = (0.5 - clip_y * per_h * 0.5) * picture_height;
+            if (!(screen_x >= 0.0 && screen_x < picture_width && screen_y >= 0.0 && screen_y < picture_height)) {
                 continue;
             }
             landed[column].cell = (uint32_t)screen_y * width + (uint32_t)screen_x;
@@ -554,10 +575,10 @@ static WSModOcclusionResult judge(const WSModOcclusionMap* map, const float near
     }
     const uint32_t width = map->width[0];
     const uint32_t height = map->height[0];
-    const float column_left = fmaxf(0.0f, (fmaxf(left, -1.0f) * 0.5f + 0.5f) * (float)width);
-    const float column_right = fmaxf(0.0f, (fminf(right, 1.0f) * 0.5f + 0.5f) * (float)width);
-    const float row_top = fmaxf(0.0f, (0.5f - fminf(top, 1.0f) * 0.5f) * (float)height);
-    const float row_bottom = fmaxf(0.0f, (0.5f - fmaxf(bottom, -1.0f) * 0.5f) * (float)height);
+    const float column_left = fmaxf(0.0f, (fmaxf(left, -1.0f) * 0.5f + 0.5f) * map->picture_width);
+    const float column_right = fmaxf(0.0f, (fminf(right, 1.0f) * 0.5f + 0.5f) * map->picture_width);
+    const float row_top = fmaxf(0.0f, (0.5f - fminf(top, 1.0f) * 0.5f) * map->picture_height);
+    const float row_bottom = fmaxf(0.0f, (0.5f - fmaxf(bottom, -1.0f) * 0.5f) * map->picture_height);
     uint32_t x0 = (uint32_t)column_left;
     uint32_t x1 = (uint32_t)column_right;
     uint32_t y0 = (uint32_t)row_top;

@@ -102,6 +102,8 @@ static bool wall_grid(const float eye[3], const bool reversed, const float metre
     out->cells = g_cells;
     out->width = GRID_WIDTH;
     out->height = GRID_HEIGHT;
+    out->picture_width = (float)GRID_WIDTH;
+    out->picture_height = (float)GRID_HEIGHT;
     camera_at(eye, reversed, &out->view_projection);
     return wsmod_occlusion_depth_scale(&out->view_projection, &out->scale);
 }
@@ -348,13 +350,84 @@ static void test_fast_matches_plain() {
     }
 }
 
-/// An empty map, or a grid of the wrong size, hides nothing.
+/// A camera at the origin turned by `yaw` about the world's y, for a picture of 3440x1440.
+///
+/// @param yaw  The angle, in radians.
+/// @param out  Receives its view times projection.
+static void wide_camera(const float yaw, WSModOcclusionMatrix* out) {
+    const float origin[3] = {0.0f, 0.0f, 0.0f};
+    WSModOcclusionMatrix view;
+    view_from(origin, &view);
+    view.m[0][0] = cosf(yaw);
+    view.m[2][0] = -sinf(yaw);
+    view.m[0][2] = sinf(yaw);
+    view.m[2][2] = cosf(yaw);
+    WSModOcclusionMatrix project;
+    projection(false, &project);
+    project.m[1][1] = 1.5f;
+    project.m[0][0] = 1.5f * 1440.0f / 3440.0f;
+    wsmod_occlusion_multiply(&view, &project, out);
+}
+
+/// At 3440x1440 the grid's 192 columns of 18 pixels reach 16 pixels past the picture. A small thing seen through a gap
+/// in a wall, anywhere on the right of the screen and with the camera turning a little either way, is never hidden; and
+/// the wall still hides what is behind it right up to the picture's edge.
+static void test_partial_cells() {
+    static float cells[192 * 80 * 2];
+    constexpr uint32_t CELL = 18;
+    constexpr uint32_t PICTURE = 3440;
+    constexpr uint32_t GAP = 6; // pixels
+    WSModOcclusionGrid grid = {
+            .cells = cells, .width = 192, .height = 80, .picture_width = (float)PICTURE / CELL, .picture_height = 80.0f,
+        };
+    wide_camera(0.0f, &grid.view_projection);
+    CHECK(wsmod_occlusion_depth_scale(&grid.view_projection, &grid.scale));
+    const float wall = (float)(grid.scale.a + grid.scale.b / 5.0);
+    const float beyond = (float)(grid.scale.a + grid.scale.b / 100.0);
+    uint32_t hidden = 0;
+    uint32_t wall_open = 0;
+    for (uint32_t gap = PICTURE * 3 / 4; gap < PICTURE - 60; gap += 7) {
+        for (uint32_t i = 0; i < grid.width * grid.height; i++) {
+            const uint32_t left = i % grid.width * CELL;
+            const uint32_t right = left + CELL < PICTURE ? left + CELL : PICTURE;
+            cells[i * 2] = left < gap || right > gap + GAP ? wall : beyond;
+            cells[i * 2 + 1] = left < gap + GAP && right > gap ? beyond : wall;
+        }
+        // 50 m away in the middle of the gap, and 4 cells left of it behind the wall
+        const float metres_per_pixel = 2.0f * 50.0f / (1.5f * 1440.0f);
+        const float x = ((float)gap + GAP * 0.5f - PICTURE * 0.5f) * metres_per_pixel;
+        const float gap_min[3] = {x - 0.02f, -0.02f, 50.0f};
+        const float gap_max[3] = {x + 0.02f, 0.02f, 50.04f};
+        const float wall_x = x - 4.0f * CELL * metres_per_pixel;
+        const float wall_min[3] = {wall_x - 0.02f, -0.02f, 50.0f};
+        const float wall_max[3] = {wall_x + 0.02f, 0.02f, 50.04f};
+        for (int step = -40; step <= 40; step++) {
+            WSModOcclusionMatrix now;
+            wide_camera((float)step * 0.0003f, &now);
+            CHECK(wsmod_occlusion_map_build(&g_map, &grid, &now));
+            hidden += wsmod_occlusion_map_test(&g_map, gap_min, gap_max) == WSMOD_OCCLUSION_HIDDEN ? 1 : 0;
+            wall_open += step == 0 && wsmod_occlusion_map_test(&g_map, wall_min, wall_max) != WSMOD_OCCLUSION_HIDDEN
+                             ? 1
+                             : 0;
+        }
+    }
+    CHECK(hidden == 0);
+    CHECK(wall_open == 0);
+    if (hidden != 0 || wall_open != 0) {
+        printf("%u times hidden though seen through the gap, %u times seen through the wall\n", hidden, wall_open);
+    }
+}
+
+/// An empty map, or a grid of the wrong size, or whose picture does not end in its last column, hides nothing.
 static void test_empty() {
     wsmod_occlusion_map_clear(&g_map);
     const float eye[3] = {0.0f, 0.0f, 0.0f};
     CHECK(box(eye, 0.0f, 50.0f, 4.0f) == WSMOD_OCCLUSION_SEEN);
     WSModOcclusionGrid grid;
     CHECK(wall_grid(eye, false, 20.0f, 0, &grid));
+    grid.picture_width = (float)(GRID_WIDTH - 1);
+    CHECK(!wsmod_occlusion_map_build(&g_map, &grid, &grid.view_projection));
+    grid.picture_width = (float)GRID_WIDTH;
     grid.width = WSMOD_OCCLUSION_MAX_WIDTH + 1;
     CHECK(!wsmod_occlusion_map_build(&g_map, &grid, &grid.view_projection));
     CHECK(box(eye, 0.0f, 50.0f, 4.0f) == WSMOD_OCCLUSION_SEEN);
@@ -373,6 +446,7 @@ int main() {
     test_far_from_origin();
     test_steps();
     test_fast_matches_plain();
+    test_partial_cells();
     test_empty();
     return check_report();
 }

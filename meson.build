@@ -193,6 +193,7 @@ performance_sources = files(
     'src/performance/parallel_draws/router.c',
     'src/performance/parallel_draws/state_maps.c',
     'src/performance/parallel_draws/terrain.c',
+    'src/performance/parallel_draws/view_array.c',
     'src/performance/parallel_draws/work_plan.c',
     'src/performance/parallel_poses/early_poses.c',
     'src/performance/parallel_poses/game_model.c',

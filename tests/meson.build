@@ -92,6 +92,8 @@ host_tests = [
      files(src / 'performance/parallel_draws/options.c')],
     ['parallel_draws/ring_plan', 'performance/parallel_draws/test_ring_plan.c',
      files(src / 'performance/parallel_draws/ring_plan.c')],
+    ['parallel_draws/view_array', 'performance/parallel_draws/test_view_array.c',
+     files(src / 'performance/parallel_draws/view_array.c')],
     ['parallel_draws/work_plan', 'performance/parallel_draws/test_work_plan.c',
      files(src / 'performance/parallel_draws/work_plan.c')],
     ['parallel_poses/model_set', 'performance/parallel_poses/test_model_set.c',

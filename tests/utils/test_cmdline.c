@@ -25,10 +25,44 @@ static void test_cmdline_words() {
     CHECK(!wcscmp(wsmod_cmdline_skip_space(L" \t x"), L"x"));
 }
 
-/// Runs test_cmdline_words.
+/// Whether hiding the secrets of `line` gives `expected`.
+///
+/// @param line      The command line.
+/// @param expected  What is logged.
+/// @return True if it does.
+static bool hides(const wchar_t* line, const wchar_t* expected) {
+    wchar_t out[128];
+    wsmod_cmdline_hide_secrets(line, out, sizeof out / sizeof out[0]);
+    return !wcscmp(out, expected);
+}
+
+/// The words after /password and /authtoken are hidden however they and their switches are written; everything else is
+/// copied as it is.
+static void test_hide_secrets() {
+    CHECK(hides(L"", L""));
+    CHECK(hides(L"\"C:\\a b\\x.exe\"  /auth host\t/lang en ", L"\"C:\\a b\\x.exe\"  /auth host\t/lang en "));
+    CHECK(hides(L"/auth host /password hunter2 /lang en", L"/auth host /password *** /lang en"));
+    CHECK(hides(L"-PassWord  hunter2 \x2013" L"authtoken abc", L"-PassWord  *** \x2013" L"authtoken ***"));
+    CHECK(hides(L"\x96" L"password hunter2", L"\x96" L"password ***"));
+    CHECK(hides(L"\"/password\" \"two words\" /lang en", L"\"/password\" *** /lang en"));
+    CHECK(hides(L"/password a\" b c\"d /lang en", L"/password *** /lang en"));
+    CHECK(hides(L"/password \"a\\\" b\" /lang en", L"/password *** /lang en"));
+    CHECK(hides(L"/password \"never closed /lang en", L"/password ***"));
+    CHECK(hides(L"/password /authtoken abc", L"/password *** abc")); // the game takes "/authtoken" as the password
+    CHECK(hides(L"/password", L"/password"));
+    CHECK(hides(L"/passwords x password y /pass z", L"/passwords x password y /pass z"));
+    wchar_t small[14];
+    wsmod_cmdline_hide_secrets(L"/password hunter2", small, 14);
+    CHECK(!wcscmp(small, L"/password ***"));
+    wsmod_cmdline_hide_secrets(L"/lang english", small, 8);
+    CHECK(!wcscmp(small, L"/lang e"));
+}
+
+/// Runs both tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_cmdline_words();
+    test_hide_secrets();
     return check_report();
 }

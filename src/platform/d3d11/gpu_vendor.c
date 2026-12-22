@@ -43,12 +43,11 @@ bool wsmod_gpu_native_nvidia(ID3D11Device* device) {
 }
 
 /// Logs the note once for the whole process, whichever feature asks first.
-void wsmod_gpu_note_threaded_optimization(ID3D11Device* device, const char* feature) {
+void wsmod_gpu_note_ghost(ID3D11Device* device, const char* feature) {
     static atomic_bool noted;
     if (atomic_load(&noted) || !wsmod_gpu_native_nvidia(device) || atomic_exchange(&noted, true)) {
         return;
     }
     wsmod_log("%s: the graphics card is NVIDIA's. If the scene shows a faint, warped copy of itself (a ghost) with "
-              "ssao or shadows on, set \"Threaded optimization\" to Off for wildstar64.exe in the NVIDIA Control "
-              "Panel (Manage 3D settings, Program Settings); see the README's troubleshooting", feature);
+              "ssao or shadows on, run the game on DXVK or turn both off; see the README's troubleshooting", feature);
 }

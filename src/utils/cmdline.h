@@ -22,7 +22,7 @@
 const wchar_t* wsmod_cmdline_first_word(const wchar_t* cursor, const wchar_t** begin, size_t* length);
 
 /// Call to tell whether a word is a switch, meaning it starts with '/' or '-' (or an en or em dash, which the
-/// game also accepts). A program name is not a switch.
+/// game also accepts, as Unicode or as the Windows-1252 bytes 0x96 and 0x97). A program name is not a switch.
 ///
 /// @param word    Start of the word.
 /// @param length  Length of the word.
@@ -34,5 +34,13 @@ const wchar_t* wsmod_cmdline_first_word(const wchar_t* cursor, const wchar_t** b
 /// @param text  The text to read from.
 /// @return The first character that is not whitespace.
 const wchar_t* wsmod_cmdline_skip_space(const wchar_t* text);
+
+/// Call before a command line is logged: copies it with the word after each switch that carries a secret (/password
+/// and /authtoken, in any letter case) replaced by ***. That word is hidden whatever it is, as the game takes it.
+///
+/// @param line      The command line.
+/// @param out       Receives the copy, cut short if it does not fit.
+/// @param out_size  Size of `out`, in characters; at least 1.
+void wsmod_cmdline_hide_secrets(const wchar_t* line, wchar_t* out, size_t out_size);
 
 #endif

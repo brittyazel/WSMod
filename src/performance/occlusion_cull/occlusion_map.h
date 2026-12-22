@@ -51,6 +51,10 @@ typedef struct {
     const float* cells;
     uint32_t width;
     uint32_t height;
+    /// How many cells the picture itself is across and down: less than `width` and `height` when its size is not a
+    /// whole number of cells, as the last column or row then reaches past its edge (3440 pixels are 191.1 cells of 18).
+    float picture_width;
+    float picture_height;
     WSModOcclusionMatrix view_projection; ///< The camera that drew the depth.
     WSModOcclusionDepthScale scale; ///< Its depth scale.
 } WSModOcclusionGrid;
@@ -65,6 +69,8 @@ typedef struct {
 typedef struct {
     uint32_t width[WSMOD_OCCLUSION_MAX_LEVELS];
     uint32_t height[WSMOD_OCCLUSION_MAX_LEVELS];
+    float picture_width; ///< The screen's size in cells of the first level (the grid's picture_width and _height).
+    float picture_height;
     uint32_t levels; ///< 0: no map; every box counts as seen.
     float* level[WSMOD_OCCLUSION_MAX_LEVELS]; ///< Into `storage`.
     WSModOcclusionMatrix view_projection; ///< The camera boxes are checked for.
@@ -146,7 +152,8 @@ void wsmod_occlusion_transpose(const WSModOcclusionMatrix* matrix, WSModOcclusio
 /// @param map              The map, overwritten.
 /// @param grid             The grid and the camera that drew it (at most WSMOD_OCCLUSION_MAX_WIDTH by _HEIGHT cells).
 /// @param view_projection  The camera now.
-/// @return False if the grid's size is out of range: the map is then empty, and every box counts as seen.
+/// @return False if the grid's or its picture's size is out of range: the map is then empty, and every box
+///         counts as seen.
 bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid* grid,
                                const WSModOcclusionMatrix* view_projection);
 
@@ -157,8 +164,8 @@ bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid*
 /// @param map              The map, overwritten.
 /// @param grid             The grid; it must not change until the map is finished.
 /// @param view_projection  The camera now.
-/// @return False if the grid's size is out of range or its camera cannot be inverted: then do not go on (the map is
-///         empty, and every box counts as seen).
+/// @return False if the grid's or its picture's size is out of range or its camera cannot be inverted: then do not
+///         go on (the map is empty, and every box counts as seen).
 [[nodiscard]] bool wsmod_occlusion_map_begin(WSModOcclusionMap* map, const WSModOcclusionGrid* grid,
                                              const WSModOcclusionMatrix* view_projection);
 

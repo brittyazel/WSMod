@@ -35,8 +35,8 @@ typedef struct {
     WSModIni ini;
     bool usable; ///< False: missing and not created, or there but unreadable or with a mistake.
     // when another version's file was replaced at this start
-    bool updated; ///< It was: `old` holds what it set, if that could be read.
-    WSModIni old; ///< The replaced file, parsed (empty if it had a mistake).
+    bool updated; ///< It was: `old` holds what it set.
+    WSModIni old; ///< The replaced file, parsed.
     char old_version[VERSION_SIZE]; ///< The version that made it; "" if it did not say.
 } SettingsFile;
 
@@ -318,36 +318,36 @@ static bool back_up(const char* path, const char* version, char* out, const size
 }
 
 /// Replaces a file made by another version: parses it into `file->old`, renames it to a backup and writes a new one
-/// from `make` with the values the player chose in it (looked up before `carry`'s own documents).
+/// from `make` with the values the player chose in it (looked up before `carry`'s own documents). A file with a mistake
+/// is left as it is.
 ///
 /// @param file     The file.
 /// @param path     Its full path.
 /// @param read     Its text; freed here, or returned when the file is kept as it was.
 /// @param make     Builds the new text.
 /// @param carry    Further documents to take values from, after the old file.
-/// @return The text to use: the new file's, or `read` itself when the old file could not be renamed.
+/// @return The text to use: the new file's, or `read` itself when the old file has a mistake or could not be renamed.
 static char* update_file(SettingsFile* file, const char* path, char* read, MakeText* make, Carry* carry) {
     char error[256];
     const char* made_by = file->old_version[0] ? file->old_version : "an older version";
-    const bool parsed = wsmod_ini_parse(read, &file->old, error, sizeof error);
-    if (!parsed) {
-        wsmod_log("settings: %s from %s has a mistake (%s), so none of its values are kept", file->relative, made_by,
-                  error);
+    if (!wsmod_ini_parse(read, &file->old, error, sizeof error)) {
+        // the defaults must not take the place of what the player meant (their server, say): left as it is, the file is
+        // rejected like this version's own with a mistake in it, and updated at the first start after it is put right
+        wsmod_log("settings: %s is from %s and has a mistake, so it is not updated", file->relative, made_by);
+        return read;
     }
     char backup[WSMOD_MAX_PATH + 48];
     if (!back_up(path, file->old_version, backup, sizeof backup)) {
         wsmod_log("settings: %s is from %s, but it could not be kept as a backup, so it is used as it is",
                   file->relative, made_by);
-        if (parsed) {
-            wsmod_ini_free(&file->old);
-        }
+        wsmod_ini_free(&file->old);
         return read;
     }
     free(read);
     file->updated = true;
     // the old file first, then what the caller adds (a settings.ini's values for a new diagnostics.ini)
     Carry with_old = {
-            .ini = {parsed ? &file->old : nullptr, carry->ini[0]},
+            .ini = {&file->old, carry->ini[0]},
             .version = {file->old_version, carry->version[0] ? carry->version[0] : ""}
         };
     char* text = make(&with_old);

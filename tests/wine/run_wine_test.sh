@@ -244,6 +244,35 @@ expect "update: from a named version, the next free backup name" "$DIR/wsmod.log
     "settings: wsmod\\settings.ini was from 0.0.1: kept as settings.ini.0.0.1.2.bak"
 expect_first_setting "update: ssao still off" "$SETTINGS" ssao "enabled = no"
 rm -f "$DIR"/wsmod/*.bak
+# run 1h: an older settings.ini with a mistake in it (a line that is no setting) is left as it is and rejected: the
+# defaults must not take the place of the player's server
+printf '%s\n' '# WSMod 0.0.1 settings' '[custom_server]' 'auth = mine.example.org' 'not a setting' > "$SETTINGS"
+cp "$SETTINGS" "$DIR/with_mistake.ini"
+UNTAGGED=1 run_again stdout1h.txt
+expect_not "update with a mistake: the default server is not used" "$DIR/stdout1h.txt" "bezgelor.com"
+expect "update with a mistake: logged" "$DIR/wsmod.log" \
+    "settings: wsmod\\settings.ini is from 0.0.1 and has a mistake, so it is not updated"
+expect "update with a mistake: rejected, naming the line" "$DIR/wsmod.log" "settings: wsmod\\settings.ini rejected"
+expect "update with a mistake: custom_server supplies nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, nothing will be supplied"
+if cmp -s "$SETTINGS" "$DIR/with_mistake.ini" && ! ls "$SETTINGS".*.bak > /dev/null 2>&1; then
+    echo "ok   update with a mistake: the file left as it was, no backup"
+else echo "FAIL update with a mistake: the file was changed or backed up"; fail=1; fi
+# run 1i: put right, it is updated and the server kept
+sed -i '/^not a setting$/d' "$SETTINGS"
+UNTAGGED=1 run_again stdout1i.txt
+expect "update once put right: the player's server used" "$DIR/stdout1i.txt" "argv1=mine.example.org"
+expect "update once put right: the new file says its version" "$SETTINGS" "# WSMod $VERSION settings"
+rm -f "$DIR"/wsmod/*.bak
+
+# run 1j: a password and a token on the command line reach the game but not the log
+rm -f "$SETTINGS"
+run_again stdout1j.txt /password hunter2 /authtoken "tok en" /lang fr
+expect "secrets: the game gets them"                  "$DIR/stdout1j.txt" "/password hunter2 /authtoken"
+expect_not "secrets: the password is not logged"      "$DIR/wsmod.log" "hunter2"
+expect_not "secrets: the token is not logged"         "$DIR/wsmod.log" "tok en"
+if [ "$(grep -c '/password \*\*\* /authtoken \*\*\* /lang fr' "$DIR/wsmod.log")" -eq 2 ]; then
+    echo "ok   secrets: hidden in both lines that show the command line"
+else echo "FAIL secrets: both command lines should show *** for each"; fail=1; fi
 
 # --- the Custom Server feature -------------------------------------------------------------------------
 # run 2: the user edits the file to their own server; the existing file must not be overwritten

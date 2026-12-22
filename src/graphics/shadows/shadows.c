@@ -331,7 +331,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     if (!g_constants) {
         wsmod_log("shadows: could not make the shader that reads the game's constants; copying them directly");
     }
-    wsmod_gpu_note_threaded_optimization(device, "shadows");
+    wsmod_gpu_note_ghost(device, "shadows");
     wsmod_shadow_cost_device_made(device);
     wsmod_shadow_filter_device_made(device, g_context1, g_ambient);
     wsmod_shadow_log_device_made(device, g_context1, g_constants, &LOG_HOOKS);

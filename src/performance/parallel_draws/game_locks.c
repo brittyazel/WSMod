@@ -6,6 +6,7 @@
 #include "game_locks.h"
 
 #include "recorders.h"
+#include "view_array.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
@@ -36,9 +37,13 @@ static constexpr uint8_t SAMPLER_BYTES[TEXTURE_KINDS][16] = {
         {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0xd0, 0xb1, 0x96, 0x00},
         {0x40, 0x57, 0x48, 0x81, 0xec, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x05, 0x10, 0x83, 0x96, 0x00},
     };
-/// Where each kind of texture keeps them once made: its views by mip level (an array and its length), its sampler.
+/// The function those getters lengthen a texture's array of views with (nothing else calls it).
+static constexpr uint32_t VIEW_GROW_RVA = 0x2a2ff0;
+static constexpr uint8_t VIEW_GROW_BYTES[16] = {
+        0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48,
+    };
+/// Where each kind of texture keeps them once made: its views by mip level (a WSModViewArray), its sampler.
 static constexpr size_t VIEW_ARRAY[TEXTURE_KINDS] = {0x80, 0x80, 0x140};
-static constexpr size_t VIEW_COUNT[TEXTURE_KINDS] = {0x88, 0x88, 0x148};
 static constexpr size_t SAMPLER_FIELD[TEXTURE_KINDS] = {0xb0, 0x90, 0x150};
 
 /// The shader getters that the renderer's shader flush (FUN_1402798d0) calls: the input layout for a vertex shader
@@ -138,6 +143,7 @@ static ShaderResolve shader_resolve_0_detour;
 static ShaderResolve shader_resolve_1_detour;
 
 static TextureView* g_real_views[TEXTURE_KINDS];
+static WSModViewArrayGrow* g_view_grow; ///< The game's, called and not hooked.
 static TextureSampler* g_real_samplers[TEXTURE_KINDS];
 static ShaderLayout* g_real_layout;
 static ShaderVariant* g_real_vertex_shader;
@@ -332,16 +338,21 @@ static void* read_entry(const void* object, const size_t offset, const uint64_t 
     return array ? read_pointer(array, index * sizeof(void*)) : nullptr;
 }
 
-/// The texture view getter of texture kind `kind`, under the lock unless the view for `mip` is made already.
+/// The texture view getter of texture kind `kind`, under the lock unless the view for `mip` is made already. The
+/// array of views gets its full length the first time (view_array), so that those who read it without the lock never
+/// see it move.
 ///
 /// @param kind     The texture kind (an index into VIEW_RVAS).
 /// @param texture  The texture.
 /// @param mip      The mip level the view starts from.
 /// @return What the game's getter returns: the view.
 static void* locked_view(const size_t kind, void* texture, const uint32_t mip) {
-    uint64_t count;
-    memcpy(&count, (const uint8_t*)texture + VIEW_COUNT[kind], sizeof count);
-    const bool entered = enter(mip < count && read_entry(texture, VIEW_ARRAY[kind], mip) != nullptr);
+    WSModViewArray* array = (WSModViewArray*)((uint8_t*)texture + VIEW_ARRAY[kind]);
+    const bool made = wsmod_view_array_made(array, mip);
+    const bool entered = enter(made);
+    if (!made) {
+        wsmod_view_array_reserve(array, mip, g_view_grow);
+    }
     void* view = g_real_views[kind](texture, mip);
     leave(entered);
     return view;
@@ -705,6 +716,11 @@ bool wsmod_game_locks_install(WSModHookList* hooks) {
             return false;
         }
     }
+    if (!wsmod_game_image_matches(VIEW_GROW_RVA, VIEW_GROW_BYTES, sizeof VIEW_GROW_BYTES)) {
+        wsmod_log("parallel_draws: the game's code at RVA 0x%x is not the build this knows", VIEW_GROW_RVA);
+        return false;
+    }
+    g_view_grow = (WSModViewArrayGrow*)wsmod_game_image_rva_to_ptr(VIEW_GROW_RVA, sizeof VIEW_GROW_BYTES);
     for (size_t i = 0; i < n; i++) {
         wsmod_hook_list_add(hooks, targets[i].rva, targets[i].detour, targets[i].original);
     }

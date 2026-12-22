@@ -1108,7 +1108,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     if (!g_constants) {
         wsmod_log("ssao: could not make the shader that reads the game's camera; copying it directly");
     }
-    wsmod_gpu_note_threaded_optimization(device, "ssao");
+    wsmod_gpu_note_ghost(device, "ssao");
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");
         g_log_cost = g_timer != nullptr;

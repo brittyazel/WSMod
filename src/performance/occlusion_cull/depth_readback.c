@@ -68,6 +68,8 @@ static uint32_t g_cells_height;
 static float g_latest[WSMOD_OCCLUSION_MAX_WIDTH * WSMOD_OCCLUSION_MAX_HEIGHT * 2];
 static uint32_t g_latest_width;
 static uint32_t g_latest_height;
+static float g_latest_picture_width; ///< The depth buffer's size, in cells (not always a whole number).
+static float g_latest_picture_height;
 static WSModDepthReadbackTag g_latest_tag;
 static bool g_have_latest;
 
@@ -247,6 +249,8 @@ static void take_grid(const D3D11_MAPPED_SUBRESOURCE* mapped) {
     }
     g_latest_width = g_cells_width;
     g_latest_height = g_cells_height;
+    g_latest_picture_width = (float)g_depth_desc.Width / (float)g_cell;
+    g_latest_picture_height = (float)g_depth_desc.Height / (float)g_cell;
 }
 
 /// Adds a finished timing to the copy's or the shrinking's sum (WSModGpuTimed).
@@ -288,6 +292,8 @@ bool wsmod_depth_readback_latest(WSModOcclusionGrid* grid, WSModDepthReadbackTag
     grid->cells = g_latest;
     grid->width = g_latest_width;
     grid->height = g_latest_height;
+    grid->picture_width = g_latest_picture_width;
+    grid->picture_height = g_latest_picture_height;
     grid->view_projection = g_latest_tag.view_projection;
     grid->scale = g_latest_tag.scale;
     *tag = g_latest_tag;

@@ -23,6 +23,7 @@
 #include "platform/hook.h"
 #include "platform/log.h"
 #include "platform/process.h"
+#include "utils/cmdline.h"
 #include "utils/text.h"
 
 // set by the build (meson.build) from the project version; the fallback keeps other builds working
@@ -103,7 +104,9 @@ static void apply_features() {
 /// @return Whatever the real entry point returns.
 static uint32_t entry_detour() {
     wsmod_log("startup: WSMod %s, image base %p", WSMOD_VERSION, (void*)wsmod_game_image_base());
-    wsmod_log("startup: the process was started with command line: %ls", wsmod_process_command_line());
+    wchar_t shown[1024]; // as long as a log line
+    wsmod_cmdline_hide_secrets(wsmod_process_command_line(), shown, sizeof shown / sizeof shown[0]);
+    wsmod_log("startup: the process was started with command line: %ls", shown);
     wsmod_game_dxvk_load_install();
     apply_features();
     wsmod_command_line_commit(); // the features that change the command line have each added a step

@@ -8,6 +8,7 @@
 #include "../platform/game/command_line.h"
 #include "../platform/log.h"
 #include "../platform/process.h"
+#include "../utils/cmdline.h"
 
 #include <string.h>
 #include <wchar.h>
@@ -53,7 +54,9 @@ void wsmod_command_line_commit() {
         return;
     }
     if (wsmod_game_command_line_show(buffers[current])) {
-        wsmod_log("command line: the game will see: %ls", buffers[current]);
+        wchar_t* shown = buffers[1 - current]; // the steps are done with it
+        wsmod_cmdline_hide_secrets(buffers[current], shown, MAX_COMMAND_LINE);
+        wsmod_log("command line: the game will see: %ls", shown);
     }
     else {
         wsmod_log("command line: could not be overridden, left unchanged");

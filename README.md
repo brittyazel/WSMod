@@ -102,7 +102,8 @@ Other rules: an existing file is kept as it is (an update of WSMod keeps your va
 defaults; only the game's own
 calls see the rewritten line. A `settings.ini` that exists but has a mistake in it, whether a bad value or a
 syntax error anywhere in the file, is refused (logged in `wsmod.log`) and nothing is supplied, so a typo never
-connects you to the wrong server.
+connects you to the wrong server. That holds for an older version's file with a syntax error too: it is updated once
+you have put it right.
 
 ## Settings (`wsmod/settings.ini`)
 
@@ -280,9 +281,12 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
 - **The old launcher opens instead of the game:** the loader did not supply arguments. The log says why
   (`settings.ini` rejected, or `supply_arguments = no`, or the feature switched off with `enabled = no`).
 - **A faint, warped copy of the scene (a "ghost") with `ssao` or `shadows` on, on an NVIDIA graphics card on
-  Windows:** NVIDIA's "Threaded optimization" causes it. In the NVIDIA Control Panel, open Manage 3D settings, then
-  Program Settings, choose `wildstar64.exe` and set **Threaded optimization** to **Off**. WSMod never changes your
-  driver's settings itself; on an NVIDIA card, `wsmod.log` says this once when the game starts.
+  Windows:** a known problem, not solved yet. The likely cause: the game tells the graphics card to skip lights that
+  are out of sight, and WSMod's work is skipped with them; a fix is being tested
+  ([issue 1](https://github.com/brittyazel/WSMod/issues/1)). Until then, run the game on DXVK
+  ([docs/DXVK.md](docs/DXVK.md)), where the player who reported it did not see it, or set `enabled = no` for both `ssao`
+  and `shadows`. Turning off NVIDIA's "Threaded optimization", as this page used to say, did not help them. On an
+  NVIDIA card, `wsmod.log` says this once when the game starts.
 - **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](docs/DXVK.md#troubleshooting).
   Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` (or `Client64/wsmod/mods/`) puts the game back on Windows' own Direct3D.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](docs/RELEASING.md)), so a
