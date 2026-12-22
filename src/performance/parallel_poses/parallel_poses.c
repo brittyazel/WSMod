@@ -17,6 +17,7 @@
 
 #include "parallel_poses.h"
 
+#include "distance_poses.h"
 #include "early_poses.h"
 #include "game_model.h"
 #include "model_set.h"
@@ -219,6 +220,9 @@ static void log_counts() {
                   (double)g_remembered / frames, (double)g_not_first / frames, (double)g_not_own / frames,
                   (double)g_later_group / frames, (double)g_borrows_pose / frames, (double)g_no_room / frames);
     }
+    if (g_options.debug_log_cost) {
+        wsmod_distance_poses_log();
+    }
     if (g_options.debug_log_cost && g_options.skip_unseen) {
         wsmod_unseen_characters_log();
     }
@@ -275,6 +279,7 @@ static void begin_frame(const uint32_t frame) {
     g_group = 0;
     g_group_jobs_seen = atomic_load_explicit(&g_group_jobs, memory_order_relaxed);
     (void)wsmod_early_poses_end();
+    wsmod_distance_poses_frame();
     // while nothing is evaluated ahead, the lookups on characters left out would all fall to the main thread
     wsmod_unseen_characters_set_on(!g_off_switch.on);
     if (g_off_switch.on) {
@@ -549,6 +554,7 @@ static void apply(const WSModIniSection* settings) {
     wsmod_log("parallel_poses: hooked the world update's bone lookups; %u threads besides the main one evaluate "
               "their poses ahead%s",
               threads, options.debug_check ? " (check mode: each is evaluated again the game's way)" : "");
+    wsmod_distance_poses_install();
     if (options.skip_unseen) {
         wsmod_unseen_characters_install();
     }

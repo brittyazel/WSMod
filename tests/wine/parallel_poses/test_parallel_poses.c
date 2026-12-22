@@ -34,6 +34,9 @@ static constexpr uint32_t LIST_CHARACTERS_RVA = 0x35b0e0;
 static constexpr uint32_t QUEUE_POSE_RVA = 0x2f64d0;
 /// The queueing by distance's two calls (seven bytes each), and the direction to the sun.
 static constexpr uint32_t DISTANCE_CALL_RVAS[] = {0x356b15, 0x356e29};
+static constexpr uint32_t HAS_BONE_RVA = 0x2fb070;
+/// The character update's two questions whether a model has a bone (seven bytes each).
+static constexpr uint32_t QUESTION_RVAS[] = {0x467b90, 0x467be3};
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
 /// The pointer to the game's world, which keeps its scene at +0x7248.
 static constexpr uint32_t WORLD_RVA = 0xc65898;
@@ -49,6 +52,9 @@ typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* in
 typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, void* passed_on);
 typedef void QueuePose(uint8_t* model, int32_t on);
 /// The code put at a distance call: `methods` holds the function called at +0x128.
+typedef uint64_t HasBone(uint8_t* model, uint32_t bone);
+/// The code put at a question: `methods` holds the function called at +0x350.
+typedef uint64_t Question(uint8_t* model, uint32_t bone, const void* methods);
 typedef void DistanceCall(uint8_t* model, int32_t on, const void* methods);
 
 /// A stand-in scene: its two frame counters.
@@ -99,6 +105,7 @@ static SceneClose* g_scene_close;
 static ShadowRender* g_shadow_render;
 static ListCharacters* g_list_characters;
 static QueuePose* g_queue_pose;
+static HasBone* g_has_bone;
 
 // skip_unseen's stand-ins: the game's image (only the two calls and the sun are in it), the world's drawing scene and
 // one character prop a model, the first half of them out of view
@@ -273,6 +280,15 @@ static void game_queue_pose([[maybe_unused]] uint8_t* model, const int32_t on) {
     g_queued += on != 0;
 }
 
+/// Whether a model has a bone: it has 46 and not 21.
+///
+/// @param model  Unused.
+/// @param bone   The bone.
+/// @return 1 or 0.
+static uint64_t game_has_bone([[maybe_unused]] uint8_t* model, const uint32_t bone) {
+    return bone == 46;
+}
+
 // what the feature asks of WSMod's platform
 
 /// The stand-in image.
@@ -321,6 +337,10 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     case LIST_CHARACTERS_RVA:
         g_list_characters = (ListCharacters*)detour;
         *original = (void*)game_list_characters;
+        return true;
+    case HAS_BONE_RVA:
+        g_has_bone = (HasBone*)detour;
+        *original = (void*)game_has_bone;
         return true;
     case QUEUE_POSE_RVA:
         g_queue_pose = (QueuePose*)detour;
@@ -519,6 +539,13 @@ static bool make_image() {
     for (size_t i = 0; i < 2; i++) {
         memcpy(g_image + DISTANCE_CALL_RVAS[i] - 4, CODE, sizeof CODE);
     }
+    for (size_t i = 0; i < 2; i++) { // call [r8 + 0x350] at each question
+        uint8_t question[sizeof CODE];
+        memcpy(question, CODE, sizeof CODE);
+        question[7] = 0x50;
+        question[8] = 0x03;
+        memcpy(g_image + QUESTION_RVAS[i] - 4, question, sizeof question);
+    }
     const float to_sun[3] = {-0.5f, 0.70710677f, -0.5f};
     memcpy(g_image + TO_SUN_RVA, to_sun, sizeof to_sun);
     put_pointer(g_image + WORLD_RVA, g_world_object);
@@ -574,6 +601,32 @@ static size_t queue_for_view() {
     return g_queued;
 }
 
+/// Asks whether a model has a bone as the character update does.
+///
+/// @param which  Which of the two questions.
+/// @param model  The model.
+/// @param bone   The bone.
+/// @return The answer.
+static uint64_t ask(const size_t which, Model* model, const uint32_t bone) {
+    const void* methods[0x350 / 8 + 1] = {};
+    methods[0x350 / 8] = (const void*)g_has_bone;
+    uint8_t* code = g_image + QUESTION_RVAS[which] - 4;
+    Question* question = (Question*)code;
+    return question((uint8_t*)model, bone, methods);
+}
+
+/// The character update is told a model has no bone exactly when finding it would work out the pose; anyone else, and
+/// about a pose up to date, is told what the game says.
+static void test_distances() {
+    open_world(600);
+    Model* model = &g_models[0];
+    model->lookup_stamp = 599; // out of date
+    CHECK(ask(0, model, 46) == 0 && ask(1, model, 21) == 0 && ask(1, model, 46) == 0);
+    CHECK(g_has_bone((uint8_t*)model, 46) == 1);
+    model->lookup_stamp = 600;
+    CHECK(ask(0, model, 46) == 1 && ask(1, model, 21) == 0 && ask(1, model, 46) == 1);
+}
+
 /// The unseen half is left out of the shadow map and of the queueing by distance, never of a view's; another view,
 /// another scene, a sun not set and a closed world leave nothing out.
 static void test_skip_unseen() {
@@ -626,7 +679,7 @@ int main() {
     const WSModIniSection section = {.ini = &ini, .name = "parallel_poses"};
     wsmod_parallel_poses_feature.apply(&section);
     if (!g_entity_update || !g_lookup || !g_pose || !g_group_job || !g_scene_close ||
-        !g_shadow_render || !g_list_characters || !g_queue_pose) {
+        !g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;
     }
@@ -635,6 +688,7 @@ int main() {
     test_close_inside_a_release();
     test_another_thread();
     test_skip_unseen();
+    test_distances();
     wsmod_ini_free(&ini);
     return check_report();
 }
