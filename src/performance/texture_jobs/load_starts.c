@@ -39,7 +39,7 @@ static constexpr size_t LOADER_HELD_BACK = 0xc; // 1 while it is parked, over th
 static constexpr size_t LOADER_LATE_START = 0x10; // 1 while the readiness check starts a load that was parked
 
 /// The loader's start: the loader, then what FUN_140279ed0 passes on (the file name is a wide string the caller owns).
-typedef uint32_t LoaderStart(void* loader, uint32_t kind, const wchar_t* name, uint32_t format, uint32_t flags,
+typedef uint32_t LoaderStart(void* loader, uint32_t kind, const wchar_t* name, uint32_t level, uint32_t flags,
                              uint32_t usage, uint32_t extra);
 /// The loader's readiness check: `budget` is a game budget (milliseconds at +0, 0 = do not wait, 0xffffffff = no
 /// limit; the start's time at +8), or nullptr. Nonzero when ready; its caller tests the whole register, so it is kept
@@ -58,7 +58,7 @@ typedef struct {
     _Atomic uint32_t generation; // counts the slot's uses, so a waiter can tell its start from a later one
     void* loader;
     uint32_t kind;
-    uint32_t format;
+    uint32_t level;
     uint32_t flags;
     uint32_t usage;
     uint32_t extra;
@@ -181,7 +181,7 @@ static void run(Start* start, const bool ours) {
     }
     else {
         const int64_t before = wsmod_clock_ticks();
-        g_real_start(start->loader, start->kind, start->name, start->format, start->flags, start->usage,
+        g_real_start(start->loader, start->kind, start->name, start->level, start->flags, start->usage,
                      start->extra);
         atomic_fetch_add_explicit(&g_run_ticks, wsmod_clock_ticks() - before, memory_order_relaxed);
         atomic_fetch_add_explicit(ours ? &g_ran_by_us : &g_ran_by_reader, 1, memory_order_relaxed);
@@ -198,23 +198,23 @@ static void run(Start* start, const bool ours) {
 /// @param loader  The loader.
 /// @param kind    Passed on.
 /// @param name    The file name (the caller's).
-/// @param format  Passed on.
+/// @param level   Passed on: how many of the texture's finest levels are left out.
 /// @param flags   Passed on.
 /// @param usage   Passed on.
 /// @param extra   Passed on.
 /// @return 0 when queued, else what the game's start returns.
-static uint32_t start_detour(void* loader, const uint32_t kind, const wchar_t* name, const uint32_t format,
+static uint32_t start_detour(void* loader, const uint32_t kind, const wchar_t* name, const uint32_t level,
                              const uint32_t flags, const uint32_t usage, const uint32_t extra) {
     if (g_on_our_thread || !name || atomic_load_explicit(&g_off, memory_order_relaxed) ||
         atomic_load_explicit(&g_queued, memory_order_relaxed) >= RING - 1) {
         atomic_fetch_add_explicit(&g_inline, 1, memory_order_relaxed);
-        return g_real_start(loader, kind, name, format, flags, usage, extra);
+        return g_real_start(loader, kind, name, level, flags, usage, extra);
     }
     const size_t length = wcslen(name) + 1;
     wchar_t* copy = malloc(length * sizeof *copy);
     if (!copy) {
         atomic_fetch_add_explicit(&g_inline, 1, memory_order_relaxed);
-        return g_real_start(loader, kind, name, format, flags, usage, extra);
+        return g_real_start(loader, kind, name, level, flags, usage, extra);
     }
     memcpy(copy, name, length * sizeof *copy);
     call_slot(loader, 0);
@@ -226,13 +226,13 @@ static uint32_t start_detour(void* loader, const uint32_t kind, const wchar_t* n
         call_slot(loader, 1);
         free(copy);
         atomic_fetch_add_explicit(&g_inline, 1, memory_order_relaxed);
-        return g_real_start(loader, kind, name, format, flags, usage, extra);
+        return g_real_start(loader, kind, name, level, flags, usage, extra);
     }
     Start* start = &g_ring[g_tail % RING];
     atomic_fetch_add_explicit(&start->generation, 1, memory_order_relaxed);
     start->loader = loader;
     start->kind = kind;
-    start->format = format;
+    start->level = level;
     start->flags = flags;
     start->usage = usage;
     start->extra = extra;

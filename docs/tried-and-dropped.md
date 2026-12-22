@@ -83,6 +83,15 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   1 ms together. All its readiness checks that may not wait took 0.8 ms in the worst second. Not built. Worth another
   look if a log from another PC (a slower disk) shows loads parked during play.
 
+- **Keeping textures the game lets go of, so they need no second load** (2026-12-22, measured, not built). In four
+  minutes in and out of a city (Wine, DXVK, eight cores) 85% of 40,348 loads were of a texture loaded before: the game
+  drops a texture as soon as nothing uses it and loads it again seconds later, first its smallest level and then finer
+  ones, and it loads a smaller copy when the finest is no longer wanted. But they are cheap: ready 0.4 to 2 ms after
+  being asked for, 0.07 to 0.8 ms of decoding each. Decoding took 0.19 of a core on average and 0.43 at most, all on
+  `texture_jobs`' threads, a third of it for loads plainly not needed. The renderer's one texture-making thread was at
+  most 4% busy. The only long waits, up to minutes, were loads the game had held back while the world loaded, begun
+  when something first used them. Worth another look for a PC with few cores or a slow disk.
+
 ## Graphics
 
 - **Post-process antialiasing (SMAA, with CMAA2 as a fallback).** SMAA replaced the game's FXAA draw and worked, but
