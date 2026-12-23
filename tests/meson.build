@@ -112,8 +112,8 @@ host_tests = [
      files(src / 'features/sender_tracer/options.c')],
     ['foliage/options', 'graphics/foliage/test_options.c',
      files(src / 'graphics/foliage/options.c')],
-    ['foliage/road_textures', 'graphics/foliage/test_road_textures.c',
-     files(src / 'graphics/foliage/road_textures.c')],
+    ['foliage/kept_lists', 'graphics/foliage/test_kept_lists.c',
+     files(src / 'graphics/foliage/kept_lists.c')],
     ['shadows/close_up', 'graphics/shadows/test_close_up.c',
      files(src / 'graphics/shadows/close_up.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
@@ -241,11 +241,11 @@ test_blob_draws = executable(
     build_by_default : false
 )
 
-# the test of the numbers foliage writes into the game's code, of its off switch and of the roads' densities
+# the test of the numbers foliage writes into the game's code, of its off switch and of the densities kept
 test_square_limits = executable(
     'test_square_limits', 'wine/square_limits/test_square_limits.c', 'support/check.c',
-    files(src / 'graphics/foliage/square_limits.c', src / 'graphics/foliage/road_squares.c',
-          src / 'graphics/foliage/road_textures.c'),
+    files(src / 'graphics/foliage/square_limits.c', src / 'graphics/foliage/kept_sets.c',
+          src / 'graphics/foliage/kept_lists.c'),
     include_directories : test_inc,
     build_by_default : false
 )

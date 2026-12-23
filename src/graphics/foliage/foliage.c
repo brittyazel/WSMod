@@ -6,8 +6,8 @@
 #include "foliage.h"
 
 #include "density_tune.h"
+#include "kept_sets.h"
 #include "options.h"
-#include "road_squares.h"
 #include "square_limits.h"
 #include "square_log.h"
 
@@ -48,9 +48,9 @@ static uint64_t update_area_detour(uint8_t* scene) {
     return g_real_update_area(scene);
 }
 
-/// Hooks the start of a square's job, for the roads (without it the density stays the game's and only the limits are
-/// raised), writes the numbers, then hooks the update; without that hook the numbers stay and the off switch is only
-/// read at start-up.
+/// Hooks the start of a square's job, for what keeps the game's number (without it the density stays the game's and
+/// only the limits are raised), writes the numbers, then hooks the update; without that hook the numbers stay and the
+/// off switch is only read at start-up.
 ///
 /// @param settings  The [foliage] section.
 static void apply(const WSModIniSection* settings) {
@@ -59,7 +59,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("foliage: [foliage] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!wsmod_road_squares_start()) {
+    if (!wsmod_kept_sets_start()) {
         g_options.density_percent = WSMOD_FOLIAGE_MIN_DENSITY_PERCENT;
         g_options.debug_tune = false;
     }

@@ -36,9 +36,10 @@ typedef struct {
 #define WSMOD_FOLIAGE_DESCRIPTION \
     "# On by default. Fuller grass and small plants: the game grows them on each 32 m square of ground by itself,\n" \
     "# sparsely in most places, and stops when a square reaches a fixed size. This grows more of them, on the same\n" \
-    "# ground as the game does (roads keep the game's number), and raises that size. The game's clutter density\n" \
-    "# setting still applies. More plants take more of the graphics card's time and memory. While the file\n" \
-    "# wsmod\\foliage_off is in the game folder, the game's own numbers are back, to compare.\n"
+    "# ground as the game does, and raises that size: no more on roads, and of stones, mushroom caps and other\n" \
+    "# solid things only as many as fit side by side. The game's clutter density setting still applies. More plants\n" \
+    "# take more of the graphics card's time and memory. While the file wsmod\\foliage_off is in the game folder,\n" \
+    "# the game's own numbers are back, to compare.\n"
 
 /// The text of the [foliage] section for a new settings.ini, without the [foliage] line. It reads back as the defaults;
 /// a test checks that.

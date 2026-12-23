@@ -1,5 +1,6 @@
-// test_square_limits.c - tests of `foliage`'s `square_limits` and `road_squares`: the numbers written into the game's
-// code, changed by the off switch and the density only while a scene's plants are stopped, and the roads' densities
+// test_square_limits.c - tests of `foliage`'s `square_limits` and `kept_sets`: the numbers written into the game's
+// code, changed by the off switch and the density only while a scene's plants are stopped, and the densities of what
+// keeps the game's number
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: a copy of the job's code, a
 // scene with an area of squares, and the function that sets the area.
@@ -8,7 +9,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/foliage/road_squares.h"
+#include "graphics/foliage/kept_sets.h"
 #include "graphics/foliage/square_limits.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
@@ -144,8 +145,8 @@ static void frame(const int32_t area[4]) {
 }
 
 static uint64_t (*g_start_square)(uint8_t* square);
-static uint8_t g_sets[3][0x30]; ///< Plant sets: a road's, one the road and the grass share, the grass's own.
-static float g_seen[3]; ///< Their densities when the game's function ran.
+static uint8_t g_sets[4][0x30]; ///< Plant sets: a road's, one it shares with the grass, the grass's own, mushrooms.
+static float g_seen[4]; ///< Their densities when the game's function ran.
 
 /// Reads or writes a set's density.
 ///
@@ -160,7 +161,7 @@ static float* density(const size_t set) {
 /// @param square  The square.
 /// @return 7, to see it handed on.
 static uint64_t game_start_square([[maybe_unused]] uint8_t* square) {
-    for (size_t i = 0; i < 3; i++) {
+    for (size_t i = 0; i < 4; i++) {
         g_seen[i] = *density(i);
     }
     return 7;
@@ -176,26 +177,35 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 
 /// Starts a square of a road (twice, sharing its sets) and grass, and checks what the game's function saw.
 ///
-/// @param road   The densities it must see of the road's set and of the shared one, as a part of theirs.
-/// @param job    The square's running job, or nullptr.
-static void check_square(const float road, void* job) {
+/// @param road       The part of its density it must see of the road's set and of the one the grass shares.
+/// @param mushrooms  The same for the grass's mushrooms, which have a cap.
+/// @param job        The square's running job, or nullptr.
+static void check_square(const float road, const float mushrooms, void* job) {
     alignas(8) static uint8_t square[0x400];
     static uint8_t layers[3][0x10];
-    const uint32_t ids[3] = {113, 2, 113};
-    void* slots[16] = {g_sets[0], g_sets[1], nullptr, nullptr, g_sets[1], g_sets[2], nullptr, nullptr, g_sets[0]};
+    const uint32_t ids[3] = {2, 113, 113};
+    // the shared set has a cap of its own (305), but the road's is lower; it comes with the grass first
+    const uint32_t set_ids[4] = {175, 305, 264, 305};
+    void* slots[16] = {
+            g_sets[1], g_sets[2], g_sets[3], nullptr, g_sets[0], g_sets[1], nullptr, nullptr, g_sets[0],
+        };
     for (size_t i = 0; i < 3; i++) {
         memcpy(layers[i] + 0x0c, &ids[i], sizeof ids[i]);
         void* layer = layers[i];
         memcpy(square + 0x38 + i * sizeof layer, &layer, sizeof layer);
+    }
+    for (size_t i = 0; i < 4; i++) {
+        memcpy(g_sets[i] + 0x18, &set_ids[i], sizeof set_ids[i]);
     }
     memcpy(square + 0x200, slots, sizeof slots);
     memcpy(square + 0x360, &job, sizeof job);
     *density(0) = 100;
     *density(1) = 60;
     *density(2) = 250;
+    *density(3) = 64;
     CHECK(g_start_square(square) == 7);
-    CHECK(g_seen[0] == 100 * road && g_seen[1] == 60 * road && g_seen[2] == 250);
-    CHECK(*density(0) == 100 && *density(1) == 60 && *density(2) == 250); // put back
+    CHECK(g_seen[0] == 100 * road && g_seen[1] == 60 * road && g_seen[2] == 250 && g_seen[3] == 64 * mushrooms);
+    CHECK(*density(0) == 100 && *density(1) == 60 && *density(2) == 250 && *density(3) == 64); // put back
 }
 
 /// Runs the test.
@@ -209,16 +219,16 @@ int main() {
     g_stopped = true; // nothing grows before the game starts
 
     CHECK(!wsmod_square_limits_start(200) && code_has(0x4000, 0x10000)); // another build: left alone
-    CHECK(!wsmod_road_squares_start() && g_start_square == nullptr);
+    CHECK(!wsmod_kept_sets_start() && g_start_square == nullptr);
     g_known = true;
     g_writable = false;
     CHECK(!wsmod_square_limits_start(200) && code_has(0x4000, 0x10000));
     g_writable = true;
     CHECK(wsmod_square_limits_start(200) && code_has(0xffff, 0x60000));
     CHECK(tries(250) == 8000 && tries(600) == 16000);
-    CHECK(wsmod_road_squares_start());
-    check_square(0.5f, nullptr);
-    check_square(1, g_scene); // its job runs: nothing is read
+    CHECK(wsmod_kept_sets_start());
+    check_square(0.5f, 29.0f / 32.0f, nullptr);
+    check_square(1, 1, g_scene); // its job runs: nothing is read
 
     frame(NONE);
     frame(AREA);
@@ -229,7 +239,7 @@ int main() {
     frame(AREA);
     CHECK(g_emptied == 1 && code_has(0x4000, 0x10000));
     CHECK(tries(250) == 4000 && tries(600) == 8000); // as the game's
-    check_square(1, nullptr);
+    check_square(1, 1, nullptr);
     frame(AREA);
     CHECK(g_emptied == 1); // once
 
@@ -243,7 +253,7 @@ int main() {
     g_percent = 400;
     frame(AREA);
     CHECK(g_emptied == 3 && tries(250) == 16000 && tries(600) == 32000);
-    check_square(0.25f, nullptr);
+    check_square(0.25f, 29.0f / 64.0f, nullptr);
     g_percent = 700;
     frame(AREA);
     CHECK(g_emptied == 4 && tries(250) == 28000 && tries(600) == 56000);
