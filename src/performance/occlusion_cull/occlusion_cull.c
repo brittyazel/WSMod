@@ -21,6 +21,7 @@
 #include "hidden_characters.h"
 #include "occlusion_map.h"
 #include "options.h"
+#include "scene_depth.h"
 #include "unseen_props.h"
 
 #include "../../core/job_system.h"
@@ -83,8 +84,6 @@ static constexpr uint64_t MAX_GRID_AGE = 4;
 /// Nor one captured longer ago than this, in milliseconds: the frames count only the world's renders, so across a
 /// loading screen a grid of the zone left behind would still count as a frame or two old. (4 frames at 20 FPS.)
 static constexpr uint64_t MAX_GRID_AGE_MS = 200;
-/// A depth buffer narrower than this is never the scene's.
-static constexpr UINT MIN_DEPTH_WIDTH = 256;
 /// A camera matrix must have at least this many of the game's six planes (the four sides; the near and far planes
 /// may be the game's own).
 static constexpr uint32_t MIN_PLANES = 4;
@@ -179,10 +178,6 @@ static uint64_t g_frame; ///< Main-camera renders of the world's scene so far.
 static size_t g_camera_source = SIZE_MAX; ///< The source that matched last, tried first.
 static bool g_in_view; ///< Inside a main-camera render of the world's scene (depth targets are noted).
 static ID3D11DeviceContext* g_immediate;
-static ID3D11DepthStencilView* g_last_depth_view; ///< The last depth view looked at this render (skips repeats)...
-static ID3D11RenderTargetView* g_last_target_view; ///< ...with this first render target.
-static ID3D11Texture2D* g_depth; ///< The largest depth buffer bound this render, with a reference.
-static UINT64 g_depth_area;
 static bool g_logged_other_thread;
 static WSModDepthReadbackTag g_tag; ///< This render's camera, for the capture.
 static bool g_have_camera; ///< g_tag holds a camera.
@@ -413,54 +408,12 @@ static bool find_camera(const uint8_t* scene, WSModOcclusionMatrix* camera, WSMo
     return true;
 }
 
-/// Considers a depth view bound during the render, with `target` as the first render target: its texture becomes the
-/// one captured if it is bound with a render target of its own size (the shadow map, drawn just before, is bound with
-/// none), is a shader-readable, single-sample 2D texture at least MIN_DEPTH_WIDTH wide, and is larger than any seen so
-/// far this render.
-///
-/// @param view    The depth-stencil view, or nullptr.
-/// @param target  The first render-target view bound with it, or nullptr.
-static void consider_depth_view(ID3D11DepthStencilView* view, ID3D11RenderTargetView* target) {
-    if (!view || !target || (view == g_last_depth_view && target == g_last_target_view)) {
-        return;
-    }
-    g_last_depth_view = view;
-    g_last_target_view = target;
-    D3D11_TEXTURE2D_DESC target_desc;
-    ID3D11Texture2D* target_texture = wsmod_d3d11_view_texture((ID3D11View*)target, &target_desc);
-    if (!target_texture) {
-        return;
-    }
-    ID3D11Texture2D_Release(target_texture);
-    const UINT target_width = target_desc.Width;
-    const UINT target_height = target_desc.Height;
-    D3D11_TEXTURE2D_DESC desc;
-    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)view, &desc);
-    if (!texture) {
-        return;
-    }
-    const UINT width = desc.Width;
-    const UINT height = desc.Height;
-    const UINT64 area = (UINT64)width * height;
-    if (width == target_width && height == target_height && desc.SampleDesc.Count == 1 &&
-        (desc.BindFlags & D3D11_BIND_SHADER_RESOURCE) != 0 && width >= MIN_DEPTH_WIDTH && area > g_depth_area &&
-        texture != g_depth) {
-        if (g_depth) {
-            ID3D11Texture2D_Release(g_depth);
-        }
-        ID3D11Texture2D_AddRef(texture);
-        g_depth = texture;
-        g_depth_area = area;
-    }
-    ID3D11Texture2D_Release(texture);
-}
-
 /// Considers the depth view and first render target bound on the immediate context now.
 static void consider_bound_depth() {
     ID3D11RenderTargetView* target = nullptr;
     ID3D11DepthStencilView* view = nullptr;
     ID3D11DeviceContext_OMGetRenderTargets(g_immediate, 1, &target, &view);
-    consider_depth_view(view, target);
+    wsmod_scene_depth_bound(view, target);
     WSMOD_RELEASE(view);
     WSMOD_RELEASE(target);
 }
@@ -476,7 +429,7 @@ static void before_set_targets(ID3D11DeviceContext* context, const UINT count, I
                                ID3D11DepthStencilView* depth) {
     (void)context;
     if (g_in_view && count != D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL && count > 0 && targets) {
-        consider_depth_view(depth, targets[0]);
+        wsmod_scene_depth_bound(depth, targets[0]);
     }
 }
 
@@ -494,6 +447,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 /// render is left to the game (main_view_detour) and nothing is culled.
 static void device_lost() {
     g_immediate = nullptr;
+    wsmod_scene_depth_forget();
 }
 
 /// One share of the map's rows: a band of about height / g_shares rows (the map is begun; the run waits for every
@@ -782,12 +736,13 @@ static void write_dump(const uint8_t* scene, const WSModDepthReadbackTag* tag) {
 static void capture_depth() {
     g_captured = true;
     consider_bound_depth();
-    if (!g_depth) {
+    ID3D11Texture2D* depth = wsmod_scene_depth_texture();
+    if (!depth) {
         g_log_no_depth++;
         return;
     }
     if (g_have_camera) {
-        g_log_captures[wsmod_depth_readback_capture(g_depth, &g_tag)]++;
+        g_log_captures[wsmod_depth_readback_capture(depth, &g_tag)]++;
     }
 }
 
@@ -872,9 +827,7 @@ static uint64_t main_view_detour(uint8_t* scene) {
     // note the depth buffer: the one bound now, and those bound while the game renders; the stage-1 call captures it
     g_in_view = true;
     g_captured = false;
-    g_last_depth_view = nullptr;
-    g_last_target_view = nullptr;
-    g_depth_area = 0;
+    wsmod_scene_depth_frame_starts(now);
     consider_bound_depth();
     const uint64_t result = g_real_main_view(scene);
     g_in_view = false;
@@ -887,10 +840,7 @@ static uint64_t main_view_detour(uint8_t* scene) {
     if (!g_captured) {
         g_log_no_stage++; // nothing captured: later depth could hold see-through things
     }
-    if (g_depth) {
-        ID3D11Texture2D_Release(g_depth);
-        g_depth = nullptr;
-    }
+    wsmod_scene_depth_frame_ends();
     if (g_options.debug_log_counts) {
         log_counts();
     }

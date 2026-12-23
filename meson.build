@@ -196,6 +196,7 @@ performance_sources = files(
     'src/performance/occlusion_cull/occlusion_cull.c',
     'src/performance/occlusion_cull/occlusion_map.c',
     'src/performance/occlusion_cull/options.c',
+    'src/performance/occlusion_cull/scene_depth.c',
     'src/performance/occlusion_cull/unseen_props.c',
     'src/performance/parallel_sorts/options.c',
     'src/performance/parallel_sorts/parallel_sorts.c',

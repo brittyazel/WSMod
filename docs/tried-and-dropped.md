@@ -64,6 +64,13 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   wait for them. About 37 poses a frame are worked out a second time when the view changes from the shadow map's to
   the camera's, and take 1.5 ms, but timed step by step only the first step (0.06 ms) had been done before: the bones
   and the attached models are worked out once. There is nothing to reuse. Measured standing still, Wine and DXVK.
+- **Leaving out the grass behind things** (2026-12-23, `occlusion_cull`). The squares of grass and small plants go through
+  the same test as props and terrain tiles (`FUN_1403621e0`'s call of `FUN_14035bdf0`, returning to `0x3626fd`), so
+  hiding them took few lines. It hid 1 of 25 squares in view in one spot and none of 27 in another, where 44 to 56% of
+  the props and 27 to 44% of the terrain tiles were hidden. Grass reaches only 128 m and a square is 32 m wide, so some
+  of it nearly always shows. Plants stand up to 5.5 m high, out of the game's box (the ground and 1 m round it), so
+  the box has to be higher; without that, 4 of 24 would have been hidden, with their tips. All the grass the `foliage`
+  feature adds at 3x costs about 0.2 ms a frame, so there is little to win. Do not retry for whole squares.
 
 ## Streaming
 

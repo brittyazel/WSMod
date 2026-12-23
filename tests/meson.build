@@ -250,6 +250,14 @@ test_square_limits = executable(
     build_by_default : false
 )
 
+# the test of how occlusion_cull finds the scene's depth buffer, on stand-in textures
+test_scene_depth = executable(
+    'test_scene_depth', 'wine/scene_depth/test_scene_depth.c', 'support/check.c',
+    files(src / 'performance/occlusion_cull/scene_depth.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of who draws a pass of the render queue, and of lists that must not be sorted
 test_pass_run = executable(
     'test_pass_run', 'wine/pass_run/test_pass_run.c', 'support/check.c',
@@ -288,10 +296,10 @@ if wine.found()
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
-                test_shadow_filter, test_square_limits],
+                test_shadow_filter, test_square_limits, test_scene_depth],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
-                   test_shadow_filter, test_square_limits],
+                   test_shadow_filter, test_square_limits, test_scene_depth],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
