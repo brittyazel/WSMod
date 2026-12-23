@@ -115,14 +115,30 @@ uint64_t wsmod_pass_run_game(void* queue, const int32_t pass, const uint32_t mas
     return g_real_pass_run(queue, pass, mask);
 }
 
-/// The pass marked as sorted while it runs.
-uint64_t wsmod_pass_run_game_unsorted(void* queue, const int32_t pass, const uint32_t mask) {
+/// Draws a pass marked as sorted while it is drawn, so that the runner leaves its list as it is.
+///
+/// @param drawer  What draws it; nullptr: the game's runner.
+/// @param queue   The render queue.
+/// @param pass    The pass to draw.
+/// @param mask    Which items.
+/// @return The result of drawing it.
+static uint64_t draw_unsorted(WSModPassDrawer* drawer, void* queue, const int32_t pass, const uint32_t mask) {
     uint8_t* at = (uint8_t*)queue + QUEUE_SORTED;
     uint64_t sorted;
     memcpy(&sorted, at, sizeof sorted);
     const uint64_t marked = sorted | (uint64_t)1 << pass;
     memcpy(at, &marked, sizeof marked);
-    const uint64_t result = g_real_pass_run(queue, pass, mask);
+    const uint64_t result = drawer ? drawer(queue, pass, mask, SHADOW_SITE) : g_real_pass_run(queue, pass, mask);
     memcpy(at, &sorted, sizeof sorted);
     return result;
+}
+
+/// With the game's runner.
+uint64_t wsmod_pass_run_game_unsorted(void* queue, const int32_t pass, const uint32_t mask) {
+    return draw_unsorted(nullptr, queue, pass, mask);
+}
+
+/// With the drawer, told that the call is the shadow map's.
+uint64_t wsmod_pass_run_shadows_unsorted(void* queue, const int32_t pass, const uint32_t mask) {
+    return draw_unsorted(g_drawer, queue, pass, mask);
 }

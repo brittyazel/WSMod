@@ -73,4 +73,13 @@ uint64_t wsmod_pass_run_game(void* queue, int32_t pass, uint32_t mask);
 /// @return The runner's result (an HRESULT).
 uint64_t wsmod_pass_run_game_unsorted(void* queue, int32_t pass, uint32_t mask);
 
+/// Call from the split to draw a list of the world's shadow map's pass as that pass itself is drawn: by the feature
+/// that draws the passes, if there is one. It is not sorted (as wsmod_pass_run_game_unsorted).
+///
+/// @param queue  The render queue.
+/// @param pass   The pass to draw.
+/// @param mask   Which items.
+/// @return The result of drawing it (an HRESULT).
+uint64_t wsmod_pass_run_shadows_unsorted(void* queue, int32_t pass, uint32_t mask);
+
 #endif

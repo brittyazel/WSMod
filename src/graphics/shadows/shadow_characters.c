@@ -115,7 +115,8 @@ static WSModPassItems g_items;
 /// The items of the characters left out of the scenery map while g_slow.
 static WSModPassItems g_farther;
 
-// while one of the maps is drawn: which, what is bound for it, and what the game bound last
+// while one of the maps is drawn: which (the recording threads read that, and it stays until they are done), what is
+// bound for it, and what the game bound last
 static const Map* g_drawing;
 static ID3D11RasterizerState* g_game_raster; ///< With a reference; nullptr for the default state.
 static ID3D11RasterizerState* g_our_raster; ///< Identity only: the context keeps it.
@@ -314,7 +315,8 @@ static void keep_drawn_at() {
               "for it", (double)game->TopLeftX, (double)game->TopLeftY, (double)game->Width);
 }
 
-/// Draws the pass's list with the game's runner, through a close-up, into one of our maps.
+/// Draws the pass's list through a close-up into one of our maps: the scenery's as the game's map is drawn, on several
+/// threads if a feature does that; the few characters' with the game's runner.
 ///
 /// @param map       The map.
 /// @param close_up  Its close-up, in the clip space the scene has now.
@@ -339,9 +341,15 @@ static void draw_map(const Map* map, const WSModCloseUp* close_up, void* queue, 
     memcpy(matrix, game_matrix, sizeof matrix);
     wsmod_close_up_apply(close_up, matrix);
     memcpy(g_items.renderer + RENDERER_TO_CLIP, matrix, sizeof matrix);
-    (void)wsmod_pass_run_game_unsorted(queue, pass, mask);
-    g_drawing = nullptr;
-    keep_drawn_at();
+    if (map == &g_scenery) {
+        (void)wsmod_pass_run_shadows_unsorted(queue, pass, mask);
+        g_drawing = nullptr; // (where the game draws is not kept: it binds its viewport in the recordings, unseen here)
+    }
+    else {
+        (void)wsmod_pass_run_game_unsorted(queue, pass, mask);
+        g_drawing = nullptr;
+        keep_drawn_at();
+    }
     memcpy(g_items.renderer + RENDERER_TO_CLIP, game_matrix, sizeof game_matrix);
 
     // what the game bound last, since it keeps track of that and binds nothing twice
@@ -536,26 +544,58 @@ void wsmod_shadow_characters_answered(const bool wished, const bool slow) {
     }
 }
 
+/// The viewport of either map.
+static constexpr D3D11_VIEWPORT MAP_VIEWPORT = {
+        .Width = (FLOAT)MAP_SIZE, .Height = (FLOAT)MAP_SIZE, .MaxDepth = 1.0f,
+    };
+
+/// Whether the map being drawn is a context's depth target.
+///
+/// @param c  The context.
+/// @return True if it is.
+static bool map_bound(ID3D11DeviceContext* c) {
+    ID3D11DepthStencilView* depth = nullptr;
+    ID3D11DeviceContext_OMGetRenderTargets(c, 0, nullptr, &depth);
+    const bool bound = depth == g_drawing->target;
+    WSMOD_RELEASE(depth);
+    return bound;
+}
+
+/// Binds the map's own state in place of one of the game's: with its depth bias, no scissor, and casters flattened as
+/// the map wants them.
+///
+/// @param c     The context.
+/// @param game  The game's state.
+/// @return Ours, identity only (the context keeps it while it is bound); nullptr if it could not be made: the game's
+///         stays.
+static ID3D11RasterizerState* bind_our_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game) {
+    D3D11_RASTERIZER_DESC desc;
+    ID3D11RasterizerState_GetDesc(game, &desc);
+    const MapKind* kind = g_drawing->kind;
+    const WSModRasterChange change = {
+            .depth_bias = desc.DepthBias > 0 ? kind->depth_bias : 0, .unscissored = true, .flattened = kind->flattened,
+        };
+    ID3D11RasterizerState* ours = wsmod_raster_states_get(g_device, game, change);
+    if (ours) {
+        ID3D11DeviceContext_RSSetState(c, ours);
+        ID3D11RasterizerState_Release(ours);
+    }
+    return ours;
+}
+
 /// Whatever is bound that is not ours, the game bound since: remembered, then ours bound over it. The targets too: the
 /// game keeps a change of targets until its next draw (FUN_140279560), and with the characters alone rendered that is
 /// the first of theirs, which would draw them into the game's map.
 void wsmod_shadow_characters_before_draw(ID3D11DeviceContext* c) {
-    ID3D11DepthStencilView* depth = nullptr;
-    ID3D11DeviceContext_OMGetRenderTargets(c, 0, nullptr, &depth);
-    const bool ours_bound = depth == g_drawing->target;
-    WSMOD_RELEASE(depth);
-    if (!ours_bound) {
+    if (!map_bound(c)) {
         take_targets(c);
     }
-    const D3D11_VIEWPORT ours = {
-            .Width = (FLOAT)MAP_SIZE, .Height = (FLOAT)MAP_SIZE, .MaxDepth = 1.0f,
-        };
     D3D11_VIEWPORT viewport = {};
     UINT viewports = 1;
     ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
-    if (memcmp(&viewport, &ours, sizeof ours) != 0) {
+    if (memcmp(&viewport, &MAP_VIEWPORT, sizeof viewport) != 0) {
         g_game_viewport = viewport;
-        ID3D11DeviceContext_RSSetViewports(c, 1, &ours);
+        ID3D11DeviceContext_RSSetViewports(c, 1, &MAP_VIEWPORT);
     }
     ID3D11RasterizerState* raster = nullptr;
     ID3D11DeviceContext_RSGetState(c, &raster);
@@ -569,17 +609,30 @@ void wsmod_shadow_characters_before_draw(ID3D11DeviceContext* c) {
     if (!raster) {
         return; // the default state: no bias, no scissor
     }
-    D3D11_RASTERIZER_DESC desc;
-    ID3D11RasterizerState_GetDesc(raster, &desc);
-    const MapKind* kind = g_drawing->kind;
-    const WSModRasterChange change = {
-            .depth_bias = desc.DepthBias > 0 ? kind->depth_bias : 0, .unscissored = true, .flattened = kind->flattened,
-        };
-    g_our_raster = wsmod_raster_states_get(g_device, raster, change);
-    if (g_our_raster) {
-        ID3D11DeviceContext_RSSetState(c, g_our_raster);
-        ID3D11RasterizerState_Release(g_our_raster); // the context keeps it while it is bound
+    g_our_raster = bind_our_raster(c, raster);
+}
+
+/// As before_draw, with nothing remembered. The copies of the renderer that draw here start with the change of targets
+/// the game's still keeps for its next draw, so each binds the game's map at its first.
+void wsmod_shadow_characters_before_recorded_draw(ID3D11DeviceContext* c, ID3D11RasterizerState** ours) {
+    if (!map_bound(c)) {
+        wsmod_d3d11_set_targets(c, 0, nullptr, g_drawing->target);
     }
+    D3D11_VIEWPORT viewport = {};
+    UINT viewports = 1;
+    ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
+    if (memcmp(&viewport, &MAP_VIEWPORT, sizeof viewport) != 0) {
+        ID3D11DeviceContext_RSSetViewports(c, 1, &MAP_VIEWPORT);
+    }
+    ID3D11RasterizerState* raster = nullptr;
+    ID3D11DeviceContext_RSGetState(c, &raster);
+    if (raster && !(ours && raster == *ours)) {
+        ID3D11RasterizerState* bound = bind_our_raster(c, raster);
+        if (ours) {
+            *ours = bound;
+        }
+    }
+    WSMOD_RELEASE(raster);
 }
 
 /// A map's lookup, for the filter: its view only while it holds something.

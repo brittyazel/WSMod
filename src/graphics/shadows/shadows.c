@@ -364,37 +364,57 @@ static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
     return !wsmod_shadow_log_on();
 }
 
-/// For a recording of draws into the map: the map pass so far (the deferred context starts with what is bound).
+/// What a recording of draws keeps.
+typedef struct {
+    WSModShadowMapPass* map_pass; ///< Into the game's map: the map pass so far; nullptr: not into it.
+    ID3D11RasterizerState* our_raster; ///< Into one of our maps (wsmod_shadow_characters_before_recorded_draw).
+} Recording;
+
+/// For a recording of draws: the map pass so far, if they are into the map (the deferred context starts with what is
+/// bound).
 ///
 /// @param immediate  Unused.
 /// @param deferred   Unused.
-/// @return The recording's WSModShadowMapPass, or nullptr when the draws are not into the map, or keep the game's
-///         state, as without the refit, for a frame.
+/// @return The Recording, or nullptr without memory: draws into the map then keep the game's state, as without the
+///         refit, for a frame.
 static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
                              [[maybe_unused]] ID3D11DeviceContext* deferred) {
-    return wsmod_shadow_map_pass_recording_begin(g_into_map);
+    Recording* recording = calloc(1, sizeof *recording);
+    if (recording) {
+        const bool into_map = g_into_map && !wsmod_shadow_characters_drawing();
+        recording->map_pass = wsmod_shadow_map_pass_recording_begin(into_map);
+    }
+    return recording;
 }
 
 /// A recording's draws are given what the immediate context's would be: nothing to put back (its command list leaves
-/// the deferred context, and the immediate context's state is kept when it is played back). Frees its map pass.
+/// the deferred context, and the immediate context's state is kept when it is played back). Frees what it kept.
 ///
 /// @param immediate  Unused.
 /// @param session    What recording_begin returned. May be nullptr.
 static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void* session) {
-    wsmod_shadow_map_pass_recording_end(session);
+    Recording* recording = session;
+    if (recording) {
+        wsmod_shadow_map_pass_recording_end(recording->map_pass);
+        free(recording);
+    }
 }
 
-/// Before a recorded draw into the map: our viewport, rasterizer state and scissor, as at a draw on the immediate
-/// context.
+/// Before a recorded draw into the map, or into one of ours: our viewport, rasterizer state and scissor, or the map's
+/// own, as at a draw on the immediate context.
 ///
 /// @param c        The deferred context.
-/// @param session  The recording's map pass; nullptr (not into the map): nothing is done.
+/// @param session  The Recording. May be nullptr.
 /// @param draw     Unused.
 /// @return nullptr: the game's pixel shader is kept.
 static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session,
                                                [[maybe_unused]] const WSModD3D11Draw* draw) {
-    if (session) {
-        wsmod_shadow_map_pass_recorded_draw(session, c, g_map_size, wsmod_shadow_refit_zoom());
+    Recording* recording = session;
+    if (wsmod_shadow_characters_drawing()) { // (without memory too: the draw must not go into the game's map)
+        wsmod_shadow_characters_before_recorded_draw(c, recording ? &recording->our_raster : nullptr);
+    }
+    else if (recording && recording->map_pass) {
+        wsmod_shadow_map_pass_recorded_draw(recording->map_pass, c, g_map_size, wsmod_shadow_refit_zoom());
     }
     return nullptr;
 }

@@ -237,6 +237,14 @@ test_blob_draws = executable(
     build_by_default : false
 )
 
+# the test of who draws a pass of the render queue, and of lists that must not be sorted
+test_pass_run = executable(
+    'test_pass_run', 'wine/pass_run/test_pass_run.c', 'support/check.c',
+    files(src / 'platform/game/pass_run.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -250,9 +258,9 @@ if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication],
+                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
-                   test_scene_view, test_blob_draws, test_predication],
+                   test_scene_view, test_blob_draws, test_predication, test_pass_run],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

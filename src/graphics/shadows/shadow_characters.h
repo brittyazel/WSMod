@@ -19,15 +19,18 @@
 //
 // What else is rendered then, the scenery and the characters farther off, goes into the second map (the scenery map):
 // as many texels over 80 m of ground, cut off 25 m above the player. Under trees hundreds of metres tall the game's map
-// holds nothing but the trees, and the game gives what stands in their shade no shadow at all (game/scene_view gives
-// it one here): that is where this map is needed. At a low frame rate the game's map is drawn every frame, and this one
-// only every tenth of a second (scenery_age): the characters farther off, whose shadows the game's map has where they
-// are now, would have a second one trailing behind, so they are left out of it. It is forgotten when it gets too old.
+// holds nothing but the trees, and the game gives what stands in their shade no shadow at all (game/scene_view gives it
+// one here): that is where this map is needed. It is drawn in each of those frames (in every second of them, a big
+// character walking by was shaded by where it had been, all of it, and flickered). Its draws are recorded on several
+// threads where parallel_draws draws the passes: they do not depend on their order, as the game's map's do not. At a
+// low frame rate the game's map is drawn every frame, and this one only every tenth of a second (scenery_age): the
+// characters farther off, whose shadows the game's map has where they are now, would have a second one trailing behind,
+// so they are left out of it. It is forgotten when it gets too old.
 //
 // The filter (filter_ps) takes the darkest of the three maps. A shadow from either of ours darkens the sky's light too,
 // so it shows where a tree already takes the sun; the scenery's less, the higher above the ground what casts it is.
 //
-// Every call is on the thread that renders.
+// Every call is on the thread that renders, but wsmod_shadow_characters_before_recorded_draw.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -91,6 +94,14 @@ void wsmod_shadow_characters_answered(bool wished, bool slow);
 ///
 /// @param c  The immediate context.
 void wsmod_shadow_characters_before_draw(ID3D11DeviceContext* c);
+
+/// Call before each such draw that is recorded on another context, on the thread recording it: the same bound there.
+/// Nothing is put back, since the state ends with the recording.
+///
+/// @param c     The deferred context.
+/// @param ours  The recording's: the rasterizer state of ours it has bound, identity only; nullptr to start. nullptr
+///              itself if there is no room to keep it: the state is then worked out at each draw.
+void wsmod_shadow_characters_before_recorded_draw(ID3D11DeviceContext* c, ID3D11RasterizerState** ours);
 
 /// Call at a lighting draw that reads the map, for the filter.
 ///
