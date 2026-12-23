@@ -192,8 +192,15 @@ void wsmod_light_job_release(WSModLightJob* job);
 /// @return The count.
 [[nodiscard]] int64_t wsmod_light_jobs_live();
 
+/// Call to learn how old a job is, by the host's clock (only when the host gives now_ms).
+///
+/// @param job     The job.
+/// @param now_ms  The time now, or a little ago: the job may have been made since.
+/// @return Its age in milliseconds; 0 for one made since.
+[[nodiscard]] uint64_t wsmod_light_job_age_ms(const WSModLightJob* job, uint64_t now_ms);
+
 /// Call to visit every live job (only when the host gives now_ms), oldest first, under the live list's guard: keep
-/// `visit` short and do not make or release jobs in it.
+/// `visit` short and do not make or release jobs in it. One just made may not have its work yet.
 ///
 /// @param visit    Called for each job.
 /// @param context  Passed to visit.

@@ -83,7 +83,8 @@ static void apply(const WSModIniSection* settings) {
 
     const uint8_t* call_site = wsmod_game_image_rva_to_ptr(CALL_RVA, sizeof CALL_BYTES);
     if (!wsmod_game_image_matches(CALL_RVA, CALL_BYTES, sizeof CALL_BYTES)) {
-        wsmod_log("job_workers: the job system's code is not the build this knows, nothing changed");
+        wsmod_log("job_workers: the job system's code is not the build this knows; it starts its usual "
+                  "worker threads");
         return;
     }
     g_job_system_return = call_site + (RETURN_RVA - CALL_RVA);

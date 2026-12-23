@@ -219,11 +219,26 @@ static uint64_t work_add_reference(FakeWork* work) {
     return 0;
 }
 
+static const FakeWork* g_watched; ///< A work whose job must be off the live list once it is let go.
+static int g_watched_seen; ///< Live jobs found with it then.
+
+/// Counts a live job that still has g_watched.
+///
+/// @param job      The job.
+/// @param context  Unused.
+static void find_watched(const WSModLightJob* job, void* context) {
+    (void)context;
+    g_watched_seen += job->work == g_watched;
+}
+
 /// Slot 1.
 ///
 /// @param work  The work.
 /// @return 0.
 static uint64_t work_release(FakeWork* work) {
+    if (work == g_watched) {
+        wsmod_light_jobs_visit(find_watched, nullptr);
+    }
     atomic_fetch_sub(&work->references, 1);
     return 0;
 }
@@ -703,9 +718,15 @@ static void test_live_list() {
     int count = 0;
     wsmod_light_jobs_visit(count_job, &count);
     CHECK(count == 2 && first->made_ms != 0);
-    // never started: the owners' releases free them
+    CHECK(wsmod_light_job_age_ms(first, first->made_ms + 7) == 7);
+    CHECK(wsmod_light_job_age_ms(first, first->made_ms - 1) == 0); // made after the time was read: not old
+    // never started: the owners' releases free them, and no visitor finds a job whose work was let go
     release(second);
+    g_watched = &work;
+    g_watched_seen = 0;
     release(first);
+    g_watched = nullptr;
+    CHECK(g_watched_seen == 0);
     count = 0;
     wsmod_light_jobs_visit(count_job, &count);
     CHECK(count == 0 && wsmod_light_jobs_live() == 0);

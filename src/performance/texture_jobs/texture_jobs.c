@@ -443,7 +443,8 @@ typedef struct {
 /// @param context  The OldJobs.
 static void visit_job(const WSModLightJob* job, void* context) {
     OldJobs* old = context;
-    if (old->now - job->made_ms < OLD_JOB_MS) {
+    const uint64_t age_ms = wsmod_light_job_age_ms(job, old->now);
+    if (age_ms < OLD_JOB_MS) {
         return;
     }
     old->old++;
@@ -454,7 +455,7 @@ static void visit_job(const WSModLightJob* job, void* context) {
                 .rva = function
                            ? wsmod_game_image_rva_of((const void*)job->function)
                            : wsmod_game_image_rva_of(*(const void* const*)job->work),
-                .age_ms = old->now - job->made_ms,
+                .age_ms = age_ms,
                 .state = atomic_load(&job->state),
                 .references = atomic_load(&job->references),
             };

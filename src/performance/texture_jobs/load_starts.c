@@ -373,6 +373,18 @@ void wsmod_load_starts_log_counts() {
     log_main_cost(&g_main_waiting_checks, "readiness checks that may wait");
 }
 
+/// Looks at the off switch (at most once a second). Not under g_lock: the main thread takes that for every start, and
+/// looking for a file may be slow.
+static void look_at_switch() {
+    if (!wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+        return;
+    }
+    atomic_store(&g_off, g_off_switch.on);
+    wsmod_log("texture_jobs: load starts %s", g_off_switch.on
+                                                  ? "back on the caller's thread (wsmod\\texture_starts_off is there)"
+                                                  : "on WSMod's thread again");
+}
+
 /// Our thread: takes the oldest start, runs it unless a check already took it (then waits for that to finish), drops
 /// its copy of the name and its reference, and moves on. Wakes at least once a second to look at the off switch.
 ///
@@ -382,16 +394,14 @@ static DWORD WINAPI starter(void* unused) {
     (void)unused;
     g_on_our_thread = true;
     for (;;) {
+        look_at_switch();
         AcquireSRWLockExclusive(&g_lock);
-        while (g_head == g_tail) {
+        if (g_head == g_tail) {
             SleepConditionVariableSRW(&g_added, &g_lock, 1000, 0);
-            if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-                atomic_store(&g_off, g_off_switch.on);
-                const char* where = g_off_switch.on
-                                        ? "back on the caller's thread (wsmod\\texture_starts_off is there)"
-                                        : "on WSMod's thread again";
-                wsmod_log("texture_jobs: load starts %s", where);
-            }
+        }
+        if (g_head == g_tail) {
+            ReleaseSRWLockExclusive(&g_lock);
+            continue;
         }
         Start* start = &g_ring[g_head % RING];
         ReleaseSRWLockExclusive(&g_lock);

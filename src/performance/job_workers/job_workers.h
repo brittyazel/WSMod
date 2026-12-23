@@ -16,8 +16,9 @@
 
 #include "../../core/feature.h"
 
-/// The feature, for the list in registry.c. If the game's code is not the build it knows, or the hook cannot be
-/// installed, it logs that and the game runs as before.
+/// The feature, for the list in registry.c. Its three parts (the worker count, level_dispatch, and main_help: the main
+/// thread runs queued jobs it waits for) stand alone: one whose code is not the build it knows, or whose hook cannot be
+/// installed, logs that and is left out.
 extern const WSModFeature wsmod_job_workers_feature;
 
 #endif

@@ -173,12 +173,7 @@ static void complete(WSModLightJob* job) {
 ///
 /// @param job  The job.
 static void destroy(WSModLightJob* job) {
-    if (job->dependency != nullptr) {
-        wsmod_light_job_release(job->dependency);
-    }
-    if (job->work != nullptr) {
-        call_work(job->work, 1);
-    }
+    // off the live list first: a visitor may look at the work
     if (g_host->now_ms != nullptr) {
         guard_lock(&g_live_guard);
         if (job->live_previous != nullptr) {
@@ -194,6 +189,12 @@ static void destroy(WSModLightJob* job) {
             g_live_last = job->live_previous;
         }
         guard_unlock(&g_live_guard);
+    }
+    if (job->dependency != nullptr) {
+        wsmod_light_job_release(job->dependency);
+    }
+    if (job->work != nullptr) {
+        call_work(job->work, 1);
     }
     atomic_fetch_sub(&g_live, 1);
     g_host->free(job);
@@ -479,6 +480,11 @@ void wsmod_light_job_release(WSModLightJob* job) {
 /// Reads the counter.
 int64_t wsmod_light_jobs_live() {
     return atomic_load(&g_live);
+}
+
+/// From when it was made.
+uint64_t wsmod_light_job_age_ms(const WSModLightJob* job, const uint64_t now_ms) {
+    return job->made_ms < now_ms ? now_ms - job->made_ms : 0;
 }
 
 /// Walks the live list under its guard.
