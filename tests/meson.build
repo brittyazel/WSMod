@@ -116,6 +116,8 @@ host_tests = [
      files(src / 'graphics/shadows/pass_items.c')],
     ['shadows/reuse_rule', 'graphics/shadows/test_reuse_rule.c',
      files(src / 'graphics/shadows/reuse_rule.c')],
+    ['shadows/body_box', 'graphics/shadows/test_body_box.c',
+     files(src / 'graphics/shadows/body_box.c')],
     ['shadows/scenery_age', 'graphics/shadows/test_scenery_age.c',
      files(src / 'graphics/shadows/scenery_age.c', src / 'graphics/shadows/reuse_rule.c')],
     ['shadows/shader_scan', 'graphics/shadows/test_shader_scan.c',
