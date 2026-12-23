@@ -91,6 +91,9 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 #define GOLDEN_ANGLE 2.39996323
 #define DEPTH_STEP (1.0 / 65535.0) // of the 16-bit map
 #define SLOPE_BIAS_TEXELS 1.5 // how far along the surface's slope a comparison allows for
+#define STEEPEST 4.0 // the steepest slope the game's and the scenery's map take as it is, in metres up a metre across
+#define STEEP_LIFT_TEXELS 1.5 // how far off a steeper surface its point is taken
+#define STEEP_CLEAR_M 0.35 // and how much higher than it must be what casts a shadow on it, in metres
 #ifndef LEAST_RADIUS_TEXELS
 #define LEAST_RADIUS_TEXELS 1.2 // the disk is never narrower: below this the map's texel steps show through
 #endif
@@ -340,6 +343,32 @@ float own_body(const int2 pixel, const float3 normal) {
     return OWN_BODY * 0.001 * turned * smoothstep(0.1, 0.4, dot(round_normal, sun));
 }
 
+/// How far a surface runs along the sunlight, one way or the other.
+///
+/// @param ground  A point and its plane in the game's map.
+/// @return 0 up to half of STEEPEST, 1 from there on.
+float steep_share(const Ground ground) {
+    const float slope = max(abs(ground.slope.x), abs(ground.slope.y)) * ground.uv_per_m / ground.depth_per_m;
+    return smoothstep(0.5, 1, slope / STEEPEST);
+}
+
+/// The point of a surface that runs almost along the sunlight, taken off it, and lifted by STEEP_CLEAR_M. All of such a
+/// face (the front edge of a plank) lies in a texel or two of the map, which hold what is at its top as often as the
+/// face; and where it leans a little away from the light its own top shades it. Both came out as even teeth, darkest
+/// at its foot, on a face the game lights from another direction.
+///
+/// @param ground  The point and its plane in the game's map.
+/// @param texels  How many texels of the map the point is for there are to the game's map's uv.
+/// @return The point, moved by steep_share of that.
+Ground off_steep(const Ground ground, const float texels) {
+    const float share = steep_share(ground);
+    const float3 lift = ground.normal * share * STEEP_LIFT_TEXELS / (ground.uv_per_m * texels);
+    Ground lifted = ground;
+    lifted.at += float3(dot(lift, light[11].xyz), dot(lift, light[12].xyz), dot(lift, light[13].xyz));
+    lifted.at.z -= share * STEEP_CLEAR_M * ground.depth_per_m * blocked_sign;
+    return lifted;
+}
+
 /// The pixel's place in each of the maps.
 ///
 /// @param pixel  The pixel.
@@ -353,11 +382,13 @@ Places places_at(const int2 pixel, const float3 view) {
     Places places;
     shadow_map.GetDimensions(size.x, size.y);
     // (a steep face allows a step of the map's depth more, for its rounding)
-    places.game = place_in(ground, float4(1, 0, 0, 0), float2(1, 0), size.x, DEPTH_STEP * (2 + steepness), 4,
+    places.game = place_in(off_steep(ground, size.x), float4(1, 0, 0, 0), float2(1, 0), size.x,
+                           DEPTH_STEP * (2 + steepness), STEEPEST,
                            float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
                            ambient_height_m > 0 ? float2(ambient_height_m, AMBIENT_FADE_M) : whatever_height);
     scenery_map.GetDimensions(size.x, size.y);
-    places.around = place_in(ground, scenery_window, scenery_depth, max(size.x, 1), CHARACTER_BIAS + 2 * DEPTH_STEP, 4,
+    places.around = place_in(off_steep(ground, scenery_window.x * max(size.x, 1)), scenery_window, scenery_depth,
+                             max(size.x, 1), CHARACTER_BIAS + 2 * DEPTH_STEP, STEEPEST,
                              float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
                              float2(SCENERY_HEIGHT_M, SCENERY_FADE_M));
     places.around.shown *= scenery;
