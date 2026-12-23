@@ -126,11 +126,10 @@ float3 geometry_normal(const int2 pixel, const float3 here) {
 /// @param turn          The pixel's turn of the disk (cos, sin).
 /// @param map_uv_per_m  The map's uv a metre on the ground.
 /// @param map_depth_per_m  The map's depth a metre.
-/// @param facing        The cosine of the angle between the surface's normal and straight up the depth.
 /// @return How lit it is (1 outside the character map's window, or with no character near casting a shadow), and how
 ///         much of the shadow takes sky light by the caster's height (as filter_ps has it for the map).
 float2 character_shadow(const float3 map_point, const float2 map_slope, const float2 turn, const float map_uv_per_m,
-                        const float map_depth_per_m, const float facing) {
+                        const float map_depth_per_m) {
     float2 size;
     character_map.GetDimensions(size.x, size.y);
     const float k = character_window.x;
@@ -171,7 +170,7 @@ float2 character_shadow(const float3 map_point, const float2 map_slope, const fl
     // gone at the window's sides: what is near them is in the map too
     const float2 from_side = min(at.xy, 1 - at.xy);
     const float shown = saturate(min(from_side.x, from_side.y) * character_window.w);
-    return float2(lerp(1, lit / TAPS, shown), 1 - saturate((gap_m * facing - ambient_height_m) / AMBIENT_FADE_M));
+    return float2(lerp(1, lit / TAPS, shown), 1 - saturate((gap_m - ambient_height_m) / AMBIENT_FADE_M));
 }
 
 static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; // 4x4 Bayer
@@ -259,10 +258,10 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
             radius_uv = min(radius_m + gap_m * penumbra_per_m, max_radius_m) * uv_per_m;
         }
         if (by_height) {
-            // how far off the surface what casts the shadow is: the gap along the sun's ray, across the surface's
-            // plane (a character's head is further along a low sun's ray than it is tall)
-            const float height_m = gap_m * abs(dot(n, up));
-            takes_sky = 1 - saturate((height_m - ambient_height_m) / AMBIENT_FADE_M);
+            // the map's depth runs straight up, so the gap is how far above the surface what casts the shadow is,
+            // whichever way the surface faces. (Times the cosine of its slope, every upright triangle of a character
+            // under a tree took the tree's shadow, 300 m up, for a near one, and flickered as the character swayed.)
+            takes_sky = 1 - saturate((gap_m - ambient_height_m) / AMBIENT_FADE_M);
         }
     }
     // never narrower than 1.5 of the map's texels: a camera zoomed far out spreads the map wider, its texels grow
@@ -283,7 +282,7 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
         // the characters around the player are not in the map. Near the player their shadow takes sky light whatever
         // its height, so it shows under a tree's canopy too, where there is no sun; that fades out with the distance
         // from the player to what it falls on, down to what its height gives it, as everything else's
-        const float2 near_by = character_shadow(map, slope, turn, uv_per_m, depth_per_m, abs(dot(n, up)));
+        const float2 near_by = character_shadow(map, slope, turn, uv_per_m, depth_per_m);
         const float away = distance(view.xyz, character_from.xyz);
         const float share = max(saturate((character_from.w - away) * character_fade), by_height ? near_by.y : 1);
         sky = min(sky, lerp(1, near_by.x, ambient * share));
