@@ -41,6 +41,26 @@ static WSModD3D11Readback* allocate(const size_t slots) {
     return readback;
 }
 
+/// Makes a staging buffer for each slot; on any failure gives back what was made.
+WSModD3D11Readback* wsmod_d3d11_readback_create_buffers(ID3D11Device* device, const UINT bytes, const size_t slots) {
+    WSModD3D11Readback* readback = allocate(slots);
+    if (!readback) {
+        return nullptr;
+    }
+    const D3D11_BUFFER_DESC desc = {
+            .ByteWidth = bytes, .Usage = D3D11_USAGE_STAGING, .CPUAccessFlags = D3D11_CPU_ACCESS_READ,
+        };
+    for (size_t i = 0; i < slots; i++) {
+        ID3D11Buffer* buffer = nullptr;
+        if (FAILED(ID3D11Device_CreateBuffer(device, &desc, nullptr, &buffer)) || !buffer) {
+            wsmod_d3d11_readback_destroy(readback);
+            return nullptr;
+        }
+        readback->slots[i].resource = (ID3D11Resource*)buffer; // keeps the reference
+    }
+    return readback;
+}
+
 /// Makes a staging texture like `desc` for each slot; on any failure gives back what was made.
 WSModD3D11Readback* wsmod_d3d11_readback_create_textures(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
                                                          const size_t slots) {

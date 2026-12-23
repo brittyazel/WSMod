@@ -148,8 +148,8 @@ expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sende
 expect "diagnostics.ini has a [packet_probe] section"     "$DIAGNOSTICS" "[packet_probe]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -7 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -8 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage lighting " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE " ]; then echo "ok   settings.ini: a banner above each group, in order"
@@ -193,6 +193,10 @@ expect_first_setting "settings.ini default: ssao starts with enabled = yes" "$SE
 expect_first_setting "settings.ini default: shadows starts with enabled = yes" "$SETTINGS" shadows "enabled = yes"
 expect_first_setting "settings.ini default: terrain_fine_detail starts with enabled = yes" "$SETTINGS" terrain_fine_detail "enabled = yes"
 expect_first_setting "settings.ini default: foliage starts with enabled = yes" "$SETTINGS" foliage "enabled = yes"
+expect_first_setting "settings.ini default: lighting starts with enabled = no" "$SETTINGS" lighting "enabled = no"
+expect "settings.ini default: lighting options shown with their values" "$SETTINGS" "highlight_start_percent = 80"
+expect "diagnostics.ini has lighting's debugging keys" "$DIAGNOSTICS" "debug_show_clipped = no"
+expect_not "diagnostics.ini default: lighting's settings are not in it" "$DIAGNOSTICS" "bloom_limit_percent"
 expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "direct_light_percent = 50"
 expect_not "settings.ini default: ssao's fixed radius is not a setting" "$SETTINGS" "radius_cm"
 expect_not "settings.ini default: ssao has no detail_strength any more" "$SETTINGS" "detail_strength"
@@ -398,7 +402,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -408,6 +412,7 @@ expect "enabled = yes: the shared hooks hooked D3D11CreateDevice" "$DIR/wsmod.lo
 expect "enabled = yes: frame_probe had the DXGI factory hooked" "$DIR/wsmod.log" "hook: CreateDXGIFactory1"
 expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
 expect_not "enabled = yes: frame_probe and the graphics features share the hooks" "$DIR/wsmod.log" "could not hook D3D11CreateDevice"
+expect "enabled = yes: lighting refuses a different build" "$DIR/wsmod.log" "lighting: the renderer's target code is not the build this knows, nothing changed"
 expect "enabled = yes: foliage refuses a different build" "$DIR/wsmod.log" "foliage: the plants' code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"
 expect "enabled = yes: pose_cull refuses a different build" "$DIR/wsmod.log" "pose_cull: the character update's code is not the build this knows"

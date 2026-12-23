@@ -19,6 +19,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # every feature's shaders: (source, header, [(entry point, profile, C array name)])
 SHADERS = [
+    ('src/graphics/lighting/lighting.hlsl', 'src/graphics/lighting/lighting_shaders.h', [
+        ('world_ps', 'ps_4_0', 'lighting_world_ps'),
+        ('world_graded_ps', 'ps_4_0', 'lighting_world_graded_ps'),
+        ('world_show_ps', 'ps_4_0', 'lighting_world_show_ps'),
+        ('world_graded_show_ps', 'ps_4_0', 'lighting_world_graded_show_ps'),
+        ('bloom_ps', 'ps_4_0', 'lighting_bloom_ps'),
+        ('clip_cs', 'cs_5_0', 'lighting_clip_cs'),
+    ]),
     ('src/graphics/ssao/assao.hlsl', 'src/graphics/ssao/assao_shaders.h', [
         ('split_ps', 'ps_5_0', 'assao_split_ps'),
         ('smaller_ps', 'ps_5_0', 'assao_smaller_ps'),

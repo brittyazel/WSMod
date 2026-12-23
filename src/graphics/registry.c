@@ -6,6 +6,7 @@
 #include "registry.h"
 
 #include "foliage/foliage.h"
+#include "lighting/lighting.h"
 #include "shadows/shadows.h"
 #include "ssao/ssao.h"
 #include "terrain_fine_detail/terrain_fine_detail.h"
@@ -17,6 +18,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_shadows_feature,
         &wsmod_terrain_fine_detail_feature,
         &wsmod_foliage_feature,
+        &wsmod_lighting_feature,
     };
 
 // The sections of a new settings.ini under the GRAPHICS banner: the one players notice most first.
@@ -25,12 +27,13 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_ssao_feature,
         &wsmod_terrain_fine_detail_feature,
         &wsmod_foliage_feature,
+        &wsmod_lighting_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 
 // the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules
 #define GRAPHICS_BANNER \
-        "# GRAPHICS: better rendering. On by default.\n"
+        "# GRAPHICS: better rendering. On by default, except what says it is not.\n"
 
 static const WSModSettingsGroup GROUP = WSMOD_SETTINGS_GROUP(SETTINGS_ORDER, GRAPHICS_BANNER);
 

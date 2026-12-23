@@ -27,6 +27,14 @@ constexpr int WSMOD_D3D11_READBACK_NONE = -1;
 /// A readback: its ring of slots.
 typedef struct WSModD3D11Readback WSModD3D11Readback;
 
+/// Call to make a readback whose slots are staging buffers of `bytes` each.
+///
+/// @param device  The device.
+/// @param bytes   Each slot's size, in bytes.
+/// @param slots   How many copies may be in flight at once.
+/// @return The readback, or nullptr if a buffer could not be made.
+[[nodiscard]] WSModD3D11Readback* wsmod_d3d11_readback_create_buffers(ID3D11Device* device, UINT bytes, size_t slots);
+
 /// Call to make a readback whose slots are staging textures like `desc` (its usage, bind, CPU access and misc flags are
 /// set for a staging texture the CPU reads).
 ///
