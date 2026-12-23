@@ -37,9 +37,9 @@ static constexpr float MOST = 0.6f; // the most of the light that is taken, befo
 // for grass and shrubs: light comes through leaves; and with the radius of the rest whole blades of grass, shorter than
 // that, were as dark as their foot. (With 5.5, 1.1 and 0.45 a field of short grass looked flat.)
 static constexpr float RADIUS_PLANTS_M = 0.35f;
-static constexpr float STRENGTH_PLANTS = 13.0f;
+static constexpr float STRENGTH_PLANTS = 11.0f;
 static constexpr float POWER_PLANTS = 1.5f;
-static constexpr float MOST_PLANTS = 0.55f;
+static constexpr float MOST_PLANTS = 0.42f; // with 0.55 the foot of a tuft was near black
 static constexpr float HORIZON = 0.06f;
 // Grass is sheets of blades with a fold across them, which stood out as a dark line. What rises less than this (20
 // degrees) is taken for such a fold. More of it needs so much strength that a few samples decide, which looks grainy.
