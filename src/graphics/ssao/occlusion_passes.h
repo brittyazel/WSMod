@@ -73,9 +73,4 @@ void wsmod_occlusion_passes_device_made(ID3D11Device* device, ID3D11DeviceContex
 /// @param run  What to do.
 void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun* run);
 
-/// Whether they are running: the targets being set are not the game's.
-///
-/// @return True during wsmod_occlusion_passes_run.
-[[nodiscard]] bool wsmod_occlusion_passes_running();
-
 #endif

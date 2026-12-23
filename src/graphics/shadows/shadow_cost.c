@@ -16,7 +16,7 @@
 #define COST_LOG_MS 10000
 
 static const char* const COST_NAMES[WSMOD_SHADOW_COST_KINDS] = {
-        "the game's shadow pass", "our filter", "the G-buffer copy", "frame"
+        "the game's shadow pass", "our filter", "putting it in", "frame"
     };
 
 static bool g_on;

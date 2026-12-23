@@ -1,7 +1,7 @@
 // shadow_cost - the GPU time of the shadows' work, logged with debug_log_cost
 //
 // Timestamps around the game's shadow pass (from the game binding the map to the first draw elsewhere), the filter's
-// shadow and its G-buffer copy, and the whole frame (from its first draw to the next one's), read back a few frames
+// shadow and putting that in, and the whole frame (from its first draw to the next one's), read back a few frames
 // later without waiting. Every 10 seconds: what each took per frame on average, and its longest. Every call is on the
 // thread that renders, with the game's immediate context.
 //
@@ -19,7 +19,7 @@
 typedef enum {
     WSMOD_SHADOW_COST_MAP, ///< The game's shadow pass (begun and ended by map_bound and draw_seen).
     WSMOD_SHADOW_COST_FILTER, ///< The filter's shadow.
-    WSMOD_SHADOW_COST_COPY, ///< The filter's G-buffer copy.
+    WSMOD_SHADOW_COST_COPY, ///< The shadow put into the G-buffer's copy.
     WSMOD_SHADOW_COST_FRAME, ///< The frame, from its first draw to the next one's (frame_end and draw_seen).
     WSMOD_SHADOW_COST_KINDS,
 } WSModShadowCostKind;

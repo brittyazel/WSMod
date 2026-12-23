@@ -73,7 +73,7 @@ WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) 
     return steps;
 }
 
-/// Marks the round in progress as having the occlusion in the G-buffer's alpha.
+/// Marks the round in progress as having the occlusion in the alpha of the G-buffer's copy.
 void wsmod_round_applied(WSModRound* round) {
     round->applied = true;
 }

@@ -10,9 +10,9 @@
 //
 // The game already has a slot for ambient occlusion: LightSunSkyPS multiplies its sky light (and only that) by the
 // alpha of the G-buffer target it reads as t2, which also holds the normals. So the occlusion is multiplied into that
-// alpha when a round starts, and the game's own lighting applies it to ambient light only. It stays there for the
-// rounds after it, and the alpha is put back from a copy before the game reads it itself or draws into it
-// (g_in_alpha).
+// alpha in a copy of the texture (d3d11/lighting_gbuffer, which shadows puts its shadow into as well), and the sky
+// light's draws are given the copy: the game's own lighting applies it to ambient light only. The game's texture is
+// never written.
 //
 // That darkens the sky's light only, which is a small part of a sunlit scene. With direct_light_percent the rest of
 // the light gets part of the occlusion too: the lit image is copied when the occlusion goes in, and when the round ends
@@ -20,10 +20,9 @@
 // the round's first half, is kept from the copy). The alpha then gets ao / m, so the sky's light still ends at ao.
 //
 // The sky light is drawn by pairs of shaders, of which only one applies that alpha: while the occlusion is in it, a
-// draw with the other gets its partner (sky_variants). The depth, normals and camera the passes need are taken from
-// the game's own lighting draws (scene_images); the passes are occlusion_passes, and which draws make a round is
-// rounds. What is here ties them together: it follows the game's draws, decides when the occlusion is worked out again,
-// and puts it in and takes it out around each round.
+// draw with the other gets its partner (sky_variants). The depth, normals and camera the passes need are taken from the
+// game's own lighting draws (scene_images); the passes are occlusion_passes, and which draws make a round is rounds.
+// What is here ties them together: it follows the game's draws and decides when the occlusion is worked out and put in.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -42,6 +41,7 @@
 #include "../../platform/d3d11/constants.h"
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
@@ -73,23 +73,17 @@ static WSModRound g_round;
 static ID3D11RenderTargetView* g_lit;
 static bool g_lit_saved; // the round's lit image was copied before its light (direct_light_percent)
 
-// Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out;
-// lost when the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the
-// views or the size change; not fresh after the end of every frame. While fresh, a round only applies it: one cheap
-// pass instead of 18. A round that works the occlusion out only because of the frame's end is counted
-// (g_stale_reuses).
+// Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out; lost when
+// the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the views or
+// the size change; not fresh after the end of every frame. While fresh, it is not worked out again. A round that works
+// the occlusion out only because of the frame's end is counted (g_stale_reuses).
 static WSModFrameFresh g_occlusion;
 static unsigned g_stale_reuses;
-// Whether the game's render targets now include the G-buffer's normal texture (followed while g_occlusion is fresh
-// or carried). The occlusion stops being fresh at the game's next draw into it, not at the bind: the game binds it
-// between the two halves of a round in some scenes without drawing into it.
-static bool g_normal_bound;
-// Whether the occlusion is in the alpha of the game's normal texture now, and with which share (WSModOcclusionRun's
-// sky_only). It stays in after a round, for the next one, until the game reads the texture in a draw that is not its
-// lighting, or binds it to draw into it (or clear it): putting it back and in again at every round cost more than
-// working it out.
-static bool g_in_alpha;
-static bool g_in_alpha_sky_only;
+/// The copy the occlusion is in (WSModLightingGbuffer's version; 0: none), and how it was put in, to put it in again.
+static unsigned g_in_version;
+static WSModOcclusionRun g_put_in;
+/// The game's draws into the normals the occlusion was worked out from (WSModLightingGbuffer's changes).
+static unsigned g_worked_out_from;
 static uintptr_t g_first_lit; // this frame's first lit image with occlusion; the grass and shrubs have another
 static unsigned g_computed; // rounds since the last cost line that worked the occlusion out, and that reused it
 static unsigned g_reused;
@@ -108,7 +102,6 @@ static UINT g_height;
 // logged once, not every frame
 static bool g_said_running;
 static bool g_said_no_views;
-static bool g_said_given_back;
 
 // ---------------------------------------------------------------------------------------------------------------
 // the GPU time our work takes (debug_log_cost)
@@ -193,16 +186,6 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
     }
 }
 
-/// Puts the alpha of the game's normal texture back, if the occlusion is in it.
-///
-/// @param c  The game's immediate context.
-static void take_out_of_alpha(ID3D11DeviceContext* c) {
-    if (g_in_alpha) {
-        g_in_alpha = false;
-        wsmod_scene_images_restore_normals(c);
-    }
-}
-
 /// Whether the draw about to be made leaves the colour of its render target as it is: it has no pixel shader, or its
 /// blend state does not write the first target.
 ///
@@ -228,12 +211,35 @@ static bool leaves_target(ID3D11DeviceContext* c) {
     return desc.RenderTarget[0].RenderTargetWriteMask == 0;
 }
 
-/// At the draw that decides a round that lights the scene: puts the occlusion into the G-buffer's alpha, before any
-/// of the round's sky light reads it.
+/// Puts the finished occlusion into a copy of the lighting's G-buffer texture, working it out first if g_put_in says
+/// so.
+///
+/// @param c        The game's immediate context.
+/// @param gbuffer  The copy, without it.
+static void put_in(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffer) {
+    g_put_in.out = gbuffer->copy;
+    wsmod_occlusion_passes_run(c, &g_put_in);
+    g_put_in.depth = nullptr; // worked out now: from here on it is only put in
+    g_in_version = gbuffer->version;
+}
+
+/// The copy was made again for the shadows' part (WSModLightingGbufferPutAgain): the occlusion is put in first, if this
+/// round has any.
+///
+/// @param c        The game's immediate context.
+/// @param gbuffer  The copy.
+static void put_again(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffer) {
+    if (g_round.open && g_round.applied) {
+        put_in(c, gbuffer);
+    }
+}
+
+/// At the draw that decides a round that lights the scene: puts the occlusion into the copy of the G-buffer texture its
+/// sky light reads (d3d11/lighting_gbuffer), unless it is in there from the round before.
 ///
 /// @param c  The game's immediate context, at that draw.
-/// @return true if it did; false if the views do not fit, our objects could not be made or the normal texture cannot be
-///         written.
+/// @return true if it is in; false if the views do not fit, our objects could not be made or the texture cannot be
+///         copied.
 static bool apply_occlusion(ID3D11DeviceContext* c) {
     UINT width = 0;
     UINT height = 0;
@@ -253,17 +259,13 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     if (renewed) {
         wsmod_frame_fresh_lost(&g_occlusion);
     }
-    if (!ready) {
+    WSModLightingGbuffer gbuffer;
+    if (!ready || !wsmod_lighting_gbuffer_open(c, &gbuffer)) {
         return false;
     }
-    renewed = false; // the copy of the normals holds nothing yet
-    const bool writable = wsmod_scene_images_normal_target(&renewed);
-    if (renewed) {
-        g_in_alpha = false; // it was in another texture's
-        wsmod_frame_fresh_lost(&g_occlusion);
-    }
-    if (!writable) {
-        return false;
+    if (gbuffer.changes != g_worked_out_from) {
+        g_worked_out_from = gbuffer.changes;
+        wsmod_frame_fresh_lost(&g_occlusion); // the game has drawn into the normals since
     }
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
     if (wsmod_frame_fresh_take_stale(&g_occlusion)) {
@@ -274,45 +276,37 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
         }
     }
     const bool fresh = g_occlusion.fresh;
-    if (!fresh) {
-        take_out_of_alpha(c); // an earlier frame's, if the game has not drawn over it
-        // while fresh, the game has not drawn into the normals since the last round put their alpha back from the
-        // copy, so the copy still holds them
-        wsmod_scene_images_save_normals(c);
-    }
     *(fresh ? &g_reused : &g_computed) += 1;
-    // the copy first: whether there is one decides how much of the occlusion the G-buffer's alpha gets
+    // the copy of the lit image first: whether there is one decides how much of the occlusion the sky's light gets here
     g_lit_saved = g_settings.direct > 0 && !g_show_ao && wsmod_scene_images_save_lit(c, g_lit);
-    const WSModSceneImages* images = wsmod_scene_images();
     const bool sky_only = !g_lit_saved;
-    if (g_in_alpha && g_in_alpha_sky_only != sky_only) {
-        take_out_of_alpha(c);
-    }
     if (!g_first_lit) {
         g_first_lit = (uintptr_t)g_lit; // only its identity is kept
     }
-    const WSModOcclusionRun run = {
-            .camera = images->camera, .depth = fresh ? nullptr : images->depth,
-            .normals = images->normal, .use = WSMOD_OCCLUSION_INTO_ALPHA, .out = images->normal_target,
-            .plants = (uintptr_t)g_lit != g_first_lit, .sky_only = sky_only,
-        };
-    if (!g_in_alpha) {
-        wsmod_occlusion_passes_run(c, &run);
-        g_in_alpha = true;
-        g_in_alpha_sky_only = sky_only;
+    const bool in = gbuffer.version == g_in_version;
+    if (!in || !fresh || g_put_in.sky_only != sky_only) {
+        if (in) {
+            wsmod_lighting_gbuffer_renew(c, false, &gbuffer); // what is in there is another
+        }
+        const WSModSceneImages* images = wsmod_scene_images();
+        const WSModOcclusionRun run = {
+                .camera = images->camera, .depth = fresh ? nullptr : images->depth, .normals = images->normal,
+                .use = WSMOD_OCCLUSION_INTO_ALPHA, .plants = (uintptr_t)g_lit != g_first_lit, .sky_only = sky_only,
+            };
+        g_put_in = run;
+        put_in(c, &gbuffer);
     }
     if (!fresh) {
         wsmod_frame_fresh_made(&g_occlusion);
-        g_normal_bound = false; // the game's lighting reads the normals, so they are not one of its targets now
     }
     wsmod_gpu_timer_end(g_timer, c, timing);
     say_running(width, height);
     return true;
 }
 
-/// When a round ends: if its occlusion went into the G-buffer's alpha (where it stays: g_in_alpha), the light the round
-/// added is darkened by direct_light_percent of the occlusion, and with debug_show_ao the occlusion is drawn over the
-/// lit image instead. Gives back the reference to the round's target.
+/// When a round ends: if it had the occlusion, the light the round added is darkened by direct_light_percent of the
+/// occlusion, and with debug_show_ao the occlusion is drawn over the lit image instead. Gives back the reference to the
+/// round's target.
 ///
 /// @param c      The game's immediate context.
 /// @param ended  The round that ended.
@@ -364,12 +358,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
             memset(&g_round, 0, sizeof g_round);
             end_round(c, &ended); // gives back the round's reference
         }
-        take_out_of_alpha(c);
         return nullptr;
-    }
-    if (g_normal_bound) {
-        wsmod_frame_fresh_lost(&g_occlusion); // the game draws into the normal texture
-        g_normal_bound = false;
     }
     WSModRoundDraw draw = {.shader = current_shader(c)};
     ID3D11RenderTargetView* lit = nullptr;
@@ -391,15 +380,6 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         }
     }
     if (draw.shader.role == WSMOD_LIGHTING_NONE) {
-        if (g_in_alpha && !g_round.open && wsmod_scene_images_normals_bound(c)) {
-            // CompositePS lays the grass and shrubs, lit in a target of their own, over the scene by this alpha: with
-            // the occlusion in it they could be seen through
-            take_out_of_alpha(c);
-            if (!g_said_given_back) {
-                g_said_given_back = true;
-                wsmod_log("ssao: the game reads the normals' alpha itself after its lighting; given back before that");
-            }
-        }
         return nullptr;
     }
     if (!g_lit) {
@@ -408,41 +388,17 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     else {
         WSMOD_RELEASE(lit);
     }
-    if (steps.decide) {
-        if (steps.scene && apply_occlusion(c)) {
-            wsmod_round_applied(&g_round);
-        }
-        else {
-            take_out_of_alpha(c); // a round without it (the water's) reads the alpha as the game left it
-        }
+    if (steps.decide && steps.scene && apply_occlusion(c)) {
+        wsmod_round_applied(&g_round);
     }
     if (steps.take_camera && wsmod_scene_images_take(c)) {
         wsmod_frame_fresh_lost(&g_occlusion);
     }
+    const bool sky = draw.shader.role == WSMOD_LIGHTING_SUN || draw.shader.role == WSMOD_LIGHTING_SUN_DEPTH;
+    if (g_round.applied && sky) {
+        wsmod_lighting_gbuffer_bind(c); // last: the camera's views are taken from the draw as the game made it
+    }
     return wsmod_round_swaps(&g_round, draw.shader) ? wsmod_sky_variants_partner(draw.shader.variant) : nullptr;
-}
-
-/// Follows whether the game's render targets include the G-buffer's normal texture, while the occlusion is fresh: the
-/// game's next draw into it makes it stale (before_draw). Its alpha is put back first, before the game can draw into
-/// it, clear it, or have draws into it recorded.
-///
-/// @param c        The game's immediate context (d3d11/hooks passes no other).
-/// @param count    How many targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (ignored).
-/// @param targets  The render-target views.
-/// @param depth    The depth-stencil view (not used).
-static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
-                               ID3D11RenderTargetView* const* targets,
-                               [[maybe_unused]] ID3D11DepthStencilView* depth) {
-    const bool followed = wsmod_frame_fresh_followed(&g_occlusion);
-    if ((!followed && !g_in_alpha) || wsmod_occlusion_passes_running() ||
-        count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL || !wsmod_scene_images()->normal_texture) {
-        return;
-    }
-    const bool normals = wsmod_d3d11_targets_include(targets, count, wsmod_scene_images()->normal_texture);
-    if (normals) {
-        take_out_of_alpha(c);
-    }
-    g_normal_bound = normals && followed;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -489,17 +445,6 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_log("ssao: the game made its D3D11 device; waiting for its lighting shaders");
 }
 
-/// After the game's draws recorded on other threads were played back (parallel_draws): if the normal texture was
-/// bound, they drew into it, so the occlusion is no longer fresh, as at a draw seen by before_draw.
-///
-/// @param c  The immediate context they were played back on (not used).
-static void after_played_back([[maybe_unused]] ID3D11DeviceContext* c) {
-    if (g_normal_bound) {
-        wsmod_frame_fresh_lost(&g_occlusion);
-        g_normal_bound = false;
-    }
-}
-
 /// At the end of each frame (before Present): the occlusion is worked out again for the next frame, even if no draw
 /// into the normals was seen, so a round never applies an earlier frame's.
 ///
@@ -514,7 +459,6 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
 
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .pixel_shader_made = pixel_shader_made, .before_draw = before_draw,
-        .before_set_targets = before_set_targets, .after_played_back = after_played_back,
         .before_present = before_present,
     };
 
@@ -536,7 +480,8 @@ static void apply(const WSModIniSection* settings) {
     g_log_cost = options.debug_log_cost;
 
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\ssao_off", 250);
-    if (!wsmod_d3d11_listen("ssao", &LISTENER)) {
+    wsmod_lighting_gbuffer_first(put_again);
+    if (!wsmod_lighting_gbuffer_install() || !wsmod_d3d11_listen("ssao", &LISTENER)) {
         return;
     }
     if (g_log_cost) {

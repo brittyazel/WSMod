@@ -12,6 +12,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fullscreen.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/log.h"
@@ -97,35 +98,28 @@ static struct {
     ID3D11Buffer* settings; // FilterSettings; blocked_sign follows the game's sampler
     FilterSettings values; // what it holds
     bool values_set;
-    ID3D11BlendState* write_blue;
+    ID3D11BlendState* put_in; // into the G-buffer's copy: its blue replaced, its alpha multiplied
     // the game's comparison sampler, and ours: the same with bilinear filtering
     ID3D11SamplerState* game_sampler; // with a reference, so its address is not reused for another
     ID3D11SamplerState* sampler;
-    // the game's G-buffer texture, and ours for its size
-    ID3D11Resource* gbuffer; // with a reference
-    UINT width;
+    UINT width; // the size of the G-buffer, and of our textures
     UINT height;
-    ID3D11Texture2D* copy; // the G-buffer texture's copy, with our shadow in its blue
-    ID3D11RenderTargetView* copy_target;
-    ID3D11ShaderResourceView* copy_view;
     ID3D11RenderTargetView* shadow_target; // filter_ps's result: the shadow, and the share of the sky light left
     ID3D11ShaderResourceView* shadow_view;
     // blocks_ps's result and settle_ps's: which blocks of pixels need no filtering
     ID3D11RenderTargetView* block_target[2];
     ID3D11ShaderResourceView* block_view[2];
     ID3D11Resource* depth; // the hardware depth the shadow was worked out from (identity only)
-    // whether the shadow, and the copy, hold for the scene as it is now; a pass that only the frame's end made run is
-    // counted (stale_reuses)
+    // whether the shadow holds for the scene as it is now; a pass that only the frame's end made run is counted
+    // (stale_reuses)
     WSModFrameFresh shadow_freshness;
-    WSModFrameFresh copy_freshness;
-    unsigned stale_reuses; // filter passes that would have reused an earlier frame's shadow or copy
+    unsigned worked_out_from; // the game's draws into the G-buffer then (WSModLightingGbuffer's changes)
+    unsigned in_version; // the G-buffer's copy the shadow is in (its version); 0: none
+    unsigned stale_reuses; // filter passes that would have reused an earlier frame's shadow
     bool depth_target; // the game's depth target now is that depth, writable
-    bool gbuffer_target; // the G-buffer texture is one of the game's render targets now
     bool in_passes; // our own OMSetRenderTargets calls are not the game's
 } g_res;
 
-static bool g_gbuffer_swapped;
-static ID3D11ShaderResourceView* g_saved_gbuffer; // the game's t2, with a reference
 static bool g_said_filter;
 /// The filter last did its work then (GetTickCount64); 0: never.
 static uint64_t g_worked_ms;
@@ -154,8 +148,14 @@ static bool make_objects() {
             .AddressV = D3D11_TEXTURE_ADDRESS_CLAMP, .AddressW = D3D11_TEXTURE_ADDRESS_CLAMP,
             .ComparisonFunc = D3D11_COMPARISON_NEVER, .MaxLOD = D3D11_FLOAT32_MAX,
         };
-    D3D11_BLEND_DESC blue = {};
-    blue.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_BLUE | D3D11_COLOR_WRITE_ENABLE_ALPHA;
+    const D3D11_BLEND_DESC put_in = {
+            .RenderTarget[0] = {
+                .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ONE, .DestBlend = D3D11_BLEND_ZERO,
+                .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO,
+                .DestBlendAlpha = D3D11_BLEND_SRC_ALPHA, .BlendOpAlpha = D3D11_BLEND_OP_ADD,
+                .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_BLUE | D3D11_COLOR_WRITE_ENABLE_ALPHA,
+            },
+        };
     const bool made = wsmod_d3d11_fullscreen_make(g_device, &g_res.fullscreen) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_filter_ps, sizeof shadows_filter_ps,
             &g_res.filter)) &&
@@ -172,7 +172,7 @@ static bool make_objects() {
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &overview, nullptr, &g_res.overview_settings)) &&
         SUCCEEDED(ID3D11Device_CreateSamplerState(g_device, &plain, &g_res.plain)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings, nullptr, &g_res.settings)) &&
-        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &blue, &g_res.write_blue));
+        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &put_in, &g_res.put_in));
     if (!made) {
         wsmod_log("shadows: could not make the filter's shaders or states; the game's filter stays");
         g_res.broken = true;
@@ -186,18 +186,20 @@ static bool make_objects() {
         WSMOD_RELEASE_CLEAR(g_res.overview_settings);
         WSMOD_RELEASE_CLEAR(g_res.plain);
         WSMOD_RELEASE_CLEAR(g_res.settings);
-        WSMOD_RELEASE_CLEAR(g_res.write_blue);
+        WSMOD_RELEASE_CLEAR(g_res.put_in);
     }
     return made;
 }
 
-/// Releases the textures made for the G-buffer at its size (the copy and the shadow), so they are made again for
-/// a new G-buffer texture.
-static void forget_textures() {
-    WSMOD_RELEASE_CLEAR(g_res.gbuffer);
-    WSMOD_RELEASE_CLEAR(g_res.copy);
-    WSMOD_RELEASE_CLEAR(g_res.copy_target);
-    WSMOD_RELEASE_CLEAR(g_res.copy_view);
+/// Our textures at the G-buffer's size (the shadow and the blocks), made again when that changes.
+///
+/// @param width   The size.
+/// @param height  Its height.
+/// @return False if they cannot be made, now or the last time for that size.
+static bool have_textures(const UINT width, const UINT height) {
+    if (width == g_res.width && height == g_res.height) {
+        return g_res.shadow_view != nullptr;
+    }
     WSMOD_RELEASE_CLEAR(g_res.shadow_target);
     WSMOD_RELEASE_CLEAR(g_res.shadow_view);
     for (int i = 0; i < 2; i++) {
@@ -205,65 +207,25 @@ static void forget_textures() {
         WSMOD_RELEASE_CLEAR(g_res.block_view[i]);
     }
     wsmod_frame_fresh_lost(&g_res.shadow_freshness);
-    wsmod_frame_fresh_lost(&g_res.copy_freshness);
-}
-
-/// Our textures for the G-buffer texture behind `view` (the copy, the shadow and the blocks), made once per texture:
-/// those for another texture are released first.
-///
-/// @param view  The lighting draw's t2.
-/// @return False if they cannot be made for it (not a single 2D texture, or making one failed).
-static bool have_textures(ID3D11ShaderResourceView* view) {
-    ID3D11Resource* resource = nullptr;
-    ID3D11ShaderResourceView_GetResource(view, &resource);
-    if (!resource) {
-        return false;
-    }
-    if (resource == g_res.gbuffer) {
-        ID3D11Resource_Release(resource);
-        return g_res.copy_view != nullptr;
-    }
-    forget_textures();
-    g_res.gbuffer = resource; // keeps the reference
-    D3D11_TEXTURE2D_DESC desc;
-    if (!wsmod_d3d11_texture_desc(resource, &desc)) {
-        return false;
-    }
-    D3D11_SHADER_RESOURCE_VIEW_DESC view_desc;
-    ID3D11ShaderResourceView_GetDesc(view, &view_desc);
-    const UINT copy_binds = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-    const D3D11_TEXTURE2D_DESC copy = wsmod_d3d11_texture_like(&desc, copy_binds);
-    const D3D11_RENDER_TARGET_VIEW_DESC copy_target = {
-            .Format = view_desc.Format, .ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D,
-        };
-    const UINT blocks_wide = (desc.Width + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
-    const UINT blocks_high = (desc.Height + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
-    const bool made = desc.SampleDesc.Count == 1 && desc.ArraySize == 1 &&
-        view_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D &&
-        SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &copy, nullptr, &g_res.copy)) &&
-        SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)g_res.copy, &copy_target,
-            &g_res.copy_target)) &&
-        SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_res.copy, &view_desc,
-            &g_res.copy_view)) &&
-        wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R10G10B10A2_UNORM, desc.Width, desc.Height,
-                               &g_res.shadow_target, &g_res.shadow_view) &&
-        wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R8G8B8A8_UNORM, blocks_wide, blocks_high, &g_res.block_target[0],
-                               &g_res.block_view[0]) &&
-        wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R8G8B8A8_UNORM, blocks_wide, blocks_high, &g_res.block_target[1],
-                               &g_res.block_view[1]);
+    g_res.width = width;
+    g_res.height = height;
+    const UINT blocks_wide = (width + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
+    const UINT blocks_high = (height + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
+    constexpr DXGI_FORMAT block_format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    const bool made = wsmod_d3d11_make_drawn(g_device, block_format, blocks_wide, blocks_high, &g_res.block_target[0],
+                                             &g_res.block_view[0]) &&
+        wsmod_d3d11_make_drawn(g_device, block_format, blocks_wide, blocks_high, &g_res.block_target[1],
+                               &g_res.block_view[1]) &&
+        wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R10G10B10A2_UNORM, width, height, &g_res.shadow_target,
+                               &g_res.shadow_view);
     if (!made) {
+        WSMOD_RELEASE_CLEAR(g_res.shadow_view); // marks the size as unusable
         if (!g_said_no_filter) {
             g_said_no_filter = true;
-            wsmod_log("shadows: could not copy the G-buffer texture (%ux%u, format %u, view format %u); the game's "
-                      "filter stays", desc.Width, desc.Height, (unsigned)desc.Format, (unsigned)view_desc.Format);
+            wsmod_log("shadows: could not make the filter's %ux%u textures; the game's filter stays", width, height);
         }
-        WSMOD_RELEASE(g_res.copy_view);
-        g_res.copy_view = nullptr; // marks the texture as unusable
-        return false;
     }
-    g_res.width = desc.Width;
-    g_res.height = desc.Height;
-    return true;
+    return made;
 }
 
 /// Our sampler for the game's comparison sampler `game`: the same, with bilinear filtering; and the sign of a blocked
@@ -311,12 +273,10 @@ static bool have_sampler(ID3D11SamplerState* game) {
     return true;
 }
 
-/// At the filter's passes: counts, and logs, a pass that runs only because the frame's end made the shadow or the
-/// copy stale (wsmod_shadow_filter_frame_end): without that, this lighting draw would have read an earlier frame's.
+/// At the filter's passes: counts, and logs, a pass that runs only because the frame's end made the shadow stale
+/// (wsmod_shadow_filter_frame_end): without that, this lighting draw would have read an earlier frame's.
 static void note_stale_reuse() {
-    const bool shadow_stale = wsmod_frame_fresh_take_stale(&g_res.shadow_freshness);
-    const bool copy_stale = wsmod_frame_fresh_take_stale(&g_res.copy_freshness);
-    if (!shadow_stale && !copy_stale) {
+    if (!wsmod_frame_fresh_take_stale(&g_res.shadow_freshness)) {
         return;
     }
     const unsigned count = ++g_res.stale_reuses;
@@ -326,10 +286,9 @@ static void note_stale_reuse() {
     }
 }
 
-/// The shadow and the copy are no longer fresh; whether they were is carried.
+/// The shadow is no longer fresh; whether it was is carried.
 void wsmod_shadow_filter_frame_end() {
     wsmod_frame_fresh_frame_end(&g_res.shadow_freshness);
-    wsmod_frame_fresh_frame_end(&g_res.copy_freshness);
 }
 
 /// The pixel-shader slots the filter's passes bind their own objects in: b2-b3, t10-t15 and s10-s11.
@@ -405,12 +364,14 @@ static ID3D11ShaderResourceView* overview_of(ID3D11DeviceContext* c, Overview* o
     return overview->view[1];
 }
 
-/// The filter's passes, as needed: the shadow (from the lighting's own cb0, cb1, t2, t3 and t9, still bound), then the
-/// copy of the G-buffer texture with it in its blue. The pipeline's state is put back.
+/// The filter's passes, as needed: the shadow (from the lighting's own cb0, cb1, t2, t3 and t9, still bound), then that
+/// put into the G-buffer's copy. The pipeline's state is put back, but for t2, which is the game's.
 ///
-/// @param c           The immediate context, at the lighting draw.
-/// @param maps        The maps of what is around the player.
-static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps) {
+/// @param c        The immediate context.
+/// @param maps     The maps of what is around the player.
+/// @param gbuffer  The G-buffer, its copy without a shadow if one has to be put in.
+static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps,
+                       const WSModLightingGbuffer* gbuffer) {
     g_res.in_passes = true;
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
@@ -419,6 +380,7 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
             .Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height, .MaxDepth = 1.0f,
         };
     wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &viewport);
+    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &gbuffer->game); // ssao may have given the draw the copy
     ID3D11DeviceContext_PSSetConstantBuffers(c, 2, 1, &g_res.settings);
     ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_res.sampler);
     FilterSettings values = g_res.values;
@@ -433,7 +395,6 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
         ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.settings, 0, nullptr, &g_res.values, 0, 0);
         g_res.values_set = true;
     }
-    note_stale_reuse();
     if (!g_res.shadow_freshness.fresh) {
         const int timing = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_FILTER);
         ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
@@ -468,20 +429,16 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
             wsmod_d3d11_fullscreen_draw(c);
         }
         wsmod_frame_fresh_made(&g_res.shadow_freshness);
-        wsmod_frame_fresh_lost(&g_res.copy_freshness); // made from the shadow just replaced
         wsmod_shadow_cost_end(c, timing);
     }
-    if (!g_res.copy_freshness.fresh) {
+    if (g_res.in_version != gbuffer->version) {
         const int timing = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_COPY);
-        ID3D11RenderTargetView* const none = nullptr;
-        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &none, nullptr);
-        ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_res.copy, g_res.gbuffer);
-        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.copy_target, nullptr);
-        ID3D11DeviceContext_OMSetBlendState(c, g_res.write_blue, no_factor, 0xffffffff);
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &gbuffer->copy, nullptr);
+        ID3D11DeviceContext_OMSetBlendState(c, g_res.put_in, no_factor, 0xffffffff);
         ID3D11DeviceContext_PSSetShaderResources(c, 10, 1, &g_res.shadow_view);
         ID3D11DeviceContext_PSSetShader(c, g_res.compose, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
-        wsmod_frame_fresh_made(&g_res.copy_freshness);
+        g_res.in_version = gbuffer->version;
         wsmod_shadow_cost_end(c, timing);
     }
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
@@ -521,34 +478,35 @@ static ID3D11ShaderResourceView* hardware_depth(ID3D11DeviceContext* c) {
     return depth;
 }
 
-/// Gives the draw the copy that holds the shadow, if it reads the hardware depth and lights the whole target.
+/// Works the shadow out if it is not fresh, puts it into the G-buffer's copy if it is not in there, and binds that.
 bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps) {
     if (!make_objects()) {
         return false;
     }
     ID3D11ShaderResourceView* depth = hardware_depth(c);
-    ID3D11ShaderResourceView* gbuffer = nullptr;
     ID3D11ShaderResourceView* map = nullptr;
     ID3D11SamplerState* sampler = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 2, 1, &gbuffer);
     ID3D11DeviceContext_PSGetShaderResources(c, 9, 1, &map);
     ID3D11DeviceContext_PSGetSamplers(c, 9, 1, &sampler);
-    bool filtered = false;
-    if (depth && gbuffer && map && sampler && have_textures(gbuffer) &&
-        covers(c, g_res.width, g_res.height) && have_sampler(sampler)) {
-        ID3D11Resource* depth_resource = nullptr;
-        ID3D11ShaderResourceView_GetResource(depth, &depth_resource);
-        if (depth_resource != g_res.depth) {
-            g_res.depth = depth_resource; // identity only
+    WSModLightingGbuffer gbuffer;
+    const bool filtered = depth && map && sampler && wsmod_lighting_gbuffer_open(c, &gbuffer) &&
+        covers(c, gbuffer.width, gbuffer.height) && have_textures(gbuffer.width, gbuffer.height) &&
+        have_sampler(sampler);
+    if (filtered) {
+        if (!wsmod_d3d11_view_is_of((ID3D11View*)depth, g_res.depth) || gbuffer.changes != g_res.worked_out_from) {
+            ID3D11Resource* resource = nullptr;
+            ID3D11ShaderResourceView_GetResource(depth, &resource);
+            g_res.depth = resource; // identity only
+            WSMOD_RELEASE(resource);
+            g_res.worked_out_from = gbuffer.changes;
             wsmod_frame_fresh_lost(&g_res.shadow_freshness);
         }
-        WSMOD_RELEASE(depth_resource);
-        run_passes(c, maps);
-        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.copy_view);
-        g_saved_gbuffer = gbuffer; // keeps the reference until after_draw
-        gbuffer = nullptr;
-        g_gbuffer_swapped = true;
-        filtered = true;
+        note_stale_reuse();
+        if (!g_res.shadow_freshness.fresh && g_res.in_version == gbuffer.version) {
+            wsmod_lighting_gbuffer_renew(c, true, &gbuffer); // the shadow in there is the one to be replaced
+        }
+        run_passes(c, maps, &gbuffer);
+        wsmod_lighting_gbuffer_bind(c);
         g_worked_ms = GetTickCount64();
         if (!g_said_filter) {
             g_said_filter = true;
@@ -559,7 +517,6 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMap
         }
     }
     WSMOD_RELEASE(depth);
-    WSMOD_RELEASE(gbuffer);
     WSMOD_RELEASE(map);
     WSMOD_RELEASE(sampler);
     return filtered;
@@ -570,9 +527,8 @@ bool wsmod_shadow_filter_works() {
     return g_worked_ms != 0 && GetTickCount64() - g_worked_ms < WORKS_MS;
 }
 
-/// Notes depth and G-buffer targets; the copy is stale if the G-buffer texture is bound.
-void wsmod_shadow_filter_targets_set(const UINT count, ID3D11RenderTargetView* const* targets,
-                                     ID3D11DepthStencilView* depth) {
+/// Notes whether it is the depth the shadow was worked out from, writable.
+void wsmod_shadow_filter_targets_set(ID3D11DepthStencilView* depth) {
     if (g_res.in_passes) {
         return;
     }
@@ -582,41 +538,31 @@ void wsmod_shadow_filter_targets_set(const UINT count, ID3D11RenderTargetView* c
         ID3D11DepthStencilView_GetDesc(depth, &desc);
         g_res.depth_target = !(desc.Flags & D3D11_DSV_READ_ONLY_DEPTH);
     }
-    g_res.gbuffer_target = wsmod_d3d11_targets_include(targets, count, g_res.gbuffer);
-    if (g_res.gbuffer_target) {
-        wsmod_frame_fresh_lost(&g_res.copy_freshness);
-    }
 }
 
 static ID3D11DepthStencilState* g_last_depth_state; // the last state looked at, with a reference
 static bool g_last_depth_writes;
 
-/// The shadow is lost if the draw writes the scene's depth or the G-buffer texture.
+/// The shadow is lost if the draw writes the scene's depth. (One into the G-buffer: WSModLightingGbuffer's changes.)
 void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* c) {
-    if (!wsmod_frame_fresh_followed(&g_res.shadow_freshness) ||
-        (!g_res.depth_target && !g_res.gbuffer_target)) {
+    if (!wsmod_frame_fresh_followed(&g_res.shadow_freshness) || !g_res.depth_target) {
         return;
     }
-    bool writes = g_res.gbuffer_target;
-    if (!writes) {
-        ID3D11DepthStencilState* state = nullptr;
-        UINT stencil_ref = 0;
-        ID3D11DeviceContext_OMGetDepthStencilState(c, &state, &stencil_ref);
-        if (!state) {
-            writes = true; // the default state writes depth
-        }
-        else if (state == g_last_depth_state) {
-            writes = g_last_depth_writes;
-            ID3D11DepthStencilState_Release(state);
-        }
-        else {
-            D3D11_DEPTH_STENCIL_DESC desc;
-            ID3D11DepthStencilState_GetDesc(state, &desc);
-            writes = desc.DepthEnable && desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL;
-            WSMOD_RELEASE(g_last_depth_state);
-            g_last_depth_state = state; // keeps the reference, so its address is not reused while remembered
-            g_last_depth_writes = writes;
-        }
+    bool writes = true; // the default state writes depth
+    ID3D11DepthStencilState* state = nullptr;
+    UINT stencil_ref = 0;
+    ID3D11DeviceContext_OMGetDepthStencilState(c, &state, &stencil_ref);
+    if (state && state == g_last_depth_state) {
+        writes = g_last_depth_writes;
+        ID3D11DepthStencilState_Release(state);
+    }
+    else if (state) {
+        D3D11_DEPTH_STENCIL_DESC desc;
+        ID3D11DepthStencilState_GetDesc(state, &desc);
+        writes = desc.DepthEnable && desc.DepthWriteMask == D3D11_DEPTH_WRITE_MASK_ALL;
+        WSMOD_RELEASE(g_last_depth_state);
+        g_last_depth_state = state; // keeps the reference, so its address is not reused while remembered
+        g_last_depth_writes = writes;
     }
     if (writes) {
         wsmod_frame_fresh_lost(&g_res.shadow_freshness);
@@ -630,16 +576,6 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
     g_context1 = context1;
     g_ambient = ambient;
     g_distance_m = distance_m;
-}
-
-/// Puts the game's t2 back.
-void wsmod_shadow_filter_after_draw(ID3D11DeviceContext* c) {
-    if (g_gbuffer_swapped) {
-        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_saved_gbuffer);
-        WSMOD_RELEASE(g_saved_gbuffer);
-        g_saved_gbuffer = nullptr;
-        g_gbuffer_swapped = false;
-    }
 }
 
 /// During run_passes.

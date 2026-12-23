@@ -54,7 +54,7 @@ typedef struct {
     bool decided; // whether the round lights the scene was worked out
     bool scene; // it does (meaningful once decided)
     bool took_camera; // the camera was taken from one of its draws
-    bool applied; // the occlusion went into the G-buffer's alpha (the caller says so: wsmod_round_applied)
+    bool applied; // the occlusion is in the alpha of the G-buffer's copy (the caller says so: wsmod_round_applied)
     uintptr_t target;
     float viewport_width;
     float viewport_height;
@@ -63,7 +63,7 @@ typedef struct {
 /// What to do around one draw, in this order.
 typedef struct {
     bool end; // end the round that was in progress (its state is the one before this call: see `ended`)
-    WSModRound ended; // with `end`: that round, to put its alpha back if it was applied
+    WSModRound ended; // with `end`: that round, for the light it added if it was applied
     bool decide; // this draw decides the round now in progress: if `scene`, apply the occlusion now (before the draw,
     // which is the round's first sky light)
     bool scene;
@@ -77,7 +77,7 @@ typedef struct {
 /// @return What to do before the draw.
 [[nodiscard]] WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw);
 
-/// Records that the occlusion went into the G-buffer's alpha for the round in progress.
+/// Records that the occlusion is in the alpha of the G-buffer's copy for the round in progress.
 ///
 /// @param round  The round in progress.
 void wsmod_round_applied(WSModRound* round);

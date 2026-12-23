@@ -21,7 +21,6 @@
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static WSModOcclusionSettings g_settings;
-static bool g_running;
 
 /// The objects of ours the passes use. Made at the first round, the texture again when the target size changes.
 typedef struct {
@@ -167,7 +166,6 @@ static ID3D11BlendState* blend_for(const WSModOcclusionRun* run) {
 
 /// ASSAO, if asked to work it out, then the last pass.
 void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun* run) {
-    g_running = true;
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
 
@@ -203,12 +201,6 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun*
 
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
-    g_running = false;
-}
-
-/// g_running.
-bool wsmod_occlusion_passes_running() {
-    return g_running;
 }
 
 /// Keeps what it is given.

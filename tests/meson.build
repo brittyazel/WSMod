@@ -35,6 +35,7 @@ host_tests = [
     ['utils/body_box', 'utils/test_body_box.c', []],
     ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
     ['utils/cmdline', 'utils/test_cmdline.c', []],
+    ['utils/copy_age', 'utils/test_copy_age.c', []],
     ['utils/dxbc', 'utils/test_dxbc.c', []],
     ['utils/frame_fresh', 'utils/test_frame_fresh.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
@@ -244,6 +245,14 @@ test_pass_run = executable(
     build_by_default : false
 )
 
+# the test of the copy of the lighting's G-buffer texture, on a stand-in Direct3D
+test_lighting_gbuffer = executable(
+    'test_lighting_gbuffer', 'wine/lighting_gbuffer/test_lighting_gbuffer.c', 'support/check.c',
+    files(src / 'platform/d3d11/lighting_gbuffer.c', src / 'platform/d3d11/textures.c', src / 'utils/copy_age.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -257,9 +266,9 @@ if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run],
+                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
-                   test_scene_view, test_blob_draws, test_predication, test_pass_run],
+                   test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

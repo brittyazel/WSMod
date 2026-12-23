@@ -1,12 +1,11 @@
-// scene_images - the game's own images and camera that ssao works from, and copies of what it changes in them
+// scene_images - the game's own images and camera that ssao works from, and a copy of the one it changes
 //
 // All of it is taken from the game's lighting draws: the depth and normal views LightSunSkyPS reads as t3 and t2,
 // and the camera constants (the first 48 bytes of its cb0, copied on the GPU into a buffer of ours). Those constants
 // are the projection only (pixel to uv, uv to view ray, depth to distance), not where the camera is, so the copy
 // from an earlier round is right for the next one; the views are the same objects every frame.
 //
-// The occlusion is written into the alpha of the normals' texture, and over a round's lit image, so this also keeps a
-// target on the one and a copy of each from before.
+// The occlusion is drawn over a round's lit image, so this also keeps a copy of that from before.
 //
 // Every call is on the thread that renders, with the game's immediate context.
 //
@@ -28,8 +27,6 @@ typedef struct {
     bool have_camera; ///< It holds one.
     ID3D11ShaderResourceView* normal; ///< The game's view on the G-buffer's normals.
     ID3D11ShaderResourceView* depth; ///< The game's view on the scene's depth.
-    ID3D11Texture2D* normal_texture; ///< The texture behind `normal`, once wsmod_scene_images_normal_target was called.
-    ID3D11RenderTargetView* normal_target; ///< A target on it.
     ID3D11ShaderResourceView* lit_before; ///< A view on the copy of the last lit image saved.
 } WSModSceneImages;
 
@@ -61,23 +58,6 @@ void wsmod_scene_images_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// @return True if so.
 [[nodiscard]] bool wsmod_scene_images_fit(UINT width, UINT height);
 
-/// Call before the normals are written to: makes a target on the texture behind their view, and a texture to copy it
-/// into, once for each texture.
-///
-/// @param renewed  Set to true if the copy is new, so that it holds nothing yet; else left alone.
-/// @return False if the texture is not a single-sample 2D render target or making them failed.
-[[nodiscard]] bool wsmod_scene_images_normal_target(bool* renewed);
-
-/// Copies the normals, alpha included, for wsmod_scene_images_restore_normals.
-///
-/// @param c  The game's immediate context.
-void wsmod_scene_images_save_normals(ID3D11DeviceContext* c);
-
-/// Puts them back as they were saved.
-///
-/// @param c  The game's immediate context.
-void wsmod_scene_images_restore_normals(ID3D11DeviceContext* c);
-
 /// Copies a round's lit image as it is now, into `lit_before`. The copy's texture is made again only when the image's
 /// size or format changes (the scene's and the clutter's are alike, so they share it).
 ///
@@ -85,11 +65,5 @@ void wsmod_scene_images_restore_normals(ID3D11DeviceContext* c);
 /// @param lit  The lit image's target.
 /// @return False if it cannot be copied (logged once).
 [[nodiscard]] bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit);
-
-/// Whether the next draw can read the normals' texture: it is in one of the pixel shader's first 8 texture slots.
-///
-/// @param c  The game's immediate context, at that draw.
-/// @return True if so.
-[[nodiscard]] bool wsmod_scene_images_normals_bound(ID3D11DeviceContext* c);
 
 #endif

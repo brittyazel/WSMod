@@ -9,9 +9,9 @@
 //
 // This file follows the game's shaders, targets and draws (d3d11/hooks), recognises the map, and hands each event to
 // the modules that do the work:
-//   - the filter (shadow_filter): at the shadowed lighting draws that cover the screen, filter_ps works the shadow out
-//     and compose_ps puts it into a copy of the G-buffer texture the draw reads; the draw's constants are changed so
-//     that it leaves its own lookup out (shadow_lighting);
+//   - the filter (shadow_filter): at the shadowed lighting draws that cover the screen, filter_ps works the shadow
+//     out and compose_ps puts it into the copy of the G-buffer texture the draw is given (d3d11/lighting_gbuffer); the
+//     draw's constants are changed so that it leaves its own lookup out (shadow_lighting);
 //   - the character map (shadow_characters): the characters around the player taken out of the map and drawn into one
 //     of their own, close up, so their shadows are crisp, and darken the sky's light under a canopy too; and the
 //     scenery around the player drawn into another;
@@ -41,6 +41,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
@@ -112,14 +113,15 @@ static void tell_shadow_distance() {
 ///
 /// @param c        The immediate context.
 /// @param count    How many render targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (nothing done).
-/// @param targets  The render targets.
+/// @param targets  Unused.
 /// @param depth    The depth target. May be nullptr.
-static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
+static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
+                               [[maybe_unused]] ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
     if (count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL) {
         return; // the depth target stays
     }
-    wsmod_shadow_filter_targets_set(count, targets, depth);
+    wsmod_shadow_filter_targets_set(depth);
     if (wsmod_shadow_filter_in_passes()) {
         return; // our own passes, at a lighting draw
     }
@@ -213,11 +215,10 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return nullptr;
 }
 
-/// After a draw: the game's cb1 and t2 put back, if before_draw changed them.
+/// After a draw: the game's cb1 put back, if before_draw changed it.
 ///
 /// @param c  The immediate context.
 static void after_draw(ID3D11DeviceContext* c) {
-    wsmod_shadow_filter_after_draw(c);
     wsmod_shadow_lighting_after_draw(c);
 }
 
@@ -328,7 +329,7 @@ static void apply(const WSModIniSection* settings) {
     g_ambient = (float)darkness_percent / 100.0f;
     wsmod_shadow_characters_install();
     g_distance_m = (float)distance_m;
-    if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
+    if (!wsmod_lighting_gbuffer_install() || !wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
     }
     wsmod_shadow_switch_install();

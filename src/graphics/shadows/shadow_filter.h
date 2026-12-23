@@ -1,16 +1,15 @@
 // shadow_filter - the shadows' own filter for the sun's shadow, put into the game's shadowed lighting
 //
-// The game's shadowed lighting takes its shadow as lerp(its 3x3 lookup, G-buffer t2.z, fade) and leaves the lookup
-// out once the fade reaches 1; t2.z is read for nothing else. At a lighting draw that reads the hardware depth and
-// covers the whole target, filter_ps (shadow_filter.hlsl) works the shadow out our way, with the game's fade toward
-// t2.z, into a texture of ours; compose_ps writes it into the blue channel of a copy of the G-buffer texture; and the
-// draw gets that copy as t2, and the cb1 copy whose fade leaves the game's lookup out. The G-buffer is not touched,
-// so ssao's alpha in it, written before (ssao listens first), comes along in the copy.
+// The game's shadowed lighting takes its shadow as lerp(its 3x3 lookup, G-buffer t2.z, fade) and leaves the lookup out
+// once the fade reaches 1; t2.z is read for nothing else. At a lighting draw that reads the hardware depth and covers
+// the whole target, filter_ps (shadow_filter.hlsl) works the shadow out our way, with the game's fade toward t2.z, into
+// a texture of ours; compose_ps puts it into the copy of the G-buffer texture ssao's occlusion is in too
+// (d3d11/lighting_gbuffer); and the draw gets that copy as t2, and the cb1 copy whose fade leaves the game's lookup
+// out.
 //
 // The shadow is worked out again for each new shadow map, and when one of the game's draws may change the scene: one
 // that writes depth (the depth texture bound writable and a depth-stencil state that writes it; the game also binds
-// it writable for its light volumes' stencil, which writes no depth) or draws into the G-buffer texture. The copy,
-// whenever anything binds the G-buffer texture as a target (ssao does, to write its alpha), or the shadow is new.
+// it writable for its light volumes' stencil, which writes no depth) or draws into the G-buffer texture.
 // Every call is on the thread that renders, with the game's immediate context.
 //
 // SPDX-License-Identifier: MIT
@@ -51,12 +50,12 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
                                      float distance_m);
 
 /// At a lighting draw that reads the map: if it reads the hardware depth and lights the whole target, works the shadow
-/// out (as needed) and gives the draw the G-buffer copy that holds it, as its t2.
+/// out (as needed), puts it into the G-buffer's copy and gives the draw that (d3d11/lighting_gbuffer).
 ///
 /// @param c     The immediate context, at the lighting draw.
 /// @param maps  The maps of what is around the player.
 /// @return True if the draw now reads our shadow: it must be given constants without the game's own lookup
-///         (shadow_lighting), and wsmod_shadow_filter_after_draw must follow it.
+///         (shadow_lighting).
 [[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps);
 
 /// Whether the filter works the sun's shadow out in these frames: only it reads the character map, so without it the
@@ -65,19 +64,10 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
 /// @return True if wsmod_shadow_filter_draw did its work within the last second.
 [[nodiscard]] bool wsmod_shadow_filter_works();
 
-/// After each of the game's draws: puts the game's t2 back, if wsmod_shadow_filter_draw changed it.
+/// When anything sets render targets: notes whether the game's draws now write the scene's depth.
 ///
-/// @param c  The immediate context.
-void wsmod_shadow_filter_after_draw(ID3D11DeviceContext* c);
-
-/// When anything sets render targets: notes whether the game's draws now write the scene's depth or the G-buffer
-/// texture, and makes the copy stale if the G-buffer texture is bound (ssao writes its alpha this way).
-///
-/// @param count    How many render targets.
-/// @param targets  The render targets. May be nullptr.
-/// @param depth    The depth target. May be nullptr.
-void wsmod_shadow_filter_targets_set(UINT count, ID3D11RenderTargetView* const* targets,
-                                     ID3D11DepthStencilView* depth);
+/// @param depth  The depth target. May be nullptr.
+void wsmod_shadow_filter_targets_set(ID3D11DepthStencilView* depth);
 
 /// Whether the filter's own passes are running: the targets they set are not the game's.
 ///
@@ -93,7 +83,7 @@ void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* c);
 /// When the game binds the shadow map to render it: the shadow is worked out again.
 void wsmod_shadow_filter_map_new();
 
-/// At the end of each frame (before Present): the shadow and copy are worked out again for the next frame, even if no
+/// At the end of each frame (before Present): the shadow is worked out again for the next frame, even if no
 /// draw into the scene was seen, so a lighting draw never reads an earlier frame's.
 void wsmod_shadow_filter_frame_end();
 

@@ -20,11 +20,9 @@ static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an o
 static WSModD3D11Constants* g_constants; // reads the game's camera; nullptr: copied directly
 
 static WSModSceneImages g_images;
-static ID3D11Texture2D* g_normal_backup; // the normals' texture as it was saved
 static ID3D11Texture2D* g_lit_backup; // the texture behind lit_before
 
 // each problem is logged once, not every frame
-static bool g_said_no_target;
 static bool g_said_offset_buffer;
 static bool g_said_no_lit_copy;
 
@@ -103,55 +101,6 @@ bool wsmod_scene_images_fit(const UINT width, const UINT height) {
     return w == width && h == height && dw == width && dh == height;
 }
 
-/// Drops the target, backup and texture of the G-buffer's normals: the normal view is on a new texture, so
-/// wsmod_scene_images_normal_target makes them again for it.
-static void forget_normal_texture() {
-    WSMOD_RELEASE_CLEAR(g_images.normal_target);
-    WSMOD_RELEASE_CLEAR(g_normal_backup);
-    WSMOD_RELEASE_CLEAR(g_images.normal_texture);
-}
-
-/// Made again when the view is on another texture.
-bool wsmod_scene_images_normal_target(bool* renewed) {
-    ID3D11Resource* resource = nullptr;
-    ID3D11ShaderResourceView_GetResource(g_images.normal, &resource);
-    if (!resource) {
-        return false;
-    }
-    if ((ID3D11Texture2D*)resource == g_images.normal_texture) {
-        ID3D11Resource_Release(resource);
-        return g_images.normal_target && g_normal_backup;
-    }
-    forget_normal_texture();
-    *renewed = true;
-    g_images.normal_texture = (ID3D11Texture2D*)resource; // keeps the reference
-    D3D11_TEXTURE2D_DESC desc;
-    if (!wsmod_d3d11_texture_desc(resource, &desc)) {
-        return false;
-    }
-    const D3D11_TEXTURE2D_DESC backup = wsmod_d3d11_texture_like(&desc, D3D11_BIND_SHADER_RESOURCE);
-    const bool made = (desc.BindFlags & D3D11_BIND_RENDER_TARGET) && desc.SampleDesc.Count == 1 &&
-        SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, resource, nullptr,
-            &g_images.normal_target)) &&
-        SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &backup, nullptr, &g_normal_backup));
-    if (!made && !g_said_no_target) {
-        g_said_no_target = true;
-        wsmod_log("ssao: cannot write the G-buffer's normal texture (format %u, bind flags 0x%x); "
-                  "no ambient occlusion", (unsigned)desc.Format, desc.BindFlags);
-    }
-    return made;
-}
-
-/// Into g_normal_backup.
-void wsmod_scene_images_save_normals(ID3D11DeviceContext* c) {
-    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_normal_backup, (ID3D11Resource*)g_images.normal_texture);
-}
-
-/// From g_normal_backup.
-void wsmod_scene_images_restore_normals(ID3D11DeviceContext* c) {
-    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_images.normal_texture, (ID3D11Resource*)g_normal_backup);
-}
-
 /// Into the copy, made again if it is unlike the image.
 bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit) {
     D3D11_TEXTURE2D_DESC desc;
@@ -197,20 +146,4 @@ bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView*
     ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_lit_backup, (ID3D11Resource*)texture);
     ID3D11Texture2D_Release(texture);
     return true;
-}
-
-/// Looks behind each view.
-bool wsmod_scene_images_normals_bound(ID3D11DeviceContext* c) {
-    if (!g_images.normal_texture) {
-        return false;
-    }
-    constexpr UINT slots = 8;
-    ID3D11ShaderResourceView* views[slots] = {};
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, slots, views);
-    bool bound = false;
-    for (UINT i = 0; i < slots; i++) {
-        bound = bound || wsmod_d3d11_view_is_of((ID3D11View*)views[i], g_images.normal_texture);
-        WSMOD_RELEASE(views[i]);
-    }
-    return bound;
 }

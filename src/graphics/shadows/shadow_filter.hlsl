@@ -1,11 +1,11 @@
 // shadow_filter.hlsl - the shadow filter's shaders (see shadow_filter.h)
 //
-// Every shadowed LightSunSkyPS variant takes its shadow as lerp(its 3x3 lookup, G-buffer t2.z, fade),
-// fade = (|view position|^2 * cb1[14].w)^2, and skips the lookup altogether once fade reaches 1; t2.z (a shadow
-// baked into the G-buffer, for beyond the reach) is read for nothing else. So filter_ps works out the shadow its
-// own way, with the game's fade toward t2.z, into a texture of ours (`shadow`); compose_ps writes it into the blue
-// channel (t2.z) of a copy of the G-buffer texture; and the lighting draw reads that copy as t2, with the cb1 whose
-// fade never lets it look itself. The game's G-buffer is not touched.
+// Every shadowed LightSunSkyPS variant takes its shadow as lerp(its 3x3 lookup, G-buffer t2.z, fade), fade = (|view
+// position|^2 * cb1[14].w)^2, and skips the lookup altogether once fade reaches 1; t2.z (a shadow baked into the
+// G-buffer, for beyond the reach) is read for nothing else. So filter_ps works out the shadow its own way, with the
+// game's fade toward t2.z, into a texture of ours (`shadow`); compose_ps writes it into the blue channel (t2.z) of a
+// copy of the G-buffer texture (d3d11/lighting_gbuffer); and the lighting draw reads that copy as t2, with the cb1
+// whose fade never lets it look itself. The game's G-buffer is not touched.
 //
 // Three maps are read: the game's, the characters' (t11) and the scenery's (t12), each through a Place: the shadow-map
 // uv and depth of a pixel's view-space position, as the game finds them (cb1 rows 11-13), and the plane of the surface
@@ -817,17 +817,15 @@ float4 filter_ps(const float4 position : SV_Position) : SV_Target {
 
 /// filter_ps's result, averaged over 4x4 pixels where it asks for that (every angle of the pattern once, so its grain
 /// cancels out), leaving out pixels at another distance (another surface), drawn into the copy of the G-buffer texture
-/// through a blend state that writes blue (t2.z) and alpha only. The alpha is the game's ambient-occlusion slot, which
-/// LightSunSkyPS's odd variants multiply the sky light by: a shadow darkens that light too, so it shows where the sun
-/// is weak (filter_ps's second channel is the share of it left).
+/// through a blend state that replaces its blue (t2.z) and multiplies its alpha. The alpha is the game's
+/// ambient-occlusion slot, which LightSunSkyPS's odd variants multiply the sky light by: a shadow darkens that light
+/// too, so it shows where the sun is weak (filter_ps's second channel is the share of it left).
 ///
 /// @param position  The pixel's position.
-/// @return Blue: the shadow; alpha: the G-buffer's alpha times the share of the sky light left (red and green are not
-///         written).
+/// @return Blue: the shadow; alpha: the share of the sky light left (red and green are not written).
 float4 compose_ps(const float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float4 own = shadow.Load(int3(pixel, 0));
-    const float4 g = gbuffer.Load(int3(pixel, 0));
     float2 lit = own.xy;
     [branch] if (own.z > 0) {
         const float here = view_distance(pixel);
@@ -845,5 +843,5 @@ float4 compose_ps(const float4 position : SV_Position) : SV_Target {
         }
         lit = weight > 0 ? sum / weight : lit;
     }
-    return float4(0, 0, lit.x, g.w * lit.y);
+    return float4(0, 0, lit.x, lit.y);
 }
