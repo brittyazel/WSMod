@@ -1,8 +1,12 @@
-# ci.yml - build the loader and run the tests on every push and pull request
+# ci.yml - build the loader and run the tests on every push to a branch and every pull request (release.yml does so for
+# a version tag)
 #
 # SPDX-License-Identifier: MIT
 name: ci
-on: [ push, pull_request ]
+on:
+  push:
+    branches: [ '**' ]
+  pull_request:
 
 jobs:
   build-and-test:
