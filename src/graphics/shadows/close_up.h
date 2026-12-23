@@ -75,9 +75,11 @@ void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]);
 /// @param zoom      The refit's scale of the game's uv (1 without).
 /// @param offset_u  What it adds to u after that.
 /// @param offset_v  What it adds to v.
+/// @param drawn_at  Where the game draws its map: its viewport's top-left as a part of its size (half a texel). The
+///                  game's lookup allows for it; the close-up is drawn without one.
 /// @param window    Receives the three numbers for the uv, and 0.
 /// @param depth     Receives the two for the depth.
-void wsmod_close_up_lookup(const WSModCloseUp* close_up, float zoom, float offset_u, float offset_v, float window[4],
-                           float depth[2]);
+void wsmod_close_up_lookup(const WSModCloseUp* close_up, float zoom, float offset_u, float offset_v,
+                           const float drawn_at[2], float window[4], float depth[2]);
 
 #endif

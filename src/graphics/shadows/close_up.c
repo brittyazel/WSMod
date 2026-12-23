@@ -132,13 +132,16 @@ bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const
     return true;
 }
 
-/// The game's u is x / 2 + 0.5 and its v is 0.5 - y / 2; the refit's are those times `zoom` plus its offsets.
+/// The game's u is x / 2 + 0.5 and its v is 0.5 - y / 2, each plus `drawn_at`; the refit's are those times `zoom` plus
+/// its offsets.
 void wsmod_close_up_lookup(const WSModCloseUp* close_up, const float zoom, const float offset_u, const float offset_v,
-                           float window[4], float depth[2]) {
+                           const float drawn_at[2], float window[4], float depth[2]) {
+    const double game_u = 0.5 + (double)drawn_at[0]; // where the game's lookup has its map's middle
+    const double game_v = 0.5 + (double)drawn_at[1];
     const double by = close_up->scale / (double)zoom;
     window[0] = (float)by;
-    window[1] = (float)(0.5 - 0.5 * close_up->scale * (1.0 + close_up->centre[0]) - by * (double)offset_u);
-    window[2] = (float)(0.5 - 0.5 * close_up->scale * (1.0 - close_up->centre[1]) - by * (double)offset_v);
+    window[1] = (float)(0.5 - close_up->scale * (game_u + 0.5 * close_up->centre[0]) - by * (double)offset_u);
+    window[2] = (float)(0.5 - close_up->scale * (game_v - 0.5 * close_up->centre[1]) - by * (double)offset_v);
     window[3] = 0.0f;
     depth[0] = (float)close_up->depth_scale;
     depth[1] = (float)close_up->depth_move;

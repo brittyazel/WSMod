@@ -67,6 +67,8 @@ static void test_whole_texels() {
 }
 
 /// The game's uv and depth of a point, zoomed as the refit does, looked up in the close-up: where its matrix puts it.
+/// The game draws its map half a texel in and its uv has that in it: checked to a fifth of the close-up's texels, of
+/// which half a game's texel is four.
 static void test_lookup() {
     WSModCloseUp close_up;
     CHECK(wsmod_close_up_place(GAME, PLAYER, 26.0f, 80.0f, TEXELS, &close_up));
@@ -76,9 +78,10 @@ static void test_lookup() {
     constexpr float zoom = 1.43f;
     constexpr float offset_u = -0.18f;
     constexpr float offset_v = -0.44f;
+    constexpr float drawn_at[2] = {0.5f / 4096, 0.25f / 4096}; // the game's are the same: told apart here
     float window[4];
     float depth[2];
-    wsmod_close_up_lookup(&close_up, zoom, offset_u, offset_v, window, depth);
+    wsmod_close_up_lookup(&close_up, zoom, offset_u, offset_v, drawn_at, window, depth);
     const float points[3][3] = {
             {PLAYER[0], PLAYER[1], PLAYER[2]}, {PLAYER[0] + 5, PLAYER[1] + 2, PLAYER[2] - 7},
             {PLAYER[0] - 9, PLAYER[1] - 1, PLAYER[2] + 3},
@@ -88,10 +91,10 @@ static void test_lookup() {
         float ours[3];
         through(GAME, points[i], game);
         through(matrix, points[i], ours);
-        const float u = zoom * (0.5f + game[0] * 0.5f) + offset_u;
-        const float v = zoom * (0.5f - game[1] * 0.5f) + offset_v;
-        CHECK(near(u * window[0] + window[1], 0.5f + ours[0] * 0.5f, 0.001f));
-        CHECK(near(v * window[0] + window[2], 0.5f - ours[1] * 0.5f, 0.001f));
+        const float u = zoom * (0.5f + game[0] * 0.5f + drawn_at[0]) + offset_u;
+        const float v = zoom * (0.5f - game[1] * 0.5f + drawn_at[1]) + offset_v;
+        CHECK(near(u * window[0] + window[1], 0.5f + ours[0] * 0.5f, 0.2f / (float)TEXELS));
+        CHECK(near(v * window[0] + window[2], 0.5f - ours[1] * 0.5f, 0.2f / (float)TEXELS));
         CHECK(near(game[2] * depth[0] + depth[1], ours[2], 0.001f));
     }
 }

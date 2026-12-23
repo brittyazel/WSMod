@@ -68,6 +68,7 @@ static struct {
     bool holds; ///< The characters of the game's map as it is now are in it.
     WSModCloseUp close_up; ///< In the clip space of the game's map as it is now.
     float player[3]; ///< Where the player is, in the view space of the camera they were drawn for.
+    float drawn_at[2]; ///< The top-left of the viewport the game draws its map through, as a part of its size.
 } g_map;
 
 /// The pass being split: its close-up, in its own clip space and in the game's map's, and the player.
@@ -247,6 +248,26 @@ static void give_targets_back(ID3D11DeviceContext* c) {
     WSMOD_RELEASE_CLEAR(g_game_depth);
 }
 
+/// Keeps where the game draws its map from the viewport it bound for the characters, for the lookup: it is half a
+/// texel in, which is several of ours. One that cannot be the map's is left out, and what was kept stays.
+static void keep_drawn_at() {
+    const D3D11_VIEWPORT* game = &g_game_viewport;
+    const bool of_the_map = game->Width >= 256.0f && game->Width == game->Height && fabsf(game->TopLeftX) <= 1.0f &&
+        fabsf(game->TopLeftY) <= 1.0f;
+    if (!of_the_map) {
+        return;
+    }
+    const float u = game->TopLeftX / game->Width;
+    const float v = game->TopLeftY / game->Height;
+    if (u == g_map.drawn_at[0] && v == g_map.drawn_at[1]) {
+        return;
+    }
+    g_map.drawn_at[0] = u;
+    g_map.drawn_at[1] = v;
+    wsmod_log("shadows: the game draws its shadow map %.2f, %.2f texels in, of %.0f; the character map's lookup allows "
+              "for it", (double)game->TopLeftX, (double)game->TopLeftY, (double)game->Width);
+}
+
 /// Draws the characters taken out (and those in both) with the game's runner, through the close-up, into our map.
 ///
 /// @param queue  The render queue, its list for the pass holding only them.
@@ -271,6 +292,7 @@ static void draw_characters(void* queue, const int32_t pass, const uint32_t mask
     g_drawing = true;
     (void)wsmod_pass_run_game_unsorted(queue, pass, mask);
     g_drawing = false;
+    keep_drawn_at();
     memcpy(g_items.renderer + RENDERER_TO_CLIP, game_matrix, sizeof game_matrix);
 
     // what the game bound last, since it keeps track of that and binds nothing twice
@@ -431,7 +453,7 @@ WSModShadowFilterCharacters wsmod_shadow_characters_for_filter(const WSModShadow
     }
     with.view = g_map.view;
     wsmod_close_up_lookup(&g_map.close_up, zoom ? zoom->scale : 1.0f, zoom ? zoom->offset_u : 0.0f,
-                          zoom ? zoom->offset_v : 0.0f, with.window, with.depth);
+                          zoom ? zoom->offset_v : 0.0f, g_map.drawn_at, with.window, with.depth);
     with.window[3] = CLOSE_UP_M / EDGE_M;
     memcpy(with.player, g_map.player, sizeof g_map.player);
     with.player[3] = GONE_M;
