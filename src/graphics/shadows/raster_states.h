@@ -17,7 +17,6 @@
 /// What a state has in place of the game's.
 typedef struct {
     INT depth_bias; ///< The constant depth bias, in steps of the map's depth.
-    bool unscissored; ///< No scissor rectangle clips it.
     bool flattened; ///< What is past the map's ends in depth is flattened onto them, not clipped.
 } WSModRasterChange;
 

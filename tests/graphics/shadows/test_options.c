@@ -11,9 +11,8 @@
 
 OPTIONS_READER(read_shadows, WSModShadowsOptions, wsmod_shadows_options_read)
 
-/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults, the
-/// offered map sizes (and 0) kept, another size in range ignored and remembered, and a map_size or
-/// shadow_darkness_percent out of range refused.
+/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults,
+/// and a shadow_distance_m or shadow_darkness_percent out of range refused.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_SHADOWS_DEFAULT_SETTINGS
@@ -21,17 +20,13 @@ static void test_options() {
     check_options("shadows", WSMOD_SHADOWS_KEYS, texts, read_shadows, sizeof(WSModShadowsOptions), false);
     check_split("shadows", WSMOD_SHADOWS_DEFAULT_SETTINGS, WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS);
 
-    // shadows: the sizes offered are kept, another size in range is not an error but the game's size is used
     WSModShadowsOptions shadows;
-    CHECK(read_options("shadows", "", read_shadows, &shadows, err, sizeof err) && shadows.map_size == 0 &&
-        shadows.shadow_darkness_percent == 30 && !shadows.map_size_ignored);
-    CHECK(read_options("shadows", "map_size = 16384\n", read_shadows, &shadows, err, sizeof err) &&
-        shadows.map_size == 16384 && !shadows.map_size_ignored);
-    CHECK(read_options("shadows", "map_size = 0\n", read_shadows, &shadows, err, sizeof err) &&
-        shadows.map_size == 0 && !shadows.map_size_ignored);
-    CHECK(read_options("shadows", "map_size = 5000\n", read_shadows, &shadows, err, sizeof err) &&
-        shadows.map_size == 0 && shadows.map_size_ignored == 5000);
-    CHECK(rejects("shadows", read_shadows, "map_size = 16385\n", "line 2: map_size"));
+    CHECK(read_options("shadows", "", read_shadows, &shadows, err, sizeof err) && shadows.shadow_distance_m == 70 &&
+        shadows.shadow_darkness_percent == 30);
+    CHECK(read_options("shadows", "shadow_distance_m = 45\n", read_shadows, &shadows, err, sizeof err) &&
+        shadows.shadow_distance_m == 45);
+    CHECK(rejects("shadows", read_shadows, "shadow_distance_m = 44\n", "line 2: shadow_distance_m"));
+    CHECK(rejects("shadows", read_shadows, "shadow_distance_m = 81\n", "line 2: shadow_distance_m"));
     CHECK(rejects("shadows", read_shadows, "shadow_darkness_percent = 101\n", "line 2: shadow_darkness_percent"));
 }
 

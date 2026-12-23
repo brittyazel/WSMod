@@ -1,8 +1,7 @@
 // shadow_switch - turns the shadows feature off and on while the game runs: off while wsmod\shadows_off is there
 //
-// The game's shadows are then as without the feature, but for the size of the map's texture (map_size), which is only
-// made once. It changes between frames, so that a frame's map is drawn and read the same way. Every call is on the
-// thread that renders.
+// The game's shadows are then as without the feature. It changes between frames, so that a frame's map is drawn and
+// read the same way. Every call is on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

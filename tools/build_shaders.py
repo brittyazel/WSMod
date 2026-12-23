@@ -30,8 +30,8 @@ SHADERS = [
         ('apply_ps', 'ps_5_0', 'ssao_apply_ps'),
         ('direct_ps', 'ps_5_0', 'ssao_direct_ps'),
     ]),
-    ('src/graphics/shadows/shadow_refit.hlsl', 'src/graphics/shadows/shadow_refit_shaders.h', [
-        ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
+    ('src/graphics/shadows/shadow_lighting.hlsl', 'src/graphics/shadows/shadow_lighting_shaders.h', [
+        ('unshadowed_cs', 'cs_5_0', 'shadows_unshadowed_cs'),
     ]),
     ('src/graphics/shadows/shadow_filter.hlsl', 'src/graphics/shadows/shadow_filter_shaders.h', [
         ('filter_ps', 'ps_5_0', 'shadows_filter_ps'),

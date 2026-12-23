@@ -7,6 +7,7 @@
 #include "shadow_filter.h"
 
 #include "shadow_cost.h"
+#include "shadow_distance.h"
 #include "shadow_filter_shaders.h"
 
 #include "../../platform/com.h"
@@ -53,7 +54,8 @@ typedef struct {
     float scenery; // 1: the scenery map is bound as t12
     float scenery_window[4]; // the same two for the scenery map
     float scenery_depth[2];
-    float unused[2];
+    float reach; // cb1[14].w for how far shadows show: 1 over the distance squared; 0: the game's
+    float unused;
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
@@ -330,9 +332,9 @@ void wsmod_shadow_filter_frame_end() {
     wsmod_frame_fresh_frame_end(&g_res.copy_freshness);
 }
 
-/// The pixel-shader slots the filter's passes bind their own objects in: b1-b3, t10-t15 and s10-s11.
+/// The pixel-shader slots the filter's passes bind their own objects in: b2-b3, t10-t15 and s10-s11.
 static const WSModD3D11PassSlots PASS_SLOTS = {
-        .constants = {.first = 1, .count = 3}, .textures = {.first = 10, .count = 6},
+        .constants = {.first = 2, .count = 2}, .textures = {.first = 10, .count = 6},
         .samplers = {.first = 10, .count = 2},
     };
 
@@ -403,13 +405,12 @@ static ID3D11ShaderResourceView* overview_of(ID3D11DeviceContext* c, Overview* o
     return overview->view[1];
 }
 
-/// The filter's passes, as needed: the shadow (from the lighting's own cb0, t2, t3 and t9, still bound, and our cb1
-/// copy), then the copy of the G-buffer texture with it in its blue. The pipeline's state is put back.
+/// The filter's passes, as needed: the shadow (from the lighting's own cb0, cb1, t2, t3 and t9, still bound), then the
+/// copy of the G-buffer texture with it in its blue. The pipeline's state is put back.
 ///
 /// @param c           The immediate context, at the lighting draw.
-/// @param rows        The refit's copy of the lighting's cb1, bound as b1.
 /// @param maps        The maps of what is around the player.
-static void run_passes(ID3D11DeviceContext* c, ID3D11Buffer* rows, const WSModShadowFilterMaps* maps) {
+static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps) {
     g_res.in_passes = true;
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
@@ -417,13 +418,14 @@ static void run_passes(ID3D11DeviceContext* c, ID3D11Buffer* rows, const WSModSh
     const D3D11_VIEWPORT viewport = {
             .Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height, .MaxDepth = 1.0f,
         };
-    ID3D11Buffer* const constants[2] = {rows, g_res.settings};
     wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &viewport);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 2, constants);
+    ID3D11DeviceContext_PSSetConstantBuffers(c, 2, 1, &g_res.settings);
     ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_res.sampler);
     FilterSettings values = g_res.values;
     values.characters = maps->characters.view ? 1.0f : 0.0f;
     values.scenery = maps->scenery.view ? 1.0f : 0.0f;
+    const float distance_m = wsmod_shadow_distance();
+    values.reach = distance_m > 0.0f ? 1.0f / (distance_m * distance_m) : 0.0f;
     memcpy(values.character_window, maps->characters.window, sizeof values.character_window);
     memcpy(values.character_depth, maps->characters.depth, sizeof values.character_depth);
     memcpy(values.scenery_window, maps->scenery.window, sizeof values.scenery_window);
@@ -502,12 +504,31 @@ static bool covers(ID3D11DeviceContext* c, const UINT width, const UINT height) 
         fabsf(viewports[0].Width - (float)width) <= 1 && fabsf(viewports[0].Height - (float)height) <= 1;
 }
 
+/// The lighting draw's t3, if it is the hardware depth (the variants that read it there): a single-sample texture made
+/// to be a depth target.
+///
+/// @param c  The immediate context, at the draw.
+/// @return Its view, with a reference; nullptr if t3 is empty or something else.
+static ID3D11ShaderResourceView* hardware_depth(ID3D11DeviceContext* c) {
+    ID3D11ShaderResourceView* depth = nullptr;
+    ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)depth, &desc);
+    const bool is_depth = texture && (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0 && desc.SampleDesc.Count == 1;
+    WSMOD_RELEASE(texture);
+    if (!is_depth) {
+        WSMOD_RELEASE(depth);
+        return nullptr;
+    }
+    return depth;
+}
+
 /// Gives the draw the copy that holds the shadow, if it reads the hardware depth and lights the whole target.
-bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, ID3D11Buffer* rows,
-                              const WSModShadowFilterMaps* maps) {
+bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps) {
     if (!make_objects()) {
         return false;
     }
+    ID3D11ShaderResourceView* depth = hardware_depth(c);
     ID3D11ShaderResourceView* gbuffer = nullptr;
     ID3D11ShaderResourceView* map = nullptr;
     ID3D11SamplerState* sampler = nullptr;
@@ -524,7 +545,7 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* 
             wsmod_frame_fresh_lost(&g_res.shadow_freshness);
         }
         WSMOD_RELEASE(depth_resource);
-        run_passes(c, rows, maps);
+        run_passes(c, maps);
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.copy_view);
         g_saved_gbuffer = gbuffer; // keeps the reference until after_draw
         gbuffer = nullptr;
@@ -539,6 +560,7 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* 
                       (double)(FILTER_MAX_RADIUS_M * 100));
         }
     }
+    WSMOD_RELEASE(depth);
     WSMOD_RELEASE(gbuffer);
     WSMOD_RELEASE(map);
     WSMOD_RELEASE(sampler);
@@ -608,11 +630,6 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
     g_device = device;
     g_context1 = context1;
     g_ambient = ambient;
-}
-
-/// Makes the objects the first time.
-bool wsmod_shadow_filter_ready() {
-    return make_objects();
 }
 
 /// Puts the game's t2 back.

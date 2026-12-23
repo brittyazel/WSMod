@@ -81,18 +81,14 @@ void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]);
 /// @return False if they do not see along the same rays at the same scale: the close-up is left as it was.
 [[nodiscard]] bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const float to[4][4]);
 
-/// Call to learn how a lookup into the game's map, zoomed by the refit, becomes one into the close-up:
+/// Call to learn how a lookup into the game's map becomes one into the close-up:
 /// uv * window[0] + (window[1], window[2]), and depth * depth[0] + depth[1].
 ///
 /// @param close_up  The close-up.
-/// @param zoom      The refit's scale of the game's uv (1 without).
-/// @param offset_u  What it adds to u after that.
-/// @param offset_v  What it adds to v.
 /// @param drawn_at  Where the game draws its map: its viewport's top-left as a part of its size (half a texel). The
 ///                  game's lookup allows for it; the close-up is drawn without one.
 /// @param window    Receives the three numbers for the uv, and 0.
 /// @param depth     Receives the two for the depth.
-void wsmod_close_up_lookup(const WSModCloseUp* close_up, float zoom, float offset_u, float offset_v,
-                           const float drawn_at[2], float window[4], float depth[2]);
+void wsmod_close_up_lookup(const WSModCloseUp* close_up, const float drawn_at[2], float window[4], float depth[2]);
 
 #endif

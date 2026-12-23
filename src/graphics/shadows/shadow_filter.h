@@ -48,22 +48,14 @@ typedef struct {
 /// @param ambient   How much of the sky's light a shadow takes away (shadow_darkness_percent / 100).
 void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, float ambient);
 
-/// Makes the filter's shaders, settings buffer and states the first time.
+/// At a lighting draw that reads the map: if it reads the hardware depth and lights the whole target, works the shadow
+/// out (as needed) and gives the draw the G-buffer copy that holds it, as its t2.
 ///
-/// @return False if any of them failed, now or before (logged then): the game's own filter stays.
-[[nodiscard]] bool wsmod_shadow_filter_ready();
-
-/// At a lighting draw that reads the map, once the refit's rows are made: if it reads the hardware depth and lights
-/// the whole target, works the shadow out (as needed) and gives the draw the G-buffer copy that holds it, as its t2.
-///
-/// @param c           The immediate context, at the lighting draw.
-/// @param depth       The draw's hardware depth (its t3, if it is a depth texture). May be nullptr: not filtered.
-/// @param rows        The refit's copy of the lighting's cb1, bound to the filter's passes.
-/// @param maps        The maps of what is around the player.
-/// @return True if the draw now reads our shadow: it must get the refit's unshadowed rows as its cb1, and
-///         wsmod_shadow_filter_after_draw must follow it.
-[[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth,
-                                            ID3D11Buffer* rows, const WSModShadowFilterMaps* maps);
+/// @param c     The immediate context, at the lighting draw.
+/// @param maps  The maps of what is around the player.
+/// @return True if the draw now reads our shadow: it must be given constants without the game's own lookup
+///         (shadow_lighting), and wsmod_shadow_filter_after_draw must follow it.
+[[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps);
 
 /// Whether the filter works the sun's shadow out in these frames: only it reads the character map, so without it the
 /// characters must stay in the game's.

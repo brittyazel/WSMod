@@ -1,9 +1,9 @@
 // shadows - the game's sun shadows
 //
 // The game renders one sun shadow map and spreads it over far more ground than its shadows reach, so they come out
-// soft. This feature fits the map to the ground the shadows reach (the refit), works the shadow out with a filter of
-// its own, lets shadows darken the sky's light too (with a map of the characters near the player), and hides the blob
-// shadow under each character.
+// soft. This feature gives what is near the player finer maps of its own, works the shadow out with a filter of its
+// own, shows shadows further away, lets them darken the sky's light too, and hides the blob shadow under each
+// character.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

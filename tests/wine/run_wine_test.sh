@@ -474,24 +474,23 @@ expect "ssao: the removed half_resolution is reported, not fatal" "$DIR/wsmod.lo
 printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_cost = yes' > "$SETTINGS"
 run_again stdout6h.txt
 expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light"
-expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: the game's map, shadows 30% dark, debug_log_cost"
+expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: to 70 m, 30% dark, debug_log_cost"
 expect "ssao and shadows: D3D11CreateDevice is hooked" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "ok   ssao and shadows: D3D11CreateDevice is hooked once"; else echo "FAIL ssao and shadows: D3D11CreateDevice is hooked once"; fail=1; fi
-printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_darkness_percent = 45' 'map_size = 8192' > "$SETTINGS"
+printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_darkness_percent = 45' 'shadow_distance_m = 60' > "$SETTINGS"
 run_again stdout6i.txt
-expect "shadows: shadow_darkness_percent and map_size are read" "$DIR/wsmod.log" "shadows: a map of 8192x8192, shadows 45% dark"
+expect "shadows: shadow_darkness_percent and shadow_distance_m are read" "$DIR/wsmod.log" "shadows: to 60 m, 45% dark"
 expect "shadows: a removed setting is reported, not fatal" "$DIR/wsmod.log" "[shadows] line 4: unknown key 'refit', ignored"
-printf '%s\n' '[shadows]' 'enabled = yes' 'map_size = 0' 'shadow_ambient_percent = 45' > "$SETTINGS"
+printf '%s\n' '[shadows]' 'enabled = yes' 'map_size = 0' > "$SETTINGS"
 run_again stdout6l.txt
-expect "shadows: map_size = 0 keeps the game's map" "$DIR/wsmod.log" "shadows: the game's map, shadows 30% dark"
-expect "shadows: the old shadow_ambient_percent is reported, not read" "$DIR/wsmod.log" "[shadows] line 5: unknown key 'shadow_ambient_percent', ignored"
+expect "shadows: the removed map_size is reported, not fatal" "$DIR/wsmod.log" "[shadows] line 4: unknown key 'map_size', ignored"
 printf '%s\n' '[shadows]' 'enabled = yes' 'debug_log_cost = yes' > "$SETTINGS"
 run_again stdout6n.txt
-expect "shadows: debug_log_cost is read" "$DIR/wsmod.log" "shadows 30% dark, debug_log_cost"
+expect "shadows: debug_log_cost is read" "$DIR/wsmod.log" "shadows: to 70 m, 30% dark, debug_log_cost"
 printf '%s\n' '[shadows]' 'enabled = yes' 'shadow_darkness_percent = 101' > "$SETTINGS"
 run_again stdout6m.txt
 expect "shadows: a darkness past 100% is rejected"   "$DIR/wsmod.log" "shadows: [shadows] rejected, nothing changed"
-expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shadows: a map of"
+expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shadows: to "
 printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt
 expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 4: unknown key 'show_ao', ignored"

@@ -9,7 +9,7 @@
 #include "pass_items.h"
 #include "raster_states.h"
 #include "scenery_age.h"
-#include "shadow_map_pass.h"
+#include "shadow_distance.h"
 #include "shadow_switch.h"
 
 #include "../../platform/com.h"
@@ -146,7 +146,6 @@ static bool make_map(Map* map) {
             .Format = DXGI_FORMAT_R16_UNORM, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
             .Texture2D = {.MipLevels = 1},
         };
-    // made without the hook: texture_making would take it for the game's shadow map and make it map_size across
     return SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &map->texture)) &&
         SUCCEEDED(ID3D11Device_CreateDepthStencilView(g_device, (ID3D11Resource*)map->texture, &target,
             &map->target)) &&
@@ -322,7 +321,6 @@ static void keep_drawn_at() {
 static void draw_map(const Map* map, const WSModCloseUp* close_up, void* queue, const int32_t pass,
                      const uint32_t mask) {
     ID3D11DeviceContext* c = g_immediate;
-    wsmod_shadow_map_pass_end(c); // the game's own viewport and rasterizer state go back first
     UINT viewports = 1;
     ID3D11DeviceContext_RSGetViewports(c, &viewports, &g_game_viewport);
     ID3D11DeviceContext_RSGetState(c, &g_game_raster);
@@ -388,7 +386,8 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     const bool draw_rest = !g_alone;
     g_items.item_count = 0;
     const uint8_t* scene = wsmod_scene_view_world();
-    if (!g_device || !scene || (!g_alone && !wsmod_scene_view_shadow_camera(scene))) {
+    const WSModShadowCamera* camera = scene ? wsmod_scene_view_shadow_camera(scene) : nullptr;
+    if (!g_device || !scene || (!g_alone && !camera)) {
         return draw_rest;
     }
     float to_clip[4][4];
@@ -399,6 +398,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() &&
             wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip);
         memcpy(g_map_clip, to_clip, sizeof g_map_clip);
+        wsmod_shadow_distance_map_drawn(to_clip, camera->eye);
         g_map_clip_known = true;
     }
     if (wsmod_shadow_switch_off() || !wsmod_shadow_filter_works() || !have_maps()) {
@@ -552,7 +552,7 @@ static ID3D11RasterizerState* bind_our_raster(ID3D11DeviceContext* c, ID3D11Rast
     ID3D11RasterizerState_GetDesc(game, &desc);
     const MapKind* kind = g_drawing->kind;
     const WSModRasterChange change = {
-            .depth_bias = desc.DepthBias > 0 ? kind->depth_bias : 0, .unscissored = true, .flattened = kind->flattened,
+            .depth_bias = desc.DepthBias > 0 ? kind->depth_bias : 0, .flattened = kind->flattened,
         };
     ID3D11RasterizerState* ours = wsmod_raster_states_get(g_device, game, change);
     if (ours) {
@@ -616,17 +616,15 @@ void wsmod_shadow_characters_before_recorded_draw(ID3D11DeviceContext* c, ID3D11
 
 /// A map's lookup, for the filter: its view only while it holds something.
 ///
-/// @param map   The map.
-/// @param zoom  The refit's zoom the game's map was drawn with; nullptr: not zoomed.
+/// @param map  The map.
 /// @return How the filter reads it.
-static WSModShadowFilterMap for_filter(const Map* map, const WSModShadowZoom* zoom) {
+static WSModShadowFilterMap for_filter(const Map* map) {
     WSModShadowFilterMap with = {};
     if (!g_on || !map->holds) {
         return with;
     }
     with.view = map->view;
-    wsmod_close_up_lookup(&map->close_up, zoom ? zoom->scale : 1.0f, zoom ? zoom->offset_u : 0.0f,
-                          zoom ? zoom->offset_v : 0.0f, g_drawn_at, with.window, with.depth);
+    wsmod_close_up_lookup(&map->close_up, g_drawn_at, with.window, with.depth);
     with.window[3] = map->kind->size_m / map->kind->edge_m;
     with.size_m = map->kind->size_m;
     memcpy(with.used, map->used, sizeof with.used);
@@ -635,9 +633,9 @@ static WSModShadowFilterMap for_filter(const Map* map, const WSModShadowZoom* zo
 }
 
 /// Both maps' lookups.
-WSModShadowFilterMaps wsmod_shadow_characters_for_filter(const WSModShadowZoom* zoom) {
+WSModShadowFilterMaps wsmod_shadow_characters_for_filter() {
     const WSModShadowFilterMaps with = {
-            .characters = for_filter(&g_characters, zoom), .scenery = for_filter(&g_scenery, zoom),
+            .characters = for_filter(&g_characters), .scenery = for_filter(&g_scenery),
         };
     return with;
 }

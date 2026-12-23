@@ -7,8 +7,7 @@
 // crisp enough to show it, are drawn in every frame all the same, into a map of their own, and what else is around the
 // player in the frames that use the map again, into another (shadow_characters).
 // reuse_rule says in which frames; game/scene_view leaves the render out and puts back what the last one left. The
-// zoom (shadow_refit) is fixed as the map is drawn, so it stays the one the map was drawn with; the filter runs
-// every frame as before.
+// filter runs every frame as before.
 //
 // The file wsmod\reuse_shadow_map_off has the map drawn every frame while it is there, to compare. With debug_log_cost,
 // how often it was drawn, and why, is logged every 10 seconds.

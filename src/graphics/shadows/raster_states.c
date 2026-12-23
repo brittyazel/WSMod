@@ -28,7 +28,6 @@ static ID3D11RasterizerState* state_locked(ID3D11Device* device, ID3D11Rasterize
                                            const WSModRasterChange change) {
     for (size_t i = 0; i < STATES; i++) {
         if (g_states[i].game == game && g_states[i].change.depth_bias == change.depth_bias &&
-            g_states[i].change.unscissored == change.unscissored &&
             g_states[i].change.flattened == change.flattened) {
             return g_states[i].ours;
         }
@@ -36,9 +35,7 @@ static ID3D11RasterizerState* state_locked(ID3D11Device* device, ID3D11Rasterize
     D3D11_RASTERIZER_DESC desc;
     ID3D11RasterizerState_GetDesc(game, &desc);
     desc.DepthBias = change.depth_bias;
-    if (change.unscissored) {
-        desc.ScissorEnable = FALSE;
-    }
+    desc.ScissorEnable = FALSE; // the game's rectangle is for its own map
     if (change.flattened) {
         desc.DepthClipEnable = FALSE;
     }

@@ -22,16 +22,14 @@ typedef struct {
 struct WSModD3D11Readback {
     size_t count;
     size_t next; ///< The slot begin() hands out next; the oldest on its way is from here on.
-    bool buffers; ///< The slots are buffers (wsmod_d3d11_readback_buffer may be asked).
     Slot slots[];
 };
 
 /// Makes an empty readback of `slots` slots.
 ///
-/// @param slots    How many.
-/// @param buffers  Whether they will be buffers.
+/// @param slots  How many.
 /// @return The readback, or nullptr without memory (or with no slots).
-static WSModD3D11Readback* allocate(const size_t slots, const bool buffers) {
+static WSModD3D11Readback* allocate(const size_t slots) {
     if (slots == 0) {
         return nullptr;
     }
@@ -40,34 +38,13 @@ static WSModD3D11Readback* allocate(const size_t slots, const bool buffers) {
         return nullptr;
     }
     readback->count = slots;
-    readback->buffers = buffers;
-    return readback;
-}
-
-/// Makes a staging buffer for each slot; on any failure gives back what was made.
-WSModD3D11Readback* wsmod_d3d11_readback_create_buffers(ID3D11Device* device, const UINT bytes, const size_t slots) {
-    WSModD3D11Readback* readback = allocate(slots, true);
-    if (!readback) {
-        return nullptr;
-    }
-    const D3D11_BUFFER_DESC desc = {
-            .ByteWidth = bytes, .Usage = D3D11_USAGE_STAGING, .CPUAccessFlags = D3D11_CPU_ACCESS_READ,
-        };
-    for (size_t i = 0; i < slots; i++) {
-        ID3D11Buffer* buffer = nullptr;
-        if (FAILED(ID3D11Device_CreateBuffer(device, &desc, nullptr, &buffer)) || !buffer) {
-            wsmod_d3d11_readback_destroy(readback);
-            return nullptr;
-        }
-        readback->slots[i].resource = (ID3D11Resource*)buffer; // keeps the reference
-    }
     return readback;
 }
 
 /// Makes a staging texture like `desc` for each slot; on any failure gives back what was made.
 WSModD3D11Readback* wsmod_d3d11_readback_create_textures(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
                                                          const size_t slots) {
-    WSModD3D11Readback* readback = allocate(slots, false);
+    WSModD3D11Readback* readback = allocate(slots);
     if (!readback) {
         return nullptr;
     }
@@ -113,14 +90,6 @@ ID3D11Resource* wsmod_d3d11_readback_resource(const WSModD3D11Readback* readback
         return nullptr;
     }
     return readback->slots[slot].resource;
-}
-
-/// The slot's resource as a buffer, or nullptr for no slot or if the readback's slots are textures.
-ID3D11Buffer* wsmod_d3d11_readback_buffer(const WSModD3D11Readback* readback, const int slot) {
-    if (!readback || !readback->buffers || slot == WSMOD_D3D11_READBACK_NONE) {
-        return nullptr;
-    }
-    return (ID3D11Buffer*)readback->slots[slot].resource;
 }
 
 /// Sets the slot's fence, marks it on its way and moves on to the next.

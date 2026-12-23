@@ -35,7 +35,7 @@ cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound
     float4 depth_to_distance;
 };
 
-cbuffer Light : register(b1) { // the lighting's cb1, as refit_cs made it into `result` (a fade, not NO_LOOKUP)
+cbuffer Light : register(b1) { // the lighting's cb1, as the game bound it
     float4 light[15];
 };
 
@@ -55,7 +55,8 @@ cbuffer Filter : register(b2) {
     float scenery; // 1: t12 is the scenery map
     float4 scenery_window; // as the characters'
     float2 scenery_depth;
-    float2 unused;
+    float reach; // light[14].w for how far shadows show; 0: the game's, and never less far than that
+    float unused;
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -109,6 +110,13 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 // (8x8 for wider ones was tried: it needs so many registers that each pixel cost more, settled ones too)
 
 #define TILE 32 // texels of a map, each way, to a texel of its overview
+
+/// How shadows fade out with the distance: they are gone where its square times this is 1.
+///
+/// @return It.
+float faded_by() {
+    return reach > 0 ? min(reach, light[14].w) : light[14].w;
+}
 
 /// The depth nearer the light of two.
 ///
@@ -541,7 +549,7 @@ float4 blocks_ps(const float4 position : SV_Position) : SV_Target {
         off_m = max(off_m, abs(dot(normal, at - view)));
         nearest = min(nearest, length(at));
     }
-    float fade = nearest * nearest * light[14].w;
+    float fade = nearest * nearest * faded_by();
     if (fade >= 1) {
         return 0; // all of it beyond the shadows' reach
     }
@@ -744,7 +752,7 @@ Shares settled(const float3 said) {
 /// @param view    The pixel's view-space position.
 /// @return The shadow (1: lit), and the share of the sky light left.
 float2 result_of(const Shares shares, const float baked, const float3 view) {
-    float fade = dot(view, view) * light[14].w;
+    float fade = dot(view, view) * faded_by();
     fade = min(fade * fade, 1);
     // what is high up fades out of the scenery's shadow in the sunlight too: it is in the game's map there
     const float around = 1 - (1 - shares.around.x) * shares.around.y;

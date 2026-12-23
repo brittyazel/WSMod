@@ -41,7 +41,6 @@
 
 #include "reuse_rule.h"
 #include "shadow_filter.h"
-#include "shadow_zoom.h"
 
 #define COBJMACROS
 #include <windows.h>
@@ -60,7 +59,7 @@ void wsmod_shadow_characters_device_made(ID3D11Device* device, ID3D11DeviceConte
 /// Call when the game replaces its device.
 void wsmod_shadow_characters_device_lost();
 
-/// Whether the characters alone are being rendered: the game's map must keep what it holds, and its zoom.
+/// Whether the characters alone are being rendered: the game's map must keep what it holds.
 ///
 /// @return True while they are.
 [[nodiscard]] bool wsmod_shadow_characters_alone();
@@ -101,8 +100,7 @@ void wsmod_shadow_characters_before_recorded_draw(ID3D11DeviceContext* c, ID3D11
 
 /// Call at a lighting draw that reads the map, for the filter.
 ///
-/// @param zoom  The refit's zoom the game's map was drawn with; nullptr: not zoomed.
 /// @return The two maps and how they are looked up; no view for one that holds nothing.
-[[nodiscard]] WSModShadowFilterMaps wsmod_shadow_characters_for_filter(const WSModShadowZoom* zoom);
+[[nodiscard]] WSModShadowFilterMaps wsmod_shadow_characters_for_filter();
 
 #endif

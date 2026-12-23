@@ -15,10 +15,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// `map_size` when it is not set: the game's size, by its own shadow setting. What is near has maps of its own.
-#define WSMOD_SHADOWS_DEFAULT_MAP_SIZE 0
-/// The largest `map_size` accepted (0, 4096, 8192 or 16384 are used; others mean 0).
-#define WSMOD_SHADOWS_MAX_MAP_SIZE 16384
+/// `shadow_distance_m` when it is not set: about as far as the game's map goes, whichever way the camera looks.
+#define WSMOD_SHADOWS_DEFAULT_DISTANCE_M 70
+/// The smallest `shadow_distance_m` accepted: the game's own distance.
+#define WSMOD_SHADOWS_MIN_DISTANCE_M 45
+/// The largest: the game's map never goes further.
+#define WSMOD_SHADOWS_MAX_DISTANCE_M 80
 /// `shadow_darkness_percent` when it is not set: how much of the sky's light a shadow takes away too.
 #define WSMOD_SHADOWS_DEFAULT_DARKNESS_PERCENT 30
 /// The largest `shadow_darkness_percent` accepted (the smallest is 0).
@@ -29,27 +31,26 @@ extern const char* const WSMOD_SHADOWS_KEYS[];
 
 /// The settings read from the [shadows] section.
 typedef struct {
-    uint32_t map_size; ///< The shadow map's size: 0 (the game's), 4096, 8192 or 16384.
-    uint32_t map_size_ignored; ///< A map_size that is in range but none of those, so 0 was used; 0 if none.
+    uint32_t shadow_distance_m; ///< How far from the camera shadows show, in metres, where the map goes that far.
     uint32_t shadow_darkness_percent; ///< How much of the sky's light a shadow takes away, in percent.
     bool debug_log_cost; ///< Log the GPU and CPU time.
 } WSModShadowsOptions;
 
 /// The comment written above the [shadows] line in a new settings.ini.
 #define WSMOD_SHADOWS_DESCRIPTION \
-    "# On by default. Sharper sun shadows: the game spreads its one shadow map over far more ground than its\n" \
-    "# shadows reach, so they come out soft. This fits the map to where shadows are drawn and smooths their\n" \
-    "# edges, lets shadows darken the sky's light too (characters' and other low things', not tree canopies'),\n" \
-    "# and leaves out the soft dark disc the game draws under each character.\n"
+    "# On by default. Sharper sun shadows: what is near you has shadow maps of its own, finer than the game's,\n" \
+    "# and every shadow's edge is smoothed. Shadows show further than the game's, darken the sky's light too\n" \
+    "# (characters' and other low things', not tree canopies'), and the soft dark disc the game draws under each\n" \
+    "# character is left out.\n"
 
 /// The text of the [shadows] section for a new settings.ini, without the [shadows] line. It reads back as the
 /// defaults; a test checks that.
 #define WSMOD_SHADOWS_DEFAULT_SETTINGS \
-    "# the size of the game's shadow map, in texels across. 0 = the game's own, by its shadow setting (at most\n" \
-    "# 4096). It gives the shadows more than about 40 m away and those of tall trees; what is nearer has sharper\n" \
-    "# maps of its own. Larger is sharper there, and takes more video memory (8192: 128 MB, 16384: 512 MB).\n" \
-    "# 0, 4096, 8192 or 16384\n" \
-    "map_size = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_MAP_SIZE) "\n" \
+    "# how far from the camera shadows show, in metres (" WSMOD_INI_TEXT(WSMOD_SHADOWS_MIN_DISTANCE_M) \
+    ", the game's own, to " WSMOD_INI_TEXT(WSMOD_SHADOWS_MAX_DISTANCE_M) "). Further costs a little\n" \
+    "# more; they are as sharp at any distance. The game's shadow map ends 50 to 75 m away, by which way the\n" \
+    "# camera looks, and they with it\n" \
+    "shadow_distance_m = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_DISTANCE_M) "\n" \
     "# how dark shadows are, in percent of the sky's light they take away as well as the sun's: 0 leaves them\n" \
     "# faint where the sun is weak. Those of characters and low things near you also under a tree's canopy.\n" \
     "# Fully only with ssao on (it draws the shaders that apply it). 0-" \
@@ -62,8 +63,7 @@ typedef struct {
     "# CPU time the features' hooks take, every 10 seconds\n" \
     "debug_log_cost = no\n"
 
-/// Call with the feature's section to get its settings. Unset keys keep their defaults. A map_size in range that
-/// is not one of the sizes offered is not an error: map_size becomes 0 and map_size_ignored says what was asked.
+/// Call with the feature's section to get its settings. Unset keys keep their defaults.
 ///
 /// @param section   The [shadows] section.
 /// @param out       Receives the settings.
