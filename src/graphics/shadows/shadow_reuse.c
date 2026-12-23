@@ -5,6 +5,8 @@
 
 #include "shadow_reuse.h"
 
+#include "shadow_switch.h"
+
 #include "reuse_rule.h"
 
 #include "../../platform/clock.h"
@@ -62,7 +64,7 @@ static bool use_again(const bool kept, const float* inverse, const float* projec
     camera.projection[1] = projection[5];
     const WSModShadowReuseAnswer answer = wsmod_reuse_rule_step(&g_reuse, &camera,
                                                                   wsmod_clock_ms(wsmod_clock_ticks()),
-                                                                  kept && !g_off_switch.on);
+                                                                  kept && !g_off_switch.on && !wsmod_shadow_switch_off());
     g_answers[answer]++;
     log_counts(now_ms);
     return answer == WSMOD_SHADOW_REUSED;

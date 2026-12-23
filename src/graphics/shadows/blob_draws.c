@@ -5,6 +5,8 @@
 
 #include "blob_draws.h"
 
+#include "shadow_switch.h"
+
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
@@ -51,7 +53,7 @@ static uint64_t draw_blobs_detour(uint8_t* scene, const uint64_t passed_on, cons
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("shadows: the blob shadows are %s", g_off_switch.on ? "drawn" : "left out again");
     }
-    if (g_map_bound && now_ms - g_map_bound_ms < MAP_IN_USE_MS && !g_off_switch.on) {
+    if (g_map_bound && now_ms - g_map_bound_ms < MAP_IN_USE_MS && !g_off_switch.on && !wsmod_shadow_switch_off()) {
         return 0;
     }
     return g_real_draw_blobs(scene, passed_on, kind);

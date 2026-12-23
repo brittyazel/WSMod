@@ -42,13 +42,12 @@ cbuffer Filter : register(b2) {
     float ambient; // how much of the sky light a full shadow takes away too (0-1)
     float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
     float characters; // 1: t11 is the character map: the characters around the player are in it, not in the map
-    float character_fade; // how much of their darker share fades out over each metre before character_from.w
+    float character_radius_m; // radius_m and penumbra_per_m for the characters' shadows
     float4 character_window; // the character map's uv from the map's: uv * .x + .yz (a window around the player); and
                              // how much of it fades in over each unit of that uv from its sides
-    float4 character_from; // the player (view space), and how far from it, in metres, their darker share is gone
     float2 character_depth; // the character map's depth from the map's: depth * .x + .y
-    float character_radius_m; // radius_m and penumbra_per_m for the characters' shadows
     float character_penumbra_per_m;
+    float unused;
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -236,6 +235,7 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     float radius_uv = radius_m * uv_per_m;
     float takes_sky = 1; // how much of the shadow takes sky light too
     bool shaded = true;
+    bool all_shaded = false;
     if (penumbra_per_m > 0 || by_height) {
         // what casts the shadow: the taps that would shade the point, and their mean depth
         const float search_uv = max_radius_m * uv_per_m;
@@ -252,6 +252,7 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
                 count += 1;
             }
         }
+        all_shaded = count == TAPS; // well inside a shadow: the filter's disk, no wider than this one, is too
         shaded = count > 0; // else nothing near in the map casts a shadow on it
         const float gap_m = shaded ? max((map.z - sum / count) * blocked_sign, 0) / depth_per_m : 0;
         if (penumbra_per_m > 0) {
@@ -266,8 +267,8 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     }
     // never narrower than 1.5 of the map's texels: a camera zoomed far out spreads the map wider, its texels grow
     radius_uv = max(radius_uv, MIN_RADIUS_TEXELS / size.x);
-    float lit = 1;
-    [branch] if (shaded) {
+    float lit = all_shaded ? 0 : 1;
+    [branch] if (shaded && !all_shaded) {
         float sum = 0;
         [unroll]
         for (uint i = 0; i < TAPS; i++) {
@@ -279,12 +280,11 @@ float2 filter_ps(const float4 position : SV_Position) : SV_Target {
     }
     float sky = lerp(1, lerp(1, lit, takes_sky), ambient); // the share of the sky light left
     [branch] if (characters > 0) {
-        // the characters around the player are not in the map. Near the player their shadow takes sky light whatever
-        // its height, so it shows under a tree's canopy too, where there is no sun; that fades out with the distance
-        // from the player to what it falls on, down to what its height gives it, as everything else's
+        // the characters around the player are not in the map: where it holds only a tree's canopy, too high up to take
+        // sky light, theirs still takes it, by its own height. (It took it whatever its height near the player, fading
+        // out from 5 to 8 m: the shadow of a tall one, or of a tree to harvest, came and went as the player walked.)
         const float2 near_by = character_shadow(map, slope, turn, uv_per_m, depth_per_m);
-        const float away = distance(view.xyz, character_from.xyz);
-        const float share = max(saturate((character_from.w - away) * character_fade), by_height ? near_by.y : 1);
+        const float share = by_height ? near_by.y : 1;
         sky = min(sky, lerp(1, near_by.x, ambient * share));
         lit = min(lit, near_by.x);
     }

@@ -42,6 +42,7 @@
 #include "shadow_map_pass.h"
 #include "shadow_refit.h"
 #include "shadow_reuse.h"
+#include "shadow_switch.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/constants.h"
@@ -269,8 +270,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     }
     wsmod_shadow_log_lighting(c, shader, g_shadow_texture);
     wsmod_shadow_cost_lit();
+    const bool off = wsmod_shadow_switch_off();
+    if (off && !wsmod_shadow_refit_zoom()) {
+        return nullptr; // the map is the game's own: so is its lookup
+    }
     if (wsmod_shadow_refit_lighting(c)) {
-        const bool filtered = filter_lighting(c);
+        const bool filtered = !off && filter_lighting(c);
         wsmod_shadow_refit_bind(c, filtered);
     }
     return nullptr;
@@ -400,6 +405,7 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* ses
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_shadow_filter_frame_end();
     wsmod_shadow_cost_frame_end();
+    wsmod_shadow_switch_frame_end();
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -440,6 +446,7 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
     }
+    wsmod_shadow_switch_install();
     wsmod_blob_draws_install();
     wsmod_shadow_reuse_install(log_cost);
     (void)wsmod_file_switch_init(&g_far_shadows_switch, "wsmod\\skip_far_shadows_off", 1000);

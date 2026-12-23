@@ -45,12 +45,11 @@ typedef struct {
     float ambient;
     float ambient_height_m;
     float characters; // 1: the character map is bound as t11
-    float character_fade; // how much of the characters' shadows fades out over each metre before character_from[3]
+    float character_radius_m; // radius_m and penumbra_per_m for the characters' shadows
     float character_window[4]; // the character map's uv from the map's: uv * [0] + ([1], [2]); [3]: its fade-in
-    float character_from[4]; // the player (view space), and how far from it, in metres, they are gone
     float character_depth[2]; // its depth from the map's: depth * [0] + [1]
-    float character_radius_m;
     float character_penumbra_per_m;
+    float unused;
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
@@ -308,13 +307,10 @@ static void run_passes(ID3D11DeviceContext* c, ID3D11Buffer* rows, const WSModSh
     const size_t window_bytes = sizeof characters->window;
     if (!g_res.values_set || (g_res.values.characters > 0) != with_characters ||
         memcmp(window, g_res.values.character_window, window_bytes) != 0 ||
-        memcmp(characters->player, g_res.values.character_from, sizeof characters->player) != 0 ||
         memcmp(characters->depth, g_res.values.character_depth, sizeof characters->depth) != 0) {
         g_res.values.characters = with_characters ? 1.0f : 0.0f;
         memcpy(g_res.values.character_window, window, window_bytes);
-        memcpy(g_res.values.character_from, characters->player, sizeof characters->player);
         memcpy(g_res.values.character_depth, characters->depth, sizeof characters->depth);
-        g_res.values.character_fade = characters->fade_per_m;
         ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.settings, 0, nullptr,
                                               &g_res.values, 0, 0);
         g_res.values_set = true;

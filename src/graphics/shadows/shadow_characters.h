@@ -17,9 +17,9 @@
 // the player alone (game/scene_view), into this map only: the game binds its own map and clears it as ever, and the
 // feature has that clear left out while wsmod_shadow_characters_alone.
 //
-// The filter (filter_ps) takes the darker of the two maps. A character's shadow also darkens the sky's light, whatever
-// its height, on what is up to FULL_M from the player, less and less as far as GONE_M; past that by its height, as
-// everything's does.
+// The filter (filter_ps) takes the darker of the two maps. A character's shadow also darkens the sky's light by its
+// height, as everything's does; but where the game's map holds only the tree above, whose own shadow is from too high
+// up to, theirs still shows.
 //
 // Every call is on the thread that renders.
 //

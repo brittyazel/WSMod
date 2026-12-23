@@ -11,6 +11,7 @@
 #include "shadow_cost.h"
 #include "shadow_log.h"
 #include "shadow_map_pass.h"
+#include "shadow_switch.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
@@ -35,19 +36,14 @@ static constexpr float EDGE_M = 3.0f;
 static constexpr float DEPTH_M = 80.0f;
 /// The depth bias in place of the game's 8 steps of 1.8 cm, in this map's steps of 2.4 mm.
 static constexpr INT DEPTH_BIAS = 3;
-/// The characters' shadows take all their share of the sky's light this near the player, and none this far from it.
-static constexpr float FULL_M = 5.0f;
-static constexpr float GONE_M = 8.0f;
 
 /// The models' draw (FUN_1403283c0): the address their handler's vtable has. (Its bytes are not checked: by now they
 /// may be parallel_draws' hook. An item whose handler has another address is left alone.)
 static constexpr uint32_t MODEL_DRAW_RVA = 0x3283c0;
 /// Where the model renderer keeps the matrix to clip space its draws use (row vectors, from view space).
 static constexpr size_t RENDERER_TO_CLIP = 0x590;
-/// Where the scene keeps the matrix from the world to clip space (the light's, while the shadow map is drawn), and the
-/// camera's view matrix meanwhile.
+/// Where the scene keeps the matrix from the world to clip space (the light's, while the shadow map is drawn).
 static constexpr size_t SCENE_TO_CLIP = 0x5c0;
-static constexpr size_t SCENE_CAMERA = 0x480;
 /// Where a model keeps its place in the world. (A character's box is loose: its middle moves by over a metre while the
 /// character stands still.)
 static constexpr size_t MODEL_PLACE = 0x80;
@@ -67,15 +63,13 @@ static struct {
     ID3D11ShaderResourceView* view;
     bool holds; ///< The characters of the game's map as it is now are in it.
     WSModCloseUp close_up; ///< In the clip space of the game's map as it is now.
-    float player[3]; ///< Where the player is, in the view space of the camera they were drawn for.
     float drawn_at[2]; ///< The top-left of the viewport the game draws its map through, as a part of its size.
 } g_map;
 
-/// The pass being split: its close-up, in its own clip space and in the game's map's, and the player.
+/// The pass being split: its close-up, in its own clip space and in the game's map's.
 static struct {
     WSModCloseUp close_up;
     WSModCloseUp in_map;
-    float player[3];
 } g_pass;
 
 /// The matrix from the world to clip space the game's map was drawn with.
@@ -166,11 +160,6 @@ static bool find_characters(const uint8_t* scene, float to_clip[4][4]) {
     if (g_alone && !wsmod_close_up_rebase(&g_pass.in_map, to_clip, g_map_clip)) {
         return false;
     }
-    float camera[4][4];
-    memcpy(camera, scene + SCENE_CAMERA, sizeof camera);
-    for (int i = 0; i < 3; i++) {
-        g_pass.player[i] = at[0] * camera[0][i] + at[1] * camera[1][i] + at[2] * camera[2][i] + camera[3][i];
-    }
     const uint8_t* next;
     for (const uint8_t* character = pointer_at(scene + WSMOD_CHARACTER_LIST);
          character && g_items.model_count < WSMOD_PASS_ITEMS_MODELS; character = next) {
@@ -210,7 +199,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         memcpy(g_map_clip, scene + SCENE_TO_CLIP, sizeof g_map_clip);
         g_map_clip_known = true;
     }
-    if (wsmod_shadow_cost_characters_paused() || !wsmod_shadow_filter_works() || !have_map()) {
+    if (wsmod_shadow_switch_off() || wsmod_shadow_cost_characters_paused() || !wsmod_shadow_filter_works() || !have_map()) {
         return draw_rest;
     }
     const int64_t start = wsmod_shadow_cost_on() ? wsmod_clock_ticks() : 0;
@@ -320,7 +309,6 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
     wsmod_pass_items_put_back(&g_items, head);
     g_map.holds = true;
     g_map.close_up = g_pass.in_map;
-    memcpy(g_map.player, g_pass.player, sizeof g_map.player);
     wsmod_shadow_log_characters_drawn(items);
     if (wsmod_shadow_cost_on()) {
         wsmod_shadow_cost_add_characters(wsmod_clock_ticks() - start, items);
@@ -337,7 +325,7 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
 static bool characters_begin([[maybe_unused]] const uint8_t* scene, float at[3], float* reach_m) {
     const uint8_t* player = wsmod_scene_view_player();
     const uint8_t* body = player ? pointer_at(player + WSMOD_CHARACTER_MODEL) : nullptr;
-    if (!body || !g_device || !g_map.holds || !g_map_clip_known || wsmod_shadow_cost_characters_paused() ||
+    if (!body || !g_device || wsmod_shadow_switch_off() || !g_map.holds || !g_map_clip_known || wsmod_shadow_cost_characters_paused() ||
         !wsmod_d3d11_clear_depth_hooked()) {
         return false;
     }
@@ -455,8 +443,5 @@ WSModShadowFilterCharacters wsmod_shadow_characters_for_filter(const WSModShadow
     wsmod_close_up_lookup(&g_map.close_up, zoom ? zoom->scale : 1.0f, zoom ? zoom->offset_u : 0.0f,
                           zoom ? zoom->offset_v : 0.0f, g_map.drawn_at, with.window, with.depth);
     with.window[3] = CLOSE_UP_M / EDGE_M;
-    memcpy(with.player, g_map.player, sizeof g_map.player);
-    with.player[3] = GONE_M;
-    with.fade_per_m = 1.0f / (GONE_M - FULL_M);
     return with;
 }

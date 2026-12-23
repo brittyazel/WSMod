@@ -9,6 +9,7 @@
 #include "shadow_log.h"
 #include "shadow_map_pass.h"
 #include "shadow_refit_shaders.h"
+#include "shadow_switch.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"
@@ -290,6 +291,12 @@ static void collect_rows(ID3D11DeviceContext* c) {
 
 /// The zoom fixed from the newest rows read back.
 void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, const UINT map_size, const UINT game_map_size) {
+    if (wsmod_shadow_switch_off()) {
+        g_zoom_on = false;
+        g_distance_m = 0;
+        g_lit_since_latch = true; // so the zoom is fixed again at the first map once it is on
+        return;
+    }
     if (!g_lit_since_latch || !make_objects()) {
         return;
     }

@@ -230,7 +230,7 @@ test_scene_view = executable(
 # the test of when shadows leaves the blob shadows' draws out
 test_blob_draws = executable(
     'test_blob_draws', 'wine/blob_draws/test_blob_draws.c', 'support/check.c',
-    files(src / 'graphics/shadows/blob_draws.c'),
+    files(src / 'graphics/shadows/blob_draws.c', src / 'graphics/shadows/shadow_switch.c'),
     include_directories : test_inc,
     build_by_default : false
 )

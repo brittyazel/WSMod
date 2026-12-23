@@ -51,7 +51,7 @@ typedef struct {
     "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n" \
     "map_size = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_MAP_SIZE) "\n" \
     "# how dark shadows are, in percent of the sky's light they take away as well as the sun's: 0 leaves them\n" \
-    "# faint where the sun is weak. Your character's and those a few metres from it also under a tree's canopy.\n" \
+    "# faint where the sun is weak. Those of characters and low things near you also under a tree's canopy.\n" \
     "# Fully only with ssao on (it draws the shaders that apply it). 0-" \
     WSMOD_INI_TEXT(WSMOD_SHADOWS_MAX_DARKNESS_PERCENT) "\n" \
     "shadow_darkness_percent = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_DARKNESS_PERCENT) "\n"
