@@ -49,14 +49,16 @@ cbuffer Settings : register(b1) {
 };
 
 Texture2D<float> depth_texture : register(t0);
-Texture2D<float> half_distances : register(t1); // looks_ps: texel k is the distance at screen pixel 2k, or SKY
+// looks_ps, blur_ps, raise_ps: texel k is the distance at screen pixel 2k, or SKY
+Texture2D<float> half_distances : register(t1);
 Texture2D<float4> before_texture : register(t1); // direct_ps: the lit image as it was before the round
-Texture2D<float2> looks_texture : register(t2); // blur_ps: the raw looks; the passes after it: the finished ones
+Texture2D<float2> looks_texture : register(t2); // blur_ps: the raw looks; raise_ps: the averaged ones; the passes after
+                                                // it: the finished ones, at the screen's size
 Texture2D<float4> normals : register(t3); // looks_ps: the G-buffer's, in .xy
-SamplerState clamped : register(s0); // blur_ps: point, clamped to the edge
 
 #define SKY 1.0e6 // world units, in half_distances: too far to hide anything
-#define NEAR_PIXELS 16.0 // a detail sample this far off or farther is read from half_distances
+#define FAINT 0.1 // the wide look: up to this much hidden, a strength above 1 adds nothing; from DEEP, it all counts
+#define DEEP 0.35
 
 // The distance at a depth. In game the terms are 307.2, -3071.9 and 3072 (near 0.1, far 3072), so the game's
 // depth * y + z takes two numbers near 3072 from each other far away and keeps only the last bits of their difference:
@@ -169,11 +171,11 @@ static const float3 KERNEL[12] = {
 // kernel's many close samples that went black in every crease.)
 //
 // The two looks turn the same kernel the same way over the same surface, so looks_ps works them out together. Most of
-// their cost is reading the full-size depth buffer all over the place (3.5 m is about 1,100 pixels at 5 m), so what
-// lies NEAR_PIXELS or more away is read from a copy of half the size (halve_ps): every second texel as it is, not an
-// average, so each still belongs to one screen pixel and the point it shows is exact. The wide look reads only that
-// copy. Smaller copies still were no faster and left smudges on open ground. One 4x4 average evens the pattern out for
-// both (blur_ps).
+// their cost is reading the depth all over the place (3.5 m is about 1,100 pixels at 5 m), so they read it from a copy
+// of half the size (halve_ps): every second texel as it is, not an average, so each still belongs to one screen pixel
+// and the point it shows is exact. Smaller copies still were no faster and left smudges on open ground. The looks
+// themselves are worked out at half the size too. One 4x4 average evens the pattern out for both (blur_ps), and
+// raise_ps brings them up to the screen's size.
 
 // what a pixel's centre looks along: (pixel * RAY_SCALE + RAY_START, -1), pixel_to_uv and view_position in one
 static const float2 RAY_SCALE = screen_to_uv.xy * uv_to_ray.xy;
@@ -226,12 +228,24 @@ float light_left(float sum, float amount, float distance, float from, float to) 
     return lerp(saturate(1 - sum / 12 * amount), 1, saturate((distance - from) / (to - from)));
 }
 
-// both looks at a pixel (raw: the 4x4 pattern still shows)
+// how much a neighbour at one distance counts for a point at another: another object, not at all
 //
-// @param position  SV_Position: the pixel's centre (+0.5).
+// @param there  The neighbour's distance from the camera.
+// @param here   The point's.
+// @return 0 to 1.
+float alike(float there, float here) {
+    return saturate(1 - abs(there - here) / max(here, 0.001) * 20);
+}
+
+// both looks at every second pixel (raw: the 4x4 pattern still shows), into a texture of half the size: a quarter of
+// the
+// work of every pixel's, and brought up by depth (raise_ps) hard to tell from it
+//
+// @param position  SV_Position: the texel's centre (+0.5).
 // @return The wide occlusion and the detail, 1 = open.
 float2 looks_ps(float4 position : SV_Position) : SV_Target {
-    const int2 pixel = int2(position.xy);
+    const int2 texel = int2(position.xy);
+    const int2 pixel = texel * 2;
     const float depth = depth_texture.Load(int3(pixel, 0));
     if (depth >= 1) {
         return 1; // sky
@@ -243,7 +257,7 @@ float2 looks_ps(float4 position : SV_Position) : SV_Target {
     const float3 here = view_position(pixel_to_uv(float2(pixel) + 0.5), distance);
     const float3 flat = normal_at(pixel, here);
     const float3 smoothed = smooth_normal_at(pixel, flat);
-    const float noise = (PATTERN[(pixel.y & 3) * 4 + (pixel.x & 3)] + 0.5) / 16;
+    const float noise = (PATTERN[(texel.y & 3) * 4 + (texel.x & 3)] + 0.5) / 16;
     float2 spin;
     sincos(noise * 6.2831853, spin.y, spin.x);
     const float3 turn = normalize(float3(spin, noise * 2 - 1));
@@ -262,64 +276,92 @@ float2 looks_ps(float4 position : SV_Position) : SV_Target {
         // off the screen a Load gives 0, a point at the camera, which would hide what is close to it: checked first
         const float2 wide_lands = lands_on(here + offset * radius);
         if (all(wide_lands >= 0) && all(wide_lands < float2(size))) {
-            const int2 texel = int2(wide_lands) >> 1;
-            wide_sum += hides(half_distances.Load(int3(texel, 0)), texel << 1, here, flat, smoothed, bias + rounding,
+            const int2 seen = int2(wide_lands) >> 1;
+            wide_sum += hides(half_distances.Load(int3(seen, 0)), seen << 1, here, flat, smoothed, bias + rounding,
                               1 / (radius * radius));
         }
         [branch] if (with_detail) {
             const float2 lands = lands_on(here + offset * detail_radius);
             if (all(lands >= 0) && all(lands < float2(size))) {
-                const float2 away = abs(lands - position.xy);
-                int2 at = int2(lands);
-                float there;
-                [branch] if (max(away.x, away.y) >= NEAR_PIXELS) {
-                    there = half_distances.Load(int3(at >> 1, 0));
-                    at &= ~1;
-                }
-                else {
-                    there = distance_from(depth_texture.Load(int3(at, 0)));
-                }
+                const int2 at = int2(lands) & ~1;
+                const float there = half_distances.Load(int3(at >> 1, 0));
                 detail_sum += hides(there, at, here, flat, smoothed, detail_bias + rounding,
                                     1 / (detail_radius * detail_radius));
             }
         }
     }
-    return float2(light_left(wide_sum, strength, distance, fade_start, fade_end),
+    // Above a strength of 1, only what is well hidden gets all of it (corners, under roofs). What is hidden a little
+    // keeps
+    // at most 1: at 2.5 all over, a soft dark cloud showed on open ground around everyone standing on it.
+    const float well_hidden = smoothstep(FAINT, DEEP, wide_sum / 12);
+    const float amount = lerp(min(strength, 1), strength, well_hidden);
+    return float2(light_left(wide_sum, amount, distance, fade_start, fade_end),
                   with_detail ? light_left(detail_sum, detail_strength, distance, detail_fade_start, detail_fade_end)
                               : 1);
 }
 
-// the raw looks (t2) averaged over the 4x4 pixels around, which hold each of the pattern's turns once; neighbours at a
-// very different distance (another object) count less. Read four texels at a time.
+// the raw looks (t2) averaged over the 4x4 texels around, which hold each of the pattern's turns once; neighbours at a
+// very different distance (another object) count less. At half the screen's size, as the looks are.
 //
-// @param position  SV_Position: the pixel's centre (+0.5).
-// @return The finished wide occlusion and detail, 1 = open.
+// @param position  SV_Position: the texel's centre (+0.5).
+// @return The wide occlusion and the detail, 1 = open.
 float2 blur_ps(float4 position : SV_Position) : SV_Target {
-    const int2 pixel = int2(position.xy);
-    const float centre_depth = depth_texture.Load(int3(pixel, 0));
-    if (centre_depth >= 1) {
-        return 1; // sky
-    }
-    const float centre = distance_from(centre_depth);
+    const int2 texel = int2(position.xy);
+    const float centre = half_distances.Load(int3(texel, 0));
     if (centre >= fade_end) {
-        return 1; // faded out here, and in every neighbour that would count
+        return 1; // faded out here (or sky), and in every neighbour that would count
     }
-    uint2 size;
-    depth_texture.GetDimensions(size.x, size.y);
     float2 total = 0;
     float weight = 0;
-    [unroll] for (int y = -1; y <= 1; y += 2) {
-        [unroll] for (int x = -1; x <= 1; x += 2) {
-            const float2 uv = (float2(pixel) + float2(x, y)) / float2(size); // the corner the four texels share
-            const float4 depths = depth_texture.Gather(clamped, uv);
-            const float4 distances = linearize.x / ((linearize.y + linearize.z) + linearize.y * (depths - 1));
-            const float4 w = saturate(1 - abs(distances - centre) / max(centre, 0.001) * 20);
-            total.x += dot(looks_texture.GatherRed(clamped, uv), w);
-            total.y += dot(looks_texture.GatherGreen(clamped, uv), w);
-            weight += dot(w, 1);
+    [unroll] for (int y = -2; y < 2; y++) {
+        [unroll] for (int x = -2; x < 2; x++) {
+            // off the texture a Load gives a distance of 0, which does not count
+            const int3 at = int3(texel + int2(x, y), 0);
+            const float w = alike(half_distances.Load(at), centre);
+            total += looks_texture.Load(at) * w;
+            weight += w;
         }
     }
     return total / max(weight, 0.0001);
+}
+
+// the averaged looks (t2) brought up to the screen's size: from the four texels around the pixel, by how near they are
+// and how close in depth; where none is close (something thin that no texel fell on), from the closest in depth
+//
+// @param position  SV_Position: the pixel's centre (+0.5).
+// @return The finished wide occlusion and detail, 1 = open.
+float2 raise_ps(float4 position : SV_Position) : SV_Target {
+    const int2 pixel = int2(position.xy);
+    const float depth = depth_texture.Load(int3(pixel, 0));
+    if (depth >= 1) {
+        return 1; // sky
+    }
+    const float here = distance_from(depth);
+    if (here >= fade_end) {
+        return 1;
+    }
+    const int2 base = pixel >> 1; // texel k is screen pixel 2k: an even pixel is on its texel, an odd one between two
+    const float2 between = float2(pixel & 1) * 0.5;
+    float2 total = 0;
+    float weight = 0;
+    float2 closest = 1;
+    float closest_gap = 1e30;
+    [unroll] for (int i = 0; i < 4; i++) {
+        const int2 corner = int2(i & 1, i >> 1);
+        const int3 at = int3(base + corner, 0);
+        const float there = half_distances.Load(at); // 0 off the texture: far from any
+        const float2 looks = looks_texture.Load(at);
+        const float2 near_by = corner ? between : 1 - between;
+        const float w = near_by.x * near_by.y * alike(there, here);
+        total += looks * w;
+        weight += w;
+        const float gap = abs(there - here);
+        if (gap < closest_gap) {
+            closest_gap = gap;
+            closest = looks;
+        }
+    }
+    return weight > 0.01 ? total / weight : closest;
 }
 
 // the occlusion at a screen pixel from the finished looks (t2): both, multiplied

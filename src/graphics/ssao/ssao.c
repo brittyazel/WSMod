@@ -44,6 +44,7 @@
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
+#include "../../platform/files.h"
 #include "../../platform/log.h"
 #include "../../utils/frame_fresh.h"
 
@@ -91,8 +92,16 @@ static unsigned g_stale_reuses;
 // or carried). The occlusion stops being fresh at the game's next draw into it, not at the bind: the game binds it
 // between the two halves of a round in some scenes without drawing into it.
 static bool g_normal_bound;
+// Whether the occlusion is in the alpha of the game's normal texture now, and with which share (WSModOcclusionRun's
+// sky_only). It stays in after a round, for the next one, until the game binds the texture to draw into it (or clear
+// it): putting it back and in again at every round cost more than working it out.
+static bool g_in_alpha;
+static bool g_in_alpha_sky_only;
 static unsigned g_computed; // rounds since the last cost line that worked the occlusion out, and that reused it
 static unsigned g_reused;
+
+/// wsmod\ssao_off: nothing is darkened while it is there.
+static WSModFileSwitch g_off_switch;
 
 static WSModGpuTimer* g_timer; // GPU time around our work, with debug_log_cost
 static double g_timing_total_ms;
@@ -198,6 +207,41 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
     }
 }
 
+/// Puts the alpha of the game's normal texture back, if the occlusion is in it.
+///
+/// @param c  The game's immediate context.
+static void take_out_of_alpha(ID3D11DeviceContext* c) {
+    if (g_in_alpha) {
+        g_in_alpha = false;
+        wsmod_scene_images_restore_normals(c);
+    }
+}
+
+/// Whether the draw about to be made leaves the colour of its render target as it is: it has no pixel shader, or its
+/// blend state does not write the first target.
+///
+/// @param c  The game's immediate context.
+/// @return True if so.
+static bool leaves_target(ID3D11DeviceContext* c) {
+    ID3D11PixelShader* shader = nullptr;
+    ID3D11DeviceContext_PSGetShader(c, &shader, nullptr, nullptr);
+    if (!shader) {
+        return true;
+    }
+    ID3D11PixelShader_Release(shader); // the context keeps it
+    ID3D11BlendState* blend = nullptr;
+    FLOAT factor[4];
+    UINT samples = 0;
+    ID3D11DeviceContext_OMGetBlendState(c, &blend, factor, &samples);
+    if (!blend) {
+        return false; // the default state writes everything
+    }
+    D3D11_BLEND_DESC desc;
+    ID3D11BlendState_GetDesc(blend, &desc);
+    ID3D11BlendState_Release(blend);
+    return desc.RenderTarget[0].RenderTargetWriteMask == 0;
+}
+
 /// At the draw that decides a round that lights the scene: puts the occlusion into the G-buffer's alpha, before any
 /// of the round's sky light reads it.
 ///
@@ -234,6 +278,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     renewed = false; // the copy of the normals holds nothing yet
     const bool writable = wsmod_scene_images_normal_target(&renewed);
     if (renewed) {
+        g_in_alpha = false; // it was in another texture's
         wsmod_frame_fresh_lost(&g_occlusion);
     }
     if (!writable) {
@@ -251,6 +296,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     }
     const bool fresh = g_occlusion.fresh;
     if (!fresh) {
+        take_out_of_alpha(c); // an earlier frame's, if the game has not drawn over it
         // while fresh, the game has not drawn into the normals since the last round put their alpha back from the
         // copy, so the copy still holds them
         wsmod_scene_images_save_normals(c);
@@ -259,12 +305,20 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     // the copy first: whether there is one decides how much of the occlusion the G-buffer's alpha gets
     g_lit_saved = g_settings.direct > 0 && !g_show_ao && wsmod_scene_images_save_lit(c, g_lit);
     const WSModSceneImages* images = wsmod_scene_images();
+    const bool sky_only = !g_lit_saved;
+    if (g_in_alpha && g_in_alpha_sky_only != sky_only) {
+        take_out_of_alpha(c);
+    }
     const WSModOcclusionRun run = {
             .camera = images->camera, .depth = fresh ? nullptr : images->depth,
             .normals = images->normal, .use = WSMOD_OCCLUSION_INTO_ALPHA, .out = images->normal_target,
-            .sky_only = !g_lit_saved,
+            .sky_only = sky_only,
         };
-    wsmod_occlusion_passes_run(c, &run);
+    if (!g_in_alpha) {
+        wsmod_occlusion_passes_run(c, &run);
+        g_in_alpha = true;
+        g_in_alpha_sky_only = sky_only;
+    }
     if (!fresh) {
         wsmod_frame_fresh_made(&g_occlusion);
         g_normal_bound = false; // the game's lighting reads the normals, so they are not one of its targets now
@@ -274,9 +328,9 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     return true;
 }
 
-/// When a round ends: if its occlusion went into the G-buffer's alpha, the alpha is put back, the light the round added
-/// is darkened by direct_light_percent of the occlusion, and with debug_show_ao the occlusion is drawn over the lit
-/// image instead. Gives back the reference to the round's target.
+/// When a round ends: if its occlusion went into the G-buffer's alpha (where it stays: g_in_alpha), the light the round
+/// added is darkened by direct_light_percent of the occlusion, and with debug_show_ao the occlusion is drawn over the
+/// lit image instead. Gives back the reference to the round's target.
 ///
 /// @param c      The game's immediate context.
 /// @param ended  The round that ended.
@@ -287,7 +341,6 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     g_outcome = WSMOD_ROUND_NOT_SCENE;
     g_views_match = true;
     if (ended->applied && !wsmod_occlusion_passes_broken()) {
-        wsmod_scene_images_restore_normals(c);
         const WSModSceneImages* images = wsmod_scene_images();
         WSModOcclusionRun run = {.camera = images->camera, .out = g_lit, .sky_only = !g_lit_saved};
         if (g_lit_saved) {
@@ -328,12 +381,13 @@ static WSModLightingShader current_shader(ID3D11DeviceContext* c) {
 /// @param c  The game's immediate context (d3d11/hooks passes no other).
 /// @return the shader to draw with in place of the game's (sky_variants), or nullptr.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (wsmod_occlusion_passes_broken()) {
+    if (g_off_switch.on || wsmod_occlusion_passes_broken()) {
         if (g_round.open) {
             const WSModRound ended = g_round;
             memset(&g_round, 0, sizeof g_round);
             end_round(c, &ended); // gives back the round's reference
         }
+        take_out_of_alpha(c);
         return nullptr;
     }
     if (g_normal_bound) {
@@ -344,6 +398,13 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     ID3D11RenderTargetView* lit = nullptr;
     if (draw.shader.role != WSMOD_LIGHTING_NONE) {
         describe_draw(c, &draw, &lit);
+    }
+    else if (g_round.open && leaves_target(c)) {
+        ID3D11RenderTargetView* target = nullptr;
+        ID3D11DeviceContext_OMGetRenderTargets(c, 1, &target, nullptr);
+        draw.leaves_target = true;
+        draw.target = (uintptr_t)target;
+        WSMOD_RELEASE(target); // only its identity is needed
     }
     const WSModRoundSteps steps = wsmod_round_step(&g_round, &draw);
     if (steps.end) {
@@ -361,8 +422,13 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     else {
         WSMOD_RELEASE(lit);
     }
-    if (steps.decide && steps.scene && apply_occlusion(c)) {
-        wsmod_round_applied(&g_round);
+    if (steps.decide) {
+        if (steps.scene && apply_occlusion(c)) {
+            wsmod_round_applied(&g_round);
+        }
+        else {
+            take_out_of_alpha(c); // a round without it (the water's) reads the alpha as the game left it
+        }
     }
     if (steps.take_camera && wsmod_scene_images_take(c)) {
         wsmod_frame_fresh_lost(&g_occlusion);
@@ -371,16 +437,18 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 }
 
 /// Follows whether the game's render targets include the G-buffer's normal texture, while the occlusion is fresh: the
-/// game's next draw into it makes it stale (before_draw).
+/// game's next draw into it makes it stale (before_draw). Its alpha is put back first, before the game can draw into
+/// it, clear it, or have draws into it recorded.
 ///
-/// @param c        The game's immediate context (not used; d3d11/hooks passes no other).
+/// @param c        The game's immediate context (d3d11/hooks passes no other).
 /// @param count    How many targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (ignored).
 /// @param targets  The render-target views.
 /// @param depth    The depth-stencil view (not used).
-static void before_set_targets([[maybe_unused]] ID3D11DeviceContext* c, const UINT count,
+static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
                                ID3D11RenderTargetView* const* targets,
                                [[maybe_unused]] ID3D11DepthStencilView* depth) {
-    if (!wsmod_frame_fresh_followed(&g_occlusion) || wsmod_occlusion_passes_running() ||
+    const bool followed = wsmod_frame_fresh_followed(&g_occlusion);
+    if ((!followed && !g_in_alpha) || wsmod_occlusion_passes_running() ||
         count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL || !wsmod_scene_images()->normal_texture) {
         return;
     }
@@ -394,7 +462,8 @@ static void before_set_targets([[maybe_unused]] ID3D11DeviceContext* c, const UI
         const bool normals = resource == (ID3D11Resource*)wsmod_scene_images()->normal_texture;
         WSMOD_RELEASE(resource);
         if (normals) {
-            g_normal_bound = true;
+            take_out_of_alpha(c);
+            g_normal_bound = followed;
             return;
         }
     }
@@ -461,6 +530,9 @@ static void after_played_back([[maybe_unused]] ID3D11DeviceContext* c) {
 /// @param swap_chain  Unused.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_frame_fresh_frame_end(&g_occlusion);
+    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+        wsmod_log("ssao: %s", g_off_switch.on ? "off (wsmod\\ssao_off is there)" : "on again");
+    }
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -495,6 +567,7 @@ static void apply(const WSModIniSection* settings) {
     g_log_cost = options.debug_log_cost;
     g_trace = options.debug_ao_trace;
 
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\ssao_off", 250);
     if (!wsmod_d3d11_listen("ssao", &LISTENER)) {
         return;
     }

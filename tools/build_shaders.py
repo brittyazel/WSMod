@@ -23,6 +23,7 @@ SHADERS = [
         ('halve_ps', 'ps_5_0', 'ssao_halve_ps'),
         ('looks_ps', 'ps_5_0', 'ssao_looks_ps'),
         ('blur_ps', 'ps_5_0', 'ssao_blur_ps'),
+        ('raise_ps', 'ps_5_0', 'ssao_raise_ps'),
         ('apply_ps', 'ps_5_0', 'ssao_apply_ps'),
         ('direct_ps', 'ps_5_0', 'ssao_direct_ps'),
     ]),

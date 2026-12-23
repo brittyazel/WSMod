@@ -14,7 +14,9 @@
 // - the game offsets its viewports by half a pixel, so the viewport is compared with a pixel's tolerance;
 // - the water is lit from a linear depth of its own (not a depth buffer): such a round does not light the scene;
 // - targets smaller than 256 pixels across are never the scene;
-// - the scene's rounds are split in two by a draw in the middle; each half is a round of its own.
+// - the scene's rounds are split in two by a draw in the middle; each half is a round of its own. But a draw that
+//   cannot change the lit image (the game marks the stencil for its light volumes with such) does not end a round:
+//   ending one costs several passes over the whole screen.
 // Pure logic, so it is tested on the host; ssao.c gathers the facts about each draw and does what this says.
 //
 // SPDX-License-Identifier: MIT
@@ -32,7 +34,9 @@
 
 /// What ssao.c knows about one of the game's draws.
 typedef struct {
-    WSModLightingShader shader; // role WSMOD_LIGHTING_NONE for a draw that is not lighting; nothing else is read then
+    WSModLightingShader shader; // role WSMOD_LIGHTING_NONE for a draw that is not lighting; only the next two are read
+                                // then
+    bool leaves_target; // it cannot change its render target's colour (no pixel shader, or the colour not written)
     uintptr_t target; // the first render target, as an identity only (0: none)
     unsigned target_width; // its size
     unsigned target_height;

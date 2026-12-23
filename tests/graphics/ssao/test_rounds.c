@@ -245,11 +245,40 @@ static void test_rounds_swaps() {
     CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48))); // round over
 }
 
+/// A draw that is not lighting but cannot change its target's colour, as the game marks the stencil with.
+///
+/// @param target  The render target bound.
+/// @return The draw.
+static WSModRoundDraw stencil_only(const uintptr_t target) {
+    WSModRoundDraw draw = not_lighting();
+    draw.leaves_target = true;
+    draw.target = target;
+    return draw;
+}
+
+/// A draw that leaves the lit image alone does not end its round; one that may change it does, and so does one that
+/// leaves another target alone.
+static void test_stencil_draws() {
+    WSModRound round = {};
+    CHECK(step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A)).decide);
+    wsmod_round_applied(&round);
+    CHECK(!step(&round, stencil_only(SCENE_A)).end);
+    CHECK(round.open && round.applied);
+    const WSModRoundSteps next = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A));
+    CHECK(!next.end && !next.decide && round.draws == 2);
+    const WSModRoundSteps other = step(&round, stencil_only(SCENE_B));
+    CHECK(other.end && other.ended.applied && other.ended.draws == 2 && !round.open);
+    CHECK(step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A)).decide);
+    CHECK(step(&round, not_lighting()).end && !round.open);
+    CHECK(!step(&round, stencil_only(SCENE_A)).end && !round.open);
+}
+
 /// Runs test_rounds_scene, test_rounds_split, test_rounds_portrait, test_rounds_viewport,
 /// test_rounds_leftovers, test_rounds_water and test_rounds_swaps.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
+    test_stencil_draws();
     test_rounds_scene();
     test_rounds_split();
     test_rounds_portrait();

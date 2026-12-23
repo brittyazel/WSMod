@@ -31,9 +31,9 @@ typedef struct {
     ID3D11PixelShader* halve;
     ID3D11PixelShader* looks;
     ID3D11PixelShader* blur;
+    ID3D11PixelShader* raise;
     ID3D11PixelShader* apply;
     ID3D11PixelShader* direct;
-    ID3D11SamplerState* clamped; // point, clamped to the edge: for the blur
     ID3D11Buffer* settings; // radius, strength, bias and direct; the first three for the detail; the fades
     ID3D11Buffer* sky_only; // the same with direct 0: for a round whose lit image could not be copied
     ID3D11BlendState* opaque;
@@ -41,11 +41,13 @@ typedef struct {
     ID3D11BlendState* darken; // the lit image's colour times the source's alpha, plus the source's colour
     UINT width; // the screen's size (the lit image's)
     UINT height;
-    // the distances at half that size (rounded up); and at that size the two looks, [0] raw and [1] finished
+    // at half that size (rounded up): the distances, and the two looks, [0] raw and [1] averaged
     ID3D11RenderTargetView* half_target;
     ID3D11ShaderResourceView* half_view;
     ID3D11RenderTargetView* looks_target[2];
     ID3D11ShaderResourceView* looks_view[2];
+    ID3D11RenderTargetView* finished_target; // the looks at the screen's size
+    ID3D11ShaderResourceView* finished_view;
 } Resources;
 
 static Resources g_res;
@@ -88,6 +90,8 @@ static void release_textures() {
         WSMOD_RELEASE_CLEAR(g_res.looks_target[i]);
         WSMOD_RELEASE_CLEAR(g_res.looks_view[i]);
     }
+    WSMOD_RELEASE_CLEAR(g_res.finished_target);
+    WSMOD_RELEASE_CLEAR(g_res.finished_view);
     g_res.width = 0;
     g_res.height = 0;
 }
@@ -135,20 +139,14 @@ static bool make_fixed_objects() {
     D3D11_BLEND_DESC darken = opaque;
     darken.RenderTarget[0] = added_times_source;
 
-    const D3D11_SAMPLER_DESC clamped = {
-            .Filter = D3D11_FILTER_MIN_MAG_MIP_POINT, .AddressU = D3D11_TEXTURE_ADDRESS_CLAMP,
-            .AddressV = D3D11_TEXTURE_ADDRESS_CLAMP, .AddressW = D3D11_TEXTURE_ADDRESS_CLAMP,
-            .ComparisonFunc = D3D11_COMPARISON_NEVER, .MaxLOD = D3D11_FLOAT32_MAX,
-        };
-
     return wsmod_d3d11_fullscreen_make(g_device, &g_res.fullscreen) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_halve_ps, sizeof ssao_halve_ps, &g_res.halve)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_looks_ps, sizeof ssao_looks_ps, &g_res.looks)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_blur_ps, sizeof ssao_blur_ps, &g_res.blur)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_raise_ps, sizeof ssao_raise_ps, &g_res.raise)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_apply_ps, sizeof ssao_apply_ps, &g_res.apply)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_direct_ps, sizeof ssao_direct_ps,
             &g_res.direct)) &&
-        SUCCEEDED(ID3D11Device_CreateSamplerState(g_device, &clamped, &g_res.clamped)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &sky_only_data, &g_res.sky_only)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
@@ -173,10 +171,12 @@ bool wsmod_occlusion_passes_ready(const UINT width, const UINT height, bool* rem
         *remade = true;
         release_textures();
         const DXGI_FORMAT looks_format = DXGI_FORMAT_R8G8_UNORM; // the wide look and the detail
-        if (!make_texture(DXGI_FORMAT_R32_FLOAT, (width + 1) / 2, (height + 1) / 2, &g_res.half_target,
-                          &g_res.half_view) ||
-            !make_texture(looks_format, width, height, &g_res.looks_target[0], &g_res.looks_view[0]) ||
-            !make_texture(looks_format, width, height, &g_res.looks_target[1], &g_res.looks_view[1])) {
+        const UINT half_width = (width + 1) / 2;
+        const UINT half_height = (height + 1) / 2;
+        if (!make_texture(DXGI_FORMAT_R32_FLOAT, half_width, half_height, &g_res.half_target, &g_res.half_view) ||
+            !make_texture(looks_format, half_width, half_height, &g_res.looks_target[0], &g_res.looks_view[0]) ||
+            !make_texture(looks_format, half_width, half_height, &g_res.looks_target[1], &g_res.looks_view[1]) ||
+            !make_texture(looks_format, width, height, &g_res.finished_target, &g_res.finished_view)) {
             wsmod_log("ssao: could not make its %ux%u textures; the picture stays as it was", width, height);
             release_textures();
             g_res.broken = true;
@@ -196,10 +196,9 @@ bool wsmod_occlusion_passes_broken() {
 // ---------------------------------------------------------------------------------------------------------------
 // the passes
 
-/// The pixel-shader slots our passes bind their own objects in: b0-b1, t0-t7 and s0.
+/// The pixel-shader slots our passes bind their own objects in: b0-b1 and t0-t7.
 static const WSModD3D11PassSlots PASS_SLOTS = {
         .constants = {.first = 0, .count = 2}, .textures = {.first = 0, .count = SAVED_TEXTURES},
-        .samplers = {.first = 0, .count = 1},
     };
 
 /// The last pass's blend state.
@@ -217,7 +216,7 @@ static ID3D11BlendState* blend_for(const WSModOcclusionUse use) {
     }
 }
 
-/// The three that work it out, if asked, then the last one.
+/// The four that work it out, if asked, then the last one.
 void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun* run) {
     g_running = true;
     WSModD3D11PassState saved;
@@ -250,27 +249,33 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun*
         ID3D11DeviceContext_PSSetShader(c, g_res.halve, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
 
-        // 2: both looks, from the depth (t0), those distances (t1) and the normals (t3), into the first texture
+        // 2: both looks, at half the size too, from the depth (t0), those distances (t1) and the normals (t3), into
+        // the first texture
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.looks_target[0], nullptr);
-        ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
         ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &g_res.half_view);
         ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &run->normals);
         ID3D11DeviceContext_PSSetShader(c, g_res.looks, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
 
-        // 3: averaged, from the first texture (t2) into the second
+        // 3: averaged, from the first texture (t2) and the distances (t1) into the second
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.looks_target[1], nullptr);
         ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.looks_view[0]);
-        ID3D11DeviceContext_PSSetSamplers(c, 0, 1, &g_res.clamped);
         ID3D11DeviceContext_PSSetShader(c, g_res.blur, nullptr, 0);
+        wsmod_d3d11_fullscreen_draw(c);
+
+        // 4: brought up to the screen's size, from the second (t2), the distances (t1) and the depth (t0)
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.finished_target, nullptr);
+        ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
+        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.looks_view[1]);
+        ID3D11DeviceContext_PSSetShader(c, g_res.raise, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
     }
 
-    // 4: the finished occlusion (t2) into its target, whose texture may be the normals': unbound with the rest
+    // 5: the finished occlusion (t2) into its target, whose texture may be the normals': unbound with the rest
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     ID3D11DeviceContext_OMSetRenderTargets(c, 1, &run->out, nullptr);
     ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
-    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.looks_view[1]);
+    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.finished_view);
     if (over_added_light) {
         ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &run->before);
     }

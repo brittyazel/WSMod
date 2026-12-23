@@ -26,12 +26,16 @@ static bool lights_the_scene(const WSModRoundDraw* draw) {
     return draw->depth_bound && draw->depth_is_buffer;
 }
 
-/// A draw that is not lighting ends the round in progress; a lighting draw on another target or through another
-/// viewport ends it and opens the next, and any lighting draw opens one. At the round's first LightSunSkyPS draw it
-/// decides whether the round lights the scene; the scene round's first one that reads the depth takes the camera.
+/// A draw that is not lighting ends the round in progress, unless it leaves the round's target alone; a lighting draw
+/// on another target or through another viewport ends it and opens the next, and any lighting draw opens one. At the
+/// round's first LightSunSkyPS draw it decides whether the round lights the scene; the scene round's first one that
+/// reads the depth takes the camera.
 WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) {
     WSModRoundSteps steps = {};
     if (draw->shader.role == WSMOD_LIGHTING_NONE) {
+        if (round->open && draw->leaves_target && draw->target == round->target) {
+            return steps; // the lit image stays as it is
+        }
         if (round->open) {
             steps.end = true;
             steps.ended = *round;
