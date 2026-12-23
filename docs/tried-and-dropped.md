@@ -133,6 +133,11 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   replaced it, takes 0.60, keeps nothing, and in the same place the two could hardly be told apart, ours a little
   noisier between leaves. Whatever replaces ASSAO: judge it in motion, on swaying plants; and a flicker test that
   compares fixed places in the world calls shading that lags steady.
+- **XeGTAO in place of ASSAO** (2026-12-22, `ssao`). It cost the same (0.45 ms against 0.46, in the game) and looked a
+  little more natural on plants, but it is noisy by design and counts on antialiasing over time to even that out, which
+  WildStar has not: there was a dark speckle on the ground at feet, round thin blades and under creatures. Repeating the
+  noise every 4 pixels, with two smoothing passes made to cancel just that, and counting thin things less, took it out
+  of a test scene, but in the game it was only blurred. Do not retry.
 
 ## Startup and the window
 
