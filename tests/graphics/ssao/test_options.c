@@ -12,8 +12,7 @@
 OPTIONS_READER(read_ssao, WSModSsaoOptions, wsmod_ssao_options_read)
 
 /// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults, a
-/// strength, detail_strength or direct_light_percent out of range refused, and detail_strength = 0
-/// read.
+/// strength or direct_light_percent out of range refused.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_SSAO_DEFAULT_SETTINGS
@@ -21,16 +20,13 @@ static void test_options() {
     check_options("ssao", WSMOD_SSAO_KEYS, texts, read_ssao, sizeof(WSModSsaoOptions), false);
     check_split("ssao", WSMOD_SSAO_DEFAULT_SETTINGS, WSMOD_SSAO_DIAGNOSTICS_SETTINGS);
 
-    // ssao: the defaults, values out of range, the detail pass off
+    // ssao: the defaults, values out of range
     WSModSsaoOptions ssao;
     CHECK(read_options("ssao", "", read_ssao, &ssao, err, sizeof err) && ssao.strength == 250 &&
-        ssao.direct_light_percent == 50 && ssao.detail_strength == 250 &&
+        ssao.direct_light_percent == 50 &&
         !ssao.debug_show_ao && !ssao.debug_log_cost && !ssao.debug_ao_trace);
     CHECK(rejects("ssao", read_ssao, "strength = 401\n", "line 2: strength: expected a number from 0 to 400"));
-    CHECK(rejects("ssao", read_ssao, "detail_strength = 401\n", "line 2: detail_strength"));
     CHECK(rejects("ssao", read_ssao, "direct_light_percent = 101\n", "line 2: direct_light_percent"));
-    CHECK(read_options("ssao", "detail_strength = 0\n", read_ssao, &ssao, err, sizeof err) &&
-        ssao.detail_strength == 0);
 }
 
 /// Runs test_options.

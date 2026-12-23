@@ -222,3 +222,27 @@ bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView*
     ID3D11Texture2D_Release(texture);
     return true;
 }
+
+/// Compares the texture behind each view, as the game may have more than one view of it.
+bool wsmod_scene_images_normals_bound(ID3D11DeviceContext* c) {
+    if (!g_images.normal_texture) {
+        return false;
+    }
+    constexpr UINT slots = 8;
+    ID3D11ShaderResourceView* views[slots] = {};
+    ID3D11DeviceContext_PSGetShaderResources(c, 0, slots, views);
+    bool bound = false;
+    for (UINT i = 0; i < slots; i++) {
+        if (!views[i]) {
+            continue;
+        }
+        if (!bound) {
+            ID3D11Resource* resource = nullptr;
+            ID3D11ShaderResourceView_GetResource(views[i], &resource);
+            bound = resource == (ID3D11Resource*)g_images.normal_texture;
+            WSMOD_RELEASE(resource); // only its identity is needed
+        }
+        ID3D11ShaderResourceView_Release(views[i]);
+    }
+    return bound;
+}

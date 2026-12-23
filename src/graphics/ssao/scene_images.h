@@ -93,4 +93,10 @@ void wsmod_scene_images_restore_normals(ID3D11DeviceContext* c);
 /// @return False if it cannot be copied (logged once).
 [[nodiscard]] bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit);
 
+/// Whether the next draw can read the normals' texture: it is in one of the pixel shader's first 8 texture slots.
+///
+/// @param c  The game's immediate context, at that draw.
+/// @return True if so.
+[[nodiscard]] bool wsmod_scene_images_normals_bound(ID3D11DeviceContext* c);
+
 #endif

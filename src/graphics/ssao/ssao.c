@@ -10,8 +10,9 @@
 //
 // The game already has a slot for ambient occlusion: LightSunSkyPS multiplies its sky light (and only that) by the
 // alpha of the G-buffer target it reads as t2, which also holds the normals. So the occlusion is multiplied into that
-// alpha when a round starts, the game's own lighting applies it to ambient light only, and the alpha is put back
-// from a copy when the round ends (the second round relights the same G-buffer).
+// alpha when a round starts, and the game's own lighting applies it to ambient light only. It stays there for the
+// rounds after it, and the alpha is put back from a copy before the game reads it itself or draws into it
+// (g_in_alpha).
 //
 // That darkens the sky's light only, which is a small part of a sunlit scene. With direct_light_percent the rest of
 // the light gets part of the occlusion too: the lit image is copied when the occlusion goes in, and when the round ends
@@ -29,6 +30,7 @@
 
 #include "ssao.h"
 
+#include "assao.h"
 #include "lighting_shaders.h"
 #include "occlusion_passes.h"
 #include "options.h"
@@ -48,7 +50,6 @@
 #include "../../platform/log.h"
 #include "../../utils/frame_fresh.h"
 
-#include <stdio.h>
 #include <string.h>
 
 // with debug_log_cost: GPU timings in flight (read back a few frames later), and how many go into each logged average
@@ -59,13 +60,6 @@
 static constexpr GUID ROLE_GUID = {
         .Data1 = 0x5e1d0a0c, .Data2 = 0x2b6f, .Data3 = 0x4c9e, .Data4 = {0x9a, 0x51, 0x3d, 0x7c, 0x11, 0xa4, 0x6b, 0x02}
     };
-
-// The reach of the two looks, not settings (tried in game): how far around each point they look, and how far from
-// the camera they reach, fading out from half of that (the depth buffer is fine much further out: see distance_from)
-#define RADIUS_CM 350u
-#define FADE_M 300u
-#define DETAIL_RADIUS_CM 50u
-#define DETAIL_FADE_M 100u
 
 // settings, fixed after apply
 static WSModOcclusionSettings g_settings;
@@ -84,7 +78,7 @@ static bool g_lit_saved; // the round's lit image was copied before its light (d
 // Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out;
 // lost when the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the
 // views or the size change; not fresh after the end of every frame. While fresh, a round only applies it: one cheap
-// pass instead of four. A round that works the occlusion out only because of the frame's end is counted
+// pass instead of 18. A round that works the occlusion out only because of the frame's end is counted
 // (g_stale_reuses).
 static WSModFrameFresh g_occlusion;
 static unsigned g_stale_reuses;
@@ -93,10 +87,12 @@ static unsigned g_stale_reuses;
 // between the two halves of a round in some scenes without drawing into it.
 static bool g_normal_bound;
 // Whether the occlusion is in the alpha of the game's normal texture now, and with which share (WSModOcclusionRun's
-// sky_only). It stays in after a round, for the next one, until the game binds the texture to draw into it (or clear
-// it): putting it back and in again at every round cost more than working it out.
+// sky_only). It stays in after a round, for the next one, until the game reads the texture in a draw that is not its
+// lighting, or binds it to draw into it (or clear it): putting it back and in again at every round cost more than
+// working it out.
 static bool g_in_alpha;
 static bool g_in_alpha_sky_only;
+static uintptr_t g_first_lit; // this frame's first lit image with occlusion; the grass and shrubs have another
 static unsigned g_computed; // rounds since the last cost line that worked the occlusion out, and that reused it
 static unsigned g_reused;
 
@@ -119,6 +115,7 @@ static bool g_views_match = true;
 // logged once, not every frame
 static bool g_said_running;
 static bool g_said_no_views;
+static bool g_said_given_back;
 
 // ---------------------------------------------------------------------------------------------------------------
 // the GPU time our work takes (debug_log_cost)
@@ -309,10 +306,13 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     if (g_in_alpha && g_in_alpha_sky_only != sky_only) {
         take_out_of_alpha(c);
     }
+    if (!g_first_lit) {
+        g_first_lit = (uintptr_t)g_lit; // only its identity is kept
+    }
     const WSModOcclusionRun run = {
             .camera = images->camera, .depth = fresh ? nullptr : images->depth,
             .normals = images->normal, .use = WSMOD_OCCLUSION_INTO_ALPHA, .out = images->normal_target,
-            .sky_only = sky_only,
+            .plants = (uintptr_t)g_lit != g_first_lit, .sky_only = sky_only,
         };
     if (!g_in_alpha) {
         wsmod_occlusion_passes_run(c, &run);
@@ -342,7 +342,7 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     g_views_match = true;
     if (ended->applied && !wsmod_occlusion_passes_broken()) {
         const WSModSceneImages* images = wsmod_scene_images();
-        WSModOcclusionRun run = {.camera = images->camera, .out = g_lit, .sky_only = !g_lit_saved};
+        WSModOcclusionRun run = {.out = g_lit, .sky_only = !g_lit_saved};
         if (g_lit_saved) {
             // not timed: debug_log_cost averages one timing a round, the one that puts the occlusion in
             run.use = WSMOD_OCCLUSION_OVER_ADDED_LIGHT;
@@ -414,6 +414,15 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         }
     }
     if (draw.shader.role == WSMOD_LIGHTING_NONE) {
+        if (g_in_alpha && !g_round.open && wsmod_scene_images_normals_bound(c)) {
+            // CompositePS lays the grass and shrubs, lit in a target of their own, over the scene by this alpha: with
+            // the occlusion in it they could be seen through
+            take_out_of_alpha(c);
+            if (!g_said_given_back) {
+                g_said_given_back = true;
+                wsmod_log("ssao: the game reads the normals' alpha itself after its lighting; given back before that");
+            }
+        }
         return nullptr;
     }
     if (!g_lit) {
@@ -529,6 +538,7 @@ static void after_played_back([[maybe_unused]] ID3D11DeviceContext* c) {
 ///
 /// @param swap_chain  Unused.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+    g_first_lit = 0;
     wsmod_frame_fresh_frame_end(&g_occlusion);
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         wsmod_log("ssao: %s", g_off_switch.on ? "off (wsmod\\ssao_off is there)" : "on again");
@@ -551,15 +561,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("ssao: [ssao] rejected, nothing changed (%s)", error);
         return;
     }
-    const WSModOcclusionLook wide = {
-            .radius_m = RADIUS_CM / 100.0f, .strength = (float)options.strength / 100.0f, .fade_m = FADE_M,
-        };
-    const WSModOcclusionLook detail = {
-            .radius_m = DETAIL_RADIUS_CM / 100.0f, .strength = (float)options.detail_strength / 100.0f,
-            .fade_m = DETAIL_FADE_M,
-        };
-    g_settings.wide = wide;
-    g_settings.detail = detail;
+    g_settings.strength = (float)options.strength / (float)WSMOD_SSAO_DEFAULT_STRENGTH;
     // debug_show_ao skips the direct passes, and with the share off it draws exactly what it drew before
     // direct_light_percent (the shown alpha is the occlusion too), so the two can be compared
     g_settings.direct = options.debug_show_ao ? 0.0f : (float)options.direct_light_percent / 100.0f;
@@ -574,14 +576,9 @@ static void apply(const WSModIniSection* settings) {
     if (g_log_cost) {
         wsmod_d3d11_log_cost();
     }
-    char detail_text[64] = "no detail";
-    if (options.detail_strength > 0) {
-        snprintf(detail_text, sizeof detail_text, "detail %u%% at %u cm to %u m", options.detail_strength,
-                 DETAIL_RADIUS_CM, DETAIL_FADE_M);
-    }
-    wsmod_log("ssao: strength %u%%, radius %u cm to %u m, %u%% on direct light, %s%s%s%s",
-              options.strength, RADIUS_CM, FADE_M, (unsigned)(g_settings.direct * 100.0f + 0.5f),
-              detail_text,
+    wsmod_log("ssao: ASSAO, strength %u%%, radius %.0f cm to %.0f m, %u%% on direct light%s%s%s",
+              options.strength, (double)WSMOD_ASSAO_RADIUS_M * 100.0, (double)WSMOD_ASSAO_FADE_TO_M,
+              (unsigned)(g_settings.direct * 100.0f + 0.5f),
               options.debug_show_ao ? ", debug_show_ao" : "", options.debug_log_cost ? ", debug_log_cost" : "",
               options.debug_ao_trace ? ", debug_ao_trace" : "");
 }

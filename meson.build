@@ -142,6 +142,7 @@ feature_sources = files(
 # src/features/. Its registry.c is the one place that lists them all.
 graphics_sources = files(
     'src/graphics/registry.c',
+    'src/graphics/ssao/assao.c',
     'src/graphics/ssao/lighting_shaders.c',
     'src/graphics/ssao/occlusion_passes.c',
     'src/graphics/ssao/options.c',

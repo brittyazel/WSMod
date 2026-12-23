@@ -1,10 +1,9 @@
 // occlusion_passes - the passes that work the occlusion out and put it into the picture
 //
-// Three passes (ssao.hlsl) work it out from the scene's depth: the distances copied at half the size, both looks (the
-// wide one and the detail) into the two channels of one texture, and their average over 4x4 pixels. A last pass puts
+// ASSAO (assao.h) works it out from the scene's depth and normals, at the screen's size. A last pass (ssao.hlsl) puts
 // the finished occlusion somewhere: into the G-buffer's alpha, over the light a round added to its lit image, or over
 // the whole lit image to look at it. The game's pipeline state is saved before and put back after. This module owns the
-// shaders, states and textures of all that; when to do it, and whether the finished occlusion still holds, is ssao.c's.
+// finished occlusion and the last pass; when to do it, and whether that still holds, is ssao.c's.
 //
 // Every call is on the thread that renders, with the game's immediate context.
 //
@@ -18,36 +17,30 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
-/// One look: how far around each point it looks, how much it darkens, and how far from the camera it reaches.
-typedef struct {
-    float radius_m;
-    float strength; ///< 0: the look is off.
-    float fade_m; ///< Where it is gone; it fades from half of that.
-} WSModOcclusionLook;
-
 /// What the passes are made with.
 typedef struct {
-    WSModOcclusionLook wide;
-    WSModOcclusionLook detail;
+    float strength; ///< How much it darkens: 1, as chosen for the game.
     float direct; ///< 0..1: how much of the occlusion the sun's and the lamps' light gets.
 } WSModOcclusionSettings;
 
 /// Where the last pass puts the finished occlusion.
 typedef enum {
-    WSMOD_OCCLUSION_INTO_ALPHA, ///< Multiplied into the target's alpha.
+    WSMOD_OCCLUSION_INTO_ALPHA, ///< Multiplied into the target's alpha, or with `plants` put in its place.
     WSMOD_OCCLUSION_OVER_ADDED_LIGHT, ///< Over the light the target has more than `before`.
     WSMOD_OCCLUSION_SHOWN, ///< Drawn in the target's place (debug_show_ao).
 } WSModOcclusionUse;
 
 /// One run of the passes.
 typedef struct {
-    ID3D11Buffer* camera; ///< The game's camera constants.
+    ID3D11Buffer* camera; ///< With `depth`: the game's camera constants.
     ID3D11ShaderResourceView* depth; ///< The scene's depth, to work the occlusion out from; nullptr: what was worked
                                      ///< out last is used.
     ID3D11ShaderResourceView* normals; ///< With `depth`: the G-buffer's normals.
     WSModOcclusionUse use;
     ID3D11RenderTargetView* out; ///< The last pass's target.
     ID3D11ShaderResourceView* before; ///< With WSMOD_OCCLUSION_OVER_ADDED_LIGHT: the target from before the light.
+    bool plants; ///< Only the grass and shrubs of this round show: they are darkened less, and the alpha, which
+                 ///< holds how far each has faded out, is not to darken them.
     bool sky_only; ///< The sun's and lamps' light gets none of it, so the alpha gets all of it.
 } WSModOcclusionRun;
 

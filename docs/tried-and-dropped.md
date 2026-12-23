@@ -125,6 +125,15 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   estimated 0.35 to 0.5 ms of the GPU a frame (of about 9, at 3440x1440), and ran with no water to be seen too. Retry
   only if it is missed on murky water, which was not looked at, and then only on the part of the screen near the player.
 
+- **Our own ambient occlusion: a visibility bitmask, at half size, kept from frame to frame** (2026-12-22, `ssao`; on
+  the maintainer's local branch `ssao-bitmask`). One line a pixel, five samples to each side, everything seen having a
+  thickness. At half the screen's size it cost 0.3 ms a round, but grass and shrubs looked smeared and flat, and thin
+  leaves flickered. Keeping nine tenths of the frame before calmed them, but it can only follow the camera: the shading
+  stayed where it was while plants swayed through it. At full size it looked right, at 0.74 ms a round. ASSAO, which
+  replaced it, takes 0.60, keeps nothing, and in the same place the two could hardly be told apart, ours a little
+  noisier between leaves. Whatever replaces ASSAO: judge it in motion, on swaying plants; and a flicker test that
+  compares fixed places in the world calls shading that lags steady.
+
 ## Startup and the window
 
 - **Starting the game without command-line arguments.** The game needs `/auth` as its first argument (no program

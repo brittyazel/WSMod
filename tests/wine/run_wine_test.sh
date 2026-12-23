@@ -117,7 +117,7 @@ expect_not "settings.ini has no debugging key"        "$SETTINGS" "debug_"
 expect "diagnostics.ini has ssao's debugging keys"    "$DIAGNOSTICS" "debug_show_ao = no"
 expect "diagnostics.ini has parallel_draws' debugging keys" "$DIAGNOSTICS" "debug_log_passes = no"
 expect "diagnostics.ini has pose_cull' debugging key" "$DIAGNOSTICS" "how many poses and characters were left out"
-expect_not "diagnostics.ini has no player setting"     "$DIAGNOSTICS" "detail_strength"
+expect_not "diagnostics.ini has no player setting"     "$DIAGNOSTICS" "direct_light_percent"
 diag_banners=$(grep -E '^# (DIAGNOSTICS|DEBUGGING):' "$DIAGNOSTICS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$diag_banners" = "DIAGNOSTICS DEBUGGING " ]; then echo "ok   diagnostics.ini: the diagnostics, then the debugging keys"
 else echo "FAIL diagnostics.ini: the banners are $diag_banners"; fail=1; fi
@@ -175,7 +175,7 @@ expect_first_setting "settings.ini default: shadows starts with enabled = yes" "
 expect_first_setting "settings.ini default: terrain_fine_detail starts with enabled = yes" "$SETTINGS" terrain_fine_detail "enabled = yes"
 expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "direct_light_percent = 50"
 expect_not "settings.ini default: ssao's fixed radius is not a setting" "$SETTINGS" "radius_cm"
-expect "settings.ini default: ssao detail_strength shown with its value" "$SETTINGS" "detail_strength = 250"
+expect_not "settings.ini default: ssao has no detail_strength any more" "$SETTINGS" "detail_strength"
 expect "diagnostics.ini default: message_injector options shown with their values" "$DIAGNOSTICS" "deliver = no"
 expect "log: message_injector is off, as the file says" "$DIR/wsmod.log" "feature: message_injector disabled by diagnostics.ini"
 expect_not "off by default: message_injector watched nothing" "$DIR/wsmod.log" "message_injector: watching"
@@ -463,14 +463,14 @@ expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang f
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' > "$SETTINGS"
 run_again stdout6b.txt
 expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D11CreateDevice"
-expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: strength 150%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m"
+expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: ASSAO, strength 150%, radius 60 cm to 300 m, 50% on direct light"
 printf '%s\n' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' 'debug_ao_trace = yes' 'half_resolution = yes' > "$SETTINGS"
 run_again stdout6d.txt
-expect "ssao: debug_log_cost and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m, debug_log_cost, debug_ao_trace"
+expect "ssao: debug_log_cost and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light, debug_log_cost, debug_ao_trace"
 expect "ssao: the removed half_resolution is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 6: unknown key 'half_resolution', ignored"
 printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_shadow = yes' > "$SETTINGS"
 run_again stdout6h.txt
-expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m"
+expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light"
 expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: the game's map, shadows 30% dark, debug_log_shadow"
 expect "ssao and shadows: D3D11CreateDevice is hooked" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "ok   ssao and shadows: D3D11CreateDevice is hooked once"; else echo "FAIL ssao and shadows: D3D11CreateDevice is hooked once"; fail=1; fi
@@ -492,15 +492,15 @@ expect_not "shadows: a rejected section changes nothing" "$DIR/wsmod.log" "shado
 printf '%s\n' '[ssao]' 'enabled = yes' 'show_ao = yes' > "$SETTINGS"
 run_again stdout6g.txt
 expect "ssao: the old show_ao is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 4: unknown key 'show_ao', ignored"
-expect "ssao: the old show_ao does not turn the debug view on" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, detail 250% at 50 cm to 100 m"
-printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 120' 'direct_light_percent = 0' 'radius_cm = 80' > "$SETTINGS"
+expect "ssao: the old show_ao does not turn the debug view on" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light"
+printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 120' 'direct_light_percent = 0' 'radius_cm = 80' > "$SETTINGS"
 run_again stdout6e.txt
-expect "ssao: the detail and direct light settings are read" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 0% on direct light, detail 120% at 50 cm to 100 m"
+expect "ssao: the strength and direct light settings are read" "$DIR/wsmod.log" "ssao: ASSAO, strength 120%, radius 60 cm to 300 m, 0% on direct light"
 expect "ssao: the removed radius_cm is reported, not read" "$DIR/wsmod.log" "[ssao] line 6: unknown key 'radius_cm', ignored"
-printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 0' 'enable_detail_pass = yes' > "$SETTINGS"
+printf '%s\n' '[ssao]' 'enabled = yes' 'detail_strength = 0' 'direct_light_percent = 50' > "$SETTINGS"
 run_again stdout6f.txt
-expect "ssao: the removed enable_detail_pass is reported, not read" "$DIR/wsmod.log" "[ssao] line 5: unknown key 'enable_detail_pass', ignored"
-expect "ssao: detail_strength = 0 turns the detail look off" "$DIR/wsmod.log" "ssao: strength 250%, radius 350 cm to 300 m, 50% on direct light, no detail"
+expect "ssao: the removed detail_strength is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 4: unknown key 'detail_strength', ignored"
+expect "ssao: with the removed detail_strength it still runs" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light"
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 401' > "$SETTINGS"
 run_again stdout6c.txt
 expect "ssao: a strength above 400% is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"
