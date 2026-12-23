@@ -66,13 +66,7 @@ typedef struct {
     void (*pixel_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11PixelShader* shader);
     /// The game made a vertex shader, as pixel_shader_made. Can be called on any thread.
     void (*vertex_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11VertexShader* shader);
-    /// The game is making a 2D texture as `desc` (a copy, which the listener may change) from the data `initial` (one
-    /// entry per mip level and array slice; nullptr if none). May return other data to make it from instead (the first
-    /// listener that returns some wins; it must stay valid for as long as the process runs), or nullptr. If the texture
-    /// cannot be made as changed, it is made as the game asked. Can be called on any thread.
-    const D3D11_SUBRESOURCE_DATA* (*texture_making)(D3D11_TEXTURE2D_DESC* desc, const D3D11_SUBRESOURCE_DATA* initial);
-    /// A 2D texture was made, as `desc` says (with texture_making's changes, if it could be made with them). Can be
-    /// called on any thread.
+    /// The game made a 2D texture, as `desc` says. Can be called on any thread.
     void (*texture_made)(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc, ID3D11Texture2D* texture);
     /// Before each of the game's draws on the immediate context. May return a pixel shader to draw with in place of
     /// the game's for this one draw (the first listener that returns one wins), or nullptr. A predicate the game set is
@@ -240,8 +234,8 @@ HRESULT wsmod_d3d11_create_pixel_shader(ID3D11Device* device, const void* byteco
 HRESULT wsmod_d3d11_create_vertex_shader(ID3D11Device* device, const void* bytecode, SIZE_T size,
                                          ID3D11VertexShader** shader);
 
-/// The game's CreateTexture2D, without the hook: texture_making and texture_made are not called for it, so a feature's
-/// own texture is never changed as if it were the game's. After device_made.
+/// The game's CreateTexture2D, without the hook: texture_made is not called for it, so a feature's own texture is
+/// never taken for the game's. After device_made.
 ///
 /// @param device   The game's device.
 /// @param desc     The texture's description.

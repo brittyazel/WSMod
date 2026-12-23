@@ -152,7 +152,6 @@ graphics_sources = files(
     'src/graphics/ssao/sky_variants.c',
     'src/graphics/ssao/ssao.c',
     'src/graphics/shadows/shader_scan.c',
-    'src/graphics/shadows/shadow_distance.c',
     'src/graphics/shadows/shadow_characters.c',
     'src/graphics/shadows/shadow_cost.c',
     'src/graphics/shadows/shadow_switch.c',

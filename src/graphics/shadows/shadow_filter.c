@@ -7,7 +7,6 @@
 #include "shadow_filter.h"
 
 #include "shadow_cost.h"
-#include "shadow_distance.h"
 #include "shadow_filter_shaders.h"
 
 #include "../../platform/com.h"
@@ -37,6 +36,7 @@
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static float g_ambient; // shadow_darkness_percent / 100: how much of the sky's light a shadow takes away
+static float g_distance_m; // shadow_distance_m
 static float g_far_depth = 1.0f; // nothing there, for the game's comparison: the character map is cleared to it
 
 typedef struct {
@@ -54,7 +54,7 @@ typedef struct {
     float scenery; // 1: the scenery map is bound as t12
     float scenery_window[4]; // the same two for the scenery map
     float scenery_depth[2];
-    float reach; // cb1[14].w for how far shadows show: 1 over the distance squared; 0: the game's
+    float reach; // cb1[14].w for how far shadows show: 1 over the distance squared
     float unused;
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
@@ -299,7 +299,7 @@ static bool have_sampler(ID3D11SamplerState* game) {
             .radius_m = FILTER_RADIUS_M, .penumbra_per_m = PENUMBRA_PER_M, .max_radius_m = FILTER_MAX_RADIUS_M,
             .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
             .ambient_height_m = AMBIENT_HEIGHT_M, .character_radius_m = CHARACTER_RADIUS_M,
-            .character_penumbra_per_m = CHARACTER_PENUMBRA_PER_M,
+            .character_penumbra_per_m = CHARACTER_PENUMBRA_PER_M, .reach = 1.0f / (g_distance_m * g_distance_m),
         };
     g_res.values = values;
     g_res.values_set = false; // sent with the filter's next passes
@@ -424,8 +424,6 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
     FilterSettings values = g_res.values;
     values.characters = maps->characters.view ? 1.0f : 0.0f;
     values.scenery = maps->scenery.view ? 1.0f : 0.0f;
-    const float distance_m = wsmod_shadow_distance();
-    values.reach = distance_m > 0.0f ? 1.0f / (distance_m * distance_m) : 0.0f;
     memcpy(values.character_window, maps->characters.window, sizeof values.character_window);
     memcpy(values.character_depth, maps->characters.depth, sizeof values.character_depth);
     memcpy(values.scenery_window, maps->scenery.window, sizeof values.scenery_window);
@@ -625,11 +623,13 @@ void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* c) {
     }
 }
 
-/// Keeps the device, its ID3D11DeviceContext1 and the darkness.
-void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, const float ambient) {
+/// Keeps them.
+void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, const float ambient,
+                                     const float distance_m) {
     g_device = device;
     g_context1 = context1;
     g_ambient = ambient;
+    g_distance_m = distance_m;
 }
 
 /// Puts the game's t2 back.

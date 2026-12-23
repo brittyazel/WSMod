@@ -9,7 +9,6 @@
 #include "pass_items.h"
 #include "raster_states.h"
 #include "scenery_age.h"
-#include "shadow_distance.h"
 #include "shadow_switch.h"
 
 #include "../../platform/com.h"
@@ -386,8 +385,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     const bool draw_rest = !g_alone;
     g_items.item_count = 0;
     const uint8_t* scene = wsmod_scene_view_world();
-    const WSModShadowCamera* camera = scene ? wsmod_scene_view_shadow_camera(scene) : nullptr;
-    if (!g_device || !scene || (!g_alone && !camera)) {
+    if (!g_device || !scene || (!g_alone && !wsmod_scene_view_shadow_camera(scene))) {
         return draw_rest;
     }
     float to_clip[4][4];
@@ -398,7 +396,6 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() &&
             wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip);
         memcpy(g_map_clip, to_clip, sizeof g_map_clip);
-        wsmod_shadow_distance_map_drawn(to_clip, camera->eye);
         g_map_clip_known = true;
     }
     if (wsmod_shadow_switch_off() || !wsmod_shadow_filter_works() || !have_maps()) {

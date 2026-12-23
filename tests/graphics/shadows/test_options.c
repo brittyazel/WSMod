@@ -26,7 +26,7 @@ static void test_options() {
     CHECK(read_options("shadows", "shadow_distance_m = 45\n", read_shadows, &shadows, err, sizeof err) &&
         shadows.shadow_distance_m == 45);
     CHECK(rejects("shadows", read_shadows, "shadow_distance_m = 44\n", "line 2: shadow_distance_m"));
-    CHECK(rejects("shadows", read_shadows, "shadow_distance_m = 81\n", "line 2: shadow_distance_m"));
+    CHECK(rejects("shadows", read_shadows, "shadow_distance_m = 91\n", "line 2: shadow_distance_m"));
     CHECK(rejects("shadows", read_shadows, "shadow_darkness_percent = 101\n", "line 2: shadow_darkness_percent"));
 }
 

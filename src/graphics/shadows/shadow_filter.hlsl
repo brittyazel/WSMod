@@ -55,7 +55,7 @@ cbuffer Filter : register(b2) {
     float scenery; // 1: t12 is the scenery map
     float4 scenery_window; // as the characters'
     float2 scenery_depth;
-    float reach; // light[14].w for how far shadows show; 0: the game's, and never less far than that
+    float reach; // light[14].w for how far shadows show; never less far than the game's
     float unused;
 };
 
@@ -101,6 +101,10 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 #define CHARACTER_STEEPEST 12 // the steepest slope in the characters' map taken as it is, in metres up a metre across
 #define CHARACTER_BIAS (3 * DEPTH_STEP) // of these maps' own depth: 7 mm in the characters', 5 mm in the scenery's
 
+// The game's map fades in over 2% of it (4 m) from its sides. It reaches 96 m or more ahead of the camera whichever way
+// that looks, and less far behind it: the sides are only seen by a camera turned far up or down.
+#define GAME_FADE_IN 50.0
+
 #define BLOCK 4 // pixels each way to a texel of blocks_ps's result
 #define BLOCK_REACH_TEXELS 1.5 // how far past a block's own ground blocks_ps looks for an edge
 #define RING_TAPS 8 // and how many texels it reads further out, for the edges of wide penumbras
@@ -115,7 +119,7 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 ///
 /// @return It.
 float faded_by() {
-    return reach > 0 ? min(reach, light[14].w) : light[14].w;
+    return min(reach, light[14].w);
 }
 
 /// The depth nearer the light of two.
@@ -234,7 +238,7 @@ struct Place {
     float grow; // and how much it grows for each unit of depth between them
     float least; // the narrowest it may be
     float most; // and the widest
-    float shown; // how much of this map's shadow shows here (1 but at the sides of a window, 0 outside)
+    float shown; // how much of this map's shadow shows here (1 but at the map's sides, 0 outside)
     float2 sky; // a shadow takes sky light from what casts it up to .x metres above, and none from .y further
 };
 
@@ -284,7 +288,7 @@ Ground ground_at(const int2 pixel, const float3 view) {
 /// The point in one of the maps.
 ///
 /// @param ground    The point and its plane in the game's map.
-/// @param window    The map's window (character_window); (1, 0, 0, 0) for the game's map.
+/// @param window    The map's window (character_window); for the game's map its own uv, and GAME_FADE_IN.
 /// @param depth     The map's depth from the game's map's (character_depth).
 /// @param size      The map's size, in texels.
 /// @param bias      Its bias, in its own depth.
@@ -312,7 +316,7 @@ Place place_in(const Ground ground, const float4 window, const float2 depth, con
     place.least = least;
     place.most = max_radius_m * place.texels_per_m;
     const float2 from_side = min(place.at.xy, 1 - place.at.xy);
-    place.shown = window.w > 0 ? saturate(min(from_side.x, from_side.y) * window.w) : 1;
+    place.shown = saturate(min(from_side.x, from_side.y) * window.w);
     place.sky = sky;
     return place;
 }
@@ -356,7 +360,7 @@ Places places_at(const int2 pixel, const float3 view) {
     Places places;
     shadow_map.GetDimensions(size.x, size.y);
     // (a steep face allows a step of the map's depth more, for its rounding)
-    places.game = place_in(off_steep(ground, size.x), float4(1, 0, 0, 0), float2(1, 0), size.x,
+    places.game = place_in(off_steep(ground, size.x), float4(1, 0, 0, GAME_FADE_IN), float2(1, 0), size.x,
                            DEPTH_STEP * (2 + steepness), STEEPEST,
                            float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
                            float2(ambient_height_m, AMBIENT_FADE_M));

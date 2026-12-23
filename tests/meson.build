@@ -121,8 +121,6 @@ host_tests = [
      files(src / 'graphics/shadows/scenery_age.c', src / 'graphics/shadows/reuse_rule.c')],
     ['shadows/shader_scan', 'graphics/shadows/test_shader_scan.c',
      files(src / 'graphics/shadows/shader_scan.c')],
-    ['shadows/shadow_distance', 'graphics/shadows/test_shadow_distance.c',
-     files(src / 'graphics/shadows/shadow_distance.c')],
     ['ssao/lighting_shaders', 'graphics/ssao/test_lighting_shaders.c',
      files(src / 'graphics/ssao/lighting_shaders.c')],
     ['ssao/options', 'graphics/ssao/test_options.c',
@@ -143,7 +141,7 @@ foreach t : host_tests
              link_with : test_common,
              native : true,
              c_args : sanitize,
-             # -lm: shadow_distance and close_up use sqrt, land_patch log2; -pthread: job_signals/signal_gate's
+             # -lm: close_up use sqrt, land_patch log2; -pthread: job_signals/signal_gate's
              # threads
              link_args : sanitize + ['-lm', '-pthread']
          ),

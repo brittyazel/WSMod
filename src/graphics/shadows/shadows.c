@@ -5,7 +5,7 @@
 // cb1[11..13] . the view-space position; 3x3 sample_c_lz taps at the uv offsets in cb1[14].x/.y/.z (each pair of
 // them), averaged; the shadow fades out as (|position|^2 * cb1[14].w)^2 nears 1; then cb1[8].w lifts it (shadow +
 // cb1[8].w * (1 - shadow)). Every shadowed variant reads them the same way. In game the map spans about 218 m of ground
-// while the shadow fades out by 45 m, so shadows can show further with the map as it is (shadow_distance).
+// while the shadow fades out by 45 m, so shadows can show further with the map as it is: shadow_distance_m.
 //
 // This file follows the game's shaders, targets and draws (d3d11/hooks), recognises the map, and hands each event to
 // the modules that do the work:
@@ -33,7 +33,6 @@
 #include "shader_scan.h"
 #include "shadow_characters.h"
 #include "shadow_cost.h"
-#include "shadow_distance.h"
 #include "shadow_filter.h"
 #include "shadow_lighting.h"
 #include "shadow_reuse.h"
@@ -63,6 +62,7 @@ static constexpr GUID READS_SHADOW_GUID = {
 
 // settings, fixed after apply
 static float g_ambient; // shadow_darkness_percent / 100: how much of the sky's light a shadow takes away
+static float g_distance_m; // shadow_distance_m: how far from the camera shadows show
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
@@ -98,19 +98,12 @@ static WSModFileSwitch g_far_shadows_switch;
 
 /// At the end of each frame: tells game/scene_view how far shadows show, for the next map.
 static void tell_shadow_distance() {
-    static bool said;
     if (wsmod_file_switch_changed(&g_far_shadows_switch, GetTickCount64())) {
         wsmod_log("shadows: what casts only past where shadows show is %s",
                   g_far_shadows_switch.on ? "drawn into the map" : "left out of the map again");
     }
-    const float distance_m = wsmod_shadow_distance();
-    if (distance_m > 0.0f && !said) {
-        said = true;
-        wsmod_log("shadows: they show to %.0f m from the camera now (by which way it looks); what casts only past that "
-                  "can be left out of the map", (double)distance_m);
-    }
     const bool limited = !g_far_shadows_switch.on && !wsmod_shadow_switch_off();
-    wsmod_scene_view_set_shadow_distance(limited ? distance_m : 0.0f);
+    wsmod_scene_view_set_shadow_distance(limited ? g_distance_m : 0.0f);
 }
 
 /// When the game sets its targets: notes whether the depth target is the shadow map (recognising a new one by its
@@ -241,13 +234,13 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
     wsmod_gpu_note_ghost(device, "shadows");
     wsmod_shadow_cost_device_made(device);
-    wsmod_shadow_filter_device_made(device, g_context1, g_ambient);
+    wsmod_shadow_filter_device_made(device, g_context1, g_ambient, g_distance_m);
     wsmod_shadow_characters_device_made(device, immediate);
     wsmod_shadow_lighting_device_made(device, g_context1);
 }
 
-/// When the game replaces its device: from then on it draws as without WSMod, and how far its shadows show is not
-/// known.
+/// When the game replaces its device: from then on it draws as without WSMod, its shadows only as far as the game shows
+/// them.
 static void device_lost() {
     wsmod_scene_view_set_shadow_distance(0.0f);
     wsmod_scene_view_forget_shadow_map();
@@ -334,7 +327,7 @@ static void apply(const WSModIniSection* settings) {
     const uint32_t distance_m = options.shadow_distance_m;
     g_ambient = (float)darkness_percent / 100.0f;
     wsmod_shadow_characters_install();
-    wsmod_shadow_distance_want((float)distance_m);
+    g_distance_m = (float)distance_m;
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
     }

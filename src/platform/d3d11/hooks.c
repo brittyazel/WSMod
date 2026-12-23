@@ -640,68 +640,23 @@ static HRESULT STDMETHODCALLTYPE create_vertex_shader_detour(ID3D11Device* devic
     return hr;
 }
 
-/// Makes a texture as the listeners' texture_making changed it (`changed`, `data`), or as the game asked (`desc`,
-/// `initial`) when nothing was changed or the changed one cannot be made.
-///
-/// @param device   The device.
-/// @param desc     The game's description of the texture.
-/// @param initial  The game's data for it, or nullptr.
-/// @param changed  The description as the listeners changed it.
-/// @param data     The data the listeners offered instead, or `initial`.
-/// @param texture  Receives the texture.
-/// @param made_as  Receives the description the texture was made with: `desc` or `changed`.
-/// @return What the last real CreateTexture2D call returned.
-static HRESULT make_texture(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
-                            const D3D11_SUBRESOURCE_DATA* initial, const D3D11_TEXTURE2D_DESC* changed,
-                            const D3D11_SUBRESOURCE_DATA* data, ID3D11Texture2D** texture,
-                            const D3D11_TEXTURE2D_DESC** made_as) {
-    *made_as = desc;
-    if (data == initial && memcmp(changed, desc, sizeof *changed) == 0) {
-        return g_real_create_texture_2d(device, desc, initial, texture);
-    }
-    const HRESULT hr = g_real_create_texture_2d(device, changed, data, texture);
-    if (SUCCEEDED(hr) || !texture) {
-        *made_as = changed;
-        return hr;
-    }
-    wsmod_log("d3d11: a texture could not be made as changed (%ux%u, format %u: 0x%08lx); made as the game asked",
-              changed->Width, changed->Height, (unsigned)changed->Format, (unsigned long)hr);
-    return g_real_create_texture_2d(device, desc, initial, texture);
-}
-
-/// Replacement for CreateTexture2D: each listener's texture_making may change a copy of the description and offer other
-/// data. Unchanged, the texture is made with the game's own arguments; changed, as changed, or as the game asked if
-/// that fails. Once it is made, each listener's texture_made.
+/// Replacement for CreateTexture2D: once the texture is made, each listener's texture_made.
 ///
 /// @param device   The device.
 /// @param desc     The game's description of the texture.
 /// @param initial  The game's data for it, or nullptr.
 /// @param texture  Receives the texture.
-/// @return What the last real CreateTexture2D call returned.
+/// @return What the real CreateTexture2D returned.
 static HRESULT STDMETHODCALLTYPE create_texture_2d_detour(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
                                                           const D3D11_SUBRESOURCE_DATA* initial,
                                                           ID3D11Texture2D** texture) {
-    if (!desc) {
-        return g_real_create_texture_2d(device, desc, initial, texture);
-    }
-    D3D11_TEXTURE2D_DESC changed = *desc;
-    const D3D11_SUBRESOURCE_DATA* data = initial;
-    for (size_t i = 0; i < g_listener_count; i++) {
-        if (g_listeners[i]->texture_making) {
-            const D3D11_SUBRESOURCE_DATA* instead = g_listeners[i]->texture_making(&changed, initial);
-            if (instead && data == initial) {
-                data = instead;
-            }
-        }
-    }
-    const D3D11_TEXTURE2D_DESC* made_as = nullptr;
-    const HRESULT hr = make_texture(device, desc, initial, &changed, data, texture, &made_as);
-    if (FAILED(hr) || !texture || !*texture) {
+    const HRESULT hr = g_real_create_texture_2d(device, desc, initial, texture);
+    if (FAILED(hr) || !desc || !texture || !*texture) {
         return hr;
     }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->texture_made) {
-            g_listeners[i]->texture_made(device, made_as, *texture);
+            g_listeners[i]->texture_made(device, desc, *texture);
         }
     }
     return hr;

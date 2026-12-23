@@ -192,7 +192,7 @@ static void STDMETHODCALLTYPE set_targets_and_views([[maybe_unused]] ID3D11Devic
     g_targets_set += 10;
 }
 
-// the listener: counts what it is told, and makes every texture twice as wide, as shadows does its map
+// the listener: counts what it is told
 
 static void told_made([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
     g_told_made++;
@@ -219,16 +219,15 @@ static void told_shader([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] 
     g_told_shaders++;
 }
 
-static const D3D11_SUBRESOURCE_DATA* told_texture(D3D11_TEXTURE2D_DESC* desc,
-                                                  [[maybe_unused]] const D3D11_SUBRESOURCE_DATA* initial) {
+static void told_texture([[maybe_unused]] ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
+                         ID3D11Texture2D* texture) {
     g_told_textures++;
-    desc->Width *= 2;
-    return nullptr;
+    CHECK(desc->Width == 100 && texture == (ID3D11Texture2D*)&g_shader_object);
 }
 
 static const WSModD3D11Listener LISTENER = {
         .device_made = told_made, .device_lost = told_lost, .before_draw = told_draw,
-        .before_set_targets = told_targets, .pixel_shader_made = told_shader, .texture_making = told_texture,
+        .before_set_targets = told_targets, .pixel_shader_made = told_shader, .texture_made = told_texture,
     };
 // one without device_lost, as most features are: it must not be called through a null pointer
 static const WSModD3D11Listener PLAIN_LISTENER = {.before_draw = told_draw};
@@ -286,7 +285,7 @@ static void test_devices() {
     ID3D11Device* device = nullptr;
     CHECK(make_device(&device) == S_OK && g_told_made == 1);
     use(device);
-    CHECK(g_drawn == 1 && g_targets_set == 1 && g_texture_width == 200);
+    CHECK(g_drawn == 1 && g_targets_set == 1 && g_texture_width == 100);
     CHECK(g_told_draws == 2 && g_told_targets == 1 && g_told_shaders == 1 && g_told_textures == 1);
     test_predicate();
     g_drawn = 1;
@@ -299,7 +298,7 @@ static void test_devices() {
     g_create_result = S_OK;
     CHECK(g_told_lost == 0);
     use(device);
-    CHECK(g_drawn == 2 && g_told_draws == 4 && g_texture_width == 200);
+    CHECK(g_drawn == 2 && g_told_draws == 4 && g_texture_width == 100);
 
     ID3D11Device* second = nullptr;
     CHECK(make_device(&second) == S_OK && second != device);

@@ -15,12 +15,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// `shadow_distance_m` when it is not set: about as far as the game's map goes, whichever way the camera looks.
+/// `shadow_distance_m` when it is not set.
 #define WSMOD_SHADOWS_DEFAULT_DISTANCE_M 70
 /// The smallest `shadow_distance_m` accepted: the game's own distance.
 #define WSMOD_SHADOWS_MIN_DISTANCE_M 45
-/// The largest: the game's map never goes further.
-#define WSMOD_SHADOWS_MAX_DISTANCE_M 80
+/// The largest: the game's map goes this far whichever way the camera looks.
+#define WSMOD_SHADOWS_MAX_DISTANCE_M 90
 /// `shadow_darkness_percent` when it is not set: how much of the sky's light a shadow takes away too.
 #define WSMOD_SHADOWS_DEFAULT_DARKNESS_PERCENT 30
 /// The largest `shadow_darkness_percent` accepted (the smallest is 0).
@@ -31,7 +31,7 @@ extern const char* const WSMOD_SHADOWS_KEYS[];
 
 /// The settings read from the [shadows] section.
 typedef struct {
-    uint32_t shadow_distance_m; ///< How far from the camera shadows show, in metres, where the map goes that far.
+    uint32_t shadow_distance_m; ///< How far from the camera shadows show, in metres.
     uint32_t shadow_darkness_percent; ///< How much of the sky's light a shadow takes away, in percent.
     bool debug_log_cost; ///< Log the GPU and CPU time.
 } WSModShadowsOptions;
@@ -48,8 +48,7 @@ typedef struct {
 #define WSMOD_SHADOWS_DEFAULT_SETTINGS \
     "# how far from the camera shadows show, in metres (" WSMOD_INI_TEXT(WSMOD_SHADOWS_MIN_DISTANCE_M) \
     ", the game's own, to " WSMOD_INI_TEXT(WSMOD_SHADOWS_MAX_DISTANCE_M) "). Further costs a little\n" \
-    "# more; they are as sharp at any distance. The game's shadow map ends 50 to 75 m away, by which way the\n" \
-    "# camera looks, and they with it\n" \
+    "# more; they are as sharp at any distance\n" \
     "shadow_distance_m = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_DISTANCE_M) "\n" \
     "# how dark shadows are, in percent of the sky's light they take away as well as the sun's: 0 leaves them\n" \
     "# faint where the sun is weak. Those of characters and low things near you also under a tree's canopy.\n" \
