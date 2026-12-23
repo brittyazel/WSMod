@@ -1,6 +1,7 @@
 // body_box - the box round a character's body, in the world. Pure C (host-testable).
 //
-// A model keeps a box round its body as it stands, in its own space. This turns it into one along the world's axes.
+// A model has a box round its body in the animations it plays, in its own space. This turns it into one along the
+// world's axes.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

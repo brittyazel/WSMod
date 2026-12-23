@@ -135,6 +135,76 @@ static void give_body(const size_t index, const float x, const float half) {
     memcpy(g_models[index] + 0x50, matrix, sizeof matrix);
     memcpy(g_models[index] + 0x610, min, sizeof min);
     memcpy(g_models[index] + 0x620, max, sizeof max);
+    constexpr uint32_t holds = 1;
+    memcpy(g_models[index] + 0x630, &holds, sizeof holds);
+}
+
+static uint8_t g_data[0x430]; ///< A model's data.
+static uint8_t g_animations[3][0x60];
+static uint8_t g_playing[3][0x68];
+static uint8_t g_channels[2][0x20];
+static const uint8_t* g_channel_list[2] = {g_channels[0], g_channels[1]};
+
+/// Starts animations on the first prop's model as the game does: the box it keeps no longer holds. Two play in its
+/// first channel (the second of them nothing at all), one in its second.
+///
+/// @param tall  How high the first reaches.
+/// @param wide  How far the last reaches along x.
+static void start_animations(const float tall, const float wide) {
+    const float corners[2][2][3] = {
+            {{-0.5f, 0.0f, -0.5f}, {0.5f, tall, 0.5f}}, {{-1.0f, 0.0f, -0.5f}, {wide, 1.0f, 0.5f}},
+        };
+    memcpy(g_animations[0] + 0x40, corners[0][0], sizeof corners[0][0]);
+    memcpy(g_animations[0] + 0x50, corners[0][1], sizeof corners[0][1]);
+    memcpy(g_animations[2] + 0x40, corners[1][0], sizeof corners[1][0]);
+    memcpy(g_animations[2] + 0x50, corners[1][1], sizeof corners[1][1]);
+    memset(g_playing, 0, sizeof g_playing);
+    put(g_playing[0] + 0x20, g_animations[0]);
+    put(g_playing[0] + 0x60, g_playing[1]);
+    put(g_playing[2] + 0x20, g_animations[2]);
+    put(g_channels[0] + 0x8, g_playing[0]);
+    put(g_channels[1] + 0x8, g_playing[2]);
+    constexpr uint64_t count = 2;
+    constexpr uint32_t holds = 0;
+    put(g_models[0] + 0x40, g_data);
+    put(g_models[0] + 0x368, g_channel_list);
+    memcpy(g_models[0] + 0x370, &count, sizeof count);
+    memcpy(g_models[0] + 0x630, &holds, sizeof holds);
+}
+
+/// Once an animation was started, the box is what all those playing need, not the one kept from before, and the model
+/// is left as it is; one that plays nothing has its data's; one that is not loaded, or whose list has no end, the
+/// scene's.
+static void test_started_animation() {
+    const float x[PROPS] = {};
+    build(x);
+    const float scene_min[3] = {-10.0f, 0.0f, -10.0f};
+    const float scene_max[3] = {10.0f, 12.0f, 10.0f};
+    memcpy(g_props[0] + 0x100, scene_min, sizeof scene_min);
+    memcpy(g_props[0] + 0x110, scene_max, sizeof scene_max);
+    float min[3];
+    float max[3];
+    give_body(0, 0.0f, 0.5f);
+    start_animations(6.0f, 4.0f);
+    uint8_t before[sizeof g_models[0]];
+    memcpy(before, g_models[0], sizeof before);
+    CHECK(wsmod_character_box(g_props[0], 1.0f, min, max));
+    CHECK(min[0] == -2.0f && max[0] == 5.0f && max[1] == 7.0f && min[2] == -1.5f && max[2] == 1.5f);
+    CHECK(memcmp(before, g_models[0], sizeof before) == 0);
+
+    const float data_min[3] = {-3.0f, 0.0f, -3.0f};
+    const float data_max[3] = {3.0f, 3.0f, 3.0f};
+    memcpy(g_data + 0x410, data_min, sizeof data_min);
+    memcpy(g_data + 0x420, data_max, sizeof data_max);
+    put(g_playing[0] + 0x20, nullptr);
+    put(g_playing[2] + 0x20, nullptr);
+    CHECK(wsmod_character_box(g_props[0], 1.0f, min, max) && min[0] == -4.0f && max[1] == 4.0f);
+
+    put(g_playing[1] + 0x60, g_playing[0]);
+    CHECK(wsmod_character_box(g_props[0], 1.0f, min, max) && min[0] == -10.0f && max[1] == 12.0f);
+    put(g_playing[1] + 0x60, nullptr);
+    put(g_models[0] + 0x40, nullptr);
+    CHECK(wsmod_character_box(g_props[0], 1.0f, min, max) && min[0] == -10.0f && max[1] == 12.0f);
 }
 
 /// The box is the body's with its margin, cut to the scene's; the scene's without a body, or with one that lies
@@ -166,5 +236,6 @@ int main() {
     test_filter();
     test_edges();
     test_box();
+    test_started_animation();
     return check_report();
 }

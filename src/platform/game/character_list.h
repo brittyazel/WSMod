@@ -21,9 +21,14 @@ constexpr size_t WSMOD_CHARACTER_MODEL = 0x20;
 /// Call to learn how much room a character takes in the world: the one box every feature goes by.
 ///
 /// The box the scene keeps for it (+0x100) has room for all its animations, 20 m across for a man of 2 m, so it says
-/// hidden, out of view or near too seldom. The box is the one its model keeps round the body as it stands (+0x610 and
-/// +0x620), made larger by a margin, and no larger than the scene's; or the scene's where the model has none (all 0:
-/// small things, whose scene box is close enough).
+/// hidden, out of view or near too seldom. The box is the one round its model's body in the animations it plays now,
+/// made larger by a margin, and no larger than the scene's; or the scene's where the model has none (all 0: small
+/// things, whose scene box is close enough). The model keeps that box (+0x610 and +0x620), but the game brings it up to
+/// date only when something asks for it: one an animation was started after (+0x630 is 0) is worked out here, and the
+/// model left as it is.
+///
+/// Call it where the game itself reads the models: in the job that lists the characters, or as they are drawn. Working
+/// out a pose frees the animations that have ended.
 ///
 /// @param character  The character.
 /// @param margin_m   What to allow on every side for what the body's box may lack: what the character holds or rides,

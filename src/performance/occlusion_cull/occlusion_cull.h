@@ -17,9 +17,9 @@
 //   only for its calls from the prop list (FUN_1403640d0) and the terrain tiles (FUN_1403613f0), is a box the game
 //   keeps tested against the map, and a hidden one answered 0. The shadow map (the same scene, from the light:
 //   FUN_140361040) is never tested against it, so what is culled still casts its shadow.
-// Characters are listed apart from props, and hide_characters leaves the hidden ones off their list
-// (hidden_characters). Out of the shadow map it leaves the props that are out of the camera's view with their shadows
-// (unseen_props).
+// Characters are listed apart from props, and hide_characters leaves the hidden ones, and those beside the view, off
+// their list (hidden_characters). Out of the shadow map it leaves the props that are out of the camera's view with
+// their shadows (unseen_props).
 // Every doubt counts as seen: no camera matched, no depth grid or one more than 4 frames old, a box reaching the
 // camera, part of a box over the sky or over a cell nothing landed in. Something that comes out from behind a moving
 // thing (a character walking past) can show a frame or two late. Experimental, on by default. The file

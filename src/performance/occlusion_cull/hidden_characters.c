@@ -24,8 +24,8 @@ static uint64_t g_frames; ///< Since the last log (main thread).
 static atomic_ullong g_listed; ///< Characters in the camera's view...
 static atomic_ullong g_hidden; ///< ...of them, hidden.
 
-/// How much larger than its body a character is taken to be: for what it holds or rides, and since a hidden one's box
-/// may be out of date.
+/// How much larger than its body a character is taken to be: for what it holds or rides, and for how far it moves
+/// before the depth map shows it.
 static constexpr float MARGIN_M = 2.5f;
 
 /// What the camera sees.
