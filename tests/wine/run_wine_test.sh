@@ -6,19 +6,20 @@
 # and what each feature does at start-up.
 # Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
-# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE
+# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE
 # (Meson passes the built files: meson test -C buildDir --suite wine)
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
 set -euo pipefail
-[ $# -eq 13 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE" >&2; exit 2; }
+[ $# -eq 14 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
 ROUTER_TEST=$(realpath "$5"); HOOKS_TEST=$(realpath "$6"); POSES_TEST=$(realpath "$7"); VIEW_TEST=$(realpath "$8"); BLOBS_TEST=$(realpath "$9")
 PREDICATION_TEST=$(realpath "${10}"); PASS_RUN_TEST=$(realpath "${11}")
 GBUFFER_TEST=$(realpath "${12}")
 FILTER_TEST=$(realpath "${13}")
+LIMITS_TEST=$(realpath "${14}")
 mkdir -p "$4"; DIR=$(realpath "$4")
 
 NM=x86_64-w64-mingw32-nm
@@ -69,6 +70,9 @@ expect "game/scene_view: its own tests pass"              "$DIR/scene_view.txt" 
 (wine "$BLOBS_TEST" || true) | tr -d '\r' > "$DIR/blob_draws.txt"
 cat "$DIR/blob_draws.txt"
 expect "shadows/blob_draws: its own tests pass"           "$DIR/blob_draws.txt" "all tests passed"
+(wine "$LIMITS_TEST" || true) | tr -d '\r' > "$DIR/square_limits.txt"
+cat "$DIR/square_limits.txt"
+expect "foliage/square_limits: its own tests pass"        "$DIR/square_limits.txt" "all tests passed"
 (wine "$PREDICATION_TEST" || true) | tr -d '\r' > "$DIR/predication.txt"
 cat "$DIR/predication.txt"
 expect "d3d11/predication: its own tests pass"            "$DIR/predication.txt" "all tests passed"
@@ -140,8 +144,8 @@ expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sende
 expect "diagnostics.ini has a [packet_probe] section"     "$DIAGNOSTICS" "[packet_probe]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -6 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -7 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE " ]; then echo "ok   settings.ini: a banner above each group, in order"
@@ -184,6 +188,7 @@ expect_first_setting "diagnostics.ini default: message_injector starts with enab
 expect_first_setting "settings.ini default: ssao starts with enabled = yes" "$SETTINGS" ssao "enabled = yes"
 expect_first_setting "settings.ini default: shadows starts with enabled = yes" "$SETTINGS" shadows "enabled = yes"
 expect_first_setting "settings.ini default: terrain_fine_detail starts with enabled = yes" "$SETTINGS" terrain_fine_detail "enabled = yes"
+expect_first_setting "settings.ini default: foliage starts with enabled = yes" "$SETTINGS" foliage "enabled = yes"
 expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "direct_light_percent = 50"
 expect_not "settings.ini default: ssao's fixed radius is not a setting" "$SETTINGS" "radius_cm"
 expect_not "settings.ini default: ssao has no detail_strength any more" "$SETTINGS" "detail_strength"
@@ -389,7 +394,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -399,6 +404,7 @@ expect "enabled = yes: the shared hooks hooked D3D11CreateDevice" "$DIR/wsmod.lo
 expect "enabled = yes: frame_probe had the DXGI factory hooked" "$DIR/wsmod.log" "hook: CreateDXGIFactory1"
 expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
 expect_not "enabled = yes: frame_probe and the graphics features share the hooks" "$DIR/wsmod.log" "could not hook D3D11CreateDevice"
+expect "enabled = yes: foliage refuses a different build" "$DIR/wsmod.log" "foliage: the plants' code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"
 expect "enabled = yes: pose_cull refuses a different build" "$DIR/wsmod.log" "pose_cull: the character update's code is not the build this knows"
 expect "enabled = yes: occlusion_cull refuses a different build" "$DIR/wsmod.log" "occlusion_cull: the scene's code is not the build this knows, nothing changed"

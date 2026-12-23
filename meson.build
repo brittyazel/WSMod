@@ -145,6 +145,13 @@ feature_sources = files(
 # src/features/. Its registry.c is the one place that lists them all.
 graphics_sources = files(
     'src/graphics/registry.c',
+    'src/graphics/foliage/density_tune.c',
+    'src/graphics/foliage/foliage.c',
+    'src/graphics/foliage/options.c',
+    'src/graphics/foliage/road_squares.c',
+    'src/graphics/foliage/road_textures.c',
+    'src/graphics/foliage/square_limits.c',
+    'src/graphics/foliage/square_log.c',
     'src/graphics/ssao/assao.c',
     'src/graphics/ssao/lighting_shaders.c',
     'src/graphics/ssao/occlusion_passes.c',

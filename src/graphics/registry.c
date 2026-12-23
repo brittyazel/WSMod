@@ -5,6 +5,7 @@
 
 #include "registry.h"
 
+#include "foliage/foliage.h"
 #include "shadows/shadows.h"
 #include "ssao/ssao.h"
 #include "terrain_fine_detail/terrain_fine_detail.h"
@@ -15,6 +16,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_ssao_feature,
         &wsmod_shadows_feature,
         &wsmod_terrain_fine_detail_feature,
+        &wsmod_foliage_feature,
     };
 
 // The sections of a new settings.ini under the GRAPHICS banner: the one players notice most first.
@@ -22,6 +24,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_shadows_feature,
         &wsmod_ssao_feature,
         &wsmod_terrain_fine_detail_feature,
+        &wsmod_foliage_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 

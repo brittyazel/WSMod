@@ -110,6 +110,10 @@ host_tests = [
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
+    ['foliage/options', 'graphics/foliage/test_options.c',
+     files(src / 'graphics/foliage/options.c')],
+    ['foliage/road_textures', 'graphics/foliage/test_road_textures.c',
+     files(src / 'graphics/foliage/road_textures.c')],
     ['shadows/close_up', 'graphics/shadows/test_close_up.c',
      files(src / 'graphics/shadows/close_up.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
@@ -237,6 +241,15 @@ test_blob_draws = executable(
     build_by_default : false
 )
 
+# the test of the numbers foliage writes into the game's code, of its off switch and of the roads' densities
+test_square_limits = executable(
+    'test_square_limits', 'wine/square_limits/test_square_limits.c', 'support/check.c',
+    files(src / 'graphics/foliage/square_limits.c', src / 'graphics/foliage/road_squares.c',
+          src / 'graphics/foliage/road_textures.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of who draws a pass of the render queue, and of lists that must not be sorted
 test_pass_run = executable(
     'test_pass_run', 'wine/pass_run/test_pass_run.c', 'support/check.c',
@@ -275,10 +288,10 @@ if wine.found()
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
-                test_shadow_filter],
+                test_shadow_filter, test_square_limits],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
-                   test_shadow_filter],
+                   test_shadow_filter, test_square_limits],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
