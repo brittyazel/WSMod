@@ -50,7 +50,7 @@ cbuffer Picture : register(b1) {
     float fade_multiply; // the fading out far away: distance * this + the next, 0 to 1
     float fade_add;
     float blunt; // how much is averaged over an edge
-    float unused;
+    float only_new; // 1: only what was not there in distances_before shows; 0: everything does
     float4 turns[5]; // 2x2 matrices: the samples' turn and scale
 };
 
@@ -65,6 +65,7 @@ Texture2D<float> distances_1 : register(t1);
 Texture2D<float> distances_2 : register(t2);
 Texture2D<float> distances_3 : register(t3);
 Texture2D<float4> normals : register(t1); // look_ps: the G-buffer's, in .xy
+Texture2D<float> distances_before : register(t3); // look_ps, with only_new: the picture's, without the plants
 Texture2D<float2> looked : register(t2); // blur_ps: look_ps's result
 Texture2DArray<float2> pictures : register(t4); // apply_ps: the four
 
@@ -205,8 +206,19 @@ float2 look_ps(float4 position : SV_Position) : SV_Target {
     const float4 beside = float4(upper.x, lower.z, upper.z, lower.x); // left, right, above, below
     const float fade = saturate(centre * fade_multiply + fade_add);
     const float4 edges = edges_at(centre, beside);
+    float4 averaged = edges; // over which of them blur_ps and apply_ps average
+    [branch] if (only_new > 0) {
+        // what is not worked out must not be averaged into what is
+        const float4 upper_before = distances_before.GatherRed(point_mirror, at * half_pixel);
+        const float4 lower_before = distances_before.GatherRed(point_mirror, at * half_pixel, int2(1, 1));
+        if (upper_before.y == centre) {
+            return float2(1, 0);
+        }
+        const float4 before = float4(upper_before.x, lower_before.z, upper_before.z, lower_before.x);
+        averaged = before == beside ? 0 : edges;
+    }
     [branch] if (fade <= 0) {
-        return float2(1, pack_edges(edges));
+        return float2(1, pack_edges(averaged));
     }
     const float2 uv = at * 2 * pixel + 0.5 * pixel; // as ASSAO has it, for all four: their offset is under a pixel
     float3 here = view_position(uv, centre);
@@ -246,7 +258,7 @@ float2 look_ps(float4 position : SV_Position) : SV_Target {
     hidden = min(strength * hidden / total, most) * fade;
     // a point with edges on both sides has too little of its own surface around it
     hidden *= saturate(1 - saturate((1 - edges.x - edges.y) * 0.35) - saturate((1 - edges.z - edges.w) * 0.35));
-    return float2(pow(saturate(1 - hidden), power), pack_edges(edges));
+    return float2(pow(saturate(1 - hidden), power), pack_edges(averaged));
 }
 
 // one picture averaged with the texels beside, not over its edges

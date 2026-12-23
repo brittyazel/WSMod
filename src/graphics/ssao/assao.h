@@ -36,7 +36,8 @@ typedef struct {
     ID3D11Buffer* camera; ///< The game's camera constants.
     ID3D11ShaderResourceView* depth; ///< The scene's depth.
     ID3D11ShaderResourceView* normals; ///< The G-buffer's normals.
-    bool plants; ///< Only grass and shrubs show: they are darkened less.
+    bool plants; ///< Only grass and shrubs show, what the run before, without this, did not have: the rest is not
+                 ///< worked out, and they are darkened less.
     ID3D11RenderTargetView* out; ///< Receives the occlusion, at the screen's size.
 } WSModAssaoRun;
 

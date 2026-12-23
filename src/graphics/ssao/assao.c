@@ -25,7 +25,7 @@ static constexpr int TURNS = 5;
 /// The distances': with 16 bits their steps showed the triangles round bodies are made of.
 static constexpr DXGI_FORMAT DISTANCES = DXGI_FORMAT_R32_FLOAT;
 /// How often each picture is averaged with the texels beside.
-static constexpr int BLURS = 2;
+static constexpr UINT BLURS = 2;
 
 // Chosen on a scene of our own and in the game (2026-12-22), with a radius of 0.6 m. ASSAO's own are 1.2 m, 4.3, 1.5
 // and 0.5 (detail): a wide radius stood a dark cloud round a character's feet, and left shrubs flat. The most that is
@@ -57,7 +57,7 @@ typedef struct {
     float fade_multiply;
     float fade_add;
     float blunt;
-    float unused;
+    float only_new;
     float turns[TURNS][4];
 } PictureConstants;
 static_assert(sizeof(PictureConstants) == 144, "assao.hlsl's Picture");
@@ -73,11 +73,14 @@ static struct {
     UINT width;
     UINT height;
     ID3D11Buffer* constants[2][PICTURES]; ///< [1] for grass and shrubs.
-    ID3D11ShaderResourceView* distances[PICTURES]; ///< Each picture's, all sizes,
-    ID3D11ShaderResourceView* distances_of[PICTURES][SIZES]; ///< and each size alone.
-    ID3D11RenderTargetView* distances_target[PICTURES][SIZES];
-    ID3D11RenderTargetView* looked_target[2]; ///< A picture's occlusion, averaged from one into the other.
-    ID3D11ShaderResourceView* looked_view[2];
+    // [1] with grass and shrubs: what is there and not in [0] is all of that round that shows
+    ID3D11ShaderResourceView* distances[2][PICTURES]; ///< Each picture's, all sizes,
+    ID3D11ShaderResourceView* distances_of[2][PICTURES][SIZES]; ///< and each size alone.
+    ID3D11RenderTargetView* distances_target[2][PICTURES][SIZES];
+    // each picture's occlusion, averaged from one into the other: all four are drawn before any is read, as a pass that
+    // reads what the one before it drew waits for it
+    ID3D11RenderTargetView* looked_target[BLURS][PICTURES];
+    ID3D11ShaderResourceView* looked_view[BLURS][PICTURES];
     ID3D11RenderTargetView* finished_target[PICTURES]; ///< The four finished ones, slices of one texture.
     ID3D11ShaderResourceView* finished_view;
 } g_assao;
@@ -98,16 +101,18 @@ static void release_sized() {
     for (UINT i = 0; i < PICTURES; i++) {
         WSMOD_RELEASE_CLEAR(g_assao.constants[0][i]);
         WSMOD_RELEASE_CLEAR(g_assao.constants[1][i]);
-        WSMOD_RELEASE_CLEAR(g_assao.distances[i]);
-        for (UINT size = 0; size < SIZES; size++) {
-            WSMOD_RELEASE_CLEAR(g_assao.distances_of[i][size]);
-            WSMOD_RELEASE_CLEAR(g_assao.distances_target[i][size]);
+        for (int plants = 0; plants < 2; plants++) {
+            WSMOD_RELEASE_CLEAR(g_assao.distances[plants][i]);
+            for (UINT size = 0; size < SIZES; size++) {
+                WSMOD_RELEASE_CLEAR(g_assao.distances_of[plants][i][size]);
+                WSMOD_RELEASE_CLEAR(g_assao.distances_target[plants][i][size]);
+            }
         }
         WSMOD_RELEASE_CLEAR(g_assao.finished_target[i]);
     }
-    for (int i = 0; i < 2; i++) {
-        WSMOD_RELEASE_CLEAR(g_assao.looked_target[i]);
-        WSMOD_RELEASE_CLEAR(g_assao.looked_view[i]);
+    for (UINT i = 0; i < BLURS * PICTURES; i++) {
+        WSMOD_RELEASE_CLEAR(g_assao.looked_target[i / PICTURES][i % PICTURES]);
+        WSMOD_RELEASE_CLEAR(g_assao.looked_view[i / PICTURES][i % PICTURES]);
     }
     WSMOD_RELEASE_CLEAR(g_assao.finished_view);
     g_assao.width = 0;
@@ -135,16 +140,17 @@ static ID3D11Texture2D* make_texture(ID3D11Device* device, const DXGI_FORMAT for
 /// Makes one picture's distances: a view on all sizes, and a view and a target on each.
 ///
 /// @param device   The device.
+/// @param plants   Whether it is the one with grass and shrubs.
 /// @param picture  Which.
 /// @return False if something could not be made; what was is left for release_sized.
-static bool make_distances(ID3D11Device* device, const UINT picture) {
+static bool make_distances(ID3D11Device* device, const bool plants, const UINT picture) {
     ID3D11Texture2D* texture = make_texture(device, DISTANCES, SIZES, 1);
     if (!texture) {
         return false;
     }
     ID3D11Resource* resource = (ID3D11Resource*)texture;
     bool made = SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, resource, nullptr,
-        &g_assao.distances[picture]));
+        &g_assao.distances[plants][picture]));
     for (UINT size = 0; size < SIZES && made; size++) {
         const D3D11_SHADER_RESOURCE_VIEW_DESC view = {
                 .Format = DISTANCES, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
@@ -155,9 +161,9 @@ static bool make_distances(ID3D11Device* device, const UINT picture) {
                 .Texture2D = {.MipSlice = size},
             };
         made = SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, resource, &view,
-                &g_assao.distances_of[picture][size])) &&
+                &g_assao.distances_of[plants][picture][size])) &&
             SUCCEEDED(ID3D11Device_CreateRenderTargetView(device, resource, &target,
-                &g_assao.distances_target[picture][size]));
+                &g_assao.distances_target[plants][picture][size]));
     }
     ID3D11Texture2D_Release(texture); // the views keep it
     return made;
@@ -168,15 +174,16 @@ static bool make_distances(ID3D11Device* device, const UINT picture) {
 /// @param device  The device.
 /// @return False if something could not be made; what was is left for release_sized.
 static bool make_results(ID3D11Device* device) {
-    for (int i = 0; i < 2; i++) {
+    for (UINT i = 0; i < BLURS * PICTURES; i++) {
         ID3D11Texture2D* texture = make_texture(device, DXGI_FORMAT_R8G8_UNORM, 1, 1);
         if (!texture) {
             return false;
         }
         ID3D11Resource* resource = (ID3D11Resource*)texture;
         const bool made = SUCCEEDED(ID3D11Device_CreateRenderTargetView(device, resource, nullptr,
-                &g_assao.looked_target[i])) &&
-            SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, resource, nullptr, &g_assao.looked_view[i]));
+                &g_assao.looked_target[i / PICTURES][i % PICTURES])) &&
+            SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, resource, nullptr,
+                &g_assao.looked_view[i / PICTURES][i % PICTURES]));
         ID3D11Texture2D_Release(texture);
         if (!made) {
             return false;
@@ -218,6 +225,7 @@ static bool make_constants(ID3D11Device* device, const float strength) {
                 .detail = DETAIL,
                 .fade_multiply = -1.0f / (WSMOD_ASSAO_FADE_TO_M - FADE_FROM_M),
                 .fade_add = FADE_FROM_M / (WSMOD_ASSAO_FADE_TO_M - FADE_FROM_M) + 1.0f, .blunt = 1.0f - SHARPNESS,
+                .only_new = plants ? 1.0f : 0.0f,
             };
         for (int turn = 0; turn < TURNS; turn++) {
             const float part = (float)ORDER[turn];
@@ -277,7 +285,7 @@ bool wsmod_assao_make(ID3D11Device* device, const UINT width, const UINT height,
     g_assao.height = height;
     bool made = make_results(device) && make_constants(device, strength);
     for (UINT i = 0; i < PICTURES && made; i++) {
-        made = make_distances(device, i);
+        made = make_distances(device, false, i) && make_distances(device, true, i);
     }
     if (!made) {
         release_sized();
@@ -299,16 +307,17 @@ static constexpr ID3D11ShaderResourceView* const NO_VIEWS[5] = {};
 
 /// Draws the four pictures' distances, in all their sizes.
 ///
-/// @param c      The context.
-/// @param depth  The scene's depth.
-static void draw_distances(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth) {
+/// @param c       The context.
+/// @param depth   The scene's depth.
+/// @param plants  Whether it has the grass and shrubs.
+static void draw_distances(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, const bool plants) {
     for (UINT size = 0; size < SIZES; size++) {
         ID3D11RenderTargetView* targets[PICTURES];
         ID3D11ShaderResourceView* from[PICTURES] = {depth};
         for (UINT i = 0; i < PICTURES; i++) {
-            targets[i] = g_assao.distances_target[i][size];
+            targets[i] = g_assao.distances_target[plants][i][size];
             if (size > 0) {
-                from[i] = g_assao.distances_of[i][size - 1];
+                from[i] = g_assao.distances_of[plants][i][size - 1];
             }
         }
         ID3D11DeviceContext_PSSetShaderResources(c, 0, PICTURES, NO_VIEWS);
@@ -330,30 +339,34 @@ void wsmod_assao_run(ID3D11DeviceContext* c, const WSModD3D11Fullscreen* fullscr
     ID3D11DeviceContext_PSSetSamplers(c, 0, 3, g_assao.samplers);
     ID3D11Buffer* const first[2] = {run->camera, g_assao.constants[run->plants][0]};
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, first);
-    draw_distances(c, run->depth);
+    draw_distances(c, run->depth, run->plants);
 
     set_viewport(c, texels(g_assao.width, 0), texels(g_assao.height, 0));
+    ID3D11DeviceContext_PSSetShader(c, g_assao.look, nullptr, 0);
     for (UINT picture = 0; picture < PICTURES; picture++) {
+        ID3D11ShaderResourceView* const from[4] = {
+                g_assao.distances[run->plants][picture], run->normals, nullptr,
+                run->plants ? g_assao.distances_of[0][picture][0] : nullptr,
+            };
         ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 1, &g_assao.constants[run->plants][picture]);
-        ID3D11ShaderResourceView* const from[2] = {g_assao.distances[picture], run->normals};
-        ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, NO_VIEWS);
-        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_assao.looked_target[0], nullptr);
-        ID3D11DeviceContext_PSSetShaderResources(c, 0, 2, from);
-        ID3D11DeviceContext_PSSetShader(c, g_assao.look, nullptr, 0);
+        ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_assao.looked_target[0][picture], nullptr);
+        ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, from);
         wsmod_d3d11_fullscreen_draw(c);
+    }
+    ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, NO_VIEWS);
 
-        ID3D11DeviceContext_PSSetShader(c, g_assao.blur, nullptr, 0);
-        for (int i = 0; i < BLURS; i++) {
-            const bool last = i == BLURS - 1;
-            ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, NO_VIEWS);
-            ID3D11DeviceContext_OMSetRenderTargets(c, 1, last ? &g_assao.finished_target[picture]
-                                                       : &g_assao.looked_target[(i + 1) % 2], nullptr);
-            ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_assao.looked_view[i % 2]);
+    ID3D11DeviceContext_PSSetShader(c, g_assao.blur, nullptr, 0);
+    for (UINT blur = 0; blur < BLURS; blur++) {
+        ID3D11RenderTargetView* const* targets = blur == BLURS - 1 ? g_assao.finished_target
+                                                                   : g_assao.looked_target[blur + 1];
+        for (UINT picture = 0; picture < PICTURES; picture++) {
+            ID3D11DeviceContext_OMSetRenderTargets(c, 1, &targets[picture], nullptr);
+            ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_assao.looked_view[blur][picture]);
             wsmod_d3d11_fullscreen_draw(c);
         }
+        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, NO_VIEWS);
     }
 
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, NO_VIEWS);
     ID3D11DeviceContext_OMSetRenderTargets(c, 1, &run->out, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(c, 4, 1, &g_assao.finished_view);
     ID3D11DeviceContext_PSSetShader(c, g_assao.apply, nullptr, 0);
