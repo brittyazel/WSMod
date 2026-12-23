@@ -11,9 +11,11 @@
 //   distance  = linearize.x / (depth * linearize.y + linearize.z)   (depth = the 0..1 value in the depth buffer)
 //   view pos  = float3((uv * uv_to_ray.xy + uv_to_ray.zw) * distance, -distance)   (the camera looks down -z)
 // (distance_from works the distance out without the game's rounding error: see there)
-// The normal the occlusion uses is the geometry's, from the depth of the pixels beside it: the G-buffer's normal
-// (the target the lighting reads as t2, octahedral, view space) has the textures' bumps in it, and with those tilts
-// flat ground rose above itself within the radius and came out in dark, grainy blotches that followed the textures.
+// Two normals say what rises above a surface, and a point has to rise above both. The geometry's, from the depth of the
+// pixels beside it, is flat over each triangle: alone it made a round body's triangles show, each darkened by itself.
+// The G-buffer's (the target the lighting reads as t2, octahedral, view space) is smoothed over the triangles but has
+// the textures' bumps in it: alone it made flat ground rise above itself within the radius, in dark, grainy blotches
+// that followed the textures.
 //
 // One radius cannot see both scales: the test points sit at fractions of it, so a wide one (for roofs and corners)
 // steps over the gaps between grass blades. So there are two looks, a wide one and a short one for detail, and the
@@ -50,6 +52,7 @@ Texture2D<float> depth_texture : register(t0);
 Texture2D<float> half_distances : register(t1); // looks_ps: texel k is the distance at screen pixel 2k, or SKY
 Texture2D<float4> before_texture : register(t1); // direct_ps: the lit image as it was before the round
 Texture2D<float2> looks_texture : register(t2); // blur_ps: the raw looks; the passes after it: the finished ones
+Texture2D<float4> normals : register(t3); // looks_ps: the G-buffer's, in .xy
 SamplerState clamped : register(s0); // blur_ps: point, clamped to the edge
 
 #define SKY 1.0e6 // world units, in half_distances: too far to hide anything
@@ -125,6 +128,21 @@ float3 normal_at(int2 pixel, float3 here) {
     return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
+// the normal the game lights a pixel with, smoothed over the triangles; where it is far from the geometry's (grass and
+// leaves, whose normals are made up) the geometry's takes its place
+//
+// @param pixel  The screen pixel.
+// @param flat   The geometry's unit normal there (normal_at).
+// @return The unit normal.
+float3 smooth_normal_at(int2 pixel, float3 flat) {
+    const float2 folded = normals.Load(int3(pixel, 0)).xy * 2 - 1;
+    const float up = 1 - abs(folded.x) - abs(folded.y);
+    const float2 side = folded >= 0 ? 1 : -1;
+    const float2 across = up < 0 ? side * (1 - abs(folded.yx)) : folded;
+    const float3 smoothed = normalize(float3(across, up));
+    return normalize(lerp(flat, smoothed, smoothstep(0.5, 0.8, dot(flat, smoothed))));
+}
+
 // the turns of the kernel, one per pixel of a 4x4 block (a Bayer matrix: neighbours differ most)
 static const float PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
 
@@ -179,19 +197,21 @@ float2 lands_on(float3 position) {
 }
 
 // how much the point a screen pixel shows hides the surface: how steeply it rises above it (the cosine), fading to
-// nothing at the reach
+// nothing at the reach. It has to rise above both normals' planes, and the lower of the two counts
 //
 // @param distance    The pixel's distance from the camera.
 // @param pixel       The pixel.
 // @param here        The surface's view-space point.
-// @param normal      Its normal.
+// @param flat        The geometry's normal there.
+// @param smoothed    The smoothed one (smooth_normal_at).
 // @param lift        World units a point must rise above the surface to count.
 // @param per_reach2  1 / the reach squared.
 // @return 0 to 1.
-float hides(float distance, int2 pixel, float3 here, float3 normal, float lift, float per_reach2) {
+float hides(float distance, int2 pixel, float3 here, float3 flat, float3 smoothed, float lift, float per_reach2) {
     const float3 v = float3(((float2(pixel) + 0.5) * RAY_SCALE + RAY_START) * distance, -distance) - here;
     const float vv = dot(v, v);
-    return saturate((dot(v, normal) - lift) * rsqrt(vv + 1e-8)) * saturate(1 - vv * per_reach2);
+    const float rise = min(dot(v, flat), dot(v, smoothed));
+    return saturate((rise - lift) * rsqrt(vv + 1e-8)) * saturate(1 - vv * per_reach2);
 }
 
 // a look's share of light left, from its samples
@@ -221,7 +241,8 @@ float2 looks_ps(float4 position : SV_Position) : SV_Target {
         return 1; // faded out: the samples would be wasted
     }
     const float3 here = view_position(pixel_to_uv(float2(pixel) + 0.5), distance);
-    const float3 normal = normal_at(pixel, here);
+    const float3 flat = normal_at(pixel, here);
+    const float3 smoothed = smooth_normal_at(pixel, flat);
     const float noise = (PATTERN[(pixel.y & 3) * 4 + (pixel.x & 3)] + 0.5) / 16;
     float2 spin;
     sincos(noise * 6.2831853, spin.y, spin.x);
@@ -236,13 +257,13 @@ float2 looks_ps(float4 position : SV_Position) : SV_Target {
     float detail_sum = 0;
     [unroll] for (int i = 0; i < 12; i++) {
         float3 offset = reflect(KERNEL[i], turn);
-        offset *= dot(offset, normal) < 0 ? -1 : 1;
+        offset *= dot(offset, smoothed) < 0 ? -1 : 1;
 
         // off the screen a Load gives 0, a point at the camera, which would hide what is close to it: checked first
         const float2 wide_lands = lands_on(here + offset * radius);
         if (all(wide_lands >= 0) && all(wide_lands < float2(size))) {
             const int2 texel = int2(wide_lands) >> 1;
-            wide_sum += hides(half_distances.Load(int3(texel, 0)), texel << 1, here, normal, bias + rounding,
+            wide_sum += hides(half_distances.Load(int3(texel, 0)), texel << 1, here, flat, smoothed, bias + rounding,
                               1 / (radius * radius));
         }
         [branch] if (with_detail) {
@@ -258,7 +279,7 @@ float2 looks_ps(float4 position : SV_Position) : SV_Target {
                 else {
                     there = distance_from(depth_texture.Load(int3(at, 0)));
                 }
-                detail_sum += hides(there, at, here, normal, detail_bias + rounding,
+                detail_sum += hides(there, at, here, flat, smoothed, detail_bias + rounding,
                                     1 / (detail_radius * detail_radius));
             }
         }

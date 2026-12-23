@@ -44,6 +44,7 @@ typedef struct {
     ID3D11Buffer* camera; ///< The game's camera constants.
     ID3D11ShaderResourceView* depth; ///< The scene's depth, to work the occlusion out from; nullptr: what was worked
                                      ///< out last is used.
+    ID3D11ShaderResourceView* normals; ///< With `depth`: the G-buffer's normals.
     WSModOcclusionUse use;
     ID3D11RenderTargetView* out; ///< The last pass's target.
     ID3D11ShaderResourceView* before; ///< With WSMOD_OCCLUSION_OVER_ADDED_LIGHT: the target from before the light.

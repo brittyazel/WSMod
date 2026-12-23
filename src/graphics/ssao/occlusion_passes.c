@@ -250,10 +250,11 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun*
         ID3D11DeviceContext_PSSetShader(c, g_res.halve, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
 
-        // 2: both looks, from the depth (t0) and those distances (t1), into the first texture
+        // 2: both looks, from the depth (t0), those distances (t1) and the normals (t3), into the first texture
         ID3D11DeviceContext_OMSetRenderTargets(c, 1, &g_res.looks_target[0], nullptr);
         ID3D11DeviceContext_RSSetViewports(c, 1, &screen_viewport);
         ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &g_res.half_view);
+        ID3D11DeviceContext_PSSetShaderResources(c, 3, 1, &run->normals);
         ID3D11DeviceContext_PSSetShader(c, g_res.looks, nullptr, 0);
         wsmod_d3d11_fullscreen_draw(c);
 

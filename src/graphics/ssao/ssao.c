@@ -260,8 +260,9 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     g_lit_saved = g_settings.direct > 0 && !g_show_ao && wsmod_scene_images_save_lit(c, g_lit);
     const WSModSceneImages* images = wsmod_scene_images();
     const WSModOcclusionRun run = {
-            .camera = images->camera, .depth = fresh ? nullptr : images->depth, .use = WSMOD_OCCLUSION_INTO_ALPHA,
-            .out = images->normal_target, .sky_only = !g_lit_saved,
+            .camera = images->camera, .depth = fresh ? nullptr : images->depth,
+            .normals = images->normal, .use = WSMOD_OCCLUSION_INTO_ALPHA, .out = images->normal_target,
+            .sky_only = !g_lit_saved,
         };
     wsmod_occlusion_passes_run(c, &run);
     if (!fresh) {
