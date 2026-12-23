@@ -40,8 +40,8 @@ meson test -C buildDir --suite wine        # integration test under Wine
   in the game folder (`parallel_draws_off`, `skip_unseen_off`, `skip_distance_poses_off`, `parallel_sorts_off`,
   `occlusion_cull_off`, `hide_characters_off`, `skip_unseen_shadows_off`, `skip_blobs_off`, `skip_far_shadows_off`,
   `skip_far_faces_off`, `reuse_shadow_map_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`), polled
-  about once a second. `ssao_off` and `shadows_off` turn those whole features off the same way (all but the shadow
-  map's size). They make A/B tests possible without a restart.
+  about once a second. `ssao_off` and `shadows_off` turn those whole features off the same way. They make A/B
+  tests possible without a restart.
 - `wsmod.log` in the game folder is the evidence for what happened. Before judging a test, read that feature's own
   log lines and check they come from the build you meant to test.
 - Under Wine, `/proc/<pid>/maps` of the game process lists every DLL file it has mapped: the check for which copy

@@ -158,7 +158,8 @@ asks for the texture, nearly always the main one: up to ~490 ms in the 10 s of l
 `start_loads_off_main = yes` (the default) the start is hooked and queued, with a reference on the loader and a copy
 of the name, for one thread of WSMod's, which runs the game's own start; the caller is told "started" at once.
 
-- The loader's readiness check (`FUN_1402b1ae0`, its slot 4) is hooked first: it skips stages that have no job yet,
+- The loader's readiness check (`FUN_1402b1ae0`, its slot 4) is hooked with it, or neither is: it skips
+  stages that have no job yet,
   so a never-started loader would read as ready. For a loader still queued it answers "not ready" when the caller may
   not wait (budget 0, nearly every call), and otherwise runs the start there (or waits for WSMod's thread to finish
   it), then checks as the game would.
