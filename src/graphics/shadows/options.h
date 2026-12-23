@@ -15,8 +15,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// `map_size` when it is not set, in texels across (0 would be the game's size).
-#define WSMOD_SHADOWS_DEFAULT_MAP_SIZE 8192
+/// `map_size` when it is not set: the game's size, by its own shadow setting. What is near has maps of its own.
+#define WSMOD_SHADOWS_DEFAULT_MAP_SIZE 0
 /// The largest `map_size` accepted (0, 4096, 8192 or 16384 are used; others mean 0).
 #define WSMOD_SHADOWS_MAX_MAP_SIZE 16384
 /// `shadow_darkness_percent` when it is not set: how much of the sky's light a shadow takes away too.
@@ -46,9 +46,10 @@ typedef struct {
 /// The text of the [shadows] section for a new settings.ini, without the [shadows] line. It reads back as the
 /// defaults; a test checks that.
 #define WSMOD_SHADOWS_DEFAULT_SETTINGS \
-    "# the shadow map's size, in texels across: the game's is at most 4096. Larger is sharper at every distance\n" \
-    "# (8192: about twice as sharp as 4096 at the game's full reach), and takes more video memory (8192: 128 MB,\n" \
-    "# 16384: 512 MB). 0 = the game's size. 0, 4096, 8192 or 16384\n" \
+    "# the size of the game's shadow map, in texels across. 0 = the game's own, by its shadow setting (at most\n" \
+    "# 4096). It gives the shadows more than about 40 m away and those of tall trees; what is nearer has sharper\n" \
+    "# maps of its own. Larger is sharper there, and takes more video memory (8192: 128 MB, 16384: 512 MB).\n" \
+    "# 0, 4096, 8192 or 16384\n" \
     "map_size = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_MAP_SIZE) "\n" \
     "# how dark shadows are, in percent of the sky's light they take away as well as the sun's: 0 leaves them\n" \
     "# faint where the sun is weak. Those of characters and low things near you also under a tree's canopy.\n" \

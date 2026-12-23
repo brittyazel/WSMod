@@ -23,13 +23,22 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
-/// The character map, for the filter: the shadows of the characters around the player.
+/// One of the maps of what is around the player, for the filter.
 typedef struct {
-    ID3D11ShaderResourceView* view; ///< The character map, bound as t11; nullptr: none for this draw.
-    float window[4]; ///< Its uv from the map's: uv * [0] + ([1], [2]) (a window around the player); and how much of
-                     ///< it fades in over each unit of that uv from its sides.
-    float depth[2]; ///< Its depth from the map's: depth * [0] + [1].
-} WSModShadowFilterCharacters;
+    ID3D11ShaderResourceView* view; ///< The map; nullptr: none for this draw.
+    float window[4]; ///< Its uv from the game's map's: uv * [0] + ([1], [2]) (a window around the player); and how much
+                     ///< of it fades in over each unit of that uv from its sides.
+    float depth[2]; ///< Its depth from the game's map's: depth * [0] + [1].
+    float size_m; ///< How much ground it spans.
+    float used[4]; ///< Nothing is in it but from uv [0], [1] to [2], [3].
+    unsigned drawing; ///< Another number each time it is drawn.
+} WSModShadowFilterMap;
+
+/// The two of them.
+typedef struct {
+    WSModShadowFilterMap characters; ///< Bound as t11: the characters nearest the player.
+    WSModShadowFilterMap scenery; ///< Bound as t12: the scenery, and the characters farther off.
+} WSModShadowFilterMaps;
 
 /// How many times the filter ran since the last wsmod_shadow_filter_take_counts.
 typedef struct {
@@ -57,11 +66,11 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
 /// @param c           The immediate context, at the lighting draw.
 /// @param depth       The draw's hardware depth (its t3, if it is a depth texture). May be nullptr: not filtered.
 /// @param rows        The refit's copy of the lighting's cb1, bound to the filter's passes.
-/// @param characters  The character map and its window.
+/// @param maps        The maps of what is around the player.
 /// @return True if the draw now reads our shadow: it must get the refit's unshadowed rows as its cb1, and
 ///         wsmod_shadow_filter_after_draw must follow it.
 [[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth,
-                                            ID3D11Buffer* rows, const WSModShadowFilterCharacters* characters);
+                                            ID3D11Buffer* rows, const WSModShadowFilterMaps* maps);
 
 /// Whether the filter works the sun's shadow out in these frames: only it reads the character map, so without it the
 /// characters must stay in the game's.

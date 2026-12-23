@@ -5,6 +5,7 @@
 
 #include "shadow_reuse.h"
 
+#include "shadow_characters.h"
 #include "shadow_switch.h"
 
 #include "reuse_rule.h"
@@ -57,6 +58,10 @@ static bool use_again(const bool kept, const float* inverse, const float* projec
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("shadows: the shadow map is drawn %s", g_off_switch.on ? "every frame" : "every second frame again");
     }
+    const bool may = kept && !g_off_switch.on && !wsmod_shadow_switch_off();
+    if (may && wsmod_shadow_characters_scenery_due()) {
+        return true; // no frame has used the map again for a while: the scenery map is drawn only in those
+    }
     WSModShadowReuseCamera camera;
     memcpy(camera.along, inverse + 8, sizeof camera.along);
     memcpy(camera.eye, inverse + 12, sizeof camera.eye);
@@ -64,7 +69,7 @@ static bool use_again(const bool kept, const float* inverse, const float* projec
     camera.projection[1] = projection[5];
     const WSModShadowReuseAnswer answer = wsmod_reuse_rule_step(&g_reuse, &camera,
                                                                   wsmod_clock_ms(wsmod_clock_ticks()),
-                                                                  kept && !g_off_switch.on && !wsmod_shadow_switch_off());
+                                                                  may);
     g_answers[answer]++;
     log_counts(now_ms);
     return answer == WSMOD_SHADOW_REUSED;

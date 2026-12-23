@@ -23,7 +23,7 @@ static void test_options() {
 
     // shadows: the sizes offered are kept, another size in range is not an error but the game's size is used
     WSModShadowsOptions shadows;
-    CHECK(read_options("shadows", "", read_shadows, &shadows, err, sizeof err) && shadows.map_size == 8192 &&
+    CHECK(read_options("shadows", "", read_shadows, &shadows, err, sizeof err) && shadows.map_size == 0 &&
         shadows.shadow_darkness_percent == 30 && !shadows.map_size_ignored);
     CHECK(read_options("shadows", "map_size = 16384\n", read_shadows, &shadows, err, sizeof err) &&
         shadows.map_size == 16384 && !shadows.map_size_ignored);

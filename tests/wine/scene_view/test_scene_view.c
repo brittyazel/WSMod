@@ -19,6 +19,7 @@
 
 #include <windows.h>
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -61,6 +62,20 @@ static bool g_answers[4];
 static bool g_had_camera;
 static bool g_camera_right;
 
+// what is around a point (test_around): the props, two ground tiles and a room that link to them, and what was seen
+typedef uint64_t SetView(uint8_t* scene, const void* view, const void* inverse, const float* projection,
+                         const float* corners);
+typedef uint64_t ListProps(uint8_t* scene);
+static constexpr uint32_t SET_VIEW_RVA = 0x36ec90;
+static constexpr uint32_t LIST_PROPS_RVA = 0x3640d0;
+#define PROPS 4
+static SetView* g_set_view;
+static ListProps* g_list_props;
+static uint8_t g_props[PROPS][0x500];
+static float g_strengths_seen[PROPS]; ///< The props' shadows while the game listed them.
+static uint32_t g_draws_seen; ///< What the scene was to draw while it rendered.
+static float g_plane_seen; ///< How far off the first side plane was then.
+
 /// Keeps the last line logged.
 void wsmod_log(const char* format, ...) {
     va_list arguments;
@@ -83,7 +98,8 @@ void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
 bool wsmod_game_image_matches(const uint32_t rva, [[maybe_unused]] const void* bytes,
                               [[maybe_unused]] const size_t size) {
     const bool hooked = (rva == BOX_VISIBLE_RVA && g_box_visible) || (rva == SHADOW_RENDER_RVA && g_shadow_render) ||
-        (rva == LIST_CHARACTERS_RVA && g_list_characters);
+        (rva == LIST_CHARACTERS_RVA && g_list_characters) || (rva == SET_VIEW_RVA && g_set_view) ||
+        (rva == LIST_PROPS_RVA && g_list_props);
     return g_known && !hooked;
 }
 
@@ -154,10 +170,42 @@ static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float*
     g_answers[1] = box_visible(scene, SHADOW_IN_VIEW);
     g_answers[2] = box_visible(scene, UNSEEN);
     g_answers[3] = box_visible(scene, GAME_LEAVES_OUT);
+    memcpy(&g_draws_seen, scene + 0x80, sizeof g_draws_seen);
+    if (g_set_view && g_list_props) {
+        CHECK(g_set_view(scene, nullptr, nullptr, nullptr, nullptr) == 3);
+        memcpy(&g_plane_seen, scene + WSMOD_SCENE_PLANES + 3 * sizeof(float), sizeof g_plane_seen);
+        CHECK(g_list_props(scene) == 5);
+    }
     g_renders++;
     memset(scene + 0xd10, (int)(g_renders & 0xff), 64); // the matrix from the world to the map
     memcpy(scene + 0xda8, scene + 0x1578, 8); // the map the lighting reads
     return g_result;
+}
+
+/// The game's listing of a view's scenery: notes the props' shadows as it would find them.
+///
+/// @param scene  Unused.
+/// @return 5, to see it handed on.
+static uint64_t game_list_props([[maybe_unused]] uint8_t* scene) {
+    for (int i = 0; i < PROPS; i++) {
+        memcpy(&g_strengths_seen[i], g_props[i] + 0x80, sizeof(float));
+    }
+    return 5;
+}
+
+/// The game's setting of a view: one side plane, 500 m off across x.
+///
+/// @param scene       The scene.
+/// @param view        Unused.
+/// @param inverse     Unused.
+/// @param projection  Unused.
+/// @param corners     Unused.
+/// @return 3, to see it handed on.
+static uint64_t game_set_view(uint8_t* scene, [[maybe_unused]] const void* view, [[maybe_unused]] const void* inverse,
+                              [[maybe_unused]] const float* projection, [[maybe_unused]] const float* corners) {
+    const float across[4] = {0.70710677f, 0.0f, -0.70710677f, -500.0f}; // along it the sunlight runs
+    memcpy(scene + WSMOD_SCENE_PLANES, across, sizeof across);
+    return 3;
 }
 
 /// Stores a pointer.
@@ -218,6 +266,18 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
         CHECK(!g_list_characters);
         g_list_characters = (ListCharacters*)detour;
         *original = (void*)game_list_characters;
+        return true;
+    }
+    if (rva == SET_VIEW_RVA) {
+        CHECK(!g_set_view);
+        g_set_view = (SetView*)detour;
+        *original = (void*)game_set_view;
+        return true;
+    }
+    if (rva == LIST_PROPS_RVA) {
+        CHECK(!g_list_props);
+        g_list_props = (ListProps*)detour;
+        *original = (void*)game_list_props;
         return true;
     }
     return false;
@@ -444,6 +504,99 @@ static void test_characters() {
     CHECK(strstr(g_last_log, "(4 frames): 2.0 characters in view, 1.0 hidden, left out"));
 }
 
+static bool g_begins; ///< What around_begins answers.
+static unsigned g_ended; ///< How often around_ends ran.
+
+/// As shadows' maps of what is around the player ask.
+///
+/// @param scene    The scene.
+/// @param at       Receives the origin.
+/// @param reach_m  Receives 40 m.
+/// @return g_begins.
+static bool around_begins(const uint8_t* scene, float at[3], float* reach_m) {
+    CHECK(scene == g_scene);
+    memset(at, 0, 3 * sizeof(float));
+    *reach_m = 40.0f;
+    return g_begins;
+}
+
+/// Counts.
+static void around_ends() {
+    g_ended++;
+}
+
+/// Sets up a prop.
+///
+/// @param index     Which.
+/// @param strength  How strong its shadow is.
+/// @param radius    How wide it is.
+static void set_prop(const int index, const float strength, const float radius) {
+    memcpy(g_props[index] + 0x80, &strength, sizeof strength);
+    memcpy(g_props[index] + 0x2a0, &radius, sizeof radius);
+}
+
+/// In a frame that uses the last map again, what is around a point is rendered: the ground and the effects left out,
+/// the scenery and the characters not, the light's side planes moved in; and the props without a shadow, but for one too
+/// wide, have one while the game lists them, those in a room too, and what they had after. In other frames, or when the
+/// feature does not want it, nothing of that.
+static void test_around() {
+    static uint8_t tiles[2][0x600];
+    static uint8_t nodes[2][0x40];
+    static uint8_t links[5][0x20];
+    static uint8_t room[0x150];
+    static int map;
+    const int linked[5] = {0, 1, 2, 0, 3}; // the first prop from both tiles; the last from the room
+    for (int i = 0; i < 5; i++) {
+        put_pointer(links[i] + 0x8, g_props[linked[i]]);
+    }
+    put_pointer(links[0] + 0x18, links[1]);
+    put_pointer(links[1] + 0x18, links[2]);
+    put_pointer(nodes[0] + 0x30, links[0]);
+    put_pointer(nodes[1] + 0x30, links[3]);
+    put_pointer(tiles[0] + 0x18, nodes[0]);
+    put_pointer(tiles[1] + 0x18, nodes[1]);
+    put_pointer(tiles[0] + 0x590, tiles[1]);
+    put_pointer(room + 0x78, links[4]);
+    put_pointer(g_scene + 0x920, tiles[0]);
+    put_pointer(g_scene + 0x1558, room);
+    put_pointer(g_scene + 0x1578, &map);
+    set_prop(0, 0.0f, 2.0f);
+    set_prop(1, 0.25f, 2.0f);
+    set_prop(2, 0.0f, 40.0f);
+    set_prop(3, 0.0f, 2.0f);
+    constexpr uint32_t draws = 0xb7bfffd;
+    memcpy(g_scene + 0x80, &draws, sizeof draws);
+
+    const WSModShadowCharactersRender around = {.begins = around_begins, .ends = around_ends};
+    CHECK(wsmod_scene_view_render_characters(&around) && g_set_view && g_list_props);
+    g_use_again = false;
+    g_begins = true;
+    CHECK(frame(g_scene) && g_draws_seen == draws && g_plane_seen == -500.0f && g_ended == 0);
+    CHECK(g_strengths_seen[0] == 0.0f && g_strengths_seen[1] == 0.25f && g_strengths_seen[3] == 0.0f);
+
+    g_use_again = true;
+    const unsigned map_render = g_renders;
+    memset(g_scene + 0xd10, 0xee, 64);
+    memset(g_scene + 0xda8, 0xee, 8);
+    CHECK(g_shadow_render(g_scene, nullptr, (const float*)g_world, (const float*)g_image) == 0);
+    CHECK(g_renders == map_render + 1 && g_ended == 1); // the game's render ran, for what is around
+    CHECK(lit_by(g_scene, map_render)); // and what the lighting reads is still the map's
+    CHECK(g_draws_seen == (draws & ~(0x4u | 0x1000u)) && (g_draws_seen & 0x60) == 0x60);
+    CHECK(fabsf(g_plane_seen + 40.0f) < 1e-3f);
+    CHECK(g_strengths_seen[0] == 1.0f && g_strengths_seen[1] == 0.25f && g_strengths_seen[2] == 0.0f &&
+        g_strengths_seen[3] == 1.0f);
+    const float after[PROPS] = {0.0f, 0.25f, 0.0f, 0.0f};
+    for (int i = 0; i < PROPS; i++) {
+        CHECK(memcmp(g_props[i] + 0x80, &after[i], sizeof(float)) == 0);
+    }
+    uint32_t draws_after;
+    memcpy(&draws_after, g_scene + 0x80, sizeof draws_after);
+    CHECK(draws_after == draws);
+
+    g_begins = false;
+    CHECK(!frame(g_scene) && g_ended == 1);
+}
+
 /// Checks a build it does not know is left alone, then registers as occlusion_cull does and runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -475,5 +628,6 @@ int main() {
     test_props();
     test_characters();
     test_reuse();
+    test_around();
     return check_report();
 }

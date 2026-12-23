@@ -20,8 +20,8 @@ static double clip_of(const float to_clip[4][4], const float point[3], const int
 }
 
 /// The scale makes size_m of ground span clip space (2 units); the middle is moved to a whole texel from the origin's.
-bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const float size_m, const float depth_m,
-                          const unsigned texels, WSModCloseUp* close_up) {
+bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const float size_m, const float above_m,
+                          const float below_m, const unsigned texels, WSModCloseUp* close_up) {
     const bool no_perspective = to_clip[0][3] == 0.0f && to_clip[1][3] == 0.0f && to_clip[2][3] == 0.0f &&
         fabsf(to_clip[3][3] - 1.0f) < 1e-3f;
     // clip units a metre across the ground (x and z in the world; y is up), and a metre along the depth
@@ -30,7 +30,8 @@ bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const fl
     const double deep = sqrt((double)to_clip[0][2] * (double)to_clip[0][2] +
                              (double)to_clip[1][2] * (double)to_clip[1][2] +
                              (double)to_clip[2][2] * (double)to_clip[2][2]);
-    if (!no_perspective || !(across > 0.0) || !(deep > 0.0) || !(size_m > 0.0f) || !(depth_m > 0.0f) || !texels) {
+    const bool usable = size_m > 0.0f && above_m > 0.0f && below_m > 0.0f && texels > 0;
+    if (!no_perspective || !(across > 0.0) || !(deep > 0.0) || !usable) {
         return false;
     }
     close_up->scale = 2.0 / ((double)size_m * across);
@@ -39,9 +40,10 @@ bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const fl
         const double origin = (double)to_clip[3][axis];
         close_up->centre[axis] = origin + round((clip_of(to_clip, at, axis) - origin) / texel) * texel;
     }
-    // the depths from depth_m above the point to depth_m below it become 0 to 1
-    close_up->depth_scale = 1.0 / (2.0 * (double)depth_m * deep);
-    close_up->depth_move = 0.5 - clip_of(to_clip, at, 2) * close_up->depth_scale;
+    // the depths from above_m above the point to below_m below it become 0 to 1
+    const double range_m = (double)above_m + (double)below_m;
+    close_up->depth_scale = 1.0 / (range_m * deep);
+    close_up->depth_move = (double)above_m / range_m - clip_of(to_clip, at, 2) * close_up->depth_scale;
     return isfinite(close_up->scale) && isfinite(close_up->centre[0]) && isfinite(close_up->centre[1]) &&
         isfinite(close_up->depth_scale) && isfinite(close_up->depth_move);
 }
@@ -70,6 +72,31 @@ WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_
         inside = inside && away + half <= 1.0 - 2.0 * (double)edge; // the window is 2 across
     }
     return inside ? WSMOD_CLOSE_UP_INSIDE : WSMOD_CLOSE_UP_OVERLAPS;
+}
+
+/// The box's extent on each axis of clip space, as wsmod_close_up_fit has it, then in the map's uv (v is down).
+void wsmod_close_up_use(const WSModCloseUp* close_up, const float to_clip[4][4], const float min[3],
+                        const float max[3], const float margin_m, float used[4]) {
+    float middle[3];
+    float half_size[3];
+    for (int i = 0; i < 3; i++) {
+        if (!(min[i] < max[i]) || !isfinite(min[i]) || !isfinite(max[i])) {
+            return;
+        }
+        middle[i] = (min[i] + max[i]) * 0.5f;
+        half_size[i] = (max[i] - min[i]) * 0.5f + margin_m;
+    }
+    for (int axis = 0; axis < 2; axis++) {
+        double half = 0.0;
+        for (int i = 0; i < 3; i++) {
+            half += fabs((double)to_clip[i][axis]) * (double)half_size[i];
+        }
+        half *= close_up->scale * 0.5;
+        const double down = axis == 1 ? -0.5 : 0.5;
+        const double at = 0.5 + (clip_of(to_clip, middle, axis) - close_up->centre[axis]) * close_up->scale * down;
+        used[axis] = fminf(used[axis], (float)fmax(at - half, 0.0));
+        used[axis + 2] = fmaxf(used[axis + 2], (float)fmin(at + half, 1.0));
+    }
 }
 
 /// Each row's x, y and depth, moved by its share of w.

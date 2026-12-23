@@ -235,7 +235,7 @@ static bool filter_lighting(ID3D11DeviceContext* c) {
     if (!wsmod_shadow_filter_ready()) {
         return false;
     }
-    const WSModShadowFilterCharacters with = wsmod_shadow_characters_for_filter(wsmod_shadow_refit_zoom());
+    const WSModShadowFilterMaps with = wsmod_shadow_characters_for_filter(wsmod_shadow_refit_zoom());
     ID3D11ShaderResourceView* depth = wsmod_shadow_refit_hardware_depth(c);
     const bool filtered = wsmod_shadow_filter_draw(c, depth, wsmod_shadow_refit_rows(), &with);
     WSMOD_RELEASE(depth);

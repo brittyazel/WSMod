@@ -36,6 +36,30 @@ static constexpr uint8_t LIST_CHARACTERS_BYTES[] = {
         0x83, 0xec, 0x60, 0x4c, 0x8d, 0xb1, 0xa8, 0x14, 0x00, 0x00,
     };
 
+/// The listing of a view's scenery (FUN_1403640d0). In the light's view it leaves out a prop whose shadow has no
+/// strength (PROP_SHADOW is 0), as nearly every one in the shade of something far off has.
+static constexpr uint32_t LIST_PROPS_RVA = 0x3640d0;
+static constexpr uint8_t LIST_PROPS_BYTES[] = {
+        0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x55, 0x56, 0x57, 0x48, 0x81, 0xec, 0xc0, 0x00, 0x00, 0x00,
+    };
+static constexpr size_t PROP_SHADOW = 0x80; ///< How strong a prop's shadow is (a float).
+static constexpr size_t PROP_RADIUS = 0x2a0; ///< Of the sphere around it (a float).
+/// Where the scene keeps its first ground tile, a tile the next one and its node, and a node its first link to a prop;
+/// the same for the rooms in view; and a link the next one and its prop.
+static constexpr size_t SCENE_TILES = 0x920;
+static constexpr size_t TILE_NEXT = 0x590;
+static constexpr size_t TILE_NODE = 0x18;
+static constexpr size_t NODE_PROPS = 0x30;
+static constexpr size_t SCENE_ROOMS = 0x1558;
+static constexpr size_t ROOM_NEXT = 0x148;
+static constexpr size_t ROOM_PROPS = 0x78;
+static constexpr size_t LINK_NEXT = 0x18;
+static constexpr size_t LINK_PROP = 0x8;
+/// Props wider than this (metres) keep having no shadow: the landscape's own pieces.
+static constexpr float SHADED_PROP_RADIUS_M = 30.0f;
+/// The most props given a shadow in one listing; the rest have none.
+static constexpr size_t MAX_SHADED_PROPS = 4096;
+
 /// The game's world object (a pointer to it), and where it keeps its scene (a pointer).
 static constexpr uint32_t WORLD_RVA = 0xc65898;
 static constexpr size_t WORLD_SCENE = 0x7248;
@@ -54,7 +78,7 @@ static constexpr size_t MATRIX_BYTES = 64;
 /// What the scene draws (bits). For the shadow map: 0x4 the ground, 0x60 the scenery, 0x1000 the effects' models; the
 /// characters are 0x880.
 static constexpr size_t SCENE_DRAWS = 0x80;
-static constexpr uint32_t DRAWS_ALL_BUT_CHARACTERS = 0x4 | 0x60 | 0x1000;
+static constexpr uint32_t DRAWS_NOT_AROUND = 0x4 | 0x1000; ///< What render_around leaves out.
 /// The game's direction to the sun (three floats, a unit vector), set as the game starts and never changed.
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
 
@@ -125,7 +149,7 @@ static struct {
 
 static WSModShadowCharactersRender g_characters;
 static bool g_has_characters;
-/// While the characters alone are rendered (main thread): what the light's view is narrowed to.
+/// While what is around a point is rendered (main thread): what the light's view is narrowed to.
 static struct {
     bool on;
     float at[3];
@@ -249,7 +273,7 @@ static uint64_t render_world(uint8_t* scene, const float* view, const float* inv
     return result;
 }
 
-/// Replacement for FUN_14036ec90 (see SetView): while the characters alone are rendered, the light's view narrowed to
+/// Replacement for FUN_14036ec90 (see SetView): while what is around a point is rendered, the light's view narrowed to
 /// what is around them. The game works out what is in it from the planes: the tiles, then the characters.
 ///
 /// @param scene       The scene.
@@ -270,22 +294,88 @@ static uint64_t set_view_detour(uint8_t* scene, const void* view, const void* in
     return result;
 }
 
-/// In a frame that uses the last map again: has the game's function render the characters around a point, if a feature
+/// Replaces FUN_1403640d0: lists the scenery of the view the scene is set to.
+typedef uint64_t ListProps(uint8_t* scene);
+
+static ListProps list_props_detour;
+static ListProps* g_real_list_props;
+// the props given a shadow for the listing under way: only touched by the thread that lists, while render_around waits
+static uint8_t* g_shaded_props[MAX_SHADED_PROPS];
+static size_t g_shaded_count;
+
+/// Reads a pointer.
+///
+/// @param at  Where it is.
+/// @return It.
+static uint8_t* pointer_at(const uint8_t* at) {
+    uint8_t* pointer;
+    memcpy(&pointer, at, sizeof pointer);
+    return pointer;
+}
+
+/// Gives each prop of a chain of links whose shadow has no strength a whole one, and notes it.
+///
+/// @param link  The first link; nullptr: none.
+static void give_shadows(const uint8_t* link) {
+    for (; link; link = pointer_at(link + LINK_NEXT)) {
+        uint8_t* prop = pointer_at(link + LINK_PROP);
+        if (!prop) {
+            continue;
+        }
+        float strength;
+        float radius;
+        memcpy(&strength, prop + PROP_SHADOW, sizeof strength);
+        memcpy(&radius, prop + PROP_RADIUS, sizeof radius);
+        if (strength != 0.0f || !(radius < SHADED_PROP_RADIUS_M) || g_shaded_count == MAX_SHADED_PROPS) {
+            continue; // (one linked from several tiles has its shadow by the second)
+        }
+        constexpr float whole = 1.0f;
+        memcpy(prop + PROP_SHADOW, &whole, sizeof whole);
+        g_shaded_props[g_shaded_count] = prop;
+        g_shaded_count++;
+    }
+}
+
+/// Replacement for FUN_1403640d0 (see ListProps): while what is around a point is rendered, what stands in the shade is
+/// listed too.
+///
+/// @param scene  The scene.
+/// @return What the game's function returns.
+static uint64_t list_props_detour(uint8_t* scene) {
+    if (!g_narrowed.on) {
+        return g_real_list_props(scene);
+    }
+    g_shaded_count = 0;
+    for (const uint8_t* tile = pointer_at(scene + SCENE_TILES); tile; tile = pointer_at(tile + TILE_NEXT)) {
+        give_shadows(pointer_at(pointer_at(tile + TILE_NODE) + NODE_PROPS));
+    }
+    for (const uint8_t* room = pointer_at(scene + SCENE_ROOMS); room; room = pointer_at(room + ROOM_NEXT)) {
+        give_shadows(pointer_at(room + ROOM_PROPS));
+    }
+    const uint64_t result = g_real_list_props(scene);
+    constexpr float none = 0.0f;
+    for (size_t i = 0; i < g_shaded_count; i++) {
+        memcpy(g_shaded_props[i] + PROP_SHADOW, &none, sizeof none);
+    }
+    return result;
+}
+
+/// In a frame that uses the last map again: has the game's function render what is around a point, if a feature
 /// asks for them.
 ///
 /// @param scene       The world's scene.
 /// @param view        The camera's view matrix.
 /// @param inverse     Its inverse.
 /// @param projection  Its projection.
-static void render_characters(uint8_t* scene, const float* view, const float* inverse, const float* projection) {
+static void render_around(uint8_t* scene, const float* view, const float* inverse, const float* projection) {
     if (!g_has_characters || !read_sun(g_narrowed.from_sun) ||
         !g_characters.begins(scene, g_narrowed.at, &g_narrowed.reach_m)) {
         return;
     }
     uint32_t draws;
     memcpy(&draws, scene + SCENE_DRAWS, sizeof draws);
-    const uint32_t characters_only = draws & ~DRAWS_ALL_BUT_CHARACTERS;
-    memcpy(scene + SCENE_DRAWS, &characters_only, sizeof characters_only);
+    const uint32_t around = draws & ~DRAWS_NOT_AROUND;
+    memcpy(scene + SCENE_DRAWS, &around, sizeof around);
     g_narrowed.on = true;
     (void)g_real_shadow_render(scene, view, inverse, projection); // it waits for its jobs
     g_narrowed.on = false;
@@ -315,7 +405,7 @@ static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const fl
         g_starts[i](!again);
     }
     if (again) {
-        render_characters(scene, view, inverse, projection);
+        render_around(scene, view, inverse, projection);
         memcpy(scene + SCENE_LIT_MAP, &g_kept.map, sizeof g_kept.map);
         memcpy(scene + SCENE_WORLD_TO_MAP, g_kept.world_to_map, sizeof g_kept.world_to_map);
         return 0;
@@ -457,6 +547,10 @@ bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* rende
     if (!hook_once(SHADOW_RENDER_RVA, (void*)shadow_render_detour, (void**)&g_real_shadow_render) ||
         !hook_once(SET_VIEW_RVA, (void*)set_view_detour, (void**)&g_real_set_view)) {
         return false;
+    }
+    if (!wsmod_game_image_matches(LIST_PROPS_RVA, LIST_PROPS_BYTES, sizeof LIST_PROPS_BYTES) ||
+        !hook_once(LIST_PROPS_RVA, (void*)list_props_detour, (void**)&g_real_list_props)) {
+        wsmod_log("game/scene_view: the scenery's listing cannot be hooked: what stands in the shade has no shadow");
     }
     g_characters = *render;
     g_has_characters = true;

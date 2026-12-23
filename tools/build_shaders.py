@@ -34,6 +34,10 @@ SHADERS = [
     ('src/graphics/shadows/shadow_filter.hlsl', 'src/graphics/shadows/shadow_filter_shaders.h', [
         ('filter_ps', 'ps_5_0', 'shadows_filter_ps'),
         ('compose_ps', 'ps_5_0', 'shadows_compose_ps'),
+        ('blocks_ps', 'ps_5_0', 'shadows_blocks_ps'),
+        ('settle_ps', 'ps_5_0', 'shadows_settle_ps'),
+        ('nearest_ps', 'ps_5_0', 'shadows_nearest_ps'),
+        ('spread_ps', 'ps_5_0', 'shadows_spread_ps'),
     ]),
     ('src/performance/occlusion_cull/occlusion_cull.hlsl', 'src/performance/occlusion_cull/occlusion_cull_shaders.h', [
         ('reduce_cs', 'cs_5_0', 'occlusion_cull_reduce_cs'),

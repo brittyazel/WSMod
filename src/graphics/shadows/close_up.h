@@ -34,12 +34,13 @@ typedef enum {
 ///                  z * [2][0] + [3][0], and so on.
 /// @param at        The point in its middle, in the world.
 /// @param size_m    How much ground it spans, in metres.
-/// @param depth_m   How far above and below the point, along the depth, casters keep their depth.
+/// @param above_m   How far above the point the depths begin.
+/// @param below_m   How far below it they end.
 /// @param texels    How many texels the close-up's map has across.
 /// @param close_up  Receives it.
 /// @return False if the matrix is not such a view (it has perspective, or a value is not usable).
-[[nodiscard]] bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], float size_m, float depth_m,
-                                        unsigned texels, WSModCloseUp* close_up);
+[[nodiscard]] bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], float size_m, float above_m,
+                                        float below_m, unsigned texels, WSModCloseUp* close_up);
 
 /// Call to learn how a box lies to the window.
 ///
@@ -52,6 +53,18 @@ typedef enum {
 [[nodiscard]] WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_clip[4][4],
                                                  const float min[3], const float max[3],
                                                  float edge);
+
+/// Call to learn which part of the window a box can shade or be drawn in.
+///
+/// @param close_up  The close-up.
+/// @param to_clip   The matrix it was placed with.
+/// @param min       The box's smallest corner, in the world.
+/// @param max       Its largest.
+/// @param margin_m  How much wider to take the box on every side.
+/// @param used      Grown to hold it: the smallest u and v and the largest, of the close-up's map. Start it with
+///                  {1, 1, 0, 0}: nothing. A box that is not one leaves it alone.
+void wsmod_close_up_use(const WSModCloseUp* close_up, const float to_clip[4][4], const float min[3],
+                        const float max[3], float margin_m, float used[4]);
 
 /// Call to turn a matrix to the game's map's clip space (from any space) into one to the close-up's.
 ///

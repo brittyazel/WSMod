@@ -9,9 +9,9 @@
 //     the camera and the direction of the sunlight are known, and what casts no shadow that shows can be left out
 //     (utils/shadow_reach). One feature may have it left out in a frame: the map drawn last is then used again, since
 //     the game keeps where it lies in the world and works the rest out from each frame's camera;
-//   - FUN_14036ec90, which sets the scene to a view: in a frame that uses the last map again, one feature may have the
-//     characters around a point rendered alone, for a map of its own: the light's view is narrowed to them there, and
-//     the scene's scenery, ground and effects are left out;
+//   - FUN_14036ec90, which sets the scene to a view: in a frame that uses the last map again, one feature may have
+//     what is around a point (characters and scenery) rendered alone, for maps of its own: the light's view is
+//     narrowed to them there, and the scene's ground and effects are left out;
 //   - FUN_14035b0e0, the job that lists the characters in a view, for either: told once it is done, a feature may take
 //     some off the list (game/character_list).
 // What is in view and what casts a shadow into view are different questions: an object left out of one list says
@@ -63,9 +63,10 @@ typedef void WSModShadowRenderStarts(bool rendered);
 /// @return True to use it again.
 typedef bool WSModShadowReuseDecision(bool kept, const float* inverse, const float* projection);
 
-/// What a feature has rendered in a frame that uses the last shadow map again: the characters around a point. Both run
-/// on the main thread. In between, the game binds its shadow map, clears it and runs the map's pass as ever: the
-/// feature keeps the map from being changed.
+/// What a feature has rendered in a frame that uses the last shadow map again: what is around a point, its
+/// characters and scenery (that in the shade too, which the game gives no shadow). Both run on the main thread. In
+/// between, the game binds its shadow map, clears it and runs the map's pass as ever: the feature keeps the map from
+/// being changed.
 typedef struct {
     /// Runs before it.
     ///
@@ -126,9 +127,10 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 ///         frame.
 [[nodiscard]] bool wsmod_scene_view_reuse_shadows(WSModShadowReuseDecision* decision);
 
-/// Call from a feature's apply to have the characters around a point rendered in the frames that use the last shadow
-/// map again. The first call installs the hooks. One feature can. While it renders, wsmod_scene_view_shadow_camera
-/// returns nullptr, and those told by wsmod_scene_view_watch_shadows were told the map is not rendered.
+/// Call from a feature's apply to have the characters and scenery around a point rendered in the frames that use
+/// the last shadow map again. The first call installs the hooks. One feature can. While it renders,
+/// wsmod_scene_view_shadow_camera returns nullptr, and those told by wsmod_scene_view_watch_shadows were told the map
+/// is not rendered.
 ///
 /// @param render  What to run around it; copied.
 /// @return False as wsmod_scene_view_handle_boxes, or if another feature does already.
