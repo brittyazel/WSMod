@@ -39,6 +39,7 @@ typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, vo
 static uint8_t* g_image;
 static ListCharacters* g_list_characters;
 static uint8_t g_characters[2][0x4b0]; ///< One in the open, one hidden (see wsmod_occlusion_map_test here).
+static uint8_t g_character_models[2][0x640];
 static WSModOcclusionMap g_map;
 static uint8_t g_world[0x7250];
 static uint8_t g_scene[0x1a00];
@@ -238,7 +239,7 @@ static void game_list_characters(uint8_t* scene, void* parameters, const uint64_
         const float min[3] = {x, 0, 0};
         const float max[3] = {x + 1, 2, 1};
         memset(character, 0, sizeof g_characters[i]);
-        put_pointer(character + 0x20, &g_map);
+        put_pointer(character + 0x20, g_character_models[i]);
         memcpy(character + 0x100, min, sizeof min);
         memcpy(character + 0x110, max, sizeof max);
         put_pointer(character + 0x440, link);
@@ -504,6 +505,20 @@ static void test_characters() {
     CHECK(strstr(g_last_log, "(4 frames): 2.0 characters in view, 1.0 hidden, left out"));
 }
 
+/// One beside the camera's view is left out as well: the game listed it by a box larger than it is.
+static void test_beside() {
+    wsmod_hidden_characters_frame(true);
+    uint8_t planes[6 * 4 * sizeof(float)];
+    memcpy(planes, g_scene + WSMOD_SCENE_PLANES, sizeof planes);
+    const float past[4] = {-1.0f, 0.0f, 0.0f, 50.0f}; // in view: x of 50 or more
+    memcpy(g_scene + WSMOD_SCENE_PLANES, past, sizeof past);
+    g_list_characters(g_scene, &g_map, 0x123456789u, g_image);
+    const uint8_t* first;
+    memcpy(&first, g_scene + 0x14a8, sizeof first);
+    CHECK(!first); // the one in the open is beside the view, the other hidden
+    memcpy(g_scene + WSMOD_SCENE_PLANES, planes, sizeof planes);
+}
+
 static bool g_begins; ///< What around_begins answers.
 static unsigned g_ended; ///< How often around_ends ran.
 
@@ -627,6 +642,7 @@ int main() {
     }
     test_props();
     test_characters();
+    test_beside();
     test_reuse();
     test_around();
     return check_report();

@@ -37,6 +37,9 @@ typedef void QueuePose(uint8_t* model, int32_t on);
 static QueuePose queue_pose_detour;
 static QueuePose* g_real_queue_pose;
 
+/// How much larger than its body a character is taken to be (shadow_reach adds a metre).
+static constexpr float MARGIN_M = 1.5f;
+
 /// Where the queueing by distance's two calls return to.
 static uintptr_t g_distance_returns[DISTANCE_CALLS];
 static WSModFileSwitch g_off_switch;
@@ -95,7 +98,7 @@ static void characters_listed(uint8_t* scene) {
         return;
     }
     WSModShadowCamera camera = *shadow_camera;
-    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, leave_out, &camera);
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, MARGIN_M, leave_out, &camera);
     atomic_fetch_add_explicit(&g_listed, result.listed, memory_order_relaxed);
     atomic_fetch_add_explicit(&g_dropped, result.left_out, memory_order_relaxed);
 }

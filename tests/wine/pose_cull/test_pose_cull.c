@@ -61,7 +61,7 @@ typedef struct {
     Scene* scene; ///< +0x10
     uint8_t before_stamp[0x578 - 0x18];
     uint32_t lookup_stamp; ///< +0x578
-    uint8_t after[0x100];
+    uint8_t after[0x100]; ///< No box round its body: all 0.
 } Model;
 
 static_assert(offsetof(Scene, lookup_frame) == 0xe0);

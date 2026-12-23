@@ -7,11 +7,14 @@
 
 #include "../../platform/files.h"
 #include "../../platform/game/character_list.h"
+#include "../../platform/game/scene_view.h"
 #include "../../platform/log.h"
+#include "../../utils/shadow_reach.h"
 
 #include <windows.h>
 
 #include <stdatomic.h>
+#include <string.h>
 
 static WSModFileSwitch g_off_switch;
 /// Hidden characters are left out this frame (set before the render starts, read by its job).
@@ -21,16 +24,28 @@ static uint64_t g_frames; ///< Since the last log (main thread).
 static atomic_ullong g_listed; ///< Characters in the camera's view...
 static atomic_ullong g_hidden; ///< ...of them, hidden.
 
-/// Decides about one character, and counts it when hidden.
+/// How much larger than its body a character is taken to be: for what it holds or rides, and since a hidden one's box
+/// may be out of date.
+static constexpr float MARGIN_M = 2.5f;
+
+/// What the camera sees.
+typedef struct {
+    const WSModOcclusionMap* map; ///< The depth map.
+    float planes[6][4]; ///< The scene's planes. The game listed the characters by a box far too large for them.
+} View;
+
+/// Decides about one character, and counts it when hidden: behind things, or beside the view.
 ///
-/// @param context    The depth map.
+/// @param context    What the camera sees (a View).
 /// @param character  Unused.
 /// @param min        Its box: the smallest corner.
 /// @param max        The largest.
 /// @return True to leave it out.
 static bool leave_out(void* context, [[maybe_unused]] uint8_t* character, const float min[3], const float max[3]) {
-    const WSModOcclusionMap* map = context;
-    if (wsmod_occlusion_map_test(map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
+    const View* view = context;
+    constexpr float down[3] = {0.0f, -1.0f, 0.0f}; // (any way will do: the box is not moved)
+    const bool in_view = wsmod_shadow_reach_in_view(view->planes, min, max, down, 0.0f);
+    if (in_view && wsmod_occlusion_map_test(view->map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
         return false;
     }
     atomic_fetch_add_explicit(&g_hidden, 1, memory_order_relaxed);
@@ -54,8 +69,9 @@ void wsmod_hidden_characters_frame(const bool culling) {
 
 /// Walks the list.
 void wsmod_hidden_characters_leave_out(uint8_t* scene, const WSModOcclusionMap* map) {
-    void* context = (void*)map; // only read
-    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, leave_out, context);
+    View view = {.map = map};
+    memcpy(view.planes, scene + WSMOD_SCENE_PLANES, sizeof view.planes);
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, MARGIN_M, leave_out, &view);
     atomic_fetch_add_explicit(&g_listed, result.listed, memory_order_relaxed);
 }
 

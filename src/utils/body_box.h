@@ -1,9 +1,6 @@
-// body_box - the box round a character's body, in the world (see shadow_characters). Pure C (host-testable).
+// body_box - the box round a character's body, in the world. Pure C (host-testable).
 //
-// The box the game keeps for a character has room for all its animations: 20 m across for a man of 2 m. By that box
-// hardly anyone but the player fits in the character map, however near, and who does not fit is drawn into the coarser
-// maps as well, whose blurred shadow then covers the crisp one's edge. The model keeps a box round the body as it
-// stands too, in its own space; it is all 0 for some (small things, whose other box is close enough).
+// A model keeps a box round its body as it stands, in its own space. This turns it into one along the world's axes.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

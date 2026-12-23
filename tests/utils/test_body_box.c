@@ -1,4 +1,4 @@
-// test_body_box.c - host unit tests of `shadows`' `body_box`
+// test_body_box.c - host unit tests of `utils/body_box`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/shadows/body_box.h"
+#include "utils/body_box.h"
 
 #include <math.h>
 

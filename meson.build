@@ -83,6 +83,7 @@ platform_sources = files(
 utils_sources = files(
     'src/utils/array.c',
     'src/utils/atomics.c',
+    'src/utils/body_box.c',
     'src/utils/byte_pattern.c',
     'src/utils/cmdline.c',
     'src/utils/dxbc.c',
@@ -163,7 +164,6 @@ graphics_sources = files(
     'src/graphics/shadows/close_up.c',
     'src/graphics/shadows/pass_items.c',
     'src/graphics/shadows/blob_draws.c',
-    'src/graphics/shadows/body_box.c',
     'src/graphics/shadows/raster_states.c',
     'src/graphics/shadows/reuse_rule.c',
     'src/graphics/shadows/scenery_age.c',

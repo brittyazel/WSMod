@@ -18,11 +18,26 @@ constexpr size_t WSMOD_CHARACTER_LIST = 0x14a8;
 /// Where a character keeps its model (a pointer).
 constexpr size_t WSMOD_CHARACTER_MODEL = 0x20;
 
+/// Call to learn how much room a character takes in the world: the one box every feature goes by.
+///
+/// The box the scene keeps for it (+0x100) has room for all its animations, 20 m across for a man of 2 m, so it says
+/// hidden, out of view or near too seldom. The box is the one its model keeps round the body as it stands (+0x610 and
+/// +0x620), made larger by a margin, and no larger than the scene's; or the scene's where the model has none (all 0:
+/// small things, whose scene box is close enough).
+///
+/// @param character  The character.
+/// @param margin_m   What to allow on every side for what the body's box may lack: what the character holds or rides,
+///                   and how far it has moved since the box was worked out.
+/// @param min        Receives the smallest corner.
+/// @param max        Receives the largest.
+/// @return False if it has no model, or the scene's box is not one (empty, or not numbers).
+[[nodiscard]] bool wsmod_character_box(const uint8_t* character, float margin_m, float min[3], float max[3]);
+
 /// Decides about one listed character.
 ///
 /// @param context    What was given with it.
 /// @param character  The character.
-/// @param min        Its world box: the smallest corner.
+/// @param min        Its box (wsmod_character_box): the smallest corner.
 /// @param max        The largest.
 /// @return True to take it off the list.
 typedef bool WSModCharacterLeaveOut(void* context, uint8_t* character, const float min[3], const float max[3]);
@@ -37,10 +52,11 @@ typedef struct {
 /// wsmod_scene_view_watch_characters does): takes off, as the game itself does, every character `leave_out` says.
 ///
 /// @param scene      The scene.
-/// @param leave_out  Decides; never asked about one without a model or whose box is not one (empty, or not numbers),
-///                   which stay.
+/// @param margin_m   The boxes' margin, as wsmod_character_box has it.
+/// @param leave_out  Decides; never asked about one that has no box, which stays.
 /// @param context    Handed to it.
 /// @return How many characters there were, and how many were taken off.
-WSModCharactersLeftOut wsmod_character_list_filter(uint8_t* scene, WSModCharacterLeaveOut* leave_out, void* context);
+WSModCharactersLeftOut wsmod_character_list_filter(uint8_t* scene, float margin_m, WSModCharacterLeaveOut* leave_out,
+                                                   void* context);
 
 #endif

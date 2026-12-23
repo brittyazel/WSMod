@@ -5,7 +5,6 @@
 
 #include "shadow_characters.h"
 
-#include "body_box.h"
 #include "close_up.h"
 #include "pass_items.h"
 #include "raster_states.h"
@@ -70,13 +69,7 @@ static constexpr size_t SCENE_TO_CLIP = 0x5c0;
 /// Where a model keeps its place in the world. (A character's box is loose: its middle moves by over a metre while the
 /// character stands still.)
 static constexpr size_t MODEL_PLACE = 0x80;
-/// Its matrix to the world, of which that is the last row; and the box round its body in its own space (body_box).
-static constexpr size_t MODEL_MATRIX = 0x50;
-static constexpr size_t MODEL_BODY_MIN = 0x610;
-static constexpr size_t MODEL_BODY_MAX = 0x620;
 static constexpr size_t CHARACTER_NEXT = 0x448;
-static constexpr size_t CHARACTER_BOX_MIN = 0x100;
-static constexpr size_t CHARACTER_BOX_MAX = 0x110;
 
 static bool g_on;
 static ID3D11Device* g_device;
@@ -219,26 +212,6 @@ static bool place(const MapKind* kind, const float to_clip[4][4], WSModCloseUp* 
     return !g_alone || wsmod_close_up_rebase(in_map, to_clip, g_map_clip);
 }
 
-/// Whether a character's body, with what it holds, lies wholly in the characters' close-up, whatever the room its other
-/// box leaves for its animations.
-///
-/// @param model    Its model.
-/// @param to_clip  The scene's matrix from the world to the light's clip space.
-/// @param edge     As wsmod_close_up_fit has it.
-/// @return False too if the model has no box for its body.
-static bool body_inside(const uint8_t* model, const float to_clip[4][4], const float edge) {
-    float matrix[4][4];
-    float body_min[3];
-    float body_max[3];
-    memcpy(matrix, model + MODEL_MATRIX, sizeof matrix);
-    memcpy(body_min, model + MODEL_BODY_MIN, sizeof body_min);
-    memcpy(body_max, model + MODEL_BODY_MAX, sizeof body_max);
-    float min[3];
-    float max[3];
-    return wsmod_body_box(body_min, body_max, matrix, HELD_M, min, max) &&
-        wsmod_close_up_fit(&g_pass.close_up, to_clip, min, max, edge) == WSMOD_CLOSE_UP_INSIDE;
-}
-
 /// Places the characters' close-up, and lists the characters in it as the models wanted from the pass.
 ///
 /// @param scene    The world's scene, while its shadow map is drawn.
@@ -258,15 +231,15 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
         next = pointer_at(character + CHARACTER_NEXT);
         float min[3];
         float max[3];
-        memcpy(min, character + CHARACTER_BOX_MIN, sizeof min);
-        memcpy(max, character + CHARACTER_BOX_MAX, sizeof max);
-        const WSModCloseUpFit fit = wsmod_close_up_fit(&g_pass.close_up, to_clip, min, max, edge);
-        const uint8_t* model = pointer_at(character + WSMOD_CHARACTER_MODEL);
-        if (fit == WSMOD_CLOSE_UP_OUTSIDE || !model) {
+        if (!wsmod_character_box(character, HELD_M, min, max)) {
             continue;
         }
-        const bool inside = fit == WSMOD_CLOSE_UP_INSIDE || body_inside(model, to_clip, edge);
-        const WSModPassItemsModel wanted = {.model = model, .only_later = inside};
+        const WSModCloseUpFit fit = wsmod_close_up_fit(&g_pass.close_up, to_clip, min, max, edge);
+        if (fit == WSMOD_CLOSE_UP_OUTSIDE) {
+            continue;
+        }
+        const uint8_t* model = pointer_at(character + WSMOD_CHARACTER_MODEL);
+        const WSModPassItemsModel wanted = {.model = model, .only_later = fit == WSMOD_CLOSE_UP_INSIDE};
         g_items.models[g_items.model_count] = wanted;
         wsmod_close_up_use(&g_pass.close_up, to_clip, min, max, HELD_M, g_pass.used);
         g_items.model_count++;

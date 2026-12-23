@@ -2,7 +2,8 @@
 //
 // The game lists characters apart from props and asks only whether they are in the camera's view, so everyone behind
 // a wall is drawn, with what they wear and hold and their effects. Once the camera's list is built (game/scene_view),
-// each character whose box the depth map (occlusion_map) says is hidden is taken off it, as one outside the view. The
+// each character whose box (wsmod_character_box) the depth map (occlusion_map) says is hidden, or which is beside the
+// view after all, is taken off it, as one outside the view. The
 // shadow map keeps its own list, so its shadow stays. The file wsmod\hide_characters_off turns it off while the game
 // runs.
 //

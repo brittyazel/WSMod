@@ -14,7 +14,7 @@
 static constexpr size_t PROPS = 5;
 static uint8_t g_scene[WSMOD_CHARACTER_LIST + 8];
 static uint8_t g_props[PROPS][0x450];
-static uint8_t g_models[PROPS];
+static uint8_t g_models[PROPS][0x640];
 
 /// Stores a pointer.
 ///
@@ -45,7 +45,8 @@ static void build(const float x[PROPS]) {
         const float max[3] = {x[i] + 0.5f, 2.0f, 0.5f};
         memcpy(prop + 0x100, min, sizeof min);
         memcpy(prop + 0x110, max, sizeof max);
-        put(prop + 0x20, &g_models[i]);
+        memset(g_models[i], 0, sizeof g_models[i]);
+        put(prop + 0x20, g_models[i]);
         put(prop + 0x440, link);
         put(link, prop);
         link = prop + 0x448;
@@ -97,7 +98,7 @@ static void test_filter() {
     const float x[PROPS] = {20, 0, 30, -20, 40};
     const bool kept[PROPS] = {false, true, false, true, false};
     build(x);
-    const WSModCharactersLeftOut result = wsmod_character_list_filter(g_scene, past_ten, &g_asked);
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(g_scene, 1.0f, past_ten, &g_asked);
     CHECK(result.listed == PROPS && result.left_out == 3 && g_asked == PROPS);
     CHECK(list_is(kept));
 }
@@ -108,8 +109,8 @@ static void test_edges() {
     const float away[PROPS] = {20, 21, 22, 23, 24};
     const bool none[PROPS] = {};
     build(away);
-    CHECK(wsmod_character_list_filter(g_scene, past_ten, &g_asked).left_out == PROPS && list_is(none));
-    CHECK(wsmod_character_list_filter(g_scene, past_ten, &g_asked).listed == 0);
+    CHECK(wsmod_character_list_filter(g_scene, 1.0f, past_ten, &g_asked).left_out == PROPS && list_is(none));
+    CHECK(wsmod_character_list_filter(g_scene, 1.0f, past_ten, &g_asked).listed == 0);
     const float mixed[PROPS] = {0, 20, 20, 20, 20};
     const bool kept[PROPS] = {true, true, true, true, false};
     build(mixed);
@@ -118,7 +119,44 @@ static void test_edges() {
     memcpy(g_props[2] + 0x100, &not_a_number, sizeof not_a_number);
     memcpy(g_props[3] + 0x110, g_props[3] + 0x100, 3 * sizeof(float)); // empty
     g_asked = 0;
-    CHECK(wsmod_character_list_filter(g_scene, past_ten, &g_asked).left_out == 1 && list_is(kept) && g_asked == 2);
+    CHECK(wsmod_character_list_filter(g_scene, 1.0f, past_ten, &g_asked).left_out == 1);
+    CHECK(list_is(kept) && g_asked == 2);
+}
+
+/// Gives a prop's model a place and a box round its body.
+///
+/// @param index  Which.
+/// @param x      Where it stands.
+/// @param half   Half the body's size across.
+static void give_body(const size_t index, const float x, const float half) {
+    const float matrix[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {x, 0, 0, 1}};
+    const float min[3] = {-half, 0.0f, -half};
+    const float max[3] = {half, 2.0f, half};
+    memcpy(g_models[index] + 0x50, matrix, sizeof matrix);
+    memcpy(g_models[index] + 0x610, min, sizeof min);
+    memcpy(g_models[index] + 0x620, max, sizeof max);
+}
+
+/// The box is the body's with its margin, cut to the scene's; the scene's without a body, or with one that lies
+/// elsewhere; and none without a model.
+static void test_box() {
+    const float x[PROPS] = {};
+    build(x);
+    const float scene_min[3] = {-10.0f, 0.0f, -10.0f};
+    const float scene_max[3] = {10.0f, 12.0f, 10.0f};
+    memcpy(g_props[0] + 0x100, scene_min, sizeof scene_min);
+    memcpy(g_props[0] + 0x110, scene_max, sizeof scene_max);
+    float min[3];
+    float max[3];
+    CHECK(wsmod_character_box(g_props[0], 1.0f, min, max) && min[0] == -10.0f && max[1] == 12.0f);
+    give_body(0, 4.0f, 0.5f);
+    CHECK(wsmod_character_box(g_props[0], 1.0f, min, max));
+    CHECK(min[0] == 2.5f && max[0] == 5.5f && min[2] == -1.5f && max[2] == 1.5f);
+    CHECK(min[1] == 0.0f && max[1] == 3.0f); // a metre below its feet is outside the scene's
+    give_body(0, 50.0f, 0.5f);
+    CHECK(wsmod_character_box(g_props[0], 1.0f, min, max) && min[0] == -10.0f && max[0] == 10.0f && max[1] == 12.0f);
+    put(g_props[0] + 0x20, nullptr);
+    CHECK(!wsmod_character_box(g_props[0], 1.0f, min, max));
 }
 
 /// Runs the tests.
@@ -127,5 +165,6 @@ static void test_edges() {
 int main() {
     test_filter();
     test_edges();
+    test_box();
     return check_report();
 }

@@ -32,6 +32,7 @@ host_tests = [
     # [name, the test, the modules it tests]
     ['utils/array', 'utils/test_array.c', []],
     ['utils/atomics', 'utils/test_atomics.c', []],
+    ['utils/body_box', 'utils/test_body_box.c', []],
     ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
     ['utils/cmdline', 'utils/test_cmdline.c', []],
     ['utils/dxbc', 'utils/test_dxbc.c', []],
@@ -116,8 +117,6 @@ host_tests = [
      files(src / 'graphics/shadows/pass_items.c')],
     ['shadows/reuse_rule', 'graphics/shadows/test_reuse_rule.c',
      files(src / 'graphics/shadows/reuse_rule.c')],
-    ['shadows/body_box', 'graphics/shadows/test_body_box.c',
-     files(src / 'graphics/shadows/body_box.c')],
     ['shadows/scenery_age', 'graphics/shadows/test_scenery_age.c',
      files(src / 'graphics/shadows/scenery_age.c', src / 'graphics/shadows/reuse_rule.c')],
     ['shadows/shader_scan', 'graphics/shadows/test_shader_scan.c',
@@ -216,7 +215,7 @@ test_pose_cull = executable(
           src / 'performance/pose_cull/model_set.c', src / 'performance/pose_cull/options.c',
           src / 'performance/pose_cull/pose_cull.c', src / 'performance/pose_cull/unseen_characters.c',
           src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c', src / 'utils/ini.c',
-          src / 'utils/interval.c', src / 'utils/shadow_reach.c', src / 'utils/text.c'),
+          src / 'utils/interval.c', src / 'utils/body_box.c', src / 'utils/shadow_reach.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -226,7 +225,7 @@ test_scene_view = executable(
     'test_scene_view', 'wine/scene_view/test_scene_view.c', 'support/check.c',
     files(src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/unseen_props.c',
           src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c',
-          src / 'utils/shadow_reach.c'),
+          src / 'utils/body_box.c', src / 'utils/shadow_reach.c'),
     include_directories : test_inc,
     build_by_default : false
 )
