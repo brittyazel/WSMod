@@ -28,12 +28,16 @@ static constexpr DXGI_FORMAT DISTANCES = DXGI_FORMAT_R32_FLOAT;
 static constexpr int BLURS = 2;
 
 // Chosen on a scene of our own and in the game (2026-12-22), with a radius of 0.6 m. ASSAO's own are 1.2 m, 4.3, 1.5
-// and 0.5 (detail): a wide radius stood a dark cloud round a character's feet, and left shrubs flat.
+// and 0.5 (detail): a wide radius stood a dark cloud round a character's feet, and left shrubs flat. The most that is
+// taken keeps where one layer of a tree's leaves hangs over another from turning black.
 static constexpr float STRENGTH = 5.5f;
-static constexpr float POWER = 2.0f;
-static constexpr float POWER_PLANTS = 1.3f; // light comes through leaves
-static constexpr float MOST = 0.98f; // the most of the light that is taken, before the power
-static constexpr float MOST_PLANTS = 0.5f; // the foot of a shrub was near black
+static constexpr float POWER = 1.7f;
+static constexpr float MOST = 0.6f; // the most of the light that is taken, before the power
+// for grass and shrubs: light comes through leaves; and with the radius of the rest whole blades of grass, shorter than
+// that, were as dark as their foot
+static constexpr float RADIUS_PLANTS_M = 0.35f;
+static constexpr float POWER_PLANTS = 1.1f;
+static constexpr float MOST_PLANTS = 0.45f;
 static constexpr float HORIZON = 0.06f;
 static constexpr float DETAIL = 1.5f;
 static constexpr float SHARPNESS = 0.98f;
@@ -209,8 +213,9 @@ static bool make_constants(ID3D11Device* device, const float strength) {
                 .pixel = {1.0f / (float)g_assao.width, 1.0f / (float)g_assao.height},
                 .half_pixel = {1.0f / (float)texels(g_assao.width, 0), 1.0f / (float)texels(g_assao.height, 0)},
                 .offset = {(int32_t)(picture % 2), (int32_t)(picture / 2)},
-                .radius = WSMOD_ASSAO_RADIUS_M, .strength = STRENGTH * strength, .power = plants ? POWER_PLANTS : POWER,
-                .most = plants ? MOST_PLANTS : MOST, .horizon = HORIZON, .detail = DETAIL,
+                .radius = plants ? RADIUS_PLANTS_M : WSMOD_ASSAO_RADIUS_M, .strength = STRENGTH * strength,
+                .power = plants ? POWER_PLANTS : POWER, .most = plants ? MOST_PLANTS : MOST, .horizon = HORIZON,
+                .detail = DETAIL,
                 .fade_multiply = -1.0f / (WSMOD_ASSAO_FADE_TO_M - FADE_FROM_M),
                 .fade_add = FADE_FROM_M / (WSMOD_ASSAO_FADE_TO_M - FADE_FROM_M) + 1.0f, .blunt = 1.0f - SHARPNESS,
             };
