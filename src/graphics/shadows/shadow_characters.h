@@ -1,6 +1,6 @@
 // shadow_characters - the shadows of what is around the player, from two close-ups of the sun's view
 //
-// One shadow map spread over the ground the shadows reach has texels of a couple of centimetres. Seen from a few metres
+// One shadow map spread over the ground the shadows reach has texels of about 5 cm. Seen from a few metres
 // their steps show, so the filter blurs every edge by more than a texel, and a character's shadow has no crisp outline.
 // So the characters around the player get a map of their own (the character map), 4096 texels over 26 m of ground:
 // about three times as fine as the scenery's.

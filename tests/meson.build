@@ -253,6 +253,14 @@ test_lighting_gbuffer = executable(
     build_by_default : false
 )
 
+# the test of what the shadow filter's passes have bound, on a stand-in Direct3D
+test_shadow_filter = executable(
+    'test_shadow_filter', 'wine/shadow_filter/test_shadow_filter.c', 'support/check.c',
+    files(src / 'graphics/shadows/shadow_filter.c', src / 'utils/frame_fresh.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -266,9 +274,11 @@ if wine.found()
     test(
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
-                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer],
+                test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
+                test_shadow_filter],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
-                   test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer],
+                   test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
+                   test_shadow_filter],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

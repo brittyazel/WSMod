@@ -324,7 +324,8 @@ static bool have_overview(Overview* overview, const UINT size) {
 /// @param c         The immediate context.
 /// @param overview  The overview.
 /// @param map       The map; one without a view has none.
-/// @return Its view, or nullptr if there is none: the map must be left out.
+/// @return Its view, or nullptr if there is none: the filter then looks at the map itself for every block (an empty
+///         slot reads as 0, nearer the light than anything for the game's comparison).
 static ID3D11ShaderResourceView* overview_of(ID3D11DeviceContext* c, Overview* overview,
                                              const WSModShadowFilterMap* map) {
     if (!map->view) {
@@ -359,6 +360,8 @@ static ID3D11ShaderResourceView* overview_of(ID3D11DeviceContext* c, Overview* o
         wsmod_d3d11_fullscreen_draw(c);
     }
     ID3D11DeviceContext_PSSetShaderResources(c, 15, 1, &none);
+    // Direct3D leaves a slot empty when its texture is still a target, and another target set later does not fill it
+    ID3D11DeviceContext_OMSetRenderTargets(c, 0, nullptr, nullptr);
     overview->holds = true;
     overview->drawing = map->drawing;
     return overview->view[1];
