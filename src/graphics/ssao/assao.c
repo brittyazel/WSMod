@@ -35,14 +35,30 @@ static constexpr float STRENGTH = 5.5f;
 static constexpr float POWER = 1.7f;
 static constexpr float MOST = 0.6f; // the most of the light that is taken, before the power
 // for grass and shrubs: light comes through leaves; and with the radius of the rest whole blades of grass, shorter than
-// that, were as dark as their foot
+// that, were as dark as their foot. (With 5.5, 1.1 and 0.45 a field of short grass looked flat.)
 static constexpr float RADIUS_PLANTS_M = 0.35f;
-static constexpr float POWER_PLANTS = 1.1f;
-static constexpr float MOST_PLANTS = 0.45f;
+static constexpr float STRENGTH_PLANTS = 13.0f;
+static constexpr float POWER_PLANTS = 1.5f;
+static constexpr float MOST_PLANTS = 0.55f;
 static constexpr float HORIZON = 0.06f;
+// Grass is sheets of blades with a fold across them, which stood out as a dark line. What rises less than this (20
+// degrees) is taken for such a fold. More of it needs so much strength that a few samples decide, which looks grainy.
+static constexpr float HORIZON_PLANTS = 0.35f;
+// A step in distance is an edge, over which nothing is averaged, from this share of the distance: 40 cm at 10 m. Blades
+// of grass are a few centimetres apart, and ran into each other.
+static constexpr float EDGE = 0.04f;
+static constexpr float EDGE_PLANTS = 0.007f;
 static constexpr float DETAIL = 1.5f;
 static constexpr float SHARPNESS = 0.98f;
 static constexpr float FADE_FROM_M = WSMOD_ASSAO_FADE_TO_M * 0.5f;
+// Leaves and blades too far away to be told apart are not darkened (assao.hlsl's loose_part): what is found between
+// them is a dark blob that shifts with every step of the camera. It counts from the first distance, wholly from the
+// second:
+static constexpr float LOOSE_FROM_M = 12.0f;
+static constexpr float LOOSE_TO_M = 35.0f;
+// how rough the distances around a point may be, in metres, and how rough where nothing is taken
+static constexpr float LOOSE_LEAST_M = 0.03f;
+static constexpr float LOOSE_MOST_M = 0.12f;
 
 /// assao.hlsl's Picture, in its order.
 typedef struct {
@@ -59,9 +75,15 @@ typedef struct {
     float fade_add;
     float blunt;
     float only_new;
+    float loose_multiply;
+    float loose_add;
+    float loose_least;
+    float loose_most;
+    float edge;
+    float unused[3];
     float turns[TURNS][4];
 } PictureConstants;
-static_assert(sizeof(PictureConstants) == 144, "assao.hlsl's Picture");
+static_assert(sizeof(PictureConstants) == 176, "assao.hlsl's Picture");
 
 static struct {
     bool made_fixed; ///< The shaders and samplers are there.
@@ -213,12 +235,17 @@ static bool make_constants(ID3D11Device* device, const float strength) {
                 .pixel = {1.0f / (float)g_assao.width, 1.0f / (float)g_assao.height},
                 .half_pixel = {1.0f / (float)texels(g_assao.width, 0), 1.0f / (float)texels(g_assao.height, 0)},
                 .offset = {(int32_t)(picture % 2), (int32_t)(picture / 2)},
-                .radius = plants ? RADIUS_PLANTS_M : WSMOD_ASSAO_RADIUS_M, .strength = STRENGTH * strength,
-                .power = plants ? POWER_PLANTS : POWER, .most = plants ? MOST_PLANTS : MOST, .horizon = HORIZON,
-                .detail = DETAIL,
+                .radius = plants ? RADIUS_PLANTS_M : WSMOD_ASSAO_RADIUS_M,
+                .strength = (plants ? STRENGTH_PLANTS : STRENGTH) * strength,
+                .power = plants ? POWER_PLANTS : POWER, .most = plants ? MOST_PLANTS : MOST,
+                .horizon = plants ? HORIZON_PLANTS : HORIZON,
+                .detail = DETAIL, .edge = plants ? EDGE_PLANTS : EDGE,
                 .fade_multiply = -1.0f / (WSMOD_ASSAO_FADE_TO_M - FADE_FROM_M),
                 .fade_add = FADE_FROM_M / (WSMOD_ASSAO_FADE_TO_M - FADE_FROM_M) + 1.0f, .blunt = 1.0f - SHARPNESS,
                 .only_new = plants ? 1.0f : 0.0f,
+                .loose_multiply = 1.0f / (LOOSE_TO_M - LOOSE_FROM_M),
+                .loose_add = -LOOSE_FROM_M / (LOOSE_TO_M - LOOSE_FROM_M),
+                .loose_least = LOOSE_LEAST_M, .loose_most = LOOSE_MOST_M,
             };
         for (int turn = 0; turn < TURNS; turn++) {
             const float part = (float)ORDER[turn];

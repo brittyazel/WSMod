@@ -138,6 +138,13 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   WildStar has not: there was a dark speckle on the ground at feet, round thin blades and under creatures. Repeating the
   noise every 4 pixels, with two smoothing passes made to cancel just that, and counting thin things less, took it out
   of a test scene, but in the game it was only blurred. Do not retry.
+- **Other ways to keep distant bushes from turning into dark blobs** (2026-12-23, `ssao`; what is kept is `loose_part`
+  in `assao.hlsl`). Fading out only the round of grass and shrubs at 45 m changed nothing in the game: the bushes seen
+  there are drawn with the scene. Counting how much around a point lies behind its surface hardly changed leaves and
+  took the shading from the corners of boxes.
+- **One averaging pass, or a horizon of 0.6 at a strength of 60, for grass and shrubs** (2026-12-23, `ssao`). The first
+  was sharper, and with the second no fold in a sheet of grass showed, but together they were grainy in the game, with
+  fine lines through the dark parts. A test scene of thin blades did not show it: use wide sheets.
 
 ## Startup and the window
 

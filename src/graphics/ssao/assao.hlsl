@@ -6,8 +6,8 @@
 //
 // Changed for WSMod: distances and view rays come from the game's own lighting constants (see Camera); a sample has
 // to rise above two normals, the G-buffer's (smooth, but with the textures' bumps in it) and the geometry's (flat over
-// each triangle), as either alone showed bumps or triangles; edges come from the depth only; and what a pass needs is
-// in a constant buffer that never changes.
+// each triangle), as either alone showed bumps or triangles; edges come from the depth only; leaves and blades too far
+// away to be told apart are left alone (loose_part); and what a pass needs is in a constant buffer that never changes.
 //
 // Compiled ahead of time into assao_shaders.h by tools/build_shaders.py.
 //
@@ -51,6 +51,12 @@ cbuffer Picture : register(b1) {
     float fade_add;
     float blunt; // how much is averaged over an edge
     float only_new; // 1: only what was not there in distances_before shows; 0: everything does
+    float loose_multiply; // where loose_part counts, by the distance as in the fading out: 0 to 1
+    float loose_add;
+    float loose_least; // how rough the distances around a point may be, in metres ...
+    float loose_most; // ... and how rough where nothing is taken away
+    float edge; // a step in distance is an edge from this share of the distance
+    float3 unused;
     float4 turns[5]; // 2x2 matrices: the samples' turn and scale
 };
 
@@ -160,7 +166,7 @@ Four smaller_ps(float4 position : SV_Position) {
 
 float4 edges_at(float centre, float4 beside) {
     const float4 step = beside - centre;
-    return saturate(1.3 - min(abs(step), abs(step + step.yxwz)) / (centre * 0.040));
+    return saturate(1.3 - min(abs(step), abs(step + step.yxwz)) / (centre * edge));
 }
 
 float pack_edges(float4 edges) {
@@ -195,6 +201,35 @@ void tap(float2 uv, float size, float weight, float3 here, float3 smoothed, floa
     const float counts = (HALO_LESS * in_front + (1 - HALO_LESS)) * weight;
     hidden += hides(smoothed, flat, to, falloff) * counts;
     total += counts;
+}
+
+// How far off a straight line three distances in a row are, for four such rows, in metres: 0 on any flat surface,
+// however it lies, as 1 / distance runs straight over it. A step to something far behind counts as half a metre.
+float4 off_line(float4 a, float4 b, float4 c, float square) {
+    return min(abs(a + c - 2 * b) * square, 0.5);
+}
+
+// How much of a point's surroundings is loose leaves or blades, seen from too far to tell them apart. Their distances
+// jump both across and up the screen. A wall, a corner and a wall's foot run straight at least one of the two ways.
+float loose_part(float2 at, float centre) {
+    const float far = saturate(centre * loose_multiply + loose_add);
+    [branch] if (far <= 0) {
+        return 0;
+    }
+    // 4x4 texels, as each row's distances from left to right
+    const float4 a = distances_0.GatherRed(point_mirror, at * half_pixel);
+    const float4 b = distances_0.GatherRed(point_mirror, at * half_pixel, int2(2, 0));
+    const float4 c = distances_0.GatherRed(point_mirror, at * half_pixel, int2(0, 2));
+    const float4 d = distances_0.GatherRed(point_mirror, at * half_pixel, int2(2, 2));
+    const float4 rows[4] = {1 / float4(a.wz, b.wz), 1 / float4(a.xy, b.xy), 1 / float4(c.wz, d.wz),
+                            1 / float4(c.xy, d.xy)};
+    const float square = centre * centre;
+    const float up = dot(off_line(rows[0], rows[1], rows[2], square) + off_line(rows[1], rows[2], rows[3], square),
+                         0.125);
+    const float4x4 columns = transpose(float4x4(rows[0], rows[1], rows[2], rows[3]));
+    const float across = dot(off_line(columns[0], columns[1], columns[2], square)
+                             + off_line(columns[1], columns[2], columns[3], square), 0.125);
+    return smoothstep(loose_least, loose_most, min(up, across)) * far;
 }
 
 // one picture's occlusion (x, 1 = open) and its edges (y)
@@ -255,7 +290,7 @@ float2 look_ps(float4 position : SV_Position) : SV_Target {
         tap(uv + to * 2 * pixel, one.w + size, one.z, here, smoothed, flat, falloff, hidden, total);
         tap(uv - to * 2 * pixel, one.w + size, one.z, here, smoothed, flat, falloff, hidden, total);
     }
-    hidden = min(strength * hidden / total, most) * fade;
+    hidden = min(strength * hidden / total, most) * fade * (1 - loose_part(at, centre));
     // a point with edges on both sides has too little of its own surface around it
     hidden *= saturate(1 - saturate((1 - edges.x - edges.y) * 0.35) - saturate((1 - edges.z - edges.w) * 0.35));
     return float2(pow(saturate(1 - hidden), power), pack_edges(averaged));
