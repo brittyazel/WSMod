@@ -2,9 +2,8 @@
 //
 // Timestamps around the game's shadow pass (from the game binding the map to the first draw elsewhere), the filter's
 // shadow and its G-buffer copy, and the whole frame (from its first draw to the next one's), read back a few frames
-// later without waiting. Every 10 seconds: what each took per frame on average, and its longest. With the character
-// map, the map is also turned off every other 10-second window, to compare the frame with it and without it, and the
-// CPU time it takes is logged. Every call is on the thread that renders, with the game's immediate context.
+// later without waiting. Every 10 seconds: what each took per frame on average, and its longest. Every call is on the
+// thread that renders, with the game's immediate context.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -16,8 +15,6 @@
 #include <windows.h>
 #include <d3d11.h>
 
-#include <stdint.h>
-
 /// What is timed.
 typedef enum {
     WSMOD_SHADOW_COST_MAP, ///< The game's shadow pass (begun and ended by map_bound and draw_seen).
@@ -28,20 +25,12 @@ typedef enum {
 } WSModShadowCostKind;
 
 /// Call from the feature's apply, with debug_log_cost on: the timing starts once the device is made.
-///
-/// @param characters  Whether the character map is on: it is then turned off every other window, and its CPU time
-///                    logged.
-void wsmod_shadow_cost_enable(bool characters);
+void wsmod_shadow_cost_enable();
 
 /// Call when the game makes its device: makes the GPU timer, if enabled. If it cannot be made, timing stays off.
 ///
 /// @param device  The game's device.
 void wsmod_shadow_cost_device_made(ID3D11Device* device);
-
-/// Whether the GPU time is being logged: enabled, and the timer made.
-///
-/// @return True if on.
-[[nodiscard]] bool wsmod_shadow_cost_on();
 
 /// Starts timing `kind`.
 ///
@@ -75,16 +64,5 @@ void wsmod_shadow_cost_frame_end();
 /// @param c         The immediate context.
 /// @param into_map  Whether the game's depth target now is the map.
 void wsmod_shadow_cost_draw_seen(ID3D11DeviceContext* c, bool into_map);
-
-/// Whether the character map is off for this window, to compare (never without debug_log_cost).
-///
-/// @return True if the character map should not be drawn now.
-[[nodiscard]] bool wsmod_shadow_cost_characters_paused();
-
-/// Adds CPU time the character map took (telling characters' draws apart, and drawing them again).
-///
-/// @param ticks  Performance-counter ticks (wsmod_clock_ticks).
-/// @param draws  Characters' draws drawn again.
-void wsmod_shadow_cost_add_characters(int64_t ticks, unsigned draws);
 
 #endif

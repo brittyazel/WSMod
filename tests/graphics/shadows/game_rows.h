@@ -6,7 +6,7 @@
 #ifndef WSMOD_TESTS_GAME_ROWS_H
 #define WSMOD_TESTS_GAME_ROWS_H
 
-// The lighting's cb1 rows 11-14 as the game had them (debug_log_shadow, 2026-12-16): the map's u and v rows, its
+// The lighting's cb1 rows 11-14 as the game had them (2026-12-16): the map's u and v rows, its
 // depth row, and the reach and tap offsets (row 14: taps -1, 0, +1 texel of 4096; w = 1 / 45.25 m squared).
 static constexpr float GAME_ROWS[4][4] = {
         {0.0022472f, 0.000689629f, 0.0050865f, 0.66312f},

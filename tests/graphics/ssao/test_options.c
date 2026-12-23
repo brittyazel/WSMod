@@ -24,7 +24,7 @@ static void test_options() {
     WSModSsaoOptions ssao;
     CHECK(read_options("ssao", "", read_ssao, &ssao, err, sizeof err) && ssao.strength == 250 &&
         ssao.direct_light_percent == 50 &&
-        !ssao.debug_show_ao && !ssao.debug_log_cost && !ssao.debug_ao_trace);
+        !ssao.debug_show_ao && !ssao.debug_log_cost);
     CHECK(rejects("ssao", read_ssao, "strength = 401\n", "line 2: strength: expected a number from 0 to 400"));
     CHECK(rejects("ssao", read_ssao, "direct_light_percent = 101\n", "line 2: direct_light_percent"));
 }

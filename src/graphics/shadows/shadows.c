@@ -21,7 +21,7 @@
 //     scenery around the player drawn into another;
 //   - the map drawn every second frame only, and used again in the one between (shadow_reuse), when just those
 //     two maps are drawn;
-//   - the diagnostic, debug_log_shadow (shadow_log), and the GPU time, debug_log_cost (shadow_cost).
+//   - the GPU time, debug_log_cost (shadow_cost).
 // Here too: the blob shadow under each character, left out while the map is drawn (blob_draws); with map_size, the
 // game's map made larger; and how far shadows show, told to game/scene_view, so that what casts only farther off is
 // left out of the map.
@@ -39,7 +39,6 @@
 #include "shadow_characters.h"
 #include "shadow_cost.h"
 #include "shadow_filter.h"
-#include "shadow_log.h"
 #include "shadow_map_pass.h"
 #include "shadow_refit.h"
 #include "shadow_reuse.h"
@@ -71,31 +70,22 @@ static constexpr GUID READS_SHADOW_GUID = {
 // settings, fixed after apply
 static float g_ambient; // shadow_darkness_percent / 100: how much of the sky's light a shadow takes away
 static UINT g_map_wanted; // map_size: the shadow map's texels across, when larger than the game's; 0: the game's
-static atomic_uint g_game_map_size; // what the game asked for, when the map was made larger
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static WSModD3D11Constants* g_constants; // reads the game's constants; nullptr: copied directly
-static atomic_uint g_shadow_shaders; // how many pixel shaders that read a shadow map the game made (for the log)
+static atomic_flag g_said_shader = ATOMIC_FLAG_INIT; // logged once: the game made a shader that reads a shadow map,
+static atomic_flag g_said_larger = ATOMIC_FLAG_INIT; // and its map was made larger
 
 // only touched by the thread that renders
 static ID3D11Resource* g_shadow_texture; // the map, with a reference
 static UINT g_map_size; // its width and height, in texels
 static bool g_into_map; // the game's depth target now is the map
 
-/// The map's size as the game asked for it (it may have been made larger).
-///
-/// @return Its width in texels: what the game asked for, or g_map_size when it was not made larger.
-static UINT game_map_size() {
-    const UINT asked = atomic_load_explicit(&g_game_map_size, memory_order_relaxed);
-    return asked && asked < g_map_size ? asked : g_map_size;
-}
-
 // ---------------------------------------------------------------------------------------------------------------
 // following the game's draws
 
-/// When the game makes a pixel shader: marks the ones that read a shadow map, and with debug_log_shadow notes its
-/// checksum, to name it in the log.
+/// When the game makes a pixel shader: marks the ones that read a shadow map.
 ///
 /// @param device    Unused.
 /// @param bytecode  Its DXBC bytecode.
@@ -103,13 +93,12 @@ static UINT game_map_size() {
 /// @param shader    The shader made.
 static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
-    wsmod_shadow_log_shader_made((ID3D11DeviceChild*)shader, bytecode, size);
     if (!wsmod_shader_scan_compares(bytecode, size)) {
         return;
     }
     const BYTE mark = 1;
     if (wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &READS_SHADOW_GUID, &mark, sizeof mark) &&
-        atomic_fetch_add(&g_shadow_shaders, 1) == 0) {
+        !atomic_flag_test_and_set(&g_said_shader)) {
         wsmod_log("shadows: the game made its first pixel shader that reads a shadow map");
     }
 }
@@ -186,7 +175,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
         if (wsmod_shadow_characters_alone()) {
             return; // the map stays as it was drawn, with its zoom
         }
-        wsmod_shadow_refit_map_bound(c, g_map_size, game_map_size());
+        wsmod_shadow_refit_map_bound(c, g_map_size);
         wsmod_shadow_characters_map_bound();
         tell_shadow_distance();
     }
@@ -198,14 +187,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
 /// @param target  The depth target.
 /// @return True to leave the clear out.
 static bool leave_out_clear_depth([[maybe_unused]] ID3D11DeviceContext* c, ID3D11DepthStencilView* target) {
-    if (!wsmod_shadow_characters_alone() || !target) {
-        return false;
-    }
-    ID3D11Resource* resource = nullptr;
-    ID3D11DepthStencilView_GetResource(target, &resource);
-    const bool is_map = resource && resource == g_shadow_texture;
-    WSMOD_RELEASE(resource);
-    return is_map;
+    return wsmod_shadow_characters_alone() && wsmod_d3d11_view_is_of((ID3D11View*)target, g_shadow_texture);
 }
 
 // reads_shadow's cache: the last draw's pixel shader and its READS_SHADOW_GUID mark
@@ -214,16 +196,15 @@ static WSModD3D11MarkCache g_reads_shadow_cache;
 /// Whether the draw's pixel shader reads a shadow map (marked by pixel_shader_made when the game made it), through
 /// g_reads_shadow_cache: draws in a row mostly share a shader.
 ///
-/// @param c       The immediate context.
-/// @param shader  Receives the bound pixel shader, identity only (the cache keeps a reference); nullptr if none.
+/// @param c  The immediate context.
 /// @return True if it is marked.
-static bool reads_shadow(ID3D11DeviceContext* c, ID3D11PixelShader** shader) {
-    *shader = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, shader, nullptr, nullptr);
+static bool reads_shadow(ID3D11DeviceContext* c) {
+    ID3D11PixelShader* shader = nullptr;
+    ID3D11DeviceContext_PSGetShader(c, &shader, nullptr, nullptr);
     BYTE mark = 0;
-    const bool marked = wsmod_d3d11_mark_cached(&g_reads_shadow_cache, (ID3D11DeviceChild*)*shader,
+    const bool marked = wsmod_d3d11_mark_cached(&g_reads_shadow_cache, (ID3D11DeviceChild*)shader,
                                                 &READS_SHADOW_GUID, &mark, sizeof mark);
-    WSMOD_RELEASE(*shader); // the context keeps it, and the cache holds a reference of its own
+    WSMOD_RELEASE(shader); // the context keeps it, and the cache holds a reference of its own
     return marked;
 }
 
@@ -243,20 +224,16 @@ static bool filter_lighting(ID3D11DeviceContext* c) {
     return filtered;
 }
 
-/// Before each of the game's draws on the immediate context: the diagnostics, then, into the map, our viewport, depth
-/// bias and scissor, or, into the character map, its own; at a lighting draw that reads the map, the
-/// refit's rows and the filter's shadow.
+/// Before each of the game's draws on the immediate context: into the map, our viewport, depth bias and scissor, or,
+/// into one of our maps, its own; at a lighting draw that reads the map, the refit's rows and the filter's shadow.
 ///
 /// @param c  The immediate context.
 /// @return nullptr: the game's pixel shader is kept.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     wsmod_shadow_cost_draw_seen(c, g_into_map);
     wsmod_shadow_filter_draw_seen(c);
-    // the diagnostic first: it logs what the game bound, not what the refit gives the draw
-    const bool characters = wsmod_shadow_characters_drawing();
-    wsmod_shadow_log_before_draw(c, g_into_map && !characters);
-    if (characters) {
-        wsmod_shadow_characters_before_draw(c); // into the character map: not the map's viewport
+    if (wsmod_shadow_characters_drawing()) {
+        wsmod_shadow_characters_before_draw(c); // into one of our maps: not the game's map's viewport
         return nullptr;
     }
     if (g_into_map) {
@@ -264,12 +241,9 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         return nullptr;
     }
     wsmod_shadow_map_pass_end(c); // (the targets changed first, but in case)
-    ID3D11PixelShader* shader = nullptr;
-    if (!reads_shadow(c, &shader)) {
-        wsmod_shadow_log_other_reader(c, shader, g_shadow_texture);
+    if (!reads_shadow(c)) {
         return nullptr;
     }
-    wsmod_shadow_log_lighting(c, shader, g_shadow_texture);
     wsmod_shadow_cost_lit();
     const bool off = wsmod_shadow_switch_off();
     if (off && !wsmod_shadow_refit_zoom()) {
@@ -305,7 +279,7 @@ static const D3D11_SUBRESOURCE_DATA* texture_making(D3D11_TEXTURE2D_DESC* desc,
     if (g_map_wanted && !initial && desc->Format == DXGI_FORMAT_R16_TYPELESS &&
         (desc->BindFlags & D3D11_BIND_DEPTH_STENCIL) && desc->Width == desc->Height && desc->Width >= MIN_MAP_SIZE &&
         desc->Width < g_map_wanted && desc->ArraySize == 1 && desc->MipLevels <= 1 && desc->SampleDesc.Count == 1) {
-        if (atomic_exchange(&g_game_map_size, desc->Width) == 0) {
+        if (!atomic_flag_test_and_set(&g_said_larger)) {
             wsmod_log("shadows: the game is making its shadow map, %ux%u; it is made %ux%u", desc->Width,
                       desc->Height, g_map_wanted, g_map_wanted);
         }
@@ -330,8 +304,6 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     wsmod_gpu_note_ghost(device, "shadows");
     wsmod_shadow_cost_device_made(device);
     wsmod_shadow_filter_device_made(device, g_context1, g_ambient);
-    wsmod_shadow_log_device_made(device, g_context1, g_constants,
-                                 wsmod_shadow_map_pass_game_state);
     wsmod_shadow_characters_device_made(device, immediate);
     wsmod_shadow_refit_device_made(device, g_context1, g_constants);
     wsmod_shadow_map_pass_device_made(device);
@@ -354,14 +326,6 @@ static void device_lost() {
 static void after_played_back(ID3D11DeviceContext* c) {
     wsmod_shadow_cost_draw_seen(c, g_into_map);
     wsmod_shadow_filter_draw_seen(c);
-}
-
-/// While debug_log_shadow is on, every draw of a shadow pass is read on the immediate context: then none is recorded.
-///
-/// @param immediate  Unused.
-/// @return False while debug_log_shadow is on.
-static bool recording_allowed([[maybe_unused]] ID3D11DeviceContext* immediate) {
-    return !wsmod_shadow_log_on();
 }
 
 /// What a recording of draws keeps.
@@ -435,7 +399,7 @@ static const WSModD3D11Listener LISTENER = {
         .before_draw = before_draw,
         .after_draw = after_draw, .before_set_targets = before_set_targets,
         .leave_out_clear_depth = leave_out_clear_depth, .after_played_back = after_played_back,
-        .recording_allowed = recording_allowed, .recording_begin = recording_begin, .recording_end = recording_end,
+        .recording_begin = recording_begin, .recording_end = recording_end,
         .before_recorded_draw = before_recorded_draw,
         .before_present = before_present,
     };
@@ -450,7 +414,6 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("shadows: [shadows] rejected, nothing changed (%s)", error);
         return;
     }
-    const bool log_shadow = options.debug_log_shadow;
     const bool log_cost = options.debug_log_cost;
     const uint32_t darkness_percent = options.shadow_darkness_percent;
     const uint32_t map_size = options.map_size;
@@ -461,9 +424,6 @@ static void apply(const WSModIniSection* settings) {
                   options.map_size_ignored);
     }
     g_map_wanted = map_size;
-    if (log_shadow) {
-        wsmod_shadow_log_enable();
-    }
     if (!wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;
     }
@@ -472,15 +432,14 @@ static void apply(const WSModIniSection* settings) {
     wsmod_shadow_reuse_install(log_cost);
     (void)wsmod_file_switch_init(&g_far_shadows_switch, "wsmod\\skip_far_shadows_off", 1000);
     if (log_cost) {
-        wsmod_shadow_cost_enable(wsmod_shadow_characters_on());
+        wsmod_shadow_cost_enable();
         wsmod_d3d11_log_cost();
     }
     char map[48] = "the game's map";
     if (map_size) {
         snprintf(map, sizeof map, "a map of %ux%u", map_size, map_size);
     }
-    wsmod_log("shadows: %s, shadows %u%% dark%s%s", map, darkness_percent, log_shadow ? ", debug_log_shadow" : "",
-              log_cost ? ", debug_log_cost" : "");
+    wsmod_log("shadows: %s, shadows %u%% dark%s", map, darkness_percent, log_cost ? ", debug_log_cost" : "");
 }
 
 const WSModFeature wsmod_shadows_feature = {

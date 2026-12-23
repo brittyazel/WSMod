@@ -165,16 +165,3 @@ void wsmod_d3d11_readback_unmap(WSModD3D11Readback* readback, ID3D11DeviceContex
     ID3D11DeviceContext_Unmap(context, readback->slots[slot].resource, 0);
     readback->slots[slot].pending = false;
 }
-
-/// Any slot marked on its way.
-bool wsmod_d3d11_readback_pending(const WSModD3D11Readback* readback) {
-    if (!readback) {
-        return false;
-    }
-    for (size_t i = 0; i < readback->count; i++) {
-        if (readback->slots[i].pending) {
-            return true;
-        }
-    }
-    return false;
-}

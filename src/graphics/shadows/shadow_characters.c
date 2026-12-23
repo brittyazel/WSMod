@@ -9,12 +9,9 @@
 #include "pass_items.h"
 #include "raster_states.h"
 #include "scenery_age.h"
-#include "shadow_cost.h"
-#include "shadow_log.h"
 #include "shadow_map_pass.h"
 #include "shadow_switch.h"
 
-#include "../../platform/clock.h"
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/textures.h"
@@ -399,17 +396,14 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     if (!g_alone) {
         // the game's map is drawn anew, placed again: what the scenery map holds is looked up from the new one
         const bool too_old = wsmod_scenery_age_map_drawn(&g_scenery_age, GetTickCount64());
-        const bool wanted = !wsmod_shadow_switch_off() && !wsmod_shadow_cost_characters_paused();
-        g_scenery.holds = g_scenery.holds && !too_old && wanted &&
+        g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() &&
             wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip);
         memcpy(g_map_clip, to_clip, sizeof g_map_clip);
         g_map_clip_known = true;
     }
-    if (wsmod_shadow_switch_off() || wsmod_shadow_cost_characters_paused() || !wsmod_shadow_filter_works() ||
-        !have_maps()) {
+    if (wsmod_shadow_switch_off() || !wsmod_shadow_filter_works() || !have_maps()) {
         return draw_rest;
     }
-    const int64_t start = wsmod_shadow_cost_on() ? wsmod_clock_ticks() : 0;
     uint8_t* const* head = (uint8_t* const*)queue + pass;
     if (find_characters(scene, to_clip)) {
         wsmod_pass_items_take(&g_items, head, mask, wsmod_game_image_rva_to_ptr(MODEL_DRAW_RVA, 1));
@@ -420,9 +414,6 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         }
         draw_scenery(queue, pass, mask, to_clip);
         wsmod_pass_items_give_back(&g_farther);
-    }
-    if (wsmod_shadow_cost_on()) {
-        wsmod_shadow_cost_add_characters(wsmod_clock_ticks() - start, 0);
     }
     return draw_rest;
 }
@@ -437,8 +428,6 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
     if (g_items.item_count == 0) {
         return;
     }
-    const int64_t start = wsmod_shadow_cost_on() ? wsmod_clock_ticks() : 0;
-    const unsigned items = (unsigned)g_items.item_count;
     uint8_t** head = (uint8_t**)queue + pass;
     wsmod_pass_items_only(&g_items, head);
     draw_map(&g_characters, &g_pass.close_up, queue, pass, mask);
@@ -447,10 +436,6 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
     g_characters.close_up = g_pass.in_map;
     memcpy(g_characters.used, g_pass.used, sizeof g_characters.used);
     g_characters.drawing++;
-    wsmod_shadow_log_characters_drawn(items);
-    if (wsmod_shadow_cost_on()) {
-        wsmod_shadow_cost_add_characters(wsmod_clock_ticks() - start, items);
-    }
 }
 
 /// Before a frame that uses the game's map again: what is around the player is rendered, if the map can be kept
@@ -464,7 +449,7 @@ static bool characters_begin([[maybe_unused]] const uint8_t* scene, float at[3],
     const uint8_t* player = wsmod_scene_view_player();
     const uint8_t* body = player ? pointer_at(player + WSMOD_CHARACTER_MODEL) : nullptr;
     if (!body || !g_device || wsmod_shadow_switch_off() || !g_characters.holds || !g_map_clip_known ||
-        wsmod_shadow_cost_characters_paused() || !wsmod_d3d11_clear_depth_hooked()) {
+        !wsmod_d3d11_clear_depth_hooked()) {
         return false;
     }
     memcpy(at, body + MODEL_PLACE, 3 * sizeof(float));
@@ -494,11 +479,6 @@ void wsmod_shadow_characters_install() {
     if (!wsmod_scene_view_render_characters(&render)) {
         wsmod_log("shadows: the characters' shadows are drawn only as often as the map");
     }
-}
-
-/// g_on.
-bool wsmod_shadow_characters_on() {
-    return g_on;
 }
 
 /// Keeps both.
@@ -531,7 +511,7 @@ bool wsmod_shadow_characters_drawing() {
 
 /// By the map's age, if such a frame could draw it (characters_begin).
 WSModShadowReuseWish wsmod_shadow_characters_wish() {
-    const bool could = g_on && g_characters.holds && !wsmod_shadow_cost_characters_paused();
+    const bool could = g_on && g_characters.holds;
     return could ? wsmod_scenery_age_wish(&g_scenery_age, GetTickCount64()) : WSMOD_SHADOW_REUSE_AS_USUAL;
 }
 

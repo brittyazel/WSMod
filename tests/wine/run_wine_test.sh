@@ -467,14 +467,14 @@ printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 150' > "$SETTINGS"
 run_again stdout6b.txt
 expect "ssao: hooked D3D11CreateDevice"              "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 expect "ssao: reports its settings"                  "$DIR/wsmod.log" "ssao: ASSAO, strength 150%, radius 60 cm to 300 m, 50% on direct light"
-printf '%s\n' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' 'debug_ao_trace = yes' 'half_resolution = yes' > "$SETTINGS"
+printf '%s\n' '[ssao]' 'enabled = yes' 'debug_log_cost = yes' 'half_resolution = yes' > "$SETTINGS"
 run_again stdout6d.txt
-expect "ssao: debug_log_cost and debug_ao_trace are read" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light, debug_log_cost, debug_ao_trace"
-expect "ssao: the removed half_resolution is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 6: unknown key 'half_resolution', ignored"
-printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_shadow = yes' > "$SETTINGS"
+expect "ssao: debug_log_cost is read" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light, debug_log_cost"
+expect "ssao: the removed half_resolution is reported, not fatal" "$DIR/wsmod.log" "[ssao] line 5: unknown key 'half_resolution', ignored"
+printf '%s\n' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' 'debug_log_cost = yes' > "$SETTINGS"
 run_again stdout6h.txt
 expect "ssao and shadows: ssao is on beside shadows" "$DIR/wsmod.log" "ssao: ASSAO, strength 250%, radius 60 cm to 300 m, 50% on direct light"
-expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: the game's map, shadows 30% dark, debug_log_shadow"
+expect "ssao and shadows: shadows is on beside ssao" "$DIR/wsmod.log" "shadows: the game's map, shadows 30% dark, debug_log_cost"
 expect "ssao and shadows: D3D11CreateDevice is hooked" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 if [ "$(grep -c 'hook: D3D11CreateDevice' "$DIR/wsmod.log")" = 1 ]; then echo "ok   ssao and shadows: D3D11CreateDevice is hooked once"; else echo "FAIL ssao and shadows: D3D11CreateDevice is hooked once"; fail=1; fi
 printf '%s\n' '[shadows]' 'enabled = yes' 'refit = no' 'shadow_darkness_percent = 45' 'map_size = 8192' > "$SETTINGS"

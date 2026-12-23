@@ -6,13 +6,12 @@
 // that reads the map, a compute pass (refit_cs, shadow_refit.hlsl) copies the lighting's cb1 with its two map rows
 // changed to match, and that draw gets the copy. The game's shaders, draws and constants are otherwise its own.
 //
-// Where the camera is in the map, and how many uv a metre is, come from the lighting's cb1 rows 11, 12 and 14 of a
-// few frames before, read back each frame, with how far the camera is from what it looks at (probe_cs, from the
-// lighting's depth); the zoom is fixed ("latched") when the game binds the map to render it, and the lighting after
-// that uses the same zoom, so the map and its lookup always agree. The filter's draws get a second copy, whose fade
-// leaves the game's own lookup out. Every call is on the thread that renders, with the game's immediate context, but
-// wsmod_shadow_refit_zoom, which the draws recorded on other threads (parallel_draws) read too: the zoom it points to
-// is fixed on the thread that renders before the pass's recordings begin, and read there without a lock.
+// Where the camera is in the map, and how many uv a metre is, come from the lighting's cb1 rows 11, 12 and 14 of a few
+// frames before, read back each frame; the zoom is fixed ("latched") when the game binds the map to render it, and the
+// lighting after that uses the same zoom, so the map and its lookup always agree. The filter's draws get a second copy,
+// whose fade leaves the game's own lookup out. Every call is on the thread that renders, with the game's immediate
+// context, but wsmod_shadow_refit_zoom, which the draws recorded on other threads (parallel_draws) read too: the zoom
+// it points to is fixed on the thread that renders before the pass's recordings begin, and read there without a lock.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -41,10 +40,9 @@ void wsmod_shadow_refit_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// rendering of the map and the lighting that reads it, from the rows read back. Makes the refit's objects the first
 /// time.
 ///
-/// @param c              The immediate context (the readback is mapped and the Zoom buffer updated on it).
-/// @param map_size       The map's width and height, in texels.
-/// @param game_map_size  The width the game asked for (the map may have been made larger), for the log.
-void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, UINT map_size, UINT game_map_size);
+/// @param c         The immediate context (the readback is mapped and the Zoom buffer updated on it).
+/// @param map_size  The map's width and height, in texels.
+void wsmod_shadow_refit_map_bound(ID3D11DeviceContext* c, UINT map_size);
 
 /// Call after wsmod_shadow_refit_map_bound to get how far from the camera shadows have faded out with the zoom it
 /// fixed.

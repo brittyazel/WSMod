@@ -32,7 +32,6 @@ typedef struct {
     uint32_t map_size; ///< The shadow map's size: 0 (the game's), 4096, 8192 or 16384.
     uint32_t map_size_ignored; ///< A map_size that is in range but none of those, so 0 was used; 0 if none.
     uint32_t shadow_darkness_percent; ///< How much of the sky's light a shadow takes away, in percent.
-    bool debug_log_shadow; ///< Log the shadow constants.
     bool debug_log_cost; ///< Log the GPU and CPU time.
 } WSModShadowsOptions;
 
@@ -59,12 +58,8 @@ typedef struct {
 
 /// The section of diagnostics.ini: the debugging keys, which fill the log.
 #define WSMOD_SHADOWS_DIAGNOSTICS_SETTINGS \
-    "# yes = log the shadow constants (the area the map spans, its filter, how far shadows reach) every 10 seconds,\n" \
-    "# and the constants and depth bias of the draws that render the shadow map every minute\n" \
-    "debug_log_shadow = no\n" \
     "# yes = log the GPU time of the game's shadow pass, of our filter and copy, and of the whole frame, and the\n" \
-    "# CPU time the features' hooks take, every 10 seconds. The character map (the close-up that gives the player\n" \
-    "# and the characters near them a crisp shadow) is left out every other 10 seconds, to compare\n" \
+    "# CPU time the features' hooks take, every 10 seconds\n" \
     "debug_log_cost = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults. A map_size in range that

@@ -45,4 +45,33 @@ void wsmod_d3d11_view_size(ID3D11View* view, UINT* width, UINT* height);
 /// @return The description.
 [[nodiscard]] D3D11_TEXTURE2D_DESC wsmod_d3d11_texture_like(const D3D11_TEXTURE2D_DESC* desc, UINT bind_flags);
 
+/// Call to know whether a view is of a resource: the game may have more than one view of a texture.
+///
+/// @param view      The view. May be nullptr.
+/// @param resource  The resource. May be nullptr.
+/// @return True if it is; false if either is nullptr.
+[[nodiscard]] bool wsmod_d3d11_view_is_of(ID3D11View* view, const void* resource);
+
+/// Call to know whether a resource is one of the render targets the game binds.
+///
+/// @param targets   The render-target views. May be nullptr.
+/// @param count     How many.
+/// @param resource  The resource. May be nullptr.
+/// @return True if it is.
+[[nodiscard]] bool wsmod_d3d11_targets_include(ID3D11RenderTargetView* const* targets, UINT count,
+                                               const void* resource);
+
+/// Call to make a texture WSMod's passes draw into and read: one size, one slice, made without the hook. Its views keep
+/// it.
+///
+/// @param device  The device.
+/// @param format  Its format.
+/// @param width   Its width, in texels.
+/// @param height  Its height.
+/// @param target  Receives the view to draw into it.
+/// @param view    Receives the view to read it.
+/// @return False if one of the three could not be made; what was made is left for the caller to release.
+[[nodiscard]] bool wsmod_d3d11_make_drawn(ID3D11Device* device, DXGI_FORMAT format, UINT width, UINT height,
+                                          ID3D11RenderTargetView** target, ID3D11ShaderResourceView** view);
+
 #endif

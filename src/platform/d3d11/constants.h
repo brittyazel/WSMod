@@ -26,7 +26,6 @@ typedef struct WSModD3D11Constants WSModD3D11Constants;
 
 /// A shader stage whose constant buffers are read or bound.
 typedef enum {
-    WSMOD_D3D11_CONSTANTS_VERTEX,
     WSMOD_D3D11_CONSTANTS_PIXEL,
     WSMOD_D3D11_CONSTANTS_COMPUTE,
 } WSModD3D11ConstantsStage;
@@ -81,10 +80,9 @@ void wsmod_d3d11_constants_set(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
 /// @param to         The buffer copied into (a staging buffer, or one of ours on the GPU).
 /// @param at         Where in `to` the copy goes, in bytes.
 /// @param bytes      The most bytes copied: a multiple of 16.
-/// @param first_out  Receives the binding's first constant (0 without an offset). May be nullptr.
 /// @return The bytes copied, 0 if nothing is bound or the binding holds nothing from `row`.
 UINT wsmod_d3d11_constants_copy(WSModD3D11Constants* constants, ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
                                 WSModD3D11ConstantsStage stage, UINT slot, UINT row, ID3D11Buffer* to, UINT at,
-                                UINT bytes, UINT* first_out);
+                                UINT bytes);
 
 #endif

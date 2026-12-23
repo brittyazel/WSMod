@@ -97,10 +97,4 @@ void wsmod_d3d11_readback_end(WSModD3D11Readback* readback, ID3D11DeviceContext*
 /// @param slot      What map() returned.
 void wsmod_d3d11_readback_unmap(WSModD3D11Readback* readback, ID3D11DeviceContext* context, int slot);
 
-/// Whether any slot's copies are on their way (ended, and not yet mapped and unmapped).
-///
-/// @param readback  The readback. May be nullptr: none.
-/// @return True if one is.
-[[nodiscard]] bool wsmod_d3d11_readback_pending(const WSModD3D11Readback* readback);
-
 #endif

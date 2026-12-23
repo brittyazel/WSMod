@@ -21,10 +21,6 @@
 #include <windows.h>
 #include <d3d11.h>
 
-#include <stddef.h>
-
-/// The size of the text wsmod_shadow_map_pass_take_biases writes, terminator included.
-#define WSMOD_SHADOW_MAP_PASS_BIASES_SIZE (6 * 24 + 8)
 
 /// One recording's map pass.
 typedef struct WSModShadowMapPass WSModShadowMapPass;
@@ -48,16 +44,6 @@ void wsmod_shadow_map_pass_draw(ID3D11DeviceContext* c, UINT map_size, const WSM
 /// @param c  The immediate context.
 void wsmod_shadow_map_pass_end(ID3D11DeviceContext* c);
 
-/// The game's own rasterizer state and first viewport for the draw into the map now on the immediate context, ours
-/// being bound in their place (a WSModShadowLogGameMapState, for debug_log_shadow).
-///
-/// @param c            The immediate context, before a draw into the map.
-/// @param raster       Receives the game's rasterizer state's description, when it has one.
-/// @param have_raster  Receives whether it has one.
-/// @param viewport     Receives the game's first viewport.
-void wsmod_shadow_map_pass_game_state(ID3D11DeviceContext* c, D3D11_RASTERIZER_DESC* raster, bool* have_raster,
-                                      D3D11_VIEWPORT* viewport);
-
 /// When a recording of the game's draws begins on another thread, on the thread that renders: if they are into the
 /// map, starts the recording's map pass from the immediate context's.
 ///
@@ -80,12 +66,5 @@ void wsmod_shadow_map_pass_recorded_draw(WSModShadowMapPass* pass, ID3D11DeviceC
 ///
 /// @param pass  The recording's pass. May be nullptr.
 void wsmod_shadow_map_pass_recording_end(WSModShadowMapPass* pass);
-
-/// With debug_log_shadow: the pairs of the game's depth bias and ours seen on the immediate context since the last
-/// call, as " 1000 to 250, 2000 to 500" (" none seen" without one), for the refit's log. The pairs start again.
-///
-/// @param out   Receives the text.
-/// @param size  Its size, in bytes: WSMOD_SHADOW_MAP_PASS_BIASES_SIZE holds every pair.
-void wsmod_shadow_map_pass_take_biases(char* out, size_t size);
 
 #endif

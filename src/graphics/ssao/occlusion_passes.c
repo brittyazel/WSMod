@@ -12,6 +12,7 @@
 #include "../../platform/d3d11/fullscreen.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/pass_state.h"
+#include "../../platform/d3d11/textures.h"
 #include "../../platform/log.h"
 
 // how many of the pixel shader's texture slots are saved and put back around the passes; the game uses 8
@@ -46,30 +47,7 @@ static Resources g_res;
 // ---------------------------------------------------------------------------------------------------------------
 // making our objects
 
-/// Makes the texture of the finished occlusion, with a target and a view on it, which keep it.
-///
-/// @param width   Its width in pixels.
-/// @param height  Its height in pixels.
-/// @return false if the device would not make one of the three; what was made is left for release_texture.
-static bool make_texture(const UINT width, const UINT height) {
-    const D3D11_TEXTURE2D_DESC desc = {
-            .Width = width, .Height = height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R8_UNORM,
-            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
-            .BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
-        };
-    ID3D11Texture2D* texture = nullptr;
-    if (FAILED(wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &texture))) {
-        return false;
-    }
-    const bool made = SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)texture, nullptr,
-            &g_res.finished_target)) &&
-        SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)texture, nullptr,
-            &g_res.finished_view));
-    ID3D11Texture2D_Release(texture);
-    return made;
-}
-
-/// Releases its target and view, so they are made again at the next size.
+/// Releases the finished occlusion's target and view, so they are made again at the next size.
 static void release_texture() {
     WSMOD_RELEASE_CLEAR(g_res.finished_target);
     WSMOD_RELEASE_CLEAR(g_res.finished_view);
@@ -142,7 +120,9 @@ bool wsmod_occlusion_passes_ready(const UINT width, const UINT height, bool* rem
     if (g_res.width != width || g_res.height != height) {
         *remade = true;
         release_texture();
-        if (!make_texture(width, height) || !wsmod_assao_make(g_device, width, height, g_settings.strength)) {
+        if (!wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R8_UNORM, width, height, &g_res.finished_target,
+                                    &g_res.finished_view) ||
+            !wsmod_assao_make(g_device, width, height, g_settings.strength)) {
             wsmod_log("ssao: could not make its %ux%u textures; the picture stays as it was", width, height);
             release_texture();
             g_res.broken = true;

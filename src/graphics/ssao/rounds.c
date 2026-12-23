@@ -56,23 +56,12 @@ WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) 
             };
         *round = opened;
     }
-    round->draws++;
-    if (draw->shader.role == WSMOD_LIGHTING_FILL) {
-        round->fill_draws++;
-    }
-    else if (draw->shader.role == WSMOD_LIGHTING_POINT) {
-        round->point_draws++;
-    }
-    else if (draw->shader.variant >= 0 && draw->shader.variant < 128) {
-        round->sun_variants[draw->shader.variant / 64] |= (uint64_t)1 << (draw->shader.variant % 64);
-    }
     // decided at its first LightSunSkyPS draw, the first that reads the normals and the depth: what FillPS and LightPS
     // draws have bound can be left over from an earlier pass
     const bool sun = draw->shader.role == WSMOD_LIGHTING_SUN || draw->shader.role == WSMOD_LIGHTING_SUN_DEPTH;
     if (!round->decided && sun) {
         round->decided = true;
         round->scene = lights_the_scene(draw);
-        round->deciding = *draw;
         steps.decide = true;
         steps.scene = round->scene;
     }

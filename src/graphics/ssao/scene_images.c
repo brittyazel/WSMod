@@ -18,8 +18,6 @@ static_assert(CAMERA_BYTES % 16 == 0, "the camera constants are a constant buffe
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static WSModD3D11Constants* g_constants; // reads the game's camera; nullptr: copied directly
-static bool g_trace;
-static unsigned g_view_changes; // with trace: how often the camera's views changed
 
 static WSModSceneImages g_images;
 static ID3D11Texture2D* g_normal_backup; // the normals' texture as it was saved
@@ -32,11 +30,10 @@ static bool g_said_no_lit_copy;
 
 /// Keeps what it is given, and makes the camera's buffer. Without one there is never a camera, so no occlusion.
 void wsmod_scene_images_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1,
-                                    WSModD3D11Constants* constants, const bool trace) {
+                                    WSModD3D11Constants* constants) {
     g_device = device;
     g_context1 = context1;
     g_constants = constants;
-    g_trace = trace;
     const D3D11_BUFFER_DESC camera = {
             .ByteWidth = CAMERA_BYTES, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
@@ -59,7 +56,7 @@ bool wsmod_scene_images_take(ID3D11DeviceContext* c) {
     // read as the game's shaders read it (d3d11/constants): a copy of the buffer itself took another version of it
     // with NVIDIA's "Threaded optimization", and the occlusion was worked out for a camera from elsewhere
     const UINT copied = wsmod_d3d11_constants_copy(g_constants, c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, 0,
-                                                   g_images.camera, 0, CAMERA_BYTES, nullptr);
+                                                   g_images.camera, 0, CAMERA_BYTES);
     if (copied == 0) {
         return false; // nothing bound
     }
@@ -75,10 +72,6 @@ bool wsmod_scene_images_take(ID3D11DeviceContext* c) {
     ID3D11ShaderResourceView* views[2] = {nullptr, nullptr}; // t2 normals, t3 depth
     ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
     const bool changed = views[0] != g_images.normal || views[1] != g_images.depth;
-    if (changed && g_trace && (++g_view_changes <= 20 || g_view_changes % 600 == 0)) {
-        wsmod_log("ssao trace: the camera's views changed (%u times so far): normals %p -> %p, depth %p -> %p",
-                  g_view_changes, (void*)g_images.normal, (void*)views[0], (void*)g_images.depth, (void*)views[1]);
-    }
     if (views[0] != g_images.normal) {
         WSMOD_RELEASE(g_images.normal);
         g_images.normal = views[0];
@@ -110,25 +103,12 @@ bool wsmod_scene_images_fit(const UINT width, const UINT height) {
     return w == width && h == height && dw == width && dh == height;
 }
 
-/// Their identity.
-bool wsmod_scene_images_bound(ID3D11DeviceContext* c) {
-    ID3D11ShaderResourceView* views[2] = {nullptr, nullptr};
-    ID3D11DeviceContext_PSGetShaderResources(c, 2, 2, views);
-    const bool same = views[0] == g_images.normal && views[1] == g_images.depth;
-    WSMOD_RELEASE(views[0]);
-    WSMOD_RELEASE(views[1]);
-    return same;
-}
-
 /// Drops the target, backup and texture of the G-buffer's normals: the normal view is on a new texture, so
 /// wsmod_scene_images_normal_target makes them again for it.
 static void forget_normal_texture() {
-    WSMOD_RELEASE(g_images.normal_target);
-    WSMOD_RELEASE(g_normal_backup);
-    WSMOD_RELEASE(g_images.normal_texture);
-    g_images.normal_target = nullptr;
-    g_normal_backup = nullptr;
-    g_images.normal_texture = nullptr;
+    WSMOD_RELEASE_CLEAR(g_images.normal_target);
+    WSMOD_RELEASE_CLEAR(g_normal_backup);
+    WSMOD_RELEASE_CLEAR(g_images.normal_texture);
 }
 
 /// Made again when the view is on another texture.
@@ -188,10 +168,8 @@ bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView*
             had.SampleDesc.Count == desc.SampleDesc.Count;
     }
     if (!same) {
-        WSMOD_RELEASE(g_images.lit_before);
-        WSMOD_RELEASE(g_lit_backup);
-        g_images.lit_before = nullptr;
-        g_lit_backup = nullptr;
+        WSMOD_RELEASE_CLEAR(g_images.lit_before);
+        WSMOD_RELEASE_CLEAR(g_lit_backup);
         D3D11_RENDER_TARGET_VIEW_DESC target_desc;
         ID3D11RenderTargetView_GetDesc(lit, &target_desc);
         const D3D11_TEXTURE2D_DESC backup = wsmod_d3d11_texture_like(&desc, D3D11_BIND_SHADER_RESOURCE);
@@ -205,10 +183,8 @@ bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView*
             SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_lit_backup,
                 &view_desc, &g_images.lit_before));
         if (!made) {
-            WSMOD_RELEASE(g_images.lit_before);
-            WSMOD_RELEASE(g_lit_backup);
-            g_images.lit_before = nullptr;
-            g_lit_backup = nullptr;
+            WSMOD_RELEASE_CLEAR(g_images.lit_before);
+            WSMOD_RELEASE_CLEAR(g_lit_backup);
             if (!g_said_no_lit_copy) {
                 g_said_no_lit_copy = true;
                 wsmod_log("ssao: cannot copy the lit image (format %u, %u samples); the sun's light stays "
@@ -223,7 +199,7 @@ bool wsmod_scene_images_save_lit(ID3D11DeviceContext* c, ID3D11RenderTargetView*
     return true;
 }
 
-/// Compares the texture behind each view, as the game may have more than one view of it.
+/// Looks behind each view.
 bool wsmod_scene_images_normals_bound(ID3D11DeviceContext* c) {
     if (!g_images.normal_texture) {
         return false;
@@ -233,16 +209,8 @@ bool wsmod_scene_images_normals_bound(ID3D11DeviceContext* c) {
     ID3D11DeviceContext_PSGetShaderResources(c, 0, slots, views);
     bool bound = false;
     for (UINT i = 0; i < slots; i++) {
-        if (!views[i]) {
-            continue;
-        }
-        if (!bound) {
-            ID3D11Resource* resource = nullptr;
-            ID3D11ShaderResourceView_GetResource(views[i], &resource);
-            bound = resource == (ID3D11Resource*)g_images.normal_texture;
-            WSMOD_RELEASE(resource); // only its identity is needed
-        }
-        ID3D11ShaderResourceView_Release(views[i]);
+        bound = bound || wsmod_d3d11_view_is_of((ID3D11View*)views[i], g_images.normal_texture);
+        WSMOD_RELEASE(views[i]);
     }
     return bound;
 }

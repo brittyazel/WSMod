@@ -11,8 +11,6 @@
 #ifndef WSMOD_SHADOW_ZOOM_H
 #define WSMOD_SHADOW_ZOOM_H
 
-#include <stddef.h>
-
 #define WSMOD_SHADOW_MAX_VIEWPORT 16384.0f // texels a viewport may span, on the user's GPU (Vulkan's limit there)
 
 /// The change to the lookup, as the compute pass takes it (its cbuffer Zoom, in this order).
@@ -48,42 +46,10 @@ typedef struct {
 ///                     that over the map's size (4 for a 4096 map, 2 for an 8192 one).
 /// @param zoom         Receives the zoom.
 /// @param reach_m      Receives the reach used, in metres. May be nullptr.
-/// @param game_reach_m Receives the game's own reach, in metres. May be nullptr.
 /// @return False when the rows say nothing usable (no reach, or a map row of length 0) or there is nothing to
 ///         change: then the game's map and lookup are left as they are.
 [[nodiscard]] bool wsmod_shadow_zoom_make(const float rows[4][4], float distance_m, float max_scale,
-                                          WSModShadowZoom* zoom, float* reach_m, float* game_reach_m);
-
-/// How many metres of level ground one of the map's rows (cb1 row 11 or 12) spans: the game's light view is a shear
-/// whose depth row (cb1 row 13) points straight up, so the ground is the plane across it. Without that row's
-/// direction, it is the row's own length (the span along it in any direction).
-///
-/// @param row        cb1 row 11 or 12.
-/// @param depth_row  cb1 row 13; all zero to measure the row's own length.
-/// @return The metres of ground; 0 if the row is zero.
-[[nodiscard]] float wsmod_shadow_zoom_ground_span(const float row[4], const float depth_row[4]);
-
-/// The nearest of the distances a probe measured around the middle of the screen, in metres: what a third-person
-/// camera looks at, usually the character. Distances of 0 or less (sky) are left out.
-///
-/// @param distances  The distances, in metres (probe_cs's -1 for the sky).
-/// @param count      How many.
-/// @return The nearest, in metres; 0 if there is none.
-[[nodiscard]] float wsmod_shadow_zoom_nearest(const float* distances, size_t count);
-
-/// How far shadows should reach this frame: `setting_m`, or further when the camera is far from what it looks at,
-/// so that a character the camera is zoomed far out from keeps its shadow (it fades out by the reach, measured from
-/// the camera). wsmod_shadow_zoom_make then keeps it within the game's own reach.
-///
-/// The further reach moves in steps of 2 m, growing at once (no shadow goes missing while the camera zooms out) and
-/// shrinking only once it is a step more than needed, so the zoom, and with it the map's texels, holds still while
-/// the character walks about: each change of reach moves every shadow edge.
-///
-/// @param setting_m  The reach wanted (SHADOW_DISTANCE_M); 0 for the game's own reach (returned as 0).
-/// @param camera_m   wsmod_shadow_zoom_nearest's distance; 0 if unknown.
-/// @param current_m  The reach used last frame; 0 at first.
-/// @return The reach, in metres; 0 when `setting_m` is 0.
-[[nodiscard]] float wsmod_shadow_zoom_reach(float setting_m, float camera_m, float current_m);
+                                          WSModShadowZoom* zoom, float* reach_m);
 
 /// The depth bias to render the zoomed map with, from the game's: its texels are `scale` times smaller, so a bias
 /// that many times smaller keeps the surfaces clear of their own shadow, and shadows meet what casts them closer.

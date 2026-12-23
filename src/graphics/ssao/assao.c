@@ -12,6 +12,7 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/textures.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -175,17 +176,9 @@ static bool make_distances(ID3D11Device* device, const bool plants, const UINT p
 /// @return False if something could not be made; what was is left for release_sized.
 static bool make_results(ID3D11Device* device) {
     for (UINT i = 0; i < BLURS * PICTURES; i++) {
-        ID3D11Texture2D* texture = make_texture(device, DXGI_FORMAT_R8G8_UNORM, 1, 1);
-        if (!texture) {
-            return false;
-        }
-        ID3D11Resource* resource = (ID3D11Resource*)texture;
-        const bool made = SUCCEEDED(ID3D11Device_CreateRenderTargetView(device, resource, nullptr,
-                &g_assao.looked_target[i / PICTURES][i % PICTURES])) &&
-            SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, resource, nullptr,
-                &g_assao.looked_view[i / PICTURES][i % PICTURES]));
-        ID3D11Texture2D_Release(texture);
-        if (!made) {
+        if (!wsmod_d3d11_make_drawn(device, DXGI_FORMAT_R8G8_UNORM, texels(g_assao.width, 0),
+                                    texels(g_assao.height, 0), &g_assao.looked_target[i / PICTURES][i % PICTURES],
+                                    &g_assao.looked_view[i / PICTURES][i % PICTURES])) {
             return false;
         }
     }

@@ -86,10 +86,6 @@ void wsmod_d3d11_constants_get(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
     binding->count = 0;
     if (c1) {
         switch (stage) {
-        case WSMOD_D3D11_CONSTANTS_VERTEX:
-            ID3D11DeviceContext1_VSGetConstantBuffers1(c1, slot, 1, &binding->buffer, &binding->first,
-                                                       &binding->count);
-            break;
         case WSMOD_D3D11_CONSTANTS_PIXEL:
             ID3D11DeviceContext1_PSGetConstantBuffers1(c1, slot, 1, &binding->buffer, &binding->first,
                                                        &binding->count);
@@ -102,9 +98,6 @@ void wsmod_d3d11_constants_get(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
         return;
     }
     switch (stage) {
-    case WSMOD_D3D11_CONSTANTS_VERTEX:
-        ID3D11DeviceContext_VSGetConstantBuffers(c, slot, 1, &binding->buffer);
-        break;
     case WSMOD_D3D11_CONSTANTS_PIXEL:
         ID3D11DeviceContext_PSGetConstantBuffers(c, slot, 1, &binding->buffer);
         break;
@@ -121,9 +114,6 @@ void wsmod_d3d11_constants_set(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
     ID3D11Buffer* const buffer = binding->buffer;
     if (c1 && binding->count) {
         switch (stage) {
-        case WSMOD_D3D11_CONSTANTS_VERTEX:
-            ID3D11DeviceContext1_VSSetConstantBuffers1(c1, slot, 1, &buffer, &binding->first, &binding->count);
-            break;
         case WSMOD_D3D11_CONSTANTS_PIXEL:
             ID3D11DeviceContext1_PSSetConstantBuffers1(c1, slot, 1, &buffer, &binding->first, &binding->count);
             break;
@@ -134,9 +124,6 @@ void wsmod_d3d11_constants_set(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
         return;
     }
     switch (stage) {
-    case WSMOD_D3D11_CONSTANTS_VERTEX:
-        ID3D11DeviceContext_VSSetConstantBuffers(c, slot, 1, &buffer);
-        break;
     case WSMOD_D3D11_CONSTANTS_PIXEL:
         ID3D11DeviceContext_PSSetConstantBuffers(c, slot, 1, &buffer);
         break;
@@ -189,15 +176,12 @@ static void copy_through_shader(WSModD3D11Constants* constants, ID3D11DeviceCont
 /// that through copy_cs, or directly from the buffer without a copier (or for rows a shader cannot see).
 UINT wsmod_d3d11_constants_copy(WSModD3D11Constants* constants, ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
                                 const WSModD3D11ConstantsStage stage, const UINT slot, const UINT row,
-                                ID3D11Buffer* to, const UINT at, const UINT bytes, UINT* first_out) {
+                                ID3D11Buffer* to, const UINT at, const UINT bytes) {
     WSModD3D11ConstantBinding binding;
     wsmod_d3d11_constants_get(c, c1, stage, slot, &binding);
     ID3D11Buffer* buffer = binding.buffer;
     const UINT first = binding.first;
     const UINT count = binding.count;
-    if (first_out) {
-        *first_out = first;
-    }
     if (!buffer) {
         return 0;
     }

@@ -19,8 +19,15 @@ bool wsmod_d3d11_mark_set_interface(ID3D11DeviceChild* object, const GUID* guid,
     return SUCCEEDED(ID3D11DeviceChild_SetPrivateDataInterface(object, guid, value));
 }
 
-/// GetPrivateData into a buffer of its own, copied out only if the mark is there with exactly `size` bytes.
-bool wsmod_d3d11_mark_get(ID3D11DeviceChild* object, const GUID* guid, void* value, const UINT size) {
+/// Reads a mark wsmod_d3d11_mark_set noted: into a buffer of its own, copied out only if the mark is there with exactly
+/// `size` bytes.
+///
+/// @param object  The object. May be nullptr.
+/// @param guid    The mark's GUID.
+/// @param value   Receives the mark; left as it was if there is none.
+/// @param size    The mark's size in bytes.
+/// @return True if the object has the mark.
+static bool mark_get(ID3D11DeviceChild* object, const GUID* guid, void* value, const UINT size) {
     if (!object || size > WSMOD_D3D11_MARK_MAX_BYTES) {
         return false;
     }
@@ -36,7 +43,7 @@ bool wsmod_d3d11_mark_get(ID3D11DeviceChild* object, const GUID* guid, void* val
 /// GetPrivateData of an interface mark adds a reference to it: given back at once, as the object holds one.
 IUnknown* wsmod_d3d11_mark_interface(ID3D11DeviceChild* object, const GUID* guid) {
     IUnknown* value = nullptr;
-    if (!wsmod_d3d11_mark_get(object, guid, &value, sizeof value)) {
+    if (!mark_get(object, guid, &value, sizeof value)) {
         return nullptr;
     }
     WSMOD_RELEASE(value);
@@ -69,7 +76,7 @@ bool wsmod_d3d11_mark_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* obje
     }
     if (object != cache->last) {
         unsigned char read[WSMOD_D3D11_MARK_MAX_BYTES];
-        const bool found = wsmod_d3d11_mark_get(object, guid, read, size);
+        const bool found = mark_get(object, guid, read, size);
         keep(cache, object, found, read, size);
     }
     if (cache->found) {

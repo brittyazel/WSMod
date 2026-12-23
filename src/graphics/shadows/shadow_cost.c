@@ -5,7 +5,6 @@
 
 #include "shadow_cost.h"
 
-#include "../../platform/clock.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
@@ -21,7 +20,6 @@ static const char* const COST_NAMES[WSMOD_SHADOW_COST_KINDS] = {
     };
 
 static bool g_on;
-static bool g_characters; // the character map is on: it is paused every other window, and its CPU time logged
 static WSModGpuTimer* g_timer;
 static WSModShadowCostKind g_kinds[COST_SLOTS]; // what each of the timer's slots times
 static double g_total_ms[WSMOD_SHADOW_COST_KINDS];
@@ -33,16 +31,10 @@ static WSModInterval g_interval;
 static int g_map_slot = WSMOD_GPU_TIMER_NONE; // the shadow pass being timed
 static int g_frame_slot = WSMOD_GPU_TIMER_NONE; // the frame being timed
 static bool g_lit = true; // a lighting draw read the map since the last shadow pass began
-// the character map: off every other window, to compare the frame with it and without it; and the CPU time it takes,
-// in performance-counter ticks
-static bool g_characters_paused;
-static int64_t g_character_ticks;
-static unsigned g_character_draws;
 
 /// Notes that timing is wanted.
-void wsmod_shadow_cost_enable(const bool characters) {
+void wsmod_shadow_cost_enable() {
     g_on = true;
-    g_characters = characters;
 }
 
 /// Makes the timer; off if it cannot be made.
@@ -51,11 +43,6 @@ void wsmod_shadow_cost_device_made(ID3D11Device* device) {
         g_timer = wsmod_gpu_timer_create(device, COST_SLOTS, "shadows");
         g_on = g_timer != nullptr;
     }
-}
-
-/// Enabled and the timer made.
-bool wsmod_shadow_cost_on() {
-    return g_on;
 }
 
 /// Notes the slot's kind.
@@ -84,8 +71,7 @@ static void timed(const int slot, const double ms, [[maybe_unused]] void* user) 
     g_count[kind]++;
 }
 
-/// Takes the timings that have reached the CPU, and every COST_LOG_MS logs them per frame (and turns the character map
-/// off or back on for the next window, to compare).
+/// Takes the timings that have reached the CPU, and every COST_LOG_MS logs them per frame.
 ///
 /// @param c  The immediate context.
 static void collect(ID3D11DeviceContext* c) {
@@ -108,18 +94,7 @@ static void collect(ID3D11DeviceContext* c) {
             used += snprintf(line + used, sizeof line - (size_t)used, "%s %s %.3f ms (%u timed, longest %.3f)",
                              k ? ";" : "", COST_NAMES[k], per_frame, n, g_max_ms[k]);
         }
-        if (g_characters) {
-            const double cpu_ms = wsmod_clock_ms(g_character_ticks) / g_frames;
-            snprintf(line + used, used > 0 && (size_t)used < sizeof line ? sizeof line - (size_t)used : 0,
-                     "; the character map %s: %.1f characters' draws a frame, %.3f ms of CPU a frame",
-                     g_characters_paused ? "OFF" : "ON", (double)g_character_draws / g_frames, cpu_ms);
-        }
         wsmod_log("%s", line);
-    }
-    if (g_characters) {
-        g_characters_paused = !g_characters_paused; // the next window the other way
-        g_character_ticks = 0;
-        g_character_draws = 0;
     }
     memset(g_total_ms, 0, sizeof g_total_ms);
     memset(g_max_ms, 0, sizeof g_max_ms);
@@ -163,15 +138,4 @@ void wsmod_shadow_cost_draw_seen(ID3D11DeviceContext* c, const bool into_map) {
         wsmod_shadow_cost_end(c, g_map_slot);
         g_map_slot = WSMOD_GPU_TIMER_NONE;
     }
-}
-
-/// Off every other window, with the character map and debug_log_cost.
-bool wsmod_shadow_cost_characters_paused() {
-    return g_characters_paused;
-}
-
-/// Adds to the window's sums.
-void wsmod_shadow_cost_add_characters(const int64_t ticks, const unsigned draws) {
-    g_character_ticks += ticks;
-    g_character_draws += draws;
 }

@@ -11,11 +11,9 @@
 #define MIN_SCALE 1.05f // below this the game's map is left as it is
 #define MARGIN_FRACTION 0.1f // the area kept is the reach, plus this much of it, plus MARGIN_M: the camera moves in
 #define MARGIN_M 3.0f // the frames between reading the rows back and using them
-#define CAMERA_FACTOR 1.4f // the reach is at least this times the camera's distance: the fade is gentle there
-#define REACH_STEP_M 2.0f // the reach for the camera moves in these steps
 #define MIN_DEPTH_BIAS 2 // in steps of the 16-bit depth (about 1.8 cm each in game)
 #define EDGE_FRACTION 0.9f // a reach further than the game's ends this far toward the nearest edge of its map's area
-#define LONGER_STEP_M 2.0f // and in steps of this, so it holds still while the map's area moves a little
+#define LONGER_STEP_M 2.0f // in steps of this, so it holds still while the map's area moves a little
 
 /// The length of a three-component vector.
 ///
@@ -29,7 +27,7 @@ static float length3(const float* v) {
 /// margin, fill the map (at most `max_scale`), and the offset that puts the camera's place in the map's middle; and
 /// the fade when the reach is not the game's (see shadow_zoom.h).
 bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, const float max_scale,
-                            WSModShadowZoom* zoom, float* reach_m, float* game_reach_m) {
+                            WSModShadowZoom* zoom, float* reach_m) {
     // uv a metre at most, in any direction: what a sphere of the reach around the camera spans in the map
     const float per_metre = fmaxf(length3(rows[0]), length3(rows[1]));
     const float game_reach = rows[3][3] > 0 ? 1.0f / sqrtf(rows[3][3]) : 0.0f;
@@ -47,9 +45,6 @@ bool wsmod_shadow_zoom_make(const float rows[4][4], const float distance_m, cons
         reach = fminf(reach, fmaxf(game_reach, longest));
     }
     const bool changed = fabsf(reach - game_reach) > 0.01f;
-    if (game_reach_m) {
-        *game_reach_m = game_reach;
-    }
     if (reach_m) {
         *reach_m = reach;
     }
@@ -87,47 +82,6 @@ WSModShadowViewport wsmod_shadow_zoom_viewport(const WSModShadowZoom* zoom, cons
             .width = game.width * zoom->scale, .height = game.height * zoom->scale,
         };
     return viewport;
-}
-
-/// The row's length across the ground: with the part along the depth row (straight up) taken out first.
-float wsmod_shadow_zoom_ground_span(const float row[4], const float depth_row[4]) {
-    float along[3] = {row[0], row[1], row[2]};
-    const float up_length = length3(depth_row);
-    if (up_length > 0 && isfinite(up_length)) {
-        const float dot = (row[0] * depth_row[0] + row[1] * depth_row[1] + row[2] * depth_row[2]) /
-            (up_length * up_length);
-        for (int i = 0; i < 3; i++) {
-            along[i] -= dot * depth_row[i];
-        }
-    }
-    const float per_metre = length3(along);
-    return per_metre > 0 && isfinite(per_metre) ? 1.0f / per_metre : 0.0f;
-}
-
-/// The smallest positive, finite distance.
-float wsmod_shadow_zoom_nearest(const float* distances, const size_t count) {
-    float nearest = 0;
-    for (size_t i = 0; i < count; i++) {
-        if (distances[i] > 0 && isfinite(distances[i]) && (nearest == 0 || distances[i] < nearest)) {
-            nearest = distances[i];
-        }
-    }
-    return nearest;
-}
-
-/// The larger of the setting and CAMERA_FACTOR times the camera's distance, in REACH_STEP_M steps; kept while
-/// within a step of the current reach.
-float wsmod_shadow_zoom_reach(const float setting_m, const float camera_m, const float current_m) {
-    if (!(setting_m > 0)) {
-        return 0;
-    }
-    const float for_camera = camera_m > 0 && isfinite(camera_m) ? CAMERA_FACTOR * camera_m : 0;
-    const float wanted = for_camera > setting_m ? for_camera : setting_m;
-    if (current_m > 0 && isfinite(current_m) && wanted <= current_m && wanted > current_m - REACH_STEP_M) {
-        return current_m; // within a step of what it is: kept
-    }
-    const float stepped = ceilf(for_camera / REACH_STEP_M) * REACH_STEP_M;
-    return stepped > setting_m ? stepped : setting_m;
 }
 
 /// The game's bias divided by the scale, rounded, and never below MIN_DEPTH_BIAS (nor changed when it is already

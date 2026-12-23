@@ -40,13 +40,6 @@ typedef struct {
     WSModShadowFilterMap scenery; ///< Bound as t12: the scenery, and the characters farther off.
 } WSModShadowFilterMaps;
 
-/// How many times the filter ran since the last wsmod_shadow_filter_take_counts.
-typedef struct {
-    unsigned draws; ///< Lighting draws given the filter's shadow.
-    unsigned shadows; ///< Shadows worked out.
-    unsigned copies; ///< Copies of the G-buffer texture made.
-} WSModShadowFilterCounts;
-
 /// Call when the game makes its device.
 ///
 /// @param device    The game's device.
@@ -114,10 +107,5 @@ void wsmod_shadow_filter_frame_end();
 ///
 /// @return 1, or 0 once the game's sampler is seen to pass for greater depths.
 [[nodiscard]] float wsmod_shadow_filter_far_depth();
-
-/// How many times the filter ran since the last call, for debug_log_shadow; the counts start again.
-///
-/// @return The counts.
-[[nodiscard]] WSModShadowFilterCounts wsmod_shadow_filter_take_counts();
 
 #endif

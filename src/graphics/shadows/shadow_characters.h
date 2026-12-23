@@ -51,11 +51,6 @@
 /// game's map.
 void wsmod_shadow_characters_install();
 
-/// Whether the character map is on (installed; it may still fail to be made).
-///
-/// @return True if on.
-[[nodiscard]] bool wsmod_shadow_characters_on();
-
 /// Call when the game makes its device.
 ///
 /// @param device     The game's device.

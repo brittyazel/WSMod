@@ -39,9 +39,8 @@ typedef struct {
 /// @param context1   Its immediate context's ID3D11DeviceContext1, for constant buffers bound with an offset. May be
 ///                   nullptr.
 /// @param constants  Reads the game's constants. May be nullptr: copied directly.
-/// @param trace      Log when the views change (debug_ao_trace).
 void wsmod_scene_images_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1,
-                                    WSModD3D11Constants* constants, bool trace);
+                                    WSModD3D11Constants* constants);
 
 /// Call to look at them.
 ///
@@ -61,12 +60,6 @@ void wsmod_scene_images_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// @param height  Its height.
 /// @return True if so.
 [[nodiscard]] bool wsmod_scene_images_fit(UINT width, UINT height);
-
-/// Whether the pixel shader's t2 and t3 now are the views kept (for the trace).
-///
-/// @param c  The game's immediate context.
-/// @return True if both are.
-[[nodiscard]] bool wsmod_scene_images_bound(ID3D11DeviceContext* c);
 
 /// Call before the normals are written to: makes a target on the texture behind their view, and a texture to copy it
 /// into, once for each texture.

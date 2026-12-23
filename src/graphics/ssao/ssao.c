@@ -21,9 +21,9 @@
 //
 // The sky light is drawn by pairs of shaders, of which only one applies that alpha: while the occlusion is in it, a
 // draw with the other gets its partner (sky_variants). The depth, normals and camera the passes need are taken from
-// the game's own lighting draws (scene_images); the passes are occlusion_passes, which draws make a round is rounds,
-// and the log of what came of each is round_trace. What is here ties them together: it follows the game's draws,
-// decides when the occlusion is worked out again, and puts it in and takes it out around each round.
+// the game's own lighting draws (scene_images); the passes are occlusion_passes, and which draws make a round is
+// rounds. What is here ties them together: it follows the game's draws, decides when the occlusion is worked out again,
+// and puts it in and takes it out around each round.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -34,7 +34,6 @@
 #include "lighting_shaders.h"
 #include "occlusion_passes.h"
 #include "options.h"
-#include "round_trace.h"
 #include "rounds.h"
 #include "scene_images.h"
 #include "sky_variants.h"
@@ -65,7 +64,6 @@ static constexpr GUID ROLE_GUID = {
 static WSModOcclusionSettings g_settings;
 static bool g_show_ao;
 static bool g_log_cost;
-static bool g_trace;
 
 // ---------------------------------------------------------------------------------------------------------------
 // what is only touched by the thread that renders (all the draws are on the immediate context)
@@ -106,11 +104,6 @@ static unsigned g_timing_count;
 
 static UINT g_width; // the size the occlusion was last drawn at
 static UINT g_height;
-
-// the trace (debug_ao_trace): what came of the round in progress, and whether the views its deciding draw reads (t2,
-// t3) are the ones the occlusion is worked out from
-static WSModRoundOutcome g_outcome;
-static bool g_views_match = true;
 
 // logged once, not every frame
 static bool g_said_running;
@@ -158,8 +151,8 @@ static void say_running(const UINT width, const UINT height) {
     }
 }
 
-/// What rounds.c needs to know about a lighting draw: its target and the target's size, the viewport, whether t3
-/// holds a depth buffer, and (for the trace) which view t2 holds.
+/// What rounds.c needs to know about a lighting draw: its target and the target's size, the viewport, and whether t3
+/// holds a depth buffer.
 ///
 /// @param c     The game's immediate context.
 /// @param draw  Receives the facts; what is not there is left as it was.
@@ -185,10 +178,6 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
         draw->viewport_width = viewport.Width;
         draw->viewport_height = viewport.Height;
     }
-    ID3D11ShaderResourceView* normals = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 2, 1, &normals);
-    draw->normals = (uintptr_t)normals;
-    WSMOD_RELEASE(normals); // only its identity is kept
     ID3D11ShaderResourceView* depth = nullptr;
     ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
     if (!depth) {
@@ -244,17 +233,13 @@ static bool leaves_target(ID3D11DeviceContext* c) {
 ///
 /// @param c  The game's immediate context, at that draw.
 /// @return true if it did; false if the views do not fit, our objects could not be made or the normal texture cannot be
-///         written (g_outcome says which).
+///         written.
 static bool apply_occlusion(ID3D11DeviceContext* c) {
     UINT width = 0;
     UINT height = 0;
     wsmod_d3d11_view_size((ID3D11View*)g_lit, &width, &height);
-    if (g_trace) {
-        g_views_match = wsmod_scene_images_bound(c);
-    }
     // the views are checked first: a round of another size that cannot be lit anyway must not remake our textures
     if (!wsmod_scene_images_fit(width, height)) {
-        g_outcome = WSMOD_ROUND_NO_FIT;
         // the first round: the camera and views come from its lighting, for the next one
         if (wsmod_scene_images()->have_camera && !g_said_no_views) {
             g_said_no_views = true;
@@ -269,7 +254,6 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
         wsmod_frame_fresh_lost(&g_occlusion);
     }
     if (!ready) {
-        g_outcome = WSMOD_ROUND_NOT_READY;
         return false;
     }
     renewed = false; // the copy of the normals holds nothing yet
@@ -279,10 +263,8 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
         wsmod_frame_fresh_lost(&g_occlusion);
     }
     if (!writable) {
-        g_outcome = WSMOD_ROUND_NO_NORMAL_TARGET;
         return false;
     }
-    g_outcome = WSMOD_ROUND_APPLIED;
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
     if (wsmod_frame_fresh_take_stale(&g_occlusion)) {
         const unsigned count = ++g_stale_reuses;
@@ -335,11 +317,6 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
 /// @param c      The game's immediate context.
 /// @param ended  The round that ended.
 static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
-    if (g_trace) {
-        wsmod_round_trace(ended, g_outcome, g_views_match, (uintptr_t)wsmod_scene_images()->normal);
-    }
-    g_outcome = WSMOD_ROUND_NOT_SCENE;
-    g_views_match = true;
     if (ended->applied && !wsmod_occlusion_passes_broken()) {
         const WSModSceneImages* images = wsmod_scene_images();
         WSModOcclusionRun run = {.out = g_lit, .sky_only = !g_lit_saved};
@@ -461,21 +438,11 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
         count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL || !wsmod_scene_images()->normal_texture) {
         return;
     }
-    g_normal_bound = false;
-    for (UINT i = 0; targets && i < count && i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
-        if (!targets[i]) {
-            continue;
-        }
-        ID3D11Resource* resource = nullptr;
-        ID3D11RenderTargetView_GetResource(targets[i], &resource);
-        const bool normals = resource == (ID3D11Resource*)wsmod_scene_images()->normal_texture;
-        WSMOD_RELEASE(resource);
-        if (normals) {
-            take_out_of_alpha(c);
-            g_normal_bound = followed;
-            return;
-        }
+    const bool normals = wsmod_d3d11_targets_include(targets, count, wsmod_scene_images()->normal_texture);
+    if (normals) {
+        take_out_of_alpha(c);
     }
+    g_normal_bound = normals && followed;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -512,7 +479,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     if (!constants) {
         wsmod_log("ssao: could not make the shader that reads the game's camera; copying it directly");
     }
-    wsmod_scene_images_device_made(device, context1, constants, g_trace);
+    wsmod_scene_images_device_made(device, context1, constants);
     wsmod_occlusion_passes_device_made(device, context1, &g_settings);
     wsmod_gpu_note_ghost(device, "ssao");
     if (g_log_cost) {
@@ -567,7 +534,6 @@ static void apply(const WSModIniSection* settings) {
     g_settings.direct = options.debug_show_ao ? 0.0f : (float)options.direct_light_percent / 100.0f;
     g_show_ao = options.debug_show_ao;
     g_log_cost = options.debug_log_cost;
-    g_trace = options.debug_ao_trace;
 
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\ssao_off", 250);
     if (!wsmod_d3d11_listen("ssao", &LISTENER)) {
@@ -576,11 +542,10 @@ static void apply(const WSModIniSection* settings) {
     if (g_log_cost) {
         wsmod_d3d11_log_cost();
     }
-    wsmod_log("ssao: ASSAO, strength %u%%, radius %.0f cm to %.0f m, %u%% on direct light%s%s%s",
+    wsmod_log("ssao: ASSAO, strength %u%%, radius %.0f cm to %.0f m, %u%% on direct light%s%s",
               options.strength, (double)WSMOD_ASSAO_RADIUS_M * 100.0, (double)WSMOD_ASSAO_FADE_TO_M,
               (unsigned)(g_settings.direct * 100.0f + 0.5f),
-              options.debug_show_ao ? ", debug_show_ao" : "", options.debug_log_cost ? ", debug_log_cost" : "",
-              options.debug_ao_trace ? ", debug_ao_trace" : "");
+              options.debug_show_ao ? ", debug_show_ao" : "", options.debug_log_cost ? ", debug_log_cost" : "");
 }
 
 const WSModFeature wsmod_ssao_feature = {

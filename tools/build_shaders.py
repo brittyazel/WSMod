@@ -32,7 +32,6 @@ SHADERS = [
     ]),
     ('src/graphics/shadows/shadow_refit.hlsl', 'src/graphics/shadows/shadow_refit_shaders.h', [
         ('refit_cs', 'cs_5_0', 'shadows_refit_cs'),
-        ('probe_cs', 'cs_5_0', 'shadows_probe_cs'),
     ]),
     ('src/graphics/shadows/shadow_filter.hlsl', 'src/graphics/shadows/shadow_filter_shaders.h', [
         ('filter_ps', 'ps_5_0', 'shadows_filter_ps'),

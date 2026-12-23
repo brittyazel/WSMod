@@ -44,15 +44,6 @@ bool wsmod_d3d11_mark_set(ID3D11DeviceChild* object, const GUID* guid, const voi
 /// @return False if the object would not keep it.
 bool wsmod_d3d11_mark_set_interface(ID3D11DeviceChild* object, const GUID* guid, IUnknown* value);
 
-/// Call to read a mark wsmod_d3d11_mark_set noted. Uncached: any thread may ask.
-///
-/// @param object  The object. May be nullptr.
-/// @param guid    The mark's GUID.
-/// @param value   Receives the mark; left as it was if there is none.
-/// @param size    The mark's size in bytes: a mark of another size counts as none.
-/// @return True if the object has the mark.
-[[nodiscard]] bool wsmod_d3d11_mark_get(ID3D11DeviceChild* object, const GUID* guid, void* value, UINT size);
-
 /// Call to read an interface wsmod_d3d11_mark_set_interface noted. Uncached: any thread may ask.
 ///
 /// @param object  The object. May be nullptr.
@@ -61,7 +52,7 @@ bool wsmod_d3d11_mark_set_interface(ID3D11DeviceChild* object, const GUID* guid,
 ///         nullptr for none.
 [[nodiscard]] IUnknown* wsmod_d3d11_mark_interface(ID3D11DeviceChild* object, const GUID* guid);
 
-/// wsmod_d3d11_mark_get through a cache: the object asked about last is answered from it.
+/// Call to read a mark wsmod_d3d11_mark_set noted, through a cache: the object asked about last is answered from it.
 ///
 /// @param cache   The cache, for the thread asking.
 /// @param object  The object. May be nullptr: no mark.

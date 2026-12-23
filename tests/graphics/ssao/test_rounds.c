@@ -189,7 +189,6 @@ static void test_rounds_leftovers() {
     WSModRound round = {};
     WSModRoundDraw leftover = lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A);
     leftover.depth_is_buffer = false;
-    leftover.normals = 0x9000;
     WSModRoundSteps steps = wsmod_round_step(&round, &leftover);
     CHECK(!steps.decide && !round.decided);
     leftover.shader = shader_of(WSMOD_LIGHTING_POINT, -1);
@@ -265,9 +264,9 @@ static void test_stencil_draws() {
     CHECK(!step(&round, stencil_only(SCENE_A)).end);
     CHECK(round.open && round.applied);
     const WSModRoundSteps next = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A));
-    CHECK(!next.end && !next.decide && round.draws == 2);
+    CHECK(!next.end && !next.decide && round.open);
     const WSModRoundSteps other = step(&round, stencil_only(SCENE_B));
-    CHECK(other.end && other.ended.applied && other.ended.draws == 2 && !round.open);
+    CHECK(other.end && other.ended.applied && !round.open);
     CHECK(step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A)).decide);
     CHECK(step(&round, not_lighting()).end && !round.open);
     CHECK(!step(&round, stencil_only(SCENE_A)).end && !round.open);

@@ -6,12 +6,10 @@
 #include "shadow_map_pass.h"
 
 #include "raster_states.h"
-#include "shadow_log.h"
 
 #include "../../platform/com.h"
 
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -35,12 +33,6 @@ struct WSModShadowMapPass {
 };
 
 static WSModShadowMapPass g_map_pass; // the immediate context's
-
-// with debug_log_shadow: the pairs of the game's depth bias and ours seen since the last refit log line
-#define LOGGED_BIASES 6
-static int g_logged_bias[LOGGED_BIASES][2];
-static unsigned g_logged_biases;
-static_assert(WSMOD_SHADOW_MAP_PASS_BIASES_SIZE >= LOGGED_BIASES * 24 + 8, "room for every pair");
 
 /// The game's viewport `game` made to fill our map (which may be larger than the game's) and zoomed onto the shadows'
 /// reach.
@@ -99,17 +91,6 @@ static void map_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game, WSMo
     ID3D11RasterizerState_GetDesc(game, &desc);
     const int bias = wsmod_shadow_zoom_depth_bias(desc.DepthBias, pass->texel_factor);
     pass->scissor_on = desc.ScissorEnable && pass->texel_factor != 1.0f;
-    if (wsmod_shadow_log_on() && pass == &g_map_pass) {
-        bool seen = false;
-        for (unsigned i = 0; i < g_logged_biases && !seen; i++) {
-            seen = g_logged_bias[i][0] == desc.DepthBias && g_logged_bias[i][1] == bias;
-        }
-        if (!seen && g_logged_biases < LOGGED_BIASES) {
-            g_logged_bias[g_logged_biases][0] = desc.DepthBias;
-            g_logged_bias[g_logged_biases][1] = bias;
-            g_logged_biases++;
-        }
-    }
     const WSModRasterChange change = {.depth_bias = bias};
     ID3D11RasterizerState* ours = bias != desc.DepthBias ? wsmod_raster_states_get(g_device, game, change) : nullptr;
     if (!ours) {
@@ -230,29 +211,6 @@ void wsmod_shadow_map_pass_end(ID3D11DeviceContext* c) {
     memset(&g_map_pass, 0, sizeof g_map_pass);
 }
 
-/// From g_map_pass when ours are bound in their place.
-void wsmod_shadow_map_pass_game_state(ID3D11DeviceContext* c, D3D11_RASTERIZER_DESC* raster, bool* have_raster,
-                                      D3D11_VIEWPORT* viewport) {
-    *have_raster = false;
-    ID3D11RasterizerState* bound = nullptr;
-    ID3D11DeviceContext_RSGetState(c, &bound);
-    ID3D11RasterizerState* game_raster = g_map_pass.active && g_map_pass.raster_swapped &&
-                                         bound == g_map_pass.bound_raster
-                                             ? g_map_pass.game_raster
-                                             : bound;
-    if (game_raster) {
-        ID3D11RasterizerState_GetDesc(game_raster, raster);
-        *have_raster = true;
-    }
-    WSMOD_RELEASE(bound);
-    UINT viewports = 1;
-    ID3D11DeviceContext_RSGetViewports(c, &viewports, viewport);
-    if (g_map_pass.active && g_map_pass.viewport_swapped && g_map_pass.game_viewport_count &&
-        memcmp(viewport, &g_map_pass.bound_viewport, sizeof *viewport) == 0) {
-        *viewport = g_map_pass.game_viewports[0];
-    }
-}
-
 /// Keeps the device.
 void wsmod_shadow_map_pass_device_made(ID3D11Device* device) {
     g_device = device;
@@ -294,20 +252,4 @@ void wsmod_shadow_map_pass_recording_end(WSModShadowMapPass* pass) {
         WSMOD_RELEASE(pass->game_raster);
     }
     free(pass);
-}
-
-/// Formats the pairs, and starts them again.
-void wsmod_shadow_map_pass_take_biases(char* out, const size_t size) {
-    if (!size) {
-        return;
-    }
-    out[0] = 0;
-    for (unsigned i = 0; i < g_logged_biases; i++) {
-        const size_t used = strlen(out);
-        snprintf(out + used, size - used, "%s %d to %d", i ? "," : "", g_logged_bias[i][0], g_logged_bias[i][1]);
-    }
-    if (!g_logged_biases) {
-        snprintf(out, size, " none seen");
-    }
-    g_logged_biases = 0;
 }

@@ -35,7 +35,6 @@ typedef struct {
     uint32_t direct_light_percent; ///< How much of the occlusion the sun's and the lamps' light gets too, in percent.
     bool debug_show_ao; ///< Show only the occlusion.
     bool debug_log_cost; ///< Log the GPU time.
-    bool debug_ao_trace; ///< Log the kinds of lighting round.
 } WSModSsaoOptions;
 
 /// The comment written above the [ssao] line in a new settings.ini.
@@ -60,9 +59,7 @@ typedef struct {
     "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n" \
     "debug_show_ao = no\n" \
     "# yes = log the GPU time of the occlusion every 600 lighting rounds\n" \
-    "debug_log_cost = no\n" \
-    "# yes = log the kinds of lighting round seen and why one went without the occlusion (to find bugs)\n" \
-    "debug_ao_trace = no\n"
+    "debug_log_cost = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.
 ///

@@ -5,6 +5,8 @@
 
 #include "textures.h"
 
+#include "hooks.h"
+
 /// Reads the resource's dimension; for a 2D texture, its description.
 bool wsmod_d3d11_texture_desc(ID3D11Resource* resource, D3D11_TEXTURE2D_DESC* desc) {
     if (!resource) {
@@ -59,4 +61,47 @@ D3D11_TEXTURE2D_DESC wsmod_d3d11_texture_like(const D3D11_TEXTURE2D_DESC* desc, 
     like.CPUAccessFlags = 0;
     like.MiscFlags = 0;
     return like;
+}
+
+/// By the resource's identity.
+bool wsmod_d3d11_view_is_of(ID3D11View* view, const void* resource) {
+    if (!view || !resource) {
+        return false;
+    }
+    ID3D11Resource* behind = nullptr;
+    ID3D11View_GetResource(view, &behind);
+    if (!behind) {
+        return false;
+    }
+    ID3D11Resource_Release(behind); // the view keeps it
+    return behind == resource;
+}
+
+/// Looks behind each.
+bool wsmod_d3d11_targets_include(ID3D11RenderTargetView* const* targets, const UINT count, const void* resource) {
+    for (UINT i = 0; targets && i < count && i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
+        if (wsmod_d3d11_view_is_of((ID3D11View*)targets[i], resource)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The texture, then its two views.
+bool wsmod_d3d11_make_drawn(ID3D11Device* device, const DXGI_FORMAT format, const UINT width, const UINT height,
+                            ID3D11RenderTargetView** target, ID3D11ShaderResourceView** view) {
+    const D3D11_TEXTURE2D_DESC desc = {
+            .Width = width, .Height = height, .MipLevels = 1, .ArraySize = 1, .Format = format,
+            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
+            .BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE,
+        };
+    ID3D11Texture2D* texture = nullptr;
+    if (FAILED(wsmod_d3d11_create_texture_2d(device, &desc, nullptr, &texture))) {
+        return false;
+    }
+    ID3D11Resource* resource = (ID3D11Resource*)texture;
+    const bool made = SUCCEEDED(ID3D11Device_CreateRenderTargetView(device, resource, nullptr, target)) &&
+        SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, resource, nullptr, view));
+    ID3D11Texture2D_Release(texture);
+    return made;
 }
