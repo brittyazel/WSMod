@@ -45,7 +45,7 @@ cbuffer Filter : register(b2) {
     float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
     float blocked_sign; // +1: the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
     float ambient; // how much of the sky light a full shadow takes away too (0-1)
-    float ambient_height_m; // only shadows cast from at most this far off the surface take sky light; 0: every one
+    float ambient_height_m; // only shadows cast from at most this far off the surface take sky light
     float characters; // 1: t11 is the character map: the characters around the player are in it, not in the map
     float character_radius_m; // radius_m and penumbra_per_m for the characters' shadows
     float4 character_window; // the character map's uv from the map's: uv * .x + .yz (a window around the player); and
@@ -94,35 +94,19 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 #define STEEPEST 4.0 // the steepest slope the game's and the scenery's map take as it is, in metres up a metre across
 #define STEEP_LIFT_TEXELS 1.5 // how far off a steeper surface its point is taken
 #define STEEP_CLEAR_M 0.35 // and how much higher than it must be what casts a shadow on it, in metres
-#ifndef LEAST_RADIUS_TEXELS
 #define LEAST_RADIUS_TEXELS 1.2 // the disk is never narrower: below this the map's texel steps show through
-#endif
-#ifndef LEAST_CHARACTER_TEXELS
 #define LEAST_CHARACTER_TEXELS 1.0
-#endif
-#ifndef CHARACTER_LIFT_TEXELS
 #define CHARACTER_LIFT_TEXELS 1.0 // how far off a character's surface its point is taken
-#endif
-#ifndef CHARACTER_STEEPEST
 #define CHARACTER_STEEPEST 12 // the steepest slope in the characters' map taken as it is, in metres up a metre across
-#endif
 #define CHARACTER_BIAS (3 * DEPTH_STEP) // of these maps' own depth: 7 mm in the characters', 5 mm in the scenery's
 
 #define BLOCK 4 // pixels each way to a texel of blocks_ps's result
 #define BLOCK_REACH_TEXELS 1.5 // how far past a block's own ground blocks_ps looks for an edge
 #define RING_TAPS 8 // and how many texels it reads further out, for the edges of wide penumbras
-#ifndef SETTLE_REACH
 #define SETTLE_REACH 2 // blocks: how far settle_ps carries a wide penumbra
-#endif
 #define WIDE 0.15 // of max_radius_m: a penumbra settle_ps carries that far
 #define NARROW_TEXELS 1.9 // a disk this wide fits in the 6x6 texels round the point, which near_shadow reads
 // (8x8 for wider ones was tried: it needs so many registers that each pixel cost more, settled ones too)
-// How near above a character's surface what is in its map is taken for the character's own body, in millimetres, where
-// the flat triangle there turns from the sun but the round surface it stands for does not; 0: never. (To be judged in
-// game; 120 was tried.)
-#ifndef OWN_BODY
-#define OWN_BODY 0
-#endif
 
 #define TILE 32 // texels of a map, each way, to a texel of its overview
 
@@ -325,24 +309,6 @@ Place place_in(const Ground ground, const float4 window, const float2 depth, con
     return place;
 }
 
-/// How far above a character's surface what is in its map is its own body (OWN_BODY). A character is made of flat
-/// triangles but lit as if it were round: where the triangle turns from the sun and the round surface (the G-buffer's
-/// normal) does not, the triangles beside it shade it, and the shadow shows them one by one.
-///
-/// @param pixel   The pixel.
-/// @param normal  The triangle's normal.
-/// @return The height, in metres.
-float own_body(const int2 pixel, const float3 normal) {
-    const float3 across = cross(light[11].xyz, light[12].xyz); // along the light, one way or the other
-    const float3 sun = normalize(across) * (dot(across, light[13].xyz) * blocked_sign < 0 ? 1 : -1);
-    const float2 packed = gbuffer.Load(int3(pixel, 0)).xy * 2 - 1;
-    const float rest = 1 - abs(packed.x) - abs(packed.y);
-    const float2 folded = (packed >= 0 ? 1 : -1) * (1 - abs(packed.yx));
-    const float3 round_normal = normalize(float3(rest < 0 ? folded : packed, rest));
-    const float turned = 1 - smoothstep(0.1, 0.5, dot(normal, sun));
-    return OWN_BODY * 0.001 * turned * smoothstep(0.1, 0.4, dot(round_normal, sun));
-}
-
 /// How far a surface runs along the sunlight, one way or the other.
 ///
 /// @param ground  A point and its plane in the game's map.
@@ -385,7 +351,7 @@ Places places_at(const int2 pixel, const float3 view) {
     places.game = place_in(off_steep(ground, size.x), float4(1, 0, 0, 0), float2(1, 0), size.x,
                            DEPTH_STEP * (2 + steepness), STEEPEST,
                            float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
-                           ambient_height_m > 0 ? float2(ambient_height_m, AMBIENT_FADE_M) : whatever_height);
+                           float2(ambient_height_m, AMBIENT_FADE_M));
     scenery_map.GetDimensions(size.x, size.y);
     places.around = place_in(off_steep(ground, scenery_window.x * max(size.x, 1)), scenery_window, scenery_depth,
                              max(size.x, 1), CHARACTER_BIAS + 2 * DEPTH_STEP, STEEPEST,
@@ -398,11 +364,8 @@ Places places_at(const int2 pixel, const float3 view) {
     const float3 lift = ground.normal * CHARACTER_LIFT_TEXELS / (ground.uv_per_m * character_window.x * max(size.x, 1));
     Ground lifted = ground;
     lifted.at += float3(dot(lift, light[11].xyz), dot(lift, light[12].xyz), dot(lift, light[13].xyz));
-    float bias = CHARACTER_BIAS + 2 * DEPTH_STEP;
-#if OWN_BODY > 0
-    bias += own_body(pixel, ground.normal) * ground.depth_per_m * character_depth.x;
-#endif
-    places.character = place_in(lifted, character_window, character_depth, max(size.x, 1), bias, CHARACTER_STEEPEST,
+    places.character = place_in(lifted, character_window, character_depth, max(size.x, 1),
+                                CHARACTER_BIAS + 2 * DEPTH_STEP, CHARACTER_STEEPEST,
                                 float2(character_radius_m, character_penumbra_per_m), LEAST_CHARACTER_TEXELS,
                                 whatever_height);
     places.character.shown *= characters;
@@ -542,9 +505,10 @@ float block_around(const Texture2D<float> map, const Texture2D<float> overview, 
         const float2 tiles = place.texels / TILE;
         const int2 first = clamp(own_low * tiles, 0, tiles - 1);
         const int2 last = clamp(own_high * tiles, 0, tiles - 1);
-        const float one = overview.Load(int3(first, 0)) * blocked_sign;
-        const float other = overview.Load(int3(last, 0)) * blocked_sign;
-        [branch] if (min(one, other) < furthest) {
+        const float4 four = float4(overview.Load(int3(first, 0)), overview.Load(int3(last, 0)),
+                                   overview.Load(int3(first.x, last.y, 0)), overview.Load(int3(last.x, first.y, 0)));
+        const float4 nearest = four * blocked_sign;
+        [branch] if (min(min(nearest.x, nearest.y), min(nearest.z, nearest.w)) < furthest) {
             said = block_in(map, place, own_low, own_high, off_m, ring);
         }
     }
@@ -787,8 +751,7 @@ float2 result_of(const Shares shares, const float baked, const float3 view) {
     const float lit = min(shares.game.x, min(shares.character, around));
     const float taken = max((1 - shares.game.x) * shares.game.y, 1 - min(shares.character, around));
     const float shadow_here = lerp(lit, baked, fade);
-    const float sky = ambient_height_m > 0 ? lerp(1 - ambient * taken, 1, fade) : lerp(1, shadow_here, ambient);
-    return float2(shadow_here, sky);
+    return float2(shadow_here, lerp(1 - ambient * taken, 1, fade));
 }
 
 /// The pixel's shadow, and the share of the sky light left (result_of), looked up in the maps only where the pixel's

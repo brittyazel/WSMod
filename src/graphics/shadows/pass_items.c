@@ -87,12 +87,27 @@ void wsmod_pass_items_take(WSModPassItems* items, uint8_t* const* head, const ui
     }
 }
 
+/// Writes the masks back.
+///
+/// @param items  The items.
+static void give_masks_back(const WSModPassItems* items) {
+    for (size_t i = 0; i < items->item_count; i++) {
+        memcpy(items->items[i] + WSMOD_RENDER_ITEM_MASK, &items->masks[i], sizeof items->masks[i]);
+    }
+}
+
+/// The masks, and no items.
+void wsmod_pass_items_give_back(WSModPassItems* items) {
+    give_masks_back(items);
+    items->item_count = 0;
+}
+
 /// The masks first, then each item linked to the next noted one. (The runner follows the next item only.)
 void wsmod_pass_items_only(WSModPassItems* items, uint8_t** head) {
     items->first = *head;
+    give_masks_back(items);
     for (size_t i = 0; i < items->item_count; i++) {
-        uint8_t* item = items->items[i];
-        memcpy(item + WSMOD_RENDER_ITEM_MASK, &items->masks[i], sizeof items->masks[i]);
+        const uint8_t* item = items->items[i];
         items->nexts[i] = pointer_at(item + WSMOD_RENDER_ITEM_NEXT);
         items->links[i] = pointer_at(item + WSMOD_RENDER_ITEM_LINK);
     }

@@ -7,6 +7,8 @@
 //     second frame would be seen to step;
 //   - when the camera turned or moved far since, or its field of view changed: a shadow at the screen's edge would be
 //     missing for a frame.
+// The scenery map is drawn only in the frames that use the map again, so one may be wanted all the same (scenery_age):
+// then an old map is used again too, and in the end one the camera turned from.
 // Every fourth frame was tried too: it gave only a third as much again, and moving shadows would lag further behind.
 //
 // SPDX-License-Identifier: MIT
@@ -32,17 +34,27 @@ typedef struct {
 /// What is done in a frame, and why.
 typedef enum {
     WSMOD_SHADOW_REUSED, ///< The last map is used again.
+    WSMOD_SHADOW_REUSED_AS_WISHED, ///< The same, only because it was wished for.
     WSMOD_SHADOW_DRAWN_IN_TURN, ///< Drawn: the last frame used one again, or there is none to use.
     WSMOD_SHADOW_DRAWN_TOO_OLD, ///< Drawn: the last one is too old.
     WSMOD_SHADOW_DRAWN_CAMERA, ///< Drawn: the camera turned, moved or changed too much.
     WSMOD_SHADOW_REUSE_ANSWERS,
 } WSModShadowReuseAnswer;
 
+/// How much a frame that uses the last map again is wished for.
+typedef enum {
+    WSMOD_SHADOW_REUSE_AS_USUAL,
+    WSMOD_SHADOW_REUSE_WANTED, ///< Also if the map is too old.
+    WSMOD_SHADOW_REUSE_NEEDED, ///< Also if the camera turned, moved or changed too much.
+} WSModShadowReuseWish;
+
 /// What is remembered from frame to frame: zero it to start.
 typedef struct {
     bool drawn; ///< A map was drawn, at `drawn_ms` for `camera`.
     bool reused; ///< It was used again already.
     double drawn_ms;
+    unsigned too_old; ///< Up for each frame whose map was too old to use, down for each whose was not.
+    bool slow; ///< The frame rate has been too low for a while: too_old went all the way up, and not yet all down.
     WSModShadowReuseCamera camera;
 } WSModShadowReuse;
 
@@ -52,9 +64,10 @@ typedef struct {
 /// @param camera  This frame's camera.
 /// @param now_ms  The time now, in milliseconds.
 /// @param kept    Whether the last map is still there to use.
+/// @param wish    Whether a frame that uses it again is wished for.
 /// @return What to do.
 [[nodiscard]] WSModShadowReuseAnswer wsmod_reuse_rule_step(WSModShadowReuse* reuse,
                                                              const WSModShadowReuseCamera* camera, double now_ms,
-                                                             bool kept);
+                                                             bool kept, WSModShadowReuseWish wish);
 
 #endif

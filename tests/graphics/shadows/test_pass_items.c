@@ -167,6 +167,32 @@ static void test_all() {
     CHECK(empty_chain() == ITEMS);
 }
 
+/// Items left out of a run and given back at once, with others taken out before: those stay out, and the rest is as it
+/// was.
+static void test_give_back() {
+    static WSModPassItems items;
+    static WSModPassItems farther;
+    make_chain();
+    const WSModPassItemsModel body = {.model = g_model[0], .only_later = true};
+    const WSModPassItemsModel other = {.model = g_model[1], .only_later = true};
+    items.models[0] = body;
+    items.model_count = 1;
+    farther.models[0] = body;
+    farther.models[1] = other;
+    farther.model_count = 2;
+    wsmod_pass_items_take(&items, &g_head, 3, &g_draw);
+    CHECK(drawn(g_head, 3) == 0b01101001);
+    wsmod_pass_items_take(&farther, &g_head, 3, &g_draw);
+    CHECK(farther.item_count == 1 && drawn(g_head, 3) == 0b01100001);
+    wsmod_pass_items_give_back(&farther);
+    CHECK(farther.item_count == 0 && drawn(g_head, 3) == 0b01101001);
+    wsmod_pass_items_give_back(&farther); // none noted: nothing done
+    wsmod_pass_items_only(&items, &g_head);
+    CHECK(drawn(g_head, 3) == 0b00010110);
+    wsmod_pass_items_put_back(&items, &g_head);
+    CHECK(g_head == g_item[0] && memcmp(g_item, g_before, sizeof g_item) == 0);
+}
+
 /// Nothing wanted, nothing changed; and an empty chain.
 static void test_nothing() {
     static WSModPassItems items;
@@ -192,6 +218,7 @@ static void test_nothing() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_split();
+    test_give_back();
     test_all();
     test_nothing();
     return check_report();

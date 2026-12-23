@@ -4,7 +4,8 @@
 // drawn), and the graphics card about 2. Used again it takes neither: the lighting works out where a point falls on
 // the map from where the map lies in the world and this frame's camera, so shadows stay in place as the camera
 // moves; only what moves itself has its shadow a frame late. The characters around the player, whose shadows are
-// crisp enough to show it, are drawn in every frame all the same, into a map of their own (shadow_characters).
+// crisp enough to show it, are drawn in every frame all the same, into a map of their own, and what else is around the
+// player in the frames that use the map again, into another (shadow_characters).
 // reuse_rule says in which frames; game/scene_view leaves the render out and puts back what the last one left. The
 // zoom (shadow_refit) is fixed as the map is drawn, so it stays the one the map was drawn with; the filter runs
 // every frame as before.

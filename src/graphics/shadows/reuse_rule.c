@@ -10,6 +10,8 @@
 /// How much two projections' scales may differ and still be the same field of view.
 static constexpr float SAME_SCALE = 1e-4f;
 static constexpr float DEGREES_PER_RADIAN = 57.29578f;
+/// How far too_old goes up: half a second at 40 frames a second, so a hitch or two does not count as slow.
+static constexpr unsigned SLOW_AFTER = 20;
 
 /// Whether the camera is close enough to the one the map was drawn for. Written so that a value that is not a number
 /// makes it not close.
@@ -37,21 +39,40 @@ static bool camera_close(const WSModShadowReuseCamera* drawn, const WSModShadowR
         moved_squared <= WSMOD_SHADOW_REUSE_MAX_MOVE_M * WSMOD_SHADOW_REUSE_MAX_MOVE_M;
 }
 
+/// Counts a frame that could have used the last map again, but for its age.
+///
+/// @param reuse    What is remembered.
+/// @param too_old  Whether it was too old.
+static void count_age(WSModShadowReuse* reuse, const bool too_old) {
+    if (too_old) {
+        reuse->too_old += reuse->too_old < SLOW_AFTER ? 1 : 0;
+        reuse->slow = reuse->slow || reuse->too_old == SLOW_AFTER;
+        return;
+    }
+    reuse->too_old -= reuse->too_old > 0 ? 1 : 0;
+    reuse->slow = reuse->slow && reuse->too_old > 0;
+}
+
 /// Uses the last map again once, if it is there, new enough and drawn for nearly this camera; else notes this frame's.
 WSModShadowReuseAnswer wsmod_reuse_rule_step(WSModShadowReuse* reuse, const WSModShadowReuseCamera* camera,
-                                               const double now_ms, const bool kept) {
+                                               const double now_ms, const bool kept,
+                                               const WSModShadowReuseWish wish) {
     WSModShadowReuseAnswer answer = WSMOD_SHADOW_REUSED;
     const double age_ms = now_ms - reuse->drawn_ms;
     if (!kept || !reuse->drawn || reuse->reused) {
         answer = WSMOD_SHADOW_DRAWN_IN_TURN;
     }
-    else if (!(age_ms >= 0.0 && age_ms <= WSMOD_SHADOW_REUSE_MAX_AGE_MS)) {
-        answer = WSMOD_SHADOW_DRAWN_TOO_OLD;
+    else {
+        const bool too_old = !(age_ms >= 0.0 && age_ms <= WSMOD_SHADOW_REUSE_MAX_AGE_MS);
+        const bool close = camera_close(&reuse->camera, camera);
+        count_age(reuse, too_old);
+        if (too_old || !close) {
+            const bool granted = wish == WSMOD_SHADOW_REUSE_NEEDED || (wish == WSMOD_SHADOW_REUSE_WANTED && close);
+            answer = granted ? WSMOD_SHADOW_REUSED_AS_WISHED
+                             : too_old ? WSMOD_SHADOW_DRAWN_TOO_OLD : WSMOD_SHADOW_DRAWN_CAMERA;
+        }
     }
-    else if (!camera_close(&reuse->camera, camera)) {
-        answer = WSMOD_SHADOW_DRAWN_CAMERA;
-    }
-    if (answer == WSMOD_SHADOW_REUSED) {
+    if (answer == WSMOD_SHADOW_REUSED || answer == WSMOD_SHADOW_REUSED_AS_WISHED) {
         reuse->reused = true;
         return answer;
     }

@@ -17,9 +17,10 @@
 //   - the filter (shadow_filter): at the shadowed lighting draws that cover the screen, filter_ps works the shadow out
 //     and compose_ps puts it into a copy of the G-buffer texture the draw reads instead of the game's own lookup;
 //   - the character map (shadow_characters): the characters around the player taken out of the map and drawn into one
-//     of their own, close up, so their shadows are crisp, and darken the sky's light under a canopy too;
-//   - the map drawn every second frame only, and used again in the one between (shadow_reuse), when just the character
-//     map is drawn;
+//     of their own, close up, so their shadows are crisp, and darken the sky's light under a canopy too; and the
+//     scenery around the player drawn into another;
+//   - the map drawn every second frame only, and used again in the one between (shadow_reuse), when just those
+//     two maps are drawn;
 //   - the diagnostic, debug_log_shadow (shadow_log), and the GPU time, debug_log_cost (shadow_cost).
 // Here too: the blob shadow under each character, left out while the map is drawn (blob_draws); with map_size, the
 // game's map made larger; and how far shadows show, told to game/scene_view, so that what casts only farther off is

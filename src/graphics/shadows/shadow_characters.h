@@ -2,8 +2,8 @@
 //
 // One shadow map spread over the ground the shadows reach has texels of a couple of centimetres. Seen from a few metres
 // their steps show, so the filter blurs every edge by more than a texel, and a character's shadow has no crisp outline.
-// So the characters around the player get a map of their own (the character map), CHARACTER_MAP_SIZE texels over
-// CLOSE_UP_M of ground: about four times as fine, for the same memory.
+// So the characters around the player get a map of their own (the character map), 4096 texels over 26 m of ground:
+// about three times as fine as the scenery's.
 //
 // The world's shadow map is drawn as one pass of the game's render queue, whose items each carry their model. Before it
 // is drawn, the items of the characters whose whole box lies in the close-up's window are taken out of it (pass_items);
@@ -20,7 +20,9 @@
 // What else is rendered then, the scenery and the characters farther off, goes into the second map (the scenery map):
 // as many texels over 80 m of ground, cut off 25 m above the player. Under trees hundreds of metres tall the game's map
 // holds nothing but the trees, and the game gives what stands in their shade no shadow at all (game/scene_view gives
-// it one here): that is where this map is needed.
+// it one here): that is where this map is needed. At a low frame rate the game's map is drawn every frame, and this one
+// only every tenth of a second (scenery_age): the characters farther off, whose shadows the game's map has where they
+// are now, would have a second one trailing behind, so they are left out of it. It is forgotten when it gets too old.
 //
 // The filter (filter_ps) takes the darkest of the three maps. A shadow from either of ours darkens the sky's light too,
 // so it shows where a tree already takes the sun; the scenery's less, the higher above the ground what casts it is.
@@ -33,6 +35,7 @@
 #ifndef WSMOD_SHADOW_CHARACTERS_H
 #define WSMOD_SHADOW_CHARACTERS_H
 
+#include "reuse_rule.h"
 #include "shadow_filter.h"
 #include "shadow_zoom.h"
 
@@ -72,11 +75,17 @@ void wsmod_shadow_characters_map_bound();
 /// @return True while they are.
 [[nodiscard]] bool wsmod_shadow_characters_drawing();
 
-/// Whether the scenery map was not drawn for so long that a frame which draws it is wanted now: one that uses the
-/// game's map again. Said once: not again until as long after.
+/// Whether a frame that uses the game's map again is wanted, as the scenery map was not drawn for long: it is drawn
+/// only in those.
 ///
-/// @return True if so.
-[[nodiscard]] bool wsmod_shadow_characters_scenery_due();
+/// @return What to ask reuse_rule.
+[[nodiscard]] WSModShadowReuseWish wsmod_shadow_characters_wish();
+
+/// Call once the rule has answered.
+///
+/// @param wished  Whether the game's map is used again only because it was wished for.
+/// @param slow    Whether the frame rate has been low for a while.
+void wsmod_shadow_characters_answered(bool wished, bool slow);
 
 /// Call before each such draw: our targets, viewport and rasterizer state bound, unless they still are.
 ///

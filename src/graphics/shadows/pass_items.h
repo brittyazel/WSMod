@@ -48,6 +48,12 @@ typedef struct {
 /// @param draw   The models' draw: only items whose handler draws with it are noted, and only those of one renderer.
 void wsmod_pass_items_take(WSModPassItems* items, uint8_t* const* head, uint32_t mask, const void* draw);
 
+/// Call instead of _only and _put_back when the noted items are to be left out of a run and not drawn by themselves:
+/// gives them their masks back after it.
+///
+/// @param items  The items; none are noted after it.
+void wsmod_pass_items_give_back(WSModPassItems* items);
+
 /// Call after the first run: gives the noted items their masks back, and makes the chain hold only them.
 ///
 /// @param items  The items.

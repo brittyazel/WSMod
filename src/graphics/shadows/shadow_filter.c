@@ -21,7 +21,8 @@
 #include <string.h>
 
 // fixed: chosen in game (2026-12), no longer settings
-#define FILTER_RADIUS_M 0.01f // every edge's softness; the 1.5-texel floor decides: as sharp as the map allows
+// every edge's softness; the filter's least radius (LEAST_RADIUS_TEXELS) decides: as sharp as the map allows
+#define FILTER_RADIUS_M 0.01f
 #define PENUMBRA_PER_M 0.005f // the radius grows by this a metre from what casts the shadow: about the sun's
 // the same two for the characters' shadows, from the character map, whose texels are fine enough for a crisp edge: as
 // soft as the sun's own (half a degree across), sharp at the feet
