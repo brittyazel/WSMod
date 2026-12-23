@@ -121,9 +121,9 @@ typedef struct {
     ID3D11PixelShader* (*before_recorded_draw)(ID3D11DeviceContext* context, void* session,
                                                const WSModD3D11Draw* draw);
     /// Before command lists of recorded draws are played back on the immediate context (wsmod_d3d11_playing_back), on
-    /// the thread that renders, once for all of them: their recording is over (what before_recorded_draw noted in
-    /// each session can be read), and what the listener puts on the immediate context now comes just before them (a
-    /// GPU timestamp, say).
+    /// the thread that renders, once for all of them: what the listener puts on the immediate context now comes just
+    /// before them (a GPU timestamp, say). Where they are played back as they are recorded, other threads still record
+    /// the later ones: what before_recorded_draw noted in the sessions is complete only in after_played_back.
     void (*before_played_back)(ID3D11DeviceContext* immediate);
     /// After command lists of recorded draws were played back on the immediate context (wsmod_d3d11_played_back),
     /// on the thread that renders: for a listener that notes when the game draws into its targets, the draws in

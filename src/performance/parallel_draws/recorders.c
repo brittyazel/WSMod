@@ -35,6 +35,7 @@ typedef struct {
 
 static Recorder g_recorders[WSMOD_MAX_RECORDERS];
 static size_t g_recorder_count;
+static bool g_said_failures; ///< Constants that could not be handed out are logged once.
 static WSModWorkerPool* g_pool; ///< Recorder i (from 1) is drawn by its thread i.
 static WSModRouter* g_router;
 static WSModD3D11State* g_state; ///< The immediate context's state at the fork.
@@ -525,6 +526,11 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
         report->ended[i] = r->ended;
     }
     report->end = wsmod_clock_ticks();
+    if (report->failures > 0 && !g_said_failures) {
+        g_said_failures = true;
+        wsmod_log("parallel_draws: a pass on %zu recorders could not get room for a draw's constants %u times: some "
+                  "things were drawn wrong (logged once)", recorders, report->failures);
+    }
     return all_finished;
 }
 

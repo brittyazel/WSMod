@@ -127,8 +127,7 @@ static int32_t tile_draw_detour(void* tile, void* textures, const uint32_t first
 
 /// Records the noted tiles on the recorders; draws them here, as the game would have, when they are too few to share
 /// out, before the renderer has loaded its default vertex shader, while the scene's tile callback is set (code this
-/// does not know), or when a listener of d3d11/hooks needs the draws on the immediate context (frame_probe capturing,
-/// shadows copying the characters' places).
+/// does not know), or when a listener of d3d11/hooks needs the draws on the immediate context (frame_probe capturing).
 ///
 /// @param scene  The scene the terrain loop drew.
 static void record_terrain(const uint8_t* scene) {

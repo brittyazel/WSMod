@@ -43,8 +43,9 @@ static constexpr size_t STATE_MAP_SIZE = WSMOD_RENDERER_STATE_MAP_SIZE;
 /// AddRef or Release of a counted game object.
 typedef void CountMethod(void* object);
 
-/// How many buffers a copy's ring may grow to: 4 MB of constants per command list.
-static constexpr uint32_t RING_BUFFERS = 64;
+/// How many buffers a copy's ring may grow to: 16 MB of constants per command list. They are made as they are needed. A
+/// crowd's shadow pass on two recorders, with every bone of every character, may take more than 4 MB of one.
+static constexpr uint32_t RING_BUFFERS = 256;
 
 /// The shader stage whose constants are open.
 typedef enum { STAGE_VS, STAGE_PS } Stage;
