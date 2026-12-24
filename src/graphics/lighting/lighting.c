@@ -264,7 +264,8 @@ static ID3D11PixelShader* sky_shader(ID3D11DeviceContext* c, const uint32_t whic
 /// @param variant  The variant of FogPS the game draws it with.
 /// @return Our copy, or nullptr for the game's.
 static ID3D11PixelShader* fog_shader(const uint32_t variant) {
-    const bool ours = g_in_world && !g_off_switch.on && !g_fog_switch.on && !g_in_use.fog_overhead;
+    const bool ours = g_in_world && !g_off_switch.on && !g_fog_switch.on && !g_in_use.fog_overhead &&
+        wsmod_game_lights_haze_is_ordinary();
     if (!ours || variant >= WSMOD_FOG_VARIANTS || !g_fog_shaders[variant]) {
         return nullptr;
     }
@@ -358,8 +359,17 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     }
 }
 
+/// When the game makes another device in place of the first: nothing is drawn with our shaders after this, so the
+/// lights are the game's again, and so are the light targets it makes for the new one. (They would hold light above 1,
+/// which only our shaders cut off, and the off switch's file is not looked for any more.)
+static void device_lost() {
+    wsmod_light_targets_stop();
+    wsmod_game_lights_set(nullptr);
+}
+
 static const WSModD3D11Listener LISTENER = {
-        .device_made = device_made, .pixel_shader_made = pixel_shader_made, .before_draw = before_draw,
+        .device_made = device_made, .device_lost = device_lost, .pixel_shader_made = pixel_shader_made,
+        .before_draw = before_draw,
     };
 
 /// Reads the settings, checks the game's code, asks to be told about the game's device, and hooks how the light targets

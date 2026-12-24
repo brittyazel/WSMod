@@ -46,7 +46,8 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 [[nodiscard]] float wsmod_daylight(const float block[WSMOD_SUN_BLOCK_FLOATS]);
 
 /// Call to share a scene's light out anew. The darker it is the less the sun gets, nothing at night: the light is the
-/// moon's then, a strong blue that made leaves a flat one, so it also loses some of its colour. Where shadows are
+/// moon's then, a strong blue that made leaves a flat one, so it also loses some of its colour. Only blue light does:
+/// many zones have a sun as dim as that all day, golden or orange or green, and it keeps its colour. Where shadows are
 /// lifted (indoors, where the game's "sun" is a light from straight above that nothing casts a shadow in) nothing is
 /// changed.
 ///
@@ -62,9 +63,17 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
 /// @param day      How much of a day it is outside (wsmod_daylight).
 void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
 
-/// Call to move a scene's haze away by the view distance: far enough that where the world stops being drawn it hides
-/// about a tenth, whatever that distance is. It is never brought nearer than the game's. Haze indoors (a cave's), that
-/// under water, and the fade that hides the edge of the drawn world, stay.
+/// Call to learn how far a scene's haze is the ordinary one over distant things, not a fog that belongs to the place (a
+/// storm, a swamp, an ice cave, the fogs a player can buy for a house), which is much thicker.
+///
+/// @param block  The scene's block as the game has it, not changed.
+/// @return 1 for the ordinary one, 0 for a fog, for haze indoors and for none; in between where one turns into the
+///         other.
+[[nodiscard]] float wsmod_haze_is_ordinary(const float block[WSMOD_SUN_BLOCK_FLOATS]);
+
+/// Call to move a scene's haze away by the view distance, as far as it is the ordinary one (wsmod_haze_is_ordinary):
+/// far enough that where the world stops being drawn it hides about a tenth, whatever that distance is. It is never
+/// brought nearer than the game's. That under water, and the fade that hides the edge of the drawn world, stay.
 ///
 /// @param block    A copy of the block; changed.
 /// @param balance  How.

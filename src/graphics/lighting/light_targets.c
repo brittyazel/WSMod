@@ -47,6 +47,7 @@ typedef int32_t WINAPI CreateTarget(void* renderer, int32_t width, int32_t heigh
 static CreateTarget* g_real_create_target;
 static CreateTarget create_target_detour;
 
+static atomic_bool g_stopped;
 static atomic_bool g_said_made;
 static atomic_bool g_said_failed;
 
@@ -70,7 +71,7 @@ static int32_t WINAPI create_target_detour(void* renderer, const int32_t width, 
                                            const int32_t mips, const int32_t format, const int32_t usage,
                                            const int32_t flag, const int32_t unknown_8, const int32_t unknown_9,
                                            void** target) {
-    if (format == ENGINE_BGRA8 && is_light_call(__builtin_return_address(0))) {
+    if (!atomic_load(&g_stopped) && format == ENGINE_BGRA8 && is_light_call(__builtin_return_address(0))) {
         const int32_t result = g_real_create_target(renderer, width, height, mips, ENGINE_RGBA16_FLOAT, usage, flag,
                                                     unknown_8, unknown_9, target);
         if (result >= 0) {
@@ -104,4 +105,9 @@ bool wsmod_light_targets_known() {
 /// Hooks the method.
 bool wsmod_light_targets_install() {
     return wsmod_hook_install(CREATE_TARGET_RVA, (void*)create_target_detour, (void**)&g_real_create_target);
+}
+
+/// The detour reads it.
+void wsmod_light_targets_stop() {
+    atomic_store(&g_stopped, true);
 }

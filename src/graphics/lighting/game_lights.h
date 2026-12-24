@@ -16,7 +16,7 @@
 
 #include "light_balance.h"
 
-/// Call from the feature's apply: checks the game's code and hooks the five functions, as one.
+/// Call from the feature's apply: checks the game's code and hooks the six functions, as one.
 ///
 /// @return False if the game's code is not the build this knows or cannot be hooked (logged): the light stays the
 ///         game's.
@@ -26,5 +26,10 @@
 ///
 /// @param balance  How, or nullptr for the game's own light.
 void wsmod_game_lights_set(const WSModLightBalance* balance);
+
+/// Call before a draw of a scene's haze to learn which haze it is: the game works out its constants just before.
+///
+/// @return True if it is (partly) the ordinary haze of the outdoors; false for a place's own fog and for haze indoors.
+[[nodiscard]] bool wsmod_game_lights_haze_is_ordinary();
 
 #endif

@@ -24,4 +24,7 @@
 /// @return False if the method cannot be hooked (logged): the targets stay 8-bit.
 [[nodiscard]] bool wsmod_light_targets_install();
 
+/// Call when nothing cuts the light off at 1 again any more: targets made from now on are as the game asks.
+void wsmod_light_targets_stop();
+
 #endif

@@ -219,24 +219,51 @@ static void test_night() {
     CHECK(memcmp(block, before, 0x24 * sizeof *block) == 0);
 }
 
+/// As dim a sun that is not blue keeps its colour: orange, golden, green, and white; one a little blue loses a little.
+static void test_dim_sun() {
+    static const float suns[][3] = {{0.62f, 0.34f, 0.13f}, {0.35f, 0.27f, 0.08f}, {0.12f, 0.21f, 0.03f},
+                                    {0.2f, 0.2f, 0.2f}, {0.0f, 0.0f, 0.0f}};
+    const WSModLightBalance grey = {.sky = 1, .moon_saturation = 0};
+    float block[WSMOD_SUN_BLOCK_FLOATS];
+    for (size_t i = 0; i < sizeof suns / sizeof suns[0]; i++) {
+        fill(block);
+        dim(block, 0.05f);
+        memcpy(&block[0x24], suns[i], sizeof suns[i]);
+        CHECK(wsmod_daylight(block) < 0.2f);
+        wsmod_balance_sun(block, &grey);
+        CHECK(memcmp(&block[0x24], suns[i], sizeof suns[i]) == 0);
+    }
+    fill(block);
+    dim(block, 0.05f);
+    block[0x24] = 0.17f;
+    block[0x25] = 0.17f;
+    block[0x26] = 0.2f; // 15% bluer: half a moon
+    const float luminance = 0.17f + 0.0721f * 0.03f;
+    wsmod_balance_sun(block, &grey);
+    CHECK(same(block[0x26], (0.2f + luminance) / 2));
+}
+
 /// The haze goes by the view distance, but one that is further off, or that is to stay the game's, does not change, nor
-/// does anything else; a scene without haze gets none, and one indoors keeps its own.
+/// does anything else; a scene without haze gets none, and one indoors keeps its own; a place's own
+/// fog stays, and what is between a fog and the ordinary haze goes a part of the way.
 static void test_fog() {
     static const struct {
         bool to_view;
         float lift; ///< 1: indoors.
         float view;
+        float game_start;
         float game_end;
         float start;
         float end;
-    } cases[] = {{true, 0, 600, 700, 1200, 2400}, {true, 0, 100, 700, 50, 700}, {true, 0, 0, 700, 50, 700},
-                 {false, 0, 600, 700, 50, 700}, {true, 0, 600, 0, 50, 0}, {true, 1, 600, 700, 50, 700}};
+    } cases[] = {{true, 0, 600, 50, 700, 1200, 2400}, {true, 0, 100, 50, 700, 50, 700}, {true, 0, 0, 50, 700, 50, 700},
+                 {false, 0, 600, 50, 700, 50, 700}, {true, 0, 600, 50, 0, 50, 0}, {true, 1, 600, 50, 700, 50, 700},
+                 {true, 0, 600, 0, 55, 0, 55}, {true, 0, 600, 0, 500, 0, 500}, {true, 0, 600, 0, 600, 600, 1500}};
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         float before[WSMOD_SUN_BLOCK_FLOATS];
         for (size_t k = 0; k < WSMOD_SUN_BLOCK_FLOATS; k++) {
             before[k] = 1.0f + (float)k;
         }
-        before[0x2b8 / 4] = 50;
+        before[0x2b8 / 4] = cases[i].game_start;
         before[0x2bc / 4] = cases[i].game_end;
         before[0x2f0 / 4] = cases[i].view;
         before[0xad] = cases[i].lift;
@@ -244,8 +271,8 @@ static void test_fog() {
         memcpy(block, before, sizeof block);
         const WSModLightBalance balance = {.fog_to_view = cases[i].to_view};
         wsmod_balance_fog(block, &balance);
-        CHECK(block[0x2b8 / 4] == cases[i].start && block[0x2bc / 4] == cases[i].end);
-        block[0x2b8 / 4] = 50;
+        CHECK(same(block[0x2b8 / 4], cases[i].start) && same(block[0x2bc / 4], cases[i].end));
+        block[0x2b8 / 4] = cases[i].game_start;
         block[0x2bc / 4] = cases[i].game_end;
         CHECK(memcmp(block, before, sizeof block) == 0);
     }
@@ -308,6 +335,7 @@ int main() {
     test_lamps();
     test_daylight();
     test_night();
+    test_dim_sun();
     test_fog();
     test_sky_haze();
     test_room();

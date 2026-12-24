@@ -267,6 +267,14 @@ test_blob_draws = executable(
     build_by_default : false
 )
 
+# the test of which of the game's lights lighting's hooks change
+test_game_lights = executable(
+    'test_game_lights', 'wine/game_lights/test_game_lights.c', 'support/check.c',
+    files(src / 'graphics/lighting/game_lights.c', src / 'graphics/lighting/light_balance.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of asset_names' hooks, on a stand-in for the game's files
 test_asset_names = executable(
     'test_asset_names', 'wine/asset_names/test_asset_names.c', 'support/check.c',
@@ -337,11 +345,11 @@ if wine.found()
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names],
+                   test_asset_names, test_game_lights],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names],
+                   test_asset_names, test_game_lights],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

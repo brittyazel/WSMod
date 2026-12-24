@@ -58,8 +58,8 @@ typedef struct {
     void (*device_made)(ID3D11Device* device, ID3D11DeviceContext* immediate);
     /// The game made another device in place of that one (a display error, or its window moved to a monitor of another
     /// graphics card). The listener is told nothing more after this, and must not use the old context again. Only a
-    /// listener that uses it outside these callbacks (from a hook of its own) needs this one. On the thread that makes
-    /// the device, between frames.
+    /// listener that uses it outside these callbacks, or whose own hooks go on changing something, needs this one. On
+    /// the thread that makes the device, between frames.
     void (*device_lost)();
     /// The game made a pixel shader (`shader` is the game's; a listener that keeps it takes its own reference).
     /// Can be called on any thread.

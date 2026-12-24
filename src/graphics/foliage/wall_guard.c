@@ -402,7 +402,8 @@ void wsmod_wall_guard_starting(const uint8_t* square) {
     }
     walls->square = square;
     for (const uint8_t* node = pointer_at(lists, LISTS_PROPS); node != nullptr; node = pointer_at(node, NODE_NEXT)) {
-        if (!add_prop(walls, pointer_at(node, NODE_PROP))) {
+        uint8_t* prop = pointer_at(node, NODE_PROP);
+        if (prop != nullptr && !add_prop(walls, prop)) {
             break;
         }
     }

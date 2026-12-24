@@ -53,9 +53,8 @@ static constexpr size_t NODE_PROPS = 0x30;
 static constexpr size_t SCENE_ROOMS = 0x1558;
 static constexpr size_t ROOM_NEXT = 0x148;
 static constexpr size_t ROOM_PROPS = 0x78;
-/// Where a room has its own light (a pointer; nullptr: the outdoors light it), and that its block.
-static constexpr size_t ROOM_LIGHT = 0x18;
-static constexpr size_t LIGHT_BLOCK = 0x40;
+/// Where the scene has the outdoors' block, as the camera sees it (FUN_14036e3a0 fills it each frame).
+static constexpr size_t SCENE_LIGHT_BLOCK = 0xdb0;
 static constexpr size_t LINK_NEXT = 0x18;
 static constexpr size_t LINK_PROP = 0x8;
 /// Props wider than this (metres) keep having no shadow: the landscape's own pieces.
@@ -462,19 +461,10 @@ const uint8_t* wsmod_scene_view_world() {
     return scene;
 }
 
-/// Looks through the rooms in view, a few.
-bool wsmod_scene_view_is_room_light(const void* light) {
+/// Compares the address.
+bool wsmod_scene_view_is_outdoor_light(const void* light) {
     const uint8_t* scene = wsmod_scene_view_world();
-    if (!scene) {
-        return false;
-    }
-    for (const uint8_t* room = pointer_at(scene + SCENE_ROOMS); room; room = pointer_at(room + ROOM_NEXT)) {
-        const uint8_t* own = pointer_at(room + ROOM_LIGHT);
-        if (own && own + LIGHT_BLOCK == light) {
-            return true;
-        }
-    }
-    return false;
+    return scene && scene + SCENE_LIGHT_BLOCK == light;
 }
 
 /// Reads the world's pointer to the player's unit, then its to its character.

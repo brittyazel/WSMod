@@ -1,4 +1,4 @@
-// game_lights.c - the five hooks (see game_lights.h)
+// game_lights.c - the six hooks (see game_lights.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -9,6 +9,8 @@
 #include "../../platform/game/scene_view.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+
+#include <windows.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -36,6 +38,17 @@ static constexpr uint32_t DRAW_AREA_LAMP_RVA = 0x390390;
 static constexpr size_t ENTRY_AREA = 0x00;
 static constexpr size_t AREA_LIGHT = 0x18;
 
+/// FUN_140366730: lights a scene: the outdoors, each room in view and the doorways between them, with their lamps
+/// (thread that renders).
+///
+/// @param scene      The scene.
+/// @param pass       What is lit (the scene, the plants, the water).
+/// @param passed_on  Handed on as it came, as is the next.
+/// @return An HRESULT.
+typedef uint64_t LightScene(const uint8_t* scene, uint32_t pass, void* passed_on, void* passed_on_2);
+static constexpr uint32_t LIGHT_SCENE_RVA = 0x366730;
+#define LIGHT_SCENE_START "40 53 41 55 41 56 41 57 48 83 EC 58 4C 8B E9 48 8B 89 48 18 00 00 C7 44"
+
 /// FUN_140262160: lays the haze over the sky (thread that renders).
 ///
 /// @param helper  The renderer's helper.
@@ -44,10 +57,8 @@ typedef void DrawSkyHaze(void* helper, const float* block);
 static constexpr uint32_t DRAW_SKY_HAZE_RVA = 0x262160;
 #define DRAW_SKY_HAZE_START "48 89 5C 24 08 57 48 83 EC 40 4C 8B 82 00 03 00 00 48 8B F9 48 8B 0D"
 
-/// Where a scene's block has its sun's shadow map, in floats (a pointer; nullptr: the scene has none).
-static constexpr size_t SHADOW_MAP = 0xc2;
-
-/// Where it has its haze's start and end and, 14 floats on, where the world stops being drawn (light_balance's).
+/// Where a scene's block has its haze's start and end and, 14 floats on, where the world stops being drawn
+/// (light_balance's).
 static constexpr size_t HAZE_NUMBERS = 0xae;
 
 /// FUN_14025e8c0: writes a scene's sun and sky into a lighting draw's constants, and binds its reflection and shadow
@@ -76,11 +87,13 @@ typedef void DrawLamp(void* helper, const uint8_t* block, void* const* masks, ui
 /// @param view       The camera.
 typedef void WriteFog(const float* block, float* constants, const void* view);
 
+static LightScene light_scene_detour;
 static WriteSun write_sun_detour;
 static DrawLamp draw_lamp_detour;
 static WriteFog write_fog_detour;
 static DrawAreaLamp draw_area_lamp_detour;
 static DrawSkyHaze draw_sky_haze_detour;
+static LightScene* g_real_light_scene;
 static WriteSun* g_real_write_sun;
 static DrawLamp* g_real_draw_lamp;
 static WriteFog* g_real_write_fog;
@@ -88,10 +101,13 @@ static DrawAreaLamp* g_real_draw_area_lamp;
 static DrawSkyHaze* g_real_draw_sky_haze;
 
 static WSModLightBalance g_balance;
+static bool g_lighting_world; ///< The world's scene is being lit: what is not lit by the outdoors is a room.
 /// The lamp being drawn is outdoors; false: it stays the game's (inside, or in a window of the interface).
 static bool g_lamp_outdoors;
 static float g_daylight; ///< The light outdoors as it was last seen (wsmod_daylight).
-static bool g_seen_outdoors; ///< Since the world was entered: g_daylight is the light there.
+static const uint8_t* g_daylight_world; ///< The world's scene g_daylight was seen in; nullptr: in none yet.
+static DWORD g_render_thread; ///< The thread that lights the scenes; 0 before the first.
+static bool g_haze_ordinary; ///< Of the haze whose constants that thread wrote last (wsmod_haze_is_ordinary).
 static bool g_changing; ///< False: the game's own light.
 
 /// Logs, once, the haze and the view distance of the first scene outdoors.
@@ -107,26 +123,49 @@ static void say_haze(const float* block) {
               (double)block[HAZE_NUMBERS], (double)block[HAZE_NUMBERS + 1], (double)block[HAZE_NUMBERS + 14]);
 }
 
-/// Replacement for FUN_14025e8c0 (see WriteSun): the game's, with a changed copy of the block.
+/// Whether g_daylight is that of the world the player is in now.
+///
+/// @return False until its outdoors was lit once: a dungeon may have none.
+static bool daylight_known() {
+    return g_daylight_world && g_daylight_world == wsmod_scene_view_world();
+}
+
+/// Replacement for FUN_140366730 (see LightScene): notes that the world is being lit. (Its list of the rooms in view
+/// does not do to tell a room's light: a doorway is also lit by the room behind it, which may not be in view.)
+///
+/// @param scene        Passed through.
+/// @param pass         Passed through.
+/// @param passed_on    Passed through.
+/// @param passed_on_2  Passed through.
+/// @return What the game's function returns.
+static uint64_t light_scene_detour(const uint8_t* scene, const uint32_t pass, void* passed_on, void* passed_on_2) {
+    g_lighting_world = scene == wsmod_scene_view_world();
+    const uint64_t result = g_real_light_scene(scene, pass, passed_on, passed_on_2);
+    g_lighting_world = false;
+    return result;
+}
+
+/// Replacement for FUN_14025e8c0 (see WriteSun): the game's, with a changed copy of the block of the
+/// outdoors or of a room.
 ///
 /// @param helper  Passed through.
 /// @param block   The scene's sun and sky.
 static void write_sun_detour(void* helper, const float* block) {
-    if (!g_changing) {
+    g_render_thread = GetCurrentThreadId();
+    const bool outdoors = g_changing && wsmod_scene_view_is_outdoor_light(block);
+    const bool room = g_changing && !outdoors && g_lighting_world;
+    if (!outdoors && !room) { // or a character in a window of the interface, which has a light of its own
         g_real_write_sun(helper, block);
         return;
     }
-    const void* shadow_map;
-    memcpy(&shadow_map, &block[SHADOW_MAP], sizeof shadow_map);
-    if (shadow_map) { // outdoors: not a house's inside, nor a character in a window
-        g_daylight = wsmod_daylight(block);
-        g_seen_outdoors = true;
-        say_haze(block);
-    }
     alignas(16) float changed[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(changed, block, sizeof changed);
-    wsmod_balance_sun(changed, &g_balance);
-    if (g_seen_outdoors && wsmod_scene_view_is_room_light(block)) {
+    if (outdoors) {
+        g_daylight = wsmod_daylight(block);
+        g_daylight_world = wsmod_scene_view_world();
+        say_haze(block);
+        wsmod_balance_sun(changed, &g_balance);
+    } else if (daylight_known()) {
         wsmod_balance_room(changed, &g_balance, g_daylight);
         static bool said;
         if (!said) {
@@ -149,7 +188,7 @@ static void write_sun_detour(void* helper, const float* block) {
 /// @param predicate   Passed through.
 static void draw_lamp_detour(void* helper, const uint8_t* block, void* const* masks, const uint64_t mask_count,
                              const uint32_t mark_front, const uint32_t mark_back, void* predicate) {
-    if (!g_changing || !g_lamp_outdoors) {
+    if (!g_changing || !g_lamp_outdoors || !daylight_known()) {
         g_real_draw_lamp(helper, block, masks, mask_count, mark_front, mark_back, predicate);
         return;
     }
@@ -186,6 +225,9 @@ static void draw_area_lamp_detour(const uint8_t* entry, const uint32_t mark_fron
 /// @param constants  Passed through.
 /// @param view       Passed through.
 static void write_fog_detour(const float* block, float* constants, const void* view) {
+    if (GetCurrentThreadId() == g_render_thread) {
+        g_haze_ordinary = wsmod_haze_is_ordinary(block) > 0.0f;
+    }
     if (!g_changing) {
         g_real_write_fog(block, constants, view);
         return;
@@ -211,9 +253,10 @@ static void draw_sky_haze_detour(void* helper, const float* block) {
     g_real_draw_sky_haze(helper, changed);
 }
 
-/// Checks the bytes, then hooks the five.
+/// Checks the bytes, then hooks the six.
 bool wsmod_game_lights_install() {
-    if (!wsmod_game_image_matches_pattern(WRITE_SUN_RVA, WRITE_SUN_START) ||
+    if (!wsmod_game_image_matches_pattern(LIGHT_SCENE_RVA, LIGHT_SCENE_START) ||
+        !wsmod_game_image_matches_pattern(WRITE_SUN_RVA, WRITE_SUN_START) ||
         !wsmod_game_image_matches_pattern(DRAW_LAMP_RVA, DRAW_LAMP_START) ||
         !wsmod_game_image_matches_pattern(WRITE_FOG_RVA, WRITE_FOG_START) ||
         !wsmod_game_image_matches_pattern(DRAW_AREA_LAMP_RVA, DRAW_AREA_LAMP_START) ||
@@ -223,6 +266,7 @@ bool wsmod_game_lights_install() {
         return false;
     }
     WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, LIGHT_SCENE_RVA, (void*)light_scene_detour, (void**)&g_real_light_scene);
     wsmod_hook_list_add(&hooks, WRITE_SUN_RVA, (void*)write_sun_detour, (void**)&g_real_write_sun);
     wsmod_hook_list_add(&hooks, DRAW_LAMP_RVA, (void*)draw_lamp_detour, (void**)&g_real_draw_lamp);
     wsmod_hook_list_add(&hooks, WRITE_FOG_RVA, (void*)write_fog_detour, (void**)&g_real_write_fog);
@@ -241,6 +285,11 @@ void wsmod_game_lights_set(const WSModLightBalance* balance) {
     if (balance) {
         g_balance = *balance;
     } else {
-        g_seen_outdoors = false; // it may be another world next
+        g_daylight_world = nullptr; // it may be another world next
     }
+}
+
+/// As write_fog_detour noted.
+bool wsmod_game_lights_haze_is_ordinary() {
+    return g_haze_ordinary;
 }
