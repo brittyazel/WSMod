@@ -8,6 +8,13 @@
 #include <math.h>
 #include <stddef.h>
 
+/// The heights a close-up's texels are laid out from: every so many metres.
+static constexpr float STILL_STEP_M = 8.0f;
+
+/// How much the light may have turned between two matrices, and their scale changed, as a share: a sun that crosses the
+/// sky in a minute is well within it from one frame to the next.
+static constexpr double MOST_TURN = 0.01;
+
 /// A point's clip coordinate.
 ///
 /// @param to_clip  The matrix.
@@ -45,8 +52,11 @@ bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const fl
     }
     close_up->scale = 2.0 / ((double)size_m * across);
     const double texel = 2.0 / (double)texels / close_up->scale;
+    // the texels lie as from a point near the player's height: from the world's origin, a kilometre above, they slid
+    // over the ground as the light turned
+    const float still[3] = {0.0f, roundf(at[1] / STILL_STEP_M) * STILL_STEP_M, 0.0f};
     for (int axis = 0; axis < 2; axis++) {
-        const double origin = (double)to_clip[3][axis];
+        const double origin = clip_of(to_clip, still, axis);
         close_up->centre[axis] = origin + round((clip_of(to_clip, at, axis) - origin) / texel) * texel;
     }
     // the depths from above_m above the point to below_m below it become 0 to 1
@@ -127,36 +137,44 @@ void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]) {
 /// @param scale   Receives the scale.
 /// @param move    Receives what is added.
 /// @return False if the two do not see that coordinate along the same line.
-static bool relate(const float from[4][4], const float to[4][4], const int column, double* scale, double* move) {
+static bool relate(const float from[4][4], const float to[4][4], const float at[3], const int column, double* scale,
+                   double* move) {
+    constexpr int height = 1;
     double both = 0.0;
     double squared = 0.0;
+    double whole = 0.0;
     for (int row = 0; row < 3; row++) {
-        both += (double)from[row][column] * (double)to[row][column];
-        squared += (double)to[row][column] * (double)to[row][column];
+        const double value = (double)to[row][column];
+        whole += value * value;
+        if (row == height && column < 2) {
+            continue; // the scale is that across the ground: what a metre of height does goes by where the light is
+        }
+        both += (double)from[row][column] * value;
+        squared += value * value;
     }
     if (!(squared > 0.0) || !(both > 0.0)) {
         return false;
     }
     *scale = both / squared;
-    *move = (double)from[3][column] - (double)to[3][column] * *scale;
+    *move = clip_of(from, at, column) - clip_of(to, at, column) * *scale;
     double apart = 0.0;
     for (int row = 0; row < 3; row++) {
         const double gap = (double)from[row][column] - (double)to[row][column] * *scale;
         apart += gap * gap;
     }
-    return isfinite(*move) && apart < 1e-6 * *scale * *scale * squared; // a thousandth of its length
+    return isfinite(*move) && apart < MOST_TURN * MOST_TURN * *scale * *scale * whole;
 }
 
 /// x and y must keep one scale; the depth may have another (the game fits its range to the camera's height).
-bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const float to[4][4]) {
+bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const float to[4][4], const float at[3]) {
     double scale[3];
     double move[3];
     for (int column = 0; column < 3; column++) {
-        if (!relate(from, to, column, &scale[column], &move[column])) {
+        if (!relate(from, to, at, column, &scale[column], &move[column])) {
             return false;
         }
     }
-    if (fabs(scale[0] - 1.0) > 1e-3 || fabs(scale[1] - scale[0]) > 1e-4) {
+    if (fabs(scale[0] - 1.0) > MOST_TURN || fabs(scale[1] - scale[0]) > 1e-4) {
         return false;
     }
     for (int axis = 0; axis < 2; axis++) {

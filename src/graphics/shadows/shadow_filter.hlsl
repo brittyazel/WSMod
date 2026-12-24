@@ -103,7 +103,9 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 #define EDGE_ON_TO 8.0
 #define STEEP_LIFT_TEXELS 1.5 // how far off a steeper surface its point is taken
 #define STEEP_CLEAR_M 0.35 // and how much higher than it must be what casts a shadow on it, in metres
-#define LEAST_RADIUS_TEXELS 1.2 // the disk is never narrower: below this the map's texel steps show through
+// the disk is never narrower: below 1.2 the map's texel steps show through, and at that the edges of what sways in the
+// wind, or of all with a sun that moves, sparkled as they went from texel to texel. Up to NARROW_TEXELS it costs the same
+#define LEAST_RADIUS_TEXELS 1.8
 #define LEAST_CHARACTER_TEXELS 1.0
 #define CHARACTER_LIFT_TEXELS 1.0 // how far off a character's surface its point is taken
 #define CHARACTER_STEEPEST 12 // the steepest slope in the characters' map taken as it is, in metres up a metre across

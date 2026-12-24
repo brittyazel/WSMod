@@ -190,6 +190,20 @@ static bool have_maps() {
     return true;
 }
 
+/// Reads where the player stands.
+///
+/// @param at  Receives it, in the world.
+/// @return False if there is no player.
+static bool player_place(float at[3]) {
+    const uint8_t* player = wsmod_scene_view_player();
+    const uint8_t* body = player ? pointer_at(player + WSMOD_CHARACTER_MODEL) : nullptr;
+    if (!body) {
+        return false;
+    }
+    memcpy(at, body + MODEL_PLACE, 3 * sizeof(float));
+    return true;
+}
+
 /// Places a map's close-up around the player, for the matrix the scene has now.
 ///
 /// @param kind      The map's kind.
@@ -198,13 +212,10 @@ static bool have_maps() {
 /// @param in_map    Receives it in the clip space of the game's map as it is now.
 /// @return False if there is no player or its place cannot be used.
 static bool place(const MapKind* kind, const float to_clip[4][4], WSModCloseUp* close_up, WSModCloseUp* in_map) {
-    const uint8_t* player = wsmod_scene_view_player();
-    const uint8_t* body = player ? pointer_at(player + WSMOD_CHARACTER_MODEL) : nullptr;
-    if (!body) {
+    float at[3];
+    if (!player_place(at)) {
         return false;
     }
-    float at[3];
-    memcpy(at, body + MODEL_PLACE, sizeof at);
     float rise = 0.0f; // of the height the depths are counted from, over the player (the sides follow the player)
     if (kind->held) {
         g_held_height = wsmod_close_up_hold(at[1], g_held_height);
@@ -215,7 +226,7 @@ static bool place(const MapKind* kind, const float to_clip[4][4], WSModCloseUp* 
         return false;
     }
     *in_map = *close_up;
-    return !g_alone || wsmod_close_up_rebase(in_map, to_clip, g_map_clip);
+    return !g_alone || wsmod_close_up_rebase(in_map, to_clip, g_map_clip, at);
 }
 
 /// Places the characters' close-up, and lists the characters in it as the models wanted from the pass.
@@ -404,8 +415,9 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     if (!g_alone) {
         // the game's map is drawn anew, placed again: what the scenery map holds is looked up from the new one
         const bool too_old = wsmod_scenery_age_map_drawn(&g_scenery_age, GetTickCount64());
-        g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() &&
-            wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip);
+        float at[3];
+        g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() && player_place(at) &&
+            wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip, at);
         memcpy(g_map_clip, to_clip, sizeof g_map_clip);
         g_map_clip_known = true;
     }

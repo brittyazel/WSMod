@@ -100,15 +100,17 @@ static void test_use() {
     CHECK(used[0] == before[0] && used[2] == 1.0f && used[1] < before[1] && used[3] > before[3]);
 }
 
-/// Moving the player moves the window by whole texels from the world's origin, so the origin's place on them is always
-/// the same.
+/// Moving the player moves the window by whole texels from a point of the world near their height, so its place on them
+/// is always the same.
 static void test_whole_texels() {
     for (int step = 0; step < 50; step++) {
         const float at[3] = {PLAYER[0] + 0.0137f * (float)step, PLAYER[1], PLAYER[2] + 0.0211f * (float)step};
         WSModCloseUp close_up;
         CHECK(wsmod_close_up_place(GAME, at, 26.0f, 80.0f, 80.0f, TEXELS, &close_up));
         for (int axis = 0; axis < 2; axis++) {
-            const double texels = ((double)GAME[3][axis] - close_up.centre[axis]) * close_up.scale * TEXELS / 2;
+            const double height = round((double)PLAYER[1] / 8.0) * 8.0;
+            const double still = (double)GAME[3][axis] + height * (double)GAME[1][axis];
+            const double texels = (still - close_up.centre[axis]) * close_up.scale * TEXELS / 2;
             CHECK(fabs(texels - round(texels)) < 1e-4);
         }
     }
@@ -215,7 +217,7 @@ static void test_rebase() {
     memcpy(matrix, GAME, sizeof matrix);
     wsmod_close_up_apply(&drawn, matrix);
     WSModCloseUp looked_up = drawn;
-    CHECK(wsmod_close_up_rebase(&looked_up, GAME, last));
+    CHECK(wsmod_close_up_rebase(&looked_up, GAME, last, PLAYER));
     float from_last[4][4];
     memcpy(from_last, last, sizeof from_last);
     wsmod_close_up_apply(&looked_up, from_last);
@@ -234,13 +236,13 @@ static void test_rebase() {
         last[row][0] *= 1.1f;
         last[row][1] *= 1.1f;
     }
-    CHECK(!wsmod_close_up_rebase(&looked_up, GAME, last));
+    CHECK(!wsmod_close_up_rebase(&looked_up, GAME, last, PLAYER));
     float turned[4][4];
     memcpy(turned, GAME, sizeof turned);
     turned[2][0] = 0.004f; // at a right angle to x's own direction, so the scale stays 1
-    CHECK(!wsmod_close_up_rebase(&looked_up, turned, GAME));
+    CHECK(!wsmod_close_up_rebase(&looked_up, turned, GAME, PLAYER));
     constexpr float none[4][4] = {};
-    CHECK(!wsmod_close_up_rebase(&looked_up, GAME, none));
+    CHECK(!wsmod_close_up_rebase(&looked_up, GAME, none, PLAYER));
     CHECK(looked_up.scale == before.scale && looked_up.centre[0] == before.centre[0] &&
         looked_up.depth_move == before.depth_move);
 }
@@ -266,6 +268,66 @@ static void test_hold() {
     CHECK(wsmod_close_up_hold(5.0f, NAN) == 8.0f); // and it is not kept
 }
 
+/// The light turned a little between the two maps: at the player both show the same place, and 10 m up the same to a
+/// few centimetres, though the matrices' origin is a kilometre away. Turned a lot, they do not go together.
+static void test_rebase_turned() {
+    constexpr float ground[4][4] = {
+            {0.00915f, 0.0f, 0.0f, 0.0f}, {0.00647f, -0.00647f, -0.000872f, 0.0f}, {0.0f, -0.00915f, 0.0f, 0.0f},
+            {-18.0f, -27.0f, 0.166f, 1.0f},
+        };
+    float turned[4][4];
+    memcpy(turned, ground, sizeof turned);
+    turned[1][0] += 0.00002f; // 2.4 mm a metre of height: a day in two minutes, at 100 frames a second
+    turned[1][1] += 0.00001f;
+    turned[3][0] += 0.05f;
+    constexpr float player[3] = {2600.0f, -1040.0f, -2400.0f};
+    WSModCloseUp drawn;
+    CHECK(wsmod_close_up_place(ground, player, 26.0f, 80.0f, 80.0f, TEXELS, &drawn));
+    float matrix[4][4];
+    memcpy(matrix, ground, sizeof matrix);
+    wsmod_close_up_apply(&drawn, matrix);
+    WSModCloseUp looked_up = drawn;
+    CHECK(wsmod_close_up_rebase(&looked_up, ground, turned, player));
+    wsmod_close_up_apply(&looked_up, turned);
+    const float overhead[3] = {player[0], player[1] + 10.0f, player[2]};
+    const float* const points[2] = {player, overhead};
+    for (int i = 0; i < 2; i++) {
+        float want[3];
+        float got[3];
+        through(matrix, points[i], want);
+        through(turned, points[i], got);
+        const float most = (i == 0 ? 0.01f : 0.05f) / 13.0f; // metres; 13 are a clip unit
+        CHECK(near(got[0], want[0], most) && near(got[1], want[1], most));
+    }
+    memcpy(turned, ground, sizeof turned);
+    turned[1][0] += 0.0005f;
+    looked_up = drawn;
+    CHECK(!wsmod_close_up_rebase(&looked_up, ground, turned, player));
+}
+
+/// As the light turns, a kilometre below the world's height 0, the texels stay where they are on the ground at the
+/// player's height: they are laid out from there.
+static void test_still_as_light_turns() {
+    constexpr float player[3] = {2600.0f, -1040.0f, -2400.0f}; // at one of the heights the texels are laid out from
+    double first = 0.0;
+    for (int step = 0; step < 50; step++) {
+        const float turned = 0.00647f + 0.0000003f * (float)step; // an hour's sun, half a second at a time
+        const float ground[4][4] = {
+                {0.00915f, 0.0f, 0.0f, 0.0f}, {turned, -0.00647f, -0.000872f, 0.0f}, {0.0f, -0.00915f, 0.0f, 0.0f},
+                {-18.0f, -27.0f, 0.166f, 1.0f},
+            };
+        WSModCloseUp close_up;
+        CHECK(wsmod_close_up_place(ground, player, 80.0f, 25.0f, 75.0f, TEXELS, &close_up));
+        const double at = (double)player[0] * (double)ground[0][0] + (double)player[1] * (double)ground[1][0] +
+            (double)ground[3][0];
+        const double texels = (at - close_up.centre[0]) * close_up.scale * TEXELS / 2;
+        const double place = texels - floor(texels);
+        first = step == 0 ? place : first;
+        const double apart = fabs(place - first);
+        CHECK(fmin(apart, 1.0 - apart) < 0.02);
+    }
+}
+
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -278,6 +340,8 @@ int main() {
     test_fit();
     test_refused();
     test_rebase();
+    test_rebase_turned();
+    test_still_as_light_turns();
     test_hold();
     return check_report();
 }

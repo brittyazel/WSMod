@@ -86,13 +86,17 @@ void wsmod_close_up_use(const WSModCloseUp* close_up, const float to_clip[4][4],
 void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]);
 
 /// Call when the close-up was placed with the matrix of one frame, but the game's map was drawn with another's: works
-/// out the same close-up for that map's clip space. The two matrices see along the same rays at the same scale, moved.
+/// out the same close-up for that map's clip space. The two matrices see along the same rays at the same scale, moved;
+/// or nearly: when the light has turned a little between them the close-up is right at one point, and next to right
+/// near it. (Right at the world's origin, a kilometre from the player, shadows jumped by metres as the light turned.)
 ///
 /// @param close_up  The close-up, as placed with `from`; changed.
 /// @param from      The matrix it was placed with.
 /// @param to        The one the map was drawn with.
+/// @param at        The point, in the world: where the player stands.
 /// @return False if they do not see along the same rays at the same scale: the close-up is left as it was.
-[[nodiscard]] bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const float to[4][4]);
+[[nodiscard]] bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const float to[4][4],
+                                         const float at[3]);
 
 /// Call to learn how a lookup into the game's map becomes one into the close-up:
 /// uv * window[0] + (window[1], window[2]), and depth * depth[0] + depth[1].
