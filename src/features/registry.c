@@ -9,11 +9,13 @@
 #include "custom_server/custom_server.h"
 #include "event_tracer/event_tracer.h"
 #include "frame_probe/frame_probe.h"
+#include "light_probe/light_probe.h"
 #include "message_injector/message_injector.h"
 #include "packet_log/packet_log.h"
 #include "packet_probe/packet_probe.h"
 #include "sender_tracer/sender_tracer.h"
 #include "stack_dump/stack_dump.h"
+#include "time_of_day/time_of_day.h"
 #include "url_mapper/url_mapper.h"
 
 // order matters: the command line is settled first (the program name goes before arguments are supplied), then the
@@ -29,6 +31,8 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_packet_log_feature,
         &wsmod_message_injector_feature,
         &wsmod_frame_probe_feature,
+        &wsmod_light_probe_feature,
+        &wsmod_time_of_day_feature,
     };
 
 // The sections of a new settings.ini, in groups under banners (startup.c puts the groups of graphics/registry.c and
@@ -48,6 +52,8 @@ static const WSModFeature* const DIAGNOSTICS[] = {
         &wsmod_packet_log_feature,
         &wsmod_message_injector_feature,
         &wsmod_frame_probe_feature,
+        &wsmod_light_probe_feature,
+        &wsmod_time_of_day_feature,
     };
 static_assert(sizeof SERVER + sizeof DIAGNOSTICS == sizeof FEATURES,
               "SERVER and DIAGNOSTICS must list every feature in FEATURES");

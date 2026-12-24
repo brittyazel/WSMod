@@ -22,7 +22,7 @@
 #include <x86intrin.h>
 #include <string.h>
 
-#define MAX_LISTENERS 8
+#define MAX_LISTENERS 16 // more than all that listen, with every diagnostic on
 
 /// d3d11!D3D11CreateDevice: makes the device and its immediate context.
 typedef HRESULT WINAPI CreateDevice(IDXGIAdapter* adapter, D3D_DRIVER_TYPE driver_type, HMODULE software, UINT flags,

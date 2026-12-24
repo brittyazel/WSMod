@@ -1,4 +1,4 @@
-// test_lighting_shaders.c - host unit tests of `ssao`'s `lighting_shaders`
+// test_lighting_shaders.c - host unit tests of `game/lighting_shaders`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/ssao/lighting_shaders.h"
+#include "platform/game/lighting_shaders.h"
 #include <string.h>
 
 /// The game's lighting shaders are found by checksum (bytes 4-19), with LightSunSkyPS's variant; anything else is not

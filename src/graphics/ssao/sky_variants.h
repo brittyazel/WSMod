@@ -13,7 +13,7 @@
 #ifndef WSMOD_SKY_VARIANTS_H
 #define WSMOD_SKY_VARIANTS_H
 
-#include "lighting_shaders.h"
+#include "../../platform/game/lighting_shaders.h"
 
 #define COBJMACROS
 #include <windows.h>

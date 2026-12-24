@@ -30,7 +30,7 @@
 #include "ssao.h"
 
 #include "assao.h"
-#include "lighting_shaders.h"
+#include "../../platform/game/lighting_shaders.h"
 #include "occlusion_passes.h"
 #include "options.h"
 #include "rounds.h"

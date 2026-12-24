@@ -1,14 +1,14 @@
 // lighting_shaders - which of the game's pixel shaders draw its lighting
 //
-// The ssao feature needs to know when the game lights the scene, and which LightSunSkyPS variants apply the
-// G-buffer's ambient occlusion. The game's shaders are told apart by their DXBC checksum (bytes 4-19 of the bytecode),
-// which is the same for every copy of the game. Pure data and a lookup, so it is tested on the host.
+// The features (ssao, lighting, light_probe) need to know when the game lights the scene, and which LightSunSkyPS variants apply
+// the G-buffer's ambient occlusion. The game's shaders are told apart by their DXBC checksum (bytes 4-19 of the
+// bytecode), which is the same for every copy of the game. Pure data and a lookup, so it is tested on the host.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_LIGHTING_SHADERS_H
-#define WSMOD_LIGHTING_SHADERS_H
+#ifndef WSMOD_GAME_LIGHTING_SHADERS_H
+#define WSMOD_GAME_LIGHTING_SHADERS_H
 
 #include <stddef.h>
 #include <stdint.h>
