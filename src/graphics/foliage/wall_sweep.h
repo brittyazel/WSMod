@@ -1,9 +1,10 @@
 // wall_sweep - which plants come out of a wall
 //
 // A plant that took root behind a wall, inside a rock or under a floor comes out through it. Here each plant is a line
-// from its root to its tip, and the plants are sorted into a grid by where they stand. Each triangle of a solid thing
-// then looks only at the plants beside it, and marks those whose line leaves it through its front. A plant that stands
-// in front of a wall and leans into it is not marked: grass grows right up to a wall. Pure C (host-testable).
+// from its root to its tip, noted in each square of a grid that it passes over. Each triangle of a solid thing then
+// looks only at the plants in the squares it covers, and marks those whose line leaves it through its front. A plant
+// that stands in front of a wall and leans into it is not marked: grass grows right up to a wall. Pure C
+// (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -21,17 +22,23 @@ typedef struct {
     bool comes_out; ///< Set by wsmod_wall_sweep_triangle.
 } WSModPlantLine;
 
-/// The plants, sorted by where they stand.
+/// A plant as a square of the grid notes it: what most tests need, close together.
+typedef struct {
+    float root[3];
+    float along[3]; ///< From its root to its tip.
+    uint32_t number; ///< The line's.
+} WSModNotedPlant;
+
+/// The plants, by the squares they pass over.
 typedef struct {
     WSModPlantLine* lines; ///< The caller's.
-    uint32_t* order; ///< The lines' numbers, square after square of the grid.
-    uint32_t* first; ///< Where each square starts in `order`, and one more for the end.
+    WSModNotedPlant* noted; ///< The plants of each square, one square after the other: a plant can be in several.
+    uint32_t* first; ///< Where each square starts in `noted`, and one more for the end.
     size_t wide; ///< Squares along x.
     size_t deep; ///< Squares along z.
-    float least[3]; ///< The box around all lines.
+    bool cut_off; ///< The plants stand farther apart than the grid is wide: its last squares have all beyond them.
+    float least[3]; ///< The box around all lines; the grid starts at its least x and z.
     float most[3];
-    float corner[2]; ///< The least x and z of all roots.
-    float reach; ///< The farthest a tip is from its root, seen from above.
 } WSModWallSweep;
 
 /// Call to sort some plants. wsmod_wall_sweep_free lets go of it.

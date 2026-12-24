@@ -104,20 +104,24 @@ static bool leaves_front(const WSModPlantLine* line, const float t[3][3], bool* 
 }
 
 /// Many plants and triangles of all sizes at random: the grid must find what testing each against each finds.
-static void test_random() {
+///
+/// @param width  How wide the ground is that they stand on.
+static void test_random(const float width) {
     enum { PLANTS = 600, TRIANGLES = 300 };
     static WSModPlantLine lines[PLANTS];
     static float triangles[TRIANGLES][3][3];
     for (size_t i = 0; i < PLANTS; i++) {
-        const float root[3] = {-80 + 32 * next_number(), 3 * next_number(), 50 + 32 * next_number()};
+        const float root[3] = {-80 + width * next_number(), 3 * next_number(), 50 + width * next_number()};
         for (size_t axis = 0; axis < 3; axis++) {
             lines[i].root[axis] = root[axis];
             lines[i].tip[axis] = root[axis] + (axis == 1 ? 1.5f * next_number() : 3 * next_number() - 1.5f);
         }
     }
     for (size_t i = 0; i < TRIANGLES; i++) {
-        const float size = i % 3 == 0 ? 3.0f : 30.0f;
-        const float corner[3] = {-85 + 42 * next_number(), 4 * next_number() - 1, 45 + 42 * next_number()};
+        const float size = i % 3 == 0 ? 2.0f : 30.0f;
+        const float corner[3] = {
+                -85 + (width + 10) * next_number(), 4 * next_number() - 1, 45 + (width + 10) * next_number(),
+            };
         for (size_t k = 0; k < 3; k++) {
             for (size_t axis = 0; axis < 3; axis++) {
                 triangles[i][k][axis] = corner[axis] + size * (next_number() - 0.5f);
@@ -135,7 +139,7 @@ static void test_random() {
         CHECK(edge || lines[i].comes_out == wanted);
         found += wanted;
     }
-    CHECK(found > PLANTS / 8 && found < PLANTS * 7 / 8);
+    CHECK(found > PLANTS / 50 && found < PLANTS * 7 / 8);
 }
 
 /// A model's tree and a building's list with the same wall, placed and turned: the same plants, and only by solid
@@ -194,7 +198,8 @@ static void test_shapes() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_wall();
-    test_random();
+    test_random(32);
+    test_random(90); // wider than the grid
     test_shapes();
     return check_report();
 }

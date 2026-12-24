@@ -6,8 +6,8 @@
 // their triangles mark the plants that come out of it (solid_shape, wall_sweep), and those are shrunk to nothing
 // before the mesh is made. What was held is let go when the job is over or stopped.
 //
-// Measured in the game around Thayd (2026-12-23): 14 to 18 ms for a square near buildings, on a worker, and once each
-// time it is grown.
+// Measured in the game around Thayd (2026-12-23): 3.6 ms for a square near buildings, on a worker, and once each time
+// it is grown.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

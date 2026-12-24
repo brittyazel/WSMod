@@ -102,9 +102,12 @@ static void sweep_triangle(const WSModSolidShape* shape, const uint32_t numbers[
         corners[i] = shape->corners + (size_t)numbers[i] * 3;
     }
     for (size_t axis = 0; axis < 3; axis++) {
-        const float least = fminf(corners[0][axis], fminf(corners[1][axis], corners[2][axis]));
-        const float most = fmaxf(corners[0][axis], fmaxf(corners[1][axis], corners[2][axis]));
-        if (most < box->least[axis] || least > box->most[axis]) {
+        const float a = corners[0][axis];
+        const float b = corners[1][axis];
+        const float c = corners[2][axis];
+        const float least = box->least[axis];
+        const float most = box->most[axis];
+        if ((a < least && b < least && c < least) || (a > most && b > most && c > most)) {
             return;
         }
     }

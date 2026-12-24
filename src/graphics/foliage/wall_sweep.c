@@ -10,10 +10,37 @@
 #include <string.h>
 
 /// The size of a square of the grid, in metres, and the most squares along a side: a patch of ground is 32 m wide.
-static constexpr float SQUARE_SIZE = 1.0f;
-static constexpr size_t MOST_SQUARES = 64;
-/// How far a square's corner is from its middle.
-static constexpr float SQUARE_HALF_DIAGONAL = 0.70710678f * SQUARE_SIZE;
+static constexpr float SQUARE_SIZE = 0.5f;
+static constexpr size_t MOST_SQUARES = 96;
+/// How far a square's corner is from its middle, and a little for rounding.
+static constexpr float SQUARE_HALF_DIAGONAL = 0.70710678f * SQUARE_SIZE + 0.001f;
+
+/// The lesser of two numbers. (fminf is a call, which this cannot afford.)
+///
+/// @param a  One.
+/// @param b  The other.
+/// @return It.
+static inline float lesser(const float a, const float b) {
+    return a < b ? a : b;
+}
+
+/// The greater of two numbers.
+///
+/// @param a  One.
+/// @param b  The other.
+/// @return It.
+static inline float greater(const float a, const float b) {
+    return a > b ? a : b;
+}
+
+/// How long something is, seen from above. (hypotf is slow with MinGW.)
+///
+/// @param x  Its length along x.
+/// @param z  Its length along z.
+/// @return It.
+static inline float length_above(const float x, const float z) {
+    return sqrtf(x * x + z * z);
+}
 
 /// Finds the square of the grid for a place along one side.
 ///
@@ -28,64 +55,120 @@ static size_t square_at(const float distance, const size_t squares) {
     return number >= (float)squares ? squares - 1 : (size_t)number;
 }
 
-/// Finds the square a plant stands in.
+/// Some squares of the grid: those from the first to the last, along x and z.
+typedef struct {
+    size_t x_first;
+    size_t x_last;
+    size_t z_first;
+    size_t z_last;
+} SquareRange;
+
+/// Finds the squares that a box covers.
 ///
-/// @param sweep  The grid.
-/// @param line   The plant.
-/// @return Its number.
-static size_t square_of(const WSModWallSweep* sweep, const WSModPlantLine* line) {
-    const size_t x = square_at(line->root[0] - sweep->corner[0], sweep->wide);
-    const size_t z = square_at(line->root[2] - sweep->corner[1], sweep->deep);
-    return z * sweep->wide + x;
+/// @param sweep   The grid.
+/// @param x_least The box's least x.
+/// @param x_most  Its most.
+/// @param z_least Its least z.
+/// @param z_most  Its most.
+/// @return Them.
+static SquareRange squares_of(const WSModWallSweep* sweep, const float x_least, const float x_most, const float z_least,
+                              const float z_most) {
+    const SquareRange range = {
+            .x_first = square_at(x_least - sweep->least[0], sweep->wide),
+            .x_last = square_at(x_most - sweep->least[0], sweep->wide),
+            .z_first = square_at(z_least - sweep->least[2], sweep->deep),
+            .z_last = square_at(z_most - sweep->least[2], sweep->deep),
+        };
+    return range;
 }
 
-/// Works out the boxes, the reach and the size of the grid.
+/// The middle of a square along one side.
+///
+/// @param corner  Where the grid starts.
+/// @param square  The square's number.
+/// @return It.
+static float middle_of(const float corner, const size_t square) {
+    return corner + ((float)square + 0.5f) * SQUARE_SIZE;
+}
+
+/// Works out the box around all lines and the size of the grid.
 ///
 /// @param sweep  Receives them.
 /// @param count  How many lines there are.
 static void measure(WSModWallSweep* sweep, const size_t count) {
-    float far_corner[2] = {sweep->lines[0].root[0], sweep->lines[0].root[2]};
-    memcpy(sweep->corner, far_corner, sizeof far_corner);
     memcpy(sweep->least, sweep->lines[0].root, sizeof sweep->least);
     memcpy(sweep->most, sweep->lines[0].root, sizeof sweep->most);
     for (size_t i = 0; i < count; i++) {
         const WSModPlantLine* line = &sweep->lines[i];
         for (size_t axis = 0; axis < 3; axis++) {
-            sweep->least[axis] = fminf(sweep->least[axis], fminf(line->root[axis], line->tip[axis]));
-            sweep->most[axis] = fmaxf(sweep->most[axis], fmaxf(line->root[axis], line->tip[axis]));
+            sweep->least[axis] = lesser(sweep->least[axis], lesser(line->root[axis], line->tip[axis]));
+            sweep->most[axis] = greater(sweep->most[axis], greater(line->root[axis], line->tip[axis]));
         }
-        sweep->corner[0] = fminf(sweep->corner[0], line->root[0]);
-        sweep->corner[1] = fminf(sweep->corner[1], line->root[2]);
-        far_corner[0] = fmaxf(far_corner[0], line->root[0]);
-        far_corner[1] = fmaxf(far_corner[1], line->root[2]);
-        sweep->reach = fmaxf(sweep->reach, hypotf(line->tip[0] - line->root[0], line->tip[2] - line->root[2]));
     }
-    sweep->wide = square_at(far_corner[0] - sweep->corner[0], MOST_SQUARES) + 1;
-    sweep->deep = square_at(far_corner[1] - sweep->corner[1], MOST_SQUARES) + 1;
+    sweep->wide = square_at(sweep->most[0] - sweep->least[0], MOST_SQUARES) + 1;
+    sweep->deep = square_at(sweep->most[2] - sweep->least[2], MOST_SQUARES) + 1;
+    sweep->cut_off = sweep->wide == MOST_SQUARES || sweep->deep == MOST_SQUARES;
 }
 
-/// Counts the plants of each square, then puts their numbers in order.
+/// Counts a line in each square it passes over, or notes it there.
+///
+/// @param sweep   The grid; `first` has for each square, one place further on, its count or where to note the next.
+/// @param number  The line's number.
+/// @param note    True to note it.
+static void pass_over(const WSModWallSweep* sweep, const uint32_t number, const bool note) {
+    const WSModPlantLine* line = &sweep->lines[number];
+    WSModNotedPlant plant = {.number = number};
+    for (size_t axis = 0; axis < 3; axis++) {
+        plant.root[axis] = line->root[axis];
+        plant.along[axis] = line->tip[axis] - line->root[axis];
+    }
+    const SquareRange range = squares_of(sweep, lesser(line->root[0], line->tip[0]),
+                                         greater(line->root[0], line->tip[0]), lesser(line->root[2], line->tip[2]),
+                                         greater(line->root[2], line->tip[2]));
+    const float room = length_above(plant.along[0], plant.along[2]) * SQUARE_HALF_DIAGONAL;
+    for (size_t z = range.z_first; z <= range.z_last; z++) {
+        const float to_z = middle_of(sweep->least[2], z) - plant.root[2];
+        for (size_t x = range.x_first; x <= range.x_last; x++) {
+            const float to_x = middle_of(sweep->least[0], x) - plant.root[0];
+            if (!sweep->cut_off && fabsf(to_x * plant.along[2] - to_z * plant.along[0]) > room) {
+                continue;
+            }
+            uint32_t* place = &sweep->first[z * sweep->wide + x + 1];
+            if (note) {
+                sweep->noted[*place] = plant;
+            }
+            (*place)++;
+        }
+    }
+}
+
+/// Counts the plants of each square, then notes them one square after the other.
 bool wsmod_wall_sweep_init(WSModWallSweep* sweep, WSModPlantLine* lines, const size_t count) {
     memset(sweep, 0, sizeof *sweep);
     sweep->lines = lines;
     measure(sweep, count);
     const size_t squares = sweep->wide * sweep->deep;
-    sweep->first = calloc(squares + 2, sizeof *sweep->first);
-    sweep->order = malloc(count * sizeof *sweep->order);
-    if (sweep->first == nullptr || sweep->order == nullptr) {
+    sweep->first = calloc(squares + 1, sizeof *sweep->first);
+    if (sweep->first == nullptr) {
+        return false;
+    }
+    for (size_t i = 0; i < count; i++) {
+        pass_over(sweep, (uint32_t)i, false);
+    }
+    // from each square's count to where it starts: as its plants are noted, that moves on to where the next one does
+    uint32_t total = 0;
+    for (size_t square = 1; square <= squares; square++) {
+        const uint32_t here = sweep->first[square];
+        sweep->first[square] = total;
+        total += here;
+    }
+    sweep->noted = malloc((total > 0 ? total : 1) * sizeof *sweep->noted);
+    if (sweep->noted == nullptr) {
         wsmod_wall_sweep_free(sweep);
         return false;
     }
-    // counted two places further on, so that the sums become the starts once each place has been moved on by its plants
     for (size_t i = 0; i < count; i++) {
-        sweep->first[square_of(sweep, &lines[i]) + 2]++;
-    }
-    for (size_t square = 2; square < squares + 2; square++) {
-        sweep->first[square] += sweep->first[square - 1];
-    }
-    for (size_t i = 0; i < count; i++) {
-        const size_t square = square_of(sweep, &lines[i]);
-        sweep->order[sweep->first[square + 1]++] = (uint32_t)i;
+        pass_over(sweep, (uint32_t)i, true);
     }
     return true;
 }
@@ -93,9 +176,9 @@ bool wsmod_wall_sweep_init(WSModWallSweep* sweep, WSModPlantLine* lines, const s
 /// Frees the grid; the lines are the caller's.
 void wsmod_wall_sweep_free(WSModWallSweep* sweep) {
     free(sweep->first);
-    free(sweep->order);
+    free(sweep->noted);
     sweep->first = nullptr;
-    sweep->order = nullptr;
+    sweep->noted = nullptr;
 }
 
 /// A triangle, ready to be tested.
@@ -104,8 +187,6 @@ typedef struct {
     float ab[3]; ///< From it to the others.
     float ac[3];
     float front[3]; ///< Points out of its front; as long as twice its area.
-    float low; ///< Its least and most height.
-    float high;
 } SweptTriangle;
 
 /// The cross product.
@@ -131,25 +212,23 @@ static float dot(const float a[3], const float b[3]) {
 /// Tells whether a plant's line goes through a triangle and leaves through its front (Moeller and Trumbore's test).
 ///
 /// @param triangle  The triangle.
-/// @param line      The plant.
+/// @param plant     The plant.
 /// @return True if so.
-static bool leaves(const SweptTriangle* triangle, const WSModPlantLine* line) {
-    float along[3];
-    float from[3];
-    for (size_t axis = 0; axis < 3; axis++) {
-        along[axis] = line->tip[axis] - line->root[axis];
-        from[axis] = line->root[axis] - triangle->a[axis];
-    }
-    const float outward = dot(along, triangle->front);
+static bool leaves(const SweptTriangle* triangle, const WSModNotedPlant* plant) {
+    const float outward = dot(plant->along, triangle->front);
     if (outward <= 0.0f) {
         return false; // along it, or into its front
+    }
+    float from[3];
+    for (size_t axis = 0; axis < 3; axis++) {
+        from[axis] = plant->root[axis] - triangle->a[axis];
     }
     const float where = -dot(from, triangle->front); // of `outward`: 0 at the root, all of it at the tip
     if (where < 0.0f || where > outward) {
         return false;
     }
     float across[3];
-    cross(from, along, across);
+    cross(from, plant->along, across);
     const float share_b = -dot(triangle->ac, across);
     const float share_c = dot(triangle->ab, across);
     return share_b >= 0.0f && share_c >= 0.0f && share_b + share_c <= outward;
@@ -162,28 +241,26 @@ static bool leaves(const SweptTriangle* triangle, const WSModPlantLine* line) {
 /// @param triangle  The triangle.
 static void sweep_square(const WSModWallSweep* sweep, const size_t square, const SweptTriangle* triangle) {
     for (uint32_t i = sweep->first[square]; i < sweep->first[square + 1]; i++) {
-        WSModPlantLine* line = &sweep->lines[sweep->order[i]];
-        const bool below = line->root[1] < triangle->low && line->tip[1] < triangle->low;
-        const bool above = line->root[1] > triangle->high && line->tip[1] > triangle->high;
-        if (!line->comes_out && !below && !above) {
-            line->comes_out = leaves(triangle, line);
+        const WSModNotedPlant* plant = &sweep->noted[i];
+        if (leaves(triangle, plant)) {
+            sweep->lines[plant->number].comes_out = true;
         }
     }
 }
 
-/// Goes over the squares within a plant's reach of the triangle, and of those only the ones near its plane at the
-/// heights where there are plants: a wall crosses few of the squares its box covers.
+/// Goes over the squares it covers, and of those only the ones near its plane at the heights where there are plants: a
+/// wall crosses few of the squares its box covers.
 void wsmod_wall_sweep_triangle(const WSModWallSweep* sweep, const float points[3][3]) {
     float least[3];
     float most[3];
     for (size_t axis = 0; axis < 3; axis++) {
-        least[axis] = fminf(points[0][axis], fminf(points[1][axis], points[2][axis]));
-        most[axis] = fmaxf(points[0][axis], fmaxf(points[1][axis], points[2][axis]));
+        least[axis] = lesser(points[0][axis], lesser(points[1][axis], points[2][axis]));
+        most[axis] = greater(points[0][axis], greater(points[1][axis], points[2][axis]));
         if (most[axis] < sweep->least[axis] || least[axis] > sweep->most[axis]) {
             return;
         }
     }
-    SweptTriangle triangle = {.low = least[1], .high = most[1]};
+    SweptTriangle triangle;
     memcpy(triangle.a, points[0], sizeof triangle.a);
     for (size_t axis = 0; axis < 3; axis++) {
         triangle.ab[axis] = points[1][axis] - points[0][axis];
@@ -191,23 +268,23 @@ void wsmod_wall_sweep_triangle(const WSModWallSweep* sweep, const float points[3
     }
     cross(triangle.ab, triangle.ac, triangle.front);
 
-    const float low = fmaxf(least[1], sweep->least[1]);
-    const float high = fminf(most[1], sweep->most[1]);
-    const float middle_height = (low + high) / 2.0f;
-    const float level = hypotf(triangle.front[0], triangle.front[2]);
-    const float room = (sweep->reach + SQUARE_HALF_DIAGONAL) * level +
-        fabsf(triangle.front[1]) * (high - low) / 2.0f;
-    const size_t x_first = square_at(least[0] - sweep->reach - sweep->corner[0], sweep->wide);
-    const size_t x_last = square_at(most[0] + sweep->reach - sweep->corner[0], sweep->wide);
-    const size_t z_first = square_at(least[2] - sweep->reach - sweep->corner[1], sweep->deep);
-    const size_t z_last = square_at(most[2] + sweep->reach - sweep->corner[1], sweep->deep);
-    for (size_t z = z_first; z <= z_last; z++) {
-        for (size_t x = x_first; x <= x_last; x++) {
-            const float middle[3] = {
-                    sweep->corner[0] + ((float)x + 0.5f) * SQUARE_SIZE - triangle.a[0], middle_height - triangle.a[1],
-                    sweep->corner[1] + ((float)z + 0.5f) * SQUARE_SIZE - triangle.a[2],
+    const SquareRange range = squares_of(sweep, least[0], most[0], least[2], most[2]);
+    if (range.x_first == range.x_last && range.z_first == range.z_last) {
+        sweep_square(sweep, range.z_first * sweep->wide + range.x_first, &triangle);
+        return;
+    }
+    const float low = greater(least[1], sweep->least[1]);
+    const float high = lesser(most[1], sweep->most[1]);
+    const float to_middle_height = (low + high) / 2.0f - triangle.a[1];
+    const float level = length_above(triangle.front[0], triangle.front[2]);
+    const float room = SQUARE_HALF_DIAGONAL * level + fabsf(triangle.front[1]) * ((high - low) / 2.0f + 0.001f);
+    for (size_t z = range.z_first; z <= range.z_last; z++) {
+        for (size_t x = range.x_first; x <= range.x_last; x++) {
+            const float to_middle[3] = {
+                    middle_of(sweep->least[0], x) - triangle.a[0], to_middle_height,
+                    middle_of(sweep->least[2], z) - triangle.a[2],
                 };
-            if (fabsf(dot(middle, triangle.front)) <= room * 1.001f) {
+            if (sweep->cut_off || fabsf(dot(to_middle, triangle.front)) <= room) {
                 sweep_square(sweep, z * sweep->wide + x, &triangle);
             }
         }
