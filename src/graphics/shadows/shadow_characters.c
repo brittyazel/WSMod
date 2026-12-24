@@ -113,6 +113,11 @@ static bool g_alone;
 static WSModPassItems g_items;
 /// The items of the characters left out of the scenery map while g_slow.
 static WSModPassItems g_farther;
+/// The items of what flies, left out of the game's map while shadows show in the air: a lone bird drew a streak of
+/// shade across the sky, in the beams (sunbeams). What is in our maps has its shadow on the ground all the same.
+static WSModPassItems g_flyers;
+/// Higher above the player than this it flies: people on the hills round a town stand 10 to 14 m up.
+static constexpr float FLYING_M = 15.0f;
 
 // while one of the maps is drawn: which (the recording threads read that, and it stays until they are done), what is
 // bound for it, and what the game bound last
@@ -229,19 +234,23 @@ static bool place(const MapKind* kind, const float to_clip[4][4], WSModCloseUp* 
     return !g_alone || wsmod_close_up_rebase(in_map, to_clip, g_map_clip, at);
 }
 
-/// Places the characters' close-up, and lists the characters in it as the models wanted from the pass.
+/// Places the characters' close-up, and lists the characters in it as the models wanted from the pass, and those that
+/// fly (g_flyers).
 ///
 /// @param scene    The world's scene, while its shadow map is drawn.
 /// @param to_clip  Its matrix from the world to the light's clip space.
 /// @return False if there is no player or its place cannot be used: nothing is taken out of the pass.
 static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
     g_items.model_count = 0;
+    g_flyers.model_count = 0;
     if (!place(&CHARACTERS, to_clip, &g_pass.close_up, &g_pass.in_map)) {
         return false;
     }
     constexpr float edge = CHARACTERS.edge_m / CHARACTERS.size_m;
     constexpr float nothing[4] = {1.0f, 1.0f, 0.0f, 0.0f};
     memcpy(g_pass.used, nothing, sizeof g_pass.used);
+    float at[3];
+    const bool leave_out_flyers = !g_alone && wsmod_scene_view_air_distance() > 0.0f && player_place(at);
     const uint8_t* next;
     for (const uint8_t* character = pointer_at(scene + WSMOD_CHARACTER_LIST);
          character && g_items.model_count < WSMOD_PASS_ITEMS_MODELS; character = next) {
@@ -250,6 +259,13 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
         float max[3];
         if (!wsmod_character_box(character, HELD_M, min, max)) {
             continue;
+        }
+        if (leave_out_flyers && min[1] - at[1] > FLYING_M && g_flyers.model_count < WSMOD_PASS_ITEMS_MODELS) {
+            const WSModPassItemsModel flyer = {
+                    .model = pointer_at(character + WSMOD_CHARACTER_MODEL), .only_later = true,
+                };
+            g_flyers.models[g_flyers.model_count] = flyer;
+            g_flyers.model_count++;
         }
         const WSModCloseUpFit fit = wsmod_close_up_fit(&g_pass.close_up, to_clip, min, max, edge);
         if (fit == WSMOD_CLOSE_UP_OUTSIDE) {
@@ -395,6 +411,16 @@ static void draw_scenery(void* queue, const int32_t pass, const uint32_t mask, c
     wsmod_scenery_age_drawn(&g_scenery_age, GetTickCount64());
 }
 
+/// Logs that something flying was left out, the first time.
+static void note_flyers() {
+    static bool said;
+    if (!said && g_flyers.item_count > 0) {
+        said = true;
+        wsmod_log("shadows: what flies more than %.0f m above the player casts no shadow in the air",
+                  (double)FLYING_M);
+    }
+}
+
 /// Before the world's shadow map's pass: takes the characters around the player out of it, if the filter that reads
 /// their own map works. When only what is around the player is rendered, the rest goes into the scenery map: the game's
 /// stays as it is.
@@ -406,6 +432,7 @@ static void draw_scenery(void* queue, const int32_t pass, const uint32_t mask, c
 static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     const bool draw_rest = !g_alone;
     g_items.item_count = 0;
+    g_flyers.item_count = 0;
     const uint8_t* scene = wsmod_scene_view_world();
     if (!g_device || !scene || (!g_alone && !wsmod_scene_view_shadow_camera(scene))) {
         return draw_rest;
@@ -428,6 +455,11 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     if (find_characters(scene, to_clip)) {
         wsmod_pass_items_take(&g_items, head, mask, wsmod_game_image_rva_to_ptr(MODEL_DRAW_RVA, 1));
     }
+    if (g_flyers.model_count > 0) {
+        // (those wholly in the characters' map were taken out just now, and are not noted)
+        wsmod_pass_items_take(&g_flyers, head, mask, wsmod_game_image_rva_to_ptr(MODEL_DRAW_RVA, 1));
+        note_flyers();
+    }
     if (g_alone && g_items.renderer) {
         if (g_slow) {
             leave_out_farther(scene, head, mask);
@@ -445,6 +477,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
 /// @param pass   The pass.
 /// @param mask   Which items are drawn.
 static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
+    wsmod_pass_items_give_back(&g_flyers);
     if (g_items.item_count == 0) {
         return;
     }

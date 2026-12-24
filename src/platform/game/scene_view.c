@@ -665,6 +665,11 @@ void wsmod_scene_view_set_air_distance(const float metres) {
     g_air_distance = metres;
 }
 
+/// As it was said last.
+float wsmod_scene_view_air_distance() {
+    return g_air_distance;
+}
+
 /// Only inside the render, while the scene's view is the shadow map's.
 const WSModShadowCamera* wsmod_scene_view_shadow_camera(const uint8_t* scene) {
     if ((uintptr_t)scene != atomic_load_explicit(&g_shadow_scene, memory_order_acquire)) {

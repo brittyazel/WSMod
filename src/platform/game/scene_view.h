@@ -171,6 +171,11 @@ void wsmod_scene_view_set_shadow_distance(float metres);
 /// @param metres  The distance, or 0 when they do not show (the start).
 void wsmod_scene_view_set_air_distance(float metres);
 
+/// Call, on the thread that renders, to learn it.
+///
+/// @return The distance, 0 while shadows do not show in the air.
+[[nodiscard]] float wsmod_scene_view_air_distance();
+
 /// Call, on the thread that renders, to have the world's shadows cast another way from the next map drawn on. The game
 /// has one direction for every zone and hour. For game/sky_light. wsmod_scene_view_watch_shadows must have been called.
 ///

@@ -372,6 +372,7 @@ static void test_props() {
     wsmod_scene_view_set_shadow_distance(1.0f);
     // and in the air further off (beams): it is needed for that, and no limit stays none
     wsmod_scene_view_set_air_distance(100.0f);
+    CHECK(wsmod_scene_view_air_distance() == 100.0f);
     CHECK(render(g_scene) == 0b011);
     wsmod_scene_view_set_air_distance(0.5f);
     CHECK(render(g_scene) == 0b001);
