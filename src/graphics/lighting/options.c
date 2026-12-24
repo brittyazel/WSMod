@@ -9,9 +9,10 @@
 #include <string.h>
 
 const char* const WSMOD_LIGHTING_KEYS[] = {
-        "sun_from_sky_percent", "moon_saturation_percent", "sky_percent", "sky_brightness_percent", "sky_haze_percent",
-        "fog_overhead", "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent", "highlight_start_percent",
-        "bloom_limit_percent", "debug_show_clipped", "debug_log_clipped", "debug_tune", nullptr
+        "sun_from_sky_percent", "moon_saturation_percent", "sky_percent", "shade_percent", "sky_brightness_percent",
+        "sky_haze_percent", "fog_overhead", "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent",
+        "highlight_start_percent", "bloom_limit_percent", "debug_show_clipped", "debug_log_clipped", "debug_tune",
+        nullptr
     };
 
 /// The longest text debug_tune reads, with its header, in bytes.
@@ -34,6 +35,8 @@ static bool read_settings(const WSModIniSection* section, WSModLightingOptions* 
                                &out->moon_saturation_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "sky_percent", WSMOD_LIGHTING_MIN_SKY_PERCENT, WSMOD_LIGHTING_MAX_SKY_PERCENT,
                                &out->sky_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "shade_percent", WSMOD_LIGHTING_MIN_SHADE_PERCENT,
+                               WSMOD_LIGHTING_MAX_SHADE_PERCENT, &out->shade_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "sky_brightness_percent", WSMOD_LIGHTING_MIN_SKY_BRIGHTNESS_PERCENT,
                                WSMOD_LIGHTING_MAX_SKY_BRIGHTNESS_PERCENT, &out->sky_brightness_percent, err,
                                err_size) &&
@@ -59,6 +62,7 @@ bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOp
     memset(out, 0, sizeof *out);
     out->sun_from_sky_percent = WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT;
     out->moon_saturation_percent = WSMOD_LIGHTING_DEFAULT_MOON_SATURATION_PERCENT;
+    out->shade_percent = WSMOD_LIGHTING_DEFAULT_SHADE_PERCENT;
     out->sky_percent = WSMOD_LIGHTING_DEFAULT_SKY_PERCENT;
     out->sky_brightness_percent = WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT;
     out->sky_haze_percent = WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT;
@@ -105,6 +109,7 @@ bool wsmod_lighting_options_tune(const char* text, WSModLightingOptions* options
 WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
     const WSModLightBalance balance = {
             .sun_from_sky = (float)options->sun_from_sky_percent / 100.0f, .sky = (float)options->sky_percent / 100.0f,
+            .shade = (float)options->shade_percent / 100.0f,
             .moon_saturation = (float)options->moon_saturation_percent / 100.0f,
             .fog_to_view = true, .sky_haze = (float)options->sky_haze_percent / 100.0f,
             .lamp_night = (float)options->lamp_night_percent / 100.0f,

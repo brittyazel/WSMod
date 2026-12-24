@@ -43,6 +43,7 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/marks.h"
+#include "../../platform/d3d11/shade.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
@@ -301,6 +302,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     }
     wsmod_gpu_timer_end(g_timer, c, timing);
     say_running(width, height);
+    wsmod_shade_ready(WSMOD_SHADE_OCCLUSION, GetTickCount64());
     return true;
 }
 

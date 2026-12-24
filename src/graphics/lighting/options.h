@@ -23,7 +23,8 @@ extern const char* const WSMOD_LIGHTING_KEYS[];
 typedef struct {
     uint32_t sun_from_sky_percent; ///< How much of the sky's sunward light the sun gets instead.
     uint32_t moon_saturation_percent; ///< How much of its colour the moonlight keeps.
-    uint32_t sky_percent; ///< How strong the rest of the sky's light is; 100: as in the game.
+    uint32_t sky_percent; ///< How much of the rest of the sky's light stays.
+    uint32_t shade_percent; ///< How strong the sky's light is by day where the sun does not reach.
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
     bool fog_overhead; ///< Haze over what is high up too, as in the game; otherwise only by distance along the ground.
@@ -46,12 +47,15 @@ typedef struct {
 } WSModLightingConstants;
 
 #define WSMOD_LIGHTING_MAX_SUN_FROM_SKY_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT 25
+#define WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT 10
 #define WSMOD_LIGHTING_MAX_MOON_SATURATION_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_MOON_SATURATION_PERCENT 10
 #define WSMOD_LIGHTING_MIN_SKY_PERCENT 25
-#define WSMOD_LIGHTING_MAX_SKY_PERCENT 150
-#define WSMOD_LIGHTING_DEFAULT_SKY_PERCENT 135
+#define WSMOD_LIGHTING_MAX_SKY_PERCENT 100
+#define WSMOD_LIGHTING_DEFAULT_SKY_PERCENT 100
+#define WSMOD_LIGHTING_MIN_SHADE_PERCENT 100
+#define WSMOD_LIGHTING_MAX_SHADE_PERCENT 200
+#define WSMOD_LIGHTING_DEFAULT_SHADE_PERCENT 130
 #define WSMOD_LIGHTING_MIN_SKY_BRIGHTNESS_PERCENT 50
 #define WSMOD_LIGHTING_MAX_SKY_BRIGHTNESS_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT 85
@@ -83,13 +87,16 @@ typedef struct {
 #define WSMOD_LIGHTING_DEFAULT_SETTINGS \
     "# how much of the sunlight in the sky's light goes to the sun instead, in percent (0 to 100); higher = a\n" \
     "# stronger sun and darker shadows, 0 = the game's\n" \
-    "sun_from_sky_percent = 25\n" \
+    "sun_from_sky_percent = 10\n" \
     "# how much of its colour the moonlight keeps, in percent (0 to 100); in the game it is so blue that leaves\n" \
     "# lose their own colour and shading in it, 100 = the game's\n" \
     "moon_saturation_percent = 10\n" \
-    "# how strong the rest of the sky's light is, in percent (25 to 150); lower = darker shadows (the sun makes up\n" \
-    "# for it), higher = brighter ones, as under trees, 100 = the game's\n" \
-    "sky_percent = 135\n" \
+    "# how much of the rest of the sky's light stays, in percent (25 to 100); the sun makes up for it, so lower =\n" \
+    "# darker shadows, 100 = the game's\n" \
+    "sky_percent = 100\n" \
+    "# how strong the sky's light is by day where the sun does not reach, as under trees, in percent (100 to 200);\n" \
+    "# sunlit places stay as they are. Only with shadows and ssao on; 100 = as everywhere\n" \
+    "shade_percent = 130\n" \
     "# how bright a bright sky is behind its clouds, in percent of the game's (50 to 100); lower = clouds stand out\n" \
     "# more. A dark sky stays as it is\n" \
     "sky_brightness_percent = 85\n" \

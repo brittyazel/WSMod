@@ -66,6 +66,7 @@ platform_sources = files(
     'src/platform/d3d11/pass_state.c',
     'src/platform/d3d11/predication.c',
     'src/platform/d3d11/readback.c',
+    'src/platform/d3d11/shade.c',
     'src/platform/d3d11/state.c',
     'src/platform/d3d11/textures.c',
     'src/platform/d3d11/timer.c',

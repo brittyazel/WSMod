@@ -146,6 +146,15 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
     soften_moon(block, balance->moon_saturation, day);
 }
 
+/// Multiplies the nine numbers of each colour.
+void wsmod_strengthen_sky(float block[WSMOD_SUN_BLOCK_FLOATS], const float times) {
+    for (size_t colour = 0; colour < 3; colour++) {
+        for (size_t i = 0; i < SKY_NUMBERS; i++) {
+            block[SKY + colour * SKY_COLOUR_STRIDE + i] *= times;
+        }
+    }
+}
+
 /// Sets the two distances: how thick the haze is goes by the square of the distance over their mean.
 void wsmod_balance_fog(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance) {
     const float start = block[VIEW_END] * HAZE_START_VIEWS;

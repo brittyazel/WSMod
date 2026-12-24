@@ -56,7 +56,7 @@ cbuffer Filter : register(b2) {
     float4 scenery_window; // as the characters'
     float2 scenery_depth;
     float reach; // light[14].w for how far shadows show; never less far than the game's
-    float unused;
+    float sunlit_sky; // how much of the sky's light is left where the sun shines: 1 over what the shade gets more
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -828,7 +828,8 @@ float4 filter_ps(const float4 position : SV_Position) : SV_Target {
 /// too, so it shows where the sun is weak (filter_ps's second channel is the share of it left).
 ///
 /// @param position  The pixel's position.
-/// @return Blue: the shadow; alpha: the share of the sky light left (red and green are not written).
+/// @return Blue: the shadow; alpha: the share of the sky light left, less what only the shade is to have more (red and
+/// green are not written).
 float4 compose_ps(const float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float4 own = shadow.Load(int3(pixel, 0));
@@ -849,5 +850,5 @@ float4 compose_ps(const float4 position : SV_Position) : SV_Target {
         }
         lit = weight > 0 ? sum / weight : lit;
     }
-    return float4(0, 0, lit.x, lit.y);
+    return float4(0, 0, lit.x, lit.y * lerp(1, sunlit_sky, lit.x));
 }

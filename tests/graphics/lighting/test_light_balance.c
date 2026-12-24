@@ -121,19 +121,21 @@ static void test_shade_gets_darker() {
     }
 }
 
-/// A stronger sky lights the shade by as much more, and takes nothing from the sun.
+/// The sky's light made stronger is so by as much in every direction and colour, and nothing else changes.
 static void test_stronger_sky() {
     float before[WSMOD_SUN_BLOCK_FLOATS];
     fill(before);
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, before, sizeof block);
-    const WSModLightBalance stronger = {.sky = 1.2f, .moon_saturation = 1};
-    wsmod_balance_sun(block, &stronger);
-    const float up[3] = {0, 1, 0};
-    for (unsigned colour = 0; colour < 3; colour++) {
-        CHECK(same(wsmod_sky_light(block, colour, up), 1.2f * wsmod_sky_light(before, colour, up)));
-        CHECK(block[0x24 + colour] == before[0x24 + colour]);
+    wsmod_strengthen_sky(block, 1.3f);
+    static const float normals[][3] = {{0, 1, 0}, {0, -1, 0}, {0.48f, 0.6f, 0.64f}};
+    for (size_t i = 0; i < sizeof normals / sizeof normals[0]; i++) {
+        for (unsigned colour = 0; colour < 3; colour++) {
+            const float was = wsmod_sky_light(before, colour, normals[i]);
+            CHECK(same(wsmod_sky_light(block, colour, normals[i]), 1.3f * was));
+        }
     }
+    CHECK(memcmp(&block[0x24], &before[0x24], (WSMOD_SUN_BLOCK_FLOATS - 0x24) * sizeof *block) == 0);
 }
 
 /// Left as they are: any block when nothing is asked for, one from indoors, and the shape of a sky that is darker

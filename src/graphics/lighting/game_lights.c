@@ -5,9 +5,12 @@
 
 #include "game_lights.h"
 
+#include "../../platform/d3d11/shade.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+
+#include <windows.h>
 
 #include <stdint.h>
 #include <string.h>
@@ -118,11 +121,21 @@ static void write_sun_detour(void* helper, const float* block) {
     memcpy(&shadow_map, &block[SHADOW_MAP], sizeof shadow_map);
     if (shadow_map) { // outdoors: not a house's inside, nor a character in a window
         g_daylight = wsmod_daylight(block);
+        wsmod_shade_ask(1.0f + (g_balance.shade - 1.0f) * g_daylight);
         say_haze(block);
     }
     alignas(16) float changed[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(changed, block, sizeof changed);
     wsmod_balance_sun(changed, &g_balance);
+    if (shadow_map) {
+        const float times = wsmod_shade_times(GetTickCount64());
+        wsmod_strengthen_sky(changed, times);
+        static bool said;
+        if (!said && times > 1.0f) {
+            said = true;
+            wsmod_log("lighting: the shade gets %.0f%% of the sky's light now", (double)times * 100.0);
+        }
+    }
     g_real_write_sun(helper, changed);
 }
 
@@ -226,6 +239,7 @@ bool wsmod_game_lights_install() {
 /// Keeps a copy.
 void wsmod_game_lights_set(const WSModLightBalance* balance) {
     g_changing = balance != nullptr;
+    wsmod_shade_ask(1.0f);
     if (balance) {
         g_balance = *balance;
     }

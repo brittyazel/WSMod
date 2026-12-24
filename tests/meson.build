@@ -107,6 +107,7 @@ host_tests = [
      files(src / 'performance/pose_cull/model_set.c')],
     ['pose_cull/options', 'performance/pose_cull/test_options.c',
      files(src / 'performance/pose_cull/options.c')],
+    ['d3d11/shade', 'platform/d3d11/test_shade.c', files(src / 'platform/d3d11/shade.c')],
     ['game/lighting_shaders', 'platform/game/test_lighting_shaders.c',
      files(src / 'platform/game/lighting_shaders.c')],
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
@@ -303,7 +304,7 @@ test_lighting_gbuffer = executable(
 # the test of what the shadow filter's passes have bound, on a stand-in Direct3D
 test_shadow_filter = executable(
     'test_shadow_filter', 'wine/shadow_filter/test_shadow_filter.c', 'support/check.c',
-    files(src / 'graphics/shadows/shadow_filter.c', src / 'utils/frame_fresh.c'),
+    files(src / 'graphics/shadows/shadow_filter.c', src / 'platform/d3d11/shade.c', src / 'utils/frame_fresh.c'),
     include_directories : test_inc,
     build_by_default : false
 )
