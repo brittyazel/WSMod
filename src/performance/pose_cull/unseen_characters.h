@@ -1,10 +1,11 @@
 // unseen_characters - leaves out the poses of characters that are out of view and whose shadows cannot show
 //
 // The game works out the pose of every character within a distance, in view or not, and of every one the shadow map
-// draws, which covers far more ground than the camera sees. The sun never moves, so where a shadow can fall is known:
-// a character whose box, and the space its shadow falls through, are out of the camera's view, or stay farther from it
-// than shadows show, is taken off the shadow map's list and, from the next frame on, left out of the early queue by
-// distance. (One in view but far off is among them: only its shadow is left out, for the reason below.)
+// draws, which covers far more ground than the camera sees. The light has one direction for a map, so where a shadow
+// can fall is known: a character whose box, and the space its shadow falls through, are out of the camera's view, or
+// stay farther from it than shadows show, is taken off the shadow map's list and, from the next frame on, left out of
+// the early queue by distance. (One in view but far off is among them: only its shadow is left out, for the reason
+// below.)
 //
 // Nothing is ever drawn with an old pose: the game queues every character it lists for a view again, after the camera
 // is set, so one that comes into view (or whose shadow does) has its pose worked out in that frame whatever was left

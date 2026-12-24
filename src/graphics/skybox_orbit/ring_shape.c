@@ -124,10 +124,10 @@ static void build_model_detour(uint8_t* resource) {
         if (shape.count == RING_POINTS && shape.bytes == POINT_BYTES &&
             wsmod_memory_readable((const void*)(uintptr_t)points, size)) {
             wsmod_ring_shape((uint8_t*)(uintptr_t)points, shape.count);
-            wsmod_log("sun_direction: the inner ring made whole");
+            wsmod_log("skybox_orbit: the inner ring made whole");
         }
         else {
-            wsmod_log("sun_direction: the inner ring is not the model this knows, it stays as it is");
+            wsmod_log("skybox_orbit: the inner ring is not the model this knows, it stays as it is");
         }
     }
     g_real_build_model(resource);

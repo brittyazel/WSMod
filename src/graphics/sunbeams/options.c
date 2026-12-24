@@ -18,8 +18,8 @@ static const char* const LOOK_KEYS[] = {
 
 /// The look when nothing changes it.
 static const WSModSunbeamsLook FIXED_LOOK = {
-        .strength_percent = 100, .reach_m = 140, .haze_percent = 15, .none_below_m = 8,
-        .full_above_m = 35,
+        .strength_percent = 100, .reach_m = 140, .haze_percent = 15, .none_below_m = 6,
+        .full_above_m = 26,
     };
 
 /// The longest text of debug_tune's file, with the section's header.

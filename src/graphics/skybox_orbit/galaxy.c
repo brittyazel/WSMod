@@ -358,10 +358,10 @@ static void make_texture_detour(uint8_t* loader, void* job) {
                 wsmod_galaxy_halve(pictures[i - 1].pixels, pictures[i - 1].pitch, pictures[i].pixels,
                                    pictures[i].pitch, across, rows);
             }
-            wsmod_log("sun_direction: a nebula's picture smoothed");
+            wsmod_log("skybox_orbit: a nebula's picture smoothed");
         }
         else {
-            wsmod_log("sun_direction: a nebula's picture could not be smoothed, it stays as it is");
+            wsmod_log("skybox_orbit: a nebula's picture could not be smoothed, it stays as it is");
         }
     }
     g_real_make_texture(loader, job);

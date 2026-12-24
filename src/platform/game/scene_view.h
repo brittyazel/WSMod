@@ -172,21 +172,10 @@ void wsmod_scene_view_set_shadow_distance(float metres);
 void wsmod_scene_view_set_air_distance(float metres);
 
 /// Call, on the thread that renders, to have the world's shadows cast another way from the next map drawn on. The game
-/// has one direction for every zone and hour. wsmod_scene_view_watch_shadows must have been called.
+/// has one direction for every zone and hour. For game/sky_light. wsmod_scene_view_watch_shadows must have been called.
 ///
 /// @param to_sun  The direction to the sun, a unit vector pointing well up; nullptr for the game's own.
 void wsmod_scene_view_set_to_sun(const float* to_sun);
-
-/// Call, on the thread that renders, to say how much of its light the sun or moon gives: less while one hands over to
-/// the other. What draws that light asks wsmod_scene_view_sunlight.
-///
-/// @param share  0 to 1.
-void wsmod_scene_view_set_sunlight(float share);
-
-/// Call, on the thread that renders, to learn it.
-///
-/// @return 0 to 1; 1 unless wsmod_scene_view_set_sunlight said otherwise.
-[[nodiscard]] float wsmod_scene_view_sunlight();
 
 /// Call, on any thread working for a scene's view, to learn whether that view is the world's shadow map.
 ///

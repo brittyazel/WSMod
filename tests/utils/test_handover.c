@@ -1,11 +1,11 @@
-// test_handover.c - the light's handover from sun to moon (src/features/sun_direction/handover.c)
+// test_handover.c - the light's handover from sun to moon (src/utils/handover.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "../../support/check.h"
+#include "support/check.h"
 
-#include "../../../src/features/sun_direction/handover.h"
+#include "utils/handover.h"
 
 #include <math.h>
 #include <string.h>

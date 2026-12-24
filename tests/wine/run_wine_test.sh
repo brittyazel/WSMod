@@ -160,8 +160,8 @@ expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sende
 expect "diagnostics.ini has a [packet_probe] section"     "$DIAGNOSTICS" "[packet_probe]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -9 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage lighting sunbeams " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -10 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage lighting sunbeams skybox_orbit " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
@@ -212,6 +212,7 @@ expect "diagnostics.ini has asset_names' debugging key" "$DIAGNOSTICS" "debug_lo
 expect_first_setting "settings.ini default: lighting starts with enabled = no" "$SETTINGS" lighting "enabled = no"
 expect_not "settings.ini default: how the light looks is not a setting" "$SETTINGS" "sun_from_sky_percent"
 expect_first_setting "settings.ini default: sunbeams starts with enabled = no" "$SETTINGS" sunbeams "enabled = no"
+expect_first_setting "settings.ini default: skybox_orbit starts with enabled = no" "$SETTINGS" skybox_orbit "enabled = no"
 expect "diagnostics.ini has lighting's debugging keys" "$DIAGNOSTICS" "debug_show_clipped = no"
 expect_not "diagnostics.ini default: lighting's settings are not in it" "$DIAGNOSTICS" "bloom_limit_percent"
 expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "strength = 250"
@@ -421,7 +422,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[sunbeams]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[sunbeams]' 'enabled = yes' '[skybox_orbit]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -435,6 +436,7 @@ expect "enabled = yes: light_probe refuses a different build" "$DIR/wsmod.log" "
 expect "enabled = yes: time_of_day refuses a different build" "$DIR/wsmod.log" "time_of_day: the world's clock is not the build this knows, nothing changed"
 expect "enabled = yes: asset_names refuses a different build" "$DIR/wsmod.log" "asset_names: the code that opens files is not the build this knows, nothing changed"
 expect "enabled = yes: sunbeams refuses a different build" "$DIR/wsmod.log" "sunbeams: the scene's code is not the build this knows, nothing changed"
+expect "enabled = yes: skybox_orbit refuses a different build" "$DIR/wsmod.log" "skybox_orbit: the sky's code is not the build this knows, nothing changed"
 expect "enabled = yes: lighting refuses a different build" "$DIR/wsmod.log" "lighting: the renderer's target code is not the build this knows, nothing changed"
 expect "enabled = yes: foliage refuses a different build" "$DIR/wsmod.log" "foliage: the plants' code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"

@@ -1,8 +1,9 @@
 // reuse_rule - in which frames the shadow map drawn for the last one is used again. Pure C (host-testable).
 //
-// The sun does not move, and the game places its shadow map in the world, so the last frame's map is as right for this
-// frame, but for what moved since, and for what the camera sees now and did not then: what casts no shadow into the
-// view is left out of the map as it is drawn (utils/shadow_reach). So the map is drawn every second frame, and also:
+// The light is turned only as a new map is drawn, if at all (platform/game/sky_light), and the game places its shadow
+// map in the world, so the last frame's map is as right for this frame, but for what moved since, and for what the
+// camera sees now and did not then: what casts no shadow into the view is left out of the map as it is drawn
+// (utils/shadow_reach). So the map is drawn every second frame, and also:
 //   - when the last one is older than WSMOD_SHADOW_REUSE_MAX_AGE_MS: at a low frame rate a moving shadow drawn every
 //     second frame would be seen to step;
 //   - when the camera turned or moved far since, or its field of view changed: a shadow at the screen's edge would be

@@ -5,6 +5,7 @@
 
 #include "sunbeams.h"
 
+#include "beam_height.h"
 #include "beam_passes.h"
 #include "options.h"
 
@@ -14,6 +15,7 @@
 #include "../../platform/files.h"
 #include "../../platform/game/character_list.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/sky_light.h"
 #include "../../platform/log.h"
 #include "../../utils/shader_scan.h"
 
@@ -53,7 +55,7 @@ static WSModFileSwitch g_off_switch;
 static ID3D11DeviceContext* g_context; // the game's immediate context, which it keeps for as long as it runs
 static WSModD3D11MarkCache g_role_cache; // only touched on the thread that renders
 static WSModBeamLook g_look; // the look chosen, in full light
-static float g_sunlight = 1.0f; // how much of its light the sun or moon gives
+static float g_sunlight = 1.0f; // how strong beams are by the light: how much it gives, and how high it stands
 static float g_reach_m; // how far from the camera beams are looked for
 static bool g_in_world; // the player's character is in the world
 
@@ -147,6 +149,15 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return nullptr;
 }
 
+/// How strong beams are by the light.
+///
+/// @return 0 to 1; 1 for the game's own light.
+static float by_the_light() {
+    float to_light[3];
+    const float share = wsmod_sky_light_share();
+    return wsmod_sky_light_cast_from(to_light) ? share * wsmod_beam_height_share(to_light[1]) : share;
+}
+
 /// Hands the look to the passes, as strong as the light is now.
 static void send_look() {
     WSModBeamLook passes = g_look;
@@ -218,8 +229,9 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (g_options.debug_tune) {
         read_tune_file(now_ms);
     }
-    if (wsmod_scene_view_sunlight() != g_sunlight) {
-        g_sunlight = wsmod_scene_view_sunlight();
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, !g_off_switch.on);
+    if (by_the_light() != g_sunlight) {
+        g_sunlight = by_the_light();
         send_look();
     }
     wsmod_scene_view_set_air_distance(g_in_world && !g_off_switch.on ? g_reach_m : 0.0f);
@@ -238,6 +250,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void device_lost() {
     g_context = nullptr;
     wsmod_scene_view_set_air_distance(0.0f);
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, false);
 }
 
 static const WSModD3D11Listener LISTENER = {

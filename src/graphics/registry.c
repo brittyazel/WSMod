@@ -8,6 +8,7 @@
 #include "foliage/foliage.h"
 #include "lighting/lighting.h"
 #include "shadows/shadows.h"
+#include "skybox_orbit/skybox_orbit.h"
 #include "ssao/ssao.h"
 #include "sunbeams/sunbeams.h"
 #include "terrain_fine_detail/terrain_fine_detail.h"
@@ -17,6 +18,7 @@
 // but for sunbeams: it goes first, to find the lighting draws as the game made them.
 static const WSModFeature* const FEATURES[] = {
         &wsmod_sunbeams_feature,
+        &wsmod_skybox_orbit_feature,
         &wsmod_ssao_feature,
         &wsmod_shadows_feature,
         &wsmod_terrain_fine_detail_feature,
@@ -32,6 +34,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
         &wsmod_sunbeams_feature,
+        &wsmod_skybox_orbit_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 

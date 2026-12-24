@@ -318,18 +318,6 @@ void wsmod_scene_view_set_to_sun(const float* to_sun) {
     }
 }
 
-static float g_sunlight = 1.0f;
-
-/// Kept for who asks.
-void wsmod_scene_view_set_sunlight(const float share) {
-    g_sunlight = share;
-}
-
-/// The share kept.
-float wsmod_scene_view_sunlight() {
-    return g_sunlight;
-}
-
 /// Whether the map of the world's last shadow render can be used again: the scene's own map is still that one.
 ///
 /// @param scene  The world's scene.

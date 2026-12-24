@@ -1,11 +1,11 @@
-// test_orbit.c - the sun's and the moon's circles (src/features/sun_direction/orbit.c)
+// test_orbit.c - the sun's and the moon's circles (src/graphics/skybox_orbit/orbit.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/features/sun_direction/orbit.h"
+#include "../../../src/graphics/skybox_orbit/orbit.h"
 
 #include <math.h>
 
@@ -107,20 +107,6 @@ static void test_band() {
     }
 }
 
-/// The moon's circle leans as it is told to; the sun's and the inner ring's do not change.
-static void test_lean() {
-    for (float lean = 10.0f; lean <= 60.0f; lean += 10.0f) {
-        wsmod_orbit_lean_moon(lean);
-        const float radians = lean * 3.14159265f / 180.0f;
-        CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -sinf(radians), cosf(radians), 0.0f));
-        CHECK(stands(WSMOD_ORBIT_INNER_RING, 18.0f, 0.8537f, 0.0f, 0.5208f));
-        CHECK(stands(WSMOD_ORBIT_MOON, 18.0f, 0.0f, 0.0f, 1.0f));
-        CHECK(stands(WSMOD_ORBIT_SUN, 12.0f, 0.0f, 0.9063f, -0.4226f));
-    }
-    wsmod_orbit_lean_moon(25.0f);
-    CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -0.4226f, 0.9063f, 0.0f));
-}
-
 /// The inner ring stands as the game's own did: its model at a height of 75 and 153 round.
 static void test_inner_ring() {
     static const float own[3] = {-0.0740f, 0.9973f, 0.0039f};
@@ -145,11 +131,11 @@ static void test_behind() {
 
 /// The sky is light while the sun is up, and its hours never go back.
 static void test_sky_hours() {
-    CHECK(near(wsmod_orbit_sky_hour(6.0f), 2.5f, 1e-3f));
+    CHECK(near(wsmod_orbit_sky_hour(6.0f), 2.0f, 1e-3f));
     CHECK(near(wsmod_orbit_sky_hour(12.0f), 12.0f, 1e-3f));
-    CHECK(near(wsmod_orbit_sky_hour(18.0f), 21.5f, 1e-3f));
+    CHECK(near(wsmod_orbit_sky_hour(18.0f), 22.0f, 1e-3f));
     CHECK(near(wsmod_orbit_sky_hour(0.0f), 0.0f, 1e-3f) || near(wsmod_orbit_sky_hour(0.0f), 24.0f, 1e-3f));
-    CHECK(near(wsmod_orbit_sky_hour(5.99f), 2.5f, 0.01f));
+    CHECK(near(wsmod_orbit_sky_hour(5.99f), 2.0f, 0.01f));
     for (int i = 0; i < 240; i++) {
         const float now = wsmod_orbit_sky_hour(0.1f * (float)i);
         float step = wsmod_orbit_sky_hour(fmodf(0.1f * (float)(i + 1), 24.0f)) - now;
@@ -247,10 +233,27 @@ static void test_dome() {
         wsmod_orbit_from_midnight(6.0f) == 6.0f && wsmod_orbit_from_midnight(12.0f) == -12.0f);
 }
 
+/// A clock that runs, even a day in ten seconds at 30 frames, and one that is set.
+static void test_leapt() {
+    CHECK(!wsmod_orbit_leapt(5.0f, 5.0f) && !wsmod_orbit_leapt(5.0f, 5.08f) && !wsmod_orbit_leapt(23.95f, 0.03f));
+    CHECK(wsmod_orbit_leapt(9.0f, 11.0f) && wsmod_orbit_leapt(16.0f, 11.0f) && wsmod_orbit_leapt(23.5f, 0.5f));
+}
+
+/// The sun's light where it stands higher than the game's.
+static void test_strength() {
+    CHECK(wsmod_orbit_sun_strength(0.5f, 0.5f) == 1.0f && wsmod_orbit_sun_strength(0.5f, 0.42f) == 1.0f);
+    // a morning's: neither the ground as bright as from above nor what faces the sun as dim as the ground asks for
+    const float morning = wsmod_orbit_sun_strength(0.174f, 0.64f);
+    CHECK(near(morning, 0.521f, 1e-3f));
+    CHECK(near(wsmod_orbit_sun_strength(0.64f, 0.906f), 0.84f, 1e-3f)); // noon
+    CHECK(wsmod_orbit_sun_strength(-0.2f, 0.5f) == 0.0f && wsmod_orbit_sun_strength(0.0f, 0.0f) == 1.0f);
+}
+
 int main() {
     test_circles();
+    test_leapt();
+    test_strength();
     test_band();
-    test_lean();
     test_inner_ring();
     test_behind();
     test_sky_hours();

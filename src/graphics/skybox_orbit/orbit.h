@@ -4,7 +4,7 @@
 // from the west to the east, and the moon from 18 to 6, from the south to the north; each goes on under the ground for
 // the other half. As it is Nexus that turns, all that is far off goes round as the sun does, on its circle, but the
 // farther the slower, for depth; the moon and the rings go round Nexus, on circles of their own. The game's skies are
-// light for 19 hours of the 24, so their hours are stretched to fit. Directions are unit vectors in the world: x to the
+// light for 20 hours of the 24, so their hours are stretched to fit. Directions are unit vectors in the world: x to the
 // east, y up, z to the south. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
@@ -22,16 +22,18 @@ typedef enum {
     WSMOD_ORBIT_INNER_RING,
 } WSModOrbit;
 
-/// Call to lean the moon's circle, with the ring it is in, to the west.
-///
-/// @param degrees  How far from upright: 25 to begin with.
-void wsmod_orbit_lean_moon(float degrees);
-
 /// Call to know which of the two is up.
 ///
 /// @param hour  0 to 24.
 /// @return It.
 [[nodiscard]] WSModOrbit wsmod_orbit_up(float hour);
+
+/// Call to know whether the clock was set, not only running, from one frame to the next.
+///
+/// @param last  The hour of the last frame, 0 to 24.
+/// @param now   This one's.
+/// @return True if it is more than a quarter of an hour on, or back.
+[[nodiscard]] bool wsmod_orbit_leapt(float last, float now);
 
 /// Call to learn where one stands.
 ///
@@ -76,6 +78,14 @@ void wsmod_orbit_on_suns_circle(float past_top, float to[3]);
 /// @param degrees  How far, from the west to the east.
 /// @param matrix   Receives its matrix.
 void wsmod_orbit_dome(const float angles[2], float degrees, float matrix[16]);
+
+/// Call to learn how much of the sun's light to keep when it stands higher than the game had it. A morning's is half as
+/// strong again as noon's, made for a sun 10 degrees up that hardly touches the ground: from 40 it washed all out.
+///
+/// @param games_up  The sine of the height the game had it at.
+/// @param up        That of the height it shines from.
+/// @return The share, 1 if it does not stand higher.
+[[nodiscard]] float wsmod_orbit_sun_strength(float games_up, float up);
 
 /// Call to learn which of the game's hours a sky is to look like.
 ///

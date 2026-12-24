@@ -1,14 +1,14 @@
-// test_sky_orbits.c - a sky's suns and moons put on their circles (src/features/sun_direction/sky_orbits.c)
+// test_sky_orbits.c - a sky's suns and moons put on their circles (src/graphics/skybox_orbit/sky_orbits.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/features/sun_direction/galaxy.h"
-#include "../../../src/features/sun_direction/orbit.h"
-#include "../../../src/features/sun_direction/ring_shape.h"
-#include "../../../src/features/sun_direction/sky_orbits.h"
+#include "../../../src/graphics/skybox_orbit/galaxy.h"
+#include "../../../src/graphics/skybox_orbit/orbit.h"
+#include "../../../src/graphics/skybox_orbit/ring_shape.h"
+#include "../../../src/graphics/skybox_orbit/sky_orbits.h"
 #include "../../../src/platform/game/image.h"
 #include "../../../src/platform/game/render_sort.h"
 #include "../../../src/platform/game/sky_set.h"
@@ -39,6 +39,11 @@ static WSModRenderSortHandler g_sort;
 /// Keeps the handler.
 bool wsmod_render_sort_handle(const WSModRenderSortHandler* handler) {
     g_sort = *handler;
+    return true;
+}
+
+/// It is the build the hook knows.
+bool wsmod_sky_set_known() {
     return true;
 }
 
@@ -190,7 +195,7 @@ int main() {
     wsmod_orbit_stand(WSMOD_ORBIT_MOON, 9.0f, 0.0f, to_moon);
     memcpy(to_light, to_sun, sizeof to_light);
     for (int frame = 0; frame < 300; frame++) {
-        wsmod_sky_orbits_set(nullptr, 9.0f, to_light, 0.4f, 2.0f, 0.5f);
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
         const uint32_t seconds = work_out();
         CHECK(near((float)seconds / 3600.0f, wsmod_orbit_sky_hour(9.0f), 0.001f));
         uint32_t after;
@@ -204,7 +209,7 @@ int main() {
     CHECK(g_keys[1][0] == 0.0f && g_keys[1][1] == 0.0f);
     static const float games_matrix[16] = {1.0f};
     for (int hour = 0; hour < 24; hour++) {
-        wsmod_sky_orbits_set(nullptr, (float)hour, to_light, 0.4f, 2.0f, 0.5f);
+        wsmod_sky_orbits_set(nullptr, (float)hour, to_light);
         (void)work_out();
         float wanted[16];
         static const float axis[3] = {-0.7984f, 0.6018f, 0.0209f};
@@ -215,15 +220,33 @@ int main() {
         g_set_matrix(g_models[AROUND], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         const float from_midnight = (float)(hour < 12 ? hour : hour - 24) * 15.0f; // the nebulas go with the stars
-        wsmod_orbit_far(25.0f + 0.25f * from_midnight, 0.5f, wanted);
+        wsmod_orbit_far(40.0f + 0.25f * from_midnight, 0.42f, wanted);
         g_set_matrix(g_models[NEBULA], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
-        wsmod_orbit_far(-25.0f + 0.25f * from_midnight, 0.5f, wanted);
+        wsmod_orbit_far(5.0f + 0.25f * from_midnight, 0.42f, wanted);
         g_set_matrix(g_models[GREEN], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         float to_planet_now[3];
         wsmod_orbit_on_suns_circle(-10.0f + 0.9f * from_midnight, to_planet_now);
         CHECK(stands(PLANET, to_planet_now));
+        // away from the moon while they show, and there only in the dark
+        float nebula_alpha[2];
+        memcpy(&nebula_alpha[0], g_places[NEBULA] + 0x1c, sizeof nebula_alpha[0]);
+        memcpy(&nebula_alpha[1], g_places[GREEN] + 0x1c, sizeof nebula_alpha[1]);
+        const bool dark = hour >= 21 || hour <= 3;
+        const bool light = hour >= 6 && hour <= 18;
+        for (int i = 0; i < 2; i++) {
+            CHECK(!dark || near(nebula_alpha[i], 0.32f * 0.6f, 1e-4f));
+            CHECK(!light || nebula_alpha[i] == 0.0f);
+            CHECK(dark || light || (nebula_alpha[i] > 0.0f && nebula_alpha[i] < 0.32f * 0.6f));
+            float moon_now[3];
+            float nebula_now[3];
+            wsmod_orbit_stand(WSMOD_ORBIT_MOON, (float)hour, 0.0f, moon_now);
+            wsmod_orbit_on_suns_circle((i == 0 ? 40.0f : 5.0f) + 0.25f * from_midnight, nebula_now);
+            const float cosine = moon_now[0] * nebula_now[0] + moon_now[1] * nebula_now[1] +
+                moon_now[2] * nebula_now[2];
+            CHECK(light || cosine < 0.86f); // 30 degrees: the moon's 15 and most of a nebula's 16
+        }
         static const float stars[2] = {0.0f, 67.0f};
         wsmod_orbit_dome(stars, 0.25f * from_midnight, wanted);
         g_set_matrix(g_models[STARS], games_matrix);
@@ -264,7 +287,7 @@ int main() {
     // the inner ring goes on, faster than the moon, through midnight too, and not when the clock is set
     float inner_hour = NAN;
     for (int tenth = 0; tenth <= 480; tenth++) {
-        wsmod_sky_orbits_set(nullptr, fmodf(0.1f * (float)tenth, 24.0f), to_light, 0.4f, 2.0f, 0.5f);
+        wsmod_sky_orbits_set(nullptr, fmodf(0.1f * (float)tenth, 24.0f), to_light);
         (void)work_out();
         g_set_matrix(g_models[INNER], games_matrix);
         float ahead[3]; // the way to its ahead, but for the little of that along its axis
@@ -283,11 +306,11 @@ int main() {
     }
     float stays[16];
     memcpy(stays, g_given, sizeof stays);
-    wsmod_sky_orbits_set(nullptr, 15.0f, to_light, 0.4f, 2.0f, 0.5f);
+    wsmod_sky_orbits_set(nullptr, 15.0f, to_light);
     (void)work_out();
     g_set_matrix(g_models[INNER], games_matrix);
     CHECK(memcmp(stays, g_given, sizeof stays) == 0);
-    wsmod_sky_orbits_set(nullptr, 9.0f, to_light, 0.4f, 2.0f, 0.5f);
+    wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
     (void)work_out();
 
     float light[2];
@@ -296,12 +319,35 @@ int main() {
     wsmod_orbit_direction(light, from);
     CHECK(near(from[0], to_light[0], 1e-3f) && near(from[1], to_light[1], 1e-3f));
     CHECK(wsmod_sky_orbits_shown());
+    // a morning sun, 10 degrees up in the game: weaker from higher up; the moon's light keeps its strength
+    static const float games_color[3] = {1.43f, 1.09f, 1.02f};
+    static const float low[2] = {10.0f, 53.0f};
+    float color[3];
+    memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
+    memcpy(g_sky + 0x9d0, low, sizeof low);
+    wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+    (void)work_out();
+    memcpy(color, g_sky + 0x9b0, sizeof color);
+    const float strength = wsmod_orbit_sun_strength(sinf(10.0f * 3.14159265f / 180.0f), to_light[1]);
+    CHECK(strength < 0.6f && near(color[0], 1.43f * strength, 1e-3f) && near(color[2], 1.02f * strength, 1e-3f));
+    memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
+    memcpy(g_sky + 0x9d0, low, sizeof low);
+    wsmod_sky_orbits_set(nullptr, 23.0f, to_light);
+    (void)work_out();
+    CHECK(memcmp(g_sky + 0x9b0, games_color, sizeof games_color) == 0);
+    // and with none said it is where the game has it
+    const float games_light[2] = {45.0f, 45.0f};
+    memcpy(g_sky + 0x9d0, games_light, sizeof games_light);
+    wsmod_sky_orbits_set(nullptr, 9.0f, nullptr);
+    (void)work_out();
+    CHECK(memcmp(g_sky + 0x9d0, games_light, sizeof games_light) == 0);
+    CHECK(memcmp(g_sky + 0x9b0, games_color, sizeof games_color) == 0);
 
     // a sky without a sun is left alone, and after a while does not count as one
     g_names[SMALL][4] = 'X';
     g_names[MAIN][4] = 'X';
     for (int frame = 0; frame < 100; frame++) {
-        wsmod_sky_orbits_set(nullptr, 9.0f, to_light, 0.4f, 2.0f, 0.5f);
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
         (void)work_out();
     }
     g_set_matrix(g_models[RING], games_matrix);

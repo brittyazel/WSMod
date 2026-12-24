@@ -8,8 +8,8 @@
 #include "galaxy.h"
 #include "orbit.h"
 #include "ring_shape.h"
-#include "sky_disc.h"
 #include "sky_order.h"
+#include "sun_disc.h"
 
 #include "../../platform/game/image.h"
 #include "../../platform/game/render_sort.h"
@@ -22,12 +22,13 @@
 #include <stddef.h>
 #include <string.h>
 
-// a sky: its file, its manager, its models (see sky_disc.c), and the angles its light on things comes from
+// a sky: its file, its manager, its models (an array), and the angles its light on things comes from
 static constexpr size_t SKY_FILE = 0x8;
 static constexpr size_t SKY_MANAGER = 0x18;
 static constexpr size_t SKY_MODELS = 0x118;
 static constexpr size_t SKY_MODEL_COUNT = 0x120;
 static constexpr size_t SKY_LIGHT_ANGLES = 0x9d0;
+static constexpr size_t SKY_LIGHT_COLOR = 0x9b0; // its red, green and blue
 // the manager's time, in seconds since midnight, by which a sky is worked out
 static constexpr size_t MANAGER_SECONDS = 0x520;
 // the file: whether it has a sun (bit 0), then which model it is
@@ -75,10 +76,8 @@ static size_t g_next_again; ///< The one to look at again next.
 // all on the thread that renders
 static bool g_on;
 static float g_hour;
-static float g_ring_width;
-static float g_inner_width;
-static float g_nebula_size;
 static float g_inner_hour; ///< Where on its circle the inner ring is: it does not start anew each day.
+static bool g_turned_light; ///< The light on things is to come from g_light_angles.
 static float g_light_angles[2];
 static uint32_t g_games_seconds; // the manager's time, put back after
 static bool g_changed_seconds;
@@ -199,6 +198,8 @@ static void look_again() {
 /// turned the band with it. The first is two models of one shape: one of them is turned half round, so that together
 /// they are a whole ring. This is what they stand at right angles to, in the models' own axes.
 static const float RING_AXIS[3] = {-0.7984f, 0.6018f, 0.0209f};
+/// How much of its width the ring with the moon keeps: whole, it was streaks all over the sky.
+static constexpr float RING_WIDTH = 0.4f;
 /// How fast the inner ring (ring_shape.h) goes round, against the moon: it is nearer to Nexus, so it is the faster.
 static constexpr float INNER_RING_SPEED = 1.3f;
 /// How solid it is at night: the game's 0.15 was hardly there.
@@ -329,10 +330,17 @@ static float* own_matrix(const uint64_t model) {
 /// sun. The nebulas are among the stars, and go with them.
 static constexpr float STARS_SPEED = 0.25f;
 static constexpr float PLANET_SPEED = 0.9f;
-/// Where each is at midnight, in degrees past its highest. The planet is up all night, and passes the nebulas.
+/// Where each is at midnight, in degrees past its highest. The planet is up all night, and passes the nebulas. Those
+/// are where the moon never comes near: it is painted half clear, and they would show through it.
 static constexpr float PLANET_AT = -10.0f;
-static constexpr float NEBULA_AT = 25.0f;
-static constexpr float GREEN_NEBULA_AT = -25.0f;
+static constexpr float NEBULA_AT = 40.0f;
+static constexpr float GREEN_NEBULA_AT = 5.0f;
+/// How large the nebulas are: whole, their pictures of 512 pixels were spread over 68 degrees each, and they are to be
+/// as far off as the stars.
+static constexpr float NEBULA_SIZE = 0.42f;
+/// And how much of the game's solidness they keep, about 0.6 of 1 at night: fainter, they are larger without their
+/// pixels showing.
+static constexpr float NEBULA_SOLID = 0.6f;
 static constexpr float NEXT_PLANET = 30.0f; ///< How far behind it a second one is, in degrees.
 
 /// How far something has gone round since midnight.
@@ -389,6 +397,22 @@ static float night_at(const float hour) {
     return hour >= 18.0f ? fminf((hour - 18.0f) / 2.0f, 1.0f) : 1.0f;
 }
 
+/// How much of the nebulas there is. The game brings them in while the sky is still light, and against that the dark
+/// haze round them showed its edges: they come as the last of the light goes, and are gone before it is back.
+///
+/// @param hour  0 to 24.
+/// @return 0 to 1.
+static float nebula_share(const float hour) {
+    static constexpr float COMES = -5.75f; // hours from midnight
+    static constexpr float GOES = 3.75f;
+    static constexpr float TAKES = 2.0f;
+    const float from_midnight = wsmod_orbit_from_midnight(hour);
+    const float in = fmaxf(fminf((from_midnight - COMES) / TAKES, 1.0f), 0.0f);
+    const float out = fmaxf(fminf((from_midnight - GOES) / TAKES, 1.0f), 0.0f);
+    const float share = in * (1.0f - out);
+    return share * share * (3.0f - 2.0f * share);
+}
+
 /// Makes a thing more solid at night. The game's planet was so faint that the stars and nebulas behind it showed
 /// through.
 ///
@@ -399,6 +423,29 @@ static void make_solid(uint8_t* place, const float solid) {
     memcpy(&alpha, place + PLACE_ALPHA, sizeof alpha);
     alpha += fmaxf(solid - alpha, 0.0f) * night_at(g_hour);
     memcpy(place + PLACE_ALPHA, &alpha, sizeof alpha);
+}
+
+/// Has the light on things come from where shadows are cast from. The sun's is made weaker where it stands higher than
+/// the game had it; the moon's is fine as it is.
+///
+/// @param sky  The sky, with the game's light for its hour.
+static void turn_light(uint8_t* sky) {
+    if (wsmod_orbit_up(g_hour) == WSMOD_ORBIT_SUN) {
+        float games[2];
+        float from[3];
+        float to[3];
+        float color[3];
+        memcpy(games, sky + SKY_LIGHT_ANGLES, sizeof games);
+        memcpy(color, sky + SKY_LIGHT_COLOR, sizeof color);
+        wsmod_orbit_direction(games, from);
+        wsmod_orbit_direction(g_light_angles, to);
+        const float strength = wsmod_orbit_sun_strength(from[1], to[1]);
+        for (int k = 0; k < 3; k++) {
+            color[k] *= strength;
+        }
+        memcpy(sky + SKY_LIGHT_COLOR, color, sizeof color);
+    }
+    memcpy(sky + SKY_LIGHT_ANGLES, g_light_angles, sizeof g_light_angles);
 }
 
 /// Once it has: puts the suns, moons and planets on their circles, the ring round with the moon, and the inner ring
@@ -452,7 +499,7 @@ static void after_sky(uint8_t* sky) {
         }
         else if (known->kind == KIND_RING || known->kind == KIND_RING_AROUND) {
             const float ahead = known->kind == KIND_RING ? 0.0f : 12.0f; // half round
-            turn_ring(known->model, WSMOD_ORBIT_MOON, g_hour + ahead, RING_AXIS, g_ring_width);
+            turn_ring(known->model, WSMOD_ORBIT_MOON, g_hour + ahead, RING_AXIS, RING_WIDTH);
             continue; // its angles do not count: the matrix goes in their place
         }
         else if (known->kind == KIND_PLANET) {
@@ -463,7 +510,7 @@ static void after_sky(uint8_t* sky) {
         }
         else if (known->kind == KIND_INNER_RING) {
             turn_ring(known->model, WSMOD_ORBIT_INNER_RING, g_inner_hour, WSMOD_INNER_RING_AXIS,
-                      g_inner_width);
+                      1.0f);
             make_solid(place, INNER_RING_SOLID);
             continue;
         }
@@ -471,8 +518,12 @@ static void after_sky(uint8_t* sky) {
             const float at_midnight = known->kind == KIND_NEBULA ? NEBULA_AT : GREEN_NEBULA_AT;
             float* matrix = own_matrix(known->model);
             if (matrix) {
-                wsmod_orbit_far(at_midnight + turned(STARS_SPEED), g_nebula_size, matrix);
+                wsmod_orbit_far(at_midnight + turned(STARS_SPEED), NEBULA_SIZE, matrix);
             }
+            float alpha;
+            memcpy(&alpha, place + PLACE_ALPHA, sizeof alpha);
+            alpha *= NEBULA_SOLID * nebula_share(g_hour);
+            memcpy(place + PLACE_ALPHA, &alpha, sizeof alpha);
             continue;
         }
         else if (known->kind == KIND_STARS) {
@@ -487,7 +538,9 @@ static void after_sky(uint8_t* sky) {
         }
         memcpy(place + PLACE_ANGLES, angles, sizeof angles);
     }
-    memcpy(sky + SKY_LIGHT_ANGLES, g_light_angles, sizeof g_light_angles);
+    if (g_turned_light) {
+        turn_light(sky);
+    }
     g_shown = SHOWN_FOR;
 }
 
@@ -572,7 +625,7 @@ static bool before_sort([[maybe_unused]] void* context, void* list, [[maybe_unus
     static bool said;
     if (!said && found > 1) {
         said = true;
-        wsmod_log("sun_direction: %u of the sky's things drawn in order", (unsigned)found);
+        wsmod_log("skybox_orbit: %u of the sky's things drawn in order", (unsigned)found);
     }
     return false;
 }
@@ -603,19 +656,19 @@ static void turn_inner_ring(float passed) {
 
 /// Hooks in.
 bool wsmod_sky_orbits_install() {
-    if (!wsmod_game_image_matches_pattern(SET_MATRIX_RVA, SET_MATRIX_START)) {
-        wsmod_log("sun_direction: the models' code is not the build this knows");
+    if (!wsmod_game_image_matches_pattern(SET_MATRIX_RVA, SET_MATRIX_START) || !wsmod_sky_set_known()) {
+        wsmod_log("skybox_orbit: the code that draws the sky's models is not the build this knows");
         return false;
     }
     if (!wsmod_galaxy_install()) {
-        wsmod_log("sun_direction: the nebulas' pictures stay as they are");
+        wsmod_log("skybox_orbit: the nebulas' pictures stay as they are");
     }
     if (!wsmod_ring_shape_install()) {
-        wsmod_log("sun_direction: the inner ring stays as it is, half a ring");
+        wsmod_log("skybox_orbit: the inner ring stays as it is, half a ring");
     }
     const WSModRenderSortHandler sort_handler = {.sort = before_sort};
     if (!wsmod_render_sort_handle(&sort_handler)) {
-        wsmod_log("sun_direction: the sky is drawn in the game's order");
+        wsmod_log("skybox_orbit: the sky is drawn in the game's order");
     }
     const WSModSkyWatcher watcher = {.before = before_sky, .after = after_sky};
     return wsmod_hook_install(SET_MATRIX_RVA, (void*)set_matrix_detour, (void**)&g_real_set_matrix) &&
@@ -623,22 +676,21 @@ bool wsmod_sky_orbits_install() {
 }
 
 /// Measures where the suns' discs are on their models too, as this frame drew them: they move by themselves.
-void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float to_light[3],
-                          const float ring_width, const float inner_width, const float nebula_size) {
+void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* to_light) {
     turn_inner_ring(g_on ? hour - g_hour : 0.0f);
     g_on = true;
     g_hour = hour;
-    g_ring_width = ring_width;
-    g_inner_width = inner_width;
-    g_nebula_size = nebula_size;
     drop_turned();
     g_shown -= g_shown > 0 ? 1 : 0;
-    wsmod_orbit_angles(to_light, g_light_angles);
+    g_turned_light = to_light != nullptr;
+    if (to_light) {
+        wsmod_orbit_angles(to_light, g_light_angles);
+    }
     for (size_t i = 0; scene && i < g_known_count; i++) {
         Known* known = &g_known[i];
         float axes[3][4];
         float to_disc[3];
-        if (known->kind != KIND_SUN || !wsmod_sky_disc_on_model(scene, known->model, to_disc) ||
+        if (known->kind != KIND_SUN || !wsmod_sun_disc(scene, known->model, to_disc) ||
             !wsmod_memory_read(known->model + MODEL_AXES, axes, sizeof axes)) {
             continue;
         }

@@ -45,6 +45,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/sky_light.h"
 #include "../../platform/log.h"
 
 #include <math.h>
@@ -245,6 +246,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 /// When the game replaces its device: from then on it draws as without WSMod, its shadows only as far as the game shows
 /// them.
 static void device_lost() {
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, false);
     wsmod_scene_view_set_shadow_distance(0.0f);
     wsmod_scene_view_forget_shadow_map();
     wsmod_shadow_characters_device_lost();
@@ -303,7 +305,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_shadow_cost_frame_end();
     wsmod_shadow_switch_frame_end();
     tell_shadow_distance();
-    wsmod_shadow_filter_set_sunlight(wsmod_scene_view_sunlight());
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, !wsmod_shadow_switch_off());
+    wsmod_shadow_filter_set_sunlight(wsmod_sky_light_share());
 }
 
 static const WSModD3D11Listener LISTENER = {

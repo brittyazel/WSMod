@@ -11,15 +11,14 @@
 static constexpr float RADIANS = 3.14159265f / 180.0f;
 /// How high they get, in degrees: straight overhead things would have no shadow beside them.
 static constexpr float TOP = 65.0f;
-/// The same for the moon, until wsmod_orbit_lean_moon.
-static constexpr float MOON_TOP = 65.0f;
 /// How much lower the circle is for each hour that one is behind.
 static constexpr float LOWER_AN_HOUR = 6.0f;
-/// When the sun comes up and goes down, and the hours the game's skies have their dawn and dusk.
+/// When the sun comes up and goes down, and the hours at which the game's skies end their night and
+/// begin it. With the middle of their dawn at the sunrise the moon grew bright before it went out.
 static constexpr float RISES = 6.0f;
 static constexpr float SETS = 18.0f;
-static constexpr float SKY_DAWN = 2.5f;
-static constexpr float SKY_DUSK = 21.5f;
+static constexpr float SKY_DAWN = 2.0f;
+static constexpr float SKY_DUSK = 22.0f;
 
 /// A circle: when it rises, the way to where it does and to where it leans, level, and how high it gets in degrees.
 typedef struct {
@@ -28,29 +27,30 @@ typedef struct {
     float leans[3];
     float top;
 } Circle;
-static Circle g_circles[] = {
+static const Circle CIRCLES[] = {
         [WSMOD_ORBIT_SUN] = {.rises = RISES, .from = {-1.0f, 0.0f, 0.0f}, .leans = {0.0f, 0.0f, -1.0f}, .top = TOP},
         [WSMOD_ORBIT_MOON] = {
-            .rises = SETS, .from = {0.0f, 0.0f, 1.0f}, .leans = {-1.0f, 0.0f, 0.0f}, .top = MOON_TOP,
+            .rises = SETS, .from = {0.0f, 0.0f, 1.0f}, .leans = {-1.0f, 0.0f, 0.0f}, .top = TOP,
         },
         [WSMOD_ORBIT_INNER_RING] = {
             .rises = SETS, .from = {0.8537f, 0.0f, 0.5208f}, .leans = {-0.5208f, 0.0f, 0.8537f}, .top = 75.3f,
         },
     };
 
-/// The ring goes by the moon's circle.
-void wsmod_orbit_lean_moon(const float degrees) {
-    g_circles[WSMOD_ORBIT_MOON].top = 90.0f - degrees;
-}
-
 /// By the hour alone.
 WSModOrbit wsmod_orbit_up(const float hour) {
     return hour >= RISES && hour < SETS ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON;
 }
 
+/// The shorter way round midnight.
+bool wsmod_orbit_leapt(const float last, const float now) {
+    const float apart = fabsf(now - last);
+    return fminf(apart, 24.0f - apart) > 0.25f;
+}
+
 /// Through where it rises, its top, which leans to one side of overhead, and where it sets.
 void wsmod_orbit_stand(const WSModOrbit orbit, const float hour, const float behind, float to[3]) {
-    const Circle* circle = &g_circles[orbit];
+    const Circle* circle = &CIRCLES[orbit];
     const float way = (hour - behind - circle->rises) / 24.0f * 360.0f * RADIANS;
     const float top = (circle->top - LOWER_AN_HOUR * behind) * RADIANS;
     const float along = cosf(way);
@@ -159,6 +159,14 @@ void wsmod_orbit_dome(const float angles[2], const float degrees, float matrix[1
             {cosine, 0.0f, -sine}, {up * sine, level, up * cosine}, {level * sine, -up, level * cosine},
         };
     write_turned(axes, degrees, matrix);
+}
+
+/// Half way, as a ratio, between leaving what faces the sun as it was and leaving the ground as it was.
+float wsmod_orbit_sun_strength(const float games_up, const float up) {
+    if (!(up > games_up)) {
+        return 1.0f;
+    }
+    return sqrtf(fmaxf(games_up, 0.0f) / up);
 }
 
 /// The day's hours stretched over the light ones, the night's over the dark.

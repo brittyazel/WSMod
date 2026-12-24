@@ -1,8 +1,9 @@
 // shadow_reach - whether the shadow a box casts can show on screen. Pure C (host-testable).
 //
-// The game's sun never moves, so a shadow falls from its caster along one fixed direction: where it can land is the
-// space the caster's box passes through along that direction. It shows only where that is in the camera's view, and
-// only near the camera: shadows fade out with the distance from it, and past some distance there are none.
+// While one shadow map is drawn the light has one direction, the game's own or a sky's (platform/game/sky_light): where
+// a shadow can land is the space the caster's box passes through along that direction. It shows only where that is in
+// the camera's view, and only near the camera: shadows fade out with the distance from it, and past some distance there
+// are none.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

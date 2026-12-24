@@ -15,7 +15,6 @@
 #include "packet_probe/packet_probe.h"
 #include "sender_tracer/sender_tracer.h"
 #include "stack_dump/stack_dump.h"
-#include "sun_direction/sun_direction.h"
 #include "time_of_day/time_of_day.h"
 #include "url_mapper/url_mapper.h"
 
@@ -34,7 +33,6 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_frame_probe_feature,
         &wsmod_light_probe_feature,
         &wsmod_time_of_day_feature,
-        &wsmod_sun_direction_feature,
     };
 
 // The sections of a new settings.ini, in groups under banners (startup.c puts the groups of graphics/registry.c and
@@ -56,7 +54,6 @@ static const WSModFeature* const DIAGNOSTICS[] = {
         &wsmod_frame_probe_feature,
         &wsmod_light_probe_feature,
         &wsmod_time_of_day_feature,
-        &wsmod_sun_direction_feature,
     };
 static_assert(sizeof SERVER + sizeof DIAGNOSTICS == sizeof FEATURES,
               "SERVER and DIAGNOSTICS must list every feature in FEATURES");
