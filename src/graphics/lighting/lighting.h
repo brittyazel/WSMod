@@ -1,11 +1,15 @@
-// lighting - the scene's light kept above white (an experiment)
+// lighting - light that comes from somewhere, and is kept above white (an experiment)
 //
-// The game adds up the scene's light in B8G8R8A8_UNORM targets, which cut it off at 1, though the passes on either side
-// were written for more: SkyPS lets the sky reach 1.5, and the first step of the bloom keeps light up to 4. This makes
-// those targets 16-bit float (light_targets) and draws two of the game's passes with shaders of ours: the last colour
-// pass (WorldPS), where bright colours are rolled off smoothly below 1 with their hue kept (highlight_start_percent),
-// and the bloom's first step (Downsample1_2PS#1), which decides how bright the light may be that the bloom gets
-// (bloom_limit_percent). While the file wsmod\lighting_off is there both cut off at 1 as the game does, to compare.
+// Two things. The game's sky holds most of the sun's light, so a shadow is hardly darker than what is around it:
+// light_balance moves that light to the sun and has lamps follow the light of the day, as game_lights hands the lights
+// to the renderer.
+// And the game adds up the scene's light in B8G8R8A8_UNORM targets, which cut it off at 1, though the passes on either
+// side were written for more: SkyPS lets the sky reach 1.5, and the first step of the bloom keeps light up to 4. This
+// makes those targets 16-bit float (light_targets) and draws two of the game's passes with shaders of ours: the last
+// colour pass (WorldPS), where bright colours are rolled off smoothly below 1 with their hue kept
+// (highlight_start_percent), and the bloom's first step (Downsample1_2PS#1), which decides how bright the light may be
+// that the bloom gets (bloom_limit_percent). While the file wsmod\lighting_off is there the lights are the game's and
+// both cut off at 1 as it does, to compare. debug_tune reads the settings from a file while the game runs (tune_file).
 // debug_show_clipped paints the light 8 bits would cut off, debug_log_clipped logs how much of the picture it is.
 //
 // SPDX-License-Identifier: MIT

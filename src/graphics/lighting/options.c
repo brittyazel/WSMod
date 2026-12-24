@@ -5,33 +5,120 @@
 
 #include "options.h"
 
+#include <stdio.h>
 #include <string.h>
 
 const char* const WSMOD_LIGHTING_KEYS[] = {
-        "highlight_start_percent", "bloom_limit_percent", "debug_show_clipped", "debug_log_clipped", nullptr
+        "sun_from_sky_percent", "moon_saturation_percent", "sky_percent", "sky_brightness_percent", "sky_haze_percent",
+        "fog_overhead", "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent", "highlight_start_percent",
+        "bloom_limit_percent", "debug_show_clipped", "debug_log_clipped", "debug_tune", nullptr
     };
+
+/// The longest text debug_tune reads, with its header, in bytes.
+static constexpr size_t MAX_TUNE_TEXT = 2048;
 
 // brighter than any 16-bit float: no limit
 static constexpr float NO_LIMIT = 65536.0f;
+
+/// Reads the settings that can be tuned, those of settings.ini, over what is there.
+///
+/// @param section   The section.
+/// @param out       The settings; those set are changed.
+/// @param err       Receives a one-line message if a value is wrong.
+/// @param err_size  Size of `err`, in bytes.
+/// @return False if a value is wrong.
+static bool read_settings(const WSModIniSection* section, WSModLightingOptions* out, char* err, const size_t err_size) {
+    return wsmod_ini_section_uint(section, "sun_from_sky_percent", 0, WSMOD_LIGHTING_MAX_SUN_FROM_SKY_PERCENT,
+                                  &out->sun_from_sky_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "moon_saturation_percent", 0, WSMOD_LIGHTING_MAX_MOON_SATURATION_PERCENT,
+                               &out->moon_saturation_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "sky_percent", WSMOD_LIGHTING_MIN_SKY_PERCENT, WSMOD_LIGHTING_MAX_SKY_PERCENT,
+                               &out->sky_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "sky_brightness_percent", WSMOD_LIGHTING_MIN_SKY_BRIGHTNESS_PERCENT,
+                               WSMOD_LIGHTING_MAX_SKY_BRIGHTNESS_PERCENT, &out->sky_brightness_percent, err,
+                               err_size) &&
+        wsmod_ini_section_uint(section, "sky_haze_percent", 0, WSMOD_LIGHTING_MAX_SKY_HAZE_PERCENT,
+                               &out->sky_haze_percent, err, err_size) &&
+        wsmod_ini_section_flag(section, "fog_overhead", &out->fog_overhead, err, err_size) &&
+        wsmod_ini_section_uint(section, "lamp_night_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
+                               &out->lamp_night_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "lamp_day_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
+                               &out->lamp_day_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "lamp_reach_percent", WSMOD_LIGHTING_MIN_LAMP_REACH_PERCENT,
+                               WSMOD_LIGHTING_MAX_LAMP_REACH_PERCENT, &out->lamp_reach_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "highlight_start_percent", WSMOD_LIGHTING_MIN_HIGHLIGHT_START_PERCENT,
+                               WSMOD_LIGHTING_MAX_HIGHLIGHT_START_PERCENT, &out->highlight_start_percent, err,
+                               err_size) &&
+        wsmod_ini_section_uint(section, "bloom_limit_percent", WSMOD_LIGHTING_MIN_BLOOM_LIMIT_PERCENT,
+                               WSMOD_LIGHTING_MAX_BLOOM_LIMIT_PERCENT, &out->bloom_limit_percent, err, err_size);
+}
 
 /// Starts from the defaults and reads each key that is set over them, stopping at the first bad value.
 bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOptions* out, char* err,
                                  const size_t err_size) {
     memset(out, 0, sizeof *out);
+    out->sun_from_sky_percent = WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT;
+    out->moon_saturation_percent = WSMOD_LIGHTING_DEFAULT_MOON_SATURATION_PERCENT;
+    out->sky_percent = WSMOD_LIGHTING_DEFAULT_SKY_PERCENT;
+    out->sky_brightness_percent = WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT;
+    out->sky_haze_percent = WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT;
+    out->lamp_night_percent = WSMOD_LIGHTING_DEFAULT_LAMP_NIGHT_PERCENT;
+    out->lamp_day_percent = WSMOD_LIGHTING_DEFAULT_LAMP_DAY_PERCENT;
+    out->lamp_reach_percent = WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT;
     out->highlight_start_percent = WSMOD_LIGHTING_DEFAULT_HIGHLIGHT_START_PERCENT;
     out->bloom_limit_percent = WSMOD_LIGHTING_DEFAULT_BLOOM_LIMIT_PERCENT;
-    return wsmod_ini_section_uint(section, "highlight_start_percent", WSMOD_LIGHTING_MIN_HIGHLIGHT_START_PERCENT,
-                                  WSMOD_LIGHTING_MAX_HIGHLIGHT_START_PERCENT, &out->highlight_start_percent, err,
-                                  err_size) &&
-        wsmod_ini_section_uint(section, "bloom_limit_percent", WSMOD_LIGHTING_MIN_BLOOM_LIMIT_PERCENT,
-                               WSMOD_LIGHTING_MAX_BLOOM_LIMIT_PERCENT, &out->bloom_limit_percent, err, err_size) &&
+    return read_settings(section, out, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_show_clipped", &out->debug_show_clipped, err, err_size) &&
-        wsmod_ini_section_flag(section, "debug_log_clipped", &out->debug_log_clipped, err, err_size);
+        wsmod_ini_section_flag(section, "debug_log_clipped", &out->debug_log_clipped, err, err_size) &&
+        wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
+}
+
+/// Puts the section's header before the text and reads it as settings.ini is. A key it does not know is a mistake, as
+/// it would otherwise look like a setting that does nothing.
+bool wsmod_lighting_options_tune(const char* text, WSModLightingOptions* options, char* err, const size_t err_size) {
+    char with_header[MAX_TUNE_TEXT];
+    const int length = snprintf(with_header, sizeof with_header, "[lighting]\n%s", text);
+    if (length < 0 || (size_t)length >= sizeof with_header) {
+        snprintf(err, err_size, "too long");
+        return false;
+    }
+    static WSModIni ini; // 4 KB: not for the game's stack
+    if (!wsmod_ini_parse(with_header, &ini, err, err_size)) {
+        return false;
+    }
+    const WSModIniSection section = {.ini = &ini, .name = "lighting"};
+    WSModLightingOptions read = *options;
+    unsigned line = 0;
+    const char* unknown = wsmod_ini_section_unknown_key(&section, WSMOD_LIGHTING_KEYS, &line);
+    if (unknown) {
+        snprintf(err, err_size, "line %u: no setting %s", line, unknown);
+    }
+    const bool good = !unknown && read_settings(&section, &read, err, err_size);
+    if (good) {
+        *options = read;
+    }
+    wsmod_ini_free(&ini);
+    return good;
+}
+
+/// Percentages become shares.
+WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
+    const WSModLightBalance balance = {
+            .sun_from_sky = (float)options->sun_from_sky_percent / 100.0f, .sky = (float)options->sky_percent / 100.0f,
+            .moon_saturation = (float)options->moon_saturation_percent / 100.0f,
+            .fog_to_view = true, .sky_haze = (float)options->sky_haze_percent / 100.0f,
+            .lamp_night = (float)options->lamp_night_percent / 100.0f,
+            .lamp_day = (float)options->lamp_day_percent / 100.0f,
+            .lamp_reach = (float)options->lamp_reach_percent / 100.0f,
+        };
+    return balance;
 }
 
 /// Percentages become shares of white. A start of 100 becomes one no colour reaches: the curve has no room at 1.
 WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original) {
-    WSModLightingConstants constants = {.highlight_start = NO_LIMIT, .light_limit = 1.0f, .bloom_limit = 1.0f};
+    WSModLightingConstants constants = {
+            .highlight_start = NO_LIMIT, .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
+        };
     if (original) {
         return constants;
     }
@@ -40,5 +127,6 @@ WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* opti
     }
     constants.light_limit = NO_LIMIT;
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;
+    constants.sky_brightness = (float)options->sky_brightness_percent / 100.0f;
     return constants;
 }

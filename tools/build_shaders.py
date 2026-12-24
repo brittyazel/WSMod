@@ -25,6 +25,8 @@ SHADERS = [
         ('world_show_ps', 'ps_4_0', 'lighting_world_show_ps'),
         ('world_graded_show_ps', 'ps_4_0', 'lighting_world_graded_show_ps'),
         ('bloom_ps', 'ps_4_0', 'lighting_bloom_ps'),
+        ('sky_ps', 'ps_4_0', 'lighting_sky_ps'),
+        ('sky_haze_ps', 'ps_4_0', 'lighting_sky_haze_ps'),
         ('clip_cs', 'cs_5_0', 'lighting_clip_cs'),
     ]),
     ('src/graphics/ssao/assao.hlsl', 'src/graphics/ssao/assao_shaders.h', [
