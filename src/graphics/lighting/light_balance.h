@@ -87,7 +87,8 @@ void wsmod_balance_fog(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
 void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance);
 
 /// Call to change how strong a lamp is and how far it reaches, that if it shines from a point (not one that lights a
-/// box evenly).
+/// box evenly). It is made stronger only up to full brightness: a lamp the game has that bright stays the game's, its
+/// reach too, and one that comes near it gets part of both.
 ///
 /// @param block     A copy of its block, aligned as floats; changed.
 /// @param strength  How many times as strong it is.

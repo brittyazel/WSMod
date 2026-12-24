@@ -60,6 +60,8 @@ static constexpr float INDOORS = 0.5f;
 // is at full strength and gone.
 static constexpr size_t LAMP_KIND = 0x48;
 static constexpr size_t LAMP_STRENGTH = 0x4c;
+static constexpr size_t LAMP_AMBIENT = 0x50; ///< Its colours, three floats each: on all sides of a thing, ...
+static constexpr size_t LAMP_DIFFUSE = 0x60; ///< ... and on what faces it.
 static constexpr size_t LAMP_FULL_TO = 0x98;
 static constexpr size_t LAMP_GONE_AT = 0x9c;
 static constexpr int32_t LAST_POINT_KIND = 2;
@@ -198,8 +200,36 @@ void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLigh
     block[SKY_HAZE] = fmaxf(block[SKY_HAZE], balance->sky_haze * wsmod_daylight(block));
 }
 
-/// Multiplies the strength, and the two distances of a lamp that shines from a point.
-void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], const float strength, const float reach) {
+/// How much of the strength asked for a lamp can have: it is not taken past the light that shows a white thing as
+/// white. Bright grass is nearly pure green, and lost all its detail under a lamp that the game has there already.
+///
+/// @param block     Its block, as the game has it.
+/// @param strength  How many times as strong it should be, over 1.
+/// @return The share, 0 to 1.
+static float share_of_boost(const unsigned char block[WSMOD_LAMP_BLOCK_BYTES], const float strength) {
+    float strong;
+    float ambient[3];
+    float diffuse[3];
+    memcpy(&strong, block + LAMP_STRENGTH, sizeof strong);
+    memcpy(ambient, block + LAMP_AMBIENT, sizeof ambient);
+    memcpy(diffuse, block + LAMP_DIFFUSE, sizeof diffuse);
+    float brightest = 0.0f;
+    for (size_t colour = 0; colour < 3; colour++) {
+        brightest = fmaxf(brightest, (ambient[colour] + diffuse[colour]) * strong);
+    }
+    if (brightest * strength <= 1.0f) {
+        return 1.0f;
+    }
+    return brightest < 1.0f ? (1.0f / brightest - 1.0f) / (strength - 1.0f) : 0.0f;
+}
+
+/// Multiplies the strength, and the two distances of a lamp that shines from a point (further is brighter near it too).
+void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], float strength, float reach) {
+    if (strength > 1.0f) {
+        const float share = share_of_boost(block, strength);
+        strength = 1.0f + (strength - 1.0f) * share;
+        reach = 1.0f + (reach - 1.0f) * share;
+    }
     float strong;
     memcpy(&strong, block + LAMP_STRENGTH, sizeof strong);
     strong *= strength;

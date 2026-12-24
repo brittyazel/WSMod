@@ -172,6 +172,38 @@ static void test_lamps() {
     }
 }
 
+/// A lamp made a quarter stronger and to reach further: a dim one gets both, one near full brightness as much as takes
+/// it there, and one at or past that stays the game's. Made weaker, the brightest is too.
+static void test_bright_lamps() {
+    const struct {
+        float diffuse; ///< Its strongest colour.
+        float ambient;
+        float strength; ///< The game's.
+        float times; ///< What it comes out as.
+    } lamps[] = {
+            {0.48f, 0.0f, 1.0f, 1.25f}, {1.0f, 0.0f, 0.5f, 1.25f}, {0.8f, 0.0f, 1.0f, 1.25f},
+            {0.9f, 0.0f, 1.0f, 1.0f / 0.9f}, {0.5f, 0.4f, 1.0f, 1.0f / 0.9f}, {1.0f, 0.0f, 1.0f, 1.0f},
+            {1.02f, 0.0f, 1.0f, 1.0f}, {0.8f, 0.0f, 2.0f, 1.0f},
+        };
+    for (size_t i = 0; i < sizeof lamps / sizeof lamps[0]; i++) {
+        alignas(16) float block[WSMOD_LAMP_BLOCK_BYTES / sizeof(float)] = {};
+        block[0x4c / 4] = lamps[i].strength;
+        block[0x50 / 4 + 1] = lamps[i].ambient;
+        block[0x60 / 4] = lamps[i].diffuse * 0.5f;
+        block[0x60 / 4 + 1] = lamps[i].diffuse;
+        block[0x98 / 4] = 6.4f;
+        block[0x9c / 4] = 25.6f;
+        float weaker[WSMOD_LAMP_BLOCK_BYTES / sizeof(float)];
+        memcpy(weaker, block, sizeof weaker);
+        wsmod_balance_lamp((unsigned char*)block, 1.25f, 1.15f);
+        const float reach = 1.0f + 0.15f * (lamps[i].times - 1.0f) / 0.25f;
+        CHECK(same(block[0x4c / 4], lamps[i].strength * lamps[i].times));
+        CHECK(same(block[0x98 / 4], 6.4f * reach) && same(block[0x9c / 4], 25.6f * reach));
+        wsmod_balance_lamp((unsigned char*)weaker, 0.5f, 1.15f);
+        CHECK(same(weaker[0x4c / 4], lamps[i].strength * 0.5f) && same(weaker[0x9c / 4], 25.6f * 1.15f));
+    }
+}
+
 /// How much of a day it is by the light: none in the dark, all of it in bright light, rising all the way in between;
 /// and the same whether or not the sun has been given the sky's light.
 static void test_daylight() {
@@ -333,6 +365,7 @@ int main() {
     test_shade_gets_darker();
     test_left_alone();
     test_lamps();
+    test_bright_lamps();
     test_daylight();
     test_night();
     test_dim_sun();
