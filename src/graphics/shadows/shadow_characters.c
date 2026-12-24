@@ -34,6 +34,7 @@ typedef struct {
     float edge_m;
     float above_m; ///< How far above and below the player its depths reach.
     float below_m;
+    bool held; ///< They are counted from a height that stays while the player jumps (wsmod_close_up_hold).
     bool flattened; ///< Casters past them are flattened onto its ends; false: they are cut away.
     /// The depth bias in place of the game's 8 steps of 1.8 cm, in this map's own steps (2.4 and 1.5 mm).
     INT depth_bias;
@@ -41,16 +42,19 @@ typedef struct {
 
 /// The characters around the player, crisp, drawn every frame.
 static constexpr MapKind CHARACTERS = {
-        .name = "character", .size_m = 26.0f, .edge_m = 3.0f, .above_m = 80.0f, .below_m = 80.0f, .flattened = true,
-        .depth_bias = 3,
+        .name = "character", .size_m = 26.0f, .edge_m = 3.0f, .above_m = 80.0f, .below_m = 80.0f, .held = false,
+        .flattened = true, .depth_bias = 3,
     };
 /// The scenery around the player, and the characters farther off than the other map. What is more than above_m over the
 /// player is cut away: under a tree's canopy hundreds of metres up, in the sun's way, the game's map holds nothing but
 /// the canopy, and nothing below it had a shadow.
-/// (The filter fades out what is high above the ground it shades before the cut shows: SCENERY_HEIGHT_M.)
+/// The cut stays at its height while the player jumps: a branch that came into the map with each jump hid what is below
+/// it, whose shadow went away in a hard line.
+/// (The filter fades out the shadow of what is high above the ground it shades, and of what is near the cut, so that
+/// the cut does not show: SCENERY_HEIGHT_M and SCENERY_TOP_FADE_M.)
 static constexpr MapKind SCENERY = {
-        .name = "scenery", .size_m = 80.0f, .edge_m = 8.0f, .above_m = 25.0f, .below_m = 75.0f, .flattened = false,
-        .depth_bias = 10,
+        .name = "scenery", .size_m = 80.0f, .edge_m = 8.0f, .above_m = 25.0f, .below_m = 75.0f, .held = true,
+        .flattened = false, .depth_bias = 10,
     };
 /// How far what a character holds or wears may reach out of its box.
 static constexpr float HELD_M = 1.0f;
@@ -88,6 +92,7 @@ static Map g_scenery = {.kind = &SCENERY};
 static bool g_made; ///< Making them was tried,
 static bool g_broken; ///< and failed.
 static WSModSceneryAge g_scenery_age;
+static float g_held_height = INFINITY; ///< What the scenery map's depths are counted from (MapKind's `held`).
 static bool g_slow; ///< The frame rate has been low for a while: characters farther off stay out of the scenery map.
 /// The top-left of the viewport the game draws its map through, as a part of its size.
 static float g_drawn_at[2];
@@ -200,7 +205,13 @@ static bool place(const MapKind* kind, const float to_clip[4][4], WSModCloseUp* 
     }
     float at[3];
     memcpy(at, body + MODEL_PLACE, sizeof at);
-    if (!wsmod_close_up_place(to_clip, at, kind->size_m, kind->above_m, kind->below_m, MAP_SIZE, close_up)) {
+    float rise = 0.0f; // of the height the depths are counted from, over the player (the sides follow the player)
+    if (kind->held) {
+        g_held_height = wsmod_close_up_hold(at[1], g_held_height);
+        rise = g_held_height - at[1];
+    }
+    if (!wsmod_close_up_place(to_clip, at, kind->size_m, kind->above_m + rise, kind->below_m - rise, MAP_SIZE,
+                              close_up)) {
         return false;
     }
     *in_map = *close_up;

@@ -245,6 +245,27 @@ static void test_rebase() {
         looked_up.depth_move == before.depth_move);
 }
 
+/// The height stays through a jump, from wherever the player stands; a climb changes it, to one near the player, and
+/// coming back down a little does not change it again. The first time there is none to keep.
+static void test_hold() {
+    for (float ground = -20.0f; ground < 20.0f; ground += 0.5f) {
+        float held = wsmod_close_up_hold(ground, INFINITY);
+        CHECK(fabsf(held - ground) <= WSMOD_CLOSE_UP_HOLD_STEP_M / 2);
+        int changes = 0;
+        for (int i = 0; i < 60; i++) { // jumps of 6 m
+            const float before = held;
+            held = wsmod_close_up_hold(ground + 3.0f - 3.0f * cosf((float)i), held);
+            changes += held != before;
+        }
+        CHECK(changes <= 1);
+        CHECK(fabsf(held - ground) <= WSMOD_CLOSE_UP_HOLD_M);
+    }
+    CHECK(wsmod_close_up_hold(-802.0f, INFINITY) == wsmod_close_up_hold(-799.0f, INFINITY));
+    CHECK(wsmod_close_up_hold(100.0f, 0.0f) >= 96.0f);
+    CHECK(!isfinite(wsmod_close_up_hold(NAN, 0.0f))); // wsmod_close_up_place refuses it
+    CHECK(wsmod_close_up_hold(5.0f, NAN) == 8.0f); // and it is not kept
+}
+
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -257,5 +278,6 @@ int main() {
     test_fit();
     test_refused();
     test_rebase();
+    test_hold();
     return check_report();
 }

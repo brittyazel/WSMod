@@ -19,6 +19,15 @@ static double clip_of(const float to_clip[4][4], const float point[3], const int
         (double)point[2] * (double)to_clip[2][column] + (double)to_clip[3][column];
 }
 
+/// Held while near enough; then the nearest of the set heights, half a step off at most: another change takes at least
+/// half a step more.
+float wsmod_close_up_hold(const float height, const float held) {
+    if (fabsf(height - held) <= WSMOD_CLOSE_UP_HOLD_M) {
+        return held;
+    }
+    return roundf(height / WSMOD_CLOSE_UP_HOLD_STEP_M) * WSMOD_CLOSE_UP_HOLD_STEP_M;
+}
+
 /// The scale makes size_m of ground span clip space (2 units); the middle is moved to a whole texel from the origin's.
 bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const float size_m, const float above_m,
                           const float below_m, const unsigned texels, WSModCloseUp* close_up) {

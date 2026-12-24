@@ -13,6 +13,11 @@
 #ifndef WSMOD_CLOSE_UP_H
 #define WSMOD_CLOSE_UP_H
 
+/// How far the player may get above or below the height a close-up is held at, in metres: more than a double jump.
+#define WSMOD_CLOSE_UP_HOLD_M 8.0f
+/// The heights it is held at are this far apart: always the same ones, so a place looks the same each time.
+#define WSMOD_CLOSE_UP_HOLD_STEP_M 8.0f
+
 /// A close-up: clip x and y become (value - centre) * scale, and depth becomes depth * depth_scale + depth_move.
 typedef struct {
     double centre[2];
@@ -41,6 +46,14 @@ typedef enum {
 /// @return False if the matrix is not such a view (it has perspective, or a value is not usable).
 [[nodiscard]] bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], float size_m, float above_m,
                                         float below_m, unsigned texels, WSModCloseUp* close_up);
+
+/// Call to learn at what height to place a close-up whose top cuts through the scenery: one of a few set heights, kept
+/// until the player is far from it, so that the cut stays where it is while the player jumps or walks over a hump.
+///
+/// @param height  The player's height, in the world.
+/// @param held    What this returned the last time; INFINITY the first.
+/// @return The height, at most WSMOD_CLOSE_UP_HOLD_M from the player's.
+[[nodiscard]] float wsmod_close_up_hold(float height, float held);
 
 /// Call to learn how a box lies to the window.
 ///

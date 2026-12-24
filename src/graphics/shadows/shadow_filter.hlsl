@@ -60,12 +60,15 @@ cbuffer Filter : register(b2) {
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
-// The same for the scenery map's shadows. Its top is cut off 25 m above the player, through trees far taller, and the
-// cut goes up and down with the player: without this the edge of the cut cast a shadow, a hard line on the ground that
-// moved with the player, and the trees' shadows came and went as it walked up and down a slope. What is this far above
-// the ground it shades has faded out before the cut can reach it, but on ground over 3 m above the player.
+// The same for the scenery map's shadows. Its top is cut off some 25 m above the player (17 to 33: it stays at one
+// height while the player jumps), through trees far taller, and goes up and down as the player climbs: without this the
+// edge of the cut cast a shadow, a hard line on the ground, and the trees' shadows came and went on a slope.
 #define SCENERY_HEIGHT_M 14.0
 #define SCENERY_FADE_M 8.0
+// And the shadow of what is less than this far below that top fades out, wherever it falls: a trunk that reaches
+// through the top shades its own bark, and that shadow ended in a hard line. (The fade above stays: without it the
+// trees' shadows would change more as the player walks up and down a slope.)
+#define SCENERY_TOP_FADE_M 10.0
 
 Texture2D<float4> gbuffer : register(t2); // the game's: normal in .xy, its shadow for beyond the reach in .z
 Texture2D<float> scene_depth : register(t3); // the game's hardware depth
@@ -74,7 +77,7 @@ SamplerComparisonState compare_linear : register(s10); // the game's comparison,
 SamplerState plain : register(s11); // a plain one, for the overviews' gathers
 Texture2D<float4> shadow : register(t10); // compose_ps: filter_ps's result
 Texture2D<float> character_map : register(t11); // filter_ps: the characters around the player, close up
-// filter_ps: the scenery around the player and the characters farther off, without what is over 25 m above the player
+// filter_ps: the scenery around the player and the characters farther off, without what is some 25 m above the player
 Texture2D<float> scenery_map : register(t12);
 // the overviews of those two (nearest_ps, spread_ps): the depth nearest the light around each place in them
 Texture2D<float> character_overview : register(t13);
@@ -245,6 +248,7 @@ struct Place {
     float most; // and the widest
     float shown; // how much of this map's shadow shows here (1 but at the map's sides, 0 outside)
     float2 sky; // a shadow takes sky light from what casts it up to .x metres above, and none from .y further
+    float cut; // 1: the map's top is cut off, so the shadow of what is near it fades out (SCENERY_TOP_FADE_M); 0: not
 };
 
 /// What a pixel or a block of them needs of all three maps.
@@ -323,6 +327,7 @@ Place place_in(const Ground ground, const float4 window, const float2 depth, con
     const float2 from_side = min(place.at.xy, 1 - place.at.xy);
     place.shown = saturate(min(from_side.x, from_side.y) * window.w);
     place.sky = sky;
+    place.cut = 0;
     return place;
 }
 
@@ -376,6 +381,7 @@ Places places_at(const int2 pixel, const float3 view) {
                              float2(SCENERY_HEIGHT_M, SCENERY_FADE_M));
     const float slope = length(ground.slope) * ground.uv_per_m / ground.depth_per_m;
     places.around.shown *= scenery * (1 - smoothstep(EDGE_ON_FROM, EDGE_ON_TO, slope));
+    places.around.cut = 1;
     // a character's point is taken a texel off its surface, and steeper slopes as they are: its triangles are small and
     // steep, and shade themselves in stripes otherwise
     character_map.GetDimensions(size.x, size.y);
@@ -390,13 +396,16 @@ Places places_at(const int2 pixel, const float3 view) {
     return places;
 }
 
-/// How much of a shadow takes sky light, by how far up what casts it is.
+/// How much of a shadow takes sky light, by how far up what casts it is, and how near the top of a map that is cut off.
 ///
 /// @param place  The place it falls on.
 /// @param gap    How far above the surface it is, in the map's depth (which runs straight up).
 /// @return The share, 0-1.
 float takes_sky(const Place place, const float gap) {
-    return 1 - saturate((gap / place.depth_per_m - place.sky.x) / place.sky.y);
+    const float by_height = 1 - saturate((gap / place.depth_per_m - place.sky.x) / place.sky.y);
+    // (such a map's depth is 0 at its top)
+    const float below_top_m = (place.at.z - gap) * blocked_sign / place.depth_per_m;
+    return by_height * lerp(1, smoothstep(0, SCENERY_TOP_FADE_M, below_top_m), place.cut);
 }
 
 /// How far above the surface's plane what a texel holds is.
