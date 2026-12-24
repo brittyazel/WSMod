@@ -60,9 +60,13 @@ bool wsmod_sunbeams_look_read(const char* text, WSModSunbeamsLook* look, char* e
         wsmod_ini_section_uint(&section, "none_below_m", 0, 200, &read.none_below_m, err, err_size) &&
         wsmod_ini_section_uint(&section, "full_above_m", 1, 300, &read.full_above_m, err, err_size) &&
         wsmod_ini_section_flag(&section, "show_only", &read.show_only, err, err_size);
-    if (good) {
+    const bool rises = read.none_below_m < read.full_above_m;
+    if (good && !rises) {
+        snprintf(err, err_size, "none_below_m must be less than full_above_m");
+    }
+    if (good && rises) {
         *look = read;
     }
     wsmod_ini_free(&ini);
-    return good;
+    return good && rises;
 }

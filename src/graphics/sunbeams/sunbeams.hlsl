@@ -53,7 +53,7 @@ SamplerState smooth : register(s10); // bilinear, clamped
 #define NEAR_M 3.0 // the air nearer than this counts less and less: a beam round the camera would flash
 #define LOW_AIR 0.005 // what the air counts below none_below_m
 #define FADE_FROM 0.7 // the share of reach_m from which the air counts less and less
-#define SUN_FULL 0.5 // a sun this strong gives beams their full brightness
+#define SUN_FULL 0.5 // a sun this bright gives beams their full brightness
 #define WHITENESS 0.25 // how much of the sun's colour beams lose
 #define EDGE 0.1 // things further apart than this share of their distance do not share their beams
 // Beams show only towards the sun: in full where the angle to it has a cosine of SEEN_FULL (32 degrees), and not at all
@@ -61,6 +61,7 @@ SamplerState smooth : register(s10); // bilinear, clamped
 // streaks.
 #define SEEN_FULL 0.85
 #define SEEN_NONE 0.1
+#define UNSEEN_MARGIN 0.2
 #define SCALE 2.4 // what a strength of 1 stands for
 #define ALONG_TAPS 10 // to either side, in along_ps
 #define ALONG_APART 2.5 // and how far apart, in march_ps's pixels
@@ -77,6 +78,39 @@ float3 view_position(const int2 pixel) {
     const float along = depth_to_distance.x / (depth * depth_to_distance.y + depth_to_distance.z);
     const float2 uv = float2(pixel) * pixel_to_uv.xy + pixel_to_uv.zw;
     return float3((uv * uv_to_view.xy + uv_to_view.zw) * along, -along);
+}
+
+/// Straight up: the way in which the shadow map's depth, which goes by the height alone, gets less.
+///
+/// @return The direction, in view space.
+float3 straight_up() {
+    return -normalize(light[13].xyz);
+}
+
+/// The way to the sun, as its shadows have it. The game casts all of them one way, whatever the zone's sun, so beams
+/// come from there and not from where the light on things does (light[7]): that can be 45 degrees to the side, and in
+/// some zones it is behind.
+///
+/// @return The direction, in view space: the one in which the place in the shadow map stays the same, upwards.
+float3 to_the_sun() {
+    const float3 along = normalize(cross(light[11].xyz, light[12].xyz));
+    return dot(along, straight_up()) < 0 ? -along : along;
+}
+
+/// How much of the beams shows in a direction.
+///
+/// @param direction  The direction, in view space, of length 1.
+/// @return 0 to 1.
+float seen_in(const float3 direction) {
+    return smoothstep(SEEN_NONE, SEEN_FULL, dot(direction, to_the_sun()));
+}
+
+/// Whether a direction is well outside of where beams show.
+///
+/// @param direction  The direction, in view space, of length 1.
+/// @return True if it is.
+bool unseen(const float3 direction) {
+    return dot(direction, to_the_sun()) < SEEN_NONE - UNSEEN_MARGIN;
 }
 
 /// How much the air counts by how far from the camera it is.
@@ -110,12 +144,16 @@ float4 march_ps(const float4 position : SV_Position) : SV_Target {
     const float distance_m = length(view);
     const float3 direction = view / distance_m;
     const float end_m = min(distance_m, reach_m);
+    // well outside of where beams show the air is not looked at. (Not right at the edge: the soft copy reaches over it.)
+    [branch]
+    if (unseen(direction)) {
+        return float4(0, end_m, 0, 0);
+    }
     // the line of sight in the shadow map: where it starts, and how it goes on with each metre
     const float3 start = float3(light[11].w, light[12].w, light[13].w);
     const float3 per_m = float3(dot(direction, light[11].xyz), dot(direction, light[12].xyz),
                                 dot(direction, light[13].xyz));
-    // straight up is where the map's depth, which goes by the height alone, gets less
-    const float up_per_m = -dot(direction, normalize(light[13].xyz));
+    const float up_per_m = dot(direction, straight_up());
     // the 16 places a step can start at, spread so that neighbours are far apart (an ordered pattern)
     static const float ORDER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     const uint2 cell = here % PATTERN;
@@ -169,15 +207,6 @@ float4 blur_ps(const float4 position : SV_Position) : SV_Target {
     return float4(sum / weights, middle.yzw);
 }
 
-/// The way to the sun, as its shadows have it. The game casts all of them one way, whatever the zone's sun, so beams
-/// come from there and not from where the light on things does (light[7]), which can be 45 degrees to the side.
-///
-/// @return The direction, in view space: the one in which the place in the shadow map stays the same.
-float3 to_the_sun() {
-    const float3 along = normalize(cross(light[11].xyz, light[12].xyz));
-    return dot(along, light[7].xyz) < 0 ? -along : along;
-}
-
 /// blur_ps's result averaged along the beams. The light hardly changes that way, so the last of the pattern goes and
 /// the beams' edges stay sharp; averaged every way, they went soft.
 ///
@@ -189,6 +218,10 @@ float4 along_ps(const float4 position : SV_Position) : SV_Target {
     const float4 middle = before.Load(int3(position.xy, 0));
     // on the screen beams run through the point the sun is at, or away from it
     const float2 ray = (position.xy * 2 * pixel_to_uv.xy + pixel_to_uv.zw) * uv_to_view.xy + uv_to_view.zw;
+    [branch]
+    if (unseen(normalize(float3(ray, -1)))) {
+        return middle;
+    }
     const float3 sun = to_the_sun();
     const float2 way = (sun.xy + ray * sun.z) / (uv_to_view.xy * pixel_to_uv.xy * 2);
     // (close to that point they run every way: less far there)
@@ -278,6 +311,11 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);
     const float3 view = view_position(pixel);
     const float distance_m = length(view);
+    const float seen = seen_in(view / distance_m);
+    [branch]
+    if (seen == 0) {
+        return 0;
+    }
     const float end_m = min(distance_m, reach_m);
     const float2 at = float2(pixel) * 0.5 - 0.5; // (blur_ps's half pixel)
     const int2 corner = int2(floor(at));
@@ -306,10 +344,11 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     // by turned pale, with only the sunny air this side of it, and by the amount alone there would be a glow round it
     const float sunnier = max(sunlit - max(usual.x * sum.z, usual.y), 0);
     const float amount = sunnier + haze * sunlit * (1 - usual.x);
-    const float seen = smoothstep(SEEN_NONE, SEEN_FULL, dot(view / distance_m, to_the_sun()));
     const float3 sun = max(light[8].rgb, 0);
     const float brightest = max(max(sun.r, sun.g), max(sun.b, 0.001));
-    const float3 color = lerp(sun / brightest, 1, WHITENESS) * saturate(brightest / SUN_FULL);
+    // (how bright to the eye: by its strongest colour a night's deep blue moon would count for as much as the sun)
+    const float luminance = dot(sun, float3(0.2125, 0.7154, 0.0721));
+    const float3 color = lerp(sun / brightest, 1, WHITENESS) * saturate(luminance / SUN_FULL);
     // (where shadows are lifted, as indoors, the light is not the sun's)
     return float4(color * amount * seen * strength * SCALE * (1 - saturate(light[8].w)), 1);
 }

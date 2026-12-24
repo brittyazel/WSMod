@@ -59,7 +59,7 @@ static float g_feet = INFINITY; // the height the player stands at, in the world
 static uint64_t g_followed_ms;
 static bool g_followed; // in this frame
 static constexpr float FOLLOW_MS = 1500.0f; // how slowly
-static constexpr float FOLLOW_MOST_M = 20.0f; // further off than this it is taken as it is
+static constexpr float FOLLOW_MOST_M = 20.0f; // it is never further off than this: in a long fall, or another place
 
 static char g_tune_text[MAX_TUNE_TEXT]; // debug_tune's file as it was last read; empty for none
 static uint64_t g_next_tune_ms;
@@ -101,8 +101,9 @@ static void follow_player() {
     g_followed = true;
     const uint64_t now_ms = GetTickCount64();
     const float passed = (float)(now_ms - g_followed_ms) / FOLLOW_MS;
-    const bool far_off = !(fabsf(min[1] - g_feet) < FOLLOW_MOST_M); // another place, or the first time
-    g_feet = far_off ? min[1] : g_feet + (min[1] - g_feet) * (1.0f - expf(-passed));
+    const float feet = min[1];
+    const float followed = isfinite(g_feet) ? g_feet + (feet - g_feet) * (1.0f - expf(-passed)) : feet;
+    g_feet = fminf(fmaxf(followed, feet - FOLLOW_MOST_M), feet + FOLLOW_MOST_M);
     g_followed_ms = now_ms;
 }
 
@@ -128,8 +129,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         const uint8_t* scene = wsmod_scene_view_world();
         if (scene && isfinite(g_feet)) {
             float eye[3];
+            float under_water_m;
             memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
-            wsmod_beam_passes_work_out(c, g_feet - eye[1]);
+            memcpy(&under_water_m, scene + WSMOD_SCENE_UNDER_WATER, sizeof under_water_m);
+            if (!(under_water_m > 0)) { // the game draws light shafts of its own there
+                wsmod_beam_passes_work_out(c, g_feet - eye[1]);
+            }
         }
         return nullptr;
     }

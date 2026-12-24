@@ -54,6 +54,7 @@ static Thing g_light = {
         .bind_flags = D3D11_BIND_RENDER_TARGET,
     };
 static Thing g_light_target; ///< The view made to draw into g_light.
+static int g_light_targets; ///< Such views made and not released.
 
 static const Thing* g_slots[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]; ///< The pixel shader's textures.
 static const Thing* g_target;
@@ -241,7 +242,10 @@ static ULONG STDMETHODCALLTYPE add_ref([[maybe_unused]] ID3D11ShaderResourceView
     return 1;
 }
 
-static ULONG STDMETHODCALLTYPE release([[maybe_unused]] ID3D11ShaderResourceView* view) {
+static ULONG STDMETHODCALLTYPE release(ID3D11ShaderResourceView* view) {
+    if ((const Thing*)view == &g_light_target) {
+        g_light_targets--;
+    }
     return 1;
 }
 
@@ -280,6 +284,7 @@ static HRESULT STDMETHODCALLTYPE make_target([[maybe_unused]] ID3D11Device* devi
                                              ID3D11RenderTargetView** target) {
     CHECK((const Thing*)resource == &g_light && desc->Format == g_light.format);
     g_light_target = g_light;
+    g_light_targets++;
     *target = (ID3D11RenderTargetView*)&g_light_target;
     return S_OK;
 }
@@ -360,7 +365,7 @@ static const char* frame(const Thing* depth, const Thing* map, const UINT width,
     wsmod_beam_passes_add(c, (ID3D11ShaderResourceView*)&g_light);
     g_slots[0] = &g_light;
     wsmod_beam_passes_add(c, (ID3D11ShaderResourceView*)&g_light); // nor at the second that reads the light
-    CHECK(g_saved == 0);
+    CHECK(g_saved == 0 && g_light_targets == 0); // no hold on the game's texture
     wsmod_beam_passes_frame_end(c);
     return g_ran;
 }

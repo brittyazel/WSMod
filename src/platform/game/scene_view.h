@@ -36,6 +36,8 @@ constexpr size_t WSMOD_SCENE_PLANES = 0x690;
 constexpr size_t WSMOD_SCENE_WHOLE_PLANES = 0x6f0;
 /// Where the scene's camera is (three floats): the last frame's until the next frame is rendered.
 constexpr size_t WSMOD_SCENE_EYE = 0x390;
+/// How far that is under water, in metres (a float): below 0 over it.
+constexpr size_t WSMOD_SCENE_UNDER_WATER = 0x10a4;
 
 /// One feature's say over the box test.
 typedef struct {

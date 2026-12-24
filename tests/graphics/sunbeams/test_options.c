@@ -41,6 +41,9 @@ static void test_look() {
     CHECK(!wsmod_sunbeams_look_read("strength_percent = 1\nstrenth = 2\n", &look, err, sizeof err));
     CHECK(strstr(err, "strenth") != nullptr);
     CHECK(!wsmod_sunbeams_look_read("reach_m = 5\n", &look, err, sizeof err));
+    // heights that do not rise would have the shader divide by 0
+    CHECK(!wsmod_sunbeams_look_read("none_below_m = 35\n", &look, err, sizeof err));
+    CHECK(strstr(err, "full_above_m") != nullptr);
     CHECK(memcmp(&look, &before, sizeof look) == 0);
 }
 

@@ -43,9 +43,6 @@ static const WSModD3D11PassSlots ADD_BEFORE_SLOTS = {.textures = {.first = BEFOR
 static constexpr size_t TIMINGS = 16;
 static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 
-/// The light targets a view to draw into is kept for: the game takes turns between two.
-static constexpr size_t LIGHTS = 3;
-
 /// A texture a pass draws into.
 typedef struct {
     ID3D11RenderTargetView* target;
@@ -76,7 +73,6 @@ static struct {
     Drawn blurred;
     Drawn soft[2]; ///< Much smaller: [0] made small, and at last soft; [1] softened one way.
     Drawn beams; ///< The whole size: the light to add.
-    ID3D11RenderTargetView* lights[LIGHTS]; ///< Of the game's light targets, the last one used first.
 } g_res;
 
 static WSModBeamLook g_look;
@@ -185,9 +181,6 @@ static bool have_textures(const UINT width, const UINT height) {
     release_drawn(&g_res.soft[0]);
     release_drawn(&g_res.soft[1]);
     release_drawn(&g_res.beams);
-    for (size_t i = 0; i < LIGHTS; i++) {
-        WSMOD_RELEASE_CLEAR(g_res.lights[i]); // of the old size too
-    }
     g_res.width = width;
     g_res.height = height;
     const UINT half_width = (width + 1) / 2;
@@ -305,30 +298,23 @@ void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const float feet_m) {
     g_worked_out = true;
 }
 
-/// A view to draw into one of the game's light targets, kept from the last time if it can be.
+/// Makes a view to draw into one of the game's light targets. It is made each time: one kept would keep the game's
+/// texture in memory after the game itself has let it go.
 ///
 /// @param light    The game's view to read it.
 /// @param texture  The texture.
-/// @return The view, or nullptr if it cannot be made. No reference is the caller's.
-static ID3D11RenderTargetView* light_target(ID3D11ShaderResourceView* light, ID3D11Texture2D* texture) {
-    for (size_t i = 0; i < LIGHTS; i++) {
-        if (g_res.lights[i] && wsmod_d3d11_view_is_of((ID3D11View*)g_res.lights[i], texture)) {
-            return g_res.lights[i];
-        }
-    }
+/// @return The view, with a reference for the caller, or nullptr if it cannot be made.
+static ID3D11RenderTargetView* make_light_target(ID3D11ShaderResourceView* light, ID3D11Texture2D* texture) {
     D3D11_SHADER_RESOURCE_VIEW_DESC read;
     ID3D11ShaderResourceView_GetDesc(light, &read);
     const D3D11_RENDER_TARGET_VIEW_DESC desc = {
             .Format = read.Format, .ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D,
         };
-    ID3D11RenderTargetView* made = nullptr;
-    if (FAILED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)texture, &desc, &made))) {
+    ID3D11RenderTargetView* target = nullptr;
+    if (FAILED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)texture, &desc, &target))) {
         return nullptr;
     }
-    WSMOD_RELEASE(g_res.lights[LIGHTS - 1]);
-    memmove(&g_res.lights[1], &g_res.lights[0], (LIGHTS - 1) * sizeof g_res.lights[0]);
-    g_res.lights[0] = made;
-    return made;
+    return target;
 }
 
 /// One pass into the light, the size of the beams.
@@ -340,7 +326,7 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* lig
     ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)light, &desc);
     const bool fits = texture && desc.Width == g_res.width && desc.Height == g_res.height &&
         desc.SampleDesc.Count == 1 && (desc.BindFlags & D3D11_BIND_RENDER_TARGET) != 0;
-    ID3D11RenderTargetView* target = fits ? light_target(light, texture) : nullptr;
+    ID3D11RenderTargetView* target = fits ? make_light_target(light, texture) : nullptr;
     WSMOD_RELEASE(texture);
     if (!target) {
         return;
@@ -370,6 +356,7 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* lig
     wsmod_d3d11_fullscreen_draw(c);
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved_before);
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved); // last: the light can be read once it is no target
+    WSMOD_RELEASE(target);
     wsmod_gpu_timer_end(g_timer, c, timing);
     if (!g_said) {
         g_said = true;
