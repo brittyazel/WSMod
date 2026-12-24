@@ -51,6 +51,16 @@ SHADERS = [
         ('nearest_ps', 'ps_5_0', 'shadows_nearest_ps'),
         ('spread_ps', 'ps_5_0', 'shadows_spread_ps'),
     ]),
+    ('src/graphics/sunbeams/sunbeams.hlsl', 'src/graphics/sunbeams/sunbeams_shaders.h', [
+        ('march_ps', 'ps_5_0', 'sunbeams_march_ps'),
+        ('blur_ps', 'ps_5_0', 'sunbeams_blur_ps'),
+        ('along_ps', 'ps_5_0', 'sunbeams_along_ps'),
+        ('shrink_ps', 'ps_5_0', 'sunbeams_shrink_ps'),
+        ('across_ps', 'ps_5_0', 'sunbeams_across_ps'),
+        ('down_ps', 'ps_5_0', 'sunbeams_down_ps'),
+        ('color_ps', 'ps_5_0', 'sunbeams_color_ps'),
+        ('add_ps', 'ps_5_0', 'sunbeams_add_ps'),
+    ]),
     ('src/performance/occlusion_cull/occlusion_cull.hlsl', 'src/performance/occlusion_cull/occlusion_cull_shaders.h', [
         ('reduce_cs', 'cs_5_0', 'occlusion_cull_reduce_cs'),
     ]),

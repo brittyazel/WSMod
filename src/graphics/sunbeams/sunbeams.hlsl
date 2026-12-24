@@ -1,0 +1,325 @@
+// sunbeams.hlsl - the sunbeams feature's shaders (see beam_passes.h)
+//
+// march_ps walks along each pixel's line of sight and adds up how much of the air on it the sun shines on, by the
+// game's shadow map. It does so for every other pixel each way, in few steps, which start a little further for each of
+// 16 pixels in a 4x4 pattern: together those look at 16 times as many places. blur_ps averages each 4x4 again, which
+// takes the pattern out, and along_ps what is left of it, by averaging along the beams, which keeps their edges sharp
+// (the game has nothing that would smooth grain over time). shrink_ps, across_ps and down_ps make a small and very soft
+// copy: how sunlit the air is all around.
+//
+// What shows is the difference between the two. Sunlit air as such would lay a wash over everything in the open, and
+// taking less of it the more of the air is sunlit took the tops off the beams, which are up where most of it is. So
+// color_ps gives light where the air is sunnier than around it, and a little where what is around it is in the shade.
+// It does so at full size, along the edges of things, in the sun's colour and by the angle to the sun. add_ps adds it
+// to the picture, much later in the frame.
+//
+// Compiled ahead of time into sunbeams_shaders.h by tools/build_shaders.py.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound it
+    float4 pixel_to_uv;
+    float4 uv_to_view;
+    float4 depth_to_distance;
+};
+
+cbuffer Light : register(b1) { // the lighting's cb1, as the game bound it
+    // [7].xyz: towards the light on things, in view space; [8].rgb: its colour, .w: how much its shadows are lifted;
+    // [11] to [13]: from view space to the shadow map's uv and depth
+    float4 light[15];
+};
+
+cbuffer Beams : register(b2) { // laid out as WSModBeamLook
+    float strength; // how bright beams are
+    float reach_m; // how far from the camera the air is looked at
+    float haze; // how bright the air is between the beams, where there is shade around
+    float only; // 1: add_ps shows the beams alone
+    float noise; // how much noise add_ps adds: a step of 8 bits, or none for a picture in more
+    float feet_m; // how high the player stands from the camera, in metres
+    float none_below_m; // up to this height above that there are no beams
+    float full_above_m; // and from this one on they are there in full
+};
+
+Texture2D<float> scene_depth : register(t3); // the game's hardware depth
+Texture2D<float> shadow_map : register(t9);
+SamplerComparisonState in_the_sun : register(s9); // the game's: passes for what the sun reaches
+Texture2D<float4> before : register(t10); // what the pass before this one made
+Texture2D<float2> around : register(t11); // color_ps: down_ps's result
+SamplerState smooth : register(s10); // bilinear, clamped
+
+#define STEPS 48 // half as many left a woven texture in the beams
+#define PATTERN 4 // march_ps's pattern repeats after this many pixels, and blur_ps averages as many
+#define NEAR_M 3.0 // the air nearer than this counts less and less: a beam round the camera would flash
+#define LOW_AIR 0.005 // what the air counts below none_below_m
+#define FADE_FROM 0.7 // the share of reach_m from which the air counts less and less
+#define SUN_FULL 0.5 // a sun this strong gives beams their full brightness
+#define WHITENESS 0.25 // how much of the sun's colour beams lose
+#define EDGE 0.1 // things further apart than this share of their distance do not share their beams
+// Beams show only towards the sun: in full where the angle to it has a cosine of SEEN_FULL (32 degrees), and not at all
+// from SEEN_NONE on (84). Seen from the side, with nothing to tell where they come from, they were random bright
+// streaks.
+#define SEEN_FULL 0.85
+#define SEEN_NONE 0.1
+#define SCALE 2.4 // what a strength of 1 stands for
+#define ALONG_TAPS 10 // to either side, in along_ps
+#define ALONG_APART 2.5 // and how far apart, in march_ps's pixels
+#define SHRINK 8 // march_ps's pixels, each way, to one of shrink_ps's
+#define SOFT_TAPS 12 // to either side, in across_ps and down_ps
+#define SOFT_WIDTH 5.5 // the deviation of their bell curve, in their pixels: 88 of the picture's
+
+/// Where the scene is at a pixel, as the game's lighting finds it.
+///
+/// @param pixel  The pixel.
+/// @return Its view-space position, in metres (-z ahead).
+float3 view_position(const int2 pixel) {
+    const float depth = scene_depth.Load(int3(pixel, 0));
+    const float along = depth_to_distance.x / (depth * depth_to_distance.y + depth_to_distance.z);
+    const float2 uv = float2(pixel) * pixel_to_uv.xy + pixel_to_uv.zw;
+    return float3((uv * uv_to_view.xy + uv_to_view.zw) * along, -along);
+}
+
+/// How much the air counts by how far from the camera it is.
+///
+/// @param distance_m  How far.
+/// @return 0 to 1.
+float counts(const float distance_m) {
+    return saturate(distance_m / NEAR_M) * (1 - smoothstep(FADE_FROM, 1, distance_m / reach_m));
+}
+
+/// How much the air counts by how high it is: beams belong in the sky, and among people and things they were in the
+/// way, with an end to be seen just overhead. It always counts a little, so that how much of it is sunlit is known
+/// everywhere.
+///
+/// @param height_m  How high above the player's feet.
+/// @return LOW_AIR to 1.
+float counts_up(const float height_m) {
+    return lerp(LOW_AIR, 1, smoothstep(none_below_m, full_above_m, height_m));
+}
+
+/// The sunlit air along the lines of sight, at half size.
+///
+/// @param position  The pixel (+0.5).
+/// @return .x: how much of the air is sunlit, 0 to 1; .y: how far along it was looked, in metres; .z: how much air that
+///         is, as a share of reach_m, by what it counts.
+float4 march_ps(const float4 position : SV_Position) : SV_Target {
+    float2 size;
+    scene_depth.GetDimensions(size.x, size.y);
+    const uint2 here = uint2(position.xy);
+    const float3 view = view_position(min(int2(here) * 2, int2(size) - 1));
+    const float distance_m = length(view);
+    const float3 direction = view / distance_m;
+    const float end_m = min(distance_m, reach_m);
+    // the line of sight in the shadow map: where it starts, and how it goes on with each metre
+    const float3 start = float3(light[11].w, light[12].w, light[13].w);
+    const float3 per_m = float3(dot(direction, light[11].xyz), dot(direction, light[12].xyz),
+                                dot(direction, light[13].xyz));
+    // straight up is where the map's depth, which goes by the height alone, gets less
+    const float up_per_m = -dot(direction, normalize(light[13].xyz));
+    // the 16 places a step can start at, spread so that neighbours are far apart (an ordered pattern)
+    static const float ORDER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
+    const uint2 cell = here % PATTERN;
+    const float offset = (ORDER[cell.y * PATTERN + cell.x] + 0.5) / 16;
+    const float step_m = end_m / STEPS;
+    float lit_m = 0;
+    float all_m = 0;
+    [loop]
+    for (uint i = 0; i < STEPS; i++) {
+        const float at_m = (i + offset) * step_m;
+        const float3 at = start + per_m * at_m;
+        const float share = counts(at_m) * counts_up(at_m * up_per_m - feet_m) * step_m;
+        const bool inside = all(at.xy == saturate(at.xy));
+        lit_m += inside ? shadow_map.SampleCmpLevelZero(in_the_sun, at.xy, at.z) * share : share;
+        all_m += share;
+    }
+    return float4(lit_m / max(all_m, 1e-6), end_m, all_m / reach_m, 0);
+}
+
+/// How alike the ends of two lines of sight are.
+///
+/// @param a_m  How far one was looked along, in metres.
+/// @param b_m  The other.
+/// @return 1 for the same, close to 0 for things apart.
+float alike(const float a_m, const float b_m) {
+    return max(1 - abs(a_m - b_m) / (EDGE * a_m + 0.1), 0.001);
+}
+
+/// The average of the 4x4 pixels around, which hold each place of march_ps's pattern once: less of those whose line of
+/// sight ends elsewhere.
+///
+/// @param position  The pixel (+0.5).
+/// @return As march_ps, for the place half a pixel right of and below this one's middle.
+float4 blur_ps(const float4 position : SV_Position) : SV_Target {
+    int2 size;
+    before.GetDimensions(size.x, size.y);
+    const int2 here = int2(position.xy);
+    const float4 middle = before.Load(int3(here, 0));
+    float sum = 0;
+    float weights = 0;
+    [unroll]
+    for (int y = -1; y <= 2; y++) {
+        [unroll]
+        for (int x = -1; x <= 2; x++) {
+            const float2 there = before.Load(int3(clamp(here + int2(x, y), 0, size - 1), 0)).xy;
+            const float weight = alike(middle.y, there.y);
+            sum += there.x * weight;
+            weights += weight;
+        }
+    }
+    return float4(sum / weights, middle.yzw);
+}
+
+/// The way to the sun, as its shadows have it. The game casts all of them one way, whatever the zone's sun, so beams
+/// come from there and not from where the light on things does (light[7]), which can be 45 degrees to the side.
+///
+/// @return The direction, in view space: the one in which the place in the shadow map stays the same.
+float3 to_the_sun() {
+    const float3 along = normalize(cross(light[11].xyz, light[12].xyz));
+    return dot(along, light[7].xyz) < 0 ? -along : along;
+}
+
+/// blur_ps's result averaged along the beams. The light hardly changes that way, so the last of the pattern goes and
+/// the beams' edges stay sharp; averaged every way, they went soft.
+///
+/// @param position  The pixel (+0.5).
+/// @return As blur_ps.
+float4 along_ps(const float4 position : SV_Position) : SV_Target {
+    float2 size;
+    before.GetDimensions(size.x, size.y);
+    const float4 middle = before.Load(int3(position.xy, 0));
+    // on the screen beams run through the point the sun is at, or away from it
+    const float2 ray = (position.xy * 2 * pixel_to_uv.xy + pixel_to_uv.zw) * uv_to_view.xy + uv_to_view.zw;
+    const float3 sun = to_the_sun();
+    const float2 way = (sun.xy + ray * sun.z) / (uv_to_view.xy * pixel_to_uv.xy * 2);
+    // (close to that point they run every way: less far there)
+    const float length_px = length(way);
+    const float from_sun_px = length_px / max(abs(sun.z), 0.001);
+    const float2 apart = way / max(length_px, 1e-6) * min(ALONG_APART, from_sun_px * 0.5 / ALONG_TAPS);
+    float sum = middle.x;
+    float weights = 1;
+    [unroll]
+    for (int i = 1; i <= ALONG_TAPS; i++) {
+        const float share = 1 - float(i) / (ALONG_TAPS + 1);
+        [unroll]
+        for (int side_of = -1; side_of <= 1; side_of += 2) {
+            const float2 there = before.SampleLevel(smooth, (position.xy + apart * i * side_of) / size, 0).xy;
+            const float weight = share * alike(middle.y, there.y);
+            sum += there.x * weight;
+            weights += weight;
+        }
+    }
+    return float4(sum / weights, middle.yzw);
+}
+
+/// march_ps's result made small.
+///
+/// @param position  The pixel (+0.5).
+/// @return On average, .x: how much of the air is sunlit; .y: how much sunlit air that is.
+float2 shrink_ps(const float4 position : SV_Position) : SV_Target {
+    int2 size;
+    before.GetDimensions(size.x, size.y);
+    const int2 corner = int2(position.xy) * SHRINK;
+    float2 sum = 0;
+    [unroll]
+    for (int y = 0; y < 4; y++) {
+        [unroll]
+        for (int x = 0; x < 4; x++) {
+            // (one step across and one down the pattern each time, so all 16 of its places are read)
+            const int2 at = corner + int2(x, y) * 2 + int2(y & 1, x & 1);
+            const float3 there = before.Load(int3(min(at, size - 1), 0)).xyz;
+            sum += float2(there.x, there.x * there.z);
+        }
+    }
+    return sum / 16;
+}
+
+/// The small picture softened along one axis.
+///
+/// @param pixel  The pixel.
+/// @param step   (1, 0) or (0, 1).
+/// @return The average, weighted by a bell curve.
+float2 soften(const int2 pixel, const int2 step) {
+    int2 size;
+    before.GetDimensions(size.x, size.y);
+    float2 sum = 0;
+    float weights = 0;
+    [unroll]
+    for (int i = -SOFT_TAPS; i <= SOFT_TAPS; i++) {
+        const float weight = exp(-0.5 * i * i / (SOFT_WIDTH * SOFT_WIDTH));
+        sum += before.Load(int3(clamp(pixel + step * i, 0, size - 1), 0)).xy * weight;
+        weights += weight;
+    }
+    return sum / weights;
+}
+
+/// The small picture softened from side to side.
+///
+/// @param position  The pixel (+0.5).
+/// @return As shrink_ps.
+float2 across_ps(const float4 position : SV_Position) : SV_Target {
+    return soften(int2(position.xy), int2(1, 0));
+}
+
+/// And from top to bottom.
+///
+/// @param position  The pixel (+0.5).
+/// @return As shrink_ps.
+float2 down_ps(const float4 position : SV_Position) : SV_Target {
+    return soften(int2(position.xy), int2(0, 1));
+}
+
+/// The beams at full size, in the sun's colour.
+///
+/// @param position  The pixel (+0.5).
+/// @return The light to add.
+float4 color_ps(const float4 position : SV_Position) : SV_Target {
+    int2 size;
+    before.GetDimensions(size.x, size.y);
+    const int2 pixel = int2(position.xy);
+    const float3 view = view_position(pixel);
+    const float distance_m = length(view);
+    const float end_m = min(distance_m, reach_m);
+    const float2 at = float2(pixel) * 0.5 - 0.5; // (blur_ps's half pixel)
+    const int2 corner = int2(floor(at));
+    const float2 between = at - corner;
+    float3 sum = 0; // how much of the air is sunlit, how much sunlit air that is, and how much air
+    float weights = 0;
+    [unroll]
+    for (int y = 0; y <= 1; y++) {
+        [unroll]
+        for (int x = 0; x <= 1; x++) {
+            const float3 there = before.Load(int3(clamp(corner + int2(x, y), 0, size - 1), 0)).xyz;
+            const float2 near = lerp(1 - between, between, float2(x, y));
+            const float weight = near.x * near.y * alike(end_m, there.y);
+            sum += float3(there.x, there.x * there.z, there.z) * weight;
+            weights += weight;
+        }
+    }
+    sum /= max(weights, 1e-6);
+    float2 full;
+    scene_depth.GetDimensions(full.x, full.y);
+    const float2 usual = around.SampleLevel(smooth, position.xy / full, 0);
+    // (by those pixels' own air: at the edge of a thing close by, what is behind it may find only that thing's, whose
+    // short bit of air is all sunlit, and with the air up to what is behind dots of light stood along its outline)
+    const float sunlit = sum.y;
+    // sunnier than around it both by the share of the air and by how much air that is: by the share alone a plant close
+    // by turned pale, with only the sunny air this side of it, and by the amount alone there would be a glow round it
+    const float sunnier = max(sunlit - max(usual.x * sum.z, usual.y), 0);
+    const float amount = sunnier + haze * sunlit * (1 - usual.x);
+    const float seen = smoothstep(SEEN_NONE, SEEN_FULL, dot(view / distance_m, to_the_sun()));
+    const float3 sun = max(light[8].rgb, 0);
+    const float brightest = max(max(sun.r, sun.g), max(sun.b, 0.001));
+    const float3 color = lerp(sun / brightest, 1, WHITENESS) * saturate(brightest / SUN_FULL);
+    // (where shadows are lifted, as indoors, the light is not the sun's)
+    return float4(color * amount * seen * strength * SCALE * (1 - saturate(light[8].w)), 1);
+}
+
+/// The beams, for the picture they are added to.
+///
+/// @param position  The pixel (+0.5).
+/// @return The light, with noise if the picture is in 8 bits, which hides that it is added in such steps.
+float4 add_ps(const float4 position : SV_Position) : SV_Target {
+    const float3 beams = before.Load(int3(position.xy, 0)).rgb;
+    const float grain = frac(52.9829189 * frac(dot(floor(position.xy), float2(0.06711056, 0.00583715))));
+    return float4(max(beams + (grain - 0.5) * noise, 0), 1);
+}

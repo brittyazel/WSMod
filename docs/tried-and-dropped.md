@@ -129,6 +129,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   cost no draws, but tied three features together and worked against what `lighting` is for, a sun that stands out from
   the shade. Without it the maintainer found the light under the canopy good. If that shade seems too dark, try
   `ssao`'s `strength` first.
+- **Other ways to draw `sunbeams`** (2026-12-24, each seen by the maintainer in Celestion or on a frame captured there).
+  Light for all sunlit air washed the whole view out. Less of it the more of a line's air is sunlit took the wash away,
+  and the tops of the beams with it, where most of the air is: they seemed to start 10 to 15 m overhead. 24 steps a line
+  left a woven texture, and smoothing that every way made the edges soft. Beams seen from the side or from behind were
+  "random bright streaks", and those down among people and things were in the way. The game's own LightShaftPS does not
+  read the shadow map: it draws scrolling waves, for under water.
 
 - **The characters' shadows on the water's surface** (2026-12-22). The characters near the player are taken out of the
   game's shadow map, and only our filter reads the map they are in instead. The water is lit by a `LightSunSkyPS` of

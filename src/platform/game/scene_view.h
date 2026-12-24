@@ -163,6 +163,12 @@ void wsmod_scene_view_forget_shadow_map();
 /// @param metres  The distance, or 0 when it is not known (the start): nothing is left out for being far.
 void wsmod_scene_view_set_shadow_distance(float metres);
 
+/// Call, on the thread that renders, whenever it changes, to say how far from the camera shadows show in the air, as
+/// gaps between beams of light: what casts one there stays in the shadow map, though no shadow on the ground needs it.
+///
+/// @param metres  The distance, or 0 when they do not show (the start).
+void wsmod_scene_view_set_air_distance(float metres);
+
 /// Call, on any thread working for a scene's view, to learn whether that view is the world's shadow map.
 ///
 /// @param scene  The scene.

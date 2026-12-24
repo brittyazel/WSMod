@@ -9,11 +9,14 @@
 #include "lighting/lighting.h"
 #include "shadows/shadows.h"
 #include "ssao/ssao.h"
+#include "sunbeams/sunbeams.h"
 #include "terrain_fine_detail/terrain_fine_detail.h"
 
 // order matters: each feature registers its D3D11 listener as it runs, listeners are told in that order, and where
-// two answer the same call the first wins (platform/d3d11/hooks.h). This is the order they have always run in.
+// two answer the same call the first wins (platform/d3d11/hooks.h). This is the order they have always run in,
+// but for sunbeams: it goes first, to find the lighting draws as the game made them.
 static const WSModFeature* const FEATURES[] = {
+        &wsmod_sunbeams_feature,
         &wsmod_ssao_feature,
         &wsmod_shadows_feature,
         &wsmod_terrain_fine_detail_feature,
@@ -28,6 +31,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_terrain_fine_detail_feature,
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
+        &wsmod_sunbeams_feature,
     };
 static_assert(sizeof SETTINGS_ORDER == sizeof FEATURES, "SETTINGS_ORDER must list every feature in FEATURES");
 

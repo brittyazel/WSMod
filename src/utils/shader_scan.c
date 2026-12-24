@@ -10,7 +10,7 @@
 
 #include "shader_scan.h"
 
-#include "../../utils/dxbc.h"
+#include "dxbc.h"
 
 #include <stdint.h>
 #include <string.h>

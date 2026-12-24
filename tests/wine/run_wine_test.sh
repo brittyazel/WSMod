@@ -13,7 +13,7 @@
 # Part of WSMod. See the LICENSE file in the repository root.
 
 set -euo pipefail
-[ $# -eq 17 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE" >&2; exit 2; }
+[ $# -eq 18 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
 ROUTER_TEST=$(realpath "$5"); HOOKS_TEST=$(realpath "$6"); POSES_TEST=$(realpath "$7"); VIEW_TEST=$(realpath "$8"); BLOBS_TEST=$(realpath "$9")
 PREDICATION_TEST=$(realpath "${10}"); PASS_RUN_TEST=$(realpath "${11}")
@@ -23,6 +23,7 @@ LIMITS_TEST=$(realpath "${14}")
 DEPTH_TEST=$(realpath "${15}")
 NAMES_TEST=$(realpath "${16}")
 LIGHTS_TEST=$(realpath "${17}")
+BEAMS_TEST=$(realpath "${18}")
 mkdir -p "$4"; DIR=$(realpath "$4")
 
 NM=x86_64-w64-mingw32-nm
@@ -94,6 +95,9 @@ expect "game/pass_run: its own tests pass"                "$DIR/pass_run.txt" "a
 (wine "$GBUFFER_TEST" || true) | tr -d '\r' > "$DIR/lighting_gbuffer.txt"
 cat "$DIR/lighting_gbuffer.txt"
 expect "d3d11/lighting_gbuffer: its own tests pass"       "$DIR/lighting_gbuffer.txt" "all tests passed"
+(wine "$BEAMS_TEST" || true) | tr -d '\r' > "$DIR/beam_passes.txt"
+cat "$DIR/beam_passes.txt"
+expect "sunbeams/beam_passes: its own tests pass"         "$DIR/beam_passes.txt" "all tests passed"
 (wine "$FILTER_TEST" || true) | tr -d '\r' > "$DIR/shadow_filter.txt"
 cat "$DIR/shadow_filter.txt"
 expect "shadows/shadow_filter: its own tests pass"        "$DIR/shadow_filter.txt" "all tests passed"
@@ -156,8 +160,8 @@ expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sende
 expect "diagnostics.ini has a [packet_probe] section"     "$DIAGNOSTICS" "[packet_probe]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -8 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage lighting " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -9 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage lighting sunbeams " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
@@ -207,6 +211,7 @@ expect_first_setting "settings.ini default: asset_names starts with enabled = ye
 expect "diagnostics.ini has asset_names' debugging key" "$DIAGNOSTICS" "debug_log_missing = no"
 expect_first_setting "settings.ini default: lighting starts with enabled = no" "$SETTINGS" lighting "enabled = no"
 expect_not "settings.ini default: how the light looks is not a setting" "$SETTINGS" "sun_from_sky_percent"
+expect_first_setting "settings.ini default: sunbeams starts with enabled = no" "$SETTINGS" sunbeams "enabled = no"
 expect "diagnostics.ini has lighting's debugging keys" "$DIAGNOSTICS" "debug_show_clipped = no"
 expect_not "diagnostics.ini default: lighting's settings are not in it" "$DIAGNOSTICS" "bloom_limit_percent"
 expect "settings.ini default: ssao options shown with their values" "$SETTINGS" "strength = 250"
@@ -416,7 +421,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[sunbeams]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -429,6 +434,7 @@ expect_not "enabled = yes: frame_probe and the graphics features share the hooks
 expect "enabled = yes: light_probe refuses a different build" "$DIR/wsmod.log" "light_probe: the scene's code is not the build this knows, nothing watched"
 expect "enabled = yes: time_of_day refuses a different build" "$DIR/wsmod.log" "time_of_day: the world's clock is not the build this knows, nothing changed"
 expect "enabled = yes: asset_names refuses a different build" "$DIR/wsmod.log" "asset_names: the code that opens files is not the build this knows, nothing changed"
+expect "enabled = yes: sunbeams refuses a different build" "$DIR/wsmod.log" "sunbeams: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: lighting refuses a different build" "$DIR/wsmod.log" "lighting: the renderer's target code is not the build this knows, nothing changed"
 expect "enabled = yes: foliage refuses a different build" "$DIR/wsmod.log" "foliage: the plants' code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log" "parallel_draws: the renderer's code is not the build this knows, nothing changed"

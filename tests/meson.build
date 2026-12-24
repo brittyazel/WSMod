@@ -40,6 +40,7 @@ host_tests = [
     ['utils/frame_fresh', 'utils/test_frame_fresh.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
     ['utils/interval', 'utils/test_interval.c', []],
+    ['utils/shader_scan', 'utils/test_shader_scan.c', []],
     ['utils/shadow_reach', 'utils/test_shadow_reach.c', []],
     ['utils/text', 'utils/test_text.c', []],
     ['utils/version', 'utils/test_version.c', []],
@@ -151,8 +152,8 @@ host_tests = [
      files(src / 'graphics/shadows/reuse_rule.c')],
     ['shadows/scenery_age', 'graphics/shadows/test_scenery_age.c',
      files(src / 'graphics/shadows/scenery_age.c', src / 'graphics/shadows/reuse_rule.c')],
-    ['shadows/shader_scan', 'graphics/shadows/test_shader_scan.c',
-     files(src / 'graphics/shadows/shader_scan.c')],
+    ['sunbeams/options', 'graphics/sunbeams/test_options.c',
+     files(src / 'graphics/sunbeams/options.c')],
     ['ssao/options', 'graphics/ssao/test_options.c',
      files(src / 'graphics/ssao/options.c')],
     ['ssao/rounds', 'graphics/ssao/test_rounds.c',
@@ -330,6 +331,14 @@ test_shadow_filter = executable(
     build_by_default : false
 )
 
+# the test of what the sunbeams' passes read and when they run, on a stand-in Direct3D
+test_beam_passes = executable(
+    'test_beam_passes', 'wine/beam_passes/test_beam_passes.c', 'support/check.c',
+    files(src / 'graphics/sunbeams/beam_passes.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -345,11 +354,11 @@ if wine.found()
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names, test_game_lights],
+                   test_asset_names, test_game_lights, test_beam_passes],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names, test_game_lights],
+                   test_asset_names, test_game_lights, test_beam_passes],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

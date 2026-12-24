@@ -30,7 +30,7 @@
 
 #include "blob_draws.h"
 #include "options.h"
-#include "shader_scan.h"
+#include "../../utils/shader_scan.h"
 #include "shadow_characters.h"
 #include "shadow_cost.h"
 #include "shadow_filter.h"

@@ -162,6 +162,7 @@ static struct {
 /// One shadow render's camera: written by the main thread before g_shadow_scene, read by the render's jobs after it.
 static WSModShadowCamera g_shadow_camera;
 static float g_shadow_distance; ///< As last said (main thread); 0: not known.
+static float g_air_distance; ///< The same, for shadows in the air; 0: they do not show.
 static atomic_uintptr_t g_shadow_scene; ///< The world's scene while its shadow map renders; 0 otherwise.
 
 // box_visible_thunk: six pushes (48 bytes) and 136 more keep rsp 16-byte aligned at the call (it is 8 past a multiple
@@ -417,7 +418,8 @@ static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const fl
     }
     memcpy(g_shadow_camera.planes, scene + WSMOD_SCENE_PLANES, sizeof g_shadow_camera.planes);
     memcpy(g_shadow_camera.eye, scene + WSMOD_SCENE_EYE, sizeof g_shadow_camera.eye);
-    g_shadow_camera.distance_m = g_shadow_distance;
+    // (0 is no limit, whatever the air needs)
+    g_shadow_camera.distance_m = g_shadow_distance > 0 ? fmaxf(g_shadow_distance, g_air_distance) : 0.0f;
     atomic_store_explicit(&g_shadow_scene, (uintptr_t)scene, memory_order_release);
     const uint64_t result = render_world(scene, view, inverse, projection);
     atomic_store_explicit(&g_shadow_scene, 0, memory_order_release); // it has waited for its jobs
@@ -587,6 +589,11 @@ bool wsmod_scene_view_watch_characters(WSModCharactersListed* listed) {
 /// Kept for the next shadow render.
 void wsmod_scene_view_set_shadow_distance(const float metres) {
     g_shadow_distance = metres;
+}
+
+/// Kept for the next map.
+void wsmod_scene_view_set_air_distance(const float metres) {
+    g_air_distance = metres;
 }
 
 /// Only inside the render, while the scene's view is the shadow map's.

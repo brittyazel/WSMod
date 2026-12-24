@@ -1,4 +1,4 @@
-// test_shader_scan.c - host unit tests of `shadows`' `shader_scan`
+// test_shader_scan.c - host unit tests of `shader_scan`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/shadows/shader_scan.h"
+#include "utils/shader_scan.h"
 #include <stdint.h>
 #include <string.h>
 
