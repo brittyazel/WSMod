@@ -93,6 +93,11 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 #define DEPTH_STEP (1.0 / 65535.0) // of the 16-bit map
 #define SLOPE_BIAS_TEXELS 1.5 // how far along the surface's slope a comparison allows for
 #define STEEPEST 4.0 // the steepest slope the game's and the scenery's map take as it is, in metres up a metre across
+// A face that runs along the sunlight closer than this (metres up a metre across: 76 and 83 degrees off it) fades out
+// of the scenery's map: metres of it lie in a texel, whose rows showed as stripes on the flat side of a big rock. The
+// game's map, coarser and with ten times the depth bias, has the same scenery and shows none.
+#define EDGE_ON_FROM 4.0
+#define EDGE_ON_TO 8.0
 #define STEEP_LIFT_TEXELS 1.5 // how far off a steeper surface its point is taken
 #define STEEP_CLEAR_M 0.35 // and how much higher than it must be what casts a shadow on it, in metres
 #define LEAST_RADIUS_TEXELS 1.2 // the disk is never narrower: below this the map's texel steps show through
@@ -369,7 +374,8 @@ Places places_at(const int2 pixel, const float3 view) {
                              max(size.x, 1), CHARACTER_BIAS + 2 * DEPTH_STEP, STEEPEST,
                              float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
                              float2(SCENERY_HEIGHT_M, SCENERY_FADE_M));
-    places.around.shown *= scenery;
+    const float slope = length(ground.slope) * ground.uv_per_m / ground.depth_per_m;
+    places.around.shown *= scenery * (1 - smoothstep(EDGE_ON_FROM, EDGE_ON_TO, slope));
     // a character's point is taken a texel off its surface, and steeper slopes as they are: its triangles are small and
     // steep, and shade themselves in stripes otherwise
     character_map.GetDimensions(size.x, size.y);
