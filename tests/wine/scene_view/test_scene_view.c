@@ -509,13 +509,25 @@ static void test_characters() {
 static void test_beside() {
     wsmod_hidden_characters_frame(true);
     uint8_t planes[6 * 4 * sizeof(float)];
-    memcpy(planes, g_scene + WSMOD_SCENE_PLANES, sizeof planes);
+    memcpy(planes, g_scene + WSMOD_SCENE_WHOLE_PLANES, sizeof planes);
     const float past[4] = {-1.0f, 0.0f, 0.0f, 50.0f}; // in view: x of 50 or more
-    memcpy(g_scene + WSMOD_SCENE_PLANES, past, sizeof past);
+    memcpy(g_scene + WSMOD_SCENE_WHOLE_PLANES, past, sizeof past);
     g_list_characters(g_scene, &g_map, 0x123456789u, g_image);
     const uint8_t* first;
     memcpy(&first, g_scene + 0x14a8, sizeof first);
     CHECK(!first); // the one in the open is beside the view, the other hidden
+    memcpy(g_scene + WSMOD_SCENE_WHOLE_PLANES, planes, sizeof planes);
+}
+
+/// From inside a room the scene's planes are narrowed to the doorway: one in the room, beside the doorway but in the
+/// view, stays (it vanished in full sight), and the hidden one is still left out.
+static void test_in_a_room() {
+    wsmod_hidden_characters_frame(true);
+    uint8_t planes[6 * 4 * sizeof(float)];
+    memcpy(planes, g_scene + WSMOD_SCENE_PLANES, sizeof planes);
+    const float past_the_door[4] = {-1.0f, 0.0f, 0.0f, 50.0f}; // in the doorway: x of 50 or more
+    memcpy(g_scene + WSMOD_SCENE_PLANES, past_the_door, sizeof past_the_door);
+    CHECK(!hidden_listed(g_scene));
     memcpy(g_scene + WSMOD_SCENE_PLANES, planes, sizeof planes);
 }
 
@@ -663,6 +675,7 @@ int main() {
     test_props();
     test_characters();
     test_beside();
+    test_in_a_room();
     test_reuse();
     test_around();
     test_room_light();

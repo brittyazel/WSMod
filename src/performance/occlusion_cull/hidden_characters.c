@@ -31,7 +31,7 @@ static constexpr float MARGIN_M = 2.5f;
 /// What the camera sees.
 typedef struct {
     const WSModOcclusionMap* map; ///< The depth map.
-    float planes[6][4]; ///< The scene's planes. The game listed the characters by a box far too large for them.
+    float planes[6][4]; ///< The whole view's planes. The game listed the characters by a box far too large for them.
 } View;
 
 /// Decides about one character, and counts it when hidden: behind things, or beside the view.
@@ -70,7 +70,7 @@ void wsmod_hidden_characters_frame(const bool culling) {
 /// Walks the list.
 void wsmod_hidden_characters_leave_out(uint8_t* scene, const WSModOcclusionMap* map) {
     View view = {.map = map};
-    memcpy(view.planes, scene + WSMOD_SCENE_PLANES, sizeof view.planes);
+    memcpy(view.planes, scene + WSMOD_SCENE_WHOLE_PLANES, sizeof view.planes);
     const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, MARGIN_M, leave_out, &view);
     atomic_fetch_add_explicit(&g_listed, result.listed, memory_order_relaxed);
 }
