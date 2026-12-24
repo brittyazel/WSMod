@@ -8,7 +8,8 @@
 #include "support/check.h"
 #include "graphics/foliage/turned_plants.h"
 
-/// Runs the checks: which plants are listed, and that their angles change to any direction and back, others not.
+/// Runs the checks: which plants are listed, and that their angles change to any direction and back, others not;
+/// and that a plant with a single angle gets a small turn, and back.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
@@ -38,5 +39,25 @@ int main() {
     WSModTurnRange unknown = {.from = 0.0f, .to = 1.0f};
     CHECK(!wsmod_turned_range(game, true, &unknown) && !wsmod_turned_range(game, false, &unknown));
     CHECK(unknown.from == 0.0f && unknown.to == 1.0f);
+
+    // a single angle: a small turn to either side of it, and back
+    const float angles[] = {0.0f, -2.705f, 3.124f};
+    for (size_t i = 0; i < sizeof angles / sizeof angles[0]; i++) {
+        WSModTurnRange now = {.from = angles[i], .to = angles[i]};
+        CHECK(!wsmod_loosened_range(false, &now) && now.from == angles[i]);
+        CHECK(wsmod_loosened_range(true, &now));
+        CHECK(now.from < angles[i] - 0.174f && now.from > angles[i] - 0.175f);
+        CHECK(now.to > angles[i] + 0.174f && now.to < angles[i] + 0.175f);
+        CHECK(!wsmod_loosened_range(true, &now)); // once
+        CHECK(wsmod_loosened_range(false, &now) && now.from == now.to);
+        CHECK(now.from > angles[i] - 0.0001f && now.from < angles[i] + 0.0001f);
+    }
+    // what the game turns is left alone, also where the range is nearly as wide as ours
+    const WSModTurnRange turned[] = {{-0.02f, 0.02f}, {0.02f, 0.0f}, {0.0f, 0.349f}, {-0.349f, 0.0f}, {3.12f, -3.12f}};
+    for (size_t i = 0; i < sizeof turned / sizeof turned[0]; i++) {
+        WSModTurnRange now = turned[i];
+        CHECK(!wsmod_loosened_range(true, &now) && !wsmod_loosened_range(false, &now));
+        CHECK(now.from == turned[i].from && now.to == turned[i].to);
+    }
     return check_report();
 }

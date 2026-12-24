@@ -10,6 +10,12 @@
 /// How far an angle may be from the one listed, in radians, and still be it.
 static constexpr float SAME_ANGLE = 0.001f;
 
+/// How far a plant that always has one angle may turn from it to either side, in radians: 10 degrees.
+static constexpr float SMALL_TURN = 0.17453293f;
+/// How far the width of a range may be from that of a small turn and still be ours. The table has ranges of 0.349,
+/// 0.00007 narrower than ours.
+static constexpr float SAME_WIDTH = 0.00002f;
+
 /// A plant that faces one way, or nearly.
 typedef struct {
     uint16_t set_id; ///< Its set's number in WorldClutter.tbl.
@@ -67,5 +73,25 @@ bool wsmod_turned_range(const WSModTurnRange game, const bool any, WSModTurnRang
         return false;
     }
     *now = wanted;
+    return true;
+}
+
+/// Tells ours by its width, which no range of the table has.
+bool wsmod_loosened_range(const bool loose, WSModTurnRange* now) {
+    const float width = now->to - now->from;
+    const float middle = now->from + width / 2.0f;
+    if (loose) {
+        if (fabsf(width) >= SAME_ANGLE) {
+            return false;
+        }
+        now->from = middle - SMALL_TURN;
+        now->to = middle + SMALL_TURN;
+        return true;
+    }
+    if (fabsf(width - 2.0f * SMALL_TURN) >= SAME_WIDTH) {
+        return false;
+    }
+    now->from = middle;
+    now->to = middle;
     return true;
 }

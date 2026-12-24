@@ -1,6 +1,6 @@
 // test_square_limits.c - tests of `foliage`'s `square_limits` and `kept_sets`: the numbers written into the game's
 // code, changed by the off switch and the density only while a scene's plants are stopped, the densities of what
-// keeps the game's number, and the plants that face any direction
+// keeps the game's number, and the plants that turn more freely
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: a copy of the job's code, a
 // scene with an area of squares, and the function that sets the area.
@@ -230,7 +230,7 @@ static void make_curls() {
 
 /// Starts the square with the curls, and checks which way they face afterwards.
 ///
-/// @param any  The curls must face any direction, else as in the game.
+/// @param any  The curls must face any direction and the pod turn a little, else as in the game.
 /// @param job  The square's running job, or nullptr.
 static void check_turns(const bool any, void* job) {
     memcpy(g_curl_square + 0x360, &job, sizeof job);
@@ -240,6 +240,9 @@ static void check_turns(const bool any, void* job) {
         memcpy(turn, g_curl_plants[i] + 0x30, sizeof turn);
         if (any && i != 1) {
             CHECK(turn[0] == 0.0f && turn[1] > 6.28f && turn[1] < 6.29f);
+        }
+        else if (any) {
+            CHECK(turn[0] < -0.17f && turn[0] > -0.18f && turn[1] > 0.17f && turn[1] < 0.18f); // the pod: a little
         }
         else {
             CHECK(turn[0] == GAME_TURNS[i][0] && turn[1] == GAME_TURNS[i][1]);

@@ -99,13 +99,32 @@ static size_t lower_kept(const uint8_t* square, const uint32_t sixteenths,
     return count;
 }
 
-/// Has the listed plants of a square's sets (turned_plants) face any direction, or as in the game. This stays, as the
-/// job reads the angles while it runs, on another thread: every square is started through here, so they are right
-/// before any job reads them, and the off switch has every square started again.
+/// Changes the angles of one plant: any direction for a listed one, a small turn for one that has a single angle.
+///
+/// @param set_id  Its set's number in WorldClutter.tbl.
+/// @param index   Its place among the set's plants.
+/// @param plant   The plant.
+/// @param ours    True for our angles, false for the game's.
+/// @return True if they changed.
+static bool turn_plant(const uint32_t set_id, const size_t index, uint8_t* plant, const bool ours) {
+    WSModTurnRange turn;
+    memcpy(&turn, plant + PLANT_TURN, sizeof turn);
+    WSModTurnRange game;
+    const bool changed = wsmod_turned_plant(set_id, index, &game) ? wsmod_turned_range(game, ours, &turn)
+                                                                  : wsmod_loosened_range(ours, &turn);
+    if (changed) {
+        memcpy(plant + PLANT_TURN, &turn, sizeof turn);
+    }
+    return changed;
+}
+
+/// Gives the plants of a square's sets our angles (turned_plants) or the game's. This stays, as the job reads the
+/// angles while it runs, on another thread: every square is started through here, so they are right before any job
+/// reads them, and the off switch has every square started again.
 ///
 /// @param square  The square.
-/// @param any     True for any direction, false for the game's angles.
-static void turn_plants(const uint8_t* square, const bool any) {
+/// @param ours    True for our angles, false for the game's.
+static void turn_plants(const uint8_t* square, const bool ours) {
     uint8_t* const* sets = (uint8_t* const*)(square + SQUARE_SETS);
     for (size_t slot = 0; slot < LAYERS * SETS_PER_LAYER; slot++) {
         const uint8_t* set = sets[slot];
@@ -115,23 +134,18 @@ static void turn_plants(const uint8_t* square, const bool any) {
         const uint32_t set_id = *(const uint32_t*)(set + SET_ID);
         const uint32_t count = *(const uint32_t*)(set + SET_PLANT_COUNT);
         uint8_t* const* plants = (uint8_t* const*)(set + SET_PLANTS);
+        unsigned changed = 0;
         for (size_t i = 0; i < count && i < MOST_PLANTS; i++) {
-            WSModTurnRange game;
-            if (!wsmod_turned_plant(set_id, i, &game) || plants[i] == nullptr) {
-                continue;
-            }
-            WSModTurnRange turn;
-            memcpy(&turn, plants[i] + PLANT_TURN, sizeof turn);
-            if (!wsmod_turned_range(game, any, &turn)) {
-                continue;
-            }
-            memcpy(plants[i] + PLANT_TURN, &turn, sizeof turn);
-            wsmod_log("foliage: plant %zu of set %u faces %s", i, set_id, any ? "any direction" : "as in the game");
+            changed += plants[i] != nullptr && turn_plant(set_id, i, plants[i], ours);
+        }
+        if (changed > 0) {
+            wsmod_log("foliage: %u of the %u plants of set %u turn %s", changed, count, set_id,
+                      ours ? "more freely" : "as in the game");
         }
     }
 }
 
-/// Replacement for FUN_140381300 (see StartSquare): if it is to start the job, with the listed plants turned and the
+/// Replacement for FUN_140381300 (see StartSquare): if it is to start the job, with the plants' angles changed and the
 /// kept sets' densities lowered.
 ///
 /// @param square  The square of ground, passed through.
@@ -159,8 +173,8 @@ static uint64_t start_square_detour(uint8_t* square) {
 bool wsmod_kept_sets_start() {
     if (!wsmod_game_image_matches_pattern(START_SQUARE_RVA, START_SQUARE_START) ||
         !wsmod_hook_install(START_SQUARE_RVA, (void*)start_square_detour, (void**)&g_real_start_square)) {
-        wsmod_log("foliage: the start of a square's plants cannot be hooked: the density and the curls stay "
-                  "the game's");
+        wsmod_log("foliage: the start of a square's plants cannot be hooked: the density and the plants' "
+                  "directions stay the game's");
         return false;
     }
     return true;
