@@ -1,6 +1,7 @@
 // test_square_limits.c - tests of `foliage`'s `square_limits`, `kept_sets` and `raised_grass`: the numbers written into
 // the game's code, changed by the off switch and the density only while a scene's plants are stopped, the densities of
-// what keeps the game's number, the plants that turn more freely, and the grass that is tipped up
+// what keeps the game's number, the plants that turn more freely, the grass that is tipped up, and the plants left out
+// that come out of a wall
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: a copy of the job's code, a
 // scene with an area of squares, and the function that sets the area.
@@ -12,6 +13,7 @@
 #include "graphics/foliage/kept_sets.h"
 #include "graphics/foliage/raised_grass.h"
 #include "graphics/foliage/square_limits.h"
+#include "graphics/foliage/wall_guard.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
@@ -70,10 +72,27 @@ static uint64_t set_area(uint8_t* scene, const int32_t* area) {
     return 0;
 }
 
-/// The copy of the compares, and set_area.
+/// Stand for the line tests of props, models and buildings, which are only compared.
+static void prop_test() {
+}
+static void model_test() {
+}
+static void building_test() {
+}
+
+/// The copy of the compares, set_area, and the line tests.
 void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
     if (rva == SET_AREA_RVA) {
         return (void*)set_area;
+    }
+    if (rva == 0x3798f0) {
+        return (void*)prop_test;
+    }
+    if (rva == 0x2fe940) {
+        return (void*)model_test;
+    }
+    if (rva == 0x2cde20) {
+        return (void*)building_test;
     }
     if (rva >= TRIES_RVA && rva + length <= TRIES_RVA + sizeof g_tries) {
         return g_tries + (rva - TRIES_RVA);
@@ -148,6 +167,7 @@ static void frame(const int32_t area[4]) {
 static uint64_t (*g_start_square)(uint8_t* square);
 static uint8_t g_sets[4][0x30]; ///< Plant sets: a road's, one it shares with the grass, the grass's own, mushrooms.
 static float g_seen[4]; ///< Their densities when the game's function ran.
+static uint8_t* g_next_result; ///< The result a square gets as its job starts; nullptr if it does not start.
 
 /// Reads or writes a set's density.
 ///
@@ -157,13 +177,17 @@ static float* density(const size_t set) {
     return (float*)(g_sets[set] + 0x28);
 }
 
-/// The game's start of a square's job: notes the densities.
+/// The game's start of a square's job: notes the densities, and starts it if there is a result.
 ///
 /// @param square  The square.
 /// @return 7, to see it handed on.
-static uint64_t game_start_square([[maybe_unused]] uint8_t* square) {
+static uint64_t game_start_square(uint8_t* square) {
     for (size_t i = 0; i < 4; i++) {
         g_seen[i] = *density(i);
+    }
+    if (g_next_result != nullptr) {
+        memcpy(square + 0x360, &g_next_result, sizeof g_next_result);
+        memcpy(square + 0x370, &g_next_result, sizeof g_next_result);
     }
     return 7;
 }
@@ -179,8 +203,26 @@ static void game_resize_points([[maybe_unused]] uint8_t* list, const uint64_t co
     g_resized = count;
 }
 
+static void (*g_stop_square)(uint8_t* square);
+static unsigned g_held; ///< How many times models and buildings are held now.
+static unsigned g_held_as_stopped; ///< That, when the game's function ran.
+
+/// The game's end of a job: gives its result back.
+///
+/// @param square  The square.
+static void game_stop_square(uint8_t* square) {
+    g_held_as_stopped = g_held;
+    memset(square + 0x360, 0, sizeof(void*));
+    memset(square + 0x370, 0, sizeof(void*));
+}
+
 /// Keeps the detour.
 bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
+    if (rva == 0x383760) {
+        g_stop_square = (void (*)(uint8_t*))detour;
+        *original = (void*)game_stop_square;
+        return true;
+    }
     if (rva == 0x389e30) {
         g_resize_points = (void (*)(uint8_t*, uint64_t))detour;
         *original = (void*)game_resize_points;
@@ -325,6 +367,245 @@ static void check_raised(const bool on, const uint64_t count, const bool tips) {
     CHECK(flags == 4);
 }
 
+/// Tells whether a prop has solid parts.
+///
+/// @param prop  The prop.
+/// @return 0 for the one that has none.
+static int32_t prop_is_solid(const uint8_t* prop) {
+    return prop[0x100] == 0;
+}
+
+/// Holds an object.
+///
+/// @param object  The object.
+/// @return 1.
+static uint32_t hold([[maybe_unused]] uint8_t* object) {
+    g_held++;
+    return 1;
+}
+
+/// Lets go of an object.
+///
+/// @param object  The object.
+/// @return 1.
+static uint32_t let_go([[maybe_unused]] uint8_t* object) {
+    CHECK(g_held > 0);
+    g_held--;
+    return 1;
+}
+
+/// Gets the model of a content.
+///
+/// @param content  The content: its table, its model and its building.
+/// @return It.
+static uint8_t* get_model(const uint8_t* content) {
+    return *(uint8_t* const*)(content + 8);
+}
+
+/// Gets the building of a content.
+///
+/// @param content  The content.
+/// @return It.
+static uint8_t* get_building(const uint8_t* content) {
+    return *(uint8_t* const*)(content + 16);
+}
+
+/// Writes a pointer into a stand-in for one of the game's objects.
+///
+/// @param object  The object.
+/// @param offset  Where.
+/// @param value   The pointer.
+static void put(uint8_t* object, const size_t offset, const void* value) {
+    memcpy(object + offset, &value, sizeof value);
+}
+
+/// Writes a number into one.
+///
+/// @param object  The object.
+/// @param offset  Where.
+/// @param value   The number.
+static void put_number(uint8_t* object, const size_t offset, const uint64_t value) {
+    memcpy(object + offset, &value, sizeof value);
+}
+
+static constexpr size_t WALL_PLANTS = 5;
+alignas(8) static uint8_t g_wall_scene[0xa00];
+alignas(8) static uint8_t g_wall_square[0x400];
+alignas(8) static uint8_t g_wall_result[0x600];
+alignas(8) static uint8_t g_wall_placed[5][0x80];
+alignas(8) static uint8_t g_wall_props[3][0x400];
+alignas(8) static uint8_t g_wall_model[0x600];
+alignas(8) static uint8_t g_wall_building[0x140];
+
+/// Makes a square with five plants and three props: a model with a wall at x = 10 and a part that is not shown with one
+/// at x = 20, a building with a wall at x = 30, and one that is not solid. The walls' fronts look to lower x.
+static void make_walls() {
+    alignas(8) static uint8_t lists[0x40];
+    alignas(8) static uint8_t nodes[3][0x20];
+    alignas(8) static uint8_t contents[3][0x20];
+    alignas(8) static uint8_t file[0x500];
+    alignas(8) static uint8_t solid[2][0x40];
+    alignas(8) static uint8_t trees[2][0x10];
+    alignas(8) static uint8_t section[0x1a0];
+    alignas(8) static uint8_t section_file[0x20];
+    alignas(8) static uint8_t section_lists[0x80];
+    alignas(8) static uint8_t plant[0x150];
+    alignas(8) static uint8_t plant_file[0x260];
+    alignas(8) static uint8_t mesh[0x20];
+    alignas(8) static uint8_t points[3][0x4c];
+    static void* prop_table[40];
+    static void* content_table[10];
+    static void* model_table[170];
+    static void* building_table[60];
+    static const float CORNERS[8][3] = {
+            {0, -5, -50}, {0, -5, 50}, {0, 5, -50}, {0, 5, 50}, {10, -5, -50}, {10, -5, 50}, {10, 5, -50}, {10, 5, 50},
+        };
+    static const uint32_t INDICES[12] = {0, 1, 2, 3, 2, 1, 4, 5, 6, 7, 6, 5};
+    static const struct {
+        float split;
+        uint32_t first, count, below[2];
+    } NODES[2] = {{0, 0, 6, {0, 0}}, {0, 6, 6, {0, 0}}};
+    static const uint8_t FLAGS[8] = {2, 0, 2, 0, 1, 0, 1, 0};
+    static const uint8_t SHOWN[1] = {1 << 3};
+    static const uint16_t PARTS[4] = {3, 0, 4, 0};
+    static const float AT_TEN[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1};
+    static const float INTO_THIRTY[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -30, 0, 0, 1};
+    static const float TIP[3] = {-1, 1, 0};
+    static const float UP[3] = {0, 1, 0};
+    // behind the model's wall, in front of it, behind the part that is not shown, behind the building's wall, far off
+    static const float X[5] = {10.5f, 9.5f, 20.5f, 30.5f, 25};
+    const float scale = 1;
+
+    prop_table[14] = (void*)prop_test;
+    prop_table[36] = (void*)prop_is_solid;
+    content_table[7] = (void*)get_model;
+    content_table[8] = (void*)get_building;
+    model_table[0] = building_table[0] = (void*)hold;
+    model_table[1] = building_table[1] = (void*)let_go;
+    model_table[166] = (void*)model_test;
+    building_table[55] = (void*)building_test;
+
+    trees[1][0] = 1; // its first node
+    trees[1][0x0c] = 1; // the part it is for; the other tree is for part 0
+    put_number(solid[1], 0, 2); // the file's second solid shape is the one
+    put(solid[1], 0x08, trees);
+    put(solid[1], 0x18, CORNERS);
+    put(solid[1], 0x28, INDICES);
+    put(solid[1], 0x38, NODES);
+    put_number(file, 0x200, 2);
+    put(file, 0x208, PARTS);
+    put(file, 0x498, solid);
+    put(g_wall_model, 0, model_table);
+    put_number(g_wall_model, 0x30, 1);
+    put(g_wall_model, 0x40, file);
+    memcpy(g_wall_model + 0x50, AT_TEN, sizeof AT_TEN);
+    put_number(g_wall_model, 0x138, 1);
+    put(g_wall_model, 0x410, SHOWN);
+    put_number(g_wall_model, 0x418, sizeof SHOWN);
+    put(g_wall_model, 0x4c8, g_wall_model);
+
+    put(section_lists, 0x40, CORNERS);
+    put(section_lists, 0x60, INDICES);
+    put_number(section_lists, 0x68, 4);
+    put(section_lists, 0x70, FLAGS);
+    put(section_file, 0x10, section_lists);
+    put(section, 0x18, section_file);
+    memcpy(section + 0x80, INTO_THIRTY, sizeof INTO_THIRTY);
+    put(g_wall_building, 0, building_table);
+    put_number(g_wall_building, 0x38, 5);
+    put(g_wall_building, 0xf8, section);
+    put_number(g_wall_building, 0x100, 1);
+
+    put(contents[0], 8, g_wall_model);
+    put(contents[1], 16, g_wall_building);
+    put(contents[2], 8, g_wall_model);
+    for (size_t i = 0; i < 3; i++) {
+        put(contents[i], 0, content_table);
+        put(g_wall_props[i], 0, prop_table);
+        put(g_wall_props[i], 0x30, contents[i]);
+        put_number(g_wall_props[i], 0x4c, 1);
+        put(nodes[i], 0x08, g_wall_props[i]);
+        put(nodes[i], 0x18, i < 2 ? nodes[i + 1] : nullptr);
+    }
+    g_wall_props[2][0x100] = 1; // not solid
+    put(lists, 0x30, nodes[0]);
+
+    memcpy(points[1], TIP, sizeof TIP);
+    put_number(mesh, 0x18, 3);
+    put(plant_file, 0x258, mesh);
+    put_number(plant, 0x24, 2);
+    put(plant, 0x50, plant_file);
+    put(plant, 0x138, points);
+    for (size_t i = 0; i < WALL_PLANTS; i++) {
+        memcpy(g_wall_placed[i] + 0x10, &X[i], sizeof X[i]);
+        memcpy(g_wall_placed[i] + 0x20, UP, sizeof UP);
+        memcpy(g_wall_placed[i] + 0x64, &scale, sizeof scale);
+        put(g_wall_placed[i], 0x70, plant);
+    }
+    put(g_wall_result, 0x68, g_wall_placed);
+    put_number(g_wall_result, 0x70, WALL_PLANTS);
+    put(g_wall_scene, 0x9f8, g_wall_result);
+    put(g_wall_square, 0, g_wall_scene);
+    put(g_wall_square, 0x18, lists);
+    put_number(g_wall_square, 0x24, 0x10);
+    put_number(g_wall_square, 0x310, 1);
+}
+
+/// Grows the square and tells which plants were left out; they are put back.
+///
+/// @return A bit for each.
+static unsigned grow_walls() {
+    CHECK(g_start_square(g_wall_square) == 7);
+    g_resize_points(g_wall_result + 0x10, 12);
+    unsigned left_out = 0;
+    for (size_t i = 0; i < WALL_PLANTS; i++) {
+        const float one = 1;
+        float scale;
+        memcpy(&scale, g_wall_placed[i] + 0x64, sizeof scale);
+        CHECK(scale == 1 || (scale > 0 && scale < 0.001f));
+        left_out |= (unsigned)(scale < 1) << i;
+        memcpy(g_wall_placed[i] + 0x64, &one, sizeof one);
+    }
+    return left_out;
+}
+
+/// Checks which plants are left out, and that models and buildings are held while the job runs and no longer.
+static void check_walls() {
+    make_walls();
+    wsmod_raised_grass_frame(false);
+    g_next_result = g_wall_result;
+    CHECK(grow_walls() == 0 && g_held == 0); // not started
+    game_stop_square(g_wall_square);
+
+    wsmod_wall_guard_start();
+    wsmod_wall_guard_frame(false, 0, false);
+    CHECK(grow_walls() == 0 && g_held == 0); // switched off
+    g_stop_square(g_wall_square);
+
+    wsmod_wall_guard_frame(true, 0, false);
+    CHECK(grow_walls() == (1u << 0 | 1u << 3) && g_held == 2);
+    CHECK(g_start_square(g_wall_square) == 7 && g_held == 2); // its job runs: nothing is held again
+    g_stop_square(g_wall_square);
+    CHECK(g_held_as_stopped == 2 && g_held == 0); // let go only after the job is over
+    g_stop_square(g_wall_square);
+    CHECK(g_held == 0);
+
+    g_next_result = nullptr; // the job cannot start yet
+    CHECK(g_start_square(g_wall_square) == 7 && g_held == 0);
+    g_next_result = g_wall_result;
+    put_number(g_wall_props[0], 0x4c, 0); // the model is not loaded
+    put_number(g_wall_building, 0x38, 4); // nor the building
+    CHECK(grow_walls() == 0);
+    g_stop_square(g_wall_square);
+    CHECK(g_held == 0);
+    put_number(g_wall_props[0], 0x4c, 1);
+    g_wall_model[0x30] = 0; // no solid parts
+    CHECK(grow_walls() == 0);
+    g_stop_square(g_wall_square);
+    CHECK(g_held == 0);
+    g_next_result = nullptr;
+}
+
 /// Runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -354,6 +635,7 @@ int main() {
     check_raised(true, 12, true);
     check_raised(true, 0, false); // the job starts: the records are the last one's
     check_raised(false, 12, false);
+    check_walls();
 
     frame(NONE);
     frame(AREA);

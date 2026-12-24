@@ -11,6 +11,7 @@
 #include "raised_grass.h"
 #include "square_limits.h"
 #include "square_log.h"
+#include "wall_guard.h"
 
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
@@ -44,6 +45,7 @@ static uint64_t update_area_detour(uint8_t* scene) {
                                                           : g_options.density_percent;
     wsmod_square_limits_frame(scene, now_ms, density_percent);
     wsmod_raised_grass_frame(wsmod_square_limits_raised());
+    wsmod_wall_guard_frame(wsmod_square_limits_raised(), now_ms, g_options.debug_log_squares);
     if (g_options.debug_log_squares) {
         wsmod_square_log_frame(now_ms);
     }
@@ -74,6 +76,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_raised_grass_start();
+    wsmod_wall_guard_start();
     if (g_options.debug_log_squares) {
         wsmod_square_log_start();
     }

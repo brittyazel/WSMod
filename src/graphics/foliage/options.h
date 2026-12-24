@@ -39,9 +39,10 @@ typedef struct {
     "# ground as the game does, and raises that size: no more on roads, and of stones, mushroom caps and other\n" \
     "# solid things only as many as fit side by side. Celestion's flat curls, which all face one way in the\n" \
     "# game, face any direction, and grass whose tufts are all turned alike lies a little less evenly.\n" \
-    "# Grass that lies nearly flat in the game stands up more. The game's clutter density setting still\n" \
-    "# applies. More plants take more of the graphics card's time and memory. While the file wsmod\\foliage_off\n" \
-    "# is in the game folder, the game's own plants are back, to compare.\n"
+    "# Grass that lies nearly flat in the game stands up more, and plants that come out of a wall are left\n" \
+    "# out. The game's clutter density setting still applies. More plants take more of the graphics card's time\n" \
+    "# and memory. While the file wsmod\\foliage_off is in the game folder, the game's own plants are back, to\n" \
+    "# compare.\n"
 
 /// The text of the [foliage] section for a new settings.ini, without the [foliage] line. It reads back as the defaults;
 /// a test checks that.
@@ -53,7 +54,7 @@ typedef struct {
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_FOLIAGE_DIAGNOSTICS_SETTINGS \
     "# yes = log every 10 seconds how many squares of plants were built, how many are bigger than the game allows,\n" \
-    "# their size and how long they took\n" \
+    "# their size and how long they took, and how many plants were left out as they came out of a wall\n" \
     "debug_log_squares = no\n" \
     "# yes = while the file wsmod\\foliage_density.txt is there, use the number in it instead of density_percent,\n" \
     "# looked at once a second, to try densities while the game runs\n" \

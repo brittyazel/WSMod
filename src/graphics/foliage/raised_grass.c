@@ -6,6 +6,7 @@
 #include "raised_grass.h"
 
 #include "grass_lean.h"
+#include "wall_guard.h"
 
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
@@ -135,13 +136,17 @@ static void raise_grass(uint8_t* result) {
     atomic_fetch_add(&g_raised, raised);
 }
 
-/// Replacement for FUN_140389e30 (see ResizePoints): the grass first, when the plants are placed.
+/// Replacement for FUN_140389e30 (see ResizePoints): when the plants are placed, the grass is tipped up first and those
+/// that come out of a wall are left out.
 ///
 /// @param list   The list, passed through.
 /// @param count  Its new length, passed through.
 static void resize_points_detour(uint8_t* list, const uint64_t count) {
     if (count > 0 && atomic_load(&g_on)) {
         raise_grass(list - RESULT_POINTS);
+    }
+    if (count > 0) {
+        wsmod_wall_guard_placed(list - RESULT_POINTS);
     }
     g_real_resize_points(list, count);
 }

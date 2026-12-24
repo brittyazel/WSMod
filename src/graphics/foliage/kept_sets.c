@@ -9,6 +9,7 @@
 #include "raised_grass.h"
 #include "square_limits.h"
 #include "turned_plants.h"
+#include "wall_guard.h"
 
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
@@ -149,26 +150,27 @@ static void turn_plants(const uint8_t* square, const bool ours) {
     }
 }
 
-/// Replacement for FUN_140381300 (see StartSquare): if it is to start the job, with the plants' angles changed and the
-/// kept sets' densities lowered.
+/// Replacement for FUN_140381300 (see StartSquare): if it is to start the job, with the plants' angles changed, the
+/// solid things around it noted and the kept sets' densities lowered.
 ///
 /// @param square  The square of ground, passed through.
 /// @return What the game's returned.
 static uint64_t start_square_detour(uint8_t* square) {
-    const uint32_t sixteenths = wsmod_square_limits_sixteenths();
     const bool runs = *(void* const*)(square + SQUARE_JOB) != nullptr;
     if (runs) {
         return g_real_start_square(square);
     }
     turn_plants(square, wsmod_square_limits_raised());
-    if (sixteenths == WSMOD_SQUARE_GAME_SIXTEENTHS) {
-        return g_real_start_square(square);
-    }
+    wsmod_wall_guard_starting(square);
     LoweredDensity lowered[LAYERS * SETS_PER_LAYER];
-    const size_t count = lower_kept(square, sixteenths, lowered);
+    const uint32_t sixteenths = wsmod_square_limits_sixteenths();
+    const size_t count = sixteenths != WSMOD_SQUARE_GAME_SIXTEENTHS ? lower_kept(square, sixteenths, lowered) : 0;
     const uint64_t returned = g_real_start_square(square);
     for (size_t i = 0; i < count; i++) {
         *lowered[i].density = lowered[i].was;
+    }
+    if (*(void* const*)(square + SQUARE_JOB) == nullptr) {
+        wsmod_wall_guard_stopped(square); // it did not start yet
     }
     return returned;
 }

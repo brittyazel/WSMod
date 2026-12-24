@@ -9,7 +9,7 @@
 // stones only as many as fit (kept_sets). No draw is added, only bigger ones. Celestion's small flat curls, which all
 // face one way in the game and nearly vanish seen from the side, face any direction, and grass whose tufts are all
 // turned alike lies a little less evenly (turned_plants). Grass whose models lie nearly flat stands up more
-// (raised_grass).
+// (raised_grass). Plants that come out of a wall are left out (wall_guard).
 //
 // Hooks FUN_140355bf0 (build 16042), which works out each frame which squares of a scene have plants, for the off
 // switch (while the file wsmod\foliage_off is there, the game's own numbers are back) and for trying densities while
