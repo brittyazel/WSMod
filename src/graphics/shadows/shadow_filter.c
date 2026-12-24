@@ -14,7 +14,6 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/pass_state.h"
-#include "../../platform/d3d11/shade.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/log.h"
 #include "../../utils/frame_fresh.h"
@@ -57,7 +56,7 @@ typedef struct {
     float scenery_window[4]; // the same two for the scenery map
     float scenery_depth[2];
     float reach; // cb1[14].w for how far shadows show: 1 over the distance squared
-    float sunlit_sky; // the share of the sky's light left where the sun shines (d3d11/shade)
+    float unused;
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
@@ -390,7 +389,6 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
     FilterSettings values = g_res.values;
     values.characters = maps->characters.view ? 1.0f : 0.0f;
     values.scenery = maps->scenery.view ? 1.0f : 0.0f;
-    values.sunlit_sky = 1.0f / wsmod_shade_times(GetTickCount64());
     memcpy(values.character_window, maps->characters.window, sizeof values.character_window);
     memcpy(values.character_depth, maps->characters.depth, sizeof values.character_depth);
     memcpy(values.scenery_window, maps->scenery.window, sizeof values.scenery_window);
@@ -513,7 +511,6 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMap
         run_passes(c, maps, &gbuffer);
         wsmod_lighting_gbuffer_bind(c);
         g_worked_ms = GetTickCount64();
-        wsmod_shade_ready(WSMOD_SHADE_SHADOWS, g_worked_ms);
         if (!g_said_filter) {
             g_said_filter = true;
             wsmod_log("shadows: filtering the sun's shadows at %ux%u (radius %.0f cm, %.1f cm more a metre from what "

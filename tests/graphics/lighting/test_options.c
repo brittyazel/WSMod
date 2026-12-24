@@ -44,8 +44,7 @@ static void test_lights() {
     CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.debug_tune &&
         !options.fog_overhead && options.sky_brightness_percent == 85 && options.sky_haze_percent == 30 &&
         options.moon_saturation_percent == 10 &&
-        options.sun_from_sky_percent == 10 && options.sky_percent == 100 && options.shade_percent == 130 &&
-        options.lamp_night_percent == 125 &&
+        options.sun_from_sky_percent == 10 && options.sky_percent == 100 && options.lamp_night_percent == 125 &&
         options.lamp_day_percent == 50 && options.lamp_reach_percent == 115);
     CHECK(rejects("lighting", read_lighting, "sun_from_sky_percent = 101\n", "line 2: sun_from_sky_percent"));
     CHECK(rejects("lighting", read_lighting, "sky_percent = 24\n", "line 2: sky_percent"));
@@ -55,22 +54,20 @@ static void test_lights() {
         "line 2: sky_brightness_percent"));
     CHECK(rejects("lighting", read_lighting, "moon_saturation_percent = 101\n",
         "line 2: moon_saturation_percent"));
-    CHECK(rejects("lighting", read_lighting, "shade_percent = 99\n", "line 2: shade_percent"));
     CHECK(rejects("lighting", read_lighting, "sky_haze_percent = 101\n", "line 2: sky_haze_percent"));
     CHECK(rejects("lighting", read_lighting, "lamp_day_percent = 401\n", "line 2: lamp_day_percent"));
     CHECK(rejects("lighting", read_lighting, "lamp_reach_percent = 99\n", "line 2: lamp_reach_percent"));
     CHECK(rejects("lighting", read_lighting, "lamp_reach_percent = 201\n", "line 2: lamp_reach_percent"));
     static const char all[] =
         "sun_from_sky_percent = 0\nsky_percent = 50\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
-        "shade_percent = 150\nmoon_saturation_percent = 80\nsky_haze_percent = 40\n"
-        "sky_brightness_percent = 60\nfog_overhead = yes\n"
+        "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\nfog_overhead = yes\n"
         "lamp_reach_percent = 125\ndebug_tune = yes\n";
     CHECK(read_options("lighting", all, read_lighting, &options, err, sizeof err) && options.debug_tune &&
         options.fog_overhead);
     const WSModLightBalance balance = wsmod_lighting_balance(&options);
     CHECK(balance.sun_from_sky == 0.0f && balance.sky == 0.5f && balance.lamp_reach == 1.25f &&
         balance.lamp_night == 3.0f && balance.lamp_day == 0.0f &&
-        balance.fog_to_view && balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f && balance.shade == 1.5f &&
+        balance.fog_to_view && balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
         wsmod_lighting_constants(&options, false).sky_brightness == 0.6f);
 }
 

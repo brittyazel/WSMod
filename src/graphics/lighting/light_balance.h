@@ -26,7 +26,6 @@ typedef struct {
     float sun_from_sky; ///< The share of the sky's sunward light that the sun gets, 0 to 1.
     float moon_saturation; ///< How much of its colour the moonlight keeps, 0 (grey) to 1.
     float sky; ///< The share of the rest of the sky's light that stays, 0 to 1.
-    float shade; ///< How many times as strong the sky's light is by day where the sun does not reach, 1 or more.
     bool fog_to_view; ///< The haze goes by the view distance.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
     float lamp_night; ///< How many times as strong lamps are at night.
@@ -53,13 +52,6 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 /// @param block    A copy of the block; changed.
 /// @param balance  How.
 void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance);
-
-/// Call to make a scene's sky light stronger, everywhere: where the sun shines, shadows takes it away again
-/// (d3d11/shade).
-///
-/// @param block  A copy of the block; changed.
-/// @param times  How many times as strong.
-void wsmod_strengthen_sky(float block[WSMOD_SUN_BLOCK_FLOATS], float times);
 
 /// Call to move a scene's haze away by the view distance: far enough that where the world stops being drawn it hides
 /// about a tenth, whatever that distance is. It is never brought nearer than the game's. Haze indoors (a cave's), that

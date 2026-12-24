@@ -24,7 +24,6 @@ typedef struct {
     uint32_t sun_from_sky_percent; ///< How much of the sky's sunward light the sun gets instead.
     uint32_t moon_saturation_percent; ///< How much of its colour the moonlight keeps.
     uint32_t sky_percent; ///< How much of the rest of the sky's light stays.
-    uint32_t shade_percent; ///< How strong the sky's light is by day where the sun does not reach.
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
     bool fog_overhead; ///< Haze over what is high up too, as in the game; otherwise only by distance along the ground.
@@ -53,9 +52,6 @@ typedef struct {
 #define WSMOD_LIGHTING_MIN_SKY_PERCENT 25
 #define WSMOD_LIGHTING_MAX_SKY_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_PERCENT 100
-#define WSMOD_LIGHTING_MIN_SHADE_PERCENT 100
-#define WSMOD_LIGHTING_MAX_SHADE_PERCENT 200
-#define WSMOD_LIGHTING_DEFAULT_SHADE_PERCENT 130
 #define WSMOD_LIGHTING_MIN_SKY_BRIGHTNESS_PERCENT 50
 #define WSMOD_LIGHTING_MAX_SKY_BRIGHTNESS_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT 85
@@ -94,9 +90,6 @@ typedef struct {
     "# how much of the rest of the sky's light stays, in percent (25 to 100); the sun makes up for it, so lower =\n" \
     "# darker shadows, 100 = the game's\n" \
     "sky_percent = 100\n" \
-    "# how strong the sky's light is by day where the sun does not reach, as under trees, in percent (100 to 200);\n" \
-    "# sunlit places stay as they are. Only with shadows and ssao on; 100 = as everywhere\n" \
-    "shade_percent = 130\n" \
     "# how bright a bright sky is behind its clouds, in percent of the game's (50 to 100); lower = clouds stand out\n" \
     "# more. A dark sky stays as it is\n" \
     "sky_brightness_percent = 85\n" \

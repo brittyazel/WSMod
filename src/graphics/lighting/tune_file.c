@@ -57,12 +57,11 @@ bool wsmod_lighting_tune(const uint64_t now_ms, const WSModLightingOptions* sett
         return false;
     }
     *options = read;
-    wsmod_log("lighting: tuned: sun_from_sky_percent %u, moon_saturation_percent %u, sky_percent %u, shade_percent %u, "
+    wsmod_log("lighting: tuned: sun_from_sky_percent %u, moon_saturation_percent %u, sky_percent %u, "
               "sky_brightness_percent %u, sky_haze_percent %u, fog_overhead %s, lamp_night_percent %u, "
               "lamp_day_percent %u, lamp_reach_percent %u, highlight_start_percent %u, bloom_limit_percent %u",
-              read.sun_from_sky_percent, read.moon_saturation_percent, read.sky_percent, read.shade_percent,
-              read.sky_brightness_percent, read.sky_haze_percent, read.fog_overhead ? "yes" : "no",
-              read.lamp_night_percent, read.lamp_day_percent, read.lamp_reach_percent, read.highlight_start_percent,
-              read.bloom_limit_percent);
+              read.sun_from_sky_percent, read.moon_saturation_percent, read.sky_percent, read.sky_brightness_percent,
+              read.sky_haze_percent, read.fog_overhead ? "yes" : "no", read.lamp_night_percent,
+              read.lamp_day_percent, read.lamp_reach_percent, read.highlight_start_percent, read.bloom_limit_percent);
     return true;
 }

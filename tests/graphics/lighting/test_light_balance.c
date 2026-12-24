@@ -121,23 +121,6 @@ static void test_shade_gets_darker() {
     }
 }
 
-/// The sky's light made stronger is so by as much in every direction and colour, and nothing else changes.
-static void test_stronger_sky() {
-    float before[WSMOD_SUN_BLOCK_FLOATS];
-    fill(before);
-    float block[WSMOD_SUN_BLOCK_FLOATS];
-    memcpy(block, before, sizeof block);
-    wsmod_strengthen_sky(block, 1.3f);
-    static const float normals[][3] = {{0, 1, 0}, {0, -1, 0}, {0.48f, 0.6f, 0.64f}};
-    for (size_t i = 0; i < sizeof normals / sizeof normals[0]; i++) {
-        for (unsigned colour = 0; colour < 3; colour++) {
-            const float was = wsmod_sky_light(before, colour, normals[i]);
-            CHECK(same(wsmod_sky_light(block, colour, normals[i]), 1.3f * was));
-        }
-    }
-    CHECK(memcmp(&block[0x24], &before[0x24], (WSMOD_SUN_BLOCK_FLOATS - 0x24) * sizeof *block) == 0);
-}
-
 /// Left as they are: any block when nothing is asked for, one from indoors, and the shape of a sky that is darker
 /// towards the sun.
 static void test_left_alone() {
@@ -298,7 +281,6 @@ int main() {
     test_sky_light();
     test_sun_from_sky();
     test_shade_gets_darker();
-    test_stronger_sky();
     test_left_alone();
     test_lamps();
     test_daylight();

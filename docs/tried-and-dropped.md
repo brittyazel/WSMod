@@ -121,6 +121,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   the picture above white). It costs about 60 MB of video memory at 3440x1440; its GPU time was not measured, nor was
   it run on Windows. The code is on the maintainer's local branch `lighting-experiment`. Retry only for something that
   needs the light above white, and never by dimming what the game draws bright.
+- **More of the sky's light in the shade only** (2026-12-23, `lighting`'s `shade_percent`, 130). The sky's light at 135%
+  everywhere made the shade under trees brighter but blew out sunlit grass, so this made it 30% stronger and had
+  `shadows` take that away again where the sun shines, through the ambient-occlusion slot `ssao` has the game read. It
+  cost no draws, but tied three features together and worked against what `lighting` is for, a sun that stands out from
+  the shade. Without it the maintainer found the light under the canopy good. If that shade seems too dark, try
+  `ssao`'s `strength` first.
 
 - **The characters' shadows on the water's surface** (2026-12-22). The characters near the player are taken out of the
   game's shadow map, and only our filter reads the map they are in instead. The water is lit by a `LightSunSkyPS` of
