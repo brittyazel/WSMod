@@ -56,7 +56,7 @@ cbuffer Filter : register(b2) {
     float4 scenery_window; // as the characters'
     float2 scenery_depth;
     float reach; // light[14].w for how far shadows show; never less far than the game's
-    float unused;
+    float ambient_in_shade; // as `ambient`, for a character's shadow where it stands in another
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -584,13 +584,13 @@ float4 blocks_ps(const float4 position : SV_Position) : SV_Target {
         said.z = block_around(scenery_map, scenery_overview, scenery_window, places.around, low, high, off_m, ring);
     }
     [branch] if (!is_lit(said.z) && !is_mixed(said.z) && said_share(said.z) > 0.99) {
-        said.xy = say_shaded(1); // a full shadow from the scenery takes all that a shadow can: no need to look
+        said.x = say_shaded(1); // a full shadow from the scenery takes all that the game's map could: no need to look
     } else {
         said.x = block_in(shadow_map, places.game, low, high, off_m, ring);
-        [branch] if (characters > 0) {
-            said.y = block_around(character_map, character_overview, character_window, places.character, low, high,
-                                  off_m, ring);
-        }
+    }
+    [branch] if (characters > 0) { // (in the shade too, where a character's takes more)
+        said.y = block_around(character_map, character_overview, character_window, places.character, low, high, off_m,
+                              ring);
     }
     return said;
 }
@@ -764,7 +764,8 @@ Shares settled(const float3 said) {
 /// The pixel's shadow, and the share of the sky light left: `ambient` of it taken by the same shadow, but only for what
 /// casts it from at most ambient_height_m off the surface (characters, not tree canopies), and none of the game's baked
 /// shadow; or by a character's (the character map) or what stands around the player (the scenery map), whichever leaves
-/// least.
+/// least. In the shade a character's takes more, `ambient_in_shade`: there is no sun there for it to take, and by
+/// `ambient` alone it hardly showed.
 ///
 /// @param shares  How lit it is by each map.
 /// @param baked   The game's shadow for beyond the reach.
@@ -776,9 +777,11 @@ float2 result_of(const Shares shares, const float baked, const float3 view) {
     // what is high up fades out of the scenery's shadow in the sunlight too: it is in the game's map there
     const float around = 1 - (1 - shares.around.x) * shares.around.y;
     const float lit = min(shares.game.x, min(shares.character, around));
-    const float taken = max((1 - shares.game.x) * shares.game.y, 1 - min(shares.character, around));
+    const float taken = ambient * max((1 - shares.game.x) * shares.game.y, 1 - around);
+    const float in_shade = 1 - min(shares.game.x, around);
+    const float character_takes = lerp(ambient, ambient_in_shade, in_shade) * (1 - shares.character);
     const float shadow_here = lerp(lit, baked, fade);
-    return float2(shadow_here, lerp(1 - ambient * taken, 1, fade));
+    return float2(shadow_here, lerp(1 - max(taken, character_takes), 1, fade));
 }
 
 /// The pixel's shadow, and the share of the sky light left (result_of), looked up in the maps only where the pixel's
@@ -805,7 +808,7 @@ float4 filter_ps(const float4 position : SV_Position) : SV_Target {
             shares.around = shadow_from(scenery_map, places.around, said.z, turn, grainy);
         }
         const bool more = (1 - shares.around.x) * shares.around.y < 1;
-        // (a full shadow from the scenery takes all that a shadow can: nothing is left for the other maps to add)
+        // (a full shadow from the scenery takes all that the game's map could: only a character's takes more in it)
         [branch] if (is_mixed(said.x)) {
             shares.game = float2(0, 0);
             [branch] if (more) {
@@ -813,10 +816,7 @@ float4 filter_ps(const float4 position : SV_Position) : SV_Target {
             }
         }
         [branch] if (is_mixed(said.y)) {
-            shares.character = 0;
-            [branch] if (more) {
-                shares.character = shadow_from(character_map, places.character, said.y, turn, grainy).x;
-            }
+            shares.character = shadow_from(character_map, places.character, said.y, turn, grainy).x;
         }
         // on a steep face what is partly lit is averaged too: it grazes the light, and shades itself here and there;
         // and all of a character's, whose triangles are small: at an edge between two the slope is a guess

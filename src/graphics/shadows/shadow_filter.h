@@ -45,9 +45,10 @@ typedef struct {
 /// @param context1    Its immediate context's ID3D11DeviceContext1, for constant buffers bound with an offset. May be
 ///                    nullptr.
 /// @param ambient     How much of the sky's light a shadow takes away (0-1).
+/// @param ambient_in_shade  How much a character's takes where it stands in the shade.
 /// @param distance_m  How far from the camera shadows show (shadow_distance_m).
 void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, float ambient,
-                                     float distance_m);
+                                     float ambient_in_shade, float distance_m);
 
 /// At a lighting draw that reads the map: if it reads the hardware depth and lights the whole target, works the shadow
 /// out (as needed), puts it into the G-buffer's copy and gives the draw that (d3d11/lighting_gbuffer).

@@ -62,6 +62,8 @@ static constexpr GUID READS_SHADOW_GUID = {
 
 /// How much of the sky's light a shadow takes away, 0 to 1.
 static constexpr float AMBIENT = WSMOD_SHADOWS_DARKNESS_PERCENT / 100.0f;
+/// How much a character's takes where it stands in the shade.
+static constexpr float AMBIENT_IN_SHADE = WSMOD_SHADOWS_SHADE_DARKNESS_PERCENT / 100.0f;
 
 // settings, fixed after apply
 static float g_distance_m; // shadow_distance_m: how far from the camera shadows show
@@ -235,7 +237,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
     wsmod_shadow_cost_device_made(device);
-    wsmod_shadow_filter_device_made(device, g_context1, AMBIENT, g_distance_m);
+    wsmod_shadow_filter_device_made(device, g_context1, AMBIENT, AMBIENT_IN_SHADE, g_distance_m);
     wsmod_shadow_characters_device_made(device, immediate);
     wsmod_shadow_lighting_device_made(device, g_context1);
 }

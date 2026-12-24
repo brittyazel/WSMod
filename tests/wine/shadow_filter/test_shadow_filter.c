@@ -365,7 +365,7 @@ int main() {
     g_context_methods.OMSetBlendState = set_blend;
     g_context_methods.UpdateSubresource = update;
 
-    wsmod_shadow_filter_device_made((ID3D11Device*)&g_device, nullptr, 0.3f, 70.0f);
+    wsmod_shadow_filter_device_made((ID3D11Device*)&g_device, nullptr, 0.1f, 0.3f, 70.0f);
     light(1, 1, 2); // both maps are new
     light(2, 1, 1); // a frame that draws the game's map: only the characters' is new
     light(3, 2, 2); // one that uses it again

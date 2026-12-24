@@ -25,6 +25,9 @@
 /// strong lighting makes the sun and how much ssao darkens. Fully only with ssao on, which draws the shaders that apply
 /// it.
 #define WSMOD_SHADOWS_DARKNESS_PERCENT 10
+/// The same for a character's shadow where it stands in the shade, which has no sun for it to take: at 10 it hardly
+/// showed there.
+#define WSMOD_SHADOWS_SHADE_DARKNESS_PERCENT 20
 
 /// The keys of the [shadows] section, ending with a nullptr.
 extern const char* const WSMOD_SHADOWS_KEYS[];

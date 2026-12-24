@@ -37,6 +37,7 @@
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static float g_ambient; // how much of the sky's light a shadow takes away
+static float g_ambient_in_shade; // and a character's where it stands in the shade
 static float g_distance_m; // shadow_distance_m
 static float g_far_depth = 1.0f; // nothing there, for the game's comparison: the character map is cleared to it
 
@@ -56,7 +57,7 @@ typedef struct {
     float scenery_window[4]; // the same two for the scenery map
     float scenery_depth[2];
     float reach; // cb1[14].w for how far shadows show: 1 over the distance squared
-    float unused;
+    float ambient_in_shade; // as ambient, for a character's shadow in another
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
@@ -262,6 +263,7 @@ static bool have_sampler(ID3D11SamplerState* game) {
             .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
             .ambient_height_m = AMBIENT_HEIGHT_M, .character_radius_m = CHARACTER_RADIUS_M,
             .character_penumbra_per_m = CHARACTER_PENUMBRA_PER_M, .reach = 1.0f / (g_distance_m * g_distance_m),
+            .ambient_in_shade = g_ambient_in_shade,
         };
     g_res.values = values;
     g_res.values_set = false; // sent with the filter's next passes
@@ -574,10 +576,11 @@ void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* c) {
 
 /// Keeps them.
 void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, const float ambient,
-                                     const float distance_m) {
+                                     const float ambient_in_shade, const float distance_m) {
     g_device = device;
     g_context1 = context1;
     g_ambient = ambient;
+    g_ambient_in_shade = ambient_in_shade;
     g_distance_m = distance_m;
 }
 
