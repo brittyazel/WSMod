@@ -54,6 +54,9 @@ SamplerState smooth : register(s10); // bilinear, clamped
 #define LOW_AIR 0.005 // what the air counts below none_below_m
 #define FADE_FROM 0.7 // the share of reach_m from which the air counts less and less
 #define SUN_FULL 0.5 // a sun this bright gives beams their full brightness
+// a weaker light's are weaker than it by this power: Celestion's moon, at 0.18, gives them 29% and not 37%, which looked
+// a bit too strong to be real
+#define WEAKER 1.22
 #define WHITENESS 0.25 // how much of the sun's colour beams lose
 #define EDGE 0.1 // things further apart than this share of their distance do not share their beams
 // Beams show only towards the sun: in full where the angle to it has a cosine of SEEN_FULL (32 degrees), and not at all
@@ -353,7 +356,7 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     const float brightest = max(max(sun.r, sun.g), max(sun.b, 0.001));
     // (how bright to the eye: by its strongest colour a night's deep blue moon would count for as much as the sun)
     const float luminance = dot(sun, float3(0.2125, 0.7154, 0.0721));
-    const float3 color = lerp(sun / brightest, 1, WHITENESS) * saturate(luminance / SUN_FULL);
+    const float3 color = lerp(sun / brightest, 1, WHITENESS) * pow(saturate(luminance / SUN_FULL), WEAKER);
     // (where shadows are lifted, as indoors, the light is not the sun's)
     return float4(color * amount * seen * strength * SCALE * (1 - saturate(light[8].w)), 1);
 }
