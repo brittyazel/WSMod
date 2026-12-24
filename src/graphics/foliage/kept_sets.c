@@ -6,6 +6,7 @@
 #include "kept_sets.h"
 
 #include "kept_lists.h"
+#include "raised_grass.h"
 #include "square_limits.h"
 #include "turned_plants.h"
 
@@ -118,8 +119,8 @@ static bool turn_plant(const uint32_t set_id, const size_t index, uint8_t* plant
     return changed;
 }
 
-/// Gives the plants of a square's sets our angles (turned_plants) or the game's. This stays, as the job reads the
-/// angles while it runs, on another thread: every square is started through here, so they are right before any job
+/// Gives the plants of a square's sets our angles (turned_plants, raised_grass) or the game's. This stays, as the job
+/// reads them while it runs, on another thread: every square is started through here, so they are right before any job
 /// reads them, and the off switch has every square started again.
 ///
 /// @param square  The square.
@@ -136,7 +137,10 @@ static void turn_plants(const uint8_t* square, const bool ours) {
         uint8_t* const* plants = (uint8_t* const*)(set + SET_PLANTS);
         unsigned changed = 0;
         for (size_t i = 0; i < count && i < MOST_PLANTS; i++) {
-            changed += plants[i] != nullptr && turn_plant(set_id, i, plants[i], ours);
+            if (plants[i] != nullptr) {
+                changed += turn_plant(set_id, i, plants[i], ours);
+                wsmod_raised_grass_prepare(plants[i], ours);
+            }
         }
         if (changed > 0) {
             wsmod_log("foliage: %u of the %u plants of set %u turn %s", changed, count, set_id,

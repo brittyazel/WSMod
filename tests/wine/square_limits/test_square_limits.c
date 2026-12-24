@@ -1,6 +1,6 @@
-// test_square_limits.c - tests of `foliage`'s `square_limits` and `kept_sets`: the numbers written into the game's
-// code, changed by the off switch and the density only while a scene's plants are stopped, the densities of what
-// keeps the game's number, and the plants that turn more freely
+// test_square_limits.c - tests of `foliage`'s `square_limits`, `kept_sets` and `raised_grass`: the numbers written into
+// the game's code, changed by the off switch and the density only while a scene's plants are stopped, the densities of
+// what keeps the game's number, the plants that turn more freely, and the grass that is tipped up
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: a copy of the job's code, a
 // scene with an area of squares, and the function that sets the area.
@@ -10,6 +10,7 @@
 
 #include "support/check.h"
 #include "graphics/foliage/kept_sets.h"
+#include "graphics/foliage/raised_grass.h"
 #include "graphics/foliage/square_limits.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
@@ -167,8 +168,24 @@ static uint64_t game_start_square([[maybe_unused]] uint8_t* square) {
     return 7;
 }
 
+static void (*g_resize_points)(uint8_t* list, uint64_t count);
+static uint64_t g_resized; ///< What the game's function was last given.
+
+/// The game's function that makes room for the points.
+///
+/// @param list   The list.
+/// @param count  How many points.
+static void game_resize_points([[maybe_unused]] uint8_t* list, const uint64_t count) {
+    g_resized = count;
+}
+
 /// Keeps the detour.
 bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
+    if (rva == 0x389e30) {
+        g_resize_points = (void (*)(uint8_t*, uint64_t))detour;
+        *original = (void*)game_resize_points;
+        return true;
+    }
     CHECK(rva == 0x381300);
     g_start_square = (uint64_t (*)(uint8_t*))detour;
     *original = (void*)game_start_square;
@@ -250,6 +267,64 @@ static void check_turns(const bool any, void* job) {
     }
 }
 
+/// Has a job place a tuft of the long grass and another plant on flat ground, and checks which is tipped up.
+///
+/// @param on     The feature is on.
+/// @param count  The number of points the job makes room for.
+/// @param tips   The grass must be tipped up.
+static void check_raised(const bool on, const uint64_t count, const bool tips) {
+    alignas(8) static uint8_t result[0x600];
+    alignas(8) static uint8_t plants[2][0x58];
+    alignas(8) static uint8_t placed[2][0x80];
+    static const wchar_t* const PATHS[2] = {L"Art\\Clutter_Galeras_Grass_001.m3", L"Art\\Clutter_Galeras_Plant_013.m3"};
+    static const wchar_t* const ELLEVAR = L"Art\\Clutter_Ellevar_Grass_000.m3";
+    static const float POSITION[3] = {10, 20, 30};
+    static const float UP[3] = {0, 1, 0};
+    const float scale = 1;
+    const uint64_t placed_count = 2;
+    void* list = placed;
+    memcpy(result + 0x68, &list, sizeof list);
+    memcpy(result + 0x70, &placed_count, sizeof placed_count);
+    for (size_t i = 0; i < 2; i++) {
+        void* plant = plants[i];
+        memcpy(plants[i] + 0x40, &PATHS[i], sizeof PATHS[i]);
+        memcpy(result + 0x120 + 3 * 0x40 + (4 + i) * sizeof plant, &plant, sizeof plant); // the fourth set's last two
+        memcpy(placed[i] + 0x10, POSITION, sizeof POSITION);
+        memcpy(placed[i] + 0x20, UP, sizeof UP);
+        memcpy(placed[i] + 0x64, &scale, sizeof scale);
+        memcpy(placed[i] + 0x70, &plant, sizeof plant);
+    }
+    wsmod_raised_grass_frame(on);
+    g_resize_points(result + 0x10, count);
+    CHECK(g_resized == count);
+    float up[3];
+    memcpy(up, placed[0] + 0x20, sizeof up);
+    CHECK(tips ? up[1] > 0.86f && up[1] < 0.96f && up[2] > 0.2f : up[1] == 1); // 18 to 28 degrees, against its lean
+    CHECK((memcmp(placed[0] + 0x10, POSITION, sizeof POSITION) != 0) == tips);
+    CHECK(memcmp(placed[1] + 0x10, POSITION, sizeof POSITION) == 0 && memcmp(placed[1] + 0x20, UP, sizeof UP) == 0);
+
+    // a grass that stands upright on a slope: tipped up from there, with the flag that has the job look
+    static const float SLOPE[3] = {0.6f, 0.8f, 0};
+    const uint32_t game_flags = 4;
+    uint32_t flags;
+    memcpy(plants[0] + 0x40, &ELLEVAR, sizeof ELLEVAR);
+    memcpy(plants[0] + 0x24, &game_flags, sizeof game_flags);
+    memcpy(plants[1] + 0x24, &game_flags, sizeof game_flags);
+    memcpy(placed[0] + 0x20, SLOPE, sizeof SLOPE);
+    wsmod_raised_grass_prepare(plants[0], on);
+    wsmod_raised_grass_prepare(plants[1], on);
+    memcpy(&flags, plants[0] + 0x24, sizeof flags);
+    CHECK(flags == (on ? 6 : 4));
+    memcpy(&flags, plants[1] + 0x24, sizeof flags);
+    CHECK(flags == 4); // not a grass
+    g_resize_points(result + 0x10, count);
+    memcpy(up, placed[0] + 0x20, sizeof up);
+    CHECK(tips ? up[1] > 0.9f && up[1] < 0.98f : up[1] == SLOPE[1]); // 15 to 25 degrees from upright
+    wsmod_raised_grass_prepare(plants[0], false);
+    memcpy(&flags, plants[0] + 0x24, sizeof flags);
+    CHECK(flags == 4);
+}
+
 /// Runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -274,6 +349,11 @@ int main() {
     make_curls();
     check_turns(false, g_scene);
     check_turns(true, nullptr);
+
+    wsmod_raised_grass_start();
+    check_raised(true, 12, true);
+    check_raised(true, 0, false); // the job starts: the records are the last one's
+    check_raised(false, 12, false);
 
     frame(NONE);
     frame(AREA);

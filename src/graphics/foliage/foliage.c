@@ -8,6 +8,7 @@
 #include "density_tune.h"
 #include "kept_sets.h"
 #include "options.h"
+#include "raised_grass.h"
 #include "square_limits.h"
 #include "square_log.h"
 
@@ -42,6 +43,7 @@ static uint64_t update_area_detour(uint8_t* scene) {
     const uint32_t density_percent = g_options.debug_tune ? wsmod_density_tune(now_ms, g_options.density_percent)
                                                           : g_options.density_percent;
     wsmod_square_limits_frame(scene, now_ms, density_percent);
+    wsmod_raised_grass_frame(wsmod_square_limits_raised());
     if (g_options.debug_log_squares) {
         wsmod_square_log_frame(now_ms);
     }
@@ -71,6 +73,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("foliage: the plants' update cannot be hooked: foliage_off is only read when the game starts");
         return;
     }
+    wsmod_raised_grass_start();
     if (g_options.debug_log_squares) {
         wsmod_square_log_start();
     }

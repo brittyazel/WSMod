@@ -38,9 +38,10 @@ typedef struct {
     "# sparsely in most places, and stops when a square reaches a fixed size. This grows more of them, on the same\n" \
     "# ground as the game does, and raises that size: no more on roads, and of stones, mushroom caps and other\n" \
     "# solid things only as many as fit side by side. Celestion's flat curls, which all face one way in the\n" \
-    "# game, face any direction, and grass whose tufts are all turned alike lies a little less evenly. The\n" \
-    "# game's clutter density setting still applies. More plants take more of the graphics card's time and memory.\n" \
-    "# While the file wsmod\\foliage_off is in the game folder, the game's own plants are back, to compare.\n"
+    "# game, face any direction, and grass whose tufts are all turned alike lies a little less evenly.\n" \
+    "# Grass that lies nearly flat in the game stands up more. The game's clutter density setting still\n" \
+    "# applies. More plants take more of the graphics card's time and memory. While the file wsmod\\foliage_off\n" \
+    "# is in the game folder, the game's own plants are back, to compare.\n"
 
 /// The text of the [foliage] section for a new settings.ini, without the [foliage] line. It reads back as the defaults;
 /// a test checks that.
