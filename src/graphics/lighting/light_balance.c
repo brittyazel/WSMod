@@ -163,7 +163,7 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
 
 /// Multiplies all three alike, so the room keeps its colours.
 void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
-    const float strength = balance->room_night + (1.0f - balance->room_night) * day;
+    const float strength = balance->room_night + (balance->room_day - balance->room_night) * day;
     for (size_t colour = 0; colour < 3; colour++) {
         for (size_t i = 0; i < SKY_NUMBERS; i++) {
             block[SKY + colour * SKY_COLOUR_STRIDE + i] *= strength;

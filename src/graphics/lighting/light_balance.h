@@ -28,7 +28,8 @@ typedef struct {
     float sky; ///< The share of the rest of the sky's light that stays, 0 to 1.
     bool fog_to_view; ///< The haze goes by the view distance.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
-    float room_night; ///< How many times as strong the light of a room itself is at night; by day it stays.
+    float room_night; ///< How many times as strong the light of a room itself is at night.
+    float room_day; ///< And by day.
     float lamp_night; ///< How many times as strong lamps are at night.
     float lamp_day; ///< And by day.
     float lamp_reach; ///< How many times as far lamps reach.
@@ -55,8 +56,8 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 /// @param balance  How.
 void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance);
 
-/// Call to dim a room's own light at night: the game's is the same day and night, right at noon and at midnight nearly
-/// twice as bright as the ground outside.
+/// Call to dim a room's own light, most at night: the game's is the same day and night, in Celestion at noon brighter
+/// than the shade outside, and at midnight nearly twice as bright as the ground there.
 ///
 /// @param block    A copy of the room's block; changed: what comes from above, from all around, and its highlights.
 /// @param balance  How.

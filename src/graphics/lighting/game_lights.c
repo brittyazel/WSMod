@@ -170,8 +170,8 @@ static void write_sun_detour(void* helper, const float* block) {
         static bool said;
         if (!said) {
             said = true;
-            wsmod_log("lighting: rooms follow the light outdoors, down to %.0f%% of the game's at night",
-                      (double)g_balance.room_night * 100.0);
+            wsmod_log("lighting: rooms follow the light outdoors, from %.0f%% of the game's by day to %.0f%% at night",
+                      (double)g_balance.room_day * 100.0, (double)g_balance.room_night * 100.0);
         }
     }
     g_real_write_sun(helper, changed);

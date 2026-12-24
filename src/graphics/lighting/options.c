@@ -13,7 +13,8 @@ const char* const WSMOD_LIGHTING_KEYS[] = {"debug_show_clipped", "debug_log_clip
 /// The keys of the file debug_tune reads.
 static const char* const TUNE_KEYS[] = {
         "sun_from_sky_percent", "moon_saturation_percent", "sky_percent", "sky_brightness_percent", "sky_haze_percent",
-        "fog_overhead", "room_night_percent", "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent",
+        "fog_overhead", "room_night_percent", "room_day_percent", "lamp_night_percent", "lamp_day_percent",
+        "lamp_reach_percent",
         "highlight_start_percent", "bloom_limit_percent", nullptr
     };
 
@@ -45,6 +46,8 @@ static bool read_settings(const WSModIniSection* section, WSModLightingOptions* 
         wsmod_ini_section_flag(section, "fog_overhead", &out->fog_overhead, err, err_size) &&
         wsmod_ini_section_uint(section, "room_night_percent", 0, WSMOD_LIGHTING_MAX_ROOM_NIGHT_PERCENT,
                                &out->room_night_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "room_day_percent", 0, WSMOD_LIGHTING_MAX_ROOM_DAY_PERCENT,
+                               &out->room_day_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "lamp_night_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
                                &out->lamp_night_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "lamp_day_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
@@ -68,6 +71,7 @@ bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOp
     out->sky_brightness_percent = WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT;
     out->sky_haze_percent = WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT;
     out->room_night_percent = WSMOD_LIGHTING_DEFAULT_ROOM_NIGHT_PERCENT;
+    out->room_day_percent = WSMOD_LIGHTING_DEFAULT_ROOM_DAY_PERCENT;
     out->lamp_night_percent = WSMOD_LIGHTING_DEFAULT_LAMP_NIGHT_PERCENT;
     out->lamp_day_percent = WSMOD_LIGHTING_DEFAULT_LAMP_DAY_PERCENT;
     out->lamp_reach_percent = WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT;
@@ -113,6 +117,7 @@ WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
             .moon_saturation = (float)options->moon_saturation_percent / 100.0f,
             .fog_to_view = true, .sky_haze = (float)options->sky_haze_percent / 100.0f,
             .room_night = (float)options->room_night_percent / 100.0f,
+            .room_day = (float)options->room_day_percent / 100.0f,
             .lamp_night = (float)options->lamp_night_percent / 100.0f,
             .lamp_day = (float)options->lamp_day_percent / 100.0f,
             .lamp_reach = (float)options->lamp_reach_percent / 100.0f,

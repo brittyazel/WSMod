@@ -195,6 +195,7 @@ static float lamp() {
 int main() {
     const WSModLightBalance balance = {
             .sun_from_sky = 0.5f, .moon_saturation = 0.1f, .sky = 1.0f, .fog_to_view = true, .room_night = 0.7f,
+            .room_day = 0.9f,
             .lamp_night = 1.25f, .lamp_day = 0.5f, .lamp_reach = 1.0f,
         };
     const float one = 1.0f;
@@ -210,7 +211,7 @@ int main() {
     wsmod_game_lights_set(&balance);
     CHECK(lit_as_is(g_room) && lamp() == 1.0f); // the outdoors not seen yet: a dungeon may have none
     (void)lit_as_is(g_outdoors); // by day, and with no shadow map, as with shadows off in the game's options
-    CHECK(lamp() == 0.5f && lit_as_is(g_room));
+    CHECK(lamp() == 0.5f && !lit_as_is(g_room) && g_written[SUN] < 0.37f && g_written[SUN] > 0.35f);
     CHECK(window_as_is()); // a window's light is its own
 
     fill(g_outdoors, 0.1f, 0.0f); // night

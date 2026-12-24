@@ -333,18 +333,19 @@ static void test_sky_haze() {
     }
 }
 
-/// A room's own light is the game's by day and loses the same share of everything at night; the way to its light, its
+/// A room's own light loses the same share of everything, less by day than at night; the way to its light, its
 /// haze and the rest stay.
 static void test_room() {
     float room[WSMOD_SUN_BLOCK_FLOATS];
     for (size_t i = 0; i < WSMOD_SUN_BLOCK_FLOATS; i++) {
         room[i] = 1.0f + (float)i;
     }
-    const WSModLightBalance balance = {.room_night = 0.7f};
+    const WSModLightBalance balance = {.room_night = 0.7f, .room_day = 0.9f};
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, room, sizeof block);
     wsmod_balance_room(block, &balance, 1.0f);
-    CHECK(memcmp(block, room, sizeof block) == 0);
+    CHECK(same(block[0], 0.9f * room[0]) && same(block[0x24], 0.9f * room[0x24]) && same(block[0x2c], room[0x2c]));
+    memcpy(block, room, sizeof block);
     wsmod_balance_room(block, &balance, 0.0f);
     for (size_t i = 0; i < WSMOD_SUN_BLOCK_FLOATS; i++) {
         const bool of_the_sky = i < 0x24 && i % 0x0c < 9;
@@ -353,7 +354,7 @@ static void test_room() {
     }
     memcpy(block, room, sizeof block);
     wsmod_balance_room(block, &balance, 0.5f);
-    CHECK(same(block[0x24], 0.85f * room[0x24]));
+    CHECK(same(block[0x24], 0.8f * room[0x24]));
 }
 
 /// Runs every test.
