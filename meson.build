@@ -147,6 +147,16 @@ feature_sources = files(
     'src/features/url_mapper/url_mapper.c',
 )
 
+# src/fixes/: the features that mend mistakes of the game itself, each in its own folder, built like those in
+# src/features/. Its registry.c is the one place that lists them all.
+fixes_sources = files(
+    'src/fixes/registry.c',
+    'src/fixes/asset_names/asset_names.c',
+    'src/fixes/asset_names/names.c',
+    'src/fixes/asset_names/options.c',
+    'src/fixes/asset_names/right_names.c',
+)
+
 # src/graphics/: the features that change how the game renders, each in its own folder, built like those in
 # src/features/. Its registry.c is the one place that lists them all.
 graphics_sources = files(
@@ -285,7 +295,8 @@ minhook = static_library(
 # This is the DLL that is dropped next to WildStar64.exe as VERSION.dll
 loader_args = ['-static-libgcc', '-Wl,--kill-at', '-Wl,--no-insert-timestamp'] # no PE timestamp: rebuilds match
 shared_library(
-    'version', utils_sources, platform_sources, core_sources, feature_sources, performance_sources, graphics_sources,
+    'version', utils_sources, platform_sources, core_sources, feature_sources, fixes_sources, performance_sources,
+    graphics_sources,
     startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,

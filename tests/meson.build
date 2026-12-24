@@ -112,6 +112,9 @@ host_tests = [
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
+    ['asset_names/right_names', 'fixes/asset_names/test_right_names.c',
+     files(src / 'fixes/asset_names/right_names.c', src / 'fixes/asset_names/names.c',
+           src / 'fixes/asset_names/options.c')],
     ['foliage/options', 'graphics/foliage/test_options.c',
      files(src / 'graphics/foliage/options.c')],
     ['foliage/kept_lists', 'graphics/foliage/test_kept_lists.c',
@@ -195,7 +198,8 @@ test('layering', find_program('bash'),
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(
-    'test_version', utils_sources, platform_sources, core_sources, feature_sources, performance_sources, graphics_sources,
+    'test_version', utils_sources, platform_sources, core_sources, feature_sources, fixes_sources, performance_sources,
+    graphics_sources,
     startup_sources, proxy_sources,
     name_prefix : '',
     include_directories : minhook_inc,
@@ -263,6 +267,16 @@ test_blob_draws = executable(
     build_by_default : false
 )
 
+# the test of asset_names' hooks, on a stand-in for the game's files
+test_asset_names = executable(
+    'test_asset_names', 'wine/asset_names/test_asset_names.c', 'support/check.c',
+    files(src / 'fixes/asset_names/asset_names.c', src / 'fixes/asset_names/names.c',
+          src / 'fixes/asset_names/options.c', src / 'fixes/asset_names/right_names.c', src / 'utils/ini.c',
+          src / 'utils/text.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the numbers foliage writes into the game's code, of its off switch, the densities kept, the plants turned, the grass raised and
 # the plants left out that come out of a wall
 test_square_limits = executable(
@@ -322,10 +336,12 @@ if wine.found()
         'wine', find_program('wine/run_wine_test.sh'),
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
-                test_shadow_filter, test_square_limits, test_scene_depth],
+                test_shadow_filter, test_square_limits, test_scene_depth,
+                   test_asset_names],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
-                   test_shadow_filter, test_square_limits, test_scene_depth],
+                   test_shadow_filter, test_square_limits, test_scene_depth,
+                   test_asset_names],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

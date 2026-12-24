@@ -2,8 +2,8 @@
 //
 // Called from DllMain, it only hooks the game's entry point. When the game then starts, the hook has the game use
 // DXVK from its folder if it is there (platform/game/dxvk_load), runs the shipped features (the lists in
-// features/registry.c, performance/registry.c, then graphics/registry.c), then loads the mods, and continues into the
-// real entry point. This keeps real work out of DllMain, which runs under the loader lock.
+// features/registry.c, fixes/registry.c, performance/registry.c, then graphics/registry.c), then loads the mods, and
+// continues into the real entry point. This keeps real work out of DllMain, which runs under the loader lock.
 // This file only decides what runs and when; the work itself is in core and features.
 //
 // SPDX-License-Identifier: MIT
@@ -15,6 +15,7 @@
 #include "core/mod_loader.h"
 #include "core/settings.h"
 #include "features/registry.h"
+#include "fixes/registry.h"
 #include "graphics/registry.h"
 #include "performance/registry.h"
 #include "platform/files.h"
@@ -77,8 +78,8 @@ static void run_features(const WSModFeature* const* features, size_t count) {
     }
 }
 
-/// Loads settings.ini and diagnostics.ini, then runs the features in src/features/, then those in src/performance/,
-/// then those in src/graphics/.
+/// Loads settings.ini and diagnostics.ini, then runs the features in src/features/, then those in src/fixes/,
+/// src/performance/ and src/graphics/.
 static void apply_features() {
     // the groups of a new settings.ini, in the order they are written: the settings players change most first; the
     // diagnostics go into diagnostics.ini
@@ -86,11 +87,14 @@ static void apply_features() {
             *wsmod_features_server_group(),
             *wsmod_graphics_settings_group(),
             *wsmod_performance_settings_group(),
+            *wsmod_fixes_settings_group(),
         };
     wsmod_settings_load(groups, sizeof groups / sizeof groups[0], wsmod_features_diagnostics_group());
 
     size_t count;
     const WSModFeature* const* features = wsmod_features_list(&count);
+    run_features(features, count);
+    features = wsmod_fixes_list(&count);
     run_features(features, count);
     features = wsmod_performance_list(&count);
     run_features(features, count);
