@@ -612,6 +612,26 @@ static void test_around() {
     CHECK(!frame(g_scene) && g_ended == 1);
 }
 
+/// Only the light of a room in the world's list is a room's: not the outdoors', nor one of another scene, nor any for
+/// a room without its own; and none before there is a world.
+static void test_room_light() {
+    static uint8_t rooms[2][0x150];
+    static uint8_t light[0x400];
+    static uint8_t elsewhere[0x400];
+    uint8_t* had;
+    memcpy(&had, g_scene + 0x1558, sizeof had);
+    put_pointer(g_scene + 0x1558, rooms[0]); // lit by the outdoors
+    put_pointer(rooms[0] + 0x148, rooms[1]);
+    put_pointer(rooms[1] + 0x18, light);
+    CHECK(wsmod_scene_view_is_room_light(light + 0x40));
+    CHECK(!wsmod_scene_view_is_room_light(light) && !wsmod_scene_view_is_room_light(elsewhere + 0x40));
+    CHECK(!wsmod_scene_view_is_room_light(g_scene + 0xdb0) && !wsmod_scene_view_is_room_light((const void*)0x40));
+    put_pointer(g_image + WORLD_RVA, nullptr);
+    CHECK(!wsmod_scene_view_is_room_light(light + 0x40));
+    put_pointer(g_image + WORLD_RVA, g_world);
+    put_pointer(g_scene + 0x1558, had);
+}
+
 /// Checks a build it does not know is left alone, then registers as occlusion_cull does and runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -645,5 +665,6 @@ int main() {
     test_beside();
     test_reuse();
     test_around();
+    test_room_light();
     return check_report();
 }

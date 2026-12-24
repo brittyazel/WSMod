@@ -6,6 +6,7 @@
 #include "game_lights.h"
 
 #include "../../platform/game/image.h"
+#include "../../platform/game/scene_view.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 
@@ -90,6 +91,7 @@ static WSModLightBalance g_balance;
 /// The lamp being drawn is outdoors; false: it stays the game's (inside, or in a window of the interface).
 static bool g_lamp_outdoors;
 static float g_daylight; ///< The light outdoors as it was last seen (wsmod_daylight).
+static bool g_seen_outdoors; ///< Since the world was entered: g_daylight is the light there.
 static bool g_changing; ///< False: the game's own light.
 
 /// Logs, once, the haze and the view distance of the first scene outdoors.
@@ -118,11 +120,21 @@ static void write_sun_detour(void* helper, const float* block) {
     memcpy(&shadow_map, &block[SHADOW_MAP], sizeof shadow_map);
     if (shadow_map) { // outdoors: not a house's inside, nor a character in a window
         g_daylight = wsmod_daylight(block);
+        g_seen_outdoors = true;
         say_haze(block);
     }
     alignas(16) float changed[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(changed, block, sizeof changed);
     wsmod_balance_sun(changed, &g_balance);
+    if (g_seen_outdoors && wsmod_scene_view_is_room_light(block)) {
+        wsmod_balance_room(changed, &g_balance, g_daylight);
+        static bool said;
+        if (!said) {
+            said = true;
+            wsmod_log("lighting: rooms follow the light outdoors, down to %.0f%% of the game's at night",
+                      (double)g_balance.room_night * 100.0);
+        }
+    }
     g_real_write_sun(helper, changed);
 }
 
@@ -228,5 +240,7 @@ void wsmod_game_lights_set(const WSModLightBalance* balance) {
     g_changing = balance != nullptr;
     if (balance) {
         g_balance = *balance;
+    } else {
+        g_seen_outdoors = false; // it may be another world next
     }
 }

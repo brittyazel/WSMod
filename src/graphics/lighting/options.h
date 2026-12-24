@@ -28,6 +28,7 @@ typedef struct {
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
     bool fog_overhead; ///< Haze over what is high up too, as in the game; otherwise only by distance along the ground.
+    uint32_t room_night_percent; ///< How strong a room's own light is at night; 100: as in the game, and by day.
     uint32_t lamp_night_percent; ///< How strong lamps are at night; 100: as in the game.
     uint32_t lamp_day_percent; ///< And by day.
     uint32_t lamp_reach_percent; ///< How far they reach; 100: as in the game.
@@ -58,6 +59,8 @@ typedef struct {
 #define WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT 85
 #define WSMOD_LIGHTING_MAX_SKY_HAZE_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT 30
+#define WSMOD_LIGHTING_MAX_ROOM_NIGHT_PERCENT 100
+#define WSMOD_LIGHTING_DEFAULT_ROOM_NIGHT_PERCENT 70
 #define WSMOD_LIGHTING_MAX_LAMP_PERCENT 400
 #define WSMOD_LIGHTING_DEFAULT_LAMP_NIGHT_PERCENT 125
 #define WSMOD_LIGHTING_DEFAULT_LAMP_DAY_PERCENT 50

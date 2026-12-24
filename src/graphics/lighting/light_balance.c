@@ -15,6 +15,7 @@ static constexpr size_t SKY = 0x00;
 static constexpr size_t SKY_COLOUR_STRIDE = 0x0c;
 static constexpr size_t SKY_NUMBERS = 9;
 static constexpr size_t SUN_COLOUR = 0x24;
+static constexpr size_t HIGHLIGHT_COLOUR = 0x28;
 static constexpr size_t TO_SUN = 0x2c;
 static constexpr size_t SHADOW_LIFT = 0xad;
 // where the haze starts and where it is complete, in metres
@@ -144,6 +145,18 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
         }
     }
     soften_moon(block, balance->moon_saturation, day);
+}
+
+/// Multiplies all three alike, so the room keeps its colours.
+void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
+    const float strength = balance->room_night + (1.0f - balance->room_night) * day;
+    for (size_t colour = 0; colour < 3; colour++) {
+        for (size_t i = 0; i < SKY_NUMBERS; i++) {
+            block[SKY + colour * SKY_COLOUR_STRIDE + i] *= strength;
+        }
+        block[SUN_COLOUR + colour] *= strength;
+        block[HIGHLIGHT_COLOUR + colour] *= strength;
+    }
 }
 
 /// Sets the two distances: how thick the haze is goes by the square of the distance over their mean.

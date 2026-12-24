@@ -99,6 +99,14 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 /// @return The scene, or nullptr before there is a world.
 [[nodiscard]] const uint8_t* wsmod_scene_view_world();
 
+/// Call to learn whether a light is a room's: the world's rooms (houses, and caves too: the game makes no difference)
+/// may have a sun and sky of their own, always the same. Only on the thread that renders.
+///
+/// @param light  The light's block, by its address in the game.
+/// @return True if it is that of a room in view in the world; false for the outdoors', and for a character's in a
+///         window.
+[[nodiscard]] bool wsmod_scene_view_is_room_light(const void* light);
+
 /// Call to get the player's character: what draws its unit in the world (game/character_list has its layout).
 ///
 /// @return It, or nullptr before there is one.
