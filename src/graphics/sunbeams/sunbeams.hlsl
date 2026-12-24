@@ -144,7 +144,7 @@ float4 march_ps(const float4 position : SV_Position) : SV_Target {
     const float distance_m = length(view);
     const float3 direction = view / distance_m;
     const float end_m = min(distance_m, reach_m);
-    // well outside of where beams show the air is not looked at. (Not right at the edge: the soft copy reaches over it.)
+    // well outside of where beams show the air is not looked at (not right at the edge: the soft copy reaches over it)
     [branch]
     if (unseen(direction)) {
         return float4(0, end_m, 0, 0);
@@ -247,7 +247,7 @@ float4 along_ps(const float4 position : SV_Position) : SV_Target {
 /// march_ps's result made small.
 ///
 /// @param position  The pixel (+0.5).
-/// @return On average, .x: how much of the air is sunlit; .y: how much sunlit air that is.
+/// @return On average, .x: how much sunlit air there is; .y: how much air.
 float2 shrink_ps(const float4 position : SV_Position) : SV_Target {
     int2 size;
     before.GetDimensions(size.x, size.y);
@@ -260,7 +260,7 @@ float2 shrink_ps(const float4 position : SV_Position) : SV_Target {
             // (one step across and one down the pattern each time, so all 16 of its places are read)
             const int2 at = corner + int2(x, y) * 2 + int2(y & 1, x & 1);
             const float3 there = before.Load(int3(min(at, size - 1), 0)).xyz;
-            sum += float2(there.x, there.x * there.z);
+            sum += float2(there.x * there.z, there.z);
         }
     }
     return sum / 16;
@@ -336,14 +336,19 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     sum /= max(weights, 1e-6);
     float2 full;
     scene_depth.GetDimensions(full.x, full.y);
-    const float2 usual = around.SampleLevel(smooth, position.xy / full, 0);
+    // how much sunlit air there is around here, and how much of the air around is sunlit. That goes by all the air
+    // there, not by the average of each pixel's share: a post close by has next to no air in front of it, but it
+    // counted for as much as the sky, and in the shade it made the air on both sides of it blaze
+    const float2 there_is = around.SampleLevel(smooth, position.xy / full, 0);
+    const float usual_air = there_is.x;
+    const float usual_share = there_is.x / max(there_is.y, 1e-6);
     // (by those pixels' own air: at the edge of a thing close by, what is behind it may find only that thing's, whose
     // short bit of air is all sunlit, and with the air up to what is behind dots of light stood along its outline)
     const float sunlit = sum.y;
     // sunnier than around it both by the share of the air and by how much air that is: by the share alone a plant close
     // by turned pale, with only the sunny air this side of it, and by the amount alone there would be a glow round it
-    const float sunnier = max(sunlit - max(usual.x * sum.z, usual.y), 0);
-    const float amount = sunnier + haze * sunlit * (1 - usual.x);
+    const float sunnier = max(sunlit - max(usual_share * sum.z, usual_air), 0);
+    const float amount = sunnier + haze * sunlit * (1 - usual_share);
     const float3 sun = max(light[8].rgb, 0);
     const float brightest = max(max(sun.r, sun.g), max(sun.b, 0.001));
     // (how bright to the eye: by its strongest colour a night's deep blue moon would count for as much as the sun)
