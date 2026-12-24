@@ -6,7 +6,8 @@
 // lose more than half of theirs. This has it try more often and raises that size (square_limits). The scatter's random
 // numbers start from the square's place, so the plants that were there stay where they were and more are added, on the
 // same ground and by the same rules: none where the game grows none, no more on roads, and of solid things such as
-// stones only as many as fit (kept_sets). No draw is added, only bigger ones.
+// stones only as many as fit (kept_sets). No draw is added, only bigger ones. Celestion's small flat curls, which all
+// face one way in the game and nearly vanish seen from the side, face any direction (turned_plants).
 //
 // Hooks FUN_140355bf0 (build 16042), which works out each frame which squares of a scene have plants, for the off
 // switch (while the file wsmod\foliage_off is there, the game's own numbers are back) and for trying densities while

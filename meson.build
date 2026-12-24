@@ -152,6 +152,7 @@ graphics_sources = files(
     'src/graphics/foliage/options.c',
     'src/graphics/foliage/square_limits.c',
     'src/graphics/foliage/square_log.c',
+    'src/graphics/foliage/turned_plants.c',
     'src/graphics/ssao/assao.c',
     'src/graphics/ssao/lighting_shaders.c',
     'src/graphics/ssao/occlusion_passes.c',

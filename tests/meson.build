@@ -114,6 +114,8 @@ host_tests = [
      files(src / 'graphics/foliage/options.c')],
     ['foliage/kept_lists', 'graphics/foliage/test_kept_lists.c',
      files(src / 'graphics/foliage/kept_lists.c')],
+    ['foliage/turned_plants', 'graphics/foliage/test_turned_plants.c',
+     files(src / 'graphics/foliage/turned_plants.c')],
     ['shadows/close_up', 'graphics/shadows/test_close_up.c',
      files(src / 'graphics/shadows/close_up.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
@@ -241,11 +243,11 @@ test_blob_draws = executable(
     build_by_default : false
 )
 
-# the test of the numbers foliage writes into the game's code, of its off switch and of the densities kept
+# the test of the numbers foliage writes into the game's code, of its off switch, the densities kept and the plants turned
 test_square_limits = executable(
     'test_square_limits', 'wine/square_limits/test_square_limits.c', 'support/check.c',
     files(src / 'graphics/foliage/square_limits.c', src / 'graphics/foliage/kept_sets.c',
-          src / 'graphics/foliage/kept_lists.c'),
+          src / 'graphics/foliage/kept_lists.c', src / 'graphics/foliage/turned_plants.c'),
     include_directories : test_inc,
     build_by_default : false
 )

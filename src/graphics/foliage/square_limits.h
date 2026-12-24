@@ -54,4 +54,9 @@ void wsmod_square_limits_frame(uint8_t* scene, uint64_t now_ms, uint32_t density
 /// @return It, in sixteenths of the game's: WSMOD_SQUARE_GAME_SIXTEENTHS while the off switch is there.
 [[nodiscard]] uint32_t wsmod_square_limits_sixteenths();
 
+/// Call on the main thread to learn whether the squares are grown with ours now, at whatever density.
+///
+/// @return False while the off switch is there, or if the numbers could not be written.
+[[nodiscard]] bool wsmod_square_limits_raised();
+
 #endif

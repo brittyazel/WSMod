@@ -1,6 +1,6 @@
 // test_square_limits.c - tests of `foliage`'s `square_limits` and `kept_sets`: the numbers written into the game's
-// code, changed by the off switch and the density only while a scene's plants are stopped, and the densities of what
-// keeps the game's number
+// code, changed by the off switch and the density only while a scene's plants are stopped, the densities of what
+// keeps the game's number, and the plants that face any direction
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: a copy of the job's code, a
 // scene with an area of squares, and the function that sets the area.
@@ -208,6 +208,45 @@ static void check_square(const float road, const float mushrooms, void* job) {
     CHECK(*density(0) == 100 && *density(1) == 60 && *density(2) == 250 && *density(3) == 64); // put back
 }
 
+alignas(8) static uint8_t g_curl_square[0x400]; ///< A square with set 361: a curl, a pod and a curl.
+alignas(8) static uint8_t g_curl_set[0x60];
+alignas(8) static uint8_t g_curl_plants[3][0x58];
+static const float GAME_TURNS[3][2] = {{-2.705f, -2.705f}, {0.0f, 0.0f}, {-0.838f, 0.925f}};
+
+/// Fills the square with the curls, with the game's angles.
+static void make_curls() {
+    const uint32_t set_id = 361;
+    const uint32_t count = 3;
+    memcpy(g_curl_set + 0x18, &set_id, sizeof set_id);
+    memcpy(g_curl_set + 0x2c, &count, sizeof count);
+    for (size_t i = 0; i < count; i++) {
+        void* plant = g_curl_plants[i];
+        memcpy(g_curl_set + 0x30 + i * sizeof plant, &plant, sizeof plant);
+        memcpy(g_curl_plants[i] + 0x30, GAME_TURNS[i], sizeof GAME_TURNS[i]);
+    }
+    void* set = g_curl_set;
+    memcpy(g_curl_square + 0x200 + 5 * sizeof set, &set, sizeof set);
+}
+
+/// Starts the square with the curls, and checks which way they face afterwards.
+///
+/// @param any  The curls must face any direction, else as in the game.
+/// @param job  The square's running job, or nullptr.
+static void check_turns(const bool any, void* job) {
+    memcpy(g_curl_square + 0x360, &job, sizeof job);
+    CHECK(g_start_square(g_curl_square) == 7);
+    for (size_t i = 0; i < 3; i++) {
+        float turn[2];
+        memcpy(turn, g_curl_plants[i] + 0x30, sizeof turn);
+        if (any && i != 1) {
+            CHECK(turn[0] == 0.0f && turn[1] > 6.28f && turn[1] < 6.29f);
+        }
+        else {
+            CHECK(turn[0] == GAME_TURNS[i][0] && turn[1] == GAME_TURNS[i][1]);
+        }
+    }
+}
+
 /// Runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -229,6 +268,9 @@ int main() {
     CHECK(wsmod_kept_sets_start());
     check_square(0.5f, 29.0f / 32.0f, nullptr);
     check_square(1, 1, g_scene); // its job runs: nothing is read
+    make_curls();
+    check_turns(false, g_scene);
+    check_turns(true, nullptr);
 
     frame(NONE);
     frame(AREA);
@@ -240,6 +282,7 @@ int main() {
     CHECK(g_emptied == 1 && code_has(0x4000, 0x10000));
     CHECK(tries(250) == 4000 && tries(600) == 8000); // as the game's
     check_square(1, 1, nullptr);
+    check_turns(false, nullptr);
     frame(AREA);
     CHECK(g_emptied == 1); // once
 
@@ -254,15 +297,19 @@ int main() {
     frame(AREA);
     CHECK(g_emptied == 3 && tries(250) == 16000 && tries(600) == 32000);
     check_square(0.25f, 29.0f / 64.0f, nullptr);
+    g_percent = 100;
+    frame(AREA);
+    check_square(1, 1, nullptr);
+    check_turns(true, nullptr); // at the game's density too
     g_percent = 700;
     frame(AREA);
-    CHECK(g_emptied == 4 && tries(250) == 28000 && tries(600) == 56000);
+    CHECK(g_emptied == 5 && tries(250) == 28000 && tries(600) == 56000);
 
     g_switch_on = true;
     g_writable = false;
     frame(AREA);
     frame(AREA);
-    CHECK(g_emptied == 5); // it could not be written: not tried again every frame
+    CHECK(g_emptied == 6); // it could not be written: not tried again every frame
     CHECK(g_writes_while_growing == 0);
     return check_report();
 }

@@ -198,3 +198,8 @@ void wsmod_square_limits_frame(uint8_t* scene, const uint64_t now_ms, const uint
 uint32_t wsmod_square_limits_sixteenths() {
     return g_written.sixteenths;
 }
+
+/// As wsmod_square_limits_sixteenths.
+bool wsmod_square_limits_raised() {
+    return g_written.raised;
+}
