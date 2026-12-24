@@ -274,7 +274,8 @@ static float sky_haze() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     const WSModLightBalance balance = {
-            .sun_from_sky = 0.5f, .moon_saturation = 0.1f, .sky = 1.0f, .fog_to_view = true, .room_night = 0.7f,
+            .sun_from_sky = 0.5f, .moon_saturation = 0.1f, .sky = 1.0f, .sky_night = 1.0f,
+            .fog_to_view = true, .room_night = 0.7f,
             .room_day = 0.9f, .sun_shine = 4.0f, .sky_haze = 0.3f,
             .lamp_night = 1.25f, .lamp_day = 0.5f, .lamp_reach = 1.0f,
         };

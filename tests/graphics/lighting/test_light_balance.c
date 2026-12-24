@@ -88,7 +88,7 @@ static void test_sun_from_sky() {
     before[0x28] = 1.9f;
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, before, sizeof block);
-    const WSModLightBalance all = {.sun_from_sky = 1, .sky = 1};
+    const WSModLightBalance all = {.sun_from_sky = 1, .sky = 1, .sky_night = 1.0f};
     wsmod_balance_sun(block, &all);
     static const float normals[][3] = {{0.48f, 0.6f, 0.64f}, {-0.48f, -0.6f, -0.64f}, {0, 1, 0}, {1, 0, 0}, {0, 0, -1}};
     for (size_t i = 0; i < sizeof normals / sizeof normals[0]; i++) {
@@ -109,7 +109,7 @@ static void test_shade_gets_darker() {
     fill(before);
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, before, sizeof block);
-    const WSModLightBalance half = {.sun_from_sky = 0.5f, .sky = 0.8f};
+    const WSModLightBalance half = {.sun_from_sky = 0.5f, .sky = 0.8f, .sky_night = 1.0f};
     wsmod_balance_sun(block, &half);
     const float to_sun[3] = {0.48f, 0.6f, 0.64f};
     const float away[3] = {-0.48f, -0.6f, -0.64f};
@@ -128,11 +128,11 @@ static void test_left_alone() {
     fill(before);
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, before, sizeof block);
-    const WSModLightBalance none = {.sky = 1};
+    const WSModLightBalance none = {.sky = 1, .sky_night = 1.0f};
     wsmod_balance_sun(block, &none);
     CHECK(memcmp(block, before, sizeof block) == 0);
 
-    const WSModLightBalance all = {.sun_from_sky = 1, .sky = 0.5f};
+    const WSModLightBalance all = {.sun_from_sky = 1, .sky = 0.5f, .sky_night = 1.0f};
     before[0xad] = 1.0f;
     memcpy(block, before, sizeof block);
     wsmod_balance_sun(block, &all);
@@ -143,7 +143,7 @@ static void test_left_alone() {
         before[i] = -before[i];
     }
     memcpy(block, before, sizeof block);
-    const WSModLightBalance source_only = {.sun_from_sky = 1, .sky = 1, .moon_saturation = 1};
+    const WSModLightBalance source_only = {.sun_from_sky = 1, .sky = 1, .sky_night = 1.0f, .moon_saturation = 1};
     wsmod_balance_sun(block, &source_only);
     CHECK(memcmp(block, before, sizeof block) == 0);
 }
@@ -223,7 +223,7 @@ static void test_daylight() {
     dim(block, 0.6f); // an evening
     const float before = wsmod_daylight(block);
     CHECK(before > 0.1f && before < 0.9f);
-    const WSModLightBalance balance = {.sun_from_sky = 0.75f, .sky = 1, .moon_saturation = 1};
+    const WSModLightBalance balance = {.sun_from_sky = 0.75f, .sky = 1, .sky_night = 1.0f, .moon_saturation = 1};
     wsmod_balance_sun(block, &balance);
     CHECK(same(wsmod_daylight(block), before));
 }
@@ -240,10 +240,10 @@ static void test_night() {
     CHECK(wsmod_daylight(before) == 0.0f);
     float block[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(block, before, sizeof block);
-    const WSModLightBalance as_it_is = {.sun_from_sky = 1, .sky = 1, .moon_saturation = 1};
+    const WSModLightBalance as_it_is = {.sun_from_sky = 1, .sky = 1, .sky_night = 1.0f, .moon_saturation = 1};
     wsmod_balance_sun(block, &as_it_is);
     CHECK(memcmp(block, before, sizeof block) == 0);
-    const WSModLightBalance half = {.sun_from_sky = 1, .sky = 1, .moon_saturation = 0.5f};
+    const WSModLightBalance half = {.sun_from_sky = 1, .sky = 1, .sky_night = 1.0f, .moon_saturation = 0.5f};
     wsmod_balance_sun(block, &half);
     const float grey = 0.2125f * 0.06f + 0.7154f * 0.17f + 0.0721f * 0.63f;
     CHECK(same(block[0x24], (0.06f + grey) / 2) && same(block[0x25], (0.17f + grey) / 2) &&
@@ -255,7 +255,7 @@ static void test_night() {
 static void test_dim_sun() {
     static const float suns[][3] = {{0.62f, 0.34f, 0.13f}, {0.35f, 0.27f, 0.08f}, {0.12f, 0.21f, 0.03f},
                                     {0.2f, 0.2f, 0.2f}, {0.0f, 0.0f, 0.0f}};
-    const WSModLightBalance grey = {.sky = 1, .moon_saturation = 0};
+    const WSModLightBalance grey = {.sky = 1, .sky_night = 1.0f, .moon_saturation = 0};
     float block[WSMOD_SUN_BLOCK_FLOATS];
     for (size_t i = 0; i < sizeof suns / sizeof suns[0]; i++) {
         fill(block);
@@ -357,6 +357,41 @@ static void test_room() {
     CHECK(same(block[0x24], 0.8f * room[0x24]));
 }
 
+/// At night half of the sky's own light goes, and the moon's stays as it was; by day nothing changes, and between them
+/// some.
+static void test_dark_night() {
+    static const float up[3] = {0.0f, 1.0f, 0.0f};
+    const WSModLightBalance all = {.moon_saturation = 1.0f, .sky = 1.0f, .sky_night = 1.0f};
+    const WSModLightBalance half = {.moon_saturation = 1.0f, .sky = 1.0f, .sky_night = 0.5f};
+    static const float strengths[3] = {0.2f, 0.7f, 3.0f}; // of the sky: night, dusk and day
+    for (size_t i = 0; i < 3; i++) {
+        float before[WSMOD_SUN_BLOCK_FLOATS] = {};
+        for (size_t colour = 0; colour < 3; colour++) {
+            before[colour * 12] = strengths[i] / 0.282095f; // even
+            before[0x24 + colour] = 0.25f;
+        }
+        before[0x2d] = 1.0f; // from straight above
+        const float day = wsmod_daylight(before);
+        CHECK(i == 0 ? day == 0.0f : i == 1 ? day > 0.2f && day < 0.9f : day == 1.0f);
+        float with_all[WSMOD_SUN_BLOCK_FLOATS];
+        float with_half[WSMOD_SUN_BLOCK_FLOATS];
+        memcpy(with_all, before, sizeof before);
+        memcpy(with_half, before, sizeof before);
+        wsmod_balance_sun(with_all, &all);
+        wsmod_balance_sun(with_half, &half);
+        for (unsigned colour = 0; colour < 3; colour++) {
+            const float kept = wsmod_sky_light(with_half, colour, up) / wsmod_sky_light(with_all, colour, up);
+            CHECK(fabsf(kept - (0.5f + 0.5f * day)) < 0.001f);
+            CHECK(same(with_half[0x24 + colour], with_all[0x24 + colour]));
+        }
+        // with hardly any asked for there is a floor
+        const WSModLightBalance little = {.moon_saturation = 1.0f, .sky = 1.0f, .sky_night = 0.14f};
+        wsmod_balance_sun(before, &little);
+        const float kept = wsmod_sky_light(before, 0, up) / wsmod_sky_light(with_all, 0, up);
+        CHECK(fabsf(kept - fmaxf(0.14f + 0.86f * day, 0.43f)) < 0.001f);
+    }
+}
+
 /// Runs every test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -373,5 +408,6 @@ int main() {
     test_fog();
     test_sky_haze();
     test_room();
+    test_dark_night();
     return check_report();
 }

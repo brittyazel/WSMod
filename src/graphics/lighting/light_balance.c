@@ -53,6 +53,9 @@ static constexpr float SUN_FOR_SKY = 0.92f / 0.83f;
 // (Celestion: 0.6 at midnight, 1.5 at noon)
 static constexpr float NIGHT_LIGHT = 0.6f;
 static constexpr float DAY_LIGHT = 1.4f;
+/// However dark a night is, this much of the sky's light stays. Algoroc's are so bright that they count as a third of a
+/// day, and keep as much; Celestion's, which count as none, would be black in the shade.
+static constexpr float SKY_NIGHT_LEAST = 0.43f;
 /// Shadows lifted by more than this: indoors.
 static constexpr float INDOORS = 0.5f;
 
@@ -156,6 +159,13 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
         const float lost = facing_before - wsmod_sky_light(block, colour, to_sun);
         if (lost > 0.0f) {
             block[SUN_COLOUR + colour] += lost * SUN_FOR_SKY;
+        }
+    }
+    const float by_the_light = balance->sky_night + (1.0f - balance->sky_night) * day;
+    const float dark = fmaxf(by_the_light, SKY_NIGHT_LEAST);
+    for (unsigned colour = 0; colour < 3; colour++) {
+        for (size_t i = 0; i < SKY_NUMBERS; i++) {
+            block[SKY + colour * SKY_COLOUR_STRIDE + i] *= dark;
         }
     }
     soften_moon(block, balance->moon_saturation, day);
