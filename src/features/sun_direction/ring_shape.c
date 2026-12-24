@@ -13,7 +13,7 @@
 #include <math.h>
 #include <string.h>
 
-const float WSMOD_OUTER_RING_AXIS[3] = {-0.0740f, 0.9973f, 0.0039f};
+const float WSMOD_INNER_RING_AXIS[3] = {-0.0740f, 0.9973f, 0.0039f};
 
 static constexpr size_t POINT_BYTES = 24;
 static constexpr size_t POINT_SOLID = 15;
@@ -53,8 +53,8 @@ static float half_at(const uint8_t* at) {
 
 /// Keeps how far round each point is, and puts it as far from the middle of the band as the picture's place says.
 void wsmod_ring_shape(uint8_t* points, const size_t count) {
-    const float* axis = WSMOD_OUTER_RING_AXIS;
-    const float most = tanf(WSMOD_OUTER_RING_DEGREES / 2.0f * 3.14159265f / 180.0f) * RADIUS;
+    const float* axis = WSMOD_INNER_RING_AXIS;
+    const float most = tanf(WSMOD_INNER_RING_DEGREES / 2.0f * 3.14159265f / 180.0f) * RADIUS;
     for (size_t i = 0; i < count; i++) {
         uint8_t* point = points + i * POINT_BYTES;
         int16_t place[3];
@@ -124,10 +124,10 @@ static void build_model_detour(uint8_t* resource) {
         if (shape.count == RING_POINTS && shape.bytes == POINT_BYTES &&
             wsmod_memory_readable((const void*)(uintptr_t)points, size)) {
             wsmod_ring_shape((uint8_t*)(uintptr_t)points, shape.count);
-            wsmod_log("sun_direction: the outer ring made whole");
+            wsmod_log("sun_direction: the inner ring made whole");
         }
         else {
-            wsmod_log("sun_direction: the outer ring is not the model this knows, it stays as it is");
+            wsmod_log("sun_direction: the inner ring is not the model this knows, it stays as it is");
         }
     }
     g_real_build_model(resource);

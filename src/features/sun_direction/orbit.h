@@ -2,9 +2,10 @@
 //
 // The game's own go up and come down again on one side, and share the sky for hours. Here the sun is up from 6 to 18,
 // from the west to the east, and the moon from 18 to 6, from the south to the north; each goes on under the ground for
-// the other half. A planet is up from 20 to 8, from the west over the south to the east. The game's skies are light for
-// 19 hours of the 24, so their hours are stretched to fit. Directions are unit vectors in the world: x to the east, y
-// up, z to the south. Pure C (host-testable).
+// the other half. As it is Nexus that turns, all that is far off goes round as the sun does, on its circle, but the
+// farther the slower, for depth; the moon and the rings go round Nexus, on circles of their own. The game's skies are
+// light for 19 hours of the 24, so their hours are stretched to fit. Directions are unit vectors in the world: x to the
+// east, y up, z to the south. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -16,17 +17,15 @@
 typedef enum {
     WSMOD_ORBIT_SUN,
     WSMOD_ORBIT_MOON,
-    WSMOD_ORBIT_PLANET,
-    /// Where Nexus's outer ring lies: it meets the moon's circle in the south and the north alone, at the horizon, and
-    /// leans as far to the east as that does to the west. The game had it across the moon's way, where it showed
-    /// through the moon, which is painted half clear.
-    WSMOD_ORBIT_OUTER_RING,
+    /// Where Nexus's inner ring lies: as the game has it by day, from the south-east high over the south-west to the
+    /// north-west. It is nearer than the moon and its ring, and passes in front of them.
+    WSMOD_ORBIT_INNER_RING,
 } WSModOrbit;
 
-/// Call to lean the moon's circle, with the ring it is in, to the west, and the outer ring as far to the east.
+/// Call to lean the moon's circle, with the ring it is in, to the west.
 ///
-/// @param degrees  How far from upright: 37 to begin with.
-void wsmod_orbit_lean_rings(float degrees);
+/// @param degrees  How far from upright: 25 to begin with.
+void wsmod_orbit_lean_moon(float degrees);
 
 /// Call to know which of the two is up.
 ///
@@ -50,6 +49,33 @@ void wsmod_orbit_stand(WSModOrbit orbit, float hour, float behind, float to[3]);
 /// @param width   How much of its width it keeps, 0 to 1: a narrower one looks further away.
 /// @param matrix  Receives the model's matrix, a row for each of its axes and one for its place.
 void wsmod_orbit_band(WSModOrbit orbit, float hour, const float own[3], float width, float matrix[16]);
+
+/// Call to know how far the night has come, for what goes round more slowly than once a day: it is at the same place
+/// each midnight, and starts anew at noon, when it does not show.
+///
+/// @param hour  0 to 24.
+/// @return Hours from midnight, -12 to 12.
+[[nodiscard]] float wsmod_orbit_from_midnight(float hour);
+
+/// Call to place a model whose middle is over its head (the nebulas' are) on the sun's circle.
+///
+/// @param past_top  How far it is past its highest, in degrees: below 0 it is still to come there.
+/// @param size      How large: 1 for as it is.
+/// @param matrix    Receives its matrix.
+void wsmod_orbit_far(float past_top, float size, float matrix[16]);
+
+/// Call to learn the way to a place on the sun's circle.
+///
+/// @param past_top  As above.
+/// @param to        Receives the direction.
+void wsmod_orbit_on_suns_circle(float past_top, float to[3]);
+
+/// Call to turn a dome of stars as the sun goes round.
+///
+/// @param angles   The game's two for it.
+/// @param degrees  How far, from the west to the east.
+/// @param matrix   Receives its matrix.
+void wsmod_orbit_dome(const float angles[2], float degrees, float matrix[16]);
 
 /// Call to learn which of the game's hours a sky is to look like.
 ///

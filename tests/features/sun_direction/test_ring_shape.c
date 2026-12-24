@@ -1,4 +1,4 @@
-// test_ring_shape.c - the outer ring made whole (src/features/sun_direction/ring_shape.c)
+// test_ring_shape.c - the inner ring made whole (src/features/sun_direction/ring_shape.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -64,7 +64,7 @@ static uint16_t g_name[64];
 /// A lopsided band, painted on one half, as the game's is.
 static void fill() {
     static const uint16_t ACROSS[ROWS] = {0x3800, 0x3a00, 0x3c00}; // 0.5, 0.75 and 1
-    const float* axis = WSMOD_OUTER_RING_AXIS;
+    const float* axis = WSMOD_INNER_RING_AXIS;
     for (int i = 0; i < POINTS; i++) {
         const float way = 6.2831853f * (float)(i / ROWS) / (float)(COLUMNS - 1);
         const float off = (float)(i % ROWS - 1) * (130.0f - 100.0f * cosf(way));
@@ -124,7 +124,7 @@ int main() {
     g_build(g_resource);
     CHECK(g_built == 3);
 
-    const float* axis = WSMOD_OUTER_RING_AXIS;
+    const float* axis = WSMOD_INNER_RING_AXIS;
     for (int i = 0; i < POINTS; i++) {
         int16_t now[3];
         int16_t was[3];
@@ -132,7 +132,7 @@ int main() {
         memcpy(was, before[i], sizeof was);
         const float length = sqrtf((float)now[0] * now[0] + (float)now[1] * now[1] + (float)now[2] * now[2]);
         const float off = ((float)now[0] * axis[0] + (float)now[1] * axis[1] + (float)now[2] * axis[2]) / length;
-        const float wanted = (float)(i % ROWS - 1) * WSMOD_OUTER_RING_DEGREES / 2.0f; // on the side it was
+        const float wanted = (float)(i % ROWS - 1) * WSMOD_INNER_RING_DEGREES / 2.0f; // on the side it was
         CHECK(near(asinf(off) * 57.29578f, wanted, 0.1f));
         CHECK(near(atan2f(now[0], -now[2]), atan2f(was[0], -was[2]), 0.02f) || fabsf((float)was[0]) < 60.0f);
         CHECK(g_points[i][15] == 255);

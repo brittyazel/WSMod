@@ -1,0 +1,244 @@
+// test_galaxy.c - the nebulas' pictures smoothed (src/features/sun_direction/galaxy.c)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "../../support/check.h"
+
+#include "../../../src/features/sun_direction/galaxy.h"
+#include "../../../src/platform/game/image.h"
+#include "../../../src/platform/hook.h"
+#include "../../../src/platform/log.h"
+#include "../../../src/platform/memory.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef void MakeTexture(uint8_t* loader, void* job);
+static MakeTexture* g_make;
+static void* g_made_with;
+
+/// The game's.
+static void real_make([[maybe_unused]] uint8_t* loader, void* job) {
+    g_made_with = job;
+}
+
+/// Hands out the stand-in.
+bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
+    CHECK(rva == 0x2b08b0);
+    g_make = (MakeTexture*)detour;
+    *original = (void*)real_make;
+    return true;
+}
+
+/// It is the build the hook knows.
+bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unused]] const char* pattern) {
+    return true;
+}
+
+/// Says nothing.
+void wsmod_log([[maybe_unused]] const char* format, ...) {
+}
+
+/// Reads this program's own memory, but for the first page.
+bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
+    if (address < 0x1000) {
+        return false;
+    }
+    memcpy(buffer, (const void*)(uintptr_t)address, size);
+    return true;
+}
+
+/// It is all there.
+bool wsmod_memory_readable([[maybe_unused]] const void* start, [[maybe_unused]] size_t size) {
+    return true;
+}
+
+static constexpr size_t W = 512;
+static constexpr size_t H = 256;
+static constexpr size_t PITCH = W * 4 + 64; // more than the row is
+static uint8_t g_file[0x70];
+
+/// The file's bytes.
+static const uint8_t* file_bytes([[maybe_unused]] void* file) {
+    return g_file;
+}
+
+/// A slope of light with a bright star, in coloured squares of 16 and with steps of brightness at each 8.
+///
+/// @param pixels  Receives it.
+static void fill(uint8_t* pixels) {
+    memset(pixels, 0xcd, PITCH * H);
+    for (size_t y = 0; y < H; y++) {
+        for (size_t x = 0; x < W; x++) {
+            uint8_t* pixel = pixels + y * PITCH + x * 4;
+            const int light = 60 + (int)(x / 8) + ((x / 8 + y / 8) % 2 == 0 ? 3 : -3);
+            const int colour = (x / 16 + y / 16) % 2 == 0 ? 12 : -12;
+            pixel[0] = (uint8_t)(light + colour);
+            pixel[1] = (uint8_t)light;
+            pixel[2] = (uint8_t)(light - colour);
+            pixel[3] = 200;
+        }
+    }
+    memset(pixels + 100 * PITCH + 204 * 4, 250, 3);
+}
+
+/// The brightness of a pixel.
+///
+/// @param pixel  The pixel.
+/// @return It.
+static float light_of(const uint8_t* pixel) {
+    return 0.25f * (float)pixel[0] + 0.5f * (float)pixel[1] + 0.25f * (float)pixel[2];
+}
+
+/// The mean step between neighbours across the squares' edges of 16, in brightness and in colour.
+///
+/// @param pixels  The picture.
+/// @param colour  Whether in colour.
+/// @param down    Whether from row to row, not from column to column.
+/// @return It.
+static float steps(const uint8_t* pixels, const bool colour, const bool down) {
+    float sum = 0.0f;
+    unsigned count = 0;
+    for (size_t y = 32; y < H - 32; y += down ? 16 : 1) {
+        for (size_t x = 32; x < W - 32; x += down ? 1 : 16) {
+            const uint8_t* after = pixels + y * PITCH + x * 4;
+            const uint8_t* before = after - (down ? PITCH : 4);
+            const float step = colour ? (float)(after[0] - after[2]) - (float)(before[0] - before[2])
+                                      : light_of(after) - light_of(before);
+            sum += fabsf(step);
+            count++;
+        }
+    }
+    return sum / (float)count;
+}
+
+/// The squares go, the light and the star stay, and nothing beside the rows is touched.
+static void test_smooth() {
+    uint8_t* pixels = malloc(PITCH * H);
+    CHECK(pixels != nullptr);
+    fill(pixels);
+    const float light[2] = {steps(pixels, false, false), steps(pixels, false, true)};
+    const float colour[2] = {steps(pixels, true, false), steps(pixels, true, true)};
+    CHECK(wsmod_galaxy_smooth(pixels, W, H, PITCH));
+    for (int down = 0; down < 2; down++) {
+        CHECK(steps(pixels, false, down == 1) < 0.2f * light[down]);
+        CHECK(steps(pixels, true, down == 1) < 0.2f * colour[down]);
+    }
+    float most = 0.0f;
+    for (size_t y = 8; y < H - 8; y++) {
+        for (size_t x = 8; x < W - 8; x++) {
+            const uint8_t* pixel = pixels + y * PITCH + x * 4;
+            const bool star = x >= 200 && x < 210 && y >= 96 && y < 106;
+            most = star ? most : fmaxf(most, fabsf(light_of(pixel) - (60.0f + (float)x / 8.0f)));
+            CHECK(pixel[3] == 200);
+        }
+        CHECK(pixels[y * PITCH + W * 4] == 0xcd && pixels[y * PITCH + PITCH - 1] == 0xcd);
+    }
+    CHECK(most < 6.0f);
+    CHECK(light_of(pixels + 100 * PITCH + 204 * 4) > 130.0f); // it was 250 in 85
+    free(pixels);
+}
+
+/// A dim haze is out well before the sides, with no step; a bright cloud stays; the middle and the colours do too.
+static void test_fade() {
+    uint8_t* pixels = malloc(PITCH * H);
+    CHECK(pixels != nullptr);
+    memset(pixels, 0xcd, PITCH * H);
+    for (size_t y = 0; y < H; y++) {
+        for (size_t x = 0; x < W; x++) {
+            const bool cloud = x >= 380 && x < 440 && y >= 100 && y < 160;
+            memset(pixels + y * PITCH + x * 4, cloud ? 180 : 40, 3);
+            pixels[y * PITCH + x * 4 + 3] = 240;
+        }
+    }
+    CHECK(wsmod_galaxy_fade(pixels, W, H, PITCH));
+    const uint8_t* middle = pixels + 128 * PITCH;
+    CHECK(middle[256 * 4 + 3] == 240 && middle[410 * 4 + 3] > 235); // the middle, and the cloud
+    CHECK(middle[100 * 4 + 3] < 170 && middle[20 * 4 + 3] < 5 && middle[3] == 0 && middle[(W - 1) * 4 + 3] == 0);
+    CHECK(pixels[256 * 4 + 3] == 0 && pixels[(H - 1) * PITCH + 256 * 4 + 3] == 0);
+    for (size_t x = 1; x < 256; x++) {
+        CHECK(abs(middle[x * 4 + 3] - middle[x * 4 - 1]) <= 4);
+        CHECK(middle[x * 4] == 40);
+    }
+    CHECK(middle[W * 4] == 0xcd);
+    free(pixels);
+}
+
+/// Half the size, down to one pixel.
+static void test_halve() {
+    static const uint8_t from[2][16] = {{10, 0, 0, 4, 20, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3},
+                                        {30, 0, 0, 4, 40, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3}};
+    uint8_t to[8];
+    wsmod_galaxy_halve(from[0], 16, to, 8, 4, 2);
+    CHECK(to[0] == 25 && to[3] == 4 && to[4] == 2 && to[7] == 2);
+    uint8_t one[4];
+    wsmod_galaxy_halve(to, 8, one, 4, 2, 1);
+    CHECK(one[0] == 14 && one[3] == 3);
+}
+
+/// Only the two known pictures are touched, with their smaller versions.
+static void test_loader() {
+    alignas(8) static uint8_t loader[0x1a8];
+    static const void* functions[5];
+    functions[4] = (const void*)file_bytes;
+    static const void* file = functions;
+    const void* address = &file;
+    memcpy(loader + 0x160, &address, sizeof address);
+    const uint32_t desc[5] = {512, 256, 10, 1, 87};
+    memcpy(loader + 0x6c, desc, sizeof desc);
+    const uint32_t header[2] = {512, 256};
+    memcpy(g_file + 8, header, sizeof header);
+    uint8_t* pictures[10];
+    for (size_t i = 0; i < 10; i++) {
+        const size_t rows = H >> i > 0 ? H >> i : 1;
+        const uint32_t pitch = i == 0 ? (uint32_t)PITCH : (uint32_t)((W >> i) * 4);
+        pictures[i] = calloc(rows, pitch);
+        CHECK(pictures[i] != nullptr);
+        memcpy(loader + 0x98 + i * 16, &pictures[i], sizeof pictures[i]);
+        memcpy(loader + 0x98 + i * 16 + 8, &pitch, sizeof pitch);
+    }
+    fill(pictures[0]);
+    uint8_t* before = malloc(PITCH * H);
+    CHECK(before != nullptr);
+    memcpy(before, pictures[0], PITCH * H);
+    int job;
+    uint32_t sizes[10] = {16, 16, 48, 48, 48, 96, 432, 1840, 7040, 27184}; // the ring's
+    memcpy(g_file + 0x38, sizes, sizeof sizes);
+    g_make(loader, &job);
+    CHECK(g_made_with == &job && memcmp(before, pictures[0], PITCH * H) == 0);
+    sizes[7] = 2144;
+    sizes[8] = 5936;
+    sizes[9] = 16896;
+    memcpy(g_file + 0x38, sizes, sizeof sizes);
+    const uint32_t packed = 77;
+    memcpy(loader + 0x7c, &packed, sizeof packed);
+    g_make(loader, nullptr);
+    CHECK(g_made_with == nullptr && memcmp(before, pictures[0], PITCH * H) == 0); // in another format
+    memcpy(loader + 0x7c, &desc[4], sizeof desc[4]);
+    g_make(loader, nullptr);
+    CHECK(memcmp(before, pictures[0], PITCH * H) != 0);
+    CHECK(near(light_of(pictures[1] + 64 * 1024 + 128 * 4), 92.0f, 6.0f));
+    CHECK(pictures[0][3] == 0 && pictures[9][3] < 190 && pictures[9][3] > 60); // the colourful one fades out
+    fill(pictures[0]);
+    sizes[7] = 2000;
+    sizes[8] = 5360;
+    sizes[9] = 15344;
+    memcpy(g_file + 0x38, sizes, sizeof sizes);
+    g_make(loader, nullptr);
+    CHECK(pictures[0][3] == 200 && pictures[9][3] == 200); // and the green one does not
+    for (size_t i = 0; i < 10; i++) {
+        free(pictures[i]);
+    }
+    free(before);
+}
+
+int main() {
+    CHECK(wsmod_galaxy_install());
+    test_smooth();
+    test_fade();
+    test_halve();
+    test_loader();
+    return check_report();
+}

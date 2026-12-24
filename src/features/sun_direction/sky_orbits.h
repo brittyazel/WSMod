@@ -23,9 +23,10 @@
 /// @param hour        The world's hour, 0 to 24.
 /// @param to_light    Where the light on things comes from in the next frame.
 /// @param ring_width   How much of its width Nexus's ring keeps, 1 for the game's.
-/// @param outer_width  The same for its outer ring.
+/// @param inner_width  The same for its inner ring.
+/// @param nebula_size  How large Algoroc's nebulas are, 1 for the game's.
 void wsmod_sky_orbits_set(const uint8_t* scene, float hour, const float to_light[3], float ring_width,
-                          float outer_width);
+                          float inner_width, float nebula_size);
 
 /// Call to leave the skies to the game again.
 void wsmod_sky_orbits_stop();

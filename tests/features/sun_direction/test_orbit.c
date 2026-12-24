@@ -18,6 +18,23 @@ static bool same(const float a[3], const float b[3]) {
     return near(a[0], b[0], 2e-3f) && near(a[1], b[1], 2e-3f) && near(a[2], b[2], 2e-3f);
 }
 
+/// Where a disc on a model ends up, as the game turns it: tipped, then turned round.
+///
+/// @param own     The disc in the model's axes.
+/// @param angles  The model's angles.
+/// @param to      Receives the direction.
+static void turn(const float own[3], const float angles[2], float to[3]) {
+    const float p = angles[0] * 3.14159265f / 180.0f;
+    const float r = angles[1] * 3.14159265f / 180.0f;
+    // the model's axes in the world, as they are in the game at 20 and 53 degrees
+    const float side[3] = {cosf(r), 0.0f, -sinf(r)};
+    const float up[3] = {sinf(p) * sinf(r), cosf(p), sinf(p) * cosf(r)};
+    const float back[3] = {cosf(p) * sinf(r), -sinf(p), cosf(p) * cosf(r)};
+    for (int axis = 0; axis < 3; axis++) {
+        to[axis] = own[0] * side[axis] + own[1] * up[axis] + own[2] * back[axis];
+    }
+}
+
 /// Whether one stands in a direction at an hour.
 ///
 /// @param orbit  Which.
@@ -39,14 +56,9 @@ static void test_circles() {
     CHECK(stands(WSMOD_ORBIT_SUN, 12.0f, 0.0f, 0.9063f, -0.4226f));
     CHECK(stands(WSMOD_ORBIT_SUN, 18.0f, 1.0f, 0.0f, 0.0f));
     CHECK(stands(WSMOD_ORBIT_MOON, 18.0f, 0.0f, 0.0f, 1.0f));
-    CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -0.6018f, 0.7986f, 0.0f));
+    CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -0.4226f, 0.9063f, 0.0f));
     CHECK(stands(WSMOD_ORBIT_MOON, 6.0f, 0.0f, 0.0f, -1.0f));
-    // the outer ring meets the moon's circle at the horizon, and is far from it where the moon is highest
-    CHECK(stands(WSMOD_ORBIT_OUTER_RING, 18.0f, 0.0f, 0.0f, 1.0f));
-    CHECK(stands(WSMOD_ORBIT_OUTER_RING, 0.0f, 0.6018f, 0.7986f, 0.0f));
-    CHECK(stands(WSMOD_ORBIT_PLANET, 20.0f, -1.0f, 0.0f, 0.0f));
-    CHECK(stands(WSMOD_ORBIT_PLANET, 2.0f, 0.0f, 0.7071f, 0.7071f));
-    CHECK(stands(WSMOD_ORBIT_PLANET, 8.0f, 1.0f, 0.0f, 0.0f));
+    CHECK(stands(WSMOD_ORBIT_INNER_RING, 18.0f, 0.8537f, 0.0f, 0.5208f));
     float last[2][3];
     wsmod_orbit_stand(WSMOD_ORBIT_SUN, 0.0f, 0.0f, last[0]);
     wsmod_orbit_stand(WSMOD_ORBIT_MOON, 0.0f, 0.0f, last[1]);
@@ -85,7 +97,7 @@ static void test_band() {
             }
         }
         CHECK(same(to, moon));
-        CHECK(near(across[0], 0.4f * 0.7986f, 2e-3f) && near(across[1], 0.4f * 0.6018f, 2e-3f) &&
+        CHECK(near(across[0], 0.4f * 0.9063f, 2e-3f) && near(across[1], 0.4f * 0.4226f, 2e-3f) &&
             near(across[2], 0.0f, 2e-3f));
         const float turned = matrix[0] * (matrix[5] * matrix[10] - matrix[6] * matrix[9]) -
             matrix[1] * (matrix[4] * matrix[10] - matrix[6] * matrix[8]) +
@@ -95,18 +107,31 @@ static void test_band() {
     }
 }
 
-/// The two rings lean as far, each to its side, whatever that is; the sun's circle does not change.
+/// The moon's circle leans as it is told to; the sun's and the inner ring's do not change.
 static void test_lean() {
     for (float lean = 10.0f; lean <= 60.0f; lean += 10.0f) {
-        wsmod_orbit_lean_rings(lean);
+        wsmod_orbit_lean_moon(lean);
         const float radians = lean * 3.14159265f / 180.0f;
         CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -sinf(radians), cosf(radians), 0.0f));
-        CHECK(stands(WSMOD_ORBIT_OUTER_RING, 0.0f, sinf(radians), cosf(radians), 0.0f));
+        CHECK(stands(WSMOD_ORBIT_INNER_RING, 18.0f, 0.8537f, 0.0f, 0.5208f));
         CHECK(stands(WSMOD_ORBIT_MOON, 18.0f, 0.0f, 0.0f, 1.0f));
         CHECK(stands(WSMOD_ORBIT_SUN, 12.0f, 0.0f, 0.9063f, -0.4226f));
     }
-    wsmod_orbit_lean_rings(37.0f);
-    CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -0.6018f, 0.7986f, 0.0f));
+    wsmod_orbit_lean_moon(25.0f);
+    CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -0.4226f, 0.9063f, 0.0f));
+}
+
+/// The inner ring stands as the game's own did: its model at a height of 75 and 153 round.
+static void test_inner_ring() {
+    static const float own[3] = {-0.0740f, 0.9973f, 0.0039f};
+    static const float games[2] = {75.0f, 153.0f};
+    float axis[3];
+    turn(own, games, axis);
+    for (int hour = 0; hour < 24; hour++) {
+        float to[3];
+        wsmod_orbit_stand(WSMOD_ORBIT_INNER_RING, (float)hour, 0.0f, to);
+        CHECK(near(axis[0] * to[0] + axis[1] * to[1] + axis[2] * to[2], 0.0f, 2e-3f));
+    }
 }
 
 /// A second sun comes up later.
@@ -133,23 +158,6 @@ static void test_sky_hours() {
     }
 }
 
-/// Where a disc on a model ends up, as the game turns it: tipped, then turned round.
-///
-/// @param own     The disc in the model's axes.
-/// @param angles  The model's angles.
-/// @param to      Receives the direction.
-static void turn(const float own[3], const float angles[2], float to[3]) {
-    const float p = angles[0] * 3.14159265f / 180.0f;
-    const float r = angles[1] * 3.14159265f / 180.0f;
-    // the model's axes in the world, as they are in the game at 20 and 53 degrees
-    const float side[3] = {cosf(r), 0.0f, -sinf(r)};
-    const float up[3] = {sinf(p) * sinf(r), cosf(p), sinf(p) * cosf(r)};
-    const float back[3] = {cosf(p) * sinf(r), -sinf(p), cosf(p) * cosf(r)};
-    for (int axis = 0; axis < 3; axis++) {
-        to[axis] = own[0] * side[axis] + own[1] * up[axis] + own[2] * back[axis];
-    }
-}
-
 /// Angles there and back, and a disc that has moved on its model brought to where it is wanted.
 static void test_angles() {
     static const float ahead[3] = {0.0f, 0.0f, -1.0f};
@@ -172,12 +180,82 @@ static void test_angles() {
     }
 }
 
+/// The way to a place on a model.
+///
+/// @param matrix  The model's.
+/// @param own     The place in its own axes.
+/// @param to      Receives the way, a unit vector.
+static void way_to(const float matrix[16], const float own[3], float to[3]) {
+    float squared = 0.0f;
+    for (int column = 0; column < 3; column++) {
+        to[column] = own[0] * matrix[column] + own[1] * matrix[4 + column] + own[2] * matrix[8 + column];
+        squared += to[column] * to[column];
+    }
+    for (int column = 0; column < 3; column++) {
+        to[column] /= sqrtf(squared);
+    }
+}
+
+/// What is far off goes round as the sun does; smaller, its edges are nearer its middle.
+static void test_far() {
+    static const float middle[3] = {0.0f, 1.0f, 0.0f};
+    static const float edges[2][3] = {{0.5f, 0.8660f, 0.0f}, {0.0f, 0.8660f, 0.5f}};
+    static const float pole[3] = {0.0f, 0.4226f, 0.9063f};
+    float matrix[16];
+    float to[3];
+    for (int hour = 0; hour < 24; hour++) {
+        float sun[3];
+        wsmod_orbit_stand(WSMOD_ORBIT_SUN, (float)hour, 0.0f, sun);
+        float on_circle[3];
+        wsmod_orbit_on_suns_circle(((float)hour - 12.0f) * 15.0f, on_circle);
+        wsmod_orbit_far(((float)hour - 12.0f) * 15.0f, 1.0f, matrix);
+        way_to(matrix, middle, to);
+        CHECK(same(to, sun) && same(on_circle, sun));
+        for (int k = 0; k < 2; k++) {
+            const float size = k == 0 ? 1.0f : 0.5f;
+            wsmod_orbit_far(((float)hour - 12.0f) * 15.0f, size, matrix);
+            way_to(matrix, middle, to);
+            CHECK(near(to[0] * pole[0] + to[1] * pole[1] + to[2] * pole[2], 0.0f, 1e-3f));
+            for (int i = 0; i < 2; i++) {
+                float edge[3];
+                way_to(matrix, edges[i], edge);
+                const float off = acosf(edge[0] * to[0] + edge[1] * to[1] + edge[2] * to[2]) * 57.29578f;
+                CHECK(near(off, k == 0 ? 30.0f : 16.1f, 0.1f));
+            }
+        }
+    }
+}
+
+/// A dome that has not turned is as the game has it, and one that has goes with the rest.
+static void test_dome() {
+    static const float angles[2] = {30.0f, 67.0f};
+    static const float star[3] = {0.4243f, 0.8f, -0.4243f};
+    float matrix[16];
+    float to[3];
+    float game[3];
+    turn(star, angles, game);
+    wsmod_orbit_dome(angles, 0.0f, matrix);
+    way_to(matrix, star, to);
+    CHECK(same(to, game));
+    float back[3];
+    wsmod_orbit_dome(angles, 40.0f, matrix);
+    way_to(matrix, star, back);
+    static const float pole[3] = {0.0f, 0.4226f, 0.9063f};
+    CHECK(near(back[0] * pole[0] + back[1] * pole[1] + back[2] * pole[2],
+               game[0] * pole[0] + game[1] * pole[1] + game[2] * pole[2], 1e-3f) && !same(back, game));
+    CHECK(wsmod_orbit_from_midnight(0.0f) == 0.0f && wsmod_orbit_from_midnight(18.0f) == -6.0f &&
+        wsmod_orbit_from_midnight(6.0f) == 6.0f && wsmod_orbit_from_midnight(12.0f) == -12.0f);
+}
+
 int main() {
     test_circles();
     test_band();
     test_lean();
+    test_inner_ring();
     test_behind();
     test_sky_hours();
     test_angles();
+    test_far();
+    test_dome();
     return check_report();
 }

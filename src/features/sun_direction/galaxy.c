@@ -1,0 +1,374 @@
+// galaxy.c - see galaxy.h
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "galaxy.h"
+
+#include "../../platform/game/image.h"
+#include "../../platform/hook.h"
+#include "../../platform/log.h"
+#include "../../platform/memory.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+/// FUN_1402b08b0: makes a texture from its unpacked picture (the renderer's loading thread).
+///
+/// @param loader  The texture's loader.
+/// @param job     Passed on.
+typedef void MakeTexture(uint8_t* loader, void* job);
+static constexpr uint32_t MAKE_TEXTURE_RVA = 0x2b08b0;
+#define MAKE_TEXTURE_START "48 89 5C 24 08 57 48 83 EC 20 4C 8B C2 48 8B D9 48 85 D2 74 46 48 8B 02 49 8B C8"
+static MakeTexture make_texture_detour;
+static MakeTexture* g_real_make_texture;
+
+// the loader: the file as it was read (an object, whose fifth function gives the bytes), what Direct3D is told of the
+// texture (width, height, mips, array size, format, ...), and where the picture and its smaller versions are
+static constexpr size_t LOADER_FILE = 0x160;
+static constexpr size_t FILE_BYTES_SLOT = 4;
+static constexpr size_t LOADER_DESC = 0x6c;
+static constexpr size_t LOADER_PICTURES = 0x98;
+/// DXGI_FORMAT_R8G8B8A8_UNORM and its neighbour in sRGB, DXGI_FORMAT_B8G8R8A8_UNORM and its.
+static const uint32_t FOUR_BYTES[] = {28, 29, 87, 91};
+/// The file: "XFG", then its version, width, height, two more and the mips; and the packed size of each mip.
+static constexpr size_t FILE_WIDTH = 0x08;
+static constexpr size_t FILE_SIZES = 0x38;
+static constexpr uint32_t WIDTH = 512;
+static constexpr uint32_t HEIGHT = 256;
+static constexpr uint32_t MIPS = 10;
+/// The packed sizes of the two pictures' three largest: what they are known by.
+static constexpr int COLOURFUL = 1; ///< The second: the green one's haze is out before its sides.
+static const uint32_t KNOWN[][3] = {{2000, 5360, 15344}, {2144, 5936, 16896}};
+
+/// One picture for Direct3D (D3D11_SUBRESOURCE_DATA).
+typedef struct {
+    uint8_t* pixels;
+    uint32_t pitch;
+    uint32_t slice;
+} Picture;
+
+static constexpr int COLOUR_REACH = 6; ///< In pixels of half the size.
+static constexpr float COLOUR_SPREAD = 3.0f;
+static constexpr float AS_BRIGHT = 30.0f; ///< Of 255: colours come from pixels about this near in brightness.
+static constexpr float SOFT = 0.12f; ///< The share of each neighbour in the brightness.
+
+/// Takes the steps out at the edges of squares of 8, but where the picture itself has as much going on.
+///
+/// @param line    The first value.
+/// @param stride  How far it is to the next.
+/// @param count   How many.
+static void smooth_edges(float* line, const size_t stride, const size_t count) {
+    static const float SHARES[4] = {0.44f, 0.30f, 0.16f, 0.06f};
+    for (size_t edge = 8; edge + 4 <= count; edge += 8) {
+        const float before = line[(edge - 1) * stride];
+        const float after = line[edge * stride];
+        const float step = after - before;
+        const float busy = fabsf(before - line[(edge - 3) * stride]) + fabsf(line[(edge + 2) * stride] - after);
+        const float much = fmaxf(fminf(1.6f - busy / (fabsf(step) + 4.0f), 1.0f), 0.0f);
+        for (size_t i = 0; i < 4; i++) {
+            line[(edge - 1 - i) * stride] += step * much * SHARES[i];
+            line[(edge + i) * stride] -= step * much * SHARES[i];
+        }
+    }
+}
+
+/// Keeps a place inside.
+///
+/// @param at     The place.
+/// @param count  How many there are.
+/// @return It, or the nearest there is.
+static size_t inside(const ptrdiff_t at, const size_t count) {
+    return at < 0 ? 0 : (size_t)at >= count ? count - 1 : (size_t)at;
+}
+
+/// Adds a little of the pixels beside each.
+///
+/// @param values   The values.
+/// @param scratch  As many.
+/// @param width    The picture's.
+/// @param height   The same.
+static void soften(float* values, float* scratch, const size_t width, const size_t height) {
+    for (size_t y = 0; y < height; y++) {
+        for (size_t x = 0; x < width; x++) {
+            const float beside = values[y * width + inside((ptrdiff_t)x - 1, width)] +
+                values[y * width + inside((ptrdiff_t)x + 1, width)];
+            const float above = values[inside((ptrdiff_t)y - 1, height) * width + x] +
+                values[inside((ptrdiff_t)y + 1, height) * width + x];
+            scratch[y * width + x] = values[y * width + x] * (1.0f - 4.0f * SOFT) + (beside + above) * SOFT;
+        }
+    }
+    memcpy(values, scratch, width * height * sizeof *values);
+}
+
+/// The colour at a pixel of the picture from one of half the size.
+///
+/// @param colour  That.
+/// @param x       The pixel.
+/// @param y       The same.
+/// @param width   The half picture's.
+/// @param height  The same.
+/// @return It.
+static float between(const float* colour, const size_t x, const size_t y, const size_t width, const size_t height) {
+    const float across = ((float)x + 0.5f) / 2.0f - 0.5f;
+    const float down = ((float)y + 0.5f) / 2.0f - 0.5f;
+    const ptrdiff_t left = (ptrdiff_t)floorf(across);
+    const ptrdiff_t top = (ptrdiff_t)floorf(down);
+    const float right = across - (float)left;
+    const float low = down - (float)top;
+    const float* upper = colour + inside(top, height) * width;
+    const float* lower = colour + inside(top + 1, height) * width;
+    const size_t a = inside(left, width);
+    const size_t b = inside(left + 1, width);
+    return (upper[a] * (1.0f - right) + upper[b] * right) * (1.0f - low) +
+        (lower[a] * (1.0f - right) + lower[b] * right) * low;
+}
+
+/// A byte from a value.
+///
+/// @param value  The value.
+/// @return It.
+static uint8_t byte_of(const float value) {
+    return (uint8_t)lroundf(fmaxf(fminf(value, 255.0f), 0.0f));
+}
+
+/// The brightness and what each colour has over it, apart; the colours at half the size, as they were packed.
+bool wsmod_galaxy_smooth(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
+    const size_t count = width * height;
+    const size_t half_width = width / 2;
+    const size_t half_height = height / 2;
+    const size_t half_count = half_width * half_height;
+    float* memory = malloc((3 * count + 7 * half_count) * sizeof *memory);
+    if (!memory) {
+        return false;
+    }
+    float* bright = memory;
+    float* solid = bright + count;
+    float* scratch = solid + count;
+    float* half_bright = scratch + count;
+    float* half_colour = half_bright + half_count; // three pictures, one after another
+    float* wide_colour = half_colour + 3 * half_count;
+    for (size_t y = 0; y < height; y++) {
+        const uint8_t* row = pixels + y * pitch;
+        for (size_t x = 0; x < width; x++) {
+            const uint8_t* pixel = row + x * 4;
+            bright[y * width + x] = 0.25f * (float)pixel[0] + 0.5f * (float)pixel[1] + 0.25f * (float)pixel[2];
+            solid[y * width + x] = (float)pixel[3];
+        }
+    }
+    for (size_t y = 0; y < half_height; y++) {
+        for (size_t x = 0; x < half_width; x++) {
+            float sums[3] = {};
+            float light = 0.0f;
+            for (size_t i = 0; i < 4; i++) {
+                const uint8_t* pixel = pixels + (y * 2 + i / 2) * pitch + (x * 2 + i % 2) * 4;
+                for (size_t k = 0; k < 3; k++) {
+                    sums[k] += (float)pixel[k] / 4.0f;
+                }
+                light += bright[(y * 2 + i / 2) * width + x * 2 + i % 2] / 4.0f;
+            }
+            half_bright[y * half_width + x] = light;
+            for (size_t k = 0; k < 3; k++) {
+                half_colour[k * half_count + y * half_width + x] = sums[k] - light;
+            }
+        }
+    }
+    float near[COLOUR_REACH + 1];
+    for (int i = 0; i <= COLOUR_REACH; i++) {
+        near[i] = expf(-0.5f * (float)(i * i) / (COLOUR_SPREAD * COLOUR_SPREAD));
+    }
+    for (size_t y = 0; y < half_height; y++) {
+        for (size_t x = 0; x < half_width; x++) {
+            const float light = half_bright[y * half_width + x];
+            float sums[3] = {};
+            float weights = 0.0f;
+            for (int down = -COLOUR_REACH; down <= COLOUR_REACH; down++) {
+                const size_t row = inside((ptrdiff_t)y + down, half_height) * half_width;
+                for (int across = -COLOUR_REACH; across <= COLOUR_REACH; across++) {
+                    const size_t at = row + inside((ptrdiff_t)x + across, half_width);
+                    const float other = (half_bright[at] - light) / AS_BRIGHT;
+                    // 1 / (1 + d^2)^2: about a bell, without its cost
+                    const float alike = 1.0f / ((1.0f + other * other) * (1.0f + other * other));
+                    const float weight = near[abs(down)] * near[abs(across)] * alike;
+                    weights += weight;
+                    for (size_t k = 0; k < 3; k++) {
+                        sums[k] += weight * half_colour[k * half_count + at];
+                    }
+                }
+            }
+            for (size_t k = 0; k < 3; k++) {
+                wide_colour[k * half_count + y * half_width + x] = sums[k] / weights;
+            }
+        }
+    }
+    float* const both[2] = {bright, solid};
+    for (size_t i = 0; i < 2; i++) {
+        for (size_t y = 0; y < height; y++) {
+            smooth_edges(both[i] + y * width, 1, width);
+        }
+        for (size_t x = 0; x < width; x++) {
+            smooth_edges(both[i] + x, width, height);
+        }
+        soften(both[i], scratch, width, height);
+    }
+    for (size_t y = 0; y < height; y++) {
+        uint8_t* row = pixels + y * pitch;
+        for (size_t x = 0; x < width; x++) {
+            uint8_t* pixel = row + x * 4;
+            for (size_t k = 0; k < 3; k++) {
+                pixel[k] = byte_of(bright[y * width + x] +
+                    between(wide_colour + k * half_count, x, y, half_width, half_height));
+            }
+            pixel[3] = byte_of(solid[y * width + x]);
+        }
+    }
+    free(memory);
+    return true;
+}
+
+/// From 0 to 1 between two values, with no corner at either.
+///
+/// @param from   Up to here it is 0.
+/// @param to     And from here on 1.
+/// @param value  The value.
+/// @return It.
+static float rise(const float from, const float to, const float value) {
+    const float share = fmaxf(fminf((value - from) / (to - from), 1.0f), 0.0f);
+    return share * share * (3.0f - 2.0f * share);
+}
+
+/// How bright it is around each pixel decides; softened over and over, that is about as wide as a cloud's edge.
+bool wsmod_galaxy_fade(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
+    static constexpr int ROUNDS = 24;
+    float* bright = malloc(2 * width * height * sizeof *bright);
+    if (!bright) {
+        return false;
+    }
+    float* scratch = bright + width * height;
+    for (size_t y = 0; y < height; y++) {
+        for (size_t x = 0; x < width; x++) {
+            const uint8_t* pixel = pixels + y * pitch + x * 4;
+            const float light = 0.25f * (float)pixel[0] + 0.5f * (float)pixel[1] + 0.25f * (float)pixel[2];
+            bright[y * width + x] = light * (float)pixel[3] / 255.0f;
+        }
+    }
+    for (int i = 0; i < ROUNDS; i++) {
+        soften(bright, scratch, width, height);
+    }
+    for (size_t y = 0; y < height; y++) {
+        const float down = fabsf(((float)y + 0.5f) / ((float)height / 2.0f) - 1.0f);
+        for (size_t x = 0; x < width; x++) {
+            const float across = fabsf(((float)x + 0.5f) / ((float)width / 2.0f) - 1.0f);
+            // 1 at the sides, with round corners
+            const float out = cbrtf(across * across * across + down * down * down);
+            const float haze = 1.0f - rise(0.35f, 0.9f, out);
+            const float cloud = 1.0f - rise(0.72f, 0.96f, out);
+            const float share = haze + (cloud - haze) * rise(45.0f, 95.0f, bright[y * width + x]);
+            uint8_t* solid = pixels + y * pitch + x * 4 + 3;
+            *solid = byte_of((float)*solid * share);
+        }
+    }
+    free(bright);
+    return true;
+}
+
+/// The mean of four, or of two where there is only a row or a column left.
+void wsmod_galaxy_halve(const uint8_t* from, const size_t from_pitch, uint8_t* to, const size_t to_pitch,
+                        const size_t width, const size_t height) {
+    const size_t to_width = width > 1 ? width / 2 : 1;
+    const size_t to_height = height > 1 ? height / 2 : 1;
+    for (size_t y = 0; y < to_height; y++) {
+        const uint8_t* upper = from + inside((ptrdiff_t)(y * 2), height) * from_pitch;
+        const uint8_t* lower = from + inside((ptrdiff_t)(y * 2 + 1), height) * from_pitch;
+        for (size_t x = 0; x < to_width; x++) {
+            const size_t left = inside((ptrdiff_t)(x * 2), width) * 4;
+            const size_t right = inside((ptrdiff_t)(x * 2 + 1), width) * 4;
+            for (size_t k = 0; k < 4; k++) {
+                const unsigned sum = upper[left + k] + upper[right + k] + lower[left + k] + lower[right + k];
+                to[y * to_pitch + x * 4 + k] = (uint8_t)((sum + 2) / 4);
+            }
+        }
+    }
+}
+
+/// Which of the two pictures a loader has.
+///
+/// @param loader  The loader.
+/// @return Its place in KNOWN, or -1 for another.
+static int which_nebula(const uint8_t* loader) {
+    uint32_t desc[5]; // width, height, mips, array size, format
+    memcpy(desc, loader + LOADER_DESC, sizeof desc);
+    bool four_bytes = false;
+    for (size_t i = 0; i < sizeof FOUR_BYTES / sizeof FOUR_BYTES[0]; i++) {
+        four_bytes = four_bytes || desc[4] == FOUR_BYTES[i];
+    }
+    if (desc[0] != WIDTH || desc[1] != HEIGHT || desc[2] != MIPS || desc[3] != 1 || !four_bytes) {
+        return -1;
+    }
+    /// Gives a file's bytes.
+    ///
+    /// @param file  The file.
+    /// @return Them.
+    typedef const uint8_t* FileBytes(void* file);
+    void* file;
+    memcpy(&file, loader + LOADER_FILE, sizeof file);
+    if (!file) {
+        return -1;
+    }
+    FileBytes* const* functions;
+    memcpy(&functions, file, sizeof functions);
+    const uint8_t* bytes = functions[FILE_BYTES_SLOT](file);
+    uint32_t size[2];
+    uint32_t sizes[MIPS];
+    if (!wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_WIDTH, size, sizeof size) ||
+        !wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_SIZES, sizes, sizeof sizes) ||
+        size[0] != WIDTH || size[1] != HEIGHT) {
+        return -1;
+    }
+    for (size_t i = 0; i < sizeof KNOWN / sizeof KNOWN[0]; i++) {
+        if (memcmp(KNOWN[i], &sizes[MIPS - 3], sizeof KNOWN[i]) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+/// Replacement for FUN_1402b08b0 (see MakeTexture): a nebula's picture smoothed first.
+///
+/// @param loader  Passed on.
+/// @param job     Passed on.
+static void make_texture_detour(uint8_t* loader, void* job) {
+    const int which = which_nebula(loader);
+    if (which >= 0) {
+        Picture pictures[MIPS];
+        memcpy(pictures, loader + LOADER_PICTURES, sizeof pictures);
+        bool there = true;
+        for (size_t i = 0; i < MIPS; i++) {
+            const size_t rows = HEIGHT >> i > 0 ? HEIGHT >> i : 1;
+            const size_t across = WIDTH >> i > 0 ? WIDTH >> i : 1;
+            there = there && pictures[i].pitch >= across * 4 &&
+                wsmod_memory_readable(pictures[i].pixels, pictures[i].pitch * rows);
+        }
+        if (there && wsmod_galaxy_smooth(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch) &&
+            (which != COLOURFUL || wsmod_galaxy_fade(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch))) {
+            for (size_t i = 1; i < MIPS; i++) {
+                const size_t across = WIDTH >> (i - 1) > 0 ? WIDTH >> (i - 1) : 1;
+                const size_t rows = HEIGHT >> (i - 1) > 0 ? HEIGHT >> (i - 1) : 1;
+                wsmod_galaxy_halve(pictures[i - 1].pixels, pictures[i - 1].pitch, pictures[i].pixels,
+                                   pictures[i].pitch, across, rows);
+            }
+            wsmod_log("sun_direction: a nebula's picture smoothed");
+        }
+        else {
+            wsmod_log("sun_direction: a nebula's picture could not be smoothed, it stays as it is");
+        }
+    }
+    g_real_make_texture(loader, job);
+}
+
+/// Checks the bytes, then hooks it.
+bool wsmod_galaxy_install() {
+    return wsmod_game_image_matches_pattern(MAKE_TEXTURE_RVA, MAKE_TEXTURE_START) &&
+        wsmod_hook_install(MAKE_TEXTURE_RVA, (void*)make_texture_detour, (void**)&g_real_make_texture);
+}

@@ -144,6 +144,7 @@ feature_sources = files(
     'src/features/sender_tracer/sender_tracer.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
+    'src/features/sun_direction/galaxy.c',
     'src/features/sun_direction/handover.c',
     'src/features/sun_direction/orbit.c',
     'src/features/sun_direction/ring_shape.c',

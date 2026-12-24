@@ -11,8 +11,8 @@
 static constexpr float RADIANS = 3.14159265f / 180.0f;
 /// How high they get, in degrees: straight overhead things would have no shadow beside them.
 static constexpr float TOP = 65.0f;
-/// The same for the moon and the rings, until wsmod_orbit_lean_rings.
-static constexpr float RINGS_TOP = 53.0f;
+/// The same for the moon, until wsmod_orbit_lean_moon.
+static constexpr float MOON_TOP = 65.0f;
 /// How much lower the circle is for each hour that one is behind.
 static constexpr float LOWER_AN_HOUR = 6.0f;
 /// When the sun comes up and goes down, and the hours the game's skies have their dawn and dusk.
@@ -31,18 +31,16 @@ typedef struct {
 static Circle g_circles[] = {
         [WSMOD_ORBIT_SUN] = {.rises = RISES, .from = {-1.0f, 0.0f, 0.0f}, .leans = {0.0f, 0.0f, -1.0f}, .top = TOP},
         [WSMOD_ORBIT_MOON] = {
-            .rises = SETS, .from = {0.0f, 0.0f, 1.0f}, .leans = {-1.0f, 0.0f, 0.0f}, .top = RINGS_TOP,
+            .rises = SETS, .from = {0.0f, 0.0f, 1.0f}, .leans = {-1.0f, 0.0f, 0.0f}, .top = MOON_TOP,
         },
-        [WSMOD_ORBIT_PLANET] = {.rises = 20.0f, .from = {-1.0f, 0.0f, 0.0f}, .leans = {0.0f, 0.0f, 1.0f}, .top = 45.0f},
-        [WSMOD_ORBIT_OUTER_RING] = {
-            .rises = SETS, .from = {0.0f, 0.0f, 1.0f}, .leans = {1.0f, 0.0f, 0.0f}, .top = RINGS_TOP,
+        [WSMOD_ORBIT_INNER_RING] = {
+            .rises = SETS, .from = {0.8537f, 0.0f, 0.5208f}, .leans = {-0.5208f, 0.0f, 0.8537f}, .top = 75.3f,
         },
     };
 
-/// Both by as much, to one side and to the other.
-void wsmod_orbit_lean_rings(const float degrees) {
+/// The ring goes by the moon's circle.
+void wsmod_orbit_lean_moon(const float degrees) {
     g_circles[WSMOD_ORBIT_MOON].top = 90.0f - degrees;
-    g_circles[WSMOD_ORBIT_OUTER_RING].top = 90.0f - degrees;
 }
 
 /// By the hour alone.
@@ -106,6 +104,61 @@ void wsmod_orbit_band(const WSModOrbit orbit, const float hour, const float own[
         }
     }
     matrix[15] = 1.0f;
+}
+
+/// Midnight is 0.
+float wsmod_orbit_from_midnight(const float hour) {
+    return hour >= 12.0f ? hour - 24.0f : hour;
+}
+
+/// Writes a matrix of a model's three axes, turned round the axis of the sun's circle.
+///
+/// @param axes     The three.
+/// @param degrees  How far, from the west to the east.
+/// @param matrix   Receives it.
+static void write_turned(const float axes[3][3], const float degrees, float matrix[16]) {
+    const float axis[3] = {0.0f, -cosf(TOP * RADIANS), -sinf(TOP * RADIANS)};
+    const float sine = sinf(degrees * RADIANS);
+    const float cosine = cosf(degrees * RADIANS);
+    memset(matrix, 0, 16 * sizeof matrix[0]);
+    for (int row = 0; row < 3; row++) {
+        const float* from = axes[row];
+        const float along = from[0] * axis[0] + from[1] * axis[1] + from[2] * axis[2];
+        float across[3];
+        cross(axis, from, across);
+        for (int k = 0; k < 3; k++) {
+            matrix[row * 4 + k] = from[k] * cosine + across[k] * sine + axis[k] * along * (1.0f - cosine);
+        }
+    }
+    matrix[15] = 1.0f;
+}
+
+/// The sun is at its highest at 12.
+void wsmod_orbit_on_suns_circle(const float past_top, float to[3]) {
+    wsmod_orbit_stand(WSMOD_ORBIT_SUN, 12.0f + past_top / 15.0f, 0.0f, to);
+}
+
+/// At its highest it is due north, its side to the east; then turned.
+void wsmod_orbit_far(const float past_top, const float size, float matrix[16]) {
+    float axes[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, sinf(TOP * RADIANS), -cosf(TOP * RADIANS)}, {}};
+    cross(axes[0], axes[1], axes[2]);
+    for (int k = 0; k < 3; k++) {
+        axes[0][k] *= size;
+        axes[2][k] *= size;
+    }
+    write_turned(axes, past_top, matrix);
+}
+
+/// Its axes as the game makes them, then turned.
+void wsmod_orbit_dome(const float angles[2], const float degrees, float matrix[16]) {
+    const float up = sinf(angles[0] * RADIANS);
+    const float level = cosf(angles[0] * RADIANS);
+    const float sine = sinf(angles[1] * RADIANS);
+    const float cosine = cosf(angles[1] * RADIANS);
+    const float axes[3][3] = {
+            {cosine, 0.0f, -sine}, {up * sine, level, up * cosine}, {level * sine, -up, level * cosine},
+        };
+    write_turned(axes, degrees, matrix);
 }
 
 /// The day's hours stretched over the light ones, the night's over the dark.

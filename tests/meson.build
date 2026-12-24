@@ -151,6 +151,8 @@ host_tests = [
     ['sun_direction/sky_orbits', 'features/sun_direction/test_sky_orbits.c',
      files(src / 'features/sun_direction/orbit.c', src / 'features/sun_direction/sky_disc.c',
            src / 'features/sun_direction/sky_orbits.c', src / 'features/sun_direction/sky_order.c')],
+    ['sun_direction/galaxy', 'features/sun_direction/test_galaxy.c',
+     files(src / 'features/sun_direction/galaxy.c')],
     ['sun_direction/ring_shape', 'features/sun_direction/test_ring_shape.c',
      files(src / 'features/sun_direction/ring_shape.c')],
     ['sun_direction/sky_order', 'features/sun_direction/test_sky_order.c',

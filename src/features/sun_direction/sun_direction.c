@@ -49,10 +49,13 @@ static constexpr float LOW_MOON = 14.0f;
 
 /// How much of its width Nexus's ring keeps: whole, it was streaks all over the sky.
 static constexpr float RING_WIDTH_PERCENT = 40.0f;
-/// And its outer one of ring_shape.h's.
-static constexpr float OUTER_WIDTH_PERCENT = 100.0f;
-/// How far from upright the two lean, in degrees: the one to the west, the outer one to the east.
-static constexpr float RING_LEAN = 37.0f;
+/// And its inner one of ring_shape.h's.
+static constexpr float INNER_WIDTH_PERCENT = 100.0f;
+/// How far from upright the moon's leans to the west, in degrees.
+static constexpr float MOON_LEAN = 25.0f;
+/// How large Algoroc's nebulas are: whole, their pictures of 512 pixels were spread over 68 degrees each, and they are
+/// to be as far off as the stars.
+static constexpr float NEBULA_PERCENT = 30.0f;
 
 /// What the file asks for.
 typedef enum { WAY_GAMES, WAY_FIXED, WAY_DAY, WAY_CLOCK, WAY_SKY, WAY_ORBIT } Way;
@@ -63,7 +66,8 @@ static float g_height;
 static float g_round;
 static float g_day_seconds;
 static float g_ring_width;
-static float g_outer_width;
+static float g_inner_width;
+static float g_nebula_size;
 static float g_low_sun;
 static float g_low_moon;
 static uint64_t g_started_ms;
@@ -102,17 +106,20 @@ static void read_file(const uint64_t now_ms) {
     else if (strncmp(text, "orbit", 5) == 0) {
         g_way = WAY_ORBIT;
         float ring = RING_WIDTH_PERCENT;
-        float outer = OUTER_WIDTH_PERCENT;
+        float inner = INNER_WIDTH_PERCENT;
         // else: it gives neither or one, and the rest stays
-        float lean = RING_LEAN;
-        (void)sscanf(text, "orbit %f %f %f", &ring, &outer, &lean);
+        float lean = MOON_LEAN;
+        float nebula = NEBULA_PERCENT;
+        (void)sscanf(text, "orbit %f %f %f %f", &ring, &inner, &lean, &nebula);
+        g_nebula_size = fminf(fmaxf(nebula, 10.0f), 100.0f) / 100.0f;
         lean = fminf(fmaxf(lean, 5.0f), 70.0f);
-        wsmod_orbit_lean_rings(lean);
+        wsmod_orbit_lean_moon(lean);
         g_ring_width = fminf(fmaxf(ring, 5.0f), 500.0f) / 100.0f;
-        g_outer_width = fminf(fmaxf(outer, 5.0f), 500.0f) / 100.0f;
+        g_inner_width = fminf(fmaxf(inner, 5.0f), 500.0f) / 100.0f;
         wsmod_log("sun_direction: the sun from the west to the east from 6 to 18, the moon from the south to the north "
-                  "after it, the ring %.0f%% as wide, the outer one %.0f%%, both leaning %.0f degrees",
-                  (double)g_ring_width * 100.0, (double)g_outer_width * 100.0, (double)lean);
+                  "after it, the ring %.0f%% as wide, the inner one %.0f%%, the moon's leaning %.0f degrees, "
+                  "the nebulas %.0f%% as large", (double)g_ring_width * 100.0, (double)g_inner_width * 100.0,
+                  (double)lean, (double)g_nebula_size * 100.0);
     }
     else if (strncmp(text, "sky", 3) == 0) {
         g_way = WAY_SKY;
@@ -266,7 +273,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_scene_view_set_to_sun(g_handover.to_light);
     if (g_way == WAY_ORBIT) {
         wsmod_sky_orbits_set(wsmod_scene_view_world(), hour, g_handover.to_light, g_ring_width,
-                             g_outer_width);
+                             g_inner_width, g_nebula_size);
     }
     else {
         wsmod_sky_orbits_stop();
@@ -307,7 +314,7 @@ const WSModFeature wsmod_sun_direction_feature = {
         "# day 120 (a day in 120 seconds), clock (by the world's time) or sky (from\n"
         "# the sun or moon seen; sky 30 14: from the moon once the sun is below 30 degrees, till it is below 14)\n"
         "# or orbit (the sun and moon moved too: the sun from west to east by day, the moon from south to north by\n"
-        "# night; orbit 30 150 20: with Nexus's rings 30% and 150% as wide, leaning 20 degrees).\n",
+        "# night; orbit 30 150 20 60: Nexus's rings 30% and 150% as wide, leaning 20 degrees, nebulas 60%).\n",
         .keys = nullptr,
         .apply = apply,
     };

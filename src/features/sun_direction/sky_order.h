@@ -18,9 +18,9 @@
 typedef enum {
     WSMOD_SKY_STARS,
     WSMOD_SKY_PLANET,
-    WSMOD_SKY_OUTER_RING,
-    WSMOD_SKY_RING,
-    WSMOD_SKY_NEAR_MOON,
+    WSMOD_SKY_RING, ///< The one that the moon is in.
+    WSMOD_SKY_MOON_IN_RING,
+    WSMOD_SKY_INNER_RING,
 } WSModSkyRank;
 
 /// One thing to be drawn, with the two numbers the game sorts by: the lower layer first, and in one the farther first.

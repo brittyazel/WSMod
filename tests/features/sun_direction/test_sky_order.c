@@ -36,23 +36,23 @@ static void check_ordered(WSModSkyDrawn* drawn, const size_t count) {
 }
 
 int main() {
-    // as it was: the planet nearest, the outer ring in front of the moon
+    // the planet nearest, the inner ring behind the moon
     WSModSkyDrawn mixed[] = {
-            {WSMOD_SKY_RING, 2, 40.0f}, {WSMOD_SKY_PLANET, 2, 5.0f}, {WSMOD_SKY_NEAR_MOON, 2, 1900.0f},
-            {WSMOD_SKY_OUTER_RING, 2, 50.0f}, {WSMOD_SKY_STARS, 2, 900.0f}, {WSMOD_SKY_RING, 2, 40.0f},
+            {WSMOD_SKY_RING, 2, 40.0f}, {WSMOD_SKY_PLANET, 2, 5.0f}, {WSMOD_SKY_MOON_IN_RING, 2, 1900.0f},
+            {WSMOD_SKY_INNER_RING, 2, 1950.0f}, {WSMOD_SKY_STARS, 2, 900.0f}, {WSMOD_SKY_RING, 2, 40.0f},
             {WSMOD_SKY_PLANET, 2, 5.0f},
         };
     check_ordered(mixed, sizeof mixed / sizeof mixed[0]);
     // all as far as each other
     WSModSkyDrawn tied[] = {
-            {WSMOD_SKY_NEAR_MOON, 2, 0.0f}, {WSMOD_SKY_RING, 2, 0.0f}, {WSMOD_SKY_STARS, 2, 0.0f},
+            {WSMOD_SKY_MOON_IN_RING, 2, 0.0f}, {WSMOD_SKY_RING, 2, 0.0f}, {WSMOD_SKY_STARS, 2, 0.0f},
             {WSMOD_SKY_PLANET, 2, 0.0f},
         };
     check_ordered(tied, sizeof tied / sizeof tied[0]);
     CHECK(tied[0].distance == 0.0f);
     // in layers of their own
     WSModSkyDrawn layers[] = {
-            {WSMOD_SKY_NEAR_MOON, 1, 3.0f}, {WSMOD_SKY_PLANET, 3, 7.0f}, {WSMOD_SKY_STARS, 2, 1.0f},
+            {WSMOD_SKY_MOON_IN_RING, 1, 3.0f}, {WSMOD_SKY_PLANET, 3, 7.0f}, {WSMOD_SKY_STARS, 2, 1.0f},
         };
     check_ordered(layers, sizeof layers / sizeof layers[0]);
     CHECK(layers[2].layer == 1 && layers[1].layer == 2 && layers[0].layer == 3);

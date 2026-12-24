@@ -5,6 +5,7 @@
 
 #include "sky_orbits.h"
 
+#include "galaxy.h"
 #include "orbit.h"
 #include "ring_shape.h"
 #include "sky_disc.h"
@@ -50,9 +51,12 @@ typedef enum {
     KIND_MOON,
     KIND_RING,
     KIND_RING_AROUND, ///< The ring's other layer.
-    KIND_SECOND_RING,
+    KIND_INNER_RING,
     KIND_PLANET,
-    KIND_STARS, ///< And nebulas.
+    KIND_STARS,
+    KIND_FAR, ///< Nebulas that stay where the game has them.
+    KIND_NEBULA, ///< Algoroc's colourful one.
+    KIND_GREEN_NEBULA,
 } Kind;
 
 /// The models seen, by their addresses, so that a name is not read every frame. One of them is looked at again for each
@@ -72,8 +76,9 @@ static size_t g_next_again; ///< The one to look at again next.
 static bool g_on;
 static float g_hour;
 static float g_ring_width;
-static float g_outer_width;
-static float g_outer_hour; ///< Where on its circle the outer ring is: it does not start anew each day, at half speed.
+static float g_inner_width;
+static float g_nebula_size;
+static float g_inner_hour; ///< Where on its circle the inner ring is: it does not start anew each day.
 static float g_light_angles[2];
 static uint32_t g_games_seconds; // the manager's time, put back after
 static bool g_changed_seconds;
@@ -126,9 +131,15 @@ static bool kind_of(const uint64_t model, Kind* kind) {
         *kind = KIND_SUN;
     }
     else if (strstr(name, "algoroc_ring_001")) {
-        *kind = KIND_SECOND_RING;
+        *kind = KIND_INNER_RING;
     }
-    else if (strstr(name, "nebula") || strstr(name, "starbase") || strstr(name, "starfield") ||
+    else if (strstr(name, "algoroc_nebula")) {
+        *kind = strstr(name, "nebula_001") ? KIND_NEBULA : KIND_GREEN_NEBULA;
+    }
+    else if (strstr(name, "nebula")) {
+        *kind = KIND_FAR;
+    }
+    else if (strstr(name, "starbase") || strstr(name, "starfield") ||
         strstr(name, "plasmafield")) {
         *kind = KIND_STARS;
     }
@@ -188,10 +199,10 @@ static void look_again() {
 /// turned the band with it. The first is two models of one shape: one of them is turned half round, so that together
 /// they are a whole ring. This is what they stand at right angles to, in the models' own axes.
 static const float RING_AXIS[3] = {-0.7984f, 0.6018f, 0.0209f};
-/// How fast the outer ring (ring_shape.h) goes round, against the moon.
-static constexpr float OUTER_RING_SPEED = 0.5f;
+/// How fast the inner ring (ring_shape.h) goes round, against the moon: it is nearer to Nexus, so it is the faster.
+static constexpr float INNER_RING_SPEED = 1.3f;
 /// How solid it is at night: the game's 0.15 was hardly there.
-static constexpr float SECOND_RING_SOLID = 0.45f;
+static constexpr float INNER_RING_SOLID = 0.45f;
 
 /// What is known of a model, looked at the first time.
 ///
@@ -269,8 +280,9 @@ static constexpr uint32_t SET_MATRIX_RVA = 0x2f5fc0;
 static SetMatrix set_matrix_detour;
 static SetMatrix* g_real_set_matrix;
 
-/// The rings turned: two angles cannot say how far round a ring is. Each is dropped soon after its sky is gone.
-static constexpr size_t MOST_TURNED = 8;
+/// The rings, the nebulas and the stars: two angles cannot say how far round something is. Each is dropped soon after
+/// its sky is gone.
+static constexpr size_t MOST_TURNED = 16;
 static struct {
     uint64_t model; ///< 0: none.
     unsigned frames; ///< For how many more it counts.
@@ -278,10 +290,10 @@ static struct {
 } g_turned[MOST_TURNED];
 static bool g_any_turned;
 
-/// Replacement for FUN_1402f5fc0 (see SetMatrix): a ring gets ours.
+/// Replacement for FUN_1402f5fc0 (see SetMatrix): one of these gets ours.
 ///
 /// @param model   The model.
-/// @param matrix  Its matrix, but for a ring.
+/// @param matrix  Its matrix, but for those.
 static void set_matrix_detour(uint8_t* model, const float* matrix) {
     for (size_t i = 0; g_any_turned && i < MOST_TURNED; i++) {
         if (g_turned[i].model == (uint64_t)(uintptr_t)model) {
@@ -290,6 +302,45 @@ static void set_matrix_detour(uint8_t* model, const float* matrix) {
         }
     }
     g_real_set_matrix(model, matrix);
+}
+
+/// Gives a model a matrix of ours for the next frames.
+///
+/// @param model  The model.
+/// @return Where to write it; nullptr if there are too many.
+static float* own_matrix(const uint64_t model) {
+    size_t at = 0;
+    while (at < MOST_TURNED && g_turned[at].model != model) {
+        at++;
+    }
+    for (size_t i = 0; at == MOST_TURNED && i < MOST_TURNED; i++) {
+        at = g_turned[i].model == 0 ? i : at;
+    }
+    if (at == MOST_TURNED) {
+        return nullptr;
+    }
+    g_turned[at].frames = 3;
+    g_turned[at].model = model;
+    g_any_turned = true;
+    return g_turned[at].matrix;
+}
+
+/// What is far off goes round on the sun's circle, as Nexus turns, but the farther the slower: how fast, against the
+/// sun. The nebulas are among the stars, and go with them.
+static constexpr float STARS_SPEED = 0.25f;
+static constexpr float PLANET_SPEED = 0.9f;
+/// Where each is at midnight, in degrees past its highest. The planet is up all night, and passes the nebulas.
+static constexpr float PLANET_AT = -10.0f;
+static constexpr float NEBULA_AT = 25.0f;
+static constexpr float GREEN_NEBULA_AT = -25.0f;
+static constexpr float NEXT_PLANET = 30.0f; ///< How far behind it a second one is, in degrees.
+
+/// How far something has gone round since midnight.
+///
+/// @param speed  How fast, against the sun.
+/// @return In degrees; below 0 before midnight.
+static float turned(const float speed) {
+    return wsmod_orbit_from_midnight(g_hour) * 15.0f * speed;
 }
 
 /// Lays a ring along a circle.
@@ -301,20 +352,10 @@ static void set_matrix_detour(uint8_t* model, const float* matrix) {
 /// @param width  How much of its width it keeps.
 static void turn_ring(const uint64_t model, const WSModOrbit orbit, const float hour, const float axis[3],
                       const float width) {
-    size_t at = 0;
-    while (at < MOST_TURNED && g_turned[at].model != model) {
-        at++;
+    float* matrix = own_matrix(model);
+    if (matrix) {
+        wsmod_orbit_band(orbit, hour, axis, width, matrix);
     }
-    for (size_t i = 0; at == MOST_TURNED && i < MOST_TURNED; i++) {
-        at = g_turned[i].model == 0 ? i : at;
-    }
-    if (at == MOST_TURNED) {
-        return;
-    }
-    wsmod_orbit_band(orbit, hour, axis, width, g_turned[at].matrix);
-    g_turned[at].frames = 3;
-    g_turned[at].model = model;
-    g_any_turned = true;
 }
 
 /// Before the game works a sky out: gives it the hour of its day.
@@ -360,7 +401,7 @@ static void make_solid(uint8_t* place, const float solid) {
     memcpy(place + PLACE_ALPHA, &alpha, sizeof alpha);
 }
 
-/// Once it has: puts the suns, moons and planets on their circles, the ring round with the moon, and the second ring
+/// Once it has: puts the suns, moons and planets on their circles, the ring round with the moon, and the inner ring
 /// where it stays.
 ///
 /// @param sky  The sky.
@@ -415,15 +456,30 @@ static void after_sky(uint8_t* sky) {
             continue; // its angles do not count: the matrix goes in their place
         }
         else if (known->kind == KIND_PLANET) {
-            wsmod_orbit_stand(WSMOD_ORBIT_PLANET, g_hour, 2.0f * (float)planets, to);
+            wsmod_orbit_on_suns_circle(PLANET_AT + turned(PLANET_SPEED) - NEXT_PLANET * (float)planets, to);
             wsmod_orbit_angles(to, angles);
             planets++;
             make_solid(place, 1.0f);
         }
-        else if (known->kind == KIND_SECOND_RING) {
-            turn_ring(known->model, WSMOD_ORBIT_OUTER_RING, g_outer_hour, WSMOD_OUTER_RING_AXIS,
-                      g_outer_width);
-            make_solid(place, SECOND_RING_SOLID);
+        else if (known->kind == KIND_INNER_RING) {
+            turn_ring(known->model, WSMOD_ORBIT_INNER_RING, g_inner_hour, WSMOD_INNER_RING_AXIS,
+                      g_inner_width);
+            make_solid(place, INNER_RING_SOLID);
+            continue;
+        }
+        else if (known->kind == KIND_NEBULA || known->kind == KIND_GREEN_NEBULA) {
+            const float at_midnight = known->kind == KIND_NEBULA ? NEBULA_AT : GREEN_NEBULA_AT;
+            float* matrix = own_matrix(known->model);
+            if (matrix) {
+                wsmod_orbit_far(at_midnight + turned(STARS_SPEED), g_nebula_size, matrix);
+            }
+            continue;
+        }
+        else if (known->kind == KIND_STARS) {
+            float* matrix = own_matrix(known->model);
+            if (matrix) {
+                wsmod_orbit_dome(angles, turned(STARS_SPEED), matrix);
+            }
             continue;
         }
         else {
@@ -443,20 +499,23 @@ static void after_sky(uint8_t* sky) {
 static bool rank_of(const Kind kind, WSModSkyRank* rank) {
     switch (kind) {
     case KIND_STARS:
+    case KIND_FAR:
+    case KIND_NEBULA:
+    case KIND_GREEN_NEBULA:
         *rank = WSMOD_SKY_STARS;
         return true;
     case KIND_PLANET:
         *rank = WSMOD_SKY_PLANET;
         return true;
-    case KIND_SECOND_RING:
-        *rank = WSMOD_SKY_OUTER_RING;
+    case KIND_INNER_RING:
+        *rank = WSMOD_SKY_INNER_RING;
         return true;
     case KIND_RING:
     case KIND_RING_AROUND:
         *rank = WSMOD_SKY_RING;
         return true;
     case KIND_MOON:
-        *rank = WSMOD_SKY_NEAR_MOON;
+        *rank = WSMOD_SKY_MOON_IN_RING;
         return true;
     default:
         return false;
@@ -532,13 +591,13 @@ static void drop_turned() {
     }
 }
 
-/// Turns the outer ring on.
+/// Turns the inner ring on.
 ///
 /// @param passed  The hours since the last frame. The clock may have been set: a leap turns nothing.
-static void turn_outer_ring(float passed) {
+static void turn_inner_ring(float passed) {
     passed += passed < -12.0f ? 24.0f : 0.0f; // past midnight
     if (passed > 0.0f && passed < 1.0f) {
-        g_outer_hour = fmodf(g_outer_hour + passed * OUTER_RING_SPEED, 24.0f);
+        g_inner_hour = fmodf(g_inner_hour + passed * INNER_RING_SPEED, 24.0f);
     }
 }
 
@@ -548,8 +607,11 @@ bool wsmod_sky_orbits_install() {
         wsmod_log("sun_direction: the models' code is not the build this knows");
         return false;
     }
+    if (!wsmod_galaxy_install()) {
+        wsmod_log("sun_direction: the nebulas' pictures stay as they are");
+    }
     if (!wsmod_ring_shape_install()) {
-        wsmod_log("sun_direction: the outer ring stays as it is, half a ring");
+        wsmod_log("sun_direction: the inner ring stays as it is, half a ring");
     }
     const WSModRenderSortHandler sort_handler = {.sort = before_sort};
     if (!wsmod_render_sort_handle(&sort_handler)) {
@@ -562,12 +624,13 @@ bool wsmod_sky_orbits_install() {
 
 /// Measures where the suns' discs are on their models too, as this frame drew them: they move by themselves.
 void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float to_light[3],
-                          const float ring_width, const float outer_width) {
-    turn_outer_ring(g_on ? hour - g_hour : 0.0f);
+                          const float ring_width, const float inner_width, const float nebula_size) {
+    turn_inner_ring(g_on ? hour - g_hour : 0.0f);
     g_on = true;
     g_hour = hour;
     g_ring_width = ring_width;
-    g_outer_width = outer_width;
+    g_inner_width = inner_width;
+    g_nebula_size = nebula_size;
     drop_turned();
     g_shown -= g_shown > 0 ? 1 : 0;
     wsmod_orbit_angles(to_light, g_light_angles);

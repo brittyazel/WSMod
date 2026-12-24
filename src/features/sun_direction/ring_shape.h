@@ -1,4 +1,4 @@
-// ring_shape - Nexus's outer ring made whole
+// ring_shape - Nexus's inner ring made whole
 //
 // The game's model of it (Sky_Algoroc_Ring_001) is a band all round the viewer, 1.6 degrees wide on one side and 14 on
 // the other, and painted on the narrow half only: turned, it would be gone half of the time. Its points are changed as
@@ -14,10 +14,10 @@
 #include <stdint.h>
 
 /// How wide it is made, in degrees.
-#define WSMOD_OUTER_RING_DEGREES 7.0f
+#define WSMOD_INNER_RING_DEGREES 7.0f
 
 /// What it stands at right angles to in its own axes.
-extern const float WSMOD_OUTER_RING_AXIS[3];
+extern const float WSMOD_INNER_RING_AXIS[3];
 
 /// Call from apply, before the game loads a sky.
 ///
