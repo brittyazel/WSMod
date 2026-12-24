@@ -39,7 +39,6 @@
 #include "shadow_switch.h"
 
 #include "../../platform/com.h"
-#include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/marks.h"
@@ -235,7 +234,6 @@ static void after_draw(ID3D11DeviceContext* c) {
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_device = device; // the game keeps it for as long as it runs
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
-    wsmod_gpu_note_ghost(device, "shadows");
     wsmod_shadow_cost_device_made(device);
     wsmod_shadow_filter_device_made(device, g_context1, AMBIENT, g_distance_m);
     wsmod_shadow_characters_device_made(device, immediate);

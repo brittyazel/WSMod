@@ -26,8 +26,10 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   holder really holds the lock, not because they fight over its cache line. Do not retry.
 - **The AMD occlusion-predicate and dynamic-texture switches** (2026-12-17). On AMD cards the game turns both off
   unless started with `/AMDOcclusionPredicates` and `/AMDDynamicTextures` (`FUN_140277890`). Started with both, the
-  frame rate did not change. The predicates gate two `D3D11_QUERY_OCCLUSION_PREDICATE` queries, not culling of the
-  world, and the dynamic-texture flag (renderer `+0xdc`) is never read. Do not retry.
+  frame rate did not change, but that was on DXVK, which ignores predicates (its `SetPredication` is a stub), so it
+  says nothing about them on Windows' own Direct3D 11. Little is expected there: they gate two
+  `D3D11_QUERY_OCCLUSION_PREDICATE` queries, for lights out of sight, not culling of the world. Worth retrying only
+  there, on an AMD card held back by the GPU. The dynamic-texture flag (renderer `+0xdc`) is never read: do not retry.
 - **Signalling finished jobs outside the job system's lock** (2026-12-19). Two versions hung the game at once. One
   swapped a job's work pointer for a wrapper that read thread-local state, but several workers run a shared job at
   once. The other moved the "done" flag and its event outside the lock, but jobs are reused: the waiter restarts a

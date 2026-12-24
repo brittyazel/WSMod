@@ -39,7 +39,6 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/constants.h"
-#include "../../platform/d3d11/gpu_vendor.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/marks.h"
@@ -440,7 +439,6 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     }
     wsmod_scene_images_device_made(device, context1, constants);
     wsmod_occlusion_passes_device_made(device, context1, &g_settings);
-    wsmod_gpu_note_ghost(device, "ssao");
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");
         g_log_cost = g_timer != nullptr;

@@ -73,9 +73,10 @@ Each of these has hung the game or cost a day once:
   debug flag on hot paths, and use `__rdtsc` for fine timing, as `platform/d3d11/hooks.c` does. Per-draw `Get` calls
   cost about 5 ns on DXVK: tracking Direct3D state to avoid them was measured and not worth it.
 - DXVK accepts things Windows' own Direct3D 11 refuses: a constant buffer whose size is not a multiple of 16 bytes,
-  a `NO_OVERWRITE` map of a constant buffer without the driver reporting support for it. NVIDIA's driver on Windows
-  showed a "ghost" image with `ssao` or `shadows` that DXVK never did. A graphics change tested only under Wine and
-  DXVK is untested on Windows: say so.
+  a `NO_OVERWRITE` map of a constant buffer without the driver reporting support for it. It also ignores
+  predicates (`SetPredication` is a stub): on an NVIDIA card on Windows the game's predicate skipped WSMod's passes and
+  left a "ghost" image with `ssao` or `shadows` that DXVK never showed (issue 1, fixed by `d3d11/predication`). A
+  graphics change tested only under Wine and DXVK is untested on Windows: say so.
 
 ## Finding the cause of a problem
 

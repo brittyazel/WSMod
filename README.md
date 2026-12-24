@@ -273,13 +273,6 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
   `version.dll` in lower case, and (Wine) that the `version` override above is set.
 - **The old launcher opens instead of the game:** the loader did not supply arguments. The log says why
   (`settings.ini` rejected, or `supply_arguments = no`, or the feature switched off with `enabled = no`).
-- **A faint, warped copy of the scene (a "ghost") with `ssao` or `shadows` on, on an NVIDIA graphics card on
-  Windows:** a known problem. The likely cause: the game tells the graphics card to skip lights that are out of sight,
-  and WSMod's work was skipped with them. Since 0.3.0 its work is no longer skipped with them, but nobody has
-  confirmed on an NVIDIA card yet that the ghost is gone ([issue 1](https://github.com/brittyazel/WSMod/issues/1)): a
-  report there, either way, would help. If you still see it, run the game on DXVK ([docs/DXVK.md](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md)), where
-  the player who reported it did not see it, or set `enabled = no` for both `ssao` and `shadows`. Turning off NVIDIA's "Threaded optimization", as this page used to say, did not help them. On an
-  NVIDIA card, `wsmod.log` says this once when the game starts.
 - **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md#troubleshooting).
   Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` (or `Client64/wsmod/mods/`) puts the game back on Windows' own Direct3D.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](https://github.com/brittyazel/WSMod/blob/main/docs/RELEASING.md)), so a
@@ -296,8 +289,8 @@ address minus `0x140000000` is the RVA.
 Tested in the real game on Windows 11 and under Wine/Bottles (with DXVK): the proxy loads, the entry hook
 fires, the default `settings.ini` starts the client straight into Bezgelor with no launcher script, and
 `ssao`, `shadows`, `terrain_fine_detail` and `job_workers` work in play. The experimental performance features,
-on by default, have been played with on Windows 11 (AMD, on its own Direct3D 11 and on DXVK) and under Wine/Bottles;
-not yet on an NVIDIA or Intel graphics card's own Direct3D 11. Reports of problems are welcome: each one turns off with
+on by default, have been played with on Windows 11 (AMD, on its own Direct3D 11 and on DXVK) and under Wine/Bottles,
+and a player has run them on an NVIDIA card's own Direct3D 11 on Windows; not yet on an Intel graphics card. Reports of problems are welcome: each one turns off with
 `enabled = no` in its section of `settings.ini`.
 
 Verified only against the stand-in program under Wine: mod hooks. No mods ship yet.
