@@ -28,6 +28,8 @@ typedef struct {
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
     bool fog_overhead; ///< Haze over what is high up too, as in the game; otherwise only by distance along the ground.
+    uint32_t keep_hue_percent; ///< How much of its hue a colour brighter than that keeps.
+    uint32_t sun_shine_percent; ///< How bright the suns in the sky are; 100: as in the game.
     uint32_t room_night_percent; ///< How strong a room's own light is at night; 100: as in the game.
     uint32_t room_day_percent; ///< And by day.
     uint32_t lamp_night_percent; ///< How strong lamps are at night; 100: as in the game.
@@ -46,6 +48,8 @@ typedef struct {
     float light_limit; ///< The light is cut off at this before the bloom is added.
     float bloom_limit; ///< The brightest light the bloom is given, 1 to 4.
     float sky_brightness; ///< What a sky as bright as white is multiplied by.
+    float keep_hue; ///< How much of its hue a colour above highlight_start keeps, 0 to 1.
+    float unused[3];
 } WSModLightingConstants;
 
 #define WSMOD_LIGHTING_MAX_SUN_FROM_SKY_PERCENT 100
@@ -62,6 +66,10 @@ typedef struct {
 #define WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT 30
 #define WSMOD_LIGHTING_MAX_ROOM_NIGHT_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_ROOM_NIGHT_PERCENT 70
+#define WSMOD_LIGHTING_MAX_KEEP_HUE_PERCENT 100
+#define WSMOD_LIGHTING_DEFAULT_KEEP_HUE_PERCENT 20
+#define WSMOD_LIGHTING_MAX_SUN_SHINE_PERCENT 2000
+#define WSMOD_LIGHTING_DEFAULT_SUN_SHINE_PERCENT 400
 #define WSMOD_LIGHTING_MAX_ROOM_DAY_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_ROOM_DAY_PERCENT 85
 #define WSMOD_LIGHTING_MAX_LAMP_PERCENT 400

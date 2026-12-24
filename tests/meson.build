@@ -140,6 +140,8 @@ host_tests = [
      files(src / 'graphics/lighting/fog_patch.c')],
     ['lighting/light_balance', 'graphics/lighting/test_light_balance.c',
      files(src / 'graphics/lighting/light_balance.c')],
+    ['lighting/sky_suns', 'graphics/lighting/test_sky_suns.c',
+     files(src / 'graphics/lighting/sky_suns.c')],
     ['lighting/options', 'graphics/lighting/test_options.c',
      files(src / 'graphics/lighting/options.c')],
     ['shadows/close_up', 'graphics/shadows/test_close_up.c',
@@ -271,7 +273,8 @@ test_blob_draws = executable(
 # the test of which of the game's lights lighting's hooks change
 test_game_lights = executable(
     'test_game_lights', 'wine/game_lights/test_game_lights.c', 'support/check.c',
-    files(src / 'graphics/lighting/game_lights.c', src / 'graphics/lighting/light_balance.c'),
+    files(src / 'graphics/lighting/game_lights.c', src / 'graphics/lighting/light_balance.c',
+          src / 'graphics/lighting/sky_suns.c'),
     include_directories : test_inc,
     build_by_default : false
 )

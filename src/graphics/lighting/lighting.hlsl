@@ -36,6 +36,8 @@ cbuffer settings : register(b12) {
     float light_limit; // the light is cut off at this before the bloom is added
     float bloom_limit; // the brightest light the bloom is given, 1 to 4
     float sky_brightness; // what a sky as bright as white is multiplied by
+    float keep_hue; // how much of its hue a colour above highlight_start keeps, 0 to 1
+    float3 not_used;
 };
 
 // the roll-off reaches 1 at this brightness
@@ -100,11 +102,25 @@ float3 grade(float3 light, float2 uv) {
     return color * gain;
 }
 
+// a brightness rolled off: up to highlight_start it is left as it is, above it follows a curve that starts with the
+// slope of 1 and reaches 1 at ROLL_OFF_END
+//
+// @param brightness  It.
+// @return It, at most 1 if highlight_start is below 1.
+float3 level_off(float3 brightness) {
+    const float range = max(1 - highlight_start, 1e-4);
+    const float end = (ROLL_OFF_END - highlight_start) / range;
+    const float3 above = clamp((brightness - highlight_start) / range, 0, end);
+    const float3 rolled = highlight_start + range * above * (1 + above / (end * end)) / (1 + above);
+    return brightness <= highlight_start ? brightness : rolled;
+}
+
 // a colour with its brightest part rolled off, so that what would be cut off at 1 keeps its shading
 //
-// Up to highlight_start a colour is left as it is. Above, its brightest channel follows a curve that starts with the
-// slope of 1 and reaches 1 at ROLL_OFF_END, and the other channels are scaled with it, so the hue stays; cutting each
-// channel off by itself shifts it. The very brightest colours go to white.
+// Each channel levels off by itself: on ground lit past white the red is at its end, and the green and blue still tell
+// one stone from the next, as in the game. All three scaled as one keep the hue, but with it everything that bright is
+// one colour: red ground in an evening's sun was a flat orange. keep_hue is how much of that is mixed in. The very
+// brightest colours go to white.
 //
 // @param color  The graded colour, not cut off.
 // @return The colour, its brightest channel at most 1 if highlight_start is below 1.
@@ -113,12 +129,10 @@ float3 roll_off(float3 color) {
     if (brightness <= highlight_start) {
         return color;
     }
-    const float range = 1 - highlight_start;
-    const float end = (ROLL_OFF_END - highlight_start) / range;
-    const float above = min((brightness - highlight_start) / range, end);
-    const float rolled = highlight_start + range * above * (1 + above / (end * end)) / (1 + above);
+    const float rolled = level_off(brightness).x;
     const float whitening = smoothstep(WHITENING_START, ROLL_OFF_END, brightness);
-    return lerp(color * (rolled / brightness), rolled, whitening);
+    const float3 as_one = lerp(color * (rolled / brightness), rolled, whitening);
+    return lerp(level_off(color), as_one, keep_hue);
 }
 
 // a colour through the grading table, which is 16 texels a side: 0 and 1 are the middles of its end texels

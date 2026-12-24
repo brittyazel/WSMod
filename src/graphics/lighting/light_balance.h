@@ -28,6 +28,7 @@ typedef struct {
     float sky; ///< The share of the rest of the sky's light that stays, 0 to 1.
     bool fog_to_view; ///< The haze goes by the view distance.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
+    float sun_shine; ///< How many times as bright the suns in the sky are.
     float room_night; ///< How many times as strong the light of a room itself is at night.
     float room_day; ///< And by day.
     float lamp_night; ///< How many times as strong lamps are at night.

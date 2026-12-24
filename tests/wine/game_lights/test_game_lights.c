@@ -11,6 +11,7 @@
 #include "platform/game/scene_view.h"
 #include "platform/hook.h"
 #include "platform/log.h"
+#include "platform/memory.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -35,13 +36,17 @@ static LightScene* g_light_scene; ///< The hooks, as installed.
 static WriteSun* g_write_sun;
 static DrawLamp* g_draw_lamp;
 static WriteFog* g_write_fog;
+typedef void DrawSkyHaze(void* helper, const float* block);
+typedef void SetSky(uint8_t* sky, uint32_t time);
+static DrawSkyHaze* g_draw_sky_haze;
+static SetSky* g_set_sky;
 static DrawAreaLamp* g_draw_area_lamp;
 static float g_outdoors[WSMOD_SUN_BLOCK_FLOATS]; ///< The world's lights, by address.
 static float g_room[WSMOD_SUN_BLOCK_FLOATS];
 static float g_window[WSMOD_SUN_BLOCK_FLOATS]; ///< A character's in the interface.
 static alignas(8) uint8_t g_lamp[WSMOD_LAMP_BLOCK_BYTES];
-static uint8_t g_worlds[2]; ///< Two scenes, by address.
-static const uint8_t* g_world = &g_worlds[0];
+static uint8_t g_worlds[2][1]; ///< Two scenes, by address.
+static const uint8_t* g_world = g_worlds[0];
 static float g_written[WSMOD_SUN_BLOCK_FLOATS]; ///< What the game's function was given last.
 static float g_strength; ///< Of the last lamp drawn.
 static const float* g_lit; ///< What real_light_scene lights with.
@@ -96,8 +101,18 @@ static uint64_t real_light_scene([[maybe_unused]] const uint8_t* scene, const ui
     return 7;
 }
 
-/// Nothing: the haze over the sky is not looked at here.
-static void real_draw_sky_haze([[maybe_unused]] void* helper, [[maybe_unused]] const float* block) {
+/// The game's: keeps the block.
+static void real_draw_sky_haze([[maybe_unused]] void* helper, const float* block) {
+    memcpy(g_written, block, sizeof g_written);
+}
+
+static constexpr size_t MODEL_RED = 0x10; ///< Of a model in a sky's array.
+static alignas(8) uint8_t g_sun[0x20]; ///< A sky's one model, a sun.
+
+/// The game's: gives the sun its colour for the time.
+static void real_set_sky([[maybe_unused]] uint8_t* sky, const uint32_t time) {
+    const float red = (float)time;
+    memcpy(g_sun + MODEL_RED, &red, sizeof red);
 }
 
 /// Hands out the stand-ins.
@@ -123,8 +138,13 @@ void wsmod_hook_list_add([[maybe_unused]] WSModHookList* list, const uint32_t rv
         g_draw_area_lamp = (DrawAreaLamp*)detour;
         *original = (void*)real_draw_area_lamp;
         break;
+    case 0x7d3560:
+        g_set_sky = (SetSky*)detour;
+        *original = (void*)real_set_sky;
+        break;
     default:
         CHECK(rva == 0x262160);
+        g_draw_sky_haze = (DrawSkyHaze*)detour;
         *original = (void*)real_draw_sky_haze;
         break;
     }
@@ -189,13 +209,69 @@ static float lamp() {
     return g_strength;
 }
 
+/// Puts a pointer into memory.
+///
+/// @param at       Where.
+/// @param pointer  The pointer.
+static void put(uint8_t* at, const void* pointer) {
+    memcpy(at, &pointer, sizeof pointer);
+}
+
+/// Copies memory: every address here is good.
+bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
+    memcpy(out, (const void*)(uintptr_t)address, size);
+    return true;
+}
+
+/// Has the game work a sky out that has one model.
+///
+/// @param which  0 or 1: another model each.
+/// @param name   Its file.
+/// @param time   The time: the red the game gives it.
+/// @return The red it has after.
+static float sky_of(const size_t which, const uint16_t* name, const uint32_t time) {
+    static alignas(8) uint8_t sky[0x200];
+    static alignas(8) uint8_t models[2][0x40];
+    static alignas(8) uint8_t resources[2][0x20];
+    static alignas(64) uint16_t names[2][128];
+    for (size_t i = 0; name[i] != 0; i++) {
+        names[which][i] = name[i];
+    }
+    put(resources[which] + 0x18, names[which]);
+    put(models[which] + 0x38, resources[which]);
+    put(g_sun, models[which]);
+    put(sky + 0x118, g_sun);
+    constexpr uint64_t one = 1;
+    memcpy(sky + 0x120, &one, sizeof one);
+    g_set_sky(sky, time);
+    float red;
+    memcpy(&red, g_sun + MODEL_RED, sizeof red);
+    return red;
+}
+
+/// That of a sky with a sun.
+///
+/// @param time  As sky_of's.
+/// @return The red it has after.
+static float sun_red(const uint32_t time) {
+    return sky_of(0, u"Art\\Sky\\Celestial\\Sky_Celestial_Sun_000.m3", time);
+}
+
+/// The haze over the sky, by day.
+///
+/// @return How much of the sky it hides.
+static float sky_haze() {
+    g_draw_sky_haze(nullptr, g_outdoors);
+    return g_written[0xb9];
+}
+
 /// Runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     const WSModLightBalance balance = {
             .sun_from_sky = 0.5f, .moon_saturation = 0.1f, .sky = 1.0f, .fog_to_view = true, .room_night = 0.7f,
-            .room_day = 0.9f,
+            .room_day = 0.9f, .sun_shine = 4.0f, .sky_haze = 0.3f,
             .lamp_night = 1.25f, .lamp_day = 0.5f, .lamp_reach = 1.0f,
         };
     const float one = 1.0f;
@@ -206,19 +282,23 @@ int main() {
     g_window[SUN + 2] = 0.6f; // blue, as moonlight is
     CHECK(wsmod_game_lights_install() && g_light_scene && g_write_sun && g_draw_lamp && g_write_fog &&
         g_draw_area_lamp);
-    CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f); // not on yet
+    CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(2) == 2.0f); // not on yet
+    g_outdoors[0xb9] = 0.0f; // the game has no haze over the sky
 
     wsmod_game_lights_set(&balance);
     CHECK(lit_as_is(g_room) && lamp() == 1.0f); // the outdoors not seen yet: a dungeon may have none
     (void)lit_as_is(g_outdoors); // by day, and with no shadow map, as with shadows off in the game's options
     CHECK(lamp() == 0.5f && !lit_as_is(g_room) && g_written[SUN] < 0.37f && g_written[SUN] > 0.35f);
     CHECK(window_as_is()); // a window's light is its own
+    CHECK(sun_red(3) == 12.0f);
+    CHECK(sky_haze() == 0.0f); // and no haze is laid over it
+    CHECK(sky_of(1, u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3", 1) == 1.0f && sky_haze() == 0.3f);
 
     fill(g_outdoors, 0.1f, 0.0f); // night
     (void)lit_as_is(g_outdoors);
     CHECK(lamp() == 1.25f && !lit_as_is(g_room) && g_written[SUN] < 0.29f && g_written[SUN] > 0.27f);
-    CHECK(window_as_is() && lit_in(&g_worlds[1], g_window)); // that of another scene too
-    g_world = &g_worlds[1]; // another world: its rooms are not dimmed by the last one's night
+    CHECK(window_as_is() && lit_in(g_worlds[1], g_window)); // that of another scene too
+    g_world = g_worlds[1]; // another world: its rooms are not dimmed by the last one's night
     CHECK(lit_as_is(g_room) && lamp() == 1.0f);
     (void)lit_as_is(g_outdoors);
     CHECK(!lit_as_is(g_room));
@@ -233,6 +313,6 @@ int main() {
     CHECK(!wsmod_game_lights_haze_is_ordinary() && g_written[FOG_END] == 55.0f);
 
     wsmod_game_lights_set(nullptr); // as when the device is replaced
-    CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f);
+    CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);
     return check_report();
 }

@@ -66,7 +66,7 @@ static const uint8_t SHADER_CHECKSUMS[SHADER_COUNT][CHECKSUM_SIZE] = {
 // shaders use (they use 0 to 3 and 13). In 13 it was the colour DefaultPS clears a picture to: portraits were lit on
 // top of it and came out white
 static constexpr UINT SETTINGS_SLOT = 12;
-static_assert(sizeof(WSModLightingConstants) == 16, "lighting.hlsl's `settings` is four floats");
+static_assert(sizeof(WSModLightingConstants) == 32, "lighting.hlsl's `settings` is eight floats");
 
 // while this file is there the lights are the game's and the picture is cut off as its own is, to compare
 #define OFF_SWITCH_PATH "wsmod\\lighting_off"

@@ -183,6 +183,7 @@ graphics_sources = files(
     'src/graphics/lighting/light_targets.c',
     'src/graphics/lighting/lighting.c',
     'src/graphics/lighting/options.c',
+    'src/graphics/lighting/sky_suns.c',
     'src/graphics/lighting/tune_file.c',
     'src/graphics/ssao/assao.c',
     'src/graphics/ssao/occlusion_passes.c',
