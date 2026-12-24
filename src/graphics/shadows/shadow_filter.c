@@ -36,7 +36,7 @@
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
-static float g_ambient; // shadow_darkness_percent / 100: how much of the sky's light a shadow takes away
+static float g_ambient; // how much of the sky's light a shadow takes away
 static float g_distance_m; // shadow_distance_m
 static float g_far_depth = 1.0f; // nothing there, for the game's comparison: the character map is cleared to it
 

@@ -14,9 +14,9 @@
 // light's draws are given the copy: the game's own lighting applies it to ambient light only. The game's texture is
 // never written.
 //
-// That darkens the sky's light only, which is a small part of a sunlit scene. With direct_light_percent the rest of
-// the light gets part of the occlusion too: the lit image is copied when the occlusion goes in, and when the round ends
-// the light it added is multiplied by m = lerp(1, ao, direct) (what was there before the round, such as the sky and
+// That darkens the sky's light only, which is a small part of a sunlit scene. So the rest of the light gets part of
+// the occlusion too (DIRECT_LIGHT): the lit image is copied when the occlusion goes in, and when the round ends the
+// light it added is multiplied by m = lerp(1, ao, direct) (what was there before the round, such as the sky and
 // the round's first half, is kept from the copy). The alpha then gets ao / m, so the sky's light still ends at ao.
 //
 // The sky light is drawn by pairs of shaders, of which only one applies that alpha: while the occlusion is in it, a
@@ -60,6 +60,9 @@ static constexpr GUID ROLE_GUID = {
         .Data1 = 0x5e1d0a0c, .Data2 = 0x2b6f, .Data3 = 0x4c9e, .Data4 = {0x9a, 0x51, 0x3d, 0x7c, 0x11, 0xa4, 0x6b, 0x02}
     };
 
+/// How much of the occlusion the sun's and the lamps' light gets too, 0 to 1.
+static constexpr float DIRECT_LIGHT = WSMOD_SSAO_DIRECT_LIGHT_PERCENT / 100.0f;
+
 // settings, fixed after apply
 static WSModOcclusionSettings g_settings;
 static bool g_show_ao;
@@ -71,7 +74,7 @@ static bool g_log_cost;
 /// The lighting round in progress (see rounds.h), and its lit-image target, with a reference.
 static WSModRound g_round;
 static ID3D11RenderTargetView* g_lit;
-static bool g_lit_saved; // the round's lit image was copied before its light (direct_light_percent)
+static bool g_lit_saved; // the round's lit image was copied before its light (for DIRECT_LIGHT)
 
 // Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out; lost when
 // the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the views or
@@ -304,7 +307,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     return true;
 }
 
-/// When a round ends: if it had the occlusion, the light the round added is darkened by direct_light_percent of the
+/// When a round ends: if it had the occlusion, the light the round added is darkened by DIRECT_LIGHT of the
 /// occlusion, and with debug_show_ao the occlusion is drawn over the lit image instead. Gives back the reference to the
 /// round's target.
 ///
@@ -474,8 +477,8 @@ static void apply(const WSModIniSection* settings) {
     }
     g_settings.strength = (float)options.strength / (float)WSMOD_SSAO_DEFAULT_STRENGTH;
     // debug_show_ao skips the direct passes, and with the share off it draws exactly what it drew before
-    // direct_light_percent (the shown alpha is the occlusion too), so the two can be compared
-    g_settings.direct = options.debug_show_ao ? 0.0f : (float)options.direct_light_percent / 100.0f;
+    // there was one (the shown alpha is the occlusion too), so the two can be compared
+    g_settings.direct = options.debug_show_ao ? 0.0f : DIRECT_LIGHT;
     g_show_ao = options.debug_show_ao;
     g_log_cost = options.debug_log_cost;
 

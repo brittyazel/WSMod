@@ -61,8 +61,10 @@ static constexpr GUID READS_SHADOW_GUID = {
         .Data1 = 0x7c3e81d2, .Data2 = 0x51a4, .Data3 = 0x4f0b, .Data4 = {0x8e, 0x26, 0x9d, 0x13, 0x47, 0xb5, 0xc0, 0x6a}
     };
 
+/// How much of the sky's light a shadow takes away, 0 to 1.
+static constexpr float AMBIENT = WSMOD_SHADOWS_DARKNESS_PERCENT / 100.0f;
+
 // settings, fixed after apply
-static float g_ambient; // shadow_darkness_percent / 100: how much of the sky's light a shadow takes away
 static float g_distance_m; // shadow_distance_m: how far from the camera shadows show
 
 static ID3D11Device* g_device;
@@ -235,7 +237,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
     wsmod_gpu_note_ghost(device, "shadows");
     wsmod_shadow_cost_device_made(device);
-    wsmod_shadow_filter_device_made(device, g_context1, g_ambient, g_distance_m);
+    wsmod_shadow_filter_device_made(device, g_context1, AMBIENT, g_distance_m);
     wsmod_shadow_characters_device_made(device, immediate);
     wsmod_shadow_lighting_device_made(device, g_context1);
 }
@@ -324,9 +326,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     const bool log_cost = options.debug_log_cost;
-    const uint32_t darkness_percent = options.shadow_darkness_percent;
     const uint32_t distance_m = options.shadow_distance_m;
-    g_ambient = (float)darkness_percent / 100.0f;
     wsmod_shadow_characters_install();
     g_distance_m = (float)distance_m;
     if (!wsmod_lighting_gbuffer_install() || !wsmod_d3d11_listen("shadows", &LISTENER)) {
@@ -340,7 +340,8 @@ static void apply(const WSModIniSection* settings) {
         wsmod_shadow_cost_enable();
         wsmod_d3d11_log_cost();
     }
-    wsmod_log("shadows: to %u m, %u%% dark%s", distance_m, darkness_percent, log_cost ? ", debug_log_cost" : "");
+    wsmod_log("shadows: to %u m, %d%% dark%s", distance_m, WSMOD_SHADOWS_DARKNESS_PERCENT,
+              log_cost ? ", debug_log_cost" : "");
 }
 
 const WSModFeature wsmod_shadows_feature = {

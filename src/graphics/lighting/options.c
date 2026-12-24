@@ -8,10 +8,13 @@
 #include <stdio.h>
 #include <string.h>
 
-const char* const WSMOD_LIGHTING_KEYS[] = {
+const char* const WSMOD_LIGHTING_KEYS[] = {"debug_show_clipped", "debug_log_clipped", "debug_tune", nullptr};
+
+/// The keys of the file debug_tune reads.
+static const char* const TUNE_KEYS[] = {
         "sun_from_sky_percent", "moon_saturation_percent", "sky_percent", "sky_brightness_percent", "sky_haze_percent",
-        "fog_overhead", "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent", "highlight_start_percent",
-        "bloom_limit_percent", "debug_show_clipped", "debug_log_clipped", "debug_tune", nullptr
+        "fog_overhead", "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent",
+        "highlight_start_percent", "bloom_limit_percent", nullptr
     };
 
 /// The longest text debug_tune reads, with its header, in bytes.
@@ -20,10 +23,10 @@ static constexpr size_t MAX_TUNE_TEXT = 2048;
 // brighter than any 16-bit float: no limit
 static constexpr float NO_LIMIT = 65536.0f;
 
-/// Reads the settings that can be tuned, those of settings.ini, over what is there.
+/// Reads the values debug_tune's file has over what is there.
 ///
-/// @param section   The section.
-/// @param out       The settings; those set are changed.
+/// @param section   The file, as a section.
+/// @param out       The values; those set are changed.
 /// @param err       Receives a one-line message if a value is wrong.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if a value is wrong.
@@ -53,7 +56,7 @@ static bool read_settings(const WSModIniSection* section, WSModLightingOptions* 
                                WSMOD_LIGHTING_MAX_BLOOM_LIMIT_PERCENT, &out->bloom_limit_percent, err, err_size);
 }
 
-/// Starts from the defaults and reads each key that is set over them, stopping at the first bad value.
+/// The light's values are fixed; only the debugging keys are read, stopping at the first bad one.
 bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOptions* out, char* err,
                                  const size_t err_size) {
     memset(out, 0, sizeof *out);
@@ -67,8 +70,7 @@ bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOp
     out->lamp_reach_percent = WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT;
     out->highlight_start_percent = WSMOD_LIGHTING_DEFAULT_HIGHLIGHT_START_PERCENT;
     out->bloom_limit_percent = WSMOD_LIGHTING_DEFAULT_BLOOM_LIMIT_PERCENT;
-    return read_settings(section, out, err, err_size) &&
-        wsmod_ini_section_flag(section, "debug_show_clipped", &out->debug_show_clipped, err, err_size) &&
+    return wsmod_ini_section_flag(section, "debug_show_clipped", &out->debug_show_clipped, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_log_clipped", &out->debug_log_clipped, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
 }
@@ -89,7 +91,7 @@ bool wsmod_lighting_options_tune(const char* text, WSModLightingOptions* options
     const WSModIniSection section = {.ini = &ini, .name = "lighting"};
     WSModLightingOptions read = *options;
     unsigned line = 0;
-    const char* unknown = wsmod_ini_section_unknown_key(&section, WSMOD_LIGHTING_KEYS, &line);
+    const char* unknown = wsmod_ini_section_unknown_key(&section, TUNE_KEYS, &line);
     if (unknown) {
         snprintf(err, err_size, "line %u: no setting %s", line, unknown);
     }

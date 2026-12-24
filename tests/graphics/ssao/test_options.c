@@ -12,7 +12,7 @@
 OPTIONS_READER(read_ssao, WSModSsaoOptions, wsmod_ssao_options_read)
 
 /// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults, a
-/// strength or direct_light_percent out of range refused.
+/// strength out of range refused.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_SSAO_DEFAULT_SETTINGS
@@ -23,10 +23,8 @@ static void test_options() {
     // ssao: the defaults, values out of range
     WSModSsaoOptions ssao;
     CHECK(read_options("ssao", "", read_ssao, &ssao, err, sizeof err) && ssao.strength == 250 &&
-        ssao.direct_light_percent == 50 &&
         !ssao.debug_show_ao && !ssao.debug_log_cost);
     CHECK(rejects("ssao", read_ssao, "strength = 401\n", "line 2: strength: expected a number from 0 to 400"));
-    CHECK(rejects("ssao", read_ssao, "direct_light_percent = 101\n", "line 2: direct_light_percent"));
 }
 
 /// Runs test_options.

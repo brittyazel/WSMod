@@ -21,10 +21,9 @@
 #define WSMOD_SSAO_MIN_STRENGTH 0
 /// The largest `strength` accepted.
 #define WSMOD_SSAO_MAX_STRENGTH 400
-/// `direct_light_percent` when it is not set.
-#define WSMOD_SSAO_DEFAULT_DIRECT_LIGHT_PERCENT 50
-/// The largest `direct_light_percent` accepted.
-#define WSMOD_SSAO_MAX_DIRECT_LIGHT_PERCENT 100
+/// How much of the occlusion the sun's and the lamps' light gets too, in percent; the sky's gets all of it. Not a
+/// setting: it belongs with how strong lighting makes the sun and how dark shadows are.
+#define WSMOD_SSAO_DIRECT_LIGHT_PERCENT 20
 
 /// The keys of the [ssao] section, ending with a nullptr.
 extern const char* const WSMOD_SSAO_KEYS[];
@@ -32,7 +31,6 @@ extern const char* const WSMOD_SSAO_KEYS[];
 /// The settings read from the [ssao] section.
 typedef struct {
     uint32_t strength; ///< How dark hidden places get, in percent.
-    uint32_t direct_light_percent; ///< How much of the occlusion the sun's and the lamps' light gets too, in percent.
     bool debug_show_ao; ///< Show only the occlusion.
     bool debug_log_cost; ///< Log the GPU time.
 } WSModSsaoOptions;
@@ -40,19 +38,15 @@ typedef struct {
 /// The comment written above the [ssao] line in a new settings.ini.
 #define WSMOD_SSAO_DESCRIPTION \
     "# On by default. Ambient occlusion: darkens creases, corners and the ground under things, which the game's\n" \
-    "# lighting leaves as bright as open surfaces. It darkens the sky's light fully and the sun's and lamps' light by\n" \
-    "# direct_light_percent; fog, water, particles and the interface are not touched.\n"
+    "# lighting leaves as bright as open surfaces. It darkens the sky's light fully and the sun's and lamps' light\n" \
+    "# a little; fog, water, particles and the interface are not touched.\n"
 
 /// The text of the [ssao] section for a new settings.ini, without the [ssao] line. It reads back as
 /// the defaults; a test checks that.
 #define WSMOD_SSAO_DEFAULT_SETTINGS \
     "# how dark hidden places get, in percent (" WSMOD_INI_TEXT(WSMOD_SSAO_MIN_STRENGTH) "-" \
     WSMOD_INI_TEXT(WSMOD_SSAO_MAX_STRENGTH) ")\n" \
-    "strength = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_STRENGTH) "\n" \
-    "# how much of the darkening the sun's and the lamps' light gets too, in percent (0-" \
-    WSMOD_INI_TEXT(WSMOD_SSAO_MAX_DIRECT_LIGHT_PERCENT) ")\n" \
-    "# the sky's light always gets all of it; 0 = the sky's light only, which is subtle in sunlight\n" \
-    "direct_light_percent = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_DIRECT_LIGHT_PERCENT) "\n"
+    "strength = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_STRENGTH) "\n"
 
 /// The section of diagnostics.ini: the debugging keys, which make the game look broken or fill the log.
 #define WSMOD_SSAO_DIAGNOSTICS_SETTINGS \

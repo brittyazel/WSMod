@@ -10,8 +10,9 @@
 
 #include <stdint.h>
 
-/// Call once a frame, when debug_tune is on: reads wsmod\lighting_tune.txt a few times a second. It has the keys of the
-/// [lighting] section, a line each; what it does not have is as in the settings. A mistake in it is logged, once.
+/// Call once a frame, when debug_tune is on: reads wsmod\lighting_tune.txt a few times a second. It has a
+/// "key = value" line for each value to change; what it does not have stays as built in. A mistake in it is logged,
+/// once.
 ///
 /// @param now_ms    The time now, in milliseconds (GetTickCount64).
 /// @param settings  The settings.

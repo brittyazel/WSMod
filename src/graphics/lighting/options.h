@@ -1,7 +1,8 @@
 // options - the lighting feature's settings: the [lighting] section of wsmod/settings.ini. Pure C (host-testable).
 //
-// The keys, the text a new settings.ini and diagnostics.ini get for the section, reading the section (and the file
-// debug_tune reads), and what the shaders and the lights are given for it.
+// How the light looks is fixed here (WSMOD_LIGHTING_DEFAULT_*): the values belong together, and with shadows' and
+// ssao's. The section has only the debugging keys, one of which, debug_tune, reads other values from a file while the
+// game runs, to work on them. Also here: what the shaders and the lights are given for them.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -19,7 +20,7 @@
 /// The keys of the [lighting] section, ending with a nullptr.
 extern const char* const WSMOD_LIGHTING_KEYS[];
 
-/// The settings read from the [lighting] section.
+/// How the light looks, and the settings read from the [lighting] section.
 typedef struct {
     uint32_t sun_from_sky_percent; ///< How much of the sky's sunward light the sun gets instead.
     uint32_t moon_saturation_percent; ///< How much of its colour the moonlight keeps.
@@ -34,7 +35,7 @@ typedef struct {
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
     bool debug_show_clipped; ///< Paint each pixel whose light the game's 8-bit targets would have cut off.
     bool debug_log_clipped; ///< Log how much of the picture that is, every 10 seconds.
-    bool debug_tune; ///< Read the settings above from wsmod\lighting_tune.txt while the game runs.
+    bool debug_tune; ///< Read other values for the light from wsmod\lighting_tune.txt while the game runs.
 } WSModLightingOptions;
 
 /// The settings as the shaders take them: lighting.hlsl's constant buffer `settings`. 1 is white.
@@ -46,7 +47,7 @@ typedef struct {
 } WSModLightingConstants;
 
 #define WSMOD_LIGHTING_MAX_SUN_FROM_SKY_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT 10
+#define WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT 50
 #define WSMOD_LIGHTING_MAX_MOON_SATURATION_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_MOON_SATURATION_PERCENT 10
 #define WSMOD_LIGHTING_MIN_SKY_PERCENT 25
@@ -78,39 +79,8 @@ typedef struct {
     "# brighter than white is kept and eased towards white, where the game cuts it off and bright things go flat.\n" \
     "# It uses more video memory and a little more of the graphics card's time.\n"
 
-/// The text of the [lighting] section for a new settings.ini, without the [lighting] line. It reads back as the
-/// defaults; a test checks that.
-#define WSMOD_LIGHTING_DEFAULT_SETTINGS \
-    "# how much of the sunlight in the sky's light goes to the sun instead, in percent (0 to 100); higher = a\n" \
-    "# stronger sun and darker shadows, 0 = the game's\n" \
-    "sun_from_sky_percent = 10\n" \
-    "# how much of its colour the moonlight keeps, in percent (0 to 100); in the game it is so blue that leaves\n" \
-    "# lose their own colour and shading in it, 100 = the game's\n" \
-    "moon_saturation_percent = 10\n" \
-    "# how much of the rest of the sky's light stays, in percent (25 to 100); the sun makes up for it, so lower =\n" \
-    "# darker shadows, 100 = the game's\n" \
-    "sky_percent = 100\n" \
-    "# how bright a bright sky is behind its clouds, in percent of the game's (50 to 100); lower = clouds stand out\n" \
-    "# more. A dark sky stays as it is\n" \
-    "sky_brightness_percent = 85\n" \
-    "# how much of the clouds (or whatever is painted on the sky) a soft haze hides by day at least, in\n" \
-    "# percent (0 to 100): the more, the softer, which also hides how coarse the picture is\n" \
-    "sky_haze_percent = 30\n" \
-    "# yes = haze over what is high overhead too, as in the game; no = only by how far away it is along the ground,\n" \
-    "# so that the tops of tall trees stay clear\n" \
-    "fog_overhead = no\n" \
-    "# how strong lamps outdoors are in the darkest night and under the brightest sun, in percent of the game's\n" \
-    "# (0 to 400); they change with the light there. Lamps inside (houses, caves) are the game's\n" \
-    "lamp_night_percent = 125\n" \
-    "lamp_day_percent = 50\n" \
-    "# how far they reach, in percent of the game's (100 to 200)\n" \
-    "lamp_reach_percent = 115\n" \
-    "# colours brighter than this percentage of white (50 to 100) are eased towards white instead of cut off at it;\n" \
-    "# lower keeps more shading in bright things but dims them more, 100 = cut off, as the game does\n" \
-    "highlight_start_percent = 95\n" \
-    "# how bright light may be for the glow round bright things, in percent of white (100 to 400); 100 = the game's\n" \
-    "# own glow, higher = the sun, screens and glints glow more\n" \
-    "bloom_limit_percent = 200\n"
+/// The text of the [lighting] section for a new settings.ini: only `enabled`. How the light looks is not a setting.
+#define WSMOD_LIGHTING_DEFAULT_SETTINGS ""
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS \
@@ -119,11 +89,11 @@ typedef struct {
     "debug_show_clipped = no\n" \
     "# yes = log how much of the picture that is, every 10 seconds\n" \
     "debug_log_clipped = no\n" \
-    "# yes = read the settings from wsmod\\lighting_tune.txt while the game runs, a few times a second (lines as in\n" \
-    "# settings.ini's [lighting] section, only those to try)\n" \
+    "# yes = read other values for the light from wsmod\\lighting_tune.txt while the game runs, to work on them\n" \
+    "# (lines like sun_from_sky_percent = 40)\n" \
     "debug_tune = no\n"
 
-/// Call with the feature's section to get its settings. Unset keys keep their defaults.
+/// Call with the feature's section to get the light's values and the debugging keys. Unset keys keep their defaults.
 ///
 /// @param section   The [lighting] section.
 /// @param out       Receives the settings.
@@ -133,9 +103,9 @@ typedef struct {
 [[nodiscard]] bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOptions* out, char* err,
                                                size_t err_size);
 
-/// Call to change settings by what the file debug_tune reads says.
+/// Call to change the light's values by what the file debug_tune reads says.
 ///
-/// @param text      The file: lines as in the [lighting] section of settings.ini, without its header.
+/// @param text      The file: a "key = value" line for each value to change.
 /// @param options   The settings; those the text has are changed, or none if it has a mistake.
 /// @param err       Receives a one-line message if it has one (its line numbers are one too high).
 /// @param err_size  Size of `err`, in bytes.

@@ -44,7 +44,7 @@ typedef struct {
 /// @param device      The game's device.
 /// @param context1    Its immediate context's ID3D11DeviceContext1, for constant buffers bound with an offset. May be
 ///                    nullptr.
-/// @param ambient     How much of the sky's light a shadow takes away (shadow_darkness_percent / 100).
+/// @param ambient     How much of the sky's light a shadow takes away (0-1).
 /// @param distance_m  How far from the camera shadows show (shadow_distance_m).
 void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, float ambient,
                                      float distance_m);

@@ -13,8 +13,19 @@
 
 OPTIONS_READER(read_lighting, WSModLightingOptions, wsmod_lighting_options_read)
 
-/// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults,
-/// values out of range or neither yes nor no refused, and each key read into its own field.
+/// Whether debug_tune's file with one line is refused with a message that names it.
+///
+/// @param line    The line.
+/// @param reason  What the message must contain.
+/// @return True if it was.
+static bool tune_rejects(const char* line, const char* reason) {
+    char err[256];
+    WSModLightingOptions options = {};
+    return !wsmod_lighting_options_tune(line, &options, err, sizeof err) && strstr(err, reason);
+}
+
+/// Runs the checks every feature's options get, with only debugging keys, all in diagnostics.ini; those neither yes nor
+/// no refused, and each read into its own field.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_LIGHTING_DEFAULT_SETTINGS WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS;
@@ -23,47 +34,61 @@ static void test_options() {
 
     WSModLightingOptions options;
     CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.debug_show_clipped &&
-        !options.debug_log_clipped && options.highlight_start_percent == 95 && options.bloom_limit_percent == 200);
-    CHECK(rejects("lighting", read_lighting, "highlight_start_percent = 49\n", "line 2: highlight_start_percent"));
-    CHECK(rejects("lighting", read_lighting, "highlight_start_percent = 101\n", "line 2: highlight_start_percent"));
-    CHECK(rejects("lighting", read_lighting, "bloom_limit_percent = 99\n", "line 2: bloom_limit_percent"));
-    CHECK(rejects("lighting", read_lighting, "bloom_limit_percent = 401\n", "line 2: bloom_limit_percent"));
-    CHECK(read_options("lighting", "highlight_start_percent = 60\nbloom_limit_percent = 300\n", read_lighting,
-        &options, err, sizeof err) && options.highlight_start_percent == 60 && options.bloom_limit_percent == 300);
+        !options.debug_log_clipped && !options.debug_tune);
     CHECK(rejects("lighting", read_lighting, "debug_show_clipped = maybe\n", "line 2: debug_show_clipped"));
     CHECK(read_options("lighting", "debug_show_clipped = yes\n", read_lighting, &options, err, sizeof err) &&
-        options.debug_show_clipped && !options.debug_log_clipped);
+        options.debug_show_clipped && !options.debug_log_clipped && !options.debug_tune);
     CHECK(read_options("lighting", "debug_log_clipped = yes\n", read_lighting, &options, err, sizeof err) &&
-        !options.debug_show_clipped && options.debug_log_clipped);
+        !options.debug_show_clipped && options.debug_log_clipped && !options.debug_tune);
+    CHECK(read_options("lighting", "debug_tune = yes\n", read_lighting, &options, err, sizeof err) &&
+        !options.debug_show_clipped && !options.debug_log_clipped && options.debug_tune);
 }
 
-/// The keys of the lights: their defaults, ranges and fields, and the shares they become.
+/// How the light looks, which the section cannot change, not even with a value out of range.
+static void test_look() {
+    static const char* const sections[] = {
+            "",
+            "sun_from_sky_percent = 0\nsky_percent = 900\nmoon_saturation_percent = 80\nsky_haze_percent = 40\n"
+            "sky_brightness_percent = 60\nfog_overhead = yes\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
+            "lamp_reach_percent = 125\nhighlight_start_percent = 60\nbloom_limit_percent = 300\n",
+        };
+    for (size_t i = 0; i < sizeof sections / sizeof sections[0]; i++) {
+        char err[256];
+        WSModLightingOptions options;
+        CHECK(read_options("lighting", sections[i], read_lighting, &options, err, sizeof err));
+        CHECK(options.sun_from_sky_percent == 50 && options.sky_percent == 100 &&
+            options.moon_saturation_percent == 10 && options.sky_haze_percent == 30 &&
+            options.sky_brightness_percent == 85 && !options.fog_overhead && options.lamp_night_percent == 125 &&
+            options.lamp_day_percent == 50 && options.lamp_reach_percent == 115 &&
+            options.highlight_start_percent == 95 && options.bloom_limit_percent == 200);
+    }
+}
+
+/// The keys of debug_tune's file: their ranges and fields, and the shares they become.
 static void test_lights() {
-    char err[256];
-    WSModLightingOptions options;
-    CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.debug_tune &&
-        !options.fog_overhead && options.sky_brightness_percent == 85 && options.sky_haze_percent == 30 &&
-        options.moon_saturation_percent == 10 &&
-        options.sun_from_sky_percent == 10 && options.sky_percent == 100 && options.lamp_night_percent == 125 &&
-        options.lamp_day_percent == 50 && options.lamp_reach_percent == 115);
-    CHECK(rejects("lighting", read_lighting, "sun_from_sky_percent = 101\n", "line 2: sun_from_sky_percent"));
-    CHECK(rejects("lighting", read_lighting, "sky_percent = 24\n", "line 2: sky_percent"));
-    CHECK(rejects("lighting", read_lighting, "sky_percent = 101\n", "line 2: sky_percent"));
-    CHECK(rejects("lighting", read_lighting, "lamp_night_percent = 401\n", "line 2: lamp_night_percent"));
-    CHECK(rejects("lighting", read_lighting, "sky_brightness_percent = 49\n",
-        "line 2: sky_brightness_percent"));
-    CHECK(rejects("lighting", read_lighting, "moon_saturation_percent = 101\n",
-        "line 2: moon_saturation_percent"));
-    CHECK(rejects("lighting", read_lighting, "sky_haze_percent = 101\n", "line 2: sky_haze_percent"));
-    CHECK(rejects("lighting", read_lighting, "lamp_day_percent = 401\n", "line 2: lamp_day_percent"));
-    CHECK(rejects("lighting", read_lighting, "lamp_reach_percent = 99\n", "line 2: lamp_reach_percent"));
-    CHECK(rejects("lighting", read_lighting, "lamp_reach_percent = 201\n", "line 2: lamp_reach_percent"));
+    CHECK(tune_rejects("sun_from_sky_percent = 101\n", "sun_from_sky_percent"));
+    CHECK(tune_rejects("sky_percent = 24\n", "sky_percent"));
+    CHECK(tune_rejects("sky_percent = 101\n", "sky_percent"));
+    CHECK(tune_rejects("lamp_night_percent = 401\n", "lamp_night_percent"));
+    CHECK(tune_rejects("sky_brightness_percent = 49\n", "sky_brightness_percent"));
+    CHECK(tune_rejects("moon_saturation_percent = 101\n", "moon_saturation_percent"));
+    CHECK(tune_rejects("sky_haze_percent = 101\n", "sky_haze_percent"));
+    CHECK(tune_rejects("lamp_day_percent = 401\n", "lamp_day_percent"));
+    CHECK(tune_rejects("lamp_reach_percent = 99\n", "lamp_reach_percent"));
+    CHECK(tune_rejects("lamp_reach_percent = 201\n", "lamp_reach_percent"));
+    CHECK(tune_rejects("highlight_start_percent = 49\n", "highlight_start_percent"));
+    CHECK(tune_rejects("highlight_start_percent = 101\n", "highlight_start_percent"));
+    CHECK(tune_rejects("bloom_limit_percent = 99\n", "bloom_limit_percent"));
+    CHECK(tune_rejects("bloom_limit_percent = 401\n", "bloom_limit_percent"));
+    CHECK(tune_rejects("debug_show_clipped = yes\n", "debug_show_clipped"));
     static const char all[] =
         "sun_from_sky_percent = 0\nsky_percent = 50\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
         "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\nfog_overhead = yes\n"
-        "lamp_reach_percent = 125\ndebug_tune = yes\n";
-    CHECK(read_options("lighting", all, read_lighting, &options, err, sizeof err) && options.debug_tune &&
-        options.fog_overhead);
+        "lamp_reach_percent = 125\nhighlight_start_percent = 60\nbloom_limit_percent = 300\n";
+    char err[256];
+    WSModLightingOptions options = {};
+    CHECK(wsmod_lighting_options_tune(all, &options, err, sizeof err) && options.fog_overhead &&
+        options.highlight_start_percent == 60 && options.bloom_limit_percent == 300);
     const WSModLightBalance balance = wsmod_lighting_balance(&options);
     CHECK(balance.sun_from_sky == 0.0f && balance.sky == 0.5f && balance.lamp_reach == 1.25f &&
         balance.lamp_night == 3.0f && balance.lamp_day == 0.0f &&
@@ -109,6 +134,7 @@ static void test_constants() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_options();
+    test_look();
     test_lights();
     test_tune();
     test_constants();
