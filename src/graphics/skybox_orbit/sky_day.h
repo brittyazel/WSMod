@@ -1,0 +1,21 @@
+// sky_day - whether a sky has a day and a night
+//
+// Of the game's 583 skies with a sun some 390 have one mood, the same at any hour (a storm, a dungeon's, a place in
+// space). A sun that went down over one of those would leave it as light as before. What tells them is the sunlight, a
+// list of colours by the hour: a sky with a day has it at noon a quarter brighter than at midnight, or more.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_SKY_DAY_H
+#define WSMOD_SKY_DAY_H
+
+#include <stdint.h>
+
+/// Call to know it.
+///
+/// @param file  The sky's file, as the game has it in memory. Read safely: it may be half loaded.
+/// @return True if it has.
+[[nodiscard]] bool wsmod_sky_has_day(const uint8_t* file);
+
+#endif

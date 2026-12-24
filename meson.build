@@ -191,6 +191,7 @@ graphics_sources = files(
     'src/graphics/skybox_orbit/galaxy.c',
     'src/graphics/skybox_orbit/orbit.c',
     'src/graphics/skybox_orbit/ring_shape.c',
+    'src/graphics/skybox_orbit/sky_day.c',
     'src/graphics/skybox_orbit/sky_orbits.c',
     'src/graphics/skybox_orbit/sky_order.c',
     'src/graphics/skybox_orbit/skybox_orbit.c',

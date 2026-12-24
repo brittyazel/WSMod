@@ -8,6 +8,7 @@
 #include "galaxy.h"
 #include "orbit.h"
 #include "ring_shape.h"
+#include "sky_day.h"
 #include "sky_order.h"
 #include "sun_disc.h"
 
@@ -65,6 +66,7 @@ typedef enum {
 typedef struct {
     uint64_t model;
     Kind kind;
+    float apart; ///< A sun's hours or a planet's degrees from the first of them (place_of).
     bool measured; ///< `own` is known.
     float own[3]; ///< Where a sun's disc is in the model's own axes.
 } Known;
@@ -109,12 +111,39 @@ static bool read_name(const uint64_t model, char name[LONGEST_NAME]) {
     return false;
 }
 
+/// How far apart from the first of its kind a sun or planet stands, by its name: Nexus has one sky, and what is in it
+/// is at one place whatever zone it is seen from.
+///
+/// @param name  Its file's name, in lower case.
+/// @param kind  What it is.
+/// @return A sun's hours behind the first, or a planet's degrees ahead of it; 0 for the rest.
+static float place_of(const char* name, const Kind kind) {
+    static const struct {
+        const char* name;
+        float ahead;
+    } PLANETS[] = {
+            {"northernwilds_planet_001", 0.0f}, // the red one
+            {"planetsmall", -30.0f}, {"northernwilds_planet_000", -60.0f}, {"planet_together", 30.0f},
+            {"whitevale_planet_small", 60.0f}, {"planet_orange", -45.0f},
+        };
+    if (kind == KIND_SUN) {
+        return strstr(name, "tiny") || strstr(name, "small") ? 1.0f : 2.0f;
+    }
+    for (size_t i = 0; kind == KIND_PLANET && i < sizeof PLANETS / sizeof PLANETS[0]; i++) {
+        if (strstr(name, PLANETS[i].name)) {
+            return PLANETS[i].ahead;
+        }
+    }
+    return 0.0f;
+}
+
 /// What a model is, by its file's name.
 ///
 /// @param model  The model.
 /// @param kind   Receives it.
+/// @param apart  Receives where it stands (place_of).
 /// @return False if it cannot be told yet.
-static bool kind_of(const uint64_t model, Kind* kind) {
+static bool kind_of(const uint64_t model, Kind* kind, float* apart) {
     char name[LONGEST_NAME];
     if (model == 0 || !read_name(model, name)) {
         return false;
@@ -151,6 +180,7 @@ static bool kind_of(const uint64_t model, Kind* kind) {
     else if (strstr(name, "planet") && !strstr(name, "halonring") && !strstr(name, "astrovoid")) {
         *kind = KIND_PLANET; // (seen from those two, the planet is Nexus)
     }
+    *apart = place_of(name, *kind);
     return true;
 }
 
@@ -184,7 +214,9 @@ static void look_again() {
     }
     g_next_again = (g_next_again + 1) % g_known_count;
     Kind kind;
-    if (!kind_of(g_known[g_next_again].model, &kind) || kind != g_known[g_next_again].kind) {
+    float apart;
+    if (!kind_of(g_known[g_next_again].model, &kind, &apart) || kind != g_known[g_next_again].kind ||
+        apart != g_known[g_next_again].apart) {
         g_known_count--;
         g_known[g_next_again] = g_known[g_known_count];
     }
@@ -216,7 +248,7 @@ static Known* look_at(const uint64_t model) {
         }
     }
     Known known = {.model = model};
-    if (g_known_count == MOST_KNOWN || !kind_of(model, &known.kind)) {
+    if (g_known_count == MOST_KNOWN || !kind_of(model, &known.kind, &known.apart)) {
         return nullptr;
     }
     g_known[g_known_count] = known;
@@ -341,7 +373,6 @@ static constexpr float NEBULA_SIZE = 0.42f;
 /// And how much of the game's solidness they keep, about 0.6 of 1 at night: fainter, they are larger without their
 /// pixels showing.
 static constexpr float NEBULA_SOLID = 0.6f;
-static constexpr float NEXT_PLANET = 30.0f; ///< How far behind it a second one is, in degrees.
 
 /// How far something has gone round since midnight.
 ///
@@ -375,7 +406,9 @@ static void before_sky(uint8_t* sky) {
         return;
     }
     look_again();
-    if (!has_sun(sky)) {
+    const uint8_t* file;
+    memcpy(&file, sky + SKY_FILE, sizeof file);
+    if (!has_sun(sky) || !wsmod_sky_has_day(file)) {
         return;
     }
     uint8_t* at = seconds_of(sky);
@@ -448,6 +481,25 @@ static void turn_light(uint8_t* sky) {
     memcpy(sky + SKY_LIGHT_ANGLES, g_light_angles, sizeof g_light_angles);
 }
 
+/// The sun that goes first in a sky whose file marks none: a big one if there is one.
+///
+/// @param models  The sky's models.
+/// @param count   How many.
+/// @return Its place among them, or count.
+static uint32_t first_sun(const uint8_t* models, const uint64_t count) {
+    uint32_t first = (uint32_t)count;
+    for (uint32_t i = 0; models && i < count; i++) {
+        const Known* known = look_at(model_at(models + i * PLACE_BYTES));
+        if (known && known->kind == KIND_SUN && known->apart > 1.0f) {
+            return i;
+        }
+        if (known && known->kind == KIND_SUN && first == count) {
+            first = i;
+        }
+    }
+    return first;
+}
+
 /// Once it has: puts the suns, moons and planets on their circles, the ring round with the moon, and the inner ring
 /// where it stays.
 ///
@@ -466,8 +518,10 @@ static void after_sky(uint8_t* sky) {
     memcpy(&flags, file + FILE_FLAGS, sizeof flags);
     memcpy(&main_sun, file + FILE_SUN, sizeof main_sun);
     unsigned moons = 0;
-    unsigned planets = 0;
-    unsigned suns = (flags & 1) != 0 && main_sun < count ? 1 : 0; // the marked one goes first
+    if ((flags & 1) == 0) {
+        main_sun = first_sun(models, count);
+    }
+    bool taken[8] = {true}; // the places of the suns, by their hours behind the first
     for (uint64_t i = 0; models && i < count; i++) {
         uint8_t* place = models + i * PLACE_BYTES;
         const Known* known = look_at(model_at(place));
@@ -478,9 +532,12 @@ static void after_sky(uint8_t* sky) {
         float to[3];
         memcpy(angles, place + PLACE_ANGLES, sizeof angles);
         if (known->kind == KIND_SUN) {
-            const bool first = (flags & 1) != 0 && i == main_sun;
-            wsmod_orbit_stand(WSMOD_ORBIT_SUN, g_hour, first ? 0.0f : (float)suns, to);
-            suns += first ? 0 : 1;
+            size_t behind = i == main_sun ? 0 : (size_t)known->apart;
+            while (i != main_sun && behind + 1 < sizeof taken && taken[behind]) {
+                behind++; // two of one kind
+            }
+            taken[behind] = true;
+            wsmod_orbit_stand(WSMOD_ORBIT_SUN, g_hour, (float)behind, to);
             if (known->measured) {
                 wsmod_orbit_model_angles(known->own, to, angles);
             }
@@ -503,9 +560,8 @@ static void after_sky(uint8_t* sky) {
             continue; // its angles do not count: the matrix goes in their place
         }
         else if (known->kind == KIND_PLANET) {
-            wsmod_orbit_on_suns_circle(PLANET_AT + turned(PLANET_SPEED) - NEXT_PLANET * (float)planets, to);
+            wsmod_orbit_on_suns_circle(PLANET_AT + turned(PLANET_SPEED) + known->apart, to);
             wsmod_orbit_angles(to, angles);
-            planets++;
             make_solid(place, 1.0f);
         }
         else if (known->kind == KIND_INNER_RING) {

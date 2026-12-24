@@ -99,7 +99,10 @@ static const char* const NAMES[MODELS] = {
     };
 alignas(8) static uint8_t g_sky[0xa00];
 alignas(8) static uint8_t g_manager[0x600];
-alignas(8) static uint8_t g_file[0x20];
+alignas(8) static uint8_t g_file[0x2a0];
+// its sunlight: dark at midnight, bright at noon
+static const uint32_t g_times[2] = {0, 12 * 3600};
+static float g_sunlight[2][4] = {{0.1f, 0.1f, 0.1f, 1.0f}, {0.4f, 0.4f, 0.4f, 1.0f}};
 alignas(8) static uint8_t g_places[MODELS][0x20];
 alignas(8) static uint8_t g_models[MODELS][0x400];
 alignas(8) static uint8_t g_resources[MODELS][0x20];
@@ -115,6 +118,17 @@ static float g_keys[2][2] = {{0.0f, 0.0f}, {0.0f, -1.0f}};
 /// @param to  To what.
 static void point(uint8_t* at, const void* to) {
     memcpy(at, &to, sizeof to);
+}
+
+/// Gives a model another file's name.
+///
+/// @param model  Which.
+/// @param name   The name.
+static void call_it(const int model, const char* name) {
+    memset(g_names[model], 0, sizeof g_names[model]);
+    for (size_t k = 0; name[k]; k++) {
+        g_names[model][k] = (uint16_t)name[k];
+    }
 }
 
 /// The game works the sky out, with the watcher round it: the angles are its own again.
@@ -168,6 +182,10 @@ int main() {
     point(g_sky + 0x118, g_places);
     memcpy(g_sky + 0x120, &count, sizeof count);
     memcpy(g_file + 0x8, file, sizeof file);
+    const uint32_t keys = 2;
+    memcpy(g_file + 0x288, &keys, sizeof keys);
+    point(g_file + 0x290, g_times);
+    point(g_file + 0x298, g_sunlight);
     memcpy(g_manager + 0x520, &nine, sizeof nine);
     const uint64_t one = 1;
     const uint64_t two = 2;
@@ -342,6 +360,52 @@ int main() {
     (void)work_out();
     CHECK(memcmp(g_sky + 0x9d0, games_light, sizeof games_light) == 0);
     CHECK(memcmp(g_sky + 0x9b0, games_color, sizeof games_color) == 0);
+
+    // each has its place by its name, whatever the order it is listed in and with whatever: the tiny sun is an hour
+    // behind, another big one two, and the planets apart by as much as ever
+    float to_third[3];
+    float to_small_planet[3];
+    wsmod_orbit_stand(WSMOD_ORBIT_SUN, 9.0f, 2.0f, to_third);
+    wsmod_orbit_on_suns_circle(-10.0f - 30.0f + 0.9f * 9.0f * 15.0f, to_small_planet);
+    call_it(GREEN, "Sky_Celestial_Sun_000.m3");
+    call_it(PLANET, "Sky_Algoroc_PlanetSmall_000.m3");
+    for (int frame = 0; frame < 20; frame++) { // (names are looked at again one a frame)
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+        (void)work_out();
+    }
+    CHECK(stands(MAIN, to_sun) && stands(SMALL, to_second) && stands(GREEN, to_third));
+    CHECK(stands(PLANET, to_small_planet));
+    call_it(SMALL, "Sky_Celestial_Sun_000.m3");
+    call_it(GREEN, "Sky_Celestial_Sun_Small_000.m3");
+    for (int frame = 0; frame < 20; frame++) {
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+        (void)work_out();
+    }
+    CHECK(stands(MAIN, to_sun) && stands(SMALL, to_third) && stands(GREEN, to_second));
+    // with none marked a big one goes first, though a small one is listed before it
+    const uint32_t unmarked = 0;
+    memcpy(g_file + 0x8, &unmarked, sizeof unmarked);
+    call_it(SMALL, "Sky_Celestial_Sun_Tiny_000.m3");
+    for (int frame = 0; frame < 20; frame++) {
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+        (void)work_out();
+    }
+    CHECK(stands(MAIN, to_sun) && stands(SMALL, to_second));
+    memcpy(g_file + 0x8, file, sizeof file);
+    call_it(GREEN, NAMES[GREEN]);
+    call_it(PLANET, NAMES[PLANET]);
+    for (int frame = 0; frame < 20; frame++) {
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+        (void)work_out();
+    }
+
+    // a sky with one mood is left alone, sun or no sun
+    memcpy(g_sunlight[0], g_sunlight[1], sizeof g_sunlight[0]);
+    wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+    CHECK(work_out() == nine && !stands(MOON, to_moon) && !stands(MAIN, to_sun));
+    g_sunlight[0][1] = 0.1f;
+    wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+    CHECK(work_out() != nine && stands(MOON, to_moon));
 
     // a sky without a sun is left alone, and after a while does not count as one
     g_names[SMALL][4] = 'X';
