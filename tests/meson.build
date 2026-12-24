@@ -144,6 +144,19 @@ host_tests = [
      files(src / 'graphics/lighting/sky_suns.c')],
     ['lighting/options', 'graphics/lighting/test_options.c',
      files(src / 'graphics/lighting/options.c')],
+    ['sun_direction/handover', 'features/sun_direction/test_handover.c',
+     files(src / 'features/sun_direction/handover.c')],
+    ['sun_direction/orbit', 'features/sun_direction/test_orbit.c',
+     files(src / 'features/sun_direction/orbit.c')],
+    ['sun_direction/sky_orbits', 'features/sun_direction/test_sky_orbits.c',
+     files(src / 'features/sun_direction/orbit.c', src / 'features/sun_direction/sky_disc.c',
+           src / 'features/sun_direction/sky_orbits.c', src / 'features/sun_direction/sky_order.c')],
+    ['sun_direction/ring_shape', 'features/sun_direction/test_ring_shape.c',
+     files(src / 'features/sun_direction/ring_shape.c')],
+    ['sun_direction/sky_order', 'features/sun_direction/test_sky_order.c',
+     files(src / 'features/sun_direction/sky_order.c')],
+    ['sun_direction/sky_disc', 'features/sun_direction/test_sky_disc.c',
+     files(src / 'features/sun_direction/sky_disc.c')],
     ['shadows/close_up', 'graphics/shadows/test_close_up.c',
      files(src / 'graphics/shadows/close_up.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
@@ -274,7 +287,7 @@ test_blob_draws = executable(
 test_game_lights = executable(
     'test_game_lights', 'wine/game_lights/test_game_lights.c', 'support/check.c',
     files(src / 'graphics/lighting/game_lights.c', src / 'graphics/lighting/light_balance.c',
-          src / 'graphics/lighting/sky_suns.c'),
+          src / 'graphics/lighting/sky_suns.c', src / 'platform/game/sky_set.c'),
     include_directories : test_inc,
     build_by_default : false
 )

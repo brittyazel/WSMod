@@ -57,6 +57,8 @@ cbuffer Filter : register(b2) {
     float2 scenery_depth;
     float reach; // light[14].w for how far shadows show; never less far than the game's
     float ambient_in_shade; // as `ambient`, for a character's shadow where it stands in another
+    float sunlight; // how much of its light the sun or moon gives (0-1)
+    float3 unused;
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -860,5 +862,6 @@ float4 compose_ps(const float4 position : SV_Position) : SV_Target {
         }
         lit = weight > 0 ? sum / weight : lit;
     }
-    return float4(0, 0, lit.x, lit.y);
+    // a light that goes out leaves all as if in its shade, and takes what its shadows did to the sky's light with it
+    return float4(0, 0, lit.x * sunlight, lerp(1, lit.y, sunlight));
 }

@@ -314,10 +314,18 @@ static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* co
                                         [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {
 }
 
+static float g_sent_sunlight = -1.0f; // the sunlight in the filter's settings as they were last sent
+
+/// Notes the sunlight sent. The filter's settings are told from the overviews' by what they begin with, the radius.
 static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* context,
                                      [[maybe_unused]] ID3D11Resource* resource, [[maybe_unused]] UINT subresource,
-                                     [[maybe_unused]] const D3D11_BOX* box, [[maybe_unused]] const void* data,
+                                     [[maybe_unused]] const D3D11_BOX* box, const void* data,
                                      [[maybe_unused]] UINT row, [[maybe_unused]] UINT slice) {
+    static constexpr size_t SUNLIGHT_AT = 24; // cbuffer Filter in shadow_filter.hlsl
+    const float* values = data;
+    if (values[0] == 0.01f) {
+        g_sent_sunlight = values[SUNLIGHT_AT];
+    }
 }
 
 /// A lighting draw: the filter's three passes run, and the overviews of the maps drawn since the last.
@@ -371,5 +379,9 @@ int main() {
     light(3, 2, 2); // one that uses it again
     light(3, 3, 1); // the scenery's alone
     light(3, 3, 0);
+    CHECK(g_sent_sunlight == 1.0f);
+    wsmod_shadow_filter_set_sunlight(0.25f);
+    light(3, 3, 0);
+    CHECK(g_sent_sunlight == 0.25f);
     return check_report();
 }

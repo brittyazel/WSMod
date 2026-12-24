@@ -5,10 +5,13 @@
 
 #include "world_clock.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
 static constexpr float NOON = 12.0f * 3600.0f;
+static constexpr float DAY = 24.0f * 3600.0f;
+static constexpr float SHORTEST_DAY = 10.0f;
 
 /// Tries the two words, then an hour with or without minutes. Whatever is left after it makes it wrong.
 bool wsmod_time_read(const char* text, float* seconds) {
@@ -38,6 +41,19 @@ bool wsmod_time_read(const char* text, float* seconds) {
     }
     *seconds = (float)(hour * 3600 + minute * 60);
     return true;
+}
+
+/// A time, a number and nothing more.
+bool wsmod_running_day_read(const char* text, float* seconds, float* day_seconds) {
+    char time[8] = "";
+    char rest = '\0';
+    return sscanf(text, " %7s %f %c", time, day_seconds, &rest) == 2 && *day_seconds >= SHORTEST_DAY &&
+        isfinite(*day_seconds) && wsmod_time_read(time, seconds);
+}
+
+/// The start and the share of a day that has passed.
+float wsmod_running_day_time(const float start, const float day_seconds, const float passed) {
+    return fmodf(start + fmodf(passed, day_seconds) / day_seconds * DAY, DAY);
 }
 
 /// Whether the world still has what hold wrote.

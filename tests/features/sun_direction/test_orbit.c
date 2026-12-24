@@ -1,0 +1,183 @@
+// test_orbit.c - the sun's and the moon's circles (src/features/sun_direction/orbit.c)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "../../support/check.h"
+
+#include "../../../src/features/sun_direction/orbit.h"
+
+#include <math.h>
+
+/// Whether two directions are the same.
+///
+/// @param a  One.
+/// @param b  The other.
+/// @return True if so.
+static bool same(const float a[3], const float b[3]) {
+    return near(a[0], b[0], 2e-3f) && near(a[1], b[1], 2e-3f) && near(a[2], b[2], 2e-3f);
+}
+
+/// Whether one stands in a direction at an hour.
+///
+/// @param orbit  Which.
+/// @param hour   The hour.
+/// @param x      The direction's.
+/// @param y      The same.
+/// @param z      The same.
+/// @return True if so.
+static bool stands(const WSModOrbit orbit, const float hour, const float x, const float y, const float z) {
+    const float wanted[3] = {x, y, z};
+    float to[3];
+    wsmod_orbit_stand(orbit, hour, 0.0f, to);
+    return same(to, wanted);
+}
+
+/// The sun from the west to the east by day, the moon from the south to the north by night; one up at a time.
+static void test_circles() {
+    CHECK(stands(WSMOD_ORBIT_SUN, 6.0f, -1.0f, 0.0f, 0.0f));
+    CHECK(stands(WSMOD_ORBIT_SUN, 12.0f, 0.0f, 0.9063f, -0.4226f));
+    CHECK(stands(WSMOD_ORBIT_SUN, 18.0f, 1.0f, 0.0f, 0.0f));
+    CHECK(stands(WSMOD_ORBIT_MOON, 18.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -0.6018f, 0.7986f, 0.0f));
+    CHECK(stands(WSMOD_ORBIT_MOON, 6.0f, 0.0f, 0.0f, -1.0f));
+    // the outer ring meets the moon's circle at the horizon, and is far from it where the moon is highest
+    CHECK(stands(WSMOD_ORBIT_OUTER_RING, 18.0f, 0.0f, 0.0f, 1.0f));
+    CHECK(stands(WSMOD_ORBIT_OUTER_RING, 0.0f, 0.6018f, 0.7986f, 0.0f));
+    CHECK(stands(WSMOD_ORBIT_PLANET, 20.0f, -1.0f, 0.0f, 0.0f));
+    CHECK(stands(WSMOD_ORBIT_PLANET, 2.0f, 0.0f, 0.7071f, 0.7071f));
+    CHECK(stands(WSMOD_ORBIT_PLANET, 8.0f, 1.0f, 0.0f, 0.0f));
+    float last[2][3];
+    wsmod_orbit_stand(WSMOD_ORBIT_SUN, 0.0f, 0.0f, last[0]);
+    wsmod_orbit_stand(WSMOD_ORBIT_MOON, 0.0f, 0.0f, last[1]);
+    for (int i = 1; i < 960; i++) {
+        const float hour = 0.025f * (float)i;
+        for (int k = 0; k < 2; k++) {
+            float to[3];
+            wsmod_orbit_stand(k == 0 ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON, hour, 0.0f, to);
+            const float cosine = to[0] * last[k][0] + to[1] * last[k][1] + to[2] * last[k][2];
+            CHECK(near(cosine, cosf(0.025f / 24.0f * 6.2831853f), 1e-5f)); // evenly round
+            const bool up = wsmod_orbit_up(hour) == (k == 0 ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON);
+            CHECK(up ? to[1] > -1e-3f : to[1] < 1e-3f);
+            for (int axis = 0; axis < 3; axis++) {
+                last[k][axis] = to[axis];
+            }
+        }
+    }
+}
+
+/// A band goes along the moon's circle, its ahead always where the moon is, and only its width shrinks.
+static void test_band() {
+    static const float axis[3] = {-0.7984f, 0.6018f, 0.0209f};
+    for (int i = 0; i < 48; i++) {
+        float matrix[16];
+        float moon[3];
+        wsmod_orbit_stand(WSMOD_ORBIT_MOON, 0.5f * (float)i, 0.0f, moon);
+        wsmod_orbit_band(WSMOD_ORBIT_MOON, 0.5f * (float)i, axis, 0.4f, matrix);
+        // of the band: straight ahead but for the little of it along the axis; and the axis
+        const float ahead[3] = {0.0209f * axis[0], 0.0209f * axis[1], 0.0209f * axis[2] - 1.0f};
+        float to[3] = {};
+        float across[3] = {};
+        for (int row = 0; row < 3; row++) {
+            for (int column = 0; column < 3; column++) {
+                to[column] += ahead[row] * matrix[row * 4 + column];
+                across[column] += axis[row] * matrix[row * 4 + column];
+            }
+        }
+        CHECK(same(to, moon));
+        CHECK(near(across[0], 0.4f * 0.7986f, 2e-3f) && near(across[1], 0.4f * 0.6018f, 2e-3f) &&
+            near(across[2], 0.0f, 2e-3f));
+        const float turned = matrix[0] * (matrix[5] * matrix[10] - matrix[6] * matrix[9]) -
+            matrix[1] * (matrix[4] * matrix[10] - matrix[6] * matrix[8]) +
+            matrix[2] * (matrix[4] * matrix[9] - matrix[5] * matrix[8]);
+        CHECK(near(turned, 0.4f, 1e-3f)); // not a mirror image
+        CHECK(matrix[15] == 1.0f && matrix[3] == 0.0f && matrix[12] == 0.0f);
+    }
+}
+
+/// The two rings lean as far, each to its side, whatever that is; the sun's circle does not change.
+static void test_lean() {
+    for (float lean = 10.0f; lean <= 60.0f; lean += 10.0f) {
+        wsmod_orbit_lean_rings(lean);
+        const float radians = lean * 3.14159265f / 180.0f;
+        CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -sinf(radians), cosf(radians), 0.0f));
+        CHECK(stands(WSMOD_ORBIT_OUTER_RING, 0.0f, sinf(radians), cosf(radians), 0.0f));
+        CHECK(stands(WSMOD_ORBIT_MOON, 18.0f, 0.0f, 0.0f, 1.0f));
+        CHECK(stands(WSMOD_ORBIT_SUN, 12.0f, 0.0f, 0.9063f, -0.4226f));
+    }
+    wsmod_orbit_lean_rings(37.0f);
+    CHECK(stands(WSMOD_ORBIT_MOON, 0.0f, -0.6018f, 0.7986f, 0.0f));
+}
+
+/// A second sun comes up later.
+static void test_behind() {
+    float to[3];
+    wsmod_orbit_stand(WSMOD_ORBIT_SUN, 6.5f, 1.0f, to);
+    CHECK(to[1] < 0.0f);
+    wsmod_orbit_stand(WSMOD_ORBIT_SUN, 7.5f, 1.0f, to);
+    CHECK(to[1] > 0.0f);
+}
+
+/// The sky is light while the sun is up, and its hours never go back.
+static void test_sky_hours() {
+    CHECK(near(wsmod_orbit_sky_hour(6.0f), 2.5f, 1e-3f));
+    CHECK(near(wsmod_orbit_sky_hour(12.0f), 12.0f, 1e-3f));
+    CHECK(near(wsmod_orbit_sky_hour(18.0f), 21.5f, 1e-3f));
+    CHECK(near(wsmod_orbit_sky_hour(0.0f), 0.0f, 1e-3f) || near(wsmod_orbit_sky_hour(0.0f), 24.0f, 1e-3f));
+    CHECK(near(wsmod_orbit_sky_hour(5.99f), 2.5f, 0.01f));
+    for (int i = 0; i < 240; i++) {
+        const float now = wsmod_orbit_sky_hour(0.1f * (float)i);
+        float step = wsmod_orbit_sky_hour(fmodf(0.1f * (float)(i + 1), 24.0f)) - now;
+        step += step < -12.0f ? 24.0f : 0.0f;
+        CHECK(now >= 0.0f && now < 24.0f && step > 0.0f && step < 0.2f);
+    }
+}
+
+/// Where a disc on a model ends up, as the game turns it: tipped, then turned round.
+///
+/// @param own     The disc in the model's axes.
+/// @param angles  The model's angles.
+/// @param to      Receives the direction.
+static void turn(const float own[3], const float angles[2], float to[3]) {
+    const float p = angles[0] * 3.14159265f / 180.0f;
+    const float r = angles[1] * 3.14159265f / 180.0f;
+    // the model's axes in the world, as they are in the game at 20 and 53 degrees
+    const float side[3] = {cosf(r), 0.0f, -sinf(r)};
+    const float up[3] = {sinf(p) * sinf(r), cosf(p), sinf(p) * cosf(r)};
+    const float back[3] = {cosf(p) * sinf(r), -sinf(p), cosf(p) * cosf(r)};
+    for (int axis = 0; axis < 3; axis++) {
+        to[axis] = own[0] * side[axis] + own[1] * up[axis] + own[2] * back[axis];
+    }
+}
+
+/// Angles there and back, and a disc that has moved on its model brought to where it is wanted.
+static void test_angles() {
+    static const float ahead[3] = {0.0f, 0.0f, -1.0f};
+    static const float discs[3][3] = {{0.0f, 0.0f, -1.0f}, {0.0f, 0.6947f, -0.7193f}, {0.06f, -0.2583f, -0.9642f}};
+    for (int i = 0; i < 48; i++) {
+        float to[3];
+        wsmod_orbit_stand(i % 2 == 0 ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON, 0.5f * (float)i, 0.0f, to);
+        float angles[2];
+        float again[3];
+        wsmod_orbit_angles(to, angles);
+        wsmod_orbit_direction(angles, again);
+        CHECK(same(to, again));
+        turn(ahead, angles, again);
+        CHECK(same(to, again));
+        for (int k = 0; k < 3; k++) {
+            wsmod_orbit_model_angles(discs[k], to, angles);
+            turn(discs[k], angles, again);
+            CHECK(same(to, again));
+        }
+    }
+}
+
+int main() {
+    test_circles();
+    test_band();
+    test_lean();
+    test_behind();
+    test_sky_hours();
+    test_angles();
+    return check_report();
+}

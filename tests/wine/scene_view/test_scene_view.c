@@ -51,6 +51,7 @@ static bool g_switch_on; ///< The off switch file is there.
 static char g_last_log[512];
 static uint64_t g_result = 7; ///< What the game's shadow render returns.
 static unsigned g_renders; ///< How often it ran.
+static float g_uv_a_metre; ///< What a render leaves in that matrix's first place; 0: a pattern of its own.
 
 /// Boxes: in view; out of it with the shadow falling in; out of it for good; and one the game itself leaves out.
 static const float IN_VIEW[8] = {0, 0, 0, 0, 1, 2, 1, 0};
@@ -179,6 +180,9 @@ static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float*
     }
     g_renders++;
     memset(scene + 0xd10, (int)(g_renders & 0xff), 64); // the matrix from the world to the map
+    if (g_uv_a_metre != 0.0f) {
+        memcpy(scene + 0xd10, &g_uv_a_metre, sizeof g_uv_a_metre);
+    }
     memcpy(scene + 0xda8, scene + 0x1578, 8); // the map the lighting reads
     return g_result;
 }
@@ -429,6 +433,19 @@ static bool frame(uint8_t* scene) {
     return rendered;
 }
 
+/// Whether the shadows are cast from a direction, written with the height the game's has.
+///
+/// @param height  That height.
+/// @param to_sun  The direction.
+/// @return True if they are.
+static bool shadows_from(const float height, const float to_sun[3]) {
+    float given[3];
+    memcpy(given, g_image + TO_SUN_RVA, sizeof given);
+    const float times = height / to_sun[1];
+    return given[1] == height && fabsf(given[0] - to_sun[0] * times) < 1e-5f &&
+        fabsf(given[2] - to_sun[2] * times) < 1e-5f;
+}
+
 /// The last map is used again when that is decided and it is still the scene's, with what its render left put back; and
 /// never after another scene's render, into another map, for another world's scene, after a render that failed or once
 /// it is forgotten.
@@ -468,6 +485,48 @@ static void test_reuse() {
     g_result = 7;
     CHECK(frame(g_scene) && !g_kept);
     CHECK(!frame(g_scene));
+    // the shadows cast another way: not while a map drawn the old way is used, and put back the same way
+    float games[3];
+    memcpy(games, g_image + TO_SUN_RVA, sizeof games);
+    const float higher[3] = {0.0f, 0.8f, 0.6f};
+    wsmod_scene_view_set_to_sun(higher);
+    CHECK(!frame(g_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
+    g_use_again = false;
+    CHECK(frame(g_scene) && shadows_from(games[1], higher));
+    g_use_again = true;
+    wsmod_scene_view_set_to_sun(nullptr);
+    CHECK(!frame(g_scene) && shadows_from(games[1], higher));
+    g_use_again = false;
+    CHECK(frame(g_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
+    // a kilometre below the world's height 0 it turns by steps, each of which moves the map by whole squares of 1024
+    g_uv_a_metre = 0.004575f;
+    CHECK(frame(g_scene)); // which leaves that known
+    float eye[3];
+    memcpy(eye, g_scene + 0x390, sizeof eye);
+    const float low[3] = {eye[0], -1040.0f, eye[2]};
+    memcpy(g_scene + 0x390, low, sizeof low);
+    float last = 0.0f;
+    unsigned steps = 0;
+    for (int i = 0; i < 40; i++) {
+        const float slope = 0.5f + 0.00002f * (float)i;
+        const float length = sqrtf(1.0f + slope * slope);
+        const float to_sun[3] = {slope / length, 1.0f / length, 0.0f};
+        wsmod_scene_view_set_to_sun(to_sun);
+        CHECK(frame(g_scene));
+        float given[3];
+        memcpy(given, g_image + TO_SUN_RVA, sizeof given);
+        const float squares = given[0] / given[1] * 1040.0f * g_uv_a_metre * 1024.0f;
+        CHECK(given[1] == games[1] && fabsf(squares - roundf(squares)) < 0.02f);
+        CHECK(fabsf(given[0] / given[1] - slope) < 0.0002f);
+        steps += i > 0 && given[0] != last;
+        last = given[0];
+    }
+    CHECK(steps >= 3 && steps <= 5);
+    g_uv_a_metre = 0.0f;
+    wsmod_scene_view_set_to_sun(nullptr);
+    CHECK(frame(g_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
+    memcpy(g_scene + 0x390, eye, sizeof eye);
+    g_use_again = true;
     put_pointer(g_scene + 0x1578, nullptr);
     CHECK(frame(g_scene) && !g_kept); // no map
 }

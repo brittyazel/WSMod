@@ -138,16 +138,20 @@ void wsmod_hook_list_add([[maybe_unused]] WSModHookList* list, const uint32_t rv
         g_draw_area_lamp = (DrawAreaLamp*)detour;
         *original = (void*)real_draw_area_lamp;
         break;
-    case 0x7d3560:
-        g_set_sky = (SetSky*)detour;
-        *original = (void*)real_set_sky;
-        break;
     default:
         CHECK(rva == 0x262160);
         g_draw_sky_haze = (DrawSkyHaze*)detour;
         *original = (void*)real_draw_sky_haze;
         break;
     }
+}
+
+/// Hands out the sky's, which platform/game/sky_set hooks by itself.
+bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
+    CHECK(rva == 0x7d3560);
+    g_set_sky = (SetSky*)detour;
+    *original = (void*)real_set_sky;
+    return true;
 }
 
 /// Nothing is left to do.

@@ -76,7 +76,8 @@ platform_sources = files(
     'src/platform/game/messages.c',
     'src/platform/game/render_sort.c',
     'src/platform/game/pass_run.c',
-    'src/platform/game/scene_view.c'
+    'src/platform/game/scene_view.c',
+    'src/platform/game/sky_set.c'
 )
 
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test
@@ -143,6 +144,13 @@ feature_sources = files(
     'src/features/sender_tracer/sender_tracer.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
+    'src/features/sun_direction/handover.c',
+    'src/features/sun_direction/orbit.c',
+    'src/features/sun_direction/ring_shape.c',
+    'src/features/sun_direction/sky_disc.c',
+    'src/features/sun_direction/sky_orbits.c',
+    'src/features/sun_direction/sky_order.c',
+    'src/features/sun_direction/sun_direction.c',
     'src/features/url_mapper/options.c',
     'src/features/url_mapper/url_mapper.c',
 )

@@ -1,0 +1,40 @@
+// sky_set - the moment the game works out what a sky looks like, shared by the features that change it
+//
+// Every frame FUN_1407d3560(sky, time) sets where each of a sky's models stands, their colours, and the light the sky
+// gives, for the time of day its manager holds (build 16042); two skies while one turns into the other. This module
+// owns the single hook on it, so features can act before and after it without hooking it twice.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_GAME_SKY_SET_H
+#define WSMOD_GAME_SKY_SET_H
+
+#include <stdint.h>
+
+/// What a feature does around it, on the thread that renders.
+typedef struct {
+    /// Runs before the game works a sky out. May be nullptr.
+    ///
+    /// @param sky  The sky.
+    void (*before)(uint8_t* sky);
+
+    /// Runs once it has.
+    ///
+    /// @param sky  The sky.
+    void (*after)(uint8_t* sky);
+} WSModSkyWatcher;
+
+/// Call to check, before hooking anything, that the function is the build this was written for.
+///
+/// @return True if its first bytes are what this build has, or were before this module hooked it.
+[[nodiscard]] bool wsmod_sky_set_known();
+
+/// Call from a feature's apply to act around it. The first call installs the hook.
+///
+/// @param watcher  What to do; copied.
+/// @return False if the game's code is not known, the hook cannot be installed or there are too many. The reason is in
+///         the log.
+[[nodiscard]] bool wsmod_sky_set_watch(const WSModSkyWatcher* watcher);
+
+#endif

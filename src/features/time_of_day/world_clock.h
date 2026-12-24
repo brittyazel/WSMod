@@ -36,6 +36,23 @@ typedef struct {
 /// @return False if it is none of those.
 [[nodiscard]] bool wsmod_time_read(const char* text, float* seconds);
 
+/// Call to read a day that runs from text: a time as above, then how many seconds the whole day takes, 10 or more
+/// ("5:00 120").
+///
+/// @param text         The text.
+/// @param seconds      Receives the time it starts at, in seconds since midnight.
+/// @param day_seconds  Receives how long the day takes.
+/// @return False if it is not that.
+[[nodiscard]] bool wsmod_running_day_read(const char* text, float* seconds, float* day_seconds);
+
+/// Call to learn the time in a day that runs.
+///
+/// @param start        The time it started at, in seconds since midnight.
+/// @param day_seconds  How long the day takes.
+/// @param passed       How long it has run, in seconds.
+/// @return The time, in seconds since midnight; after midnight it goes on from 0.
+[[nodiscard]] float wsmod_running_day_time(float start, float day_seconds, float passed);
+
 /// Call once a frame while the clock is to be held. If the server set the time since, or the world is a new one, what
 /// it has now is kept instead.
 ///

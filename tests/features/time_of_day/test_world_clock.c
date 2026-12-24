@@ -44,6 +44,21 @@ static void test_read() {
     }
 }
 
+/// A day that runs: from its start, past midnight, and round again.
+static void test_running() {
+    float start = 0.0f;
+    float day = 0.0f;
+    CHECK(wsmod_running_day_read("6:00 120\n", &start, &day) && start == 21600.0f && day == 120.0f);
+    static const char* const wrong[] = {"", "6:00", "120", "6:00 9", "6:00 120 x", "25:00 120", "6:00 nan", "6:00 inf"};
+    for (size_t i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
+        CHECK(!wsmod_running_day_read(wrong[i], &start, &day));
+    }
+    CHECK(near(wsmod_running_day_time(21600.0f, 120.0f, 0.0f), 21600.0f, 0.1f));
+    CHECK(near(wsmod_running_day_time(21600.0f, 120.0f, 60.0f), 64800.0f, 0.1f));
+    CHECK(near(wsmod_running_day_time(21600.0f, 120.0f, 100.0f), 7200.0f, 0.1f));
+    CHECK(near(wsmod_running_day_time(21600.0f, 120.0f, 1260.0f), 64800.0f, 0.1f));
+}
+
 /// Held, moved to another hour and let go: the world has its own numbers again, and the rest was never touched.
 static void test_hold() {
     const Clock before = {.now = 500.0f, .base = 400.0f, .season = 3, .rate = 6.86f, .since = 77};
@@ -84,6 +99,7 @@ static void test_server_sets_it() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_read();
+    test_running();
     test_hold();
     test_server_sets_it();
     return check_report();

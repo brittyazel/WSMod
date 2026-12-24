@@ -303,6 +303,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_shadow_cost_frame_end();
     wsmod_shadow_switch_frame_end();
     tell_shadow_distance();
+    wsmod_shadow_filter_set_sunlight(wsmod_scene_view_sunlight());
 }
 
 static const WSModD3D11Listener LISTENER = {

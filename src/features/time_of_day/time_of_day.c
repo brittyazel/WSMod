@@ -34,6 +34,8 @@ static constexpr uint32_t TIME_WRITE_RVA = 0x3e8803;
 static uint64_t g_next_read_ms;
 static bool g_wanted;
 static float g_seconds;
+static float g_day_seconds; // how long a day that runs takes; 0: the clock stands
+static uint64_t g_started_ms; // when that day began
 static char g_last_text[32];
 static WSModWorldClock g_clock;
 
@@ -52,6 +54,13 @@ static void read_file() {
         return;
     }
     strcpy(g_last_text, text);
+    g_wanted = wsmod_running_day_read(text, &g_seconds, &g_day_seconds);
+    if (g_wanted) {
+        g_started_ms = GetTickCount64();
+        wsmod_log("time_of_day: a day in %.0f seconds", (double)g_day_seconds);
+        return;
+    }
+    g_day_seconds = 0.0f;
     g_wanted = wsmod_time_read(text, &g_seconds);
     if (g_wanted) {
         const unsigned minutes = (unsigned)g_seconds / 60;
@@ -81,7 +90,10 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     }
     uint8_t* clock = *world + WSMOD_WORLD_CLOCK;
     if (g_wanted) {
-        wsmod_world_clock_hold(&g_clock, clock, g_seconds);
+        const float passed = (float)(now_ms - g_started_ms) / 1000.0f;
+        const float seconds = g_day_seconds > 0.0f ? wsmod_running_day_time(g_seconds, g_day_seconds, passed)
+                                                   : g_seconds;
+        wsmod_world_clock_hold(&g_clock, clock, seconds);
     } else {
         wsmod_world_clock_release(&g_clock, clock);
     }
@@ -109,8 +121,8 @@ const WSModFeature wsmod_time_of_day_feature = {
         .enabled_by_default = false,
         .description =
         "# Off by default. A diagnostic: day or night on demand, to look at the lighting. While the file\n"
-        "# wsmod\\time_of_day.txt is there the world stands at the time in it: day, night, 22 or 22:30. Only what you\n"
-        "# see changes; the server is told nothing.\n",
+        "# wsmod\\time_of_day.txt is there the world stands at the time in it: day, night, 22 or 22:30; or a day\n"
+        "# runs from it, 5:00 120 in 120 seconds. Only what you see changes; the server is told nothing.\n",
         .keys = nullptr,
         .apply = apply,
     };

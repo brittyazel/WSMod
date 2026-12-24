@@ -52,6 +52,8 @@ static WSModSunbeamsOptions g_options;
 static WSModFileSwitch g_off_switch;
 static ID3D11DeviceContext* g_context; // the game's immediate context, which it keeps for as long as it runs
 static WSModD3D11MarkCache g_role_cache; // only touched on the thread that renders
+static WSModBeamLook g_look; // the look chosen, in full light
+static float g_sunlight = 1.0f; // how much of its light the sun or moon gives
 static float g_reach_m; // how far from the camera beams are looked for
 static bool g_in_world; // the player's character is in the world
 
@@ -145,6 +147,13 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     return nullptr;
 }
 
+/// Hands the look to the passes, as strong as the light is now.
+static void send_look() {
+    WSModBeamLook passes = g_look;
+    passes.strength *= g_sunlight;
+    wsmod_beam_passes_set_look(&passes);
+}
+
 /// Hands a look to the passes: percentages become shares.
 ///
 /// @param look  The look.
@@ -155,8 +164,9 @@ static void use_look(const WSModSunbeamsLook* look) {
             .none_below_m = (float)look->none_below_m, .full_above_m = (float)look->full_above_m,
             .only = look->show_only ? 1.0f : 0.0f,
         };
+    g_look = passes;
     g_reach_m = passes.reach_m;
-    wsmod_beam_passes_set_look(&passes);
+    send_look();
 }
 
 /// Reads debug_tune's file now and then, and uses it when it has changed.
@@ -207,6 +217,10 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     g_followed = false;
     if (g_options.debug_tune) {
         read_tune_file(now_ms);
+    }
+    if (wsmod_scene_view_sunlight() != g_sunlight) {
+        g_sunlight = wsmod_scene_view_sunlight();
+        send_look();
     }
     wsmod_scene_view_set_air_distance(g_in_world && !g_off_switch.on ? g_reach_m : 0.0f);
 }

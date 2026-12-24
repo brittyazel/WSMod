@@ -9,6 +9,7 @@
 
 #include "../../platform/game/image.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/sky_set.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
@@ -102,16 +103,6 @@ static DrawLamp* g_real_draw_lamp;
 static WriteFog* g_real_write_fog;
 static DrawAreaLamp* g_real_draw_area_lamp;
 static DrawSkyHaze* g_real_draw_sky_haze;
-
-static constexpr uint32_t SET_SKY_RVA = 0x7d3560;
-#define SET_SKY_START "40 55 53 41 55 41 57 48 8B EC 48 83 EC 78 48 8B 01 44 8B FA 48 8D 55 B8"
-/// FUN_1407d3560: works out what a sky looks like at a time of day (thread that renders).
-///
-/// @param sky   The sky.
-/// @param time  The time, in seconds since midnight.
-typedef void SetSky(uint8_t* sky, uint32_t time);
-static SetSky set_sky_detour;
-static SetSky* g_real_set_sky;
 
 /// When a sky with a painting was last worked out (GetTickCount64), and for how long after that the sky counts as one:
 /// the game works each out every frame, two while one turns into the other.
@@ -256,12 +247,10 @@ static void write_fog_detour(const float* block, float* constants, const void* v
     g_real_write_fog(changed, constants, view);
 }
 
-/// Replacement for FUN_1407d3560 (see SetSky): the game's, then the suns made brighter, and a painted sky noted.
+/// Once the game has worked a sky out: the suns made brighter, and a painted sky noted.
 ///
-/// @param sky   The sky.
-/// @param time  Passed through.
-static void set_sky_detour(uint8_t* sky, const uint32_t time) {
-    g_real_set_sky(sky, time);
+/// @param sky  The sky.
+static void sky_worked_out(uint8_t* sky) {
     if (!g_changing) {
         return;
     }
@@ -293,7 +282,7 @@ static void draw_sky_haze_detour(void* helper, const float* block) {
     g_real_draw_sky_haze(helper, changed);
 }
 
-/// Checks the bytes, then hooks the seven.
+/// Checks the bytes, then hooks them.
 bool wsmod_game_lights_install() {
     if (!wsmod_game_image_matches_pattern(LIGHT_SCENE_RVA, LIGHT_SCENE_START) ||
         !wsmod_game_image_matches_pattern(WRITE_SUN_RVA, WRITE_SUN_START) ||
@@ -301,7 +290,7 @@ bool wsmod_game_lights_install() {
         !wsmod_game_image_matches_pattern(WRITE_FOG_RVA, WRITE_FOG_START) ||
         !wsmod_game_image_matches_pattern(DRAW_AREA_LAMP_RVA, DRAW_AREA_LAMP_START) ||
         !wsmod_game_image_matches_pattern(DRAW_SKY_HAZE_RVA, DRAW_SKY_HAZE_START) ||
-        !wsmod_game_image_matches_pattern(SET_SKY_RVA, SET_SKY_START)) {
+        !wsmod_sky_set_known()) {
         wsmod_log("lighting: the lights' code is not the build this knows: the sun, sky, haze and lamps stay "
                   "the game's");
         return false;
@@ -313,8 +302,8 @@ bool wsmod_game_lights_install() {
     wsmod_hook_list_add(&hooks, WRITE_FOG_RVA, (void*)write_fog_detour, (void**)&g_real_write_fog);
     wsmod_hook_list_add(&hooks, DRAW_AREA_LAMP_RVA, (void*)draw_area_lamp_detour, (void**)&g_real_draw_area_lamp);
     wsmod_hook_list_add(&hooks, DRAW_SKY_HAZE_RVA, (void*)draw_sky_haze_detour, (void**)&g_real_draw_sky_haze);
-    wsmod_hook_list_add(&hooks, SET_SKY_RVA, (void*)set_sky_detour, (void**)&g_real_set_sky);
-    if (!wsmod_hook_list_install(&hooks, "lighting")) {
+    const WSModSkyWatcher sky_watcher = {.after = sky_worked_out};
+    if (!wsmod_hook_list_install(&hooks, "lighting") || !wsmod_sky_set_watch(&sky_watcher)) {
         wsmod_log("lighting: hook failed: the sun, sky, haze and lamps stay the game's");
         return false;
     }

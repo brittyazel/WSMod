@@ -59,6 +59,11 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
 ///         (shadow_lighting).
 [[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps);
 
+/// Call at the end of a frame to say how much of its light the sun or moon gives from the next on.
+///
+/// @param share  0 to 1 (the start).
+void wsmod_shadow_filter_set_sunlight(float share);
+
 /// Whether the filter works the sun's shadow out in these frames: only it reads the character map, so without it the
 /// characters must stay in the game's.
 ///

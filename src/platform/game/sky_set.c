@@ -1,0 +1,68 @@
+// sky_set.c - the hook on FUN_1407d3560 (see sky_set.h)
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "sky_set.h"
+
+#include "image.h"
+#include "../hook.h"
+#include "../log.h"
+
+#include <stddef.h>
+
+static constexpr uint32_t SET_SKY_RVA = 0x7d3560;
+#define SET_SKY_START "40 55 53 41 55 41 57 48 8B EC 48 83 EC 78 48 8B 01 44 8B FA 48 8D 55 B8"
+
+/// FUN_1407d3560: works out what a sky looks like at the time its manager holds (thread that renders).
+///
+/// @param sky   The sky.
+/// @param time  Milliseconds, for what moves by itself.
+typedef void SetSky(uint8_t* sky, uint32_t time);
+static SetSky set_sky_detour;
+static SetSky* g_real_set_sky;
+
+static constexpr size_t MOST_WATCHERS = 4;
+static WSModSkyWatcher g_watchers[MOST_WATCHERS];
+static size_t g_watcher_count;
+
+/// Replacement for FUN_1407d3560 (see SetSky): the watchers before, the game's, the watchers after.
+///
+/// @param sky   The sky.
+/// @param time  Passed through.
+static void set_sky_detour(uint8_t* sky, const uint32_t time) {
+    for (size_t i = 0; i < g_watcher_count; i++) {
+        if (g_watchers[i].before) {
+            g_watchers[i].before(sky);
+        }
+    }
+    g_real_set_sky(sky, time);
+    for (size_t i = 0; i < g_watcher_count; i++) {
+        g_watchers[i].after(sky);
+    }
+}
+
+/// By its first bytes, until the hook is over them.
+bool wsmod_sky_set_known() {
+    return g_real_set_sky || wsmod_game_image_matches_pattern(SET_SKY_RVA, SET_SKY_START);
+}
+
+/// Hooks it the first time.
+bool wsmod_sky_set_watch(const WSModSkyWatcher* watcher) {
+    if (g_watcher_count == MOST_WATCHERS) {
+        wsmod_log("sky_set: too many watchers");
+        return false;
+    }
+    if (!wsmod_sky_set_known()) {
+        wsmod_log("sky_set: the sky's code is not the build this knows");
+        return false;
+    }
+    if (!g_real_set_sky &&
+        !wsmod_hook_install(SET_SKY_RVA, (void*)set_sky_detour, (void**)&g_real_set_sky)) {
+        wsmod_log("sky_set: hook failed");
+        return false;
+    }
+    g_watchers[g_watcher_count] = *watcher;
+    g_watcher_count++;
+    return true;
+}

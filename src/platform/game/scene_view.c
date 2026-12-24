@@ -81,7 +81,7 @@ static constexpr size_t MATRIX_BYTES = 64;
 /// characters are 0x880.
 static constexpr size_t SCENE_DRAWS = 0x80;
 static constexpr uint32_t DRAWS_NOT_AROUND = 0x4 | 0x1000; ///< What render_around leaves out.
-/// The game's direction to the sun (three floats, a unit vector), set as the game starts and never changed.
+/// The game's direction to the sun (three floats, a unit vector), set as the game starts and never changed by it.
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
 
 /// FUN_14035bdf0: whether a box (min +0, max +0x10, sphere centre +0x20, radius +0x30) is in the scene's view.
@@ -235,19 +235,99 @@ __attribute__((used)) static uint64_t scene_box_visible(const uint8_t* scene, co
 
 /// Reads the direction the light travels.
 ///
-/// @param from_sun  Receives it.
-/// @return False if it is not a unit vector pointing down (not set yet).
+/// @param from_sun  Receives it, a unit vector.
+/// @return False if it does not point down (not set yet).
 static bool read_sun(float from_sun[3]) {
     const float* to_sun = wsmod_game_image_rva_to_ptr(TO_SUN_RVA, 3 * sizeof(float));
     if (!to_sun) {
         return false;
     }
-    float squared = 0.0f;
-    for (int axis = 0; axis < 3; axis++) {
-        from_sun[axis] = -to_sun[axis];
-        squared += to_sun[axis] * to_sun[axis];
+    const float length = sqrtf(to_sun[0] * to_sun[0] + to_sun[1] * to_sun[1] + to_sun[2] * to_sun[2]);
+    if (!(length > 0.5f) || !(length < 10.0f)) {
+        return false;
     }
-    return fabsf(squared - 1.0f) < 0.01f && from_sun[1] < -0.1f;
+    for (int axis = 0; axis < 3; axis++) {
+        from_sun[axis] = -to_sun[axis] / length;
+    }
+    return from_sun[1] < -0.1f;
+}
+
+/// The direction wanted (wsmod_scene_view_set_to_sun), and the game's own.
+static struct {
+    bool wanted;
+    bool changed; ///< The game's is not in its place now.
+    float to_sun[3];
+    float games[3];
+} g_sun;
+
+/// The squares a shadow map has at least, each way: what is a whole number of theirs is one of a finer map's too.
+static constexpr float FEWEST_SQUARES = 1024.0f;
+/// Nearer to the world's height 0 than this a map's squares hardly move as the light turns.
+static constexpr float LOW_M = 100.0f;
+
+/// Works out what the game is given for a direction: as long as leaves its height as the game has it, since how much
+/// ground the map spans goes by that alone; and turned by steps. The map's squares lie as they do at height 0 of the
+/// world, and where the player is, a kilometre from there, they slid over the ground by a third of a metre a second
+/// with a sun that crossed the sky in hours: every edge sparkled. A step moves them by whole squares there.
+///
+/// @param to_sun  Receives it.
+static void step_sun(float to_sun[3]) {
+    static float held = INFINITY; // the height the steps are for
+    float eye[3];
+    float across; // the map's uv a metre
+    memcpy(eye, g_kept.scene + WSMOD_SCENE_EYE, sizeof eye);
+    memcpy(&across, g_kept.world_to_map, sizeof across);
+    if (!(fabsf(eye[1] - held) < 8.0f)) {
+        held = roundf(eye[1] / 8.0f) * 8.0f;
+    }
+    const float square_m = 1.0f / fabsf(across) / FEWEST_SQUARES;
+    const float step = fabsf(held) > LOW_M ? square_m / fabsf(held) : 0.0f;
+    to_sun[1] = g_sun.games[1];
+    for (int axis = 0; axis < 3; axis += 2) {
+        const float slope = g_sun.to_sun[axis] / g_sun.to_sun[1];
+        const float stepped = step > 0.0f && isfinite(step) ? roundf(slope / step) * step : slope;
+        to_sun[axis] = stepped * to_sun[1];
+    }
+}
+
+/// Puts the direction wanted in the game's place, or the game's own back. Only as a new map is about to be drawn: one
+/// used again was drawn the old way, and what is rendered around the player goes with it.
+static void turn_sun() {
+    float* place = wsmod_game_image_rva_to_ptr(TO_SUN_RVA, 3 * sizeof(float));
+    float from_sun[3];
+    if (!place || (!g_sun.wanted && !g_sun.changed) || !read_sun(from_sun)) {
+        return;
+    }
+    if (!g_sun.changed) {
+        memcpy(g_sun.games, place, sizeof g_sun.games);
+    }
+    float to_sun[3];
+    memcpy(to_sun, g_sun.games, sizeof to_sun);
+    if (g_sun.wanted && g_kept.scene) {
+        step_sun(to_sun);
+    }
+    memcpy(place, to_sun, sizeof to_sun);
+    g_sun.changed = g_sun.wanted;
+}
+
+/// Kept for the next map.
+void wsmod_scene_view_set_to_sun(const float* to_sun) {
+    g_sun.wanted = to_sun != nullptr;
+    if (to_sun) {
+        memcpy(g_sun.to_sun, to_sun, sizeof g_sun.to_sun);
+    }
+}
+
+static float g_sunlight = 1.0f;
+
+/// Kept for who asks.
+void wsmod_scene_view_set_sunlight(const float share) {
+    g_sunlight = share;
+}
+
+/// The share kept.
+float wsmod_scene_view_sunlight() {
+    return g_sunlight;
 }
 
 /// Whether the map of the world's last shadow render can be used again: the scene's own map is still that one.
@@ -413,6 +493,7 @@ static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const fl
         memcpy(scene + SCENE_WORLD_TO_MAP, g_kept.world_to_map, sizeof g_kept.world_to_map);
         return 0;
     }
+    turn_sun();
     if (!read_sun(g_shadow_camera.from_sun)) {
         return render_world(scene, view, inverse, projection);
     }
