@@ -11,6 +11,7 @@
 #include "light_targets.h"
 #include "lighting_shaders.h"
 #include "options.h"
+#include "room_glow.h"
 #include "tune_file.h"
 
 #include "../../platform/com.h"
@@ -66,6 +67,8 @@ static_assert(sizeof(WSModLightingConstants) == 32, "lighting.hlsl's `settings` 
 #define OFF_SWITCH_PATH "wsmod\\lighting_off"
 // while this one is there the lamps are
 #define LAMPS_SWITCH_PATH "wsmod\\lighting_lamps_off"
+// while this one is there rooms glow as in the game
+#define ROOM_GLOW_SWITCH_PATH "wsmod\\lighting_room_glow_off"
 static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
 
 static WSModLightingOptions g_options; // from the settings
@@ -75,6 +78,7 @@ static ID3D11Buffer* g_settings; // the constants for g_in_use
 static ID3D11Buffer* g_original; // the constants for the game's own picture
 static WSModFileSwitch g_off_switch;
 static WSModFileSwitch g_lamps_switch; // the lamps alone
+static WSModFileSwitch g_room_glow_switch; // the glow in rooms alone
 static bool g_in_world; // the player's character is in the world: not the login or the character screen
 
 // the shader the last draw had, and its mark; only touched on the thread that renders
@@ -138,7 +142,10 @@ static void set_lights() {
         balance.lamp_day = 1.0f;
         balance.lamp_reach = 1.0f;
     }
-    wsmod_game_lights_set(g_in_world && !g_off_switch.on ? &balance : nullptr);
+    const bool ours = g_in_world && !g_off_switch.on;
+    wsmod_game_lights_set(ours ? &balance : nullptr);
+    const bool glow_ours = ours && !g_room_glow_switch.on;
+    wsmod_room_glow_set(glow_ours ? (float)g_in_use.room_glow_start_percent / 100.0f : 0.0f);
 }
 
 /// Makes the shaders' constants again after debug_tune's file changed the settings in use. If that fails the last ones
@@ -173,6 +180,12 @@ static void frame_lit(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light, c
     if (wsmod_file_switch_changed(&g_lamps_switch, now_ms)) {
         wsmod_log("lighting: %s", g_lamps_switch.on ? "lamps are the game's (" LAMPS_SWITCH_PATH " is there)"
                                                     : "lamps are ours again");
+        set_lights();
+    }
+    if (wsmod_file_switch_changed(&g_room_glow_switch, now_ms)) {
+        wsmod_log("lighting: %s", g_room_glow_switch.on
+                      ? "rooms glow as in the game (" ROOM_GLOW_SWITCH_PATH " is there)"
+                      : "less light glows in rooms again");
         set_lights();
     }
     const bool in_world = wsmod_world_player() != nullptr;
@@ -291,6 +304,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void device_lost() {
     wsmod_light_targets_stop();
     wsmod_game_lights_set(nullptr);
+    wsmod_room_glow_set(0.0f);
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -317,6 +331,7 @@ static void apply(const WSModIniSection* settings) {
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
     (void)wsmod_file_switch_init(&g_lamps_switch, LAMPS_SWITCH_PATH, SWITCH_INTERVAL_MS);
+    (void)wsmod_file_switch_init(&g_room_glow_switch, ROOM_GLOW_SWITCH_PATH, SWITCH_INTERVAL_MS);
     g_in_use = g_options;
     if (!wsmod_d3d11_listen("lighting", &LISTENER) || !wsmod_light_targets_install()) {
         return;
@@ -326,6 +341,9 @@ static void apply(const WSModIniSection* settings) {
                   "outdoors are %u%% as strong at night and %u%% by day and reach %u%% as far",
                   g_options.sun_from_sky_percent, g_options.sky_percent, g_options.lamp_night_percent,
                   g_options.lamp_day_percent, g_options.lamp_reach_percent);
+    }
+    if (wsmod_room_glow_install()) {
+        wsmod_log("lighting: light glows in rooms from %u%% of what it takes outdoors on", g_options.room_glow_start_percent);
     }
     wsmod_log("lighting: on, colours above %u%% of white rolled off, bloom from light up to %u%% of white%s%s%s",
               g_options.highlight_start_percent, g_options.bloom_limit_percent,

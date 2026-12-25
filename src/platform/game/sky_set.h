@@ -44,6 +44,13 @@ typedef struct {
 /// @return How much of what is seen and lights things is its, 0 to 1.
 [[nodiscard]] float wsmod_sky_share(const uint8_t* sky);
 
+/// Call from a watcher's `after`: how much of the outdoors' sky a sky is. The game lays others over that, as a room's
+/// while the camera is in it; this does not go down for them.
+///
+/// @param sky  The sky.
+/// @return It, from 0 (it is one laid over) up; the outdoors' together are the whole.
+[[nodiscard]] float wsmod_sky_outdoor_share(const uint8_t* sky);
+
 /// Call to get at the file a sky was loaded from, as it is in memory.
 ///
 /// @param sky  The sky.

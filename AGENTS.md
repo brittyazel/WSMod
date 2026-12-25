@@ -42,7 +42,7 @@ meson test -C buildDir --suite wine        # integration test under Wine
   `skip_far_faces_off`, `reuse_shadow_map_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`), polled
   about once a second. `ssao_off`, `shadows_off`, `foliage_off`, `lighting_off`, `distance_render_off`, `godrays_off` and `skybox_orbit_off` turn those whole
   features off
-  the same way. They make A/B tests possible without a restart.
+  the same way; `lighting_room_glow_off` turns off one part of `lighting`. They make A/B tests possible without a restart.
 - `wsmod.log` in the game folder is the evidence for what happened. Before judging a test, read that feature's own
   log lines and check they come from the build you meant to test.
 - Under Wine, `/proc/<pid>/maps` of the game process lists every DLL file it has mapped: the check for which copy

@@ -32,6 +32,7 @@ typedef struct {
     uint32_t sun_shine_percent; ///< How bright the suns in the sky are; 100: as in the game.
     uint32_t room_night_percent; ///< How strong a room's own light is at night; 100: as in the game.
     uint32_t room_day_percent; ///< And by day.
+    uint32_t room_glow_start_percent; ///< The least light that glows in rooms, of that outdoors; 0: as in the game.
     uint32_t lamp_night_percent; ///< How strong lamps are at night; 100: as in the game.
     uint32_t lamp_day_percent; ///< And by day.
     uint32_t lamp_reach_percent; ///< How far they reach; 100: as in the game.
@@ -74,6 +75,8 @@ typedef struct {
 #define WSMOD_LIGHTING_DEFAULT_SUN_SHINE_PERCENT 400
 #define WSMOD_LIGHTING_MAX_ROOM_DAY_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_ROOM_DAY_PERCENT 85
+#define WSMOD_LIGHTING_MAX_ROOM_GLOW_START_PERCENT 400
+#define WSMOD_LIGHTING_DEFAULT_ROOM_GLOW_START_PERCENT 100
 #define WSMOD_LIGHTING_MAX_LAMP_PERCENT 400
 #define WSMOD_LIGHTING_DEFAULT_LAMP_NIGHT_PERCENT 125
 #define WSMOD_LIGHTING_DEFAULT_LAMP_DAY_PERCENT 50

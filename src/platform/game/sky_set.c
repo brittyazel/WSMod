@@ -52,6 +52,14 @@ float wsmod_sky_share(const uint8_t* sky) {
     return share;
 }
 
+/// The share in the lowest of its three layers, which the game clears once it has put the skies together.
+float wsmod_sky_outdoor_share(const uint8_t* sky) {
+    static constexpr size_t SKY_LOWEST_LAYER = 0x50;
+    float share;
+    memcpy(&share, sky + SKY_LOWEST_LAYER, sizeof share);
+    return share;
+}
+
 /// One of its fields.
 const uint8_t* wsmod_sky_file(const uint8_t* sky) {
     static constexpr size_t SKY_FILE = 0x8;

@@ -317,7 +317,8 @@ test_blob_draws = executable(
 test_game_lights = executable(
     'test_game_lights', 'wine/game_lights/test_game_lights.c', 'support/check.c',
     files(src / 'graphics/lighting/game_lights.c', src / 'graphics/lighting/light_balance.c',
-          src / 'graphics/lighting/sky_suns.c', src / 'platform/game/sky_day.c',
+          src / 'graphics/lighting/room_glow.c', src / 'graphics/lighting/sky_suns.c',
+          src / 'platform/game/sky_day.c',
           src / 'platform/game/sky_models.c', src / 'platform/game/sky_set.c'),
     include_directories : test_inc,
     build_by_default : false

@@ -208,6 +208,7 @@ graphics_sources = files(
     'src/graphics/lighting/light_targets.c',
     'src/graphics/lighting/lighting.c',
     'src/graphics/lighting/options.c',
+    'src/graphics/lighting/room_glow.c',
     'src/graphics/lighting/sky_suns.c',
     'src/graphics/lighting/tune_file.c',
     'src/graphics/skybox_orbit/galaxy.c',
