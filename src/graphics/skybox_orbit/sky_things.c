@@ -7,14 +7,12 @@
 
 #include "sun_disc.h"
 
+#include "../../platform/game/model_layout.h"
 #include "../../platform/game/sky_models.h"
 #include "../../platform/memory.h"
 
 #include <math.h>
 #include <string.h>
-
-/// Where a model keeps its axes in the world: three rows of four floats.
-static constexpr uint64_t MODEL_AXES = 0x50;
 
 static constexpr size_t MOST_KNOWN = 128;
 static WSModSkyThing g_known[MOST_KNOWN];
@@ -100,14 +98,13 @@ static bool kind_of(const uint64_t model, WSModSkyKind* kind, float* apart) {
 ///
 /// @param model  The ring.
 static void still_picture(const uint64_t model) {
-    static constexpr uint64_t MODEL_DATA = 0x40;
     static constexpr uint64_t DATA_MOVEMENTS = 0x1e0; // how many, then where
     static constexpr uint64_t MOVEMENT_KEYS = 0x58; // how many, then where their times are, and their values
     uint64_t data = 0;
     uint64_t movements[2] = {};
     uint64_t keys[3] = {};
     float values[2][2];
-    if (!wsmod_memory_read(model + MODEL_DATA, &data, sizeof data) ||
+    if (!wsmod_memory_read(model + WSMOD_MODEL_DATA, &data, sizeof data) ||
         !wsmod_memory_read(data + DATA_MOVEMENTS, movements, sizeof movements) || movements[0] != 1 ||
         !wsmod_memory_read(movements[1] + MOVEMENT_KEYS, keys, sizeof keys) || keys[0] != 2 ||
         !wsmod_memory_read(keys[2], values, sizeof values) || values[0][0] != 0.0f || values[0][1] != 0.0f ||
@@ -172,7 +169,7 @@ void wsmod_sky_things_measure(const uint8_t* scene) {
         float axes[3][4];
         float to_disc[3];
         if (sun->kind != WSMOD_SKY_THING_SUN || !wsmod_sun_disc(scene, sun->model, to_disc) ||
-            !wsmod_memory_read(sun->model + MODEL_AXES, axes, sizeof axes)) {
+            !wsmod_memory_read(sun->model + WSMOD_MODEL_MATRIX, axes, sizeof axes)) {
             continue;
         }
         float own[3];

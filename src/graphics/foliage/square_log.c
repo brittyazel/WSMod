@@ -5,6 +5,7 @@
 
 #include "square_log.h"
 
+#include "plant_layout.h"
 #include "square_limits.h"
 
 #include "../../platform/clock.h"
@@ -18,8 +19,7 @@
 static constexpr uint32_t GROW_SQUARE_RVA = 0x381970;
 #define GROW_SQUARE_START "40 55 53 57 41 56 41 57 48 8D AC 24 10 FD FF FF 48 81 EC F0 03 00 00"
 
-/// Where a square keeps the pointer to what its job made, and where the numbers of indices and vertices are there.
-static constexpr size_t SQUARE_RESULT = 0x370;
+/// Where what a square's job made has its numbers of indices and vertices.
 static constexpr size_t RESULT_INDEX_COUNT = 0x08;
 static constexpr size_t RESULT_VERTEX_COUNT = 0x18;
 /// The size of one vertex and one index in the game's buffers, in bytes.
@@ -54,7 +54,7 @@ static uint64_t grow_square_detour(uint8_t* square) {
     const int64_t start = wsmod_clock_ticks();
     const uint64_t returned = g_real_grow_square(square);
     const int64_t took = wsmod_clock_ticks() - start;
-    const uint8_t* result = *(uint8_t* const*)(square + SQUARE_RESULT);
+    const uint8_t* result = *(uint8_t* const*)(square + WSMOD_SQUARE_RESULT);
     const uint64_t vertices = *(const uint64_t*)(result + RESULT_VERTEX_COUNT);
     const uint64_t indices = *(const uint64_t*)(result + RESULT_INDEX_COUNT);
     if (vertices == 0) {

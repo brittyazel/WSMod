@@ -103,6 +103,9 @@ Each of these has hung the game or cost a day once:
 - Before writing a number, ask what it depends on and who else has it. What changes while the game runs is read from its
   source (`game/day_clock` for day and night); what follows from another value is worked out from it; only what nothing
   else sets is a number of its own. Values set apart drift apart.
+- An address or a field of the game's that more than one file reads is in a layout header (`game/job_layout`,
+  `game/model_layout`, `game/square_layout`, `foliage/plant_layout`, or the module that owns it); what one file reads
+  stays there.
 - A value that C and a shader both need goes into a header of only `#define`s and comments that both include
   (`shading.h`, `land_sizes.h`, `shadow_sizes.h`, `beam_sizes.h`, `thread_groups.h`). After a change to a `.hlsl` file or
   one of those, run `tools/build_shaders.py`; the host test `shaders_up_to_date` fails until then.

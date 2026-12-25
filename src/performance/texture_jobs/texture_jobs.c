@@ -11,6 +11,7 @@
 
 #include "../../core/job_system.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/job_layout.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
@@ -38,8 +39,6 @@ static constexpr uint32_t HEADER_JOB_RVA = 0x2af030; ///< FUN_1402af030, the hea
 static constexpr uint32_t DECODE_JOB_RVA = 0x2affc0; ///< FUN_1402affc0, the decode job's work
 static constexpr uint32_t MAKE_TEXTURE_WORK_VTABLE_RVA = 0xb61fd8; ///< C_140b61fd8: a texture's making
 static constexpr uint32_t FILE_READ_WORK_VTABLE_RVA = 0xb5ff20; ///< C_140b5ff20: a stream's read
-static constexpr uint32_t JOB_SYSTEM_POINTER_RVA = 0xc63758; ///< PTR_140c63758
-static constexpr size_t JOB_SYSTEM_TLS_SLOT = 0x04; ///< its thread-local slot's index (a DWORD)
 static constexpr uint32_t CALL_TYPE_CONTEXT = 2; ///< the game's call type: hr = function(context)
 static constexpr uint64_t FAILED = 0x80004005; ///< E_FAIL, what a failed schedule returns
 
@@ -201,7 +200,7 @@ static void host_schedule(WSModLightJob* job) {
 /// @param job  The job.
 /// @return The work's hr.
 static uint32_t host_call(WSModLightJob* job) {
-    const DWORD slot = *(const DWORD*)(*g_job_system + JOB_SYSTEM_TLS_SLOT);
+    const DWORD slot = *(const DWORD*)(*g_job_system + WSMOD_JOB_SYSTEM_TLS_SLOT);
     ThreadRecord record = {.helps = 0, .running = 0, .current_job = job};
     void* previous = TlsGetValue(slot);
     TlsSetValue(slot, &record);
@@ -547,7 +546,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("texture_jobs: WaitOnAddress is missing (Windows 7?), nothing changed");
         return;
     }
-    g_job_system = wsmod_game_image_rva_to_ptr(JOB_SYSTEM_POINTER_RVA, sizeof(void*));
+    g_job_system = wsmod_game_image_rva_to_ptr(WSMOD_JOB_SYSTEM_POINTER_RVA, sizeof(void*));
     g_budget_left = wsmod_game_image_rva_to_ptr(BUDGET_LEFT_RVA, 1);
     if (g_job_system == nullptr || g_budget_left == nullptr) {
         wsmod_log("texture_jobs: the job system is not in the game's image, nothing changed");

@@ -14,6 +14,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/model_layout.h"
 #include "../../platform/game/pass_run.h"
 #include "../../platform/game/render_sort.h"
 #include "../../platform/hook.h"
@@ -30,13 +31,14 @@
 /// The passes that are recorded, each by the call that runs it (where it returns to) and its number: pass 0 of the
 /// main scene (FUN_14035ff70), and pass 0 of the shadow map's view.
 static constexpr uint32_t MAIN_PASS_SITE = 0x360368;
-static constexpr uint32_t SHADOW_PASS_SITE = 0x361395;
 /// The handlers' draws (the fourth function of each handler's vtable): the five of the model renderer's handlers (its
 /// objects at +0x5d0 to +0x630), models (FUN_1403283c0) first, and FUN_1402d2ba0 (another mesh draw seen in the
 /// same pass). Only the models' are recorded on other threads; the others are noted too, to keep the runner's order.
 static constexpr size_t BATCH_KINDS = 6;
 static constexpr size_t MODEL_KIND = 0;
-static constexpr uint32_t BATCH_DRAW_RVAS[BATCH_KINDS] = {0x3283c0, 0x32abb0, 0x32af00, 0x32c4d0, 0x32c620, 0x2d2ba0};
+static constexpr uint32_t BATCH_DRAW_RVAS[BATCH_KINDS] = {
+        WSMOD_MODEL_DRAW_RVA, 0x32abb0, 0x32af00, 0x32c4d0, 0x32c620, 0x2d2ba0,
+    };
 static constexpr uint8_t BATCH_DRAW_BYTES[BATCH_KINDS][16] = {
         {0x4c, 0x8b, 0xdc, 0x49, 0x89, 0x5b, 0x10, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56},
         {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48},
@@ -161,7 +163,7 @@ static const RecordedPass RECORDED_PASSES[] = {
             .pieces = &g_main_pieces, .sorted = true,
         },
         {
-            .site = SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost,
+            .site = WSMOD_SHADOW_PASS_SITE, .pass = 0, .way = RECORD_ANY_ORDER, .cost = &g_shadow_cost,
             .pieces = &g_shadow_pieces, .sorted = false,
         },
     };

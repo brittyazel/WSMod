@@ -15,6 +15,9 @@
 
 #include <stdint.h>
 
+/// Where the call that runs the pass of the world's shadow map's models returns to (in FUN_140361170); it is pass 0.
+constexpr uint32_t WSMOD_SHADOW_PASS_SITE = 0x361395;
+
 /// Draws a pass in the runner's place, on the thread that called it (it may be any).
 ///
 /// @param queue  The render queue.

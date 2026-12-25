@@ -7,6 +7,7 @@
 #include "scene_view.h"
 
 #include "image.h"
+#include "square_layout.h"
 #include "world.h"
 
 #include "../hook.h"
@@ -46,17 +47,13 @@ static constexpr uint8_t LIST_PROPS_BYTES[] = {
     };
 static constexpr size_t PROP_SHADOW = 0x80; ///< How strong a prop's shadow is (a float).
 static constexpr size_t PROP_RADIUS = 0x2a0; ///< Of the sphere around it (a float).
-/// Where the scene keeps its first ground tile, a tile the next one and its node, and a node its first link to a prop;
-/// the same for the rooms in view; and a link the next one and its prop.
+/// Where the scene keeps its first ground tile and a tile the next one (square_layout.h goes on to its props); and its
+/// first room in view, and a room the next one and its first link to a prop.
 static constexpr size_t SCENE_TILES = 0x920;
 static constexpr size_t TILE_NEXT = 0x590;
-static constexpr size_t TILE_NODE = 0x18;
-static constexpr size_t NODE_PROPS = 0x30;
 static constexpr size_t SCENE_ROOMS = 0x1558;
 static constexpr size_t ROOM_NEXT = 0x148;
 static constexpr size_t ROOM_PROPS = 0x78;
-static constexpr size_t LINK_NEXT = 0x18;
-static constexpr size_t LINK_PROP = 0x8;
 /// Props wider than this (metres) keep having no shadow: the landscape's own pieces.
 static constexpr float SHADED_PROP_RADIUS_M = 30.0f;
 /// The most props given a shadow in one listing; the rest have none.
@@ -376,8 +373,8 @@ static size_t g_shaded_count;
 ///
 /// @param link  The first link; nullptr: none.
 static void give_shadows(const uint8_t* link) {
-    for (; link; link = wsmod_pointer_at(link + LINK_NEXT)) {
-        uint8_t* prop = wsmod_pointer_at(link + LINK_PROP);
+    for (; link; link = wsmod_pointer_at(link + WSMOD_LINK_NEXT)) {
+        uint8_t* prop = wsmod_pointer_at(link + WSMOD_LINK_PROP);
         if (!prop) {
             continue;
         }
@@ -406,7 +403,7 @@ static uint64_t list_props_detour(uint8_t* scene) {
     }
     g_shaded_count = 0;
     for (const uint8_t* tile = wsmod_pointer_at(scene + SCENE_TILES); tile; tile = wsmod_pointer_at(tile + TILE_NEXT)) {
-        give_shadows(wsmod_pointer_at(wsmod_pointer_at(tile + TILE_NODE) + NODE_PROPS));
+        give_shadows(wsmod_pointer_at(wsmod_pointer_at(tile + WSMOD_SQUARE_LISTS) + WSMOD_LISTS_PROPS));
     }
     for (const uint8_t* room = wsmod_pointer_at(scene + SCENE_ROOMS); room; room = wsmod_pointer_at(room + ROOM_NEXT)) {
         give_shadows(wsmod_pointer_at(room + ROOM_PROPS));

@@ -5,13 +5,13 @@
 
 #include "sun_disc.h"
 
+#include "../../platform/game/model_layout.h"
 #include "../../platform/game/world.h"
 #include "../../platform/memory.h"
 
 #include <math.h>
 
-// a model: its data, and its bones' matrices to the camera's space (FUN_1402fb310)
-static constexpr uint64_t MODEL_DATA = 0x40;
+// a model: its bones' matrices to the camera's space (FUN_1402fb310)
 static constexpr uint64_t MODEL_BONES = 0x338;
 // its data: what the game's numbers for places on a model stand for
 static constexpr uint64_t DATA_PLACE_COUNT = 0x260;
@@ -31,7 +31,7 @@ static uint64_t pointer_at(const uint64_t at) {
 
 /// By its bone: every step is read through wsmod_memory_read, as a sky may be half loaded.
 bool wsmod_sun_disc(const uint8_t* scene, const uint64_t model, float to_disc[3]) {
-    const uint64_t data = pointer_at(model + MODEL_DATA);
+    const uint64_t data = pointer_at(model + WSMOD_MODEL_DATA);
     uint32_t number_count = 0;
     uint32_t place_count = 0;
     uint16_t place = 0;

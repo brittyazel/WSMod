@@ -25,6 +25,8 @@
 #ifndef WSMOD_LIGHT_JOB_H
 #define WSMOD_LIGHT_JOB_H
 
+#include "../../platform/game/job_layout.h"
+
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -98,7 +100,8 @@ typedef struct WSModLightJob {
 static_assert(offsetof(WSModLightJob, references) == 0x08, "the game's reference count");
 static_assert(offsetof(WSModLightJob, result_count) == 0x10, "the game's results count");
 static_assert(offsetof(WSModLightJob, results) == 0x18, "the game's results");
-static_assert(offsetof(WSModLightJob, state) == 0x28, "the game's state");
+static_assert(offsetof(WSModLightJob, state) == WSMOD_JOB_STATE, "the game's state");
+static_assert(WSMOD_LIGHT_JOB_DONE == WSMOD_JOB_DONE, "the game's number for done");
 static_assert(offsetof(WSModLightJob, running_thread) == 0x38, "the game's running thread");
 static_assert(offsetof(WSModLightJob, dependency) == 0x60, "the game's dependency, read by the texture work");
 static_assert(offsetof(WSModLightJob, work) == 0x68, "the game's work object");

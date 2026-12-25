@@ -18,9 +18,6 @@ constexpr size_t WSMOD_CHARACTER_LIST = 0x14a8;
 /// Where a character keeps its model (a pointer), and the next character in the list.
 constexpr size_t WSMOD_CHARACTER_MODEL = 0x20;
 constexpr size_t WSMOD_CHARACTER_NEXT = 0x448;
-/// Where a model keeps its place in the world (three floats: the last row of its matrix). A character's box is loose:
-/// its middle moves by over a metre while the character stands still.
-constexpr size_t WSMOD_MODEL_PLACE = 0x80;
 
 /// Call to learn how much room a character takes in the world: the one box every feature goes by.
 ///

@@ -17,6 +17,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/game/character_list.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/model_layout.h"
 #include "../../platform/game/pass_run.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/world.h"
@@ -64,7 +65,6 @@ static constexpr float HELD_M = 1.0f;
 
 /// The models' draw (FUN_1403283c0): the address their handler's vtable has. (Its bytes are not checked: by now they
 /// may be parallel_draws' hook. An item whose handler has another address is left alone.)
-static constexpr uint32_t MODEL_DRAW_RVA = 0x3283c0;
 /// Where the model renderer keeps the matrix to clip space its draws use (row vectors, from view space).
 static constexpr size_t RENDERER_TO_CLIP = 0x590;
 
@@ -274,7 +274,7 @@ static void leave_out_farther(const uint8_t* scene, uint8_t* const* head, const 
             g_farther.model_count++;
         }
     }
-    wsmod_pass_items_take(&g_farther, head, mask, wsmod_game_image_rva_to_ptr(MODEL_DRAW_RVA, 1));
+    wsmod_pass_items_take(&g_farther, head, mask, wsmod_game_image_rva_to_ptr(WSMOD_MODEL_DRAW_RVA, 1));
 }
 
 /// Remembers the targets bound now as the game's, in place of those remembered before, and binds the map being
@@ -429,11 +429,11 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     }
     uint8_t* const* head = (uint8_t* const*)queue + pass;
     if (find_characters(scene, to_clip)) {
-        wsmod_pass_items_take(&g_items, head, mask, wsmod_game_image_rva_to_ptr(MODEL_DRAW_RVA, 1));
+        wsmod_pass_items_take(&g_items, head, mask, wsmod_game_image_rva_to_ptr(WSMOD_MODEL_DRAW_RVA, 1));
     }
     if (g_flyers.model_count > 0) {
         // (those wholly in the characters' map were taken out just now, and are not noted)
-        wsmod_pass_items_take(&g_flyers, head, mask, wsmod_game_image_rva_to_ptr(MODEL_DRAW_RVA, 1));
+        wsmod_pass_items_take(&g_flyers, head, mask, wsmod_game_image_rva_to_ptr(WSMOD_MODEL_DRAW_RVA, 1));
         note_flyers();
     }
     if (g_alone && g_items.renderer) {

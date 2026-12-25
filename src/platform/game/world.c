@@ -7,6 +7,7 @@
 
 #include "character_list.h"
 #include "image.h"
+#include "model_layout.h"
 #include "../../utils/fields.h"
 
 #include <string.h>

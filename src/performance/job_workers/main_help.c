@@ -8,6 +8,7 @@
 #include "../../platform/clock.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/job_layout.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/fields.h"
@@ -38,32 +39,18 @@ static constexpr uint32_t RUN_RVA = 0x1c89c0; ///< FUN_1401c89c0(_, record, job,
 static constexpr uint8_t RUN_BYTES[] = {
         0x48, 0x89, 0x5c, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x57,
     };
-static constexpr uint32_t LOCK_RVA = 0x3d8f0; ///< FUN_14003d8f0(holder, lock): takes the game's re-entrant lock
-static constexpr uint8_t LOCK_BYTES[] = {
-        0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xda, 0x48, 0x8b, 0xf9,
-    };
-static constexpr uint32_t UNLOCK_RVA = 0x3d880; ///< FUN_14003d880(holder): releases it
-static constexpr uint8_t UNLOCK_BYTES[] = {
-        0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x19, 0x48, 0x8b, 0x43, 0x08, 0x48, 0x83, 0xf8,
-    };
 /// The semaphore's methods (C_140b5e750's vtable slots 2 and 3), checked against the object's own vtable.
 static constexpr uint32_t SEMAPHORE_RELEASE_RVA = 0x1a03d0; ///< FUN_1401a03d0(semaphore, count)
 static constexpr uint32_t SEMAPHORE_WAIT_RVA = 0x1a03f0; ///< FUN_1401a03f0(semaphore, timeout_ms): true if taken
 
-/// PTR_140c63758: the job system.
-static constexpr uint32_t JOB_SYSTEM_POINTER_RVA = 0xc63758;
 // the job system's fields
-static constexpr size_t SYSTEM_TLS_SLOT = 0x04; ///< DWORD: the thread-local slot of each thread's record
 static constexpr size_t SYSTEM_LOCK = 0x08; ///< its one lock
 static constexpr size_t SYSTEM_QUEUES = 0x78; ///< the run queues (FUN_1401d76e0's argument)
 static constexpr size_t SYSTEM_CURRENT = 0xa8; ///< the job whose instances are being taken (the queues' +0x30)
 static constexpr size_t SYSTEM_SEMAPHORE = 0xb0; ///< one token for each job instance queued
 // a job's fields
 static constexpr size_t JOB_INSTANCES = 0x10; ///< uint32: how many instances it runs as
-static constexpr size_t JOB_STATE = 0x28; ///< int: 2 queued, 3 running, 4 done
 static constexpr size_t JOB_TAKEN = 0x9c; ///< uint32: instances taken so far
-static constexpr int STATE_QUEUED = 2;
-static constexpr int STATE_DONE = 4;
 /// The priority the game's job wait gives the awaited job on a thread that is not a worker.
 static constexpr int MAIN_PRIORITY = 2;
 /// How deep the main thread may help: a job it runs may itself wait for another.
@@ -100,16 +87,6 @@ typedef void JobDequeue(uint8_t* queues, uint8_t* job);
 /// @param job       The job.
 /// @param instance  The instance.
 typedef void JobRun(uint32_t unused, void* record, uint8_t* job, uint32_t instance);
-/// FUN_14003d8f0: takes the game's re-entrant lock, noting it in `holder`.
-///
-/// @param holder  Receives what releasing needs.
-/// @param lock    The lock.
-/// @return What the game's function returns (unused).
-typedef void* GameLock(void** holder, void* lock);
-/// FUN_14003d880: releases the lock noted in `holder`.
-///
-/// @param holder  What GameLock noted.
-typedef void GameUnlock(void** holder);
 /// FUN_1401a03f0: waits for a token of the semaphore.
 ///
 /// @param semaphore   The semaphore object.
@@ -129,8 +106,8 @@ static JobPrioritize* g_prioritize;
 static JobPick* g_pick;
 static JobDequeue* g_dequeue;
 static JobRun* g_run;
-static GameLock* g_lock;
-static GameUnlock* g_unlock;
+static WSModGameLock* g_lock;
+static WSModGameUnlock* g_unlock;
 static uint8_t* const* g_system;
 static uintptr_t g_semaphore_wait;
 static uintptr_t g_semaphore_release;
@@ -163,7 +140,7 @@ static uint32_t u32_at(const uint8_t* at) {
 /// @return Its state.
 static int job_state(const uint8_t* job) {
     int state;
-    memcpy(&state, job + JOB_STATE, sizeof state);
+    memcpy(&state, job + WSMOD_JOB_STATE, sizeof state);
     return state;
 }
 
@@ -214,7 +191,7 @@ static void help(uint8_t* job) {
         return;
     }
     DWORD slot;
-    memcpy(&slot, system + SYSTEM_TLS_SLOT, sizeof slot);
+    memcpy(&slot, system + WSMOD_JOB_SYSTEM_TLS_SLOT, sizeof slot);
     void* record = TlsGetValue(slot);
     void* semaphore = wsmod_pointer_at(system + SYSTEM_SEMAPHORE);
     if (!record || !semaphore) {
@@ -230,7 +207,7 @@ static void help(uint8_t* job) {
     g_prioritize(job, MAIN_PRIORITY);
     g_unlock(&holder);
     bool helped = false;
-    while (job_state(job) != STATE_DONE) {
+    while (job_state(job) != WSMOD_JOB_DONE) {
         uint32_t instance = 0;
         uint8_t* taken = take_instance(system, semaphore, &instance);
         if (!taken) {
@@ -292,7 +269,8 @@ static uint64_t job_wait_detour(uint8_t* job, uint32_t* budget) {
     if (budget) {
         memcpy(&milliseconds, budget, sizeof milliseconds);
     }
-    if (!g_off_switch.on && budget && milliseconds < 0 && g_depth < MAX_DEPTH && job_state(job) == STATE_QUEUED) {
+    if (!g_off_switch.on && budget && milliseconds < 0 && g_depth < MAX_DEPTH &&
+        job_state(job) == WSMOD_JOB_QUEUED) {
         g_depth++;
         help(job);
         g_depth--;
@@ -307,8 +285,9 @@ bool wsmod_main_help_install(const bool log_counts) {
         !wsmod_game_image_matches(PICK_RVA, PICK_BYTES, sizeof PICK_BYTES) ||
         !wsmod_game_image_matches(DEQUEUE_RVA, DEQUEUE_BYTES, sizeof DEQUEUE_BYTES) ||
         !wsmod_game_image_matches(RUN_RVA, RUN_BYTES, sizeof RUN_BYTES) ||
-        !wsmod_game_image_matches(LOCK_RVA, LOCK_BYTES, sizeof LOCK_BYTES) ||
-        !wsmod_game_image_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES)) {
+        !wsmod_game_image_matches(WSMOD_GAME_LOCK_RVA, WSMOD_GAME_LOCK_BYTES, sizeof WSMOD_GAME_LOCK_BYTES) ||
+        !wsmod_game_image_matches(WSMOD_GAME_UNLOCK_RVA, WSMOD_GAME_UNLOCK_BYTES,
+                                  sizeof WSMOD_GAME_UNLOCK_BYTES)) {
         wsmod_log("job_workers: the job wait's code is not the build this knows; the main thread waits as before");
         return false;
     }
@@ -316,9 +295,9 @@ bool wsmod_main_help_install(const bool log_counts) {
     g_pick = wsmod_game_image_rva_to_ptr(PICK_RVA, 1);
     g_dequeue = wsmod_game_image_rva_to_ptr(DEQUEUE_RVA, 1);
     g_run = wsmod_game_image_rva_to_ptr(RUN_RVA, 1);
-    g_lock = wsmod_game_image_rva_to_ptr(LOCK_RVA, 1);
-    g_unlock = wsmod_game_image_rva_to_ptr(UNLOCK_RVA, 1);
-    g_system = wsmod_game_image_rva_to_ptr(JOB_SYSTEM_POINTER_RVA, sizeof(void*));
+    g_lock = wsmod_game_image_rva_to_ptr(WSMOD_GAME_LOCK_RVA, 1);
+    g_unlock = wsmod_game_image_rva_to_ptr(WSMOD_GAME_UNLOCK_RVA, 1);
+    g_system = wsmod_game_image_rva_to_ptr(WSMOD_JOB_SYSTEM_POINTER_RVA, sizeof(void*));
     g_semaphore_wait = (uintptr_t)wsmod_game_image_rva_to_ptr(SEMAPHORE_WAIT_RVA, 1);
     g_semaphore_release = (uintptr_t)wsmod_game_image_rva_to_ptr(SEMAPHORE_RELEASE_RVA, 1);
     if (!g_system || !g_semaphore_wait || !g_semaphore_release) {

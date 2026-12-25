@@ -11,6 +11,7 @@
 
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/job_layout.h"
 #include "../../platform/log.h"
 
 #include <windows.h>
@@ -19,16 +20,6 @@
 
 /// The pointer to the renderer object (PTR_140c65670); its vtable is WSMOD_RENDERER_VTABLE_RVA (renderer_copy.h).
 static constexpr uint32_t RENDERER_POINTER_RVA = 0xc65670;
-/// The game's lock acquire (FUN_14003d8f0) and release (FUN_14003d880), which the renderer takes around its calls
-/// on the immediate context.
-static constexpr uint32_t LOCK_RVA = 0x3d8f0;
-static constexpr uint8_t LOCK_BYTES[] = {
-        0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0xda, 0x48, 0x8b, 0xf9,
-    };
-static constexpr uint32_t UNLOCK_RVA = 0x3d880;
-static constexpr uint8_t UNLOCK_BYTES[] = {
-        0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x48, 0x8b, 0x19, 0x48, 0x8b, 0x43, 0x08, 0x48, 0x83, 0xf8,
-    };
 /// The renderer's default vertex shader (+0x2008), which its shader flush loads from disk the first time it needs
 /// it.
 static constexpr size_t RENDERER_DEFAULT_VS = 0x2008;
@@ -36,13 +27,9 @@ static constexpr size_t RENDERER_DEFAULT_VS = 0x2008;
 #define OFF_SWITCH_PATH "wsmod\\parallel_draws_off"
 static constexpr uint64_t OFF_SWITCH_CHECK_MS = 1000;
 
-/// FUN_14003d8f0: takes the lock `lock`, noting it in `holder` for the release. Returns `holder`.
-typedef void* LockAcquire(void** holder, void* lock);
-/// FUN_14003d880: releases the lock noted in `holder`.
-typedef void LockRelease(void** holder);
-
-static LockAcquire* g_lock;
-static LockRelease* g_unlock;
+/// The game's lock, which the renderer takes around its calls on the immediate context.
+static WSModGameLock* g_lock;
+static WSModGameUnlock* g_unlock;
 static uint8_t* const* g_renderer_pointer;
 static void* const* g_renderer_vtable;
 static uint32_t g_threads;
@@ -59,15 +46,15 @@ static WSModFileSwitch g_off_switch;
 
 /// Checks the bytes of the game's lock acquire and release.
 bool wsmod_game_renderer_known() {
-    return wsmod_game_image_matches(LOCK_RVA, LOCK_BYTES, sizeof LOCK_BYTES) &&
-        wsmod_game_image_matches(UNLOCK_RVA, UNLOCK_BYTES, sizeof UNLOCK_BYTES);
+    return wsmod_game_image_matches(WSMOD_GAME_LOCK_RVA, WSMOD_GAME_LOCK_BYTES, sizeof WSMOD_GAME_LOCK_BYTES) &&
+        wsmod_game_image_matches(WSMOD_GAME_UNLOCK_RVA, WSMOD_GAME_UNLOCK_BYTES, sizeof WSMOD_GAME_UNLOCK_BYTES);
 }
 
 /// Resolves the game's addresses, keeps `threads` for get_ready, reserves the router's TLS slot and sets up the off
 /// switch.
 void wsmod_game_renderer_install(const uint32_t threads) {
-    g_lock = (LockAcquire*)wsmod_game_image_rva_to_ptr(LOCK_RVA, 1);
-    g_unlock = (LockRelease*)wsmod_game_image_rva_to_ptr(UNLOCK_RVA, 1);
+    g_lock = (WSModGameLock*)wsmod_game_image_rva_to_ptr(WSMOD_GAME_LOCK_RVA, 1);
+    g_unlock = (WSModGameUnlock*)wsmod_game_image_rva_to_ptr(WSMOD_GAME_UNLOCK_RVA, 1);
     g_renderer_pointer = (uint8_t* const*)wsmod_game_image_rva_to_ptr(RENDERER_POINTER_RVA, sizeof(void*));
     g_renderer_vtable = (void* const*)wsmod_game_image_rva_to_ptr(WSMOD_RENDERER_VTABLE_RVA, sizeof(void*));
     g_threads = threads;

@@ -6,12 +6,15 @@
 #include "wall_guard.h"
 
 #include "grass_lean.h"
+#include "plant_layout.h"
 #include "plant_outline.h"
 #include "solid_shape.h"
 #include "wall_sweep.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/model_layout.h"
+#include "../../platform/game/square_layout.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/fields.h"
@@ -44,27 +47,19 @@ static constexpr size_t CONTENT_BUILDING = 8;
 static constexpr size_t MODEL_TEST = 166;
 static constexpr size_t BUILDING_TEST = 55;
 
-/// A square: its scene, the lists of what stands on it, flags (0x10: its props are listed), whether it is to have
-/// plants, and its job's result.
-static constexpr size_t SQUARE_LISTS = 0x18;
+/// A square: flags (0x10: its props are listed), and whether it is to have plants.
 static constexpr size_t SQUARE_FLAGS = 0x24;
 static constexpr uint32_t FLAG_PROPS_LISTED = 0x10;
 static constexpr size_t SQUARE_WANTED = 0x310;
-static constexpr size_t SQUARE_RESULT = 0x370;
-static constexpr size_t LISTS_PROPS = 0x30;
-static constexpr size_t NODE_PROP = 0x08;
-static constexpr size_t NODE_NEXT = 0x18;
 
 /// A prop: its content (a model or a building), and whether it is loaded.
 static constexpr size_t PROP_CONTENT = 0x30;
 static constexpr size_t PROP_LOADED = 0x4c;
 
-/// A model: a flag (it has solid parts), its file, its matrix, which of its solid shapes is used, and which of its
+/// A model: a flag (it has solid parts), which of its solid shapes is used, and which of its
 /// parts are shown: a set of bits of its own and one of the model it belongs to.
 static constexpr size_t MODEL_FLAGS = 0x30;
 static constexpr uint8_t MODEL_HAS_SOLID = 1;
-static constexpr size_t MODEL_FILE = 0x40;
-static constexpr size_t MODEL_MATRIX = 0x50;
 static constexpr size_t MODEL_SOLID_NUMBER = 0x138;
 static constexpr size_t MODEL_SHOWN = 0x410;
 static constexpr size_t MODEL_OWNER = 0x4c8;
@@ -98,23 +93,10 @@ static constexpr size_t LISTS_INDICES = 0x60;
 static constexpr size_t LISTS_TRIANGLE_COUNT = 0x68;
 static constexpr size_t LISTS_FLAGS = 0x70;
 
-/// A job's result: its placed plants and how many. A placed plant: its place, up, scale, turn and plant. A plant: its
-/// flags (bit 2: its up is used), its model's file and its own copy of the model's points.
-static constexpr size_t RESULT_PLACED = 0x68;
-static constexpr size_t RESULT_PLACED_COUNT = 0x70;
-static constexpr size_t PLACED_SIZE = 0x80;
-static constexpr size_t PLACED_POSITION = 0x10;
-static constexpr size_t PLACED_UP = 0x20;
-static constexpr size_t PLACED_SCALE = 0x64;
-static constexpr size_t PLACED_TURN = 0x68;
-static constexpr size_t PLACED_PLANT = 0x70;
-static constexpr size_t PLANT_FLAGS = 0x24;
-static constexpr uint32_t FLAG_FOLLOWS_GROUND = 2;
+/// A plant (plant_layout.h has the rest): its model's data and its own copy of the model's points.
 static constexpr size_t PLANT_FILE = 0x50;
 static constexpr size_t PLANT_POINTS = 0x138;
 static constexpr size_t POINT_SIZE = 0x4c;
-static constexpr size_t FILE_MESH = 0x258;
-static constexpr size_t MESH_POINT_COUNT = 0x18;
 
 /// The scale of a plant that is left out: 0 would leave its normals without a length.
 static constexpr float LEFT_OUT_SCALE = 0.0001f;
@@ -259,7 +241,7 @@ static bool part_is_shown(const uint8_t* model, const uint8_t* file, const uint1
 /// @param model  The model.
 /// @return False if there is no memory.
 static bool add_model(SquareWalls* walls, const uint8_t* model) {
-    const uint8_t* file = wsmod_pointer_at(model + MODEL_FILE);
+    const uint8_t* file = wsmod_pointer_at(model + WSMOD_MODEL_DATA);
     if ((model[MODEL_FLAGS] & MODEL_HAS_SOLID) == 0 || file == nullptr) {
         return true;
     }
@@ -271,9 +253,9 @@ static bool add_model(SquareWalls* walls, const uint8_t* model) {
             .nodes = (const WSModSolidNode*)wsmod_pointer_at(solid + SOLID_NODES),
         };
     for (size_t row = 0; row < 3; row++) {
-        memcpy(shape.axes[row], model + MODEL_MATRIX + row * 4 * sizeof(float), sizeof shape.axes[row]);
+        memcpy(shape.axes[row], model + WSMOD_MODEL_MATRIX + row * 4 * sizeof(float), sizeof shape.axes[row]);
     }
-    memcpy(shape.position, model + MODEL_MATRIX + 12 * sizeof(float), sizeof shape.position);
+    memcpy(shape.position, model + WSMOD_MODEL_MATRIX + 12 * sizeof(float), sizeof shape.position);
     const uint32_t count = number_at(solid, SOLID_TREE_COUNT);
     const uint8_t* tree = wsmod_pointer_at(solid + SOLID_TREES);
     for (uint32_t i = 0; i < count; i++, tree += TREE_SIZE) {
@@ -382,7 +364,7 @@ void wsmod_wall_guard_starting(const uint8_t* square) {
     if (!g_on || g_real_stop_square == nullptr || number_at(square, SQUARE_WANTED) == 0) {
         return;
     }
-    const uint8_t* lists = wsmod_pointer_at(square + SQUARE_LISTS);
+    const uint8_t* lists = wsmod_pointer_at(square + WSMOD_SQUARE_LISTS);
     if (lists == nullptr || (number_at(square, SQUARE_FLAGS) & FLAG_PROPS_LISTED) == 0) {
         return;
     }
@@ -391,9 +373,9 @@ void wsmod_wall_guard_starting(const uint8_t* square) {
         return;
     }
     walls->square = square;
-    for (const uint8_t* node = wsmod_pointer_at(lists + LISTS_PROPS); node != nullptr;
-         node = wsmod_pointer_at(node + NODE_NEXT)) {
-        uint8_t* prop = wsmod_pointer_at(node + NODE_PROP);
+    for (const uint8_t* node = wsmod_pointer_at(lists + WSMOD_LISTS_PROPS); node != nullptr;
+         node = wsmod_pointer_at(node + WSMOD_LINK_NEXT)) {
+        uint8_t* prop = wsmod_pointer_at(node + WSMOD_LINK_PROP);
         if (prop != nullptr && !add_prop(walls, prop)) {
             break;
         }
@@ -415,7 +397,7 @@ void wsmod_wall_guard_starting(const uint8_t* square) {
 static const SquareWalls* find_walls(const uint8_t* result) {
     AcquireSRWLockShared(&g_lock);
     const SquareWalls* walls = g_walls;
-    while (walls != nullptr && wsmod_pointer_at(walls->square + SQUARE_RESULT) != result) {
+    while (walls != nullptr && wsmod_pointer_at(walls->square + WSMOD_SQUARE_RESULT) != result) {
         walls = walls->next;
     }
     ReleaseSRWLockShared(&g_lock);
@@ -446,9 +428,9 @@ static const WSModPlantOutline* outline_of(PlantKinds* kinds, const uint8_t* pla
     WSModPlantOutline outline = {};
     const uint8_t* file = plant != nullptr ? wsmod_pointer_at(plant + PLANT_FILE) : nullptr;
     const uint8_t* points = plant != nullptr ? wsmod_pointer_at(plant + PLANT_POINTS) : nullptr;
-    const uint8_t* mesh = file != nullptr ? wsmod_pointer_at(file + FILE_MESH) : nullptr;
+    const uint8_t* mesh = file != nullptr ? wsmod_pointer_at(file + WSMOD_MODEL_DATA_GEOMETRY) : nullptr;
     if (mesh != nullptr && points != nullptr) {
-        outline = wsmod_plant_outline(points, POINT_SIZE, number_at(mesh, MESH_POINT_COUNT));
+        outline = wsmod_plant_outline(points, POINT_SIZE, number_at(mesh, WSMOD_MODEL_POINT_COUNT));
     }
     kinds->plants[kinds->count] = plant;
     kinds->outlines[kinds->count] = outline;
@@ -462,12 +444,12 @@ static const WSModPlantOutline* outline_of(PlantKinds* kinds, const uint8_t* pla
 /// @return It.
 static WSModPlacedPlant read_placed(const uint8_t* placed, const uint8_t* plant) {
     WSModPlacedPlant at = {.up = {0.0f, 1.0f, 0.0f}};
-    memcpy(at.position, placed + PLACED_POSITION, sizeof at.position);
-    if ((number_at(plant, PLANT_FLAGS) & FLAG_FOLLOWS_GROUND) != 0) {
-        memcpy(at.up, placed + PLACED_UP, sizeof at.up);
+    memcpy(at.position, placed + WSMOD_PLACED_POSITION, sizeof at.position);
+    if ((number_at(plant, WSMOD_PLANT_FLAGS) & WSMOD_PLANT_FOLLOWS_GROUND) != 0) {
+        memcpy(at.up, placed + WSMOD_PLACED_UP, sizeof at.up);
     }
-    memcpy(&at.scale, placed + PLACED_SCALE, sizeof at.scale);
-    memcpy(&at.turn, placed + PLACED_TURN, sizeof at.turn);
+    memcpy(&at.scale, placed + WSMOD_PLACED_SCALE, sizeof at.scale);
+    memcpy(&at.turn, placed + WSMOD_PLACED_TURN, sizeof at.turn);
     return at;
 }
 
@@ -482,8 +464,8 @@ static size_t lines_of(const uint8_t* placed, const uint64_t count, WSModPlantLi
     PlantKinds kinds;
     kinds.count = 0;
     size_t line_count = 0;
-    for (uint64_t i = 0; i < count; i++, placed += PLACED_SIZE) {
-        const uint8_t* plant = wsmod_pointer_at(placed + PLACED_PLANT);
+    for (uint64_t i = 0; i < count; i++, placed += WSMOD_PLACED_SIZE) {
+        const uint8_t* plant = wsmod_pointer_at(placed + WSMOD_PLACED_PLANT);
         const WSModPlantOutline* outline = outline_of(&kinds, plant);
         if (outline == nullptr || outline->count == 0) {
             continue;
@@ -513,7 +495,7 @@ static size_t leave_out(uint8_t* placed, const WSModPlantLine* lines, const uint
     for (size_t i = 0; i < count; i++) {
         if (lines[i].comes_out && owners[i] != last) {
             last = owners[i];
-            memcpy(placed + last * PLACED_SIZE + PLACED_SCALE, &LEFT_OUT_SCALE, sizeof LEFT_OUT_SCALE);
+            memcpy(placed + last * WSMOD_PLACED_SIZE + WSMOD_PLACED_SCALE, &LEFT_OUT_SCALE, sizeof LEFT_OUT_SCALE);
             left_out++;
         }
     }
@@ -522,13 +504,13 @@ static size_t leave_out(uint8_t* placed, const WSModPlantLine* lines, const uint
 
 /// Sweeps the square's solid things over its plants. Without memory the plants stay.
 void wsmod_wall_guard_placed(uint8_t* result) {
-    const uint64_t count = *(const uint64_t*)(result + RESULT_PLACED_COUNT);
+    const uint64_t count = *(const uint64_t*)(result + WSMOD_RESULT_PLACED_COUNT);
     const SquareWalls* walls = g_real_stop_square != nullptr && count > 0 ? find_walls(result) : nullptr;
     if (walls == nullptr) {
         return;
     }
     const int64_t start = wsmod_clock_ticks();
-    uint8_t* placed = wsmod_pointer_at(result + RESULT_PLACED);
+    uint8_t* placed = wsmod_pointer_at(result + WSMOD_RESULT_PLACED);
     WSModPlantLine* lines = malloc(count * WSMOD_PLANT_LINES * sizeof *lines);
     uint32_t* owners = malloc(count * WSMOD_PLANT_LINES * sizeof *owners);
     const size_t line_count = lines != nullptr && owners != nullptr ? lines_of(placed, count, lines, owners) : 0;

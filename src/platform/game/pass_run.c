@@ -16,8 +16,7 @@ static constexpr uint32_t PASS_RUN_RVA = 0x7c2170;
 static constexpr uint8_t PASS_RUN_BYTES[] = {
         0x89, 0x54, 0x24, 0x10, 0x48, 0x89, 0x4c, 0x24, 0x08, 0x53, 0x57, 0x41, 0x54, 0x41, 0x55, 0x48,
     };
-/// The world's shadow map's pass of models: pass 0, run by the call returning here (in FUN_140361170).
-static constexpr uint32_t SHADOW_SITE = 0x361395;
+/// The world's shadow map's pass of models.
 static constexpr int32_t SHADOW_PASS = 0;
 /// Where the queue keeps which passes' lists are sorted (a bit each).
 static constexpr size_t QUEUE_SORTED = 0x38;
@@ -45,7 +44,7 @@ static bool g_has_split;
 /// @return The result of drawing it.
 static uint64_t pass_run_detour(void* queue, const int32_t pass, const uint32_t mask) {
     const uint32_t site = wsmod_game_image_rva_of(__builtin_return_address(0));
-    const bool split = g_has_split && site == SHADOW_SITE && pass == SHADOW_PASS;
+    const bool split = g_has_split && site == WSMOD_SHADOW_PASS_SITE && pass == SHADOW_PASS;
     uint64_t result = 0;
     if (!split || g_split.before(queue, pass, mask)) {
         result = g_drawer ? g_drawer(queue, pass, mask, site) : g_real_pass_run(queue, pass, mask);
@@ -128,7 +127,8 @@ static uint64_t draw_unsorted(WSModPassDrawer* drawer, void* queue, const int32_
     memcpy(&sorted, at, sizeof sorted);
     const uint64_t marked = sorted | (uint64_t)1 << pass;
     memcpy(at, &marked, sizeof marked);
-    const uint64_t result = drawer ? drawer(queue, pass, mask, SHADOW_SITE) : g_real_pass_run(queue, pass, mask);
+    const uint64_t result = drawer ? drawer(queue, pass, mask, WSMOD_SHADOW_PASS_SITE)
+                                   : g_real_pass_run(queue, pass, mask);
     memcpy(at, &sorted, sizeof sorted);
     return result;
 }

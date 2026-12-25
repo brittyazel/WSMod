@@ -5,6 +5,7 @@
 
 #include "character_list.h"
 
+#include "model_layout.h"
 #include "../../utils/body_box.h"
 #include "../../utils/fields.h"
 
@@ -14,11 +15,8 @@
 /// The scene's box of a character: the smallest corner, then (+0x10) the largest.
 static constexpr size_t BOX_MIN = 0x100;
 static constexpr size_t BOX_MAX = 0x110;
-/// Where a model keeps its data (a pointer; nullptr until it is loaded) and its matrix to the world.
-static constexpr size_t MODEL_DATA = 0x40;
-static constexpr size_t MODEL_MATRIX = 0x50;
-/// The box round its body in its own space, as it was last asked for, and whether that still holds (FUN_1402fced0 works
-/// it out, FUN_1402f80c0 clears the mark as it starts an animation).
+/// A model's box round its body in its own space, as it was last asked for, and whether that still holds
+/// (FUN_1402fced0 works it out, FUN_1402f80c0 clears the mark as it starts an animation).
 static constexpr size_t MODEL_BODY_MIN = 0x610;
 static constexpr size_t MODEL_BODY_MAX = 0x620;
 static constexpr size_t MODEL_BODY_HOLDS = 0x630;
@@ -106,7 +104,7 @@ static void add_animation(const uint8_t* animation, float min[3], float max[3]) 
 /// @param max    Receives the largest.
 /// @return False if the model is not loaded, or its animations are not to be believed.
 static bool work_out_body(const uint8_t* model, float min[3], float max[3]) {
-    const uint8_t* data = wsmod_pointer_at(model + MODEL_DATA);
+    const uint8_t* data = wsmod_pointer_at(model + WSMOD_MODEL_DATA);
     const uint8_t* channels = wsmod_pointer_at(model + MODEL_CHANNELS);
     uint64_t channel_count;
     memcpy(&channel_count, model + MODEL_CHANNEL_COUNT, sizeof channel_count);
@@ -167,7 +165,7 @@ bool wsmod_character_box(const uint8_t* character, const float margin_m, float m
     float matrix[4][4];
     float body_min[3];
     float body_max[3];
-    memcpy(matrix, model + MODEL_MATRIX, sizeof matrix);
+    memcpy(matrix, model + WSMOD_MODEL_MATRIX, sizeof matrix);
     float world_min[3];
     float world_max[3];
     if (!body_of(model, body_min, body_max) ||

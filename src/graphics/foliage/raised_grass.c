@@ -6,6 +6,7 @@
 #include "raised_grass.h"
 
 #include "grass_lean.h"
+#include "plant_layout.h"
 #include "wall_guard.h"
 
 #include "../../platform/game/image.h"
@@ -21,27 +22,14 @@ static constexpr uint32_t RESIZE_POINTS_RVA = 0x389e30;
 #define RESIZE_POINTS_START \
         "48 89 5C 24 10 57 48 83 EC 20 48 8B FA 48 8B D9 48 39 51 08 0F 87 F5 00 00 00 48 8B 09 41 B8 38 00 00 00"
 
-/// Where the job's result keeps its list of points, its list of placed plants (each a pointer and a count) and, for
-/// each of the square's plant sets, the pointers to the set's plants.
+/// Where the job's result keeps its list of points (a pointer and a count) and, for each of the square's plant sets,
+/// the pointers to the set's plants.
 static constexpr size_t RESULT_POINTS = 0x10;
-static constexpr size_t RESULT_PLACED = 0x68;
-static constexpr size_t RESULT_PLACED_COUNT = 0x70;
 static constexpr size_t RESULT_SET_PLANTS = 0x120;
 static constexpr size_t RESULT_SET_SIZE = 0x40;
-static constexpr size_t SETS = 16;
-static constexpr size_t PLANTS_PER_SET = 6;
-/// What a placed plant has where: its position, the direction of its up, its scale, its turn, and its plant.
-static constexpr size_t PLACED_SIZE = 0x80;
-static constexpr size_t PLACED_POSITION = 0x10;
-static constexpr size_t PLACED_UP = 0x20;
-static constexpr size_t PLACED_SCALE = 0x64;
-static constexpr size_t PLACED_TURN = 0x68;
-static constexpr size_t PLACED_PLANT = 0x70;
-/// Where a plant keeps its flags, and the pointer to its model's path.
-static constexpr size_t PLANT_FLAGS = 0x24;
+static constexpr size_t SETS = WSMOD_SQUARE_LAYERS * WSMOD_SETS_PER_LAYER;
+/// Where a plant keeps the pointer to its model's path.
 static constexpr size_t PLANT_PATH = 0x40;
-/// The flag of a plant that stands square to the ground: the job uses the up of its record.
-static constexpr uint32_t FLAG_FOLLOWS_GROUND = 2;
 
 /// FUN_140389e30: makes a list of points longer or shorter (a worker thread; the job calls it as it starts, with 0, and
 /// when it has placed its plants).
@@ -77,11 +65,11 @@ static const WSModGrassLean* lean_of_plant(const uint8_t* plant) {
 /// @param result  The job's result.
 /// @param found   Receives them.
 /// @return How many.
-static size_t find_grass(const uint8_t* result, SquareGrass found[SETS * PLANTS_PER_SET]) {
+static size_t find_grass(const uint8_t* result, SquareGrass found[SETS * WSMOD_PLANTS_PER_SET]) {
     size_t count = 0;
     for (size_t set = 0; set < SETS; set++) {
         const uint8_t* const* plants = (const uint8_t* const*)(result + RESULT_SET_PLANTS + set * RESULT_SET_SIZE);
-        for (size_t i = 0; i < PLANTS_PER_SET; i++) {
+        for (size_t i = 0; i < WSMOD_PLANTS_PER_SET; i++) {
             const WSModGrassLean* lean = lean_of_plant(plants[i]);
             if (lean != nullptr) {
                 const SquareGrass one = {.plant = plants[i], .lean = lean};
@@ -98,33 +86,33 @@ static size_t find_grass(const uint8_t* result, SquareGrass found[SETS * PLANTS_
 /// @param lean    How its model lies.
 static void raise_placed(uint8_t* placed, const WSModGrassLean* lean) {
     WSModPlacedPlant tuft;
-    memcpy(tuft.position, placed + PLACED_POSITION, sizeof tuft.position);
-    memcpy(tuft.up, placed + PLACED_UP, sizeof tuft.up);
+    memcpy(tuft.position, placed + WSMOD_PLACED_POSITION, sizeof tuft.position);
+    memcpy(tuft.up, placed + WSMOD_PLACED_UP, sizeof tuft.up);
     if (!lean->follows_ground) {
         static const float UPRIGHT[3] = {0.0f, 1.0f, 0.0f};
         memcpy(tuft.up, UPRIGHT, sizeof tuft.up);
     }
-    memcpy(&tuft.scale, placed + PLACED_SCALE, sizeof tuft.scale);
-    memcpy(&tuft.turn, placed + PLACED_TURN, sizeof tuft.turn);
+    memcpy(&tuft.scale, placed + WSMOD_PLACED_SCALE, sizeof tuft.scale);
+    memcpy(&tuft.turn, placed + WSMOD_PLACED_TURN, sizeof tuft.turn);
     wsmod_grass_lean_raise(lean, &tuft);
-    memcpy(placed + PLACED_POSITION, tuft.position, sizeof tuft.position);
-    memcpy(placed + PLACED_UP, tuft.up, sizeof tuft.up);
+    memcpy(placed + WSMOD_PLACED_POSITION, tuft.position, sizeof tuft.position);
+    memcpy(placed + WSMOD_PLACED_UP, tuft.up, sizeof tuft.up);
 }
 
 /// Tips up the listed grass among the plants a job has placed.
 ///
 /// @param result  The job's result.
 static void raise_grass(uint8_t* result) {
-    SquareGrass grass[SETS * PLANTS_PER_SET];
+    SquareGrass grass[SETS * WSMOD_PLANTS_PER_SET];
     const size_t kinds = find_grass(result, grass);
     if (kinds == 0) {
         return;
     }
-    uint8_t* placed = *(uint8_t* const*)(result + RESULT_PLACED);
-    const uint64_t count = *(const uint64_t*)(result + RESULT_PLACED_COUNT);
+    uint8_t* placed = *(uint8_t* const*)(result + WSMOD_RESULT_PLACED);
+    const uint64_t count = *(const uint64_t*)(result + WSMOD_RESULT_PLACED_COUNT);
     unsigned raised = 0;
-    for (uint64_t i = 0; i < count; i++, placed += PLACED_SIZE) {
-        const uint8_t* plant = *(const uint8_t* const*)(placed + PLACED_PLANT);
+    for (uint64_t i = 0; i < count; i++, placed += WSMOD_PLACED_SIZE) {
+        const uint8_t* plant = *(const uint8_t* const*)(placed + WSMOD_PLACED_PLANT);
         for (size_t kind = 0; kind < kinds; kind++) {
             if (grass[kind].plant == plant) {
                 raise_placed(placed, grass[kind].lean);
@@ -165,8 +153,8 @@ void wsmod_raised_grass_prepare(uint8_t* plant, const bool on) {
     if (lean == nullptr || lean->follows_ground) {
         return;
     }
-    uint32_t* flags = (uint32_t*)(plant + PLANT_FLAGS);
-    const uint32_t wanted = on ? *flags | FLAG_FOLLOWS_GROUND : *flags & ~FLAG_FOLLOWS_GROUND;
+    uint32_t* flags = (uint32_t*)(plant + WSMOD_PLANT_FLAGS);
+    const uint32_t wanted = on ? *flags | WSMOD_PLANT_FOLLOWS_GROUND : *flags & ~WSMOD_PLANT_FOLLOWS_GROUND;
     if (*flags != wanted) {
         *flags = wanted;
     }

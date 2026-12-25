@@ -6,6 +6,7 @@
 #include "kept_sets.h"
 
 #include "kept_lists.h"
+#include "plant_layout.h"
 #include "raised_grass.h"
 #include "square_limits.h"
 #include "turned_plants.h"
@@ -22,8 +23,6 @@
 static constexpr uint32_t START_SQUARE_RVA = 0x381300;
 #define START_SQUARE_START "40 56 57 48 81 EC C8 00 00 00 48 8B 01 48 8B F9 F7 80 E8 00 00 00 00 40 00 00 75 0F"
 
-static constexpr size_t LAYERS = 4; ///< Ground textures a square has.
-static constexpr size_t SETS_PER_LAYER = 4; ///< Plant sets each of them has.
 /// Where a square keeps its ground textures, its plant sets (each texture's four together) and its running job.
 static constexpr size_t SQUARE_LAYERS = 0x38;
 static constexpr size_t SQUARE_SETS = 0x200;
@@ -39,7 +38,6 @@ static constexpr size_t SET_DENSITY = 0x28;
 /// (a WSModTurnRange).
 static constexpr size_t SET_PLANT_COUNT = 0x2c;
 static constexpr size_t SET_PLANTS = 0x30;
-static constexpr size_t MOST_PLANTS = 6;
 static constexpr size_t PLANT_TURN = 0x30;
 
 /// FUN_140381300: starts the job that grows a square's plants, or, when it runs already, looks whether it is done and
@@ -66,17 +64,17 @@ static StartSquare* g_real_start_square;
 /// @param lowered     Receives what was lowered.
 /// @return How many.
 static size_t lower_kept(const uint8_t* square, const uint32_t sixteenths,
-                         LoweredDensity lowered[LAYERS * SETS_PER_LAYER]) {
+                         LoweredDensity lowered[WSMOD_SQUARE_LAYERS * WSMOD_SETS_PER_LAYER]) {
     uint8_t* const* layers = (uint8_t* const*)(square + SQUARE_LAYERS);
     uint8_t* const* sets = (uint8_t* const*)(square + SQUARE_SETS);
     size_t count = 0;
-    for (size_t layer = 0; layer < LAYERS; layer++) {
+    for (size_t layer = 0; layer < WSMOD_SQUARE_LAYERS; layer++) {
         if (layers[layer] == nullptr) {
             continue;
         }
         const bool road = wsmod_kept_road(*(const uint32_t*)(layers[layer] + LAYER_ID));
-        for (size_t slot = 0; slot < SETS_PER_LAYER; slot++) {
-            uint8_t* set = sets[layer * SETS_PER_LAYER + slot];
+        for (size_t slot = 0; slot < WSMOD_SETS_PER_LAYER; slot++) {
+            uint8_t* set = sets[layer * WSMOD_SETS_PER_LAYER + slot];
             if (set == nullptr) {
                 continue;
             }
@@ -130,7 +128,7 @@ static bool turn_plant(const uint32_t set_id, const size_t index, uint8_t* plant
 /// @param ours    True for our angles, false for the game's.
 static void turn_plants(const uint8_t* square, const bool ours) {
     uint8_t* const* sets = (uint8_t* const*)(square + SQUARE_SETS);
-    for (size_t slot = 0; slot < LAYERS * SETS_PER_LAYER; slot++) {
+    for (size_t slot = 0; slot < WSMOD_SQUARE_LAYERS * WSMOD_SETS_PER_LAYER; slot++) {
         const uint8_t* set = sets[slot];
         if (set == nullptr) {
             continue;
@@ -139,7 +137,7 @@ static void turn_plants(const uint8_t* square, const bool ours) {
         const uint32_t count = *(const uint32_t*)(set + SET_PLANT_COUNT);
         uint8_t* const* plants = (uint8_t* const*)(set + SET_PLANTS);
         unsigned changed = 0;
-        for (size_t i = 0; i < count && i < MOST_PLANTS; i++) {
+        for (size_t i = 0; i < count && i < WSMOD_PLANTS_PER_SET; i++) {
             if (plants[i] != nullptr) {
                 changed += turn_plant(set_id, i, plants[i], ours);
                 wsmod_raised_grass_prepare(plants[i], ours);
@@ -173,7 +171,7 @@ static uint64_t start_square_detour(uint8_t* square) {
     }
     turn_plants(square, wsmod_square_limits_raised());
     wsmod_wall_guard_starting(square);
-    LoweredDensity lowered[LAYERS * SETS_PER_LAYER];
+    LoweredDensity lowered[WSMOD_SQUARE_LAYERS * WSMOD_SETS_PER_LAYER];
     const uint32_t sixteenths = wsmod_square_limits_sixteenths();
     const size_t count = sixteenths != WSMOD_SQUARE_GAME_SIXTEENTHS ? lower_kept(square, sixteenths, lowered) : 0;
     const uint64_t returned = g_real_start_square(square);

@@ -6,6 +6,7 @@
 #include "ring_shape.h"
 
 #include "../../platform/game/image.h"
+#include "../../platform/game/model_layout.h"
 #include "../../platform/game/sky_models.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -33,9 +34,7 @@ static BuildModel* g_real_build_model;
 
 // the resource: its file's name and its data
 static constexpr uint64_t RESOURCE_DATA = 0x38;
-// the data: its geometry; and that: how many points there are, how many bytes each has, and where they are
-static constexpr uint64_t DATA_GEOMETRY = 0x258;
-static constexpr uint64_t GEOMETRY_COUNT = 0x18;
+// the data's geometry: where its points are
 static constexpr uint64_t GEOMETRY_POINTS = 0x40;
 static constexpr uint32_t RING_POINTS = 291;
 
@@ -101,8 +100,8 @@ static void build_model_detour(uint8_t* resource) {
         uint16_t parts;
     } shape = {};
     if (is_ring(at) && wsmod_memory_read(at + RESOURCE_DATA, &data, sizeof data) &&
-        wsmod_memory_read(data + DATA_GEOMETRY, &geometry, sizeof geometry) &&
-        wsmod_memory_read(geometry + GEOMETRY_COUNT, &shape, sizeof shape) &&
+        wsmod_memory_read(data + WSMOD_MODEL_DATA_GEOMETRY, &geometry, sizeof geometry) &&
+        wsmod_memory_read(geometry + WSMOD_MODEL_POINT_COUNT, &shape, sizeof shape) &&
         wsmod_memory_read(geometry + GEOMETRY_POINTS, &points, sizeof points)) {
         const size_t size = shape.count * (size_t)shape.bytes;
         if (shape.count == RING_POINTS && shape.bytes == POINT_BYTES &&

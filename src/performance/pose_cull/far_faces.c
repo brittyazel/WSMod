@@ -10,6 +10,7 @@
 #include "../../platform/files.h"
 #include "../../platform/game/character_list.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/model_layout.h"
 #include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
