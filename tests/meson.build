@@ -153,6 +153,8 @@ host_tests = [
      files(src / 'graphics/distance_render/haze.c')],
     ['distance_render/land_patches', 'graphics/distance_render/test_land_patches.c',
      files(src / 'graphics/distance_render/land_patches.c')],
+    ['distance_render/object_fade', 'graphics/distance_render/test_object_fade.c',
+     files(src / 'graphics/distance_render/object_fade.c')],
     ['distance_render/land_squares', 'graphics/distance_render/test_land_squares.c',
      files(src / 'graphics/distance_render/land_squares.c')],
     ['lighting/light_balance', 'graphics/lighting/test_light_balance.c',

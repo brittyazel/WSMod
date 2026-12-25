@@ -180,6 +180,7 @@ graphics_sources = files(
     'src/graphics/distance_render/land_patches.c',
     'src/graphics/distance_render/land_squares.c',
     'src/graphics/distance_render/layer_table.c',
+    'src/graphics/distance_render/object_fade.c',
     'src/graphics/foliage/density_tune.c',
     'src/graphics/foliage/foliage.c',
     'src/graphics/foliage/grass_lean.c',

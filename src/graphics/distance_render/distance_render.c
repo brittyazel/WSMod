@@ -9,6 +9,7 @@
 #include "fog_shader.h"
 #include "haze_hook.h"
 #include "land_ground.h"
+#include "object_fade.h"
 
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
@@ -120,6 +121,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     }
     g_fog_laid = false;
     wsmod_haze_hook_set(g_on, land);
+    wsmod_object_fade_set(g_on && land); // else the fade into the sky hides what is half there
 }
 
 /// When the game makes its device: what the far land is drawn with.
@@ -137,6 +139,7 @@ static void device_lost() {
     g_device_ready = false;
     g_on = false;
     wsmod_haze_hook_set(false, false);
+    wsmod_object_fade_set(false);
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -158,6 +161,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         return;
     }
     g_land_known = wsmod_land_ground_known();
+    (void)wsmod_object_fade_install(); // else: as in the game
     wsmod_log("distance_render: on, a thin haze%s",
               g_land_known ? ", and the world goes over into the far land" : ", the far land is the game's");
 }
