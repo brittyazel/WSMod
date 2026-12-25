@@ -18,7 +18,7 @@ static const char* const LOOK_KEYS[] = {
 
 /// The look when nothing changes it.
 static const WSModGodraysLook FIXED_LOOK = {
-        .strength_percent = 100, .reach_m = 140, .haze_percent = 15, .none_below_m = 6,
+        .strength_percent = 100, .reach_m = 140, .haze_percent = 15, .none_below_m = 8,
         .full_above_m = 26,
     };
 
