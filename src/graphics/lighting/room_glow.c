@@ -76,22 +76,13 @@ static void sky_worked_out(uint8_t* sky) {
     g_outdoors.from += share * from;
 }
 
-/// Follows a pointer.
-///
-/// @param address  Where it is.
-/// @return It; 0 if it cannot be read.
-static uint64_t pointer_at(const uint64_t address) {
-    uint64_t pointer;
-    return wsmod_memory_read(address, &pointer, sizeof pointer) ? pointer : 0;
-}
-
 /// How much more light than in the game something needs to glow in a room.
 ///
 /// @param light  The room's light; 0: the outdoors.
 /// @param least  The least that is to glow.
 /// @return It; 0 outdoors and in a room that has the least or more.
 static float missing_in(const uint64_t light, const float least) {
-    const uint64_t sky = light != 0 ? pointer_at(light + LIGHT_SKY) : 0;
+    const uint64_t sky = light != 0 ? wsmod_memory_pointer(light + LIGHT_SKY) : 0;
     float from;
     if (sky == 0 || !wsmod_memory_read(sky + SKY_GLOW_FROM, &from, sizeof from) || !isfinite(from)) {
         return 0.0f;
@@ -105,7 +96,7 @@ static float missing_in(const uint64_t light, const float least) {
 /// @return It; 0 for another picture than the world's.
 static float missing_in_picture(const float from) {
     const uint64_t scene = (uint64_t)(uintptr_t)wsmod_world_scene();
-    const uint64_t skies = scene != 0 ? pointer_at(scene + SCENE_SKIES) : 0;
+    const uint64_t skies = scene != 0 ? wsmod_memory_pointer(scene + SCENE_SKIES) : 0;
     if (skies == 0 || skies != (uint64_t)(uintptr_t)g_outdoors.skies) {
         return 0.0f;
     }
@@ -118,8 +109,8 @@ static float missing_in_picture(const float from) {
     }
     g_outdoors.read = true;
     const float least = g_outdoors.from / g_outdoors.share * g_share;
-    const float in_room = missing_in(pointer_at(scene + SCENE_ROOM_LIGHT), least);
-    const float in_last = missing_in(pointer_at(scene + SCENE_LAST_LIGHT), least);
+    const float in_room = missing_in(wsmod_memory_pointer(scene + SCENE_ROOM_LIGHT), least);
+    const float in_last = missing_in(wsmod_memory_pointer(scene + SCENE_LAST_LIGHT), least);
     return in_room * share + in_last * (1.0f - share);
 }
 

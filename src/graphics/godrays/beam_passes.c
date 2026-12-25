@@ -16,6 +16,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -42,7 +43,6 @@ static const WSModD3D11PassSlots ADD_BEFORE_SLOTS = {.textures = {.first = BEFOR
 
 /// Passes that can be timed before the GPU has finished the first.
 static constexpr size_t TIMINGS = 16;
-static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 
 /// A texture a pass draws into.
 typedef struct {
@@ -375,7 +375,7 @@ void wsmod_beam_passes_frame_end(ID3D11DeviceContext* c) {
         if (g_next_log_ms != 0) {
             wsmod_log("godrays: %.3f ms of the GPU a frame (%u frames)", g_cost_ms / g_frames, g_frames);
         }
-        g_next_log_ms = now_ms + LOG_INTERVAL_MS;
+        g_next_log_ms = now_ms + WSMOD_LOG_INTERVAL_MS;
         g_cost_ms = 0;
         g_frames = 0;
     }

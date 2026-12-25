@@ -5,7 +5,7 @@
 // finds it, this checks it is the D3D11 one this knows, that it binds constants at offsets and that its device can
 // give recorded draws their constants (D3D11 feature support), makes the router and the recorders, and swaps the
 // renderer's vtable for the router's. From then on each frame (the terrain loop, which runs once a frame) asks
-// whether to record; the file wsmod\parallel_draws_off in the game folder, looked for once a second, puts the
+// whether to record; the file wsmod\parallel_draws_off in the game folder puts the
 // renderer's own vtable back while it is there. When something cannot be made, a command list cannot be finished,
 // or the game makes a new device, the feature gives up for good and the game draws as before.
 //

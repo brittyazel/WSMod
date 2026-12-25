@@ -18,6 +18,7 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/fields.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -101,7 +102,6 @@ static constexpr size_t POINT_SIZE = 0x4c;
 /// The scale of a plant that is left out: 0 would leave its normals without a length.
 static constexpr float LEFT_OUT_SCALE = 0.0001f;
 static constexpr size_t MOST_KINDS = 96; ///< Different plants a square can have.
-static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 
 /// FUN_140383760: stops a square's job, or ends it: waits for it and gives its result back (main thread).
 ///
@@ -566,7 +566,7 @@ void wsmod_wall_guard_frame(const bool on, const uint64_t now_ms, const bool log
     if (!log_counts || now_ms < g_next_log_ms) {
         return;
     }
-    g_next_log_ms = now_ms + LOG_INTERVAL_MS;
+    g_next_log_ms = now_ms + WSMOD_LOG_INTERVAL_MS;
     const unsigned squares = atomic_exchange(&g_squares, 0);
     const uint64_t plants = atomic_exchange(&g_plants, 0);
     const uint64_t left_out = atomic_exchange(&g_left_out, 0);

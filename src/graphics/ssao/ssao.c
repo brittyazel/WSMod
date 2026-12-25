@@ -465,7 +465,7 @@ static void apply(const WSModIniSection* settings) {
     g_show_ao = options.debug_show_ao;
     g_log_cost = options.debug_log_cost;
 
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\ssao_off", 250);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\ssao_off");
     wsmod_lighting_gbuffer_first(put_again);
     if (!wsmod_lighting_gbuffer_install() || !wsmod_d3d11_listen("ssao", &LISTENER)) {
         return;

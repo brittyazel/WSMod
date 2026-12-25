@@ -15,6 +15,7 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -42,8 +43,7 @@ static constexpr uint32_t FILE_READ_WORK_VTABLE_RVA = 0xb5ff20; ///< C_140b5ff20
 static constexpr uint32_t CALL_TYPE_CONTEXT = 2; ///< the game's call type: hr = function(context)
 static constexpr uint64_t FAILED = 0x80004005; ///< E_FAIL, what a failed schedule returns
 
-/// How often the debug logging runs, and how old a job must be for debug_check to report it.
-static constexpr DWORD LOG_INTERVAL_MS = 10000;
+/// How old a job must be for debug_check to report it.
 static constexpr uint64_t OLD_JOB_MS = 10000;
 
 /// What the game hands its function-job maker (FUN_14019dca0's first argument).
@@ -469,7 +469,7 @@ static void visit_job(const WSModLightJob* job, void* context) {
 static DWORD WINAPI log_loop(void* unused) {
     (void)unused;
     for (;;) {
-        Sleep(LOG_INTERVAL_MS);
+        Sleep(WSMOD_LOG_INTERVAL_MS);
         if (g_options.debug_log_counts) {
             wsmod_log("texture_jobs: in 10 s, light jobs made: %u header reads and data reads, %u header jobs, %u "
                       "decode jobs, %u texture makings; refused %u; live now %lld",

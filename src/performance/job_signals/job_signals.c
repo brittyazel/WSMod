@@ -12,6 +12,7 @@
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -35,11 +36,6 @@ static constexpr uint32_t JOB_EVENT_CALL_LENGTH = 5;
 /// Where the gate lives in an event object (C_140b5e790: vtable, a 32-bit reference count at +0x08, 4 bytes of
 /// padding, the handle at +0x10).
 static constexpr size_t EVENT_GATE = 0x0c;
-
-/// How often debug_log_counts logs, in milliseconds.
-static constexpr DWORD LOG_INTERVAL_MS = 10000;
-/// How often the off switch is looked for, in milliseconds.
-static constexpr DWORD SWITCH_INTERVAL_MS = 1000;
 
 /// The event maker (FUN_1401a1070): allocates an event object and creates its system event.
 ///
@@ -210,7 +206,7 @@ static uint64_t wait_detour(uint8_t* event, const uint32_t timeout_ms) {
 static DWORD WINAPI log_loop(void* unused) {
     (void)unused;
     for (;;) {
-        Sleep(LOG_INTERVAL_MS);
+        Sleep(WSMOD_LOG_INTERVAL_MS);
         wsmod_log("job_signals: in 10 s, %u job events made; signals: %u skipped, %u to the system (a thread "
                   "waited); resets: %u skipped, %u to the system; waits: %u answered at once, %u on the system's "
                   "event; looks: %u answered, %u to the system",
@@ -223,14 +219,14 @@ static DWORD WINAPI log_loop(void* unused) {
     return 0;
 }
 
-/// The off switch's thread: looks for wsmod\job_signals_off once a second.
+/// The off switch's thread: looks for wsmod\job_signals_off.
 ///
 /// @param unused  Nothing.
 /// @return Nothing: it runs until the game exits.
 static DWORD WINAPI watch_loop(void* unused) {
     (void)unused;
     for (;;) {
-        Sleep(SWITCH_INTERVAL_MS);
+        Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
         if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
             atomic_store(&g_always_signal, g_off_switch.on);
             wsmod_log("job_signals: %s", g_off_switch.on
@@ -282,7 +278,7 @@ static void apply(const WSModIniSection* settings) {
             CloseHandle(logger);
         }
     }
-    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\job_signals_off", SWITCH_INTERVAL_MS)) {
+    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\job_signals_off")) {
         wsmod_log("job_signals: no off switch (the path could not be made)");
     }
     else {

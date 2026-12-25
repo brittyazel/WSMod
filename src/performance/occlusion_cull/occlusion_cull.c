@@ -37,6 +37,7 @@
 #include "../../platform/log.h"
 #include "../../platform/process.h"
 #include "../../platform/worker_pool.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -78,8 +79,6 @@ static constexpr size_t PROP_BOUNDS = 0x270;
 /// while it is true.
 static constexpr size_t PROP_KEPT_FRAME = 0x46c;
 
-/// How often the counts are logged.
-static constexpr ULONGLONG LOG_INTERVAL_MS = 10000;
 /// A grid read back more frames ago than this is not used.
 static constexpr uint64_t MAX_GRID_AGE = 4;
 /// Nor one captured longer ago than this, in milliseconds: the frames count only the world's renders, so across a
@@ -536,13 +535,13 @@ static void describe_site(const Site site, const uint64_t frames, char* out, con
              (double)off_screen * per_frame);
 }
 
-/// Every LOG_INTERVAL_MS: logs the counts since the last log, and zeroes them.
+/// Every WSMOD_LOG_INTERVAL_MS: logs the counts since the last log, and zeroes them.
 static void log_counts() {
     const ULONGLONG now = GetTickCount64();
     if (now < g_next_log) {
         return;
     }
-    g_next_log = now + LOG_INTERVAL_MS;
+    g_next_log = now + WSMOD_LOG_INTERVAL_MS;
     wsmod_unseen_props_log();
     wsmod_hidden_characters_log();
     if (g_log_frames == 0) {
@@ -884,9 +883,9 @@ static void apply(const WSModIniSection* settings) {
                                                       wsmod_process_logical_cpus()) - 1;
     g_pool = threads > 0 ? wsmod_worker_pool_create(threads, "occlusion_cull map") : nullptr;
     g_shares = g_pool ? wsmod_worker_pool_threads(g_pool) + 1 : 1;
-    g_next_log = GetTickCount64() + LOG_INTERVAL_MS;
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off", 1000);
-    (void)wsmod_file_switch_init(&g_dump_switch, "wsmod\\occlusion_dump", 500);
+    g_next_log = GetTickCount64() + WSMOD_LOG_INTERVAL_MS;
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off");
+    (void)wsmod_file_switch_init(&g_dump_switch, "wsmod\\occlusion_dump");
     if (!wsmod_d3d11_listen("occlusion_cull", &LISTENER)) {
         wsmod_log("occlusion_cull: cannot watch the device, nothing changed");
         return;

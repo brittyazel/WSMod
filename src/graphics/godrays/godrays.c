@@ -39,7 +39,6 @@ typedef enum {
 
 #define OFF_SWITCH_PATH "wsmod\\godrays_off"
 #define TUNE_PATH "wsmod\\godrays_tune.txt"
-static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
 
 static WSModGodraysOptions g_options;
 static WSModFileSwitch g_off_switch;
@@ -234,8 +233,8 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     // else: never there
-    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
-    (void)wsmod_file_text_init(&g_tune, TUNE_PATH, SWITCH_INTERVAL_MS);
+    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
+    (void)wsmod_file_text_init(&g_tune, TUNE_PATH);
     use_look(&g_options.look);
     if (wsmod_d3d11_listen("godrays", &LISTENER)) {
         wsmod_log("godrays: on%s%s", g_options.debug_tune ? ", debug_tune (" TUNE_PATH ")" : "",

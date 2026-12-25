@@ -57,7 +57,7 @@ typedef struct {
     "# their size and how long they took, and how many plants were left out as they came out of a wall\n" \
     "debug_log_squares = no\n" \
     "# yes = while the file wsmod\\foliage_density.txt is there, use the number in it instead of density_percent,\n" \
-    "# looked at once a second, to try densities while the game runs\n" \
+    "# looked at a few times a second, to try densities while the game runs\n" \
     "debug_tune = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

@@ -373,8 +373,8 @@ void wsmod_load_starts_log_counts() {
     log_main_cost(&g_main_waiting_checks, "readiness checks that may wait");
 }
 
-/// Looks at the off switch (at most once a second). Not under g_lock: the main thread takes that for every start, and
-/// looking for a file may be slow.
+/// Looks at the off switch. Not under g_lock: the main thread takes that for every start, and looking for a file may be
+/// slow.
 static void look_at_switch() {
     if (!wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         return;
@@ -386,7 +386,7 @@ static void look_at_switch() {
 }
 
 /// Our thread: takes the oldest start, runs it unless a check already took it (then waits for that to finish), drops
-/// its copy of the name and its reference, and moves on. Wakes at least once a second to look at the off switch.
+/// its copy of the name and its reference, and moves on. Wakes at least as often as the off switch is looked for.
 ///
 /// @param unused  Nothing.
 /// @return Never.
@@ -397,7 +397,7 @@ static DWORD WINAPI starter(void* unused) {
         look_at_switch();
         AcquireSRWLockExclusive(&g_lock);
         if (g_head == g_tail) {
-            SleepConditionVariableSRW(&g_added, &g_lock, 1000, 0);
+            SleepConditionVariableSRW(&g_added, &g_lock, WSMOD_FILE_LOOK_INTERVAL_MS, 0);
         }
         if (g_head == g_tail) {
             ReleaseSRWLockExclusive(&g_lock);
@@ -444,7 +444,7 @@ bool wsmod_load_starts_install(WSModGameBudgetLeft* budget_left, const bool coun
     g_budget_left = budget_left;
     g_counting = counting;
     g_main_thread = GetCurrentThreadId(); // features are applied at the game's entry point
-    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\texture_starts_off", 1000)) {
+    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\texture_starts_off")) {
         wsmod_log("texture_jobs: no off switch for the load starts (the path could not be made)");
     }
     else if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {

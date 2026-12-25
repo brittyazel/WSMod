@@ -14,6 +14,7 @@
 #include "../game/image.h"
 #include "../hook.h"
 #include "../log.h"
+#include "../../utils/interval.h"
 
 #include <dxgi1_2.h>
 
@@ -128,15 +129,14 @@ static atomic_size_t g_listener_count; // 0 again once the game's device was rep
 
 // wsmod_d3d11_log_cost: the CPU time each listener takes on the thread that renders, in time-stamp counter ticks
 // (rdtsc: a timer call per hook would cost as much as what it measures), turned into milliseconds against the tick
-// count every COST_LOG_MS
-#define COST_LOG_MS 10000
+// count every WSMOD_LOG_INTERVAL_MS
 static bool g_cost_on;
 static unsigned long long g_cost_ticks[MAX_LISTENERS];
 static unsigned long long g_cost_draws;
 static unsigned long long g_cost_start_tsc;
 static ULONGLONG g_cost_start_ms;
 
-/// Every COST_LOG_MS: how much of the time the listeners took.
+/// Every WSMOD_LOG_INTERVAL_MS: how much of the time the listeners took.
 static void cost_log() {
     const ULONGLONG now_ms = GetTickCount64();
     const unsigned long long now_tsc = __rdtsc();
@@ -145,7 +145,7 @@ static void cost_log() {
         g_cost_start_tsc = now_tsc;
         return;
     }
-    if (now_ms - g_cost_start_ms < COST_LOG_MS) {
+    if (now_ms - g_cost_start_ms < WSMOD_LOG_INTERVAL_MS) {
         return;
     }
     const double seconds = (double)(now_ms - g_cost_start_ms) / 1000.0;
@@ -1454,6 +1454,7 @@ ID3D11DeviceContext1* wsmod_d3d11_context1(ID3D11DeviceContext* context) {
 void wsmod_d3d11_log_cost() {
     if (!g_cost_on) {
         g_cost_on = true;
-        wsmod_log("d3d11: logging the CPU time the features' hooks take, every %d seconds", COST_LOG_MS / 1000);
+        wsmod_log("d3d11: logging the CPU time the features' hooks take, every %u seconds",
+                  WSMOD_LOG_INTERVAL_MS / 1000);
     }
 }

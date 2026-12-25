@@ -11,15 +11,14 @@
 
 #include "../../platform/files.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
 #include <stdint.h>
 
-/// How often the off switch is looked for, in milliseconds.
-static constexpr DWORD SWITCH_INTERVAL_MS = 1000;
 /// How often debug_log_counts logs, in switch looks.
-static constexpr uint32_t LOOKS_PER_LOG = 10;
+static constexpr uint32_t LOOKS_PER_LOG = WSMOD_LOG_INTERVAL_MS / WSMOD_FILE_LOOK_INTERVAL_MS;
 
 static WSModParallelSortsOptions g_options;
 static WSModFileSwitch g_off_switch;
@@ -40,7 +39,7 @@ static void log_counts() {
     }
 }
 
-/// The feature's thread: looks for wsmod\parallel_sorts_off once a second and hands the sorts to the game while it is
+/// The feature's thread: looks for wsmod\parallel_sorts_off and hands the sorts to the game while it is
 /// there; with debug_log_counts, logs the counts every 10 seconds. Runs as long as the process.
 ///
 /// @param unused  Nothing.
@@ -48,7 +47,7 @@ static void log_counts() {
 [[noreturn]] static DWORD WINAPI watch_loop([[maybe_unused]] void* unused) {
     uint32_t looks = 0;
     for (;;) {
-        Sleep(SWITCH_INTERVAL_MS);
+        Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
         if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
             wsmod_scene_sort_set_off(g_off_switch.on);
             wsmod_log("parallel_sorts: %s", g_off_switch.on
@@ -77,7 +76,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     bool off = false;
-    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_sorts_off", SWITCH_INTERVAL_MS)) {
+    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_sorts_off")) {
         wsmod_log("parallel_sorts: no off switch (the path could not be made)");
     }
     else if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {

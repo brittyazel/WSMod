@@ -20,8 +20,6 @@
 
 #include <string.h>
 
-static constexpr uint64_t LOG_INTERVAL_MS = 10000;
-
 // everything here is the main thread's
 static WSModShadowReuse g_reuse;
 static WSModFileSwitch g_off_switch;
@@ -29,12 +27,12 @@ static bool g_log_counts;
 static unsigned g_answers[WSMOD_SHADOW_REUSE_ANSWERS]; ///< Frames since the last log, by what was done.
 static WSModInterval g_log_interval;
 
-/// With debug_log_cost, every LOG_INTERVAL_MS: how many frames drew the map and why, and starts the counts again.
+/// With debug_log_cost, every WSMOD_LOG_INTERVAL_MS: how many frames drew the map and why, and starts the counts again.
 ///
 /// @param now_ms  The time now, in milliseconds.
 static void log_counts(const uint64_t now_ms) {
     uint64_t elapsed_ms;
-    if (!g_log_counts || !wsmod_interval_due(&g_log_interval, now_ms, LOG_INTERVAL_MS, &elapsed_ms)) {
+    if (!g_log_counts || !wsmod_interval_due(&g_log_interval, now_ms, WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         return;
     }
     unsigned frames = 0;
@@ -79,7 +77,7 @@ static bool use_again(const bool kept, const float* inverse, const float* projec
 /// Asks game/scene_view to be asked.
 void wsmod_shadow_reuse_install(const bool log_counts) {
     g_log_counts = log_counts;
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\reuse_shadow_map_off", 1000);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\reuse_shadow_map_off");
     if (!wsmod_scene_view_reuse_shadows(use_again)) {
         wsmod_log("shadows: the shadow map's render cannot be watched: it is drawn every frame");
     }

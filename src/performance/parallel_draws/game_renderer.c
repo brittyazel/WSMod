@@ -23,9 +23,8 @@ static constexpr uint32_t RENDERER_POINTER_RVA = 0xc65670;
 /// The renderer's default vertex shader (+0x2008), which its shader flush loads from disk the first time it needs
 /// it.
 static constexpr size_t RENDERER_DEFAULT_VS = 0x2008;
-/// The file whose presence turns the feature off while the game runs, and how often it is looked for.
+/// The file whose presence turns the feature off while the game runs.
 #define OFF_SWITCH_PATH "wsmod\\parallel_draws_off"
-static constexpr uint64_t OFF_SWITCH_CHECK_MS = 1000;
 
 /// The game's lock, which the renderer takes around its calls on the immediate context.
 static WSModGameLock* g_lock;
@@ -59,7 +58,7 @@ void wsmod_game_renderer_install(const uint32_t threads) {
     g_renderer_vtable = (void* const*)wsmod_game_image_rva_to_ptr(WSMOD_RENDERER_VTABLE_RVA, sizeof(void*));
     g_threads = threads;
     wsmod_router_reserve();
-    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, OFF_SWITCH_CHECK_MS); // else: never off
+    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH); // else: never off
 }
 
 /// Whether the device supports what the copies do with their constants: binding them at offsets, and mapping a
@@ -149,7 +148,7 @@ static bool get_ready() {
     return true;
 }
 
-/// Whether the off switch is set, looked for once a second; puts the renderer's own vtable back while it is, and the
+/// Whether the off switch is set, as it was last looked for; puts the renderer's own vtable back while it is, and the
 /// router's when it goes. If the vtable is not what it should be, gives up for good.
 ///
 /// @return True while switched off, or after giving up.

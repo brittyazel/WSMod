@@ -54,7 +54,7 @@ static bool leave_out(void* context, [[maybe_unused]] uint8_t* character, const 
 
 /// Its path and how often it is looked for.
 void wsmod_hidden_characters_init() {
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\hide_characters_off", 1000);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\hide_characters_off");
 }
 
 /// The switch's change is logged.

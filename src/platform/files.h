@@ -63,33 +63,35 @@ constexpr int WSMOD_MAX_PATH = 260;
 /// @return False if `from` is missing, something is already at `to`, or the rename fails.
 [[nodiscard]] bool wsmod_files_rename(const char* from, const char* to);
 
-/// A file in the install folder that turns something on while it is there, or asks for something once when it
-/// appears, looked for at most once an interval (looking costs a call into the file system).
+/// How often the switches' files and the small text files below are looked for, in milliseconds.
+constexpr uint32_t WSMOD_FILE_LOOK_INTERVAL_MS = 250;
+
+/// A file in the folder `wsmod` that turns something on while it is there, or asks for something once when it appears.
+/// The folder is listed once an interval for all of them: looking for each by itself costs a call into the file system,
+/// 50 us under Wine for one that is not there.
 typedef struct {
     char path[WSMOD_MAX_PATH]; ///< Empty if the path could not be made: then it is never there.
-    uint64_t interval_ms;
-    uint64_t next_ms; ///< When it is next looked for.
+    uint32_t listing; ///< The listing it was last looked up in; 0: none yet.
     bool on; ///< It was there when last looked for (wsmod_file_switch_changed).
 } WSModFileSwitch;
 
 /// Call once to set a switch up.
 ///
 /// @param file_switch  The switch.
-/// @param relative     The file, relative to the game's folder, such as `wsmod\parallel_draws_off`.
-/// @param interval_ms  How often to look for it, at most.
+/// @param relative     The file, relative to the game's folder: `wsmod\parallel_draws_off`, say. It must be in `wsmod`.
 /// @return False if the path cannot be made (the switch then never turns on).
-[[nodiscard]] bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, uint64_t interval_ms);
+[[nodiscard]] bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative);
 
-/// Call as often as you like, for a switch that is on while its file is there: looks for it when an interval has
-/// passed and updates `on`.
+/// Call as often as you like, from one thread for each switch, for one that is on while its file is there: looks it up
+/// when the folder has been listed again, and updates `on`.
 ///
 /// @param file_switch  The switch.
 /// @param now_ms       The time now, in milliseconds (GetTickCount64).
 /// @return True when `on` changed.
 [[nodiscard]] bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, uint64_t now_ms);
 
-/// Call as often as you like, for a switch that asks for something once each time its file appears: looks for it
-/// when an interval has passed, and when it is there, deletes it.
+/// Call the same way for a switch that asks for something once each time its file appears: when it is there, deletes
+/// it.
 ///
 /// @param file_switch  The switch.
 /// @param now_ms       The time now, in milliseconds (GetTickCount64).
@@ -99,7 +101,7 @@ typedef struct {
 /// The most of a file's text that is kept, with its end.
 #define WSMOD_FILE_TEXT_SIZE 1024
 
-/// A small text file in the install folder that is read while the game runs, to try values: looked at once an interval.
+/// A small text file in the folder `wsmod` that is read while the game runs, to try values.
 typedef struct {
     WSModFileSwitch file; ///< `on` is not used.
     char text[WSMOD_FILE_TEXT_SIZE]; ///< What was in it when last read; empty if it is not there, or too long.
@@ -107,13 +109,12 @@ typedef struct {
 
 /// Call once to set one up. Its text is empty at first.
 ///
-/// @param file         The file.
-/// @param relative     Its path, relative to the game's folder.
-/// @param interval_ms  How often to look at it, at most.
+/// @param file      The file.
+/// @param relative  Its path, relative to the game's folder; it must be in `wsmod`.
 /// @return False if the path cannot be made (it is then never there).
-[[nodiscard]] bool wsmod_file_text_init(WSModFileText* file, const char* relative, uint64_t interval_ms);
+[[nodiscard]] bool wsmod_file_text_init(WSModFileText* file, const char* relative);
 
-/// Call as often as you like: reads the file when an interval has passed.
+/// Call as often as you like, from one thread for each file: reads it when the folder has been listed again.
 ///
 /// @param file    The file.
 /// @param now_ms  The time now, in milliseconds (GetTickCount64).
@@ -126,8 +127,8 @@ typedef struct {
 typedef void WSModFileSwitchAction(void* context);
 
 /// Call once to watch a switch that asks for something on a thread of its own, so that it is seen even while the
-/// game's threads are busy or stuck: every `poll_ms` it looks for the file, and each time it is there, deletes it and
-/// calls `action`. The watcher runs as long as the process.
+/// game's threads are busy or stuck: every `poll_ms` it looks for the file itself, not in the listing, and each
+/// time it is there, deletes it and calls `action`. The watcher runs as long as the process.
 ///
 /// @param file_switch  The switch, set up with wsmod_file_switch_init; it must live as long as the process (a static
 ///                     one). Only the watcher uses it from then on.

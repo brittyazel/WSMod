@@ -8,7 +8,7 @@
 
 #include <stdint.h>
 
-/// Call each frame on the main thread, when debug_tune is on: reads wsmod\foliage_density.txt once a second.
+/// Call each frame on the main thread, when debug_tune is on: reads wsmod\foliage_density.txt when it changed.
 ///
 /// @param now_ms           The time now, in milliseconds (GetTickCount64).
 /// @param density_percent  The setting.

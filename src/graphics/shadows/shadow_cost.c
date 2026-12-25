@@ -13,7 +13,6 @@
 #include <string.h>
 
 #define COST_SLOTS 32
-#define COST_LOG_MS 10000
 
 static const char* const COST_NAMES[WSMOD_SHADOW_COST_KINDS] = {
         "the game's shadow pass", "our filter", "putting it in", "frame"
@@ -71,13 +70,13 @@ static void timed(const int slot, const double ms, [[maybe_unused]] void* user) 
     g_count[kind]++;
 }
 
-/// Takes the timings that have reached the CPU, and every COST_LOG_MS logs them per frame.
+/// Takes the timings that have reached the CPU, and every WSMOD_LOG_INTERVAL_MS logs them per frame.
 ///
 /// @param c  The immediate context.
 static void collect(ID3D11DeviceContext* c) {
     wsmod_gpu_timer_collect(g_timer, c, timed, nullptr);
     uint64_t elapsed_ms = 0;
-    if (!wsmod_interval_due(&g_interval, GetTickCount64(), COST_LOG_MS, &elapsed_ms)) {
+    if (!wsmod_interval_due(&g_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         return;
     }
     if (g_frames && elapsed_ms) {

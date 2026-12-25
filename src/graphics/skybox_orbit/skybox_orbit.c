@@ -20,7 +20,6 @@
 #include <string.h>
 
 #define OFF_SWITCH_PATH "wsmod\\skybox_orbit_off"
-static constexpr uint64_t SWITCH_INTERVAL_MS = 1000;
 
 static WSModFileSwitch g_off_switch;
 static uint64_t g_last_ms;
@@ -112,7 +111,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         return;
     }
     // else: never there
-    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
+    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
     // else: the sky goes round all the same, and what it lights stays as it was
     (void)wsmod_sky_light_start();
     if (wsmod_d3d11_listen("skybox_orbit", &LISTENER)) {

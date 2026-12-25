@@ -29,6 +29,15 @@
 /// @return True if all `size` bytes were copied.
 [[nodiscard]] bool wsmod_memory_read(uint64_t address, void* out, size_t size);
 
+/// Call to follow a pointer the game keeps without faulting, one step after the other: any address does.
+///
+/// @param address  Where the pointer is: the object and its offset in it.
+/// @return It; 0 if it cannot be read.
+[[nodiscard]] static inline uint64_t wsmod_memory_pointer(const uint64_t address) {
+    uint64_t pointer;
+    return wsmod_memory_read(address, &pointer, sizeof pointer) ? pointer : 0;
+}
+
 /// Call to check, before reading memory in place, that `size` bytes from `start` are there to read: committed,
 /// readable and not a guard page (bytes the game left next to data it gave us, say). Another thread may still free
 /// them later; use it for memory that stays.

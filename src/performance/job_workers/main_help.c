@@ -12,6 +12,7 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/fields.h"
+#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -55,9 +56,6 @@ static constexpr size_t JOB_TAKEN = 0x9c; ///< uint32: instances taken so far
 static constexpr int MAIN_PRIORITY = 2;
 /// How deep the main thread may help: a job it runs may itself wait for another.
 static constexpr int MAX_DEPTH = 4;
-/// How often the off switch is looked for, and the counts logged, in milliseconds.
-static constexpr uint64_t SWITCH_INTERVAL_MS = 1000;
-static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 
 /// FUN_1401c6420: waits for `job` within `budget` (a game budget; its milliseconds negative: no limit).
 ///
@@ -117,7 +115,6 @@ static DWORD g_main_thread;
 static int g_depth;
 static bool g_log_counts;
 static WSModFileSwitch g_off_switch;
-static uint64_t g_next_switch_ms;
 static uint64_t g_next_log_ms;
 static uint64_t g_waits_helped; ///< waits on a queued job the main thread ran instances in
 static uint64_t g_instances; ///< instances it ran
@@ -232,7 +229,7 @@ static void log_counts(const uint64_t now) {
     if (now < g_next_log_ms) {
         return;
     }
-    g_next_log_ms = now + LOG_INTERVAL_MS;
+    g_next_log_ms = now + WSMOD_LOG_INTERVAL_MS;
     wsmod_log("job_workers: in 10 s, the main thread helped in %llu job waits: ran %llu job instances (%llu of the "
               "awaited jobs), %.1f ms%s", (unsigned long long)g_waits_helped, (unsigned long long)g_instances,
               (unsigned long long)g_instances_awaited, wsmod_clock_ms(g_run_ticks),
@@ -254,13 +251,10 @@ static uint64_t job_wait_detour(uint8_t* job, uint32_t* budget) {
         return g_real_wait(job, budget);
     }
     const uint64_t now = GetTickCount64();
-    if (now >= g_next_switch_ms) {
-        g_next_switch_ms = now + SWITCH_INTERVAL_MS;
-        if (wsmod_file_switch_changed(&g_off_switch, now)) {
-            wsmod_log("job_workers: %s", g_off_switch.on
-                                             ? "the main thread waits for its jobs as before (wsmod\\main_helps_off)"
-                                             : "the main thread runs the jobs it waits for again");
-        }
+    if (wsmod_file_switch_changed(&g_off_switch, now)) {
+        wsmod_log("job_workers: %s", g_off_switch.on
+                                         ? "the main thread waits for its jobs as before (wsmod\\main_helps_off)"
+                                         : "the main thread runs the jobs it waits for again");
     }
     if (g_log_counts) {
         log_counts(now);
@@ -306,8 +300,8 @@ bool wsmod_main_help_install(const bool log_counts) {
     }
     g_main_thread = GetCurrentThreadId();
     g_log_counts = log_counts;
-    g_next_log_ms = GetTickCount64() + LOG_INTERVAL_MS;
-    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\main_helps_off", SWITCH_INTERVAL_MS)) {
+    g_next_log_ms = GetTickCount64() + WSMOD_LOG_INTERVAL_MS;
+    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\main_helps_off")) {
         wsmod_log("job_workers: no off switch for the main thread's help (the path could not be made)");
     }
     if (!wsmod_hook_install(JOB_WAIT_RVA, (void*)job_wait_detour, (void**)&g_real_wait)) {

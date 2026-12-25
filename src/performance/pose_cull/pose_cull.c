@@ -16,9 +16,6 @@
 
 #include <windows.h>
 
-/// How often the counts are logged.
-static constexpr uint64_t LOG_INTERVAL_MS = 10000;
-
 static bool g_log_counts; ///< debug_log_cost
 static WSModInterval g_log_interval;
 
@@ -39,7 +36,7 @@ static void frame_starts([[maybe_unused]] const bool rendered) {
     wsmod_distance_poses_frame();
     wsmod_far_faces_frame();
     uint64_t elapsed_ms;
-    if (g_log_counts && wsmod_interval_due(&g_log_interval, GetTickCount64(), LOG_INTERVAL_MS, &elapsed_ms)) {
+    if (g_log_counts && wsmod_interval_due(&g_log_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         wsmod_distance_poses_log();
         wsmod_unseen_characters_log();
         wsmod_far_faces_log();

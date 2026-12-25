@@ -37,7 +37,6 @@ static constexpr GUID SHADER_GUID = {
     "# in its colours, and the view distance is how far trees, buildings and details are drawn\n"
 
 #define OFF_SWITCH_PATH "wsmod\\distance_render_off"
-static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
 
 static WSModFileSwitch g_off_switch;
 static bool g_land_known; ///< The code the far land needs is the build this knows.
@@ -156,7 +155,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         return;
     }
     // else: never there
-    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
+    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
     if (!wsmod_d3d11_listen("distance_render", &LISTENER) || !wsmod_haze_hook_install()) {
         return;
     }

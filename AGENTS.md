@@ -39,8 +39,8 @@ meson test -C buildDir --suite wine        # integration test under Wine
 - Some performance features have off switches that work while the game runs: an empty file named `wsmod\<name>_off`
   in the game folder (`parallel_draws_off`, `skip_unseen_off`, `skip_distance_poses_off`, `parallel_sorts_off`,
   `occlusion_cull_off`, `hide_characters_off`, `skip_unseen_shadows_off`, `skip_blobs_off`, `skip_far_shadows_off`,
-  `skip_far_faces_off`, `reuse_shadow_map_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`), polled
-  about once a second. `ssao_off`, `shadows_off`, `foliage_off`, `lighting_off`, `distance_render_off`, `godrays_off` and `skybox_orbit_off` turn those whole
+  `skip_far_faces_off`, `reuse_shadow_map_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`): it
+  works within a quarter of a second, as the folder is listed for all of them at once. `ssao_off`, `shadows_off`, `foliage_off`, `lighting_off`, `distance_render_off`, `godrays_off` and `skybox_orbit_off` turn those whole
   features off
   the same way; `lighting_room_glow_off` turns off one part of `lighting`. They make A/B tests possible without a restart.
 - `wsmod.log` in the game folder is the evidence for what happened. Before judging a test, read that feature's own

@@ -330,6 +330,14 @@ test_game_lights = executable(
     build_by_default : false
 )
 
+# the test of the files that switch things on while the game runs
+test_file_switches = executable(
+    'test_file_switches', 'wine/file_switches/test_file_switches.c', 'support/check.c',
+    files(src / 'platform/files.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of asset_names' hooks, on a stand-in for the game's files
 test_asset_names = executable(
     'test_asset_names', 'wine/asset_names/test_asset_names.c', 'support/check.c',
@@ -408,11 +416,11 @@ if wine.found()
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names, test_game_lights, test_beam_passes],
+                   test_asset_names, test_game_lights, test_beam_passes, test_file_switches],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names, test_game_lights, test_beam_passes],
+                   test_asset_names, test_game_lights, test_beam_passes, test_file_switches],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

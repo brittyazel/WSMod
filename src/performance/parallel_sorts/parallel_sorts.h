@@ -15,7 +15,7 @@
 // game's comparison it called were ~73 ms of every second of it). Removed; the render queue is the game's again.
 //
 // Experimental, on by default. The file wsmod\parallel_sorts_off leaves the sorts to the game while it is there,
-// looked for once a second by the feature's own thread, which also logs the counts (debug_log_counts).
+// looked for by the feature's own thread, which also logs the counts (debug_log_counts).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

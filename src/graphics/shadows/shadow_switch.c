@@ -14,7 +14,7 @@ static WSModFileSwitch g_off_switch;
 
 /// Sets the switch up.
 void wsmod_shadow_switch_install() {
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\shadows_off", 250);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\shadows_off");
 }
 
 /// Looks for the file.

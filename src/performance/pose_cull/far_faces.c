@@ -108,7 +108,7 @@ void wsmod_far_faces_install() {
         return;
     }
     g_world_return = wsmod_game_image_base() + WORLD_CALL_RVA + sizeof WORLD_CALL_BYTES;
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_far_faces_off", 1000);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_far_faces_off");
     if (!wsmod_hook_install(WORK_OUT_FACE_RVA, (void*)work_out_face_detour, (void**)&g_real_work_out_face)) {
         wsmod_log("pose_cull: hooking the characters' face code failed; every face is worked out");
         return;

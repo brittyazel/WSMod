@@ -11,6 +11,11 @@
 
 #include <stdint.h>
 
+/// How often the debugging logs give their counts and times, in milliseconds. One for all, so that lines of several
+/// features are of the same time.
+constexpr uint32_t WSMOD_LOG_INTERVAL_MS = 10000;
+static_assert(WSMOD_LOG_INTERVAL_MS == 10000, "many of the lines say: in 10 s");
+
 /// An interval: zero it to start.
 typedef struct {
     bool started;

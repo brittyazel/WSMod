@@ -44,7 +44,7 @@ static void shadow_render_starts(const bool rendered) {
 /// Watches the shadow map's render, once.
 bool wsmod_unseen_props_start(const bool count_only) {
     g_count_only = count_only;
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_unseen_shadows_off", 1000);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_unseen_shadows_off");
     if (!wsmod_scene_view_watch_shadows(shadow_render_starts)) {
         wsmod_log("occlusion_cull: skip_unseen_shadows: the shadow map cannot be watched, every prop is drawn into it");
         return false;

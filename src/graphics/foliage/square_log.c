@@ -12,6 +12,7 @@
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <stdatomic.h>
 #include <stddef.h>
@@ -25,9 +26,6 @@ static constexpr size_t RESULT_VERTEX_COUNT = 0x18;
 /// The size of one vertex and one index in the game's buffers, in bytes.
 static constexpr uint64_t VERTEX_SIZE = 0x38;
 static constexpr uint64_t INDEX_SIZE = 2;
-
-/// How often the counts are logged, in milliseconds.
-static constexpr uint64_t LOG_INTERVAL_MS = 10000;
 
 /// FUN_140381970: grows a square's plants into one mesh (a worker thread, as a job).
 ///
@@ -86,7 +84,7 @@ void wsmod_square_log_frame(const uint64_t now_ms) {
     if (now_ms < g_next_log_ms) {
         return;
     }
-    g_next_log_ms = now_ms + LOG_INTERVAL_MS;
+    g_next_log_ms = now_ms + WSMOD_LOG_INTERVAL_MS;
     const unsigned grown = atomic_exchange(&g_grown, 0);
     if (grown == 0) {
         return;

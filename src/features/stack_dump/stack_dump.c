@@ -36,7 +36,7 @@ static void dump([[maybe_unused]] void* unused) {
 ///
 /// @param settings  The [stack_dump] section of diagnostics.ini (it has no keys of its own).
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
-    if (!wsmod_file_switch_init(&g_trigger, TRIGGER_RELATIVE_PATH, 0)) {
+    if (!wsmod_file_switch_init(&g_trigger, TRIGGER_RELATIVE_PATH)) {
         wsmod_log("stack_dump: watcher not started (path too long)");
         return;
     }

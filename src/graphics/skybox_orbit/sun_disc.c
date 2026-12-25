@@ -20,18 +20,9 @@ static constexpr uint64_t DATA_NUMBER_COUNT = 0x270;
 static constexpr uint64_t DATA_NUMBERS = 0x278;
 static constexpr uint32_t DISC_NUMBER = 9;
 
-/// Reads a pointer.
-///
-/// @param at  Where it is.
-/// @return It, or 0 if it cannot be read.
-static uint64_t pointer_at(const uint64_t at) {
-    uint64_t pointer = 0;
-    return wsmod_memory_read(at, &pointer, sizeof pointer) ? pointer : 0;
-}
-
 /// By its bone: every step is read through wsmod_memory_read, as a sky may be half loaded.
 bool wsmod_sun_disc(const uint8_t* scene, const uint64_t model, float to_disc[3]) {
-    const uint64_t data = pointer_at(model + WSMOD_MODEL_DATA);
+    const uint64_t data = wsmod_memory_pointer(model + WSMOD_MODEL_DATA);
     uint32_t number_count = 0;
     uint32_t place_count = 0;
     uint16_t place = 0;
@@ -39,14 +30,15 @@ bool wsmod_sun_disc(const uint8_t* scene, const uint64_t model, float to_disc[3]
     if (!data || !wsmod_memory_read(data + DATA_NUMBER_COUNT, &number_count, sizeof number_count) ||
         !wsmod_memory_read(data + DATA_PLACE_COUNT, &place_count, sizeof place_count) ||
         number_count <= DISC_NUMBER ||
-        !wsmod_memory_read(pointer_at(data + DATA_NUMBERS) + DISC_NUMBER * sizeof place, &place, sizeof place) ||
+        !wsmod_memory_read(wsmod_memory_pointer(data + DATA_NUMBERS) + DISC_NUMBER * sizeof place, &place,
+                           sizeof place) ||
         place >= place_count ||
-        !wsmod_memory_read(pointer_at(data + DATA_PLACES) + place * 4u + sizeof bone, &bone, sizeof bone)) {
+        !wsmod_memory_read(wsmod_memory_pointer(data + DATA_PLACES) + place * 4u + sizeof bone, &bone, sizeof bone)) {
         return false;
     }
     float matrix[4][4];
     float camera[4][4];
-    if (!wsmod_memory_read(pointer_at(model + MODEL_BONES) + bone * sizeof matrix, matrix, sizeof matrix) ||
+    if (!wsmod_memory_read(wsmod_memory_pointer(model + MODEL_BONES) + bone * sizeof matrix, matrix, sizeof matrix) ||
         !wsmod_memory_read((uint64_t)(uintptr_t)scene + WSMOD_SCENE_VIEW_AXES, camera, sizeof camera)) {
         return false;
     }

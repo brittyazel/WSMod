@@ -637,7 +637,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("frame_probe: [frame_probe] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!wsmod_file_switch_init(&g_trigger, TRIGGER_RELATIVE_PATH, 0)) {
+    if (!wsmod_file_switch_init(&g_trigger, TRIGGER_RELATIVE_PATH)) {
         wsmod_log("frame_probe: trigger path too long, nothing changed");
         return;
     }

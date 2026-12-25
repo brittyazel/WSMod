@@ -71,9 +71,8 @@ static atomic_size_t g_next_piece;
 /// Whether the driver records command lists itself (D3D11_FEATURE_THREADING's DriverCommandLists).
 static bool g_driver_lists;
 /// The file whose presence makes the forks play back the other way than the driver's default, to compare (and to
-/// test playing back as recorded where the driver records command lists), and how often it is looked for.
+/// test playing back as recorded where the driver records command lists).
 #define OTHER_PLAYBACK_PATH "wsmod\\parallel_draws_other_playback"
-static constexpr uint64_t OTHER_PLAYBACK_CHECK_MS = 1000;
 static WSModFileSwitch g_other_playback;
 /// Rounds of waiting for a piece that only pause the CPU before each yields: a piece takes tens of microseconds.
 static constexpr uint32_t PIECE_PAUSE_ROUNDS = 4096;
@@ -252,7 +251,7 @@ bool wsmod_recorders_make(ID3D11Device* device, WSModRouter* router, const uint3
                           const bool driver_lists) {
     g_router = router;
     g_driver_lists = driver_lists;
-    (void)wsmod_file_switch_init(&g_other_playback, OTHER_PLAYBACK_PATH, OTHER_PLAYBACK_CHECK_MS); // else: never
+    (void)wsmod_file_switch_init(&g_other_playback, OTHER_PLAYBACK_PATH); // else: never
     g_state = wsmod_d3d11_state_create();
     if (!g_state || !make_recorder(&g_recorders[0], device)) {
         return false;

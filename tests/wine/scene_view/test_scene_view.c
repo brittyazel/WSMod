@@ -291,8 +291,7 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 }
 
 /// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative,
-                            [[maybe_unused]] const uint64_t interval_ms) {
+bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
     return true;
 }
 

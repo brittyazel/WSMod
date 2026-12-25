@@ -16,8 +16,6 @@
 #include <stdint.h>
 
 #define FILE_PATH "wsmod\\time_of_day.txt"
-/// How often the file is read, in milliseconds.
-static constexpr uint64_t READ_INTERVAL_MS = 250;
 
 // where the world works its time out each frame (in FUN_1403e85d0): the rate, then what is taken off, then the time
 static constexpr uint32_t RATE_READ_RVA = 0x3e87c3;
@@ -94,7 +92,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("time_of_day: the world's clock is not the build this knows, nothing changed");
         return;
     }
-    if (wsmod_file_text_init(&g_file, FILE_PATH, READ_INTERVAL_MS) &&
+    if (wsmod_file_text_init(&g_file, FILE_PATH) &&
         wsmod_d3d11_listen("time_of_day", &LISTENER)) {
         wsmod_log("time_of_day: the world's clock stands at the time in " FILE_PATH " while that file is there");
     }

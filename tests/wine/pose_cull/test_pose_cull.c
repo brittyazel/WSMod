@@ -246,8 +246,7 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
 }
 
 /// Keeps the file's name.
-bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative,
-                            [[maybe_unused]] const uint64_t interval_ms) {
+bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative) {
     snprintf(file_switch->path, sizeof file_switch->path, "%s", relative);
     return true;
 }

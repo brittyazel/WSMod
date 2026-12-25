@@ -133,7 +133,7 @@ void wsmod_unseen_characters_install() {
         wsmod_log("pose_cull: skip_unseen: the scene's code is not the build this knows, no pose left out");
         return;
     }
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_unseen_off", 1000);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_unseen_off");
     if (!wsmod_hook_install(QUEUE_POSE_RVA, (void*)queue_pose_detour, (void**)&g_real_queue_pose)) {
         wsmod_log("pose_cull: skip_unseen: hook failed, no pose left out");
         return;

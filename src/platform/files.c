@@ -11,6 +11,7 @@
 #include "game/image.h"
 #include "log.h"
 
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -114,11 +115,70 @@ bool wsmod_files_rename(const char* from, const char* to) {
     return MoveFileExA(from, to, 0) != 0;
 }
 
-/// Resets the timing and `on`, and builds the full path with wsmod_files_install_path; the path is left empty if that
-/// fails.
-bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, const uint64_t interval_ms) {
-    file_switch->interval_ms = interval_ms;
-    file_switch->next_ms = 0;
+/// The files in the folder `wsmod`, as they were last listed.
+static constexpr char FOLDER[] = "wsmod";
+static constexpr size_t MOST_LISTED = 256;
+static struct {
+    SRWLOCK lock; ///< Of the names; taken only for as long as they are read or listed.
+    char names[MOST_LISTED][WSMOD_MAX_PATH];
+    size_t count;
+    _Atomic uint64_t next_ms; ///< When they are next listed.
+    _Atomic uint32_t number; ///< Of the listing: it goes up by one with each.
+} g_listed = {.lock = SRWLOCK_INIT};
+
+/// Lists the folder again when an interval has passed. Another thread that does so now is not waited for.
+///
+/// @param now_ms  The time now, in milliseconds.
+static void list_again(const uint64_t now_ms) {
+    if (now_ms < atomic_load(&g_listed.next_ms) || !TryAcquireSRWLockExclusive(&g_listed.lock)) {
+        return;
+    }
+    char folder[WSMOD_MAX_PATH];
+    if (now_ms >= atomic_load(&g_listed.next_ms) && wsmod_files_install_path(FOLDER, folder, sizeof folder)) {
+        g_listed.count = wsmod_files_list(folder, "*", g_listed.names, MOST_LISTED);
+        atomic_store(&g_listed.next_ms, now_ms + WSMOD_FILE_LOOK_INTERVAL_MS);
+        atomic_fetch_add(&g_listed.number, 1);
+    }
+    ReleaseSRWLockExclusive(&g_listed.lock);
+}
+
+/// Tells whether the folder has been listed since a switch was last looked up.
+///
+/// @param file_switch  The switch; it counts as looked up now.
+/// @param now_ms       The time now, in milliseconds.
+/// @return True if it is to be looked up.
+static bool listed_anew(WSModFileSwitch* file_switch, const uint64_t now_ms) {
+    if (file_switch->path[0] == '\0') {
+        return false;
+    }
+    list_again(now_ms);
+    const uint32_t number = atomic_load(&g_listed.number);
+    if (number == file_switch->listing) {
+        return false;
+    }
+    file_switch->listing = number;
+    return true;
+}
+
+/// Looks a switch's file up in the listing.
+///
+/// @param file_switch  The switch; its path is set.
+/// @return Whether it is there.
+static bool is_listed(const WSModFileSwitch* file_switch) {
+    const char* name = strrchr(file_switch->path, '\\') + 1;
+    AcquireSRWLockShared(&g_listed.lock);
+    bool found = false;
+    for (size_t i = 0; i < g_listed.count && !found; i++) {
+        found = _stricmp(g_listed.names[i], name) == 0;
+    }
+    const bool may_be_missing = g_listed.count == MOST_LISTED;
+    ReleaseSRWLockShared(&g_listed.lock);
+    return found || (may_be_missing && wsmod_files_exists(file_switch->path));
+}
+
+/// Builds the full path with wsmod_files_install_path; the path is left empty if that fails.
+bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative) {
+    file_switch->listing = 0;
     file_switch->on = false;
     if (!wsmod_files_install_path(relative, file_switch->path, sizeof file_switch->path)) {
         file_switch->path[0] = '\0';
@@ -127,25 +187,12 @@ bool wsmod_file_switch_init(WSModFileSwitch* file_switch, const char* relative, 
     return true;
 }
 
-/// Tells whether it is time to look for the file, and it can be looked for; if so, the next time is set.
-///
-/// @param file_switch  The switch.
-/// @param now_ms       The time now, in milliseconds.
-/// @return True if the path is set and its interval has passed.
-static bool time_to_look(WSModFileSwitch* file_switch, const uint64_t now_ms) {
-    if (file_switch->path[0] == '\0' || now_ms < file_switch->next_ms) {
-        return false;
-    }
-    file_switch->next_ms = now_ms + file_switch->interval_ms;
-    return true;
-}
-
-/// When time_to_look allows, tests whether the file exists and compares that with `on`.
+/// Compares what the listing says with `on`.
 bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, const uint64_t now_ms) {
-    if (!time_to_look(file_switch, now_ms)) {
+    if (!listed_anew(file_switch, now_ms)) {
         return false;
     }
-    const bool there = wsmod_files_exists(file_switch->path);
+    const bool there = is_listed(file_switch);
     if (there == file_switch->on) {
         return false;
     }
@@ -153,27 +200,23 @@ bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, const uint64_t now_
     return true;
 }
 
-/// When time_to_look allows and the file exists, deletes it with DeleteFileA.
+/// Deletes a file that is listed with DeleteFileA.
 bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, const uint64_t now_ms) {
-    if (!time_to_look(file_switch, now_ms) || !wsmod_files_exists(file_switch->path)) {
-        return false;
-    }
-    DeleteFileA(file_switch->path);
-    return true;
+    return listed_anew(file_switch, now_ms) && is_listed(file_switch) && DeleteFileA(file_switch->path);
 }
 
-/// Sets its switch up for the path and the times.
-bool wsmod_file_text_init(WSModFileText* file, const char* relative, const uint64_t interval_ms) {
+/// Sets its switch up for the path.
+bool wsmod_file_text_init(WSModFileText* file, const char* relative) {
     file->text[0] = '\0';
-    return wsmod_file_switch_init(&file->file, relative, interval_ms);
+    return wsmod_file_switch_init(&file->file, relative);
 }
 
-/// Reads it all each time: such a file is a few lines long.
+/// Reads the file if it is listed, and compares.
 bool wsmod_file_text_changed(WSModFileText* file, const uint64_t now_ms) {
-    if (!time_to_look(&file->file, now_ms)) {
+    if (!listed_anew(&file->file, now_ms)) {
         return false;
     }
-    char* read = wsmod_files_exists(file->file.path) ? wsmod_files_read_text(file->file.path) : nullptr;
+    char* read = is_listed(&file->file) ? wsmod_files_read_text(file->file.path) : nullptr;
     const char* now = read && strlen(read) < sizeof file->text ? read : "";
     const bool changed = strcmp(now, file->text) != 0;
     if (changed) {
@@ -199,7 +242,8 @@ static DWORD WINAPI watch_thread(LPVOID parameter) {
     const Watch* watch = parameter;
     while (true) {
         Sleep(watch->poll_ms);
-        if (wsmod_file_switch_triggered(watch->file_switch, GetTickCount64())) {
+        const char* path = watch->file_switch->path; // not from the listing: a stuck thread may hold its lock
+        if (path[0] != '\0' && wsmod_files_exists(path) && DeleteFileA(path)) {
             watch->action(watch->context);
         }
     }

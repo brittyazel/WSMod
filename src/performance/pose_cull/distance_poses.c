@@ -87,7 +87,7 @@ bool wsmod_distance_poses_install(WSModPoseCullSwitches* look_at_switches) {
                   "to tell how far characters are");
         return false;
     }
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_distance_poses_off", 1000);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_distance_poses_off");
     if (!wsmod_hook_install(HAS_BONE_RVA, (void*)has_bone_detour, (void**)&g_real_has_bone)) {
         wsmod_log("pose_cull: hook failed; poses are still worked out to tell how far characters are");
         return false;

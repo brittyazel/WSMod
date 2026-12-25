@@ -330,7 +330,7 @@ static void apply(const WSModIniSection* settings) {
     wsmod_shadow_switch_install();
     wsmod_blob_draws_install();
     wsmod_shadow_reuse_install(log_cost);
-    (void)wsmod_file_switch_init(&g_far_shadows_switch, "wsmod\\skip_far_shadows_off", 1000);
+    (void)wsmod_file_switch_init(&g_far_shadows_switch, "wsmod\\skip_far_shadows_off");
     if (log_cost) {
         wsmod_shadow_cost_enable();
         wsmod_d3d11_log_cost();

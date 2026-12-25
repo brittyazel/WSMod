@@ -435,7 +435,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("light_probe: the scene's code is not the build this knows, nothing watched");
         return;
     }
-    (void)wsmod_file_switch_init(&g_trigger, "wsmod\\light_snapshot", 500);
+    (void)wsmod_file_switch_init(&g_trigger, "wsmod\\light_snapshot");
     if (!wsmod_d3d11_listen("light_probe", &LISTENER)) {
         return;
     }

@@ -1,0 +1,100 @@
+// test_file_switches.c - the files that switch things on while the game runs (src/platform/files.c)
+//
+// A Windows program, run under Wine by run_wine_test.sh, which gives it a folder to work in.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "support/check.h"
+#include "platform/files.h"
+#include "platform/game/image.h"
+#include "platform/log.h"
+
+#include <windows.h>
+
+#include <stdio.h>
+#include <string.h>
+
+static char g_folder[MAX_PATH]; ///< Stands for the game's.
+
+/// It.
+bool wsmod_game_image_directory(char* out, const size_t size) {
+    return snprintf(out, size, "%s", g_folder) < (int)size;
+}
+
+/// Drops the line.
+void wsmod_log([[maybe_unused]] const char* format, ...) {
+}
+
+/// Puts a file into the folder `wsmod`, or takes it away.
+///
+/// @param name  The file.
+/// @param text  What is in it; nullptr: it is taken away.
+static void put(const char* name, const char* text) {
+    char path[MAX_PATH + 64];
+    snprintf(path, sizeof path, "%s\\wsmod\\%s", g_folder, name);
+    DeleteFileA(path);
+    CHECK(!text || wsmod_files_create_text(path, text));
+}
+
+/// Runs the test.
+///
+/// @param argc  2.
+/// @param argv  The folder.
+/// @return 0 if every check passed, 1 if any failed (check_report's result).
+int main(const int argc, char** argv) {
+    CHECK(argc == 2 && snprintf(g_folder, sizeof g_folder, "%s", argv[1]) < (int)sizeof g_folder);
+    CreateDirectoryA(g_folder, nullptr);
+    put("one_off", "");
+    put("two_off", nullptr);
+    put("ask", nullptr);
+    put("tune.txt", nullptr);
+    WSModFileSwitch one;
+    WSModFileSwitch two;
+    WSModFileSwitch ask;
+    WSModFileText tune;
+    CHECK(wsmod_file_switch_init(&one, "wsmod\\one_off") && wsmod_file_switch_init(&two, "wsmod\\Two_Off"));
+    CHECK(wsmod_file_switch_init(&ask, "wsmod\\ask") && wsmod_file_text_init(&tune, "wsmod\\tune.txt"));
+
+    // the first look says how it is; until the interval has passed nothing is looked for
+    CHECK(wsmod_file_switch_changed(&one, 1000) && one.on && !wsmod_file_switch_changed(&two, 1000) && !two.on);
+    put("one_off", nullptr);
+    put("two_off", "");
+    put("ask", "");
+    put("tune.txt", "some = 1\n");
+    constexpr uint64_t almost = 1000 + WSMOD_FILE_LOOK_INTERVAL_MS - 1;
+    CHECK(!wsmod_file_switch_changed(&one, almost) && one.on && !wsmod_file_switch_changed(&two, almost));
+
+    // one look finds all that changed, each told once, whatever the capitals
+    constexpr uint64_t then = almost + 1;
+    CHECK(wsmod_file_switch_changed(&one, then) && !one.on && wsmod_file_switch_changed(&two, then) && two.on);
+    CHECK(!wsmod_file_switch_changed(&one, then) && !wsmod_file_switch_changed(&two, then + 1));
+    CHECK(wsmod_file_switch_triggered(&ask, then) && !wsmod_files_exists(ask.path));
+    CHECK(!wsmod_file_switch_triggered(&ask, then + 1)); // it is still in that listing
+    CHECK(wsmod_file_text_changed(&tune, then) && strcmp(tune.text, "some = 1\n") == 0);
+
+    // the text again when it is another, and when the file goes
+    put("tune.txt", "some = 2\n");
+    CHECK(wsmod_file_text_changed(&tune, then + 1000) && strcmp(tune.text, "some = 2\n") == 0);
+    CHECK(!wsmod_file_switch_triggered(&ask, then + 1000));
+    CHECK(!wsmod_file_text_changed(&tune, then + 2000));
+    put("tune.txt", nullptr);
+    CHECK(wsmod_file_text_changed(&tune, then + 3000) && tune.text[0] == '\0');
+
+    // one that is set up later learns how it is at once
+    WSModFileSwitch late;
+    CHECK(wsmod_file_switch_init(&late, "wsmod\\two_off") && wsmod_file_switch_changed(&late, then + 3001) && late.on);
+
+    // a folder with more files than are listed
+    char name[32];
+    for (int i = 0; i < 300; i++) {
+        snprintf(name, sizeof name, "a%03d", i);
+        put(name, "");
+    }
+    put("two_off", nullptr);
+    put("zz_off", "");
+    WSModFileSwitch last;
+    CHECK(wsmod_file_switch_init(&last, "wsmod\\zz_off") && wsmod_file_switch_changed(&last, then + 9000) && last.on);
+    CHECK(wsmod_file_switch_changed(&two, then + 9000) && !two.on);
+    return check_report();
+}

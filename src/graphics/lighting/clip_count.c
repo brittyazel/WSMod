@@ -19,7 +19,6 @@
 #include <string.h>
 
 static constexpr uint64_t COUNT_EVERY_MS = 1000;
-static constexpr uint64_t LOG_EVERY_MS = 10000;
 static constexpr size_t READBACK_SLOTS = 4;
 static constexpr UINT GROUP_SIDE = WSMOD_CLIP_GROUP_PIXELS;
 
@@ -120,7 +119,7 @@ void wsmod_clip_count_frame(ID3D11ShaderResourceView* light, const UINT width, c
     if (wsmod_interval_due(&g_count_interval, now, COUNT_EVERY_MS, nullptr)) {
         count(light, width, height);
     }
-    if (wsmod_interval_due(&g_log_interval, now, LOG_EVERY_MS, nullptr)) {
+    if (wsmod_interval_due(&g_log_interval, now, WSMOD_LOG_INTERVAL_MS, nullptr)) {
         char line[320];
         if (wsmod_clip_stats_take(&g_stats, line, sizeof line)) {
             wsmod_log("lighting: %s", line);

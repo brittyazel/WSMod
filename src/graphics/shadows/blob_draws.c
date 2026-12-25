@@ -65,7 +65,7 @@ void wsmod_blob_draws_install() {
         wsmod_log("shadows: the blob shadows' code is not the build this knows; they are still drawn");
         return;
     }
-    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_blobs_off", 1000);
+    (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_blobs_off");
     if (!wsmod_hook_install(DRAW_BLOBS_RVA, (void*)draw_blobs_detour, (void**)&g_real_draw_blobs)) {
         wsmod_log("shadows: hooking the blob shadows' draws failed; they are still drawn");
     }

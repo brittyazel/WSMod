@@ -112,8 +112,7 @@ bool wsmod_memory_write_code(void* destination, const uint8_t* source, const siz
 }
 
 /// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, const char* relative,
-                            [[maybe_unused]] const uint64_t interval_ms) {
+bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, const char* relative) {
     CHECK(strcmp(relative, "wsmod\\foliage_off") == 0);
     return true;
 }

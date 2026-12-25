@@ -49,9 +49,6 @@ typedef struct {
 /// Where a scene keeps its SquareArea.
 static constexpr size_t SCENE_AREA = 0x9c0;
 
-/// How often the off switch is looked for, in milliseconds.
-static constexpr uint64_t SWITCH_INTERVAL_MS = 1000;
-
 /// FUN_140355d50: sets which squares of a scene have plants (main thread). A square that leaves the area has its job
 /// stopped and waited for; one that enters it is queued to be grown. The game calls it with an empty area when its
 /// density setting changes, and grows them all again in the next frame.
@@ -151,7 +148,7 @@ bool wsmod_square_limits_start(const uint32_t density_percent) {
         return false;
     }
     g_set_area = (SetArea*)wsmod_game_image_rva_to_ptr(SET_AREA_RVA, SET_AREA_START_LENGTH);
-    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\foliage_off", SWITCH_INTERVAL_MS)) {
+    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\foliage_off")) {
         wsmod_log("foliage: no off switch (the path could not be made)");
     }
     (void)wsmod_file_switch_changed(&g_off_switch, GetTickCount64());

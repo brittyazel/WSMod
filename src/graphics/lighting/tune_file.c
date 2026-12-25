@@ -8,9 +8,6 @@
 #include "../../platform/files.h"
 #include "../../platform/log.h"
 
-/// How often the file is read, in milliseconds.
-static constexpr uint64_t READ_INTERVAL_MS = 250;
-
 static WSModFileText g_file;
 static bool g_known; ///< Its path is.
 
@@ -18,7 +15,7 @@ static bool g_known; ///< Its path is.
 bool wsmod_lighting_tune(const uint64_t now_ms, const WSModLightingOptions* settings, WSModLightingOptions* options) {
     if (!g_known) {
         g_known = true;
-        (void)wsmod_file_text_init(&g_file, "wsmod\\lighting_tune.txt", READ_INTERVAL_MS); // else: never there
+        (void)wsmod_file_text_init(&g_file, "wsmod\\lighting_tune.txt"); // else: never there
     }
     if (!wsmod_file_text_changed(&g_file, now_ms)) {
         return false;

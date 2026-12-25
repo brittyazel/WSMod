@@ -69,7 +69,6 @@ static_assert(sizeof(WSModLightingConstants) == 32, "lighting.hlsl's `settings` 
 #define LAMPS_SWITCH_PATH "wsmod\\lighting_lamps_off"
 // while this one is there rooms glow as in the game
 #define ROOM_GLOW_SWITCH_PATH "wsmod\\lighting_room_glow_off"
-static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
 
 static WSModLightingOptions g_options; // from the settings
 static WSModLightingOptions g_in_use; // the same, or as debug_tune's file has them
@@ -331,9 +330,9 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     // else: never there
-    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
-    (void)wsmod_file_switch_init(&g_lamps_switch, LAMPS_SWITCH_PATH, SWITCH_INTERVAL_MS);
-    (void)wsmod_file_switch_init(&g_room_glow_switch, ROOM_GLOW_SWITCH_PATH, SWITCH_INTERVAL_MS);
+    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
+    (void)wsmod_file_switch_init(&g_lamps_switch, LAMPS_SWITCH_PATH);
+    (void)wsmod_file_switch_init(&g_room_glow_switch, ROOM_GLOW_SWITCH_PATH);
     g_in_use = g_options;
     if (!wsmod_d3d11_listen("lighting", &LISTENER) || !wsmod_light_targets_install()) {
         return;
