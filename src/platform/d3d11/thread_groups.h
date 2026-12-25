@@ -9,8 +9,6 @@
 #ifndef WSMOD_D3D11_THREAD_GROUPS_H
 #define WSMOD_D3D11_THREAD_GROUPS_H
 
-/// Rows of a constant buffer that copy_cs (constants) copies.
-#define WSMOD_COPY_GROUP_ROWS 64
 /// Pixels, each way, that clip_cs (lighting) counts.
 #define WSMOD_CLIP_GROUP_PIXELS 16
 /// Cells, each way, that reduce_cs (occlusion_cull) works out.

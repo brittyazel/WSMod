@@ -21,8 +21,9 @@
 //
 // The sky light is drawn by pairs of shaders, of which only one applies that alpha: while the occlusion is in it, a
 // draw with the other gets its partner (sky_variants). The depth, normals and camera the passes need are what
-// the game has bound for the lighting draw they run at; the passes are occlusion_passes, and which draws make a round is rounds.
-// What is here ties them together: it follows the game's draws and decides when the occlusion is worked out and put in.
+// the game has bound for the lighting draw they run at; the passes are occlusion_passes, and which draws make a round
+// is rounds. What is here ties them together: it follows the game's draws and decides when the occlusion is worked out
+// and put in.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -238,8 +239,8 @@ static void put_again(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffe
 ///
 /// @param c      The game's immediate context, at the draw that decides a round that lights the scene.
 /// @param depth  The view the draw has in t3.
-/// @return true if it is in; false if the depth or normals do not fit the lit image, our objects could not be made or the texture cannot be
-///         copied.
+/// @return true if it is in; false if the depth or normals do not fit the lit image, our objects could not be made or
+///         the texture cannot be copied.
 static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth) {
     UINT width = 0;
     UINT height = 0;
@@ -424,7 +425,8 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
-/// When the game has made its device, and every hook is in place: hands it on, and makes the GPU timer for debug_log_cost.
+/// When the game has made its device, and every hook is in place: hands it on, and makes the GPU timer for
+/// debug_log_cost.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.

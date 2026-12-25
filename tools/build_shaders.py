@@ -76,9 +76,6 @@ SHADERS = [
     ('src/performance/occlusion_cull/occlusion_cull.hlsl', 'src/performance/occlusion_cull/occlusion_cull_shaders.h', [
         ('reduce_cs', 'cs_5_0', 'occlusion_cull_reduce_cs'),
     ]),
-    ('src/platform/d3d11/constants.hlsl', 'src/platform/d3d11/constants_shaders.h', [
-        ('copy_cs', 'cs_5_0', 'constants_copy_cs'),
-    ]),
     ('src/platform/d3d11/fullscreen.hlsl', 'src/platform/d3d11/fullscreen_shaders.h', [
         ('fullscreen_vs', 'vs_4_0', 'fullscreen_vs'),
     ]),

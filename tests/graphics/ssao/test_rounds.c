@@ -78,7 +78,8 @@ static WSModRoundDraw portrait(const uintptr_t target, const float size) {
     return draw;
 }
 
-/// A scene round opens with FillPS and LightPS draws (undecided), is decided at its first LightSunSkyPS, and ends at the first other draw.
+/// A scene round opens with FillPS and LightPS draws (undecided), is decided at its first LightSunSkyPS, and ends at
+/// the first other draw.
 static void test_rounds_scene() {
     WSModRound round = {};
     WSModRoundSteps steps = step(&round, empty_fill(SCENE_A));
@@ -207,8 +208,8 @@ static void test_rounds_leftovers() {
 }
 
 /// The water is lit (LightSunSkyPS#14) from a linear depth of its own, not a depth buffer; a round whose deciding draw
-/// binds no depth at all is not the scene either, nor one whose shader does not read the depth buffer it finds bound: its
-/// constants are without the camera.
+/// binds no depth at all is not the scene either, nor one whose shader does not read the depth buffer it finds bound:
+/// its constants are without the camera.
 static void test_rounds_water() {
     WSModRound round = {};
     WSModRoundDraw water = lighting(WSMOD_LIGHTING_SUN, 14, SCENE_B);

@@ -90,7 +90,6 @@ static WSModFileSwitch g_trigger;
 // everything below: only on the thread that renders
 static ID3D11DeviceContext* g_context;
 static ID3D11DeviceContext1* g_context1;
-static WSModD3D11Constants* g_constants;
 static WSModD3D11Readback* g_readback;
 static WSModD3D11MarkCache g_cache;
 static Snapshot g_snapshots[SNAPSHOTS]; ///< What each readback slot's constants belong to.
@@ -205,9 +204,9 @@ static void take_draw(ID3D11DeviceContext* c, const SnapshotDraw* seen) {
     note_textures(c, draw);
     ID3D11Buffer* to = (ID3D11Buffer*)wsmod_d3d11_readback_resource(g_readback, g_taking);
     const UINT at = (UINT)snapshot->count * DRAW_BYTES;
-    draw->first_bytes = wsmod_d3d11_constants_copy(g_constants, c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, 0, to,
+    draw->first_bytes = wsmod_d3d11_constants_copy(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, 0, to,
                                                    at, FIRST_ROWS * ROW_BYTES);
-    draw->second_bytes = wsmod_d3d11_constants_copy(g_constants, c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 1, 0, to,
+    draw->second_bytes = wsmod_d3d11_constants_copy(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 1, 0, to,
                                                     at + FIRST_ROWS * ROW_BYTES, SECOND_ROWS * ROW_BYTES);
     snapshot->count++;
 }
@@ -397,13 +396,12 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     }
 }
 
-/// When the game makes its device: the timer, the copier and the buffers the constants come back in.
+/// When the game makes its device: the timer and the buffers the constants come back in.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_context1 = wsmod_d3d11_context1(immediate);
-    g_constants = wsmod_d3d11_constants_create(device);
     g_timer = wsmod_gpu_timer_create(device, TIMER_SLOTS, "light_probe");
     g_readback = wsmod_d3d11_readback_create_buffers(device, (UINT)MAX_DRAWS * DRAW_BYTES, SNAPSHOTS);
     if (!g_readback) {
