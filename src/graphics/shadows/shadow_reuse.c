@@ -5,12 +5,10 @@
 
 #include "shadow_reuse.h"
 
-#include "shadow_characters.h"
 #include "shadow_switch.h"
 
 #include "reuse_rule.h"
 
-#include "../../platform/clock.h"
 #include "../../platform/files.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/log.h"
@@ -39,11 +37,9 @@ static void log_counts(const uint64_t now_ms) {
     for (size_t i = 0; i < WSMOD_SHADOW_REUSE_ANSWERS; i++) {
         frames += g_answers[i];
     }
-    wsmod_log("shadows: the map was used again in %u of %u frames, and in %u more for the scenery map; drawn in turn "
-              "%u, too old %u, the camera moved %u%s", g_answers[WSMOD_SHADOW_REUSED], frames,
-              g_answers[WSMOD_SHADOW_REUSED_AS_WISHED], g_answers[WSMOD_SHADOW_DRAWN_IN_TURN],
-              g_answers[WSMOD_SHADOW_DRAWN_TOO_OLD], g_answers[WSMOD_SHADOW_DRAWN_CAMERA],
-              g_reuse.slow ? "; the frame rate is low: no characters farther off in the scenery map" : "");
+    wsmod_log("shadows: the map was used again in %u of %u frames; drawn in turn %u, the camera moved %u",
+              g_answers[WSMOD_SHADOW_REUSED], frames, g_answers[WSMOD_SHADOW_DRAWN_IN_TURN],
+              g_answers[WSMOD_SHADOW_DRAWN_CAMERA]);
     memset(g_answers, 0, sizeof g_answers);
 }
 
@@ -64,14 +60,10 @@ static bool use_again(const bool kept, const float* inverse, const float* projec
     memcpy(camera.eye, inverse + 12, sizeof camera.eye);
     camera.projection[0] = projection[0];
     camera.projection[1] = projection[5];
-    const WSModShadowReuseAnswer answer = wsmod_reuse_rule_step(&g_reuse, &camera,
-                                                                  wsmod_clock_ms(wsmod_clock_ticks()),
-                                                                  may, wsmod_shadow_characters_wish());
-    const bool wished = answer == WSMOD_SHADOW_REUSED_AS_WISHED;
-    wsmod_shadow_characters_answered(wished, g_reuse.slow);
+    const WSModShadowReuseAnswer answer = wsmod_reuse_rule_step(&g_reuse, &camera, may);
     g_answers[answer]++;
     log_counts(now_ms);
-    return wished || answer == WSMOD_SHADOW_REUSED;
+    return answer == WSMOD_SHADOW_REUSED;
 }
 
 /// Asks game/scene_view to be asked.

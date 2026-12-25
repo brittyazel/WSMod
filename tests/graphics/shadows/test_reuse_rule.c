@@ -10,8 +10,6 @@
 
 #include <math.h>
 
-static constexpr WSModShadowReuseWish AS_USUAL = WSMOD_SHADOW_REUSE_AS_USUAL;
-
 /// A camera at a place, turned about the vertical.
 ///
 /// @param degrees  How far it is turned.
@@ -29,47 +27,24 @@ static WSModShadowReuseCamera camera_at(const float degrees, const float x) {
 static void test_every_second() {
     WSModShadowReuse reuse = {};
     const WSModShadowReuseCamera camera = camera_at(30.0f, 0.0f);
-    double now = 1000.0;
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_DRAWN_IN_TURN); // none drawn yet
+    CHECK(wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_DRAWN_IN_TURN); // none drawn yet
     for (int i = 0; i < 5; i++) {
-        now += 13.0;
-        CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_REUSED);
-        now += 13.0;
-        CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_DRAWN_IN_TURN);
+        CHECK(wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED);
+        CHECK(wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_DRAWN_IN_TURN);
     }
-    now += 13.0;
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, false, AS_USUAL) == WSMOD_SHADOW_DRAWN_IN_TURN);
-    now += 13.0;
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_REUSED); // that frame drew one
+    CHECK(wsmod_reuse_rule_step(&reuse, &camera, false) == WSMOD_SHADOW_DRAWN_IN_TURN);
+    CHECK(wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED); // that frame drew one
 }
 
-/// A map too old is drawn again, which at a low frame rate is every frame; so is one from the future (another clock).
-static void test_age() {
-    const WSModShadowReuseCamera camera = camera_at(0.0f, 0.0f);
-    WSModShadowReuse reuse = {};
-    double now = 0.0;
-    (void)wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL);
-    for (int i = 0; i < 4; i++) {
-        now += 25.0; // 40 frames a second
-        CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_DRAWN_TOO_OLD);
-    }
-    now += 20.0; // 50 frames a second
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_REUSED);
-    now += 20.0;
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_DRAWN_IN_TURN);
-    now -= 5.0;
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_DRAWN_TOO_OLD);
-}
-
-/// What the rule does in the frame after a map was drawn, 13 ms later.
+/// What the rule does in the frame after a map was drawn.
 ///
 /// @param drawn  The camera it was drawn for.
 /// @param then   The next frame's.
 /// @return The answer.
 static WSModShadowReuseAnswer after(const WSModShadowReuseCamera drawn, const WSModShadowReuseCamera then) {
     WSModShadowReuse reuse = {};
-    (void)wsmod_reuse_rule_step(&reuse, &drawn, 0.0, true, AS_USUAL);
-    return wsmod_reuse_rule_step(&reuse, &then, 13.0, true, AS_USUAL);
+    (void)wsmod_reuse_rule_step(&reuse, &drawn, true);
+    return wsmod_reuse_rule_step(&reuse, &then, true);
 }
 
 /// A camera that turned, moved or zoomed far draws the map again, as one that makes no sense does; a small change does
@@ -95,68 +70,43 @@ static void test_camera() {
 /// The turn is measured from the frame the map was drawn in, and drawing it for the camera starts the turns again.
 static void test_turning() {
     WSModShadowReuse reuse = {};
-    double now = 0.0;
     unsigned reused = 0;
-    for (int i = 0; i < 100; i++) { // 4 degrees a frame: every frame draws
-        const WSModShadowReuseCamera camera = camera_at(4.0f * (float)i, 0.0f);
-        reused += wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_REUSED;
-        now += 13.0;
-    }
-    CHECK(reused == 0);
     for (int i = 0; i < 100; i++) { // 1 degree a frame: every second one
-        const WSModShadowReuseCamera camera = camera_at(400.0f + (float)i, 0.0f);
-        reused += wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL) == WSMOD_SHADOW_REUSED;
-        now += 13.0;
+        const WSModShadowReuseCamera camera = camera_at((float)i, 0.0f);
+        reused += wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED;
     }
-    CHECK(reused == 50 || reused == 49);
+    CHECK(reused == 50);
 }
 
-/// A wish has a map that is too old used again, and only a need one the camera turned from; never one that is not
-/// there, nor twice in a row.
-static void test_wish() {
-    const WSModShadowReuseCamera camera = camera_at(0.0f, 0.0f);
-    const WSModShadowReuseCamera turned = camera_at(10.0f, 0.0f);
-    static constexpr WSModShadowReuseWish WANTED = WSMOD_SHADOW_REUSE_WANTED;
-    static constexpr WSModShadowReuseWish NEEDED = WSMOD_SHADOW_REUSE_NEEDED;
+/// In a long fast turn the map is used again after every WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA frames of its own, once,
+/// but not if it is not there; and a turn that was over before starts the count again.
+static void test_long_turn() {
     WSModShadowReuse reuse = {};
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, 0.0, true, NEEDED) == WSMOD_SHADOW_DRAWN_IN_TURN); // none drawn yet
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, 30.0, false, NEEDED) == WSMOD_SHADOW_DRAWN_IN_TURN);
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, 60.0, true, WANTED) == WSMOD_SHADOW_REUSED_AS_WISHED);
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, 90.0, true, NEEDED) == WSMOD_SHADOW_DRAWN_IN_TURN);
-    CHECK(wsmod_reuse_rule_step(&reuse, &turned, 120.0, true, WANTED) == WSMOD_SHADOW_DRAWN_TOO_OLD);
-    CHECK(wsmod_reuse_rule_step(&reuse, &camera, 133.0, true, WANTED) == WSMOD_SHADOW_DRAWN_CAMERA);
-    CHECK(wsmod_reuse_rule_step(&reuse, &turned, 146.0, true, NEEDED) == WSMOD_SHADOW_REUSED_AS_WISHED);
-    CHECK(wsmod_reuse_rule_step(&reuse, &turned, 159.0, true, AS_USUAL) == WSMOD_SHADOW_DRAWN_IN_TURN);
-    CHECK(wsmod_reuse_rule_step(&reuse, &turned, 172.0, true, WANTED) == WSMOD_SHADOW_REUSED); // it would be anyway
-}
-
-/// Slow after half a second at 40 frames a second, and no longer once it is faster for a while; a hitch, or a camera
-/// that turns fast, is not slow.
-static void test_slow() {
-    const WSModShadowReuseCamera camera = camera_at(0.0f, 0.0f);
-    WSModShadowReuse reuse = {};
-    double now = 0.0;
-    for (int i = 0; i < 40; i++) {
-        now += i % 10 == 9 ? 150.0 : 13.0; // every tenth frame a hitch
-        const WSModShadowReuseCamera turning = camera_at(5.0f * (float)i, 0.0f);
-        (void)wsmod_reuse_rule_step(&reuse, &turning, now, true, AS_USUAL);
-        CHECK(!reuse.slow);
+    float turned = 0.0f;
+    unsigned drawn = 0;
+    unsigned most = 0;
+    unsigned reused = 0;
+    for (int i = 0; i < 240; i++) { // 4 degrees a frame
+        turned += 4.0f;
+        const WSModShadowReuseCamera camera = camera_at(turned, 0.0f);
+        if (wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED) {
+            reused++;
+            drawn = 0;
+        }
+        else {
+            drawn++;
+            most = drawn > most ? drawn : most;
+        }
     }
+    CHECK(most == WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA + 1 && reused == 20); // and the one after it, in turn
     for (int i = 0; i < 30; i++) {
-        now += 25.0;
-        (void)wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL);
+        turned += 4.0f;
+        const WSModShadowReuseCamera camera = camera_at(turned, 0.0f);
+        CHECK(wsmod_reuse_rule_step(&reuse, &camera, false) == WSMOD_SHADOW_DRAWN_IN_TURN);
     }
-    CHECK(reuse.slow);
-    for (int i = 0; i < 10; i++) {
-        now += 13.0;
-        (void)wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL);
-    }
-    CHECK(reuse.slow); // not yet
-    for (int i = 0; i < 50; i++) {
-        now += 13.0;
-        (void)wsmod_reuse_rule_step(&reuse, &camera, now, true, AS_USUAL);
-    }
-    CHECK(!reuse.slow);
+    const WSModShadowReuseCamera still = camera_at(turned, 0.0f);
+    CHECK(wsmod_reuse_rule_step(&reuse, &still, true) == WSMOD_SHADOW_REUSED);
+    CHECK(reuse.for_camera == 0);
 }
 
 /// Runs the tests.
@@ -164,10 +114,8 @@ static void test_slow() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_every_second();
-    test_age();
     test_camera();
     test_turning();
-    test_wish();
-    test_slow();
+    test_long_turn();
     return check_report();
 }

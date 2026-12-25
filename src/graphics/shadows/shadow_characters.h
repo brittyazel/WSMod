@@ -23,10 +23,8 @@
 // holds nothing but the trees, and the game gives what stands in their shade no shadow at all (game/scene_view gives it
 // one here): that is where this map is needed. It is drawn in each of those frames (in every second of them, a big
 // character walking by was shaded by where it had been, all of it, and flickered). Its draws are recorded on several
-// threads where parallel_draws draws the passes: they do not depend on their order, as the game's map's do not. At a
-// low frame rate the game's map is drawn every frame, and this one only every tenth of a second (scenery_age): the
-// characters farther off, whose shadows the game's map has where they are now, would have a second one trailing behind,
-// so they are left out of it. It is forgotten when it gets too old.
+// threads where parallel_draws draws the passes: they do not depend on their order, as the game's map's do not. It is
+// forgotten when none of those frames comes any more.
 //
 // The filter (filter_ps) takes the darkest of the three maps. A shadow from either of ours darkens the sky's light too,
 // so it shows where a tree already takes the sun; the scenery's less, the higher above the ground what casts it is.
@@ -39,7 +37,6 @@
 #ifndef WSMOD_SHADOW_CHARACTERS_H
 #define WSMOD_SHADOW_CHARACTERS_H
 
-#include "reuse_rule.h"
 #include "shadow_filter.h"
 
 #define COBJMACROS
@@ -72,18 +69,6 @@ void wsmod_shadow_characters_map_bound();
 ///
 /// @return True while they are.
 [[nodiscard]] bool wsmod_shadow_characters_drawing();
-
-/// Whether a frame that uses the game's map again is wanted, as the scenery map was not drawn for long: it is drawn
-/// only in those.
-///
-/// @return What to ask reuse_rule.
-[[nodiscard]] WSModShadowReuseWish wsmod_shadow_characters_wish();
-
-/// Call once the rule has answered.
-///
-/// @param wished  Whether the game's map is used again only because it was wished for.
-/// @param slow    Whether the frame rate has been low for a while.
-void wsmod_shadow_characters_answered(bool wished, bool slow);
 
 /// Call before each such draw: our targets, viewport and rasterizer state bound, unless they still are.
 ///

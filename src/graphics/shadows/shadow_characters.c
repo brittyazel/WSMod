@@ -8,7 +8,7 @@
 #include "close_up.h"
 #include "pass_items.h"
 #include "raster_states.h"
-#include "scenery_age.h"
+#include "reuse_rule.h"
 #include "shadow_sizes.h"
 #include "shadow_switch.h"
 
@@ -60,11 +60,13 @@ static constexpr MapKind SCENERY = {
         .name = "scenery", .size_m = 80.0f, .edge_m = 8.0f, .above_m = WSMOD_SCENERY_ABOVE_M, .below_m = 75.0f, .held = true,
         .flattened = false, .depth_bias = 10,
     };
+/// The scenery map is drawn in the frames that use the game's again, and reuse_rule lets no more than this many in a row
+/// draw the game's. After more there are none (the reuse is switched off, or nothing near the player casts a shadow):
+/// what it holds is forgotten then, or its shadows would stay where the player was.
+static constexpr unsigned SCENERY_MOST_MAPS = WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA + 2;
 /// How far what a character holds or wears may reach out of its box.
 static constexpr float HELD_M = 1.0f;
 
-/// The models' draw (FUN_1403283c0): the address their handler's vtable has. (Its bytes are not checked: by now they
-/// may be parallel_draws' hook. An item whose handler has another address is left alone.)
 /// Where the model renderer keeps the matrix to clip space its draws use (row vectors, from view space).
 static constexpr size_t RENDERER_TO_CLIP = 0x590;
 
@@ -89,9 +91,8 @@ static Map g_characters = {.kind = &CHARACTERS};
 static Map g_scenery = {.kind = &SCENERY};
 static bool g_made; ///< Making them was tried,
 static bool g_broken; ///< and failed.
-static WSModSceneryAge g_scenery_age;
+static unsigned g_maps_since; ///< How often the game drew its own map since the scenery map was drawn.
 static float g_held_height = INFINITY; ///< What the scenery map's depths are counted from (MapKind's `held`).
-static bool g_slow; ///< The frame rate has been low for a while: characters farther off stay out of the scenery map.
 /// The top-left of the viewport the game draws its map through, as a part of its size.
 static float g_drawn_at[2];
 
@@ -109,8 +110,6 @@ static bool g_map_clip_known;
 static bool g_alone;
 
 static WSModPassItems g_items;
-/// The items of the characters left out of the scenery map while g_slow.
-static WSModPassItems g_farther;
 /// The items of what flies, left out of the game's map while shadows show in the air: a lone bird drew a streak of
 /// shade across the sky, in the beams (godrays). What is in our maps has its shadow on the ground all the same.
 static WSModPassItems g_flyers;
@@ -254,29 +253,6 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
     return g_items.model_count > 0;
 }
 
-/// Takes the characters not wholly in the character map out of the pass, which is about to be drawn into the scenery
-/// map: wsmod_pass_items_give_back after it.
-///
-/// @param scene  The world's scene.
-/// @param head   Where the pass's list starts.
-/// @param mask   Which items are drawn.
-static void leave_out_farther(const uint8_t* scene, uint8_t* const* head, const uint32_t mask) {
-    // (what lies wholly in the character map was taken out before: its items have no mask now, and are not noted)
-    g_farther.model_count = 0;
-    const uint8_t* next;
-    for (const uint8_t* character = wsmod_pointer_at(scene + WSMOD_CHARACTER_LIST);
-         character && g_farther.model_count < WSMOD_PASS_ITEMS_MODELS; character = next) {
-        next = wsmod_pointer_at(character + WSMOD_CHARACTER_NEXT);
-        const uint8_t* model = wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL);
-        if (model) {
-            const WSModPassItemsModel wanted = {.model = model, .only_later = true};
-            g_farther.models[g_farther.model_count] = wanted;
-            g_farther.model_count++;
-        }
-    }
-    wsmod_pass_items_take(&g_farther, head, mask, wsmod_game_image_rva_to_ptr(WSMOD_MODEL_DRAW_RVA, 1));
-}
-
 /// Remembers the targets bound now as the game's, in place of those remembered before, and binds the map being
 /// drawn.
 ///
@@ -383,7 +359,7 @@ static void draw_scenery(void* queue, const int32_t pass, const uint32_t mask, c
     constexpr float everywhere[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     memcpy(g_scenery.used, everywhere, sizeof g_scenery.used);
     g_scenery.drawing++;
-    wsmod_scenery_age_drawn(&g_scenery_age, GetTickCount64());
+    g_maps_since = 0;
 }
 
 /// Logs that something flying was left out, the first time.
@@ -416,7 +392,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     memcpy(to_clip, scene + WSMOD_SCENE_TO_CLIP, sizeof to_clip);
     if (!g_alone) {
         // the game's map is drawn anew, placed again: what the scenery map holds is looked up from the new one
-        const bool too_old = wsmod_scenery_age_map_drawn(&g_scenery_age, GetTickCount64());
+        const bool too_old = ++g_maps_since > SCENERY_MOST_MAPS;
         float at[3];
         g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() && wsmod_world_player_place(at) &&
             wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip, at);
@@ -437,11 +413,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         note_flyers();
     }
     if (g_alone && g_items.renderer) {
-        if (g_slow) {
-            leave_out_farther(scene, head, mask);
-        }
         draw_scenery(queue, pass, mask, to_clip);
-        wsmod_pass_items_give_back(&g_farther);
     }
     return draw_rest;
 }
@@ -543,20 +515,6 @@ void wsmod_shadow_characters_map_bound() {
 /// g_drawing.
 bool wsmod_shadow_characters_drawing() {
     return g_drawing != nullptr;
-}
-
-/// By the map's age, if such a frame could draw it (characters_begin).
-WSModShadowReuseWish wsmod_shadow_characters_wish() {
-    const bool could = g_on && g_characters.holds;
-    return could ? wsmod_scenery_age_wish(&g_scenery_age, GetTickCount64()) : WSMOD_SHADOW_REUSE_AS_USUAL;
-}
-
-/// Keeps both.
-void wsmod_shadow_characters_answered(const bool wished, const bool slow) {
-    g_slow = slow;
-    if (wished) {
-        wsmod_scenery_age_given(&g_scenery_age, GetTickCount64());
-    }
 }
 
 /// The viewport of either map.

@@ -234,7 +234,6 @@ graphics_sources = files(
     'src/graphics/shadows/blob_draws.c',
     'src/graphics/shadows/raster_states.c',
     'src/graphics/shadows/reuse_rule.c',
-    'src/graphics/shadows/scenery_age.c',
     'src/graphics/shadows/shadow_reuse.c',
     'src/graphics/shadows/options.c',
     'src/graphics/shadows/shadows.c',

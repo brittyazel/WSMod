@@ -189,8 +189,6 @@ host_tests = [
      files(src / 'graphics/shadows/pass_items.c')],
     ['shadows/reuse_rule', 'graphics/shadows/test_reuse_rule.c',
      files(src / 'graphics/shadows/reuse_rule.c')],
-    ['shadows/scenery_age', 'graphics/shadows/test_scenery_age.c',
-     files(src / 'graphics/shadows/scenery_age.c', src / 'graphics/shadows/reuse_rule.c')],
     ['ssao/options', 'graphics/ssao/test_options.c',
      files(src / 'graphics/ssao/options.c')],
     ['ssao/rounds', 'graphics/ssao/test_rounds.c',
