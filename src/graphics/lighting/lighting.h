@@ -10,7 +10,7 @@
 // (highlight_start_percent), and the bloom's first step (Downsample1_2PS#1), which decides how bright the light may be
 // that the bloom gets (bloom_limit_percent). While the file wsmod\lighting_off is there the lights are the game's and
 // both cut off at 1 as it does, to compare. debug_tune reads the settings from a file while the game runs (tune_file).
-// debug_show_clipped paints the light 8 bits would cut off, debug_log_clipped logs how much of the picture it is.
+// debug_show_clipped paints the light 8 bits would cut off.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

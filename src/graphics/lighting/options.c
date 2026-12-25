@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-const char* const WSMOD_LIGHTING_KEYS[] = {"debug_show_clipped", "debug_log_clipped", "debug_tune", nullptr};
+const char* const WSMOD_LIGHTING_KEYS[] = {"debug_show_clipped", "debug_tune", nullptr};
 
 /// The keys of the file debug_tune reads.
 static const char* const TUNE_KEYS[] = {
@@ -84,7 +84,6 @@ bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOp
     out->highlight_start_percent = WSMOD_LIGHTING_DEFAULT_HIGHLIGHT_START_PERCENT;
     out->bloom_limit_percent = WSMOD_LIGHTING_DEFAULT_BLOOM_LIMIT_PERCENT;
     return wsmod_ini_section_flag(section, "debug_show_clipped", &out->debug_show_clipped, err, err_size) &&
-        wsmod_ini_section_flag(section, "debug_log_clipped", &out->debug_log_clipped, err, err_size) &&
         wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
 }
 

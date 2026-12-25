@@ -133,8 +133,6 @@ host_tests = [
      files(src / 'graphics/godrays/beam_height.c')],
     ['godrays/options', 'graphics/godrays/test_options.c',
      files(src / 'graphics/godrays/options.c')],
-    ['lighting/clip_stats', 'graphics/lighting/test_clip_stats.c',
-     files(src / 'graphics/lighting/clip_stats.c')],
     ['distance_render/bc1', 'graphics/distance_render/test_bc1.c',
      files(src / 'graphics/distance_render/bc1.c')],
     ['distance_render/fog_shader', 'graphics/distance_render/test_fog_shader.c',

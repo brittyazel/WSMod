@@ -9,8 +9,6 @@
 #ifndef WSMOD_D3D11_THREAD_GROUPS_H
 #define WSMOD_D3D11_THREAD_GROUPS_H
 
-/// Pixels, each way, that clip_cs (lighting) counts.
-#define WSMOD_CLIP_GROUP_PIXELS 16
 /// Cells, each way, that reduce_cs (occlusion_cull) works out.
 #define WSMOD_REDUCE_GROUP_CELLS 8
 

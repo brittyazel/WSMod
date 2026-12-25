@@ -1,5 +1,5 @@
 // lighting.hlsl - the lighting feature's shaders: the game's last colour pass (WorldPS) and the first step of its bloom
-// (Downsample1_2PS#1) again, and counting the light
+// (Downsample1_2PS#1) again, and the sky's
 //
 // The light target is 16-bit float here, so what it holds can be brighter than 1. WorldPS works out the final picture
 // from it: these do what the game's two variants do, with the brightest colours rolled off below 1 rather than cut off
@@ -11,7 +11,6 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "../../platform/d3d11/thread_groups.h"
 #include "../../platform/game/shading.h"
 
 // the light, the bloom and (one variant) the colour-grading table, in the game's slots
@@ -56,14 +55,6 @@ static const float PALE_FULL = 0.7;
 
 // above this, 8 bits would have rounded down to white (half a step of 1/255 above it)
 static const float WHITE = 1.0 + 0.5 / 255.0;
-// below this, light counts as negative (half a step under black)
-static const float BLACK = -0.5 / 255.0;
-
-// clip_cs's counts: eight 32-bit values, laid out as WSModClipCounts
-RWByteAddressBuffer counts : register(u0);
-static const uint COUNTERS = 7;
-groupshared uint group_counts[COUNTERS];
-groupshared uint group_peak; // a float's bits: positive floats sort as their bits do
 
 // what the vertex shader (DefaultVS) hands on, in the order the game's has it
 struct Input {
@@ -245,56 +236,4 @@ float4 world_show_ps(Input input) : SV_Target {
 float4 world_graded_show_ps(Input input) : SV_Target {
     const float4 light = light_texture.Sample(light_sampler, input.uv);
     return paint(finish(look_up(roll_off(grade(light.rgb, input.uv))), light.a), light.rgb);
-}
-
-// counts the light target's pixels by brightness, 16 by 16 at a time: each group adds up its own, then adds that to
-// the buffer (zeroed before the dispatch)
-//
-// @param pixel  The pixel.
-// @param index  The pixel's number in its group.
-[numthreads(WSMOD_CLIP_GROUP_PIXELS, WSMOD_CLIP_GROUP_PIXELS, 1)]
-void clip_cs(uint3 pixel : SV_DispatchThreadID, uint index : SV_GroupIndex) {
-    if (index < COUNTERS) {
-        group_counts[index] = 0;
-    }
-    if (index == 0) {
-        group_peak = 0;
-    }
-    GroupMemoryBarrierWithGroupSync();
-
-    uint2 size;
-    light_texture.GetDimensions(size.x, size.y);
-    if (all(pixel.xy < size)) {
-        const float3 light = light_texture.Load(int3(pixel.xy, 0)).rgb;
-        InterlockedAdd(group_counts[0], 1);
-        if (is_invalid(light)) {
-            InterlockedAdd(group_counts[5], 1);
-        } else {
-            if (any(light < BLACK)) {
-                InterlockedAdd(group_counts[6], 1);
-            }
-            const float brightness = max(brightest(light), 0);
-            InterlockedMax(group_peak, asuint(brightness));
-            if (brightness > WHITE) {
-                InterlockedAdd(group_counts[1], 1);
-            }
-            if (brightness > 1.25) {
-                InterlockedAdd(group_counts[2], 1);
-            }
-            if (brightness > 2) {
-                InterlockedAdd(group_counts[3], 1);
-            }
-            if (brightness > 4) {
-                InterlockedAdd(group_counts[4], 1);
-            }
-        }
-    }
-    GroupMemoryBarrierWithGroupSync();
-
-    if (index < COUNTERS) {
-        counts.InterlockedAdd(index * 4, group_counts[index]);
-    }
-    if (index == 0) {
-        counts.InterlockedMax(COUNTERS * 4, group_peak);
-    }
 }

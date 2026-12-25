@@ -6,7 +6,6 @@
 
 #include "lighting.h"
 
-#include "clip_count.h"
 #include "game_lights.h"
 #include "light_targets.h"
 #include "lighting_shaders.h"
@@ -160,12 +159,10 @@ static void renew_constants(ID3D11DeviceContext* c) {
 }
 
 /// Once a frame, at the last colour pass: looks for the off switches' files and debug_tune's, and whether the player is
-/// in the world, and counts the light (debug_log_clipped).
+/// in the world.
 ///
-/// @param c      The game's immediate context.
-/// @param light  A view of the light target.
-/// @param desc   The light target.
-static void frame_lit(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light, const D3D11_TEXTURE2D_DESC* desc) {
+/// @param c  The game's immediate context.
+static void frame_lit(ID3D11DeviceContext* c) {
     const uint64_t now_ms = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("lighting: %s", g_off_switch.on
@@ -200,7 +197,6 @@ static void frame_lit(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light, c
         g_day = day;
         renew_constants(c);
     }
-    wsmod_clip_count_frame(light, desc->Width, desc->Height);
 }
 
 /// What to draw the sky with.
@@ -240,7 +236,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     ID3D11PixelShader* ours = nullptr;
     if (texture && desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT) {
         if (which != SHADER_BLOOM) {
-            frame_lit(c, light, &desc);
+            frame_lit(c);
         }
         ours = g_shaders[which];
     }
@@ -273,12 +269,11 @@ static void make_shader(ID3D11Device* device, const GameShader which, const void
     }
 }
 
-/// When the game makes its device: the constants, our shaders (the ones that paint, with debug_show_clipped) and what
-/// counting needs. Without the constants no shader is made: they would read a start of 0 and dim everything.
+/// When the game makes its device: the constants, our shaders (the ones that paint, with debug_show_clipped). Without the constants no shader is made: they would read a start of 0 and dim everything.
 ///
 /// @param device     The game's device.
-/// @param immediate  Its immediate context.
-static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
+/// @param immediate  Not used.
+static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
     g_settings = make_constants(device, false);
     g_original = make_constants(device, true);
     if (g_settings && g_original) {
@@ -293,9 +288,6 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
             make_shader(device, SHADER_WORLD, lighting_world_ps, sizeof lighting_world_ps);
             make_shader(device, SHADER_WORLD_GRADED, lighting_world_graded_ps, sizeof lighting_world_graded_ps);
         }
-    }
-    if (g_options.debug_log_clipped && wsmod_clip_count_init(device, immediate)) {
-        wsmod_log("lighting: counting the light brighter than white, logged every 10 seconds");
     }
 }
 
@@ -346,10 +338,9 @@ static void apply(const WSModIniSection* settings) {
     if (wsmod_room_glow_install()) {
         wsmod_log("lighting: light glows in rooms from %u%% of what it takes outdoors on", g_options.room_glow_start_percent);
     }
-    wsmod_log("lighting: on, colours above %u%% of white rolled off, bloom from light up to %u%% of white%s%s%s",
+    wsmod_log("lighting: on, colours above %u%% of white rolled off, bloom from light up to %u%% of white%s%s",
               g_options.highlight_start_percent, g_options.bloom_limit_percent,
               g_options.debug_show_clipped ? ", debug_show_clipped (yellow, orange, red, magenta: light cut off)" : "",
-              g_options.debug_log_clipped ? ", debug_log_clipped" : "",
               g_options.debug_tune ? ", debug_tune (wsmod\\lighting_tune.txt)" : "");
 }
 

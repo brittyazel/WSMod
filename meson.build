@@ -199,8 +199,6 @@ graphics_sources = files(
     'src/graphics/godrays/beam_passes.c',
     'src/graphics/godrays/godrays.c',
     'src/graphics/godrays/options.c',
-    'src/graphics/lighting/clip_count.c',
-    'src/graphics/lighting/clip_stats.c',
     'src/graphics/lighting/game_lights.c',
     'src/graphics/lighting/light_balance.c',
     'src/graphics/lighting/light_targets.c',

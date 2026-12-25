@@ -39,7 +39,6 @@ SHADERS = [
         ('bloom_ps', 'ps_4_0', 'lighting_bloom_ps'),
         ('sky_ps', 'ps_4_0', 'lighting_sky_ps'),
         ('sky_haze_ps', 'ps_4_0', 'lighting_sky_haze_ps'),
-        ('clip_cs', 'cs_5_0', 'lighting_clip_cs'),
     ]),
     ('src/graphics/ssao/assao.hlsl', 'src/graphics/ssao/assao_shaders.h', [
         ('split_ps', 'ps_5_0', 'assao_split_ps'),

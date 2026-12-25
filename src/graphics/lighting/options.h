@@ -37,7 +37,6 @@ typedef struct {
     uint32_t highlight_start_percent; ///< Colours brighter than this are rolled off; 100: none, cut off at white.
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
     bool debug_show_clipped; ///< Paint each pixel whose light the game's 8-bit targets would have cut off.
-    bool debug_log_clipped; ///< Log how much of the picture that is, every 10 seconds.
     bool debug_tune; ///< Read other values for the light from wsmod\lighting_tune.txt while the game runs.
 } WSModLightingOptions;
 
@@ -99,8 +98,6 @@ typedef struct {
     "# yes = paint what the game's 8-bit light would have cut off: yellow up to 1.25 times white, orange up to 2,\n" \
     "# red up to 4, magenta above, and cyan for values that are not numbers\n" \
     "debug_show_clipped = no\n" \
-    "# yes = log how much of the picture that is, every 10 seconds\n" \
-    "debug_log_clipped = no\n" \
     "# yes = read other values for the light from wsmod\\lighting_tune.txt while the game runs, to work on them\n" \
     "# (lines like sun_from_sky_percent = 40)\n" \
     "debug_tune = no\n"

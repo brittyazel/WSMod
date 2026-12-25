@@ -34,14 +34,12 @@ static void test_options() {
 
     WSModLightingOptions options;
     CHECK(read_options("lighting", "", read_lighting, &options, err, sizeof err) && !options.debug_show_clipped &&
-        !options.debug_log_clipped && !options.debug_tune);
+        !options.debug_tune);
     CHECK(rejects("lighting", read_lighting, "debug_show_clipped = maybe\n", "line 2: debug_show_clipped"));
     CHECK(read_options("lighting", "debug_show_clipped = yes\n", read_lighting, &options, err, sizeof err) &&
-        options.debug_show_clipped && !options.debug_log_clipped && !options.debug_tune);
-    CHECK(read_options("lighting", "debug_log_clipped = yes\n", read_lighting, &options, err, sizeof err) &&
-        !options.debug_show_clipped && options.debug_log_clipped && !options.debug_tune);
+        options.debug_show_clipped && !options.debug_tune);
     CHECK(read_options("lighting", "debug_tune = yes\n", read_lighting, &options, err, sizeof err) &&
-        !options.debug_show_clipped && !options.debug_log_clipped && options.debug_tune);
+        !options.debug_show_clipped && options.debug_tune);
 }
 
 /// How the light looks, which the section cannot change, not even with a value out of range.

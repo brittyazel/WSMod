@@ -1,5 +1,5 @@
 // occlusion_cull_shaders.h - compiled from occlusion_cull.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: fcc4ee955d96852e0b6db56153c7bc8320d3c42a3464fa8d41b622e30804070e
+// Made from: 558193cd4a64fd23e3a0c97b9a5b66c57d9641349962464673aeae18fddcd377
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
