@@ -16,37 +16,10 @@ static constexpr float NEAR_METRES = 0.1f;
 static constexpr float HIDDEN_MARGIN_SHARE = 0.02f;
 /// ...plus this many metres.
 static constexpr float HIDDEN_MARGIN_METRES = 0.5f;
-/// Two plane normals are the same if their dot product is at least this (about 2.5 degrees apart).
-static constexpr double SAME_NORMAL = 0.999;
-/// Two planes with the same normal are the same if their distances differ by at most this many metres...
-static constexpr double SAME_DISTANCE_METRES = 0.5;
-/// ...plus this share of the distance (the world's coordinates run to several thousand metres).
-static constexpr double SAME_DISTANCE_SHARE = 0.001;
-/// How far apart (in depth-buffer units) the depth scale may put a point it was not worked out from.
-static constexpr double DEPTH_SCALE_TOLERANCE = 1e-4;
-
-/// Row by column, in float.
-void wsmod_occlusion_multiply(const WSModOcclusionMatrix* first, const WSModOcclusionMatrix* second,
-                              WSModOcclusionMatrix* out) {
-    for (int row = 0; row < 4; row++) {
-        for (int column = 0; column < 4; column++) {
-            float sum = 0.0f;
-            for (int k = 0; k < 4; k++) {
-                sum += first->m[row][k] * second->m[k][column];
-            }
-            out->m[row][column] = sum;
-        }
-    }
-}
-
-/// Swaps rows and columns.
-void wsmod_occlusion_transpose(const WSModOcclusionMatrix* matrix, WSModOcclusionMatrix* out) {
-    for (int row = 0; row < 4; row++) {
-        for (int column = 0; column < 4; column++) {
-            out->m[row][column] = matrix->m[column][row];
-        }
-    }
-}
+/// How far a perspective camera's numbers may be from what they should be: its w from metres (a share), and how much
+/// its depth may change to the side (in depth-buffer units, for each metre of the way ahead).
+static constexpr double PERSPECTIVE_TOLERANCE = 1e-3;
+static constexpr double SIDEWAYS_TOLERANCE = 1e-4;
 
 /// Inverts a matrix with cofactors, in double precision.
 ///
@@ -101,171 +74,36 @@ static bool invert_double(const WSModOcclusionMatrix* matrix, double out[16]) {
     return true;
 }
 
-/// Inverts in double precision, then rounds to floats.
-bool wsmod_occlusion_invert(const WSModOcclusionMatrix* matrix, WSModOcclusionMatrix* out) {
-    double inverse[16];
-    if (!invert_double(matrix, inverse)) {
-        return false;
-    }
-    for (int i = 0; i < 16; i++) {
-        out->m[i / 4][i % 4] = (float)inverse[i];
-    }
-    return true;
-}
-
-/// One of the matrix's columns: what a point's x, y, z or w comes from (point . column).
-///
-/// @param matrix  The matrix.
-/// @param column  Which (0 x, 1 y, 2 z, 3 w).
-/// @param out     Receives its four numbers.
-static void column_of(const WSModOcclusionMatrix* matrix, const int column, double out[4]) {
-    for (int row = 0; row < 4; row++) {
-        out[row] = matrix->m[row][column];
-    }
-}
-
-/// Scales a plane so that its normal is one long.
-///
-/// @param plane  The plane (normal, then distance), changed.
-/// @return False if its normal is (nearly) nothing.
-static bool normalise_plane(double plane[4]) {
-    const double length = sqrt(plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]);
-    if (!(length > 1e-12)) {
-        return false;
-    }
-    for (int i = 0; i < 4; i++) {
-        plane[i] /= length;
-    }
-    return true;
-}
-
-/// Whether two planes, each with a normal one long, are the same plane, facing either way.
-///
-/// @param a  One plane.
-/// @param b  The other.
-/// @return True if they are.
-static bool same_plane(const double a[4], const double b[4]) {
-    const double facing = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    if (fabs(facing) < SAME_NORMAL) {
-        return false;
-    }
-    const double b_distance = facing > 0.0 ? b[3] : -b[3];
-    return fabs(a[3] - b_distance) <= SAME_DISTANCE_METRES + SAME_DISTANCE_SHARE * fabs(a[3]);
-}
-
-/// Works out the six planes of the matrix's frustum and compares them with each of the game's.
-uint32_t wsmod_occlusion_planes_matched(const WSModOcclusionMatrix* view_projection, const float planes[6][4]) {
-    double x[4];
-    double y[4];
-    double z[4];
-    double w[4];
-    column_of(view_projection, 0, x);
-    column_of(view_projection, 1, y);
-    column_of(view_projection, 2, z);
-    column_of(view_projection, 3, w);
-    // inside: -w <= x <= w, -w <= y <= w, 0 <= z <= w
-    double own[6][4];
-    for (int i = 0; i < 4; i++) {
-        own[0][i] = w[i] + x[i];
-        own[1][i] = w[i] - x[i];
-        own[2][i] = w[i] + y[i];
-        own[3][i] = w[i] - y[i];
-        own[4][i] = z[i];
-        own[5][i] = w[i] - z[i];
-    }
-    bool usable[6];
-    for (int i = 0; i < 6; i++) {
-        usable[i] = normalise_plane(own[i]);
-    }
-    uint32_t matched = 0;
-    for (int g = 0; g < 6; g++) {
-        double game[4] = {planes[g][0], planes[g][1], planes[g][2], planes[g][3]};
-        if (!normalise_plane(game)) {
-            continue;
-        }
-        for (int i = 0; i < 6; i++) {
-            if (usable[i] && same_plane(game, own[i])) {
-                matched++;
-                break;
-            }
-        }
-    }
-    return matched;
-}
-
-/// The depth-buffer value and the distance in front of the camera of a point.
-///
-/// @param view_projection  The camera.
-/// @param point            The point (x, y, z).
-/// @param depth            Receives z / w.
-/// @return w: metres in front of the camera.
-static double depth_of(const WSModOcclusionMatrix* view_projection, const double point[3], double* depth) {
-    double z = view_projection->m[3][2];
-    double w = view_projection->m[3][3];
-    for (int i = 0; i < 3; i++) {
-        z += point[i] * view_projection->m[i][2];
-        w += point[i] * view_projection->m[i][3];
-    }
-    *depth = z / w;
-    return w;
-}
-
-/// Takes two points straight ahead of the camera, 10 and 100 m out, solves depth = a + b / metres from them, and
-/// checks it on two more: one 1,000 m ahead and one off to the side.
+/// A point's depth is z / w, both sums over the point's coordinates. In a perspective camera w is the distance ahead,
+/// and z is that times a, plus b: so z's column of the matrix is w's times a, but for b in its last number.
 bool wsmod_occlusion_depth_scale(const WSModOcclusionMatrix* view_projection, WSModOcclusionDepthScale* out) {
-    double ahead[4];
-    column_of(view_projection, 3, ahead); // w grows fastest along its xyz
-    const double length = sqrt(ahead[0] * ahead[0] + ahead[1] * ahead[1] + ahead[2] * ahead[2]);
-    if (!(length > 1e-12)) {
+    const float (*m)[4] = view_projection->m;
+    double ahead_squared = 0.0; // of w's column: how much w grows for a metre ahead
+    double shared = 0.0;
+    for (int axis = 0; axis < 3; axis++) {
+        const double z = m[axis][2];
+        const double w = m[axis][3];
+        ahead_squared += w * w;
+        shared += z * w;
+    }
+    if (!(fabs(sqrt(ahead_squared) - 1.0) < PERSPECTIVE_TOLERANCE)) {
         return false;
     }
-    const double metres[3] = {10.0, 100.0, 1000.0};
-    double depths[3];
-    for (int i = 0; i < 3; i++) {
-        const double along = (metres[i] - ahead[3]) / length;
-        const double point[3] = {ahead[0] / length * along, ahead[1] / length * along, ahead[2] / length * along};
-        const double w = depth_of(view_projection, point, &depths[i]);
-        if (!(fabs(w - metres[i]) < 1e-3 * metres[i])) {
+    const double a = shared / ahead_squared;
+    const double b = (double)m[3][2] - a * (double)m[3][3];
+    for (int axis = 0; axis < 3; axis++) {
+        if (!(fabs((double)m[axis][2] - a * (double)m[axis][3]) < SIDEWAYS_TOLERANCE)) {
             return false;
         }
     }
-    const double b = (depths[0] - depths[1]) / (1.0 / metres[0] - 1.0 / metres[1]);
-    const double a = depths[0] - b / metres[0];
-    if (!isfinite(a) || !isfinite(b) || fabs(b) < 1e-12) {
+    if (!isfinite(b) || fabs(b) < 1e-12) {
         return false;
-    }
-    if (fabs(a + b / metres[2] - depths[2]) > DEPTH_SCALE_TOLERANCE) {
-        return false;
-    }
-    // off to the side: any direction across the view, 30 m over at 100 m out
-    const double across_raw[3] = {ahead[1] - ahead[2], ahead[2] - ahead[0], ahead[0] - ahead[1]};
-    const double across_length = sqrt(across_raw[0] * across_raw[0] + across_raw[1] * across_raw[1] +
-        across_raw[2] * across_raw[2]);
-    if (across_length > 1e-12) {
-        const double along = (metres[1] - ahead[3]) / length;
-        double point[3];
-        for (int i = 0; i < 3; i++) {
-            point[i] = ahead[i] / length * along + across_raw[i] / across_length * 30.0;
-        }
-        double depth = 0.0;
-        const double w = depth_of(view_projection, point, &depth);
-        if (!(w > 0.0) || fabs(a + b / w - depth) > DEPTH_SCALE_TOLERANCE) {
-            return false;
-        }
     }
     out->a = a;
     out->b = b;
     // the far plane: the farther of the two ends of the buffer's range (with an infinite far plane, one end is
     // infinitely far)
-    const double at_zero = b / (0.0 - a);
-    const double at_one = b / (1.0 - a);
-    double far_metres = 0.0;
-    if (at_zero > far_metres) {
-        far_metres = at_zero;
-    }
-    if (at_one > far_metres) {
-        far_metres = at_one;
-    }
+    const double far_metres = fmax(b / (0.0 - a), b / (1.0 - a));
     out->far_metres = isfinite(far_metres) && far_metres < FLT_MAX ? (float)far_metres : FLT_MAX;
     return far_metres > 0.0;
 }

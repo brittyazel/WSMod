@@ -98,38 +98,6 @@ typedef enum {
     WSMOD_OCCLUSION_OFF_SCREEN, ///< It is not on the screen at all (the game's own test keeps such boxes now and then).
 } WSModOcclusionResult;
 
-/// Call to multiply two matrices: a point taken through `first`, then `second`.
-///
-/// @param first   The first.
-/// @param second  The second.
-/// @param out     Receives first * second (may not be either of them).
-void wsmod_occlusion_multiply(const WSModOcclusionMatrix* first, const WSModOcclusionMatrix* second,
-                              WSModOcclusionMatrix* out);
-
-/// Call to turn a matrix's rows into its columns.
-///
-/// @param matrix  The matrix.
-/// @param out     Receives it transposed (may not be `matrix`).
-void wsmod_occlusion_transpose(const WSModOcclusionMatrix* matrix, WSModOcclusionMatrix* out);
-
-/// Call to invert a matrix.
-///
-/// @param matrix  The matrix.
-/// @param out     Receives its inverse.
-/// @return False if it has none (or nearly none); `out` is then unchanged.
-[[nodiscard]] bool wsmod_occlusion_invert(const WSModOcclusionMatrix* matrix, WSModOcclusionMatrix* out);
-
-/// Call to check a camera matrix against the six planes the game culls with (its frustum: each plane's normal and
-/// distance, the inside on the side where normal . point + distance <= 0, as the game's FUN_14035bdf0 tests). Each of
-/// the game's planes counts once if one of the matrix's own (left, right, top, bottom, near, far) is the same plane,
-/// facing either way.
-///
-/// @param view_projection  The matrix.
-/// @param planes           The game's six planes, four floats each.
-/// @return How many of the game's planes the matrix has (0 to 6).
-[[nodiscard]] uint32_t wsmod_occlusion_planes_matched(const WSModOcclusionMatrix* view_projection,
-                                                      const float planes[6][4]);
-
 /// Call to find a perspective camera's depth scale.
 ///
 /// @param view_projection  The camera.

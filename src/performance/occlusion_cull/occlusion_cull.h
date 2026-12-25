@@ -7,13 +7,12 @@
 //
 // A box the game keeps that an earlier frame's depth says is hidden gets that answer: not in view. How it decides
 // (occlusion_map.h, depth_readback.h):
-// - FUN_14035fc90, the main camera's render of the world's scene, is hooked. On the way in, the scene's camera matrix
-//   is found (the one whose frustum is the planes the game culls with) and the newest depth grid read back is turned
-//   into a map for it, its rows split between the main thread and a pool of `threads` threads. When its main pass
-//   has drawn the G-buffer (the renderer helper's step to stage 1, hooked), this frame's depth buffer (the largest
-//   bound so far with a colour target of its own size, so never the shadow map) is shrunk and sent back for a later
-//   frame: only opaque things are in it then, never glass, water or particles drawn later. Where parallel_draws records
-//   every draw, none is bound by then, and the last frame's is taken (scene_depth).
+// - FUN_14035fc90, the main camera's render of the world's scene, is hooked. On the way in, the scene's camera
+//   (world.h) is read and the newest depth grid read back is turned into a map for it, its rows split between the
+//   main thread and a pool of `threads` threads. When its main pass has drawn the G-buffer (the renderer helper's step
+//   to stage 1, hooked), this frame's depth buffer (the largest bound so far with a colour target of its
+//   own size, so never the shadow map) is shrunk and sent back for a later frame: only opaque things are in it then,
+//   never glass, water or particles drawn later. Where parallel_draws records every draw, none is bound by then, and the last frame's is taken (scene_depth).
 // - FUN_14035bdf0 is hooked through game/scene_view. Only while the main camera renders the world's scene, and
 //   only for its calls from the prop list (FUN_1403640d0) and the terrain tiles (FUN_1403613f0), is a box the game
 //   keeps tested against the map, and a hidden one answered 0. The shadow map (the same scene, from the light:
@@ -21,7 +20,7 @@
 // Characters are listed apart from props, and hide_characters leaves the hidden ones, and those beside the view, off
 // their list (hidden_characters). Out of the shadow map it leaves the props that are out of the camera's view with
 // their shadows (unseen_props).
-// Every doubt counts as seen: no camera matched, no depth grid or one more than 4 frames old, a box reaching the
+// Every doubt counts as seen: no perspective camera, no depth grid or one more than 4 frames old, a box reaching the
 // camera, part of a box over the sky or over a cell nothing landed in. Something that comes out from behind a moving
 // thing (a character walking past) can show a frame or two late. Experimental, on by default. The file
 // wsmod\occlusion_cull_off turns it off while it is there; debug_count_only only counts; debug_log_counts logs the

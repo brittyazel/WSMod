@@ -55,6 +55,24 @@ static void projection(const bool reversed, WSModOcclusionMatrix* out) {
     out->m[2][3] = 1.0f;
 }
 
+/// A point taken through `first`, then `second`.
+///
+/// @param first   The first matrix.
+/// @param second  The second.
+/// @param out     Receives first * second.
+static void multiply(const WSModOcclusionMatrix* first, const WSModOcclusionMatrix* second,
+                     WSModOcclusionMatrix* out) {
+    for (int row = 0; row < 4; row++) {
+        for (int column = 0; column < 4; column++) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; k++) {
+                sum += first->m[row][k] * second->m[k][column];
+            }
+            out->m[row][column] = sum;
+        }
+    }
+}
+
 /// The camera at `eye`, its view times projection.
 ///
 /// @param eye       Where the camera is.
@@ -65,7 +83,7 @@ static void camera_at(const float eye[3], const bool reversed, WSModOcclusionMat
     WSModOcclusionMatrix project;
     view_from(eye, &view);
     projection(reversed, &project);
-    wsmod_occlusion_multiply(&view, &project, out);
+    multiply(&view, &project, out);
 }
 
 /// The depth-buffer value of a point `metres` in front of the camera.
@@ -108,29 +126,27 @@ static bool wall_grid(const float eye[3], const bool reversed, const float metre
     return wsmod_occlusion_depth_scale(&out->view_projection, &out->scale);
 }
 
-/// A matrix times its inverse is the identity.
-static void test_invert() {
-    const float eye[3] = {10.0f, 2.0f, -30.0f}; // near the origin: the check multiplies in floats
-    WSModOcclusionMatrix camera;
-    camera_at(eye, false, &camera);
-    WSModOcclusionMatrix inverse;
-    CHECK(wsmod_occlusion_invert(&camera, &inverse));
-    WSModOcclusionMatrix product;
-    wsmod_occlusion_multiply(&camera, &inverse, &product);
-    bool identity = true;
-    for (int row = 0; row < 4; row++) {
-        for (int column = 0; column < 4; column++) {
-            const float expected = row == column ? 1.0f : 0.0f;
-            if (!near(product.m[row][column], expected, 1e-3f)) {
-                printf("product[%d][%d] = %g\n", row, column, (double)product.m[row][column]);
-                identity = false;
-            }
-        }
+/// A camera turned about the world's y.
+///
+/// @param eye  Where the camera is.
+/// @param yaw  How far it is turned, in radians.
+/// @param out  Receives its view times projection.
+static void turned_camera(const float eye[3], const float yaw, WSModOcclusionMatrix* out) {
+    const float right[3] = {cosf(yaw), 0.0f, -sinf(yaw)};
+    const float ahead[3] = {sinf(yaw), 0.0f, cosf(yaw)};
+    WSModOcclusionMatrix view;
+    view_from(eye, &view);
+    view.m[3][0] = 0.0f;
+    view.m[3][2] = 0.0f;
+    for (int axis = 0; axis < 3; axis++) {
+        view.m[axis][0] = right[axis];
+        view.m[axis][2] = ahead[axis];
+        view.m[3][0] -= eye[axis] * right[axis];
+        view.m[3][2] -= eye[axis] * ahead[axis];
     }
-    CHECK(identity);
-    WSModOcclusionMatrix zero;
-    memset(&zero, 0, sizeof zero);
-    CHECK(!wsmod_occlusion_invert(&zero, &inverse));
+    WSModOcclusionMatrix project;
+    projection(false, &project);
+    multiply(&view, &project, out);
 }
 
 /// The depth scale turns depth-buffer values back into metres, either way round, and knows the sky.
@@ -147,41 +163,21 @@ static void test_depth_scale() {
         CHECK(wsmod_occlusion_metres(&scale, reversed ? 0.0f : 1.0f) < 0.0f); // the sky
         CHECK(wsmod_occlusion_metres(&scale, NAN) < 0.0f);
     }
-    WSModOcclusionMatrix view; // no perspective: no scale
-    view_from(eye, &view);
+    // turned, and far from the origin, where floats hold the camera's place to half a millimetre: still within 1%
+    const float far_eye[3] = {4095.07f, -796.19f, -2386.05f};
+    WSModOcclusionMatrix turned;
+    turned_camera(far_eye, 0.7f, &turned);
     WSModOcclusionDepthScale scale;
-    CHECK(!wsmod_occlusion_depth_scale(&view, &scale));
-}
-
-/// The game's planes (facing out) made from a camera match all six of its own; another camera's do not.
-static void test_planes_matched() {
-    const float eye[3] = {1000.0f, 50.0f, 2000.0f};
-    WSModOcclusionMatrix camera;
-    camera_at(eye, false, &camera);
-    float planes[6][4];
-    for (int i = 0; i < 4; i++) {
-        const float x = camera.m[i][0];
-        const float y = camera.m[i][1];
-        const float z = camera.m[i][2];
-        const float w = camera.m[i][3];
-        planes[0][i] = -(w + x);
-        planes[1][i] = -(w - x);
-        planes[2][i] = -(w + y);
-        planes[3][i] = -(w - y);
-        planes[4][i] = -z;
-        planes[5][i] = -(w - z);
-    }
-    CHECK(wsmod_occlusion_planes_matched(&camera, planes) == 6);
-    WSModOcclusionMatrix transposed;
-    wsmod_occlusion_transpose(&camera, &transposed);
-    CHECK(wsmod_occlusion_planes_matched(&transposed, planes) < 4);
-    const float elsewhere[3] = {1000.0f, 50.0f, 2100.0f};
-    WSModOcclusionMatrix other;
-    camera_at(elsewhere, false, &other);
-    CHECK(wsmod_occlusion_planes_matched(&other, planes) < 6); // the sides move along with the camera
-    WSModOcclusionMatrix view;
+    CHECK(wsmod_occlusion_depth_scale(&turned, &scale));
+    CHECK(near(wsmod_occlusion_metres(&scale, depth_at(false, 50.0f)), 50.0f, 0.5f));
+    WSModOcclusionMatrix skewed = turned; // depth that changes to the side is no perspective's
+    skewed.m[1][2] += 0.01f;
+    CHECK(!wsmod_occlusion_depth_scale(&skewed, &scale));
+    WSModOcclusionMatrix view; // nor has a view without a projection a scale
     view_from(eye, &view);
-    CHECK(wsmod_occlusion_planes_matched(&view, planes) < 4);
+    CHECK(!wsmod_occlusion_depth_scale(&view, &scale));
+    turned.m[3][2] = NAN;
+    CHECK(!wsmod_occlusion_depth_scale(&turned, &scale));
 }
 
 /// Tests a box `size` across, centred `ahead` metres in front of `eye` and `across` to the right.
@@ -366,7 +362,7 @@ static void wide_camera(const float yaw, WSModOcclusionMatrix* out) {
     projection(false, &project);
     project.m[1][1] = 1.5f;
     project.m[0][0] = 1.5f * 1440.0f / 3440.0f;
-    wsmod_occlusion_multiply(&view, &project, out);
+    multiply(&view, &project, out);
 }
 
 /// At 3440x1440 the grid's 192 columns of 18 pixels reach 16 pixels past the picture. A small thing seen through a gap
@@ -437,9 +433,7 @@ static void test_empty() {
 ///
 /// @return 0 if every check passed, 1 if any failed.
 int main() {
-    test_invert();
     test_depth_scale();
-    test_planes_matched();
     test_wall();
     test_half_wall();
     test_moved_camera();

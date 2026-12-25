@@ -82,10 +82,6 @@ static constexpr size_t PROP_KEPT_FRAME = 0x46c;
 /// A grid read back more frames ago than this is not used; nor one captured more than WSMOD_SEEN_LATELY_MS ago: a grid
 /// of the zone left behind would still count as a frame or two old.
 static constexpr uint64_t MAX_GRID_AGE = 4;
-/// A camera matrix must have at least this many of the game's six planes (the four sides; the near and far planes
-/// may be the game's own).
-static constexpr uint32_t MIN_PLANES = 4;
-
 /// FUN_14035fc90: the main camera's render of a scene.
 ///
 /// @param scene  The scene.
@@ -145,35 +141,9 @@ static atomic_bool g_culling;
 static atomic_uintptr_t g_active_scene;
 static WSModOcclusionMap g_map;
 
-/// A way to get the camera's view-projection matrix from the scene: one matrix, or the product of two, perhaps
-/// transposed. Which one the game uses is found by comparing with its frustum planes.
-typedef struct {
-    const char* name;
-    size_t first; ///< The matrix's offset in the scene.
-    size_t second; ///< 0, or the matrix it is multiplied by.
-    bool transposed;
-} CameraSource;
-
-static const CameraSource CAMERA_SOURCES[] = {
-        {"+0x5c0", 0x5c0, 0, false},
-        {"+0x3c0 * +0x500", 0x3c0, 0x500, false},
-        {"+0x3c0 * +0x440", 0x3c0, 0x440, false},
-        {"+0x600", 0x600, 0, false},
-        {"+0x500", 0x500, 0, false},
-        {"+0x440", 0x440, 0, false},
-        {"+0x5c0 transposed", 0x5c0, 0, true},
-        {"+0x3c0 * +0x500 transposed", 0x3c0, 0x500, true},
-        {"+0x3c0 * +0x440 transposed", 0x3c0, 0x440, true},
-        {"+0x600 transposed", 0x600, 0, true},
-        {"+0x500 transposed", 0x500, 0, true},
-        {"+0x440 transposed", 0x440, 0, true},
-    };
-static constexpr size_t CAMERA_SOURCE_COUNT = sizeof CAMERA_SOURCES / sizeof CAMERA_SOURCES[0];
-
 // the main thread's state (the thread that renders)
 static DWORD g_render_thread;
 static uint64_t g_frame; ///< Main-camera renders of the world's scene so far.
-static size_t g_camera_source = SIZE_MAX; ///< The source that matched last, tried first.
 static bool g_in_view; ///< Inside a main-camera render of the world's scene (depth targets are noted).
 static ID3D11DeviceContext* g_immediate;
 static bool g_logged_other_thread;
@@ -325,85 +295,6 @@ static bool leave_out_box([[maybe_unused]] void* context, const uint8_t* scene, 
         return true; // as if outside the view: the game skips it, as it does what the frustum leaves out
     }
     return false;
-}
-
-/// Reads a camera source's matrix from the scene.
-///
-/// @param scene   The scene.
-/// @param source  The source.
-/// @param out     Receives the matrix.
-static void read_camera(const uint8_t* scene, const CameraSource* source, WSModOcclusionMatrix* out) {
-    WSModOcclusionMatrix matrix;
-    memcpy(&matrix, scene + source->first, sizeof matrix);
-    if (source->second != 0) {
-        WSModOcclusionMatrix second;
-        memcpy(&second, scene + source->second, sizeof second);
-        WSModOcclusionMatrix product;
-        wsmod_occlusion_multiply(&matrix, &second, &product);
-        matrix = product;
-    }
-    if (source->transposed) {
-        wsmod_occlusion_transpose(&matrix, out);
-    }
-    else {
-        *out = matrix;
-    }
-}
-
-/// Whether a source gives a usable camera matching the scene's planes.
-///
-/// @param scene   The scene.
-/// @param planes  Its frustum planes.
-/// @param source  The source.
-/// @param camera  Receives the matrix.
-/// @param scale   Receives its depth scale.
-/// @return How many planes it matched, or 0 if it is not usable.
-static uint32_t try_camera(const uint8_t* scene, const float planes[6][4], const CameraSource* source,
-                           WSModOcclusionMatrix* camera, WSModOcclusionDepthScale* scale) {
-    read_camera(scene, source, camera);
-    const uint32_t matched = wsmod_occlusion_planes_matched(camera, planes);
-    if (matched < MIN_PLANES || !wsmod_occlusion_depth_scale(camera, scale)) {
-        return 0;
-    }
-    return matched;
-}
-
-/// Finds the camera: the source that matched last if it still does, else the one that matches the most planes.
-/// Logs a change of source.
-///
-/// @param scene   The scene.
-/// @param camera  Receives the matrix.
-/// @param scale   Receives its depth scale.
-/// @return False if none matches.
-static bool find_camera(const uint8_t* scene, WSModOcclusionMatrix* camera, WSModOcclusionDepthScale* scale) {
-    float planes[6][4];
-    memcpy(planes, scene + WSMOD_SCENE_PLANES, sizeof planes);
-    if (g_camera_source < CAMERA_SOURCE_COUNT &&
-        try_camera(scene, planes, &CAMERA_SOURCES[g_camera_source], camera, scale) != 0) {
-        return true;
-    }
-    uint32_t best_planes = 0;
-    size_t best = SIZE_MAX;
-    for (size_t i = 0; i < CAMERA_SOURCE_COUNT; i++) {
-        WSModOcclusionMatrix matrix;
-        WSModOcclusionDepthScale matrix_scale;
-        const uint32_t matched = try_camera(scene, planes, &CAMERA_SOURCES[i], &matrix, &matrix_scale);
-        if (matched > best_planes) {
-            best_planes = matched;
-            best = i;
-            *camera = matrix;
-            *scale = matrix_scale;
-        }
-    }
-    if (best == SIZE_MAX) {
-        return false;
-    }
-    if (best != g_camera_source) {
-        wsmod_log("occlusion_cull: the camera is %s (%u of the 6 planes); depth = %.6g + %.6g / metres, far plane "
-                  "%.0f m", CAMERA_SOURCES[best].name, best_planes, scale->a, scale->b, (double)scale->far_metres);
-    }
-    g_camera_source = best;
-    return true;
 }
 
 /// Considers the depth view and first render target bound on the immediate context now.
@@ -758,7 +649,7 @@ static uint64_t render_stage_detour(void* helper, const int32_t stage) {
     return g_real_render_stage(helper, stage);
 }
 
-/// Replacement for FUN_14035fc90 (see MainView). For the world's scene, on the thread that renders: finds the camera
+/// Replacement for FUN_14035fc90 (see MainView). For the world's scene, on the thread that renders: reads the camera
 /// and builds the map, and lets the box tests use it while the game renders (render_stage_detour captures the depth
 /// buffer for a later frame meanwhile). Any other scene, or a render inside one, is left to the game.
 ///
@@ -798,9 +689,8 @@ static uint64_t main_view_detour(uint8_t* scene) {
     g_tag.frame = g_frame;
     g_tag.scene = scene;
     g_tag.ms = now;
-    WSModOcclusionMatrix inverse; // only to know it has one: the map inverts it in double precision itself
-    g_have_camera = find_camera(scene, &g_tag.view_projection, &g_tag.scale) &&
-        wsmod_occlusion_invert(&g_tag.view_projection, &inverse);
+    memcpy(&g_tag.view_projection, scene + WSMOD_SCENE_TO_CLIP, sizeof g_tag.view_projection);
+    g_have_camera = wsmod_occlusion_depth_scale(&g_tag.view_projection, &g_tag.scale);
     if (g_have_camera) {
         build_map(&g_tag.view_projection);
     }
