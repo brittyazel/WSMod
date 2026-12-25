@@ -393,7 +393,7 @@ bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid*
     return true;
 }
 
-/// The second half of a box's test, shared by the fast test and the explained one: finds the cells the box's screen
+/// The second half of a box's test: finds the cells the box's screen
 /// extent covers in the first level, climbs levels until it covers at most 2x2, and compares its nearest corner with
 /// the farthest of those cells.
 ///
@@ -403,11 +403,9 @@ bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid*
 /// @param right    ...the largest x...
 /// @param bottom   ...the smallest y...
 /// @param top      ...and the largest y.
-/// @param out      Receives the reasons, or nullptr.
 /// @return What was found.
 static WSModOcclusionResult judge(const WSModOcclusionMap* map, const float nearest, const float left,
-                                  const float right, const float bottom, const float top,
-                                  WSModOcclusionExplained* out) {
+                                  const float right, const float bottom, const float top) {
     if (right < -1.0f || left > 1.0f || top < -1.0f || bottom > 1.0f) {
         return WSMOD_OCCLUSION_OFF_SCREEN;
     }
@@ -440,57 +438,8 @@ static WSModOcclusionResult judge(const WSModOcclusionMap* map, const float near
             }
         }
     }
-    if (out) {
-        out->farthest_in_front = farthest;
-        out->level = level;
-        out->cells[0] = x0 >> level;
-        out->cells[1] = x1 >> level;
-        out->cells[2] = y0 >> level;
-        out->cells[3] = y1 >> level;
-    }
     const float hidden_beyond = farthest * (1.0f + HIDDEN_MARGIN_SHARE) + HIDDEN_MARGIN_METRES;
     return nearest > hidden_beyond ? WSMOD_OCCLUSION_HIDDEN : WSMOD_OCCLUSION_SEEN;
-}
-
-/// Projects the eight corners one by one, the plain way (the reference the fast test is checked against), then
-/// judges the box.
-void wsmod_occlusion_map_explain(const WSModOcclusionMap* map, const float min[3], const float max[3],
-                                 WSModOcclusionExplained* out) {
-    memset(out, 0, sizeof *out);
-    out->result = WSMOD_OCCLUSION_SEEN;
-    if (map->levels == 0) {
-        return;
-    }
-    const float (*m)[4] = map->view_projection.m;
-    float nearest = INFINITY;
-    float left = INFINITY;
-    float right = -INFINITY;
-    float bottom = INFINITY;
-    float top = -INFINITY;
-    for (int corner = 0; corner < 8; corner++) {
-        const float x = (corner & 1) ? max[0] : min[0];
-        const float y = (corner & 2) ? max[1] : min[1];
-        const float z = (corner & 4) ? max[2] : min[2];
-        const float clip_w = x * m[0][3] + y * m[1][3] + z * m[2][3] + m[3][3];
-        if (!(clip_w > NEAR_METRES)) {
-            out->result = WSMOD_OCCLUSION_NEAR;
-            out->nearest = clip_w;
-            return;
-        }
-        const float screen_x = (x * m[0][0] + y * m[1][0] + z * m[2][0] + m[3][0]) / clip_w;
-        const float screen_y = (x * m[0][1] + y * m[1][1] + z * m[2][1] + m[3][1]) / clip_w;
-        nearest = fminf(nearest, clip_w);
-        left = fminf(left, screen_x);
-        right = fmaxf(right, screen_x);
-        bottom = fminf(bottom, screen_y);
-        top = fmaxf(top, screen_y);
-    }
-    out->nearest = nearest;
-    out->screen[0] = left;
-    out->screen[1] = right;
-    out->screen[2] = bottom;
-    out->screen[3] = top;
-    out->result = judge(map, nearest, left, right, bottom, top, out);
 }
 
 /// The smallest of four lanes.
@@ -512,8 +461,7 @@ static float largest_lane(const __m128 v) {
 }
 
 /// Projects the eight corners four at a time (SSE): the min corner's clip position plus none, either or both of the x
-/// and y extents in the four lanes, without and then with the z extent; then judges the box as the explained test
-/// does.
+/// and y extents in the four lanes, without and then with the z extent; then judges the box.
 WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, const float min[3], const float max[3]) {
     if (map->levels == 0) {
         return WSMOD_OCCLUSION_SEEN;
@@ -566,5 +514,5 @@ WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, cons
         return WSMOD_OCCLUSION_NEAR;
     }
     return judge(map, smallest_lane(nearest), smallest_lane(left), largest_lane(right), smallest_lane(bottom),
-                 largest_lane(top), nullptr);
+                 largest_lane(top));
 }

@@ -42,10 +42,8 @@
 #include <windows.h>
 
 #include <stdatomic.h>
-#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 static constexpr uint32_t MAIN_VIEW_RVA = 0x35fc90;
@@ -167,25 +165,6 @@ static uint64_t g_log_captures[4]; ///< By WSModDepthReadbackOutcome.
 static uint64_t g_log_other_scenes;
 static ULONGLONG g_next_log;
 
-// the dump: when the file wsmod\occlusion_dump appears, one frame's grid and map are written as images and a sample
-// of its tested boxes is logged with the numbers behind each answer
-static WSModFileSwitch g_dump_switch;
-static atomic_bool g_dumping; ///< This frame is being dumped (the box tests note their boxes).
-/// One box noted for the dump.
-typedef struct {
-    Site site;
-    float min[3];
-    float max[3];
-    WSModOcclusionExplained explained;
-} DumpedBox;
-
-/// Boxes noted for each site (so the terrain tiles, tested first, do not take every slot).
-static constexpr size_t DUMPED_PER_SITE = 24;
-static DumpedBox g_dumped[SITE_COUNT][DUMPED_PER_SITE];
-static atomic_size_t g_dumped_count[SITE_COUNT];
-static WSModOcclusionGrid g_grid; ///< The grid the map was built from this frame (cells valid until the next build).
-static bool g_have_grid;
-
 /// Counts a test's result for the log.
 ///
 /// @param counts  The site's counts.
@@ -217,26 +196,6 @@ static void stamp_kept(const uint8_t* scene, const float* bounds) {
     int32_t frame = 0;
     memcpy(&frame, scene + SCENE_FRAME, sizeof frame);
     memcpy(prop + PROP_KEPT_FRAME, &frame, sizeof frame);
-}
-
-/// Tests a box for the dump: with the reasons, noted in the site's next free slot.
-///
-/// @param site  The site.
-/// @param min   The box's smallest corner.
-/// @param max   Its largest corner.
-/// @return What the map said.
-static WSModOcclusionResult test_for_dump(const Site site, const float min[3], const float max[3]) {
-    WSModOcclusionExplained explained;
-    wsmod_occlusion_map_explain(&g_map, min, max, &explained);
-    const size_t slot = atomic_fetch_add_explicit(&g_dumped_count[site], 1, memory_order_relaxed);
-    if (slot < DUMPED_PER_SITE) {
-        DumpedBox* box = &g_dumped[site][slot];
-        box->site = site;
-        memcpy(box->min, min, sizeof box->min);
-        memcpy(box->max, max, sizeof box->max);
-        box->explained = explained;
-    }
-    return explained.result;
 }
 
 /// The box test's handler (game/scene_view): leaves out a box the game keeps, from an allowed call while the map is
@@ -277,13 +236,7 @@ static bool leave_out_box([[maybe_unused]] void* context, const uint8_t* scene, 
     }
     const float min[3] = {bounds[0], bounds[1], bounds[2]};
     const float max[3] = {bounds[4], bounds[5], bounds[6]};
-    WSModOcclusionResult result;
-    if (atomic_load_explicit(&g_dumping, memory_order_relaxed)) {
-        result = test_for_dump(site, min, max);
-    }
-    else {
-        result = wsmod_occlusion_map_test(&g_map, min, max);
-    }
+    const WSModOcclusionResult result = wsmod_occlusion_map_test(&g_map, min, max);
     if (g_options.debug_log_counts) {
         atomic_fetch_add_explicit(&g_sites[site].in_view, 1, memory_order_relaxed);
         count_result(&g_sites[site], result);
@@ -367,7 +320,6 @@ static void characters_listed(uint8_t* scene) {
 /// @param camera  The camera now.
 static void build_map(const WSModOcclusionMatrix* camera) {
     wsmod_occlusion_map_clear(&g_map);
-    g_have_grid = false;
     WSModOcclusionGrid grid;
     WSModDepthReadbackTag tag;
     if (!wsmod_depth_readback_latest(&grid, &tag)) {
@@ -394,8 +346,6 @@ static void build_map(const WSModOcclusionMatrix* camera) {
     }
     wsmod_occlusion_map_finish(&g_map);
     g_log_build_ticks += wsmod_clock_ticks() - start;
-    g_grid = grid;
-    g_have_grid = true;
     g_log_mapped++;
     g_log_grid_age += age;
     g_log_cells_hit += g_map.cells_hit;
@@ -473,153 +423,6 @@ static void log_counts() {
     g_log_other_scenes = 0;
 }
 
-/// A distance as a grey level for the dump's images: 0.1 m black to 3,000 m light grey, on a log scale; nothing (or
-/// open: INFINITY, negative) white.
-///
-/// @param metres  The distance.
-/// @return The level, 0-255.
-static unsigned grey_of(const float metres) {
-    if (!(metres > 0.0f) || !isfinite(metres)) {
-        return 255;
-    }
-    const double share = log(metres / 0.1) / log(3000.0 / 0.1);
-    const double clamped = share < 0.0 ? 0.0 : share > 1.0 ? 1.0 : share;
-    return (unsigned)(clamped * 230.0);
-}
-
-/// Writes `width` x `height` distances as a plain-text PGM image into the game folder, in place of the last one.
-///
-/// @param relative  The file, relative to the game's folder.
-/// @param metres    The distances, row by row from the top.
-/// @param stride    How many floats from one distance to the next.
-/// @param width     The width.
-/// @param height    The height.
-/// @return False if it could not be written.
-static bool write_image(const char* relative, const float* metres, const size_t stride, const uint32_t width,
-                        const uint32_t height) {
-    char path[WSMOD_MAX_PATH];
-    if (!wsmod_files_install_path(relative, path, sizeof path)) {
-        return false;
-    }
-    DeleteFileA(path); // the last dump's (wsmod_files_create_text never overwrites)
-    const size_t size = 64 + (size_t)width * height * 4;
-    char* text = malloc(size);
-    if (!text) {
-        return false;
-    }
-    size_t used = (size_t)snprintf(text, size, "P2\n%u %u\n255\n", width, height);
-    for (uint32_t row = 0; row < height; row++) {
-        for (uint32_t column = 0; column < width; column++) {
-            const float value = metres[((size_t)row * width + column) * stride];
-            used += (size_t)snprintf(text + used, size - used, "%u%c", grey_of(value),
-                                     column + 1 == width ? '\n' : ' ');
-        }
-    }
-    const bool written = wsmod_files_create_text(path, text);
-    free(text);
-    return written;
-}
-
-/// The farthest distance of each grid cell (the larger of its two depths, in metres; -1 for the sky or unreadable).
-///
-/// @param grid  The grid.
-/// @param out   Receives width * height distances.
-static void grid_metres(const WSModOcclusionGrid* grid, float* out) {
-    const size_t cells = (size_t)grid->width * grid->height;
-    for (size_t i = 0; i < cells; i++) {
-        const float near_metres = wsmod_occlusion_metres(&grid->scale, grid->cells[i * 2]);
-        const float far_metres = wsmod_occlusion_metres(&grid->scale, grid->cells[i * 2 + 1]);
-        out[i] = near_metres < 0.0f || far_metres < 0.0f ? -1.0f : fmaxf(near_metres, far_metres);
-    }
-}
-
-/// Logs the smallest, middle and largest of the distances that are not the sky, and how many are.
-///
-/// @param what    What they are, for the log.
-/// @param metres  The distances (sorted in place).
-/// @param count   How many.
-static void log_spread(const char* what, float* metres, const size_t count) {
-    size_t kept = 0;
-    for (size_t i = 0; i < count; i++) {
-        if (metres[i] > 0.0f && isfinite(metres[i])) {
-            metres[kept++] = metres[i];
-        }
-    }
-    // a simple sort is enough for one dump
-    for (size_t i = 1; i < kept; i++) {
-        const float value = metres[i];
-        size_t j = i;
-        while (j > 0 && metres[j - 1] > value) {
-            metres[j] = metres[j - 1];
-            j--;
-        }
-        metres[j] = value;
-    }
-    if (kept == 0) {
-        wsmod_log("occlusion_cull dump: %s: nothing but the sky or open cells (%zu)", what, count);
-        return;
-    }
-    wsmod_log("occlusion_cull dump: %s: %zu of %zu cells hold something; metres min %.2f, 10%% %.2f, median %.2f, "
-              "90%% %.2f, max %.2f", what, kept, count, (double)metres[0], (double)metres[kept / 10],
-              (double)metres[kept / 2], (double)metres[kept * 9 / 10], (double)metres[kept - 1]);
-}
-
-/// Writes the frame's grid and map as images (wsmod\occlusion_grid.pgm, wsmod\occlusion_map.pgm), and logs the camera,
-/// the spread of distances and the boxes noted.
-///
-/// @param scene  The scene.
-/// @param tag    This frame's camera.
-static void write_dump(const uint8_t* scene, const WSModDepthReadbackTag* tag) {
-    float position[4];
-    memcpy(position, scene + WSMOD_SCENE_EYE, sizeof position);
-    const float (*m)[4] = tag->view_projection.m;
-    wsmod_log("occlusion_cull dump: scene +0x390 %.2f %.2f %.2f; camera rows [%.4g %.4g %.4g %.4g] [%.4g %.4g %.4g "
-              "%.4g] [%.4g %.4g %.4g %.4g] [%.4g %.4g %.4g %.4g]", (double)position[0], (double)position[1],
-              (double)position[2], (double)m[0][0], (double)m[0][1], (double)m[0][2], (double)m[0][3],
-              (double)m[1][0], (double)m[1][1], (double)m[1][2], (double)m[1][3], (double)m[2][0], (double)m[2][1],
-              (double)m[2][2], (double)m[2][3], (double)m[3][0], (double)m[3][1], (double)m[3][2], (double)m[3][3]);
-    if (!g_have_grid || g_map.levels == 0) {
-        wsmod_log("occlusion_cull dump: no map this frame");
-        return;
-    }
-    const size_t cells = (size_t)g_grid.width * g_grid.height;
-    float* metres = malloc(cells * sizeof(float));
-    if (!metres) {
-        return;
-    }
-    const size_t middle = ((size_t)g_grid.height / 2 * g_grid.width + g_grid.width / 2) * 2;
-    wsmod_log("occlusion_cull dump: grid %ux%u, %llu frames old; the middle cell's depths %.7f %.7f", g_grid.width,
-              g_grid.height, (unsigned long long)(g_frame - tag->frame), (double)g_grid.cells[middle],
-              (double)g_grid.cells[middle + 1]);
-    grid_metres(&g_grid, metres);
-    const bool grid_written = write_image("wsmod\\occlusion_grid.pgm", metres, 1, g_grid.width, g_grid.height);
-    log_spread("grid (the depth read back)", metres, cells);
-    const bool map_written = write_image("wsmod\\occlusion_map.pgm", g_map.level[0], 1, g_map.width[0],
-                                         g_map.height[0]);
-    memcpy(metres, g_map.level[0], cells * sizeof(float));
-    log_spread("map (moved to this camera, spread 3x3)", metres, cells);
-    free(metres);
-    wsmod_log("occlusion_cull dump: images %s, %s", grid_written ? "wsmod\\occlusion_grid.pgm" : "(grid not written)",
-              map_written ? "wsmod\\occlusion_map.pgm" : "(map not written)");
-    static const char* const RESULTS[] = {"seen", "HIDDEN", "near", "off screen"};
-    for (size_t i = 0; i < SITE_COUNT * DUMPED_PER_SITE; i++) {
-        const size_t site = i / DUMPED_PER_SITE;
-        const size_t noted = atomic_load_explicit(&g_dumped_count[site], memory_order_relaxed);
-        if (i % DUMPED_PER_SITE >= noted) {
-            continue;
-        }
-        const DumpedBox* box = &g_dumped[site][i % DUMPED_PER_SITE];
-        const WSModOcclusionExplained* e = &box->explained;
-        wsmod_log("occlusion_cull dump: %s box (%.1f %.1f %.1f)-(%.1f %.1f %.1f): %s; nearest %.2f m, farthest in "
-                  "front %.2f m; screen x %.3f..%.3f y %.3f..%.3f; level %u cells %u-%u x %u-%u",
-                  SITE_NAMES[box->site], (double)box->min[0], (double)box->min[1], (double)box->min[2],
-                  (double)box->max[0], (double)box->max[1], (double)box->max[2], RESULTS[e->result],
-                  (double)e->nearest, (double)e->farthest_in_front, (double)e->screen[0], (double)e->screen[1],
-                  (double)e->screen[2], (double)e->screen[3], e->level, e->cells[0], e->cells[1], e->cells[2],
-                  e->cells[3]);
-    }
-}
-
 /// Captures this render's depth buffer (the largest bound so far with a render target of its own size) for a later
 /// frame, tagged with this render's camera, and counts how it went.
 static void capture_depth() {
@@ -674,10 +477,8 @@ static uint64_t main_view_detour(uint8_t* scene) {
         wsmod_log("occlusion_cull: %s", g_off_switch.on ? "off (wsmod\\occlusion_cull_off is there)" : "on again");
         wsmod_unseen_props_pause(g_off_switch.on);
     }
-    const bool dumping = wsmod_file_switch_triggered(&g_dump_switch, now);
-    // off by the switch: no map and no capture, so the comparison is with the game as it is (the counts go on only
-    // if a dump asks for this frame's)
-    if (g_off_switch.on && !dumping) {
+    // off by the switch: no map and no capture, so the comparison is with the game as it is
+    if (g_off_switch.on) {
         if (g_options.debug_log_counts) {
             g_log_frames++;
             log_counts();
@@ -698,13 +499,7 @@ static uint64_t main_view_detour(uint8_t* scene) {
         wsmod_occlusion_map_clear(&g_map);
         g_log_no_camera++;
     }
-    if (dumping) {
-        for (int i = 0; i < SITE_COUNT; i++) {
-            atomic_store_explicit(&g_dumped_count[i], 0, memory_order_relaxed);
-        }
-        atomic_store_explicit(&g_dumping, true, memory_order_relaxed);
-    }
-    const bool culling = !g_options.debug_count_only && !g_off_switch.on;
+    const bool culling = !g_options.debug_count_only;
     atomic_store_explicit(&g_culling, culling, memory_order_relaxed);
     if (g_options.hide_characters) {
         wsmod_hidden_characters_frame(culling);
@@ -721,10 +516,6 @@ static uint64_t main_view_detour(uint8_t* scene) {
     g_in_view = false;
     // the game has waited for its jobs: no test is under way any more
     atomic_store_explicit(&g_active_scene, 0, memory_order_release);
-    if (dumping) {
-        atomic_store_explicit(&g_dumping, false, memory_order_relaxed);
-        write_dump(scene, &g_tag);
-    }
     if (!g_captured) {
         g_log_no_stage++; // nothing captured: later depth could hold see-through things
     }
@@ -773,7 +564,6 @@ static void apply(const WSModIniSection* settings) {
     g_shares = g_pool ? wsmod_worker_pool_threads(g_pool) + 1 : 1;
     g_next_log = GetTickCount64() + WSMOD_LOG_INTERVAL_MS;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off");
-    (void)wsmod_file_switch_init(&g_dump_switch, "wsmod\\occlusion_dump");
     if (!wsmod_d3d11_listen("occlusion_cull", &LISTENER)) {
         wsmod_log("occlusion_cull: cannot watch the device, nothing changed");
         return;

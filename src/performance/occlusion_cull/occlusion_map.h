@@ -157,25 +157,6 @@ void wsmod_occlusion_map_finish(WSModOcclusionMap* map);
 /// @param map  The map.
 void wsmod_occlusion_map_clear(WSModOcclusionMap* map);
 
-/// What wsmod_occlusion_map_explain worked out about a box, for a diagnostic.
-typedef struct {
-    WSModOcclusionResult result;
-    float nearest; ///< Its nearest corner's distance in front of the camera (metres).
-    float farthest_in_front; ///< The farthest distance in the cells it covers (metres; INFINITY: something open).
-    float screen[4]; ///< Its extent on the screen: left, right, bottom, top (-1..1).
-    uint32_t level; ///< The level its cells were read from.
-    uint32_t cells[4]; ///< Those cells: first column, last column, first row, last row (on that level).
-} WSModOcclusionExplained;
-
-/// Call, as wsmod_occlusion_map_test, to have the reasons too.
-///
-/// @param map  The map.
-/// @param min  The box's smallest corner.
-/// @param max  Its largest corner.
-/// @param out  Receives what was worked out (the fields past `result` only as far as the test got).
-void wsmod_occlusion_map_explain(const WSModOcclusionMap* map, const float min[3], const float max[3],
-                                 WSModOcclusionExplained* out);
-
 /// Call to find out whether a box is hidden. Reads the map only, so any number of threads may call it at once while
 /// the map does not change.
 ///
