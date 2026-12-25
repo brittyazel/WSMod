@@ -151,9 +151,36 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
     soften_moon(block, balance->moon_saturation, day);
 }
 
+/// The sky's light through a material's colour for it, and the sun's by how high it stands.
+WSModGroundLight wsmod_ground_light(const float block[WSMOD_SUN_BLOCK_FLOATS], const float up[3]) {
+    const float* to_sun = &block[WSMOD_SUN_BLOCK_TO_SUN];
+    const float height = fmaxf(up[0] * to_sun[0] + up[1] * to_sun[1] + up[2] * to_sun[2], 0.0f);
+    WSModGroundLight light;
+    for (unsigned colour = 0; colour < 3; colour++) {
+        light.shade[colour] = fmaxf(wsmod_sky_light(block, colour, up), 0.0f) * WSMOD_MATERIAL_SKY;
+        light.open[colour] = light.shade[colour] + block[WSMOD_SUN_BLOCK_SUN + colour] * height * WSMOD_MATERIAL_SUN;
+    }
+    return light;
+}
+
+/// How bright a light is to the eye.
+///
+/// @param light  Its red, green and blue.
+/// @return It.
+static float brightness_of(const float light[3]) {
+    return BRIGHTNESS[0] * light[0] + BRIGHTNESS[1] * light[1] + BRIGHTNESS[2] * light[2];
+}
+
 /// Multiplies all three alike, so the room keeps its colours.
-void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
-    const float strength = balance->room_night + (balance->room_day - balance->room_night) * day;
+float wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float up[3],
+                         const WSModGroundLight* ground) {
+    const WSModGroundLight inside = wsmod_ground_light(block, up);
+    const float floor = brightness_of(inside.open);
+    const float over = floor - brightness_of(ground->shade);
+    if (!(over > 0.0f)) {
+        return 1.0f;
+    }
+    const float strength = 1.0f - balance->room_to_shade * over / floor;
     for (size_t colour = 0; colour < 3; colour++) {
         for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
             block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE + i] *= strength;
@@ -161,6 +188,7 @@ void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBal
         block[WSMOD_SUN_BLOCK_SUN + colour] *= strength;
         block[WSMOD_SUN_BLOCK_HIGHLIGHT + colour] *= strength;
     }
+    return strength;
 }
 
 /// Raises it to that, less the darker it is; more stays.
@@ -168,39 +196,37 @@ void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLigh
     block[WSMOD_SUN_BLOCK_SKY_HAZE] = fmaxf(block[WSMOD_SUN_BLOCK_SKY_HAZE], balance->sky_haze * day);
 }
 
-/// How much of the strength asked for a lamp can have: it is not taken past the light that shows a white thing as
-/// white. Bright grass is nearly pure green, and lost all its detail under a lamp that the game has there already.
+/// How strong a lamp may be: as much as fits between the light on the ground and the most there may be, in the colour
+/// where that is least.
 ///
-/// @param block     Its block, as the game has it.
-/// @param strength  How many times as strong it should be, over 1.
-/// @return The share, 0 to 1.
-static float share_of_boost(const unsigned char block[WSMOD_LAMP_BLOCK_BYTES], const float strength) {
+/// @param block    Its block, as the game has it.
+/// @param balance  The most there may be, and the lamp's limits.
+/// @param ground   The light on the ground.
+/// @return How many times as strong as the game's.
+static float lamp_strength(const unsigned char block[WSMOD_LAMP_BLOCK_BYTES], const WSModLightBalance* balance,
+                           const WSModGroundLight* ground) {
     float strong;
     float ambient[3];
     float diffuse[3];
     memcpy(&strong, block + LAMP_STRENGTH, sizeof strong);
     memcpy(ambient, block + LAMP_AMBIENT, sizeof ambient);
     memcpy(diffuse, block + LAMP_DIFFUSE, sizeof diffuse);
-    float brightest = 0.0f;
+    float strength = balance->lamp_most;
     for (size_t colour = 0; colour < 3; colour++) {
-        brightest = fmaxf(brightest, (ambient[colour] + diffuse[colour]) * strong);
+        const float lamp = (ambient[colour] + diffuse[colour]) * strong;
+        if (lamp > 0.0f) {
+            strength = fminf(strength, (balance->ground_most - ground->open[colour]) / lamp);
+        }
     }
-    if (brightest * strength <= 1.0f) {
-        return 1.0f;
-    }
-    return brightest < 1.0f ? (1.0f / brightest - 1.0f) / (strength - 1.0f) : 0.0f;
+    return fmaxf(strength, balance->lamp_least);
 }
 
 /// Multiplies the strength, and the two distances of a lamp that shines from a point (further is brighter near it too).
-void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], float strength, float reach) {
-    if (strength > 1.0f) {
-        const float share = share_of_boost(block, strength);
-        strength = 1.0f + (strength - 1.0f) * share;
-        reach = 1.0f + (reach - 1.0f) * share;
-    }
+void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], const WSModLightBalance* balance,
+                        const WSModGroundLight* ground) {
     float strong;
     memcpy(&strong, block + LAMP_STRENGTH, sizeof strong);
-    strong *= strength;
+    strong *= lamp_strength(block, balance, ground);
     memcpy(block + LAMP_STRENGTH, &strong, sizeof strong);
     int32_t kind;
     memcpy(&kind, block + LAMP_KIND, sizeof kind);
@@ -210,7 +236,7 @@ void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], float stren
     float distances[2];
     static_assert(LAMP_GONE_AT == LAMP_FULL_TO + sizeof distances[0], "the two are next to each other");
     memcpy(distances, block + LAMP_FULL_TO, sizeof distances);
-    distances[0] *= reach;
-    distances[1] *= reach;
+    distances[0] *= balance->lamp_reach;
+    distances[1] *= balance->lamp_reach;
     memcpy(block + LAMP_FULL_TO, distances, sizeof distances);
 }

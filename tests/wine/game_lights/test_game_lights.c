@@ -50,6 +50,7 @@ static float g_written[WSMOD_SUN_BLOCK_FLOATS]; ///< What the game's function wa
 static float g_said_sun; ///< The sun in the outdoors' light as it was handed on; 0: none was.
 static float g_strength; ///< Of the last lamp drawn.
 static const float* g_lit; ///< What real_light_scene lights with.
+static const void* const* g_lamp_entry; ///< A lamp it draws before that; nullptr: none.
 
 /// Drops the line.
 void wsmod_log([[maybe_unused]] const char* format, ...) {
@@ -97,6 +98,9 @@ static void real_draw_area_lamp([[maybe_unused]] const uint8_t* entry, [[maybe_u
 static uint64_t real_light_scene([[maybe_unused]] const uint8_t* scene, const uint32_t pass, void* passed_on,
                                  void* passed_on_2) {
     CHECK(pass == 0xc && passed_on == g_room && passed_on_2 == g_window);
+    if (g_lamp_entry) {
+        g_draw_area_lamp((const uint8_t*)g_lamp_entry, 0, nullptr, nullptr); // a room's lamps go first
+    }
     g_write_sun(nullptr, g_lit);
     return 7;
 }
@@ -218,6 +222,23 @@ static bool window_as_is() {
 static float lamp() {
     const void* entry[2] = {nullptr, nullptr}; // for no area: the outdoors
     g_draw_area_lamp((const uint8_t*)entry, 0, nullptr, nullptr);
+    return g_strength;
+}
+
+/// Draws a lamp in a room, as the game lights a scene.
+///
+/// @param scene  The scene.
+/// @return Its strength.
+static float lamp_inside(const uint8_t* scene) {
+    static alignas(16) uint8_t light[0x40 + sizeof g_room];
+    static alignas(8) uint8_t area[0x20];
+    memcpy(light + 0x40, g_room, sizeof g_room);
+    const void* pointer = light;
+    memcpy(area + 0x18, &pointer, sizeof pointer);
+    const void* const entry[2] = {area, nullptr};
+    g_lamp_entry = entry;
+    (void)lit_in(scene, g_room);
+    g_lamp_entry = nullptr;
     return g_strength;
 }
 
@@ -381,12 +402,16 @@ static void test_room_glow() {
 int main() {
     const WSModLightBalance balance = {
             .sun_from_sky = 0.5f, .moon_saturation = 0.1f, .sky = 1.0f, .sky_night = 1.0f,
-            .room_night = 0.7f,
-            .room_day = 0.9f, .sun_shine = 4.0f, .sky_haze = 0.3f,
-            .lamp_night = 1.25f, .lamp_day = 0.5f, .lamp_reach = 1.0f,
+            .room_to_shade = 0.5f, .sun_shine = 4.0f, .sky_haze = 0.3f,
+            .ground_most = 1.3f, .lamp_most = 1.25f, .lamp_least = 0.25f, .lamp_reach = 1.0f,
         };
     const float one = 1.0f;
     memcpy(g_lamp + LAMP_STRENGTH, &one, sizeof one);
+    memcpy(g_lamp + 0x60, &one, sizeof one); // red
+    memcpy(g_worlds[0] + 0x4c0 + 5 * sizeof one, &one, sizeof one); // the camera looks level: its up is the world's
+    memcpy(g_worlds[1] + 0x4c0 + 5 * sizeof one, &one, sizeof one);
+    memcpy(g_worlds[0] + 0x4c0 + 4 * sizeof one, &one, sizeof one); // (that axis' other numbers are not of the way up)
+    memcpy(g_worlds[1] + 0x4c0 + 4 * sizeof one, &one, sizeof one);
     fill(g_outdoors, 1.0f, 0.0f);
     fill(g_room, 0.4f, 1.0f);
     fill(g_window, 0.1f, 0.0f);
@@ -398,9 +423,15 @@ int main() {
 
     wsmod_game_lights_set(&balance);
     CHECK(lit_as_is(g_room) && lamp() == 1.0f); // the outdoors not seen yet: a dungeon may have none
+    CHECK(fabsf(lamp_inside(g_world) - 0.6f) < 1e-3f); // but its rooms have floors
     (void)lit_as_is(g_outdoors); // by day, and with no shadow map, as with shadows off in the game's options
-    CHECK(lamp() == 0.5f && !lit_as_is(g_room) && g_written[SUN] < 0.37f && g_written[SUN] > 0.35f);
+    CHECK(lamp() == 0.25f && lit_as_is(g_room)); // the ground is bright enough, and the shade brighter than the room
     CHECK(window_as_is()); // a window's light is its own
+    CHECK(fabsf(lamp_inside(g_world) - (1.3f - 0.4f * 1.75f)) < 1e-3f); // on a floor that is bright already, ...
+    fill(g_room, 0.1f, 1.0f);
+    CHECK(lamp_inside(g_world) == 1.0f); // ... in a dark room, where it could be stronger, ...
+    fill(g_room, 0.4f, 1.0f);
+    CHECK(lamp_inside(g_worlds[1]) == 1.0f && lamp() == 0.25f); // ... and in another scene
     CHECK(sun_red(3) == 12.0f);
     CHECK(sky_haze() == 0.0f); // and no haze is laid over it
     static const uint16_t painted[] = u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3";
@@ -410,27 +441,38 @@ int main() {
     fill(g_outdoors, 0.1f, 0.0f); // night, with a blue moon that loses some of its colour
     g_outdoors[SUN + 2] = 0.5f;
     CHECK(!lit_as_is(g_outdoors) && g_said_sun == g_written[SUN] && g_said_sun > 0.1f); // it is handed on as it became
-    CHECK(lamp() == 1.25f && !lit_as_is(g_room) && g_written[SUN] < 0.29f && g_written[SUN] > 0.27f);
+    const float floor = 0.4f * 1.75f;
+    const float dimmed = (floor + 0.1f * 0.92f) / 2.0f; // the room is, half way to the shade: there is more room for it
+    CHECK(fabsf(lamp_inside(g_world) - (1.3f - dimmed)) < 1e-3f);
+    CHECK(lamp() > 1.0f && lamp() < 1.25f && !lit_as_is(g_room) && g_written[SUN] < 0.24f && g_written[SUN] > 0.21f);
     CHECK(window_as_is() && lit_in(g_worlds[1], g_window)); // that of another scene too
     g_world = g_worlds[1]; // another world: its rooms are not dimmed by the last one's night
     CHECK(lit_as_is(g_room) && lamp() == 1.0f);
     (void)lit_as_is(g_outdoors);
     CHECK(!lit_as_is(g_room));
 
+    // a sun at the horizon, to the camera's right: level ground has none of it, only the sky's light
+    fill(g_outdoors, 0.5f, 0.0f);
+    g_outdoors[TO_SUN] = 1.0f;
+    g_outdoors[TO_SUN + 1] = 0.0f;
+    (void)lit_as_is(g_outdoors);
+    CHECK(fabsf(lamp() - (1.3f - 0.5f * 0.92f)) < 1e-3f);
+    fill(g_outdoors, 0.1f, 0.0f);
+
     // where the sky has a day the clock tells, not the light: the same weak light is a day's or a night's
     give_day();
     g_day = 1.0f;
     (void)sun_red(3);
     (void)lit_as_is(g_outdoors);
-    CHECK(lamp() == 0.5f);
+    CHECK(wsmod_game_lights_day() == 1.0f);
     g_day = 0.0f;
     (void)sun_red(3);
     (void)lit_as_is(g_outdoors);
-    CHECK(lamp() == 1.25f);
+    CHECK(wsmod_game_lights_day() == 0.0f);
     g_day = 1.0f;
     (void)sky_of(0, painted, 3, 0.0f); // one that is covered says nothing: by the light it is night
     (void)lit_as_is(g_outdoors);
-    CHECK(lamp() == 1.25f);
+    CHECK(wsmod_game_lights_day() == 0.0f);
 
     // in a room its sky, of one mood, lies over the outdoors': that one is still asked, and has the clock's day
     g_outdoor_share = 1.0f;
@@ -440,12 +482,12 @@ int main() {
     g_outdoor_share = 0.0f;
     (void)sky_of(0, painted, 3, 1.0f);
     (void)lit_as_is(g_outdoors);
-    CHECK(lamp() == 0.5f && !lit_as_is(g_room) && g_written[SUN] < 0.37f && g_written[SUN] > 0.35f);
-    CHECK(wsmod_game_lights_day() == 1.0f); // and that is what the rest is told
+    CHECK(wsmod_game_lights_day() == 1.0f);
     g_outdoor_share = -1.0f;
 
     wsmod_game_lights_set(nullptr); // as when the device is replaced
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);
+    CHECK(lamp_inside(g_world) == 1.0f);
     CHECK(g_said_sun == 0.0f && wsmod_game_lights_day() == 0.0f);
     test_room_glow();
     return check_report();

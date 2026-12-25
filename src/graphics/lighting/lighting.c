@@ -138,8 +138,8 @@ static ID3D11Buffer* make_constants(ID3D11Device* device, const bool original) {
 static void set_lights() {
     WSModLightBalance balance = wsmod_lighting_balance(&g_in_use);
     if (g_lamps_switch.on) {
-        balance.lamp_night = 1.0f;
-        balance.lamp_day = 1.0f;
+        balance.lamp_most = 1.0f;
+        balance.lamp_least = 1.0f;
         balance.lamp_reach = 1.0f;
     }
     const bool ours = g_in_world && !g_off_switch.on;
@@ -338,10 +338,10 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     if (wsmod_game_lights_install()) {
-        wsmod_log("lighting: the sun gets %u%% of the sky's light from its side, %u%% of the rest stays, lamps "
-                  "outdoors are %u%% as strong at night and %u%% by day and reach %u%% as far",
-                  g_options.sun_from_sky_percent, g_options.sky_percent, g_options.lamp_night_percent,
-                  g_options.lamp_day_percent, g_options.lamp_reach_percent);
+        wsmod_log("lighting: the sun gets %u%% of the sky's light from its side, %u%% of the rest stays; lamps outdoors "
+                  "bring the ground to %u%% of white at most, are %u%% to %u%% as strong and reach %u%% as far",
+                  g_options.sun_from_sky_percent, g_options.sky_percent, g_options.ground_most_percent,
+                  g_options.lamp_least_percent, g_options.lamp_most_percent, g_options.lamp_reach_percent);
     }
     if (wsmod_room_glow_install()) {
         wsmod_log("lighting: light glows in rooms from %u%% of what it takes outdoors on", g_options.room_glow_start_percent);

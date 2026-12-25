@@ -18,6 +18,7 @@
 
 #include <windows.h>
 
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -39,6 +40,8 @@ static constexpr uint32_t DRAW_AREA_LAMP_RVA = 0x390390;
 /// nullptr: the sun and sky of the outdoors light it, as they do an open porch).
 static constexpr size_t ENTRY_AREA = 0x00;
 static constexpr size_t AREA_LIGHT = 0x18;
+/// Where that light has its block, as the camera sees it.
+static constexpr size_t LIGHT_BLOCK = 0x40;
 
 /// FUN_140366730: lights a scene: the outdoors, each room in view and the doorways between them, with their lamps
 /// (thread that renders).
@@ -106,9 +109,15 @@ static struct {
 
 static WSModLightBalance g_balance;
 static bool g_lighting_world; ///< The world's scene is being lit: what is not lit by the outdoors is a room.
-/// The lamp being drawn is outdoors; false: it stays the game's (inside, or in a window of the interface).
-static bool g_lamp_outdoors;
+/// Where the lamp being drawn shines: the light on the ground there; nullptr: it stays the game's.
+static const WSModGroundLight* g_lamp_ground;
+static bool g_lamp_inside; ///< That is a room's floor.
+/// The room whose lamps were drawn last (its light, by address), and the light on its floor.
+static const uint8_t* g_floor_of;
+static WSModGroundLight g_floor;
 static float g_daylight; ///< How much of a day it is outdoors, as it was last lit.
+static WSModGroundLight g_ground; ///< And the light on the ground there.
+static float g_up[3]; ///< The way up in the camera's space then.
 static const uint8_t* g_daylight_world; ///< The world's scene g_daylight was seen in; nullptr: in none yet.
 static bool g_changing; ///< False: the game's own light.
 
@@ -117,6 +126,15 @@ static bool g_changing; ///< False: the game's own light.
 /// @return False until its outdoors was lit once: a dungeon may have none.
 static bool daylight_known() {
     return g_daylight_world && g_daylight_world == wsmod_world_scene();
+}
+
+/// Learns which way is up in the space of the world's light: the second number of each of the camera's axes.
+///
+/// @param scene  The world's scene.
+static void read_up(const uint8_t* scene) {
+    for (size_t axis = 0; axis < 3; axis++) {
+        memcpy(&g_up[axis], scene + WSMOD_SCENE_VIEW_AXES + (axis * 4 + 1) * sizeof(float), sizeof g_up[axis]);
+    }
 }
 
 /// How much of a day it is outdoors: by the hour in a sky that has a day, by the light in another.
@@ -140,6 +158,7 @@ static float day_outdoors(const float* block) {
 /// @return What the game's function returns.
 static uint64_t light_scene_detour(const uint8_t* scene, const uint32_t pass, void* passed_on, void* passed_on_2) {
     g_lighting_world = scene == wsmod_world_scene();
+    g_floor_of = nullptr; // it may have changed since the last frame
     const uint64_t result = g_real_light_scene(scene, pass, passed_on, passed_on_2);
     g_lighting_world = false;
     return result;
@@ -163,14 +182,17 @@ static void write_sun_detour(void* helper, const float* block) {
         g_daylight = day_outdoors(block);
         g_daylight_world = wsmod_world_scene();
         wsmod_balance_sun(changed, &g_balance, g_daylight);
+        read_up(g_daylight_world);
+        g_ground = wsmod_ground_light(changed, g_up);
         wsmod_outdoor_light_say(changed);
     } else if (daylight_known()) {
-        wsmod_balance_room(changed, &g_balance, g_daylight);
+        read_up(g_daylight_world);
+        const float strength = wsmod_balance_room(changed, &g_balance, g_up, &g_ground);
         static bool said;
         if (!said) {
             said = true;
-            wsmod_log("lighting: rooms follow the light outdoors, from %.0f%% of the game's by day to %.0f%% at night",
-                      (double)g_balance.room_day * 100.0, (double)g_balance.room_night * 100.0);
+            wsmod_log("lighting: rooms brighter than the shade outdoors come nearer to that: the first at %.0f%% of the "
+                      "game's light", (double)strength * 100.0);
         }
     }
     g_real_write_sun(helper, changed);
@@ -187,19 +209,42 @@ static void write_sun_detour(void* helper, const float* block) {
 /// @param predicate   Passed through.
 static void draw_lamp_detour(void* helper, const uint8_t* block, void* const* masks, const uint64_t mask_count,
                              const uint32_t mark_front, const uint32_t mark_back, void* predicate) {
-    if (!g_changing || !g_lamp_outdoors || !daylight_known()) {
+    if (!g_changing || !g_lamp_ground) {
         g_real_draw_lamp(helper, block, masks, mask_count, mark_front, mark_back, predicate);
         return;
     }
     alignas(16) uint8_t changed[WSMOD_LAMP_BLOCK_BYTES];
     memcpy(changed, block, sizeof changed);
-    const float strength = g_balance.lamp_night + (g_balance.lamp_day - g_balance.lamp_night) * g_daylight;
-    wsmod_balance_lamp(changed, strength, g_balance.lamp_reach);
+    WSModLightBalance balance = g_balance;
+    if (g_lamp_inside) { // a room keeps its mood: its lamps are never stronger than the game's
+        balance.lamp_most = fminf(balance.lamp_most, 1.0f);
+        balance.lamp_reach = 1.0f;
+    }
+    wsmod_balance_lamp(changed, &balance, g_lamp_ground);
     g_real_draw_lamp(helper, changed, masks, mask_count, mark_front, mark_back, predicate);
 }
 
-/// Replacement for FUN_140390390 (see DrawAreaLamp): has the lamp follow the light outdoors while the game draws it for
-/// an area that light reaches. Inside it stays the game's, day and night.
+/// The light on a room's floor, with the room dimmed as it is drawn. Worked out once for all of the room's lamps: the
+/// game draws them one after the other, before the room's own light.
+///
+/// @param light  The room's light.
+/// @return It.
+static const WSModGroundLight* floor_of(const uint8_t* light) {
+    if (g_floor_of != light) {
+        alignas(16) float block[WSMOD_SUN_BLOCK_FLOATS];
+        memcpy(block, light + LIGHT_BLOCK, sizeof block);
+        read_up(wsmod_world_scene());
+        if (daylight_known()) {
+            (void)wsmod_balance_room(block, &g_balance, g_up, &g_ground);
+        }
+        g_floor = wsmod_ground_light(block, g_up);
+        g_floor_of = light;
+    }
+    return &g_floor;
+}
+
+/// Replacement for FUN_140390390 (see DrawAreaLamp): has the lamp go by the light on the ground, or on the floor of the
+/// room the game draws it for.
 ///
 /// @param entry       The lamp in the area's list.
 /// @param mark_front  Passed through.
@@ -208,13 +253,19 @@ static void draw_lamp_detour(void* helper, const uint8_t* block, void* const* ma
 static void draw_area_lamp_detour(const uint8_t* entry, const uint32_t mark_front, void* unused, void* predicate) {
     const uint8_t* area;
     memcpy(&area, entry + ENTRY_AREA, sizeof area);
-    const void* own_light = nullptr;
+    const uint8_t* own_light = nullptr;
     if (area) {
         memcpy(&own_light, area + AREA_LIGHT, sizeof own_light);
     }
-    g_lamp_outdoors = !own_light;
+    g_lamp_inside = own_light != nullptr;
+    if (!own_light) {
+        g_lamp_ground = daylight_known() ? &g_ground : nullptr;
+    }
+    else {
+        g_lamp_ground = g_changing && g_lighting_world ? floor_of(own_light) : nullptr;
+    }
     g_real_draw_area_lamp(entry, mark_front, unused, predicate);
-    g_lamp_outdoors = false;
+    g_lamp_ground = nullptr;
 }
 
 /// Before the game works a sky out: looks whether it has a day.

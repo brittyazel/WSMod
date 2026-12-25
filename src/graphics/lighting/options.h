@@ -30,11 +30,11 @@ typedef struct {
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
     uint32_t keep_hue_percent; ///< How much of its hue a colour brighter than that keeps.
     uint32_t sun_shine_percent; ///< How bright the suns in the sky are; 100: as in the game.
-    uint32_t room_night_percent; ///< How strong a room's own light is at night; 100: as in the game.
-    uint32_t room_day_percent; ///< And by day.
+    uint32_t room_to_shade_percent; ///< How far a room brighter than the shade outdoors comes down to that.
     uint32_t room_glow_start_percent; ///< The least light that glows in rooms, of that outdoors; 0: as in the game.
-    uint32_t lamp_night_percent; ///< How strong lamps are at night; 100: as in the game.
-    uint32_t lamp_day_percent; ///< And by day.
+    uint32_t ground_most_percent; ///< How bright lamps outdoors may make the ground, of white, with the light it has.
+    uint32_t lamp_most_percent; ///< How strong they are at most; 100: as in the game.
+    uint32_t lamp_least_percent; ///< And at least, on bright ground.
     uint32_t lamp_reach_percent; ///< How far they reach; 100: as in the game.
     uint32_t highlight_start_percent; ///< Colours brighter than this are rolled off; 100: none, cut off at white.
     uint32_t bloom_limit_percent; ///< The brightest light the bloom is given.
@@ -65,21 +65,21 @@ typedef struct {
 #define WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT 85
 #define WSMOD_LIGHTING_MAX_SKY_HAZE_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT 30
-#define WSMOD_LIGHTING_MAX_ROOM_NIGHT_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_NIGHT_PERCENT 14
 #define WSMOD_LIGHTING_MAX_SKY_NIGHT_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_ROOM_NIGHT_PERCENT 70
 #define WSMOD_LIGHTING_MAX_KEEP_HUE_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_KEEP_HUE_PERCENT 20
 #define WSMOD_LIGHTING_MAX_SUN_SHINE_PERCENT 2000
 #define WSMOD_LIGHTING_DEFAULT_SUN_SHINE_PERCENT 400
-#define WSMOD_LIGHTING_MAX_ROOM_DAY_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_ROOM_DAY_PERCENT 85
+#define WSMOD_LIGHTING_MAX_ROOM_TO_SHADE_PERCENT 100
+#define WSMOD_LIGHTING_DEFAULT_ROOM_TO_SHADE_PERCENT 50
+#define WSMOD_LIGHTING_MAX_GROUND_MOST_PERCENT 400
+#define WSMOD_LIGHTING_DEFAULT_GROUND_MOST_PERCENT 100
 #define WSMOD_LIGHTING_MAX_ROOM_GLOW_START_PERCENT 400
 #define WSMOD_LIGHTING_DEFAULT_ROOM_GLOW_START_PERCENT 100
 #define WSMOD_LIGHTING_MAX_LAMP_PERCENT 400
-#define WSMOD_LIGHTING_DEFAULT_LAMP_NIGHT_PERCENT 125
-#define WSMOD_LIGHTING_DEFAULT_LAMP_DAY_PERCENT 50
+#define WSMOD_LIGHTING_DEFAULT_LAMP_MOST_PERCENT 125
+#define WSMOD_LIGHTING_DEFAULT_LAMP_LEAST_PERCENT 25
 #define WSMOD_LIGHTING_MIN_LAMP_REACH_PERCENT 100
 #define WSMOD_LIGHTING_MAX_LAMP_REACH_PERCENT 200
 #define WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT 115
@@ -94,7 +94,7 @@ typedef struct {
 #define WSMOD_LIGHTING_DESCRIPTION \
     "# Off by default: an experiment. In the game most light comes from the whole sky, even most of the sun's, so\n" \
     "# shadows are faint and nothing says where the sun is. This gives the sun its light back: what it shines on\n" \
-    "# stays as bright, what it does not gets darker. Lamps are stronger at night and weaker by day. Light\n" \
+    "# stays as bright, what it does not gets darker. Lamps are stronger in the dark and weaker on bright ground. Light\n" \
     "# brighter than white is kept and eased towards white, where the game cuts it off and bright things go flat.\n" \
     "# It uses more video memory and a little more of the graphics card's time.\n"
 

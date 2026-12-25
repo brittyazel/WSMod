@@ -148,6 +148,11 @@ static void test_left_alone() {
     CHECK(memcmp(block, before, sizeof block) == 0);
 }
 
+/// Lamps' settings.
+static const WSModLightBalance LAMPS = {
+        .ground_most = 1.3f, .lamp_most = 1.25f, .lamp_least = 0.25f, .lamp_reach = 1.5f,
+    };
+
 /// A lamp of each kind: all change their strength, only those that shine from a point their reach, and nothing else
 /// changes.
 static void test_lamps() {
@@ -155,16 +160,17 @@ static void test_lamps() {
         alignas(16) unsigned char before[WSMOD_LAMP_BLOCK_BYTES];
         float numbers[WSMOD_LAMP_BLOCK_BYTES / sizeof(float)];
         for (size_t i = 0; i < sizeof numbers / sizeof numbers[0]; i++) {
-            numbers[i] = 1.0f + (float)i;
+            numbers[i] = 1.0f + (float)i; // so bright that only the least is left
         }
         memcpy(before, numbers, sizeof before);
         memcpy(before + 0x48, &kind, sizeof kind);
         alignas(16) unsigned char block[WSMOD_LAMP_BLOCK_BYTES];
         memcpy(block, before, sizeof block);
-        wsmod_balance_lamp(block, 0.5f, 1.5f);
+        const WSModGroundLight dark = {};
+        wsmod_balance_lamp(block, &LAMPS, &dark);
 
         const float reach = kind <= 2 ? 1.5f : 1.0f;
-        const float strength = numbers[0x4c / 4] * 0.5f;
+        const float strength = numbers[0x4c / 4] * 0.25f;
         const float distances[2] = {numbers[0x98 / 4] * reach, numbers[0x9c / 4] * reach};
         memcpy(before + 0x4c, &strength, sizeof strength);
         memcpy(before + 0x98, distances, sizeof distances);
@@ -172,18 +178,24 @@ static void test_lamps() {
     }
 }
 
-/// A lamp made a quarter stronger and to reach further: a dim one gets both, one near full brightness as much as takes
-/// it there, and one at or past that stays the game's. Made weaker, the brightest is too.
-static void test_bright_lamps() {
+/// A lamp is as strong as the ground can take, in the colour that is nearest to the most, up to a limit in the dark and
+/// down to one on ground that is bright without it. Its own strength and both of its colours count.
+static void test_lamp_strength() {
     const struct {
-        float diffuse; ///< Its strongest colour.
+        float ground; ///< Its light in the lamp's strongest colour.
+        float other; ///< And in another, where the lamp has half as much.
+        float diffuse;
         float ambient;
         float strength; ///< The game's.
         float times; ///< What it comes out as.
     } lamps[] = {
-            {0.48f, 0.0f, 1.0f, 1.25f}, {1.0f, 0.0f, 0.5f, 1.25f}, {0.8f, 0.0f, 1.0f, 1.25f},
-            {0.9f, 0.0f, 1.0f, 1.0f / 0.9f}, {0.5f, 0.4f, 1.0f, 1.0f / 0.9f}, {1.0f, 0.0f, 1.0f, 1.0f},
-            {1.02f, 0.0f, 1.0f, 1.0f}, {0.8f, 0.0f, 2.0f, 1.0f},
+            {0.33f, 0.0f, 0.8f, 0.0f, 1.0f, 0.97f / 0.8f}, // Celestion at midnight, ...
+            {0.85f, 0.0f, 0.8f, 0.0f, 1.0f, 0.45f / 0.8f}, // ... at noon,
+            {0.33f, 0.0f, 1.02f, 0.0f, 1.0f, 0.97f / 1.02f}, // and its lamp that is brighter than others
+            {0.0f, 0.0f, 0.5f, 0.0f, 1.0f, 1.25f}, {1.2f, 0.0f, 0.8f, 0.0f, 1.0f, 0.25f},
+            {2.4f, 0.0f, 0.8f, 0.0f, 1.0f, 0.25f},
+            {0.5f, 0.0f, 0.5f, 0.3f, 1.0f, 1.0f}, {0.5f, 0.0f, 0.4f, 0.0f, 2.0f, 1.0f},
+            {0.0f, 1.0f, 0.8f, 0.0f, 1.0f, 0.3f / 0.4f},
         };
     for (size_t i = 0; i < sizeof lamps / sizeof lamps[0]; i++) {
         alignas(16) float block[WSMOD_LAMP_BLOCK_BYTES / sizeof(float)] = {};
@@ -192,15 +204,34 @@ static void test_bright_lamps() {
         block[0x60 / 4] = lamps[i].diffuse * 0.5f;
         block[0x60 / 4 + 1] = lamps[i].diffuse;
         block[0x98 / 4] = 6.4f;
-        block[0x9c / 4] = 25.6f;
-        float weaker[WSMOD_LAMP_BLOCK_BYTES / sizeof(float)];
-        memcpy(weaker, block, sizeof weaker);
-        wsmod_balance_lamp((unsigned char*)block, 1.25f, 1.15f);
-        const float reach = 1.0f + 0.15f * (lamps[i].times - 1.0f) / 0.25f;
-        CHECK(same(block[0x4c / 4], lamps[i].strength * lamps[i].times));
-        CHECK(same(block[0x98 / 4], 6.4f * reach) && same(block[0x9c / 4], 25.6f * reach));
-        wsmod_balance_lamp((unsigned char*)weaker, 0.5f, 1.15f);
-        CHECK(same(weaker[0x4c / 4], lamps[i].strength * 0.5f) && same(weaker[0x9c / 4], 25.6f * 1.15f));
+        const WSModGroundLight ground = {.open = {lamps[i].other, lamps[i].ground, 9.0f}}; // it has no blue
+        wsmod_balance_lamp((unsigned char*)block, &LAMPS, &ground);
+        CHECK(same(block[0x4c / 4], lamps[i].strength * lamps[i].times) && same(block[0x98 / 4], 6.4f * 1.5f));
+    }
+}
+
+/// The light on level ground: the sky's from above and the sun's by its height, wherever the camera looks; none from a
+/// sun below it.
+static void test_ground() {
+    static const float ups[2][3] = {{0.0f, 1.0f, 0.0f}, {0.0f, 0.6f, 0.8f}};
+    for (size_t i = 0; i < 2; i++) {
+        float block[WSMOD_SUN_BLOCK_FLOATS] = {};
+        for (size_t colour = 0; colour < 3; colour++) {
+            block[colour * 12] = 0.4f / 0.282095f; // even
+            block[0x24 + colour] = 0.1f * (float)(colour + 1);
+        }
+        for (size_t axis = 0; axis < 3; axis++) {
+            block[0x2c + axis] = ups[i][axis] * 0.6f; // and the rest of its length to the side
+        }
+        block[0x2c] = 0.8f;
+        WSModGroundLight light = wsmod_ground_light(block, ups[i]);
+        CHECK(same(light.shade[1], 0.4f * 0.92f) && same(light.open[1], 0.4f * 0.92f + 0.2f * 0.6f * 0.83f));
+        CHECK(same(light.open[2], 0.4f * 0.92f + 0.3f * 0.6f * 0.83f));
+        for (size_t axis = 1; axis < 3; axis++) {
+            block[0x2c + axis] = -block[0x2c + axis];
+        }
+        light = wsmod_ground_light(block, ups[i]);
+        CHECK(same(light.open[1], light.shade[1]));
     }
 }
 
@@ -298,28 +329,36 @@ static void test_sky_haze() {
     }
 }
 
-/// A room's own light loses the same share of everything, less by day than at night; the way to its light, its
-/// haze and the rest stay.
+/// A room with more light on its floor than the shade outdoors comes half way down to that, all of its light alike; the
+/// way to its light, its haze and the rest stay. A darker one stays as it is.
 static void test_room() {
+    static const float up[3] = {0.0f, 1.0f, 0.0f};
     float room[WSMOD_SUN_BLOCK_FLOATS];
     for (size_t i = 0; i < WSMOD_SUN_BLOCK_FLOATS; i++) {
-        room[i] = 1.0f + (float)i;
+        room[i] = 0.001f * (float)i;
     }
-    const WSModLightBalance balance = {.room_night = 0.7f, .room_day = 0.9f};
-    float block[WSMOD_SUN_BLOCK_FLOATS];
-    memcpy(block, room, sizeof block);
-    wsmod_balance_room(block, &balance, 1.0f);
-    CHECK(same(block[0], 0.9f * room[0]) && same(block[0x24], 0.9f * room[0x24]) && same(block[0x2c], room[0x2c]));
-    memcpy(block, room, sizeof block);
-    wsmod_balance_room(block, &balance, 0.0f);
-    for (size_t i = 0; i < WSMOD_SUN_BLOCK_FLOATS; i++) {
-        const bool of_the_sky = i < 0x24 && i % 0x0c < 9;
-        const bool of_the_light = (i >= 0x24 && i < 0x27) || (i >= 0x28 && i < 0x2b);
-        CHECK(same(block[i], of_the_sky || of_the_light ? 0.7f * room[i] : room[i]));
+    for (size_t colour = 0; colour < 3; colour++) {
+        memset(&room[colour * 12], 0, 9 * sizeof room[0]);
+        room[colour * 12] = 0.4f / 0.92f / 0.282095f;
+        room[0x24 + colour] = 0.33f / 0.83f; // 0.73 in all, as in Celestion
+        room[0x2c + colour] = up[colour];
     }
-    memcpy(block, room, sizeof block);
-    wsmod_balance_room(block, &balance, 0.5f);
-    CHECK(same(block[0x24], 0.8f * room[0x24]));
+    const WSModLightBalance balance = {.room_to_shade = 0.5f};
+    static const float shades[4] = {0.64f, 0.28f, 0.73f, 1.1f}; // there at noon, at midnight; as bright, and brighter
+    for (size_t s = 0; s < 4; s++) {
+        const WSModGroundLight outdoors = {
+                .open = {2.0f, 2.0f, 2.0f}, .shade = {shades[s], shades[s], shades[s]},
+            };
+        const float wanted = s < 2 ? (0.73f + shades[s]) / 2.0f / 0.73f : 1.0f;
+        float block[WSMOD_SUN_BLOCK_FLOATS];
+        memcpy(block, room, sizeof block);
+        CHECK(fabsf(wsmod_balance_room(block, &balance, up, &outdoors) - wanted) < 1e-3f);
+        for (size_t i = 0; i < WSMOD_SUN_BLOCK_FLOATS; i++) {
+            const bool of_the_sky = i < 0x24 && i % 0x0c < 9;
+            const bool of_the_light = (i >= 0x24 && i < 0x27) || (i >= 0x28 && i < 0x2b);
+            CHECK(fabsf(block[i] - (of_the_sky || of_the_light ? wanted * room[i] : room[i])) < 2e-3f);
+        }
+    }
 }
 
 /// At night a bright sky loses light, but not below what a dark one has, which stays as it is. The moon's light stays;
@@ -366,7 +405,8 @@ int main() {
     test_shade_gets_darker();
     test_left_alone();
     test_lamps();
-    test_bright_lamps();
+    test_lamp_strength();
+    test_ground();
     test_daylight();
     test_night();
     test_dim_sun();

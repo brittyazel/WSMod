@@ -7,8 +7,10 @@
 // This moves light from the sky to the sun. What a light source where the sun is would have added to the sky is taken
 // out of it, all or some, then the rest of the sky is dimmed; and the sun gets what a surface facing it has lost. So
 // what the sun shines on stays about as bright, and what it does not gets darker, down to what is left of the sky. Each
-// colour is worked out on its own, so the sun gets the colour of what was taken. Lamps are strongest in
-// the darkest night and weakest under the brightest sun, and reach further.
+// colour is worked out on its own, so the sun gets the colour of what was taken.
+//
+// Lamps and rooms go by the light there is outdoors, not by the hour: a lamp is as strong as the ground can take without
+// losing its detail, and a room that is brighter than the shade outside comes nearer to that.
 //
 // Both work on copies of the blocks in which the game hands a light to its renderer (build 16042). Pure C
 // (host-testable).
@@ -31,12 +33,18 @@ typedef struct {
     float sky_night; ///< And of that at night; a sky that is dark already keeps all.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
     float sun_shine; ///< How many times as bright the suns in the sky are.
-    float room_night; ///< How many times as strong the light of a room itself is at night.
-    float room_day; ///< And by day.
-    float lamp_night; ///< How many times as strong lamps are at night.
-    float lamp_day; ///< And by day.
+    float room_to_shade; ///< How far a room brighter than the shade outdoors comes down to that, 0 to 1.
+    float ground_most; ///< The most light a lamp may bring the ground to, with what is on it already: 1 for white.
+    float lamp_most; ///< How many times as strong a lamp is at most.
+    float lamp_least; ///< And at least, however bright the ground is.
     float lamp_reach; ///< How many times as far lamps reach.
 } WSModLightBalance;
+
+/// The light on level ground outdoors, red, green and blue, as most materials give it back.
+typedef struct {
+    float open[3]; ///< Of the sky and of the sun or moon.
+    float shade[3]; ///< Of the sky alone.
+} WSModGroundLight;
 
 /// The size of a lamp's block, in bytes.
 constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
@@ -60,13 +68,24 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 /// @param day      How much of a day it is, 0 to 1.
 void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
 
-/// Call to dim a room's own light, most at night: the game's is the same day and night, in Celestion at noon brighter
-/// than the shade outside, and at midnight nearly twice as bright as the ground there.
+/// Call to learn the light on level ground: with the outdoors' block, or with a room's, on its floor.
+///
+/// @param block  The block.
+/// @param up     The way up, of length 1, in the block's space (the camera's).
+/// @return It.
+[[nodiscard]] WSModGroundLight wsmod_ground_light(const float block[WSMOD_SUN_BLOCK_FLOATS], const float up[3]);
+
+/// Call to dim a room's own light if its floor has more than the shade outdoors: the game's is the same day and night, in
+/// Celestion at noon brighter than the shade outside, and at midnight more than twice as bright. One that is darker
+/// stays as it is.
 ///
 /// @param block    A copy of the room's block; changed: what comes from above, from all around, and its highlights.
 /// @param balance  How.
-/// @param day      How much of a day it is outside, 0 to 1.
-void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
+/// @param up       The way up, as wsmod_ground_light takes it.
+/// @param ground   The light outdoors.
+/// @return How many times as strong it is now, at most 1.
+float wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float up[3],
+                         const WSModGroundLight* ground);
 
 /// Call to have at least some haze over the sky by day (at night it would hide the stars): a blurred picture of it
 /// without what is painted on it (clouds, a forest's canopy), which softens that. Some zones have none of their own.
@@ -77,13 +96,15 @@ void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBal
 void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
 
 /// Call to change how strong a lamp is and how far it reaches, that if it shines from a point (not one that lights a
-/// box evenly). It is made stronger only up to full brightness: a lamp the game has that bright stays the game's, its
-/// reach too, and one that comes near it gets part of both.
+/// box evenly). It is as strong as brings none of the ground's colours past the most: bright grass is nearly pure green,
+/// and lost all its detail under a lamp in Celestion that was made stronger. So the brighter the ground is, or the lamp,
+/// the weaker it gets.
 ///
-/// @param block     A copy of its block, aligned as floats; changed.
-/// @param strength  How many times as strong it is.
-/// @param reach     How many times as far it reaches.
-void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], float strength, float reach);
+/// @param block    A copy of its block, aligned as floats; changed.
+/// @param balance  How.
+/// @param ground   The light outdoors.
+void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], const WSModLightBalance* balance,
+                        const WSModGroundLight* ground);
 
 /// Call to learn the sky's light on a surface, as the game's shaders work it out.
 ///

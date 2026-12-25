@@ -14,9 +14,9 @@ const char* const WSMOD_LIGHTING_KEYS[] = {"debug_show_clipped", "debug_log_clip
 static const char* const TUNE_KEYS[] = {
         "sun_from_sky_percent", "moon_saturation_percent", "sky_percent", "sky_night_percent",
         "sky_brightness_percent", "sky_haze_percent",
-        "keep_hue_percent", "sun_shine_percent", "room_night_percent", "room_day_percent",
-        "room_glow_start_percent",
-        "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent", "highlight_start_percent",
+        "keep_hue_percent", "sun_shine_percent", "room_to_shade_percent",
+        "room_glow_start_percent", "ground_most_percent",
+        "lamp_most_percent", "lamp_least_percent", "lamp_reach_percent", "highlight_start_percent",
         "bloom_limit_percent", nullptr
     };
 
@@ -51,16 +51,16 @@ static bool read_settings(const WSModIniSection* section, WSModLightingOptions* 
                                &out->keep_hue_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "sun_shine_percent", 0, WSMOD_LIGHTING_MAX_SUN_SHINE_PERCENT,
                                &out->sun_shine_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "room_night_percent", 0, WSMOD_LIGHTING_MAX_ROOM_NIGHT_PERCENT,
-                               &out->room_night_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "room_day_percent", 0, WSMOD_LIGHTING_MAX_ROOM_DAY_PERCENT,
-                               &out->room_day_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "room_to_shade_percent", 0, WSMOD_LIGHTING_MAX_ROOM_TO_SHADE_PERCENT,
+                               &out->room_to_shade_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "room_glow_start_percent", 0, WSMOD_LIGHTING_MAX_ROOM_GLOW_START_PERCENT,
                                &out->room_glow_start_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "lamp_night_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
-                               &out->lamp_night_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "lamp_day_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
-                               &out->lamp_day_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "ground_most_percent", 0, WSMOD_LIGHTING_MAX_GROUND_MOST_PERCENT,
+                               &out->ground_most_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "lamp_most_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
+                               &out->lamp_most_percent, err, err_size) &&
+        wsmod_ini_section_uint(section, "lamp_least_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
+                               &out->lamp_least_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "lamp_reach_percent", WSMOD_LIGHTING_MIN_LAMP_REACH_PERCENT,
                                WSMOD_LIGHTING_MAX_LAMP_REACH_PERCENT, &out->lamp_reach_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "highlight_start_percent", WSMOD_LIGHTING_MIN_HIGHLIGHT_START_PERCENT,
@@ -82,11 +82,11 @@ bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOp
     out->sky_haze_percent = WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT;
     out->keep_hue_percent = WSMOD_LIGHTING_DEFAULT_KEEP_HUE_PERCENT;
     out->sun_shine_percent = WSMOD_LIGHTING_DEFAULT_SUN_SHINE_PERCENT;
-    out->room_night_percent = WSMOD_LIGHTING_DEFAULT_ROOM_NIGHT_PERCENT;
-    out->room_day_percent = WSMOD_LIGHTING_DEFAULT_ROOM_DAY_PERCENT;
+    out->room_to_shade_percent = WSMOD_LIGHTING_DEFAULT_ROOM_TO_SHADE_PERCENT;
     out->room_glow_start_percent = WSMOD_LIGHTING_DEFAULT_ROOM_GLOW_START_PERCENT;
-    out->lamp_night_percent = WSMOD_LIGHTING_DEFAULT_LAMP_NIGHT_PERCENT;
-    out->lamp_day_percent = WSMOD_LIGHTING_DEFAULT_LAMP_DAY_PERCENT;
+    out->ground_most_percent = WSMOD_LIGHTING_DEFAULT_GROUND_MOST_PERCENT;
+    out->lamp_most_percent = WSMOD_LIGHTING_DEFAULT_LAMP_MOST_PERCENT;
+    out->lamp_least_percent = WSMOD_LIGHTING_DEFAULT_LAMP_LEAST_PERCENT;
     out->lamp_reach_percent = WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT;
     out->highlight_start_percent = WSMOD_LIGHTING_DEFAULT_HIGHLIGHT_START_PERCENT;
     out->bloom_limit_percent = WSMOD_LIGHTING_DEFAULT_BLOOM_LIMIT_PERCENT;
@@ -131,10 +131,10 @@ WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
             .moon_saturation = (float)options->moon_saturation_percent / 100.0f,
             .sky_haze = (float)options->sky_haze_percent / 100.0f,
             .sun_shine = (float)options->sun_shine_percent / 100.0f,
-            .room_night = (float)options->room_night_percent / 100.0f,
-            .room_day = (float)options->room_day_percent / 100.0f,
-            .lamp_night = (float)options->lamp_night_percent / 100.0f,
-            .lamp_day = (float)options->lamp_day_percent / 100.0f,
+            .room_to_shade = (float)options->room_to_shade_percent / 100.0f,
+            .ground_most = (float)options->ground_most_percent / 100.0f,
+            .lamp_most = (float)options->lamp_most_percent / 100.0f,
+            .lamp_least = (float)options->lamp_least_percent / 100.0f,
             .lamp_reach = (float)options->lamp_reach_percent / 100.0f,
         };
     return balance;

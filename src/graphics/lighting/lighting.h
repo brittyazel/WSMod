@@ -1,8 +1,8 @@
 // lighting - light that comes from somewhere, and is kept above white (an experiment)
 //
 // Two things. The game's sky holds most of the sun's light, so a shadow is hardly darker than what is around it:
-// light_balance moves that light to the sun and has lamps follow the light of the day, as game_lights hands the lights
-// to the renderer.
+// light_balance moves that light to the sun and has lamps and rooms go by the light outdoors, as game_lights hands the
+// lights to the renderer.
 // And the game adds up the scene's light in B8G8R8A8_UNORM targets, which cut it off at 1, though the passes on either
 // side were written for more: SkyPS lets the sky reach 1.5, and the first step of the bloom keeps light up to 4. This
 // makes those targets 16-bit float (light_targets) and draws two of the game's passes with shaders of ours: the last

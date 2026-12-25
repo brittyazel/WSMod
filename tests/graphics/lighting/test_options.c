@@ -49,7 +49,7 @@ static void test_look() {
     static const char* const sections[] = {
             "",
             "sun_from_sky_percent = 0\nsky_percent = 900\nmoon_saturation_percent = 80\nsky_haze_percent = 40\n"
-            "sky_brightness_percent = 60\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
+            "sky_brightness_percent = 60\nlamp_most_percent = 300\nlamp_least_percent = 0\n"
             "lamp_reach_percent = 125\nhighlight_start_percent = 60\nbloom_limit_percent = 300\n",
         };
     for (size_t i = 0; i < sizeof sections / sizeof sections[0]; i++) {
@@ -59,11 +59,11 @@ static void test_look() {
         CHECK(options.sun_from_sky_percent == 50 && options.sky_percent == 100 &&
             options.sky_night_percent == 14 &&
             options.moon_saturation_percent == 10 && options.sky_haze_percent == 30 &&
-            options.sky_brightness_percent == 85 && options.room_night_percent == 70 &&
-            options.room_day_percent == 85 && options.sun_shine_percent == 400 &&
+            options.sky_brightness_percent == 85 && options.room_to_shade_percent == 50 &&
+            options.ground_most_percent == 100 && options.sun_shine_percent == 400 &&
             options.keep_hue_percent == 20 && options.room_glow_start_percent == 100 &&
-            options.lamp_night_percent == 125 &&
-            options.lamp_day_percent == 50 && options.lamp_reach_percent == 115 &&
+            options.lamp_most_percent == 125 &&
+            options.lamp_least_percent == 25 && options.lamp_reach_percent == 115 &&
             options.highlight_start_percent == 95 && options.bloom_limit_percent == 200);
     }
 }
@@ -73,15 +73,15 @@ static void test_lights() {
     CHECK(tune_rejects("sun_from_sky_percent = 101\n", "sun_from_sky_percent"));
     CHECK(tune_rejects("sky_percent = 24\n", "sky_percent"));
     CHECK(tune_rejects("sky_percent = 101\n", "sky_percent"));
-    CHECK(tune_rejects("room_night_percent = 101\n", "room_night_percent"));
+    CHECK(tune_rejects("room_to_shade_percent = 101\n", "room_to_shade_percent"));
     CHECK(tune_rejects("sky_night_percent = 101\n", "sky_night_percent"));
-    CHECK(tune_rejects("room_day_percent = 101\n", "room_day_percent"));
+    CHECK(tune_rejects("ground_most_percent = 401\n", "ground_most_percent"));
     CHECK(tune_rejects("room_glow_start_percent = 401\n", "room_glow_start_percent"));
-    CHECK(tune_rejects("lamp_night_percent = 401\n", "lamp_night_percent"));
+    CHECK(tune_rejects("lamp_most_percent = 401\n", "lamp_most_percent"));
     CHECK(tune_rejects("sky_brightness_percent = 49\n", "sky_brightness_percent"));
     CHECK(tune_rejects("moon_saturation_percent = 101\n", "moon_saturation_percent"));
     CHECK(tune_rejects("sky_haze_percent = 101\n", "sky_haze_percent"));
-    CHECK(tune_rejects("lamp_day_percent = 401\n", "lamp_day_percent"));
+    CHECK(tune_rejects("lamp_least_percent = 401\n", "lamp_least_percent"));
     CHECK(tune_rejects("lamp_reach_percent = 99\n", "lamp_reach_percent"));
     CHECK(tune_rejects("lamp_reach_percent = 201\n", "lamp_reach_percent"));
     CHECK(tune_rejects("highlight_start_percent = 49\n", "highlight_start_percent"));
@@ -90,10 +90,10 @@ static void test_lights() {
     CHECK(tune_rejects("bloom_limit_percent = 401\n", "bloom_limit_percent"));
     CHECK(tune_rejects("debug_show_clipped = yes\n", "debug_show_clipped"));
     static const char all[] =
-        "sun_from_sky_percent = 0\nsky_percent = 50\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
+        "sun_from_sky_percent = 0\nsky_percent = 50\nlamp_most_percent = 300\nlamp_least_percent = 0\n"
         "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\n"
-        "lamp_reach_percent = 125\nhighlight_start_percent = 60\nbloom_limit_percent = 300\nroom_night_percent = 40\n"
-        "room_day_percent = 90\nsun_shine_percent = 250\nkeep_hue_percent = 40\nsky_night_percent = 30\n"
+        "lamp_reach_percent = 125\nhighlight_start_percent = 60\nbloom_limit_percent = 300\nroom_to_shade_percent = 40\n"
+        "ground_most_percent = 110\nsun_shine_percent = 250\nkeep_hue_percent = 40\nsky_night_percent = 30\n"
         "room_glow_start_percent = 35\n";
     char err[256];
     WSModLightingOptions options = {};
@@ -103,9 +103,9 @@ static void test_lights() {
     const WSModLightBalance balance = wsmod_lighting_balance(&options);
     CHECK(balance.sun_from_sky == 0.0f && balance.sky == 0.5f && balance.sky_night == 0.3f &&
         balance.lamp_reach == 1.25f &&
-        balance.lamp_night == 3.0f && balance.room_night == 0.4f && balance.room_day == 0.9f &&
+        balance.lamp_most == 3.0f && balance.room_to_shade == 0.4f && balance.ground_most == 1.1f &&
         balance.sun_shine == 2.5f &&
-        balance.lamp_day == 0.0f &&
+        balance.lamp_least == 0.0f &&
         balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
         wsmod_lighting_constants(&options, false, 1.0f).sky_brightness == 0.6f &&
         wsmod_lighting_constants(&options, false, 1.0f).keep_hue == 0.4f);
@@ -115,12 +115,12 @@ static void test_lights() {
 /// not exist, no setting at all, too much of it) nothing is, and the message says what.
 static void test_tune() {
     char err[256];
-    WSModLightingOptions options = {.sky_percent = 80, .lamp_day_percent = 200, .debug_show_clipped = true};
+    WSModLightingOptions options = {.sky_percent = 80, .lamp_least_percent = 200, .debug_show_clipped = true};
     CHECK(wsmod_lighting_options_tune("sky_percent = 60\r\n", &options, err, sizeof err) &&
-        options.sky_percent == 60 && options.lamp_day_percent == 200 && options.debug_show_clipped);
+        options.sky_percent == 60 && options.lamp_least_percent == 200 && options.debug_show_clipped);
     CHECK(wsmod_lighting_options_tune("", &options, err, sizeof err) && options.sky_percent == 60);
-    CHECK(!wsmod_lighting_options_tune("sky_percent = 70\nlamp_day_percent = 900\n", &options, err, sizeof err) &&
-        options.sky_percent == 60 && strstr(err, "lamp_day_percent"));
+    CHECK(!wsmod_lighting_options_tune("sky_percent = 70\nlamp_least_percent = 900\n", &options, err, sizeof err) &&
+        options.sky_percent == 60 && strstr(err, "lamp_least_percent"));
     CHECK(!wsmod_lighting_options_tune("lamps = 300\n", &options, err, sizeof err) && strstr(err, "lamps"));
     CHECK(!wsmod_lighting_options_tune("brighter\n", &options, err, sizeof err));
     static char long_text[4096];
