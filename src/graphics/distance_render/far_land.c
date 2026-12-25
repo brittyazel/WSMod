@@ -18,6 +18,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/game/outdoor_light.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/sky_light.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 
@@ -371,11 +372,12 @@ static bool fill_view(const uint8_t* scene, FarLandConstants* out) {
 /// @param light  The outdoors' light.
 /// @param out    Receives them.
 static void fill_light(const WSModOutdoorLight* light, FarLandConstants* out) {
+    const float share = wsmod_sky_light_share(); // the near land goes dark while the sun hands over to the moon
     for (size_t colour = 0; colour < 3; colour++) {
         for (size_t i = 0; i < 9; i++) {
             out->sky[i][colour] = light->block[colour * SKY_COLOUR_STRIDE + i];
         }
-        out->sun[colour] = light->block[SUN_COLOUR + colour];
+        out->sun[colour] = light->block[SUN_COLOUR + colour] * share;
         out->to_sun[colour] = light->block[TO_SUN + colour];
     }
     for (size_t axis = 0; axis < 3; axis++) {

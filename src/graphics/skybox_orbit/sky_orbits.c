@@ -81,6 +81,7 @@ static float g_hour;
 static float g_inner_hour; ///< Where on its circle the inner ring is: it does not start anew each day.
 static bool g_turned_light; ///< The light on things is to come from g_light_angles.
 static float g_light_angles[2];
+static WSModOrbit g_light_of; ///< Which of the two that is.
 static uint32_t g_games_seconds; // the manager's time, put back after
 static bool g_changed_seconds;
 static constexpr unsigned SHOWN_FOR = 60; ///< Frames.
@@ -463,7 +464,7 @@ static void make_solid(uint8_t* place, const float solid) {
 ///
 /// @param sky  The sky, with the game's light for its hour.
 static void turn_light(uint8_t* sky) {
-    if (wsmod_orbit_up(g_hour) == WSMOD_ORBIT_SUN) {
+    if (g_light_of == WSMOD_ORBIT_SUN) {
         float games[2];
         float from[3];
         float to[3];
@@ -597,7 +598,9 @@ static void after_sky(uint8_t* sky) {
     if (g_turned_light) {
         turn_light(sky);
     }
-    g_shown = SHOWN_FOR;
+    if (wsmod_sky_shows(sky)) {
+        g_shown = SHOWN_FOR;
+    }
 }
 
 /// How near a kind of model is.
@@ -741,6 +744,7 @@ void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* t
     g_turned_light = to_light != nullptr;
     if (to_light) {
         wsmod_orbit_angles(to_light, g_light_angles);
+        g_light_of = wsmod_orbit_of_light(to_light, hour);
     }
     for (size_t i = 0; scene && i < g_known_count; i++) {
         Known* known = &g_known[i];
@@ -762,10 +766,13 @@ void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* t
     }
 }
 
-/// From the next sky on.
+/// From the next sky on. The matrices are dropped at once: once the sky is gone another model may come to be at the
+/// address of one of its own.
 void wsmod_sky_orbits_stop() {
     g_on = false;
-    drop_turned();
+    g_shown = 0;
+    memset(g_turned, 0, sizeof g_turned);
+    g_any_turned = false;
 }
 
 /// By how long ago one was put there.

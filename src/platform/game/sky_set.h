@@ -37,4 +37,11 @@ typedef struct {
 ///         the log.
 [[nodiscard]] bool wsmod_sky_set_watch(const WSModSkyWatcher* watcher);
 
+/// Call from a watcher's `after`: the game works out every sky of the place it is in, one that another covers wholly
+/// too.
+///
+/// @param sky  The sky.
+/// @return False if nothing of it is seen or lights anything.
+[[nodiscard]] bool wsmod_sky_shows(const uint8_t* sky);
+
 #endif

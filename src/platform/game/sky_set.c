@@ -10,15 +10,16 @@
 #include "../log.h"
 
 #include <stddef.h>
+#include <string.h>
 
 static constexpr uint32_t SET_SKY_RVA = 0x7d3560;
 #define SET_SKY_START "40 55 53 41 55 41 57 48 8B EC 48 83 EC 78 48 8B 01 44 8B FA 48 8D 55 B8"
 
 /// FUN_1407d3560: works out what a sky looks like at the time its manager holds (thread that renders).
 ///
-/// @param sky   The sky.
-/// @param time  Milliseconds, for what moves by itself.
-typedef void SetSky(uint8_t* sky, uint32_t time);
+/// @param sky    The sky.
+/// @param flags  Bit 0: the sky's timed sounds may start.
+typedef void SetSky(uint8_t* sky, uint32_t flags);
 static SetSky set_sky_detour;
 static SetSky* g_real_set_sky;
 
@@ -28,18 +29,26 @@ static size_t g_watcher_count;
 
 /// Replacement for FUN_1407d3560 (see SetSky): the watchers before, the game's, the watchers after.
 ///
-/// @param sky   The sky.
-/// @param time  Passed through.
-static void set_sky_detour(uint8_t* sky, const uint32_t time) {
+/// @param sky    The sky.
+/// @param flags  Passed through.
+static void set_sky_detour(uint8_t* sky, const uint32_t flags) {
     for (size_t i = 0; i < g_watcher_count; i++) {
         if (g_watchers[i].before) {
             g_watchers[i].before(sky);
         }
     }
-    g_real_set_sky(sky, time);
+    g_real_set_sky(sky, flags);
     for (size_t i = 0; i < g_watcher_count; i++) {
         g_watchers[i].after(sky);
     }
+}
+
+/// The sky's layers' shares together, as the game's function has just worked them out.
+bool wsmod_sky_shows(const uint8_t* sky) {
+    static constexpr size_t SKY_SHARE = 0x5c;
+    float share;
+    memcpy(&share, sky + SKY_SHARE, sizeof share);
+    return share > 0.0f;
 }
 
 /// By its first bytes, until the hook is over them.

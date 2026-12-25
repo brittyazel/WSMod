@@ -28,6 +28,14 @@ typedef enum {
 /// @return It.
 [[nodiscard]] WSModOrbit wsmod_orbit_up(float hour);
 
+/// Call to know which of the two a light comes from: while one hands over to the other it is still the last one's for a
+/// while.
+///
+/// @param to_light  The way to it. It may stand higher than the sun or moon does.
+/// @param hour      0 to 24.
+/// @return The nearer one.
+[[nodiscard]] WSModOrbit wsmod_orbit_of_light(const float to_light[3], float hour);
+
 /// Call to know whether the clock was set, not only running, from one frame to the next.
 ///
 /// @param last  The hour of the last frame, 0 to 24.

@@ -113,9 +113,11 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 #define CHARACTER_STEEPEST 12 // the steepest slope in the characters' map taken as it is, in metres up a metre across
 #define CHARACTER_BIAS (3 * DEPTH_STEP) // of these maps' own depth: 7 mm in the characters', 5 mm in the scenery's
 
-// The game's map fades in over 2% of it (4 m) from its sides. It reaches 96 m or more ahead of the camera whichever way
-// that looks, and less far behind it: the sides are only seen by a camera turned far up or down.
-#define GAME_FADE_IN 50.0
+// The game's map fades in over a tenth of it from its sides. How far it goes from the camera follows from its size in
+// texels, the shape of the screen and how low the light is: 96 m whichever way the camera looks at 4096 on a 21:9
+// screen, but 50 m at the game's usual 2048 on a 16:9 one, less than shadows are to show. Over 2% of it the end of the
+// shadows was a line on the ground that went with the camera.
+#define GAME_FADE_IN 10.0
 
 #define BLOCK 4 // pixels each way to a texel of blocks_ps's result
 #define BLOCK_REACH_TEXELS 1.5 // how far past a block's own ground blocks_ps looks for an edge

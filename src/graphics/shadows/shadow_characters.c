@@ -81,7 +81,8 @@ typedef struct {
     ID3D11Texture2D* texture;
     ID3D11DepthStencilView* target;
     ID3D11ShaderResourceView* view;
-    bool holds; ///< What it shows is in it, looked up from the game's map as that is now.
+    bool holds; ///< What it shows is in it.
+    bool placed; ///< And it is looked up from the game's map as that is now.
     WSModCloseUp close_up; ///< In the clip space of the game's map as it is now.
     float used[4]; ///< Where in it anything was drawn, as uv: from [0], [1] to [2], [3].
     unsigned drawing; ///< How many times it was drawn.
@@ -404,6 +405,7 @@ static void draw_scenery(void* queue, const int32_t pass, const uint32_t mask, c
     }
     draw_map(&g_scenery, &close_up, queue, pass, mask);
     g_scenery.holds = true;
+    g_scenery.placed = true;
     g_scenery.close_up = in_map;
     constexpr float everywhere[4] = {0.0f, 0.0f, 1.0f, 1.0f};
     memcpy(g_scenery.used, everywhere, sizeof g_scenery.used);
@@ -445,6 +447,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         float at[3];
         g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() && player_place(at) &&
             wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip, at);
+        g_scenery.placed = true;
         memcpy(g_map_clip, to_clip, sizeof g_map_clip);
         g_map_clip_known = true;
     }
@@ -486,6 +489,7 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
     draw_map(&g_characters, &g_pass.close_up, queue, pass, mask);
     wsmod_pass_items_put_back(&g_items, head);
     g_characters.holds = true;
+    g_characters.placed = true;
     g_characters.close_up = g_pass.in_map;
     memcpy(g_characters.used, g_pass.used, sizeof g_characters.used);
     g_characters.drawing++;
@@ -516,6 +520,15 @@ static void characters_end() {
     g_alone = false;
 }
 
+/// Before the game's shadow map is rendered: one drawn anew lies elsewhere. The scenery map is looked up from the new
+/// one in before_pass, which does not come when nothing casts a shadow: the last trees' shadows slid over a bare plain
+/// with the camera.
+///
+/// @param rendered  Whether it is drawn anew.
+static void map_starts(const bool rendered) {
+    g_scenery.placed = g_scenery.placed && !rendered;
+}
+
 /// Checks the scene's code, then asks to split the pass (which checks the runner's).
 void wsmod_shadow_characters_install() {
     if (!wsmod_scene_view_known()) {
@@ -523,7 +536,7 @@ void wsmod_shadow_characters_install() {
         return;
     }
     const WSModShadowPassSplit split = {.before = before_pass, .after = after_pass};
-    if (!wsmod_pass_run_split_shadows(&split)) {
+    if (!wsmod_scene_view_watch_shadows(map_starts) || !wsmod_pass_run_split_shadows(&split)) {
         wsmod_log("shadows: the shadow map's pass cannot be split; the characters stay in the game's map");
         return;
     }
@@ -673,7 +686,7 @@ void wsmod_shadow_characters_before_recorded_draw(ID3D11DeviceContext* c, ID3D11
 /// @return How the filter reads it.
 static WSModShadowFilterMap for_filter(const Map* map) {
     WSModShadowFilterMap with = {};
-    if (!g_on || !map->holds) {
+    if (!g_on || !map->holds || !map->placed) {
         return with;
     }
     with.view = map->view;

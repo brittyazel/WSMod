@@ -21,7 +21,7 @@
 /// knows, it logs that and the functions below do nothing.
 void wsmod_wall_guard_start();
 
-/// Call on the main thread before a square's job may be started.
+/// Call on the main thread before a square's job is started: there is a result for it to use.
 ///
 /// @param square  The square of ground.
 void wsmod_wall_guard_starting(const uint8_t* square);

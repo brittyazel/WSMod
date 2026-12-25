@@ -28,6 +28,8 @@ static constexpr size_t SETS_PER_LAYER = 4; ///< Plant sets each of them has.
 static constexpr size_t SQUARE_LAYERS = 0x38;
 static constexpr size_t SQUARE_SETS = 0x200;
 static constexpr size_t SQUARE_JOB = 0x360;
+/// A scene's list of results that no job uses: a few in all, and a square cannot start without one.
+static constexpr size_t SCENE_FREE_RESULTS = 0x9f8;
 /// Where a ground texture keeps its number in WorldLayer.tbl, and a plant set its number in WorldClutter.tbl
 /// and its density.
 static constexpr size_t LAYER_ID = 0x0c;
@@ -150,14 +152,23 @@ static void turn_plants(const uint8_t* square, const bool ours) {
     }
 }
 
+/// Whether a square's job can start now. A square that waits comes by every frame.
+///
+/// @param square  The square of ground.
+/// @return False if it runs already, or all results are in use.
+static bool can_start(const uint8_t* square) {
+    const uint8_t* scene = *(const uint8_t* const*)square;
+    return *(void* const*)(square + SQUARE_JOB) == nullptr &&
+        *(void* const*)(scene + SCENE_FREE_RESULTS) != nullptr;
+}
+
 /// Replacement for FUN_140381300 (see StartSquare): if it is to start the job, with the plants' angles changed, the
 /// solid things around it noted and the kept sets' densities lowered.
 ///
 /// @param square  The square of ground, passed through.
 /// @return What the game's returned.
 static uint64_t start_square_detour(uint8_t* square) {
-    const bool runs = *(void* const*)(square + SQUARE_JOB) != nullptr;
-    if (runs) {
+    if (!can_start(square)) {
         return g_real_start_square(square);
     }
     turn_plants(square, wsmod_square_limits_raised());

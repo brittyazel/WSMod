@@ -266,7 +266,8 @@ static void send_look(ID3D11DeviceContext* c) {
 void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const float feet_m) {
     UINT width = 0;
     UINT height = 0;
-    if (g_worked_out || !lights_the_picture(c, &width, &height) || !make_objects() || !have_textures(width, height)) {
+    const bool none = g_look.strength <= 0.0f && g_look.only <= 0.0f;
+    if (none || g_worked_out || !lights_the_picture(c, &width, &height) || !make_objects() || !have_textures(width, height)) {
         return;
     }
     const int timing = wsmod_gpu_timer_begin(g_timer, c);

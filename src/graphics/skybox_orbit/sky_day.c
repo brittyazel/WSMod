@@ -7,40 +7,38 @@
 
 #include "../../platform/memory.h"
 
+#include <math.h>
+
 /// The file's list of the sunlight's colours: how many, where their times are (seconds since midnight, rising) and
 /// where they are (red, green, blue and one more).
 static constexpr uint64_t FILE_SUNLIGHT = 0x288;
 static constexpr uint32_t MOST_KEYS = 64; ///< The game's have up to about 20.
-static constexpr uint32_t DAY = 24 * 3600;
-static constexpr float BRIGHTER = 1.25f;
-/// How bright a colour is to the eye.
-static constexpr float RED = 0.2125f;
-static constexpr float GREEN = 0.7154f;
-static constexpr float BLUE = 0.0721f;
+static constexpr uint32_t NOON = 12 * 3600;
+static constexpr size_t COLORS = 3;
+/// By how much a colour has to change to count, as a share of the light's brightest. Skies of one mood change by
+/// nothing at all, and of those with a day none in use by less than 0.15.
+static constexpr float CHANGE = 0.1f;
 
-/// How bright a list's colour is at a time: between two keys in between, and from the last on towards the first.
+/// A list's colour at a time, as the game takes it (FUN_1407d8350): between two keys in between, before the first and
+/// from the last on that one's.
 ///
 /// @param times   The keys' times.
 /// @param colors  Their colours.
 /// @param count   How many, 2 or more.
 /// @param time    The time, in seconds since midnight.
-/// @return It.
-static float brightness_at(const uint32_t times[], const float colors[][4], const uint32_t count, const uint32_t time) {
+/// @param color   Receives it.
+static void color_at(const uint32_t times[], const float colors[][4], const uint32_t count, const uint32_t time,
+                     float color[COLORS]) {
     uint32_t after = 0;
     while (after < count && times[after] <= time) {
         after++;
     }
-    const uint32_t from = after == 0 ? count - 1 : after - 1;
-    const uint32_t to = after == count ? 0 : after;
-    const uint32_t start = after == 0 ? times[from] - DAY : times[from]; // yesterday's: below 0, which cancels out
-    const uint32_t end = after == count ? times[to] + DAY : times[to];
-    const uint32_t length = end - start;
-    const float share = length > 0 ? (float)(time - start) / (float)length : 0.0f;
-    const float* a = colors[from];
-    const float* b = colors[to];
-    const float before = RED * a[0] + GREEN * a[1] + BLUE * a[2];
-    const float next = RED * b[0] + GREEN * b[1] + BLUE * b[2];
-    return before + (next - before) * share;
+    const uint32_t from = after == 0 ? 0 : after - 1;
+    const uint32_t to = after == count ? from : after;
+    const float share = to > from ? (float)(time - times[from]) / (float)(times[to] - times[from]) : 0.0f;
+    for (size_t i = 0; i < COLORS; i++) {
+        color[i] = colors[from][i] + (colors[to][i] - colors[from][i]) * share;
+    }
 }
 
 /// Noon against midnight.
@@ -58,7 +56,15 @@ bool wsmod_sky_has_day(const uint8_t* file) {
         !wsmod_memory_read(list.colors, colors, list.count * sizeof colors[0])) {
         return false;
     }
-    const float noon = brightness_at(times, colors, list.count, DAY / 2);
-    const float midnight = brightness_at(times, colors, list.count, 0);
-    return noon > 0.0f && noon >= midnight * BRIGHTER;
+    float noon[COLORS];
+    float midnight[COLORS];
+    color_at(times, colors, list.count, NOON, noon);
+    color_at(times, colors, list.count, 0, midnight);
+    float brightest = 0.0f;
+    float change = 0.0f;
+    for (size_t i = 0; i < COLORS; i++) {
+        brightest = fmaxf(brightest, fmaxf(noon[i], midnight[i]));
+        change = fmaxf(change, fabsf(noon[i] - midnight[i]));
+    }
+    return change > brightest * CHANGE;
 }

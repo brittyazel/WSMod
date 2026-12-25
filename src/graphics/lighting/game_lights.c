@@ -203,7 +203,7 @@ static void sky_worked_out(uint8_t* sky) {
         return;
     }
     const WSModSkyFound found = wsmod_sky_suns_brighten(sky, g_balance.sun_shine, wsmod_memory_read);
-    if (found.painted) {
+    if (found.painted && wsmod_sky_shows(sky)) {
         g_painted_ms = GetTickCount64();
     }
     static bool said;

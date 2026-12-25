@@ -53,8 +53,6 @@ static constexpr size_t SQUARE_RESULT = 0x370;
 static constexpr size_t LISTS_PROPS = 0x30;
 static constexpr size_t NODE_PROP = 0x08;
 static constexpr size_t NODE_NEXT = 0x18;
-/// A scene's list of results that no job uses.
-static constexpr size_t SCENE_FREE_RESULTS = 0x9f8;
 
 /// A prop: its content (a model or a building), and whether it is loaded.
 static constexpr size_t PROP_CONTENT = 0x30;
@@ -386,10 +384,9 @@ void wsmod_wall_guard_stopped(const uint8_t* square) {
     free_walls(found);
 }
 
-/// Looks first whether the job can start at all: a square that waits comes by every frame.
+/// Lists what is near the square, and has the sweeps ready for the job.
 void wsmod_wall_guard_starting(const uint8_t* square) {
-    if (!g_on || g_real_stop_square == nullptr || number_at(square, SQUARE_WANTED) == 0 ||
-        pointer_at(pointer_at(square, 0), SCENE_FREE_RESULTS) == nullptr) {
+    if (!g_on || g_real_stop_square == nullptr || number_at(square, SQUARE_WANTED) == 0) {
         return;
     }
     const uint8_t* lists = pointer_at(square, SQUARE_LISTS);

@@ -60,6 +60,17 @@ void wsmod_orbit_stand(const WSModOrbit orbit, const float hour, const float beh
     to[2] = along * circle->from[2] + lean * circle->leans[2];
 }
 
+/// The two rise and set a quarter round from each other.
+WSModOrbit wsmod_orbit_of_light(const float to_light[3], const float hour) {
+    float cosines[2];
+    for (int i = 0; i < 2; i++) {
+        float to[3];
+        wsmod_orbit_stand(i == 0 ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON, hour, 0.0f, to);
+        cosines[i] = to[0] * to_light[0] + to[1] * to_light[1] + to[2] * to_light[2];
+    }
+    return cosines[0] >= cosines[1] ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON;
+}
+
 /// The cross product.
 ///
 /// @param a    One vector.

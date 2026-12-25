@@ -234,6 +234,22 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     return true;
 }
 
+/// Says whether the scene has a result for another job.
+///
+/// @param free  Whether it has.
+static void set_free_result(const bool free) {
+    void* result = free ? g_sets : nullptr;
+    memcpy(g_scene + 0x9f8, &result, sizeof result);
+}
+
+/// Puts a square into the scene.
+///
+/// @param square  The square.
+static void put_into_scene(uint8_t* square) {
+    void* scene = g_scene;
+    memcpy(square, &scene, sizeof scene);
+}
+
 /// Starts a square of a road (twice, sharing its sets) and grass, and checks what the game's function saw.
 ///
 /// @param road       The part of its density it must see of the road's set and of the one the grass shares.
@@ -256,6 +272,7 @@ static void check_square(const float road, const float mushrooms, void* job) {
     for (size_t i = 0; i < 4; i++) {
         memcpy(g_sets[i] + 0x18, &set_ids[i], sizeof set_ids[i]);
     }
+    put_into_scene(square);
     memcpy(square + 0x200, slots, sizeof slots);
     memcpy(square + 0x360, &job, sizeof job);
     *density(0) = 100;
@@ -285,6 +302,7 @@ static void make_curls() {
     }
     void* set = g_curl_set;
     memcpy(g_curl_square + 0x200 + 5 * sizeof set, &set, sizeof set);
+    put_into_scene(g_curl_square);
 }
 
 /// Starts the square with the curls, and checks which way they face afterwards.
@@ -590,9 +608,11 @@ static void check_walls() {
     g_stop_square(g_wall_square);
     CHECK(g_held == 0);
 
-    g_next_result = nullptr; // the job cannot start yet
+    put(g_wall_scene, 0x9f8, nullptr); // the job cannot start yet
+    g_next_result = nullptr;
     CHECK(g_start_square(g_wall_square) == 7 && g_held == 0);
     g_next_result = g_wall_result;
+    put(g_wall_scene, 0x9f8, g_wall_result);
     put_number(g_wall_props[0], 0x4c, 0); // the model is not loaded
     put_number(g_wall_building, 0x38, 4); // nor the building
     CHECK(grow_walls() == 0);
@@ -625,10 +645,15 @@ int main() {
     CHECK(wsmod_square_limits_start(200) && code_has(0xffff, 0x60000));
     CHECK(tries(250) == 8000 && tries(600) == 16000);
     CHECK(wsmod_kept_sets_start());
+    set_free_result(true);
     check_square(0.5f, 29.0f / 32.0f, nullptr);
     check_square(1, 1, g_scene); // its job runs: nothing is read
     make_curls();
     check_turns(false, g_scene);
+    set_free_result(false); // nor while it has to wait
+    check_square(1, 1, nullptr);
+    check_turns(false, nullptr);
+    set_free_result(true);
     check_turns(true, nullptr);
 
     wsmod_raised_grass_start();

@@ -48,24 +48,24 @@ int main() {
     // Algoroc's: its night from 22 to 2, with a key at 24
     CHECK(day(9, (const float[]){2, 3, 8, 9, 15, 16, 21, 22, 24},
               (const float[]){0.15f, 0.38f, 0.38f, 0.32f, 0.32f, 0.25f, 0.25f, 0.15f, 0.15f}));
-    // midnight lies between the last key and the first: half way from 0.1 to 0.3
-    CHECK(!day(3, (const float[]){2, 12, 22}, (const float[]){0.3f, 0.24f, 0.1f}));
-    CHECK(day(3, (const float[]){2, 12, 22}, (const float[]){0.3f, 0.26f, 0.1f}));
-    // noon between the last key and the first one's next day: two fifths of the way from 0.27, and from 0.3, to 0.2
-    CHECK(!day(2, (const float[]){0, 4}, (const float[]){0.2f, 0.27f}));
+    // midnight is the first key's, though that is later; noon the last one's, though that is earlier
+    CHECK(!day(3, (const float[]){2, 12, 22}, (const float[]){0.3f, 0.29f, 0.1f}));
+    CHECK(day(3, (const float[]){2, 12, 22}, (const float[]){0.3f, 0.21f, 0.3f}));
+    CHECK(!day(2, (const float[]){0, 4}, (const float[]){0.2f, 0.21f}));
     CHECK(day(2, (const float[]){0, 4}, (const float[]){0.2f, 0.3f}));
-    // one mood: one colour, the same twice, or hardly changing; and a night brighter than the day
+    // and between two keys it is in between: half way from 0.2 to 0.3
+    CHECK(day(3, (const float[]){0, 6, 18}, (const float[]){0.2f, 0.2f, 0.3f}));
+    CHECK(!day(3, (const float[]){0, 6, 18}, (const float[]){0.25f, 0.2f, 0.3f}));
+    // one mood: one colour, the same twice, or hardly changing
     CHECK(!day(1, (const float[]){0}, (const float[]){0.5f}) && !day(0, nullptr, nullptr));
     CHECK(!day(2, (const float[]){6, 18}, (const float[]){0.5f, 0.5f}));
-    CHECK(!day(2, (const float[]){0, 12}, (const float[]){0.5f, 0.6f}));
-    CHECK(!day(2, (const float[]){0, 12}, (const float[]){0.5f, 0.2f}));
-    CHECK(day(2, (const float[]){0, 12}, (const float[]){0.0f, 0.2f}));
+    CHECK(!day(2, (const float[]){0, 12}, (const float[]){0.5f, 0.54f}));
     CHECK(!day(2, (const float[]){0, 12}, (const float[]){0.0f, 0.0f}));
-    // its colours count as the eye sees them: a deep blue night is dark
-    CHECK(!day(2, (const float[]){0, 12}, (const float[]){0.5f, 0.5f}));
-    g_colors[0][0] = 0.1f;
-    g_colors[0][1] = 0.1f;
-    g_colors[0][2] = 1.0f;
+    CHECK(day(2, (const float[]){0, 12}, (const float[]){0.0f, 0.2f}));
+    // a night brighter than the day (Murkmire's), and one as bright, but blue (Whitevale's)
+    CHECK(day(2, (const float[]){0, 12}, (const float[]){0.5f, 0.2f}));
+    CHECK(!day(2, (const float[]){0, 12}, (const float[]){0.13f, 0.13f}));
+    g_colors[0][2] = 0.2f;
     CHECK(wsmod_sky_has_day(g_file));
     // not loaded, or not what is known
     CHECK(!wsmod_sky_has_day(nullptr));

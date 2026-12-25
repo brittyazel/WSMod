@@ -270,12 +270,13 @@ static constexpr float LOW_M = 100.0f;
 /// world, and where the player is, a kilometre from there, they slid over the ground by a third of a metre a second
 /// with a sun that crossed the sky in hours: every edge sparkled. A step moves them by whole squares there.
 ///
+/// @param scene   The world's scene, the one the last map was drawn for.
 /// @param to_sun  Receives it.
-static void step_sun(float to_sun[3]) {
+static void step_sun(const uint8_t* scene, float to_sun[3]) {
     static float held = INFINITY; // the height the steps are for
     float eye[3];
     float across; // the map's uv a metre
-    memcpy(eye, g_kept.scene + WSMOD_SCENE_EYE, sizeof eye);
+    memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
     memcpy(&across, g_kept.world_to_map, sizeof across);
     if (!(fabsf(eye[1] - held) < 8.0f)) {
         held = roundf(eye[1] / 8.0f) * 8.0f;
@@ -291,8 +292,11 @@ static void step_sun(float to_sun[3]) {
 }
 
 /// Puts the direction wanted in the game's place, or the game's own back. Only as a new map is about to be drawn: one
-/// used again was drawn the old way, and what is rendered around the player goes with it.
-static void turn_sun() {
+/// used again was drawn the old way, and what is rendered around the player goes with it. A scene's first map has the
+/// game's: the steps go by the last map, and the scene that was drawn for may be gone.
+///
+/// @param scene  The world's scene.
+static void turn_sun(const uint8_t* scene) {
     float* place = wsmod_game_image_rva_to_ptr(TO_SUN_RVA, 3 * sizeof(float));
     float from_sun[3];
     if (!place || (!g_sun.wanted && !g_sun.changed) || !read_sun(from_sun)) {
@@ -303,8 +307,8 @@ static void turn_sun() {
     }
     float to_sun[3];
     memcpy(to_sun, g_sun.games, sizeof to_sun);
-    if (g_sun.wanted && g_kept.scene) {
-        step_sun(to_sun);
+    if (g_sun.wanted && g_kept.scene == scene) {
+        step_sun(scene, to_sun);
     }
     memcpy(place, to_sun, sizeof to_sun);
     g_sun.changed = g_sun.wanted;
@@ -481,7 +485,7 @@ static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const fl
         memcpy(scene + SCENE_WORLD_TO_MAP, g_kept.world_to_map, sizeof g_kept.world_to_map);
         return 0;
     }
-    turn_sun();
+    turn_sun(scene);
     if (!read_sun(g_shadow_camera.from_sun)) {
         return render_world(scene, view, inverse, projection);
     }

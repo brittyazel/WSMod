@@ -234,7 +234,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
         g_sunlight = by_the_light();
         send_look();
     }
-    wsmod_scene_view_set_air_distance(g_in_world && !g_off_switch.on ? g_reach_m : 0.0f);
+    const bool shown = g_in_world && !g_off_switch.on && g_sunlight > 0.0f; // under a high sun there are none
+    wsmod_scene_view_set_air_distance(shown ? g_reach_m : 0.0f);
 }
 
 /// When the game makes its device: kept for the passes.

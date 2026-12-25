@@ -53,6 +53,13 @@ bool wsmod_sky_set_watch(const WSModSkyWatcher* watcher) {
     return true;
 }
 
+static bool g_shows = true;
+
+/// As the test says.
+bool wsmod_sky_shows([[maybe_unused]] const uint8_t* sky) {
+    return g_shows;
+}
+
 typedef void SetMatrix(uint8_t* model, const float* matrix);
 static SetMatrix* g_set_matrix;
 static float g_given[16]; ///< The matrix the game's own was given last.
@@ -350,9 +357,22 @@ int main() {
     CHECK(strength < 0.6f && near(color[0], 1.43f * strength, 1e-3f) && near(color[2], 1.02f * strength, 1e-3f));
     memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
     memcpy(g_sky + 0x9d0, low, sizeof low);
-    wsmod_sky_orbits_set(nullptr, 23.0f, to_light);
+    float to_moonlight[3];
+    wsmod_orbit_stand(WSMOD_ORBIT_MOON, 23.0f, 0.0f, to_moonlight);
+    wsmod_sky_orbits_set(nullptr, 23.0f, to_moonlight);
     (void)work_out();
     CHECK(memcmp(g_sky + 0x9b0, games_color, sizeof games_color) == 0);
+    // while the sun hands over to the moon its light is weaker as before, though it is evening by the clock
+    float to_last_sun[3];
+    wsmod_orbit_stand(WSMOD_ORBIT_SUN, 17.9f, 0.0f, to_last_sun);
+    to_last_sun[0] *= 0.9063f; // held 25 degrees up
+    to_last_sun[1] = 0.4226f;
+    memcpy(g_sky + 0x9d0, low, sizeof low);
+    wsmod_sky_orbits_set(nullptr, 18.02f, to_last_sun);
+    (void)work_out();
+    memcpy(color, g_sky + 0x9b0, sizeof color);
+    CHECK(near(color[0], 1.43f * wsmod_orbit_sun_strength(sinf(10.0f * 3.14159265f / 180.0f), 0.4226f), 1e-2f));
+    memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
     // and with none said it is where the game has it
     const float games_light[2] = {45.0f, 45.0f};
     memcpy(g_sky + 0x9d0, games_light, sizeof games_light);
@@ -417,5 +437,26 @@ int main() {
     g_set_matrix(g_models[RING], games_matrix);
     CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0); // and its ring is the game's again
     CHECK(work_out() == nine && !stands(MOON, to_moon) && !wsmod_sky_orbits_shown());
+    // a sky that another covers does not count, though it goes round; nor does any once stopped, when a model that
+    // comes to be where the ring was has the matrix the game gives it
+    call_it(SMALL, NAMES[SMALL]);
+    call_it(MAIN, NAMES[MAIN]);
+    for (int frame = 0; frame < 20; frame++) {
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+        (void)work_out();
+    }
+    for (int frame = 0; frame < 61; frame++) {
+        g_shows = frame < 1;
+        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+        (void)work_out();
+        CHECK(wsmod_sky_orbits_shown() == (frame < 60));
+    }
+    g_shows = true;
+    (void)work_out();
+    CHECK(wsmod_sky_orbits_shown());
+    wsmod_sky_orbits_stop();
+    CHECK(!wsmod_sky_orbits_shown());
+    g_set_matrix(g_models[RING], games_matrix);
+    CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0);
     return check_report();
 }

@@ -499,6 +499,15 @@ static void test_reuse() {
     CHECK(!frame(g_scene) && shadows_from(games[1], higher));
     g_use_again = false;
     CHECK(frame(g_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
+    // in another world the first map is the game's: the scene the last was drawn for may be gone, and is not read
+    wsmod_scene_view_set_to_sun(higher);
+    CHECK(frame(g_scene) && shadows_from(games[1], higher));
+    put_pointer(g_world + 0x7248, g_other_scene);
+    CHECK(frame(g_other_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
+    CHECK(frame(g_other_scene) && shadows_from(games[1], higher));
+    put_pointer(g_world + 0x7248, g_scene);
+    wsmod_scene_view_set_to_sun(nullptr);
+    CHECK(frame(g_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
     // a kilometre below the world's height 0 it turns by steps, each of which moves the map by whole squares of 1024
     g_uv_a_metre = 0.004575f;
     CHECK(frame(g_scene)); // which leaves that known

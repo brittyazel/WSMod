@@ -30,7 +30,7 @@ NM=x86_64-w64-mingw32-nm
 export WINEPREFIX="${WSMOD_WINEPREFIX:-$HOME/.cache/wsmod-wine-prefix}" WINEDEBUG=-all WINEARCH=win64 DISPLAY=
 # Wine prefers its own built-in version.dll; make it load ours (the one next to probe.exe) first.
 # Without this some Wine setups (e.g. a GitHub runner) never load the proxy.
-export WINEDLLOVERRIDES="version=n,b"
+export WINEDLLOVERRIDES="version=n,b;winedbg.exe=d" # no debugger: a test that crashes fails, and does not wait for one
 mkdir -p "$WINEPREFIX"   # Wine does not create missing parent folders (a fresh CI runner has no ~/.cache)
 
 rm -rf "$DIR"; mkdir -p "$DIR/wsmod/mods"

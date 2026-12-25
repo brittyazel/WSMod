@@ -58,6 +58,12 @@ static void note_up(const WSModOrbit up) {
     }
 }
 
+/// Gives the sky and the light back to the game at once.
+static void give_back() {
+    wsmod_sky_orbits_stop();
+    wsmod_sky_light_leap();
+}
+
 /// Once a frame: says where the light is, then has the next sky put on its circles.
 ///
 /// @param swap_chain  Not used.
@@ -75,7 +81,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
         return;
     }
     float hour;
-    if (!world_hour(&hour)) {
+    if (!world_hour(&hour)) { // the character screen's skies are its own
+        give_back();
         return;
     }
     if (wsmod_orbit_leapt(g_last_hour, hour)) {
@@ -97,7 +104,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_sky_orbits_set(wsmod_scene_view_world(), hour, turned ? cast_from : nullptr);
 }
 
-static const WSModD3D11Listener LISTENER = {.before_present = before_present};
+// (once the device is another no frame is reported, but the game goes on working its sky out)
+static const WSModD3D11Listener LISTENER = {.device_lost = give_back, .before_present = before_present};
 
 /// Checks the game's code and asks to be told about each frame.
 ///

@@ -1,8 +1,9 @@
 // sky_day - whether a sky has a day and a night
 //
 // Of the game's 583 skies with a sun some 390 have one mood, the same at any hour (a storm, a dungeon's, a place in
-// space). A sun that went down over one of those would leave it as light as before. What tells them is the sunlight, a
-// list of colours by the hour: a sky with a day has it at noon a quarter brighter than at midnight, or more.
+// space). A sun that went down over one of those would leave it as it was. What tells them is the sunlight, a list of
+// colours by the hour: a sky with a day has another colour at noon than at midnight. It need not be brighter: the
+// nights of Whitevale and Murkmire are as light as their days, but blue.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -222,8 +222,9 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
 /// @param which  0 or 1: another model each.
 /// @param name   Its file.
 /// @param time   The time: the red the game gives it.
+/// @param share  How much of the sky there is, 0 to 1.
 /// @return The red it has after.
-static float sky_of(const size_t which, const uint16_t* name, const uint32_t time) {
+static float sky_of(const size_t which, const uint16_t* name, const uint32_t time, const float share) {
     static alignas(8) uint8_t sky[0x200];
     static alignas(8) uint8_t models[2][0x40];
     static alignas(8) uint8_t resources[2][0x20];
@@ -237,6 +238,7 @@ static float sky_of(const size_t which, const uint16_t* name, const uint32_t tim
     put(sky + 0x118, g_sun);
     constexpr uint64_t one = 1;
     memcpy(sky + 0x120, &one, sizeof one);
+    memcpy(sky + 0x5c, &share, sizeof share);
     g_set_sky(sky, time);
     float red;
     memcpy(&red, g_sun + MODEL_RED, sizeof red);
@@ -248,7 +250,7 @@ static float sky_of(const size_t which, const uint16_t* name, const uint32_t tim
 /// @param time  As sky_of's.
 /// @return The red it has after.
 static float sun_red(const uint32_t time) {
-    return sky_of(0, u"Art\\Sky\\Celestial\\Sky_Celestial_Sun_000.m3", time);
+    return sky_of(0, u"Art\\Sky\\Celestial\\Sky_Celestial_Sun_000.m3", time, 1.0f);
 }
 
 /// The haze over the sky, by day.
@@ -287,7 +289,9 @@ int main() {
     CHECK(window_as_is()); // a window's light is its own
     CHECK(sun_red(3) == 12.0f);
     CHECK(sky_haze() == 0.0f); // and no haze is laid over it
-    CHECK(sky_of(1, u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3", 1) == 1.0f && sky_haze() == 0.3f);
+    static const uint16_t painted[] = u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3";
+    CHECK(sky_of(1, painted, 1, 0.0f) == 1.0f && sky_haze() == 0.0f); // another sky covers the painted one
+    CHECK(sky_of(1, painted, 1, 1.0f) == 1.0f && sky_haze() == 0.3f);
 
     fill(g_outdoors, 0.1f, 0.0f); // night, with a blue moon that loses some of its colour
     g_outdoors[SUN + 2] = 0.5f;

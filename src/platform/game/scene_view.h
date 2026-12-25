@@ -93,7 +93,7 @@ typedef struct {
 typedef void WSModCharactersListed(uint8_t* scene);
 
 /// How many of each can be registered.
-constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
+constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 8;
 
 /// Call to check, before hooking anything, that the four functions are the build this was written for.
 ///

@@ -50,9 +50,9 @@ static void sort_detour(void* list, void* sorters, void* sorter, void* pass, con
     g_tally.ticks += wsmod_clock_ticks() - start;
 }
 
-/// Checks the sort's first bytes.
+/// By the sort's first bytes, until the hook is over them.
 bool wsmod_render_sort_known() {
-    return wsmod_game_image_matches_pattern(SORT_RVA, SORT_PROLOGUE);
+    return g_installed || wsmod_game_image_matches_pattern(SORT_RVA, SORT_PROLOGUE);
 }
 
 /// Checks the game's code and installs the hook, once.
