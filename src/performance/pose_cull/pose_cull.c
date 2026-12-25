@@ -1,4 +1,4 @@
-// pose_cull.c - reading the settings, installing the three parts, and their log (see pose_cull.h)
+// pose_cull.c - reading the settings, installing the four parts, and their log (see pose_cull.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -7,6 +7,7 @@
 
 #include "distance_poses.h"
 #include "far_faces.h"
+#include "ground_heights.h"
 #include "options.h"
 #include "unseen_characters.h"
 
@@ -19,13 +20,14 @@
 static bool g_log_counts; ///< debug_log_cost
 static WSModInterval g_log_interval;
 
-/// Looks at the other two parts' off switches: called from the characters' update, which runs with the game's shadows
+/// Looks at the other three parts' off switches: called from the characters' update, which runs with the game's shadows
 /// turned off too.
 ///
 /// @param now_ms  GetTickCount64 now.
 static void look_at_switches(const uint64_t now_ms) {
     wsmod_unseen_characters_look_at_switch(now_ms);
     wsmod_far_faces_look_at_switch(now_ms);
+    wsmod_ground_heights_look_at_switch(now_ms);
 }
 
 /// As the world's shadow map is about to be rendered or used again, once a frame: counts it, and with debug_log_cost
@@ -35,11 +37,13 @@ static void look_at_switches(const uint64_t now_ms) {
 static void frame_starts([[maybe_unused]] const bool rendered) {
     wsmod_distance_poses_frame();
     wsmod_far_faces_frame();
+    wsmod_ground_heights_frame();
     uint64_t elapsed_ms;
     if (g_log_counts && wsmod_interval_due(&g_log_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         wsmod_distance_poses_log();
         wsmod_unseen_characters_log();
         wsmod_far_faces_log();
+        wsmod_ground_heights_log();
     }
 }
 
@@ -59,6 +63,7 @@ static void apply(const WSModIniSection* settings) {
     }
     wsmod_unseen_characters_install();
     wsmod_far_faces_install();
+    wsmod_ground_heights_install();
     g_log_counts = options.debug_log_cost;
     if (!wsmod_scene_view_watch_shadows(frame_starts)) {
         wsmod_log("pose_cull: the frames cannot be watched: no counts are logged");

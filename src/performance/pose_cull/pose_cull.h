@@ -5,6 +5,7 @@
 //   - those of characters out of view whose shadows cannot show, which are left out of the shadow map too
 //     (unseen_characters).
 // And the faces of characters far off, which nobody can make out, are worked out about twice a second (far_faces).
+// And the ground under a character that hardly moves is not looked for again in every frame (ground_heights).
 // No pose is ever shown out of date: the game works out that of everything it lists for a view.
 //
 // (Up to 0.2.0 this was parallel_poses, which worked those first poses out ahead on other threads, before they turned

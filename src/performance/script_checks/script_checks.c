@@ -72,9 +72,9 @@ const WSModFeature wsmod_script_checks_feature = {
         .enabled_by_default = true,
         .description =
         "# Experimental, on by default. The game stops a script of the interface or an addon that hangs. By a mistake\n"
-        "# in it, it looks whether one does at every single line, and runs all scripts as if they were being debugged.\n"
-        "# This has it look after every 10,000 instructions: it still stops one that hangs, and the scripts take less\n"
-        "# time.\n",
+        "# in it, it looks whether one does at every single line, and runs all scripts as if they were being\n"
+        "# debugged. This has it look after every 10,000 instructions: it still stops one that hangs, and the scripts\n"
+        "# take less time.\n",
         .default_settings = nullptr,
         .diagnostics_settings = nullptr,
         .keys = nullptr,

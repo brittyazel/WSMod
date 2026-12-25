@@ -30,6 +30,9 @@ static constexpr uint32_t HAS_BONE_RVA = 0x2fb070;
 static constexpr uint32_t WORK_OUT_FACE_RVA = 0x1e3e40;
 /// The world's characters' call of the face step (six bytes).
 static constexpr uint32_t FACE_CALL_RVA = 0x470314;
+static constexpr uint32_t ASK_GROUND_RVA = 0x36d040;
+/// A pose's question how high the ground is (six bytes).
+static constexpr uint32_t GROUND_CALL_RVA = 0x3037c0;
 /// The character update's two questions whether a model has a bone (seven bytes each).
 static constexpr uint32_t QUESTION_RVAS[] = {0x467b90, 0x467be3};
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
@@ -44,6 +47,10 @@ typedef void QueuePose(uint8_t* model, int32_t on);
 typedef void WorkOutFace(uint8_t* body, float weight);
 /// The code put at the world's face call: `methods` holds the function called at +0x158.
 typedef void FaceCall(uint8_t* body, float weight, const void* methods);
+typedef uint64_t AskGround(uint8_t* scene, const float* at, uint8_t* answer, uint32_t wants, void* object);
+/// The code put at a pose's question for the ground: `methods` holds the function called at +0x1b8.
+typedef uint64_t GroundCall(uint8_t* scene, const float* at, uint8_t* answer, uint32_t wants, void* object,
+                            const void* methods);
 typedef uint64_t HasBone(uint8_t* model, uint32_t bone);
 /// The code put at a question: `methods` holds the function called at +0x350.
 typedef uint64_t Question(uint8_t* model, uint32_t bone, const void* methods);
@@ -77,6 +84,7 @@ static ListCharacters* g_list_characters;
 static QueuePose* g_queue_pose;
 static HasBone* g_has_bone;
 static WorkOutFace* g_work_out_face;
+static AskGround* g_ask_ground;
 
 // the stand-ins for the characters out of view: the game's image (only the two calls and the sun are in it), the
 // world's drawing scene and one character prop a model, the first half of them out of view
@@ -181,6 +189,30 @@ static void game_work_out_face(uint8_t* body, const float weight) {
     g_faces++;
 }
 
+static size_t g_ground_looks; ///< Times the game looked for the ground.
+static float g_ground = -797.5f; ///< How high it is.
+static bool g_ground_there = true; ///< Whether there is any.
+static void* g_ground_object; ///< The object it was asked with last.
+
+/// Looks for the ground: its height goes to +0x20 of the answer.
+///
+/// @param scene   Unused.
+/// @param at      Unused.
+/// @param answer  Receives it.
+/// @param wants   Unused.
+/// @param object  Kept, to see it handed on.
+/// @return 5 if there is ground, else 0.
+static uint64_t game_ask_ground([[maybe_unused]] uint8_t* scene, [[maybe_unused]] const float* at, uint8_t* answer,
+                                [[maybe_unused]] const uint32_t wants, void* object) {
+    g_ground_looks++;
+    g_ground_object = object;
+    if (!g_ground_there) {
+        return 0;
+    }
+    memcpy(answer + 0x20, &g_ground, sizeof g_ground);
+    return 5;
+}
+
 // what the feature asks of WSMod's platform
 
 /// The stand-in image.
@@ -213,6 +245,10 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     case WORK_OUT_FACE_RVA:
         g_work_out_face = (WorkOutFace*)detour;
         *original = (void*)game_work_out_face;
+        return true;
+    case ASK_GROUND_RVA:
+        g_ask_ground = (AskGround*)detour;
+        *original = (void*)game_ask_ground;
         return true;
     case HAS_BONE_RVA:
         g_has_bone = (HasBone*)detour;
@@ -288,6 +324,12 @@ static bool make_image() {
             0x48, 0x83, 0xec, 0x28, 0x4c, 0x89, 0xc0, 0xff, 0x90, 0x58, 0x01, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x28, 0xc3,
         };
     memcpy(g_image + FACE_CALL_RVA - 7, FACE_CODE, sizeof FACE_CODE);
+    // sub rsp, 56; the fifth argument passed on; rax = the sixth; call [rax + 0x1b8]; add rsp, 56; ret
+    static constexpr uint8_t GROUND_CODE[] = {
+            0x48, 0x83, 0xec, 0x38, 0x48, 0x8b, 0x44, 0x24, 0x60, 0x48, 0x89, 0x44, 0x24, 0x20, 0x48, 0x8b, 0x44, 0x24,
+            0x68, 0xff, 0x90, 0xb8, 0x01, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x38, 0xc3,
+        };
+    memcpy(g_image + GROUND_CALL_RVA - 19, GROUND_CODE, sizeof GROUND_CODE);
     const float to_sun[3] = {-0.5f, 0.70710677f, -0.5f};
     memcpy(g_image + TO_SUN_RVA, to_sun, sizeof to_sun);
     put_pointer(g_image + WORLD_RVA, g_world_object);
@@ -444,6 +486,45 @@ static void test_faces() {
     put_pointer(g_image + WORLD_RVA, g_world_object);
 }
 
+/// Asks 10 times in a row for the ground at a place no other call of this asked about.
+///
+/// @param wants   What is asked for: 1 is the height alone.
+/// @param object  The object asked with.
+/// @param pose    Asked by a pose's call; false: by another, as for where a unit stands.
+/// @return How many times the game looked for it.
+static size_t ground_looks(const uint32_t wants, void* object, const bool pose) {
+    static float x;
+    x += 1.0f;
+    const float at[4] = {x, 0.0f, 0.0f, 1.0f};
+    const void* methods[0x1b8 / 8 + 1] = {};
+    methods[0x1b8 / 8] = (const void*)g_ask_ground;
+    uint8_t* code = g_image + GROUND_CALL_RVA - 19;
+    GroundCall* call = (GroundCall*)code;
+    g_ground_looks = 0;
+    for (int i = 0; i < 10; i++) {
+        uint8_t answer[0x30] = {};
+        const uint64_t found = pose ? call(g_drawing_scene, at, answer, wants, object, methods)
+                                    : g_ask_ground(g_drawing_scene, at, answer, wants, object);
+        float height;
+        memcpy(&height, answer + 0x20, sizeof height);
+        CHECK((found != 0) == g_ground_there && height == (g_ground_there ? g_ground : 0.0f));
+    }
+    return g_ground_looks;
+}
+
+/// The ground a pose asks for is looked for once, and its height given again; but every time for any other caller, for
+/// more than the height, with an object (which is handed on), and where there is none.
+static void test_ground() {
+    int object;
+    CHECK(ground_looks(1, nullptr, true) == 1);
+    CHECK(ground_looks(1, nullptr, false) == 10);
+    CHECK(ground_looks(2, nullptr, true) == 10 && ground_looks(3, nullptr, true) == 10);
+    CHECK(ground_looks(1, &object, true) == 10 && g_ground_object == &object);
+    g_ground_there = false;
+    CHECK(ground_looks(1, nullptr, true) == 10);
+    g_ground_there = true;
+}
+
 /// The off switches work from the characters' update alone, as when the game's shadows are off and no map is rendered.
 static void test_switches() {
     g_view = 2;
@@ -456,9 +537,13 @@ static void test_switches() {
     (void)ask(0, &g_models[0], 46);
     CHECK(render_shadows() == MODELS / 2 && queue_by_distance(0) == MODELS / 2);
     CHECK(faces_at(41.0f, true, true) == 100);
+    CHECK(ground_looks(1, nullptr, true) == 1);
+    g_switch_file = "wsmod\\reuse_ground_off";
+    (void)ask(0, &g_models[0], 46);
+    CHECK(ground_looks(1, nullptr, true) == 10);
     g_switch_file = nullptr;
     (void)ask(0, &g_models[0], 46);
-    CHECK(faces_at(41.0f, true, true) <= 4);
+    CHECK(faces_at(41.0f, true, true) <= 4 && ground_looks(1, nullptr, true) == 1);
 }
 
 /// Applies the feature, then runs the tests.
@@ -481,13 +566,14 @@ int main() {
     const WSModIniSection section = {.ini = &ini, .name = "pose_cull"};
     wsmod_pose_cull_feature.apply(&section);
     if (!g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone ||
-        !g_work_out_face) {
+        !g_work_out_face || !g_ask_ground) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;
     }
     test_unseen();
     test_distances();
     test_faces();
+    test_ground();
     test_switches();
     wsmod_ini_free(&ini);
     return check_report();

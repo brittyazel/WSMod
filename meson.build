@@ -286,6 +286,8 @@ performance_sources = files(
     'src/performance/pose_cull/face_turns.c',
     'src/performance/pose_cull/far_faces.c',
     'src/performance/pose_cull/game_model.c',
+    'src/performance/pose_cull/ground_heights.c',
+    'src/performance/pose_cull/ground_memory.c',
     'src/performance/pose_cull/model_set.c',
     'src/performance/pose_cull/options.c',
     'src/performance/pose_cull/pose_cull.c',
