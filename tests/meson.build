@@ -79,6 +79,8 @@ host_tests = [
      files(src / 'performance/occlusion_cull/occlusion_map.c')],
     ['occlusion_cull/options', 'performance/occlusion_cull/test_options.c',
      files(src / 'performance/occlusion_cull/options.c')],
+    ['bone_matrices/bone_matrix', 'performance/bone_matrices/test_bone_matrix.c',
+     files(src / 'performance/bone_matrices/bone_matrix.c')],
     ['job_signals/options', 'performance/job_signals/test_options.c',
      files(src / 'performance/job_signals/options.c')],
     ['job_signals/signal_gate', 'performance/job_signals/test_signal_gate.c',
