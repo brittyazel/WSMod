@@ -429,7 +429,7 @@ expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by
 expect "enabled = yes, no id: message_injector does nothing" "$DIR/wsmod.log" "message_injector: set id to a message number (1 to 0xfffff) to use it, nothing hooked"
 expect "enabled = yes: url_mapper refuses a different build" "$DIR/wsmod.log" "url_mapper: the row lookup is not where this build expects, nothing hooked"
 expect "enabled = yes: the shared hooks hooked D3D11CreateDevice" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
-expect "enabled = yes: frame_probe had the DXGI factory hooked" "$DIR/wsmod.log" "hook: CreateDXGIFactory1"
+expect "enabled = yes: the shared hooks refuse a different build's frames" "$DIR/wsmod.log" "d3d11: the code that shows a frame is not the build this knows; no feature is told about frames"
 expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
 expect_not "enabled = yes: frame_probe and the graphics features share the hooks" "$DIR/wsmod.log" "could not hook D3D11CreateDevice"
 expect "enabled = yes: light_probe refuses a different build" "$DIR/wsmod.log" "light_probe: the scene's code is not the build this knows, nothing watched"
@@ -588,18 +588,14 @@ expect "dxvk_load: with a pair in both, the game folder's is used" "$DIR/wsmod.l
 rm -f "$DIR/wsmod/mods/d3d11.dll" "$DIR/wsmod/mods/dxgi.dll" "$DIR/d3d11.dll" "$DIR/dxgi.dll"
 
 # --- another tool's DirectX DLL in the game folder: the game loads the system's by full path, so that one is hooked --
-# Copies of the example mod stand in for it again, one at a time (a pair would be taken for DXVK's). They export neither
-# function, so a hook that finds the DLL by name fails.
-printf '%s\n' '[ssao]' 'enabled = yes' '[frame_probe]' 'enabled = yes' > "$SETTINGS"
+# A copy of the example mod stands in for it again. It does not export the function, so a hook that finds the DLL by name
+# fails.
+printf '%s\n' '[ssao]' 'enabled = yes' > "$SETTINGS"
 cp "$MOD_DLL" "$DIR/d3d11.dll"
 run_again stdout9a.txt
 tr 'A-Z' 'a-z' < "$DIR/wsmod.log" > "$DIR/log_lower.txt"
 expect "a d3d11.dll in the game folder: the system's is hooked" "$DIR/log_lower.txt" 'hook: d3d11createdevice in c:\windows\system32\d3d11.dll'
-rm -f "$DIR/d3d11.dll"; cp "$MOD_DLL" "$DIR/dxgi.dll"
-run_again stdout9b.txt
-tr 'A-Z' 'a-z' < "$DIR/wsmod.log" > "$DIR/log_lower.txt"
-expect "a dxgi.dll in the game folder: the system's is hooked" "$DIR/log_lower.txt" 'hook: createdxgifactory1 in c:\windows\system32\dxgi.dll'
-rm -f "$DIR/dxgi.dll" "$SETTINGS"
+rm -f "$DIR/d3d11.dll" "$SETTINGS"
 
 if [ "$fail" -eq 0 ]; then
     echo "wine integration test passed"

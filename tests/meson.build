@@ -270,9 +270,8 @@ test_router = executable(
 # the test of the shared D3D11 hooks, on a stand-in Direct3D it exports itself (no graphics card needed)
 test_d3d11_hooks = executable(
     'test_d3d11_hooks', 'wine/d3d11_hooks/test_d3d11_hooks.c', 'support/check.c',
-    files(src / 'utils/byte_pattern.c', src / 'platform/com.c', src / 'platform/d3d11/hooks.c',
-          src / 'platform/d3d11/predication.c',
-          src / 'platform/game/image.c', src / 'platform/hook.c'),
+    files(src / 'platform/com.c', src / 'platform/d3d11/hooks.c', src / 'platform/d3d11/predication.c',
+          src / 'platform/hook.c'),
     include_directories : [test_inc, minhook_inc],
     link_with : minhook,
     build_by_default : false

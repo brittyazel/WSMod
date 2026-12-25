@@ -16,7 +16,7 @@
 #include "../log.h"
 #include "../../utils/interval.h"
 
-#include <dxgi1_2.h>
+#include <dxgi.h>
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -74,24 +74,26 @@ typedef void STDMETHODCALLTYPE CopySubresourceRegion(ID3D11DeviceContext* contex
 /// ID3D11DeviceContext::ResolveSubresource: resolves a multisampled subresource into a single-sampled one.
 typedef void STDMETHODCALLTYPE ResolveSubresource(ID3D11DeviceContext* context, ID3D11Resource* to, UINT to_sub,
                                                   ID3D11Resource* from, UINT from_sub, DXGI_FORMAT format);
-/// dxgi!CreateDXGIFactory and CreateDXGIFactory1: make a DXGI factory with the interface `iid`.
-typedef HRESULT WINAPI CreateFactory(REFIID iid, void** factory);
-/// IDXGIFactory::CreateSwapChain: makes the swap chain for a window.
-typedef HRESULT STDMETHODCALLTYPE CreateSwapChain(IDXGIFactory* factory, IUnknown* device, DXGI_SWAP_CHAIN_DESC* desc,
-                                                  IDXGISwapChain** swap_chain);
-/// IDXGIFactory2::CreateSwapChainForHwnd: the same, the newer way.
-typedef HRESULT STDMETHODCALLTYPE CreateSwapChainForHwnd(IDXGIFactory2* factory, IUnknown* device, HWND window,
-                                                         const DXGI_SWAP_CHAIN_DESC1* desc,
-                                                         const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen,
-                                                         IDXGIOutput* output, IDXGISwapChain1** swap_chain);
-/// IDXGISwapChain::Present: shows the finished frame.
-typedef HRESULT STDMETHODCALLTYPE Present(IDXGISwapChain* swap_chain, UINT interval, UINT flags);
-/// IDXGISwapChain1::Present1: the same, with dirty rectangles and scrolling.
-typedef HRESULT STDMETHODCALLTYPE Present1(IDXGISwapChain1* swap_chain, UINT interval, UINT flags,
-                                           const DXGI_PRESENT_PARAMETERS* parameters);
-/// IDXGISwapChain::ResizeBuffers: changes the size or format of the swap chain's buffers.
-typedef HRESULT STDMETHODCALLTYPE ResizeBuffers(IDXGISwapChain* swap_chain, UINT count, UINT width, UINT height,
-                                                DXGI_FORMAT format, UINT flags);
+/// FUN_14029e260: shows a window's finished frame, with IDXGISwapChain::Present, if it has a swap chain. (The
+/// other call of Present found, in FUN_14029e3d0, shows nothing: it asks whether a hidden window still is.)
+///
+/// @param window  The renderer's object for the window.
+typedef void ShowFrame(uint8_t* window);
+static constexpr uint32_t SHOW_FRAME_RVA = 0x29e260;
+static constexpr uint8_t SHOW_FRAME_BYTES[] = {
+        0x40, 0x53, // push rbx
+        0x48, 0x83, 0xec, 0x20, // sub rsp, 0x20
+        0x48, 0x8b, 0xd9, // mov rbx, rcx
+        0x48, 0x8b, 0x49, 0x58, // mov rcx, [rcx + 0x58]    (the swap chain)
+        0x48, 0x85, 0xc9, // test rcx, rcx
+        0x74, 0x59, // je out
+        0x48, 0x8b, 0x01, // mov rax, [rcx]
+        0x8b, 0x93, 0x94, 0x00, 0x00, 0x00, // mov edx, [rbx + 0x94]    (the sync interval)
+        0x45, 0x33, 0xc0, // xor r8d, r8d
+        0xff, 0x50, 0x40, // call [rax + 0x40]    (Present)
+    };
+/// Where the window's object has its swap chain.
+static constexpr size_t WINDOW_SWAP_CHAIN = 0x58;
 
 // declared through the types, so the compiler checks that each detour matches the function it replaces
 static CreateDevice create_device_detour;
@@ -114,13 +116,7 @@ static ClearDepthStencilView clear_depth_detour;
 static CopyResource copy_resource_detour;
 static CopySubresourceRegion copy_region_detour;
 static ResolveSubresource resolve_detour;
-static CreateFactory create_factory_detour;
-static CreateFactory create_factory1_detour;
-static CreateSwapChain create_swap_chain_detour;
-static CreateSwapChainForHwnd create_swap_chain_for_hwnd_detour;
-static Present present_detour;
-static Present1 present1_detour;
-static ResizeBuffers resize_buffers_detour;
+static ShowFrame show_frame_detour;
 
 static const WSModD3D11Listener* g_listeners[MAX_LISTENERS];
 static const char* g_listener_names[MAX_LISTENERS];
@@ -186,23 +182,15 @@ static DrawIndexedInstanced* g_real_draw_indexed_instanced;
 static SetTargets* g_real_set_targets;
 static SetTargetsAndViews* g_real_set_targets_and_views;
 
-// the calls hooked only when a listener asks for them (wants_calls, wants_swap_chain)
+// the calls hooked only when a listener asks for them (wants_calls), and the game's own function that shows a frame
 static Dispatch* g_real_dispatch;
 static ClearRenderTargetView* g_real_clear_target;
 static ClearDepthStencilView* g_real_clear_depth;
 static CopyResource* g_real_copy_resource;
 static CopySubresourceRegion* g_real_copy_region;
 static ResolveSubresource* g_real_resolve;
-static bool g_factory_functions_hooked;
-static atomic_bool g_factory_hooked; // the game's first factory's methods
-static atomic_bool g_swap_chain_hooked; // the game's first swap chain's methods
-static CreateFactory* g_real_create_factory;
-static CreateFactory* g_real_create_factory1;
-static CreateSwapChain* g_real_create_swap_chain;
-static CreateSwapChainForHwnd* g_real_create_swap_chain_for_hwnd;
-static Present* g_real_present;
-static Present1* g_real_present1;
-static ResizeBuffers* g_real_resize_buffers;
+static ShowFrame* g_real_show_frame;
+static bool g_show_frame_tried; // hooking it was
 
 // ---------------------------------------------------------------------------------------------------------------
 // the draws
@@ -818,214 +806,35 @@ static void STDMETHODCALLTYPE resolve_detour(ID3D11DeviceContext* c, ID3D11Resou
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// the swap chain (hooked only when a listener asks)
+// the end of a frame (hooked only when a listener asks)
 
-/// Whether a listener asks for the swap chain.
+/// Replacement for FUN_14029e260 (see ShowFrame): tells each listener's before_present, then shows the frame.
 ///
-/// @param listener  The listener.
-/// @return True if it has swap_chain_buffers or before_present.
-static bool wants_swap_chain(const WSModD3D11Listener* listener) {
-    return listener->swap_chain_buffers || listener->before_present;
-}
-
-/// Tells each listener's swap_chain_buffers that the swap chain's back buffer is new.
-///
-/// @param swap_chain  The game's swap chain.
-static void tell_buffers(IDXGISwapChain* swap_chain) {
-    for (size_t i = 0; i < g_listener_count; i++) {
-        if (g_listeners[i]->swap_chain_buffers) {
-            g_listeners[i]->swap_chain_buffers(swap_chain);
-        }
-    }
-}
-
-// DXVK's Present calls its Present1, so both hooks run for one frame: only the outer one tells the listeners
-static thread_local bool g_in_present;
-
-/// Tells each listener's before_present that the game shows a frame.
-///
-/// @param swap_chain  The game's swap chain.
-static void tell_present(IDXGISwapChain* swap_chain) {
-    for (size_t i = 0; i < g_listener_count; i++) {
+/// @param window  The renderer's object for the window.
+static void show_frame_detour(uint8_t* window) {
+    IDXGISwapChain* swap_chain;
+    memcpy(&swap_chain, window + WINDOW_SWAP_CHAIN, sizeof swap_chain);
+    for (size_t i = 0; swap_chain && i < g_listener_count; i++) {
         if (g_listeners[i]->before_present) {
             g_listeners[i]->before_present(swap_chain);
         }
     }
+    g_real_show_frame(window);
 }
 
-/// Replacement for IDXGISwapChain::Present: tells the listeners (unless called from inside Present1), then presents.
-///
-/// @param swap_chain  The swap chain.
-/// @param interval    The sync interval.
-/// @param flags       Present flags.
-/// @return What the real Present returned.
-static HRESULT STDMETHODCALLTYPE present_detour(IDXGISwapChain* swap_chain, const UINT interval, const UINT flags) {
-    if (g_in_present) {
-        return g_real_present(swap_chain, interval, flags);
-    }
-    tell_present(swap_chain);
-    g_in_present = true;
-    const HRESULT hr = g_real_present(swap_chain, interval, flags);
-    g_in_present = false;
-    return hr;
-}
-
-/// Replacement for IDXGISwapChain1::Present1: tells the listeners (unless called from inside Present), then presents.
-///
-/// @param swap_chain  The swap chain.
-/// @param interval    The sync interval.
-/// @param flags       Present flags.
-/// @param parameters  Dirty rectangles and scrolling.
-/// @return What the real Present1 returned.
-static HRESULT STDMETHODCALLTYPE present1_detour(IDXGISwapChain1* swap_chain, const UINT interval, const UINT flags,
-                                                 const DXGI_PRESENT_PARAMETERS* parameters) {
-    if (g_in_present) {
-        return g_real_present1(swap_chain, interval, flags, parameters);
-    }
-    tell_present((IDXGISwapChain*)swap_chain); // IDXGISwapChain1 begins with IDXGISwapChain's methods
-    g_in_present = true;
-    const HRESULT hr = g_real_present1(swap_chain, interval, flags, parameters);
-    g_in_present = false;
-    return hr;
-}
-
-/// Replacement for IDXGISwapChain::ResizeBuffers: resizes, then, if that worked, tells the listeners'
-/// swap_chain_buffers.
-///
-/// @param swap_chain  The swap chain.
-/// @param count       Buffer count.
-/// @param width       New width.
-/// @param height      New height.
-/// @param format      New format.
-/// @param flags       Swap chain flags.
-/// @return What the real ResizeBuffers returned.
-static HRESULT STDMETHODCALLTYPE resize_buffers_detour(IDXGISwapChain* swap_chain, const UINT count, const UINT width,
-                                                       const UINT height, const DXGI_FORMAT format, const UINT flags) {
-    const HRESULT hr = g_real_resize_buffers(swap_chain, count, width, height, format, flags);
-    if (SUCCEEDED(hr)) {
-        tell_buffers(swap_chain);
-    }
-    return hr;
-}
-
-/// After either way of making a swap chain: tells the listeners' swap_chain_buffers, and the first time hooks its
-/// Present, ResizeBuffers and (if it has IDXGISwapChain1) Present1.
-///
-/// @param swap_chain  The new swap chain.
-static void hook_swap_chain(IDXGISwapChain* swap_chain) {
-    tell_buffers(swap_chain);
-    if (atomic_exchange(&g_swap_chain_hooked, true)) {
+/// Hooks FUN_14029e260, once.
+static void hook_show_frame() {
+    if (g_show_frame_tried) {
         return;
     }
-    if (!wsmod_hook_install_address((void*)swap_chain->lpVtbl->Present, "IDXGISwapChain::Present",
-                                    (void*)present_detour, (void**)&g_real_present) ||
-        !wsmod_hook_install_address((void*)swap_chain->lpVtbl->ResizeBuffers, "IDXGISwapChain::ResizeBuffers",
-                                    (void*)resize_buffers_detour, (void**)&g_real_resize_buffers)) {
-        wsmod_log("d3d11: could not hook the swap chain; the features that asked are not told about frames");
+    g_show_frame_tried = true;
+    if (!wsmod_game_image_matches(SHOW_FRAME_RVA, SHOW_FRAME_BYTES, sizeof SHOW_FRAME_BYTES)) {
+        wsmod_log("d3d11: the code that shows a frame is not the build this knows; no feature is told about frames");
         return;
     }
-    IDXGISwapChain1* swap_chain1 = nullptr;
-    if (SUCCEEDED(IDXGISwapChain_QueryInterface(swap_chain, &WSMOD_IID_IDXGI_SWAP_CHAIN1, (void**)&swap_chain1)) &&
-        swap_chain1) {
-        if (!wsmod_hook_install_address((void*)swap_chain1->lpVtbl->Present1, "IDXGISwapChain1::Present1",
-                                        (void*)present1_detour, (void**)&g_real_present1)) {
-            wsmod_log("d3d11: could not hook Present1; frames the game shows with it are not told about");
-        }
-        IDXGISwapChain1_Release(swap_chain1);
+    if (!wsmod_hook_install(SHOW_FRAME_RVA, (void*)show_frame_detour, (void**)&g_real_show_frame)) {
+        wsmod_log("d3d11: could not hook the code that shows a frame; no feature is told about frames");
     }
-}
-
-/// Replacement for IDXGIFactory::CreateSwapChain: makes the swap chain, then hooks it.
-///
-/// @param factory     The factory.
-/// @param device      The device.
-/// @param desc        The swap chain's description.
-/// @param swap_chain  Receives the swap chain.
-/// @return What the real CreateSwapChain returned.
-static HRESULT STDMETHODCALLTYPE create_swap_chain_detour(IDXGIFactory* factory, IUnknown* device,
-                                                          DXGI_SWAP_CHAIN_DESC* desc, IDXGISwapChain** swap_chain) {
-    const HRESULT hr = g_real_create_swap_chain(factory, device, desc, swap_chain);
-    if (SUCCEEDED(hr) && swap_chain && *swap_chain) {
-        hook_swap_chain(*swap_chain);
-    }
-    return hr;
-}
-
-/// Replacement for IDXGIFactory2::CreateSwapChainForHwnd: makes the swap chain, then hooks it. The game makes its swap
-/// chain this way: it asks its factory for IDXGIFactory2.
-///
-/// @param factory     The factory.
-/// @param device      The device.
-/// @param window      The window.
-/// @param desc        The swap chain's description.
-/// @param fullscreen  The fullscreen description, or nullptr.
-/// @param output      The output to restrict to, or nullptr.
-/// @param swap_chain  Receives the swap chain.
-/// @return What the real CreateSwapChainForHwnd returned.
-static HRESULT STDMETHODCALLTYPE create_swap_chain_for_hwnd_detour(IDXGIFactory2* factory, IUnknown* device,
-                                                                   const HWND window,
-                                                                   const DXGI_SWAP_CHAIN_DESC1* desc,
-                                                                   const DXGI_SWAP_CHAIN_FULLSCREEN_DESC* fullscreen,
-                                                                   IDXGIOutput* output, IDXGISwapChain1** swap_chain) {
-    const HRESULT hr = g_real_create_swap_chain_for_hwnd(factory, device, window, desc, fullscreen, output,
-                                                         swap_chain);
-    if (SUCCEEDED(hr) && swap_chain && *swap_chain) {
-        hook_swap_chain((IDXGISwapChain*)*swap_chain); // IDXGISwapChain1 begins with IDXGISwapChain's methods
-    }
-    return hr;
-}
-
-/// After either factory function: the first time the game's own code makes a factory, hooks its CreateSwapChain
-/// and, through IDXGIFactory2, its CreateSwapChainForHwnd.
-///
-/// @param hr       What the factory function returned.
-/// @param factory  Where it put the factory.
-/// @param caller   The return address of the factory function's caller, to tell the game's calls from others.
-static void hook_factory(const HRESULT hr, void** factory, const void* caller) {
-    if (FAILED(hr) || !factory || !*factory || atomic_load(&g_factory_hooked) || !wsmod_game_image_contains(caller) ||
-        atomic_exchange(&g_factory_hooked, true)) {
-        return;
-    }
-    IDXGIFactory* f = *factory; // IDXGIFactory1 begins with IDXGIFactory's methods
-    const bool hooked_old = wsmod_hook_install_address((void*)f->lpVtbl->CreateSwapChain,
-                                                       "IDXGIFactory::CreateSwapChain",
-                                                       (void*)create_swap_chain_detour,
-                                                       (void**)&g_real_create_swap_chain);
-    bool hooked_hwnd = false;
-    IDXGIFactory2* f2 = nullptr;
-    if (SUCCEEDED(IDXGIFactory_QueryInterface(f, &WSMOD_IID_IDXGI_FACTORY2, (void**)&f2)) && f2) {
-        hooked_hwnd = wsmod_hook_install_address((void*)f2->lpVtbl->CreateSwapChainForHwnd,
-                                                 "IDXGIFactory2::CreateSwapChainForHwnd",
-                                                 (void*)create_swap_chain_for_hwnd_detour,
-                                                 (void**)&g_real_create_swap_chain_for_hwnd);
-        IDXGIFactory2_Release(f2);
-    }
-    if (!hooked_old && !hooked_hwnd) {
-        wsmod_log("d3d11: could not hook the DXGI factory; the features that asked are not told about frames");
-    }
-}
-
-/// Replacement for dxgi!CreateDXGIFactory: makes the factory, then hooks its swap chain methods if the game's own code
-/// asked for it.
-///
-/// @param iid      The interface wanted.
-/// @param factory  Receives the factory.
-/// @return What the real CreateDXGIFactory returned.
-static HRESULT WINAPI create_factory_detour(REFIID iid, void** factory) {
-    const HRESULT hr = g_real_create_factory(iid, factory);
-    hook_factory(hr, factory, __builtin_return_address(0));
-    return hr;
-}
-
-/// Replacement for dxgi!CreateDXGIFactory1, as create_factory_detour.
-///
-/// @param iid      The interface wanted.
-/// @param factory  Receives the factory.
-/// @return What the real CreateDXGIFactory1 returned.
-static HRESULT WINAPI create_factory1_detour(REFIID iid, void** factory) {
-    const HRESULT hr = g_real_create_factory1(iid, factory);
-    hook_factory(hr, factory, __builtin_return_address(0));
-    return hr;
 }
 
 /// Hooks a function of the DirectX DLL the game loads: by its full path, since by name alone another tool's in the game
@@ -1043,24 +852,6 @@ static bool hook_directx(const wchar_t* module, const char* function, void* deto
         return false;
     }
     return wsmod_hook_install_api(path, function, detour, original);
-}
-
-/// Hooks dxgi's two factory functions, once: the game uses CreateDXGIFactory1 when dxgi.dll has it and falls back to
-/// CreateDXGIFactory.
-///
-/// @param name  The feature that asked, for the log.
-static void hook_factory_functions(const char* name) {
-    if (g_factory_functions_hooked) {
-        return;
-    }
-    g_factory_functions_hooked = true;
-    const bool hooked1 = hook_directx(L"dxgi.dll", "CreateDXGIFactory1", (void*)create_factory1_detour,
-                                      (void**)&g_real_create_factory1);
-    const bool hooked = hook_directx(L"dxgi.dll", "CreateDXGIFactory", (void*)create_factory_detour,
-                                     (void**)&g_real_create_factory);
-    if (!hooked1 && !hooked) {
-        wsmod_log("d3d11: could not hook the DXGI factory; %s is not told about the swap chain", name);
-    }
 }
 
 /// A method to hook: its address, its name for the log, the detour and where the original goes.
@@ -1248,8 +1039,8 @@ static HRESULT WINAPI create_device_detour(IDXGIAdapter* adapter, const D3D_DRIV
     return hr;
 }
 
-/// Hooks D3D11CreateDevice on the first call, and the DXGI factory functions on the first that asks for the swap
-/// chain, then adds the listener and its name to the list.
+/// Hooks D3D11CreateDevice on the first call, and the game's function that shows a frame on the first that asks for
+/// before_present, then adds the listener and its name to the list.
 bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
     if (g_listener_count == MAX_LISTENERS) {
         wsmod_log("d3d11: too many features to tell about the device; %s is not told", name);
@@ -1263,8 +1054,8 @@ bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
         }
         g_create_device_hooked = true;
     }
-    if (wants_swap_chain(listener)) {
-        hook_factory_functions(name);
+    if (listener->before_present) {
+        hook_show_frame();
     }
     g_listener_names[g_listener_count] = name;
     g_listeners[g_listener_count++] = listener;

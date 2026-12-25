@@ -10,6 +10,7 @@
 #include "support/check.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/game/dxvk_load.h"
+#include "platform/game/image.h"
 #include "platform/hook.h"
 #include "platform/log.h"
 
@@ -66,6 +67,38 @@ void wsmod_log(const char* format, ...) {
 bool wsmod_game_directx_path([[maybe_unused]] const wchar_t* name, wchar_t* out, const size_t size) {
     const DWORD length = GetModuleFileNameW(nullptr, out, (DWORD)size);
     return length > 0 && length < size;
+}
+
+static constexpr uint32_t SHOW_FRAME_RVA = 0x29e260;
+static int g_shown;
+static int g_told_present;
+static IDXGISwapChain* g_told_chain;
+static int g_shown_when_told; // frames shown before the listener was told of the last
+
+/// The game's function that shows a frame.
+///
+/// @param window  The window's object.
+[[gnu::noinline]] static void show_frame([[maybe_unused]] uint8_t* window) {
+    g_shown = g_shown + 1;
+    __asm__ volatile("" ::: "memory");
+}
+
+/// The game's code: only the function that shows a frame is asked for.
+bool wsmod_game_image_matches(const uint32_t rva, [[maybe_unused]] const void* bytes, const size_t size) {
+    CHECK(rva == SHOW_FRAME_RVA && size >= 16);
+    return true;
+}
+
+/// Where it is in this program.
+void* wsmod_game_image_rva_to_ptr(const uint32_t rva, [[maybe_unused]] const size_t length) {
+    return rva == SHOW_FRAME_RVA ? (void*)show_frame : nullptr;
+}
+
+/// This program is the game.
+bool wsmod_game_image_contains(const void* address) {
+    HMODULE module = nullptr;
+    return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              address, &module) && module == GetModuleHandleW(nullptr);
 }
 
 /// Direct3D's D3D11CreateDevice: the next stand-in device, or g_create_result's failure.
@@ -225,9 +258,16 @@ static void told_texture([[maybe_unused]] ID3D11Device* device, const D3D11_TEXT
     CHECK(desc->Width == 100 && texture == (ID3D11Texture2D*)&g_shader_object);
 }
 
+static void told_present(IDXGISwapChain* swap_chain) {
+    g_told_present++;
+    g_told_chain = swap_chain;
+    g_shown_when_told = g_shown;
+}
+
 static const WSModD3D11Listener LISTENER = {
         .device_made = told_made, .device_lost = told_lost, .before_draw = told_draw,
         .before_set_targets = told_targets, .pixel_shader_made = told_shader, .texture_made = told_texture,
+        .before_present = told_present,
     };
 // one without device_lost, as most features are: it must not be called through a null pointer
 static const WSModD3D11Listener PLAIN_LISTENER = {.before_draw = told_draw};
@@ -274,6 +314,27 @@ static void test_predicate() {
     ID3D11DeviceContext_SetPredication(context, nullptr, FALSE);
 }
 
+/// Shows a frame as the game does.
+///
+/// @param swap_chain  The window's swap chain, or nullptr for a window without one.
+static void show(const void* swap_chain) {
+    static uint8_t window[0x100];
+    memcpy(window + 0x58, &swap_chain, sizeof swap_chain);
+    void (*volatile function)(uint8_t*) = show_frame; // so the compiler cannot call past the hook
+    function(window);
+}
+
+/// The listener is told once of each frame, before it is shown, with the window's swap chain; not of a window without
+/// one. The frame is shown either way.
+static void test_frames() {
+    const int shown = g_shown;
+    show(&g_shader_object);
+    CHECK(g_told_present == 1 && g_told_chain == (IDXGISwapChain*)&g_shader_object);
+    CHECK(g_shown_when_told == shown && g_shown == shown + 1);
+    show(nullptr);
+    CHECK(g_told_present == 1 && g_shown == shown + 2);
+}
+
 /// The first device is told of and used; asking what the hardware supports and a device that could not be made change
 /// nothing; and once the game makes another, the listeners are told their device is gone, once, and then nothing,
 /// though the new context has the old one's address: the new device's draws and textures are the game's own.
@@ -294,6 +355,7 @@ static void test_devices() {
     CHECK(g_drawn == 1 && g_targets_set == 1 && g_texture_width == 100);
     CHECK(g_told_draws == 2 && g_told_targets == 1 && g_told_shaders == 1 && g_told_textures == 1);
     test_predicate();
+    test_frames();
     g_drawn = 1;
     g_told_draws = 2;
 
@@ -317,6 +379,8 @@ static void test_devices() {
     g_last_log[0] = '\0'; // said once
     CHECK(make_device(&third) == S_OK && g_told_lost == 1 && g_told_made == 1 && g_last_log[0] == '\0');
     use(third);
+    show(&g_shader_object);
+    CHECK(g_told_present == 1); // nor of a frame
     CHECK(g_drawn == 4 && g_told_draws == 4 && g_texture_width == 100);
 }
 

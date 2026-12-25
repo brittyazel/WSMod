@@ -60,8 +60,8 @@ static constexpr MapKind SCENERY = {
         .name = "scenery", .size_m = 80.0f, .edge_m = 8.0f, .above_m = WSMOD_SCENERY_ABOVE_M, .below_m = 75.0f, .held = true,
         .flattened = false, .depth_bias = 10,
     };
-/// The scenery map is drawn in the frames that use the game's again, and reuse_rule lets no more than this many in a row
-/// draw the game's. After more there are none (the reuse is switched off, or nothing near the player casts a shadow):
+/// The scenery map is drawn in the frames that use the game's again, and reuse_rule lets no more than this many in a
+/// row draw the game's. After more there are none (the reuse is switched off, or nothing near the player casts a shadow):
 /// what it holds is forgotten then, or its shadows would stay where the player was.
 static constexpr unsigned SCENERY_MOST_MAPS = WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA + 2;
 /// How far what a character holds or wears may reach out of its box.

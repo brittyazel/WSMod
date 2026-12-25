@@ -1,4 +1,5 @@
-// hooks - one set of hooks on the game's Direct3D 11 device and its swap chain, shared by the features that need them
+// hooks - one set of hooks on the game's Direct3D 11 device and the end of its frames, shared by the features that
+// need them
 //
 // MinHook cannot hook a function twice, so features that watch or change the game's rendering cannot each hook D3D11
 // for themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game
@@ -7,8 +8,8 @@
 // that device by another, the listeners are told so and nothing more: the features stay off until the game restarts.
 //
 // Two more sets are hooked only when a listener asks for them (has one of their callbacks), so the others do not pay
-// for them: the immediate context's Dispatch, clears and copies (when the device is made), and the DXGI factory, so
-// that the game's swap chain's Present, Present1 and ResizeBuffers are hooked when the game makes it.
+// for them: the immediate context's Dispatch, clears and copies (when the device is made), and
+// the game's own function that shows a finished frame.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -96,11 +97,8 @@ typedef struct {
     /// says which), from `from` into `to`, as before_dispatch.
     void (*before_copy)(ID3D11DeviceContext* context, WSModD3D11CopyKind kind, ID3D11Resource* to,
                         ID3D11Resource* from);
-    /// The game made its swap chain, or changed its buffers (ResizeBuffers): its back buffer is a new texture. Asking
-    /// for this or before_present hooks the DXGI factory (when the listener registers) and the swap chain.
-    void (*swap_chain_buffers)(IDXGISwapChain* swap_chain);
-    /// Before the game shows a frame: once for each, whether it calls Present or Present1 (or one through the other,
-    /// as DXVK's Present does). On the thread that renders.
+    /// Before the game shows a finished frame, once for each, on the thread that renders. Not when it only asks whether
+    /// its hidden window can be seen again.
     void (*before_present)(IDXGISwapChain* swap_chain);
     /// On the thread that renders, before the game's draws are recorded on other threads (parallel_draws), once for
     /// all of them: false to have them drawn on the immediate context as before (as while the listener captures a

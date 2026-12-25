@@ -32,8 +32,6 @@ static WSModObjectIds g_textures;
 static WSModObjectIds g_vertex_shaders;
 static WSModObjectIds g_pixel_shaders;
 
-static atomic_bool g_swap_chain_seen; // the game has made its swap chain, so a capture can start at its Present
-
 static WSModFileSwitch g_trigger; // looked for each time the watcher wakes
 static uint32_t g_frames = WSMOD_FRAME_PROBE_DEFAULT_FRAMES;
 static bool g_detail; // also log each pass's pixel shader textures and samplers
@@ -548,24 +546,22 @@ static void before_copy([[maybe_unused]] ID3D11DeviceContext* context, const WSM
     wsmod_log("frame_probe: %s %s -> %s", what, id_text(resource_id(from), from_id), id_text(resource_id(to), to_id));
 }
 
-/// The game made its swap chain or resized its buffers: numbers the new back buffer, and notes that a capture can
-/// start.
+/// Numbers the back buffer, which the game may have made anew since the last capture.
 ///
 /// @param swap_chain  The game's swap chain.
-static void swap_chain_buffers(IDXGISwapChain* swap_chain) {
+static void log_back_buffer(IDXGISwapChain* swap_chain) {
     ID3D11Texture2D* back_buffer = nullptr;
     if (SUCCEEDED(IDXGISwapChain_GetBuffer(swap_chain, 0, &WSMOD_IID_ID3D11_TEXTURE2D, (void**)&back_buffer)) &&
         back_buffer) {
         log_texture(back_buffer, "the swap chain's back buffer");
         ID3D11Texture2D_Release(back_buffer);
     }
-    atomic_store(&g_swap_chain_seen, true);
 }
 
 /// At each frame the game shows: ends the frame being captured, and starts a capture if one was asked for.
 ///
-/// @param swap_chain  The game's swap chain; not used.
-static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+/// @param swap_chain  The game's swap chain.
+static void before_present(IDXGISwapChain* swap_chain) {
     if (g_capturing) {
         flush_pass();
         wsmod_log("frame_probe: frame %u ends (%u draw calls)", g_frame_number, g_draw_calls);
@@ -580,6 +576,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
         }
     }
     if (!g_capturing && atomic_exchange(&g_armed, false)) {
+        log_back_buffer(swap_chain);
         g_capturing = true;
         g_frames_left = g_frames;
         g_frame_number = 1;
@@ -607,7 +604,6 @@ static const WSModD3D11Listener LISTENER = {
         .before_clear_target = before_clear_target,
         .before_clear_depth = before_clear_depth,
         .before_copy = before_copy,
-        .swap_chain_buffers = swap_chain_buffers,
         .before_present = before_present,
         .recording_allowed = recording_allowed,
     };
@@ -619,10 +615,6 @@ static const WSModD3D11Listener LISTENER = {
 ///
 /// @param unused  Not used.
 static void arm([[maybe_unused]] void* unused) {
-    if (!atomic_load(&g_swap_chain_seen)) {
-        wsmod_log("frame_probe: capture asked for, but the game has no swap chain yet");
-        return;
-    }
     atomic_store(&g_armed, true);
     wsmod_log("frame_probe: capture asked for; it starts at the next frame");
 }
