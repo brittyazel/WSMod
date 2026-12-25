@@ -106,7 +106,7 @@ host_tests = [
     ['pose_cull/options', 'performance/pose_cull/test_options.c',
      files(src / 'performance/pose_cull/options.c')],
     ['game/lighting_shaders', 'platform/game/test_lighting_shaders.c',
-     files(src / 'platform/game/lighting_shaders.c')],
+     files(src / 'platform/game/lighting_shaders.c', src / 'utils/dxbc.c')],
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],

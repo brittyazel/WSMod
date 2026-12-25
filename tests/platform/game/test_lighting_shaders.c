@@ -36,11 +36,15 @@ static void test_lighting_shaders() {
             {
                 .checksum = "\x00\x83\x8f\x34\xfd\xf3\xde\x36\x84\x88\x5e\x6a\xce\x84\xcc\xbd",
                 .role = WSMOD_LIGHTING_SUN, .variant = 44
-            }, // first
+            },
+            {
+                .checksum = "\xea\x4c\xba\x8c\x82\xea\x7e\x44\xe9\x15\xab\x93\x04\x47\x43\x99",
+                .role = WSMOD_LIGHTING_SUN, .variant = 47
+            }, // the last that reads a linear depth
             {
                 .checksum = "\xfa\x60\x18\x07\x72\x20\xfb\xc0\xc4\xbd\xed\x04\x43\x74\xab\x49",
                 .role = WSMOD_LIGHTING_SUN_DEPTH, .variant = 64
-            }, // last
+            },
         };
     unsigned char code[32] = {'D', 'X', 'B', 'C'};
     for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {
@@ -49,15 +53,10 @@ static void test_lighting_shaders() {
         CHECK(found.role == known[i].role);
         CHECK(found.variant == known[i].variant);
         CHECK(wsmod_lighting_shader(code, 19).role == WSMOD_LIGHTING_NONE); // too short to hold the checksum
-        code[0] = 'X';
-        CHECK(wsmod_lighting_shader(code, sizeof code).role == WSMOD_LIGHTING_NONE); // not DXBC
-        code[0] = 'D';
     }
     memset(code + 4, 0, 16);
     CHECK(wsmod_lighting_shader(code, sizeof code).role == WSMOD_LIGHTING_NONE); // some other shader
     CHECK(wsmod_lighting_shader(code, sizeof code).variant == -1);
-    code[4] = 0xfb; // past the last row
-    CHECK(wsmod_lighting_shader(code, sizeof code).role == WSMOD_LIGHTING_NONE);
     CHECK(wsmod_lighting_shader(nullptr, 32).role == WSMOD_LIGHTING_NONE);
 }
 

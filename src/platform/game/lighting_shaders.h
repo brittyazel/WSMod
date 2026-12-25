@@ -1,6 +1,6 @@
 // lighting_shaders - which of the game's pixel shaders draw its lighting
 //
-// The features (ssao, lighting, light_probe) need to know when the game lights the scene, and which LightSunSkyPS variants apply
+// ssao and light_probe need to know when the game lights the scene, and which LightSunSkyPS variants apply
 // the G-buffer's ambient occlusion. The game's shaders are told apart by their DXBC checksum (bytes 4-19 of the
 // bytecode), which is the same for every copy of the game. Pure data and a lookup, so it is tested on the host.
 //
@@ -37,8 +37,7 @@ typedef struct {
 ///
 /// @param bytecode  The DXBC bytecode the game passed to CreatePixelShader. May be nullptr.
 /// @param size      Its size in bytes.
-/// @return role WSMOD_LIGHTING_NONE (variant -1) for anything that is not one of the game's lighting shaders, or too
-///         short to be DXBC.
+/// @return role WSMOD_LIGHTING_NONE (variant -1) for anything that is not one of the game's lighting shaders.
 [[nodiscard]] WSModLightingShader wsmod_lighting_shader(const void* bytecode, size_t size);
 
 #endif
