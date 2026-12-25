@@ -122,7 +122,7 @@ const WSModFeature wsmod_skybox_orbit_feature = {
         .description =
         "# Off by default: an experiment. A sky that goes round: the sun from the west to the east by day, the moon\n"
         "# from the south to the north by night, each half of the day, with a planet, the stars and Nexus's rings.\n"
-        "# The shadows and sunbeams features follow the sun and moon while this is on. So far looked at in Algoroc\n",
+        "# The shadows and godrays features follow the sun and moon while this is on. So far looked at in Algoroc\n",
         .keys = nullptr,
         .apply = apply,
     };

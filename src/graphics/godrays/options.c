@@ -1,4 +1,4 @@
-// options.c - reading the [sunbeams] section and debug_tune's file (see options.h)
+// options.c - reading the [godrays] section and debug_tune's file (see options.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <string.h>
 
-const char* const WSMOD_SUNBEAMS_KEYS[] = {"debug_tune", "debug_log_cost", nullptr};
+const char* const WSMOD_GODRAYS_KEYS[] = {"debug_tune", "debug_log_cost", nullptr};
 
 /// The keys of debug_tune's file.
 static const char* const LOOK_KEYS[] = {
@@ -17,7 +17,7 @@ static const char* const LOOK_KEYS[] = {
     };
 
 /// The look when nothing changes it.
-static const WSModSunbeamsLook FIXED_LOOK = {
+static const WSModGodraysLook FIXED_LOOK = {
         .strength_percent = 100, .reach_m = 140, .haze_percent = 15, .none_below_m = 6,
         .full_above_m = 26,
     };
@@ -26,7 +26,7 @@ static const WSModSunbeamsLook FIXED_LOOK = {
 static constexpr size_t MAX_TEXT = 1100;
 
 /// Starts from the defaults and reads each key that is set over them, stopping at the first bad value.
-bool wsmod_sunbeams_options_read(const WSModIniSection* section, WSModSunbeamsOptions* out, char* err,
+bool wsmod_godrays_options_read(const WSModIniSection* section, WSModGodraysOptions* out, char* err,
                                  const size_t err_size) {
     memset(out, 0, sizeof *out);
     out->look = FIXED_LOOK;
@@ -35,9 +35,9 @@ bool wsmod_sunbeams_options_read(const WSModIniSection* section, WSModSunbeamsOp
 }
 
 /// Puts a section's header before the text and reads it as settings.ini is.
-bool wsmod_sunbeams_look_read(const char* text, WSModSunbeamsLook* look, char* err, const size_t err_size) {
+bool wsmod_godrays_look_read(const char* text, WSModGodraysLook* look, char* err, const size_t err_size) {
     char with_header[MAX_TEXT];
-    const int length = snprintf(with_header, sizeof with_header, "[sunbeams]\n%s", text);
+    const int length = snprintf(with_header, sizeof with_header, "[godrays]\n%s", text);
     if (length < 0 || (size_t)length >= sizeof with_header) {
         snprintf(err, err_size, "too long");
         return false;
@@ -46,8 +46,8 @@ bool wsmod_sunbeams_look_read(const char* text, WSModSunbeamsLook* look, char* e
     if (!wsmod_ini_parse(with_header, &ini, err, err_size)) {
         return false;
     }
-    const WSModIniSection section = {.ini = &ini, .name = "sunbeams"};
-    WSModSunbeamsLook read = FIXED_LOOK;
+    const WSModIniSection section = {.ini = &ini, .name = "godrays"};
+    WSModGodraysLook read = FIXED_LOOK;
     unsigned line = 0;
     const char* unknown = wsmod_ini_section_unknown_key(&section, LOOK_KEYS, &line);
     if (unknown) {

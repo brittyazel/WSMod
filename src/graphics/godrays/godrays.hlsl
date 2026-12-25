@@ -1,4 +1,4 @@
-// sunbeams.hlsl - the sunbeams feature's shaders (see beam_passes.h)
+// godrays.hlsl - the godrays feature's shaders (see beam_passes.h)
 //
 // march_ps walks along each pixel's line of sight and adds up how much of the air on it the sun shines on, by the
 // game's shadow map. It does so for every other pixel each way, in few steps, which start a little further for each of
@@ -13,7 +13,7 @@
 // It does so at full size, along the edges of things, in the sun's colour and by the angle to the sun. add_ps adds it
 // to the picture, much later in the frame.
 //
-// Compiled ahead of time into sunbeams_shaders.h by tools/build_shaders.py.
+// Compiled ahead of time into godrays_shaders.h by tools/build_shaders.py.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

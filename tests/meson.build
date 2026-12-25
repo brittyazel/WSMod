@@ -134,6 +134,10 @@ host_tests = [
      files(src / 'features/time_of_day/world_clock.c')],
     ['light_probe/options', 'features/light_probe/test_options.c',
      files(src / 'features/light_probe/options.c')],
+    ['godrays/beam_height', 'graphics/godrays/test_beam_height.c',
+     files(src / 'graphics/godrays/beam_height.c')],
+    ['godrays/options', 'graphics/godrays/test_options.c',
+     files(src / 'graphics/godrays/options.c')],
     ['lighting/clip_stats', 'graphics/lighting/test_clip_stats.c',
      files(src / 'graphics/lighting/clip_stats.c')],
     ['distance_render/bc1', 'graphics/distance_render/test_bc1.c',
@@ -188,10 +192,6 @@ host_tests = [
      files(src / 'graphics/shadows/reuse_rule.c')],
     ['shadows/scenery_age', 'graphics/shadows/test_scenery_age.c',
      files(src / 'graphics/shadows/scenery_age.c', src / 'graphics/shadows/reuse_rule.c')],
-    ['sunbeams/beam_height', 'graphics/sunbeams/test_beam_height.c',
-     files(src / 'graphics/sunbeams/beam_height.c')],
-    ['sunbeams/options', 'graphics/sunbeams/test_options.c',
-     files(src / 'graphics/sunbeams/options.c')],
     ['ssao/options', 'graphics/ssao/test_options.c',
      files(src / 'graphics/ssao/options.c')],
     ['ssao/rounds', 'graphics/ssao/test_rounds.c',
@@ -370,10 +370,10 @@ test_shadow_filter = executable(
     build_by_default : false
 )
 
-# the test of what the sunbeams' passes read and when they run, on a stand-in Direct3D
+# the test of what the godrays' passes read and when they run, on a stand-in Direct3D
 test_beam_passes = executable(
     'test_beam_passes', 'wine/beam_passes/test_beam_passes.c', 'support/check.c',
-    files(src / 'graphics/sunbeams/beam_passes.c'),
+    files(src / 'graphics/godrays/beam_passes.c'),
     include_directories : test_inc,
     build_by_default : false
 )

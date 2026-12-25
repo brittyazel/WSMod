@@ -1,10 +1,10 @@
-// test_beam_height.c - beams by how high the light stands (src/graphics/sunbeams/beam_height.c)
+// test_beam_height.c - beams by how high the light stands (src/graphics/godrays/beam_height.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/sunbeams/beam_height.h"
+#include "graphics/godrays/beam_height.h"
 
 #include <math.h>
 

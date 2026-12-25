@@ -3,7 +3,7 @@
 //
 // The game casts the world's shadows from one direction, 45 degrees up, whatever its sky shows. A feature that puts the
 // sun and moon where it wants (skybox_orbit) says here each frame which way to the one that is up. The features that
-// draw its light (shadows, sunbeams) say whether they follow it. While one does, the shadow map, which both are drawn
+// draw its light (shadows, godrays) say whether they follow it. While one does, the shadow map, which both are drawn
 // from, is turned to it; with none, or nothing said, it stays the game's. At a leap, from the sun to the moon, the
 // light goes out, the map is turned, and it comes up again (utils/handover).
 //

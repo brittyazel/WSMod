@@ -1,4 +1,4 @@
-// beam_passes - works the sunbeams out from the sun's shadow map, and adds them to the picture
+// beam_passes - works the godrays out from the sun's shadow map, and adds them to the picture
 //
 // They are worked out at the first lighting draw of a frame that reads the shadow map, where all they need is bound:
 // the scene's depth (t3), the map and its sampler (t9, s9), the camera and the sun (cb0, cb1). They are added to the
@@ -15,7 +15,7 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
-/// How beams look, laid out as sunbeams.hlsl's cbuffer Beams.
+/// How beams look, laid out as godrays.hlsl's cbuffer Beams.
 typedef struct {
     float strength;
     float reach_m;

@@ -5,7 +5,7 @@
 
 #include "beam_passes.h"
 
-#include "sunbeams_shaders.h"
+#include "godrays_shaders.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fullscreen.h"
@@ -19,14 +19,14 @@
 #include <stdint.h>
 #include <string.h>
 
-static_assert(sizeof(WSModBeamLook) == 32, "sunbeams.hlsl's cbuffer Beams is two rows");
+static_assert(sizeof(WSModBeamLook) == 32, "godrays.hlsl's cbuffer Beams is two rows");
 
 /// The passes' own slots: b2 for the look, t10 for what the pass before made, t11 and s10 for the soft copy.
 static constexpr UINT LOOK_SLOT = 2;
 static constexpr UINT BEFORE_SLOT = 10;
 static constexpr UINT AROUND_SLOT = 11;
 static constexpr UINT SMOOTH_SLOT = 10;
-/// The soft copy's pixels are this many of the picture's, each way: twice sunbeams.hlsl's SHRINK.
+/// The soft copy's pixels are this many of the picture's, each way: twice godrays.hlsl's SHRINK.
 static constexpr UINT SOFT_PIXELS = 16;
 /// What working them out changes. The game's depth, map and sampler stay where they are.
 static const WSModD3D11PassSlots WORK_SLOTS = {
@@ -128,27 +128,27 @@ static bool make_objects() {
             .ComparisonFunc = D3D11_COMPARISON_NEVER, .MaxLOD = D3D11_FLOAT32_MAX,
         };
     const bool made = wsmod_d3d11_fullscreen_make(g_device, &g_res.fullscreen) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_march_ps, sizeof sunbeams_march_ps,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_march_ps, sizeof godrays_march_ps,
             &g_res.march)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_blur_ps, sizeof sunbeams_blur_ps,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_blur_ps, sizeof godrays_blur_ps,
             &g_res.blur)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_along_ps, sizeof sunbeams_along_ps,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_along_ps, sizeof godrays_along_ps,
             &g_res.along)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_shrink_ps, sizeof sunbeams_shrink_ps,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_shrink_ps, sizeof godrays_shrink_ps,
             &g_res.shrink)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_across_ps, sizeof sunbeams_across_ps,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_across_ps, sizeof godrays_across_ps,
             &g_res.across)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_down_ps, sizeof sunbeams_down_ps,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_down_ps, sizeof godrays_down_ps,
             &g_res.down)) &&
         SUCCEEDED(ID3D11Device_CreateSamplerState(g_device, &smooth, &g_res.smooth)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_color_ps, sizeof sunbeams_color_ps,
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_color_ps, sizeof godrays_color_ps,
             &g_res.color)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, sunbeams_add_ps, sizeof sunbeams_add_ps, &g_res.add)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_add_ps, sizeof godrays_add_ps, &g_res.add)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &adding, &g_res.adding)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &replacing, &g_res.replacing)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &look, nullptr, &g_res.look));
     if (!made) {
-        wsmod_log("sunbeams: could not make the shaders or states: there are no beams");
+        wsmod_log("godrays: could not make the shaders or states: there are no beams");
         g_res.broken = true;
         wsmod_d3d11_fullscreen_release(&g_res.fullscreen);
         WSMOD_RELEASE_CLEAR(g_res.march);
@@ -199,7 +199,7 @@ static bool have_textures(const UINT width, const UINT height) {
                                &g_res.beams.view);
     if (!made) {
         release_drawn(&g_res.beams); // marks the size as unusable
-        wsmod_log("sunbeams: could not make the %ux%u textures: there are no beams", width, height);
+        wsmod_log("godrays: could not make the %ux%u textures: there are no beams", width, height);
     }
     return made;
 }
@@ -360,7 +360,7 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* lig
     wsmod_gpu_timer_end(g_timer, c, timing);
     if (!g_said) {
         g_said = true;
-        wsmod_log("sunbeams: drawing beams into the light, %ux%u (format %d)", g_res.width, g_res.height,
+        wsmod_log("godrays: drawing beams into the light, %ux%u (format %d)", g_res.width, g_res.height,
                   (int)desc.Format);
     }
 }
@@ -385,7 +385,7 @@ void wsmod_beam_passes_frame_end(ID3D11DeviceContext* c) {
     const uint64_t now_ms = GetTickCount64();
     if (now_ms >= g_next_log_ms) {
         if (g_next_log_ms != 0) {
-            wsmod_log("sunbeams: %.3f ms of the GPU a frame (%u frames)", g_cost_ms / g_frames, g_frames);
+            wsmod_log("godrays: %.3f ms of the GPU a frame (%u frames)", g_cost_ms / g_frames, g_frames);
         }
         g_next_log_ms = now_ms + LOG_INTERVAL_MS;
         g_cost_ms = 0;
@@ -403,5 +403,5 @@ void wsmod_beam_passes_set_look(const WSModBeamLook* look) {
 void wsmod_beam_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, const bool log_cost) {
     g_device = device;
     g_context1 = context1;
-    g_timer = log_cost ? wsmod_gpu_timer_create(device, TIMINGS, "sunbeams") : nullptr;
+    g_timer = log_cost ? wsmod_gpu_timer_create(device, TIMINGS, "godrays") : nullptr;
 }

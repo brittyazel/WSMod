@@ -8,8 +8,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/sunbeams/beam_passes.h"
-#include "graphics/sunbeams/sunbeams_shaders.h"
+#include "graphics/godrays/beam_passes.h"
+#include "graphics/godrays/godrays_shaders.h"
 #include "platform/d3d11/fullscreen.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/pass_state.h"
@@ -167,14 +167,14 @@ HRESULT wsmod_d3d11_create_pixel_shader([[maybe_unused]] ID3D11Device* device, c
         size_t size;
         const char* name;
     } known[] = {
-            {sunbeams_march_ps, sizeof sunbeams_march_ps, "march"},
-            {sunbeams_blur_ps, sizeof sunbeams_blur_ps, "blur"},
-            {sunbeams_along_ps, sizeof sunbeams_along_ps, "along"},
-            {sunbeams_shrink_ps, sizeof sunbeams_shrink_ps, "shrink"},
-            {sunbeams_across_ps, sizeof sunbeams_across_ps, "across"},
-            {sunbeams_down_ps, sizeof sunbeams_down_ps, "down"},
-            {sunbeams_color_ps, sizeof sunbeams_color_ps, "color"},
-            {sunbeams_add_ps, sizeof sunbeams_add_ps, "add"},
+            {godrays_march_ps, sizeof godrays_march_ps, "march"},
+            {godrays_blur_ps, sizeof godrays_blur_ps, "blur"},
+            {godrays_along_ps, sizeof godrays_along_ps, "along"},
+            {godrays_shrink_ps, sizeof godrays_shrink_ps, "shrink"},
+            {godrays_across_ps, sizeof godrays_across_ps, "across"},
+            {godrays_down_ps, sizeof godrays_down_ps, "down"},
+            {godrays_color_ps, sizeof godrays_color_ps, "color"},
+            {godrays_add_ps, sizeof godrays_add_ps, "add"},
         };
     Thing* made = make();
     for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {

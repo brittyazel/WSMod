@@ -114,7 +114,7 @@ static WSModPassItems g_items;
 /// The items of the characters left out of the scenery map while g_slow.
 static WSModPassItems g_farther;
 /// The items of what flies, left out of the game's map while shadows show in the air: a lone bird drew a streak of
-/// shade across the sky, in the beams (sunbeams). What is in our maps has its shadow on the ground all the same.
+/// shade across the sky, in the beams (godrays). What is in our maps has its shadow on the ground all the same.
 static WSModPassItems g_flyers;
 /// Higher above the player than this it flies: people on the hills round a town stand 10 to 14 m up.
 static constexpr float FLYING_M = 15.0f;

@@ -1,9 +1,9 @@
-// sunbeams.c - finding the draws beams are worked out and added at (see sunbeams.h)
+// godrays.c - finding the draws beams are worked out and added at (see godrays.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "sunbeams.h"
+#include "godrays.h"
 
 #include "beam_height.h"
 #include "beam_passes.h"
@@ -44,13 +44,13 @@ static const uint8_t READS_LIGHT[][CHECKSUM_SIZE] = {
         {0xff, 0x35, 0x7c, 0xe0, 0xe5, 0x32, 0x71, 0x37, 0xe1, 0xae, 0x4c, 0xee, 0x88, 0x1d, 0x7b, 0x05},
     };
 
-#define OFF_SWITCH_PATH "wsmod\\sunbeams_off"
-#define TUNE_PATH "wsmod\\sunbeams_tune.txt"
+#define OFF_SWITCH_PATH "wsmod\\godrays_off"
+#define TUNE_PATH "wsmod\\godrays_tune.txt"
 static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
 /// The most of debug_tune's file that is read.
 static constexpr size_t MAX_TUNE_TEXT = 1024;
 
-static WSModSunbeamsOptions g_options;
+static WSModGodraysOptions g_options;
 static WSModFileSwitch g_off_switch;
 static ID3D11DeviceContext* g_context; // the game's immediate context, which it keeps for as long as it runs
 static WSModD3D11MarkCache g_role_cache; // only touched on the thread that renders
@@ -168,7 +168,7 @@ static void send_look() {
 /// Hands a look to the passes: percentages become shares.
 ///
 /// @param look  The look.
-static void use_look(const WSModSunbeamsLook* look) {
+static void use_look(const WSModGodraysLook* look) {
     const WSModBeamLook passes = {
             .strength = (float)look->strength_percent / 100.0f, .reach_m = (float)look->reach_m,
             .haze = (float)look->haze_percent / 100.0f,
@@ -196,17 +196,17 @@ static void read_tune_file(const uint64_t now_ms) {
     const char* now = text && strlen(text) < MAX_TUNE_TEXT ? text : "";
     if (strcmp(now, g_tune_text) != 0) {
         strcpy(g_tune_text, now);
-        WSModSunbeamsLook look;
+        WSModGodraysLook look;
         char error[160];
-        if (wsmod_sunbeams_look_read(now, &look, error, sizeof error)) {
+        if (wsmod_godrays_look_read(now, &look, error, sizeof error)) {
             use_look(&look);
-            wsmod_log("sunbeams: tuned: strength_percent %u, reach_m %u, haze_percent %u, none_below_m "
+            wsmod_log("godrays: tuned: strength_percent %u, reach_m %u, haze_percent %u, none_below_m "
                       "%u, full_above_m %u%s",
                       look.strength_percent, look.reach_m, look.haze_percent, look.none_below_m, look.full_above_m,
                       look.show_only ? ", show_only" : "");
         }
         else {
-            wsmod_log("sunbeams: " TUNE_PATH " not used (%s)", error);
+            wsmod_log("godrays: " TUNE_PATH " not used (%s)", error);
         }
     }
     free(text);
@@ -222,7 +222,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_beam_passes_frame_end(g_context);
     const uint64_t now_ms = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("sunbeams: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
+        wsmod_log("godrays: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
     g_in_world = wsmod_scene_view_player() != nullptr;
     g_followed = false;
@@ -260,32 +260,32 @@ static const WSModD3D11Listener LISTENER = {
 
 /// Reads the settings and asks to be told about the game's device.
 ///
-/// @param settings  The [sunbeams] section.
+/// @param settings  The [godrays] section.
 static void apply(const WSModIniSection* settings) {
     char error[160];
-    if (!wsmod_sunbeams_options_read(settings, &g_options, error, sizeof error)) {
-        wsmod_log("sunbeams: [sunbeams] rejected, nothing changed (%s)", error);
+    if (!wsmod_godrays_options_read(settings, &g_options, error, sizeof error)) {
+        wsmod_log("godrays: [godrays] rejected, nothing changed (%s)", error);
         return;
     }
     if (!wsmod_scene_view_known()) {
-        wsmod_log("sunbeams: the scene's code is not the build this knows, nothing changed");
+        wsmod_log("godrays: the scene's code is not the build this knows, nothing changed");
         return;
     }
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
     use_look(&g_options.look);
-    if (wsmod_d3d11_listen("sunbeams", &LISTENER)) {
-        wsmod_log("sunbeams: on%s%s", g_options.debug_tune ? ", debug_tune (" TUNE_PATH ")" : "",
+    if (wsmod_d3d11_listen("godrays", &LISTENER)) {
+        wsmod_log("godrays: on%s%s", g_options.debug_tune ? ", debug_tune (" TUNE_PATH ")" : "",
                   g_options.debug_log_cost ? ", debug_log_cost" : "");
     }
 }
 
-const WSModFeature wsmod_sunbeams_feature = {
-        .name = "sunbeams",
+const WSModFeature wsmod_godrays_feature = {
+        .name = "godrays",
         .enabled_by_default = false,
-        .description = WSMOD_SUNBEAMS_DESCRIPTION,
-        .default_settings = WSMOD_SUNBEAMS_DEFAULT_SETTINGS,
-        .diagnostics_settings = WSMOD_SUNBEAMS_DIAGNOSTICS_SETTINGS,
-        .keys = WSMOD_SUNBEAMS_KEYS,
+        .description = WSMOD_GODRAYS_DESCRIPTION,
+        .default_settings = WSMOD_GODRAYS_DEFAULT_SETTINGS,
+        .diagnostics_settings = WSMOD_GODRAYS_DIAGNOSTICS_SETTINGS,
+        .keys = WSMOD_GODRAYS_KEYS,
         .apply = apply,
     };

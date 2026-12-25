@@ -1,4 +1,4 @@
-// sunbeams - beams of sunlight in the air (an experiment)
+// godrays - beams of sunlight in the air (an experiment)
 //
 // The game's air is empty: the sun comes through a canopy without a trace but on the ground. This adds up how much of
 // the air in front of each pixel the sun shines on, by the game's own shadow map (beam_passes), and adds that to the
@@ -7,17 +7,17 @@
 // there are none of these there.
 //
 // It listens to d3d11/hooks before shadows and lighting do, so it finds the lighting draws as the game made them.
-// While wsmod\sunbeams_off is there, there are none.
+// While wsmod\godrays_off is there, there are none.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_SUNBEAMS_H
-#define WSMOD_SUNBEAMS_H
+#ifndef WSMOD_GODRAYS_H
+#define WSMOD_GODRAYS_H
 
 #include "../../core/feature.h"
 
 /// The feature, for the list in registry.c.
-extern const WSModFeature wsmod_sunbeams_feature;
+extern const WSModFeature wsmod_godrays_feature;
 
 #endif

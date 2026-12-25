@@ -32,7 +32,7 @@ static void shadows_start([[maybe_unused]] const bool rendered) {
 bool wsmod_sky_light_start() {
     g_started = wsmod_scene_view_known() && wsmod_scene_view_watch_shadows(shadows_start);
     if (!g_started) {
-        wsmod_log("sky_light: the shadow map cannot be turned: shadows and sunbeams stay as the game has them");
+        wsmod_log("sky_light: the shadow map cannot be turned: shadows and godrays stay as the game has them");
     }
     return g_started;
 }
