@@ -240,6 +240,7 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
 
 static alignas(8) uint8_t g_sky_file[0x2a0]; ///< Its sunlight's keys: none, so it has no day, until give_day.
 static float g_day; ///< How much of a day the clock says it is.
+static float g_outdoor_share = -1.0f; ///< How much of the outdoors' sky a sky is; below 0: as much as of what is seen.
 
 /// The clock.
 float wsmod_day_clock_day() {
@@ -279,6 +280,8 @@ static float sky_of(const size_t which, const uint16_t* name, const uint32_t tim
     constexpr uint64_t one = 1;
     memcpy(sky + 0x120, &one, sizeof one);
     memcpy(sky + 0x5c, &share, sizeof share);
+    const float outdoors = g_outdoor_share < 0.0f ? share : g_outdoor_share;
+    memcpy(sky + 0x50, &outdoors, sizeof outdoors);
     g_set_sky(sky, time);
     float red;
     memcpy(&red, g_sun + MODEL_RED, sizeof red);
@@ -428,6 +431,17 @@ int main() {
     (void)sky_of(0, painted, 3, 0.0f); // one that is covered says nothing: by the light it is night
     (void)lit_as_is(g_outdoors);
     CHECK(lamp() == 1.25f);
+
+    // in a room its sky, of one mood, lies over the outdoors': that one is still asked, and has the clock's day
+    g_outdoor_share = 1.0f;
+    (void)sky_of(0, painted, 3, 0.0f);
+    constexpr uint32_t no_keys = 0;
+    memcpy(g_sky_file + 0x288, &no_keys, sizeof no_keys);
+    g_outdoor_share = 0.0f;
+    (void)sky_of(0, painted, 3, 1.0f);
+    (void)lit_as_is(g_outdoors);
+    CHECK(lamp() == 0.5f && !lit_as_is(g_room) && g_written[SUN] < 0.37f && g_written[SUN] > 0.35f);
+    g_outdoor_share = -1.0f;
 
     wsmod_game_lights_set(nullptr); // as when the device is replaced
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);

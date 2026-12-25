@@ -94,11 +94,12 @@ static DrawSkyHaze* g_real_draw_sky_haze;
 static uint64_t g_painted_ms;
 static constexpr uint64_t PAINTED_FOR_MS = 1000;
 
-/// What the skies of the last frame say of the day, two while one turns into the other.
+/// What the outdoors' skies of the last frame say of the day, two while one turns into the other. A room's sky, which
+/// lies over them while the camera is in it, says nothing: most have one mood.
 static struct {
     bool read; ///< The light was made with it: the next sky is of another frame.
     float hour_day; ///< How much of a day it is by the clock in the sky being worked out; below 0: it has one mood.
-    float told; ///< How much of what is seen are skies that have a day,
+    float told; ///< How much of the outdoors' sky are those that have a day,
     float day; ///< and that times how much of a day it is in them.
     float untold; ///< How much are the others.
 } g_skies;
@@ -225,7 +226,7 @@ static void sky_starts(uint8_t* sky) {
 
 /// Notes what a sky says of the day.
 ///
-/// @param share  How much of what is seen is it.
+/// @param share  How much of the outdoors' sky is it; 0: a sky laid over that.
 static void note_day(const float share) {
     if (g_skies.read) {
         g_skies.read = false;
@@ -249,7 +250,7 @@ static void sky_worked_out(uint8_t* sky) {
         return;
     }
     const float share = wsmod_sky_share(sky);
-    note_day(share);
+    note_day(wsmod_sky_outdoor_share(sky));
     const WSModSkyFound found = wsmod_sky_suns_brighten(sky, g_balance.sun_shine);
     if (found.painted && share > 0.0f) {
         g_painted_ms = GetTickCount64();
