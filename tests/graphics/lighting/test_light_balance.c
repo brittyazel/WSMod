@@ -322,14 +322,13 @@ static void test_room() {
     CHECK(same(block[0x24], 0.8f * room[0x24]));
 }
 
-/// At night half of the sky's own light goes, and the moon's stays as it was; by day nothing changes, and between them
-/// some.
+/// At night a bright sky loses light, but not below what a dark one has, which stays as it is. The moon's light stays;
+/// by day nothing changes, and between them some.
 static void test_dark_night() {
     static const float up[3] = {0.0f, 1.0f, 0.0f};
     const WSModLightBalance all = {.moon_saturation = 1.0f, .sky = 1.0f, .sky_night = 1.0f};
-    const WSModLightBalance half = {.moon_saturation = 1.0f, .sky = 1.0f, .sky_night = 0.5f};
-    static const float strengths[3] = {0.2f, 0.7f, 3.0f}; // of the sky: night, dusk and day
-    for (size_t i = 0; i < 3; i++) {
+    static const float strengths[5] = {0.1f, 0.24f, 0.31f, 0.57f, 3.0f}; // two dark nights, two bright ones, and day
+    for (size_t i = 0; i < 5; i++) {
         float before[WSMOD_SUN_BLOCK_FLOATS] = {};
         for (size_t colour = 0; colour < 3; colour++) {
             before[colour * 12] = strengths[i] / 0.282095f; // even
@@ -337,23 +336,24 @@ static void test_dark_night() {
         }
         before[0x2d] = 1.0f; // from straight above
         const float day = wsmod_daylight(before);
-        CHECK(i == 0 ? day == 0.0f : i == 1 ? day > 0.2f && day < 0.9f : day == 1.0f);
+        CHECK(i < 3 ? day == 0.0f : i == 3 ? day > 0.2f && day < 0.6f : day == 1.0f);
         float with_all[WSMOD_SUN_BLOCK_FLOATS];
-        float with_half[WSMOD_SUN_BLOCK_FLOATS];
         memcpy(with_all, before, sizeof before);
-        memcpy(with_half, before, sizeof before);
         wsmod_balance_sun(with_all, &all);
-        wsmod_balance_sun(with_half, &half);
-        for (unsigned colour = 0; colour < 3; colour++) {
-            const float kept = wsmod_sky_light(with_half, colour, up) / wsmod_sky_light(with_all, colour, up);
-            CHECK(fabsf(kept - (0.5f + 0.5f * day)) < 0.001f);
-            CHECK(same(with_half[0x24 + colour], with_all[0x24 + colour]));
+        static const float asked[2] = {0.14f, 0.9f};
+        for (size_t a = 0; a < 2; a++) {
+            const WSModLightBalance less = {.moon_saturation = 1.0f, .sky = 1.0f, .sky_night = asked[a]};
+            float block[WSMOD_SUN_BLOCK_FLOATS];
+            memcpy(block, before, sizeof block);
+            wsmod_balance_sun(block, &less);
+            const float by_the_light = asked[a] + (1.0f - asked[a]) * day;
+            const float least = fminf(0.245f / strengths[i], 1.0f);
+            for (unsigned colour = 0; colour < 3; colour++) {
+                const float kept = wsmod_sky_light(block, colour, up) / wsmod_sky_light(with_all, colour, up);
+                CHECK(fabsf(kept - fmaxf(by_the_light, least)) < 0.001f);
+                CHECK(same(block[0x24 + colour], with_all[0x24 + colour]));
+            }
         }
-        // with hardly any asked for there is a floor
-        const WSModLightBalance little = {.moon_saturation = 1.0f, .sky = 1.0f, .sky_night = 0.14f};
-        wsmod_balance_sun(before, &little);
-        const float kept = wsmod_sky_light(before, 0, up) / wsmod_sky_light(with_all, 0, up);
-        CHECK(fabsf(kept - fmaxf(0.14f + 0.86f * day, 0.43f)) < 0.001f);
     }
 }
 

@@ -59,6 +59,7 @@ static const float HEIGHTS_M = 65535.0 / 16.0; // from a height's number to metr
 static const float LEAST_SHARE = 0.02; // of less nothing is seen
 static const uint PATCH_STEPS = 16;
 static const float2 CORNERS[6] = {float2(0, 0), float2(1, 0), float2(0, 1), float2(1, 0), float2(1, 1), float2(0, 1)};
+static const float2 ON_GROUND_M = float2(1, 3); // up to the first a thing is ground, from the second on it is not
 static const float END_FADE_M = 1700; // from here on the land fades into the sky, ...
 static const float END_M = 2048; // ... to be gone where the game's ends
 static const float SKY_SHARE = 0.92; // of light that most of the game's materials give back: from the sky, ...
@@ -225,21 +226,20 @@ float4 land_ps(LandPixel pixel) : SV_Target {
     return color;
 }
 
-// How far from the middle, along the ground, the detailed world is at a pixel.
+// Where the detailed world is at a pixel, relative to the middle.
 //
 // depth  Its depth there, less than 1.
-float distance_of(float2 position, float depth) {
+float3 place_of(float2 position, float depth) {
     const float2 clip_place = position * screen.xy * float2(2, -2) + float2(-1, 1);
     const float along = view.w / (depth - view.z);
-    const float3 way = eye.xyz + along * (axes[0].xyz * clip_place.x * view.x + axes[1].xyz * clip_place.y * view.y +
+    return eye.xyz + along * (axes[0].xyz * clip_place.x * view.x + axes[1].xyz * clip_place.y * view.y +
         axes[2].xyz);
-    return length(way.xz);
 }
 
 // The depth to draw the land against: the detailed world's where it does not fade.
 float nearer_ps(float4 position : SV_Position) : SV_Depth {
     const float depth = world_depth.Load(int3(position.xy, 0));
-    return depth < 1 && distance_of(position.xy, depth) < screen.z ? depth : 1;
+    return depth < 1 && length(place_of(position.xy, depth).xz) < screen.z ? depth : 1;
 }
 
 float4 show_ps(float4 position : SV_Position) : SV_Target {
@@ -248,14 +248,20 @@ float4 show_ps(float4 position : SV_Position) : SV_Target {
     return color;
 }
 
-// Drawn with its opacity.
+// Drawn with its opacity. Only the ground goes over into the far land: a tree half gone is a ghost, and the game fades
+// what stands on the ground out by itself, over the last few metres.
 float4 blend_ps(float4 position : SV_Position) : SV_Target {
     const float depth = world_depth.Load(int3(position.xy, 0));
     if (depth >= 1) {
         discard;
     }
     const float4 color = land_seen.Load(int3(position.xy, 0));
-    const float share = smoothstep(screen.z, screen.w, distance_of(position.xy, depth)) * color.a;
+    const float3 way = place_of(position.xy, depth);
+    const float2 at = middle.xz + way.xz;
+    const float above = way.y + middle.y - (height(at, 0) - 2048);
+    const float off_ground = abs(above) * facing(at, HEIGHT_M).y; // on a slope the nearest of it is not straight below
+    const float on_ground = 1 - smoothstep(ON_GROUND_M.x, ON_GROUND_M.y, off_ground);
+    const float share = smoothstep(screen.z, screen.w, length(way.xz)) * color.a * on_ground;
     clip(share - 0.002);
     return float4(color.rgb, share);
 }

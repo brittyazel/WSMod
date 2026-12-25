@@ -102,6 +102,7 @@ static bool g_ready; ///< All of the above it was made.
 static bool g_begun; ///< This frame's first draw of the far land was.
 static bool g_drawn; ///< And our land with it.
 static bool g_blended;
+static ID3D11ShaderResourceView* const* g_ground; ///< The ground's textures.
 static const void* g_light; ///< The texture it was put into, by its address.
 
 /// Compares the checksum with the known ones.
@@ -491,6 +492,7 @@ static bool draw_frame(ID3D11DeviceContext* context, ID3D11RenderTargetView* lig
                       offsetof(WSModPatches, patches) + count * sizeof patches.patches[0])) {
         return false;
     }
+    g_ground = views;
     draw_land(context, views, count, light);
     return true;
 }
@@ -551,6 +553,8 @@ void wsmod_far_land_blend(ID3D11DeviceContext* context) {
         ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_constants);
         ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &g_world_depth);
         ID3D11DeviceContext_PSSetShaderResources(context, SEEN_SLOT, 1, &g_picture);
+        ID3D11DeviceContext_PSSetShaderResources(context, GROUND_SLOT, 1, g_ground); // the heights
+        ID3D11DeviceContext_PSSetSamplers(context, SAMPLERS_SLOT, 2, g_samplers);
         ID3D11DeviceContext_PSSetShader(context, g_shaders[SHADER_BLEND], nullptr, 0);
         wsmod_d3d11_fullscreen_draw(context);
         ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &nothing);

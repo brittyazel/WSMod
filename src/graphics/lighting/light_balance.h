@@ -28,7 +28,7 @@ typedef struct {
     float sun_from_sky; ///< The share of the sky's sunward light that the sun gets, 0 to 1.
     float moon_saturation; ///< How much of its colour the moonlight keeps, 0 (grey) to 1.
     float sky; ///< The share of the rest of the sky's light that stays, 0 to 1.
-    float sky_night; ///< And of that at night, but never less than 0.43.
+    float sky_night; ///< And of that at night; a sky that is dark already keeps all.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
     float sun_shine; ///< How many times as bright the suns in the sky are.
     float room_night; ///< How many times as strong the light of a room itself is at night.

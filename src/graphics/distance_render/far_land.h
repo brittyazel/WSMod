@@ -4,8 +4,9 @@
 // distance on. When it starts to, this draws the land as patches of its own (land_patches), of the ground the game has
 // there close by (land_ground), lit like everything outdoors by the sun or moon and the sky. It goes into a picture of
 // its own, from three quarters of the view distance on. What of it nothing hides is put into the game's light at once.
-// Once the detailed world is lit it is blended into that picture, a little at three quarters of the view distance and
-// all of it at the end: so nothing changes all at once as the player walks.
+// Once the detailed world is lit its ground is blended into that picture, a little at three quarters of the view
+// distance and all of it at the end: so nothing changes all at once as the player walks. What stands on the ground is
+// not: the game fades that out itself.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
