@@ -146,8 +146,6 @@ feature_sources = files(
     'src/features/packet_log/options.c',
     'src/features/packet_log/packed_world.c',
     'src/features/packet_log/packet_log.c',
-    'src/features/packet_probe/options.c',
-    'src/features/packet_probe/packet_probe.c',
     'src/features/sender_tracer/options.c',
     'src/features/sender_tracer/sender_tracer.c',
     'src/features/stack_dump/object_dump.c',

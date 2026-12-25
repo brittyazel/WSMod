@@ -161,7 +161,6 @@ expect "settings.ini has a [custom_server] section"   "$SETTINGS" "[custom_serve
 expect "diagnostics.ini has a [stack_dump] section"      "$DIAGNOSTICS" "[stack_dump]"
 expect "diagnostics.ini has an [event_tracer] section"    "$DIAGNOSTICS" "[event_tracer]"
 expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sender_tracer]"
-expect "diagnostics.ini has a [packet_probe] section"     "$DIAGNOSTICS" "[packet_probe]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
 order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -11 | tr '\n' ' ')
@@ -197,8 +196,6 @@ expect "log: stack_dump is off, as the file says"     "$DIR/wsmod.log"   "featur
 expect_not "off by default: stack_dump started no watcher" "$DIR/wsmod.log" "stack_dump: watching"
 expect_first_setting "diagnostics.ini default: event_tracer starts with enabled = no" "$DIAGNOSTICS" event_tracer "enabled = no"
 expect_first_setting "diagnostics.ini default: sender_tracer starts with enabled = no" "$DIAGNOSTICS" sender_tracer "enabled = no"
-expect_first_setting "diagnostics.ini default: packet_probe starts with enabled = no" "$DIAGNOSTICS" packet_probe "enabled = no"
-expect "diagnostics.ini default: packet_probe options shown with their values" "$DIAGNOSTICS" "dump_first = 12"
 expect_first_setting "diagnostics.ini default: packet_log starts with enabled = no" "$DIAGNOSTICS" packet_log "enabled = no"
 expect "diagnostics.ini default: packet_log options shown with their values" "$DIAGNOSTICS" "dump_bytes = 32"
 expect "diagnostics.ini default: packet_log shows the full and skip lists" "$DIAGNOSTICS" "skip ="
@@ -228,8 +225,6 @@ expect_not "settings.ini default: ssao has no detail_strength any more" "$SETTIN
 expect "diagnostics.ini default: message_injector options shown with their values" "$DIAGNOSTICS" "deliver = no"
 expect "log: message_injector is off, as the file says" "$DIR/wsmod.log" "feature: message_injector disabled by diagnostics.ini"
 expect_not "off by default: message_injector watched nothing" "$DIR/wsmod.log" "message_injector: watching"
-expect "log: packet_probe is off, as the file says"   "$DIR/wsmod.log"   "feature: packet_probe disabled by diagnostics.ini"
-expect_not "off by default: packet_probe hooked nothing" "$DIR/wsmod.log" "packet_probe: probing"
 expect "diagnostics.ini default: event_tracer options shown with their values" "$DIAGNOSTICS" "log_messages = no"
 expect "diagnostics.ini default: sender_tracer option shown with its value" "$DIAGNOSTICS" "stack = no"
 for f in "$SETTINGS" "$DIAGNOSTICS"; do
@@ -427,7 +422,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -452,29 +447,26 @@ expect "enabled = yes: parallel_sorts refuses a different build" "$DIR/wsmod.log
 expect "enabled = yes: job_signals refuses a different build" "$DIR/wsmod.log" "job_signals: the game's event code is not the build this knows, nothing changed"
 expect "enabled = yes: texture_jobs refuses a different build" "$DIR/wsmod.log" "texture_jobs: the game's job code is not the build this knows, nothing changed"
 
-# run 4f2b: event_tracer, sender_tracer, packet_probe, message_injector and packet_log switched on in a program that is
+# run 4f2b: event_tracer, sender_tracer, message_injector and packet_log switched on in a program that is
 # not the game: the functions they watch are not there, so each refuses and hooks nothing
-printf '%s\n' '[event_tracer]' 'enabled = yes' 'messages_only = yes' '[sender_tracer]' 'enabled = yes' 'stack = yes' '[packet_probe]' 'enabled = yes' '[message_injector]' 'enabled = yes' 'id = 0xc7' '[packet_log]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[event_tracer]' 'enabled = yes' 'messages_only = yes' '[sender_tracer]' 'enabled = yes' 'stack = yes' '[message_injector]' 'enabled = yes' 'id = 0xc7' '[packet_log]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2b.txt
 expect "enabled = yes: event_tracer refuses a different build" "$DIR/wsmod.log" "event_tracer: the event firer is not where this build expects, nothing hooked"
 expect "enabled = yes: sender_tracer refuses a different build" "$DIR/wsmod.log" "sender_tracer: a sender is not where this build expects, nothing hooked"
 expect_not "refused: event_tracer logs no link"       "$DIR/wsmod.log"   "event_tracer: logging"
 expect_not "refused: sender_tracer logs no link"      "$DIR/wsmod.log"   "sender_tracer: logging"
-expect "enabled = yes: packet_probe refuses a different build" "$DIR/wsmod.log" "packet_probe: the receive function is not where this build expects, nothing hooked"
-expect_not "refused: packet_probe hooks nothing"      "$DIR/wsmod.log"   "packet_probe: probing"
 expect "enabled = yes: message_injector refuses a different build" "$DIR/wsmod.log" "game/messages: the message handler is not where this build expects, nothing hooked"
 expect "enabled = yes: packet_log refuses a different build" "$DIR/wsmod.log" "packet_log: the cipher is not where this build expects, nothing hooked"
 expect_not "refused: packet_log hooks nothing"        "$DIR/wsmod.log"   "packet_log: logging"
 expect_not "refused: message_injector watches nothing" "$DIR/wsmod.log"  "message_injector: watching"
 
-# run 4f2c: a bad value in each of those five sections is rejected with its diagnostics.ini line, and nothing is hooked
-printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[packet_probe]' 'enabled = yes' 'dump_first = 5000' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'skip = 0x10000' > "$SETTINGS"
+# run 4f2c: a bad value in each of those four sections is rejected with its diagnostics.ini line, and nothing is hooked
+printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'skip = 0x10000' > "$SETTINGS"
 run_again stdout4f2c.txt
 expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (diagnostics.ini line 25: log_messages: expected yes or no: maybe)"
-expect "bad dump_first: rejected, with the line and range" "$DIR/wsmod.log" "packet_probe: [packet_probe] rejected, nothing changed (diagnostics.ini line 41: dump_first: expected a number from 0 to 1000: 5000)"
-expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (diagnostics.ini line 84: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
+expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (diagnostics.ini line 75: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
 expect_not "bad patch: nothing watched"               "$DIR/wsmod.log"   "message_injector: watching"
-expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 65: skip: not a message number from 0 to 0xffff: 0x10000)"
+expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 56: skip: not a message number from 0 to 0xffff: 0x10000)"
 expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 34: stack: expected yes or no: 2)"
 
 # run 4f4: a url_mapper rule whose new text is longer than the old text is rejected (it would overwrite the next string)

@@ -36,7 +36,7 @@ memory and never modifies a game file on disk. It is made of features, each swit
   for, which under Wine keep its one lock busy. `texture_jobs` (experimental) runs the texture loading's
   jobs on threads of WSMod's own, without the job system's lock, and starts the loads off the main thread.
 - **Diagnostics** (off by default), for mapping the game's protocol and rendering: `stack_dump`, `event_tracer`,
-  `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`, `light_probe` and `time_of_day`.
+  `sender_tracer`, `packet_log`, `message_injector`, `frame_probe`, `light_probe` and `time_of_day`.
 - **Mod DLLs** (`wsmod/mods/*.dll`) that can hook game functions by address and call back into the game.
 
 Nothing is installed beyond one DLL: `version.dll` placed in `Client64/`.
@@ -163,7 +163,7 @@ enabled = yes
 enabled = yes
 ```
 
-`diagnostics.ini` has a section for each of `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`,
+`diagnostics.ini` has a section for each of `stack_dump`, `event_tracer`, `sender_tracer`, `packet_log`,
 `message_injector`, `frame_probe`, `light_probe` and `time_of_day`, all `enabled = no`, and the `debug_*` keys of the features above.
 
 | Feature | On by default? | What it does |
@@ -181,7 +181,6 @@ enabled = yes
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
 | `event_tracer` | **no** | a diagnostic for mapping the protocol: every Lua event the game fires is written to `wsmod.log` with its arguments and the number of the server message being handled when it fired. `log_messages = yes` also logs every server message; `messages_only = yes` leaves out events that come from the interface or timers |
 | `sender_tracer` | **no** | a diagnostic for mapping the protocol: every message the game sends to the server is written to `wsmod.log` with its number and the address in the game's code it was sent from. `stack = yes` adds the whole call stack |
-| `packet_probe` | **no** | a diagnostic for mapping the protocol: hooks the function that takes each decoded message from the server, and writes the raw bytes of the objects it is handed for the first `dump_first` messages (default 12) to `wsmod.log`. `log_ids = yes` logs every message number |
 | `packet_log` | **no** | a diagnostic for mapping the protocol: hooks the game's packet decrypt and encrypt functions and writes each packet's number, length and first `dump_bytes` bytes, in the clear, to `wsmod.log` (`incoming`, `outgoing`, `limit` choose what and how many; `full` lists numbers to show up to 65536 bytes of, `skip` lists numbers to leave out). The client's bundle packet 0x038c is shown as the message inside it (`unwrap`). Each connection's key is written once (`log_keys`) |
 | `message_injector` | **no** | a diagnostic for testing the game's handling of one message: with `id` set, keeps a copy of the first message with that number (its first `size` bytes, default 256, 16 to 4096) and writes its bytes to `wsmod.log`; with `deliver = yes` it hands the game that copy again after `delay_seconds`, `count` times, optionally with `patch` edits (`0x10=2a000000`). A copy that points at other data can crash the game, the log says which words look like pointers |
 | `frame_probe` | **no** | a diagnostic for mapping the game's rendering: while in the game, create an empty file `wsmod\capture_frame` in the game folder and the next `frames` frames (default 1, up to 8) are written to `wsmod.log`, one line per pass: its shaders, render targets, textures read, viewport, blending and depth. `python3 tools/frame_map.py wsmod.log` names the shaders, using the game's extracted `.sho` files. `detail = yes` also logs, for the first draw of each pass, every texture and sampler its pixel shader reads: size, format, the mips the view shows, filter, anisotropy and LOD bias |
@@ -220,7 +219,7 @@ enabled = yes
 | `src/platform/` | everything that touches Windows, the game's code or Direct3D 11: memory writes, hooks, files, DLL loading, process facts, threads, stack traces, log, and the shared hooks features register with instead of hooking the same function each; the Direct3D 11 modules in `d3d11/`, those about the game's own code in `game/` |
 | `src/startup.c` | the startup order (features, then mods) and the entry-point hook |
 | `src/core/` | WSMod's own rules, with no Windows calls of its own: what a feature is and its settings files, the command-line step chain, the mod loader. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_probe`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_log`, `message_injector`, `frame_probe`), built on core and platform; `registry.c` lists them |
 | `src/fixes/` | the features that mend mistakes of the game itself (`asset_names`), each a feature like those in `src/features/` |
 | `src/performance/` | the features that make the game run faster (`job_workers`, `parallel_draws`, `pose_cull`, `occlusion_cull`, `parallel_sorts`, `job_signals`, `texture_jobs`), each a feature like those in `src/features/` and held to the same rules |
 | `src/graphics/` | the features that change how the game renders (`ssao`, `shadows`, `terrain_fine_detail`, `foliage`, `lighting`, `distance_render`, `godrays`, `skybox`), each a feature like those in `src/features/` and held to the same rules; those that change how things are drawn share the Direct3D 11 hooks in `src/platform/d3d11/` |

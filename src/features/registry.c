@@ -12,7 +12,6 @@
 #include "light_probe/light_probe.h"
 #include "message_injector/message_injector.h"
 #include "packet_log/packet_log.h"
-#include "packet_probe/packet_probe.h"
 #include "sender_tracer/sender_tracer.h"
 #include "stack_dump/stack_dump.h"
 #include "time_of_day/time_of_day.h"
@@ -27,7 +26,6 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_stack_dump_feature,
         &wsmod_event_tracer_feature,
         &wsmod_sender_tracer_feature,
-        &wsmod_packet_probe_feature,
         &wsmod_packet_log_feature,
         &wsmod_message_injector_feature,
         &wsmod_frame_probe_feature,
@@ -48,7 +46,6 @@ static const WSModFeature* const DIAGNOSTICS[] = {
         &wsmod_stack_dump_feature,
         &wsmod_event_tracer_feature,
         &wsmod_sender_tracer_feature,
-        &wsmod_packet_probe_feature,
         &wsmod_packet_log_feature,
         &wsmod_message_injector_feature,
         &wsmod_frame_probe_feature,

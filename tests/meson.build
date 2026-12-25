@@ -75,8 +75,6 @@ host_tests = [
      files(src / 'features/packet_log/packed_world.c')],
     ['packet_log/options', 'features/packet_log/test_options.c',
      files(src / 'features/packet_log/options.c', src / 'features/packet_log/number_list.c')],
-    ['packet_probe/options', 'features/packet_probe/test_options.c',
-     files(src / 'features/packet_probe/options.c')],
     ['occlusion_cull/occlusion_map', 'performance/occlusion_cull/test_occlusion_map.c',
      files(src / 'performance/occlusion_cull/occlusion_map.c')],
     ['occlusion_cull/options', 'performance/occlusion_cull/test_options.c',
