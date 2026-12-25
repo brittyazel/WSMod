@@ -85,8 +85,6 @@ host_tests = [
      files(src / 'performance/job_signals/options.c')],
     ['job_signals/signal_gate', 'performance/job_signals/test_signal_gate.c',
      files(src / 'performance/job_signals/signal_gate.c')],
-    ['parallel_sorts/options', 'performance/parallel_sorts/test_options.c',
-     files(src / 'performance/parallel_sorts/options.c')],
     ['texture_jobs/cost_tally', 'performance/texture_jobs/test_cost_tally.c',
      files(src / 'performance/texture_jobs/cost_tally.c')],
     ['texture_jobs/light_job', 'performance/texture_jobs/test_light_job.c',

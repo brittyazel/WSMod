@@ -4,9 +4,10 @@
 // list of more than 64 items is cut into pieces sorted as jobs and merged as jobs, and every job takes the job system's
 // one global lock several times (to be made, started, finished and freed, its waiters woken while the lock is held),
 // so every thread of the game queues behind them: ~2,800 jobs a second in a busy city spot (counted 2026-12-19). Their
-// comparisons are a few fields, so the jobs cost more than the sorting: scene_sort sorts each list whole on the calling
-// thread with the game's own list sort, as the game does for a list of 64 items or fewer, in the same order. Measured
-// in the busy city spot (ten 30 s windows on and off): 56.9 against 55.1 FPS (+3.3%).
+// comparisons are a few fields, so the jobs cost more than the sorting. Both sorts have a way of their own for a list of
+// 64 items or fewer: whole, on the calling thread, in the same order. The jump that passes it by for longer lists is
+// taken out. Measured in the busy city spot, when WSMod's hooks did the same (ten 30 s windows on and off): 56.9
+// against 55.1 FPS (+3.3%).
 //
 // It also sorted the render queue's lists (queue_sort, FUN_1407c2470) until 2026-12-20: that sort's comparisons are
 // costly (models' materials and textures through virtual calls, ~35,000 a frame in a city), and once job_signals and
@@ -14,8 +15,7 @@
 // 55.6 against 56.4 FPS with the game sorting, and the main thread on the CPU 80.7% against 74.4% (queue_sort and the
 // game's comparison it called were ~73 ms of every second of it). Removed; the render queue is the game's again.
 //
-// Experimental, on by default. The file wsmod\parallel_sorts_off leaves the sorts to the game while it is there,
-// looked for by the feature's own thread, which also logs the counts (debug_log_counts).
+// Experimental, on by default.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

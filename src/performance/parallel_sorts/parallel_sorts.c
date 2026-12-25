@@ -1,103 +1,53 @@
-// parallel_sorts.c - sorting the scene's two lists without the game's jobs (see parallel_sorts.h), with the off
-// switch and the counts on a thread of their own
+// parallel_sorts.c - has the game sort the scene's two lists whole (see parallel_sorts.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "parallel_sorts.h"
 
-#include "options.h"
-#include "scene_sort.h"
-
-#include "../../platform/files.h"
+#include "../../platform/game/image.h"
 #include "../../platform/log.h"
-#include "../../utils/interval.h"
+#include "../../platform/memory.h"
 
-#include <windows.h>
-
+#include <stddef.h>
 #include <stdint.h>
 
-/// How often debug_log_counts logs, in switch looks.
-static constexpr uint32_t LOOKS_PER_LOG = WSMOD_LOG_INTERVAL_MS / WSMOD_FILE_LOOK_INTERVAL_MS;
+/// Where each sort has worked out how many pieces to cut its list into (rsi), build 16042: in FUN_140370f00 (items
+/// linked at +0x70) and in FUN_140371550 (+0x588). Both read the same from here to the call's address.
+static constexpr uint32_t PIECES_RVAS[] = {0x370f91, 0x3715e4};
+static constexpr uint8_t PIECES_BYTES[] = {
+        0x48, 0x83, 0xfe, 0x01, // cmp rsi, 1
+        0x75, 0x10, // jne pieces                   (more than one: cut the list up, sort and merge it as jobs)
+        0x45, 0x33, 0xc9, // xor r9d, r9d           (one: sort it here; no context for the comparison)
+        0x49, 0x8b, 0xd2, // mov rdx, r10           (where the items keep their links)
+        0xe8, // call FUN_140370b30                 (the game's list sort), then return
+    };
+static constexpr size_t SORT_COUNT = sizeof PIECES_RVAS / sizeof PIECES_RVAS[0];
 
-static WSModParallelSortsOptions g_options;
-static WSModFileSwitch g_off_switch;
+/// The jump in PIECES_BYTES, and what goes in its place: two instructions that do nothing.
+static constexpr size_t JUMP_OFFSET = 4;
+static constexpr uint8_t NO_JUMP[] = {0x90, 0x90};
 
-/// Logs what the scene's sorts did since the last log (debug_log_counts), and starts counting again.
-static void log_counts() {
-    WSModSceneSortStats scene;
-    wsmod_scene_sort_take_stats(&scene);
-    wsmod_log("parallel_sorts: in 10 s, %u scene lists sorted (%u not on the thread that renders), %.0f items each, %u "
-              "at most; %.3f ms a sort, %.3f ms the longest; left to the game (off): %u",
-              scene.sorts, scene.sorts_off_main, scene.sorts ? (double)scene.items / scene.sorts : 0.0,
-              scene.most_items, scene.sorts ? scene.ms / scene.sorts : 0.0, scene.longest_ms, scene.left);
-    if (g_options.debug_check) {
-        wsmod_log("parallel_sorts: checked %llu neighbouring pairs of the scene lists: %llu out of the comparison's "
-                  "order, %llu broken links",
-                  (unsigned long long)scene.checked, (unsigned long long)scene.wrong,
-                  (unsigned long long)scene.broken);
-    }
-}
-
-/// The feature's thread: looks for wsmod\parallel_sorts_off and hands the sorts to the game while it is
-/// there; with debug_log_counts, logs the counts every 10 seconds. Runs as long as the process.
+/// Checks both sorts, then takes the jump out of each. With only one of them written the other's list is still cut
+/// up, which does no harm.
 ///
-/// @param unused  Nothing.
-/// @return Never returns.
-[[noreturn]] static DWORD WINAPI watch_loop([[maybe_unused]] void* unused) {
-    uint32_t looks = 0;
-    for (;;) {
-        Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
-        if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-            wsmod_scene_sort_set_off(g_off_switch.on);
-            wsmod_log("parallel_sorts: %s", g_off_switch.on
-                                                ? "off (wsmod\\parallel_sorts_off is there): the game sorts"
-                                                : "on again");
-        }
-        if (g_options.debug_log_counts && ++looks == LOOKS_PER_LOG) {
-            looks = 0;
-            log_counts();
+/// @param settings  Not read: the feature has no settings of its own.
+static void apply([[maybe_unused]] const WSModIniSection* settings) {
+    for (size_t i = 0; i < SORT_COUNT; i++) {
+        if (!wsmod_game_image_matches(PIECES_RVAS[i], PIECES_BYTES, sizeof PIECES_BYTES)) {
+            wsmod_log("parallel_sorts: the scene's list sorts are not the build this knows, nothing changed");
+            return;
         }
     }
-}
-
-/// Reads the settings, checks the scene's two sorts, hooks them, then starts the thread for the off switch and the
-/// counts.
-///
-/// @param settings  The [parallel_sorts] section.
-static void apply(const WSModIniSection* settings) {
-    char error[160];
-    if (!wsmod_parallel_sorts_options_read(settings, &g_options, error, sizeof error)) {
-        wsmod_log("parallel_sorts: [parallel_sorts] rejected, nothing changed (%s)", error);
-        return;
+    for (size_t i = 0; i < SORT_COUNT; i++) {
+        uint8_t* const pieces = wsmod_game_image_rva_to_ptr(PIECES_RVAS[i], sizeof PIECES_BYTES);
+        if (!wsmod_memory_write_code(pieces + JUMP_OFFSET, NO_JUMP, sizeof NO_JUMP)) {
+            wsmod_log("parallel_sorts: could not write to the scene's list sort at %x, it still uses the game's jobs",
+                      PIECES_RVAS[i]);
+            return;
+        }
     }
-    if (!wsmod_scene_sort_known()) {
-        wsmod_log("parallel_sorts: the scene's list sorts are not the build this knows, nothing changed");
-        return;
-    }
-    bool off = false;
-    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\parallel_sorts_off")) {
-        wsmod_log("parallel_sorts: no off switch (the path could not be made)");
-    }
-    else if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        off = g_off_switch.on;
-    }
-    wsmod_scene_sort_set_off(off);
-    if (!wsmod_scene_sort_install(g_options.debug_log_counts, g_options.debug_check)) {
-        wsmod_log("parallel_sorts: the scene's list sorts could not be hooked, nothing changed");
-        return;
-    }
-    const HANDLE watcher = CreateThread(nullptr, 0, watch_loop, nullptr, 0, nullptr);
-    if (watcher == nullptr) {
-        wsmod_log("parallel_sorts: no thread for the off switch and the counts (error %lu)", GetLastError());
-    }
-    else {
-        CloseHandle(watcher);
-    }
-    wsmod_log("parallel_sorts: the scene's two lists are sorted without the game's jobs%s%s%s",
-              off ? "; off for now (wsmod\\parallel_sorts_off is there)" : "",
-              g_options.debug_log_counts ? "; the counts are logged every 10 s" : "",
-              g_options.debug_check ? "; each sort's order is checked" : "");
+    wsmod_log("parallel_sorts: the scene's two lists are sorted without the game's jobs");
 }
 
 /// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
@@ -109,10 +59,13 @@ static const WSModDefaultChange CHANGED_DEFAULTS[] = {
 const WSModFeature wsmod_parallel_sorts_feature = {
         .name = "parallel_sorts",
         .enabled_by_default = true,
-        .description = WSMOD_PARALLEL_SORTS_DESCRIPTION,
+        .description =
+        "# Experimental, on by default. Every frame the game sorts two of the scene's lists by splitting each into\n"
+        "# tiny jobs, and every job waits its turn at one lock that all of the game's threads share. This has the\n"
+        "# game sort them whole, as it does short lists, in the same order, so its threads wait less for each other.\n",
         .default_settings = nullptr,
-        .diagnostics_settings = WSMOD_PARALLEL_SORTS_DIAGNOSTICS_SETTINGS,
-        .keys = WSMOD_PARALLEL_SORTS_KEYS,
+        .diagnostics_settings = nullptr,
+        .keys = nullptr,
         .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

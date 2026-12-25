@@ -296,7 +296,8 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   game's in turn): the game's own sort 56.0 and 56.8 FPS against ours 55.7 and 55.5, and the main thread on the
   CPU 74.4% against 80.7% (`queue_sort` and the game's comparison it called took ~73 ms of each second of it).
   With the lock quiet, the game's sort spread over its workers costs the main thread less; `queue_sort` is gone,
-  the scene's lists stay sorted by `parallel_sorts`.
+  the scene's lists stay sorted by `parallel_sorts` (since 2026-12-25 by the game's own path for short lists, with
+  no hooks and no off switch).
 - **Who waits for the done signals** (probe, 2026-12-19; **measured**). One run, about a minute: the world load and
   about 45 s in the world. Of the done events' signals (all from `FUN_1401c6280`, all under the job lock), **80% had no
   thread waiting**: 231,000 against 57,000. Those cost **about 20 µs each** (85% took 10-50 µs), while a signal with a
