@@ -19,7 +19,6 @@ extern const char* const WSMOD_TERRAIN_FINE_DETAIL_KEYS[];
 
 /// The settings read from the [terrain_fine_detail] section.
 typedef struct {
-    bool debug_log_cost; ///< Time the terrain with and without detail, switching every few seconds, and log it.
     bool debug_show_detail; ///< Tint the ground green where it is drawn with detail, and red by how much is added.
 } WSModTerrainFineDetailOptions;
 
@@ -36,9 +35,6 @@ typedef struct {
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_TERRAIN_FINE_DETAIL_DIAGNOSTICS_SETTINGS \
-    "# yes = log the GPU time of the ground with and without the grain; the grain goes off and on every few\n" \
-    "# seconds while this is on (stand still to compare)\n" \
-    "debug_log_cost = no\n" \
     "# yes = tint the ground green where it is drawn with the grain's shader, and red by how much grain it gets\n" \
     "debug_show_detail = no\n"
 
