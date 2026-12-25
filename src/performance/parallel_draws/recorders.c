@@ -16,6 +16,7 @@
 #include "../../platform/log.h"
 #include "../../platform/spin.h"
 #include "../../platform/worker_pool.h"
+#include "../../utils/interval.h"
 
 #include <stdatomic.h>
 #include <string.h>
@@ -208,7 +209,7 @@ static void check_playback_kept_viewport(ID3D11DeviceContext1* immediate, const 
     if (now < g_playbacks_next_log) {
         return;
     }
-    g_playbacks_next_log = now + 10000;
+    g_playbacks_next_log = now + WSMOD_LOG_INTERVAL_MS;
     const D3D11_VIEWPORT none = {};
     const D3D11_VIEWPORT* b = before_count ? &before[0] : &none;
     const D3D11_VIEWPORT* a = after_count ? &after[0] : &none;

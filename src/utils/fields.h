@@ -19,4 +19,12 @@
     return pointer;
 }
 
+/// Call to write one.
+///
+/// @param at       Where it is: the object and its offset in it.
+/// @param pointer  The pointer.
+static inline void wsmod_set_pointer_at(uint8_t* at, const uint8_t* pointer) {
+    memcpy(at, &pointer, sizeof pointer);
+}
+
 #endif

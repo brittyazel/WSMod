@@ -678,7 +678,7 @@ static void pieces_add(PassPieces* pieces, const uint32_t site, const int32_t pa
     pieces->calls++;
     pieces->total_ticks += ticks;
     uint64_t elapsed_ms;
-    if (!wsmod_interval_due(&pieces->interval, GetTickCount64(), 10000, &elapsed_ms)) {
+    if (!wsmod_interval_due(&pieces->interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         return;
     }
     const uint64_t n = pieces->calls;

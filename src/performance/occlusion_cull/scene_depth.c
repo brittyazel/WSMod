@@ -12,9 +12,6 @@
 /// A depth buffer narrower than this is never the scene's.
 static constexpr UINT MIN_DEPTH_WIDTH = 256;
 
-/// The last render's depth buffer is taken only when that render started at most this long ago, in milliseconds.
-static constexpr uint64_t MAX_AGE_MS = 200;
-
 static ID3D11DepthStencilView* g_last_view; ///< The last depth view looked at this render (skips repeats)...
 static ID3D11RenderTargetView* g_last_target; ///< ...with this first render target.
 static ID3D11Texture2D* g_found; ///< The largest depth buffer bound this render, with a reference.
@@ -26,7 +23,7 @@ static bool g_logged_late;
 
 /// Starts looking afresh.
 void wsmod_scene_depth_frame_starts(const uint64_t now_ms) {
-    if (now_ms - g_started_ms > MAX_AGE_MS) {
+    if (now_ms - g_started_ms > WSMOD_SEEN_LATELY_MS) {
         WSMOD_RELEASE_CLEAR(g_previous);
     }
     g_started_ms = now_ms;

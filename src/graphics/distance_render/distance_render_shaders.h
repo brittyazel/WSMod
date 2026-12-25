@@ -1,5 +1,5 @@
 // distance_render_shaders.h - compiled from distance_render.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: 9eb3a7aec3a9c990a82e9b23635dd312e5fd360b1a1ad94e00a13ec401618412
+// Made from: a1de9b104cb50f4704ac14afa6a04d7c267242d543f8e13ab05d931502076e05
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

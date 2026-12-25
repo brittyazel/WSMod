@@ -139,7 +139,7 @@ void wsmod_pass_census_add(const uint32_t site, const void* queue, const int32_t
         count_items(s, queue, pass, mask);
     }
     uint64_t elapsed_ms;
-    if (wsmod_interval_due(&g_interval, GetTickCount64(), 10000, &elapsed_ms)) {
+    if (wsmod_interval_due(&g_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         log_sites(elapsed_ms);
     }
     ReleaseSRWLockExclusive(&g_lock);

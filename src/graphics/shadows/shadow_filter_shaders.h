@@ -1,5 +1,5 @@
 // shadow_filter_shaders.h - compiled from shadow_filter.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: 7a05e363e40e3e0d92ab9d88c3d20b7ea4ac14e777f53da32e429ba0ac66ff27
+// Made from: 6eef79d77752dd6039be644a055c1656cf7d38cfa57cbdaf184584351bee8b34
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

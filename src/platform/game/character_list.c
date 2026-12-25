@@ -38,14 +38,6 @@ static constexpr uint64_t MOST_CHANNELS = 256;
 static constexpr size_t MOST_PLAYING = 64;
 static constexpr size_t LINK = 0x440;
 
-/// Writes a pointer field.
-///
-/// @param at       Where it is.
-/// @param pointer  The pointer.
-static void write_pointer(uint8_t* at, const uint8_t* pointer) {
-    memcpy(at, &pointer, sizeof pointer);
-}
-
 /// Unlinks a character: the pointer to it now points at the next, which knows it, and its own links are cleared.
 ///
 /// @param character  The character.
@@ -53,13 +45,13 @@ static void unlink_character(uint8_t* character) {
     uint8_t* link = wsmod_pointer_at(character + LINK);
     uint8_t* next = wsmod_pointer_at(character + WSMOD_CHARACTER_NEXT);
     if (link) {
-        write_pointer(link, next);
+        wsmod_set_pointer_at(link, next);
     }
     if (next) {
-        write_pointer(next + LINK, link);
+        wsmod_set_pointer_at(next + LINK, link);
     }
-    write_pointer(character + LINK, nullptr);
-    write_pointer(character + WSMOD_CHARACTER_NEXT, nullptr);
+    wsmod_set_pointer_at(character + LINK, nullptr);
+    wsmod_set_pointer_at(character + WSMOD_CHARACTER_NEXT, nullptr);
 }
 
 /// Reads the scene's box of a character.

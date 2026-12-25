@@ -17,14 +17,6 @@ static constexpr int DEEPEST = 8;
 /// Where a handler keeps its renderer.
 static constexpr size_t HANDLER_RENDERER = 0x10;
 
-/// Writes a pointer.
-///
-/// @param at       Where.
-/// @param pointer  It.
-static void set_pointer(uint8_t* at, const uint8_t* pointer) {
-    memcpy(at, &pointer, sizeof pointer);
-}
-
 /// The wanted model an item's model is, or is attached to.
 ///
 /// @param items  The wanted models.
@@ -104,7 +96,7 @@ void wsmod_pass_items_only(WSModPassItems* items, uint8_t** head) {
     }
     for (size_t i = 0; i < items->item_count; i++) {
         const uint8_t* next = i + 1 < items->item_count ? items->items[i + 1] : nullptr;
-        set_pointer(items->items[i] + WSMOD_RENDER_ITEM_NEXT, next);
+        wsmod_set_pointer_at(items->items[i] + WSMOD_RENDER_ITEM_NEXT, next);
     }
     *head = items->item_count ? items->items[0] : nullptr;
 }
@@ -112,8 +104,8 @@ void wsmod_pass_items_only(WSModPassItems* items, uint8_t** head) {
 /// Each item's next and link, and the first.
 void wsmod_pass_items_put_back(WSModPassItems* items, uint8_t** head) {
     for (size_t i = 0; i < items->item_count; i++) {
-        set_pointer(items->items[i] + WSMOD_RENDER_ITEM_NEXT, items->nexts[i]);
-        set_pointer(items->items[i] + WSMOD_RENDER_ITEM_LINK, items->links[i]);
+        wsmod_set_pointer_at(items->items[i] + WSMOD_RENDER_ITEM_NEXT, items->nexts[i]);
+        wsmod_set_pointer_at(items->items[i] + WSMOD_RENDER_ITEM_LINK, items->links[i]);
     }
     *head = items->first;
     items->item_count = 0;

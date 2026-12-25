@@ -79,11 +79,9 @@ static constexpr size_t PROP_BOUNDS = 0x270;
 /// while it is true.
 static constexpr size_t PROP_KEPT_FRAME = 0x46c;
 
-/// A grid read back more frames ago than this is not used.
+/// A grid read back more frames ago than this is not used; nor one captured more than WSMOD_SEEN_LATELY_MS ago: a grid
+/// of the zone left behind would still count as a frame or two old.
 static constexpr uint64_t MAX_GRID_AGE = 4;
-/// Nor one captured longer ago than this, in milliseconds: the frames count only the world's renders, so across a
-/// loading screen a grid of the zone left behind would still count as a frame or two old. (4 frames at 20 FPS.)
-static constexpr uint64_t MAX_GRID_AGE_MS = 200;
 /// A camera matrix must have at least this many of the game's six planes (the four sides; the near and far planes
 /// may be the game's own).
 static constexpr uint32_t MIN_PLANES = 4;
@@ -487,7 +485,7 @@ static void build_map(const WSModOcclusionMatrix* camera) {
     }
     // another scene's grid (a zone left behind) shows walls that are not there
     const uint64_t age = g_frame - tag.frame;
-    if (age > MAX_GRID_AGE || GetTickCount64() - tag.ms > MAX_GRID_AGE_MS || tag.scene != wsmod_world_scene()) {
+    if (age > MAX_GRID_AGE || GetTickCount64() - tag.ms > WSMOD_SEEN_LATELY_MS || tag.scene != wsmod_world_scene()) {
         g_log_old_grid++;
         return;
     }

@@ -58,7 +58,7 @@ static const float SQUARE_M = WSMOD_SQUARE_M;
 static const float SQUARE_CELLS = WSMOD_LAND_CELLS;
 static const float CELL_PIXELS = WSMOD_LAND_PIXELS / WSMOD_LAND_CELLS;
 static const float HEIGHT_M = WSMOD_SQUARE_M / WSMOD_LAND_HEIGHTS; // how far one height is from the next
-static const float HEIGHTS_M = 65535.0 / 16.0; // from a height's number to metres
+static const float HEIGHTS_M = 65535.0 / WSMOD_HEIGHTS_A_METRE; // from a height's number to metres
 static const float LEAST_SHARE = 0.02; // of less nothing is seen
 static const uint PATCH_STEPS = WSMOD_PATCH_STEPS;
 static const float2 CORNERS[6] = {float2(0, 0), float2(1, 0), float2(0, 1), float2(1, 0), float2(1, 1), float2(0, 1)};
@@ -183,7 +183,7 @@ float4 land(float4 position, float2 way) {
 float corner_height(float2 way) {
     const float across = SQUARES * SQUARE_M / HEIGHT_M;
     const float2 pixel = round((middle.xz + way) / HEIGHT_M) + WSMOD_MIDDLE_SQUARE * SQUARE_M / HEIGHT_M;
-    return heights.Load(int3(int2(pixel - floor(pixel / across) * across), 0)) * HEIGHTS_M - 2048 - middle.y;
+    return heights.Load(int3(int2(pixel - floor(pixel / across) * across), 0)) * HEIGHTS_M - WSMOD_LAND_LOWEST_M - middle.y;
 }
 
 struct LandPixel {
@@ -259,7 +259,7 @@ float4 blend_ps(float4 position : SV_Position) : SV_Target {
     const float4 color = land_seen.Load(int3(position.xy, 0));
     const float3 way = place_of(position.xy, depth);
     const float2 at = middle.xz + way.xz;
-    const float above = way.y + middle.y - (height(at, 0) - 2048);
+    const float above = way.y + middle.y - (height(at, 0) - WSMOD_LAND_LOWEST_M);
     const float off_ground = abs(above) * facing(at, HEIGHT_M).y; // on a slope the nearest of it is not straight below
     const float on_ground = 1 - smoothstep(ON_GROUND_M.x, ON_GROUND_M.y, off_ground);
     const float share = smoothstep(screen.z, screen.w, length(way.xz)) * color.a * on_ground;

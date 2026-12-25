@@ -87,7 +87,7 @@ static void count_level(const uint64_t objects, const bool ran_here, const int64
     const int bucket = objects < 2 ? 0 : objects < 4 ? 1 : objects < 8 ? 2 : objects < 16 ? 3 : objects < 64 ? 4 : 5;
     g_counts.by_size[bucket]++;
     uint64_t elapsed_ms;
-    if (wsmod_interval_due(&g_counts_interval, GetTickCount64(), 10000, &elapsed_ms)) {
+    if (wsmod_interval_due(&g_counts_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         const double seconds = (double)elapsed_ms / 1000.0;
         wsmod_log("job_workers: %.0f levels/s (%.0f on the main thread alone), %.1f objects a level; by size "
                   "1: %llu, 2-3: %llu, 4-7: %llu, 8-15: %llu, 16-63: %llu, 64+: %llu; the main thread's time a "

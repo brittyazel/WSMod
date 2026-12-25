@@ -111,7 +111,7 @@ void wsmod_record_cost_add(WSModRecordCost* cost, const WSModForkReport* report)
     add_lock_cost(&cost->game, &lock);
 
     uint64_t elapsed_ms;
-    if (wsmod_interval_due(&cost->interval, GetTickCount64(), 10000, &elapsed_ms)) {
+    if (wsmod_interval_due(&cost->interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         log_and_restart(cost, elapsed_ms);
     }
 }

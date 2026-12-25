@@ -17,6 +17,10 @@
 #include <d3d11.h>
 #include <stdint.h>
 
+/// What was seen longer ago than this, in milliseconds, may be of another place: across a loading screen the world's
+/// renders alone do not tell. (4 frames at 20 FPS.)
+constexpr uint64_t WSMOD_SEEN_LATELY_MS = 200;
+
 /// Call as the main camera's render starts.
 ///
 /// @param now_ms  The time now, in milliseconds (GetTickCount64). What an earlier render found is given back when that

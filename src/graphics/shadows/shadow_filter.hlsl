@@ -426,12 +426,16 @@ float4 gaps(const Place place, const float4 offset, const float4 down, const flo
 
 // What a block says of a map, in one channel: 0, lit; 1 to 127, wholly shaded, and by how much of it that takes sky
 // light; 128 to 255, neither or not known, and the widest penumbra near, of max_radius_m.
+#define LIT_BELOW (0.5 / 255)
+#define MIXED_FROM 128
+#define MIXED_STEPS 127
+#define MIXED_ABOVE ((MIXED_FROM - 0.5) / 255)
 float say_shaded(const float share) { return (1 + round(share * 126)) / 255; }
-float say_mixed(const float radius) { return (128 + round(saturate(radius) * 127)) / 255; }
-bool is_mixed(const float said) { return said > 127.5 / 255; }
-bool is_lit(const float said) { return said < 0.5 / 255; }
+float say_mixed(const float radius) { return (MIXED_FROM + round(saturate(radius) * MIXED_STEPS)) / 255; }
+bool is_mixed(const float said) { return said > MIXED_ABOVE; }
+bool is_lit(const float said) { return said < LIT_BELOW; }
 float said_share(const float said) { return (said * 255 - 1) / 126; }
-float said_radius(const float said) { return (said * 255 - 128) / 127; }
+float said_radius(const float said) { return (said * 255 - MIXED_FROM) / MIXED_STEPS; }
 
 /// Whether a block of pixels is wholly lit or wholly shaded by a map.
 ///
@@ -616,18 +620,18 @@ float4 settle_ps(const float4 position : SV_Position) : SV_Target {
         for (int x = -SETTLE_REACH; x <= SETTLE_REACH; x++) {
             const float3 said = blocks.Load(int3(clamp(at + int2(x, y), 0, size - 1), 0)).xyz;
             const bool beside = abs(x) + abs(y) <= 1;
-            const float3 mixed = said > 127.5 / 255 ? 1 : 0;
-            const float3 radius = mixed > 0 ? (said * 255 - 128) / 127 : -1;
+            const float3 mixed = said > MIXED_ABOVE ? 1 : 0;
+            const float3 radius = mixed > 0 ? (said * 255 - MIXED_FROM) / MIXED_STEPS : -1;
             widest = max(widest, beside ? radius : (radius >= WIDE ? radius : -1));
             if (beside) {
-                lit = max(lit, said < 0.5 / 255 ? 1 : 0);
-                shaded = max(shaded, (1 - mixed) * (said < 0.5 / 255 ? 0 : 1));
+                lit = max(lit, said < LIT_BELOW ? 1 : 0);
+                shaded = max(shaded, (1 - mixed) * (said < LIT_BELOW ? 0 : 1));
             }
         }
     }
-    const float3 unknown = own.xyz > 127.5 / 255 ? 1 : 0;
+    const float3 unknown = own.xyz > MIXED_ABOVE ? 1 : 0;
     const float3 edge = widest >= 0 || lit * shaded > 0 ? 1 : 0;
-    const float3 mixed = (128 + round(saturate(widest) * 127)) / 255;
+    const float3 mixed = (MIXED_FROM + round(saturate(widest) * MIXED_STEPS)) / 255;
     return float4(max(unknown, edge) > 0 ? mixed : own.xyz, 0);
 }
 
