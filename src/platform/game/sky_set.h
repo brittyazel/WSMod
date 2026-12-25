@@ -41,7 +41,13 @@ typedef struct {
 /// too.
 ///
 /// @param sky  The sky.
-/// @return False if nothing of it is seen or lights anything.
-[[nodiscard]] bool wsmod_sky_shows(const uint8_t* sky);
+/// @return How much of what is seen and lights things is its, 0 to 1.
+[[nodiscard]] float wsmod_sky_share(const uint8_t* sky);
+
+/// Call to get at the file a sky was loaded from, as it is in memory.
+///
+/// @param sky  The sky.
+/// @return It.
+[[nodiscard]] const uint8_t* wsmod_sky_file(const uint8_t* sky);
 
 #endif

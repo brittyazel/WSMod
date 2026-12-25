@@ -7,6 +7,7 @@
 
 #include "support/check.h"
 #include "graphics/lighting/game_lights.h"
+#include "platform/game/day_clock.h"
 #include "platform/game/image.h"
 #include "platform/game/outdoor_light.h"
 #include "platform/game/world.h"
@@ -217,6 +218,24 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
     return true;
 }
 
+static alignas(8) uint8_t g_sky_file[0x2a0]; ///< Its sunlight's keys: none, so it has no day, until give_day.
+static float g_day; ///< How much of a day the clock says it is.
+
+/// The clock.
+float wsmod_day_clock_day() {
+    return g_day;
+}
+
+/// Gives the sky a day and a night.
+static void give_day() {
+    static const uint32_t times[2] = {0, 12 * 3600};
+    static const float colors[2][4] = {{0.1f, 0.1f, 0.4f, 1.0f}, {0.2f, 0.2f, 0.1f, 1.0f}};
+    const uint32_t keys = 2;
+    memcpy(g_sky_file + 0x288, &keys, sizeof keys);
+    put(g_sky_file + 0x290, times);
+    put(g_sky_file + 0x298, colors);
+}
+
 /// Has the game work a sky out that has one model.
 ///
 /// @param which  0 or 1: another model each.
@@ -236,6 +255,7 @@ static float sky_of(const size_t which, const uint16_t* name, const uint32_t tim
     put(models[which] + 0x38, resources[which]);
     put(g_sun, models[which]);
     put(sky + 0x118, g_sun);
+    put(sky + 0x8, g_sky_file);
     constexpr uint64_t one = 1;
     memcpy(sky + 0x120, &one, sizeof one);
     memcpy(sky + 0x5c, &share, sizeof share);
@@ -302,6 +322,21 @@ int main() {
     CHECK(lit_as_is(g_room) && lamp() == 1.0f);
     (void)lit_as_is(g_outdoors);
     CHECK(!lit_as_is(g_room));
+
+    // where the sky has a day the clock tells, not the light: the same weak light is a day's or a night's
+    give_day();
+    g_day = 1.0f;
+    (void)sun_red(3);
+    (void)lit_as_is(g_outdoors);
+    CHECK(lamp() == 0.5f);
+    g_day = 0.0f;
+    (void)sun_red(3);
+    (void)lit_as_is(g_outdoors);
+    CHECK(lamp() == 1.25f);
+    g_day = 1.0f;
+    (void)sky_of(0, painted, 3, 0.0f); // one that is covered says nothing: by the light it is night
+    (void)lit_as_is(g_outdoors);
+    CHECK(lamp() == 1.25f);
 
     wsmod_game_lights_set(nullptr); // as when the device is replaced
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);

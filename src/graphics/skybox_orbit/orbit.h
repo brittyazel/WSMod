@@ -80,19 +80,13 @@ void wsmod_orbit_on_suns_circle(float past_top, float to[3]);
 void wsmod_orbit_dome(const float angles[2], float degrees, float matrix[16]);
 
 /// Call to learn how much of the sun's or moon's light to keep when it stands higher than the game had it. A morning's
-/// is half as strong again as noon's, made for a sun 10 degrees up that hardly touches the ground: from 40 it washed all
-/// out. Celestion's moon, 20 degrees up in the game, gave the ground nearly three times the light from overhead.
+/// is half as strong again as noon's, made for a sun 10 degrees up that hardly touches the ground: from 40 it washed
+/// all out. Celestion's moon, 20 degrees up in the game, gave the ground nearly three times the light from overhead.
 ///
 /// @param games_up  The sine of the height the game had it at.
 /// @param up        That of the height it shines from.
 /// @return The share, 1 if it does not stand higher.
 [[nodiscard]] float wsmod_orbit_light_strength(float games_up, float up);
-
-/// Call to learn which of the game's hours a sky is to look like.
-///
-/// @param hour  0 to 24.
-/// @return The game's, 0 to 24.
-[[nodiscard]] float wsmod_orbit_sky_hour(float hour);
 
 /// Call to turn a direction into the game's two angles.
 ///

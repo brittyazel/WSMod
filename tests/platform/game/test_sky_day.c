@@ -1,11 +1,11 @@
-// test_sky_day.c - which skies have a day and a night (src/graphics/skybox_orbit/sky_day.c)
+// test_sky_day.c - which skies have a day and a night (src/platform/game/sky_day.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
 
-#include "graphics/skybox_orbit/sky_day.h"
+#include "platform/game/sky_day.h"
 #include "platform/memory.h"
 
 #include <string.h>

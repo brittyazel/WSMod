@@ -1,9 +1,9 @@
 // sky_orbits - the suns and moons of the game's skies put on circles of their own (orbit.h)
 //
 // Each time the game has worked a sky out (platform/game/sky_set), its suns and moons are given other angles, with
-// their glares and rings, and its light comes from the one that is up; and it is worked out for the hour of its own day
-// that orbit.h stretches the world's to. A sky without a sun (a cave's, a ship's) is left as it is, and one that is the
-// same at midnight as at noon (sky_day.h).
+// their glares and rings, and its light comes from the one that is up. It is worked out for the hour of its own day
+// that the world's is stretched to (game/day_clock). A sky without a sun (a cave's, a ship's) is left as it is, and one
+// that is the same at midnight as at noon (game/sky_day).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

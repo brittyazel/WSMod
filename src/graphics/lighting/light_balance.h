@@ -41,7 +41,9 @@ typedef struct {
 /// The size of a lamp's block, in bytes.
 constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 
-/// Call to learn how much of a day it is by a scene's light.
+/// Call to learn how much of a day it is by a scene's light alone, where the clock does not tell: in a sky of a
+/// single mood, light or dark. It goes by the light on what faces the sun, so it holds only for a sun that stands where
+/// the game has it: with skybox_orbit's, across the sky in the afternoon, Celestion was as dark as at night from 14 on.
 ///
 /// @param block  A scene's block as the game has it, not changed.
 /// @return 0 at night, 1 by day, and in between at dusk and dawn.
@@ -55,14 +57,15 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 ///
 /// @param block    A copy of the block; changed.
 /// @param balance  How.
-void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance);
+/// @param day      How much of a day it is, 0 to 1.
+void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
 
 /// Call to dim a room's own light, most at night: the game's is the same day and night, in Celestion at noon brighter
 /// than the shade outside, and at midnight nearly twice as bright as the ground there.
 ///
 /// @param block    A copy of the room's block; changed: what comes from above, from all around, and its highlights.
 /// @param balance  How.
-/// @param day      How much of a day it is outside (wsmod_daylight).
+/// @param day      How much of a day it is outside, 0 to 1.
 void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
 
 /// Call to have at least some haze over the sky by day (at night it would hide the stars): a blurred picture of it
@@ -70,7 +73,8 @@ void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBal
 ///
 /// @param block    A copy of the block; changed.
 /// @param balance  How.
-void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance);
+/// @param day      How much of a day it is, 0 to 1.
+void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
 
 /// Call to change how strong a lamp is and how far it reaches, that if it shines from a point (not one that lights a
 /// box evenly). It is made stronger only up to full brightness: a lamp the game has that bright stays the game's, its

@@ -9,10 +9,11 @@
 #include "model_matrices.h"
 #include "orbit.h"
 #include "ring_shape.h"
-#include "sky_day.h"
 #include "sky_drawing.h"
 #include "sky_things.h"
 
+#include "../../platform/game/day_clock.h"
+#include "../../platform/game/sky_day.h"
 #include "../../platform/game/sky_models.h"
 #include "../../platform/game/sky_set.h"
 #include "../../platform/log.h"
@@ -22,13 +23,9 @@
 #include <stddef.h>
 #include <string.h>
 
-// a sky: its file, its manager, and the angles its light on things comes from
-static constexpr size_t SKY_FILE = 0x8;
-static constexpr size_t SKY_MANAGER = 0x18;
+// a sky: the angles its light on things comes from
 static constexpr size_t SKY_LIGHT_ANGLES = 0x9d0;
 static constexpr size_t SKY_LIGHT_COLOR = 0x9b0; // its red, green and blue
-// the manager's time, in seconds since midnight, by which a sky is worked out
-static constexpr size_t MANAGER_SECONDS = 0x520;
 // the file: whether it has a sun (bit 0), then which model it is
 static constexpr size_t FILE_FLAGS = 0x8;
 static constexpr size_t FILE_SUN = 0xc;
@@ -39,8 +36,7 @@ static float g_hour;
 static float g_inner_hour; ///< Where on its circle the inner ring is: it does not start anew each day.
 static bool g_turned_light; ///< The light on things is to come from g_light_angles.
 static float g_light_angles[2];
-static uint32_t g_games_seconds; // the manager's time, put back after
-static bool g_changed_seconds;
+static bool g_turns; ///< The sky being worked out has a sun and a day.
 static constexpr unsigned SHOWN_FOR = 60; ///< Frames.
 static unsigned g_shown; ///< For how many frames more the sky counts as one with a sun.
 
@@ -79,14 +75,6 @@ static bool has_sun(const uint8_t* sky) {
         }
     }
     return false;
-}
-
-/// The manager's time.
-///
-/// @param sky  The sky.
-/// @return Where it is.
-static uint8_t* seconds_of(const uint8_t* sky) {
-    return wsmod_pointer_at(sky + SKY_MANAGER) + MANAGER_SECONDS;
 }
 
 /// What is far off goes round on the sun's circle, as Nexus turns, but the farther the slower: how fast, against the
@@ -128,23 +116,15 @@ static void turn_ring(const uint64_t model, const WSModOrbit orbit, const float 
     }
 }
 
-/// Before the game works a sky out: gives it the hour of its day.
+/// Before the game works a sky out: looks whether it is one that goes round.
 ///
 /// @param sky  The sky.
 static void before_sky(uint8_t* sky) {
-    g_changed_seconds = false;
-    if (!g_on) {
-        return;
+    g_turns = false;
+    if (g_on) {
+        wsmod_sky_things_check();
+        g_turns = has_sun(sky) && wsmod_sky_has_day(wsmod_sky_file(sky));
     }
-    wsmod_sky_things_check();
-    if (!has_sun(sky) || !wsmod_sky_has_day(wsmod_pointer_at(sky + SKY_FILE))) {
-        return;
-    }
-    uint8_t* at = seconds_of(sky);
-    memcpy(&g_games_seconds, at, sizeof g_games_seconds);
-    const uint32_t seconds = (uint32_t)(wsmod_orbit_sky_hour((float)g_games_seconds / 3600.0f) * 3600.0f);
-    memcpy(at, &seconds, sizeof seconds);
-    g_changed_seconds = true;
 }
 
 /// How much of the night there is for what is made more solid in it. By day all stays as faint as the game has it, in a
@@ -153,10 +133,11 @@ static void before_sky(uint8_t* sky) {
 /// @param hour  0 to 24.
 /// @return 0 by day to 1 by night.
 static float night_at(const float hour) {
-    if (hour >= 6.0f && hour < 18.0f) {
-        return fmaxf(1.0f - (hour - 6.0f) / 2.0f, 0.0f);
+    static constexpr float TAKES = 2.0f;
+    if (hour >= WSMOD_SUNRISE && hour < WSMOD_SUNSET) {
+        return fmaxf(1.0f - (hour - WSMOD_SUNRISE) / TAKES, 0.0f);
     }
-    return hour >= 18.0f ? fminf((hour - 18.0f) / 2.0f, 1.0f) : 1.0f;
+    return hour >= WSMOD_SUNSET ? fminf((hour - WSMOD_SUNSET) / TAKES, 1.0f) : 1.0f;
 }
 
 /// How much of the nebulas there is. The game brings them in while the sky is still light, and against that the dark
@@ -214,7 +195,7 @@ static void turn_light(uint8_t* sky) {
 /// @param count   How many.
 /// @return Its place among them; none of theirs if there is no sun.
 static uint64_t first_sun(const uint8_t* sky, const uint8_t* models, const uint64_t count) {
-    const uint8_t* file = wsmod_pointer_at(sky + SKY_FILE);
+    const uint8_t* file = wsmod_sky_file(sky);
     uint32_t flags;
     uint32_t marked;
     memcpy(&flags, file + FILE_FLAGS, sizeof flags);
@@ -336,14 +317,13 @@ static void put_thing(const WSModSkyThing* thing, uint8_t* place, const bool fir
     memcpy(place + WSMOD_SKY_MODEL_ANGLES, angles, sizeof angles);
 }
 
-/// Once it has: puts back the manager's time, and everything in the sky where it is at this hour.
+/// Once it has: puts everything in the sky where it is at this hour.
 ///
 /// @param sky  The sky.
 static void after_sky(uint8_t* sky) {
-    if (!g_changed_seconds) {
+    if (!g_turns) {
         return;
     }
-    memcpy(seconds_of(sky), &g_games_seconds, sizeof g_games_seconds);
     uint64_t count;
     uint8_t* models = wsmod_sky_models(sky, &count);
     const uint64_t first = first_sun(sky, models, count);
@@ -357,7 +337,7 @@ static void after_sky(uint8_t* sky) {
     if (g_turned_light) {
         turn_light(sky);
     }
-    if (wsmod_sky_shows(sky)) {
+    if (wsmod_sky_share(sky) > 0.0f) {
         g_shown = SHOWN_FOR;
     }
 }
@@ -374,7 +354,7 @@ static void turn_inner_ring(float passed) {
 
 /// Hooks in.
 bool wsmod_sky_orbits_install() {
-    if (!wsmod_sky_set_known() || !wsmod_model_matrices_install()) {
+    if (!wsmod_sky_set_known() || !wsmod_model_matrices_install() || !wsmod_day_clock_install()) {
         wsmod_log("skybox_orbit: the code that draws the sky's models is not the build this knows");
         return false;
     }
@@ -396,6 +376,7 @@ void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* t
     turn_inner_ring(g_on ? hour - g_hour : 0.0f);
     g_on = true;
     g_hour = hour;
+    wsmod_day_clock_stretch(true);
     wsmod_model_matrices_age();
     g_shown -= g_shown > 0 ? 1 : 0;
     g_turned_light = to_light != nullptr;
@@ -411,6 +392,7 @@ void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* t
 void wsmod_sky_orbits_stop() {
     g_on = false;
     g_shown = 0;
+    wsmod_day_clock_stretch(false);
     wsmod_model_matrices_drop();
 }
 

@@ -5,6 +5,8 @@
 
 #include "orbit.h"
 
+#include "../../platform/game/day_clock.h"
+
 #include <math.h>
 #include <string.h>
 
@@ -13,13 +15,6 @@ static constexpr float RADIANS = 3.14159265f / 180.0f;
 static constexpr float TOP = 65.0f;
 /// How much lower the circle is for each hour that one is behind.
 static constexpr float LOWER_AN_HOUR = 6.0f;
-/// When the sun comes up and goes down, and the hours at which the game's skies end their night and
-/// begin it. With the middle of their dawn at the sunrise the moon grew bright before it went out.
-static constexpr float RISES = 6.0f;
-static constexpr float SETS = 18.0f;
-static constexpr float SKY_DAWN = 2.0f;
-static constexpr float SKY_DUSK = 22.0f;
-
 /// A circle: when it rises, the way to where it does and to where it leans, level, and how high it gets in degrees.
 typedef struct {
     float rises;
@@ -28,18 +23,20 @@ typedef struct {
     float top;
 } Circle;
 static const Circle CIRCLES[] = {
-        [WSMOD_ORBIT_SUN] = {.rises = RISES, .from = {-1.0f, 0.0f, 0.0f}, .leans = {0.0f, 0.0f, -1.0f}, .top = TOP},
+        [WSMOD_ORBIT_SUN] = {
+            .rises = WSMOD_SUNRISE, .from = {-1.0f, 0.0f, 0.0f}, .leans = {0.0f, 0.0f, -1.0f}, .top = TOP,
+        },
         [WSMOD_ORBIT_MOON] = {
-            .rises = SETS, .from = {0.0f, 0.0f, 1.0f}, .leans = {-1.0f, 0.0f, 0.0f}, .top = TOP,
+            .rises = WSMOD_SUNSET, .from = {0.0f, 0.0f, 1.0f}, .leans = {-1.0f, 0.0f, 0.0f}, .top = TOP,
         },
         [WSMOD_ORBIT_INNER_RING] = {
-            .rises = SETS, .from = {0.8537f, 0.0f, 0.5208f}, .leans = {-0.5208f, 0.0f, 0.8537f}, .top = 75.3f,
+            .rises = WSMOD_SUNSET, .from = {0.8537f, 0.0f, 0.5208f}, .leans = {-0.5208f, 0.0f, 0.8537f}, .top = 75.3f,
         },
     };
 
 /// By the hour alone.
 WSModOrbit wsmod_orbit_up(const float hour) {
-    return hour >= RISES && hour < SETS ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON;
+    return hour >= WSMOD_SUNRISE && hour < WSMOD_SUNSET ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON;
 }
 
 /// The shorter way round midnight.
@@ -167,16 +164,6 @@ float wsmod_orbit_light_strength(const float games_up, const float up) {
         return 1.0f;
     }
     return sqrtf(fmaxf(games_up, 0.0f) / up);
-}
-
-/// The day's hours stretched over the light ones, the night's over the dark.
-float wsmod_orbit_sky_hour(const float hour) {
-    if (hour >= RISES && hour < SETS) {
-        return SKY_DAWN + (hour - RISES) / (SETS - RISES) * (SKY_DUSK - SKY_DAWN);
-    }
-    const float since = hour >= SETS ? hour - SETS : hour + 24.0f - SETS;
-    const float dark = 24.0f - SKY_DUSK + SKY_DAWN;
-    return fmodf(SKY_DUSK + since / (24.0f - SETS + RISES) * dark, 24.0f);
 }
 
 /// The height by its sine.

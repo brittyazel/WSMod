@@ -112,11 +112,10 @@ static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturat
 
 /// The source in the sky's light is as strong as makes the linear numbers' share along the way to the sun, half of it.
 /// A sky that is darker towards the sun has none.
-void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance) {
+void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
     if (block[WSMOD_SUN_BLOCK_SHADOW_LIFT] > WSMOD_SUN_BLOCK_INDOORS) {
         return;
     }
-    const float day = wsmod_daylight(block);
     const float* to_sun = &block[WSMOD_SUN_BLOCK_TO_SUN];
     for (unsigned colour = 0; colour < 3; colour++) {
         float* n = &block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE];
@@ -163,8 +162,8 @@ void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBal
 }
 
 /// Raises it to that, less the darker it is; more stays.
-void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance) {
-    block[WSMOD_SUN_BLOCK_SKY_HAZE] = fmaxf(block[WSMOD_SUN_BLOCK_SKY_HAZE], balance->sky_haze * wsmod_daylight(block));
+void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
+    block[WSMOD_SUN_BLOCK_SKY_HAZE] = fmaxf(block[WSMOD_SUN_BLOCK_SKY_HAZE], balance->sky_haze * day);
 }
 
 /// How much of the strength asked for a lamp can have: it is not taken past the light that shows a white thing as

@@ -1,4 +1,4 @@
-// sky_day - whether a sky has a day and a night
+// sky_day - whether a sky has a day and a night (day_clock says which of them it is)
 //
 // Of the 336 skies with a sun that zones use, 241 have one mood, the same at any hour (a storm, a dungeon's, a place in
 // space). A sun that went down over one of those would leave it as it was. What tells them is the sunlight, a list of
@@ -8,8 +8,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_SKY_DAY_H
-#define WSMOD_SKY_DAY_H
+#ifndef WSMOD_GAME_SKY_DAY_H
+#define WSMOD_GAME_SKY_DAY_H
 
 #include <stdint.h>
 

@@ -56,8 +56,27 @@ bool wsmod_sky_set_watch(const WSModSkyWatcher* watcher) {
 static bool g_shows = true;
 
 /// As the test says.
-bool wsmod_sky_shows([[maybe_unused]] const uint8_t* sky) {
-    return g_shows;
+float wsmod_sky_share([[maybe_unused]] const uint8_t* sky) {
+    return g_shows ? 1.0f : 0.0f;
+}
+
+/// Where the test has it.
+const uint8_t* wsmod_sky_file(const uint8_t* sky) {
+    const uint8_t* file;
+    memcpy(&file, sky + 0x8, sizeof file);
+    return file;
+}
+
+static bool g_stretched; ///< The scene's clock, as it was set.
+
+/// Hooks nothing.
+bool wsmod_day_clock_install() {
+    return true;
+}
+
+/// Notes it.
+void wsmod_day_clock_stretch(const bool stretched) {
+    g_stretched = stretched;
 }
 
 typedef void SetMatrix(uint8_t* model, const float* matrix);
@@ -95,7 +114,7 @@ bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) 
     return true;
 }
 
-// a sky, its manager, its file and its models: a small sun, the main one, a glare, a moon, its ring, a planet, the
+// a sky, its file and its models: a small sun, the main one, a glare, a moon, its ring, a planet, the
 // ring's other layer
 enum { SMALL, MAIN, GLARE, MOON, RING, PLANET, AROUND, INNER, NEBULA, GREEN, STARS, MODELS };
 static const char* const NAMES[MODELS] = {
@@ -105,7 +124,6 @@ static const char* const NAMES[MODELS] = {
         "Sky_Algoroc_Nebula_001.m3", "Sky_Algoroc_Nebula_000.m3", "Sky_Night_StarBase_000.m3",
     };
 alignas(8) static uint8_t g_sky[0xa00];
-alignas(8) static uint8_t g_manager[0x600];
 alignas(8) static uint8_t g_file[0x2a0];
 // its sunlight: dark at midnight, bright at noon
 static const uint32_t g_times[2] = {0, 12 * 3600};
@@ -139,24 +157,19 @@ static void call_it(const int model, const char* name) {
 }
 
 /// The game works the sky out, with the watcher round it: the angles are its own again.
-///
-/// @return The time it was worked out for, in seconds.
-static uint32_t work_out() {
+static void work_out() {
     static const float games[MODELS][2] = {
             {56.0f, 70.0f}, {20.0f, 53.0f}, {65.0f, 53.0f}, {29.0f, 132.0f}, {29.0f, 132.0f}, {54.0f, 165.0f},
             {29.0f, 132.0f}, {75.0f, 153.0f}, {59.0f, 11.0f},
             {36.0f, 53.0f}, {0.0f, 67.0f},
         };
     g_watcher.before(g_sky);
-    uint32_t seconds;
-    memcpy(&seconds, g_manager + 0x520, sizeof seconds);
     for (int i = 0; i < MODELS; i++) {
         memcpy(g_places[i] + 8, games[i], sizeof games[i]);
         const float faint = i == INNER ? 0.15f : 0.32f;
         memcpy(g_places[i] + 0x1c, &faint, sizeof faint);
     }
     g_watcher.after(g_sky);
-    return seconds;
 }
 
 /// Whether a model stands in a direction.
@@ -183,9 +196,7 @@ int main() {
     }
     const uint64_t count = MODELS;
     const uint32_t file[2] = {1, MAIN};
-    const uint32_t nine = 9 * 3600;
     point(g_sky + 0x8, g_file);
-    point(g_sky + 0x18, g_manager);
     point(g_sky + 0x118, g_places);
     memcpy(g_sky + 0x120, &count, sizeof count);
     memcpy(g_file + 0x8, file, sizeof file);
@@ -193,7 +204,6 @@ int main() {
     memcpy(g_file + 0x288, &keys, sizeof keys);
     point(g_file + 0x290, g_times);
     point(g_file + 0x298, g_sunlight);
-    memcpy(g_manager + 0x520, &nine, sizeof nine);
     const uint64_t one = 1;
     const uint64_t two = 2;
     point(g_models[RING] + 0x40, g_ring_data);
@@ -205,7 +215,8 @@ int main() {
 
     const float planet[3] = {-0.1521f, 0.8090f, 0.5678f};
     float games_moon[3];
-    CHECK(work_out() == nine && stands(PLANET, planet)); // not asked for yet: the game's
+    work_out();
+    CHECK(!g_stretched && stands(PLANET, planet)); // not asked for yet: the game's
     memcpy(games_moon, g_places[MOON] + 8, 2 * sizeof(float));
     CHECK(games_moon[0] == 29.0f && !wsmod_sky_orbits_shown());
 
@@ -221,11 +232,8 @@ int main() {
     memcpy(to_light, to_sun, sizeof to_light);
     for (int frame = 0; frame < 300; frame++) {
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        const uint32_t seconds = work_out();
-        CHECK(near((float)seconds / 3600.0f, wsmod_orbit_sky_hour(9.0f), 0.001f));
-        uint32_t after;
-        memcpy(&after, g_manager + 0x520, sizeof after);
-        CHECK(after == nine); // put back
+        work_out();
+        CHECK(g_stretched);
         CHECK(stands(MAIN, to_sun) && stands(GLARE, to_sun) && stands(SMALL, to_second));
         CHECK(stands(MOON, to_moon) && to_moon[1] < 0.0f);
         CHECK(stands(PLANET, to_planet));
@@ -235,7 +243,7 @@ int main() {
     static const float games_matrix[16] = {1.0f};
     for (int hour = 0; hour < 24; hour++) {
         wsmod_sky_orbits_set(nullptr, (float)hour, to_light);
-        (void)work_out();
+        work_out();
         float wanted[16];
         static const float axis[3] = {-0.7984f, 0.6018f, 0.0209f};
         wsmod_orbit_band(WSMOD_ORBIT_MOON, (float)hour, axis, 0.4f, wanted);
@@ -313,7 +321,7 @@ int main() {
     float inner_hour = NAN;
     for (int tenth = 0; tenth <= 480; tenth++) {
         wsmod_sky_orbits_set(nullptr, fmodf(0.1f * (float)tenth, 24.0f), to_light);
-        (void)work_out();
+        work_out();
         g_set_matrix(g_models[INNER], games_matrix);
         float ahead[3]; // the way to its ahead, but for the little of that along its axis
         for (int column = 0; column < 3; column++) {
@@ -332,11 +340,11 @@ int main() {
     float stays[16];
     memcpy(stays, g_given, sizeof stays);
     wsmod_sky_orbits_set(nullptr, 15.0f, to_light);
-    (void)work_out();
+    work_out();
     g_set_matrix(g_models[INNER], games_matrix);
     CHECK(memcmp(stays, g_given, sizeof stays) == 0);
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-    (void)work_out();
+    work_out();
 
     float light[2];
     float from[3];
@@ -351,7 +359,7 @@ int main() {
     memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
     memcpy(g_sky + 0x9d0, low, sizeof low);
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-    (void)work_out();
+    work_out();
     memcpy(color, g_sky + 0x9b0, sizeof color);
     const float strength = wsmod_orbit_light_strength(sinf(10.0f * 3.14159265f / 180.0f), to_light[1]);
     CHECK(strength < 0.6f && near(color[0], 1.43f * strength, 1e-3f) && near(color[2], 1.02f * strength, 1e-3f));
@@ -360,7 +368,7 @@ int main() {
     float to_moonlight[3];
     wsmod_orbit_stand(WSMOD_ORBIT_MOON, 23.0f, 0.0f, to_moonlight);
     wsmod_sky_orbits_set(nullptr, 23.0f, to_moonlight);
-    (void)work_out();
+    work_out();
     memcpy(color, g_sky + 0x9b0, sizeof color);
     const float moon = wsmod_orbit_light_strength(sinf(10.0f * 3.14159265f / 180.0f), to_moonlight[1]);
     CHECK(moon < 0.5f && near(color[0], 1.43f * moon, 1e-3f) && near(color[2], 1.02f * moon, 1e-3f));
@@ -372,7 +380,7 @@ int main() {
     to_last_sun[1] = 0.4226f;
     memcpy(g_sky + 0x9d0, low, sizeof low);
     wsmod_sky_orbits_set(nullptr, 18.02f, to_last_sun);
-    (void)work_out();
+    work_out();
     memcpy(color, g_sky + 0x9b0, sizeof color);
     CHECK(near(color[0], 1.43f * wsmod_orbit_light_strength(sinf(10.0f * 3.14159265f / 180.0f), 0.4226f), 1e-2f));
     memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
@@ -380,7 +388,7 @@ int main() {
     const float games_light[2] = {45.0f, 45.0f};
     memcpy(g_sky + 0x9d0, games_light, sizeof games_light);
     wsmod_sky_orbits_set(nullptr, 9.0f, nullptr);
-    (void)work_out();
+    work_out();
     CHECK(memcmp(g_sky + 0x9d0, games_light, sizeof games_light) == 0);
     CHECK(memcmp(g_sky + 0x9b0, games_color, sizeof games_color) == 0);
 
@@ -394,7 +402,7 @@ int main() {
     call_it(PLANET, "Sky_Algoroc_PlanetSmall_000.m3");
     for (int frame = 0; frame < 20; frame++) { // (names are looked at again one a frame)
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        (void)work_out();
+        work_out();
     }
     CHECK(stands(MAIN, to_sun) && stands(SMALL, to_second) && stands(GREEN, to_third));
     CHECK(stands(PLANET, to_small_planet));
@@ -402,7 +410,7 @@ int main() {
     call_it(GREEN, "Sky_Celestial_Sun_Small_000.m3");
     for (int frame = 0; frame < 20; frame++) {
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        (void)work_out();
+        work_out();
     }
     CHECK(stands(MAIN, to_sun) && stands(SMALL, to_third) && stands(GREEN, to_second));
     // with none marked a big one goes first, though a small one is listed before it
@@ -411,7 +419,7 @@ int main() {
     call_it(SMALL, "Sky_Celestial_Sun_Tiny_000.m3");
     for (int frame = 0; frame < 20; frame++) {
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        (void)work_out();
+        work_out();
     }
     CHECK(stands(MAIN, to_sun) && stands(SMALL, to_second));
     memcpy(g_file + 0x8, file, sizeof file);
@@ -419,46 +427,49 @@ int main() {
     call_it(PLANET, NAMES[PLANET]);
     for (int frame = 0; frame < 20; frame++) {
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        (void)work_out();
+        work_out();
     }
 
     // a sky with one mood is left alone, sun or no sun
     memcpy(g_sunlight[0], g_sunlight[1], sizeof g_sunlight[0]);
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-    CHECK(work_out() == nine && !stands(MOON, to_moon) && !stands(MAIN, to_sun));
+    work_out();
+    CHECK(!stands(MOON, to_moon) && !stands(MAIN, to_sun));
     g_sunlight[0][1] = 0.1f;
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-    CHECK(work_out() != nine && stands(MOON, to_moon));
+    work_out();
+    CHECK(stands(MOON, to_moon));
 
     // a sky without a sun is left alone, and after a while does not count as one
     g_names[SMALL][4] = 'X';
     g_names[MAIN][4] = 'X';
     for (int frame = 0; frame < 100; frame++) {
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        (void)work_out();
+        work_out();
     }
     g_set_matrix(g_models[RING], games_matrix);
     CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0); // and its ring is the game's again
-    CHECK(work_out() == nine && !stands(MOON, to_moon) && !wsmod_sky_orbits_shown());
+    work_out();
+    CHECK(!stands(MOON, to_moon) && !wsmod_sky_orbits_shown());
     // a sky that another covers does not count, though it goes round; nor does any once stopped, when a model that
     // comes to be where the ring was has the matrix the game gives it
     call_it(SMALL, NAMES[SMALL]);
     call_it(MAIN, NAMES[MAIN]);
     for (int frame = 0; frame < 20; frame++) {
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        (void)work_out();
+        work_out();
     }
     for (int frame = 0; frame < 61; frame++) {
         g_shows = frame < 1;
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        (void)work_out();
+        work_out();
         CHECK(wsmod_sky_orbits_shown() == (frame < 60));
     }
     g_shows = true;
-    (void)work_out();
+    work_out();
     CHECK(wsmod_sky_orbits_shown());
     wsmod_sky_orbits_stop();
-    CHECK(!wsmod_sky_orbits_shown());
+    CHECK(!wsmod_sky_orbits_shown() && !g_stretched);
     g_set_matrix(g_models[RING], games_matrix);
     CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0);
     return check_report();

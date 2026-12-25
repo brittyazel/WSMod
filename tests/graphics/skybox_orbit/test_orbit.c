@@ -129,21 +129,6 @@ static void test_behind() {
     CHECK(to[1] > 0.0f);
 }
 
-/// The sky is light while the sun is up, and its hours never go back.
-static void test_sky_hours() {
-    CHECK(near(wsmod_orbit_sky_hour(6.0f), 2.0f, 1e-3f));
-    CHECK(near(wsmod_orbit_sky_hour(12.0f), 12.0f, 1e-3f));
-    CHECK(near(wsmod_orbit_sky_hour(18.0f), 22.0f, 1e-3f));
-    CHECK(near(wsmod_orbit_sky_hour(0.0f), 0.0f, 1e-3f) || near(wsmod_orbit_sky_hour(0.0f), 24.0f, 1e-3f));
-    CHECK(near(wsmod_orbit_sky_hour(5.99f), 2.0f, 0.01f));
-    for (int i = 0; i < 240; i++) {
-        const float now = wsmod_orbit_sky_hour(0.1f * (float)i);
-        float step = wsmod_orbit_sky_hour(fmodf(0.1f * (float)(i + 1), 24.0f)) - now;
-        step += step < -12.0f ? 24.0f : 0.0f;
-        CHECK(now >= 0.0f && now < 24.0f && step > 0.0f && step < 0.2f);
-    }
-}
-
 /// Angles there and back, and a disc that has moved on its model brought to where it is wanted.
 static void test_angles() {
     static const float ahead[3] = {0.0f, 0.0f, -1.0f};
@@ -256,7 +241,6 @@ int main() {
     test_band();
     test_inner_ring();
     test_behind();
-    test_sky_hours();
     test_angles();
     test_far();
     test_dome();

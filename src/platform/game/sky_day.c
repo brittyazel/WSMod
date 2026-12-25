@@ -5,7 +5,7 @@
 
 #include "sky_day.h"
 
-#include "../../platform/memory.h"
+#include "../memory.h"
 
 #include <math.h>
 

@@ -8,6 +8,7 @@
 #include "image.h"
 #include "../hook.h"
 #include "../log.h"
+#include "../../utils/fields.h"
 
 #include <stddef.h>
 #include <string.h>
@@ -44,11 +45,17 @@ static void set_sky_detour(uint8_t* sky, const uint32_t flags) {
 }
 
 /// The sky's layers' shares together, as the game's function has just worked them out.
-bool wsmod_sky_shows(const uint8_t* sky) {
+float wsmod_sky_share(const uint8_t* sky) {
     static constexpr size_t SKY_SHARE = 0x5c;
     float share;
     memcpy(&share, sky + SKY_SHARE, sizeof share);
-    return share > 0.0f;
+    return share;
+}
+
+/// One of its fields.
+const uint8_t* wsmod_sky_file(const uint8_t* sky) {
+    static constexpr size_t SKY_FILE = 0x8;
+    return wsmod_pointer_at(sky + SKY_FILE);
 }
 
 /// By its first bytes, until the hook is over them.
