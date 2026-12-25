@@ -91,6 +91,8 @@ host_tests = [
      files(src / 'performance/texture_jobs/light_job.c')],
     ['texture_jobs/options', 'performance/texture_jobs/test_options.c',
      files(src / 'performance/texture_jobs/options.c')],
+    ['parallel_draws/building', 'performance/parallel_draws/test_building.c',
+     files(src / 'performance/parallel_draws/building.c')],
     ['parallel_draws/options', 'performance/parallel_draws/test_options.c',
      files(src / 'performance/parallel_draws/options.c')],
     ['parallel_draws/ring_plan', 'performance/parallel_draws/test_ring_plan.c',

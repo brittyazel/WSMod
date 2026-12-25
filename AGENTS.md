@@ -37,7 +37,7 @@ meson test -C buildDir --suite wine        # integration test under Wine
 - `wsmod/settings.ini` (player settings) and `wsmod/diagnostics.ini` (diagnostic features and `debug_*` keys) are
   read only when the game starts. Debugging and diagnostic features are off by default in the repository.
 - Some performance features have off switches that work while the game runs: an empty file named `wsmod\<name>_off`
-  in the game folder (`parallel_draws_off`, `skip_unseen_off`, `skip_distance_poses_off`,
+  in the game folder (`parallel_draws_off`, `parallel_buildings_off`, `skip_unseen_off`, `skip_distance_poses_off`,
   `occlusion_cull_off`, `hide_characters_off`, `skip_unseen_shadows_off`, `skip_blobs_off`, `skip_far_shadows_off`,
   `skip_far_faces_off`, `reuse_ground_off`, `reuse_shadow_map_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`,
   `bone_matrices_off`): it

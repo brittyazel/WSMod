@@ -3,14 +3,15 @@
 // The game draws its models (and much else) through a render queue: FUN_1407c2170(queue, pass, mask) (build 16042)
 // sorts a pass's items, groups consecutive items with the same handler into batches and calls the handler's draw
 // once per batch. This hooks the runner and six handlers' draws. While the runner draws a recorded pass, each batch
-// is only noted, with a copy of its items; after it, the models' batches are shared out among the recorders (by
-// weight: items + 6 a batch, as measured), recorded and played back:
-//   - pass 0 of the main scene (the call returning to RVA 0x360368): in the runner's order, each run of model batches
-//     recorded and played back, the other handlers' batches (and a model batch that draws into targets of its own,
-//     the model draw's offscreen branch) drawn here in their places between the runs;
+// is only noted, with a copy of its items; after it, the models' and buildings' batches are shared out among the
+// recorders (by weight: items + 6 a batch, 13 for a building's), recorded and played back:
+//   - pass 0 of the main scene (the call returning to RVA 0x360368): in the runner's order, each run of the models'
+//     and buildings' batches recorded and played back, the other handlers' batches (and a model batch that draws into
+//     targets of its own, the model draw's offscreen branch, and a building still being loaded) drawn here in their
+//     places between the runs;
 //   - pass 0 of the shadow map's view (returning to 0x361395): whose result does not depend on the order of its draws
-//     (depth only, the nearest wins), so all its model batches, wherever they are, with the other handlers' drawn
-//     here first. It is not sorted either: at the runner's sort (FUN_1407c2470, through game/render_sort, which
+//     (depth only, the nearest wins), so all its models' and buildings' batches, wherever they are, with the others
+//     drawn here first. It is not sorted either: at the runner's sort (FUN_1407c2470, through game/render_sort, which
 //     other features share) its list is left as it is, which saves the main thread ~1.1 ms a frame in a city.
 // Otherwise, too few to share out, or when a listener needs the pass on the immediate context, all are drawn here as
 // before. A batch is given the batch before it (its `previous`) only when that was drawn just before it on the same

@@ -5,6 +5,7 @@
 
 #include "render_queue.h"
 
+#include "building.h"
 #include "game_renderer.h"
 #include "pass_census.h"
 #include "record_cost.h"
@@ -13,6 +14,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/model_layout.h"
 #include "../../platform/game/pass_run.h"
@@ -32,10 +34,12 @@
 /// main scene (FUN_14035ff70), and pass 0 of the shadow map's view.
 static constexpr uint32_t MAIN_PASS_SITE = 0x360368;
 /// The handlers' draws (the fourth function of each handler's vtable): the five of the model renderer's handlers (its
-/// objects at +0x5d0 to +0x630), models (FUN_1403283c0) first, and FUN_1402d2ba0 (another mesh draw seen in the
-/// same pass). Only the models' are recorded on other threads; the others are noted too, to keep the runner's order.
+/// objects at +0x5d0 to +0x630), models (FUN_1403283c0) first, and the buildings' (FUN_1402d2ba0: the game's
+/// "interiors", with shaders of their own). Only the models' and the buildings' are recorded on other threads; the
+/// others are noted too, to keep the runner's order.
 static constexpr size_t BATCH_KINDS = 6;
 static constexpr size_t MODEL_KIND = 0;
+static constexpr size_t BUILDING_KIND = 5;
 static constexpr uint32_t BATCH_DRAW_RVAS[BATCH_KINDS] = {
         WSMOD_MODEL_DRAW_RVA, 0x32abb0, 0x32af00, 0x32c4d0, 0x32c620, 0x2d2ba0,
     };
@@ -54,11 +58,15 @@ static constexpr uint8_t BATCH_DRAW_BYTES[BATCH_KINDS][16] = {
 /// and a pass is recorded only after one drawn that way has returned. (A wait of 300 frames that stood in for this
 /// check before it was written kept the models on the main thread for the first ~5 s in the world.)
 static constexpr uint32_t STATIC_GUARD_RVAS[] = {0xdc0e14, 0xdc0c60};
+/// The same for the buildings' draw (FUN_1402d8010): until it is set they are drawn on the thread that renders.
+static constexpr uint32_t BUILDING_GUARD_RVA = 0xdc0c68;
 /// Fewer batches than this per recorder are not worth waking a thread for.
 static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 /// What a model batch costs to record besides its items, in items: measured at 600 m (2026-12-18), a batch takes
 /// about 0.0012 ms and an item about 0.0002 ms.
 static constexpr uint64_t BATCH_COST_IN_ITEMS = 6;
+/// The same for a building's, which always sets everything: about twice a model batch (a profile, 2026-12-25).
+static constexpr uint64_t BUILDING_COST_IN_ITEMS = 13;
 /// The fewest batches, items and the like the arrays that note a pass are made room for.
 static constexpr size_t NOTED_MINIMUM = 1024;
 
@@ -88,7 +96,7 @@ typedef struct {
     size_t first_item; ///< Its items, in g_items.
     uint64_t count;
     void* previous;
-    int8_t offscreen; ///< draws_offscreen's answer, once it has been asked (-1 before).
+    int8_t recordable; ///< recordable's answer, once it has been asked (-1 before).
 } BatchCall;
 
 /// The thread whose batches are being noted (the one running the model pass), or 0.
@@ -107,6 +115,11 @@ static size_t g_batch_base;
 static bool g_census;
 static WSModRecordCost g_main_cost = {.forks = "model passes", .calls = "batches"};
 static WSModRecordCost g_shadow_cost = {.forks = "shadow passes", .calls = "batches"};
+
+/// wsmod\parallel_buildings_off is there: the buildings are drawn on the thread that renders (to compare).
+static WSModFileSwitch g_buildings_switch;
+/// Whether buildings are recorded in the pass being drawn.
+static bool g_record_buildings;
 
 /// Where a recorded pass's time goes, summed for debug_log_passes (only the thread that renders writes it).
 typedef struct {
@@ -133,12 +146,12 @@ static PassPieces* g_pieces;
 
 /// How a pass is recorded.
 typedef enum {
-    /// In the runner's order: each run of model batches recorded on the thread that renders and the recording
-    /// threads and played back, the other handlers' batches (and models' that must stay on the thread that renders,
-    /// draws_offscreen) drawn here in their places between the runs.
+    /// In the runner's order: each run of batches that can be recorded (recordable: models' and buildings') recorded
+    /// on the thread that renders and the recording threads and played back, the others drawn here in their places
+    /// between the runs.
     RECORD_MODEL_RUN,
-    /// The models' batches, wherever they are among the others, on the thread that renders and the recording
-    /// threads; the other handlers' drawn here first. Only for a pass whose result does not depend on the order of
+    /// The batches that can be recorded, wherever they are among the others, on the thread that renders and the
+    /// recording threads; the others drawn here first. Only for a pass whose result does not depend on the order of
     /// its draws: the shadow map's (depth only, the nearest depth wins).
     RECORD_ANY_ORDER,
 } PassWay;
@@ -222,27 +235,46 @@ static bool works_out_offscreen(const BatchCall* b) {
     return value == OFFSCREEN_KIND;
 }
 
-/// works_out_offscreen's answer for noted batch `b`, worked out once and kept in it: a pass asks for a batch more than
-/// once (the shadow pass's two loops, a run's first and last batch). Only the thread noting the pass asks.
-///
-/// @param b  The noted batch.
-/// @return True if the game must draw it on the thread that renders.
-static bool draws_offscreen(BatchCall* b) {
-    if (b->offscreen < 0) {
-        b->offscreen = works_out_offscreen(b) ? 1 : 0;
-    }
-    return b->offscreen != 0;
-}
-
-/// Logs, once, that batches of the offscreen branch were drawn on the thread that renders.
-///
-/// @param how  What was drawn there, for the log.
-static void say_offscreen(const char* how) {
+/// Logs, once, that a batch of the offscreen branch was drawn on the thread that renders.
+static void say_offscreen() {
     if (!g_said_offscreen) {
         g_said_offscreen = true;
         wsmod_log("parallel_draws: a model batch draws into targets of its own (the model draw's offscreen branch): "
-                  "%s (logged once)", how);
+                  "the game draws such a batch on the thread that renders, the others are recorded (logged once)");
     }
+}
+
+/// Whether noted batch `b` can be recorded on another thread: a model batch that does not take the model draw's
+/// offscreen branch (logged once when one does), or a building that is not still being loaded (building.h).
+///
+/// @param b  The noted batch.
+/// @return True if it can.
+static bool works_out_recordable(const BatchCall* b) {
+    if (b->kind == BUILDING_KIND) {
+        return g_record_buildings && b->count > 0 && !wsmod_building_loading(g_items[b->first_item]);
+    }
+    if (b->kind != MODEL_KIND) {
+        return false;
+    }
+    if (works_out_offscreen(b)) {
+        say_offscreen();
+        return false;
+    }
+    return true;
+}
+
+/// works_out_recordable's answer for noted batch `index`, worked out once and kept in it: a pass asks for a batch more
+/// than once (the shadow pass's two loops, a run's first and last batch), and a load may be finished in between. Only
+/// the thread noting the pass asks.
+///
+/// @param index  The batch, in g_batches.
+/// @return True if it can be recorded.
+static bool recordable(const size_t index) {
+    BatchCall* b = &g_batches[index];
+    if (b->recordable < 0) {
+        b->recordable = works_out_recordable(b) ? 1 : 0;
+    }
+    return b->recordable != 0;
 }
 
 /// Whether every batch the runner will draw for `pass` (its items whose mask has a bit of `mask`) has a handler whose
@@ -287,7 +319,7 @@ static bool handlers_known(const uint8_t* queue, const int32_t pass, const uint3
     return true;
 }
 
-/// The noted model batches of a RECORD_ANY_ORDER pass, recorded: their indices in g_batches.
+/// The noted batches of a RECORD_ANY_ORDER pass that are recorded, models' and buildings': their indices in g_batches.
 static size_t* g_models;
 static size_t g_model_count;
 static size_t g_model_capacity;
@@ -345,7 +377,7 @@ static uint64_t note_batch(const size_t kind, void* handler, const int32_t pass,
             memcpy(&g_items[g_item_count], items, count * sizeof *items);
             const BatchCall noted = {
                     .kind = kind, .handler = handler, .pass = pass, .mask = mask, .first_item = g_item_count,
-                    .count = count, .previous = previous, .offscreen = -1,
+                    .count = count, .previous = previous, .recordable = -1,
                 };
             g_batches[g_batch_count++] = noted;
             g_item_count += count;
@@ -443,7 +475,7 @@ static uint64_t batch_5_detour(void* handler, const int32_t pass, const uint32_t
     return note_batch(5, handler, pass, mask, items, count, previous);
 }
 
-/// Records the noted model batches from `first` to before `end` (counted from g_batch_base). The first has no batch
+/// Records the noted batches from `first` to before `end` (counted from g_batch_base). The first has no batch
 /// before it on this thread's context, so it is drawn as the first of its pass (no `previous`): it sets everything.
 ///
 /// @param first  The first batch, counted from g_batch_base.
@@ -456,19 +488,27 @@ static void record_batches(const size_t first, const size_t end) {
     }
 }
 
-/// A model batch's weight for work_plan: its items, and what the batch itself costs (counted from g_batch_base).
+/// What noted batch `b` costs to record, for work_plan: its items, and what the batch itself costs.
+///
+/// @param b  The noted batch.
+/// @return It, in items.
+static uint64_t cost_in_items(const BatchCall* b) {
+    return b->count + (b->kind == BUILDING_KIND ? BUILDING_COST_IN_ITEMS : BATCH_COST_IN_ITEMS);
+}
+
+/// A batch's weight for work_plan (counted from g_batch_base).
 ///
 /// @param index    The batch, counted from g_batch_base.
 /// @param context  Unused (nullptr).
-/// @return Its items plus BATCH_COST_IN_ITEMS.
+/// @return cost_in_items.
 static uint64_t batch_weight(const size_t index, [[maybe_unused]] const void* context) {
-    return g_batches[g_batch_base + index].count + BATCH_COST_IN_ITEMS;
+    return cost_in_items(&g_batches[g_batch_base + index]);
 }
 
-/// How many recorders `count` model batches are worth (work_plan); 1 until the renderer has loaded its default vertex
+/// How many recorders `count` batches are worth (work_plan); 1 until the renderer has loaded its default vertex
 /// shader (wsmod_game_renderer_shaders_loaded).
 ///
-/// @param count      The model batches.
+/// @param count      The batches.
 /// @param available  The recorders there are.
 /// @return The recorders to share them among; 1 to draw them here.
 static size_t batch_recorders(const size_t count, const size_t available) {
@@ -489,24 +529,8 @@ static void draw_here(const size_t index, const size_t drawn_before) {
     }
 }
 
-/// Whether noted batch `index` can be recorded on another thread: a model batch that does not take the model draw's
-/// offscreen branch (logged once when one does).
-///
-/// @param index  The batch, in g_batches.
-/// @return True if it can.
-static bool recordable_model(const size_t index) {
-    if (g_batches[index].kind != MODEL_KIND) {
-        return false;
-    }
-    if (draws_offscreen(&g_batches[index])) {
-        say_offscreen("that batch is drawn by the game on the thread that renders, the others around it recorded");
-        return false;
-    }
-    return true;
-}
-
-/// Draws the noted batches of a RECORD_MODEL_RUN pass in the runner's order: each run of model batches that can be
-/// recorded (recordable_model) is recorded on the recorders and played back; every other batch, and a run too short
+/// Draws the noted batches of a RECORD_MODEL_RUN pass in the runner's order: each run of batches that can be
+/// recorded (recordable) is recorded on the recorders and played back; every other batch, and a run too short
 /// to share out, is drawn here in its place. All are drawn here when a listener needs the pass on the immediate
 /// context, and from the first run that could not be finished on (the router is gone then: a later run's recording
 /// threads would all draw through the game's renderer at once). A batch drawn here after a run that was played back is
@@ -518,13 +542,13 @@ static void draw_model_run(WSModRecordCost* cost) {
     size_t drawn_before = SIZE_MAX;
     size_t first = 0;
     while (first < g_batch_count) {
-        if (!allowed || !recordable_model(first)) {
+        if (!allowed || !recordable(first)) {
             draw_here(first, drawn_before);
             drawn_before = first++;
             continue;
         }
         size_t end = first + 1;
-        while (end < g_batch_count && recordable_model(end)) {
+        while (end < g_batch_count && recordable(end)) {
             end++;
         }
         const size_t recorders = batch_recorders(end - first, wsmod_recorders_count());
@@ -553,7 +577,7 @@ static void draw_model_run(WSModRecordCost* cost) {
     }
 }
 
-/// Records the model batches from `first` to before `end` of g_models (a recorder's run of them).
+/// Records the batches from `first` to before `end` of g_models (a recorder's run of them).
 ///
 /// @param first  The first, an index into g_models.
 /// @param end    The one after the last.
@@ -569,14 +593,14 @@ static void record_models(const size_t first, const size_t end) {
 ///
 /// @param index    The batch, an index into g_models.
 /// @param context  Unused (nullptr).
-/// @return Its items plus BATCH_COST_IN_ITEMS.
+/// @return cost_in_items.
 static uint64_t model_weight(const size_t index, [[maybe_unused]] const void* context) {
-    return g_batches[g_models[index]].count + BATCH_COST_IN_ITEMS;
+    return cost_in_items(&g_batches[g_models[index]]);
 }
 
-/// Draws the noted batches of a RECORD_ANY_ORDER pass: the other handlers' here first, in the runner's order, then
-/// the models' recorded on the thread that renders and the recording threads and played back; all here when they are
-/// too few to share out or a listener needs the pass on the immediate context.
+/// Draws the noted batches of a RECORD_ANY_ORDER pass: those that cannot be recorded here first, in the runner's order,
+/// then the others recorded on the thread that renders and the recording threads and played back; all here when they
+/// are too few to share out or a listener needs the pass on the immediate context.
 ///
 /// @param cost  The pass's sums for debug_log_cost.
 static void draw_any_order(WSModRecordCost* cost) {
@@ -584,7 +608,7 @@ static void draw_any_order(WSModRecordCost* cost) {
     const bool room = wsmod_array_reserve((void**)&g_models, &g_model_capacity, g_batch_count, sizeof *g_models,
                                           NOTED_MINIMUM);
     for (size_t i = 0; room && i < g_batch_count; i++) {
-        if (g_batches[i].kind == MODEL_KIND && !draws_offscreen(&g_batches[i])) {
+        if (recordable(i)) {
             g_models[g_model_count++] = i;
         }
     }
@@ -596,10 +620,7 @@ static void draw_any_order(WSModRecordCost* cost) {
     size_t drawn_before = SIZE_MAX;
     const int64_t here_start = g_pieces ? wsmod_clock_ticks() : 0;
     for (size_t i = 0; i < g_batch_count; i++) {
-        if (g_batches[i].kind != MODEL_KIND || draws_offscreen(&g_batches[i])) {
-            if (g_batches[i].kind == MODEL_KIND) {
-                say_offscreen("the batch is drawn by the game on the thread that renders");
-            }
+        if (!recordable(i)) {
             draw_batch(i, drawn_before);
             drawn_before = i;
             if (g_pieces) {
@@ -638,17 +659,38 @@ static const RecordedPass* recorded_pass(const uint32_t site, const int32_t pass
     return nullptr;
 }
 
+/// Whether a function of the game's has set up its static data.
+///
+/// @param guard_rva  Its guard.
+/// @return True once bit 0 of it is set.
+static bool set_up(const uint32_t guard_rva) {
+    const volatile uint8_t* guard = wsmod_game_image_rva_to_ptr(guard_rva, 1);
+    return guard && (*guard & 1) != 0;
+}
+
 /// Whether the model draw's helpers have set up their static data (STATIC_GUARD_RVAS).
 ///
-/// @return True once bit 0 of both guards is set.
+/// @return True once both have.
 static bool statics_ready() {
     for (size_t i = 0; i < sizeof STATIC_GUARD_RVAS / sizeof STATIC_GUARD_RVAS[0]; i++) {
-        const volatile uint8_t* guard = wsmod_game_image_rva_to_ptr(STATIC_GUARD_RVAS[i], 1);
-        if (!guard || (*guard & 1) == 0) {
+        if (!set_up(STATIC_GUARD_RVAS[i])) {
             return false;
         }
     }
     return true;
+}
+
+/// Whether buildings can be recorded now: their draw's static data is set up, and the switch is not on (a change is
+/// logged).
+///
+/// @return True if they can.
+static bool buildings_recordable() {
+    if (wsmod_file_switch_changed(&g_buildings_switch, GetTickCount64())) {
+        wsmod_log("parallel_draws: the buildings are drawn %s", g_buildings_switch.on
+                                                                        ? "on the main thread"
+                                                                        : "on several threads again");
+    }
+    return !g_buildings_switch.on && set_up(BUILDING_GUARD_RVA);
 }
 
 /// Whether passes can be recorded now: the renderer records, there is a recording thread, and the model draw's static
@@ -747,6 +789,7 @@ static uint64_t draw_pass(void* queue, const int32_t pass, const uint32_t mask, 
         g_item_count = 0;
         g_noting_thread = GetCurrentThreadId();
         g_noting_unsorted = !recorded->sorted;
+        g_record_buildings = buildings_recordable();
         const int64_t runner_start = g_pieces ? wsmod_clock_ticks() : 0;
         const WSModRenderSortTally sorts_before = wsmod_render_sort_tally();
         result = wsmod_pass_run_game(queue, pass, mask);
@@ -804,6 +847,7 @@ bool wsmod_render_queue_install(const bool log_cost, const bool census, WSModHoo
     g_main_cost.on = log_cost;
     g_shadow_cost.on = log_cost;
     g_census = census;
+    (void)wsmod_file_switch_init(&g_buildings_switch, "wsmod\\parallel_buildings_off");
     g_helper = wsmod_game_image_rva_to_ptr(HELPER_POINTER_RVA, sizeof(void*));
     BatchDraw* const detours[BATCH_KINDS] = {
             batch_0_detour, batch_1_detour, batch_2_detour, batch_3_detour, batch_4_detour, batch_5_detour,
