@@ -11,6 +11,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "thread_groups.h"
+
 cbuffer Source : register(b0) {
     float4 source[4096]; // the most a constant buffer binding can show
 };
@@ -23,7 +25,7 @@ cbuffer Range : register(b1) {
 
 RWByteAddressBuffer copied : register(u0);
 
-[numthreads(64, 1, 1)]
+[numthreads(WSMOD_COPY_GROUP_ROWS, 1, 1)]
 /// One row of b0, from `first_row`, into `copied` at its place in the copy (16 bytes a row).
 ///
 /// @param i  The row's place in the copy.

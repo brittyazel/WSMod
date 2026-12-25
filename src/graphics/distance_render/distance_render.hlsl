@@ -11,6 +11,9 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "land_sizes.h"
+#include "../../platform/game/shading.h"
+
 cbuffer Game : register(b0) {
     float4 edges; // x * distance + y: below 0 nearer than the view distance, where the near land is; z * distance + w:
     // below 0 where the land ends
@@ -35,7 +38,7 @@ cbuffer Land : register(b11) { // laid out as FarLandConstants (far_land.c)
 
 cbuffer Patches : register(b10) {
     float4 inner; // the square drawn finer: its corners, relative to the middle
-    float4 patches[2048]; // xy: a patch's corner, relative to the middle; z: its side in metres; w: 1 in that square
+    float4 patches[WSMOD_MOST_PATCHES]; // xy: a patch's corner, relative to the middle; z: its side in metres; w: 1 in that square
 };
 
 Texture2D<float4> sky_picture : register(t0);
@@ -50,24 +53,22 @@ Texture2D<float4> land_seen : register(t26); // what land_ps drew
 SamplerState wrapped : register(s14); // anisotropic
 SamplerState wrapped_smooth : register(s15);
 
-static const float SQUARES = 10; // as land_squares.h has them
-static const float SQUARE_M = 512;
-static const float SQUARE_CELLS = 16; // as land_file.h has them
-static const float CELL_PIXELS = 32;
-static const float HEIGHT_M = 2; // how far one height is from the next
+static const float SQUARES = WSMOD_SQUARES_ACROSS;
+static const float SQUARE_M = WSMOD_SQUARE_M;
+static const float SQUARE_CELLS = WSMOD_LAND_CELLS;
+static const float CELL_PIXELS = WSMOD_LAND_PIXELS / WSMOD_LAND_CELLS;
+static const float HEIGHT_M = WSMOD_SQUARE_M / WSMOD_LAND_HEIGHTS; // how far one height is from the next
 static const float HEIGHTS_M = 65535.0 / 16.0; // from a height's number to metres
 static const float LEAST_SHARE = 0.02; // of less nothing is seen
-static const uint PATCH_STEPS = 16;
+static const uint PATCH_STEPS = WSMOD_PATCH_STEPS;
 static const float2 CORNERS[6] = {float2(0, 0), float2(1, 0), float2(0, 1), float2(1, 0), float2(1, 1), float2(0, 1)};
 static const float2 ON_GROUND_M = float2(1, 3); // up to the first a thing is ground, from the second on it is not
 static const float END_FADE_M = 1700; // from here on the land fades into the sky, ...
-static const float END_M = 2048; // ... to be gone where the game's ends
-static const float SKY_SHARE = 0.92; // of light that most of the game's materials give back: from the sky, ...
-static const float SUN_SHARE = 0.83; // ... and from the sun
+static const float END_M = WSMOD_LAND_END_M; // ... to be gone where the game's ends
 
 // The height of the land, in metres above some level. The number for a place is in the middle of its pixel.
 float height(float2 at, float level) {
-    const float2 place = (at / SQUARE_M + 64) / SQUARES;
+    const float2 place = (at / SQUARE_M + WSMOD_MIDDLE_SQUARE) / SQUARES;
     return heights.SampleLevel(wrapped_smooth, place + 0.5 * HEIGHT_M / (SQUARES * SQUARE_M), level) * HEIGHTS_M;
 }
 
@@ -80,13 +81,13 @@ float3 facing(float2 at, float wide) {
                             height(at - south, level) - height(at + south, level)));
 }
 
-// The sky's light on a surface, as the game's shaders add the nine numbers up (light_balance.c has it too).
+// The sky's light on a surface, as the game's shaders add the nine numbers up.
 float3 sky_light(float3 n) {
-    const float3 even = 0.28209481 * sky[0].rgb;
-    const float3 across = 0.325735 * (sky[2].rgb * n.z - sky[1].rgb * n.y - sky[3].rgb * n.x);
-    const float3 pairs = 0.27313712 * (sky[4].rgb * n.x * n.y - sky[5].rgb * n.y * n.z - sky[7].rgb * n.z * n.x);
-    const float3 squares = 0.23654369 * sky[6].rgb * (n.z * n.z - 1.0 / 3.0) +
-        0.13656856 * sky[8].rgb * (n.x * n.x - n.y * n.y);
+    const float3 even = WSMOD_SKY_EVEN * sky[0].rgb;
+    const float3 across = WSMOD_SKY_ACROSS * (sky[2].rgb * n.z - sky[1].rgb * n.y - sky[3].rgb * n.x);
+    const float3 pairs = WSMOD_SKY_PAIR * (sky[4].rgb * n.x * n.y - sky[5].rgb * n.y * n.z - sky[7].rgb * n.z * n.x);
+    const float3 squares = WSMOD_SKY_DEPTH_SQUARED * sky[6].rgb * (n.z * n.z - 1.0 / 3.0) +
+        WSMOD_SKY_DIFFERENCE * sky[8].rgb * (n.x * n.x - n.y * n.y);
     return max(even + across + pairs + squares, 0);
 }
 
@@ -101,7 +102,7 @@ float3 layer(uint slot, float2 at, float2 across, float2 down) {
 //
 // Returns no opacity where there is no ground.
 float4 ground(float2 at, float up, float3 n, float wide) {
-    const float2 place = (at / SQUARE_M + 64) / SQUARES;
+    const float2 place = (at / SQUARE_M + WSMOD_MIDDLE_SQUARE) / SQUARES;
     const float2 across = ddx(at);
     const float2 down = ddy(at);
     const float up_across = ddx(up);
@@ -169,7 +170,7 @@ float4 land(float4 position, float2 way) {
     const float4 earth = ground(at, height(at, 0), normal, wide);
     const float3 seen = float3(dot(light_axes[0].xyz, normal), dot(light_axes[1].xyz, normal),
                                dot(light_axes[2].xyz, normal));
-    const float3 light = sky_light(seen) * SKY_SHARE + sun.rgb * saturate(dot(seen, to_sun.xyz)) * SUN_SHARE;
+    const float3 light = sky_light(seen) * WSMOD_MATERIAL_SKY + sun.rgb * saturate(dot(seen, to_sun.xyz)) * WSMOD_MATERIAL_SUN;
 
     // the haze as FogPS lays it, and at last the sky: the game's land ends there
     const float thin = saturate((1 - exp2(-(distance * distance + distance) * haze.x * behind.a)) * haze.y);
@@ -181,7 +182,7 @@ float4 land(float4 position, float2 way) {
 // The height at a place relative to the middle that is a whole number of heights in the world, relative to it too.
 float corner_height(float2 way) {
     const float across = SQUARES * SQUARE_M / HEIGHT_M;
-    const float2 pixel = round((middle.xz + way) / HEIGHT_M) + 64 * SQUARE_M / HEIGHT_M;
+    const float2 pixel = round((middle.xz + way) / HEIGHT_M) + WSMOD_MIDDLE_SQUARE * SQUARE_M / HEIGHT_M;
     return heights.Load(int3(int2(pixel - floor(pixel / across) * across), 0)) * HEIGHTS_M - 2048 - middle.y;
 }
 
@@ -274,7 +275,7 @@ struct Targets {
 Targets shape_ps(float4 position : SV_Position, float2 way : TEXCOORD0) {
     const float distance = length(way);
     clip(float2(distance * edges.x + edges.y, END_M - distance));
-    const float2 cell = frac(((middle.xz + way) / SQUARE_M + 64) / SQUARES) * SQUARES * SQUARE_CELLS;
+    const float2 cell = frac(((middle.xz + way) / SQUARE_M + WSMOD_MIDDLE_SQUARE) / SQUARES) * SQUARES * SQUARE_CELLS;
     if (any(cells.Load(int3(int2(cell), 0)))) {
         discard;
     }

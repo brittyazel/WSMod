@@ -10,15 +10,13 @@
 #ifndef WSMOD_DISTANCE_RENDER_LAND_FILE_H
 #define WSMOD_DISTANCE_RENDER_LAND_FILE_H
 
+#include "land_sizes.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
-/// How many cells a square has in each direction, and how many textures a cell.
-#define WSMOD_LAND_CELLS 16
+/// How many textures a cell has.
 #define WSMOD_CELL_LAYERS 4
-/// How many heights are kept in each direction, 2 m apart, and how many shares and tints, 1 m apart.
-#define WSMOD_LAND_HEIGHTS 256
-#define WSMOD_LAND_PIXELS 512
 
 /// A square's ground.
 typedef struct {

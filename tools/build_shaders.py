@@ -1,13 +1,17 @@
 """build_shaders.py - compile a feature's HLSL into a C header of bytecode arrays, with Microsoft fxc under Wine.
-Usage: FXC=/path/to/fxc.exe python3 tools/build_shaders.py
+Usage: FXC=/path/to/fxc.exe python3 tools/build_shaders.py [--check]
 The loader carries compiled bytecode so the game never compiles a shader. Run this after changing a .hlsl file and
-commit the header with it. FXC is the path of Windows Kit 8.0's fxc.exe (the game's own compiler); Wine must use the
+commit the header with it. With --check it compiles nothing: it says whether each header was made from its .hlsl file
+and what that includes as they are now, but for comments (run by `meson test --suite host`). FXC is the path of Windows Kit 8.0's fxc.exe (the game's own compiler); Wine must use the
 native d3dcompiler_46 next to it, not its own (WINEDLLOVERRIDES below)."""
 
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
+import concurrent.futures
+import hashlib
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -101,20 +105,54 @@ def compile_one(source, entry, profile, folder):
     return open(out, 'rb').read()
 
 
+def whole_text(path):
+    """Takes the `path` of a .hlsl file or a header and returns its text as the compiler sees it: without comments and
+    with what it includes put in, each run of blanks as one."""
+    text = open(path, encoding='utf-8').read()
+    text = re.sub(r'/\*.*?\*/|//[^\n]*', '', text, flags=re.S)
+    lines = []
+    for line in text.split('\n'):
+        found = re.match(r'\s*#\s*include\s*"([^"]+)"', line)
+        lines.append(whole_text(os.path.join(os.path.dirname(path), found[1])) if found else ' '.join(line.split()))
+    return '\n'.join(line for line in lines if line)
+
+
+def made_from(source, entries):
+    """Takes a `source` of SHADERS and its `entries`, and returns the line that says in a header what it was made
+    from."""
+    text = whole_text(os.path.join(ROOT, source)) + repr(entries)
+    return f'// Made from: {hashlib.sha256(text.encode()).hexdigest()}'
+
+
+def check():
+    """Exits with the names of the headers that were not made from their sources as they are now, if there are any."""
+    old = [header for source, header, entries in SHADERS
+           if made_from(source, entries) not in open(os.path.join(ROOT, header), encoding='utf-8').read().split('\n')]
+    if old:
+        sys.exit('older than their .hlsl files or what those include, run tools/build_shaders.py:\n' + '\n'.join(old))
+    print(f'{len(SHADERS)} shader headers are up to date')
+
+
 def main():
     """Writes each header in SHADERS: a C array of bytecode for each of its shaders, laid out as the IDE formats it.
-    Takes no arguments and returns nothing; exits with the usage text if FXC is not set, or if fxc fails."""
+    With the argument --check only compares them. Returns nothing; exits with the usage text if FXC is not set, or if fxc
+    fails."""
+    if sys.argv[1:] == ['--check']:
+        check()
+        return
     if not FXC:
         sys.exit(__doc__)
     for source, header, entries in SHADERS:
         lines = [f'// {os.path.basename(header)} - compiled from {os.path.basename(source)} by tools/build_shaders.py. '
-                 'Do not edit; run the script.', '//', '// SPDX-License-Identifier: MIT',
+                 'Do not edit; run the script.', made_from(source, entries), '//', '// SPDX-License-Identifier: MIT',
                  '// Part of WSMod. See the LICENSE file in the repository root.', '',
                  f'#ifndef WSMOD_{os.path.basename(header)[:-2].upper()}_H',
                  f'#define WSMOD_{os.path.basename(header)[:-2].upper()}_H', '']
         with tempfile.TemporaryDirectory() as folder:
-            for entry, profile, name in entries:
-                code = compile_one(os.path.join(ROOT, source), entry, profile, folder)
+            path = os.path.join(ROOT, source)
+            with concurrent.futures.ThreadPoolExecutor(4) as pool:
+                codes = list(pool.map(lambda shader: compile_one(path, shader[0], shader[1], folder), entries))
+            for (entry, profile, name), code in zip(entries, codes):
                 lines.append(f'// {entry}, {profile}, {len(code)} bytes')
                 lines.append(f'static const unsigned char {name}[] = {{')
                 for at in range(0, len(code), 16):

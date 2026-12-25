@@ -6,6 +6,7 @@
 #include "shadow_lighting.h"
 
 #include "shadow_lighting_shaders.h"
+#include "shadow_sizes.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"
@@ -13,7 +14,7 @@
 #include "../../platform/log.h"
 
 /// cb1[0..14]; a constant buffer's size must be a multiple of 16 bytes, as it is.
-static constexpr UINT ROWS = 15;
+static constexpr UINT ROWS = WSMOD_LIGHT_ROWS;
 /// The pixel shader's slot of the lighting's constants.
 static constexpr UINT SLOT = 1;
 

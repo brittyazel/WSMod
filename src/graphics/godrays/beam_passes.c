@@ -5,6 +5,7 @@
 
 #include "beam_passes.h"
 
+#include "beam_sizes.h"
 #include "godrays_shaders.h"
 
 #include "../../platform/com.h"
@@ -26,8 +27,8 @@ static constexpr UINT LOOK_SLOT = 2;
 static constexpr UINT BEFORE_SLOT = 10;
 static constexpr UINT AROUND_SLOT = 11;
 static constexpr UINT SMOOTH_SLOT = 10;
-/// The soft copy's pixels are this many of the picture's, each way: twice godrays.hlsl's SHRINK.
-static constexpr UINT SOFT_PIXELS = 16;
+/// The soft copy's pixels are this many of the picture's, each way.
+static constexpr UINT SOFT_PIXELS = WSMOD_BEAM_PIXELS * WSMOD_BEAM_SHRINK;
 /// What working them out changes. The game's depth, map and sampler stay where they are.
 static const WSModD3D11PassSlots WORK_SLOTS = {
         .constants = {.first = LOOK_SLOT, .count = 1}, .textures = {.first = BEFORE_SLOT, .count = 2},
@@ -183,8 +184,8 @@ static bool have_textures(const UINT width, const UINT height) {
     release_drawn(&g_res.beams);
     g_res.width = width;
     g_res.height = height;
-    const UINT half_width = (width + 1) / 2;
-    const UINT half_height = (height + 1) / 2;
+    const UINT half_width = (width + WSMOD_BEAM_PIXELS - 1) / WSMOD_BEAM_PIXELS;
+    const UINT half_height = (height + WSMOD_BEAM_PIXELS - 1) / WSMOD_BEAM_PIXELS;
     const UINT soft_width = (width + SOFT_PIXELS - 1) / SOFT_PIXELS;
     const UINT soft_height = (height + SOFT_PIXELS - 1) / SOFT_PIXELS;
     const bool made = wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R16G16_FLOAT, soft_width, soft_height,

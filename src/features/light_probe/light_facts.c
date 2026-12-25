@@ -5,6 +5,8 @@
 
 #include "light_facts.h"
 
+#include "../../platform/game/shading.h"
+
 /// A target or viewport smaller than this, in either direction, is not the scene's.
 static constexpr unsigned MIN_SCENE_SIZE = 256;
 
@@ -34,7 +36,7 @@ WSModLightKind wsmod_light_kind(const WSModLightDraw* draw) {
 /// @param colour  Red, green, blue.
 /// @return Its brightness.
 static float brightness(const float colour[3]) {
-    return 0.2126f * colour[0] + 0.7152f * colour[1] + 0.0722f * colour[2];
+    return WSMOD_EYE_RED * colour[0] + WSMOD_EYE_GREEN * colour[1] + WSMOD_EYE_BLUE * colour[2];
 }
 
 /// The sky's average over all directions n: the shader adds dot(row 0-2, (n, 1)), dot(row 3-5, (xy, yz, zz, zx)) and

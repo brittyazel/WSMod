@@ -9,6 +9,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "../../platform/d3d11/thread_groups.h"
+
 Texture2D<float> depth : register(t0);
 
 cbuffer Grid : register(b0) {
@@ -20,7 +22,7 @@ cbuffer Grid : register(b0) {
 
 RWTexture2D<float2> cells : register(u0);
 
-[numthreads(8, 8, 1)]
+[numthreads(WSMOD_REDUCE_GROUP_CELLS, WSMOD_REDUCE_GROUP_CELLS, 1)]
 /// One cell: the smallest and largest depth of its pixels (those inside the depth buffer).
 ///
 /// @param id  The cell's column and row.

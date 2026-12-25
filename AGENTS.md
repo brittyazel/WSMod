@@ -98,6 +98,15 @@ Each of these has hung the game or cost a day once:
 - Rebuild right before copying, and check that the DLL holds the change (`strings buildDir/version.dll | grep ...`).
   A DLL built from a stash or an older tree has been shipped to a test by mistake before.
 
+## Fixed values
+
+- Before writing a number, ask what it depends on and who else has it. What changes while the game runs is read from its
+  source (`game/day_clock` for day and night); what follows from another value is worked out from it; only what nothing
+  else sets is a number of its own. Values set apart drift apart.
+- A value that C and a shader both need goes into a header of only `#define`s and comments that both include
+  (`shading.h`, `land_sizes.h`, `shadow_sizes.h`, `beam_sizes.h`, `thread_groups.h`). After a change to a `.hlsl` file or
+  one of those, run `tools/build_shaders.py`; the host test `shaders_up_to_date` fails until then.
+
 ## Code style beyond CONTRIBUTING
 
 - Prefer explicit code over dense one-liners: named intermediates, named parameters, spelled-out steps.

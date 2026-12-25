@@ -29,6 +29,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "shadow_sizes.h"
+
 cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound it
     float4 pixel_to_uv;
     float4 uv_to_view;
@@ -36,7 +38,7 @@ cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound
 };
 
 cbuffer Light : register(b1) { // the lighting's cb1, as the game bound it
-    float4 light[15];
+    float4 light[WSMOD_LIGHT_ROWS];
 };
 
 cbuffer Filter : register(b2) {
@@ -62,12 +64,8 @@ cbuffer Filter : register(b2) {
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
-// The same for the scenery map's shadows. Its top is cut off some 25 m above the player (17 to 33: it stays at one
-// height while the player jumps), through trees far taller, and goes up and down as the player climbs: without this the
-// edge of the cut cast a shadow, a hard line on the ground, and the trees' shadows came and went on a slope.
-#define SCENERY_HEIGHT_M 14.0
-#define SCENERY_FADE_M 8.0
-// And the shadow of what is less than this far below that top fades out, wherever it falls: a trunk that reaches
+// (the same for the scenery map's shadows: WSMOD_SCENERY_HEIGHT_M and WSMOD_SCENERY_FADE_M)
+// The shadow of what is less than this far below that map's top fades out, wherever it falls: a trunk that reaches
 // through the top shades its own bark, and that shadow ended in a hard line. (The fade above stays: without it the
 // trees' shadows would change more as the player walks up and down a slope.)
 #define SCENERY_TOP_FADE_M 10.0
@@ -119,15 +117,12 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 // shadows was a line on the ground that went with the camera.
 #define GAME_FADE_IN 10.0
 
-#define BLOCK 4 // pixels each way to a texel of blocks_ps's result
 #define BLOCK_REACH_TEXELS 1.5 // how far past a block's own ground blocks_ps looks for an edge
 #define RING_TAPS 8 // and how many texels it reads further out, for the edges of wide penumbras
 #define SETTLE_REACH 2 // blocks: how far settle_ps carries a wide penumbra
 #define WIDE 0.15 // of max_radius_m: a penumbra settle_ps carries that far
 #define NARROW_TEXELS 1.9 // a disk this wide fits in the 6x6 texels round the point, which near_shadow reads
 // (8x8 for wider ones was tried: it needs so many registers that each pixel cost more, settled ones too)
-
-#define TILE 32 // texels of a map, each way, to a texel of its overview
 
 /// How shadows fade out with the distance: they are gone where its square times this is 1.
 ///
@@ -153,15 +148,15 @@ float nearer_light(const float a, const float b) {
 float nearest_ps(const float4 position : SV_Position) : SV_Target {
     float2 size;
     overview_source.GetDimensions(size.x, size.y);
-    const float2 corner = floor(position.xy) * TILE;
+    const float2 corner = floor(position.xy) * WSMOD_OVERVIEW_TILE;
     float nearest = blocked_sign > 0 ? 1 : 0;
-    if (any(corner / size > used.zw) || any((corner + TILE) / size < used.xy)) {
+    if (any(corner / size > used.zw) || any((corner + WSMOD_OVERVIEW_TILE) / size < used.xy)) {
         return nearest;
     }
     [loop]
-    for (uint y = 0; y < TILE; y += 2) {
+    for (uint y = 0; y < WSMOD_OVERVIEW_TILE; y += 2) {
         [loop]
-        for (uint x = 0; x < TILE; x += 2) {
+        for (uint x = 0; x < WSMOD_OVERVIEW_TILE; x += 2) {
             const float4 four = overview_source.Gather(plain, (corner + float2(x, y) + 1) / size);
             // (nearer_light three times over the four compiled, with fxc 8.0, into code that left x and y out)
             const float lowest = min(min(four.x, four.y), min(four.z, four.w));
@@ -384,7 +379,7 @@ Places places_at(const int2 pixel, const float3 view) {
     places.around = place_in(off_steep(ground, scenery_window.x * max(size.x, 1)), scenery_window, scenery_depth,
                              max(size.x, 1), CHARACTER_BIAS + 2 * DEPTH_STEP, STEEPEST,
                              float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
-                             float2(SCENERY_HEIGHT_M, SCENERY_FADE_M));
+                             float2(WSMOD_SCENERY_HEIGHT_M, WSMOD_SCENERY_FADE_M));
     const float slope = length(ground.slope) * ground.uv_per_m / ground.depth_per_m;
     places.around.shown *= scenery * (1 - smoothstep(EDGE_ON_FROM, EDGE_ON_TO, slope));
     places.around.cut = 1;
@@ -535,7 +530,7 @@ float block_around(const Texture2D<float> map, const Texture2D<float> overview, 
         // the furthest from the light the surface is, anywhere the search looks from the block
         const float2 reach = place.most + max(own_high - place.at.xy, place.at.xy - own_low) * place.texels;
         const float furthest = place.at.z + dot(abs(place.slope), reach) + off_m * place.depth_per_m;
-        const float2 tiles = place.texels / TILE;
+        const float2 tiles = place.texels / WSMOD_OVERVIEW_TILE;
         const int2 first = clamp(own_low * tiles, 0, tiles - 1);
         const int2 last = clamp(own_high * tiles, 0, tiles - 1);
         const float4 four = float4(overview.Load(int3(first, 0)), overview.Load(int3(last, 0)),
@@ -548,7 +543,7 @@ float block_around(const Texture2D<float> map, const Texture2D<float> overview, 
     return said;
 }
 
-/// For each block of BLOCK x BLOCK pixels and each of the maps, whether the block is wholly lit, wholly shaded or
+/// For each block of WSMOD_SHADOW_BLOCK x WSMOD_SHADOW_BLOCK pixels and each of the maps, whether the block is wholly lit, wholly shaded or
 /// neither: most are one of the first two, and cost filter_ps nothing.
 ///
 /// @param position  The block (+0.5).
@@ -556,8 +551,8 @@ float block_around(const Texture2D<float> map, const Texture2D<float> overview, 
 float4 blocks_ps(const float4 position : SV_Position) : SV_Target {
     int2 screen;
     scene_depth.GetDimensions(screen.x, screen.y);
-    const int2 corner = int2(position.xy) * BLOCK;
-    const int2 middle = min(corner + BLOCK / 2, screen - 2);
+    const int2 corner = int2(position.xy) * WSMOD_SHADOW_BLOCK;
+    const int2 middle = min(corner + WSMOD_SHADOW_BLOCK / 2, screen - 2);
     const float3 view = view_position(middle);
     const Places places = places_at(middle, view);
     const float3 normal = geometry_normal(middle, view);
@@ -567,7 +562,7 @@ float4 blocks_ps(const float4 position : SV_Position) : SV_Target {
     float nearest = -view.z;
     [unroll]
     for (int i = 0; i < 4; i++) {
-        const float3 at = view_position(min(corner + int2(i & 1, i >> 1) * (BLOCK - 1), screen - 1));
+        const float3 at = view_position(min(corner + int2(i & 1, i >> 1) * (WSMOD_SHADOW_BLOCK - 1), screen - 1));
         const float2 uv = float2(dot(float4(at, 1), light[11]), dot(float4(at, 1), light[12]));
         low = min(low, uv);
         high = max(high, uv);
@@ -802,7 +797,7 @@ float4 filter_ps(const float4 position : SV_Position) : SV_Target {
         return float4(baked, 1, 0, 0); // sky
     }
     const float3 view = view_position(pixel.xy);
-    const float3 said = blocks.Load(int3(uint2(pixel.xy) / BLOCK, 0)).xyz;
+    const float3 said = blocks.Load(int3(uint2(pixel.xy) / WSMOD_SHADOW_BLOCK, 0)).xyz;
     Shares shares = settled(said);
     float grainy = 0;
     [branch] if (is_mixed(max(said.x, max(said.y, said.z)))) {

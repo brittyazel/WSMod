@@ -1,4 +1,5 @@
 // godrays_shaders.h - compiled from godrays.hlsl by tools/build_shaders.py. Do not edit; run the script.
+// Made from: 0d109c3eecdd54725b705ddd118332a9889d3ff3e11a70f52a967dc2f7a96877
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

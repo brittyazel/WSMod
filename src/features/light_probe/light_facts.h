@@ -42,7 +42,7 @@ typedef struct {
 /// @return The part.
 [[nodiscard]] WSModLightKind wsmod_light_kind(const WSModLightDraw* draw);
 
-/// The sun and the sky. Brightnesses are 0.2126 r + 0.7152 g + 0.0722 b of the game's numbers.
+/// The sun and the sky. Brightnesses are as the eye sees them (platform/game/shading), of the game's numbers.
 typedef struct {
     float sun[3]; ///< The sun's colour.
     float sun_brightness;

@@ -1,4 +1,5 @@
 // constants_shaders.h - compiled from constants.hlsl by tools/build_shaders.py. Do not edit; run the script.
+// Made from: f5ef8dc9c28a777ae36e5b10b8869a52c83cecbe07cde81c2aa37a2a159581da
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

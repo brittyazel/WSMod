@@ -11,13 +11,12 @@
 #ifndef WSMOD_DISTANCE_RENDER_LAND_SQUARES_H
 #define WSMOD_DISTANCE_RENDER_LAND_SQUARES_H
 
+#include "land_sizes.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
-/// How long a square's side is, in metres.
-#define WSMOD_SQUARE_M 512
-/// How many squares the textures hold in each direction: land is drawn up to 2048 m away, four squares.
-#define WSMOD_SQUARES_ACROSS 10
+/// How many squares the textures hold.
 #define WSMOD_SQUARES (WSMOD_SQUARES_ACROSS * WSMOD_SQUARES_ACROSS)
 /// The longest name of a file, with its end.
 #define WSMOD_SQUARE_NAME_MAX 260

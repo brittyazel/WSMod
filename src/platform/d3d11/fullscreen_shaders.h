@@ -1,4 +1,5 @@
 // fullscreen_shaders.h - compiled from fullscreen.hlsl by tools/build_shaders.py. Do not edit; run the script.
+// Made from: 28f40683d8f73907047e29cb6e69b29517ecd96aa8dc3c13f134510689ee4017
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -9,6 +9,7 @@
 #include "pass_items.h"
 #include "raster_states.h"
 #include "scenery_age.h"
+#include "shadow_sizes.h"
 #include "shadow_switch.h"
 
 #include "../../platform/com.h"
@@ -53,9 +54,9 @@ static constexpr MapKind CHARACTERS = {
 /// The cut stays at its height while the player jumps: a branch that came into the map with each jump hid what is below
 /// it, whose shadow went away in a hard line.
 /// (The filter fades out the shadow of what is high above the ground it shades, and of what is near the cut, so that
-/// the cut does not show: SCENERY_HEIGHT_M and SCENERY_TOP_FADE_M.)
+/// the cut does not show: shadow_sizes.h, and SCENERY_TOP_FADE_M in shadow_filter.hlsl.)
 static constexpr MapKind SCENERY = {
-        .name = "scenery", .size_m = 80.0f, .edge_m = 8.0f, .above_m = 25.0f, .below_m = 75.0f, .held = true,
+        .name = "scenery", .size_m = 80.0f, .edge_m = 8.0f, .above_m = WSMOD_SCENERY_ABOVE_M, .below_m = 75.0f, .held = true,
         .flattened = false, .depth_bias = 10,
     };
 /// How far what a character holds or wears may reach out of its box.

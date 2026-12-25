@@ -12,6 +12,7 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/readback.h"
 #include "../../platform/d3d11/textures.h"
+#include "../../platform/d3d11/thread_groups.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 
@@ -23,7 +24,7 @@
 /// A cell is at least this many pixels across, so the shader has some work in each.
 static constexpr uint32_t MIN_CELL = 4;
 /// reduce_cs's thread group, in cells across and down.
-static constexpr uint32_t GROUP_SIDE = 8;
+static constexpr uint32_t GROUP_SIDE = WSMOD_REDUCE_GROUP_CELLS;
 
 /// reduce_cs's constant buffer.
 typedef struct {

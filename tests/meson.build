@@ -239,6 +239,12 @@ test('layering', find_program('bash'),
      suite : 'host'
 )
 
+# the compiled shaders: made from the .hlsl files, and the values those share with the C code, as they are now
+test('shaders_up_to_date', find_program('python3'),
+     args : [files(meson.project_source_root() / 'tools/build_shaders.py'), '--check'],
+     suite : 'host'
+)
+
 # the proxy variant that targets probe.exe instead of the game
 # renamed from 'version' to avoid colliding with the main loader target
 test_version = shared_library(

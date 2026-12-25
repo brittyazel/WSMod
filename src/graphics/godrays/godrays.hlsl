@@ -18,6 +18,9 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "beam_sizes.h"
+#include "../../platform/game/shading.h"
+
 cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound it
     float4 pixel_to_uv;
     float4 uv_to_view;
@@ -68,7 +71,6 @@ SamplerState smooth : register(s10); // bilinear, clamped
 #define SCALE 2.4 // what a strength of 1 stands for
 #define ALONG_TAPS 10 // to either side, in along_ps
 #define ALONG_APART 2.5 // and how far apart, in march_ps's pixels
-#define SHRINK 8 // march_ps's pixels, each way, to one of shrink_ps's
 #define SOFT_TAPS 12 // to either side, in across_ps and down_ps
 #define SOFT_WIDTH 5.5 // the deviation of their bell curve, in their pixels: 88 of the picture's
 
@@ -143,7 +145,7 @@ float4 march_ps(const float4 position : SV_Position) : SV_Target {
     float2 size;
     scene_depth.GetDimensions(size.x, size.y);
     const uint2 here = uint2(position.xy);
-    const float3 view = view_position(min(int2(here) * 2, int2(size) - 1));
+    const float3 view = view_position(min(int2(here) * WSMOD_BEAM_PIXELS, int2(size) - 1));
     const float distance_m = length(view);
     const float3 direction = view / distance_m;
     const float end_m = min(distance_m, reach_m);
@@ -220,13 +222,13 @@ float4 along_ps(const float4 position : SV_Position) : SV_Target {
     before.GetDimensions(size.x, size.y);
     const float4 middle = before.Load(int3(position.xy, 0));
     // on the screen beams run through the point the sun is at, or away from it
-    const float2 ray = (position.xy * 2 * pixel_to_uv.xy + pixel_to_uv.zw) * uv_to_view.xy + uv_to_view.zw;
+    const float2 ray = (position.xy * WSMOD_BEAM_PIXELS * pixel_to_uv.xy + pixel_to_uv.zw) * uv_to_view.xy + uv_to_view.zw;
     [branch]
     if (unseen(normalize(float3(ray, -1)))) {
         return middle;
     }
     const float3 sun = to_the_sun();
-    const float2 way = (sun.xy + ray * sun.z) / (uv_to_view.xy * pixel_to_uv.xy * 2);
+    const float2 way = (sun.xy + ray * sun.z) / (uv_to_view.xy * pixel_to_uv.xy * WSMOD_BEAM_PIXELS);
     // (close to that point they run every way: less far there)
     const float length_px = length(way);
     const float from_sun_px = length_px / max(abs(sun.z), 0.001);
@@ -254,7 +256,7 @@ float4 along_ps(const float4 position : SV_Position) : SV_Target {
 float2 shrink_ps(const float4 position : SV_Position) : SV_Target {
     int2 size;
     before.GetDimensions(size.x, size.y);
-    const int2 corner = int2(position.xy) * SHRINK;
+    const int2 corner = int2(position.xy) * WSMOD_BEAM_SHRINK;
     float2 sum = 0;
     [unroll]
     for (int y = 0; y < 4; y++) {
@@ -355,7 +357,7 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     const float3 sun = max(light[8].rgb, 0);
     const float brightest = max(max(sun.r, sun.g), max(sun.b, 0.001));
     // (how bright to the eye: by its strongest colour a night's deep blue moon would count for as much as the sun)
-    const float luminance = dot(sun, float3(0.2125, 0.7154, 0.0721));
+    const float luminance = dot(sun, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE));
     const float3 color = lerp(sun / brightest, 1, WHITENESS) * pow(saturate(luminance / SUN_FULL), WEAKER);
     // (where shadows are lifted, as indoors, the light is not the sun's)
     return float4(color * amount * seen * strength * SCALE * (1 - saturate(light[8].w)), 1);

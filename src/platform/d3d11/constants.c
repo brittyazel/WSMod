@@ -7,6 +7,7 @@
 
 #include "compute_state.h"
 #include "constants_shaders.h"
+#include "thread_groups.h"
 
 #include "../com.h"
 
@@ -14,7 +15,7 @@
 #include <string.h>
 
 /// The rows each of copy_cs's thread groups reads.
-static constexpr UINT ROWS_PER_GROUP = 64;
+static constexpr UINT ROWS_PER_GROUP = WSMOD_COPY_GROUP_ROWS;
 
 /// copy_cs's b1: which rows it reads.
 typedef struct {

@@ -5,27 +5,29 @@
 
 #include "light_balance.h"
 
+#include "../../platform/game/shading.h"
+
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
 
 /// The three colours' shares in the brightness.
-static constexpr float BRIGHTNESS[3] = {0.2125f, 0.7154f, 0.0721f};
+static constexpr float BRIGHTNESS[3] = {WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE};
 /// How much bluer than red and green, as a share of the blue, light has to be to be all moonlight. (Celestion's is .63
 /// against .18.)
 static constexpr float MOON_BLUE = 0.3f;
 
 // What FUN_140262d50 multiplies the nine numbers by for the shaders: the even part; y, z and x; then xy, yz, zz, zx and
 // xx - yy, where the zz number takes a third of itself off the even part, so that its average is 0.
-static constexpr float EVEN = 0.28209481f;
-static constexpr float ACROSS = 0.32573500f; // y and x with the other sign
-static constexpr float PAIR = 0.27313712f; // yz and zx with the other sign
-static constexpr float DEPTH_SQUARED = 0.23654369f;
-static constexpr float DIFFERENCE = 0.13656856f;
+static constexpr float EVEN = WSMOD_SKY_EVEN;
+static constexpr float ACROSS = WSMOD_SKY_ACROSS; // y and x with the other sign
+static constexpr float PAIR = WSMOD_SKY_PAIR; // yz and zx with the other sign
+static constexpr float DEPTH_SQUARED = WSMOD_SKY_DEPTH_SQUARED;
+static constexpr float DIFFERENCE = WSMOD_SKY_DIFFERENCE;
 
 /// What the sun has to give a surface facing it in place of 1 from the sky: the sky's light goes through a material's
 /// sky colour (0.92 for most), the sun's through its curve (0.83 there, for the middle one of the game's 69 materials).
-static constexpr float SUN_FOR_SKY = 0.92f / 0.83f;
+static constexpr float SUN_FOR_SKY = WSMOD_MATERIAL_SKY / WSMOD_MATERIAL_SUN;
 // the light on what faces the sun (or moon), in the sun's measure: up to the first it is night, from the second on day
 // (Celestion: 0.6 at midnight, 1.5 at noon)
 static constexpr float NIGHT_LIGHT = 0.6f;

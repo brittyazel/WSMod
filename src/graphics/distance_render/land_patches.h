@@ -10,14 +10,10 @@
 #ifndef WSMOD_DISTANCE_RENDER_LAND_PATCHES_H
 #define WSMOD_DISTANCE_RENDER_LAND_PATCHES_H
 
+#include "land_sizes.h"
+
 #include <stddef.h>
 
-/// The most patches there are, and how many steps one has in each direction.
-#define WSMOD_MOST_PATCHES 2048
-#define WSMOD_PATCH_STEPS 16
-
-/// How far from the player the game draws land at all, in metres.
-constexpr float WSMOD_LAND_END_M = 2048.0f;
 
 /// What they are chosen by. Distances are in metres.
 typedef struct {

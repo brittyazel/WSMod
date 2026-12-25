@@ -16,6 +16,7 @@
 #      only its own folder's features (startup.c is what puts the lists together).
 # "Features" in rules 1, 2, 3 and 5 means all four folders.
 #   5. src/proxy/ knows neither core nor features: it goes through src/startup.h, the one file that uses both.
+# A shader's includes go by the same rules.
 # Exits non-zero and lists each offending line if a rule is broken.
 #
 # SPDX-License-Identifier: MIT
@@ -36,7 +37,7 @@ report() {
 }
 
 # 0. no include by a path from the repository root
-if hits=$(grep -rnE "${INCLUDE}\"(\./)*src/" src --include='*.[ch]'); then
+if hits=$(grep -rnE "${INCLUDE}\"(\./)*src/" src --include='*.[ch]' --include='*.hlsl'); then
     report "include project headers relative to the file, not as \"src/...\":" "$hits"
 fi
 
@@ -46,7 +47,7 @@ if hits=$(grep -nE "${INCLUDE}(${WINDOWS_HEADER}|\"(\.\./)*(platform|core|featur
 fi
 
 # 2. platform must not depend on core or features
-if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features|fixes|performance|graphics)/" src/platform/*.[ch] src/platform/*/*.[ch]); then
+if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(core|features|fixes|performance|graphics)/" src/platform/*.[ch] src/platform/*/*.[ch] src/platform/*/*.hlsl); then
     report "src/platform/ must not include anything from src/core/ or a feature:" "$hits"
 fi
 
@@ -60,7 +61,7 @@ fi
 
 # 4. a feature may reach only core, platform and utils (and its own files): anything else going up a folder is
 #    another feature
-if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] src/fixes/*/*.[ch] src/performance/*/*.[ch] src/graphics/*/*.[ch] | grep -vE "\"\.\./\.\./(core|platform|utils)/"); then
+if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] src/fixes/*/*.[ch] src/performance/*/*.[ch] src/graphics/*/*.[ch] src/performance/*/*.hlsl src/graphics/*/*.hlsl | grep -vE "\"\.\./\.\./(core|platform|utils)/"); then
     report "a feature in src/features/<name>/, src/fixes/<name>/, src/performance/<name>/ or src/graphics/<name>/ must not include another feature (only its own files, core, platform, utils):" "$hits"
 fi
 if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/registry.[ch] src/fixes/registry.[ch] src/performance/registry.[ch] src/graphics/registry.[ch] | grep -vE "\"\.\./core/"); then

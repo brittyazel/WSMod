@@ -11,6 +11,9 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "../../platform/d3d11/thread_groups.h"
+#include "../../platform/game/shading.h"
+
 // the light, the bloom and (one variant) the colour-grading table, in the game's slots
 Texture2D<float4> light_texture : register(t0);
 Texture2D<float4> bloom_texture : register(t1);
@@ -95,7 +98,7 @@ float brightest(float3 rgb) {
 // @return The colour, not cut off.
 float3 grade(float3 light, float2 uv) {
     float3 color = pow(clamp(light, 0, light_limit), light_power) + bloom_texture.Sample(bloom_sampler, uv).rgb;
-    const float luminance = dot(color, float3(0.2125, 0.7154, 0.0721));
+    const float luminance = dot(color, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE));
     const float3 grey = luminance * grey_tint.rgb;
     color = (color - grey) * saturation + grey;
     color = (color - contrast_middle) * contrast + contrast_middle;
@@ -195,7 +198,7 @@ float4 bloom_ps(Input input) : SV_Target {
 // @return The pixel.
 float4 sky_haze_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Target {
     const float3 sky = min(color.rgb, 1.5);
-    const float pale = smoothstep(PALE_FROM, PALE_FULL, dot(sky, float3(0.2125, 0.7154, 0.0721)));
+    const float pale = smoothstep(PALE_FROM, PALE_FULL, dot(sky, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE)));
     return float4(sky * lerp(1, sky_brightness, pale), color.a);
 }
 
@@ -249,7 +252,7 @@ float4 world_graded_show_ps(Input input) : SV_Target {
 //
 // @param pixel  The pixel.
 // @param index  The pixel's number in its group.
-[numthreads(16, 16, 1)]
+[numthreads(WSMOD_CLIP_GROUP_PIXELS, WSMOD_CLIP_GROUP_PIXELS, 1)]
 void clip_cs(uint3 pixel : SV_DispatchThreadID, uint index : SV_GroupIndex) {
     if (index < COUNTERS) {
         group_counts[index] = 0;

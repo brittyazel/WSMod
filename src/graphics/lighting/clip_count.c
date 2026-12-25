@@ -12,6 +12,7 @@
 #include "../../platform/d3d11/compute_state.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/readback.h"
+#include "../../platform/d3d11/thread_groups.h"
 #include "../../platform/log.h"
 #include "../../utils/interval.h"
 
@@ -20,7 +21,7 @@
 static constexpr uint64_t COUNT_EVERY_MS = 1000;
 static constexpr uint64_t LOG_EVERY_MS = 10000;
 static constexpr size_t READBACK_SLOTS = 4;
-static constexpr UINT GROUP_SIDE = 16; // clip_cs's numthreads
+static constexpr UINT GROUP_SIDE = WSMOD_CLIP_GROUP_PIXELS;
 
 static_assert(sizeof(WSModClipCounts) == 8 * 4, "clip_cs writes eight 32-bit values");
 

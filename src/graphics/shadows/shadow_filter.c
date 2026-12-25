@@ -8,6 +8,7 @@
 
 #include "shadow_cost.h"
 #include "shadow_filter_shaders.h"
+#include "shadow_sizes.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fullscreen.h"
@@ -80,11 +81,6 @@ typedef struct {
     bool holds;
     unsigned drawing; ///< The drawing of the map it was made from (WSModShadowFilterMap's).
 } Overview;
-
-/// Texels of a map, each way, to a texel of its overview (shadow_filter.hlsl's TILE).
-#define OVERVIEW_TILE 32
-/// Pixels, each way, to a texel of blocks_ps's result (its BLOCK).
-#define BLOCK_PIXELS 4
 
 static struct {
     bool made;
@@ -209,8 +205,8 @@ static bool have_textures(const UINT width, const UINT height) {
     g_res.shadow_fresh = false;
     g_res.width = width;
     g_res.height = height;
-    const UINT blocks_wide = (width + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
-    const UINT blocks_high = (height + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
+    const UINT blocks_wide = (width + WSMOD_SHADOW_BLOCK - 1) / WSMOD_SHADOW_BLOCK;
+    const UINT blocks_high = (height + WSMOD_SHADOW_BLOCK - 1) / WSMOD_SHADOW_BLOCK;
     constexpr DXGI_FORMAT block_format = DXGI_FORMAT_R8G8B8A8_UNORM;
     const bool made = wsmod_d3d11_make_drawn(g_device, block_format, blocks_wide, blocks_high, &g_res.block_target[0],
                                              &g_res.block_view[0]) &&
@@ -325,13 +321,13 @@ static ID3D11ShaderResourceView* overview_of(ID3D11DeviceContext* c, Overview* o
     UINT width = 0;
     UINT height = 0;
     wsmod_d3d11_view_size((ID3D11View*)map->view, &width, &height);
-    const UINT size = width / OVERVIEW_TILE;
+    const UINT size = width / WSMOD_OVERVIEW_TILE;
     if (!size || !have_overview(overview, size)) {
         return nullptr;
     }
     // the search reaches this many of the map's texels, and a bilinear comparison one more
     const float reach = FILTER_MAX_RADIUS_M / map->size_m * (float)width + 2.0f;
-    OverviewSettings settings = {.spread = (int32_t)ceilf(reach / (float)OVERVIEW_TILE)};
+    OverviewSettings settings = {.spread = (int32_t)ceilf(reach / (float)WSMOD_OVERVIEW_TILE)};
     memcpy(settings.used, map->used, sizeof settings.used);
     ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.overview_settings, 0, nullptr, &settings, 0, 0);
     wsmod_d3d11_fullscreen_size(c, size, size);
@@ -398,8 +394,8 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
         ID3D11DeviceContext_PSSetShaderResources(c, 11, 4, views);
         // which blocks are wholly lit or shaded, then that carried on where a penumbra is wide, then the filter for the
         // rest: each reads the one before as t15
-        const UINT blocks_wide = (g_res.width + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
-        const UINT blocks_high = (g_res.height + BLOCK_PIXELS - 1) / BLOCK_PIXELS;
+        const UINT blocks_wide = (g_res.width + WSMOD_SHADOW_BLOCK - 1) / WSMOD_SHADOW_BLOCK;
+        const UINT blocks_high = (g_res.height + WSMOD_SHADOW_BLOCK - 1) / WSMOD_SHADOW_BLOCK;
         ID3D11RenderTargetView* const targets[3] = {
                 g_res.block_target[0], g_res.block_target[1], g_res.shadow_target,
             };

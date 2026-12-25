@@ -8,14 +8,13 @@
 #include <math.h>
 #include <string.h>
 
-/// The square that starts at the middle of the world, and how many there are at most in each direction.
-static constexpr int32_t MIDDLE = 64;
+/// How many squares there are at most in each direction.
 static constexpr int32_t MOST = 128;
 
 /// Counted from the middle of the world.
 WSModSquare wsmod_square_at(const float x, const float z) {
     const WSModSquare square = {
-            .column = MIDDLE + (int32_t)floorf(x / WSMOD_SQUARE_M), .row = MIDDLE + (int32_t)floorf(z / WSMOD_SQUARE_M),
+            .column = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(x / WSMOD_SQUARE_M), .row = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(z / WSMOD_SQUARE_M),
         };
     return square;
 }
@@ -23,8 +22,8 @@ WSModSquare wsmod_square_at(const float x, const float z) {
 /// The first whose far side is within reach, so that the squares lie evenly around the camera.
 void wsmod_squares_around(const float x, const float z, WSModSquare* first) {
     constexpr float half = WSMOD_SQUARES_ACROSS / 2.0f;
-    first->column = MIDDLE + (int32_t)floorf(x / WSMOD_SQUARE_M - half + 0.5f);
-    first->row = MIDDLE + (int32_t)floorf(z / WSMOD_SQUARE_M - half + 0.5f);
+    first->column = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(x / WSMOD_SQUARE_M - half + 0.5f);
+    first->row = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(z / WSMOD_SQUARE_M - half + 0.5f);
 }
 
 /// The rest of a division that is never below 0.
