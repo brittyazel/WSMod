@@ -174,6 +174,14 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   was sharper, and with the second no fold in a sheet of grass showed, but together they were grainy in the game, with
   fine lines through the dark parts. A test scene of thin blades did not show it: use wide sheets.
 
+- **The game's own lookup for the walls that grass comes out of** (2026-12-25, `foliage`'s `wall_guard`). A prop can
+  give its solid triangles in a box (`FUN_140379840`, slot 13 of its table, with the kinds `0x40`), which would
+  replace the reading of models and buildings in `solid_shape` and half of `wall_guard`. Both were run side by side in
+  the game over 348 squares of ground, with 30 props and 11,600 triangles each. They leave out the same plants: 11 of
+  1,044,431 differ. But the lookup took 1.9 ms a square, 14 ms in the worst frame, on the main thread, where it has to
+  stay as it marks triangles in data that is shared; listing the props there takes 0.007 ms, and the rest is a
+  worker's. That one would have had 2.2 ms a square in place of 2.9. Do not retry unless it can run on a worker.
+
 ## Startup and the window
 
 - **Starting the game without command-line arguments.** The game needs `/auth` as its first argument (no program
