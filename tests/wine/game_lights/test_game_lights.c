@@ -441,11 +441,12 @@ int main() {
     (void)sky_of(0, painted, 3, 1.0f);
     (void)lit_as_is(g_outdoors);
     CHECK(lamp() == 0.5f && !lit_as_is(g_room) && g_written[SUN] < 0.37f && g_written[SUN] > 0.35f);
+    CHECK(wsmod_game_lights_day() == 1.0f); // and that is what the rest is told
     g_outdoor_share = -1.0f;
 
     wsmod_game_lights_set(nullptr); // as when the device is replaced
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);
-    CHECK(g_said_sun == 0.0f);
+    CHECK(g_said_sun == 0.0f && wsmod_game_lights_day() == 0.0f);
     test_room_glow();
     return check_report();
 }

@@ -141,7 +141,8 @@ WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
 }
 
 /// Percentages become shares of white. A start of 100 becomes one no colour reaches: the curve has no room at 1.
-WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original) {
+WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original,
+                                                const float day) {
     WSModLightingConstants constants = {
             .highlight_start = NO_LIMIT, .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
         };
@@ -153,7 +154,8 @@ WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* opti
     }
     constants.light_limit = NO_LIMIT;
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;
-    constants.sky_brightness = (float)options->sky_brightness_percent / 100.0f;
+    const float by_day = (float)options->sky_brightness_percent / 100.0f;
+    constants.sky_brightness = by_day * day + (1.0f - day);
     constants.keep_hue = (float)options->keep_hue_percent / 100.0f;
     return constants;
 }

@@ -315,3 +315,8 @@ void wsmod_game_lights_set(const WSModLightBalance* balance) {
         wsmod_outdoor_light_say(nullptr);
     }
 }
+
+/// That of the last frame's lights.
+float wsmod_game_lights_day() {
+    return daylight_known() ? g_daylight : 0.0f;
+}

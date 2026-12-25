@@ -35,7 +35,7 @@ cbuffer settings : register(b12) {
     float highlight_start; // colours whose brightest channel is above this are rolled off
     float light_limit; // the light is cut off at this before the bloom is added
     float bloom_limit; // the brightest light the bloom is given, 1 to 4
-    float sky_brightness; // what a sky as bright as white is multiplied by
+    float sky_brightness; // what a sky as bright as white is multiplied by at this hour: 1 at night
     float keep_hue; // how much of its hue a colour above highlight_start keeps, 0 to 1
     float3 not_used;
 };
@@ -47,9 +47,9 @@ static const float WHITENING_START = 2.0;
 // the brightest light the bloom's 8-bit pictures can hold: their alpha is (brightness - 1) / 3
 static const float BLOOM_MOST = 4.0;
 
-// how bright a sky is to the eye at night, and by day
-static const float NIGHT_SKY = 0.2;
-static const float DAY_SKY = 0.7;
+// a bit of sky as bright as this to the eye gets none of sky_brightness, and from the second on all of it
+static const float PALE_FROM = 0.2;
+static const float PALE_FULL = 0.7;
 
 // above this, 8 bits would have rounded down to white (half a step of 1/255 above it)
 static const float WHITE = 1.0 + 0.5 / 255.0;
@@ -188,15 +188,15 @@ float4 bloom_ps(Input input) : SV_Target {
 // SkyPS: the sky behind its clouds (#0), and the picture of it the haze takes its colour from (#1)
 //
 // The game's sky is as bright as white by day, so nothing on it can be brighter: its clouds hardly show. The brighter
-// it is to the eye, the more of sky_brightness it gets: a night's sky, though a strong blue, nearly stays.
+// it is to the eye, the more of sky_brightness it gets. Whether it is day is not told by that: it is in sky_brightness.
 //
 // @param position  Not used.
 // @param color     The sky's colour, and for #1 its alpha.
 // @return The pixel.
 float4 sky_haze_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Target {
     const float3 sky = min(color.rgb, 1.5);
-    const float day = smoothstep(NIGHT_SKY, DAY_SKY, dot(sky, float3(0.2125, 0.7154, 0.0721)));
-    return float4(sky * lerp(1, sky_brightness, day), color.a);
+    const float pale = smoothstep(PALE_FROM, PALE_FULL, dot(sky, float3(0.2125, 0.7154, 0.0721)));
+    return float4(sky * lerp(1, sky_brightness, pale), color.a);
 }
 
 // SkyPS#0, whose alpha is 0

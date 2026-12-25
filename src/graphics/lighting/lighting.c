@@ -74,7 +74,8 @@ static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
 static WSModLightingOptions g_options; // from the settings
 static WSModLightingOptions g_in_use; // the same, or as debug_tune's file has them
 static ID3D11PixelShader* g_shaders[SHADER_COUNT]; // drawn in place of the game's; nullptr: could not be made
-static ID3D11Buffer* g_settings; // the constants for g_in_use
+static ID3D11Buffer* g_settings; // the constants for g_in_use, at g_day
+static float g_day; // how much of a day it is in them
 static ID3D11Buffer* g_original; // the constants for the game's own picture
 static WSModFileSwitch g_off_switch;
 static WSModFileSwitch g_lamps_switch; // the lamps alone
@@ -111,15 +112,15 @@ static bool shader_drawn(ID3D11DeviceContext* c, uint32_t* which) {
     return wsmod_d3d11_mark_drawn(&g_shader_cache, c, &SHADER_GUID, which, sizeof *which);
 }
 
-/// Makes a buffer of the shaders' constants, which never change.
+/// Makes a buffer of the shaders' constants.
 ///
 /// @param device    The game's device.
 /// @param original  For the game's own picture instead of the settings.
 /// @return The buffer, or nullptr if it cannot be made (logged).
 static ID3D11Buffer* make_constants(ID3D11Device* device, const bool original) {
-    const WSModLightingConstants constants = wsmod_lighting_constants(&g_in_use, original);
+    const WSModLightingConstants constants = wsmod_lighting_constants(&g_in_use, original, g_day);
     const D3D11_BUFFER_DESC desc = {
-            .ByteWidth = sizeof constants, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
+            .ByteWidth = sizeof constants, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
     const D3D11_SUBRESOURCE_DATA data = {.pSysMem = &constants};
     ID3D11Buffer* buffer = nullptr;
@@ -148,19 +149,15 @@ static void set_lights() {
     wsmod_room_glow_set(glow_ours ? (float)g_in_use.room_glow_start_percent / 100.0f : 0.0f);
 }
 
-/// Makes the shaders' constants again after debug_tune's file changed the settings in use. If that fails the last ones
-/// stay.
+/// Writes the shaders' constants again after the settings in use or the day changed.
 ///
 /// @param c  The game's immediate context.
-static void remake_constants(ID3D11DeviceContext* c) {
-    ID3D11Device* device = nullptr;
-    ID3D11DeviceContext_GetDevice(c, &device);
-    ID3D11Buffer* made = make_constants(device, false);
-    WSMOD_RELEASE(device);
-    if (made) {
-        WSMOD_RELEASE(g_settings);
-        g_settings = made;
+static void renew_constants(ID3D11DeviceContext* c) {
+    if (!g_settings) {
+        return;
     }
+    const WSModLightingConstants constants = wsmod_lighting_constants(&g_in_use, false, g_day);
+    ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_settings, 0, nullptr, &constants, 0, 0);
 }
 
 /// Once a frame, at the last colour pass: looks for the off switches' files and debug_tune's, and whether the player is
@@ -197,7 +194,12 @@ static void frame_lit(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light, c
     }
     if (g_options.debug_tune && wsmod_lighting_tune(now_ms, &g_options, &g_in_use)) {
         set_lights();
-        remake_constants(c);
+        renew_constants(c);
+    }
+    const float day = wsmod_game_lights_day();
+    if (day != g_day) {
+        g_day = day;
+        renew_constants(c);
     }
     wsmod_clip_count_frame(light, desc->Width, desc->Height);
 }

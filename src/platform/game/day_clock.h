@@ -13,7 +13,9 @@
 #ifndef WSMOD_GAME_DAY_CLOCK_H
 #define WSMOD_GAME_DAY_CLOCK_H
 
-/// The world's hours at which the sun comes up and goes down while the clock is stretched.
+/// The world's hours at which the sun comes up and goes down while the clock is stretched, and only then: they are for
+/// the feature that stretches it. Without it the game's day is longer than its night, so whatever else goes by day and
+/// night asks wsmod_day_clock_day, which holds either way, also when the feature is turned off while the game runs.
 constexpr float WSMOD_SUNRISE = 6.0f;
 constexpr float WSMOD_SUNSET = 18.0f;
 

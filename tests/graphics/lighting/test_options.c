@@ -107,8 +107,8 @@ static void test_lights() {
         balance.sun_shine == 2.5f &&
         balance.lamp_day == 0.0f &&
         balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
-        wsmod_lighting_constants(&options, false).sky_brightness == 0.6f &&
-        wsmod_lighting_constants(&options, false).keep_hue == 0.4f);
+        wsmod_lighting_constants(&options, false, 1.0f).sky_brightness == 0.6f &&
+        wsmod_lighting_constants(&options, false, 1.0f).keep_hue == 0.4f);
 }
 
 /// debug_tune's text: what it has is changed and the rest stays; with a mistake (a value out of range, a key that does
@@ -132,16 +132,22 @@ static void test_tune() {
 /// curve would divide by 0; and the game's own picture cut off at white everywhere, whatever is set.
 static void test_constants() {
     const WSModLightingOptions options = {.highlight_start_percent = 75, .bloom_limit_percent = 250};
-    const WSModLightingConstants constants = wsmod_lighting_constants(&options, false);
+    const WSModLightingConstants constants = wsmod_lighting_constants(&options, false, 1.0f);
     CHECK(constants.highlight_start == 0.75f && constants.bloom_limit == 2.5f && constants.light_limit > 65504.0f);
 
     const WSModLightingOptions no_roll_off = {.highlight_start_percent = 100, .bloom_limit_percent = 100};
-    const WSModLightingConstants cut = wsmod_lighting_constants(&no_roll_off, false);
+    const WSModLightingConstants cut = wsmod_lighting_constants(&no_roll_off, false, 1.0f);
     CHECK(cut.highlight_start > 65504.0f && cut.bloom_limit == 1.0f && cut.light_limit > 65504.0f);
 
-    const WSModLightingConstants original = wsmod_lighting_constants(&options, true);
+    const WSModLightingConstants original = wsmod_lighting_constants(&options, true, 1.0f);
     CHECK(original.highlight_start > 65504.0f && original.bloom_limit == 1.0f && original.sky_brightness == 1.0f &&
         original.light_limit == 1.0f);
+
+    // a bright sky is dimmed by the day alone, however bright the night's is
+    const WSModLightingOptions dimmed = {.sky_brightness_percent = 50};
+    CHECK(wsmod_lighting_constants(&dimmed, false, 1.0f).sky_brightness == 0.5f);
+    CHECK(wsmod_lighting_constants(&dimmed, false, 0.5f).sky_brightness == 0.75f);
+    CHECK(wsmod_lighting_constants(&dimmed, false, 0.0f).sky_brightness == 1.0f);
 }
 
 /// Runs every test.

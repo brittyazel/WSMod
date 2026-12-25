@@ -127,17 +127,19 @@ static void before_sky(uint8_t* sky) {
     }
 }
 
+/// How many hours what shows only against a dark sky takes to come after sunset, and to go again.
+static constexpr float TWILIGHT_HOURS = 2.0f;
+
 /// How much of the night there is for what is made more solid in it. By day all stays as faint as the game has it, in a
 /// bright sky.
 ///
 /// @param hour  0 to 24.
 /// @return 0 by day to 1 by night.
 static float night_at(const float hour) {
-    static constexpr float TAKES = 2.0f;
     if (hour >= WSMOD_SUNRISE && hour < WSMOD_SUNSET) {
-        return fmaxf(1.0f - (hour - WSMOD_SUNRISE) / TAKES, 0.0f);
+        return fmaxf(1.0f - (hour - WSMOD_SUNRISE) / TWILIGHT_HOURS, 0.0f);
     }
-    return hour >= WSMOD_SUNSET ? fminf((hour - WSMOD_SUNSET) / TAKES, 1.0f) : 1.0f;
+    return hour >= WSMOD_SUNSET ? fminf((hour - WSMOD_SUNSET) / TWILIGHT_HOURS, 1.0f) : 1.0f;
 }
 
 /// How much of the nebulas there is. The game brings them in while the sky is still light, and against that the dark
@@ -146,12 +148,12 @@ static float night_at(const float hour) {
 /// @param hour  0 to 24.
 /// @return 0 to 1.
 static float nebula_share(const float hour) {
-    static constexpr float COMES = -5.75f; // hours from midnight
-    static constexpr float GOES = 3.75f;
-    static constexpr float TAKES = 2.0f;
+    static constexpr float CLEAR_OF_DAY = 0.25f; // hours after sunset and before sunrise without any
+    static constexpr float COMES = WSMOD_SUNSET + CLEAR_OF_DAY - 24.0f; // from midnight
+    static constexpr float GOES = WSMOD_SUNRISE - CLEAR_OF_DAY - TWILIGHT_HOURS;
     const float from_midnight = wsmod_orbit_from_midnight(hour);
-    const float in = fmaxf(fminf((from_midnight - COMES) / TAKES, 1.0f), 0.0f);
-    const float out = fmaxf(fminf((from_midnight - GOES) / TAKES, 1.0f), 0.0f);
+    const float in = fmaxf(fminf((from_midnight - COMES) / TWILIGHT_HOURS, 1.0f), 0.0f);
+    const float out = fmaxf(fminf((from_midnight - GOES) / TWILIGHT_HOURS, 1.0f), 0.0f);
     const float share = in * (1.0f - out);
     return share * share * (3.0f - 2.0f * share);
 }

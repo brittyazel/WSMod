@@ -48,7 +48,7 @@ typedef struct {
     float highlight_start; ///< Colours whose brightest channel is above this are rolled off.
     float light_limit; ///< The light is cut off at this before the bloom is added.
     float bloom_limit; ///< The brightest light the bloom is given, 1 to 4.
-    float sky_brightness; ///< What a sky as bright as white is multiplied by.
+    float sky_brightness; ///< What a sky as bright as white is multiplied by at this hour: 1 at night.
     float keep_hue; ///< How much of its hue a colour above highlight_start keeps, 0 to 1.
     float unused[3];
 } WSModLightingConstants;
@@ -142,7 +142,9 @@ typedef struct {
 ///
 /// @param options   The settings.
 /// @param original  Give the game's own picture instead: light, bloom and colours cut off at white, whatever is set.
+/// @param day       How much of a day it is, 0 to 1: a night's sky stays as bright as it is.
 /// @return The constants.
-[[nodiscard]] WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, bool original);
+[[nodiscard]] WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, bool original,
+                                                              float day);
 
 #endif
