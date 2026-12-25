@@ -146,23 +146,8 @@ void wsmod_hook_list_add([[maybe_unused]] WSModHookList* list, const uint32_t rv
     }
 }
 
-typedef void KeepBright(void* helper, void* targets, float from, float power);
-static KeepBright* g_keep_bright; ///< The hook, as installed.
-static float g_glows_from; ///< What the game's function was given last.
-
-/// The game's: keeps from what light on there is a glow. Every other argument must have come through.
-static void real_keep_bright(void* helper, void* targets, const float from, const float power) {
-    CHECK(helper == g_room && targets == g_window && power == 0.8f);
-    g_glows_from = from;
-}
-
-/// Hands out those that are hooked by themselves: the sky's (platform/game/sky_set) and the glow's.
+/// Hands out the one that is hooked by itself: the sky's (platform/game/sky_set).
 bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
-    if (rva == 0x2584d0) {
-        g_keep_bright = (KeepBright*)detour;
-        *original = (void*)real_keep_bright;
-        return true;
-    }
     CHECK(rva == 0x7d3560);
     g_set_sky = (SetSky*)detour;
     *original = (void*)real_set_sky;
@@ -329,41 +314,41 @@ static float sky_haze() {
 typedef enum { OUTDOORS, MINE, HALL } Place;
 
 static float g_outdoors_glow = 0.5f; ///< From what light on things glow outdoors.
-static bool g_skies_worked_out; ///< The game works the skies out before each picture.
 
-/// Has the game make the glow of a picture between two places: a mine that glows from 0.05 on, a hall from 0.7 on and
-/// the outdoors from g_outdoors_glow on.
+/// Has the game work the skies of a frame out while the camera goes from one place to another, and mixes from what
+/// light on things glow by their shares, as it does: a mine that glows from 0.05 on, a hall from 0.7 on and the
+/// outdoors, two skies of a half each, from g_outdoors_glow on.
 ///
-/// @param to      Where the camera is.
-/// @param from    Where it was.
-/// @param share   How much of the first there is.
-/// @param worlds  Whether the picture is the world's.
-/// @return From what light on it glows.
-static float glows_from(const Place to, const Place from, const float share, const bool worlds) {
+/// @param to    Where the camera is.
+/// @param from  Where it was.
+/// @param in    How much of the first there is.
+/// @return From what light on the picture glows.
+static float glows_from(const Place to, const Place from, const float in) {
     const float LIGHTS[3] = {g_outdoors_glow, 0.05f, 0.7f};
-    static alignas(8) uint8_t lights[3][0x30];
     static alignas(8) uint8_t room_skies[3][0xa80];
     static alignas(8) uint8_t skies[0x10c0];
-    for (size_t i = 0; i < 3; i++) {
-        memcpy(room_skies[i] + 0xa7c, &LIGHTS[i], sizeof LIGHTS[i]);
-        put(lights[i] + 0x28, room_skies[i]);
-        put(room_skies[i] + 0x18, skies);
-    }
-    const float games = LIGHTS[to] * share + LIGHTS[from] * (1.0f - share);
-    memcpy(skies + 0x10bc, &games, sizeof games);
     put(g_worlds[0] + 0x120, skies);
-    if (g_skies_worked_out) { // the outdoors' too while a room's lies over it, in two halves
-        constexpr float half = 0.5f;
-        memcpy(room_skies[OUTDOORS] + 0x50, &half, sizeof half);
-        g_set_sky(room_skies[MINE], 0);
-        g_set_sky(room_skies[OUTDOORS], 0);
-        g_set_sky(room_skies[OUTDOORS], 0);
+    const float rooms = (to != OUTDOORS ? in : 0.0f) + (from != OUTDOORS ? 1.0f - in : 0.0f);
+    float glow = 0.0f;
+    for (size_t place = 3; place-- > 0;) { // the rooms' before the outdoors'
+        const float here = (place == to ? in : 0.0f) + (place == from ? 1.0f - in : 0.0f);
+        const bool outdoors = place == OUTDOORS;
+        const float half = 0.5f;
+        const float room = rooms > 0.0f ? here / rooms : 0.0f;
+        const float none = 0.0f;
+        memcpy(room_skies[place] + 0x50, outdoors ? &half : &none, sizeof half);
+        memcpy(room_skies[place] + 0x54, outdoors ? &none : &room, sizeof room);
+        put(room_skies[place] + 0x18, skies);
+        for (int again = 0; again < (outdoors ? 2 : 1); again++) {
+            memcpy(room_skies[place] + 0xa7c, &LIGHTS[place], sizeof LIGHTS[place]); // the game sets it each time
+            g_set_sky(room_skies[place], 0);
+        }
+        float light;
+        memcpy(&light, room_skies[place] + 0xa7c, sizeof light);
+        glow += light * (outdoors ? 1.0f - rooms : rooms * room);
     }
-    put(g_worlds[0] + 0xa48, to == OUTDOORS ? nullptr : lights[to]);
-    put(g_worlds[0] + 0xa50, from == OUTDOORS ? nullptr : lights[from]);
-    memcpy(g_worlds[0] + 0xa58, &share, sizeof share);
-    g_keep_bright(g_room, g_window, worlds ? games : 0.01f, 0.8f);
-    return g_glows_from;
+    wsmod_room_glow_frame_end();
+    return glow;
 }
 
 /// Whether two numbers are the same but for rounding.
@@ -371,29 +356,59 @@ static bool same(const float a, const float b) {
     return fabsf(a - b) < 1e-5f;
 }
 
-/// In rooms, and only there, light must be as bright to glow as outdoors at the time. It changes with the game's fade, without a
-/// step, and a room that asks for more keeps that.
+/// From what light on things glow in a sky.
+///
+/// @param sky  The sky.
+/// @return It.
+static float glow_of(const uint8_t* sky) {
+    float from;
+    memcpy(&from, sky + 0xa7c, sizeof from);
+    return from;
+}
+
+/// In rooms, and only there, light must be as bright to glow as outdoors at the time. It changes with the game's fade,
+/// without a step, and a room that asks for more keeps that.
 static void test_room_glow() {
     g_world = g_worlds[0];
-    CHECK(wsmod_room_glow_install() && g_keep_bright);
-    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f, true), 0.05f)); // not asked for yet
+    CHECK(wsmod_room_glow_install());
+    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.05f)); // not asked for yet
+    static uint8_t other_skies[0x10c0]; // the outdoors of another world is not this one's
+    put(g_worlds[0] + 0x120, other_skies);
+    static alignas(8) uint8_t other[0xa80];
+    constexpr float one = 1.0f;
+    constexpr float low = 0.01f;
+    memcpy(other + 0x54, &one, sizeof one);
+    memcpy(other + 0xa7c, &low, sizeof low);
+    put(other + 0x18, other_skies);
     wsmod_room_glow_set(0.8f);
-    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f, true), 0.05f)); // nothing known of the outdoors yet
-    g_skies_worked_out = true;
-    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f, true), 0.4f));
-    CHECK(same(glows_from(MINE, OUTDOORS, 0.0f, true), 0.5f));
-    CHECK(same(glows_from(MINE, OUTDOORS, 0.5f, true), 0.45f)); // half way in ...
-    CHECK(same(glows_from(OUTDOORS, MINE, 0.5f, true), 0.45f)); // ... and out
-    CHECK(same(glows_from(HALL, MINE, 0.5f, true), 0.55f)); // from room to room
-    CHECK(same(glows_from(HALL, OUTDOORS, 1.0f, true), 0.7f));
-    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f, false), 0.01f)); // a picture in a window of the interface
-    CHECK(same(glows_from(OUTDOORS, OUTDOORS, 1.0f, true), 0.5f));
+    g_set_sky(other, 0);
+    CHECK(glow_of(other) == low); // nothing known of its outdoors yet
+    (void)glows_from(MINE, OUTDOORS, 1.0f);
+    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.4f));
+    CHECK(same(glows_from(MINE, OUTDOORS, 0.0f), 0.5f));
+    CHECK(same(glows_from(MINE, OUTDOORS, 0.5f), 0.45f)); // half way in ...
+    CHECK(same(glows_from(OUTDOORS, MINE, 0.5f), 0.45f)); // ... and out
+    CHECK(same(glows_from(HALL, MINE, 0.5f), 0.55f)); // from room to room
+    CHECK(same(glows_from(HALL, OUTDOORS, 1.0f), 0.7f));
+    CHECK(same(glows_from(OUTDOORS, OUTDOORS, 1.0f), 0.5f));
+    g_set_sky(other, 0);
+    CHECK(glow_of(other) == low); // a sky in a window of the interface
+    static alignas(8) uint8_t third[0xa80]; // one of the game's third kind
+    memcpy(third + 0x58, &one, sizeof one);
+    memcpy(third + 0xa7c, &low, sizeof low);
+    memcpy(third + 0x18, g_worlds[0] + 0x120, sizeof(void*));
+    g_set_sky(third, 0);
+    CHECK(glow_of(third) == low);
     g_outdoors_glow = 0.125f; // at midnight
-    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f, true), 0.1f));
+    (void)glows_from(MINE, OUTDOORS, 1.0f);
+    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.1f));
     g_outdoors_glow = 0.02f; // more glows outdoors than in the room
-    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f, true), 0.05f));
+    (void)glows_from(MINE, OUTDOORS, 1.0f);
+    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.05f));
+    g_outdoors_glow = 0.5f;
+    (void)glows_from(MINE, OUTDOORS, 1.0f);
     wsmod_room_glow_set(0.0f);
-    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f, true), 0.05f));
+    CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.05f));
 }
 
 /// Runs the test.

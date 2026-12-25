@@ -192,6 +192,7 @@ static void frame_lit(ID3D11DeviceContext* c) {
         set_lights();
         renew_constants(c);
     }
+    wsmod_room_glow_frame_end();
     const float day = wsmod_game_lights_day();
     if (day != g_day) {
         g_day = day;

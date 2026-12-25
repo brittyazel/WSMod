@@ -60,6 +60,14 @@ float wsmod_sky_outdoor_share(const uint8_t* sky) {
     return share;
 }
 
+/// The share in the middle layer (FUN_1403726d0 sets it from the scene's fade between rooms).
+float wsmod_sky_room_share(const uint8_t* sky) {
+    static constexpr size_t SKY_MIDDLE_LAYER = 0x54;
+    float share;
+    memcpy(&share, sky + SKY_MIDDLE_LAYER, sizeof share);
+    return share;
+}
+
 /// One of its fields.
 const uint8_t* wsmod_sky_file(const uint8_t* sky) {
     static constexpr size_t SKY_FILE = 0x8;
