@@ -12,8 +12,9 @@
 #   3. src/core/ is the machinery: it never includes a Windows header (every call into Windows goes through
 #      src/platform/) and never includes a feature (startup.c is what uses them).
 #   4. src/features/<name>/, src/fixes/<name>/, src/performance/<name>/ and src/graphics/<name>/ are separate from
-#      each other: a feature includes only its own files, core, platform and utils, never another feature. Each folder's registry.c lists
-#      only its own folder's features (startup.c is what puts the lists together).
+#      each other: a feature includes only its own files, core, platform, utils and other people's code in libs/, never
+#      another feature. Each folder's registry.c lists only its own folder's features (startup.c is what puts the
+#      lists together).
 # "Features" in rules 1, 2, 3 and 5 means all four folders.
 #   5. src/proxy/ knows neither core nor features: it goes through src/startup.h, the one file that uses both.
 # A shader's includes go by the same rules.
@@ -59,10 +60,10 @@ if hits=$(grep -nE "${INCLUDE}\"(\.\./)*(features|fixes|performance|graphics)/" 
     report "src/core/ must not include a feature (startup.c is what uses them):" "$hits"
 fi
 
-# 4. a feature may reach only core, platform and utils (and its own files): anything else going up a folder is
+# 4. a feature may reach only core, platform, utils and libs/ (and its own files): anything else going up a folder is
 #    another feature
-if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] src/fixes/*/*.[ch] src/performance/*/*.[ch] src/graphics/*/*.[ch] src/performance/*/*.hlsl src/graphics/*/*.hlsl | grep -vE "\"\.\./\.\./(core|platform|utils)/"); then
-    report "a feature in src/features/<name>/, src/fixes/<name>/, src/performance/<name>/ or src/graphics/<name>/ must not include another feature (only its own files, core, platform, utils):" "$hits"
+if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/*/*.[ch] src/fixes/*/*.[ch] src/performance/*/*.[ch] src/graphics/*/*.[ch] src/performance/*/*.hlsl src/graphics/*/*.hlsl | grep -vE "\"\.\./\.\./((core|platform|utils)|\.\./libs)/"); then
+    report "a feature in src/features/<name>/, src/fixes/<name>/, src/performance/<name>/ or src/graphics/<name>/ must not include another feature (only its own files, core, platform, utils, libs/):" "$hits"
 fi
 if hits=$(grep -nE "${INCLUDE}\"\.\./" src/features/registry.[ch] src/fixes/registry.[ch] src/performance/registry.[ch] src/graphics/registry.[ch] | grep -vE "\"\.\./core/"); then
     report "a registry lists only its own folder's features (startup.c puts the lists together):" "$hits"

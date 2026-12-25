@@ -103,8 +103,14 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
 
 ## Graphics
 
-- **Post-process antialiasing (SMAA, with CMAA2 as a fallback).** SMAA replaced the game's FXAA draw and worked, but
-  showed no visible improvement over FXAA. Never committed. Retry only with a reason it would look different.
+- **SMAA in place of the game's FXAA** (2026-12-15 and 2026-12-25). It worked both times, never on top of FXAA. The
+  second time it could be switched against FXAA, CMAA2 and no smoothing while the game ran: at 3440x1440 the maintainer
+  could not tell it from FXAA. On a drawn picture its error against the same drawn 64 times as finely was 2.0 of 255, CMAA2's
+  2.2, FXAA's 4.2; it took 0.15 ms of the GPU, the other two 0.11. So CMAA2 was kept (`cmaa2`). What helped both: edges
+  found by colour, not only brightness, and mixing light, not the stored numbers. None of them helps against shimmer in
+  motion: that takes more than one frame (TAA) or a larger picture (supersampling).
+- **MSAA** (2026-12-25, not tried). The game lights its picture from several others (colour, normals, depth); with MSAA
+  each would hold several samples a pixel, and every shader of the game's that reads them would have to be replaced.
 - **Snapping the shadow map to whole texels** (2026-12-17, tried twice). Rounding the map's zoom and offset to keep
   shadow edges from crawling as the camera moves rounded the maintainer's usual zoom down to x1.00: about 2.7 cm a
   texel instead of about 2 cm, visibly softer. No edge crawl was seen without it. Retry only if crawl is seen.

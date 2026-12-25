@@ -72,6 +72,14 @@ SHADERS = [
         ('color_ps', 'ps_5_0', 'godrays_color_ps'),
         ('add_ps', 'ps_5_0', 'godrays_add_ps'),
     ]),
+    ('src/graphics/cmaa2/cmaa2.hlsl', 'src/graphics/cmaa2/cmaa2_shaders.h', [
+        ('take_ps', 'ps_5_0', 'cmaa2_take_ps'),
+        ('give_ps', 'ps_5_0', 'cmaa2_give_ps'),
+        ('EdgesColor2x2CS', 'cs_5_0', 'cmaa2_edges_cs'),
+        ('ComputeDispatchArgsCS', 'cs_5_0', 'cmaa2_arguments_cs'),
+        ('ProcessCandidatesCS', 'cs_5_0', 'cmaa2_candidates_cs'),
+        ('DeferredColorApply2x2CS', 'cs_5_0', 'cmaa2_apply_cs'),
+    ]),
     ('src/performance/occlusion_cull/occlusion_cull.hlsl', 'src/performance/occlusion_cull/occlusion_cull_shaders.h', [
         ('reduce_cs', 'cs_5_0', 'occlusion_cull_reduce_cs'),
     ]),
@@ -103,13 +111,15 @@ def compile_one(source, entry, profile, folder):
 
 def whole_text(path):
     """Takes the `path` of a .hlsl file or a header and returns its text as the compiler sees it: without comments and
-    with what it includes put in, each run of blanks as one."""
-    text = open(path, encoding='utf-8').read()
+    with what it includes put in, each run of blanks as one. An include that is not there stays a line: a library may
+    have one in a part that is switched off (the compiler stops at any other)."""
+    text = open(path, encoding='utf-8', errors='replace').read()
     text = re.sub(r'/\*.*?\*/|//[^\n]*', '', text, flags=re.S)
     lines = []
     for line in text.split('\n'):
         found = re.match(r'\s*#\s*include\s*"([^"]+)"', line)
-        lines.append(whole_text(os.path.join(os.path.dirname(path), found[1])) if found else ' '.join(line.split()))
+        included = os.path.join(os.path.dirname(path), found[1]) if found else ''
+        lines.append(whole_text(included) if os.path.exists(included) else ' '.join(line.split()))
     return '\n'.join(line for line in lines if line)
 
 

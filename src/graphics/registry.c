@@ -5,6 +5,7 @@
 
 #include "registry.h"
 
+#include "cmaa2/cmaa2.h"
 #include "distance_render/distance_render.h"
 #include "foliage/foliage.h"
 #include "godrays/godrays.h"
@@ -26,12 +27,14 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
         &wsmod_distance_render_feature,
+        &wsmod_cmaa2_feature,
     };
 
 // The sections of a new settings.ini under the GRAPHICS banner: the one players notice most first.
 static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_shadows_feature,
         &wsmod_ssao_feature,
+        &wsmod_cmaa2_feature,
         &wsmod_terrain_fine_detail_feature,
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,

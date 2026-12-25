@@ -6,14 +6,14 @@
 # and what each feature does at start-up.
 # Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
-# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE
+# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE
 # (Meson passes the built files: meson test -C buildDir --suite wine)
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
 set -euo pipefail
-[ $# -eq 19 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE" >&2; exit 2; }
+[ $# -eq 20 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
 ROUTER_TEST=$(realpath "$5"); HOOKS_TEST=$(realpath "$6"); POSES_TEST=$(realpath "$7"); VIEW_TEST=$(realpath "$8"); BLOBS_TEST=$(realpath "$9")
 PREDICATION_TEST=$(realpath "${10}"); PASS_RUN_TEST=$(realpath "${11}")
@@ -25,6 +25,7 @@ NAMES_TEST=$(realpath "${16}")
 LIGHTS_TEST=$(realpath "${17}")
 BEAMS_TEST=$(realpath "${18}")
 FILES_TEST=$(realpath "${19}")
+CMAA2_TEST=$(realpath "${20}")
 mkdir -p "$4"; DIR=$(realpath "$4")
 
 NM=x86_64-w64-mingw32-nm
@@ -99,6 +100,9 @@ expect "game/pass_run: its own tests pass"                "$DIR/pass_run.txt" "a
 (wine "$GBUFFER_TEST" || true) | tr -d '\r' > "$DIR/lighting_gbuffer.txt"
 cat "$DIR/lighting_gbuffer.txt"
 expect "d3d11/lighting_gbuffer: its own tests pass"       "$DIR/lighting_gbuffer.txt" "all tests passed"
+(wine "$CMAA2_TEST" || true) | tr -d '\r' > "$DIR/cmaa2_passes.txt"
+cat "$DIR/cmaa2_passes.txt"
+expect "cmaa2/cmaa2_passes: its own tests pass"      "$DIR/cmaa2_passes.txt" "all tests passed"
 (wine "$BEAMS_TEST" || true) | tr -d '\r' > "$DIR/beam_passes.txt"
 cat "$DIR/beam_passes.txt"
 expect "godrays/beam_passes: its own tests pass"         "$DIR/beam_passes.txt" "all tests passed"
@@ -163,8 +167,8 @@ expect "diagnostics.ini has an [event_tracer] section"    "$DIAGNOSTICS" "[event
 expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sender_tracer]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -11 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper args_fixer shadows ssao terrain_fine_detail foliage lighting distance_render godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -12 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper args_fixer shadows ssao cmaa2 terrain_fine_detail foliage lighting distance_render godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
@@ -204,6 +208,7 @@ expect_not "off by default: packet_log hooked nothing" "$DIR/wsmod.log"  "packet
 expect_first_setting "diagnostics.ini default: message_injector starts with enabled = no" "$DIAGNOSTICS" message_injector "enabled = no"
 expect_first_setting "settings.ini default: ssao starts with enabled = yes" "$SETTINGS" ssao "enabled = yes"
 expect_first_setting "settings.ini default: shadows starts with enabled = yes" "$SETTINGS" shadows "enabled = yes"
+expect_first_setting "settings.ini default: cmaa2 starts with enabled = yes" "$SETTINGS" cmaa2 "enabled = yes"
 expect_first_setting "settings.ini default: terrain_fine_detail starts with enabled = yes" "$SETTINGS" terrain_fine_detail "enabled = yes"
 expect_first_setting "settings.ini default: foliage starts with enabled = yes" "$SETTINGS" foliage "enabled = yes"
 expect_first_setting "diagnostics.ini default: light_probe starts with enabled = no" "$DIAGNOSTICS" light_probe "enabled = no"
@@ -422,7 +427,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[cmaa2]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"

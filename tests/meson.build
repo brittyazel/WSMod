@@ -91,6 +91,8 @@ host_tests = [
      files(src / 'performance/texture_jobs/light_job.c')],
     ['texture_jobs/options', 'performance/texture_jobs/test_options.c',
      files(src / 'performance/texture_jobs/options.c')],
+    ['cmaa2/fxaa_shaders', 'graphics/cmaa2/test_fxaa_shaders.c',
+     files(src / 'graphics/cmaa2/fxaa_shaders.c')],
     ['parallel_draws/building', 'performance/parallel_draws/test_building.c',
      files(src / 'performance/parallel_draws/building.c')],
     ['parallel_draws/options', 'performance/parallel_draws/test_options.c',
@@ -399,6 +401,14 @@ test_beam_passes = executable(
     build_by_default : false
 )
 
+# the test of what cmaa2's steps read and write, on a stand-in Direct3D
+test_cmaa2_passes = executable(
+    'test_cmaa2_passes', 'wine/cmaa2_passes/test_cmaa2_passes.c', 'support/check.c',
+    files(src / 'graphics/cmaa2/cmaa2_passes.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -414,11 +424,13 @@ if wine.found()
         args : [probe, test_version, example_mod, meson.current_build_dir() / 'wine_work', test_router,
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names, test_game_lights, test_beam_passes, test_file_switches],
+                   test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
+                test_cmaa2_passes],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
-                   test_asset_names, test_game_lights, test_beam_passes, test_file_switches],
+                   test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
+                test_cmaa2_passes],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

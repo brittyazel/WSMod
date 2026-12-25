@@ -168,6 +168,9 @@ fixes_sources = files(
 # src/features/. Its registry.c is the one place that lists them all.
 graphics_sources = files(
     'src/graphics/registry.c',
+    'src/graphics/cmaa2/cmaa2.c',
+    'src/graphics/cmaa2/cmaa2_passes.c',
+    'src/graphics/cmaa2/fxaa_shaders.c',
     'src/graphics/distance_render/bc1.c',
     'src/graphics/distance_render/distance_render.c',
     'src/graphics/distance_render/far_land.c',

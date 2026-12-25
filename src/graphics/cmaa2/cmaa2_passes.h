@@ -1,0 +1,45 @@
+// cmaa2_passes - CMAA2's shaders and buffers, and its passes on the game's picture
+//
+// CMAA2 (Intel, 2018) works in compute shaders: it lists the pixels at edges, looks along each edge for its shape, and
+// writes only the pixels that change. All on the thread that renders; what it needs is made at the first picture, and
+// again when its size changes.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_CMAA2_PASSES_H
+#define WSMOD_CMAA2_PASSES_H
+
+#define COBJMACROS
+#include <windows.h>
+#include <d3d11_1.h>
+
+/// Call when the game makes its device.
+///
+/// @param device    The device.
+/// @param context1  The immediate context's ID3D11DeviceContext1, or nullptr.
+void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1);
+
+/// Call to work out the smoothed picture. What the game has bound is put back.
+///
+/// @param c        The immediate context.
+/// @param picture  The picture.
+/// @param width    Its width, in pixels.
+/// @param height   Its height.
+/// @return False if something could not be made (logged once).
+[[nodiscard]] bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* c, ID3D11ShaderResourceView* picture, UINT width,
+                                               UINT height);
+
+/// Call after wsmod_cmaa2_passes_work_out, before a draw of the game's that covers its target pixel for pixel with the
+/// picture bound at t0: binds the result.
+///
+/// @param c  The immediate context.
+/// @return The pixel shader to make the draw with. wsmod_cmaa2_passes_unbind is due after it.
+[[nodiscard]] ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* c);
+
+/// Call after that draw: puts back what was bound.
+///
+/// @param c  The immediate context.
+void wsmod_cmaa2_passes_unbind(ID3D11DeviceContext* c);
+
+#endif
