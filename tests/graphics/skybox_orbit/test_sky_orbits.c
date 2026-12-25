@@ -344,7 +344,7 @@ int main() {
     wsmod_orbit_direction(light, from);
     CHECK(near(from[0], to_light[0], 1e-3f) && near(from[1], to_light[1], 1e-3f));
     CHECK(wsmod_sky_orbits_shown());
-    // a morning sun, 10 degrees up in the game: weaker from higher up; the moon's light keeps its strength
+    // a morning sun, 10 degrees up in the game: weaker from higher up; the moon's light too
     static const float games_color[3] = {1.43f, 1.09f, 1.02f};
     static const float low[2] = {10.0f, 53.0f};
     float color[3];
@@ -353,7 +353,7 @@ int main() {
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
     (void)work_out();
     memcpy(color, g_sky + 0x9b0, sizeof color);
-    const float strength = wsmod_orbit_sun_strength(sinf(10.0f * 3.14159265f / 180.0f), to_light[1]);
+    const float strength = wsmod_orbit_light_strength(sinf(10.0f * 3.14159265f / 180.0f), to_light[1]);
     CHECK(strength < 0.6f && near(color[0], 1.43f * strength, 1e-3f) && near(color[2], 1.02f * strength, 1e-3f));
     memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
     memcpy(g_sky + 0x9d0, low, sizeof low);
@@ -361,7 +361,10 @@ int main() {
     wsmod_orbit_stand(WSMOD_ORBIT_MOON, 23.0f, 0.0f, to_moonlight);
     wsmod_sky_orbits_set(nullptr, 23.0f, to_moonlight);
     (void)work_out();
-    CHECK(memcmp(g_sky + 0x9b0, games_color, sizeof games_color) == 0);
+    memcpy(color, g_sky + 0x9b0, sizeof color);
+    const float moon = wsmod_orbit_light_strength(sinf(10.0f * 3.14159265f / 180.0f), to_moonlight[1]);
+    CHECK(moon < 0.5f && near(color[0], 1.43f * moon, 1e-3f) && near(color[2], 1.02f * moon, 1e-3f));
+    memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
     // while the sun hands over to the moon its light is weaker as before, though it is evening by the clock
     float to_last_sun[3];
     wsmod_orbit_stand(WSMOD_ORBIT_SUN, 17.9f, 0.0f, to_last_sun);
@@ -371,7 +374,7 @@ int main() {
     wsmod_sky_orbits_set(nullptr, 18.02f, to_last_sun);
     (void)work_out();
     memcpy(color, g_sky + 0x9b0, sizeof color);
-    CHECK(near(color[0], 1.43f * wsmod_orbit_sun_strength(sinf(10.0f * 3.14159265f / 180.0f), 0.4226f), 1e-2f));
+    CHECK(near(color[0], 1.43f * wsmod_orbit_light_strength(sinf(10.0f * 3.14159265f / 180.0f), 0.4226f), 1e-2f));
     memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
     // and with none said it is where the game has it
     const float games_light[2] = {45.0f, 45.0f};

@@ -30,9 +30,9 @@ static constexpr float SUN_FOR_SKY = 0.92f / 0.83f;
 // (Celestion: 0.6 at midnight, 1.5 at noon)
 static constexpr float NIGHT_LIGHT = 0.6f;
 static constexpr float DAY_LIGHT = 1.4f;
-/// A night's sky keeps at least this much light, all round: with it Algoroc's nights, bright ones (0.57 in the game),
-/// were chosen in the game. Celestion's have less already (0.24) and stay as they are.
-static constexpr float NIGHT_SKY_LEAST = 0.245f;
+/// A night's sky keeps at least this much light, all round. Bright nights (Algoroc's are 0.57 in the game) come down to
+/// it, dark ones (Celestion's, 0.24) a part of the way: at 0.10 those were too dark. Chosen in the game.
+static constexpr float NIGHT_SKY_LEAST = 0.2f;
 // A lamp's block, in bytes: its kind (0-2 shine from a point, 3 and 4 light a box), its strength, and how far away it
 // is at full strength and gone.
 static constexpr size_t LAMP_KIND = 0x48;

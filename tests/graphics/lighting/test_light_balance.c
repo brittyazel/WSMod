@@ -347,7 +347,7 @@ static void test_dark_night() {
             memcpy(block, before, sizeof block);
             wsmod_balance_sun(block, &less);
             const float by_the_light = asked[a] + (1.0f - asked[a]) * day;
-            const float least = fminf(0.245f / strengths[i], 1.0f);
+            const float least = fminf(0.2f / strengths[i], 1.0f);
             for (unsigned colour = 0; colour < 3; colour++) {
                 const float kept = wsmod_sky_light(block, colour, up) / wsmod_sky_light(with_all, colour, up);
                 CHECK(fabsf(kept - fmaxf(by_the_light, least)) < 0.001f);

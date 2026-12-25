@@ -28,14 +28,6 @@ typedef enum {
 /// @return It.
 [[nodiscard]] WSModOrbit wsmod_orbit_up(float hour);
 
-/// Call to know which of the two a light comes from: while one hands over to the other it is still the last one's for a
-/// while.
-///
-/// @param to_light  The way to it. It may stand higher than the sun or moon does.
-/// @param hour      0 to 24.
-/// @return The nearer one.
-[[nodiscard]] WSModOrbit wsmod_orbit_of_light(const float to_light[3], float hour);
-
 /// Call to know whether the clock was set, not only running, from one frame to the next.
 ///
 /// @param last  The hour of the last frame, 0 to 24.
@@ -87,13 +79,14 @@ void wsmod_orbit_on_suns_circle(float past_top, float to[3]);
 /// @param matrix   Receives its matrix.
 void wsmod_orbit_dome(const float angles[2], float degrees, float matrix[16]);
 
-/// Call to learn how much of the sun's light to keep when it stands higher than the game had it. A morning's is half as
-/// strong again as noon's, made for a sun 10 degrees up that hardly touches the ground: from 40 it washed all out.
+/// Call to learn how much of the sun's or moon's light to keep when it stands higher than the game had it. A morning's
+/// is half as strong again as noon's, made for a sun 10 degrees up that hardly touches the ground: from 40 it washed all
+/// out. Celestion's moon, 20 degrees up in the game, gave the ground nearly three times the light from overhead.
 ///
 /// @param games_up  The sine of the height the game had it at.
 /// @param up        That of the height it shines from.
 /// @return The share, 1 if it does not stand higher.
-[[nodiscard]] float wsmod_orbit_sun_strength(float games_up, float up);
+[[nodiscard]] float wsmod_orbit_light_strength(float games_up, float up);
 
 /// Call to learn which of the game's hours a sky is to look like.
 ///

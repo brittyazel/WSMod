@@ -241,12 +241,12 @@ static void test_leapt() {
 
 /// The sun's light where it stands higher than the game's.
 static void test_strength() {
-    CHECK(wsmod_orbit_sun_strength(0.5f, 0.5f) == 1.0f && wsmod_orbit_sun_strength(0.5f, 0.42f) == 1.0f);
+    CHECK(wsmod_orbit_light_strength(0.5f, 0.5f) == 1.0f && wsmod_orbit_light_strength(0.5f, 0.42f) == 1.0f);
     // a morning's: neither the ground as bright as from above nor what faces the sun as dim as the ground asks for
-    const float morning = wsmod_orbit_sun_strength(0.174f, 0.64f);
+    const float morning = wsmod_orbit_light_strength(0.174f, 0.64f);
     CHECK(near(morning, 0.521f, 1e-3f));
-    CHECK(near(wsmod_orbit_sun_strength(0.64f, 0.906f), 0.84f, 1e-3f)); // noon
-    CHECK(wsmod_orbit_sun_strength(-0.2f, 0.5f) == 0.0f && wsmod_orbit_sun_strength(0.0f, 0.0f) == 1.0f);
+    CHECK(near(wsmod_orbit_light_strength(0.64f, 0.906f), 0.84f, 1e-3f)); // noon
+    CHECK(wsmod_orbit_light_strength(-0.2f, 0.5f) == 0.0f && wsmod_orbit_light_strength(0.0f, 0.0f) == 1.0f);
 }
 
 int main() {
@@ -260,25 +260,5 @@ int main() {
     test_angles();
     test_far();
     test_dome();
-    // a light is the sun's or the moon's by where it stands, held 25 degrees up at least: at 6 and 18 the last one's
-    // goes on for a while
-    for (int i = 0; i < 240; i++) {
-        const float hour = 0.1f * (float)i;
-        for (int k = 0; k < 2; k++) {
-            const WSModOrbit orbit = k == 0 ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON;
-            float to[3];
-            wsmod_orbit_stand(orbit, hour, 0.0f, to);
-            if (to[1] < -0.02f) {
-                continue;
-            }
-            const float level = hypotf(to[0], to[2]);
-            if (to[1] < 0.4226f) {
-                to[0] *= 0.9063f / level;
-                to[1] = 0.4226f;
-                to[2] *= 0.9063f / level;
-            }
-            CHECK(wsmod_orbit_of_light(to, hour) == orbit);
-        }
-    }
     return check_report();
 }

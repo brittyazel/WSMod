@@ -39,7 +39,6 @@ static float g_hour;
 static float g_inner_hour; ///< Where on its circle the inner ring is: it does not start anew each day.
 static bool g_turned_light; ///< The light on things is to come from g_light_angles.
 static float g_light_angles[2];
-static WSModOrbit g_light_of; ///< Which of the two that is.
 static uint32_t g_games_seconds; // the manager's time, put back after
 static bool g_changed_seconds;
 static constexpr unsigned SHOWN_FOR = 60; ///< Frames.
@@ -188,26 +187,23 @@ static void make_solid(uint8_t* place, const float solid) {
     memcpy(place + WSMOD_SKY_MODEL_ALPHA, &alpha, sizeof alpha);
 }
 
-/// Has the light on things come from where shadows are cast from. The sun's is made weaker where it stands higher than
-/// the game had it; the moon's is fine as it is.
+/// Has the light on things come from where shadows are cast from, weaker where that is higher than the game had it.
 ///
 /// @param sky  The sky, with the game's light for its hour.
 static void turn_light(uint8_t* sky) {
-    if (g_light_of == WSMOD_ORBIT_SUN) {
-        float games[2];
-        float from[3];
-        float to[3];
-        float color[3];
-        memcpy(games, sky + SKY_LIGHT_ANGLES, sizeof games);
-        memcpy(color, sky + SKY_LIGHT_COLOR, sizeof color);
-        wsmod_orbit_direction(games, from);
-        wsmod_orbit_direction(g_light_angles, to);
-        const float strength = wsmod_orbit_sun_strength(from[1], to[1]);
-        for (int k = 0; k < 3; k++) {
-            color[k] *= strength;
-        }
-        memcpy(sky + SKY_LIGHT_COLOR, color, sizeof color);
+    float games[2];
+    float from[3];
+    float to[3];
+    float color[3];
+    memcpy(games, sky + SKY_LIGHT_ANGLES, sizeof games);
+    memcpy(color, sky + SKY_LIGHT_COLOR, sizeof color);
+    wsmod_orbit_direction(games, from);
+    wsmod_orbit_direction(g_light_angles, to);
+    const float strength = wsmod_orbit_light_strength(from[1], to[1]);
+    for (int k = 0; k < 3; k++) {
+        color[k] *= strength;
     }
+    memcpy(sky + SKY_LIGHT_COLOR, color, sizeof color);
     memcpy(sky + SKY_LIGHT_ANGLES, g_light_angles, sizeof g_light_angles);
 }
 
@@ -405,7 +401,6 @@ void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* t
     g_turned_light = to_light != nullptr;
     if (to_light) {
         wsmod_orbit_angles(to_light, g_light_angles);
-        g_light_of = wsmod_orbit_of_light(to_light, hour);
     }
     if (scene) {
         wsmod_sky_things_measure(scene);
