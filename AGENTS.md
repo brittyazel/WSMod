@@ -86,6 +86,11 @@ Each of these has hung the game or cost a day once:
   drawing, held back by a leftover warm-up.
 - When a precise check replaces a heuristic (a delay, a frame count, a retry), delete the heuristic in the same
   commit, or say in the commit why it stays. That warm-up was one: it outlived the check that replaced it.
+- Before building something, ask whether the game already does it: look in the decompiled client for a function, a value
+  or a path of its own to call or change. Sorting two lists without jobs took two hooks and a thread, until it was seen
+  that the game sorts short lists that way itself and one jump in each function keeps it from doing so with long ones.
+- Ask the question from the side that has less to go through. Grass coming out of walls was first looked for tuft by
+  tuft; going by the walls, and which grass each has in it, took a fraction of the time.
 - Before proposing an optimisation or a graphics change, read [docs/tried-and-dropped.md](docs/tried-and-dropped.md),
   and `git log` for the area: many ideas were measured and dropped, and the list says when one is worth retrying.
 
