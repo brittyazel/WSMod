@@ -10,11 +10,11 @@
 #include "haze_hook.h"
 #include "land_ground.h"
 
-#include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 
 #define COBJMACROS
@@ -73,13 +73,8 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (!g_on || !g_land_known) {
         return nullptr;
     }
-    ID3D11PixelShader* bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
-    uint32_t mark = 0;
-    if (!wsmod_d3d11_mark_cached(&g_shader_cache, (ID3D11DeviceChild*)bound, &SHADER_GUID, &mark, sizeof mark)) {
-        mark = 0;
-    }
-    WSMOD_RELEASE(bound);
+    uint32_t mark = 0; // for any other shader
+    (void)wsmod_d3d11_mark_drawn(&g_shader_cache, c, &SHADER_GUID, &mark, sizeof mark);
     if (mark == MARK_FOG) {
         g_fog_laid = true;
         return nullptr;
@@ -117,7 +112,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("distance_render: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
-    const bool in_world = wsmod_scene_view_player() != nullptr;
+    const bool in_world = wsmod_world_player() != nullptr;
     g_on = !g_off_switch.on && in_world;
     const bool land = wsmod_far_land_frame_end(g_on);
     if (!in_world) {

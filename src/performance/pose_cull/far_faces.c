@@ -8,8 +8,9 @@
 #include "face_turns.h"
 
 #include "../../platform/files.h"
+#include "../../platform/game/character_list.h"
 #include "../../platform/game/image.h"
-#include "../../platform/game/scene_view.h"
+#include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 
@@ -30,8 +31,6 @@ static constexpr uint8_t WORLD_CALL_BYTES[] = {0xff, 0x90, 0x58, 0x01, 0x00, 0x0
 /// out with.
 static constexpr size_t BODY_MODEL = 0x128;
 static constexpr size_t BODY_FACE_WEIGHT = 0xc68;
-/// Where a model keeps its place in the world (the last row of its matrix).
-static constexpr size_t MODEL_PLACE = 0x80;
 
 /// Past this from the camera, in metres, a face waits for its turn...
 static constexpr float FAR_METRES = 40.0f;
@@ -63,13 +62,13 @@ static atomic_ullong g_left_out;
 static bool is_far(const uint8_t* body) {
     const uint8_t* model;
     memcpy(&model, body + BODY_MODEL, sizeof model);
-    const uint8_t* scene = wsmod_scene_view_world();
+    const uint8_t* scene = wsmod_world_scene();
     if (!model || !scene) {
         return false;
     }
     float place[3];
     float eye[3];
-    memcpy(place, model + MODEL_PLACE, sizeof place);
+    memcpy(place, model + WSMOD_MODEL_PLACE, sizeof place);
     memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
     float squared = 0.0f;
     for (int axis = 0; axis < 3; axis++) {

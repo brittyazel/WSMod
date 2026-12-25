@@ -185,12 +185,9 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun*
     }
 
     // the finished occlusion (t2) into its target, whose texture may be the normals'
-    const D3D11_VIEWPORT viewport = {
-            .Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height, .MaxDepth = 1.0f,
-        };
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &viewport);
+    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
     ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 1, run->sky_only ? &g_res.sky_only : &g_res.settings);
-    ID3D11DeviceContext_OMSetRenderTargets(c, 1, &run->out, nullptr);
+    wsmod_d3d11_set_targets(c, 1, &run->out, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.finished_view);
     if (over_added_light) {
         ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &run->before);

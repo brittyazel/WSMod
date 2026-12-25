@@ -55,4 +55,17 @@ void wsmod_dxbc_checksum(const void* bytecode, size_t size, uint8_t out[16]);
 /// @param size      Its size in bytes, at least WSMOD_DXBC_HEADER_SIZE.
 void wsmod_dxbc_seal(void* bytecode, size_t size);
 
+/// The size of a container's checksum, in bytes.
+#define WSMOD_DXBC_CHECKSUM_SIZE 16
+
+/// Call to tell a shader by its checksum, which no two shaders share.
+///
+/// @param bytecode  The container. May be nullptr.
+/// @param size      Its size in bytes.
+/// @param known     The checksums of the shaders known.
+/// @param count     How many.
+/// @return Which of them it is; -1 for none.
+[[nodiscard]] int wsmod_dxbc_which(const void* bytecode, size_t size, const uint8_t known[][WSMOD_DXBC_CHECKSUM_SIZE],
+                                   size_t count);
+
 #endif

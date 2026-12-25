@@ -96,6 +96,30 @@ typedef struct {
 /// @return True when the file was there (and has been deleted).
 [[nodiscard]] bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, uint64_t now_ms);
 
+/// The most of a file's text that is kept, with its end.
+#define WSMOD_FILE_TEXT_SIZE 1024
+
+/// A small text file in the install folder that is read while the game runs, to try values: looked at once an interval.
+typedef struct {
+    WSModFileSwitch file; ///< `on` is not used.
+    char text[WSMOD_FILE_TEXT_SIZE]; ///< What was in it when last read; empty if it is not there, or too long.
+} WSModFileText;
+
+/// Call once to set one up. Its text is empty at first.
+///
+/// @param file         The file.
+/// @param relative     Its path, relative to the game's folder.
+/// @param interval_ms  How often to look at it, at most.
+/// @return False if the path cannot be made (it is then never there).
+[[nodiscard]] bool wsmod_file_text_init(WSModFileText* file, const char* relative, uint64_t interval_ms);
+
+/// Call as often as you like: reads the file when an interval has passed.
+///
+/// @param file    The file.
+/// @param now_ms  The time now, in milliseconds (GetTickCount64).
+/// @return True when `text` is another than it was.
+[[nodiscard]] bool wsmod_file_text_changed(WSModFileText* file, uint64_t now_ms);
+
 /// What a watched switch does each time its file appears: called on the watcher's own thread.
 ///
 /// @param context  What was passed to wsmod_file_switch_watch.

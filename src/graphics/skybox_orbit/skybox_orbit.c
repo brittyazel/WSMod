@@ -10,9 +10,9 @@
 
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
-#include "../../platform/game/image.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/sky_light.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 
 #include <math.h>
@@ -21,10 +21,6 @@
 
 #define OFF_SWITCH_PATH "wsmod\\skybox_orbit_off"
 static constexpr uint64_t SWITCH_INTERVAL_MS = 1000;
-
-/// The world object (a pointer to it), and its time of day in seconds.
-static constexpr uint32_t WORLD_RVA = 0xc65898;
-static constexpr size_t WORLD_CLOCK = 0x72c0;
 
 static WSModFileSwitch g_off_switch;
 static uint64_t g_last_ms;
@@ -35,12 +31,12 @@ static float g_last_hour;
 /// @param hour  Receives it, 0 to 24.
 /// @return False if there is no world.
 static bool world_hour(float* hour) {
-    const uint8_t* const* world = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));
-    if (!world || !*world) {
+    const uint8_t* world = wsmod_world();
+    if (!world) {
         return false;
     }
     float seconds;
-    memcpy(&seconds, *world + WORLD_CLOCK, sizeof seconds);
+    memcpy(&seconds, world + WSMOD_WORLD_CLOCK, sizeof seconds);
     *hour = fmodf(seconds / 3600.0f, 24.0f);
     return true;
 }
@@ -101,7 +97,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     }
     float cast_from[3];
     const bool turned = wsmod_sky_light_cast_from(cast_from);
-    wsmod_sky_orbits_set(wsmod_scene_view_world(), hour, turned ? cast_from : nullptr);
+    wsmod_sky_orbits_set(wsmod_world_scene(), hour, turned ? cast_from : nullptr);
 }
 
 // (once the device is another no frame is reported, but the game goes on working its sky out)

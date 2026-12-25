@@ -85,6 +85,16 @@ bool wsmod_d3d11_mark_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* obje
     return cache->found;
 }
 
+/// The context keeps the shader, and the cache holds a reference of its own.
+bool wsmod_d3d11_mark_drawn(WSModD3D11MarkCache* cache, ID3D11DeviceContext* context, const GUID* guid, void* value,
+                            const UINT size) {
+    ID3D11PixelShader* bound = nullptr;
+    ID3D11DeviceContext_PSGetShader(context, &bound, nullptr, nullptr);
+    const bool found = wsmod_d3d11_mark_cached(cache, (ID3D11DeviceChild*)bound, guid, value, size);
+    WSMOD_RELEASE(bound);
+    return found;
+}
+
 /// The cache's interface for the last object; otherwise read, and kept (without a reference: the object holds one,
 /// and the cache holds the object).
 IUnknown* wsmod_d3d11_mark_interface_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object, const GUID* guid) {

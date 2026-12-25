@@ -6,6 +6,7 @@
 #include "ring_shape.h"
 
 #include "../../platform/game/image.h"
+#include "../../platform/game/sky_models.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
@@ -31,7 +32,6 @@ static BuildModel build_model_detour;
 static BuildModel* g_real_build_model;
 
 // the resource: its file's name and its data
-static constexpr uint64_t RESOURCE_NAME = 0x18;
 static constexpr uint64_t RESOURCE_DATA = 0x38;
 // the data: its geometry; and that: how many points there are, how many bytes each has, and where they are
 static constexpr uint64_t DATA_GEOMETRY = 0x258;
@@ -83,24 +83,8 @@ void wsmod_ring_shape(uint8_t* points, const size_t count) {
 /// @param resource  The resource.
 /// @return True if so.
 static bool is_ring(const uint64_t resource) {
-    static const char NAME[] = "algoroc_ring_001";
-    uint64_t text = 0;
-    if (!wsmod_memory_read(resource + RESOURCE_NAME, &text, sizeof text)) {
-        return false;
-    }
-    size_t same = 0;
-    for (size_t i = 0; i < 260; i++) {
-        uint16_t letter = 0;
-        if (!wsmod_memory_read(text + i * sizeof letter, &letter, sizeof letter) || letter == 0) {
-            return false;
-        }
-        const uint16_t lower = letter >= 'A' && letter <= 'Z' ? (uint16_t)(letter - 'A' + 'a') : letter;
-        same = lower == (uint16_t)NAME[same] ? same + 1 : lower == (uint16_t)NAME[0] ? 1 : 0;
-        if (same == sizeof NAME - 1) {
-            return true;
-        }
-    }
-    return false;
+    char name[WSMOD_MODEL_NAME_SIZE];
+    return wsmod_model_file_name(resource, name) && strstr(name, "algoroc_ring_001");
 }
 
 /// Replacement for FUN_14030dbb0 (see BuildModel): the ring's points changed first. On whatever thread loads it.

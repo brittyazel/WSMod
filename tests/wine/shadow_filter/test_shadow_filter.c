@@ -132,9 +132,14 @@ void wsmod_d3d11_fullscreen_release([[maybe_unused]] WSModD3D11Fullscreen* fulls
 }
 
 /// Binds nothing.
+void wsmod_d3d11_fullscreen_size([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] const UINT width,
+                                 [[maybe_unused]] const UINT height) {
+}
+
+/// Binds nothing.
 void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* context,
                                  [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen,
-                                 [[maybe_unused]] const D3D11_VIEWPORT* viewport) {
+                                 [[maybe_unused]] const UINT width, [[maybe_unused]] const UINT height) {
 }
 
 /// A pass: checks what its shader reads.
@@ -277,9 +282,10 @@ static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext*
     }
 }
 
-static void STDMETHODCALLTYPE set_targets([[maybe_unused]] ID3D11DeviceContext* context, const UINT count,
-                                          ID3D11RenderTargetView* const* targets,
-                                          [[maybe_unused]] ID3D11DepthStencilView* depth) {
+/// Binds a target; its texture is then no pass's input any more.
+void wsmod_d3d11_set_targets([[maybe_unused]] ID3D11DeviceContext* context, const UINT count,
+                             ID3D11RenderTargetView* const* targets,
+                             [[maybe_unused]] ID3D11DepthStencilView* depth) {
     CHECK(count <= 1);
     g_target = count == 1 ? (const Thing*)targets[0] : nullptr;
     for (size_t i = 0; i < sizeof g_slots / sizeof g_slots[0]; i++) {
@@ -365,7 +371,6 @@ int main() {
     g_context_methods.PSGetSamplers = get_samplers;
     g_context_methods.RSGetViewports = get_viewports;
     g_context_methods.PSSetShaderResources = set_textures;
-    g_context_methods.OMSetRenderTargets = set_targets;
     g_context_methods.PSSetShader = set_shader;
     g_context_methods.PSSetSamplers = set_samplers;
     g_context_methods.PSSetConstantBuffers = set_constants;

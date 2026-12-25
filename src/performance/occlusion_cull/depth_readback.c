@@ -9,9 +9,9 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/compute_state.h"
+#include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/readback.h"
 #include "../../platform/d3d11/textures.h"
-#include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 
@@ -112,25 +112,6 @@ static void release_sized() {
     memset(&g_depth_desc, 0, sizeof g_depth_desc);
 }
 
-/// The format a shader reads a typeless depth format's depth through.
-///
-/// @param format  The depth buffer's format.
-/// @return The view's format, or DXGI_FORMAT_UNKNOWN if a shader cannot read it (not a typeless depth format).
-static DXGI_FORMAT depth_view_format(const DXGI_FORMAT format) {
-    switch (format) {
-    case DXGI_FORMAT_R24G8_TYPELESS:
-        return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
-    case DXGI_FORMAT_R32_TYPELESS:
-        return DXGI_FORMAT_R32_FLOAT;
-    case DXGI_FORMAT_R32G8X24_TYPELESS:
-        return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-    case DXGI_FORMAT_R16_TYPELESS:
-        return DXGI_FORMAT_R16_UNORM;
-    default:
-        return DXGI_FORMAT_UNKNOWN;
-    }
-}
-
 /// Makes the copy, the grid and the staging textures for a depth buffer described by `desc`, unless they were made
 /// for one of its size and format already.
 ///
@@ -142,7 +123,7 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
         return WSMOD_DEPTH_READBACK_CAPTURED;
     }
     release_sized();
-    const DXGI_FORMAT view_format = depth_view_format(desc->Format);
+    const DXGI_FORMAT view_format = wsmod_d3d11_depth_view_format(desc->Format);
     if (view_format == DXGI_FORMAT_UNKNOWN || desc->SampleDesc.Count != 1 || desc->ArraySize != 1 ||
         desc->Width == 0 || desc->Height == 0) {
         return WSMOD_DEPTH_READBACK_UNSUPPORTED;

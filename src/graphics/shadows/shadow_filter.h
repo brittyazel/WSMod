@@ -70,15 +70,10 @@ void wsmod_shadow_filter_set_sunlight(float share);
 /// @return True if wsmod_shadow_filter_draw did its work within the last second.
 [[nodiscard]] bool wsmod_shadow_filter_works();
 
-/// When anything sets render targets: notes whether the game's draws now write the scene's depth.
+/// When the game sets render targets: notes whether the game's draws now write the scene's depth.
 ///
 /// @param depth  The depth target. May be nullptr.
 void wsmod_shadow_filter_targets_set(ID3D11DepthStencilView* depth);
-
-/// Whether the filter's own passes are running: the targets they set are not the game's.
-///
-/// @return True during the passes.
-[[nodiscard]] bool wsmod_shadow_filter_in_passes();
 
 /// Before each of the game's draws (and after recorded ones are played back): the shadow is stale if the draw may
 /// change the scene.

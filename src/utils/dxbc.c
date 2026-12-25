@@ -183,3 +183,18 @@ void wsmod_dxbc_seal(void* bytecode, const size_t size) {
     wsmod_dxbc_checksum(bytecode, size, checksum);
     memcpy((uint8_t*)bytecode + 4, checksum, sizeof checksum);
 }
+
+/// Bytes 4 to 19 of the container.
+int wsmod_dxbc_which(const void* bytecode, const size_t size, const uint8_t known[][WSMOD_DXBC_CHECKSUM_SIZE],
+                     const size_t count) {
+    static constexpr size_t CHECKSUM_AT = 4;
+    if (!bytecode || size < CHECKSUM_AT + WSMOD_DXBC_CHECKSUM_SIZE) {
+        return -1;
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (memcmp((const uint8_t*)bytecode + CHECKSUM_AT, known[i], WSMOD_DXBC_CHECKSUM_SIZE) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}

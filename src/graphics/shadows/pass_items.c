@@ -6,6 +6,7 @@
 #include "pass_items.h"
 
 #include "../../platform/game/render_sort.h"
+#include "../../utils/fields.h"
 
 #include <string.h>
 
@@ -15,16 +16,6 @@ static constexpr size_t MODEL_PARENT = 0x4c0;
 static constexpr int DEEPEST = 8;
 /// Where a handler keeps its renderer.
 static constexpr size_t HANDLER_RENDERER = 0x10;
-
-/// Reads a pointer.
-///
-/// @param at  Where it is.
-/// @return It.
-static uint8_t* pointer_at(const uint8_t* at) {
-    uint8_t* pointer;
-    memcpy(&pointer, at, sizeof pointer);
-    return pointer;
-}
 
 /// Writes a pointer.
 ///
@@ -41,7 +32,7 @@ static void set_pointer(uint8_t* at, const uint8_t* pointer) {
 /// @return It, or nullptr.
 static const WSModPassItemsModel* wanted(const WSModPassItems* items, const uint8_t* model) {
     for (int depth = 0; depth < DEEPEST && model; depth++) {
-        const uint8_t* parent = pointer_at(model + MODEL_PARENT);
+        const uint8_t* parent = wsmod_pointer_at(model + MODEL_PARENT);
         if (!parent) {
             break;
         }
@@ -60,19 +51,19 @@ void wsmod_pass_items_take(WSModPassItems* items, uint8_t* const* head, const ui
     items->item_count = 0;
     items->renderer = nullptr;
     for (uint8_t* item = *head; item && items->item_count < WSMOD_PASS_ITEMS_MAX;
-         item = pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
+         item = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
         uint32_t item_mask;
         memcpy(&item_mask, item + WSMOD_RENDER_ITEM_MASK, sizeof item_mask);
         if ((item_mask & mask) == 0) {
             continue;
         }
-        const uint8_t* handler = pointer_at(item + WSMOD_RENDER_ITEM_HANDLER);
-        const uint8_t* methods = pointer_at(handler);
-        if (pointer_at(methods + WSMOD_RENDER_HANDLER_DRAW_SLOT * sizeof(void*)) != draw) {
+        const uint8_t* handler = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_HANDLER);
+        const uint8_t* methods = wsmod_pointer_at(handler);
+        if (wsmod_pointer_at(methods + WSMOD_RENDER_HANDLER_DRAW_SLOT * sizeof(void*)) != draw) {
             continue;
         }
-        const WSModPassItemsModel* model = wanted(items, pointer_at(item + WSMOD_RENDER_ITEM_MODEL));
-        uint8_t* renderer = pointer_at(handler + HANDLER_RENDERER);
+        const WSModPassItemsModel* model = wanted(items, wsmod_pointer_at(item + WSMOD_RENDER_ITEM_MODEL));
+        uint8_t* renderer = wsmod_pointer_at(handler + HANDLER_RENDERER);
         if (!model || !renderer || (items->renderer && renderer != items->renderer)) {
             continue;
         }
@@ -108,8 +99,8 @@ void wsmod_pass_items_only(WSModPassItems* items, uint8_t** head) {
     give_masks_back(items);
     for (size_t i = 0; i < items->item_count; i++) {
         const uint8_t* item = items->items[i];
-        items->nexts[i] = pointer_at(item + WSMOD_RENDER_ITEM_NEXT);
-        items->links[i] = pointer_at(item + WSMOD_RENDER_ITEM_LINK);
+        items->nexts[i] = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_NEXT);
+        items->links[i] = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_LINK);
     }
     for (size_t i = 0; i < items->item_count; i++) {
         const uint8_t* next = i + 1 < items->item_count ? items->items[i + 1] : nullptr;

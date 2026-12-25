@@ -7,7 +7,7 @@
 
 #include "../../platform/files.h"
 #include "../../platform/game/character_list.h"
-#include "../../platform/game/scene_view.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 #include "../../utils/shadow_reach.h"
 

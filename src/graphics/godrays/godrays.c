@@ -14,14 +14,16 @@
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/character_list.h"
+#include "../../platform/game/outdoor_light.h"
+#include "../../platform/game/picture_shaders.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/sky_light.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 #include "../../utils/shader_scan.h"
 
 #include <math.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 // what a shader is to us is noted on it (a Role)
@@ -35,20 +37,9 @@ typedef enum {
     ROLE_READS_LIGHT, ///< One of the first to read the finished light: the bloom's first step or the last colour pass.
 } Role;
 
-// the DXBC checksums (bytes 4-19 of the bytecode) of WorldPS#0, WorldPS#1 and Downsample1_2PS#1
-static constexpr size_t CHECKSUM_AT = 4;
-static constexpr size_t CHECKSUM_SIZE = 16;
-static const uint8_t READS_LIGHT[][CHECKSUM_SIZE] = {
-        {0x37, 0x59, 0x7e, 0x1d, 0x35, 0xd6, 0x2f, 0xfb, 0x82, 0xf3, 0x51, 0x27, 0x56, 0xde, 0x34, 0xcc},
-        {0xbd, 0x07, 0x61, 0x45, 0xc7, 0xce, 0xbc, 0x46, 0xe8, 0x56, 0x2e, 0x66, 0xf8, 0x8d, 0x91, 0x34},
-        {0xff, 0x35, 0x7c, 0xe0, 0xe5, 0x32, 0x71, 0x37, 0xe1, 0xae, 0x4c, 0xee, 0x88, 0x1d, 0x7b, 0x05},
-    };
-
 #define OFF_SWITCH_PATH "wsmod\\godrays_off"
 #define TUNE_PATH "wsmod\\godrays_tune.txt"
 static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
-/// The most of debug_tune's file that is read.
-static constexpr size_t MAX_TUNE_TEXT = 1024;
 
 static WSModGodraysOptions g_options;
 static WSModFileSwitch g_off_switch;
@@ -65,8 +56,7 @@ static bool g_followed; // in this frame
 static constexpr float FOLLOW_MS = 1500.0f; // how slowly
 static constexpr float FOLLOW_MOST_M = 20.0f; // it is never further off than this: in a long fall, or another place
 
-static char g_tune_text[MAX_TUNE_TEXT]; // debug_tune's file as it was last read; empty for none
-static uint64_t g_next_tune_ms;
+static WSModFileText g_tune; // debug_tune's file
 
 /// When the game makes a pixel shader: notes on it what it is to us.
 ///
@@ -80,13 +70,8 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
     if (wsmod_shader_scan_compares(bytecode, size)) {
         role = ROLE_LIGHTS;
     }
-    else if (bytecode && size >= CHECKSUM_AT + CHECKSUM_SIZE) {
-        const uint8_t* checksum = (const uint8_t*)bytecode + CHECKSUM_AT;
-        for (size_t i = 0; i < sizeof READS_LIGHT / sizeof READS_LIGHT[0]; i++) {
-            if (memcmp(checksum, READS_LIGHT[i], CHECKSUM_SIZE) == 0) {
-                role = ROLE_READS_LIGHT;
-            }
-        }
+    else if (wsmod_picture_shader(bytecode, size) != WSMOD_PICTURE_NONE) {
+        role = ROLE_READS_LIGHT;
     }
     if (role != 0) {
         wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &ROLE_GUID, &role, sizeof role);
@@ -96,7 +81,7 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 /// Follows the height the player stands at, once a frame and slowly, so that the beams do not bob as they jump. At a
 /// draw, where the game itself reads the characters' models (wsmod_character_box).
 static void follow_player() {
-    const uint8_t* player = wsmod_scene_view_player();
+    const uint8_t* player = wsmod_world_player();
     float min[3];
     float max[3];
     if (g_followed || !player || !wsmod_character_box(player, 0.0f, min, max)) {
@@ -119,23 +104,17 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (!g_in_world || g_off_switch.on) {
         return nullptr;
     }
-    ID3D11PixelShader* shader = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &shader, nullptr, nullptr);
-    uint32_t role = 0;
-    const bool ours = wsmod_d3d11_mark_cached(&g_role_cache, (ID3D11DeviceChild*)shader, &ROLE_GUID, &role,
-                                              sizeof role);
-    WSMOD_RELEASE(shader);
-    if (!ours) {
+    uint32_t role;
+    if (!wsmod_d3d11_mark_drawn(&g_role_cache, c, &ROLE_GUID, &role, sizeof role)) {
         return nullptr;
     }
     if (role == ROLE_LIGHTS) {
         follow_player();
-        const uint8_t* scene = wsmod_scene_view_world();
+        const uint8_t* scene = wsmod_world_scene();
         if (scene && isfinite(g_feet)) {
             float eye[3];
-            float under_water_m;
             memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
-            memcpy(&under_water_m, scene + WSMOD_SCENE_UNDER_WATER, sizeof under_water_m);
+            const float under_water_m = wsmod_outdoor_light_of(scene)[WSMOD_SUN_BLOCK_UNDER_WATER];
             if (!(under_water_m > 0)) { // the game draws light shafts of its own there
                 wsmod_beam_passes_work_out(c, g_feet - eye[1]);
             }
@@ -180,36 +159,18 @@ static void use_look(const WSModGodraysLook* look) {
     send_look();
 }
 
-/// Reads debug_tune's file now and then, and uses it when it has changed.
-///
-/// @param now_ms  The time.
-static void read_tune_file(const uint64_t now_ms) {
-    if (now_ms < g_next_tune_ms) {
+/// Uses what debug_tune's file has now.
+static void read_tune_file() {
+    WSModGodraysLook look;
+    char error[160];
+    if (!wsmod_godrays_look_read(g_tune.text, &look, error, sizeof error)) {
+        wsmod_log("godrays: " TUNE_PATH " not used (%s)", error);
         return;
     }
-    g_next_tune_ms = now_ms + SWITCH_INTERVAL_MS;
-    char path[WSMOD_MAX_PATH];
-    char* text = nullptr;
-    if (wsmod_files_install_path(TUNE_PATH, path, sizeof path) && wsmod_files_exists(path)) {
-        text = wsmod_files_read_text(path);
-    }
-    const char* now = text && strlen(text) < MAX_TUNE_TEXT ? text : "";
-    if (strcmp(now, g_tune_text) != 0) {
-        strcpy(g_tune_text, now);
-        WSModGodraysLook look;
-        char error[160];
-        if (wsmod_godrays_look_read(now, &look, error, sizeof error)) {
-            use_look(&look);
-            wsmod_log("godrays: tuned: strength_percent %u, reach_m %u, haze_percent %u, none_below_m "
-                      "%u, full_above_m %u%s",
-                      look.strength_percent, look.reach_m, look.haze_percent, look.none_below_m, look.full_above_m,
-                      look.show_only ? ", show_only" : "");
-        }
-        else {
-            wsmod_log("godrays: " TUNE_PATH " not used (%s)", error);
-        }
-    }
-    free(text);
+    use_look(&look);
+    wsmod_log("godrays: tuned: strength_percent %u, reach_m %u, haze_percent %u, none_below_m %u, full_above_m %u%s",
+              look.strength_percent, look.reach_m, look.haze_percent, look.none_below_m, look.full_above_m,
+              look.show_only ? ", show_only" : "");
 }
 
 /// At the end of each frame: looks for the files, and whether the player is in the world.
@@ -224,10 +185,10 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("godrays: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
-    g_in_world = wsmod_scene_view_player() != nullptr;
+    g_in_world = wsmod_world_player() != nullptr;
     g_followed = false;
-    if (g_options.debug_tune) {
-        read_tune_file(now_ms);
+    if (g_options.debug_tune && wsmod_file_text_changed(&g_tune, now_ms)) {
+        read_tune_file();
     }
     wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, !g_off_switch.on);
     if (by_the_light() != g_sunlight) {
@@ -274,6 +235,7 @@ static void apply(const WSModIniSection* settings) {
     }
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
+    (void)wsmod_file_text_init(&g_tune, TUNE_PATH, SWITCH_INTERVAL_MS);
     use_look(&g_options.look);
     if (wsmod_d3d11_listen("godrays", &LISTENER)) {
         wsmod_log("godrays: on%s%s", g_options.debug_tune ? ", debug_tune (" TUNE_PATH ")" : "",

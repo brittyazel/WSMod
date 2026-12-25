@@ -133,10 +133,17 @@ bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
 void wsmod_d3d11_fullscreen_release([[maybe_unused]] WSModD3D11Fullscreen* fullscreen) {
 }
 
-/// Binds nothing.
-void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* context,
-                                 [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen,
-                                 [[maybe_unused]] const D3D11_VIEWPORT* viewport) {
+/// Sets the viewport.
+void wsmod_d3d11_fullscreen_size([[maybe_unused]] ID3D11DeviceContext* context, const UINT width, const UINT height) {
+    const D3D11_VIEWPORT viewport = {.Width = (FLOAT)width, .Height = (FLOAT)height, .MaxDepth = 1.0f};
+    g_viewport = viewport;
+}
+
+/// Binds nothing but the viewport.
+void wsmod_d3d11_fullscreen_bind(ID3D11DeviceContext* context,
+                                 [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen, const UINT width,
+                                 const UINT height) {
+    wsmod_d3d11_fullscreen_size(context, width, height);
 }
 
 /// A pass: checks what it reads, and that its viewport is its target's size.
@@ -411,6 +418,15 @@ int main() {
     g_light.format = DXGI_FORMAT_B8G8R8A8_UNORM;
     CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), every) == 0);
     CHECK(g_look.strength == 2 && g_look.feet_m == -3 && g_look.noise > 0 && !g_blend->adds);
+    // with a light that makes no beams nothing is drawn, unless they are shown alone
+    look.strength = 0;
+    wsmod_beam_passes_set_look(&look);
+    CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), every) == 0);
+    look.only = 0;
+    wsmod_beam_passes_set_look(&look);
+    CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), "") == 0);
+    look.strength = 2;
+    wsmod_beam_passes_set_look(&look);
     // light of another size (the bloom's, a window's) is left alone
     g_light.width = WIDTH / 2;
     CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), "march blur shrink along across down color ") == 0);

@@ -45,6 +45,12 @@ void wsmod_d3d11_view_size(ID3D11View* view, UINT* width, UINT* height);
 /// @return The description.
 [[nodiscard]] D3D11_TEXTURE2D_DESC wsmod_d3d11_texture_like(const D3D11_TEXTURE2D_DESC* desc, UINT bind_flags);
 
+/// Call to know through which format a shader reads the depth in a typeless texture.
+///
+/// @param format  The texture's format.
+/// @return The view's; DXGI_FORMAT_UNKNOWN if a shader cannot read it (not a typeless depth format).
+[[nodiscard]] DXGI_FORMAT wsmod_d3d11_depth_view_format(DXGI_FORMAT format);
+
 /// Call to know whether a view is of a resource: the game may have more than one view of a texture.
 ///
 /// @param view      The view. May be nullptr.

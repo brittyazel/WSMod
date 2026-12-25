@@ -10,12 +10,12 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fullscreen.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/lighting_draw.h"
 #include "../../platform/d3d11/pass_state.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/log.h"
 
-#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -211,23 +211,13 @@ static bool have_textures(const UINT width, const UINT height) {
 /// @param height  Receives the height.
 /// @return False for any other draw: the water's (its depth is another texture), a portrait's (a corner of it).
 static bool lights_the_picture(ID3D11DeviceContext* c, UINT* width, UINT* height) {
-    ID3D11ShaderResourceView* depth = nullptr;
-    ID3D11ShaderResourceView* map = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
-    ID3D11DeviceContext_PSGetShaderResources(c, 9, 1, &map);
     D3D11_TEXTURE2D_DESC desc = {};
-    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)depth, &desc);
-    bool whole = map && texture && (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0 && desc.SampleDesc.Count == 1;
-    WSMOD_RELEASE(texture);
+    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(c, &desc);
+    ID3D11ShaderResourceView* map = nullptr;
+    ID3D11DeviceContext_PSGetShaderResources(c, 9, 1, &map);
+    const bool whole = depth && map && wsmod_lighting_draw_covers(c, desc.Width, desc.Height);
     WSMOD_RELEASE(depth);
     WSMOD_RELEASE(map);
-    if (whole) {
-        D3D11_VIEWPORT viewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
-        UINT count = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
-        ID3D11DeviceContext_RSGetViewports(c, &count, viewports);
-        whole = count >= 1 && fabsf(viewports[0].Width - (float)desc.Width) <= 1 &&
-            fabsf(viewports[0].Height - (float)desc.Height) <= 1;
-    }
     *width = desc.Width;
     *height = desc.Height;
     return whole;
@@ -244,8 +234,7 @@ static void draw_pass(ID3D11DeviceContext* c, ID3D11PixelShader* shader, ID3D11S
     UINT width = 0;
     UINT height = 0;
     wsmod_d3d11_view_size((ID3D11View*)into->view, &width, &height);
-    const D3D11_VIEWPORT viewport = {.Width = (FLOAT)width, .Height = (FLOAT)height, .MaxDepth = 1.0f};
-    ID3D11DeviceContext_RSSetViewports(c, 1, &viewport);
+    wsmod_d3d11_fullscreen_size(c, width, height);
     wsmod_d3d11_set_targets(c, 1, &into->target, nullptr); // first: what it reads was the last pass's target
     ID3D11DeviceContext_PSSetShaderResources(c, BEFORE_SLOT, 1, &before);
     ID3D11DeviceContext_PSSetShader(c, shader, nullptr, 0);
@@ -267,7 +256,8 @@ void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const float feet_m) {
     UINT width = 0;
     UINT height = 0;
     const bool none = g_look.strength <= 0.0f && g_look.only <= 0.0f;
-    if (none || g_worked_out || !lights_the_picture(c, &width, &height) || !make_objects() || !have_textures(width, height)) {
+    if (none || g_worked_out || !lights_the_picture(c, &width, &height) || !make_objects() ||
+        !have_textures(width, height)) {
         return;
     }
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
@@ -278,9 +268,8 @@ void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const float feet_m) {
     send_look(c);
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(c, g_context1, &WORK_SLOTS, &saved);
-    const D3D11_VIEWPORT viewport = {.Width = (FLOAT)width, .Height = (FLOAT)height, .MaxDepth = 1.0f};
     constexpr FLOAT no_factor[4] = {};
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &viewport);
+    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, width, height);
     ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetConstantBuffers(c, LOOK_SLOT, 1, &g_res.look);
     ID3D11DeviceContext_PSSetSamplers(c, SMOOTH_SLOT, 1, &g_res.smooth);
@@ -344,11 +333,8 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* lig
     WSModD3D11PassState saved_before;
     wsmod_d3d11_pass_state_save(c, g_context1, &ADD_SLOTS, &saved);
     wsmod_d3d11_pass_state_save(c, g_context1, &ADD_BEFORE_SLOTS, &saved_before);
-    const D3D11_VIEWPORT viewport = {
-            .Width = (FLOAT)g_res.width, .Height = (FLOAT)g_res.height, .MaxDepth = 1.0f,
-        };
     constexpr FLOAT no_factor[4] = {};
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, &viewport);
+    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
     ID3D11DeviceContext_OMSetBlendState(c, g_look.only > 0 ? g_res.replacing : g_res.adding, no_factor, 0xffffffff);
     ID3D11DeviceContext_PSSetConstantBuffers(c, LOOK_SLOT, 1, &g_res.look);
     wsmod_d3d11_set_targets(c, 1, &target, nullptr);

@@ -19,7 +19,8 @@
 #define WSMOD_SHADOWS_DEFAULT_DISTANCE_M 70
 /// The smallest `shadow_distance_m` accepted: the game's own distance.
 #define WSMOD_SHADOWS_MIN_DISTANCE_M 45
-/// The largest: the game's map goes this far whichever way the camera looks.
+/// The largest: the game's largest map goes this far whichever way the camera looks. (Smaller ones, and narrower
+/// screens, end sooner: shadow_filter.hlsl's GAME_FADE_IN.)
 #define WSMOD_SHADOWS_MAX_DISTANCE_M 90
 /// How much of the sky's light a shadow takes away as well as the sun's, in percent. Not a setting: it belongs with how
 /// strong lighting makes the sun and how much ssao darkens. Fully only with ssao on, which draws the shaders that apply

@@ -5,6 +5,8 @@
 
 #include "pass_state.h"
 
+#include "hooks.h"
+
 #include "../com.h"
 
 #include <string.h>
@@ -91,8 +93,7 @@ void wsmod_d3d11_pass_state_restore(ID3D11DeviceContext* context, ID3D11DeviceCo
     ID3D11DeviceContext_GSSetShader(context, state->geometry, nullptr, 0);
     ID3D11DeviceContext_PSSetShader(context, state->pixel, nullptr, 0);
     // the targets before the textures (see the header)
-    ID3D11DeviceContext_OMSetRenderTargets(context, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, state->targets,
-                                           state->depth_target);
+    wsmod_d3d11_set_targets(context, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, state->targets, state->depth_target);
     if (s->textures.count > 0) {
         ID3D11DeviceContext_PSSetShaderResources(context, s->textures.first, s->textures.count, state->textures);
     }

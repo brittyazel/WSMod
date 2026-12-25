@@ -142,7 +142,7 @@ static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceConte
     g_device = device;
 }
 
-/// When anything sets render targets: whether the game's texture is one of them. (Our own passes' never are it.)
+/// When the game sets render targets: whether its texture is one of them.
 ///
 /// @param c        Unused.
 /// @param count    How many, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (nothing changes).

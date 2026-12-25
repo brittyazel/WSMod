@@ -162,6 +162,27 @@ bool wsmod_file_switch_triggered(WSModFileSwitch* file_switch, const uint64_t no
     return true;
 }
 
+/// Sets its switch up for the path and the times.
+bool wsmod_file_text_init(WSModFileText* file, const char* relative, const uint64_t interval_ms) {
+    file->text[0] = '\0';
+    return wsmod_file_switch_init(&file->file, relative, interval_ms);
+}
+
+/// Reads it all each time: such a file is a few lines long.
+bool wsmod_file_text_changed(WSModFileText* file, const uint64_t now_ms) {
+    if (!time_to_look(&file->file, now_ms)) {
+        return false;
+    }
+    char* read = wsmod_files_exists(file->file.path) ? wsmod_files_read_text(file->file.path) : nullptr;
+    const char* now = read && strlen(read) < sizeof file->text ? read : "";
+    const bool changed = strcmp(now, file->text) != 0;
+    if (changed) {
+        strcpy(file->text, now);
+    }
+    free(read);
+    return changed;
+}
+
 /// What a watcher thread is given.
 typedef struct {
     WSModFileSwitch* file_switch;

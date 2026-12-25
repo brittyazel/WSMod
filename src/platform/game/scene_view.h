@@ -28,17 +28,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The scene's six frustum planes (normals outwards, distance), for the view it is set to. As the view is set they are
-/// the whole view's; while its lists are built from inside a room they are narrowed to the doorway or window that the
-/// outdoors is seen through, and stay so until the next view is set: what stands in the room is outside them.
-constexpr size_t WSMOD_SCENE_PLANES = 0x690;
-/// The whole view's again, kept as the building of its lists begins: before that they are the last view's.
-constexpr size_t WSMOD_SCENE_WHOLE_PLANES = 0x6f0;
-/// Where the scene's camera is (three floats): the last frame's until the next frame is rendered.
-constexpr size_t WSMOD_SCENE_EYE = 0x390;
-/// How far that is under water, in metres (a float): below 0 over it.
-constexpr size_t WSMOD_SCENE_UNDER_WATER = 0x10a4;
-
 /// One feature's say over the box test.
 typedef struct {
     /// Runs for each box tested, for any scene and view, on the thread that tests it (it may be any).
@@ -99,29 +88,6 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 8;
 ///
 /// @return True if their first bytes are what this build has.
 [[nodiscard]] bool wsmod_scene_view_known();
-
-/// Call to get the world's scene.
-///
-/// @return The scene, or nullptr before there is a world.
-[[nodiscard]] const uint8_t* wsmod_scene_view_world();
-
-/// Call to learn whether a light is the outdoors' of the world: its sun and sky. (Its shadow map does not tell: with
-/// shadows turned off in the game's options it has none.) Only on the thread that renders.
-///
-/// @param light  The light's block, by its address in the game.
-/// @return True if it is; false for a room's, and for a character's in a window.
-[[nodiscard]] bool wsmod_scene_view_is_outdoor_light(const void* light);
-
-/// Call to get at a scene's outdoor light itself.
-///
-/// @param scene  The scene.
-/// @return The block with its sun and sky, floats.
-[[nodiscard]] const void* wsmod_scene_view_outdoor_light(const uint8_t* scene);
-
-/// Call to get the player's character: what draws its unit in the world (game/character_list has its layout).
-///
-/// @return It, or nullptr before there is one.
-[[nodiscard]] const uint8_t* wsmod_scene_view_player();
 
 /// Call from a feature's apply to have a say over the box test. The first call installs the hook. The handler is
 /// copied; handlers run in the order they were registered.

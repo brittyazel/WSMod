@@ -105,3 +105,19 @@ bool wsmod_d3d11_make_drawn(ID3D11Device* device, const DXGI_FORMAT format, cons
     ID3D11Texture2D_Release(texture);
     return made;
 }
+
+/// The four depth formats that have one.
+DXGI_FORMAT wsmod_d3d11_depth_view_format(const DXGI_FORMAT format) {
+    switch (format) {
+    case DXGI_FORMAT_R24G8_TYPELESS:
+        return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    case DXGI_FORMAT_R32_TYPELESS:
+        return DXGI_FORMAT_R32_FLOAT;
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+        return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    case DXGI_FORMAT_R16_TYPELESS:
+        return DXGI_FORMAT_R16_UNORM;
+    default:
+        return DXGI_FORMAT_UNKNOWN;
+    }
+}

@@ -60,6 +60,7 @@ platform_sources = files(
     'src/platform/d3d11/fence.c',
     'src/platform/d3d11/fullscreen.c',
     'src/platform/d3d11/hooks.c',
+    'src/platform/d3d11/lighting_draw.c',
     'src/platform/d3d11/lighting_gbuffer.c',
     'src/platform/d3d11/marks.c',
     'src/platform/d3d11/pass_state.c',
@@ -77,9 +78,12 @@ platform_sources = files(
     'src/platform/game/render_sort.c',
     'src/platform/game/outdoor_light.c',
     'src/platform/game/pass_run.c',
+    'src/platform/game/picture_shaders.c',
     'src/platform/game/scene_view.c',
     'src/platform/game/sky_light.c',
-    'src/platform/game/sky_set.c'
+    'src/platform/game/sky_models.c',
+    'src/platform/game/sky_set.c',
+    'src/platform/game/world.c'
 )
 
 # src/utils/: small generic helpers. They depend on nothing else in the project, so they build and test
@@ -93,7 +97,6 @@ utils_sources = files(
     'src/utils/copy_age.c',
     'src/utils/handover.c',
     'src/utils/dxbc.c',
-    'src/utils/frame_fresh.c',
     'src/utils/ini.c',
     'src/utils/interval.c',
     'src/utils/shader_scan.c',
@@ -205,11 +208,14 @@ graphics_sources = files(
     'src/graphics/lighting/sky_suns.c',
     'src/graphics/lighting/tune_file.c',
     'src/graphics/skybox_orbit/galaxy.c',
+    'src/graphics/skybox_orbit/model_matrices.c',
     'src/graphics/skybox_orbit/orbit.c',
     'src/graphics/skybox_orbit/ring_shape.c',
     'src/graphics/skybox_orbit/sky_day.c',
+    'src/graphics/skybox_orbit/sky_drawing.c',
     'src/graphics/skybox_orbit/sky_orbits.c',
     'src/graphics/skybox_orbit/sky_order.c',
+    'src/graphics/skybox_orbit/sky_things.c',
     'src/graphics/skybox_orbit/skybox_orbit.c',
     'src/graphics/skybox_orbit/sun_disc.c',
     'src/graphics/ssao/assao.c',

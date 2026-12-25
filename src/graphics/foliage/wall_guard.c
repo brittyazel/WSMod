@@ -14,6 +14,7 @@
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../utils/fields.h"
 
 #include <windows.h>
 
@@ -172,15 +173,6 @@ static atomic_ullong g_ticks; ///< How long it took on the workers (wsmod_clock_
 static uint64_t g_next_log_ms; ///< Main thread.
 static bool g_first_logged; ///< Main thread.
 
-/// Reads a pointer out of one of the game's objects.
-///
-/// @param object  The object.
-/// @param offset  Where.
-/// @return It.
-static uint8_t* pointer_at(const uint8_t* object, const size_t offset) {
-    return *(uint8_t* const*)(object + offset);
-}
-
 /// Reads a 32-bit number out of one of the game's objects.
 ///
 /// @param object  The object.
@@ -241,7 +233,7 @@ static bool add_shape(SquareWalls* walls, const WSModSolidShape* shape) {
 /// @param bit  The bit.
 /// @return True if so.
 static bool has_bit(const uint8_t* set, const uint32_t bit) {
-    const uint8_t* bytes = pointer_at(set, 0);
+    const uint8_t* bytes = wsmod_pointer_at(set);
     const uint64_t count = *(const uint64_t*)(set + sizeof bytes);
     return bit / 8 < count && (bytes[bit / 8] >> (bit % 8) & 1) != 0;
 }
@@ -256,8 +248,8 @@ static bool part_is_shown(const uint8_t* model, const uint8_t* file, const uint1
     if (part >= number_at(file, FILE_PART_COUNT)) {
         return true;
     }
-    const uint16_t bit = *(const uint16_t*)(pointer_at(file, FILE_PARTS) + (size_t)part * 4);
-    const uint8_t* owner = pointer_at(model, MODEL_OWNER);
+    const uint16_t bit = *(const uint16_t*)(wsmod_pointer_at(file + FILE_PARTS) + (size_t)part * 4);
+    const uint8_t* owner = wsmod_pointer_at(model + MODEL_OWNER);
     return owner != nullptr && has_bit(owner + MODEL_SHOWN, bit) && has_bit(model + MODEL_SHOWN, bit);
 }
 
@@ -267,22 +259,23 @@ static bool part_is_shown(const uint8_t* model, const uint8_t* file, const uint1
 /// @param model  The model.
 /// @return False if there is no memory.
 static bool add_model(SquareWalls* walls, const uint8_t* model) {
-    const uint8_t* file = pointer_at(model, MODEL_FILE);
+    const uint8_t* file = wsmod_pointer_at(model + MODEL_FILE);
     if ((model[MODEL_FLAGS] & MODEL_HAS_SOLID) == 0 || file == nullptr) {
         return true;
     }
-    const uint8_t* solid = pointer_at(file, FILE_SOLIDS) + (size_t)number_at(model, MODEL_SOLID_NUMBER) * SOLID_SIZE;
+    const size_t which = number_at(model, MODEL_SOLID_NUMBER);
+    const uint8_t* solid = wsmod_pointer_at(file + FILE_SOLIDS) + which * SOLID_SIZE;
     WSModSolidShape shape = {
-            .corners = (const float*)pointer_at(solid, SOLID_CORNERS),
-            .indices = (const uint32_t*)pointer_at(solid, SOLID_INDICES),
-            .nodes = (const WSModSolidNode*)pointer_at(solid, SOLID_NODES),
+            .corners = (const float*)wsmod_pointer_at(solid + SOLID_CORNERS),
+            .indices = (const uint32_t*)wsmod_pointer_at(solid + SOLID_INDICES),
+            .nodes = (const WSModSolidNode*)wsmod_pointer_at(solid + SOLID_NODES),
         };
     for (size_t row = 0; row < 3; row++) {
         memcpy(shape.axes[row], model + MODEL_MATRIX + row * 4 * sizeof(float), sizeof shape.axes[row]);
     }
     memcpy(shape.position, model + MODEL_MATRIX + 12 * sizeof(float), sizeof shape.position);
     const uint32_t count = number_at(solid, SOLID_TREE_COUNT);
-    const uint8_t* tree = pointer_at(solid, SOLID_TREES);
+    const uint8_t* tree = wsmod_pointer_at(solid + SOLID_TREES);
     for (uint32_t i = 0; i < count; i++, tree += TREE_SIZE) {
         shape.root = number_at(tree, 0);
         if (part_is_shown(model, file, *(const uint16_t*)(tree + TREE_PART)) && !add_shape(walls, &shape)) {
@@ -301,21 +294,21 @@ static bool add_building(SquareWalls* walls, const uint8_t* building) {
     if (*(const int32_t*)(building + BUILDING_STATE) != BUILDING_LOADED) {
         return true;
     }
-    const uint8_t* section = pointer_at(building, BUILDING_SECTIONS);
+    const uint8_t* section = wsmod_pointer_at(building + BUILDING_SECTIONS);
     const uint64_t count = *(const uint64_t*)(building + BUILDING_SECTION_COUNT);
     for (uint64_t i = 0; i < count; i++, section += SECTION_SIZE) {
-        const uint8_t* file = pointer_at(section, SECTION_FILE);
-        if (file == nullptr || pointer_at(file, SECTION_FILE_LOADER) != nullptr) {
+        const uint8_t* file = wsmod_pointer_at(section + SECTION_FILE);
+        if (file == nullptr || wsmod_pointer_at(file + SECTION_FILE_LOADER) != nullptr) {
             continue;
         }
-        const uint8_t* lists = pointer_at(file, SECTION_FILE_LISTS);
+        const uint8_t* lists = wsmod_pointer_at(file + SECTION_FILE_LISTS);
         if (lists == nullptr) {
             continue;
         }
         WSModSolidShape shape = {
-                .corners = (const float*)pointer_at(lists, LISTS_CORNERS),
-                .indices = (const uint32_t*)pointer_at(lists, LISTS_INDICES),
-                .flags = pointer_at(lists, LISTS_FLAGS),
+                .corners = (const float*)wsmod_pointer_at(lists + LISTS_CORNERS),
+                .indices = (const uint32_t*)wsmod_pointer_at(lists + LISTS_INDICES),
+                .flags = wsmod_pointer_at(lists + LISTS_FLAGS),
                 .triangle_count = number_at(lists, LISTS_TRIANGLE_COUNT),
             };
         if (wsmod_solid_shape_place(&shape, (const float*)(section + SECTION_MATRIX)) && !add_shape(walls, &shape)) {
@@ -331,7 +324,7 @@ static bool add_building(SquareWalls* walls, const uint8_t* building) {
 /// @param prop   The prop.
 /// @return False if there is no memory.
 static bool add_prop(SquareWalls* walls, uint8_t* prop) {
-    uint8_t* content = pointer_at(prop, PROP_CONTENT);
+    uint8_t* content = wsmod_pointer_at(prop + PROP_CONTENT);
     if (function_of(prop, PROP_TEST) != g_prop_test || number_at(prop, PROP_LOADED) == 0 || content == nullptr ||
         ((PropIsSolid*)function_of(prop, PROP_IS_SOLID))(prop) == 0) {
         return true;
@@ -389,7 +382,7 @@ void wsmod_wall_guard_starting(const uint8_t* square) {
     if (!g_on || g_real_stop_square == nullptr || number_at(square, SQUARE_WANTED) == 0) {
         return;
     }
-    const uint8_t* lists = pointer_at(square, SQUARE_LISTS);
+    const uint8_t* lists = wsmod_pointer_at(square + SQUARE_LISTS);
     if (lists == nullptr || (number_at(square, SQUARE_FLAGS) & FLAG_PROPS_LISTED) == 0) {
         return;
     }
@@ -398,8 +391,9 @@ void wsmod_wall_guard_starting(const uint8_t* square) {
         return;
     }
     walls->square = square;
-    for (const uint8_t* node = pointer_at(lists, LISTS_PROPS); node != nullptr; node = pointer_at(node, NODE_NEXT)) {
-        uint8_t* prop = pointer_at(node, NODE_PROP);
+    for (const uint8_t* node = wsmod_pointer_at(lists + LISTS_PROPS); node != nullptr;
+         node = wsmod_pointer_at(node + NODE_NEXT)) {
+        uint8_t* prop = wsmod_pointer_at(node + NODE_PROP);
         if (prop != nullptr && !add_prop(walls, prop)) {
             break;
         }
@@ -421,7 +415,7 @@ void wsmod_wall_guard_starting(const uint8_t* square) {
 static const SquareWalls* find_walls(const uint8_t* result) {
     AcquireSRWLockShared(&g_lock);
     const SquareWalls* walls = g_walls;
-    while (walls != nullptr && pointer_at(walls->square, SQUARE_RESULT) != result) {
+    while (walls != nullptr && wsmod_pointer_at(walls->square + SQUARE_RESULT) != result) {
         walls = walls->next;
     }
     ReleaseSRWLockShared(&g_lock);
@@ -450,9 +444,9 @@ static const WSModPlantOutline* outline_of(PlantKinds* kinds, const uint8_t* pla
         return nullptr;
     }
     WSModPlantOutline outline = {};
-    const uint8_t* file = plant != nullptr ? pointer_at(plant, PLANT_FILE) : nullptr;
-    const uint8_t* points = plant != nullptr ? pointer_at(plant, PLANT_POINTS) : nullptr;
-    const uint8_t* mesh = file != nullptr ? pointer_at(file, FILE_MESH) : nullptr;
+    const uint8_t* file = plant != nullptr ? wsmod_pointer_at(plant + PLANT_FILE) : nullptr;
+    const uint8_t* points = plant != nullptr ? wsmod_pointer_at(plant + PLANT_POINTS) : nullptr;
+    const uint8_t* mesh = file != nullptr ? wsmod_pointer_at(file + FILE_MESH) : nullptr;
     if (mesh != nullptr && points != nullptr) {
         outline = wsmod_plant_outline(points, POINT_SIZE, number_at(mesh, MESH_POINT_COUNT));
     }
@@ -489,7 +483,7 @@ static size_t lines_of(const uint8_t* placed, const uint64_t count, WSModPlantLi
     kinds.count = 0;
     size_t line_count = 0;
     for (uint64_t i = 0; i < count; i++, placed += PLACED_SIZE) {
-        const uint8_t* plant = pointer_at(placed, PLACED_PLANT);
+        const uint8_t* plant = wsmod_pointer_at(placed + PLACED_PLANT);
         const WSModPlantOutline* outline = outline_of(&kinds, plant);
         if (outline == nullptr || outline->count == 0) {
             continue;
@@ -534,7 +528,7 @@ void wsmod_wall_guard_placed(uint8_t* result) {
         return;
     }
     const int64_t start = wsmod_clock_ticks();
-    uint8_t* placed = pointer_at(result, RESULT_PLACED);
+    uint8_t* placed = wsmod_pointer_at(result + RESULT_PLACED);
     WSModPlantLine* lines = malloc(count * WSMOD_PLANT_LINES * sizeof *lines);
     uint32_t* owners = malloc(count * WSMOD_PLANT_LINES * sizeof *owners);
     const size_t line_count = lines != nullptr && owners != nullptr ? lines_of(placed, count, lines, owners) : 0;

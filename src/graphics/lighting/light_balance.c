@@ -9,17 +9,6 @@
 #include <stdint.h>
 #include <string.h>
 
-// The sun's block, in floats: the sky's light as nine spherical-harmonic numbers a colour, the sun's colour, the way to
-// it (in the camera's space) and how far its shadows are lifted (1: none).
-static constexpr size_t SKY = 0x00;
-static constexpr size_t SKY_COLOUR_STRIDE = 0x0c;
-static constexpr size_t SKY_NUMBERS = 9;
-static constexpr size_t SUN_COLOUR = 0x24;
-static constexpr size_t HIGHLIGHT_COLOUR = 0x28;
-static constexpr size_t TO_SUN = 0x2c;
-static constexpr size_t SHADOW_LIFT = 0xad;
-/// How much of the sky the haze over it hides, 0 to 1.
-static constexpr size_t SKY_HAZE = 0xb9;
 /// The three colours' shares in the brightness.
 static constexpr float BRIGHTNESS[3] = {0.2125f, 0.7154f, 0.0721f};
 /// How much bluer than red and green, as a share of the blue, light has to be to be all moonlight. (Celestion's is .63
@@ -44,9 +33,6 @@ static constexpr float DAY_LIGHT = 1.4f;
 /// A night's sky keeps at least this much light, all round: with it Algoroc's nights, bright ones (0.57 in the game),
 /// were chosen in the game. Celestion's have less already (0.24) and stay as they are.
 static constexpr float NIGHT_SKY_LEAST = 0.245f;
-/// Shadows lifted by more than this: indoors.
-static constexpr float INDOORS = 0.5f;
-
 // A lamp's block, in bytes: its kind (0-2 shine from a point, 3 and 4 light a box), its strength, and how far away it
 // is at full strength and gone.
 static constexpr size_t LAMP_KIND = 0x48;
@@ -59,7 +45,7 @@ static constexpr int32_t LAST_POINT_KIND = 2;
 
 /// Adds the nine numbers up as the shaders do.
 float wsmod_sky_light(const float block[WSMOD_SUN_BLOCK_FLOATS], const unsigned colour, const float normal[3]) {
-    const float* n = &block[SKY + colour * SKY_COLOUR_STRIDE];
+    const float* n = &block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE];
     const float x = normal[0];
     const float y = normal[1];
     const float z = normal[2];
@@ -75,7 +61,7 @@ float wsmod_sky_light(const float block[WSMOD_SUN_BLOCK_FLOATS], const unsigned 
 /// @param n          The colour's nine numbers; changed.
 /// @param to_source  The way to the source, of length 1.
 /// @param light      The light it gives a surface facing it.
-static void take_source_out(float n[SKY_NUMBERS], const float to_source[3], const float light) {
+static void take_source_out(float n[WSMOD_SUN_BLOCK_SKY_NUMBERS], const float to_source[3], const float light) {
     const float x = to_source[0];
     const float y = to_source[1];
     const float z = to_source[2];
@@ -96,8 +82,8 @@ static void take_source_out(float n[SKY_NUMBERS], const float to_source[3], cons
 float wsmod_daylight(const float block[WSMOD_SUN_BLOCK_FLOATS]) {
     float light = 0.0f;
     for (unsigned colour = 0; colour < 3; colour++) {
-        const float sky = wsmod_sky_light(block, colour, &block[TO_SUN]);
-        light += BRIGHTNESS[colour] * (sky * SUN_FOR_SKY + block[SUN_COLOUR + colour]);
+        const float sky = wsmod_sky_light(block, colour, &block[WSMOD_SUN_BLOCK_TO_SUN]);
+        light += BRIGHTNESS[colour] * (sky * SUN_FOR_SKY + block[WSMOD_SUN_BLOCK_SUN + colour]);
     }
     return fminf(fmaxf((light - NIGHT_LIGHT) / (DAY_LIGHT - NIGHT_LIGHT), 0.0f), 1.0f);
 }
@@ -108,7 +94,7 @@ float wsmod_daylight(const float block[WSMOD_SUN_BLOCK_FLOATS]) {
 /// @param saturation  How much of its colour the moonlight keeps.
 /// @param day         How much of a day it is.
 static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturation, const float day) {
-    float* sun = &block[SUN_COLOUR];
+    float* sun = &block[WSMOD_SUN_BLOCK_SUN];
     const float grey = BRIGHTNESS[0] * sun[0] + BRIGHTNESS[1] * sun[1] + BRIGHTNESS[2] * sun[2];
     const float bluer = sun[2] - fmaxf(sun[0], sun[1]);
     if (!(bluer > 0.0f)) {
@@ -127,13 +113,13 @@ static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturat
 /// The source in the sky's light is as strong as makes the linear numbers' share along the way to the sun, half of it.
 /// A sky that is darker towards the sun has none.
 void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance) {
-    if (block[SHADOW_LIFT] > INDOORS) {
+    if (block[WSMOD_SUN_BLOCK_SHADOW_LIFT] > WSMOD_SUN_BLOCK_INDOORS) {
         return;
     }
     const float day = wsmod_daylight(block);
-    const float* to_sun = &block[TO_SUN];
+    const float* to_sun = &block[WSMOD_SUN_BLOCK_TO_SUN];
     for (unsigned colour = 0; colour < 3; colour++) {
-        float* n = &block[SKY + colour * SKY_COLOUR_STRIDE];
+        float* n = &block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE];
         const float facing_before = wsmod_sky_light(block, colour, to_sun);
         const float slope = ACROSS * (n[2] * to_sun[2] - n[1] * to_sun[1] - n[3] * to_sun[0]);
         const float all_there_is = 4.0f * EVEN * n[0]; // a source this strong is the whole sky
@@ -141,24 +127,24 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
         if (source > 0.0f) {
             take_source_out(n, to_sun, source * balance->sun_from_sky * day);
         }
-        for (size_t i = 0; i < SKY_NUMBERS; i++) {
+        for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
             n[i] *= balance->sky;
         }
         const float lost = facing_before - wsmod_sky_light(block, colour, to_sun);
         if (lost > 0.0f) {
-            block[SUN_COLOUR + colour] += lost * SUN_FOR_SKY;
+            block[WSMOD_SUN_BLOCK_SUN + colour] += lost * SUN_FOR_SKY;
         }
     }
     const float by_the_light = balance->sky_night + (1.0f - balance->sky_night) * day;
     float all_round = 0.0f; // the sky's light on average
     for (unsigned colour = 0; colour < 3; colour++) {
-        all_round += BRIGHTNESS[colour] * EVEN * block[SKY + colour * SKY_COLOUR_STRIDE];
+        all_round += BRIGHTNESS[colour] * EVEN * block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE];
     }
     const float least = all_round > NIGHT_SKY_LEAST ? NIGHT_SKY_LEAST / all_round : 1.0f;
     const float dark = fmaxf(by_the_light, least);
     for (unsigned colour = 0; colour < 3; colour++) {
-        for (size_t i = 0; i < SKY_NUMBERS; i++) {
-            block[SKY + colour * SKY_COLOUR_STRIDE + i] *= dark;
+        for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
+            block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE + i] *= dark;
         }
     }
     soften_moon(block, balance->moon_saturation, day);
@@ -168,17 +154,17 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
 void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
     const float strength = balance->room_night + (balance->room_day - balance->room_night) * day;
     for (size_t colour = 0; colour < 3; colour++) {
-        for (size_t i = 0; i < SKY_NUMBERS; i++) {
-            block[SKY + colour * SKY_COLOUR_STRIDE + i] *= strength;
+        for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
+            block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE + i] *= strength;
         }
-        block[SUN_COLOUR + colour] *= strength;
-        block[HIGHLIGHT_COLOUR + colour] *= strength;
+        block[WSMOD_SUN_BLOCK_SUN + colour] *= strength;
+        block[WSMOD_SUN_BLOCK_HIGHLIGHT + colour] *= strength;
     }
 }
 
 /// Raises it to that, less the darker it is; more stays.
 void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance) {
-    block[SKY_HAZE] = fmaxf(block[SKY_HAZE], balance->sky_haze * wsmod_daylight(block));
+    block[WSMOD_SUN_BLOCK_SKY_HAZE] = fmaxf(block[WSMOD_SUN_BLOCK_SKY_HAZE], balance->sky_haze * wsmod_daylight(block));
 }
 
 /// How much of the strength asked for a lamp can have: it is not taken past the light that shows a white thing as

@@ -6,6 +6,7 @@
 #include "character_list.h"
 
 #include "../../utils/body_box.h"
+#include "../../utils/fields.h"
 
 #include <math.h>
 #include <string.h>
@@ -38,17 +39,6 @@ static constexpr size_t DATA_MAX = 0x420;
 static constexpr uint64_t MOST_CHANNELS = 256;
 static constexpr size_t MOST_PLAYING = 64;
 static constexpr size_t LINK = 0x440;
-static constexpr size_t NEXT = 0x448;
-
-/// Reads a pointer field.
-///
-/// @param at  Where it is.
-/// @return The pointer.
-static uint8_t* read_pointer(const uint8_t* at) {
-    uint8_t* pointer;
-    memcpy(&pointer, at, sizeof pointer);
-    return pointer;
-}
 
 /// Writes a pointer field.
 ///
@@ -62,8 +52,8 @@ static void write_pointer(uint8_t* at, const uint8_t* pointer) {
 ///
 /// @param character  The character.
 static void unlink_character(uint8_t* character) {
-    uint8_t* link = read_pointer(character + LINK);
-    uint8_t* next = read_pointer(character + NEXT);
+    uint8_t* link = wsmod_pointer_at(character + LINK);
+    uint8_t* next = wsmod_pointer_at(character + WSMOD_CHARACTER_NEXT);
     if (link) {
         write_pointer(link, next);
     }
@@ -71,7 +61,7 @@ static void unlink_character(uint8_t* character) {
         write_pointer(next + LINK, link);
     }
     write_pointer(character + LINK, nullptr);
-    write_pointer(character + NEXT, nullptr);
+    write_pointer(character + WSMOD_CHARACTER_NEXT, nullptr);
 }
 
 /// Reads the scene's box of a character.
@@ -116,8 +106,8 @@ static void add_animation(const uint8_t* animation, float min[3], float max[3]) 
 /// @param max    Receives the largest.
 /// @return False if the model is not loaded, or its animations are not to be believed.
 static bool work_out_body(const uint8_t* model, float min[3], float max[3]) {
-    const uint8_t* data = read_pointer(model + MODEL_DATA);
-    const uint8_t* channels = read_pointer(model + MODEL_CHANNELS);
+    const uint8_t* data = wsmod_pointer_at(model + MODEL_DATA);
+    const uint8_t* channels = wsmod_pointer_at(model + MODEL_CHANNELS);
     uint64_t channel_count;
     memcpy(&channel_count, model + MODEL_CHANNEL_COUNT, sizeof channel_count);
     if (!data || channel_count > MOST_CHANNELS || (channel_count > 0 && !channels)) {
@@ -128,15 +118,15 @@ static bool work_out_body(const uint8_t* model, float min[3], float max[3]) {
         max[axis] = -INFINITY;
     }
     for (uint64_t i = 0; i < channel_count; i++) {
-        const uint8_t* channel = read_pointer(channels + i * sizeof(void*));
+        const uint8_t* channel = wsmod_pointer_at(channels + i * sizeof(void*));
         size_t playing_count = 0;
-        for (const uint8_t* playing = read_pointer(channel + CHANNEL_PLAYING); playing;
-             playing = read_pointer(playing + PLAYING_NEXT)) {
+        for (const uint8_t* playing = wsmod_pointer_at(channel + CHANNEL_PLAYING); playing;
+             playing = wsmod_pointer_at(playing + PLAYING_NEXT)) {
             playing_count++;
             if (playing_count > MOST_PLAYING) {
                 return false;
             }
-            const uint8_t* animation = read_pointer(playing + PLAYING_ANIMATION);
+            const uint8_t* animation = wsmod_pointer_at(playing + PLAYING_ANIMATION);
             if (animation) {
                 add_animation(animation, min, max);
             }
@@ -170,7 +160,7 @@ static bool body_of(const uint8_t* model, float min[3], float max[3]) {
 /// The body's, cut to the scene's; the scene's if there is none, or nothing is left of it (one of the two is out of
 /// date).
 bool wsmod_character_box(const uint8_t* character, const float margin_m, float min[3], float max[3]) {
-    const uint8_t* model = read_pointer(character + WSMOD_CHARACTER_MODEL);
+    const uint8_t* model = wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL);
     if (!model || !scene_box(character, min, max)) {
         return false;
     }
@@ -200,9 +190,9 @@ bool wsmod_character_box(const uint8_t* character, const float margin_m, float m
 WSModCharactersLeftOut wsmod_character_list_filter(uint8_t* scene, const float margin_m,
                                                    WSModCharacterLeaveOut* leave_out, void* context) {
     WSModCharactersLeftOut result = {};
-    uint8_t* character = read_pointer(scene + WSMOD_CHARACTER_LIST);
+    uint8_t* character = wsmod_pointer_at(scene + WSMOD_CHARACTER_LIST);
     while (character) {
-        uint8_t* next = read_pointer(character + NEXT);
+        uint8_t* next = wsmod_pointer_at(character + WSMOD_CHARACTER_NEXT);
         result.listed++;
         float min[3];
         float max[3];

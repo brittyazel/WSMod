@@ -14,9 +14,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// Where the world's clock is, in the world object; its numbers are at WSMOD_CLOCK_BASE and WSMOD_CLOCK_RATE from
-/// there (floats).
-constexpr size_t WSMOD_WORLD_CLOCK = 0x72c0;
+/// Where the numbers of the world's clock are, from the clock itself (WSMOD_WORLD_CLOCK in game/world; floats).
 constexpr size_t WSMOD_CLOCK_BASE = 0x04;
 constexpr size_t WSMOD_CLOCK_RATE = 0x0c;
 

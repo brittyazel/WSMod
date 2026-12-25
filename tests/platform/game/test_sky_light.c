@@ -110,6 +110,12 @@ int main() {
     say(sun, 0.1f);
     say(moon, WSMOD_HANDOVER_SECONDS / 2.0f);
     CHECK(near(g_to_sun[0], -0.6f, 1e-3f) && near(wsmod_sky_light_share(), 0.5f, 0.05f));
+    CHECK(wsmod_sky_light_ground_share() == wsmod_sky_light_share());
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, true);
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, false); // the beams alone: the ground stays light
+    CHECK(wsmod_sky_light_ground_share() == 1.0f && wsmod_sky_light_share() < 0.6f);
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, true);
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, false);
     say(moon, WSMOD_HANDOVER_SECONDS * 2.0f);
     CHECK(cast_from(0.0f, 0.6f, 0.8f));
 

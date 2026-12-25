@@ -52,11 +52,24 @@ static void test_framing() {
     CHECK(!wsmod_dxbc_valid(copy, sizeof copy));
 }
 
-/// Runs test_checksum and test_framing.
+/// A shader is told by its checksum alone; something shorter than one is none.
+static void test_which() {
+    uint8_t known[2][WSMOD_DXBC_CHECKSUM_SIZE] = {{1, 2, 3}};
+    memcpy(known[1], LAND_FIXTURE + 4, sizeof known[1]);
+    CHECK(wsmod_dxbc_which(LAND_FIXTURE, sizeof LAND_FIXTURE, known, 2) == 1);
+    CHECK(wsmod_dxbc_which(LAND_FIXTURE, sizeof LAND_FIXTURE, known, 1) == -1);
+    CHECK(wsmod_dxbc_which(LAND_FIXTURE, 19, known, 2) == -1 && wsmod_dxbc_which(LAND_FIXTURE, 20, known, 2) == 1);
+    CHECK(wsmod_dxbc_which(nullptr, 100, known, 2) == -1);
+    known[1][15] ^= 1;
+    CHECK(wsmod_dxbc_which(LAND_FIXTURE, sizeof LAND_FIXTURE, known, 2) == -1);
+}
+
+/// Runs test_checksum, test_framing and test_which.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_checksum();
     test_framing();
+    test_which();
     return check_report();
 }

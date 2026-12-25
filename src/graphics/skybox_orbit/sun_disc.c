@@ -5,12 +5,11 @@
 
 #include "sun_disc.h"
 
+#include "../../platform/game/world.h"
 #include "../../platform/memory.h"
 
 #include <math.h>
 
-/// The camera's axes in the world, in the scene: rows of four floats.
-static constexpr uint64_t SCENE_CAMERA = 0x4c0;
 // a model: its data, and its bones' matrices to the camera's space (FUN_1402fb310)
 static constexpr uint64_t MODEL_DATA = 0x40;
 static constexpr uint64_t MODEL_BONES = 0x338;
@@ -48,7 +47,7 @@ bool wsmod_sun_disc(const uint8_t* scene, const uint64_t model, float to_disc[3]
     float matrix[4][4];
     float camera[4][4];
     if (!wsmod_memory_read(pointer_at(model + MODEL_BONES) + bone * sizeof matrix, matrix, sizeof matrix) ||
-        !wsmod_memory_read((uint64_t)(uintptr_t)scene + SCENE_CAMERA, camera, sizeof camera)) {
+        !wsmod_memory_read((uint64_t)(uintptr_t)scene + WSMOD_SCENE_VIEW_AXES, camera, sizeof camera)) {
         return false;
     }
     float squared = 0.0f;

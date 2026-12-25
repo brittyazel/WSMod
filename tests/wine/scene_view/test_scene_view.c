@@ -13,7 +13,9 @@
 #include "performance/occlusion_cull/unseen_props.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
+#include "platform/game/outdoor_light.h"
 #include "platform/game/scene_view.h"
+#include "platform/game/world.h"
 #include "platform/hook.h"
 #include "platform/log.h"
 
@@ -508,6 +510,11 @@ static void test_reuse() {
     put_pointer(g_world + 0x7248, g_scene);
     wsmod_scene_view_set_to_sun(nullptr);
     CHECK(frame(g_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
+    // once it is given back, another scene has the game's too, though the world draws no more maps
+    wsmod_scene_view_set_to_sun(higher);
+    CHECK(frame(g_scene) && shadows_from(games[1], higher));
+    wsmod_scene_view_set_to_sun(nullptr);
+    CHECK(frame(g_other_scene) && memcmp(g_image + TO_SUN_RVA, games, sizeof games) == 0);
     // a kilometre below the world's height 0 it turns by steps, each of which moves the map by whole squares of 1024
     g_uv_a_metre = 0.004575f;
     CHECK(frame(g_scene)); // which leaves that known
@@ -708,10 +715,10 @@ static void test_around() {
 /// Only the world's own light is the outdoors': no other of its scene, nor another scene's; and none before there is a
 /// world.
 static void test_outdoor_light() {
-    CHECK(wsmod_scene_view_is_outdoor_light(g_scene + 0xdb0) && !wsmod_scene_view_is_outdoor_light(g_scene));
-    CHECK(!wsmod_scene_view_is_outdoor_light(g_other_scene + 0xdb0) && !wsmod_scene_view_is_outdoor_light(nullptr));
+    CHECK(wsmod_outdoor_light_is(g_scene + 0xdb0) && !wsmod_outdoor_light_is(g_scene));
+    CHECK(!wsmod_outdoor_light_is(g_other_scene + 0xdb0) && !wsmod_outdoor_light_is(nullptr));
     put_pointer(g_image + WORLD_RVA, nullptr);
-    CHECK(!wsmod_scene_view_is_outdoor_light(g_scene + 0xdb0));
+    CHECK(!wsmod_outdoor_light_is(g_scene + 0xdb0));
     put_pointer(g_image + WORLD_RVA, g_world);
 }
 

@@ -69,8 +69,6 @@ static constexpr float AMBIENT_IN_SHADE = WSMOD_SHADOWS_SHADE_DARKNESS_PERCENT /
 // settings, fixed after apply
 static float g_distance_m; // shadow_distance_m: how far from the camera shadows show
 
-static ID3D11Device* g_device;
-static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
 static atomic_flag g_said_shader = ATOMIC_FLAG_INIT; // logged once: the game made a shader that reads a shadow map
 
 // only touched by the thread that renders
@@ -126,9 +124,6 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
         return; // the depth target stays
     }
     wsmod_shadow_filter_targets_set(depth);
-    if (wsmod_shadow_filter_in_passes()) {
-        return; // our own passes, at a lighting draw
-    }
     g_into_map = false;
     if (!depth) {
         return;
@@ -184,13 +179,8 @@ static WSModD3D11MarkCache g_reads_shadow_cache;
 /// @param c  The immediate context.
 /// @return True if it is marked.
 static bool reads_shadow(ID3D11DeviceContext* c) {
-    ID3D11PixelShader* shader = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &shader, nullptr, nullptr);
-    BYTE mark = 0;
-    const bool marked = wsmod_d3d11_mark_cached(&g_reads_shadow_cache, (ID3D11DeviceChild*)shader,
-                                                &READS_SHADOW_GUID, &mark, sizeof mark);
-    WSMOD_RELEASE(shader); // the context keeps it, and the cache holds a reference of its own
-    return marked;
+    BYTE mark;
+    return wsmod_d3d11_mark_drawn(&g_reads_shadow_cache, c, &READS_SHADOW_GUID, &mark, sizeof mark);
 }
 
 /// Before each of the game's draws on the immediate context: into one of our maps, the map's own state; at a lighting
@@ -229,18 +219,18 @@ static void after_draw(ID3D11DeviceContext* c) {
 // ---------------------------------------------------------------------------------------------------------------
 // the game's textures and device
 
-/// When the game makes its device: kept, with its immediate context's ID3D11DeviceContext1, and passed to the filter;
-/// the GPU timer made for debug_log_cost.
+/// When the game makes its device: passed on, with its immediate context's ID3D11DeviceContext1; the GPU timer made
+/// for debug_log_cost.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
-    g_device = device; // the game keeps it for as long as it runs
-    g_context1 = wsmod_d3d11_context1(immediate); // kept, as the immediate context is, for as long as the game runs
+    // for constant buffers bound with an offset, or nullptr; the game keeps its contexts for as long as it runs
+    ID3D11DeviceContext1* context1 = wsmod_d3d11_context1(immediate);
     wsmod_shadow_cost_device_made(device);
-    wsmod_shadow_filter_device_made(device, g_context1, AMBIENT, AMBIENT_IN_SHADE, g_distance_m);
+    wsmod_shadow_filter_device_made(device, context1, AMBIENT, AMBIENT_IN_SHADE, g_distance_m);
     wsmod_shadow_characters_device_made(device, immediate);
-    wsmod_shadow_lighting_device_made(device, g_context1);
+    wsmod_shadow_lighting_device_made(device, context1);
 }
 
 /// When the game replaces its device: from then on it draws as without WSMod, its shadows only as far as the game shows
@@ -305,7 +295,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     wsmod_shadow_cost_frame_end();
     wsmod_shadow_switch_frame_end();
     tell_shadow_distance();
-    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, !wsmod_shadow_switch_off());
+    // (with shadows off in the game's options the filter has nothing to do, and the light's share would not show)
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, !wsmod_shadow_switch_off() && wsmod_shadow_filter_works());
     wsmod_shadow_filter_set_sunlight(wsmod_sky_light_share());
 }
 

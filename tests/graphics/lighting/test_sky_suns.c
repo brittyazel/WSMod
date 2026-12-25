@@ -7,6 +7,8 @@
 
 #include "support/check.h"
 #include "graphics/lighting/sky_suns.h"
+#include "platform/game/sky_models.h"
+#include "platform/memory.h"
 
 #include <string.h>
 
@@ -45,10 +47,10 @@ static bool has(const size_t model, const float red) {
     return rgba[0] == red && rgba[1] == red * 0.5f && rgba[2] == red * 0.25f && rgba[3] == 0.9f;
 }
 
-/// Reads memory, but for what is at BAD: as an address that is none does, or one that is not a number the machine takes.
+/// Reads memory, but for what is at BAD: as an address that is none does, or one that is not a number a machine takes.
 static constexpr uint64_t BAD = 0xffffffffffffff00;
 static unsigned g_reads;
-static bool read_memory(const uint64_t address, void* out, const size_t size) {
+bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
     g_reads++;
     if (address >= BAD || address < 0x10000) {
         return false;
@@ -57,16 +59,13 @@ static bool read_memory(const uint64_t address, void* out, const size_t size) {
     return true;
 }
 
-/// Which names are suns', and which skies are painted.
+/// Which names are suns'.
 static void test_names() {
-    CHECK(wsmod_sky_is_sun(u"Art\\Sky\\Celestial\\Sky_Celestial_StandardSun_White.M3"));
-    CHECK(wsmod_sky_is_sun(u"Art\\Sky\\Celestial\\Sky_Celestial_Sun_Tiny_000.m3"));
-    CHECK(!wsmod_sky_is_sun(u"Art\\Sky\\Celestial\\Sky_Celestial_Moon_White.m3"));
-    CHECK(!wsmod_sky_is_sun(u"Art\\Sky\\Glare\\Sky_Glare_AdvancedSunGlare_White.m3"));
-    CHECK(!wsmod_sky_is_sun(nullptr) && !wsmod_sky_is_sun(u""));
-    CHECK(wsmod_sky_is_painting(u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3"));
-    CHECK(!wsmod_sky_is_painting(u"Art\\Sky\\SkyBox\\Algoroc\\SKY_Algoroc_Haze_000.m3"));
-    CHECK(!wsmod_sky_is_painting(nullptr));
+    CHECK(wsmod_sky_name_is_sun("art\\sky\\celestial\\sky_celestial_standardsun_white.m3"));
+    CHECK(wsmod_sky_name_is_sun("art\\sky\\celestial\\sky_celestial_sun_tiny_000.m3"));
+    CHECK(!wsmod_sky_name_is_sun("art\\sky\\celestial\\sky_celestial_moon_white.m3"));
+    CHECK(!wsmod_sky_name_is_sun("art\\sky\\glare\\sky_glare_advancedsunglare_white.m3"));
+    CHECK(!wsmod_sky_name_is_sun(""));
 }
 
 /// The suns alone get brighter, once for each time the game sets their colour. One that is not loaded is passed over,
@@ -95,21 +94,21 @@ static void test_brighten() {
     put(g_sky + 0x118, g_places);
     uint64_t count = 4;
     memcpy(g_sky + 0x120, &count, sizeof count);
-    WSModSkyFound found = wsmod_sky_suns_brighten(g_sky, 4.0f, read_memory);
+    WSModSkyFound found = wsmod_sky_suns_brighten(g_sky, 4.0f);
     CHECK(found.suns == 1 && !found.painted && has(0, 0.5f) && has(1, 2.0f) && has(2, 0.5f) && has(3, 0.5f));
     put(g_models[0] + 0x38, g_resources[0]);
     put(g_resources[2] + 0x18, &g_names[2][2]);
-    found = wsmod_sky_suns_brighten(g_sky, 4.0f, read_memory);
+    found = wsmod_sky_suns_brighten(g_sky, 4.0f);
     CHECK(found.suns == 2 && found.painted && has(0, 0.5f) && has(1, 2.0f) && has(2, 2.0f));
     g_reads = 0;
     colour(1, 0.25f);
-    found = wsmod_sky_suns_brighten(g_sky, 4.0f, read_memory);
+    found = wsmod_sky_suns_brighten(g_sky, 4.0f);
     CHECK(found.suns == 2 && has(1, 1.0f) && has(2, 2.0f) && g_reads == 0); // the game left the other as it was
     count = 1000000;
     memcpy(g_sky + 0x120, &count, sizeof count);
-    CHECK(wsmod_sky_suns_brighten(g_sky, 4.0f, read_memory).suns == 0);
+    CHECK(wsmod_sky_suns_brighten(g_sky, 4.0f).suns == 0);
     put(g_sky + 0x118, nullptr);
-    CHECK(wsmod_sky_suns_brighten(g_sky, 4.0f, read_memory).suns == 0);
+    CHECK(wsmod_sky_suns_brighten(g_sky, 4.0f).suns == 0);
 }
 
 /// Runs both.

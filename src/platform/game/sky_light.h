@@ -50,4 +50,10 @@ void wsmod_sky_light_follow(WSModSkyLightFollower follower, bool follows);
 /// @return 0 to 1.
 [[nodiscard]] float wsmod_sky_light_share();
 
+/// Call to learn how much of it the ground near the player shows: `shadows` draws that, so without it the ground is as
+/// light as ever while the light changes.
+///
+/// @return 0 to 1.
+[[nodiscard]] float wsmod_sky_light_ground_share();
+
 #endif

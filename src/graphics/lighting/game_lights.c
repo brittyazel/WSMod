@@ -9,11 +9,10 @@
 
 #include "../../platform/game/image.h"
 #include "../../platform/game/outdoor_light.h"
-#include "../../platform/game/scene_view.h"
 #include "../../platform/game/sky_set.h"
+#include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
-#include "../../platform/memory.h"
 
 #include <windows.h>
 
@@ -105,7 +104,7 @@ static bool g_changing; ///< False: the game's own light.
 ///
 /// @return False until its outdoors was lit once: a dungeon may have none.
 static bool daylight_known() {
-    return g_daylight_world && g_daylight_world == wsmod_scene_view_world();
+    return g_daylight_world && g_daylight_world == wsmod_world_scene();
 }
 
 /// Replacement for FUN_140366730 (see LightScene): notes that the world is being lit. (Its list of the rooms in view
@@ -117,7 +116,7 @@ static bool daylight_known() {
 /// @param passed_on_2  Passed through.
 /// @return What the game's function returns.
 static uint64_t light_scene_detour(const uint8_t* scene, const uint32_t pass, void* passed_on, void* passed_on_2) {
-    g_lighting_world = scene == wsmod_scene_view_world();
+    g_lighting_world = scene == wsmod_world_scene();
     const uint64_t result = g_real_light_scene(scene, pass, passed_on, passed_on_2);
     g_lighting_world = false;
     return result;
@@ -129,7 +128,7 @@ static uint64_t light_scene_detour(const uint8_t* scene, const uint32_t pass, vo
 /// @param helper  Passed through.
 /// @param block   The scene's sun and sky.
 static void write_sun_detour(void* helper, const float* block) {
-    const bool outdoors = g_changing && wsmod_scene_view_is_outdoor_light(block);
+    const bool outdoors = g_changing && wsmod_outdoor_light_is(block);
     const bool room = g_changing && !outdoors && g_lighting_world;
     if (!outdoors && !room) { // or a character in a window of the interface, which has a light of its own
         g_real_write_sun(helper, block);
@@ -139,7 +138,7 @@ static void write_sun_detour(void* helper, const float* block) {
     memcpy(changed, block, sizeof changed);
     if (outdoors) {
         g_daylight = wsmod_daylight(block);
-        g_daylight_world = wsmod_scene_view_world();
+        g_daylight_world = wsmod_world_scene();
         wsmod_balance_sun(changed, &g_balance);
         wsmod_outdoor_light_say(changed);
     } else if (daylight_known()) {
@@ -202,7 +201,7 @@ static void sky_worked_out(uint8_t* sky) {
     if (!g_changing) {
         return;
     }
-    const WSModSkyFound found = wsmod_sky_suns_brighten(sky, g_balance.sun_shine, wsmod_memory_read);
+    const WSModSkyFound found = wsmod_sky_suns_brighten(sky, g_balance.sun_shine);
     if (found.painted && wsmod_sky_shows(sky)) {
         g_painted_ms = GetTickCount64();
     }

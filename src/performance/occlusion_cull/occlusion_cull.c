@@ -32,6 +32,7 @@
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
@@ -487,7 +488,7 @@ static void build_map(const WSModOcclusionMatrix* camera) {
     }
     // another scene's grid (a zone left behind) shows walls that are not there
     const uint64_t age = g_frame - tag.frame;
-    if (age > MAX_GRID_AGE || GetTickCount64() - tag.ms > MAX_GRID_AGE_MS || tag.scene != wsmod_scene_view_world()) {
+    if (age > MAX_GRID_AGE || GetTickCount64() - tag.ms > MAX_GRID_AGE_MS || tag.scene != wsmod_world_scene()) {
         g_log_old_grid++;
         return;
     }
@@ -767,7 +768,7 @@ static uint64_t render_stage_detour(void* helper, const int32_t stage) {
 /// @param scene  The scene.
 /// @return What the game's function returns.
 static uint64_t main_view_detour(uint8_t* scene) {
-    if (g_in_view || !g_immediate || scene != wsmod_scene_view_world()) {
+    if (g_in_view || !g_immediate || scene != wsmod_world_scene()) {
         g_log_other_scenes += g_in_view ? 0 : 1;
         return g_real_main_view(scene);
     }

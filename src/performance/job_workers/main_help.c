@@ -10,6 +10,7 @@
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../utils/fields.h"
 
 #include <windows.h>
 
@@ -156,16 +157,6 @@ static uint32_t u32_at(const uint8_t* at) {
     return value;
 }
 
-/// Reads a pointer field of the game's.
-///
-/// @param at  Where it is.
-/// @return Its value.
-static uint8_t* pointer_at(const uint8_t* at) {
-    uint8_t* value;
-    memcpy(&value, at, sizeof value);
-    return value;
-}
-
 /// The state of a job (+0x28).
 ///
 /// @param job  The job.
@@ -196,7 +187,7 @@ static uint8_t* take_instance(uint8_t* system, void* semaphore, uint32_t* instan
         const uint32_t now = taken + 1;
         memcpy(job + JOB_TAKEN, &now, sizeof now);
         if (now == u32_at(job + JOB_INSTANCES)) {
-            if (job == pointer_at(system + SYSTEM_CURRENT)) {
+            if (job == wsmod_pointer_at(system + SYSTEM_CURRENT)) {
                 uint8_t* const none = nullptr;
                 memcpy(system + SYSTEM_CURRENT, &none, sizeof none);
             }
@@ -225,7 +216,7 @@ static void help(uint8_t* job) {
     DWORD slot;
     memcpy(&slot, system + SYSTEM_TLS_SLOT, sizeof slot);
     void* record = TlsGetValue(slot);
-    void* semaphore = pointer_at(system + SYSTEM_SEMAPHORE);
+    void* semaphore = wsmod_pointer_at(system + SYSTEM_SEMAPHORE);
     if (!record || !semaphore) {
         return;
     }

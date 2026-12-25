@@ -7,9 +7,11 @@
 #include "scene_view.h"
 
 #include "image.h"
+#include "world.h"
 
 #include "../hook.h"
 #include "../log.h"
+#include "../../utils/fields.h"
 
 #include <math.h>
 #include <stdatomic.h>
@@ -53,8 +55,6 @@ static constexpr size_t NODE_PROPS = 0x30;
 static constexpr size_t SCENE_ROOMS = 0x1558;
 static constexpr size_t ROOM_NEXT = 0x148;
 static constexpr size_t ROOM_PROPS = 0x78;
-/// Where the scene has the outdoors' block, as the camera sees it (FUN_14036e3a0 fills it each frame).
-static constexpr size_t SCENE_LIGHT_BLOCK = 0xdb0;
 static constexpr size_t LINK_NEXT = 0x18;
 static constexpr size_t LINK_PROP = 0x8;
 /// Props wider than this (metres) keep having no shadow: the landscape's own pieces.
@@ -62,12 +62,6 @@ static constexpr float SHADED_PROP_RADIUS_M = 30.0f;
 /// The most props given a shadow in one listing; the rest have none.
 static constexpr size_t MAX_SHADED_PROPS = 4096;
 
-/// The game's world object (a pointer to it), and where it keeps its scene (a pointer).
-static constexpr uint32_t WORLD_RVA = 0xc65898;
-static constexpr size_t WORLD_SCENE = 0x7248;
-/// Where the world keeps the player's unit, and a unit its character (pointers).
-static constexpr size_t WORLD_PLAYER = 0x78;
-static constexpr size_t UNIT_CHARACTER = 0x16f0;
 /// The kind of view the scene is drawing (2: the shadow map's).
 static constexpr size_t SCENE_VIEW = 0x1818;
 static constexpr int32_t SHADOW_VIEW = 2;
@@ -378,22 +372,12 @@ static ListProps* g_real_list_props;
 static uint8_t* g_shaded_props[MAX_SHADED_PROPS];
 static size_t g_shaded_count;
 
-/// Reads a pointer.
-///
-/// @param at  Where it is.
-/// @return It.
-static uint8_t* pointer_at(const uint8_t* at) {
-    uint8_t* pointer;
-    memcpy(&pointer, at, sizeof pointer);
-    return pointer;
-}
-
 /// Gives each prop of a chain of links whose shadow has no strength a whole one, and notes it.
 ///
 /// @param link  The first link; nullptr: none.
 static void give_shadows(const uint8_t* link) {
-    for (; link; link = pointer_at(link + LINK_NEXT)) {
-        uint8_t* prop = pointer_at(link + LINK_PROP);
+    for (; link; link = wsmod_pointer_at(link + LINK_NEXT)) {
+        uint8_t* prop = wsmod_pointer_at(link + LINK_PROP);
         if (!prop) {
             continue;
         }
@@ -421,11 +405,11 @@ static uint64_t list_props_detour(uint8_t* scene) {
         return g_real_list_props(scene);
     }
     g_shaded_count = 0;
-    for (const uint8_t* tile = pointer_at(scene + SCENE_TILES); tile; tile = pointer_at(tile + TILE_NEXT)) {
-        give_shadows(pointer_at(pointer_at(tile + TILE_NODE) + NODE_PROPS));
+    for (const uint8_t* tile = wsmod_pointer_at(scene + SCENE_TILES); tile; tile = wsmod_pointer_at(tile + TILE_NEXT)) {
+        give_shadows(wsmod_pointer_at(wsmod_pointer_at(tile + TILE_NODE) + NODE_PROPS));
     }
-    for (const uint8_t* room = pointer_at(scene + SCENE_ROOMS); room; room = pointer_at(room + ROOM_NEXT)) {
-        give_shadows(pointer_at(room + ROOM_PROPS));
+    for (const uint8_t* room = wsmod_pointer_at(scene + SCENE_ROOMS); room; room = wsmod_pointer_at(room + ROOM_NEXT)) {
+        give_shadows(wsmod_pointer_at(room + ROOM_PROPS));
     }
     const uint64_t result = g_real_list_props(scene);
     constexpr float none = 0.0f;
@@ -470,8 +454,11 @@ static void render_around(uint8_t* scene, const float* view, const float* invers
 /// @return What the game's function returns.
 static uint64_t shadow_render_detour(uint8_t* scene, const float* view, const float* inverse,
                                      const float* projection) {
-    if (scene != wsmod_scene_view_world()) {
+    if (scene != wsmod_world_scene()) {
         g_kept.scene = nullptr; // it may render into the same map
+        if (!g_sun.wanted) {
+            turn_sun(scene); // on the character screen the direction is the game's again
+        }
         return g_real_shadow_render(scene, view, inverse, projection);
     }
     const bool kept = map_kept(scene);
@@ -523,44 +510,6 @@ bool wsmod_scene_view_known() {
             wsmod_game_image_matches(LIST_CHARACTERS_RVA, LIST_CHARACTERS_BYTES, sizeof LIST_CHARACTERS_BYTES);
     }
     return known;
-}
-
-/// Reads the world object's pointer to it.
-const uint8_t* wsmod_scene_view_world() {
-    uint8_t* const* world_global = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));
-    if (!world_global || !*world_global) {
-        return nullptr;
-    }
-    const uint8_t* scene = nullptr;
-    memcpy(&scene, *world_global + WORLD_SCENE, sizeof scene);
-    return scene;
-}
-
-/// Compares the address.
-bool wsmod_scene_view_is_outdoor_light(const void* light) {
-    const uint8_t* scene = wsmod_scene_view_world();
-    return scene && scene + SCENE_LIGHT_BLOCK == light;
-}
-
-/// At its fixed place.
-const void* wsmod_scene_view_outdoor_light(const uint8_t* scene) {
-    return scene + SCENE_LIGHT_BLOCK;
-}
-
-/// Reads the world's pointer to the player's unit, then its to its character.
-const uint8_t* wsmod_scene_view_player() {
-    uint8_t* const* world_global = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));
-    if (!world_global || !*world_global) {
-        return nullptr;
-    }
-    const uint8_t* unit = nullptr;
-    memcpy(&unit, *world_global + WORLD_PLAYER, sizeof unit);
-    if (!unit) {
-        return nullptr;
-    }
-    const uint8_t* character = nullptr;
-    memcpy(&character, unit + UNIT_CHARACTER, sizeof character);
-    return character;
 }
 
 /// Checks the game's code and hooks a function, unless it is hooked already.

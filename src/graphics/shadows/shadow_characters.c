@@ -18,7 +18,9 @@
 #include "../../platform/game/image.h"
 #include "../../platform/game/pass_run.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
+#include "../../utils/fields.h"
 
 #include <math.h>
 #include <string.h>
@@ -64,12 +66,6 @@ static constexpr float HELD_M = 1.0f;
 static constexpr uint32_t MODEL_DRAW_RVA = 0x3283c0;
 /// Where the model renderer keeps the matrix to clip space its draws use (row vectors, from view space).
 static constexpr size_t RENDERER_TO_CLIP = 0x590;
-/// Where the scene keeps the matrix from the world to clip space (the light's, while the shadow map is drawn).
-static constexpr size_t SCENE_TO_CLIP = 0x5c0;
-/// Where a model keeps its place in the world. (A character's box is loose: its middle moves by over a metre while the
-/// character stands still.)
-static constexpr size_t MODEL_PLACE = 0x80;
-static constexpr size_t CHARACTER_NEXT = 0x448;
 
 static bool g_on;
 static ID3D11Device* g_device;
@@ -129,16 +125,6 @@ static D3D11_VIEWPORT g_game_viewport;
 static ID3D11RenderTargetView* g_game_targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]; ///< With references.
 static ID3D11DepthStencilView* g_game_depth; ///< With a reference.
 
-/// Reads a pointer.
-///
-/// @param at  Where it is.
-/// @return It.
-static const uint8_t* pointer_at(const uint8_t* at) {
-    const uint8_t* pointer;
-    memcpy(&pointer, at, sizeof pointer);
-    return pointer;
-}
-
 /// Makes a map: its depth texture, depth target and view.
 ///
 /// @param map  The map.
@@ -196,20 +182,6 @@ static bool have_maps() {
     return true;
 }
 
-/// Reads where the player stands.
-///
-/// @param at  Receives it, in the world.
-/// @return False if there is no player.
-static bool player_place(float at[3]) {
-    const uint8_t* player = wsmod_scene_view_player();
-    const uint8_t* body = player ? pointer_at(player + WSMOD_CHARACTER_MODEL) : nullptr;
-    if (!body) {
-        return false;
-    }
-    memcpy(at, body + MODEL_PLACE, 3 * sizeof(float));
-    return true;
-}
-
 /// Places a map's close-up around the player, for the matrix the scene has now.
 ///
 /// @param kind      The map's kind.
@@ -219,7 +191,7 @@ static bool player_place(float at[3]) {
 /// @return False if there is no player or its place cannot be used.
 static bool place(const MapKind* kind, const float to_clip[4][4], WSModCloseUp* close_up, WSModCloseUp* in_map) {
     float at[3];
-    if (!player_place(at)) {
+    if (!wsmod_world_player_place(at)) {
         return false;
     }
     float rise = 0.0f; // of the height the depths are counted from, over the player (the sides follow the player)
@@ -251,11 +223,11 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
     constexpr float nothing[4] = {1.0f, 1.0f, 0.0f, 0.0f};
     memcpy(g_pass.used, nothing, sizeof g_pass.used);
     float at[3];
-    const bool leave_out_flyers = !g_alone && wsmod_scene_view_air_distance() > 0.0f && player_place(at);
+    const bool leave_out_flyers = !g_alone && wsmod_scene_view_air_distance() > 0.0f && wsmod_world_player_place(at);
     const uint8_t* next;
-    for (const uint8_t* character = pointer_at(scene + WSMOD_CHARACTER_LIST);
+    for (const uint8_t* character = wsmod_pointer_at(scene + WSMOD_CHARACTER_LIST);
          character && g_items.model_count < WSMOD_PASS_ITEMS_MODELS; character = next) {
-        next = pointer_at(character + CHARACTER_NEXT);
+        next = wsmod_pointer_at(character + WSMOD_CHARACTER_NEXT);
         float min[3];
         float max[3];
         if (!wsmod_character_box(character, HELD_M, min, max)) {
@@ -263,7 +235,7 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
         }
         if (leave_out_flyers && min[1] - at[1] > FLYING_M && g_flyers.model_count < WSMOD_PASS_ITEMS_MODELS) {
             const WSModPassItemsModel flyer = {
-                    .model = pointer_at(character + WSMOD_CHARACTER_MODEL), .only_later = true,
+                    .model = wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL), .only_later = true,
                 };
             g_flyers.models[g_flyers.model_count] = flyer;
             g_flyers.model_count++;
@@ -272,7 +244,7 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
         if (fit == WSMOD_CLOSE_UP_OUTSIDE) {
             continue;
         }
-        const uint8_t* model = pointer_at(character + WSMOD_CHARACTER_MODEL);
+        const uint8_t* model = wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL);
         const WSModPassItemsModel wanted = {.model = model, .only_later = fit == WSMOD_CLOSE_UP_INSIDE};
         g_items.models[g_items.model_count] = wanted;
         wsmod_close_up_use(&g_pass.close_up, to_clip, min, max, HELD_M, g_pass.used);
@@ -291,10 +263,10 @@ static void leave_out_farther(const uint8_t* scene, uint8_t* const* head, const 
     // (what lies wholly in the character map was taken out before: its items have no mask now, and are not noted)
     g_farther.model_count = 0;
     const uint8_t* next;
-    for (const uint8_t* character = pointer_at(scene + WSMOD_CHARACTER_LIST);
+    for (const uint8_t* character = wsmod_pointer_at(scene + WSMOD_CHARACTER_LIST);
          character && g_farther.model_count < WSMOD_PASS_ITEMS_MODELS; character = next) {
-        next = pointer_at(character + CHARACTER_NEXT);
-        const uint8_t* model = pointer_at(character + WSMOD_CHARACTER_MODEL);
+        next = wsmod_pointer_at(character + WSMOD_CHARACTER_NEXT);
+        const uint8_t* model = wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL);
         if (model) {
             const WSModPassItemsModel wanted = {.model = model, .only_later = true};
             g_farther.models[g_farther.model_count] = wanted;
@@ -435,17 +407,17 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     const bool draw_rest = !g_alone;
     g_items.item_count = 0;
     g_flyers.item_count = 0;
-    const uint8_t* scene = wsmod_scene_view_world();
+    const uint8_t* scene = wsmod_world_scene();
     if (!g_device || !scene || (!g_alone && !wsmod_scene_view_shadow_camera(scene))) {
         return draw_rest;
     }
     float to_clip[4][4];
-    memcpy(to_clip, scene + SCENE_TO_CLIP, sizeof to_clip);
+    memcpy(to_clip, scene + WSMOD_SCENE_TO_CLIP, sizeof to_clip);
     if (!g_alone) {
         // the game's map is drawn anew, placed again: what the scenery map holds is looked up from the new one
         const bool too_old = wsmod_scenery_age_map_drawn(&g_scenery_age, GetTickCount64());
         float at[3];
-        g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() && player_place(at) &&
+        g_scenery.holds = g_scenery.holds && !too_old && !wsmod_shadow_switch_off() && wsmod_world_player_place(at) &&
             wsmod_close_up_rebase(&g_scenery.close_up, g_map_clip, to_clip, at);
         g_scenery.placed = true;
         memcpy(g_map_clip, to_clip, sizeof g_map_clip);
@@ -503,13 +475,10 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
 /// @param reach_m  Receives half the scenery map's width.
 /// @return False to leave our maps as they were last drawn.
 static bool characters_begin([[maybe_unused]] const uint8_t* scene, float at[3], float* reach_m) {
-    const uint8_t* player = wsmod_scene_view_player();
-    const uint8_t* body = player ? pointer_at(player + WSMOD_CHARACTER_MODEL) : nullptr;
-    if (!body || !g_device || wsmod_shadow_switch_off() || !g_characters.holds || !g_map_clip_known ||
-        !wsmod_d3d11_clear_depth_hooked()) {
+    if (!g_device || wsmod_shadow_switch_off() || !g_characters.holds || !g_map_clip_known ||
+        !wsmod_d3d11_clear_depth_hooked() || !wsmod_world_player_place(at)) {
         return false;
     }
-    memcpy(at, body + MODEL_PLACE, 3 * sizeof(float));
     *reach_m = SCENERY.size_m * 0.5f;
     g_alone = true;
     return true;

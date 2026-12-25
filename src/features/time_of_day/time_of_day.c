@@ -10,18 +10,15 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 
 #include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
 
 #define FILE_PATH "wsmod\\time_of_day.txt"
 /// How often the file is read, in milliseconds.
 static constexpr uint64_t READ_INTERVAL_MS = 250;
 
-/// The world object (a pointer to it).
-static constexpr uint32_t WORLD_RVA = 0xc65898;
 // where the world works its time out each frame (in FUN_1403e85d0): the rate, then what is taken off, then the time
 static constexpr uint32_t RATE_READ_RVA = 0x3e87c3;
 #define RATE_READ "F3 0F 10 8E CC 72 00 00"
@@ -31,29 +28,16 @@ static constexpr uint32_t TIME_WRITE_RVA = 0x3e8803;
 #define TIME_WRITE "F3 0F 11 86 C0 72 00 00"
 
 // all on the thread that renders, which is the one the world is updated on
-static uint64_t g_next_read_ms;
+static WSModFileText g_file;
 static bool g_wanted;
 static float g_seconds;
 static float g_day_seconds; // how long a day that runs takes; 0: the clock stands
 static uint64_t g_started_ms; // when that day began
-static char g_last_text[32];
 static WSModWorldClock g_clock;
 
-/// Reads the file, and logs what it says when that changes.
-static void read_file() {
-    char text[sizeof g_last_text] = "";
-    char path[WSMOD_MAX_PATH];
-    if (wsmod_files_install_path(FILE_PATH, path, sizeof path) && wsmod_files_exists(path)) {
-        char* read = wsmod_files_read_text(path);
-        if (read && strlen(read) < sizeof text) {
-            strcpy(text, read);
-        }
-        free(read);
-    }
-    if (strcmp(text, g_last_text) == 0) {
-        return;
-    }
-    strcpy(g_last_text, text);
+/// Takes the time the file has now, and logs it.
+static void use_file() {
+    const char* text = g_file.text;
     g_wanted = wsmod_running_day_read(text, &g_seconds, &g_day_seconds);
     if (g_wanted) {
         g_started_ms = GetTickCount64();
@@ -76,19 +60,18 @@ static void read_file() {
 /// @param swap_chain  Not used.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     const uint64_t now_ms = GetTickCount64();
-    if (now_ms >= g_next_read_ms) {
-        g_next_read_ms = now_ms + READ_INTERVAL_MS;
-        read_file();
+    if (wsmod_file_text_changed(&g_file, now_ms)) {
+        use_file();
     }
     if (!g_wanted && !g_clock.held) {
         return;
     }
-    uint8_t* const* world = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));
-    if (!world || !*world) {
+    uint8_t* world = wsmod_world();
+    if (!world) {
         g_clock.held = false; // it went with its world
         return;
     }
-    uint8_t* clock = *world + WSMOD_WORLD_CLOCK;
+    uint8_t* clock = world + WSMOD_WORLD_CLOCK;
     if (g_wanted) {
         const float passed = (float)(now_ms - g_started_ms) / 1000.0f;
         const float seconds = g_day_seconds > 0.0f ? wsmod_running_day_time(g_seconds, g_day_seconds, passed)
@@ -111,7 +94,8 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("time_of_day: the world's clock is not the build this knows, nothing changed");
         return;
     }
-    if (wsmod_d3d11_listen("time_of_day", &LISTENER)) {
+    if (wsmod_file_text_init(&g_file, FILE_PATH, READ_INTERVAL_MS) &&
+        wsmod_d3d11_listen("time_of_day", &LISTENER)) {
         wsmod_log("time_of_day: the world's clock stands at the time in " FILE_PATH " while that file is there");
     }
 }

@@ -46,7 +46,6 @@
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
-#include "../../utils/frame_fresh.h"
 
 #include <string.h>
 
@@ -77,10 +76,8 @@ static bool g_lit_saved; // the round's lit image was copied before its light (f
 
 // Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out; lost when
 // the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the views or
-// the size change; not fresh after the end of every frame. While fresh, it is not worked out again. A round that works
-// the occlusion out only because of the frame's end is counted (g_stale_reuses).
-static WSModFrameFresh g_occlusion;
-static unsigned g_stale_reuses;
+// the size change, and at the end of every frame. While they do, it is not worked out again.
+static bool g_occlusion_fresh;
 /// The copy the occlusion is in (WSModLightingGbuffer's version; 0: none), and how it was put in, to put it in again.
 static unsigned g_in_version;
 static WSModOcclusionRun g_put_in;
@@ -259,7 +256,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     bool renewed = false; // what our textures held is gone
     const bool ready = wsmod_occlusion_passes_ready(width, height, &renewed);
     if (renewed) {
-        wsmod_frame_fresh_lost(&g_occlusion);
+        g_occlusion_fresh = false;
     }
     WSModLightingGbuffer gbuffer;
     if (!ready || !wsmod_lighting_gbuffer_open(c, &gbuffer)) {
@@ -267,17 +264,10 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     }
     if (gbuffer.changes != g_worked_out_from) {
         g_worked_out_from = gbuffer.changes;
-        wsmod_frame_fresh_lost(&g_occlusion); // the game has drawn into the normals since
+        g_occlusion_fresh = false; // the game has drawn into the normals since
     }
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
-    if (wsmod_frame_fresh_take_stale(&g_occlusion)) {
-        const unsigned count = ++g_stale_reuses;
-        if (count == 1 || count % 600 == 0) {
-            wsmod_log("ssao: a lighting round would have reused an earlier frame's occlusion (%u times so far); "
-                      "worked out again", count);
-        }
-    }
-    const bool fresh = g_occlusion.fresh;
+    const bool fresh = g_occlusion_fresh;
     *(fresh ? &g_reused : &g_computed) += 1;
     // the copy of the lit image first: whether there is one decides how much of the occlusion the sky's light gets here
     g_lit_saved = g_settings.direct > 0 && !g_show_ao && wsmod_scene_images_save_lit(c, g_lit);
@@ -298,9 +288,7 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
         g_put_in = run;
         put_in(c, &gbuffer);
     }
-    if (!fresh) {
-        wsmod_frame_fresh_made(&g_occlusion);
-    }
+    g_occlusion_fresh = true;
     wsmod_gpu_timer_end(g_timer, c, timing);
     say_running(width, height);
     return true;
@@ -342,10 +330,7 @@ static WSModD3D11MarkCache g_role_cache;
 /// @return Its role and variant; role WSMOD_LIGHTING_NONE (variant -1) for any other shader, or none.
 static WSModLightingShader current_shader(ID3D11DeviceContext* c) {
     WSModLightingShader shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
-    ID3D11PixelShader* bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
-    (void)wsmod_d3d11_mark_cached(&g_role_cache, (ID3D11DeviceChild*)bound, &ROLE_GUID, &shader, sizeof shader);
-    WSMOD_RELEASE(bound); // the context keeps it, and the cache holds a reference of its own
+    (void)wsmod_d3d11_mark_drawn(&g_role_cache, c, &ROLE_GUID, &shader, sizeof shader);
     return shader;
 }
 
@@ -394,7 +379,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         wsmod_round_applied(&g_round);
     }
     if (steps.take_camera && wsmod_scene_images_take(c)) {
-        wsmod_frame_fresh_lost(&g_occlusion);
+        g_occlusion_fresh = false;
     }
     const bool sky = draw.shader.role == WSMOD_LIGHTING_SUN || draw.shader.role == WSMOD_LIGHTING_SUN_DEPTH;
     if (g_round.applied && sky) {
@@ -452,7 +437,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 /// @param swap_chain  Unused.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     g_first_lit = 0;
-    wsmod_frame_fresh_frame_end(&g_occlusion);
+    g_occlusion_fresh = false;
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         wsmod_log("ssao: %s", g_off_switch.on ? "off (wsmod\\ssao_off is there)" : "on again");
     }

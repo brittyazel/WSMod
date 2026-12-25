@@ -20,6 +20,7 @@
 #include "../../platform/log.h"
 #include "../../utils/array.h"
 #include "../../utils/interval.h"
+#include "../../utils/fields.h"
 
 #include <windows.h>
 
@@ -168,16 +169,6 @@ static const RecordedPass RECORDED_PASSES[] = {
 /// Set once a handler whose draw is not noted has been logged.
 static bool g_said_unknown_handler;
 
-/// The pointer at `at`.
-///
-/// @param at  Where the pointer is.
-/// @return The pointer.
-static const uint8_t* pointer_at(const uint8_t* at) {
-    const uint8_t* value;
-    memcpy(&value, at, sizeof value);
-    return value;
-}
-
 /// The model draw's offscreen branch (FUN_1403283c0, build 16042): in pass 0, when the handler's owner (handler +0x10)
 /// has bit 0 of +0x570 set and the batch's first item is of kind 1, it pushes the renderer's render-target state
 /// (slots 63 and 64), draws into targets of its own, and pops it (slots 84, 69, 68). Those stacks are lists linked
@@ -209,15 +200,15 @@ static bool works_out_offscreen(const BatchCall* b) {
     if (b->kind != MODEL_KIND || b->pass != 0 || b->count == 0) {
         return false;
     }
-    const uint8_t* owner = pointer_at((const uint8_t*)b->handler + HANDLER_OWNER);
+    const uint8_t* owner = wsmod_pointer_at((const uint8_t*)b->handler + HANDLER_OWNER);
     if (!owner || (owner[OWNER_FLAGS] & 1) == 0) {
         return false;
     }
     const uint8_t* item = g_items[b->first_item];
-    const uint8_t* model = item ? pointer_at(item + WSMOD_RENDER_ITEM_MODEL) : nullptr;
-    const uint8_t* submesh = item ? pointer_at(item + WSMOD_RENDER_ITEM_SUBMESH) : nullptr;
-    const uint8_t* entries = model ? pointer_at(model + MODEL_ENTRIES) : nullptr;
-    const uint8_t* table = g_helper && *g_helper ? pointer_at(*g_helper + HELPER_KIND_TABLE) : nullptr;
+    const uint8_t* model = item ? wsmod_pointer_at(item + WSMOD_RENDER_ITEM_MODEL) : nullptr;
+    const uint8_t* submesh = item ? wsmod_pointer_at(item + WSMOD_RENDER_ITEM_SUBMESH) : nullptr;
+    const uint8_t* entries = model ? wsmod_pointer_at(model + MODEL_ENTRIES) : nullptr;
+    const uint8_t* table = g_helper && *g_helper ? wsmod_pointer_at(*g_helper + HELPER_KIND_TABLE) : nullptr;
     if (!submesh || !entries || !table) {
         return true;
     }
@@ -266,17 +257,17 @@ static bool handlers_known(const uint8_t* queue, const int32_t pass, const uint3
         return false;
     }
     const uint8_t* checked = nullptr;
-    const uint8_t* first = pointer_at(queue + (size_t)pass * 8);
-    for (const uint8_t* item = first; item; item = pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
+    const uint8_t* first = wsmod_pointer_at(queue + (size_t)pass * 8);
+    for (const uint8_t* item = first; item; item = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
         uint32_t item_mask;
         memcpy(&item_mask, item + WSMOD_RENDER_ITEM_MASK, sizeof item_mask);
-        const uint8_t* handler = pointer_at(item + WSMOD_RENDER_ITEM_HANDLER);
+        const uint8_t* handler = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_HANDLER);
         if ((item_mask & mask) == 0 || handler == checked) {
             continue;
         }
-        const uint8_t* vtable = pointer_at(handler);
+        const uint8_t* vtable = wsmod_pointer_at(handler);
         const uint8_t* draw_slot = vtable + WSMOD_RENDER_HANDLER_DRAW_SLOT * sizeof(void*);
-        const uint32_t draw = wsmod_game_image_rva_of(pointer_at(draw_slot));
+        const uint32_t draw = wsmod_game_image_rva_of(wsmod_pointer_at(draw_slot));
         bool known = false;
         for (size_t k = 0; k < BATCH_KINDS && !known; k++) {
             known = draw == BATCH_DRAW_RVAS[k];

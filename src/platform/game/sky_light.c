@@ -14,7 +14,7 @@
 
 /// The game's own direction.
 static const float GAMES[3] = {-0.5f, 0.70710677f, -0.5f};
-/// The sine of 25 degrees: from a lower light shadows reach further than the map does.
+/// The sine of 25 degrees: the lower the light, the nearer to the camera the map ends on a slope.
 static constexpr float LOWEST = 0.42261826f;
 
 static bool g_started;
@@ -106,4 +106,9 @@ bool wsmod_sky_light_cast_from(float to_light[3]) {
 /// As the last frame left it.
 float wsmod_sky_light_share() {
     return g_share;
+}
+
+/// The share, if shadows follows.
+float wsmod_sky_light_ground_share() {
+    return g_follows[WSMOD_SKY_LIGHT_SHADOWS] ? g_share : 1.0f;
 }

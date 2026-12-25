@@ -37,7 +37,6 @@ host_tests = [
     ['utils/cmdline', 'utils/test_cmdline.c', []],
     ['utils/copy_age', 'utils/test_copy_age.c', []],
     ['utils/dxbc', 'utils/test_dxbc.c', []],
-    ['utils/frame_fresh', 'utils/test_frame_fresh.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
     ['utils/interval', 'utils/test_interval.c', []],
     ['utils/shader_scan', 'utils/test_shader_scan.c', []],
@@ -159,7 +158,7 @@ host_tests = [
     ['lighting/light_balance', 'graphics/lighting/test_light_balance.c',
      files(src / 'graphics/lighting/light_balance.c')],
     ['lighting/sky_suns', 'graphics/lighting/test_sky_suns.c',
-     files(src / 'graphics/lighting/sky_suns.c')],
+     files(src / 'graphics/lighting/sky_suns.c', src / 'platform/game/sky_models.c')],
     ['lighting/options', 'graphics/lighting/test_options.c',
      files(src / 'graphics/lighting/options.c')],
     ['handover', 'utils/test_handover.c',
@@ -169,13 +168,15 @@ host_tests = [
     ['skybox_orbit/orbit', 'graphics/skybox_orbit/test_orbit.c',
      files(src / 'graphics/skybox_orbit/orbit.c')],
     ['skybox_orbit/sky_orbits', 'graphics/skybox_orbit/test_sky_orbits.c',
-     files(src / 'graphics/skybox_orbit/orbit.c', src / 'graphics/skybox_orbit/sun_disc.c',
+     files(src / 'graphics/skybox_orbit/model_matrices.c', src / 'graphics/skybox_orbit/orbit.c',
+           src / 'graphics/skybox_orbit/sky_day.c', src / 'graphics/skybox_orbit/sky_drawing.c',
            src / 'graphics/skybox_orbit/sky_orbits.c', src / 'graphics/skybox_orbit/sky_order.c',
-           src / 'graphics/skybox_orbit/sky_day.c')],
+           src / 'graphics/skybox_orbit/sky_things.c', src / 'graphics/skybox_orbit/sun_disc.c',
+           src / 'platform/game/sky_models.c')],
     ['skybox_orbit/galaxy', 'graphics/skybox_orbit/test_galaxy.c',
      files(src / 'graphics/skybox_orbit/galaxy.c')],
     ['skybox_orbit/ring_shape', 'graphics/skybox_orbit/test_ring_shape.c',
-     files(src / 'graphics/skybox_orbit/ring_shape.c')],
+     files(src / 'graphics/skybox_orbit/ring_shape.c', src / 'platform/game/sky_models.c')],
     ['skybox_orbit/sky_day', 'graphics/skybox_orbit/test_sky_day.c',
      files(src / 'graphics/skybox_orbit/sky_day.c')],
     ['skybox_orbit/sky_order', 'graphics/skybox_orbit/test_sky_order.c',
@@ -282,7 +283,8 @@ test_pose_cull = executable(
           src / 'performance/pose_cull/far_faces.c', src / 'performance/pose_cull/game_model.c',
           src / 'performance/pose_cull/model_set.c', src / 'performance/pose_cull/options.c',
           src / 'performance/pose_cull/pose_cull.c', src / 'performance/pose_cull/unseen_characters.c',
-          src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c', src / 'utils/ini.c',
+          src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
+          src / 'platform/game/scene_view.c', src / 'platform/game/world.c', src / 'utils/ini.c',
           src / 'utils/interval.c', src / 'utils/body_box.c', src / 'utils/shadow_reach.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -292,7 +294,8 @@ test_pose_cull = executable(
 test_scene_view = executable(
     'test_scene_view', 'wine/scene_view/test_scene_view.c', 'support/check.c',
     files(src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/unseen_props.c',
-          src / 'platform/game/character_list.c', src / 'platform/game/scene_view.c',
+          src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
+          src / 'platform/game/scene_view.c', src / 'platform/game/world.c',
           src / 'utils/body_box.c', src / 'utils/shadow_reach.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -310,7 +313,8 @@ test_blob_draws = executable(
 test_game_lights = executable(
     'test_game_lights', 'wine/game_lights/test_game_lights.c', 'support/check.c',
     files(src / 'graphics/lighting/game_lights.c', src / 'graphics/lighting/light_balance.c',
-          src / 'graphics/lighting/sky_suns.c', src / 'platform/game/sky_set.c'),
+          src / 'graphics/lighting/sky_suns.c', src / 'platform/game/sky_models.c',
+          src / 'platform/game/sky_set.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -365,7 +369,7 @@ test_lighting_gbuffer = executable(
 # the test of what the shadow filter's passes have bound, on a stand-in Direct3D
 test_shadow_filter = executable(
     'test_shadow_filter', 'wine/shadow_filter/test_shadow_filter.c', 'support/check.c',
-    files(src / 'graphics/shadows/shadow_filter.c', src / 'utils/frame_fresh.c'),
+    files(src / 'graphics/shadows/shadow_filter.c', src / 'platform/d3d11/lighting_draw.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -373,7 +377,7 @@ test_shadow_filter = executable(
 # the test of what the godrays' passes read and when they run, on a stand-in Direct3D
 test_beam_passes = executable(
     'test_beam_passes', 'wine/beam_passes/test_beam_passes.c', 'support/check.c',
-    files(src / 'graphics/godrays/beam_passes.c'),
+    files(src / 'graphics/godrays/beam_passes.c', src / 'platform/d3d11/lighting_draw.c'),
     include_directories : test_inc,
     build_by_default : false
 )

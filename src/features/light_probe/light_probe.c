@@ -17,7 +17,9 @@
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
 #include "../../platform/game/lighting_shaders.h"
+#include "../../platform/game/picture_shaders.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 
 #define COBJMACROS
@@ -40,14 +42,6 @@ typedef struct {
 } Mark;
 
 static_assert(sizeof(Mark) <= WSMOD_D3D11_MARK_MAX_BYTES, "a mark is read through the cache");
-
-// WorldPS's DXBC checksums (bytes 4-19 of the bytecode), from WorldPS.ps_4_0.sho: without and with a grading table
-static constexpr size_t CHECKSUM_AT = 4;
-static constexpr size_t CHECKSUM_SIZE = 16;
-static const uint8_t WORLD_CHECKSUMS[2][CHECKSUM_SIZE] = {
-        {0x37, 0x59, 0x7e, 0x1d, 0x35, 0xd6, 0x2f, 0xfb, 0x82, 0xf3, 0x51, 0x27, 0x56, 0xde, 0x34, 0xcc},
-        {0xbd, 0x07, 0x61, 0x45, 0xc7, 0xce, 0xbc, 0x46, 0xe8, 0x56, 0x2e, 0x66, 0xf8, 0x8d, 0x91, 0x34},
-    };
 
 static const char* const KIND_NAMES[WSMOD_LIGHT_KINDS] = {
         "none", "sun and sky", "sun and sky on plants", "sun and sky on water", "lamps",
@@ -90,9 +84,6 @@ typedef struct {
     float camera[3]; ///< Where the camera was.
 } Snapshot;
 
-/// Where a scene keeps its camera's place.
-static constexpr size_t SCENE_CAMERA = 0x390;
-
 static WSModLightProbeOptions g_options;
 static WSModFileSwitch g_trigger;
 
@@ -125,15 +116,9 @@ static uint32_t g_frames;
 /// @param shader    The shader.
 static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
-    Mark mark = {.lighting = wsmod_lighting_shader(bytecode, size), .world = -1};
-    if (bytecode && size >= CHECKSUM_AT + CHECKSUM_SIZE) {
-        const uint8_t* checksum = (const uint8_t*)bytecode + CHECKSUM_AT;
-        for (int32_t variant = 0; variant < 2; variant++) {
-            if (memcmp(checksum, WORLD_CHECKSUMS[variant], CHECKSUM_SIZE) == 0) {
-                mark.world = variant;
-            }
-        }
-    }
+    const WSModPictureShader picture = wsmod_picture_shader(bytecode, size);
+    const bool world = picture == WSMOD_PICTURE_WORLD || picture == WSMOD_PICTURE_WORLD_GRADED;
+    const Mark mark = {.lighting = wsmod_lighting_shader(bytecode, size), .world = world ? (int32_t)picture : -1};
     if (mark.lighting.role != WSMOD_LIGHTING_NONE || mark.world >= 0) {
         wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &SHADER_GUID, &mark, sizeof mark);
     }
@@ -271,12 +256,8 @@ static void look_at_draw(ID3D11DeviceContext* c, const Mark* mark, SnapshotDraw*
 /// @param c  The immediate context.
 /// @return nullptr: the game's shader is drawn.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    ID3D11PixelShader* bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
     Mark mark;
-    const bool marked = wsmod_d3d11_mark_cached(&g_cache, (ID3D11DeviceChild*)bound, &SHADER_GUID, &mark, sizeof mark);
-    WSMOD_RELEASE(bound);
-    if (!marked) {
+    if (!wsmod_d3d11_mark_drawn(&g_cache, c, &SHADER_GUID, &mark, sizeof mark)) {
         time_kind(WSMOD_LIGHT_NONE);
         return nullptr;
     }
@@ -404,7 +385,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (wsmod_file_switch_triggered(&g_trigger, now_ms)) {
         g_due = true;
     }
-    const uint8_t* scene = wsmod_scene_view_world();
+    const uint8_t* scene = wsmod_world_scene();
     if (!g_due || !scene) {
         return;
     }
@@ -412,7 +393,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (g_taking != WSMOD_D3D11_READBACK_NONE) {
         Snapshot* snapshot = &g_snapshots[g_taking];
         memset(snapshot, 0, sizeof *snapshot);
-        memcpy(snapshot->camera, scene + SCENE_CAMERA, sizeof snapshot->camera);
+        memcpy(snapshot->camera, scene + WSMOD_SCENE_EYE, sizeof snapshot->camera);
     }
 }
 

@@ -18,15 +18,16 @@
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
-#include "../../platform/game/scene_view.h"
+#include "../../platform/game/picture_shaders.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
+#include "../../utils/dxbc.h"
 
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11.h>
 
 #include <stdint.h>
-#include <string.h>
 
 // which of the shaders below a shader is, is noted on it (a uint32_t)
 static constexpr GUID SHADER_GUID = {
@@ -42,18 +43,15 @@ typedef enum {
     SHADER_SKY_HAZE, // SkyPS#1, the picture of it the haze takes its colour from
     SHADER_COUNT,
 } GameShader;
+static_assert(SHADER_WORLD == (int)WSMOD_PICTURE_WORLD && SHADER_WORLD_GRADED == (int)WSMOD_PICTURE_WORLD_GRADED &&
+    SHADER_BLOOM == (int)WSMOD_PICTURE_BLOOM, "the first three are game/picture_shaders' own");
 
 static const char* const SHADER_NAMES[SHADER_COUNT] = {
         "WorldPS#0", "WorldPS#1", "Downsample1_2PS#1", "SkyPS#0", "SkyPS#1",
     };
 
-// their DXBC checksums (bytes 4-19 of the bytecode), in the order above, from their .ps_4_0.sho files
-static constexpr size_t CHECKSUM_AT = 4;
-static constexpr size_t CHECKSUM_SIZE = 16;
-static const uint8_t SHADER_CHECKSUMS[SHADER_COUNT][CHECKSUM_SIZE] = {
-        {0x37, 0x59, 0x7e, 0x1d, 0x35, 0xd6, 0x2f, 0xfb, 0x82, 0xf3, 0x51, 0x27, 0x56, 0xde, 0x34, 0xcc},
-        {0xbd, 0x07, 0x61, 0x45, 0xc7, 0xce, 0xbc, 0x46, 0xe8, 0x56, 0x2e, 0x66, 0xf8, 0x8d, 0x91, 0x34},
-        {0xff, 0x35, 0x7c, 0xe0, 0xe5, 0x32, 0x71, 0x37, 0xe1, 0xae, 0x4c, 0xee, 0x88, 0x1d, 0x7b, 0x05},
+// the sky's two, by their DXBC checksums, from SkyPS.ps_4_0.sho (game/picture_shaders knows the first three)
+static const uint8_t SKY_CHECKSUMS[SHADER_COUNT - SHADER_SKY][WSMOD_DXBC_CHECKSUM_SIZE] = {
         {0x5e, 0x3f, 0x1e, 0x7a, 0xa8, 0x6c, 0xe9, 0x8e, 0xc0, 0x85, 0xfa, 0xac, 0x9d, 0xd4, 0xd1, 0x29},
         {0x54, 0x5c, 0xd3, 0xe1, 0x37, 0xa6, 0xc8, 0x53, 0xbc, 0x01, 0x67, 0x92, 0x50, 0x13, 0x5e, 0x3d},
     };
@@ -91,15 +89,12 @@ static bool g_said_drawn[SHADER_COUNT];
 /// @param shader    The shader.
 static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
-    if (!bytecode || size < CHECKSUM_AT + CHECKSUM_SIZE) {
-        return;
-    }
-    const uint8_t* checksum = (const uint8_t*)bytecode + CHECKSUM_AT;
-    for (uint32_t which = 0; which < SHADER_COUNT; which++) {
-        if (memcmp(checksum, SHADER_CHECKSUMS[which], CHECKSUM_SIZE) == 0) {
-            wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &SHADER_GUID, &which, sizeof which);
-            return;
-        }
+    static constexpr size_t SKY_SHADERS = SHADER_COUNT - SHADER_SKY;
+    const int sky = wsmod_dxbc_which(bytecode, size, SKY_CHECKSUMS, SKY_SHADERS);
+    const int found = sky >= 0 ? SHADER_SKY + sky : (int)wsmod_picture_shader(bytecode, size);
+    if (found >= 0) {
+        const uint32_t which = (uint32_t)found;
+        wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &SHADER_GUID, &which, sizeof which);
     }
 }
 
@@ -109,12 +104,7 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 /// @param which  Receives the shader (a GameShader).
 /// @return False if it is made with another shader.
 static bool shader_drawn(ID3D11DeviceContext* c, uint32_t* which) {
-    ID3D11PixelShader* bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
-    const bool found = wsmod_d3d11_mark_cached(&g_shader_cache, (ID3D11DeviceChild*)bound, &SHADER_GUID, which,
-                                               sizeof *which);
-    WSMOD_RELEASE(bound);
-    return found;
+    return wsmod_d3d11_mark_drawn(&g_shader_cache, c, &SHADER_GUID, which, sizeof *which);
 }
 
 /// Makes a buffer of the shaders' constants, which never change.
@@ -185,7 +175,7 @@ static void frame_lit(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light, c
                                                     : "lamps are ours again");
         set_lights();
     }
-    const bool in_world = wsmod_scene_view_player() != nullptr;
+    const bool in_world = wsmod_world_player() != nullptr;
     if (in_world != g_in_world) {
         g_in_world = in_world;
         wsmod_log("lighting: %s", in_world ? "in the world, the lights are shared out anew"

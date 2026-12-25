@@ -9,7 +9,7 @@
 #include "graphics/lighting/game_lights.h"
 #include "platform/game/image.h"
 #include "platform/game/outdoor_light.h"
-#include "platform/game/scene_view.h"
+#include "platform/game/world.h"
 #include "platform/hook.h"
 #include "platform/log.h"
 #include "platform/memory.h"
@@ -58,7 +58,7 @@ bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unu
 }
 
 /// The world's scene now.
-const uint8_t* wsmod_scene_view_world() {
+const uint8_t* wsmod_world_scene() {
     return g_world;
 }
 
@@ -68,7 +68,7 @@ void wsmod_outdoor_light_say(const float* block) {
 }
 
 /// By address.
-bool wsmod_scene_view_is_outdoor_light(const void* light) {
+bool wsmod_outdoor_light_is(const void* light) {
     return light == g_outdoors;
 }
 

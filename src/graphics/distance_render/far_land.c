@@ -17,19 +17,18 @@
 #include "../../platform/d3d11/predication.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/game/outdoor_light.h"
-#include "../../platform/game/scene_view.h"
 #include "../../platform/game/sky_light.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
+#include "../../utils/dxbc.h"
 
 #include <math.h>
 #include <stddef.h>
 #include <string.h>
 
-/// The variants' DXBC checksums (bytes 4-19 of the bytecode).
-static constexpr size_t CHECKSUM_AT = 4;
-static constexpr size_t CHECKSUM_SIZE = 16;
-static const uint8_t CHECKSUMS[][CHECKSUM_SIZE] = {
+/// The variants' DXBC checksums.
+static const uint8_t CHECKSUMS[][WSMOD_DXBC_CHECKSUM_SIZE] = {
         {0xd3, 0x22, 0xe1, 0xbd, 0x56, 0xdc, 0xcb, 0x30, 0xdd, 0x70, 0xfb, 0xab, 0x90, 0xc1, 0x3f, 0x52},
         {0x6a, 0x25, 0x3f, 0x85, 0xe0, 0x2c, 0xfd, 0xc5, 0x96, 0x53, 0x8f, 0x8d, 0x13, 0x8c, 0xf8, 0xc7},
         {0xb6, 0xbe, 0x55, 0x4a, 0x39, 0xeb, 0x1b, 0x50, 0x79, 0xe4, 0x60, 0x70, 0xfe, 0xc1, 0x66, 0x80},
@@ -63,17 +62,8 @@ static constexpr UINT DEPTH_SLOT = 25;
 static constexpr UINT SEEN_SLOT = 26;
 static constexpr UINT SAMPLERS_SLOT = 14;
 
-// In a scene: the point its distances are measured from and the camera, three floats each; what puts a place in the
-// world on the screen, four columns of four; and from where to where the detailed world fades.
+/// Where a scene has the point its distances are measured from (three floats).
 static constexpr size_t SCENE_MIDDLE = 0x360;
-static constexpr size_t SCENE_EYE = 0x4f0;
-static constexpr size_t SCENE_TO_CLIP = 0x5c0;
-static constexpr size_t SCENE_FADE = 0x109c;
-
-// in a light's block, in floats
-static constexpr size_t SKY_COLOUR_STRIDE = 0x0c;
-static constexpr size_t SUN_COLOUR = 0x24;
-static constexpr size_t TO_SUN = 0x2c;
 
 /// The pixel shaders, in the order they are used in.
 typedef enum { SHADER_NEARER, SHADER_LAND, SHADER_SHOW, SHADER_BLEND, SHADER_SHAPE, SHADERS } Shader;
@@ -108,15 +98,7 @@ static const void* g_light; ///< The texture it was put into, by its address.
 
 /// Compares the checksum with the known ones.
 bool wsmod_is_far_land_shader(const void* bytecode, const size_t size) {
-    if (!bytecode || size < CHECKSUM_AT + CHECKSUM_SIZE) {
-        return false;
-    }
-    for (size_t i = 0; i < sizeof CHECKSUMS / sizeof CHECKSUMS[0]; i++) {
-        if (memcmp((const uint8_t*)bytecode + CHECKSUM_AT, CHECKSUMS[i], CHECKSUM_SIZE) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return wsmod_dxbc_which(bytecode, size, CHECKSUMS, sizeof CHECKSUMS / sizeof CHECKSUMS[0]) >= 0;
 }
 
 /// Makes a buffer of constants that is written anew each frame.
@@ -218,7 +200,7 @@ bool wsmod_far_land_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 
 /// Has the land read around where the world's scene is seen from. Before that is known it is the middle of the world.
 static void read_ahead() {
-    const uint8_t* scene = wsmod_scene_view_world();
+    const uint8_t* scene = wsmod_world_scene();
     float middle[3];
     if (scene && wsmod_memory_read((uintptr_t)scene + SCENE_MIDDLE, middle, sizeof middle) &&
         (middle[0] != 0.0f || middle[2] != 0.0f) && fabsf(middle[0]) < 32768.0f && fabsf(middle[2]) < 32768.0f) {
@@ -245,14 +227,11 @@ bool wsmod_far_land_frame_end(const bool on) {
 /// @param format   Its format.
 /// @return What Direct3D returned, or a failure for a format that is not known.
 static HRESULT view_depth(ID3D11Device* device, ID3D11Texture2D* texture, const DXGI_FORMAT format) {
-    D3D11_SHADER_RESOURCE_VIEW_DESC desc = {
-            .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, .Texture2D = {.MipLevels = 1},
+    const D3D11_SHADER_RESOURCE_VIEW_DESC desc = {
+            .Format = wsmod_d3d11_depth_view_format(format), .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
+            .Texture2D = {.MipLevels = 1},
         };
-    if (format == DXGI_FORMAT_R24G8_TYPELESS) {
-        desc.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
-    } else if (format == DXGI_FORMAT_R32_TYPELESS) {
-        desc.Format = DXGI_FORMAT_R32_FLOAT;
-    } else {
+    if (desc.Format == DXGI_FORMAT_UNKNOWN) {
         return E_NOTIMPL;
     }
     return ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)texture, &desc, &g_world_depth);
@@ -330,10 +309,10 @@ static bool fill_view(const uint8_t* scene, FarLandConstants* out) {
     float middle[3];
     float eye[3];
     float fade[2];
-    memcpy(columns, scene + SCENE_TO_CLIP, sizeof columns);
+    memcpy(columns, scene + WSMOD_SCENE_TO_CLIP, sizeof columns);
     memcpy(middle, scene + SCENE_MIDDLE, sizeof middle);
-    memcpy(eye, scene + SCENE_EYE, sizeof eye);
-    memcpy(fade, scene + SCENE_FADE, sizeof fade);
+    memcpy(eye, scene + WSMOD_SCENE_VIEW_AXES + 3 * sizeof columns[0], sizeof eye);
+    memcpy(fade, &wsmod_outdoor_light_of(scene)[WSMOD_SUN_BLOCK_EDGE_START], sizeof fade);
     for (size_t row = 0; row < 4; row++) {
         double moved = columns[3][row]; // a place relative to the middle needs less exact numbers than one in the world
         for (size_t c = 0; c < 3; c++) {
@@ -372,13 +351,13 @@ static bool fill_view(const uint8_t* scene, FarLandConstants* out) {
 /// @param light  The outdoors' light.
 /// @param out    Receives them.
 static void fill_light(const WSModOutdoorLight* light, FarLandConstants* out) {
-    const float share = wsmod_sky_light_share(); // the near land goes dark while the sun hands over to the moon
+    const float share = wsmod_sky_light_ground_share(); // the near land goes dark while the sun hands over to the moon
     for (size_t colour = 0; colour < 3; colour++) {
-        for (size_t i = 0; i < 9; i++) {
-            out->sky[i][colour] = light->block[colour * SKY_COLOUR_STRIDE + i];
+        for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
+            out->sky[i][colour] = light->block[colour * WSMOD_SUN_BLOCK_SKY_STRIDE + i];
         }
-        out->sun[colour] = light->block[SUN_COLOUR + colour] * share;
-        out->to_sun[colour] = light->block[TO_SUN + colour];
+        out->sun[colour] = light->block[WSMOD_SUN_BLOCK_SUN + colour] * share;
+        out->to_sun[colour] = light->block[WSMOD_SUN_BLOCK_TO_SUN + colour];
     }
     for (size_t axis = 0; axis < 3; axis++) {
         memcpy(out->light_axes[axis], light->camera[axis], sizeof light->camera[axis]);
@@ -419,11 +398,10 @@ static void draw_land(ID3D11DeviceContext* context, ID3D11ShaderResourceView* co
     constexpr WSModD3D11PassSlots no_slots = {};
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(context, g_context1, &no_slots, &saved);
-    const D3D11_VIEWPORT viewport = {.Width = (FLOAT)g_width, .Height = (FLOAT)g_height, .MaxDepth = 1.0f};
     constexpr FLOAT none[4] = {};
     ID3D11ShaderResourceView* const nothing = nullptr;
     ID3D11DeviceContext_PSSetShaderResources(context, SEEN_SLOT, 1, &nothing);
-    wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, &viewport);
+    wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, g_width, g_height);
     ID3D11DeviceContext_OMSetBlendState(context, nullptr, none, 0xffffffff);
     wsmod_d3d11_set_targets(context, 0, nullptr, g_picture_depth); // the game's depth is no target any more
     ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_constants);
@@ -447,7 +425,7 @@ static void draw_land(ID3D11DeviceContext* context, ID3D11ShaderResourceView* co
 
     wsmod_d3d11_set_targets(context, 1, &light, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(context, SEEN_SLOT, 1, &g_picture);
-    wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, &viewport);
+    wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, g_width, g_height);
     ID3D11DeviceContext_PSSetShader(context, g_shaders[SHADER_SHOW], nullptr, 0);
     wsmod_d3d11_fullscreen_draw(context);
 
@@ -462,7 +440,7 @@ static void draw_land(ID3D11DeviceContext* context, ID3D11ShaderResourceView* co
 /// @param depth    Its depth.
 /// @return False if the land stays the game's in this frame.
 static bool draw_frame(ID3D11DeviceContext* context, ID3D11RenderTargetView* light, ID3D11DepthStencilView* depth) {
-    const uint8_t* scene = wsmod_scene_view_world();
+    const uint8_t* scene = wsmod_world_scene();
     WSModOutdoorLight outdoors;
     if (!scene || !light || !depth || !wsmod_outdoor_light_get(&outdoors)) {
         return false;
@@ -546,11 +524,10 @@ void wsmod_far_land_blend(ID3D11DeviceContext* context) {
         WSModD3D11Predication held; // a predicate of the game's would have the blend skipped
         wsmod_d3d11_predication_lift(context, &held);
         wsmod_d3d11_pass_state_save(context, g_context1, &no_slots, &saved);
-        const D3D11_VIEWPORT viewport = {.Width = (FLOAT)g_width, .Height = (FLOAT)g_height, .MaxDepth = 1.0f};
         constexpr FLOAT none[4] = {};
         ID3D11ShaderResourceView* const nothing = nullptr;
         wsmod_d3d11_set_targets(context, 1, &light, nullptr);
-        wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, &viewport);
+        wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, g_width, g_height);
         ID3D11DeviceContext_OMSetBlendState(context, g_blending, none, 0xffffffff);
         ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_constants);
         ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &g_world_depth);
