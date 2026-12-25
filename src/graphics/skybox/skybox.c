@@ -1,9 +1,9 @@
-// skybox_orbit.c - the world's clock, and who is told where the light is (see skybox_orbit.h)
+// skybox.c - the world's clock, and who is told where the light is (see skybox.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "skybox_orbit.h"
+#include "skybox.h"
 
 #include "orbit.h"
 #include "sky_orbits.h"
@@ -19,7 +19,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#define OFF_SWITCH_PATH "wsmod\\skybox_orbit_off"
+#define OFF_SWITCH_PATH "wsmod\\skybox_off"
 
 static WSModFileSwitch g_off_switch;
 static uint64_t g_last_ms;
@@ -49,7 +49,7 @@ static void note_up(const WSModOrbit up) {
     if (!said || up != last) {
         said = true;
         last = up;
-        wsmod_log("skybox_orbit: the %s is up", up == WSMOD_ORBIT_SUN ? "sun" : "moon");
+        wsmod_log("skybox: the %s is up", up == WSMOD_ORBIT_SUN ? "sun" : "moon");
     }
 }
 
@@ -68,7 +68,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     const float seconds = fminf((float)(now_ms - g_last_ms) / 1000.0f, 0.1f);
     g_last_ms = now_ms;
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
-        wsmod_log("skybox_orbit: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
+        wsmod_log("skybox: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
     if (g_off_switch.on) {
         wsmod_sky_orbits_stop();
@@ -107,20 +107,20 @@ static const WSModD3D11Listener LISTENER = {.device_lost = give_back, .before_pr
 /// @param settings  The section, which has no keys of its own.
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
     if (!wsmod_scene_view_known() || !wsmod_sky_orbits_install()) {
-        wsmod_log("skybox_orbit: the sky's code is not the build this knows, nothing changed");
+        wsmod_log("skybox: the sky's code is not the build this knows, nothing changed");
         return;
     }
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
     // else: the sky goes round all the same, and what it lights stays as it was
     (void)wsmod_sky_light_start();
-    if (wsmod_d3d11_listen("skybox_orbit", &LISTENER)) {
-        wsmod_log("skybox_orbit: on");
+    if (wsmod_d3d11_listen("skybox", &LISTENER)) {
+        wsmod_log("skybox: on");
     }
 }
 
-const WSModFeature wsmod_skybox_orbit_feature = {
-        .name = "skybox_orbit",
+const WSModFeature wsmod_skybox_feature = {
+        .name = "skybox",
         .enabled_by_default = false,
         .description =
         "# Off by default: an experiment. A sky that goes round: the sun from the west to the east by day, the moon\n"

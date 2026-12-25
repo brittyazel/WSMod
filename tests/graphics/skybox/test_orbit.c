@@ -1,11 +1,11 @@
-// test_orbit.c - the sun's and the moon's circles (src/graphics/skybox_orbit/orbit.c)
+// test_orbit.c - the sun's and the moon's circles (src/graphics/skybox/orbit.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/graphics/skybox_orbit/orbit.h"
+#include "../../../src/graphics/skybox/orbit.h"
 
 #include <math.h>
 

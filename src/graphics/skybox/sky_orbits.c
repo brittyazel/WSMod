@@ -357,17 +357,17 @@ static void turn_inner_ring(float passed) {
 /// Hooks in.
 bool wsmod_sky_orbits_install() {
     if (!wsmod_sky_set_known() || !wsmod_model_matrices_install() || !wsmod_day_clock_install()) {
-        wsmod_log("skybox_orbit: the code that draws the sky's models is not the build this knows");
+        wsmod_log("skybox: the code that draws the sky's models is not the build this knows");
         return false;
     }
     if (!wsmod_galaxy_install()) {
-        wsmod_log("skybox_orbit: the nebulas' pictures stay as they are");
+        wsmod_log("skybox: the nebulas' pictures stay as they are");
     }
     if (!wsmod_ring_shape_install()) {
-        wsmod_log("skybox_orbit: the inner ring stays as it is, half a ring");
+        wsmod_log("skybox: the inner ring stays as it is, half a ring");
     }
     if (!wsmod_sky_drawing_install()) {
-        wsmod_log("skybox_orbit: the sky is drawn in the game's order");
+        wsmod_log("skybox: the sky is drawn in the game's order");
     }
     const WSModSkyWatcher watcher = {.before = before_sky, .after = after_sky};
     return wsmod_sky_set_watch(&watcher);

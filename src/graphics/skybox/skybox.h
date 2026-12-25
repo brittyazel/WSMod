@@ -1,4 +1,4 @@
-// skybox_orbit - a sky that goes round: the sun, the moon and Nexus's rings, a planet, the stars and nebulas
+// skybox - a sky that goes round: the sun, the moon and Nexus's rings, a planet, the stars and nebulas
 //
 // The game's sun comes up, stops and goes down again on one side, and its moon is up by day; its stars stand still.
 // Here each goes round on a circle of its own (orbit.h), with an even day and night, and Algoroc's nebulas are smoothed
@@ -8,12 +8,12 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_SKYBOX_ORBIT_H
-#define WSMOD_SKYBOX_ORBIT_H
+#ifndef WSMOD_SKYBOX_H
+#define WSMOD_SKYBOX_H
 
 #include "../../core/feature.h"
 
 /// The feature, for the list in registry.c.
-extern const WSModFeature wsmod_skybox_orbit_feature;
+extern const WSModFeature wsmod_skybox_feature;
 
 #endif

@@ -87,7 +87,7 @@ int main() {
         (void)given(0, days[i][0]);
         CHECK(near(wsmod_day_clock_day(), days[i][1], 0.01f));
     }
-    // without skybox_orbit the game's own hours, a long day and a short night, from the next frame on
+    // without skybox the game's own hours, a long day and a short night, from the next frame on
     CHECK(given(0, 20.0f) != 20.0f && wsmod_day_clock_day() == 0.0f);
     wsmod_day_clock_stretch(false);
     CHECK(given(0, 20.0f) == 20.0f && wsmod_day_clock_day() == 1.0f);

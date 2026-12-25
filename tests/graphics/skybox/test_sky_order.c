@@ -1,11 +1,11 @@
-// test_sky_order.c - what is drawn in front of what in a sky (src/graphics/skybox_orbit/sky_order.c)
+// test_sky_order.c - what is drawn in front of what in a sky (src/graphics/skybox/sky_order.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/graphics/skybox_orbit/sky_order.h"
+#include "../../../src/graphics/skybox/sky_order.h"
 
 /// Whether the game would draw one before the other, with no tie.
 ///

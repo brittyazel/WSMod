@@ -1,4 +1,4 @@
-// sky_things - what each model of a sky is to skybox_orbit
+// sky_things - what each model of a sky is to skybox
 //
 // Told by the names of their files (game/sky_models), once for each: what is found is kept by the model's address. As
 // another model may come to be at an address, one of them is looked at again for each sky. Every call is on the thread

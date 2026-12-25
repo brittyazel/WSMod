@@ -1,11 +1,11 @@
-// test_galaxy.c - the nebulas' pictures smoothed (src/graphics/skybox_orbit/galaxy.c)
+// test_galaxy.c - the nebulas' pictures smoothed (src/graphics/skybox/galaxy.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/graphics/skybox_orbit/galaxy.h"
+#include "../../../src/graphics/skybox/galaxy.h"
 #include "../../../src/platform/game/image.h"
 #include "../../../src/platform/hook.h"
 #include "../../../src/platform/log.h"

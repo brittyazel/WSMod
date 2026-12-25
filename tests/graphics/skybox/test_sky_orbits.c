@@ -1,14 +1,14 @@
-// test_sky_orbits.c - a sky's suns and moons put on their circles (src/graphics/skybox_orbit/sky_orbits.c)
+// test_sky_orbits.c - a sky's suns and moons put on their circles (src/graphics/skybox/sky_orbits.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/graphics/skybox_orbit/galaxy.h"
-#include "../../../src/graphics/skybox_orbit/orbit.h"
-#include "../../../src/graphics/skybox_orbit/ring_shape.h"
-#include "../../../src/graphics/skybox_orbit/sky_orbits.h"
+#include "../../../src/graphics/skybox/galaxy.h"
+#include "../../../src/graphics/skybox/orbit.h"
+#include "../../../src/graphics/skybox/ring_shape.h"
+#include "../../../src/graphics/skybox/sky_orbits.h"
 #include "../../../src/platform/game/image.h"
 #include "../../../src/platform/game/render_sort.h"
 #include "../../../src/platform/game/sky_set.h"

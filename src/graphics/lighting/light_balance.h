@@ -51,7 +51,7 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 
 /// Call to learn how much of a day it is by a scene's light alone, where the clock does not tell: in a sky of a
 /// single mood, light or dark. It goes by the light on what faces the sun, so it holds only for a sun that stands where
-/// the game has it: with skybox_orbit's, across the sky in the afternoon, Celestion was as dark as at night from 14 on.
+/// the game has it: with skybox's, across the sky in the afternoon, Celestion was as dark as at night from 14 on.
 ///
 /// @param block  A scene's block as the game has it, not changed.
 /// @return 0 at night, 1 by day, and in between at dusk and dawn.

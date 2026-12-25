@@ -95,7 +95,7 @@ static bool before_sort([[maybe_unused]] void* context, void* list, [[maybe_unus
     static bool said;
     if (!said && found > 1) {
         said = true;
-        wsmod_log("skybox_orbit: %u of the sky's things drawn in order", (unsigned)found);
+        wsmod_log("skybox: %u of the sky's things drawn in order", (unsigned)found);
     }
     return false;
 }

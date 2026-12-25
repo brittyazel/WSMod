@@ -1,11 +1,11 @@
-// test_sun_disc.c - where a sun's disc is by its bone (src/graphics/skybox_orbit/sun_disc.c)
+// test_sun_disc.c - where a sun's disc is by its bone (src/graphics/skybox/sun_disc.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
 
-#include "graphics/skybox_orbit/sun_disc.h"
+#include "graphics/skybox/sun_disc.h"
 #include "platform/memory.h"
 
 #include <math.h>

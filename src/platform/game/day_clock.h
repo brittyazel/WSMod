@@ -2,7 +2,7 @@
 //
 // The one place that says so: whatever changes with the hour asks here, or goes by the time the world's scene is at,
 // which this sets. The game (build 16042) gives its scene the world's time once a frame, and by that its skies take
-// their colours and its lamps come on. Its nights last from 22 to 2. `skybox_orbit` has the sun up from 6 to 18 and the
+// their colours and its lamps come on. Its nights last from 22 to 2. `skybox` has the sun up from 6 to 18 and the
 // moon from 18 to 6: it has the clock stretched, and the scene is given the hour of the game's own day that ours is
 // like, so that sky, lamps and light go into the night together. The world's own clock, which the interface shows,
 // stays. Every call is on the thread that renders.

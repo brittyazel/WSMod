@@ -1,11 +1,11 @@
-// test_ring_shape.c - the inner ring made whole (src/graphics/skybox_orbit/ring_shape.c)
+// test_ring_shape.c - the inner ring made whole (src/graphics/skybox/ring_shape.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/graphics/skybox_orbit/ring_shape.h"
+#include "../../../src/graphics/skybox/ring_shape.h"
 #include "../../../src/platform/game/image.h"
 #include "../../../src/platform/hook.h"
 #include "../../../src/platform/log.h"
