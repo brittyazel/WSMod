@@ -164,7 +164,7 @@ static ID3D11BlendState* blend_for(const WSModOcclusionRun* run) {
     }
 }
 
-/// ASSAO, if asked to work it out, then the last pass.
+/// ASSAO, if asked to work it out (the game's b0 is still bound then), then the last pass, with constants of its own.
 void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun* run) {
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
@@ -177,8 +177,7 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun*
     ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
     if (run->depth) {
         const WSModAssaoRun assao = {
-                .camera = run->camera, .depth = run->depth, .normals = run->normals, .plants = run->plants,
-                .out = g_res.finished_target,
+                .depth = run->depth, .normals = run->normals, .plants = run->plants, .out = g_res.finished_target,
             };
         ID3D11DeviceContext_OMSetBlendState(c, g_res.opaque, no_factor, 0xffffffff);
         wsmod_assao_run(c, &g_res.fullscreen, &assao);

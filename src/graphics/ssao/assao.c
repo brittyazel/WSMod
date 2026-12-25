@@ -344,8 +344,7 @@ static void draw_distances(ID3D11DeviceContext* c, ID3D11ShaderResourceView* dep
 void wsmod_assao_run(ID3D11DeviceContext* c, const WSModD3D11Fullscreen* fullscreen, const WSModAssaoRun* run) {
     wsmod_d3d11_fullscreen_bind(c, fullscreen, texels(g_assao.width, 0), texels(g_assao.height, 0));
     ID3D11DeviceContext_PSSetSamplers(c, 0, 3, g_assao.samplers);
-    ID3D11Buffer* const first[2] = {run->camera, g_assao.constants[run->plants][0]};
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 2, first);
+    ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 1, &g_assao.constants[run->plants][0]);
     draw_distances(c, run->depth, run->plants);
 
     wsmod_d3d11_fullscreen_size(c, texels(g_assao.width, 0), texels(g_assao.height, 0));

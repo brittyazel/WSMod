@@ -13,6 +13,7 @@
 //   viewport covers the target, and a change of viewport ends a round;
 // - the game offsets its viewports by half a pixel, so the viewport is compared with a pixel's tolerance;
 // - the water is lit from a linear depth of its own (not a depth buffer): such a round does not light the scene;
+//   nor does one whose deciding draw reads no depth buffer, as only those that do have the camera in their constants;
 // - targets smaller than 256 pixels across are never the scene;
 // - the scene's rounds are split in two by a draw in the middle; each half is a round of its own. But a draw that
 //   cannot change the lit image (the game marks the stencil for its light volumes with such) does not end a round:
@@ -53,7 +54,6 @@ typedef struct {
     bool open;
     bool decided; // whether the round lights the scene was worked out
     bool scene; // it does (meaningful once decided)
-    bool took_camera; // the camera was taken from one of its draws
     bool applied; // the occlusion is in the alpha of the G-buffer's copy (the caller says so: wsmod_round_applied)
     uintptr_t target;
     float viewport_width;
@@ -67,7 +67,6 @@ typedef struct {
     bool decide; // this draw decides the round now in progress: if `scene`, apply the occlusion now (before the draw,
     // which is the round's first sky light)
     bool scene;
-    bool take_camera; // take the camera constants and views from this draw
 } WSModRoundSteps;
 
 /// Follows one of the game's draws.

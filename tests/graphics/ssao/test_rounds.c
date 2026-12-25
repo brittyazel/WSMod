@@ -78,24 +78,23 @@ static WSModRoundDraw portrait(const uintptr_t target, const float size) {
     return draw;
 }
 
-/// A scene round opens with FillPS and LightPS draws (undecided), is decided at its first LightSunSkyPS, takes the
-/// camera at its first hardware-depth LightSunSkyPS only, and ends at the first other draw.
+/// A scene round opens with FillPS and LightPS draws (undecided), is decided at its first LightSunSkyPS, and ends at the first other draw.
 static void test_rounds_scene() {
     WSModRound round = {};
     WSModRoundSteps steps = step(&round, empty_fill(SCENE_A));
-    CHECK(round.open && !round.decided && !steps.decide && !steps.end && !steps.take_camera);
+    CHECK(round.open && !round.decided && !steps.decide && !steps.end);
     steps = step(&round, lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A));
     CHECK(!round.decided && !steps.decide);
     steps = step(&round, lighting(WSMOD_LIGHTING_POINT, -1, SCENE_A));
     CHECK(!round.decided && !steps.decide);
 
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A));
-    CHECK(steps.decide && steps.scene && round.decided && round.scene && steps.take_camera && !steps.end);
+    CHECK(steps.decide && steps.scene && round.decided && round.scene && !steps.end);
     wsmod_round_applied(&round);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 54, SCENE_A));
-    CHECK(!steps.decide && !steps.take_camera);
+    CHECK(!steps.decide);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A));
-    CHECK(!steps.take_camera); // once per round
+    CHECK(!steps.decide); // once per round
     steps = step(&round, lighting(WSMOD_LIGHTING_POINT, -1, SCENE_A));
     CHECK(!steps.end && round.open);
 
@@ -110,39 +109,39 @@ static void test_rounds_scene() {
 static void test_rounds_split() {
     WSModRound round = {};
     WSModRoundSteps steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A));
-    CHECK(steps.decide && steps.scene && steps.take_camera);
+    CHECK(steps.decide && steps.scene);
     wsmod_round_applied(&round);
     steps = step(&round, not_lighting());
     CHECK(steps.end && steps.ended.applied);
     steps = step(&round, empty_fill(SCENE_A));
     CHECK(round.open && !round.decided && !round.applied);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 54, SCENE_A));
-    CHECK(steps.decide && steps.scene && steps.take_camera);
+    CHECK(steps.decide && steps.scene);
 
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_B));
     CHECK(steps.end && steps.ended.target == SCENE_A && steps.decide && steps.scene && round.target == SCENE_B);
 }
 
 /// The portrait is lit through a 52x52 viewport on the scene's own target straight before the scene, with no other draw
-/// between: it is a round of its own that is not the scene and gives no camera, and the change of viewport starts the
+/// between: it is a round of its own that is not the scene, and the change of viewport starts the
 /// scene's round. The 64x64 portrait through an unoffset viewport is not the scene either.
 static void test_rounds_portrait() {
     WSModRound round = {};
     WSModRoundSteps steps = step(&round, portrait(SCENE_A, 52));
-    CHECK(steps.decide && !steps.scene && !steps.take_camera);
+    CHECK(steps.decide && !steps.scene);
     CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48)));
 
     steps = step(&round, empty_fill(SCENE_A));
     CHECK(steps.end && !steps.ended.scene && round.open && !round.decided);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 52, SCENE_A));
-    CHECK(steps.decide && steps.scene && steps.take_camera);
+    CHECK(steps.decide && steps.scene);
 
     memset(&round, 0, sizeof round);
     WSModRoundDraw draw = portrait(SCENE_A, 64);
     draw.viewport_x = 0;
     draw.viewport_y = 0;
     steps = wsmod_round_step(&round, &draw);
-    CHECK(steps.decide && !steps.scene && !steps.take_camera);
+    CHECK(steps.decide && !steps.scene);
 
     // a 64x64 target of its own is never the scene, even through a viewport that covers it
     memset(&round, 0, sizeof round);
@@ -195,7 +194,7 @@ static void test_rounds_leftovers() {
     steps = wsmod_round_step(&round, &leftover);
     CHECK(!steps.decide && !round.decided);
     steps = step(&round, lighting(WSMOD_LIGHTING_SUN_DEPTH, 48, SCENE_A));
-    CHECK(steps.decide && steps.scene && steps.take_camera);
+    CHECK(steps.decide && steps.scene);
     wsmod_round_applied(&round);
     CHECK(wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48)));
 
@@ -208,19 +207,24 @@ static void test_rounds_leftovers() {
 }
 
 /// The water is lit (LightSunSkyPS#14) from a linear depth of its own, not a depth buffer; a round whose deciding draw
-/// binds no depth at all is not the scene either.
+/// binds no depth at all is not the scene either, nor one whose shader does not read the depth buffer it finds bound: its
+/// constants are without the camera.
 static void test_rounds_water() {
     WSModRound round = {};
     WSModRoundDraw water = lighting(WSMOD_LIGHTING_SUN, 14, SCENE_B);
     water.depth_is_buffer = false;
     WSModRoundSteps steps = wsmod_round_step(&round, &water);
-    CHECK(steps.decide && !steps.scene && !steps.take_camera);
+    CHECK(steps.decide && !steps.scene);
 
     memset(&round, 0, sizeof round);
     WSModRoundDraw bare = lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A);
     bare.depth_bound = false;
     bare.depth_is_buffer = false;
     steps = wsmod_round_step(&round, &bare);
+    CHECK(steps.decide && !steps.scene);
+
+    memset(&round, 0, sizeof round);
+    steps = step(&round, lighting(WSMOD_LIGHTING_SUN, 14, SCENE_A));
     CHECK(steps.decide && !steps.scene);
 }
 

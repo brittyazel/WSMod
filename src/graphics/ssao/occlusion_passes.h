@@ -32,9 +32,9 @@ typedef enum {
 
 /// One run of the passes.
 typedef struct {
-    ID3D11Buffer* camera; ///< With `depth`: the game's camera constants.
     ID3D11ShaderResourceView* depth; ///< The scene's depth, to work the occlusion out from; nullptr: what was worked
-                                     ///< out last is used.
+                                     ///< out last is used. With it, only at a lighting draw that reads the hardware
+                                     ///< depth: the camera is in the b0 it has bound.
     ID3D11ShaderResourceView* normals; ///< With `depth`: the G-buffer's normals.
     WSModOcclusionUse use;
     ID3D11RenderTargetView* out; ///< The last pass's target.

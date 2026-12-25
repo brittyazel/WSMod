@@ -20,8 +20,8 @@
 // the round's first half, is kept from the copy). The alpha then gets ao / m, so the sky's light still ends at ao.
 //
 // The sky light is drawn by pairs of shaders, of which only one applies that alpha: while the occlusion is in it, a
-// draw with the other gets its partner (sky_variants). The depth, normals and camera the passes need are taken from the
-// game's own lighting draws (scene_images); the passes are occlusion_passes, and which draws make a round is rounds.
+// draw with the other gets its partner (sky_variants). The depth, normals and camera the passes need are what
+// the game has bound for the lighting draw they run at; the passes are occlusion_passes, and which draws make a round is rounds.
 // What is here ties them together: it follows the game's draws and decides when the occlusion is worked out and put in.
 //
 // SPDX-License-Identifier: MIT
@@ -31,14 +31,13 @@
 
 #include "assao.h"
 #include "../../platform/game/lighting_shaders.h"
+#include "lit_copy.h"
 #include "occlusion_passes.h"
 #include "options.h"
 #include "rounds.h"
-#include "scene_images.h"
 #include "sky_variants.h"
 
 #include "../../platform/com.h"
-#include "../../platform/d3d11/constants.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/marks.h"
@@ -72,17 +71,18 @@ static bool g_log_cost;
 /// The lighting round in progress (see rounds.h), and its lit-image target, with a reference.
 static WSModRound g_round;
 static ID3D11RenderTargetView* g_lit;
-static bool g_lit_saved; // the round's lit image was copied before its light (for DIRECT_LIGHT)
+static ID3D11ShaderResourceView* g_lit_before; // the lit image from before its light (for DIRECT_LIGHT), if copied
 
 // Whether our textures hold the finished occlusion of the G-buffer as it is now. Made when it is worked out; lost when
-// the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the views or
-// the size change, and at the end of every frame. While they do, it is not worked out again.
+// the game draws into the G-buffer's normal texture (the clutter round and the next frame do), and when the depth or
+// the size changes, and at the end of every frame. While they do, it is not worked out again.
 static bool g_occlusion_fresh;
 /// The copy the occlusion is in (WSModLightingGbuffer's version; 0: none), and how it was put in, to put it in again.
 static unsigned g_in_version;
 static WSModOcclusionRun g_put_in;
 /// The game's draws into the normals the occlusion was worked out from (WSModLightingGbuffer's changes).
 static unsigned g_worked_out_from;
+static uintptr_t g_worked_out_depth; // and the depth it was, only its identity
 static uintptr_t g_first_lit; // this frame's first lit image with occlusion; the grass and shrubs have another
 static unsigned g_computed; // rounds since the last cost line that worked the occlusion out, and that reused it
 static unsigned g_reused;
@@ -233,22 +233,29 @@ static void put_again(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffe
     }
 }
 
-/// At the draw that decides a round that lights the scene: puts the occlusion into the copy of the G-buffer texture its
+/// With the depth the draw reads: puts the occlusion into the copy of the G-buffer texture its
 /// sky light reads (d3d11/lighting_gbuffer), unless it is in there from the round before.
 ///
-/// @param c  The game's immediate context, at that draw.
-/// @return true if it is in; false if the views do not fit, our objects could not be made or the texture cannot be
+/// @param c      The game's immediate context, at the draw that decides a round that lights the scene.
+/// @param depth  The view the draw has in t3.
+/// @return true if it is in; false if the depth or normals do not fit the lit image, our objects could not be made or the texture cannot be
 ///         copied.
-static bool apply_occlusion(ID3D11DeviceContext* c) {
+static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth) {
     UINT width = 0;
     UINT height = 0;
     wsmod_d3d11_view_size((ID3D11View*)g_lit, &width, &height);
-    // the views are checked first: a round of another size that cannot be lit anyway must not remake our textures
-    if (!wsmod_scene_images_fit(width, height)) {
-        // the first round: the camera and views come from its lighting, for the next one
-        if (wsmod_scene_images()->have_camera && !g_said_no_views) {
+    // checked first: a round of another size that cannot be lit anyway must not remake our textures
+    UINT depth_width = 0;
+    UINT depth_height = 0;
+    wsmod_d3d11_view_size((ID3D11View*)depth, &depth_width, &depth_height);
+    WSModLightingGbuffer gbuffer;
+    if (!wsmod_lighting_gbuffer_open(c, &gbuffer)) {
+        return false;
+    }
+    if (depth_width != width || depth_height != height || gbuffer.width != width || gbuffer.height != height) {
+        if (!g_said_no_views) {
             g_said_no_views = true;
-            wsmod_log("ssao: the depth or normal views do not match the %ux%u target; waiting for new ones",
+            wsmod_log("ssao: the depth or the normals are not the lit image's size, %ux%u; no occlusion there",
                       width, height);
         }
         return false;
@@ -258,20 +265,20 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     if (renewed) {
         g_occlusion_fresh = false;
     }
-    WSModLightingGbuffer gbuffer;
-    if (!ready || !wsmod_lighting_gbuffer_open(c, &gbuffer)) {
+    if (!ready) {
         return false;
     }
-    if (gbuffer.changes != g_worked_out_from) {
+    if (gbuffer.changes != g_worked_out_from || (uintptr_t)depth != g_worked_out_depth) {
         g_worked_out_from = gbuffer.changes;
-        g_occlusion_fresh = false; // the game has drawn into the normals since
+        g_worked_out_depth = (uintptr_t)depth;
+        g_occlusion_fresh = false; // the game has drawn into the normals since, or reads another depth
     }
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
     const bool fresh = g_occlusion_fresh;
     *(fresh ? &g_reused : &g_computed) += 1;
     // the copy of the lit image first: whether there is one decides how much of the occlusion the sky's light gets here
-    g_lit_saved = g_settings.direct > 0 && !g_show_ao && wsmod_scene_images_save_lit(c, g_lit);
-    const bool sky_only = !g_lit_saved;
+    g_lit_before = g_settings.direct > 0 && !g_show_ao ? wsmod_lit_copy_take(c, g_lit) : nullptr;
+    const bool sky_only = !g_lit_before;
     if (!g_first_lit) {
         g_first_lit = (uintptr_t)g_lit; // only its identity is kept
     }
@@ -280,9 +287,8 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
         if (in) {
             wsmod_lighting_gbuffer_renew(c, false, &gbuffer); // what is in there is another
         }
-        const WSModSceneImages* images = wsmod_scene_images();
         const WSModOcclusionRun run = {
-                .camera = images->camera, .depth = fresh ? nullptr : images->depth, .normals = images->normal,
+                .depth = fresh ? nullptr : depth, .normals = gbuffer.game,
                 .use = WSMOD_OCCLUSION_INTO_ALPHA, .plants = (uintptr_t)g_lit != g_first_lit, .sky_only = sky_only,
             };
         g_put_in = run;
@@ -294,6 +300,18 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
     return true;
 }
 
+/// apply_with_depth with what the draw has in t3.
+///
+/// @param c  The game's immediate context, at the draw that decides a round that lights the scene.
+/// @return true if the occlusion is in.
+static bool apply_occlusion(ID3D11DeviceContext* c) {
+    ID3D11ShaderResourceView* depth = nullptr;
+    ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
+    const bool applied = depth && apply_with_depth(c, depth);
+    WSMOD_RELEASE(depth);
+    return applied;
+}
+
 /// When a round ends: if it had the occlusion, the light the round added is darkened by DIRECT_LIGHT of the
 /// occlusion, and with debug_show_ao the occlusion is drawn over the lit image instead. Gives back the reference to the
 /// round's target.
@@ -302,12 +320,11 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
 /// @param ended  The round that ended.
 static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     if (ended->applied && !wsmod_occlusion_passes_broken()) {
-        const WSModSceneImages* images = wsmod_scene_images();
-        WSModOcclusionRun run = {.out = g_lit, .sky_only = !g_lit_saved};
-        if (g_lit_saved) {
+        WSModOcclusionRun run = {.out = g_lit, .sky_only = !g_lit_before};
+        if (g_lit_before) {
             // not timed: debug_log_cost averages one timing a round, the one that puts the occlusion in
             run.use = WSMOD_OCCLUSION_OVER_ADDED_LIGHT;
-            run.before = images->lit_before;
+            run.before = g_lit_before;
             wsmod_occlusion_passes_run(c, &run);
         }
         if (g_show_ao) {
@@ -315,7 +332,7 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
             wsmod_occlusion_passes_run(c, &run);
         }
     }
-    g_lit_saved = false;
+    g_lit_before = nullptr;
     WSMOD_RELEASE(g_lit);
     g_lit = nullptr;
 }
@@ -378,12 +395,9 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (steps.decide && steps.scene && apply_occlusion(c)) {
         wsmod_round_applied(&g_round);
     }
-    if (steps.take_camera && wsmod_scene_images_take(c)) {
-        g_occlusion_fresh = false;
-    }
     const bool sky = draw.shader.role == WSMOD_LIGHTING_SUN || draw.shader.role == WSMOD_LIGHTING_SUN_DEPTH;
     if (g_round.applied && sky) {
-        wsmod_lighting_gbuffer_bind(c); // last: the camera's views are taken from the draw as the game made it
+        wsmod_lighting_gbuffer_bind(c);
     }
     return wsmod_round_swaps(&g_round, draw.shader) ? wsmod_sky_variants_partner(draw.shader.variant) : nullptr;
 }
@@ -410,19 +424,14 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
-/// When the game has made its device, and every hook is in place: hands it on, with what reads the game's
-/// constants, and makes the GPU timer for debug_log_cost.
+/// When the game has made its device, and every hook is in place: hands it on, and makes the GPU timer for debug_log_cost.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     // kept, as the device and its immediate context are, for as long as the game runs
     ID3D11DeviceContext1* context1 = wsmod_d3d11_context1(immediate);
-    WSModD3D11Constants* constants = wsmod_d3d11_constants_create(device);
-    if (!constants) {
-        wsmod_log("ssao: could not make the shader that reads the game's camera; copying it directly");
-    }
-    wsmod_scene_images_device_made(device, context1, constants);
+    wsmod_lit_copy_device_made(device);
     wsmod_occlusion_passes_device_made(device, context1, &g_settings);
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");

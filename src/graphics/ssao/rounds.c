@@ -9,7 +9,8 @@
 #include <string.h>
 
 /// Whether a round with this draw's target, viewport and depth lights the scene: a target at least
-/// WSMOD_ROUND_MIN_TARGET each way, a viewport that covers it, and a depth buffer in t3.
+/// WSMOD_ROUND_MIN_TARGET each way, a viewport that covers it, a depth buffer in t3 and a shader that reads it (whose
+/// cb0 then holds the camera, which the occlusion is worked out with).
 ///
 /// @param draw  The round's deciding draw.
 /// @return true if it does.
@@ -23,13 +24,12 @@ static bool lights_the_scene(const WSModRoundDraw* draw) {
         fabsf(draw->viewport_height - (float)draw->target_height) > 1.0f) {
         return false;
     }
-    return draw->depth_bound && draw->depth_is_buffer;
+    return draw->shader.role == WSMOD_LIGHTING_SUN_DEPTH && draw->depth_bound && draw->depth_is_buffer;
 }
 
 /// A draw that is not lighting ends the round in progress, unless it leaves the round's target alone; a lighting draw
 /// on another target or through another viewport ends it and opens the next, and any lighting draw opens one. At the
-/// round's first LightSunSkyPS draw it decides whether the round lights the scene; the scene round's first one that
-/// reads the depth takes the camera.
+/// round's first LightSunSkyPS draw it decides whether the round lights the scene.
 WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) {
     WSModRoundSteps steps = {};
     if (draw->shader.role == WSMOD_LIGHTING_NONE) {
@@ -64,11 +64,6 @@ WSModRoundSteps wsmod_round_step(WSModRound* round, const WSModRoundDraw* draw) 
         round->scene = lights_the_scene(draw);
         steps.decide = true;
         steps.scene = round->scene;
-    }
-    // LightSunSkyPS variants that read the hardware depth carry the camera; the first of each scene round refreshes it
-    if (round->decided && round->scene && !round->took_camera && draw->shader.role == WSMOD_LIGHTING_SUN_DEPTH) {
-        round->took_camera = true;
-        steps.take_camera = true;
     }
     return steps;
 }
