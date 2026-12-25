@@ -261,6 +261,7 @@ performance_sources = files(
     'src/performance/occlusion_cull/scene_depth.c',
     'src/performance/occlusion_cull/unseen_props.c',
     'src/performance/parallel_sorts/parallel_sorts.c',
+    'src/performance/script_checks/script_checks.c',
     'src/performance/texture_jobs/cost_tally.c',
     'src/performance/texture_jobs/light_job.c',
     'src/performance/texture_jobs/load_starts.c',

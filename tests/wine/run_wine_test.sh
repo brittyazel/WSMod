@@ -422,7 +422,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -444,6 +444,7 @@ expect "enabled = yes: parallel_draws refuses a different build" "$DIR/wsmod.log
 expect "enabled = yes: pose_cull refuses a different build" "$DIR/wsmod.log" "pose_cull: the character update's code is not the build this knows"
 expect "enabled = yes: occlusion_cull refuses a different build" "$DIR/wsmod.log" "occlusion_cull: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: parallel_sorts refuses a different build" "$DIR/wsmod.log" "parallel_sorts: the scene's list sorts are not the build this knows, nothing changed"
+expect "enabled = yes: script_checks refuses a different build" "$DIR/wsmod.log" "script_checks: the code that starts the scripts is not the build this knows, nothing changed"
 expect "enabled = yes: job_signals refuses a different build" "$DIR/wsmod.log" "job_signals: the game's event code is not the build this knows, nothing changed"
 expect "enabled = yes: texture_jobs refuses a different build" "$DIR/wsmod.log" "texture_jobs: the game's job code is not the build this knows, nothing changed"
 
