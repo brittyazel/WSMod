@@ -35,6 +35,9 @@ static constexpr float DAY_LIGHT = 1.4f;
 /// A night's sky keeps at least this much light, all round. Bright nights (Algoroc's are 0.57 in the game) come down to
 /// it, dark ones (Celestion's, 0.24) a part of the way: at 0.10 those were too dark. Chosen in the game.
 static constexpr float NIGHT_SKY_LEAST = 0.2f;
+/// How dusk gets there: this share of the sky's light and what the day adds to it. No night of the game's is so bright
+/// that it comes down to this share alone (that takes 1.43).
+static constexpr float DUSK_SKY = 0.14f;
 // A lamp's block, in bytes: its kind (0-2 shine from a point, 3 and 4 light a box), its strength, and how far away it
 // is at full strength and gone.
 static constexpr size_t LAMP_KIND = 0x48;
@@ -128,15 +131,12 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
         if (source > 0.0f) {
             take_source_out(n, to_sun, source * balance->sun_from_sky * day);
         }
-        for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
-            n[i] *= balance->sky;
-        }
         const float lost = facing_before - wsmod_sky_light(block, colour, to_sun);
         if (lost > 0.0f) {
             block[WSMOD_SUN_BLOCK_SUN + colour] += lost * SUN_FOR_SKY;
         }
     }
-    const float by_the_light = balance->sky_night + (1.0f - balance->sky_night) * day;
+    const float by_the_light = DUSK_SKY + (1.0f - DUSK_SKY) * day;
     float all_round = 0.0f; // the sky's light on average
     for (unsigned colour = 0; colour < 3; colour++) {
         all_round += BRIGHTNESS[colour] * EVEN * block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE];

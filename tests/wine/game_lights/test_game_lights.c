@@ -401,7 +401,7 @@ static void test_room_glow() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     const WSModLightBalance balance = {
-            .sun_from_sky = 0.5f, .moon_saturation = 0.1f, .sky = 1.0f, .sky_night = 1.0f,
+            .sun_from_sky = 0.5f, .moon_saturation = 0.1f,
             .room_to_shade = 0.5f, .sun_shine = 4.0f, .sky_haze = 0.3f,
             .ground_most = 1.3f, .lamp_most = 1.25f, .lamp_least = 0.25f, .lamp_reach = 1.0f,
         };
@@ -456,7 +456,8 @@ int main() {
     g_outdoors[TO_SUN] = 1.0f;
     g_outdoors[TO_SUN + 1] = 0.0f;
     (void)lit_as_is(g_outdoors);
-    CHECK(fabsf(lamp() - (1.3f - 0.5f * 0.92f)) < 1e-3f);
+    const float sky = g_written[0] * 0.282095f; // dimmed: by this light it is dusk
+    CHECK(sky > 0.2f && sky < 0.5f && fabsf(lamp() - (1.3f - sky * 0.92f)) < 1e-3f);
     fill(g_outdoors, 0.1f, 0.0f);
 
     // where the sky has a day the clock tells, not the light: the same weak light is a day's or a night's

@@ -5,8 +5,8 @@
 // on what faces away, so that a shadow is only about a tenth darker than the ground around it.
 //
 // This moves light from the sky to the sun. What a light source where the sun is would have added to the sky is taken
-// out of it, all or some, then the rest of the sky is dimmed; and the sun gets what a surface facing it has lost. So
-// what the sun shines on stays about as bright, and what it does not gets darker, down to what is left of the sky. Each
+// out of it, all or some; and the sun gets what a surface facing it has lost. So what the sun shines on stays about as
+// bright, and what it does not gets darker, down to what is left of the sky. At night a bright sky is dimmed too. Each
 // colour is worked out on its own, so the sun gets the colour of what was taken.
 //
 // Lamps and rooms go by the light there is outdoors, not by the hour: a lamp is as strong as the ground can take without
@@ -29,8 +29,6 @@
 typedef struct {
     float sun_from_sky; ///< The share of the sky's sunward light that the sun gets, 0 to 1.
     float moon_saturation; ///< How much of its colour the moonlight keeps, 0 (grey) to 1.
-    float sky; ///< The share of the rest of the sky's light that stays, 0 to 1.
-    float sky_night; ///< And of that at night; a sky that is dark already keeps all.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
     float sun_shine; ///< How many times as bright the suns in the sky are.
     float room_to_shade; ///< How far a room brighter than the shade outdoors comes down to that, 0 to 1.

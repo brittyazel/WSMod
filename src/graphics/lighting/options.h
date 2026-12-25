@@ -24,8 +24,6 @@ extern const char* const WSMOD_LIGHTING_KEYS[];
 typedef struct {
     uint32_t sun_from_sky_percent; ///< How much of the sky's sunward light the sun gets instead.
     uint32_t moon_saturation_percent; ///< How much of its colour the moonlight keeps.
-    uint32_t sky_percent; ///< How much of the rest of the sky's light stays.
-    uint32_t sky_night_percent; ///< And of that at night: with less the moon's light has dark shadows.
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
     uint32_t keep_hue_percent; ///< How much of its hue a colour brighter than that keeps.
@@ -57,16 +55,11 @@ typedef struct {
 #define WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT 50
 #define WSMOD_LIGHTING_MAX_MOON_SATURATION_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_MOON_SATURATION_PERCENT 10
-#define WSMOD_LIGHTING_MIN_SKY_PERCENT 25
-#define WSMOD_LIGHTING_MAX_SKY_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_SKY_PERCENT 100
 #define WSMOD_LIGHTING_MIN_SKY_BRIGHTNESS_PERCENT 50
 #define WSMOD_LIGHTING_MAX_SKY_BRIGHTNESS_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT 85
 #define WSMOD_LIGHTING_MAX_SKY_HAZE_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT 30
-#define WSMOD_LIGHTING_DEFAULT_SKY_NIGHT_PERCENT 14
-#define WSMOD_LIGHTING_MAX_SKY_NIGHT_PERCENT 100
 #define WSMOD_LIGHTING_MAX_KEEP_HUE_PERCENT 100
 #define WSMOD_LIGHTING_DEFAULT_KEEP_HUE_PERCENT 20
 #define WSMOD_LIGHTING_MAX_SUN_SHINE_PERCENT 2000

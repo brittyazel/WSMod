@@ -338,9 +338,9 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     if (wsmod_game_lights_install()) {
-        wsmod_log("lighting: the sun gets %u%% of the sky's light from its side, %u%% of the rest stays; lamps outdoors "
+        wsmod_log("lighting: the sun gets %u%% of the sky's light from its side; lamps outdoors "
                   "bring the ground to %u%% of white at most, are %u%% to %u%% as strong and reach %u%% as far",
-                  g_options.sun_from_sky_percent, g_options.sky_percent, g_options.ground_most_percent,
+                  g_options.sun_from_sky_percent, g_options.ground_most_percent,
                   g_options.lamp_least_percent, g_options.lamp_most_percent, g_options.lamp_reach_percent);
     }
     if (wsmod_room_glow_install()) {
