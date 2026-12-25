@@ -1,0 +1,121 @@
+// bc1.c - see bc1.h
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "bc1.h"
+
+#include <string.h>
+
+/// Makes the four colours of a block out of its two.
+///
+/// @param ends     The two, as 5, 6 and 5 bits.
+/// @param four     Always four colours.
+/// @param palette  Receives them.
+static void make_palette(const uint16_t ends[2], const bool four, int32_t palette[4][3]) {
+    for (size_t i = 0; i < 2; i++) {
+        const int32_t red = ends[i] >> 11;
+        const int32_t green = ends[i] >> 5 & 63;
+        const int32_t blue = ends[i] & 31;
+        palette[i][0] = red << 3 | red >> 2;
+        palette[i][1] = green << 2 | green >> 4;
+        palette[i][2] = blue << 3 | blue >> 2;
+    }
+    const bool thirds = four || ends[0] > ends[1];
+    for (size_t c = 0; c < 3; c++) {
+        const int32_t a = palette[0][c];
+        const int32_t b = palette[1][c];
+        palette[2][c] = thirds ? (2 * a + b) / 3 : (a + b) / 2;
+        palette[3][c] = thirds ? (a + 2 * b) / 3 : 0;
+    }
+}
+
+/// Two bits a pixel say which colour.
+void wsmod_bc1_unpack(const uint8_t* block, const bool four, uint8_t rgb[16][3]) {
+    uint16_t ends[2];
+    uint32_t which;
+    memcpy(ends, block, sizeof ends);
+    memcpy(&which, block + sizeof ends, sizeof which);
+    int32_t palette[4][3];
+    make_palette(ends, four, palette);
+    for (size_t i = 0; i < 16; i++) {
+        for (size_t c = 0; c < 3; c++) {
+            rgb[i][c] = (uint8_t)palette[which >> 2 * i & 3][c];
+        }
+    }
+}
+
+/// Packs one block: its two colours are the two pixels furthest from each other.
+///
+/// @param pixels  Its 16 pixels.
+/// @param block   Receives it.
+static void pack_block(const uint8_t pixels[16][3], uint8_t* block) {
+    size_t first = 0;
+    size_t second = 0;
+    int32_t furthest = 0;
+    for (size_t i = 0; i < 16; i++) {
+        for (size_t k = i + 1; k < 16; k++) {
+            int32_t distance = 0;
+            for (size_t c = 0; c < 3; c++) {
+                const int32_t apart = pixels[i][c] - pixels[k][c];
+                distance += apart * apart;
+            }
+            if (distance > furthest) {
+                furthest = distance;
+                first = i;
+                second = k;
+            }
+        }
+    }
+    uint16_t ends[2];
+    const size_t of[2] = {first, second};
+    for (size_t i = 0; i < 2; i++) {
+        const uint8_t* p = pixels[of[i]];
+        const uint32_t red = (p[0] * 31u + 127) / 255;
+        const uint32_t green = (p[1] * 63u + 127) / 255;
+        const uint32_t blue = (p[2] * 31u + 127) / 255;
+        ends[i] = (uint16_t)(red << 11 | green << 5 | blue);
+    }
+    if (ends[0] < ends[1]) { // the larger first: four colours
+        const uint16_t larger = ends[1];
+        ends[1] = ends[0];
+        ends[0] = larger;
+    }
+    uint32_t which = 0;
+    if (ends[0] != ends[1]) {
+        int32_t palette[4][3];
+        make_palette(ends, true, palette);
+        for (size_t i = 0; i < 16; i++) {
+            uint32_t best = 0;
+            int32_t least = INT32_MAX;
+            for (uint32_t p = 0; p < 4; p++) {
+                int32_t distance = 0;
+                for (size_t c = 0; c < 3; c++) {
+                    const int32_t apart = pixels[i][c] - palette[p][c];
+                    distance += apart * apart;
+                }
+                if (distance < least) {
+                    least = distance;
+                    best = p;
+                }
+            }
+            which |= best << 2 * i;
+        }
+    }
+    memcpy(block, ends, sizeof ends);
+    memcpy(block + sizeof ends, &which, sizeof which);
+}
+
+/// Block by block.
+void wsmod_bc1_pack(const uint8_t* rgb, const size_t side, uint8_t* blocks) {
+    for (size_t y = 0; y < side; y += 4) {
+        for (size_t x = 0; x < side; x += 4) {
+            uint8_t pixels[16][3];
+            for (size_t row = 0; row < 4; row++) {
+                memcpy(pixels[row * 4], rgb + ((y + row) * side + x) * 3, 4 * 3);
+            }
+            pack_block(pixels, blocks);
+            blocks += WSMOD_BC1_BLOCK_BYTES;
+        }
+    }
+}

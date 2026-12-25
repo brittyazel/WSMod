@@ -19,6 +19,8 @@
 #ifndef WSMOD_LIGHTING_LIGHT_BALANCE_H
 #define WSMOD_LIGHTING_LIGHT_BALANCE_H
 
+#include "../../platform/game/outdoor_light.h"
+
 #include <stddef.h>
 
 /// How the light is shared out.
@@ -27,7 +29,6 @@ typedef struct {
     float moon_saturation; ///< How much of its colour the moonlight keeps, 0 (grey) to 1.
     float sky; ///< The share of the rest of the sky's light that stays, 0 to 1.
     float sky_night; ///< And of that at night, but never less than 0.43.
-    bool fog_to_view; ///< The haze goes by the view distance.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
     float sun_shine; ///< How many times as bright the suns in the sky are.
     float room_night; ///< How many times as strong the light of a room itself is at night.
@@ -37,8 +38,6 @@ typedef struct {
     float lamp_reach; ///< How many times as far lamps reach.
 } WSModLightBalance;
 
-/// The size of the block with a scene's sun and sky, in floats, as far as the renderer reads it.
-constexpr size_t WSMOD_SUN_BLOCK_FLOATS = 0xc4;
 /// The size of a lamp's block, in bytes.
 constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 
@@ -65,22 +64,6 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
 /// @param balance  How.
 /// @param day      How much of a day it is outside (wsmod_daylight).
 void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
-
-/// Call to learn how far a scene's haze is the ordinary one over distant things, not a fog that belongs to the place (a
-/// storm, a swamp, an ice cave, the fogs a player can buy for a house), which is much thicker.
-///
-/// @param block  The scene's block as the game has it, not changed.
-/// @return 1 for the ordinary one, 0 for a fog, for haze indoors and for none; in between where one turns into the
-///         other.
-[[nodiscard]] float wsmod_haze_is_ordinary(const float block[WSMOD_SUN_BLOCK_FLOATS]);
-
-/// Call to move a scene's haze away by the view distance, as far as it is the ordinary one (wsmod_haze_is_ordinary):
-/// far enough that where the world stops being drawn it hides about a tenth, whatever that distance is. It is never
-/// brought nearer than the game's. That under water, and the fade that hides the edge of the drawn world, stay.
-///
-/// @param block    A copy of the block; changed.
-/// @param balance  How.
-void wsmod_balance_fog(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance);
 
 /// Call to have at least some haze over the sky by day (at night it would hide the stars): a blurred picture of it
 /// without what is painted on it (clouds, a forest's canopy), which softens that. Some zones have none of their own.

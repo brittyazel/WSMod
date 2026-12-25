@@ -5,6 +5,7 @@
 
 #include "registry.h"
 
+#include "distance_render/distance_render.h"
 #include "foliage/foliage.h"
 #include "lighting/lighting.h"
 #include "shadows/shadows.h"
@@ -24,6 +25,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_terrain_fine_detail_feature,
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
+        &wsmod_distance_render_feature,
     };
 
 // The sections of a new settings.ini under the GRAPHICS banner: the one players notice most first.
@@ -33,6 +35,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_terrain_fine_detail_feature,
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
+        &wsmod_distance_render_feature,
         &wsmod_sunbeams_feature,
         &wsmod_skybox_orbit_feature,
     };

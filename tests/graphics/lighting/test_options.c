@@ -49,7 +49,7 @@ static void test_look() {
     static const char* const sections[] = {
             "",
             "sun_from_sky_percent = 0\nsky_percent = 900\nmoon_saturation_percent = 80\nsky_haze_percent = 40\n"
-            "sky_brightness_percent = 60\nfog_overhead = yes\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
+            "sky_brightness_percent = 60\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
             "lamp_reach_percent = 125\nhighlight_start_percent = 60\nbloom_limit_percent = 300\n",
         };
     for (size_t i = 0; i < sizeof sections / sizeof sections[0]; i++) {
@@ -59,7 +59,7 @@ static void test_look() {
         CHECK(options.sun_from_sky_percent == 50 && options.sky_percent == 100 &&
             options.sky_night_percent == 14 &&
             options.moon_saturation_percent == 10 && options.sky_haze_percent == 30 &&
-            options.sky_brightness_percent == 85 && !options.fog_overhead && options.room_night_percent == 70 &&
+            options.sky_brightness_percent == 85 && options.room_night_percent == 70 &&
             options.room_day_percent == 85 && options.sun_shine_percent == 400 &&
             options.keep_hue_percent == 20 &&
             options.lamp_night_percent == 125 &&
@@ -90,12 +90,12 @@ static void test_lights() {
     CHECK(tune_rejects("debug_show_clipped = yes\n", "debug_show_clipped"));
     static const char all[] =
         "sun_from_sky_percent = 0\nsky_percent = 50\nlamp_night_percent = 300\nlamp_day_percent = 0\n"
-        "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\nfog_overhead = yes\n"
+        "moon_saturation_percent = 80\nsky_haze_percent = 40\nsky_brightness_percent = 60\n"
         "lamp_reach_percent = 125\nhighlight_start_percent = 60\nbloom_limit_percent = 300\nroom_night_percent = 40\n"
         "room_day_percent = 90\nsun_shine_percent = 250\nkeep_hue_percent = 40\nsky_night_percent = 30\n";
     char err[256];
     WSModLightingOptions options = {};
-    CHECK(wsmod_lighting_options_tune(all, &options, err, sizeof err) && options.fog_overhead &&
+    CHECK(wsmod_lighting_options_tune(all, &options, err, sizeof err) &&
         options.highlight_start_percent == 60 && options.bloom_limit_percent == 300);
     const WSModLightBalance balance = wsmod_lighting_balance(&options);
     CHECK(balance.sun_from_sky == 0.0f && balance.sky == 0.5f && balance.sky_night == 0.3f &&
@@ -103,7 +103,7 @@ static void test_lights() {
         balance.lamp_night == 3.0f && balance.room_night == 0.4f && balance.room_day == 0.9f &&
         balance.sun_shine == 2.5f &&
         balance.lamp_day == 0.0f &&
-        balance.fog_to_view && balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
+        balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
         wsmod_lighting_constants(&options, false).sky_brightness == 0.6f &&
         wsmod_lighting_constants(&options, false).keep_hue == 0.4f);
 }

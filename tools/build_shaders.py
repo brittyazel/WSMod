@@ -19,6 +19,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # every feature's shaders: (source, header, [(entry point, profile, C array name)])
 SHADERS = [
+    ('src/graphics/distance_render/distance_render.hlsl', 'src/graphics/distance_render/distance_render_shaders.h', [
+        ('land_vs', 'vs_4_0', 'distance_render_land_vs'),
+        ('land_ps', 'ps_4_0', 'distance_render_land_ps'),
+        ('nearer_ps', 'ps_4_0', 'distance_render_nearer_ps'),
+        ('show_ps', 'ps_4_0', 'distance_render_show_ps'),
+        ('blend_ps', 'ps_4_0', 'distance_render_blend_ps'),
+        ('shape_ps', 'ps_4_0', 'distance_render_shape_ps'),
+    ]),
     ('src/graphics/lighting/lighting.hlsl', 'src/graphics/lighting/lighting_shaders.h', [
         ('world_ps', 'ps_4_0', 'lighting_world_ps'),
         ('world_graded_ps', 'ps_4_0', 'lighting_world_graded_ps'),

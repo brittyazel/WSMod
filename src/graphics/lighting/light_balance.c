@@ -18,22 +18,10 @@ static constexpr size_t SUN_COLOUR = 0x24;
 static constexpr size_t HIGHLIGHT_COLOUR = 0x28;
 static constexpr size_t TO_SUN = 0x2c;
 static constexpr size_t SHADOW_LIFT = 0xad;
-// where the haze starts and where it is complete, in metres
-static constexpr size_t FOG_START = 0xae;
-static constexpr size_t FOG_END = 0xaf;
 /// How much of the sky the haze over it hides, 0 to 1.
 static constexpr size_t SKY_HAZE = 0xb9;
 /// The three colours' shares in the brightness.
 static constexpr float BRIGHTNESS[3] = {0.2125f, 0.7154f, 0.0721f};
-// where the fade that hides the edge of the drawn world is complete
-static constexpr size_t VIEW_END = 0xbc;
-/// Where the haze starts and is complete instead, in view distances.
-static constexpr float HAZE_START_VIEWS = 2.0f;
-static constexpr float HAZE_END_VIEWS = 4.0f;
-/// The middle of a haze's start and end, in metres: up to the first it is a fog of the place's own, from the second on
-/// the ordinary haze (the game's default goes from 50 to 700 m, so 375).
-static constexpr float FOG_OF_A_PLACE = 250.0f;
-static constexpr float ORDINARY_HAZE = 350.0f;
 /// How much bluer than red and green, as a share of the blue, light has to be to be all moonlight. (Celestion's is .63
 /// against .18.)
 static constexpr float MOON_BLUE = 0.3f;
@@ -181,28 +169,6 @@ void wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBal
         block[SUN_COLOUR + colour] *= strength;
         block[HIGHLIGHT_COLOUR + colour] *= strength;
     }
-}
-
-/// By the middle of the two distances, which its thickness goes by.
-float wsmod_haze_is_ordinary(const float block[WSMOD_SUN_BLOCK_FLOATS]) {
-    const bool none = !(block[FOG_END] > block[FOG_START]);
-    if (none || block[SHADOW_LIFT] > INDOORS) {
-        return 0.0f;
-    }
-    const float middle = (block[FOG_START] + block[FOG_END]) * 0.5f;
-    return fminf(fmaxf((middle - FOG_OF_A_PLACE) / (ORDINARY_HAZE - FOG_OF_A_PLACE), 0.0f), 1.0f);
-}
-
-/// Sets the two distances: how thick the haze is goes by the square of the distance over their mean.
-void wsmod_balance_fog(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance) {
-    const float start = block[VIEW_END] * HAZE_START_VIEWS;
-    const float end = block[VIEW_END] * HAZE_END_VIEWS;
-    const float ordinary = wsmod_haze_is_ordinary(block);
-    if (!balance->fog_to_view || ordinary == 0.0f || start + end <= block[FOG_START] + block[FOG_END]) {
-        return;
-    }
-    block[FOG_START] += (start - block[FOG_START]) * ordinary;
-    block[FOG_END] += (end - block[FOG_END]) * ordinary;
 }
 
 /// Raises it to that, less the darker it is; more stays.

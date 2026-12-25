@@ -14,7 +14,7 @@ const char* const WSMOD_LIGHTING_KEYS[] = {"debug_show_clipped", "debug_log_clip
 static const char* const TUNE_KEYS[] = {
         "sun_from_sky_percent", "moon_saturation_percent", "sky_percent", "sky_night_percent",
         "sky_brightness_percent", "sky_haze_percent",
-        "fog_overhead", "keep_hue_percent", "sun_shine_percent", "room_night_percent", "room_day_percent",
+        "keep_hue_percent", "sun_shine_percent", "room_night_percent", "room_day_percent",
         "lamp_night_percent", "lamp_day_percent", "lamp_reach_percent", "highlight_start_percent",
         "bloom_limit_percent", nullptr
     };
@@ -46,7 +46,6 @@ static bool read_settings(const WSModIniSection* section, WSModLightingOptions* 
                                err_size) &&
         wsmod_ini_section_uint(section, "sky_haze_percent", 0, WSMOD_LIGHTING_MAX_SKY_HAZE_PERCENT,
                                &out->sky_haze_percent, err, err_size) &&
-        wsmod_ini_section_flag(section, "fog_overhead", &out->fog_overhead, err, err_size) &&
         wsmod_ini_section_uint(section, "keep_hue_percent", 0, WSMOD_LIGHTING_MAX_KEEP_HUE_PERCENT,
                                &out->keep_hue_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "sun_shine_percent", 0, WSMOD_LIGHTING_MAX_SUN_SHINE_PERCENT,
@@ -126,7 +125,7 @@ WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
             .sun_from_sky = (float)options->sun_from_sky_percent / 100.0f, .sky = (float)options->sky_percent / 100.0f,
             .sky_night = (float)options->sky_night_percent / 100.0f,
             .moon_saturation = (float)options->moon_saturation_percent / 100.0f,
-            .fog_to_view = true, .sky_haze = (float)options->sky_haze_percent / 100.0f,
+            .sky_haze = (float)options->sky_haze_percent / 100.0f,
             .sun_shine = (float)options->sun_shine_percent / 100.0f,
             .room_night = (float)options->room_night_percent / 100.0f,
             .room_day = (float)options->room_day_percent / 100.0f,

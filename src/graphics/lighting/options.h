@@ -28,7 +28,6 @@ typedef struct {
     uint32_t sky_night_percent; ///< And of that at night: with less the moon's light has dark shadows.
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
-    bool fog_overhead; ///< Haze over what is high up too, as in the game; otherwise only by distance along the ground.
     uint32_t keep_hue_percent; ///< How much of its hue a colour brighter than that keeps.
     uint32_t sun_shine_percent; ///< How bright the suns in the sky are; 100: as in the game.
     uint32_t room_night_percent; ///< How strong a room's own light is at night; 100: as in the game.

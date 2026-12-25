@@ -112,6 +112,12 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 4;
 /// @return True if it is; false for a room's, and for a character's in a window.
 [[nodiscard]] bool wsmod_scene_view_is_outdoor_light(const void* light);
 
+/// Call to get at a scene's outdoor light itself.
+///
+/// @param scene  The scene.
+/// @return The block with its sun and sky, floats.
+[[nodiscard]] const void* wsmod_scene_view_outdoor_light(const uint8_t* scene);
+
 /// Call to get the player's character: what draws its unit in the world (game/character_list has its layout).
 ///
 /// @return It, or nullptr before there is one.

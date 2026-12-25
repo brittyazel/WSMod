@@ -538,6 +538,11 @@ bool wsmod_scene_view_is_outdoor_light(const void* light) {
     return scene && scene + SCENE_LIGHT_BLOCK == light;
 }
 
+/// At its fixed place.
+const void* wsmod_scene_view_outdoor_light(const uint8_t* scene) {
+    return scene + SCENE_LIGHT_BLOCK;
+}
+
 /// Reads the world's pointer to the player's unit, then its to its character.
 const uint8_t* wsmod_scene_view_player() {
     uint8_t* const* world_global = wsmod_game_image_rva_to_ptr(WORLD_RVA, sizeof(void*));

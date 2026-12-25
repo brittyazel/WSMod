@@ -7,7 +7,6 @@
 #include "lighting.h"
 
 #include "clip_count.h"
-#include "fog_patch.h"
 #include "game_lights.h"
 #include "light_targets.h"
 #include "lighting_shaders.h"
@@ -27,7 +26,6 @@
 #include <d3d11.h>
 
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 // which of the shaders below a shader is, is noted on it (a uint32_t)
@@ -43,8 +41,6 @@ typedef enum {
     SHADER_SKY, // SkyPS#0, the sky behind its clouds
     SHADER_SKY_HAZE, // SkyPS#1, the picture of it the haze takes its colour from
     SHADER_COUNT,
-    // FogPS's variants with haze by distance, from here on; changed copies are drawn in place of them (fog_patch)
-    SHADER_FOG = SHADER_COUNT,
 } GameShader;
 
 static const char* const SHADER_NAMES[SHADER_COUNT] = {
@@ -72,52 +68,28 @@ static_assert(sizeof(WSModLightingConstants) == 32, "lighting.hlsl's `settings` 
 #define OFF_SWITCH_PATH "wsmod\\lighting_off"
 // while this one is there the lamps are
 #define LAMPS_SWITCH_PATH "wsmod\\lighting_lamps_off"
-// and while this one is, the haze
-#define FOG_SWITCH_PATH "wsmod\\lighting_fog_off"
 static constexpr uint64_t SWITCH_INTERVAL_MS = 250;
 
 static WSModLightingOptions g_options; // from the settings
 static WSModLightingOptions g_in_use; // the same, or as debug_tune's file has them
 static ID3D11PixelShader* g_shaders[SHADER_COUNT]; // drawn in place of the game's; nullptr: could not be made
-static ID3D11PixelShader* g_fog_shaders[WSMOD_FOG_VARIANTS]; // the changed copies
 static ID3D11Buffer* g_settings; // the constants for g_in_use
 static ID3D11Buffer* g_original; // the constants for the game's own picture
 static WSModFileSwitch g_off_switch;
 static WSModFileSwitch g_lamps_switch; // the lamps alone
-static WSModFileSwitch g_fog_switch; // the haze alone
 static bool g_in_world; // the player's character is in the world: not the login or the character screen
 
 // the shader the last draw had, and its mark; only touched on the thread that renders
 static WSModD3D11MarkCache g_shader_cache;
 static bool g_said_drawn[SHADER_COUNT];
 
-/// When the game makes one of the variants of FogPS with haze by distance: makes the changed copy of it.
-///
-/// @param device    The game's device.
-/// @param bytecode  The variant's bytecode.
-/// @param size      Its size in bytes.
-/// @param variant   Its number.
-static void make_fog_shader(ID3D11Device* device, const void* bytecode, const SIZE_T size, const int variant) {
-    size_t patched_size = 0;
-    void* patched = wsmod_fog_patch(bytecode, size, &patched_size);
-    ID3D11PixelShader* shader = nullptr;
-    if (!patched || FAILED(wsmod_d3d11_create_pixel_shader(device, patched, patched_size, &shader))) {
-        shader = nullptr;
-        wsmod_log("lighting: could not change the haze's shader %d: it stays the game's", variant);
-    }
-    free(patched);
-    if (InterlockedCompareExchangePointer((void**)&g_fog_shaders[variant], shader, nullptr) != nullptr) {
-        WSMOD_RELEASE(shader); // the game made the variant twice: the first copy may be in use
-    }
-}
-
 /// When the game makes a pixel shader: notes on it which of the shaders we replace it is, if it is one.
 ///
-/// @param device    The game's device.
+/// @param device    Unused.
 /// @param bytecode  The bytecode the game passed to CreatePixelShader.
 /// @param size      Its size in bytes.
 /// @param shader    The shader.
-static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const SIZE_T size,
+static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
                               ID3D11PixelShader* shader) {
     if (!bytecode || size < CHECKSUM_AT + CHECKSUM_SIZE) {
         return;
@@ -128,12 +100,6 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
             wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &SHADER_GUID, &which, sizeof which);
             return;
         }
-    }
-    const int fog = wsmod_fog_variant(bytecode, size);
-    if (fog >= 0) {
-        const uint32_t which = SHADER_FOG + (uint32_t)fog;
-        make_fog_shader(device, bytecode, size, fog);
-        wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &SHADER_GUID, &which, sizeof which);
     }
 }
 
@@ -182,10 +148,6 @@ static void set_lights() {
         balance.lamp_day = 1.0f;
         balance.lamp_reach = 1.0f;
     }
-    if (g_fog_switch.on) {
-        balance.fog_to_view = false;
-        balance.sky_haze = 0.0f;
-    }
     wsmod_game_lights_set(g_in_world && !g_off_switch.on ? &balance : nullptr);
 }
 
@@ -223,11 +185,6 @@ static void frame_lit(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light, c
                                                     : "lamps are ours again");
         set_lights();
     }
-    if (wsmod_file_switch_changed(&g_fog_switch, now_ms)) {
-        wsmod_log("lighting: %s", g_fog_switch.on ? "the haze is the game's (" FOG_SWITCH_PATH " is there)"
-                                                  : "the haze is further away again");
-        set_lights();
-    }
     const bool in_world = wsmod_scene_view_player() != nullptr;
     if (in_world != g_in_world) {
         g_in_world = in_world;
@@ -259,26 +216,8 @@ static ID3D11PixelShader* sky_shader(ID3D11DeviceContext* c, const uint32_t whic
     return g_shaders[which];
 }
 
-/// What to draw the haze with.
-///
-/// @param variant  The variant of FogPS the game draws it with.
-/// @return Our copy, or nullptr for the game's.
-static ID3D11PixelShader* fog_shader(const uint32_t variant) {
-    const bool ours = g_in_world && !g_off_switch.on && !g_fog_switch.on && !g_in_use.fog_overhead &&
-        wsmod_game_lights_haze_is_ordinary();
-    if (!ours || variant >= WSMOD_FOG_VARIANTS || !g_fog_shaders[variant]) {
-        return nullptr;
-    }
-    static bool said;
-    if (!said) {
-        said = true;
-        wsmod_log("lighting: the haze goes by distance along the ground");
-    }
-    return g_fog_shaders[variant];
-}
-
-/// Before each of the game's draws: one of the haze is made with our copy of its shader, and one that reads a 16-bit
-/// float light target with a shader we replace with ours, the settings bound for it.
+/// Before each of the game's draws: one that reads a 16-bit float light target with a shader we replace is made with
+/// ours, the settings bound for it.
 ///
 /// @param c  The game's immediate context (d3d11/hooks passes no other).
 /// @return Our shader, or nullptr to draw with the game's.
@@ -286,9 +225,6 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     uint32_t which = 0;
     if (!shader_drawn(c, &which)) {
         return nullptr;
-    }
-    if (which >= SHADER_FOG) {
-        return fog_shader(which - SHADER_FOG);
     }
     if (which == SHADER_SKY || which == SHADER_SKY_HAZE) {
         return sky_shader(c, which);
@@ -391,15 +327,13 @@ static void apply(const WSModIniSection* settings) {
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH, SWITCH_INTERVAL_MS);
     (void)wsmod_file_switch_init(&g_lamps_switch, LAMPS_SWITCH_PATH, SWITCH_INTERVAL_MS);
-    (void)wsmod_file_switch_init(&g_fog_switch, FOG_SWITCH_PATH, SWITCH_INTERVAL_MS);
     g_in_use = g_options;
     if (!wsmod_d3d11_listen("lighting", &LISTENER) || !wsmod_light_targets_install()) {
         return;
     }
     if (wsmod_game_lights_install()) {
-        wsmod_log("lighting: the sun gets %u%% of the sky's light from its side, %u%% of the rest stays, the haze goes "
-                  "to the view distance, lamps outdoors are %u%% as strong at night and %u%% by day and reach %u%% as "
-                  "far",
+        wsmod_log("lighting: the sun gets %u%% of the sky's light from its side, %u%% of the rest stays, lamps "
+                  "outdoors are %u%% as strong at night and %u%% by day and reach %u%% as far",
                   g_options.sun_from_sky_percent, g_options.sky_percent, g_options.lamp_night_percent,
                   g_options.lamp_day_percent, g_options.lamp_reach_percent);
     }

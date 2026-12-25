@@ -8,6 +8,7 @@
 #include "support/check.h"
 #include "graphics/lighting/game_lights.h"
 #include "platform/game/image.h"
+#include "platform/game/outdoor_light.h"
 #include "platform/game/scene_view.h"
 #include "platform/hook.h"
 #include "platform/log.h"
@@ -20,22 +21,17 @@ typedef uint64_t LightScene(const uint8_t* scene, uint32_t pass, void* passed_on
 typedef void WriteSun(void* helper, const float* block);
 typedef void DrawLamp(void* helper, const uint8_t* block, void* const* masks, uint64_t mask_count, uint32_t mark_front,
                       uint32_t mark_back, void* predicate);
-typedef void WriteFog(const float* block, float* constants, const void* view);
 typedef void DrawAreaLamp(const uint8_t* entry, uint32_t mark_front, void* unused, void* predicate);
 
-// a block's numbers: the sky's even part, the sun's colour, the way to it, shadow lift, the haze, the end of the view
+// a block's numbers: the sky's even part, the sun's colour, the way to it, shadow lift
 static constexpr size_t SUN = 0x24;
 static constexpr size_t TO_SUN = 0x2c;
 static constexpr size_t LIFT = 0xad;
-static constexpr size_t FOG_START = 0xae;
-static constexpr size_t FOG_END = 0xaf;
-static constexpr size_t VIEW_END = 0xbc;
 static constexpr size_t LAMP_STRENGTH = 0x4c;
 
 static LightScene* g_light_scene; ///< The hooks, as installed.
 static WriteSun* g_write_sun;
 static DrawLamp* g_draw_lamp;
-static WriteFog* g_write_fog;
 typedef void DrawSkyHaze(void* helper, const float* block);
 typedef void SetSky(uint8_t* sky, uint32_t time);
 static DrawSkyHaze* g_draw_sky_haze;
@@ -48,6 +44,7 @@ static alignas(8) uint8_t g_lamp[WSMOD_LAMP_BLOCK_BYTES];
 static uint8_t g_worlds[2][1]; ///< Two scenes, by address.
 static const uint8_t* g_world = g_worlds[0];
 static float g_written[WSMOD_SUN_BLOCK_FLOATS]; ///< What the game's function was given last.
+static float g_said_sun; ///< The sun in the outdoors' light as it was handed on; 0: none was.
 static float g_strength; ///< Of the last lamp drawn.
 static const float* g_lit; ///< What real_light_scene lights with.
 
@@ -65,6 +62,11 @@ const uint8_t* wsmod_scene_view_world() {
     return g_world;
 }
 
+/// Keeps what lighting hands on for distance_render.
+void wsmod_outdoor_light_say(const float* block) {
+    g_said_sun = block ? block[SUN] : 0.0f;
+}
+
 /// By address.
 bool wsmod_scene_view_is_outdoor_light(const void* light) {
     return light == g_outdoors;
@@ -72,11 +74,6 @@ bool wsmod_scene_view_is_outdoor_light(const void* light) {
 
 /// The game's: keeps the block.
 static void real_write_sun([[maybe_unused]] void* helper, const float* block) {
-    memcpy(g_written, block, sizeof g_written);
-}
-
-/// The game's: keeps the block.
-static void real_write_fog(const float* block, [[maybe_unused]] float* constants, [[maybe_unused]] const void* view) {
     memcpy(g_written, block, sizeof g_written);
 }
 
@@ -130,10 +127,6 @@ void wsmod_hook_list_add([[maybe_unused]] WSModHookList* list, const uint32_t rv
         g_draw_lamp = (DrawLamp*)detour;
         *original = (void*)real_draw_lamp;
         break;
-    case 0x262750:
-        g_write_fog = (WriteFog*)detour;
-        *original = (void*)real_write_fog;
-        break;
     case 0x390390:
         g_draw_area_lamp = (DrawAreaLamp*)detour;
         *original = (void*)real_draw_area_lamp;
@@ -159,7 +152,7 @@ bool wsmod_hook_list_install([[maybe_unused]] const WSModHookList* list, [[maybe
     return true;
 }
 
-/// Fills a light: an even sky and a white sun straight above, with the game's default haze and no shadow map.
+/// Fills a light: an even sky and a white sun straight above and no shadow map.
 ///
 /// @param block  Receives it.
 /// @param light  How bright both are.
@@ -172,9 +165,6 @@ static void fill(float block[WSMOD_SUN_BLOCK_FLOATS], const float light, const f
     }
     block[TO_SUN + 1] = 1.0f;
     block[LIFT] = lift;
-    block[FOG_START] = 50.0f;
-    block[FOG_END] = 700.0f;
-    block[VIEW_END] = 600.0f;
 }
 
 /// Lights a scene with a block, as the game does.
@@ -275,7 +265,7 @@ static float sky_haze() {
 int main() {
     const WSModLightBalance balance = {
             .sun_from_sky = 0.5f, .moon_saturation = 0.1f, .sky = 1.0f, .sky_night = 1.0f,
-            .fog_to_view = true, .room_night = 0.7f,
+            .room_night = 0.7f,
             .room_day = 0.9f, .sun_shine = 4.0f, .sky_haze = 0.3f,
             .lamp_night = 1.25f, .lamp_day = 0.5f, .lamp_reach = 1.0f,
         };
@@ -285,7 +275,7 @@ int main() {
     fill(g_room, 0.4f, 1.0f);
     fill(g_window, 0.1f, 0.0f);
     g_window[SUN + 2] = 0.6f; // blue, as moonlight is
-    CHECK(wsmod_game_lights_install() && g_light_scene && g_write_sun && g_draw_lamp && g_write_fog &&
+    CHECK(wsmod_game_lights_install() && g_light_scene && g_write_sun && g_draw_lamp &&
         g_draw_area_lamp);
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(2) == 2.0f); // not on yet
     g_outdoors[0xb9] = 0.0f; // the game has no haze over the sky
@@ -299,8 +289,9 @@ int main() {
     CHECK(sky_haze() == 0.0f); // and no haze is laid over it
     CHECK(sky_of(1, u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3", 1) == 1.0f && sky_haze() == 0.3f);
 
-    fill(g_outdoors, 0.1f, 0.0f); // night
-    (void)lit_as_is(g_outdoors);
+    fill(g_outdoors, 0.1f, 0.0f); // night, with a blue moon that loses some of its colour
+    g_outdoors[SUN + 2] = 0.5f;
+    CHECK(!lit_as_is(g_outdoors) && g_said_sun == g_written[SUN] && g_said_sun > 0.1f); // it is handed on as it became
     CHECK(lamp() == 1.25f && !lit_as_is(g_room) && g_written[SUN] < 0.29f && g_written[SUN] > 0.27f);
     CHECK(window_as_is() && lit_in(g_worlds[1], g_window)); // that of another scene too
     g_world = g_worlds[1]; // another world: its rooms are not dimmed by the last one's night
@@ -308,16 +299,8 @@ int main() {
     (void)lit_as_is(g_outdoors);
     CHECK(!lit_as_is(g_room));
 
-    g_write_fog(g_outdoors, nullptr, nullptr);
-    CHECK(wsmod_game_lights_haze_is_ordinary() && g_written[FOG_END] == 2400.0f);
-    g_write_fog(g_room, nullptr, nullptr); // indoors
-    CHECK(!wsmod_game_lights_haze_is_ordinary() && g_written[FOG_END] == 700.0f);
-    g_outdoors[FOG_START] = 0.0f;
-    g_outdoors[FOG_END] = 55.0f; // a fog of the place's own
-    g_write_fog(g_outdoors, nullptr, nullptr);
-    CHECK(!wsmod_game_lights_haze_is_ordinary() && g_written[FOG_END] == 55.0f);
-
     wsmod_game_lights_set(nullptr); // as when the device is replaced
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);
+    CHECK(g_said_sun == 0.0f);
     return check_report();
 }

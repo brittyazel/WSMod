@@ -129,6 +129,13 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   cost no draws, but tied three features together and worked against what `lighting` is for, a sun that stands out from
   the shade. Without it the maintainer found the light under the canopy good. If that shade seems too dark, try
   `ssao`'s `strength` first.
+- **Other ways to a distance without a wall of white** (2026-12-24, before `distance_render` was as it is, each seen by the
+  maintainer in Algoroc). Less haze alone: the white is not haze but the far land itself, which the game fills with the
+  sky's colours, and the fade into them before the view distance. The game's far land under the pictures its map is made
+  of (a pixel a metre): blocky, blurred once smoothed, and noise in place of rock looked like grit. Its shape has a height
+  every 8 m, up to 11 m off the real ones, so cliffs jumped, and sky showed through where they met. The detailed ground
+  drawn further than what stands on it (scene `+0x88` for the ground, `+0x10a0` for props): it works, 0.2 GB more memory,
+  but 108 instead of about 120 frames a second at 1200 m, and still white behind that.
 - **Other ways to draw `sunbeams`** (2026-12-24, each seen by the maintainer in Celestion or on a frame captured there).
   Light for all sunlit air washed the whole view out. Less of it the more of a line's air is sunlit took the wash away,
   and the tops of the beams with it, where most of the air is: they seemed to start 10 to 15 m overhead. 24 steps a line

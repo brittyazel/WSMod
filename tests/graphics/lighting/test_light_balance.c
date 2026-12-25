@@ -275,41 +275,6 @@ static void test_dim_sun() {
     CHECK(same(block[0x26], (0.2f + luminance) / 2));
 }
 
-/// The haze goes by the view distance, but one that is further off, or that is to stay the game's, does not change, nor
-/// does anything else; a scene without haze gets none, and one indoors keeps its own; a place's own
-/// fog stays, and what is between a fog and the ordinary haze goes a part of the way.
-static void test_fog() {
-    static const struct {
-        bool to_view;
-        float lift; ///< 1: indoors.
-        float view;
-        float game_start;
-        float game_end;
-        float start;
-        float end;
-    } cases[] = {{true, 0, 600, 50, 700, 1200, 2400}, {true, 0, 100, 50, 700, 50, 700}, {true, 0, 0, 50, 700, 50, 700},
-                 {false, 0, 600, 50, 700, 50, 700}, {true, 0, 600, 50, 0, 50, 0}, {true, 1, 600, 50, 700, 50, 700},
-                 {true, 0, 600, 0, 55, 0, 55}, {true, 0, 600, 0, 500, 0, 500}, {true, 0, 600, 0, 600, 600, 1500}};
-    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-        float before[WSMOD_SUN_BLOCK_FLOATS];
-        for (size_t k = 0; k < WSMOD_SUN_BLOCK_FLOATS; k++) {
-            before[k] = 1.0f + (float)k;
-        }
-        before[0x2b8 / 4] = cases[i].game_start;
-        before[0x2bc / 4] = cases[i].game_end;
-        before[0x2f0 / 4] = cases[i].view;
-        before[0xad] = cases[i].lift;
-        float block[WSMOD_SUN_BLOCK_FLOATS];
-        memcpy(block, before, sizeof block);
-        const WSModLightBalance balance = {.fog_to_view = cases[i].to_view};
-        wsmod_balance_fog(block, &balance);
-        CHECK(same(block[0x2b8 / 4], cases[i].start) && same(block[0x2bc / 4], cases[i].end));
-        block[0x2b8 / 4] = cases[i].game_start;
-        block[0x2bc / 4] = cases[i].game_end;
-        CHECK(memcmp(block, before, sizeof block) == 0);
-    }
-}
-
 /// The haze over the sky hides by day at least as much as asked for, a thicker one of the game's stays, nothing is
 /// added at night, and nothing else changes.
 static void test_sky_haze() {
@@ -405,7 +370,6 @@ int main() {
     test_daylight();
     test_night();
     test_dim_sun();
-    test_fog();
     test_sky_haze();
     test_room();
     test_dark_night();
