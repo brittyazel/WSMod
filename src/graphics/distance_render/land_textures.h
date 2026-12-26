@@ -10,7 +10,7 @@
 #define WSMOD_DISTANCE_RENDER_LAND_TEXTURES_H
 
 #include "land_pictures.h"
-#include "land_squares.h"
+#include "../../platform/game/land_squares.h"
 
 #define COBJMACROS
 #include <windows.h>

@@ -1,4 +1,4 @@
-// test_tree_file.c - host unit tests of `distance_render`'s `tree_file`, on a file made up here
+// test_model_shape.c - host unit tests of `lod`'s `model_shape`, on a file made up here
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/distance_render/tree_file.h"
+#include "graphics/lod/model_shape.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -112,10 +112,10 @@ static void make_file(const bool floats, const bool colors) {
 /// @param size   How much of it there is.
 /// @param shape  Receives it.
 /// @return What reading it gives.
-static bool read(const size_t size, WSModTreeShape* shape) {
+static bool read(const size_t size, WSModModelShape* shape) {
     uint8_t* copy = malloc(size > 0 ? size : 1);
     memcpy(copy, g_file, size);
-    const bool result = wsmod_tree_file_read(copy, size, shape);
+    const bool result = wsmod_model_shape_read(copy, size, shape);
     free(copy);
     return result;
 }
@@ -129,10 +129,10 @@ static bool named(const uint16_t* name, const uint16_t* text) {
 static void test_shape() {
     for (int floats = 0; floats < 2; floats++) {
         make_file(floats, true);
-        WSModTreeShape shape;
+        WSModModelShape shape;
         CHECK(read(g_size, &shape));
         CHECK(shape.point_count == 4 && shape.index_count == 6 && shape.part_count == 2);
-        const WSModTreePoint* last = &shape.points[3];
+        const WSModModelPoint* last = &shape.points[3];
         CHECK(last->place[0] == 3.0f && last->place[1] == 8.0f && last->place[2] == -4.0f);
         CHECK(last->picture[0] == 1.0f && last->picture[1] == -0.5f);
         CHECK(near(last->color[0], 1.0f, 0.001f) && near(last->color[1], 0.4f, 0.001f) &&
@@ -146,18 +146,18 @@ static void test_shape() {
         CHECK(named(shape.parts[1].layers[1].file, u"Bark") && !shape.parts[1].layers[1].holes);
         CHECK(shape.parts[1].layers[2].file[0] == 0);
         CHECK(shape.low == -0.5f && shape.high == 8.0f && shape.wide == 5.0f);
-        wsmod_tree_shape_free(&shape);
+        wsmod_model_shape_free(&shape);
     }
 }
 
 /// Points without colours leave the texture as it is, and are all of the first layer.
 static void test_plain() {
     make_file(false, false);
-    WSModTreeShape shape;
+    WSModModelShape shape;
     CHECK(read(g_size, &shape));
     CHECK(near(shape.points[0].color[1], 0.5f, 0.01f) && shape.points[0].shares[0] == 1.0f &&
         shape.points[0].shares[1] == 0.0f);
-    wsmod_tree_shape_free(&shape);
+    wsmod_model_shape_free(&shape);
 }
 
 /// What a point has of a layer that its part does not have goes to those it has; triangles whose points are not seen
@@ -169,11 +169,11 @@ static void test_shares() {
     const uint8_t only[4] = {0, 255, 0, 0}; // all is of the second
     put(base + 3 * 28 + 16, missing, sizeof missing);
     put(base + 16, only, sizeof only);
-    WSModTreeShape shape;
+    WSModModelShape shape;
     CHECK(read(g_size, &shape));
     CHECK(near(shape.points[3].shares[0], 1.0f, 0.001f) && shape.points[3].shares[2] == 0.0f);
     CHECK(shape.points[0].shares[0] == 1.0f && shape.points[0].shares[1] == 0.0f);
-    wsmod_tree_shape_free(&shape);
+    wsmod_model_shape_free(&shape);
     const uint8_t unseen[4] = {0, 255, 0, 0}; // its colour's last number
     for (size_t i = 0; i < 3; i++) {
         put(base + i * 28 + 12, unseen, sizeof unseen);
@@ -181,15 +181,19 @@ static void test_shares() {
     CHECK(read(g_size, &shape));
     CHECK(shape.part_count == 2 && shape.parts[0].count == 0 && shape.parts[1].count == 3);
     CHECK(shape.parts[1].first == 0 && shape.indices[2] == 3);
-    wsmod_tree_shape_free(&shape);
+    wsmod_model_shape_free(&shape);
 }
 
-/// A tree of half a kilometre is a broken one.
+/// A part that reaches further than any model is left out; one with nothing else is no model.
 static void test_size() {
     make_file(true, true);
     const float high = 501.0f;
-    put(HEAD + 0x800 + 0xd0 + 3 * 28 + 4, &high, sizeof high);
-    WSModTreeShape shape;
+    put(HEAD + 0x800 + 0xd0 + 3 * 28 + 4, &high, sizeof high); // only the second part has this point
+    WSModModelShape shape;
+    CHECK(read(g_size, &shape));
+    CHECK(shape.part_count == 1 && shape.index_count == 3 && shape.high == 4.0f);
+    wsmod_model_shape_free(&shape);
+    put(HEAD + 0x800 + 0xd0 + 4, &high, sizeof high);
     CHECK(!read(g_size, &shape));
 }
 
@@ -197,10 +201,10 @@ static void test_size() {
 static void test_broken() {
     make_file(false, true);
     const size_t whole = g_size;
-    WSModTreeShape shape;
+    WSModModelShape shape;
     for (size_t size = 0; size < whole; size += 7) {
         if (read(size, &shape)) {
-            wsmod_tree_shape_free(&shape);
+            wsmod_model_shape_free(&shape);
         }
     }
     CHECK(!read(HEAD + 0x800, &shape) && !shape.points && !shape.indices);
@@ -210,7 +214,7 @@ static void test_broken() {
             const uint8_t right = g_file[at];
             g_file[at] = wrong[i];
             if (read(whole, &shape)) {
-                wsmod_tree_shape_free(&shape);
+                wsmod_model_shape_free(&shape);
             }
             g_file[at] = right;
         }

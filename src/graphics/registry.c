@@ -10,6 +10,7 @@
 #include "foliage/foliage.h"
 #include "godrays/godrays.h"
 #include "lighting/lighting.h"
+#include "lod/lod.h"
 #include "shadows/shadows.h"
 #include "skybox/skybox.h"
 #include "ssao/ssao.h"
@@ -27,6 +28,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
         &wsmod_distance_render_feature,
+        &wsmod_lod_feature,
         &wsmod_cmaa2_feature,
     };
 
@@ -39,6 +41,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
         &wsmod_distance_render_feature,
+        &wsmod_lod_feature,
         &wsmod_godrays_feature,
         &wsmod_skybox_feature,
     };

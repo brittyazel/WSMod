@@ -5,8 +5,8 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_DISTANCE_RENDER_BC1_H
-#define WSMOD_DISTANCE_RENDER_BC1_H
+#ifndef WSMOD_UTILS_BC1_H
+#define WSMOD_UTILS_BC1_H
 
 #include <stddef.h>
 #include <stdint.h>

@@ -1,9 +1,9 @@
-// tree_file.c - see tree_file.h
+// model_shape.c - see model_shape.h
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "tree_file.h"
+#include "model_shape.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -56,7 +56,8 @@ static constexpr size_t PART_MATERIAL = 0x16;
 static constexpr size_t PART_FLAGS = 0x38;
 static constexpr uint8_t NOT_DRAWN = 2;
 
-/// No tree is larger than this, in metres: the points of one that is are broken.
+/// No model is larger than this, in metres. A part that reaches further is an effect, a beam of light say, whose points
+/// the game puts in place as it runs; it is left out.
 static constexpr float LARGEST_M = 500.0f;
 
 /// Bytes, and where they end.
@@ -124,7 +125,7 @@ static float whole_float(const uint16_t half) {
 /// @param material  Its number.
 /// @param layers    Receives them; those that are not there stay empty.
 /// @return False if there is no such material.
-static bool read_layers(const Bytes* file, const uint16_t material, WSModTreeLayer layers[WSMOD_TREE_LAYERS]) {
+static bool read_layers(const Bytes* file, const uint16_t material, WSModModelLayer layers[WSMOD_MODEL_LAYERS]) {
     uint64_t materials;
     uint64_t materials_at;
     uint64_t textures;
@@ -137,7 +138,7 @@ static bool read_layers(const Bytes* file, const uint16_t material, WSModTreeLay
     uint64_t list[2];
     (void)copy(file, materials_at + material * MATERIAL_BYTES + MATERIAL_LAYERS, list, sizeof list);
     const uint64_t first = aligned(materials_at + materials * MATERIAL_BYTES) + list[1];
-    for (size_t i = 0; i < WSMOD_TREE_LAYERS && i < list[0]; i++) {
+    for (size_t i = 0; i < WSMOD_MODEL_LAYERS && i < list[0]; i++) {
         const uint64_t at = first + i * LAYER_BYTES;
         int16_t texture;
         uint32_t holes;
@@ -147,7 +148,7 @@ static bool read_layers(const Bytes* file, const uint16_t material, WSModTreeLay
             continue;
         }
         (void)copy(file, textures_at + (uint64_t)texture * TEXTURE_BYTES + TEXTURE_NAME, name, sizeof name);
-        if (name[0] == 0 || name[0] >= WSMOD_TREE_NAME_MAX || name[1] > file->size ||
+        if (name[0] == 0 || name[0] >= WSMOD_MODEL_NAME_MAX || name[1] > file->size ||
             !copy(file, names_at + name[1], layers[i].file, (size_t)name[0] * sizeof(uint16_t))) {
             layers[i].file[0] = 0;
             continue;
@@ -162,9 +163,9 @@ static bool read_layers(const Bytes* file, const uint16_t material, WSModTreeLay
 ///
 /// @param point  The point.
 /// @return So much.
-static float all_shares(const WSModTreePoint* point) {
+static float all_shares(const WSModModelPoint* point) {
     float all = 0.0f;
-    for (size_t i = 0; i < WSMOD_TREE_LAYERS; i++) {
+    for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
         all += point->shares[i];
     }
     return all;
@@ -176,7 +177,7 @@ static float all_shares(const WSModTreePoint* point) {
 /// @param kinds   What each field is.
 /// @param places  Where in a point.
 /// @param out     Receives it.
-static void read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t* places, WSModTreePoint* out) {
+static void read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t* places, WSModModelPoint* out) {
     if (kinds[FIELD_PLACE] == KIND_FLOATS) {
         memcpy(out->place, bytes + places[FIELD_PLACE], sizeof out->place);
     }
@@ -203,7 +204,7 @@ static void read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t
     for (size_t i = 0; i < 3; i++) {
         out->color[i] = (float)color[FROM[i]] / 255.0f;
     }
-    for (size_t i = 0; i < WSMOD_TREE_LAYERS && color[3] > 0; i++) {
+    for (size_t i = 0; i < WSMOD_MODEL_LAYERS && color[3] > 0; i++) {
         out->shares[i] = (float)shares[FROM[i]] / 255.0f;
     }
     if (color[3] > 0 && all_shares(out) == 0.0f) {
@@ -238,7 +239,7 @@ static size_t kind_bytes(const uint8_t kind) {
 /// @param base  Where the points are.
 /// @param out   Receives them.
 /// @return False if they are not all there or of another kind.
-static bool read_points(const Bytes* file, const uint64_t at, const uint64_t base, WSModTreeShape* out) {
+static bool read_points(const Bytes* file, const uint64_t at, const uint64_t base, WSModModelShape* out) {
     uint32_t count;
     uint16_t stride;
     uint8_t kinds[11];
@@ -270,16 +271,33 @@ static bool read_points(const Bytes* file, const uint64_t at, const uint64_t bas
     return true;
 }
 
+/// Whether a part reaches further from the model's middle than any model does.
+///
+/// @param part   The part.
+/// @param shape  The shape it is of.
+/// @return True if so, or if a place is none.
+static bool out_of_size(const WSModModelPart* part, const WSModModelShape* shape) {
+    for (uint32_t i = 0; i < part->count; i++) {
+        const float* place = shape->points[shape->indices[part->first + i]].place;
+        for (size_t c = 0; c < 3; c++) {
+            if (!(fabsf(place[c]) < LARGEST_M)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /// Gives the shares of layers that a part does not have to those it has. A material of one layer pays no heed to them.
 ///
 /// @param part   The part.
 /// @param shape  The shape it is of.
-static void share_out(const WSModTreePart* part, const WSModTreeShape* shape) {
+static void share_out(const WSModModelPart* part, const WSModModelShape* shape) {
     for (uint32_t i = 0; i < part->count; i++) {
-        WSModTreePoint* point = &shape->points[shape->indices[part->first + i]];
+        WSModModelPoint* point = &shape->points[shape->indices[part->first + i]];
         const bool seen = all_shares(point) > 0.0f;
         size_t there = 0;
-        for (size_t layer = WSMOD_TREE_LAYERS; layer-- > 0;) {
+        for (size_t layer = WSMOD_MODEL_LAYERS; layer-- > 0;) {
             if (part->layers[layer].file[0] != 0) {
                 there = layer;
             }
@@ -288,7 +306,7 @@ static void share_out(const WSModTreePart* part, const WSModTreeShape* shape) {
             }
         }
         const float all = all_shares(point);
-        for (size_t layer = 0; layer < WSMOD_TREE_LAYERS && all > 0.0f; layer++) {
+        for (size_t layer = 0; layer < WSMOD_MODEL_LAYERS && all > 0.0f; layer++) {
             point->shares[layer] /= all;
         }
         if (seen && all == 0.0f) {
@@ -306,7 +324,7 @@ static void share_out(const WSModTreePart* part, const WSModTreeShape* shape) {
 /// @param out      Receives it, after the parts it has.
 /// @return False if it is broken.
 static bool read_part(const Bytes* file, const uint64_t record, const uint64_t indices, const uint32_t all,
-                      WSModTreeShape* out) {
+                      WSModModelShape* out) {
     uint32_t numbers[4]; // the first index, the first point, how many of each
     uint16_t material;
     uint8_t flags;
@@ -318,10 +336,10 @@ static bool read_part(const Bytes* file, const uint64_t record, const uint64_t i
     if (flags & NOT_DRAWN || numbers[2] == 0) {
         return true;
     }
-    if (out->part_count == WSMOD_TREE_PARTS || numbers[2] % 3 != 0 || numbers[2] > all - out->index_count) {
+    if (out->part_count == WSMOD_MODEL_PARTS || numbers[2] % 3 != 0 || numbers[2] > all - out->index_count) {
         return false;
     }
-    WSModTreePart* part = &out->parts[out->part_count];
+    WSModModelPart* part = &out->parts[out->part_count];
     part->first = out->index_count;
     float seen = 0.0f; // of the triangle being read
     for (uint32_t i = 0; i < numbers[2]; i++) {
@@ -337,6 +355,10 @@ static bool read_part(const Bytes* file, const uint64_t record, const uint64_t i
             part->count += 3;
         }
     }
+    if (out_of_size(part, out)) {
+        memset(part, 0, sizeof *part);
+        return true;
+    }
     out->index_count += part->count;
     out->part_count++;
     if (!read_layers(file, material, part->layers)) {
@@ -349,8 +371,8 @@ static bool read_part(const Bytes* file, const uint64_t record, const uint64_t i
 /// Works out how far a shape reaches, by the points its triangles have.
 ///
 /// @param shape  The shape.
-/// @return False if it has no size, or none a tree can have.
-static bool measure(WSModTreeShape* shape) {
+/// @return False if it has no size.
+static bool measure(WSModModelShape* shape) {
     shape->low = INFINITY;
     shape->high = -INFINITY;
     shape->wide = 0.0f;
@@ -360,8 +382,7 @@ static bool measure(WSModTreeShape* shape) {
         shape->high = fmaxf(shape->high, place[1]);
         shape->wide = fmaxf(shape->wide, hypotf(place[0], place[2]));
     }
-    return shape->high > shape->low && shape->wide > 0.0f && shape->high - shape->low < LARGEST_M &&
-        shape->wide < LARGEST_M;
+    return shape->high > shape->low && shape->wide > 0.0f;
 }
 
 /// Reads everything of a shape.
@@ -369,7 +390,7 @@ static bool measure(WSModTreeShape* shape) {
 /// @param file  The file.
 /// @param out   Receives it, also in part.
 /// @return False if it is broken.
-static bool read_shape(const Bytes* file, WSModTreeShape* out) {
+static bool read_shape(const Bytes* file, WSModModelShape* out) {
     uint64_t count;
     uint64_t at;
     char name[4];
@@ -403,18 +424,18 @@ static bool read_shape(const Bytes* file, WSModTreeShape* out) {
 }
 
 /// Reads it, and gives back what there is of a broken one.
-bool wsmod_tree_file_read(const void* file, const size_t size, WSModTreeShape* out) {
+bool wsmod_model_shape_read(const void* file, const size_t size, WSModModelShape* out) {
     memset(out, 0, sizeof *out);
     const Bytes bytes = {.bytes = file, .size = size};
     if (!read_shape(&bytes, out)) {
-        wsmod_tree_shape_free(out);
+        wsmod_model_shape_free(out);
         return false;
     }
     return true;
 }
 
 /// Its two arrays.
-void wsmod_tree_shape_free(WSModTreeShape* shape) {
+void wsmod_model_shape_free(WSModModelShape* shape) {
     free(shape->points);
     free(shape->indices);
     shape->points = nullptr;

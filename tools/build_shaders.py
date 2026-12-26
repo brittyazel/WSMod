@@ -26,12 +26,14 @@ SHADERS = [
     ('src/graphics/distance_render/distance_render.hlsl', 'src/graphics/distance_render/distance_render_shaders.h', [
         ('land_vs', 'vs_4_0', 'distance_render_land_vs'),
         ('land_ps', 'ps_4_0', 'distance_render_land_ps'),
-        ('tree_vs', 'vs_4_0', 'distance_render_tree_vs'),
-        ('tree_ps', 'ps_4_0', 'distance_render_tree_ps'),
     ]),
-    ('src/graphics/distance_render/tree_pictures.hlsl', 'src/graphics/distance_render/tree_pictures_shaders.h', [
-        ('picture_vs', 'vs_4_0', 'tree_pictures_picture_vs'),
-        ('picture_ps', 'ps_4_0', 'tree_pictures_picture_ps'),
+    ('src/graphics/lod/lod.hlsl', 'src/graphics/lod/lod_shaders.h', [
+        ('stand_in_vs', 'vs_4_0', 'lod_stand_in_vs'),
+        ('stand_in_ps', 'ps_4_0', 'lod_stand_in_ps'),
+    ]),
+    ('src/graphics/lod/model_pictures.hlsl', 'src/graphics/lod/model_pictures_shaders.h', [
+        ('picture_vs', 'vs_4_0', 'lod_picture_vs'),
+        ('picture_ps', 'ps_4_0', 'lod_picture_ps'),
     ]),
     ('src/graphics/lighting/lighting.hlsl', 'src/graphics/lighting/lighting_shaders.h', [
         ('world_ps', 'ps_4_0', 'lighting_world_ps'),

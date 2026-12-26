@@ -5,14 +5,11 @@
 
 #include "far_land.h"
 
-#include "far_trees.h"
 #include "haze.h"
 #include "land_drawing.h"
 #include "land_ground.h"
 #include "land_patches.h"
 #include "land_textures.h"
-#include "object_list.h"
-#include "tree_pictures.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/textures.h"
@@ -41,7 +38,8 @@ static constexpr uint32_t DRAW_FAR_LAND_RVA = 0x362750;
 ///
 /// @param helper   The renderer's helper.
 /// @param picture  The game's texture object.
-/// @param place    Receives it: the pixel's place, less a half, times the first two and the last two added.
+/// @param place    Receives it: the pixel's place, less a half, times the first two and the last two added. It has to be
+///                 16-byte aligned: it is written with movaps.
 typedef void PlaceInSky(const void* helper, void* picture, float place[4]);
 static constexpr uint32_t PLACE_IN_SKY_RVA = 0x262570;
 #define PLACE_IN_SKY_START "48 89 5C 24 08 57 48 83 EC 40 49 8B D8 48 8B F9 48 85 D2 0F 84 0A 01 00"
@@ -60,7 +58,6 @@ static void* const* g_helper;
 
 static ID3D11DeviceContext* g_context; ///< The game's immediate context; nullptr: nothing can be drawn.
 static bool g_on;
-static bool g_with_trees;
 static const uint8_t* g_wanted; ///< The scene whose far land was to be drawn: ours is, once its haze is laid.
 static bool g_missed; ///< What it is drawn with was not there the last time.
 static ID3D11ShaderResourceView* g_sky; ///< The outdoors' picture of the sky, as last bound for its haze.
@@ -91,7 +88,7 @@ static float length_of(const float v[3]) {
 /// @param scene  The scene.
 /// @param out    Receives it.
 /// @return False if the scene has no view distance.
-static bool fill_view(const uint8_t* scene, WSModLandConstants* out) {
+static bool fill_view(const uint8_t* scene, WSModFarConstants* out) {
     float columns[4][4]; // the game's: column by column
     float middle[3];
     float eye[3];
@@ -137,7 +134,7 @@ static bool fill_view(const uint8_t* scene, WSModLandConstants* out) {
 ///
 /// @param light  The outdoors' light.
 /// @param out    Receives them.
-static void fill_light(const WSModOutdoorLight* light, WSModLandConstants* out) {
+static void fill_light(const WSModOutdoorLight* light, WSModFarConstants* out) {
     const float share = wsmod_sky_light_ground_share(); // the near land goes dark while the sun hands over to the moon
     for (size_t colour = 0; colour < 3; colour++) {
         for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
@@ -199,25 +196,6 @@ static bool box_hidden(const void* scene, const float min[3], const float max[3]
     return wsmod_scene_view_box_hidden(scene, min, max);
 }
 
-/// Chooses the trees on the land.
-///
-/// @param constants  How it is seen.
-/// @param drawing    Receives them.
-static void choose_trees(const WSModLandConstants* constants, WSModLandDrawing* drawing) {
-    static WSModTreeDrawn trees[WSMOD_MOST_TREES_DRAWN]; // only the thread's that renders
-    drawing->tree_count = 0;
-    if (!g_with_trees) {
-        return;
-    }
-    WSModTreeView view = {.far_m = WSMOD_LAND_END_M, .solid = wsmod_object_list_solid};
-    memcpy(view.middle, constants->middle, sizeof view.middle);
-    memcpy(view.eye, constants->eye, sizeof view.eye);
-    memcpy(view.to_clip, constants->to_clip, sizeof view.to_clip);
-    drawing->trees = trees;
-    drawing->tree_count = wsmod_far_trees_choose(&view, trees);
-    drawing->tree_pictures = wsmod_tree_pictures_view();
-}
-
 /// Draws the land.
 ///
 /// @param scene  The world's scene.
@@ -226,7 +204,7 @@ static void choose_trees(const WSModLandConstants* constants, WSModLandDrawing* 
 /// @return False if it cannot be drawn.
 static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D11DepthStencilView* depth) {
     static WSModLandDrawing drawing; // 33 KB, only the thread's that renders
-    WSModLandConstants* constants = &drawing.constants;
+    WSModFarConstants* constants = &drawing.constants;
     WSModOutdoorLight outdoors;
     if (!fill_view(scene, constants) || !wsmod_outdoor_light_get(&outdoors)) {
         return false;
@@ -234,7 +212,9 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     fill_light(&outdoors, constants);
     void* picture;
     memcpy(&picture, (const uint8_t*)wsmod_outdoor_light_of(scene) + BLOCK_SKY_PICTURE, sizeof picture);
-    g_place_in_sky(*g_helper, picture, constants->to_picture);
+    alignas(16) float to_picture[4];
+    g_place_in_sky(*g_helper, picture, to_picture);
+    memcpy(constants->to_picture, to_picture, sizeof to_picture);
 
     WSModPatchView view = {
             .start = constants->screen[2], .range = wsmod_land_ground_range, .hidden = box_hidden,
@@ -247,8 +227,8 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     if (drawing.patch_count == 0) {
         return true; // nothing of it shows
     }
-    choose_trees(constants, &drawing);
     drawing.ground = wsmod_land_textures_views();
+    drawing.scene = scene;
     drawing.sky = g_sky;
     drawing.light = light;
     drawing.depth = depth;
@@ -314,8 +294,7 @@ bool wsmod_far_land_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 }
 
 /// From the next picture on.
-void wsmod_far_land_set(const bool on, const bool with_trees) {
-    g_with_trees = with_trees;
+void wsmod_far_land_set(const bool on) {
     g_on = on && g_context;
     g_wanted = nullptr;
 }

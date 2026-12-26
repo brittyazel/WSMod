@@ -5,10 +5,9 @@
 
 #include "ground_layer.h"
 
-#include "picture_file.h"
-
 #include "../../platform/game/game_file.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/picture_file.h"
 #include "../../platform/memory.h"
 
 #include <stddef.h>

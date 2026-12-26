@@ -47,7 +47,8 @@ static_assert(sizeof(GameTime) == 16 && offsetof(GameTime, from) == 8);
 
 /// How much longer the screen's time is made each frame.
 static constexpr uint32_t MORE_MS = 1000;
-/// A step that comes this long after the last is another screen's: it can have the same place in memory.
+/// A step that comes this long after the last is another screen's: it can have the same place in memory. While the
+/// screen is kept only one that comes later than it could be kept for: a frame of a loading screen can take seconds.
 static constexpr double SAME_SCREEN_MS = 2000.0;
 
 static StepScreen step_screen_detour;
@@ -88,7 +89,7 @@ static bool any_loading() {
 /// @param now_ms  The time now.
 /// @return True if so.
 static bool keep(const uint8_t* screen, const double now_ms) {
-    if (screen != g_screen || now_ms - g_last_ms > SAME_SCREEN_MS) {
+    if (screen != g_screen || now_ms - g_last_ms > (g_waiting ? WSMOD_LONGEST_WAIT_MS : SAME_SCREEN_MS)) {
         g_screen = screen;
         g_waiting = false;
         g_over = false;

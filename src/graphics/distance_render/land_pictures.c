@@ -5,7 +5,7 @@
 
 #include "land_pictures.h"
 
-#include "bc1.h"
+#include "../../utils/bc1.h"
 
 #include <stddef.h>
 #include <string.h>

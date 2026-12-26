@@ -1,11 +1,11 @@
-// tree_places.c - see tree_places.h
+// placed_models.c - see placed_models.h
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "tree_places.h"
+#include "placed_models.h"
 
-#include "tree_file.h"
+#include "model_shape.h"
 
 #include <math.h>
 #include <string.h>
@@ -24,41 +24,18 @@ static constexpr size_t RECORD_TURN = 0x20;
 static constexpr size_t RECORD_PLACE = 0x30;
 static constexpr size_t RECORD_TINT = 0x50; ///< Blue, green, red and one more.
 
-/// What the name of a tree's file has in it, and what one that is only a piece of a tree has.
-static constexpr uint16_t FOLDER[] = u"\\natural\\tree\\";
-static constexpr uint16_t MODEL[] = u".m3";
-static constexpr uint16_t PIECE[] = u"parts";
-
-/// Whether a name has some text in it, small or large letters.
-///
-/// @param name  The name, with an end.
-/// @param text  The text, in small letters, with an end.
-/// @return True if so.
-static bool has_text(const uint16_t* name, const uint16_t* text) {
-    for (; *name != 0; name++) {
-        size_t i = 0;
-        while (text[i] != 0 && (name[i] >= 'A' && name[i] <= 'Z' ? name[i] + ('a' - 'A') : name[i]) == text[i]) {
-            i++;
-        }
-        if (text[i] == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
 /// Reads a record.
 ///
 /// @param part     The part it is in.
 /// @param size     That part's size.
 /// @param record   It.
 /// @param square   The file's square.
-/// @param found    Called if it is a tree of that square.
+/// @param found    Called if it is a model of that square.
 /// @param context  Handed to it.
 static void read_record(const uint8_t* part, const size_t size, const uint8_t* record, const WSModSquare square,
-                        WSModTreeFound* found, void* context) {
+                        WSModModelFound* found, void* context) {
     uint32_t name_at;
-    uint16_t name[WSMOD_TREE_NAME_MAX];
+    uint16_t name[WSMOD_MODEL_NAME_MAX];
     memcpy(&name_at, record + RECORD_NAME, sizeof name_at);
     if (name_at >= size) {
         return;
@@ -67,10 +44,12 @@ static void read_record(const uint8_t* part, const size_t size, const uint8_t* r
     const size_t characters = left / sizeof name[0];
     memcpy(name, part + name_at, characters * sizeof name[0]);
     name[characters] = 0;
-    if (!has_text(name, FOLDER) || !has_text(name, MODEL) || has_text(name, PIECE)) {
+    WSModModelPlace place;
+    const WSModObjectType* type = wsmod_object_type_of(name);
+    if (!type) {
         return;
     }
-    WSModTreePlace place;
+    place.type = type;
     uint8_t tint[4];
     memcpy(&place.scale, record + RECORD_SCALE, sizeof place.scale);
     memcpy(place.turn, record + RECORD_TURN, sizeof place.turn);
@@ -92,7 +71,7 @@ static void read_record(const uint8_t* part, const size_t size, const uint8_t* r
 }
 
 /// Finds the part, then goes through its records.
-void wsmod_tree_places_read(const void* file, const size_t size, const WSModSquare square, WSModTreeFound* found,
+void wsmod_placed_models_read(const void* file, const size_t size, const WSModSquare square, WSModModelFound* found,
                             void* context) {
     const uint8_t* bytes = file;
     if (size < PARTS_AT || memcmp(bytes, FILE_NAME, 4) != 0) {

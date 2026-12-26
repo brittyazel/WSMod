@@ -167,8 +167,8 @@ expect "diagnostics.ini has an [event_tracer] section"    "$DIAGNOSTICS" "[event
 expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sender_tracer]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -12 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper args_fixer shadows ssao cmaa2 terrain_fine_detail foliage lighting distance_render godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -13 | tr '\n' ' ')
+if [ "$order" = "custom_server url_mapper args_fixer shadows ssao cmaa2 terrain_fine_detail foliage lighting distance_render lod godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
@@ -219,6 +219,7 @@ expect_first_setting "settings.ini default: lighting starts with enabled = no" "
 expect_not "settings.ini default: how the light looks is not a setting" "$SETTINGS" "sun_from_sky_percent"
 expect_first_setting "settings.ini default: godrays starts with enabled = no" "$SETTINGS" godrays "enabled = no"
 expect_first_setting "settings.ini default: distance_render starts with enabled = no" "$SETTINGS" distance_render "enabled = no"
+expect_first_setting "settings.ini default: lod starts with enabled = no" "$SETTINGS" lod "enabled = no"
 expect_first_setting "settings.ini default: skybox starts with enabled = no" "$SETTINGS" skybox "enabled = no"
 expect "diagnostics.ini has lighting's debugging keys" "$DIAGNOSTICS" "debug_show_clipped = no"
 expect_not "diagnostics.ini default: lighting's settings are not in it" "$DIAGNOSTICS" "bloom_limit_percent"
@@ -427,7 +428,7 @@ expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_ma
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[cmaa2]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[lod]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_fine_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[cmaa2]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[parallel_sorts]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
@@ -442,6 +443,7 @@ expect "enabled = yes: time_of_day refuses a different build" "$DIR/wsmod.log" "
 expect "enabled = yes: asset_names refuses a different build" "$DIR/wsmod.log" "asset_names: the code that opens files is not the build this knows, nothing changed"
 expect "enabled = yes: godrays refuses a different build" "$DIR/wsmod.log" "godrays: the scene's code is not the build this knows, nothing changed"
 expect "enabled = yes: distance_render refuses a different build" "$DIR/wsmod.log" "distance_render: the scene's code is not the build this knows, nothing changed"
+expect "enabled = yes: lod refuses a different build" "$DIR/wsmod.log" "lod: the code that reads the game's files is not the build this knows: there are no stand-ins"
 expect "enabled = yes: skybox refuses a different build" "$DIR/wsmod.log" "skybox: the sky's code is not the build this knows, nothing changed"
 expect "enabled = yes: lighting refuses a different build" "$DIR/wsmod.log" "lighting: the renderer's target code is not the build this knows, nothing changed"
 expect "enabled = yes: foliage refuses a different build" "$DIR/wsmod.log" "foliage: the plants' code is not the build this knows, nothing changed"

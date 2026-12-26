@@ -1,0 +1,90 @@
+// map_squares - the game's map files of the land around the player, read once for all who want something of them
+//
+// A map is made of squares of 512 m, each with a file of its own of some megabytes: the ground, and what stands on it.
+// A thread of its own reads those around the player, the nearest first, and hands each to every reader; what a reader
+// makes of it is handed back to it on the thread that renders, a square a frame. Features do not know of each other's.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_GAME_MAP_SQUARES_H
+#define WSMOD_GAME_MAP_SQUARES_H
+
+#include "land_squares.h"
+
+#define COBJMACROS
+#include <windows.h>
+#include <d3d11.h>
+
+#include <stddef.h>
+#include <stdint.h>
+
+/// How many readers there can be.
+constexpr size_t WSMOD_MOST_SQUARE_READERS = 4;
+
+/// Someone who reads the squares.
+typedef struct {
+    /// Runs once on the thread that renders, before any square is read: makes what it needs.
+    ///
+    /// @param context  The game's immediate context.
+    /// @return False if it cannot: it is not asked again.
+    bool (*start)(ID3D11DeviceContext* context);
+    /// Runs on the thread that reads, for each square that has a file.
+    ///
+    /// @param file    The file.
+    /// @param size    Its size in bytes.
+    /// @param square  Which square it is.
+    /// @return What it makes of it, for put; nullptr: nothing.
+    void* (*read)(const void* file, size_t size, WSModSquare square);
+    /// Runs on either thread instead of put, if the square is not wanted any more.
+    ///
+    /// @param made  What read returned; never nullptr.
+    void (*drop)(void* made);
+    /// Runs on the thread that renders: the square is there from now on.
+    ///
+    /// @param place   Its place, below WSMOD_SQUARES (wsmod_square_place).
+    /// @param square  Which it is.
+    /// @param made    What read returned; never nullptr. It is the reader's to free.
+    void (*put)(size_t place, WSModSquare square, void* made);
+    /// Runs on the thread that renders: there is no square in a place any more. Also for one that was never put.
+    ///
+    /// @param place  The place.
+    void (*clear)(size_t place);
+    /// Runs on the thread that reads while no square waits; can be nullptr.
+    ///
+    /// @return False if there was nothing to do.
+    bool (*read_more)();
+} WSModSquareReader;
+
+/// Call from a feature's apply to have the squares read for it.
+///
+/// @param reader  What it does; kept.
+/// @return False if there are too many (logged).
+[[nodiscard]] bool wsmod_map_squares_read_for(const WSModSquareReader* reader);
+
+/// Which squares are there.
+typedef struct {
+    bool known; ///< It is known where the scene is seen from, and it has a map with far land.
+    bool in_reach; ///< All that are within WSMOD_LAND_END_M.
+    bool all; ///< All around.
+    uint32_t map; ///< Counts the maps.
+    const uint16_t* name; ///< The map's.
+} WSModSquaresThere;
+
+/// Call at the end of each frame, on the thread that renders, while the player's character is in the world: has the
+/// squares around where the scene is seen from read, and hands out one that was. At the first call it starts the
+/// readers, and the thread.
+///
+/// @param context  The game's immediate context.
+/// @param scene    The world's scene; nullptr while there is none.
+void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene);
+
+/// Call instead when the player is not in the world: nothing more is read, and nothing is there, until the next update.
+void wsmod_map_squares_pause();
+
+/// Call to learn which are there, as of the last update.
+///
+/// @return That.
+[[nodiscard]] WSModSquaresThere wsmod_map_squares_there();
+
+#endif

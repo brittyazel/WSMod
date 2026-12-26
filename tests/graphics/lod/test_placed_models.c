@@ -1,4 +1,4 @@
-// test_tree_places.c - host unit tests of `distance_render`'s `tree_places`, on a file made up here
+// test_placed_models.c - host unit tests of `lod`'s `placed_models`, on a file made up here
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/distance_render/tree_places.h"
+#include "graphics/lod/placed_models.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -15,13 +15,14 @@ static uint8_t g_file[4096];
 static size_t g_size;
 static size_t g_count; ///< Where the count of the things is.
 static size_t g_found;
-static WSModTreePlace g_last;
+static WSModModelPlace g_last;
 
-/// Counts a tree.
-static void found([[maybe_unused]] void* context, const uint16_t* file, const WSModTreePlace* place) {
+/// Counts a model.
+static void found([[maybe_unused]] void* context, const uint16_t* file, const WSModModelPlace* place) {
     CHECK(context == &g_found && file[0] == 'A');
     g_found++;
     g_last = *place;
+    CHECK(place->type && place->type->folder);
 }
 
 /// Makes a file of two parts, the second with some things that all have one name.
@@ -63,13 +64,13 @@ static void make_file(const uint16_t* name, const float places[][3], const uint3
 /// Reads a piece of the file, from memory of just its size.
 ///
 /// @param size  How much of it there is.
-/// @return How many trees were found.
+/// @return How many models were found.
 static size_t read(const size_t size) {
     static const WSModSquare square = {.column = 65, .row = 63};
     uint8_t* copy = malloc(size > 0 ? size : 1);
     memcpy(copy, g_file, size);
     g_found = 0;
-    wsmod_tree_places_read(copy, size, square, found, &g_found);
+    wsmod_placed_models_read(copy, size, square, found, &g_found);
     free(copy);
     return g_found;
 }
@@ -86,7 +87,7 @@ static void test_places() {
     CHECK(g_last.tint[0] == 1.0f && near(g_last.tint[1], 0.4f, 0.001f) && near(g_last.tint[2], 0.2f, 0.001f));
 }
 
-/// Only models in the folder of trees, and no pieces of trees.
+/// Only models in the folder of models, and no pieces of models.
 static void test_names() {
     static const float places[][3] = {{600.0f, 5.0f, -100.0f}};
     make_file(u"Art\\Prop\\Natural\\TREE\\POINTYPINE\\TREE.M3", places, 1);

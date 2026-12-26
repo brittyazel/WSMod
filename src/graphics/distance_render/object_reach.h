@@ -35,6 +35,15 @@ typedef struct {
 /// @return True if it is.
 [[nodiscard]] bool wsmod_reach_is_near(const WSModReach* reach, const WSModViewpoints* views, const WSModBody* body);
 
+/// Call to learn how solid a thing is at least, whatever it is part of: for who shows something in its place while it
+/// is not there. What it is part of can come into reach later than it would by itself.
+///
+/// @param reach  From how far things are drawn.
+/// @param views  The viewpoints.
+/// @param body   It.
+/// @return From 0 to 1, never more than wsmod_reach_solid gives for anything it can be part of.
+[[nodiscard]] float wsmod_reach_surely(const WSModReach* reach, const WSModViewpoints* views, const WSModBody* body);
+
 /// Call to learn how solid a thing is.
 ///
 /// @param reach  From how far things are drawn.

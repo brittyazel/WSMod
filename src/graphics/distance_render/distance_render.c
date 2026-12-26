@@ -13,6 +13,7 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/loading_screen.h"
+#include "../../platform/game/map_squares.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
@@ -29,10 +30,8 @@
     "# in its colours, and the view distance is how far trees, buildings and details are drawn\n"
 
 #define OFF_SWITCH_PATH "wsmod\\distance_render_off"
-#define TREES_OFF_PATH "wsmod\\far_trees_off"
 
 static WSModFileSwitch g_off_switch;
-static WSModFileSwitch g_trees_switch; ///< On: there are no trees on the far land.
 static ID3D11DeviceContext* g_context; ///< The first device's; nullptr before, and once the game has made another.
 static bool g_land_known; ///< The far land's code is the build this knows, and all is there to draw it with.
 
@@ -42,7 +41,7 @@ static bool g_land_known; ///< The far land's code is the build this knows, and 
 /// @param land  And there is land to be seen behind the view distance: ours, whole.
 static void set(const bool on, const bool land) {
     wsmod_haze_hook_set(on, land);
-    wsmod_far_land_set(land, !g_trees_switch.on);
+    wsmod_far_land_set(land);
     // without the land the fade into the sky hides how things come and go
     wsmod_object_list_frame(land ? wsmod_world_scene() : nullptr);
 }
@@ -58,15 +57,13 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("distance_render: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
-    if (wsmod_file_switch_changed(&g_trees_switch, now_ms)) {
-        wsmod_log("distance_render: trees on the far land: %s", g_trees_switch.on ? "off" : "on");
-    }
     const bool on = !g_off_switch.on && wsmod_world_player() != nullptr;
     if (on && g_land_known) {
-        wsmod_land_ground_update(g_context, wsmod_world_scene());
+        wsmod_map_squares_update(g_context, wsmod_world_scene());
+        wsmod_land_ground_say();
     }
     else {
-        wsmod_land_ground_pause();
+        wsmod_map_squares_pause();
     }
     set(on, wsmod_land_ground_ready());
 }
@@ -75,7 +72,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
 ///
 /// @return True if some of it is still to come.
 static bool still_loading() {
-    return g_land_known && g_context && !g_off_switch.on && wsmod_land_ground_loading();
+    const WSModSquaresThere there = wsmod_map_squares_there();
+    return there.known && !there.all;
 }
 
 /// When the game makes its device: what the far land is drawn with.
@@ -92,6 +90,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void device_lost() {
     g_context = nullptr;
     set(false, false);
+    wsmod_map_squares_pause(); // else the next loading screen waits for squares that nobody reads
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -108,11 +107,10 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     }
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
-    (void)wsmod_file_switch_init(&g_trees_switch, TREES_OFF_PATH);
     if (!wsmod_d3d11_listen("distance_render", &LISTENER) || !wsmod_haze_hook_install()) {
         return;
     }
-    g_land_known = wsmod_land_ground_known() && wsmod_far_land_install();
+    g_land_known = wsmod_land_ground_known() && wsmod_far_land_install() && wsmod_land_ground_read();
     (void)wsmod_object_list_install(); // else: as in the game
     if (g_land_known) {
         (void)wsmod_loading_screen_wait_for("distance_render", still_loading); // else the land comes up in the world

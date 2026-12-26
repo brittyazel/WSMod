@@ -5,9 +5,9 @@
 
 #include "picture_file.h"
 
-#include "bc1.h"
+#include "../../utils/bc1.h"
 
-#include "../../platform/game/image.h"
+#include "image.h"
 
 #include <stddef.h>
 #include <string.h>

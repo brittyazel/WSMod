@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/distance_render/land_squares.h"
+#include "platform/game/land_squares.h"
 
 /// Compares a name with a plain text.
 ///

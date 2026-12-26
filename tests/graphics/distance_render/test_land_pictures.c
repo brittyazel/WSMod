@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/distance_render/bc1.h"
+#include "utils/bc1.h"
 #include "graphics/distance_render/land_pictures.h"
 
 #include <stddef.h>

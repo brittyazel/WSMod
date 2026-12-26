@@ -9,6 +9,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/object_solid.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/square_layout.h"
 #include "../../platform/game/world.h"
@@ -481,6 +482,15 @@ static void list_squares_detour(uint8_t* scene) {
     }
 }
 
+/// How solid the game draws a thing at least (see WSModObjectSolid), by the reach of the last frame. While things come
+/// and go as the game has it that is not known, and it is taken not to be there.
+///
+/// @param body  The room it takes.
+/// @return It.
+static float solid_of(const WSModBody* body) {
+    return g_scene ? wsmod_reach_surely(&g_reach, &g_views, body) : 0.0f;
+}
+
 /// Checks the bytes, then hooks them.
 bool wsmod_object_list_install() {
     g_highest_level = wsmod_game_image_rva_to_ptr(SIZE_LEVELS_RVA, sizeof *g_highest_level);
@@ -502,6 +512,7 @@ bool wsmod_object_list_install() {
         return false;
     }
     g_installed = true;
+    wsmod_object_solid_tell(solid_of);
     return true;
 }
 
@@ -540,9 +551,4 @@ void wsmod_object_list_frame(const uint8_t* scene) {
     wsmod_viewpoints_note(&g_views, &now);
     g_reach.view_m = view_m;
     g_scene = scene;
-}
-
-/// By the reach of the last frame.
-float wsmod_object_list_solid(const WSModBody* body) {
-    return g_scene ? wsmod_reach_solid(&g_reach, &g_views, body) : 0.0f;
 }

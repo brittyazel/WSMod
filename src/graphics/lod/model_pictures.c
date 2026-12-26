@@ -1,11 +1,11 @@
-// tree_pictures.c - see tree_pictures.h
+// model_pictures.c - see model_pictures.h
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "tree_pictures.h"
+#include "model_pictures.h"
 
-#include "tree_pictures_shaders.h"
+#include "model_pictures_shaders.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fullscreen.h"
@@ -17,14 +17,14 @@
 #include <math.h>
 #include <stdlib.h>
 
-/// tree_pictures.hlsl's cbuffer Picture.
+/// model_pictures.hlsl's cbuffer Picture.
 typedef struct {
     float toward[4];
     float reach[4];
     float holes[4];
 } PictureConstants;
 
-// The shaders' registers, as land_drawing's: ones none of the game's shaders use.
+// The shaders' registers, as game/far_view's: ones none of the game's shaders use.
 static constexpr UINT CONSTANTS_SLOT = 11;
 static constexpr UINT SAMPLER_SLOT = 14;
 static constexpr UINT POINTS_SLOT = 20;
@@ -33,8 +33,8 @@ static constexpr UINT LAYERS_SLOT = 21;
 /// A picture is drawn 2 ^ SMALLER times as large, and its smaller sizes are kept: SIZES of them.
 static constexpr UINT SMALLER = 2;
 static constexpr UINT SIZES = 5;
-static constexpr UINT DRAWN_WIDTH = WSMOD_TREE_WIDTH << SMALLER;
-static constexpr UINT DRAWN_HEIGHT = WSMOD_TREE_HEIGHT << SMALLER;
+static constexpr UINT DRAWN_WIDTH = WSMOD_PICTURE_WIDTH << SMALLER;
+static constexpr UINT DRAWN_HEIGHT = WSMOD_PICTURE_HEIGHT << SMALLER;
 
 static ID3D11DeviceContext* g_context;
 static ID3D11DeviceContext1* g_context1;
@@ -54,13 +54,13 @@ static ID3D11ShaderResourceView* g_drawn_view;
 static ID3D11DepthStencilView* g_drawn_depth;
 
 /// Its shape and textures.
-void wsmod_tree_kind_free(WSModTreeKind* kind) {
+void wsmod_model_kind_free(WSModModelKind* kind) {
     if (!kind) {
         return;
     }
-    wsmod_tree_shape_free(&kind->shape);
-    for (size_t i = 0; i < WSMOD_TREE_PARTS * WSMOD_TREE_LAYERS; i++) {
-        free(kind->textures[i / WSMOD_TREE_LAYERS][i % WSMOD_TREE_LAYERS]);
+    wsmod_model_shape_free(&kind->shape);
+    for (size_t i = 0; i < WSMOD_MODEL_PARTS * WSMOD_MODEL_LAYERS; i++) {
+        free(kind->textures[i / WSMOD_MODEL_LAYERS][i % WSMOD_MODEL_LAYERS]);
     }
     free(kind);
 }
@@ -70,8 +70,8 @@ void wsmod_tree_kind_free(WSModTreeKind* kind) {
 /// @return What Direct3D returned.
 static HRESULT make_pictures() {
     const D3D11_TEXTURE2D_DESC desc = {
-            .Width = WSMOD_TREE_WIDTH, .Height = WSMOD_TREE_HEIGHT, .MipLevels = SIZES,
-            .ArraySize = WSMOD_TREE_KINDS * WSMOD_TREE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+            .Width = WSMOD_PICTURE_WIDTH, .Height = WSMOD_PICTURE_HEIGHT, .MipLevels = SIZES,
+            .ArraySize = WSMOD_MODEL_KINDS * WSMOD_PICTURE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
             .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_SHADER_RESOURCE,
         };
     HRESULT hr = wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_pictures);
@@ -119,11 +119,11 @@ static HRESULT make_drawn() {
 static HRESULT make_objects() {
     HRESULT hr = wsmod_d3d11_fullscreen_make(g_device, &g_fullscreen) ? S_OK : E_FAIL;
     if (SUCCEEDED(hr)) {
-        hr = wsmod_d3d11_create_vertex_shader(g_device, tree_pictures_picture_vs, sizeof tree_pictures_picture_vs,
+        hr = wsmod_d3d11_create_vertex_shader(g_device, lod_picture_vs, sizeof lod_picture_vs,
                                               &g_vertex);
     }
     if (SUCCEEDED(hr)) {
-        hr = wsmod_d3d11_create_pixel_shader(g_device, tree_pictures_picture_ps, sizeof tree_pictures_picture_ps,
+        hr = wsmod_d3d11_create_pixel_shader(g_device, lod_picture_ps, sizeof lod_picture_ps,
                                              &g_pixel);
     }
     const D3D11_BUFFER_DESC constants = {
@@ -151,7 +151,7 @@ static HRESULT make_objects() {
 }
 
 /// The objects, then the textures.
-bool wsmod_tree_pictures_make(ID3D11DeviceContext* context) {
+bool wsmod_model_pictures_make(ID3D11DeviceContext* context) {
     g_context = context;
     g_context1 = wsmod_d3d11_context1(context);
     ID3D11DeviceContext_GetDevice(context, &g_device);
@@ -163,7 +163,7 @@ bool wsmod_tree_pictures_make(ID3D11DeviceContext* context) {
         hr = make_drawn();
     }
     if (FAILED(hr)) {
-        wsmod_log("distance_render: could not make what the pictures of trees are drawn with (0x%08lx): there are none",
+        wsmod_log("lod: could not make what the pictures of models are drawn with (0x%08lx): there are none",
                   (unsigned long)hr);
     }
     return SUCCEEDED(hr);
@@ -176,11 +176,11 @@ bool wsmod_tree_pictures_make(ID3D11DeviceContext* context) {
 /// @return What Direct3D returned.
 static HRESULT make_texture(const uint8_t* pixels, ID3D11ShaderResourceView** view) {
     const D3D11_TEXTURE2D_DESC desc = {
-            .Width = WSMOD_TREE_TEXTURE_SIDE, .Height = WSMOD_TREE_TEXTURE_SIDE, .MipLevels = 1, .ArraySize = 1,
+            .Width = WSMOD_MODEL_TEXTURE_SIDE, .Height = WSMOD_MODEL_TEXTURE_SIDE, .MipLevels = 1, .ArraySize = 1,
             .Format = DXGI_FORMAT_R8G8B8A8_UNORM, .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_IMMUTABLE,
             .BindFlags = D3D11_BIND_SHADER_RESOURCE,
         };
-    const D3D11_SUBRESOURCE_DATA data = {.pSysMem = pixels, .SysMemPitch = WSMOD_TREE_TEXTURE_SIDE * 4};
+    const D3D11_SUBRESOURCE_DATA data = {.pSysMem = pixels, .SysMemPitch = WSMOD_MODEL_TEXTURE_SIDE * 4};
     ID3D11Texture2D* texture = nullptr;
     HRESULT hr = wsmod_d3d11_create_texture_2d(g_device, &desc, &data, &texture);
     if (SUCCEEDED(hr)) {
@@ -208,7 +208,7 @@ typedef struct {
     ID3D11Buffer* points;
     ID3D11ShaderResourceView* points_view;
     ID3D11Buffer* indices;
-    ID3D11ShaderResourceView* layers[WSMOD_TREE_PARTS][WSMOD_TREE_LAYERS];
+    ID3D11ShaderResourceView* layers[WSMOD_MODEL_PARTS][WSMOD_MODEL_LAYERS];
 } KindObjects;
 
 /// Makes it.
@@ -216,13 +216,13 @@ typedef struct {
 /// @param kind  The kind.
 /// @param out   Receives it, also in part.
 /// @return What Direct3D returned.
-static HRESULT make_kind(const WSModTreeKind* kind, KindObjects* out) {
-    const WSModTreeShape* shape = &kind->shape;
+static HRESULT make_kind(const WSModModelKind* kind, KindObjects* out) {
+    const WSModModelShape* shape = &kind->shape;
     HRESULT hr = make_buffer(shape->points, shape->point_count * sizeof *shape->points, D3D11_BIND_SHADER_RESOURCE,
                              &out->points);
     const D3D11_SHADER_RESOURCE_VIEW_DESC view = {
             .Format = DXGI_FORMAT_R32G32B32A32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_BUFFER,
-            .Buffer = {.NumElements = shape->point_count * WSMOD_TREE_POINT_ROWS},
+            .Buffer = {.NumElements = shape->point_count * WSMOD_MODEL_POINT_ROWS},
         };
     if (SUCCEEDED(hr)) {
         hr = ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)out->points, &view, &out->points_view);
@@ -232,7 +232,7 @@ static HRESULT make_kind(const WSModTreeKind* kind, KindObjects* out) {
                          &out->indices);
     }
     for (size_t part = 0; part < shape->part_count; part++) {
-        for (size_t i = 0; i < WSMOD_TREE_LAYERS && SUCCEEDED(hr); i++) {
+        for (size_t i = 0; i < WSMOD_MODEL_LAYERS && SUCCEEDED(hr); i++) {
             if (kind->textures[part][i]) {
                 hr = make_texture(kind->textures[part][i], &out->layers[part][i]);
             }
@@ -248,8 +248,8 @@ static void release_kind(KindObjects* objects) {
     WSMOD_RELEASE(objects->points_view);
     WSMOD_RELEASE(objects->points);
     WSMOD_RELEASE(objects->indices);
-    for (size_t i = 0; i < WSMOD_TREE_PARTS * WSMOD_TREE_LAYERS; i++) {
-        WSMOD_RELEASE(objects->layers[i / WSMOD_TREE_LAYERS][i % WSMOD_TREE_LAYERS]);
+    for (size_t i = 0; i < WSMOD_MODEL_PARTS * WSMOD_MODEL_LAYERS; i++) {
+        WSMOD_RELEASE(objects->layers[i / WSMOD_MODEL_LAYERS][i % WSMOD_MODEL_LAYERS]);
     }
 }
 
@@ -259,11 +259,11 @@ static void release_kind(KindObjects* objects) {
 /// @param side     The side's.
 /// @param shape    Its shape.
 /// @param objects  What it is drawn from.
-static void draw_side(const size_t number, const size_t side, const WSModTreeShape* shape,
+static void draw_side(const size_t number, const size_t side, const WSModModelShape* shape,
                       const KindObjects* objects) {
     constexpr FLOAT nothing[4] = {};
     constexpr float circle = 6.2831853f;
-    const float angle = circle * (float)side / WSMOD_TREE_SIDES;
+    const float angle = circle * (float)side / WSMOD_PICTURE_SIDES;
     ID3D11DeviceContext_ClearRenderTargetView(g_context, g_drawn_target, nothing);
     ID3D11DeviceContext_ClearDepthStencilView(g_context, g_drawn_depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
     for (size_t part = 0; part < shape->part_count; part++) {
@@ -271,18 +271,18 @@ static void draw_side(const size_t number, const size_t side, const WSModTreeSha
                 .toward = {cosf(angle), 0.0f, sinf(angle)},
                 .reach = {shape->low, shape->high - shape->low, shape->wide},
             };
-        for (size_t i = 0; i < WSMOD_TREE_LAYERS; i++) {
+        for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
             constants.holes[i] = shape->parts[part].layers[i].holes ? 1.0f : 0.0f;
         }
         ID3D11DeviceContext_UpdateSubresource(g_context, (ID3D11Resource*)g_constants, 0, nullptr, &constants, 0, 0);
-        ID3D11DeviceContext_PSSetShaderResources(g_context, LAYERS_SLOT, WSMOD_TREE_LAYERS, objects->layers[part]);
+        ID3D11DeviceContext_PSSetShaderResources(g_context, LAYERS_SLOT, WSMOD_MODEL_LAYERS, objects->layers[part]);
         ID3D11DeviceContext_IASetIndexBuffer(g_context, objects->indices, DXGI_FORMAT_R16_UINT,
                                              shape->parts[part].first * (UINT)sizeof *shape->indices);
         wsmod_d3d11_draw_indexed_instanced(g_context, shape->parts[part].count, 1);
     }
     ID3D11DeviceContext_GenerateMips(g_context, g_drawn_view);
     for (UINT size = 0; size < SIZES; size++) {
-        const UINT to = (UINT)(number * WSMOD_TREE_SIDES + side) * SIZES + size;
+        const UINT to = (UINT)(number * WSMOD_PICTURE_SIDES + side) * SIZES + size;
         ID3D11DeviceContext_CopySubresourceRegion(g_context, (ID3D11Resource*)g_pictures, to, 0, 0, 0,
                                                   (ID3D11Resource*)g_drawn, SMALLER + size, nullptr);
     }
@@ -293,7 +293,7 @@ static void draw_side(const size_t number, const size_t side, const WSModTreeSha
 /// @param number   The kind's number.
 /// @param shape    Its shape.
 /// @param objects  What it is drawn from.
-static void draw_sides(const size_t number, const WSModTreeShape* shape, const KindObjects* objects) {
+static void draw_sides(const size_t number, const WSModModelShape* shape, const KindObjects* objects) {
     ID3D11Buffer* game_indices = nullptr; // the pass state does not have them
     DXGI_FORMAT game_format = DXGI_FORMAT_UNKNOWN;
     UINT game_offset = 0;
@@ -308,19 +308,19 @@ static void draw_sides(const size_t number, const WSModTreeShape* shape, const K
     ID3D11DeviceContext_PSSetSamplers(g_context, SAMPLER_SLOT, 1, &g_sampler);
     ID3D11DeviceContext_OMSetBlendState(g_context, nullptr, nullptr, 0xffffffff);
     ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_nearest, 0);
-    for (size_t side = 0; side < WSMOD_TREE_SIDES; side++) {
+    for (size_t side = 0; side < WSMOD_PICTURE_SIDES; side++) {
         draw_side(number, side, shape, objects);
     }
-    ID3D11ShaderResourceView* const nothing[WSMOD_TREE_LAYERS] = {};
+    ID3D11ShaderResourceView* const nothing[WSMOD_MODEL_LAYERS] = {};
     ID3D11DeviceContext_VSSetShaderResources(g_context, POINTS_SLOT, 1, nothing);
-    ID3D11DeviceContext_PSSetShaderResources(g_context, LAYERS_SLOT, WSMOD_TREE_LAYERS, nothing);
+    ID3D11DeviceContext_PSSetShaderResources(g_context, LAYERS_SLOT, WSMOD_MODEL_LAYERS, nothing);
     ID3D11DeviceContext_IASetIndexBuffer(g_context, game_indices, game_format, game_offset);
     WSMOD_RELEASE(game_indices);
 }
 
 /// What it is drawn from, then the pictures, with the game's state put back after. A predicate of the game's would have
 /// them skipped.
-bool wsmod_tree_pictures_draw(const size_t number, const WSModTreeKind* kind) {
+bool wsmod_model_pictures_draw(const size_t number, const WSModModelKind* kind) {
     KindObjects objects = {};
     const bool made = SUCCEEDED(make_kind(kind, &objects));
     if (made) {
@@ -338,6 +338,6 @@ bool wsmod_tree_pictures_draw(const size_t number, const WSModTreeKind* kind) {
 }
 
 /// Of all of them.
-ID3D11ShaderResourceView* wsmod_tree_pictures_view() {
+ID3D11ShaderResourceView* wsmod_model_pictures_view() {
     return g_pictures_view;
 }

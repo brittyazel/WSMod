@@ -13,6 +13,8 @@
 #ifndef WSMOD_DISTANCE_RENDER_OBJECT_ARRIVAL_H
 #define WSMOD_DISTANCE_RENDER_OBJECT_ARRIVAL_H
 
+#include "../../platform/game/object_solid.h"
+
 #include <stddef.h>
 #include <stdint.h>
 
@@ -42,14 +44,6 @@ typedef struct {
 /// @param views  The viewpoints.
 /// @param now    This one.
 void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now);
-
-/// The room a thing takes, in the world.
-typedef struct {
-    float min[3]; ///< Its box's smallest corner.
-    float max[3]; ///< Its largest.
-    float centre[3]; ///< Of the sphere around it.
-    float radius;
-} WSModBody;
 
 /// Call to learn how far a thing is for the view distance: from the player to its nearest edge, along the ground.
 ///

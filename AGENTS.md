@@ -40,8 +40,8 @@ meson test -C buildDir --suite wine        # integration test under Wine
   in the game folder (`parallel_draws_off`, `parallel_buildings_off`, `skip_unseen_off`, `skip_distance_poses_off`,
   `occlusion_cull_off`, `hide_characters_off`, `skip_unseen_shadows_off`, `skip_blobs_off`, `skip_far_shadows_off`,
   `skip_far_faces_off`, `reuse_ground_off`, `reuse_shadow_map_off`, `job_signals_off`, `main_helps_off`, `texture_starts_off`,
-  `bone_matrices_off`, `far_trees_off`): it
-  works within a quarter of a second, as the folder is listed for all of them at once. `cmaa2_off`, `ssao_off`, `shadows_off`, `foliage_off`, `lighting_off`, `distance_render_off`, `godrays_off` and `skybox_off` turn those whole
+  `bone_matrices_off`): it
+  works within a quarter of a second, as the folder is listed for all of them at once. `cmaa2_off`, `ssao_off`, `shadows_off`, `foliage_off`, `lighting_off`, `distance_render_off`, `lod_off`, `godrays_off` and `skybox_off` turn those whole
   features off
   the same way; `lighting_room_glow_off` turns off one part of `lighting`. They make A/B tests possible without a restart.
 - `wsmod.log` in the game folder is the evidence for what happened. Before judging a test, read that feature's own

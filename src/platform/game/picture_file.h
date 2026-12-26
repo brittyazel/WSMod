@@ -6,10 +6,10 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_DISTANCE_RENDER_PICTURE_FILE_H
-#define WSMOD_DISTANCE_RENDER_PICTURE_FILE_H
+#ifndef WSMOD_GAME_PICTURE_FILE_H
+#define WSMOD_GAME_PICTURE_FILE_H
 
-#include "../../platform/game/game_file.h"
+#include "game_file.h"
 
 #include <stdint.h>
 

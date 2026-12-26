@@ -8,10 +8,10 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_DISTANCE_RENDER_LAND_SQUARES_H
-#define WSMOD_DISTANCE_RENDER_LAND_SQUARES_H
+#ifndef WSMOD_GAME_LAND_SQUARES_H
+#define WSMOD_GAME_LAND_SQUARES_H
 
-#include "land_sizes.h"
+#include "map_sizes.h"
 
 #include <stddef.h>
 #include <stdint.h>

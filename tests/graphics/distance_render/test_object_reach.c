@@ -95,6 +95,38 @@ static void test_near() {
     CHECK(!wsmod_reach_is_near(&reach, &views, &body));
 }
 
+/// It is never said to be there more than anything it can be part of is, near the limits too, and is there in the end.
+static void test_surely() {
+    const WSModReach reach = {.view_m = 600.0f, .per_radius = 100.0f};
+    WSModViewpoints views = {};
+    for (double at_ms = 0.0; at_ms < 1000.0; at_ms += 10.0) {
+        const float x = (float)at_ms * 0.04f;
+        const WSModViewpoint now = {.at_ms = at_ms, .middle = {x, 0.0f, 0.0f}, .eye = {x, 0.0f, 0.0f}};
+        wsmod_viewpoints_note(&views, &now);
+    }
+    unsigned partly = 0;
+    unsigned later = 0;
+    for (float x = 100.0f; x < 760.0f; x += 3.0f) {
+        for (float radius = 1.0f; radius < 60.0f; radius *= 1.3f) {
+            const WSModBody body = body_at(x, 0.0f, radius);
+            const float surely = wsmod_reach_surely(&reach, &views, &body);
+            partly += surely > 0.0f && surely < 1.0f;
+            CHECK(surely <= wsmod_reach_solid(&reach, &views, &body));
+            for (float larger = 1.01f; larger < 3.0f; larger += 0.2f) {
+                const WSModBody whole = body_at(x + radius * (0.99f + larger), 0.0f, radius * larger);
+                const float solid = wsmod_reach_solid(&reach, &views, &whole);
+                CHECK(!wsmod_reach_is_part(&body, &whole) || surely <= solid);
+                later += solid < wsmod_reach_solid(&reach, &views, &body);
+            }
+        }
+    }
+    CHECK(partly > 20 && later > 100);
+    const WSModBody close = body_at(200.0f, 0.0f, 10.0f);
+    CHECK(wsmod_reach_surely(&reach, &views, &close) == 1.0f);
+    const WSModBody giant = body_at(650.0f, 0.0f, 101.0f); // part of nothing
+    CHECK(wsmod_reach_surely(&reach, &views, &giant) == 1.0f);
+}
+
 /// What comes into reach by its size within the view distance fades in.
 static void test_coming() {
     WSModViewpoints views = {};
@@ -112,6 +144,7 @@ int main() {
     test_parts();
     test_reach();
     test_near();
+    test_surely();
     test_coming();
     return check_report();
 }

@@ -155,6 +155,24 @@ static void test_limit() {
     CHECK(frame(100));
 }
 
+/// A frame of a screen that is kept can take seconds: it is still the same screen, with the same limit, and gets its
+/// own time back.
+static void test_slow_frames() {
+    new_screen(40000);
+    g_loading[0] = true;
+    CHECK(!frame(100) && !frame(3000) && !frame(3000));
+    g_loading[0] = false;
+    CHECK(!frame(100) && !frame(1500)); // of its 40 seconds 8 are gone
+    new_screen(0);
+    g_loading[0] = true;
+    double waited = 0.0;
+    while (!frame(5000) && waited < 60000.0) {
+        waited += 5000.0;
+    }
+    CHECK(waited > 14000.0 && waited < 26000.0);
+    g_loading[0] = false;
+}
+
 /// A screen that has gone over into the world is let be.
 static void test_done() {
     new_screen(0);
@@ -177,6 +195,7 @@ int main() {
     test_as_before();
     test_own_time();
     test_limit();
+    test_slow_frames();
     test_done();
     return check_report();
 }

@@ -1,0 +1,79 @@
+// far_view.hlsl - what is seen behind the view distance, and how it is lit (see far_view.h)
+//
+// For the shaders of who draws there.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_GAME_FAR_VIEW_HLSL
+#define WSMOD_GAME_FAR_VIEW_HLSL
+
+#include "map_sizes.h"
+#include "shading.h"
+
+cbuffer Far : register(b11) { // laid out as WSModFarConstants (far_view.h)
+    float4 sky[9]; // the sky's light in nine numbers
+    float4 sun;
+    float4 to_sun; // in the light's space
+    float4 light_axes[3]; // the axes of that space, in the world
+    float4 middle; // what distances are measured from, in the world
+    float4 haze; // x: thickness per square metre, y: full
+    float4 to_picture; // from a pixel to the sky's picture
+    float4 to_clip[4]; // from a place relative to the middle to the screen
+    float4 eye; // relative to the middle
+    float4 axes[3]; // of the view, in the world: to the right, up and forward
+    float4 view; // xy: 1 / how much it is stretched; zw: from the depth to metres along it
+    float4 screen; // xy: 1 / its size; zw: where the detailed world starts to fade, and where it is gone
+};
+
+Texture2D<float> world_depth : register(t25); // the detailed world's
+Texture2D<float4> sky_picture : register(t26); // blurred: the haze takes its colour from it
+SamplerState wrapped : register(s14); // anisotropic
+SamplerState wrapped_smooth : register(s15);
+
+static const float END_FADE_M = 1800; // from here on the land fades into the sky, ...
+static const float END_M = WSMOD_LAND_END_M; // ... to be gone where the game's ends
+
+// The sky's light on a surface, as the game's shaders add the nine numbers up.
+float3 sky_light(float3 n) {
+    const float3 even = WSMOD_SKY_EVEN * sky[0].rgb;
+    const float3 across = WSMOD_SKY_ACROSS * (sky[2].rgb * n.z - sky[1].rgb * n.y - sky[3].rgb * n.x);
+    const float3 pairs = WSMOD_SKY_PAIR * (sky[4].rgb * n.x * n.y - sky[5].rgb * n.y * n.z - sky[7].rgb * n.z * n.x);
+    const float3 squares = WSMOD_SKY_DEPTH_SQUARED * sky[6].rgb * (n.z * n.z - 1.0 / 3.0) +
+        WSMOD_SKY_DIFFERENCE * sky[8].rgb * (n.x * n.x - n.y * n.y);
+    return max(even + across + pairs + squares, 0);
+}
+
+// What the haze makes of a colour, as FogPS (build 16042) lays it: by the way from the camera, which from high up is
+// longer than that along the ground.
+//
+// place  Where it is, relative to the middle.
+float3 hazy(float3 color, float4 position, float3 place) {
+    const float2 in_sky = (position.xy - 0.5) * to_picture.xy + to_picture.zw;
+    const float4 behind = sky_picture.SampleLevel(wrapped_smooth, in_sky, 0);
+    const float through = length(place - eye.xyz);
+    const float thin = saturate((1 - exp2(-(through * through + through) * haze.x * behind.a)) * haze.y);
+    return lerp(color, behind.rgb, thin);
+}
+
+// A direction in the light's space.
+float3 in_light(float3 way) {
+    return float3(dot(light_axes[0].xyz, way), dot(light_axes[1].xyz, way), dot(light_axes[2].xyz, way));
+}
+
+// How much of the land there is so far away: it goes over into the sky that is drawn behind it, whatever that looks
+// like. From high up the land ends well below the horizon, where any one colour would end in a line. Only the last of
+// it, which the haze has all but hidden: what is in the sky shows through land that fades, and a peak half gone is a
+// ghost.
+float land_left(float distance) {
+    return 1 - smoothstep(END_FADE_M, END_M, distance);
+}
+
+// How far along the view something is, in metres.
+//
+// depth  Its depth, less than 1.
+float metres_along(float depth) {
+    return view.w / (depth - view.z);
+}
+
+#endif

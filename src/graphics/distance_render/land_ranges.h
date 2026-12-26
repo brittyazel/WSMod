@@ -9,7 +9,9 @@
 #ifndef WSMOD_DISTANCE_RENDER_LAND_RANGES_H
 #define WSMOD_DISTANCE_RENDER_LAND_RANGES_H
 
-#include "land_squares.h"
+#include "land_sizes.h"
+
+#include "../../platform/game/land_squares.h"
 
 #include <stdint.h>
 
