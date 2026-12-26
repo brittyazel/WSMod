@@ -37,7 +37,8 @@ typedef struct {
     "# On by default. Fuller grass and small plants: the game grows them on each 32 m square of ground by itself,\n" \
     "# sparsely in most places, and stops when a square reaches a fixed size. This grows more of them, on the same\n" \
     "# ground as the game does, and raises that size: no more on roads, and of stones, mushroom caps and other\n" \
-    "# solid things only as many as fit side by side. Celestion's flat curls, which all face one way in the\n" \
+    "# solid things only as many as fit side by side. Where the plants hide the ground, as in a field of wheat,\n" \
+    "# it stops too: more would not show. Celestion's flat curls, which all face one way in the\n" \
     "# game, face any direction, and grass whose tufts are all turned alike lies a little less evenly.\n" \
     "# Grass that lies nearly flat in the game stands up more, and plants that come out of a wall are left\n" \
     "# out. The game's clutter density setting still applies. More plants take more of the graphics card's time\n" \
@@ -47,7 +48,7 @@ typedef struct {
 /// The text of the [foliage] section for a new settings.ini, without the [foliage] line. It reads back as the defaults;
 /// a test checks that.
 #define WSMOD_FOLIAGE_DEFAULT_SETTINGS \
-    "# how many plants, in percent of the game's own (" WSMOD_INI_TEXT(WSMOD_FOLIAGE_MIN_DENSITY_PERCENT) "-" \
+    "# how many plants at most, in percent of the game's own (" WSMOD_INI_TEXT(WSMOD_FOLIAGE_MIN_DENSITY_PERCENT) "-" \
     WSMOD_INI_TEXT(WSMOD_FOLIAGE_MAX_DENSITY_PERCENT) ")\n" \
     "density_percent = " WSMOD_INI_TEXT(WSMOD_FOLIAGE_DEFAULT_DENSITY_PERCENT) "\n"
 
