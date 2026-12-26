@@ -153,7 +153,7 @@ static float opacity_of(const WSModStandInView* view, const WSModStandIn* object
 /// @param drawn    To these, if there is room.
 static void add_picture(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                         WSModStandInsDrawn* drawn) {
-    if (drawn->picture_count + object->slots > WSMOD_MOST_STAND_INS) {
+    if (drawn->picture_count + object->slots > WSMOD_MOST_PICTURES) {
         return;
     }
     const float* middle = view->middle;
@@ -180,7 +180,7 @@ static void add_picture(const WSModStandInView* view, const WSModStandIn* object
 /// @param drawn    To these, if there is room.
 static void add_simple(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                        WSModStandInsDrawn* drawn) {
-    if (drawn->simple_count + object->slots > WSMOD_MOST_STAND_INS) {
+    if (drawn->simple_count + object->slots > WSMOD_MOST_SHAPES) {
         return;
     }
     WSModSimpleDrawn* one = &drawn->simple[drawn->simple_count];

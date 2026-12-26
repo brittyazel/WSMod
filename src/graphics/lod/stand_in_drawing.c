@@ -38,15 +38,16 @@ static Form g_simple;
 /// Makes a form's buffers.
 ///
 /// @param device   The device.
-/// @param size     How many bytes one that is drawn has.
+/// @param most     How many are drawn at most.
+/// @param size     How many bytes one of them has.
 /// @param indices  Which corners one has.
 /// @param count    How many.
 /// @param form     Receives them.
 /// @return What Direct3D returned.
-static HRESULT make_buffers(ID3D11Device* device, const size_t size, const uint16_t* indices, const UINT count,
-                            Form* form) {
+static HRESULT make_buffers(ID3D11Device* device, const size_t most, const size_t size, const uint16_t* indices,
+                            const UINT count, Form* form) {
     const D3D11_BUFFER_DESC drawn = {
-            .ByteWidth = (UINT)(WSMOD_MOST_STAND_INS * size), .Usage = D3D11_USAGE_DYNAMIC,
+            .ByteWidth = (UINT)(most * size), .Usage = D3D11_USAGE_DYNAMIC,
             .BindFlags = D3D11_BIND_SHADER_RESOURCE, .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE,
         };
     HRESULT hr = ID3D11Device_CreateBuffer(device, &drawn, nullptr, &form->drawn);
@@ -81,7 +82,8 @@ bool wsmod_stand_in_drawing_init(ID3D11Device* device) {
         hr = wsmod_d3d11_create_pixel_shader(device, lod_stand_in_ps, sizeof lod_stand_in_ps, &g_pictures.pixel);
     }
     if (SUCCEEDED(hr)) {
-        hr = make_buffers(device, sizeof(WSModStandInDrawn), corners, PICTURE_INDICES, &g_pictures);
+        hr = make_buffers(device, WSMOD_MOST_PICTURES, sizeof(WSModStandInDrawn), corners, PICTURE_INDICES,
+                          &g_pictures);
     }
     if (SUCCEEDED(hr)) {
         hr = wsmod_d3d11_create_vertex_shader(device, lod_simple_vs, sizeof lod_simple_vs, &g_simple.vertex);
@@ -90,7 +92,7 @@ bool wsmod_stand_in_drawing_init(ID3D11Device* device) {
         hr = wsmod_d3d11_create_pixel_shader(device, lod_simple_ps, sizeof lod_simple_ps, &g_simple.pixel);
     }
     if (SUCCEEDED(hr)) {
-        hr = make_buffers(device, sizeof(WSModSimpleDrawn), in_order, SIMPLE_INDICES, &g_simple);
+        hr = make_buffers(device, WSMOD_MOST_SHAPES, sizeof(WSModSimpleDrawn), in_order, SIMPLE_INDICES, &g_simple);
     }
     if (FAILED(hr)) {
         wsmod_log("lod: could not make what the stand-ins are drawn with (0x%08lx): there are none", (unsigned long)hr);

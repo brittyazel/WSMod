@@ -72,15 +72,17 @@ typedef struct {
 } WSModSimpleDrawn;
 static_assert(sizeof(WSModSimpleDrawn) == WSMOD_SIMPLE_DRAWN_ROWS * 4 * sizeof(float));
 
-/// How many of each are drawn at most.
-#define WSMOD_MOST_STAND_INS 8192
+/// How many pictures and how many simple shapes are drawn at most. In the most crowded places there are 4,200 and 9,000
+/// in the picture if nothing is hidden.
+#define WSMOD_MOST_PICTURES 8192
+#define WSMOD_MOST_SHAPES 16384
 
 /// Those that are drawn.
 typedef struct {
     size_t picture_count;
     size_t simple_count;
-    WSModStandInDrawn pictures[WSMOD_MOST_STAND_INS];
-    WSModSimpleDrawn simple[WSMOD_MOST_STAND_INS];
+    WSModStandInDrawn pictures[WSMOD_MOST_PICTURES];
+    WSModSimpleDrawn simple[WSMOD_MOST_SHAPES];
 } WSModStandInsDrawn;
 
 /// Tells whether a box is hidden behind something.

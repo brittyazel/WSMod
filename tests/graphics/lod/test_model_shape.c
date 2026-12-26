@@ -204,9 +204,107 @@ static void test_effects() {
     }
 }
 
+/// Writes a bone that hangs on another.
+///
+/// @param bone      Its record.
+/// @param hangs_on  The other, or -1.
+/// @param track     Which of its tracks turns or sizes it...
+/// @param value     ...and where that value is, after the bones.
+/// @param place     Where the value of its place is.
+static void put_bone(const size_t bone, const int16_t hangs_on, const size_t track, const uint64_t value,
+                     const uint64_t place) {
+    const float to_it[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    const uint64_t one = 1;
+    put(bone + 0x04, &hangs_on, sizeof hangs_on);
+    put(bone + 0x10 + track * 0x18, &one, sizeof one);
+    put(bone + 0x10 + track * 0x18 + 0x10, &value, sizeof value);
+    put(bone + 0x10 + 6 * 0x18, &one, sizeof one);
+    put(bone + 0x10 + 6 * 0x18 + 0x10, &place, sizeof place);
+    put(bone + 0x110, to_it, sizeof to_it);
+    put(bone + 0x150, to_it[1], 16);
+}
+
+/// Fastens the model's points to two bones: one turned half round and 10 m to the side, and one on it that is 1 m up
+/// and makes everything twice as large, its points stored 1 m from it. The last point hangs on both.
+///
+/// @param min  The box in the head.
+/// @param max  The same.
+static void fasten(const float min[3], const float max[3]) {
+    make_file(false, false);
+    const size_t geometry = HEAD + 0x800;
+    const size_t base = geometry + 0xd0;
+    const uint8_t bones_in = 12;
+    const uint8_t shares_in = 16;
+    put(geometry + 0x2b + 4, &bones_in, 1);
+    put(geometry + 0x2b + 5, &shares_in, 1);
+    static const uint8_t of[4][4] = {{1}, {0}, {1}, {0, 1}}; // by the part's own numbers
+    static const uint8_t shares[4][4] = {{255}, {255}, {255}, {100, 100}};
+    for (size_t i = 0; i < 4; i++) {
+        put(base + i * 28 + bones_in, of[i], sizeof of[i]);
+        put(base + i * 28 + shares_in, shares[i], sizeof shares[i]);
+    }
+    const uint16_t first = 2; // where the third part's bones begin in the table
+    put(base + 0xa0 + 2 * 0x70 + 0x10, &first, sizeof first);
+    const size_t bones = HEAD + 0xb00;
+    put_list(0x180, 2, bones - HEAD);
+    put_bone(bones, -1, 5, 0, 0x10);
+    put_bone(bones + 0x160, 0, 1, 0x20, 0x30);
+    const size_t values = bones + 2 * 0x160;
+    const float to_it = 1.0f;
+    put(bones + 0x160 + 0x110 + 14 * sizeof to_it, &to_it, sizeof to_it);
+    const int16_t half_round[4] = {0, 16383, 0, 0};
+    const float aside[3] = {10.0f, 0.0f, 0.0f};
+    const uint16_t twice[3] = {0x4000, 0x4000, 0x4000};
+    const float up[3] = {0.0f, 1.0f, 0.0f};
+    put(values, half_round, sizeof half_round);
+    put(values + 0x10, aside, sizeof aside);
+    put(values + 0x20, twice, sizeof twice);
+    put(values + 0x30, up, sizeof up);
+    const uint16_t table[4] = {1, 0, 0, 1};
+    put_list(0x1b0, 4, 0xb00 + 0x400);
+    put(HEAD + 0xb00 + 0x400, table, sizeof table);
+    put(0x410, min, 3 * sizeof *min);
+    put(0x420, max, 3 * sizeof *max);
+}
+
+/// The points of a model with bones stand where those have them if that fills its box better, and else as they are. One
+/// that is far larger than its box either way is refused.
+static void test_bones() {
+    WSModModelShape shape;
+    static const float min[3] = {5.5f, -0.5f, -2.0f};
+    static const float max[3] = {11.0f, 12.5f, 5.0f};
+    fasten(min, max);
+    CHECK(read(g_size, &shape));
+    static const float at[4][3] = {{11.0f, -0.5f, 0.0f}, {9.0f, 0.0f, 0.0f}, {10.0f, 9.0f, -2.0f}, {5.5f, 12.5f, 5.0f}};
+    for (size_t i = 0; i < 4; i++) {
+        for (size_t c = 0; c < 3; c++) {
+            CHECK(near(shape.points[i].place[c], at[i][c], 0.001f));
+        }
+    }
+    CHECK(near(shape.high, 12.5f, 0.001f));
+    wsmod_model_shape_free(&shape);
+    static const float as_is[2][3] = {{-1.0f, -0.5f, -4.0f}, {3.0f, 8.0f, 0.0f}};
+    fasten(as_is[0], as_is[1]);
+    CHECK(read(g_size, &shape) && shape.points[3].place[0] == 3.0f && shape.high == 8.0f);
+    wsmod_model_shape_free(&shape);
+    static const float neither[2][3] = {{-1.0f, -0.5f, -6.0f}, {3.0f, 9.0f, 0.0f}}; // nearer to as they are
+    fasten(neither[0], neither[1]);
+    CHECK(read(g_size, &shape) && shape.points[3].place[0] == 3.0f && shape.high == 8.0f);
+    wsmod_model_shape_free(&shape);
+    static const float small[2][3] = {{0.0f, 0.0f, -1.0f}, {2.0f, 3.0f, 0.0f}};
+    fasten(small[0], small[1]);
+    CHECK(!read(g_size, &shape));
+}
+
 /// A file that is cut anywhere, or has a wrong byte anywhere, is read without reaching outside of it.
-static void test_broken() {
+///
+/// @param bones  Its points are fastened to some.
+static void test_broken(const bool bones) {
+    static const float box[2][3] = {{5.5f, -0.5f, -2.0f}, {11.0f, 12.5f, 5.0f}};
     make_file(false, true);
+    if (bones) {
+        fasten(box[0], box[1]);
+    }
     const size_t whole = g_size;
     WSModModelShape shape;
     for (size_t size = 0; size < whole; size += 7) {
@@ -239,6 +337,8 @@ int main() {
     test_plain();
     test_shares();
     test_effects();
-    test_broken();
+    test_bones();
+    test_broken(false);
+    test_broken(true);
     return check_report();
 }

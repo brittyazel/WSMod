@@ -221,6 +221,36 @@ static void test_outside() {
     CHECK(!wsmod_building_outside(g_building.bytes, g_building.size, MILL, name));
 }
 
+/// The building that is placed with its furniture; what is no such file, or has no such name, is of none.
+static void test_furnished() {
+    static Made set;
+    static uint16_t name[WSMOD_MODEL_NAME_MAX];
+    constexpr size_t head = 0x50;
+    memset(&set, 0, sizeof set);
+    put(&set, 0, "NGND", 4);
+    put_list(&set, 0x28, sizeof MILL / sizeof MILL[0], 0x20);
+    put(&set, head + 0x20, MILL, sizeof MILL);
+    CHECK(wsmod_building_furnished(set.bytes, set.size, name) && named(name, MILL));
+    put(&set, 0, "FEDI", 4);
+    CHECK(!wsmod_building_furnished(set.bytes, set.size, name));
+    put(&set, 0, "NGND", 4);
+    for (size_t size = 0; size < set.size; size++) {
+        uint8_t* cut = malloc(size > 0 ? size : 1);
+        memcpy(cut, set.bytes, size);
+        CHECK(!wsmod_building_furnished(cut, size, name));
+        free(cut);
+    }
+    put_list(&set, 0x28, sizeof MILL / sizeof MILL[0] - 1, 0x20); // without its end
+    CHECK(!wsmod_building_furnished(set.bytes, set.size, name));
+    put_list(&set, 0x28, 0, 0x20);
+    CHECK(!wsmod_building_furnished(set.bytes, set.size, name));
+    put_list(&set, 0x28, WSMOD_MODEL_NAME_MAX + 1, 0x20);
+    put(&set, head + 0x20 + 2 * WSMOD_MODEL_NAME_MAX, u"", sizeof(uint16_t));
+    CHECK(!wsmod_building_furnished(set.bytes, set.size, name));
+    make_building();
+    CHECK(!wsmod_building_furnished(g_building.bytes, g_building.size, name));
+}
+
 /// Files that are cut anywhere are not read past their ends, nor are places that are not there.
 static void test_broken() {
     make_building();
@@ -261,6 +291,7 @@ int main() {
     test_shares();
     test_looks();
     test_outside();
+    test_furnished();
     test_broken();
     return check_report();
 }

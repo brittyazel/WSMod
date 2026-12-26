@@ -158,9 +158,9 @@ static void test_fine() {
         CHECK(one->shape == (float)(WSMOD_SIMPLE_KINDS + 2 * WSMOD_FINE_PARTS + i));
         CHECK(one->at[2] == 700.0f && one->scale == 2.0f && one->opacity == 1.0f);
     }
-    g_drawn.simple_count = WSMOD_MOST_STAND_INS - WSMOD_FINE_PARTS + 1; // not even one is drawn of what has no room
+    g_drawn.simple_count = WSMOD_MOST_SHAPES - WSMOD_FINE_PARTS + 1; // not even one is drawn of what has no room
     wsmod_choose_stand_ins(&view, &object, 1, &g_drawn);
-    CHECK(g_drawn.simple_count == WSMOD_MOST_STAND_INS - WSMOD_FINE_PARTS + 1);
+    CHECK(g_drawn.simple_count == WSMOD_MOST_SHAPES - WSMOD_FINE_PARTS + 1);
 }
 
 /// So is the finest, of more, after all those of the others.
@@ -187,9 +187,9 @@ static void test_large() {
         CHECK(one->part == (float)(i + 1) && one->picture == (float)(place * WSMOD_PICTURE_SIDES) + side);
         CHECK(one->height == 40.0f && one->half == 8.0f && one->foot[2] == 700.0f);
     }
-    g_drawn.picture_count = WSMOD_MOST_STAND_INS - parts + 1;
+    g_drawn.picture_count = WSMOD_MOST_PICTURES - parts + 1;
     wsmod_choose_stand_ins(&view, both, 1, &g_drawn);
-    CHECK(g_drawn.picture_count == WSMOD_MOST_STAND_INS - parts + 1);
+    CHECK(g_drawn.picture_count == WSMOD_MOST_PICTURES - parts + 1);
 }
 
 /// A small picture is one as any other, counted after them all.
@@ -224,10 +224,10 @@ static void test_room_for() {
     const WSModStandInView view = ahead();
     const WSModStandIn both[] = {object_at(0.0f, 500.0f, 0.0f, PICTURE), object_at(0.0f, 500.0f, 0.0f, SIMPLE)};
     (void)choose(&view, both, 2);
-    for (size_t i = 0; i < WSMOD_MOST_STAND_INS + 3; i++) {
+    for (size_t i = 0; i < WSMOD_MOST_SHAPES + 3; i++) {
         wsmod_choose_stand_ins(&view, both, 2, &g_drawn);
     }
-    CHECK(g_drawn.picture_count == WSMOD_MOST_STAND_INS && g_drawn.simple_count == WSMOD_MOST_STAND_INS);
+    CHECK(g_drawn.picture_count == WSMOD_MOST_PICTURES && g_drawn.simple_count == WSMOD_MOST_SHAPES);
 }
 
 /// A square's objects are sorted into blocks, each with the room of all that is in it.

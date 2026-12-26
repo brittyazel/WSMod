@@ -8,6 +8,8 @@
 #include "kept_textures.h"
 #include "model_kind.h"
 #include "model_pictures.h"
+#include "model_sizes.h"
+#include "models_ahead.h"
 #include "simple_shapes.h"
 
 #include "../../platform/clock.h"
@@ -16,8 +18,6 @@
 
 #include <windows.h>
 
-/// What is wider to one side than so many times its height has no picture: it would look wrong standing up.
-static constexpr float MOST_TIMES_WIDER = 2.0f;
 /// The share of a frame's time in which kinds are put on the graphics card: one at least, as nothing else shows that it
 /// takes too long.
 static constexpr double FRAME_SHARE = 0.125;
@@ -98,32 +98,6 @@ static bool shows(const WSModModelReach* reach) {
     return reach->high > reach->low;
 }
 
-/// Works out what is known of a model.
-///
-/// @param kind  It; nullptr: it cannot be read.
-/// @param type  Its type.
-/// @return That. If there is nothing to draw of it, its reach says so.
-static WSModKindFacts facts_of(const WSModModelKind* kind, const WSModObjectType* type) {
-    WSModKindFacts facts = {.coarsest = type->solid ? WSMOD_FORM_SIMPLE : WSMOD_FORM_SMALL};
-    if (!kind) {
-        return facts;
-    }
-    const WSModModelShape* shape = &kind->shape;
-    facts.coarsest = wsmod_model_kind_coarsest(kind, type);
-    if (!WSMOD_FORM_ROOMS[facts.coarsest].solid &&
-        !(shape->wide < MOST_TIMES_WIDER * (shape->high - shape->low))) {
-        return facts;
-    }
-    for (size_t c = 0; c < 3; c++) {
-        facts.reach.min[c] = shape->min[c];
-        facts.reach.max[c] = shape->max[c];
-    }
-    facts.reach.low = shape->low;
-    facts.reach.high = shape->high;
-    facts.reach.wide = shape->wide;
-    return facts;
-}
-
 /// Gives a number to a kind that was read, for the helpers to go on with.
 ///
 /// @param kind   The number.
@@ -150,12 +124,35 @@ static void put_kind(const uint32_t kind, const uint16_t* name, const uint32_t l
     ReleaseSRWLockExclusive(&g_lock);
 }
 
+/// Whether an object is too small for its type, as far as is known.
+///
+/// @param name   Its model's file.
+/// @param place  The object.
+/// @return True if so.
+static bool too_small(const uint16_t* name, const WSModModelPlace* place) {
+    const float least = place->type->least_radius;
+    float radius;
+    return least > 0.0f && wsmod_model_radius(wsmod_model_mark(name), &radius) && radius * place->scale < least;
+}
+
+/// Whether there is room for another model of a type. Without any a model is not read again for each of its objects.
+///
+/// @param type  The type.
+/// @return True if so.
+static bool has_room(const WSModObjectType* type) {
+    const WSModForm usual = type->solid ? WSMOD_FORM_SIMPLE : WSMOD_FORM_SMALL;
+    return wsmod_kind_list_room(&g_list, usual, is_used) != WSMOD_NO_KIND;
+}
+
 /// Finds the kind an object is of; reads its model if it is new.
 ///
 /// @param name   Its file.
 /// @param place  The object.
-/// @return Its number, or WSMOD_NO_KIND if there is no room for it.
+/// @return Its number, or WSMOD_NO_KIND if there is no room for it, or it is too small.
 static uint32_t find_kind(const uint16_t* name, const WSModModelPlace* place) {
+    if (too_small(name, place)) {
+        return WSMOD_NO_KIND;
+    }
     const WSModKindsFound found = wsmod_kind_list_find(&g_list, name, place->look);
     if (found.any != WSMOD_NO_KIND && !shows(&g_list.facts[found.any].reach)) {
         return found.any;
@@ -166,13 +163,13 @@ static uint32_t find_kind(const uint16_t* name, const WSModModelPlace* place) {
         facts = g_list.facts[found.any];
     }
     else {
-        // without room a model is not read again for each of its objects
-        const WSModForm usual = place->type->solid ? WSMOD_FORM_SIMPLE : WSMOD_FORM_SMALL;
-        if (wsmod_kind_list_room(&g_list, usual, is_used) == WSMOD_NO_KIND) {
+        if (!has_room(place->type)) {
             return WSMOD_NO_KIND;
         }
-        read = wsmod_model_kind_read(name, place->look);
-        facts = facts_of(read, place->type);
+        read = wsmod_models_take(name, place, &facts);
+        if (too_small(name, place)) {
+            return WSMOD_NO_KIND; // that is known now
+        }
     }
     bool is_new;
     const uint32_t kind = wsmod_kind_list_choose(&g_list, &found, form_for(&facts, place), is_used, &is_new);
@@ -187,6 +184,14 @@ static uint32_t find_kind(const uint16_t* name, const WSModModelPlace* place) {
         put_kind(kind, name, place->look, &facts, read);
     }
     return kind;
+}
+
+/// If it is new and there is room for it.
+void wsmod_kind_announce(const uint16_t* name, const WSModModelPlace* place) {
+    if (!too_small(name, place) && wsmod_kind_list_find(&g_list, name, place->look).any == WSMOD_NO_KIND &&
+        has_room(place->type)) {
+        wsmod_models_want(name, place);
+    }
 }
 
 /// Counted as an object's if there is something to draw.
@@ -236,8 +241,11 @@ static WSModModelKind* take_read(uint32_t* kind, uint32_t* turn) {
     return read;
 }
 
-/// Each thread another kind.
+/// Each thread another kind. The models of a square that is being read come first: that waits for them.
 bool wsmod_kinds_go_on() {
+    if (wsmod_models_read_one()) {
+        return true;
+    }
     uint32_t kind;
     uint32_t turn = 0;
     WSModModelKind* read = take_read(&kind, &turn);
@@ -311,8 +319,9 @@ static bool finish(const uint32_t kind, const WSModModelKind* made) {
 /// Takes the next kind that is to be put on the graphics card.
 ///
 /// @param kind  From this number on; receives the kind's.
+/// @param turn  Receives which of those that had it this is.
 /// @return It, or nullptr if there is none.
-static WSModModelKind* take_made(uint32_t* kind) {
+static WSModModelKind* take_made(uint32_t* kind, uint32_t* turn) {
     WSModModelKind* made = nullptr;
     AcquireSRWLockExclusive(&g_lock);
     while (*kind < WSMOD_ALL_KINDS && !g_kinds[*kind].made) {
@@ -320,6 +329,7 @@ static WSModModelKind* take_made(uint32_t* kind) {
     }
     if (*kind < WSMOD_ALL_KINDS) {
         made = g_kinds[*kind].made;
+        *turn = g_kinds[*kind].turn;
         g_kinds[*kind].made = nullptr;
         g_waiting -= has_pictures(*kind);
     }
@@ -339,14 +349,17 @@ static void forget_outdated() {
     ReleaseSRWLockExclusive(&g_lock);
 }
 
-/// Marks a kind as finished. If another got its number meanwhile, that one is not.
+/// Marks a kind as finished. If another got its number meanwhile, that one is not. It can be so new itself that what
+/// the last one left was not forgotten yet: that is done with it.
 ///
 /// @param kind   Its number.
+/// @param turn   Which of those that had it.
 /// @param ready  Whether there is something to draw of it.
-static void set_finished(const uint32_t kind, const bool ready) {
+static void set_finished(const uint32_t kind, const uint32_t turn, const bool ready) {
     AcquireSRWLockExclusive(&g_lock);
-    if (!g_kinds[kind].outdated) {
+    if (g_kinds[kind].turn == turn) {
         g_kinds[kind].unfinished = false;
+        g_kinds[kind].outdated = false;
         g_ready[kind] = ready;
     }
     ReleaseSRWLockExclusive(&g_lock);
@@ -365,12 +378,13 @@ void wsmod_kinds_frame(const float pixels_a_metre) {
     bool any = false;
     uint32_t kind = 0;
     do {
-        WSModModelKind* made = take_made(&kind);
+        uint32_t turn = 0;
+        WSModModelKind* made = take_made(&kind, &turn);
         if (!made) {
             break;
         }
         any = true;
-        set_finished(kind, finish(kind, made));
+        set_finished(kind, turn, finish(kind, made));
         wsmod_model_kind_free(made);
     } while (wsmod_clock_ms(wsmod_clock_ticks() - begun) < share_ms);
     if (any) {

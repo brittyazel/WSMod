@@ -96,12 +96,14 @@ static void turn_over(const WSModModelShape* ball) {
     }
 }
 
-/// The ball stays one: about as large, closed, facing out, and with its colours where they were.
+/// The ball stays one: about as large, closed, facing out, and with its colours where they were. One whose surfaces
+/// face in, as a cave's do, stays like that too: the game does not show it from outside.
 ///
-/// @param inside_out  The model's surfaces face in.
-static void test_ball(const bool inside_out) {
+/// @param facing_in  The model's surfaces do.
+static void test_ball(const bool facing_in) {
     const WSModModelShape ball = make_ball();
-    if (inside_out) {
+    const float out = facing_in ? -1.0f : 1.0f;
+    if (facing_in) {
         turn_over(&ball);
     }
     CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
@@ -115,7 +117,7 @@ static void test_ball(const bool inside_out) {
         const float away = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
         CHECK(away > 9.0f && away < 11.5f);
         CHECK(near(n[0] * n[0] + n[1] * n[1] + n[2] * n[2], 1.0f, 0.001f));
-        CHECK((p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / away > 0.9f && corner->two_sided == 0.0f);
+        CHECK(out * (p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / away > 0.9f && corner->two_sided == 0.0f);
         CHECK(p[1] < 5.0f || (corner->color[0] > 0.9f && corner->color[2] < 0.1f));
         CHECK(p[1] > -5.0f || (corner->color[2] > 0.9f && corner->color[0] < 0.1f));
         if (i % 3 == 2) {
@@ -125,6 +127,7 @@ static void test_ball(const bool inside_out) {
                 a[2] * (b[0] * p[1] - b[1] * p[0])) / 6.0;
         }
     }
+    inside *= (double)out;
     CHECK(inside > 3600.0 && inside < 4300.0); // the ball has 4,189; below 0 it would go round the wrong way
 }
 
@@ -240,13 +243,90 @@ static void test_refused() {
             .parts = {{.count = 750}}, .high = 0.1f, .wide = 26.0f,
         };
     CHECK(!wsmod_simple_shape_make(&thin, g_textures, SIDE, 1, &g_simple));
-    CHECK(!wsmod_simple_shape_can(&thin, 1));
-    CHECK(wsmod_simple_shape_can(&thin, WSMOD_FINE_PARTS)); // there is room for all pieces
+    CHECK(wsmod_simple_shape_fewest(&thin, 1, WSMOD_FINE_PARTS) == WSMOD_FINE_PARTS); // there is room for all pieces
+    CHECK(wsmod_simple_shape_fewest(&thin, 1, 2) == 0);
     WSModModelShape ball = make_ball();
-    CHECK(wsmod_simple_shape_can(&ball, 1));
+    CHECK(wsmod_simple_shape_fewest(&ball, 1, WSMOD_FINE_PARTS) == 1);
     ball.parts[0].layers[0].holes = true;
     CHECK(!wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
-    CHECK(!wsmod_simple_shape_can(&ball, 1));
+    CHECK(wsmod_simple_shape_fewest(&ball, 1, WSMOD_FINE_PARTS) == 0);
+}
+
+/// Adds a triangle on the ground, of one colour and with points of its own.
+///
+/// @param number  Which it is.
+/// @param blue    Its colour: blue, else red.
+/// @param at      Its corners, east and south.
+static void put_triangle(const uint32_t number, const bool blue, const float at[3][2]) {
+    for (uint32_t c = 0; c < 3; c++) {
+        const WSModModelPoint point = {
+                .place = {at[c][0], 0.0f, at[c][1]}, .color = {blue ? 0.0f : 1.0f, 0.0f, blue ? 1.0f : 0.0f},
+                .shares = {1.0f},
+            };
+        g_points[number * 3 + c] = point;
+        g_indices[number * 3 + c] = (uint16_t)(number * 3 + c);
+    }
+}
+
+/// Many small blue triangles around a point and a red one that is as large as all of them together: the point is as
+/// much of one as of the other, though the small ones are looked at in fewer places.
+static void test_small_triangles() {
+    constexpr uint32_t small = 60;
+    static uint8_t* const none[WSMOD_MODEL_LAYERS] = {};
+    for (uint32_t i = 0; i < small; i++) {
+        const float from = (float)i * 0.05f;
+        const float to = from + 0.05f;
+        const float at[3][2] = {{0.0f, 0.0f}, {cosf(from), sinf(from)}, {cosf(to), sinf(to)}};
+        put_triangle(i, true, at);
+    }
+    const float all = (float)small * sinf(0.05f); // twice their surface
+    const float red[3][2] = {{0.0f, 0.0f}, {-all, -1.0f}, {0.0f, -1.0f}};
+    const float large[3][2] = {{100.0f, 0.0f}, {112.0f, 0.0f}, {100.0f, 12.0f}};
+    put_triangle(small, false, red);
+    put_triangle(small + 1, false, large);
+    const WSModModelShape shape = {
+            .points = g_points, .indices = g_indices, .point_count = (small + 2) * 3,
+            .index_count = (small + 2) * 3, .part_count = 1, .parts = {{.count = (small + 2) * 3}}, .wide = 112.0f,
+        };
+    CHECK(wsmod_simple_shape_make(&shape, &none, SIDE, 1, &g_simple));
+    size_t found = 0;
+    for (size_t i = 0; i < (small + 2) * 3; i++) {
+        const WSModSimpleCorner* corner = &g_simple.corners[i];
+        if (corner->place[0] == 0.0f && corner->place[2] == 0.0f) {
+            CHECK(near(corner->color[0], 0.5f, 0.02f) && near(corner->color[2], 0.5f, 0.02f));
+            found++;
+        }
+    }
+    CHECK(found == small + 1);
+}
+
+/// A flight of boards that hang together by their ends: with few triangles most of them are gone, though it is as long
+/// and as high as before. It is better made of more.
+static void test_boards() {
+    constexpr uint32_t boards = 200;
+    for (uint32_t i = 0; i < boards; i++) {
+        for (uint32_t c = 0; c < 4; c++) {
+            const float along = (float)i + (c < 2 ? 0.0f : 0.8f);
+            const float across = c % 2 == 0 ? 0.0f : 2.0f;
+            const WSModModelPoint point = {
+                    .place = {along, i % 2 == 0 ? 0.0f : 0.5f, across}, .color = {0.5f, 0.5f, 0.5f}, .shares = {1.0f},
+                };
+            g_points[i * 4 + c] = point;
+        }
+        const uint16_t first = (uint16_t)(i * 4);
+        const uint16_t corners[6] = {
+                first, (uint16_t)(first + 1), (uint16_t)(first + 2), (uint16_t)(first + 2), (uint16_t)(first + 1),
+                (uint16_t)(first + 3),
+            };
+        memcpy(&g_indices[i * 6], corners, sizeof corners);
+    }
+    const WSModModelShape flight = {
+            .points = g_points, .indices = g_indices, .point_count = boards * 4, .index_count = boards * 6,
+            .part_count = 1, .parts = {{.count = boards * 6}}, .high = 0.5f, .wide = 199.8f,
+        };
+    CHECK(wsmod_simple_shape_make(&flight, g_textures, SIDE, 1, &g_simple)); // it can be
+    CHECK(wsmod_simple_shape_fewest(&flight, 1, WSMOD_FINE_PARTS) == WSMOD_FINE_PARTS);
+    CHECK(wsmod_simple_shape_fewest(&flight, 1, 1) == 1); // if there is nothing better
 }
 
 /// Runs the tests.
@@ -264,5 +344,7 @@ int main() {
     test_simple_already();
     test_outline();
     test_refused();
+    test_small_triangles();
+    test_boards();
     return check_report();
 }

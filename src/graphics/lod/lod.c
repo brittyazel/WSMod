@@ -43,7 +43,7 @@ static bool g_can_draw; ///< All is there to draw with.
 ///
 /// @param land  What they are drawn on.
 static void draw(const WSModFarView* land) {
-    static WSModStandInsDrawn drawn; // 0.9 MB, only the thread's that renders
+    static WSModStandInsDrawn drawn; // 1.4 MB, only the thread's that renders
     if (!g_can_draw || g_off_switch.on) {
         return;
     }

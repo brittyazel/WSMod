@@ -28,7 +28,9 @@ typedef struct {
 
 static SRWLOCK g_lock = SRWLOCK_INIT; ///< Of the three below.
 static CONDITION_VARIABLE g_read = CONDITION_VARIABLE_INIT; ///< Woken when one was read.
-static Kept g_kept[16]; ///< More than threads that read.
+/// There are over 700 around a place, and what is far apart shares some: with 16 each was read three times. They take
+/// 64 MB until all is read.
+static Kept g_kept[256];
 static uint32_t g_reads;
 
 /// Finds a texture among those kept. The lock is held.

@@ -6,6 +6,7 @@
 #include "model_shape.h"
 
 #include "model_file.h"
+#include "model_pose.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -37,6 +38,8 @@ static constexpr size_t GEOMETRY_PARTS = 0x80;
 
 /// Which of a point's fields are used, and what kinds there are of them.
 static constexpr size_t FIELD_PLACE = 0;
+static constexpr size_t FIELD_BONES = 4;
+static constexpr size_t FIELD_BONE_SHARES = 5;
 static constexpr size_t FIELD_COLOR = 6;
 static constexpr size_t FIELD_SHARES = 7;
 static constexpr size_t FIELD_PICTURE = 8;
@@ -255,6 +258,32 @@ static bool read_part(const WSModModelFile* file, const uint64_t record, const u
     return true;
 }
 
+/// Has the points stand as the game has them, if they are fastened to bones.
+///
+/// @param file   The file.
+/// @param at     Where the geometry's record is.
+/// @param base   Where the points are.
+/// @param parts  How many parts there are, and where their records are, counted from there.
+/// @param out    The points.
+static void pose_points(const WSModModelFile* file, const uint64_t at, const uint64_t base, const uint64_t parts[2],
+                        WSModModelShape* out) {
+    uint16_t stride;
+    uint8_t kinds[11];
+    uint8_t places[11];
+    (void)wsmod_file_copy(file, at + GEOMETRY_STRIDE, &stride, sizeof stride);
+    (void)wsmod_file_copy(file, at + GEOMETRY_KINDS, kinds, sizeof kinds);
+    (void)wsmod_file_copy(file, at + GEOMETRY_PLACES, places, sizeof places);
+    if (kinds[FIELD_BONES] != KIND_BYTES) {
+        return;
+    }
+    const WSModFastened fastened = {
+            .points_at = base, .stride = stride, .bones_in = places[FIELD_BONES],
+            .shares_in = places[FIELD_BONE_SHARES], .has_shares = kinds[FIELD_BONE_SHARES] == KIND_BYTES,
+            .parts = {.count = parts[0], .at = base + parts[1]}, .part_bytes = PART_BYTES,
+        };
+    wsmod_model_pose(file, &fastened, out);
+}
+
 /// Reads everything of a shape.
 ///
 /// @param file  The file.
@@ -294,7 +323,8 @@ static bool read_shape(const WSModModelFile* file, WSModModelShape* out, bool** 
             return false;
         }
     }
-    return wsmod_shape_measure(out);
+    pose_points(file, at, base, parts, out);
+    return wsmod_shape_measure(out) && wsmod_model_in_box(file, out);
 }
 
 /// Reads it, and gives back what there is of a broken one.

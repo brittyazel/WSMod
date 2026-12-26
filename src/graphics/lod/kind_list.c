@@ -5,15 +5,9 @@
 
 #include "kind_list.h"
 
-#include <string.h>
+#include "../../utils/text.h"
 
-/// Makes a letter small.
-///
-/// @param letter  It.
-/// @return It, small.
-static uint16_t small_of(const uint16_t letter) {
-    return letter >= 'A' && letter <= 'Z' ? (uint16_t)(letter + ('a' - 'A')) : letter;
-}
+#include <string.h>
 
 /// Works a number out of a name and a look that hardly another pair has.
 ///
@@ -23,7 +17,7 @@ static uint16_t small_of(const uint16_t letter) {
 static uint32_t mark_of(const uint16_t* name, const uint32_t look) {
     uint32_t mark = 2166136261u ^ look;
     for (; *name != 0; name++) {
-        mark = (mark ^ small_of(*name)) * 16777619u;
+        mark = (mark ^ wsmod_small_letter(*name)) * 16777619u;
     }
     return mark;
 }
@@ -34,11 +28,11 @@ static uint32_t mark_of(const uint16_t* name, const uint32_t look) {
 /// @param b  The other.
 /// @return True if so.
 static bool same_name(const uint16_t* a, const uint16_t* b) {
-    while (*a != 0 && small_of(*a) == small_of(*b)) {
+    while (*a != 0 && wsmod_small_letter(*a) == wsmod_small_letter(*b)) {
         a++;
         b++;
     }
-    return small_of(*a) == small_of(*b);
+    return wsmod_small_letter(*a) == wsmod_small_letter(*b);
 }
 
 /// Through all numbers that were given out. Those found count as asked for now.

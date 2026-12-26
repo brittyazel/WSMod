@@ -16,6 +16,13 @@
 
 #include <stdint.h>
 
+/// Call on the thread that reads the map's squares, for each object of a square before any is asked for: models that
+/// are new can be read together then (models_ahead).
+///
+/// @param name   Its model's file.
+/// @param place  Where it stands.
+void wsmod_kind_announce(const uint16_t* name, const WSModModelPlace* place);
+
 /// Call on the thread that reads the map's squares, for each object.
 ///
 /// @param name   Its model's file.

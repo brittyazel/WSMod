@@ -60,7 +60,8 @@ typedef struct {
 /// @param file  The file.
 /// @param size  Its size in bytes.
 /// @param out   Receives the shape, without the parts the game does not draw; give it to wsmod_model_shape_free.
-/// @return False if it is not such a file, or broken; there is nothing to free then.
+/// @return False if it is not such a file, or broken, or not understood: it is far larger than it says. There is
+///         nothing to free then.
 [[nodiscard]] bool wsmod_model_shape_read(const void* file, size_t size, WSModModelShape* out);
 
 /// Call to give a shape's memory back.

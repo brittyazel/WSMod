@@ -7,6 +7,7 @@
 
 #include "kinds.h"
 #include "model_pictures.h"
+#include "models_ahead.h"
 #include "placed_models.h"
 #include "simple_shapes.h"
 
@@ -61,7 +62,16 @@ static void add_object(void* context, const uint16_t* file, const WSModModelPlac
     }
 }
 
-/// Reads what stands on a square (see WSModSquareReader).
+/// Announces an object's model.
+///
+/// @param context  Not used.
+/// @param file     The model's file.
+/// @param place    Where it stands.
+static void announce_object([[maybe_unused]] void* context, const uint16_t* file, const WSModModelPlace* place) {
+    wsmod_kind_announce(file, place);
+}
+
+/// Reads what stands on a square: the models first, as others help with those (see WSModSquareReader).
 ///
 /// @param file    The square's file.
 /// @param size    Its size in bytes.
@@ -70,7 +80,10 @@ static void add_object(void* context, const uint16_t* file, const WSModModelPlac
 static void* read_square(const void* file, const size_t size, const WSModSquare number) {
     Square* square = calloc(1, sizeof *square);
     if (square) {
+        wsmod_placed_models_read(file, size, number, announce_object, nullptr);
+        wsmod_models_read_wanted();
         wsmod_placed_models_read(file, size, number, add_object, square);
+        wsmod_models_forget();
     }
     if (square && square->count == 0) {
         free(square->objects);

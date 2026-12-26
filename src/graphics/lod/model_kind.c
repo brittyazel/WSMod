@@ -9,10 +9,8 @@
 #include "kept_textures.h"
 
 #include "../../platform/game/game_file.h"
-#include "../../platform/log.h"
 
 #include <stdlib.h>
-#include <wchar.h>
 
 /// Reads the shape of a building.
 ///
@@ -33,16 +31,32 @@ static bool read_building(const WSModGameFile* file, const uint16_t* name, const
     return read;
 }
 
+/// Reads the shape of a building that is placed with its furniture.
+///
+/// @param file  That file.
+/// @param look  Which look the building has.
+/// @param out   Receives it.
+/// @return False if it cannot be read.
+static bool read_furnished(const WSModGameFile* file, const uint32_t look, WSModModelShape* out) {
+    uint16_t name[WSMOD_MODEL_NAME_MAX];
+    if (!wsmod_building_furnished(file->bytes, file->size, name)) {
+        return false;
+    }
+    const WSModGameFile building = wsmod_game_file_open(name);
+    const bool read = building.bytes && read_building(&building, name, look, out);
+    wsmod_game_file_close(&building);
+    return read;
+}
+
 /// As a model; what is none can be a building.
 WSModModelKind* wsmod_model_kind_read(const uint16_t* name, const uint32_t look) {
     WSModModelKind* kind = calloc(1, sizeof *kind);
     const WSModGameFile file = wsmod_game_file_open(name);
     const bool read = kind && file.bytes &&
         (wsmod_model_shape_read(file.bytes, file.size, &kind->shape) ||
-         read_building(&file, name, look, &kind->shape));
+         read_building(&file, name, look, &kind->shape) || read_furnished(&file, look, &kind->shape));
     wsmod_game_file_close(&file);
     if (!read) {
-        wsmod_log("lod: %ls has no stand-in: its file cannot be read", (const wchar_t*)name);
         free(kind);
         return nullptr;
     }
@@ -55,12 +69,12 @@ WSModForm wsmod_model_kind_coarsest(const WSModModelKind* kind, const WSModObjec
         return WSMOD_FORM_SMALL;
     }
     const WSModForm first = type->detailed ? WSMOD_FORM_FINE : WSMOD_FORM_SIMPLE;
-    for (WSModForm form = first; form <= first + 1; form++) {
-        if (wsmod_simple_shape_can(&kind->shape, WSMOD_FORM_ROOMS[form].slots)) {
-            return form;
-        }
+    const size_t few = WSMOD_FORM_ROOMS[first].slots;
+    const size_t fewest = wsmod_simple_shape_fewest(&kind->shape, few, WSMOD_FORM_ROOMS[first + 1].slots);
+    if (fewest == 0) {
+        return WSMOD_FORM_SMALL;
     }
-    return WSMOD_FORM_SMALL;
+    return fewest == few ? first : first + 1;
 }
 
 /// Gives its textures back.

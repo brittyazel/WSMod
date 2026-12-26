@@ -37,4 +37,12 @@ void wsmod_text_strip_comment(char* line);
 /// @return Negative, zero or positive, like strcmp.
 [[nodiscard]] int wsmod_text_compare_nocase(const char* left, const char* right);
 
+/// Call to make a letter of the game's names small.
+///
+/// @param letter  It, or any other sign: that stays as it is.
+/// @return It, small.
+[[nodiscard]] static inline uint16_t wsmod_small_letter(const uint16_t letter) {
+    return letter >= 'A' && letter <= 'Z' ? (uint16_t)(letter + ('a' - 'A')) : letter;
+}
+
 #endif

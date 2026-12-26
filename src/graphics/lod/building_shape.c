@@ -10,6 +10,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+// The file of one with its furniture: a head, with lists counted from its end, one of them the building's name.
+static constexpr char FURNISHED_NAME[] = "NGND";
+static constexpr size_t FURNISHED_HEAD = 0x50;
+static constexpr size_t FURNISHED_BUILDING = 0x28;
+
 // The building's file: a head, with lists counted from its end.
 static constexpr char BUILDING_NAME[] = "FEDI";
 static constexpr size_t BUILDING_HEAD = 0x170;
@@ -82,6 +87,19 @@ typedef struct {
 /// @return True if so.
 static bool begins_with(const WSModModelFile* file, const char* name) {
     return file->size >= 4 && memcmp(file->bytes, name, 4) == 0;
+}
+
+/// The name has its end in the file.
+bool wsmod_building_furnished(const void* file, const size_t size, uint16_t out[WSMOD_MODEL_NAME_MAX]) {
+    const WSModModelFile furnished = {.bytes = file, .size = size};
+    WSModFileList name;
+    if (!begins_with(&furnished, FURNISHED_NAME) ||
+        !wsmod_file_list(&furnished, FURNISHED_BUILDING, FURNISHED_HEAD, sizeof *out, &name) || name.count == 0 ||
+        name.count > WSMOD_MODEL_NAME_MAX) {
+        return false;
+    }
+    (void)wsmod_file_copy(&furnished, name.at, out, name.count * sizeof *out);
+    return out[0] != 0 && out[name.count - 1] == 0;
 }
 
 /// Finds the name of the piece that is seen from outside.

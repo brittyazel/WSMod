@@ -32,7 +32,8 @@ typedef struct {
 ///
 /// @param name  Its file.
 /// @param look  Which look it has (WSModModelPlace).
-/// @return It, or nullptr if it cannot be read (logged). Give it to wsmod_model_kind_free.
+/// @return It, or nullptr if it cannot be read, or nothing of it is seen from outside. Give it to
+///         wsmod_model_kind_free.
 [[nodiscard]] WSModModelKind* wsmod_model_kind_read(const uint16_t* name, uint32_t look);
 
 /// Call to learn how coarse its stand-ins can be.

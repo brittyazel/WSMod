@@ -5,18 +5,22 @@
 
 #include "simple_shape.h"
 
+#include "../../utils/numbers.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
-/// Along how many steps of each side a triangle's colour is looked up.
-static constexpr uint32_t COLOR_STEPS = 12;
+/// Along how many steps of each side a triangle's colour is looked up if it is as large as those of the simple shape
+/// are on average; smaller ones in fewer, as many of them become one, and in so many at least.
+static constexpr float COLOR_STEPS = 12.0f;
+static constexpr float LEAST_COLOR_STEPS = 3.0f;
 /// How much more than the surface an open edge counts: it is part of the outline.
 static constexpr double EDGE_COUNTS = 2.0;
 /// What has less than this share of the model's height or width left looks like something else: it was all thin pieces.
 static constexpr float LEAST_SIZE = 0.8f;
-/// How much of a shape's surface faces out, from -1 to 1, below which it is inside out.
-static constexpr double INSIDE_OUT = -0.15;
+/// What has less than this share of the model's surface left has lost boards and rails, and is better made finer.
+static constexpr double LEAST_SURFACE = 0.65;
 /// The end of a list of corners.
 static constexpr int32_t NONE = -1;
 
@@ -33,6 +37,7 @@ typedef struct {
     float weight;
     int32_t first; ///< The first of the corners that lie on it: three for each triangle.
     uint32_t changes; ///< Counts them: what was worked out before the last is out of date.
+    uint32_t round; ///< The last in which it was made a pair with another (consider_around).
     bool gone; ///< It was drawn into another.
 } Point;
 
@@ -52,9 +57,12 @@ typedef struct {
     int32_t (*triangles)[3];
     int32_t* next; ///< For each corner the next on the same point.
     bool* dead; ///< Triangles that have no surface any more.
+    int32_t point_count;
+    uint32_t round; ///< Counts the points whose pairs were looked for.
     int32_t count; ///< Of triangles.
     int32_t twice; ///< How many of the model's were there already.
     int32_t living;
+    double surface; ///< Of all triangles as they were.
     Pair* pairs; ///< A heap: the first costs least.
     size_t pair_count;
     size_t pair_room;
@@ -284,11 +292,15 @@ static void look_up(WSModPartTextures textures, const uint32_t side, const float
 /// @param textures  The part's textures.
 /// @param side      Their size.
 /// @param surface   The triangle's.
+/// @param usual     That of the simple shape's triangles.
 static void add_colors(const Work* work, const int32_t corners[3], const WSModModelPoint* const of[3],
-                       WSModPartTextures textures, const uint32_t side, const float surface) {
-    constexpr float step = 1.0f / (float)COLOR_STEPS;
-    for (uint32_t row = 0; row < COLOR_STEPS; row++) {
-        for (uint32_t column = 0; row + column < COLOR_STEPS; column++) {
+                       WSModPartTextures textures, const uint32_t side, const float surface, const float usual) {
+    const float wanted = wsmod_larger(COLOR_STEPS * sqrtf(surface / usual), LEAST_COLOR_STEPS);
+    const uint32_t steps = (uint32_t)wsmod_smaller(wanted, COLOR_STEPS);
+    const float step = 1.0f / (float)steps;
+    const float part = surface * 2.0f / (float)(steps * (steps + 1)); // of the surface, that each lookup stands for
+    for (uint32_t row = 0; row < steps; row++) {
+        for (uint32_t column = 0; row + column < steps; column++) {
             const float first = ((float)row + 1.0f / 3.0f) * step;
             const float second = ((float)column + 1.0f / 3.0f) * step;
             const float share[3] = {first, second, 1.0f - first - second};
@@ -308,7 +320,7 @@ static void add_colors(const Work* work, const int32_t corners[3], const WSModMo
             look_up(textures, side, here.picture, here.shares, seen);
             for (size_t c = 0; c < 3; c++) {
                 Point* point = &work->points[corners[c]];
-                const float weight = share[c] * share[c] * surface;
+                const float weight = share[c] * share[c] * part;
                 for (size_t i = 0; i < 3; i++) {
                     point->color[i] += weight * seen[i] * here.color[i] * 2.0f;
                 }
@@ -345,11 +357,11 @@ static int compare_places(const void* a, const void* b) {
 /// @param shape   The model's shape.
 /// @param points  Receives them.
 /// @param same    Receives for each of the model's which it is.
-/// @return False if there is no memory.
-static bool join_points(const WSModModelShape* shape, Point* points, int32_t* same) {
+/// @return How many there are; 0 if there is no memory.
+static int32_t join_points(const WSModModelShape* shape, Point* points, int32_t* same) {
     Placed* placed = malloc(shape->point_count * sizeof *placed);
     if (!placed) {
-        return false;
+        return 0;
     }
     for (uint32_t i = 0; i < shape->point_count; i++) {
         memcpy(placed[i].place, shape->points[i].place, sizeof placed[i].place);
@@ -366,7 +378,7 @@ static bool join_points(const WSModModelShape* shape, Point* points, int32_t* sa
         same[placed[i].number] = count - 1;
     }
     free(placed);
-    return true;
+    return count;
 }
 
 /// Whether there is a triangle of the same three points already: many models have each surface twice, once for each
@@ -387,15 +399,32 @@ static bool is_there(const Work* work, const int32_t corners[3]) {
     return false;
 }
 
+/// Adds up the surface of a model's triangles.
+///
+/// @param shape  The model's shape.
+/// @return It.
+static double whole_surface(const WSModModelShape* shape) {
+    double whole = 0.0;
+    for (uint32_t i = 0; i + 3 <= shape->index_count; i += 3) {
+        double normal[3];
+        const uint16_t* corners = &shape->indices[i];
+        whole += faces(shape->points[corners[0]].place, shape->points[corners[1]].place,
+                       shape->points[corners[2]].place, normal) / 2.0;
+    }
+    return whole;
+}
+
 /// Takes the model's triangles over, with their planes and colours.
 ///
 /// @param work      The work; its points are there.
 /// @param shape     The model's shape.
 /// @param textures  Its textures, or nullptr: no colours are taken.
 /// @param side      Their size.
+/// @param most      How many triangles are to be left.
 /// @param same      Which point each of the model's is.
 static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
-                           const int32_t* same) {
+                           const int32_t most, const int32_t* same) {
+    const float usual = textures ? (float)(whole_surface(shape) / most) : 0.0f;
     for (uint32_t part = 0; part < shape->part_count; part++) {
         if (shape->parts[part].layers[0].holes) {
             continue; // moss that hangs down, say: without its holes it would be a board
@@ -417,6 +446,7 @@ static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTe
                 work->twice++;
                 continue;
             }
+            work->surface += surface;
             for (int32_t c = 0; c < 3; c++) {
                 Point* point = &work->points[corners[c]];
                 add_plane(&point->planes, normal, of[0]->place, surface);
@@ -424,7 +454,7 @@ static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTe
                 point->first = work->count * 3 + c;
             }
             if (textures) {
-                add_colors(work, corners, of, textures[part], side, (float)surface);
+                add_colors(work, corners, of, textures[part], side, (float)surface, usual);
             }
             work->count++;
         }
@@ -445,6 +475,25 @@ static uint32_t edge_users(const Work* work, const int32_t a, const int32_t b) {
         users += corners[0] == b || corners[1] == b || corners[2] == b;
     }
     return users;
+}
+
+/// Makes a pair of a point and each it shares a triangle with, once: most are in two of its triangles.
+///
+/// @param work    The work.
+/// @param number  The point.
+/// @param below   Only with those whose numbers are below this.
+static void consider_around(Work* work, const int32_t number, const int32_t below) {
+    work->round++;
+    work->points[number].round = work->round; // not with itself
+    for (int32_t corner = work->points[number].first; corner != NONE; corner = work->next[corner]) {
+        for (size_t c = 0; c < 3 && !work->dead[corner / 3]; c++) {
+            const int32_t other = work->triangles[corner / 3][c];
+            if (other < below && work->points[other].round != work->round) {
+                work->points[other].round = work->round;
+                consider(work, other, number);
+            }
+        }
+    }
 }
 
 /// Goes through all edges: those that only one triangle has are held where they are by a plane that stands on them, and
@@ -470,10 +519,8 @@ static void take_edges(Work* work) {
             add_plane(&b->planes, standing, a->place, length * length * EDGE_COUNTS);
         }
     }
-    for (int32_t i = 0; i < work->count; i++) {
-        for (size_t c = 0; c < 3; c++) {
-            consider(work, work->triangles[i][c], work->triangles[i][(c + 1) % 3]);
-        }
+    for (int32_t i = 0; i < work->point_count; i++) {
+        consider_around(work, i, i);
     }
 }
 
@@ -511,46 +558,7 @@ static void draw_together(Work* work, const Pair* pair) {
             work->living--;
         }
     }
-    for (int32_t corner = into->first; corner != NONE; corner = work->next[corner]) {
-        for (size_t c = 0; c < 3 && !work->dead[corner / 3]; c++) {
-            const int32_t other = work->triangles[corner / 3][c];
-            if (other != pair->into) {
-                consider(work, other, pair->into);
-            }
-        }
-    }
-}
-
-/// Whether a shape is inside out: its surfaces clearly face its middle. A few models are. One that is open, a face of a
-/// cliff say, is neither.
-///
-/// @param work  The work.
-/// @return True if so.
-static bool inside_out(const Work* work) {
-    double middle[3] = {};
-    double facing_out = 0.0;
-    double all = 0.0; // what it would be if all faced straight away from the middle
-    for (int32_t i = 0; i < work->count; i++) {
-        for (size_t c = 0; c < 9 && !work->dead[i]; c++) {
-            middle[c % 3] += (double)work->points[work->triangles[i][c / 3]].place[c % 3] / (3.0 * work->living);
-        }
-    }
-    for (int32_t i = 0; i < work->count; i++) {
-        const int32_t* corners = work->triangles[i];
-        const float* place = work->points[corners[0]].place;
-        double normal[3];
-        const double surface = work->dead[i] ? 0.0 :
-            faces(place, work->points[corners[1]].place, work->points[corners[2]].place, normal);
-        double away[3];
-        double length = 0.0;
-        for (size_t c = 0; c < 3 && surface > 0.0; c++) {
-            away[c] = (double)place[c] - middle[c];
-            facing_out += surface * normal[c] * away[c];
-            length += away[c] * away[c];
-        }
-        all += surface * sqrt(length);
-    }
-    return facing_out < INSIDE_OUT * all;
+    consider_around(work, pair->into, work->point_count);
 }
 
 /// Writes what is left.
@@ -561,11 +569,10 @@ static bool inside_out(const Work* work) {
 static void write_shape(const Work* work, const size_t parts, WSModSimpleShape* out) {
     // of one that has both sides each is there twice, and which was taken does not matter
     const bool two_sided = work->twice > work->count / 2;
-    const bool turn = inside_out(work);
     size_t written = 0;
     for (int32_t i = 0; i < work->count && written < parts * WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         for (size_t c = 0; c < 3 && !work->dead[i]; c++) {
-            const int32_t number = work->triangles[i][turn ? 2 - c : c];
+            const int32_t number = work->triangles[i][c];
             const Point* point = &work->points[number];
             constexpr size_t in_one = WSMOD_SIMPLE_TRIANGLES * 3;
             WSModSimpleCorner* corner = &out[written / in_one].corners[written % in_one];
@@ -586,7 +593,7 @@ static void write_shape(const Work* work, const size_t parts, WSModSimpleShape* 
             const double length = sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
             for (size_t k = 0; k < 3; k++) {
                 const float way_out = length > 0.0 ? (float)(sum[k] / length) : k == 1 ? 1.0f : 0.0f;
-                corner->normal[k] = turn ? -way_out : way_out;
+                corner->normal[k] = way_out;
                 corner->color[k] = point->weight > 0.0f ? point->color[k] / point->weight : 0.5f;
             }
         }
@@ -613,59 +620,103 @@ static bool has_size(const Work* work, const WSModModelShape* shape) {
     return high - low >= LEAST_SIZE * (shape->high - shape->low) && wide >= LEAST_SIZE * shape->wide;
 }
 
-/// Makes room for the work, does it, and gives the room back.
+/// Whether enough of the model's surface is left.
+///
+/// @param work  The work.
+/// @return True if so.
+static bool has_surface(const Work* work) {
+    double left = 0.0;
+    for (int32_t i = 0; i < work->count; i++) {
+        const int32_t* corners = work->triangles[i];
+        double normal[3];
+        left += work->dead[i] ? 0.0 :
+            faces(work->points[corners[0]].place, work->points[corners[1]].place, work->points[corners[2]].place,
+                  normal) / 2.0;
+    }
+    return left >= LEAST_SURFACE * work->surface;
+}
+
+/// Makes room for the work, and begins it.
 ///
 /// @param shape     The model's shape.
 /// @param textures  Its textures, or nullptr: no colours are worked out.
 /// @param side      Their size.
-/// @param parts     Of how many simple shapes it is to be.
-/// @param out       Receives them; nullptr: only to learn whether it can be made.
-/// @return False if there is no memory, or it cannot be made.
-static bool make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side, const size_t parts,
-                 WSModSimpleShape* out) {
-    const int32_t most = (int32_t)(parts * WSMOD_SIMPLE_TRIANGLES);
+/// @param parts     In how many simple shapes it is to have room; without textures it does not matter.
+/// @param work      Receives it. Give it to end_work.
+/// @return False if there is no memory.
+static bool begin_work(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
+                       const size_t parts, Work* work) {
     const size_t triangles = shape->index_count / 3;
     int32_t* same = malloc(shape->point_count * sizeof *same);
-    Work work = {
-            .points = calloc(shape->point_count, sizeof *work.points),
-            .triangles = calloc(triangles, sizeof *work.triangles),
-            .next = calloc(triangles * 3, sizeof *work.next), .dead = calloc(triangles, sizeof *work.dead),
-        };
-    const bool room = same && work.points && work.triangles && work.next && work.dead &&
-        join_points(shape, work.points, same);
-    if (room) {
-        take_triangles(&work, shape, textures, side, same);
-        take_edges(&work);
+    memset(work, 0, sizeof *work);
+    work->points = calloc(shape->point_count, sizeof *work->points);
+    work->triangles = calloc(triangles, sizeof *work->triangles);
+    work->next = calloc(triangles * 3, sizeof *work->next);
+    work->dead = calloc(triangles, sizeof *work->dead);
+    if (same && work->points && work->triangles && work->next && work->dead) {
+        work->point_count = join_points(shape, work->points, same);
     }
-    while (room && work.living > most && work.pair_count > 0 && !work.failed) {
-        const Pair pair = pop(&work);
-        const Point* from = &work.points[pair.from];
-        const Point* into = &work.points[pair.into];
-        if (!from->gone && !into->gone && from->changes == pair.from_changes && into->changes == pair.into_changes) {
-            draw_together(&work, &pair);
-        }
-    }
-    const bool made = room && !work.failed && work.living <= most && has_size(&work, shape);
-    if (made && out) {
-        write_shape(&work, parts, out);
+    if (work->point_count > 0) {
+        take_triangles(work, shape, textures, side, (int32_t)(parts * WSMOD_SIMPLE_TRIANGLES), same);
+        take_edges(work);
     }
     free(same);
-    free(work.points);
-    free(work.triangles);
-    free(work.next);
-    free(work.dead);
-    free(work.pairs);
-    return made;
+    return work->point_count > 0;
+}
+
+/// Draws points together until few enough triangles are left.
+///
+/// @param work   The work.
+/// @param shape  The model's shape.
+/// @param parts  In how many simple shapes they are to have room.
+/// @return False if there is no memory, or it cannot be made.
+static bool make_simple(Work* work, const WSModModelShape* shape, const size_t parts) {
+    const int32_t most = (int32_t)(parts * WSMOD_SIMPLE_TRIANGLES);
+    while (work->living > most && work->pair_count > 0 && !work->failed) {
+        const Pair pair = pop(work);
+        const Point* from = &work->points[pair.from];
+        const Point* into = &work->points[pair.into];
+        if (!from->gone && !into->gone && from->changes == pair.from_changes && into->changes == pair.into_changes) {
+            draw_together(work, &pair);
+        }
+    }
+    return !work->failed && work->living <= most && has_size(work, shape);
+}
+
+/// Gives the room back.
+///
+/// @param work  The work.
+static void end_work(const Work* work) {
+    free(work->points);
+    free(work->triangles);
+    free(work->next);
+    free(work->dead);
+    free(work->pairs);
 }
 
 /// All of it at once.
 bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
                              const size_t parts, WSModSimpleShape* out) {
+    Work work;
     memset(out, 0, parts * sizeof *out);
-    return make(shape, textures, side, parts, out);
+    const bool made = begin_work(shape, textures, side, parts, &work) && make_simple(&work, shape, parts);
+    if (made) {
+        write_shape(&work, parts, out);
+    }
+    end_work(&work);
+    return made;
 }
 
-/// By trying. Where it goes does not depend on its colours.
-bool wsmod_simple_shape_can(const WSModModelShape* shape, const size_t parts) {
-    return make(shape, nullptr, 0, parts, nullptr);
+/// By trying: on the way to the few it comes by the many. Where it goes does not depend on its colours.
+size_t wsmod_simple_shape_fewest(const WSModModelShape* shape, const size_t few, const size_t many) {
+    Work work;
+    size_t fewest = 0;
+    if (begin_work(shape, nullptr, 0, few, &work)) {
+        fewest = make_simple(&work, shape, many) ? many : 0;
+        if (make_simple(&work, shape, few) && has_surface(&work)) {
+            fewest = few;
+        }
+    }
+    end_work(&work);
+    return fewest;
 }

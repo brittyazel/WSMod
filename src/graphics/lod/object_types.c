@@ -5,17 +5,23 @@
 
 #include "object_types.h"
 
+#include "../../utils/text.h"
+
 #include <stddef.h>
 
 /// The endings of files that can be read.
 static constexpr uint16_t MODEL[] = u".m3";
 static constexpr uint16_t BUILDING[] = u".i3";
+static constexpr uint16_t FURNISHED[] = u".dgn";
 
 /// The types; the first that takes a model has it. The folders are the game's own.
 static const WSModObjectType TYPES[] = {
         // buildings, and what else is as large: canyon walls, forts, wrecks. A few lie in the folders of trees and
         // rocks
         {.ending = BUILDING, .folder = u"art\\", .solid = true, .detailed = true},
+        {.ending = FURNISHED, .folder = u"art\\structure\\", .solid = true, .detailed = true},
+        // pieces of buildings: a fort's stairs and walls. Those that are small on the screen need no more than rocks do
+        {.ending = MODEL, .folder = u"art\\structure\\", .solid = true},
         // the sails that stand before windmills
         {.ending = MODEL, .folder = u"\\constructed\\windmill\\", .solid = true, .detailed = true},
         // trees. Pieces of them lie about or are put together to something else, and roots lie flat: they would look
@@ -28,6 +34,10 @@ static const WSModObjectType TYPES[] = {
         // rocks, and what is left of felled trees: solid, wide and low, and seen from above as often as not
         {.ending = MODEL, .folder = u"\\natural\\rock\\", .solid = true},
         {.ending = MODEL, .folder = u"\\natural\\stump\\", .solid = true},
+        // what else was built: signs, ships, tents, bridges, water towers. Most of it is small, and lies about in
+        // yards: only what is seen from afar. Wind that blows around a tower is there as a model of its own
+        {.ending = MODEL, .folder = u"\\prop\\constructed\\", .not_with = u"effects", .solid = true,
+         .least_radius = 12.0f},
     };
 
 /// Whether a name has some text in it, small or large letters.
@@ -38,7 +48,7 @@ static const WSModObjectType TYPES[] = {
 static bool has_text(const uint16_t* name, const uint16_t* text) {
     for (; *name != 0; name++) {
         size_t i = 0;
-        while (text[i] != 0 && (name[i] >= 'A' && name[i] <= 'Z' ? name[i] + ('a' - 'A') : name[i]) == text[i]) {
+        while (text[i] != 0 && wsmod_small_letter(name[i]) == text[i]) {
             i++;
         }
         if (text[i] == 0) {

@@ -13,13 +13,14 @@
 
 /// A type of objects.
 typedef struct {
-    const uint16_t* ending; ///< Of its models' files: that of models, or of buildings (building_shape).
+    const uint16_t* ending; ///< Of its models' files: that of models, or one of buildings' two (building_shape).
     const uint16_t* folder; ///< What the name of its models' files has in it, in small letters.
     const uint16_t* not_with; ///< What it does not have in it; nullptr: anything goes.
     /// Its stand-ins are simple shapes (simple_shape), but for models that cannot be made one; else, and for those,
     /// pictures (model_pictures).
     bool solid;
     bool detailed; ///< These are finer than others': straight edges and thin parts show what is missing.
+    float least_radius; ///< Smaller objects have no stand-in, in metres (model_sizes); 0: all have one.
 } WSModObjectType;
 
 /// Call to learn what type an object is of.

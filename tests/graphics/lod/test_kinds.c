@@ -14,6 +14,7 @@
 #include "graphics/lod/kept_textures.h"
 #include "graphics/lod/kinds.h"
 #include "graphics/lod/model_pictures.h"
+#include "graphics/lod/models_ahead.h"
 #include "graphics/lod/simple_shapes.h"
 #include "platform/clock.h"
 #include "platform/game/game_file.h"
@@ -60,7 +61,10 @@ static atomic_bool g_done; ///< No object changes any more.
 static atomic_bool g_over; ///< The helpers are to end.
 static uint32_t g_pictures[WSMOD_PICTURES + WSMOD_SMALL_KINDS]; ///< Which model's each is, by the main thread.
 static uint32_t g_shapes[WSMOD_SIMPLE_SHAPES];
+static bool g_comes_now; ///< While the next shape is put on the graphics card, another kind comes and is made.
+static Object g_came; ///< It.
 static atomic_size_t g_open; ///< How many files are.
+static atomic_size_t g_models_read; ///< How many models were.
 static atomic_size_t g_wrong; ///< How many textures were not the right one's.
 
 /// Lets the other threads go on for a tenth of a millisecond.
@@ -136,6 +140,7 @@ WSModGameFile wsmod_game_file_open(const uint16_t* name) {
         const WSModGameFile made = {.bytes = letter, .size = 1, .buffer = letter};
         return made;
     }
+    atomic_fetch_add(&g_models_read, 1);
     uint32_t model = 0;
     for (size_t i = 1; name[i] != 0; i++) {
         model = model * 10 + (uint32_t)(name[i] - '0');
@@ -172,8 +177,16 @@ bool wsmod_model_pictures_draw(const size_t first, const size_t across, const WS
     return true;
 }
 
+static void take(Object* object, uint32_t model);
+
 /// The same of simple shapes.
 void wsmod_simple_shapes_put(const size_t first, const WSModSimpleShape* shapes, const size_t count) {
+    if (g_comes_now) {
+        g_comes_now = false;
+        take(&g_came, TREES + 1);
+        while (wsmod_kinds_go_on()) {
+        }
+    }
     float high = 0.0f;
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         high = shapes->corners[i].place[1] > high ? shapes->corners[i].place[1] : high;
@@ -200,14 +213,21 @@ double wsmod_clock_ms(const int64_t ticks) {
 void wsmod_log([[maybe_unused]] const char* format, ...) {
 }
 
-/// Takes an object of a model.
-static void take(Object* object, const uint32_t model) {
-    uint16_t name[8] = {'m'};
+/// Makes a model's name.
+static void make_name(const uint32_t model, uint16_t name[8]) {
     uint32_t left = model;
+    memset(name, 0, 8 * sizeof *name);
+    name[0] = 'm';
     for (size_t i = 4; i > 0; i--) {
         name[i] = (uint16_t)('0' + left % 10);
         left /= 10;
     }
+}
+
+/// Takes an object of a model.
+static void take(Object* object, const uint32_t model) {
+    uint16_t name[8];
+    make_name(model, name);
     const WSModModelPlace place = {.scale = 1.0f, .type = model < TREES ? &TREE : &ROCK};
     WSModModelReach reach = {};
     object->model = model;
@@ -256,8 +276,25 @@ static void* read_objects([[maybe_unused]] void* unused) {
     uint32_t chance = 1;
     const Object* handed = nullptr;
     pass_number_on();
-    for (uint32_t i = 0; i < OBJECTS; i++) {
-        take(&g_objects[i], i * 7 % MODELS);
+    // as squares do it: the models of some objects are read together first, of the last more than there is room for
+    for (uint32_t first = 0; first < OBJECTS;) {
+        const uint32_t end = first < 1200 ? first + 60 : OBJECTS;
+        for (uint32_t i = first; i < end; i++) {
+            uint16_t name[8];
+            const uint32_t model = i * 7 % MODELS;
+            const WSModModelPlace place = {.scale = 1.0f, .type = model < TREES ? &TREE : &ROCK};
+            make_name(model, name);
+            wsmod_kind_announce(name, &place);
+        }
+        const size_t read = atomic_load(&g_models_read);
+        wsmod_models_read_wanted();
+        CHECK(first > 0 || atomic_load(&g_models_read) - read <= 60);
+        for (uint32_t i = first; i < end; i++) {
+            take(&g_objects[i], i * 7 % MODELS);
+        }
+        CHECK(first > 0 || atomic_load(&g_models_read) - read <= 60); // none was read again
+        wsmod_models_forget();
+        first = end;
     }
     for (uint32_t i = 0; i < CHANGES; i++) {
         chance = chance * 1103515245u + 12345u;
@@ -314,6 +351,25 @@ static void draw_frame() {
     atomic_store(&g_is_handed, false);
 }
 
+/// A kind that comes while a frame is being drawn, and is made before that ends, is finished too.
+static void test_comes_while_drawn() {
+    Object first;
+    take(&first, TREES);
+    while (wsmod_kinds_go_on()) {
+    }
+    const struct timespec time = {.tv_nsec = 200000000}; // a frame that took long has time for more than one
+    (void)thrd_sleep(&time, nullptr);
+    g_comes_now = true;
+    wsmod_kinds_frame(1.0f);
+    CHECK(!g_comes_now && g_came.kind > first.kind && g_came.kind != WSMOD_NO_KIND);
+    for (size_t i = 0; i < 3; i++) {
+        wsmod_kinds_frame(1.0f);
+    }
+    CHECK(!wsmod_kinds_loading() && wsmod_kinds_ready()[first.kind] && wsmod_kinds_ready()[g_came.kind]);
+    leave(&first);
+    leave(&g_came);
+}
+
 /// Once no object is left there is room for as many new models as there are numbers.
 static void test_room_again() {
     for (size_t i = 0; i < OBJECTS; i++) {
@@ -325,10 +381,60 @@ static void test_room_again() {
     }
 }
 
+/// An object below its type's least size has no kind, by its model's size times its own.
+static void test_too_small() {
+    static const WSModObjectType sign = {.solid = true, .least_radius = 12.0f};
+    WSModModelReach reach;
+    WSModModelPlace place = {.scale = 5.0f, .type = &sign}; // this model's radius is 1.7 m
+    CHECK(wsmod_kind_for(u"m1000", &place, &reach) == WSMOD_NO_KIND);
+    const size_t read = atomic_load(&g_models_read);
+    CHECK(wsmod_kind_for(u"m1000", &place, &reach) == WSMOD_NO_KIND && atomic_load(&g_models_read) == read);
+    place.scale = 10.0f;
+    const uint32_t kind = wsmod_kind_for(u"m1000", &place, &reach);
+    CHECK(kind != WSMOD_NO_KIND);
+    wsmod_kind_leave(kind);
+    // of two objects one is large enough: a helper reads it once for both
+    place.scale = 4.0f;
+    wsmod_kind_announce(u"m3001", &place);
+    place.scale = 10.0f;
+    wsmod_kind_announce(u"m3001", &place);
+    const size_t before = atomic_load(&g_models_read);
+    CHECK(wsmod_kinds_go_on() && atomic_load(&g_models_read) == before + 1);
+    wsmod_models_read_wanted();
+    const uint32_t large = wsmod_kind_for(u"m3001", &place, &reach);
+    CHECK(large != WSMOD_NO_KIND);
+    place.scale = 4.0f;
+    CHECK(wsmod_kind_for(u"m3001", &place, &reach) == WSMOD_NO_KIND && atomic_load(&g_models_read) == before + 1);
+    wsmod_kind_leave(large);
+    wsmod_models_forget();
+}
+
+/// More models than can be read ahead: the others are read when they are asked for.
+static void test_many_new() {
+    const WSModModelPlace place = {.scale = 1.0f, .type = &ROCK};
+    constexpr uint32_t many = 400;
+    const size_t before = atomic_load(&g_models_read);
+    uint16_t name[8];
+    for (uint32_t i = 0; i < many; i++) {
+        make_name(5000 + i, name);
+        wsmod_kind_announce(name, &place);
+    }
+    wsmod_models_read_wanted();
+    const size_t ahead = atomic_load(&g_models_read) - before;
+    CHECK(ahead > 100 && ahead < many);
+    for (uint32_t i = 0; i < many; i++) {
+        take(&g_objects[i], 5000 + i);
+        CHECK(g_objects[i].kind != WSMOD_NO_KIND);
+    }
+    CHECK(atomic_load(&g_models_read) - before == many);
+    wsmod_models_forget();
+}
+
 /// Runs the threads until all is there, then looks what each object has.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
+    test_comes_while_drawn();
     pthread_t reader;
     pthread_t helpers[HELPERS];
     CHECK(pthread_create(&reader, nullptr, read_objects, nullptr) == 0);
@@ -360,5 +466,7 @@ int main() {
     CHECK(atomic_load(&g_wrong) == 0 && atomic_load(&g_open) == 0);
     wsmod_kinds_rest();
     test_room_again();
+    test_too_small();
+    test_many_new();
     return check_report();
 }
