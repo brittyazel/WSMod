@@ -5,6 +5,7 @@
 
 #include "lod.h"
 
+#include "kinds.h"
 #include "stand_in_drawing.h"
 #include "stand_ins.h"
 
@@ -53,7 +54,7 @@ static void draw(const WSModFarView* land) {
     memcpy(view.middle, land->constants->middle, sizeof view.middle);
     memcpy(view.eye, land->constants->eye, sizeof view.eye);
     memcpy(view.to_clip, land->constants->to_clip, sizeof view.to_clip);
-    wsmod_stand_in_view_sides(&view);
+    wsmod_view_sides(view.to_clip, &view.sides);
     wsmod_stand_ins_choose(&view, &drawn);
     wsmod_stand_in_draw(land, &drawn);
 }
@@ -83,7 +84,7 @@ static void before_present(IDXGISwapChain* swap_chain) {
         wsmod_log("lod: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
     if (g_can_draw) {
-        wsmod_stand_ins_frame(pixels_a_metre(swap_chain));
+        wsmod_kinds_frame(pixels_a_metre(swap_chain));
     }
 }
 
@@ -105,7 +106,7 @@ static void device_lost() {
 /// @return True if some are still to come.
 static bool still_loading() {
     const WSModSquaresThere there = wsmod_map_squares_there();
-    return g_can_draw && !g_off_switch.on && there.known && (!there.all || wsmod_stand_ins_loading());
+    return g_can_draw && !g_off_switch.on && there.known && (!there.all || wsmod_kinds_loading());
 }
 
 static const WSModD3D11Listener LISTENER = {

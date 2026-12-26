@@ -15,7 +15,6 @@
 #include "../../platform/log.h"
 
 #include <math.h>
-#include <stdlib.h>
 
 /// model_pictures.hlsl's cbuffer Picture.
 typedef struct {
@@ -56,19 +55,6 @@ static ID3D11Texture2D* g_drawn;
 static ID3D11RenderTargetView* g_drawn_target;
 static ID3D11ShaderResourceView* g_drawn_view;
 static ID3D11DepthStencilView* g_drawn_depth;
-
-/// Its shape and textures.
-void wsmod_model_kind_free(WSModModelKind* kind) {
-    if (!kind) {
-        return;
-    }
-    wsmod_model_shape_free(&kind->shape);
-    free(kind->simple);
-    for (size_t i = 0; i < WSMOD_MODEL_PARTS * WSMOD_MODEL_LAYERS; i++) {
-        free(kind->textures[i / WSMOD_MODEL_LAYERS][i % WSMOD_MODEL_LAYERS]);
-    }
-    free(kind);
-}
 
 /// Makes an array of pictures.
 ///

@@ -153,7 +153,7 @@ host_tests = [
     ['distance_render/haze', 'graphics/distance_render/test_haze.c',
      files(src / 'graphics/distance_render/haze.c')],
     ['distance_render/land_patches', 'graphics/distance_render/test_land_patches.c',
-     files(src / 'graphics/distance_render/land_patches.c')],
+     files(src / 'graphics/distance_render/land_patches.c', src / 'utils/view_sides.c')],
     ['distance_render/land_ranges', 'graphics/distance_render/test_land_ranges.c',
      files(src / 'graphics/distance_render/land_ranges.c', src / 'platform/game/land_squares.c')],
     ['distance_render/land_pictures', 'graphics/distance_render/test_land_pictures.c',
@@ -173,7 +173,10 @@ host_tests = [
     ['lod/simple_shape', 'graphics/lod/test_simple_shape.c',
      files(src / 'graphics/lod/simple_shape.c')],
     ['lod/stand_in', 'graphics/lod/test_stand_in.c',
-     files(src / 'graphics/lod/stand_in.c')],
+     files(src / 'graphics/lod/stand_in.c', src / 'graphics/lod/forms.c', src / 'utils/view_sides.c')],
+    ['lod/forms', 'graphics/lod/test_forms.c', files(src / 'graphics/lod/forms.c')],
+    ['lod/kind_list', 'graphics/lod/test_kind_list.c',
+     files(src / 'graphics/lod/kind_list.c', src / 'graphics/lod/forms.c')],
     ['game/land_squares', 'platform/game/test_land_squares.c',
      files(src / 'platform/game/land_squares.c')],
     ['lighting/light_balance', 'graphics/lighting/test_light_balance.c',
@@ -241,6 +244,27 @@ foreach t : host_tests
          suite : 'host'
     )
 endforeach
+
+# The code of `lod` that several threads share, with ThreadSanitizer in place of the others, on as much of Windows as
+# tests/support/windows has.
+thread_sanitize = ['-fsanitize=thread', '-g']
+test('lod/kinds', executable(
+         'test_lod_kinds',
+         files('graphics/lod/test_kinds.c', 'support/check.c'),
+         files(
+             src / 'graphics/lod/building_shape.c', src / 'graphics/lod/forms.c', src / 'graphics/lod/kept_textures.c',
+             src / 'graphics/lod/kind_list.c', src / 'graphics/lod/kinds.c', src / 'graphics/lod/model_file.c',
+             src / 'graphics/lod/model_kind.c', src / 'graphics/lod/model_shape.c', src / 'graphics/lod/simple_shape.c',
+             src / 'graphics/lod/stand_in.c', src / 'utils/view_sides.c',
+         ),
+         include_directories : [include_directories('support/windows'), test_inc],
+         native : true,
+         c_args : thread_sanitize + ['-fshort-wchar', '-Wno-format'],
+         link_args : thread_sanitize + ['-lm', '-pthread']
+     ),
+     suite : 'host',
+     timeout : 90
+)
 
 # include/wsmod_api.h, the interface mods are written against, compiles as C17: mods need not be built as C23
 test('include/wsmod_api', executable(

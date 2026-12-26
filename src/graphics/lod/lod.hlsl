@@ -17,6 +17,7 @@ Buffer<float4> shapes : register(t28);
 
 static const float SUN_AROUND = 0.3; // the sun lights them a little past the edge of its side
 static const float LEAST_COVER = 0.25; // a pixel less of which is covered than this has nothing
+static const float FACES_UP = 0.4; // how much a picture's light is that of what faces up, against facing out
 static const float COVER = 1.3; // the smaller sizes of a picture are thinner than the model is
 
 struct Pixel {
@@ -24,7 +25,7 @@ struct Pixel {
     float3 place : TEXCOORD0; // relative to the middle
     float4 picture : TEXCOORD1; // the place on it, and which; and how far across all of a large one it is, 0 to 1
     nointerpolation float3 tint : TEXCOORD2;
-    nointerpolation float2 kind : TEXCOORD3; // its opacity, and how much it faces up
+    nointerpolation float opacity : TEXCOORD3;
     nointerpolation float2 toward : TEXCOORD4; // from it to the camera, along the ground
 };
 
@@ -60,7 +61,7 @@ Pixel stand_in_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
     result.position = float4(dot(to_clip[0], place), dot(to_clip[1], place), along * view.z + view.w, along);
     result.picture = float4(corner.x, 1 - corner.y, kind.y, whole.x);
     result.tint = look.rgb;
-    result.kind = kind.zw;
+    result.opacity = kind.z;
     return result;
 }
 
@@ -90,11 +91,11 @@ float4 stand_in_ps(Pixel pixel) : SV_Target {
 
     const float side = pixel.picture.w * 2 - 1;
     const float front = sqrt(saturate(1 - side * side));
-    const float3 normal = normalize(float3(pixel.toward.y * side + pixel.toward.x * front, pixel.kind.y,
+    const float3 normal = normalize(float3(pixel.toward.y * side + pixel.toward.x * front, FACES_UP,
                                            -pixel.toward.x * side + pixel.toward.y * front));
     const float3 color = seen.rgb / seen.a * pixel.tint * 2 * light_on(normal);
     const float left = land_left(length(pixel.place.xz));
-    return float4(hazy(color, pixel.position, pixel.place), saturate(seen.a * COVER) * pixel.kind.x * left);
+    return float4(hazy(color, pixel.position, pixel.place), saturate(seen.a * COVER) * pixel.opacity * left);
 }
 
 struct SimplePixel {

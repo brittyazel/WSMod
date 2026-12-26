@@ -15,22 +15,19 @@ static constexpr uint16_t BUILDING[] = u".i3";
 static const WSModObjectType TYPES[] = {
         // buildings, and what else is as large: canyon walls, forts, wrecks. A few lie in the folders of trees and
         // rocks
-        {.ending = BUILDING, .folder = u"art\\", .solid = true, .detailed = true, .most_times_wider = 2.0f,
-         .faces_up = 0.4f},
+        {.ending = BUILDING, .folder = u"art\\", .solid = true, .detailed = true},
         // the sails that stand before windmills
-        {.ending = MODEL, .folder = u"\\constructed\\windmill\\", .solid = true, .detailed = true,
-         .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\constructed\\windmill\\", .solid = true, .detailed = true},
         // trees. Pieces of them lie about or are put together to something else, and roots lie flat: they would look
         // wrong standing up
-        {.ending = MODEL, .folder = u"\\natural\\tree\\", .not_with = u"parts", .most_times_wider = 2.0f,
-         .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\tree\\", .not_with = u"parts"},
         // what is lower than trees and seen through as they are
-        {.ending = MODEL, .folder = u"\\natural\\plant\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
-        {.ending = MODEL, .folder = u"\\natural\\bush\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
-        {.ending = MODEL, .folder = u"\\natural\\overgrowth\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\plant\\"},
+        {.ending = MODEL, .folder = u"\\natural\\bush\\"},
+        {.ending = MODEL, .folder = u"\\natural\\overgrowth\\"},
         // rocks, and what is left of felled trees: solid, wide and low, and seen from above as often as not
-        {.ending = MODEL, .folder = u"\\natural\\rock\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
-        {.ending = MODEL, .folder = u"\\natural\\stump\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\rock\\", .solid = true},
+        {.ending = MODEL, .folder = u"\\natural\\stump\\", .solid = true},
     };
 
 /// Whether a name has some text in it, small or large letters.

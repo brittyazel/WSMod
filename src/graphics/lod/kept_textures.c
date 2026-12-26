@@ -5,10 +5,12 @@
 
 #include "kept_textures.h"
 
-#include "model_pictures.h"
+#include "model_kind.h"
 
 #include "../../platform/game/game_file.h"
 #include "../../platform/game/picture_file.h"
+
+#include <windows.h>
 
 #include <stdlib.h>
 #include <string.h>

@@ -1,0 +1,110 @@
+// model_kind.c - see model_kind.h
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "model_kind.h"
+
+#include "building_shape.h"
+#include "kept_textures.h"
+
+#include "../../platform/game/game_file.h"
+#include "../../platform/log.h"
+
+#include <stdlib.h>
+#include <wchar.h>
+
+/// Reads the shape of a building.
+///
+/// @param file  Its file.
+/// @param name  That file's name.
+/// @param look  Which look it has.
+/// @param out   Receives it.
+/// @return False if it cannot be read.
+static bool read_building(const WSModGameFile* file, const uint16_t* name, const uint32_t look, WSModModelShape* out) {
+    uint16_t outside_name[WSMOD_MODEL_NAME_MAX];
+    if (!wsmod_building_outside(file->bytes, file->size, name, outside_name)) {
+        return false;
+    }
+    const WSModGameFile outside = wsmod_game_file_open(outside_name);
+    const bool read = outside.bytes &&
+        wsmod_building_shape_read(file->bytes, file->size, outside.bytes, outside.size, look, out);
+    wsmod_game_file_close(&outside);
+    return read;
+}
+
+/// As a model; what is none can be a building.
+WSModModelKind* wsmod_model_kind_read(const uint16_t* name, const uint32_t look) {
+    WSModModelKind* kind = calloc(1, sizeof *kind);
+    const WSModGameFile file = wsmod_game_file_open(name);
+    const bool read = kind && file.bytes &&
+        (wsmod_model_shape_read(file.bytes, file.size, &kind->shape) ||
+         read_building(&file, name, look, &kind->shape));
+    wsmod_game_file_close(&file);
+    if (!read) {
+        wsmod_log("lod: %ls has no stand-in: its file cannot be read", (const wchar_t*)name);
+        free(kind);
+        return nullptr;
+    }
+    return kind;
+}
+
+/// By trying the two coarsest that its type has.
+WSModForm wsmod_model_kind_coarsest(const WSModModelKind* kind, const WSModObjectType* type) {
+    if (!type->solid) {
+        return WSMOD_FORM_SMALL;
+    }
+    const WSModForm first = type->detailed ? WSMOD_FORM_FINE : WSMOD_FORM_SIMPLE;
+    for (WSModForm form = first; form <= first + 1; form++) {
+        if (wsmod_simple_shape_can(&kind->shape, WSMOD_FORM_ROOMS[form].slots)) {
+            return form;
+        }
+    }
+    return WSMOD_FORM_SMALL;
+}
+
+/// Gives its textures back.
+///
+/// @param kind  The kind.
+static void free_textures(WSModModelKind* kind) {
+    for (size_t i = 0; i < WSMOD_MODEL_PARTS * WSMOD_MODEL_LAYERS; i++) {
+        uint8_t** texture = &kind->textures[i / WSMOD_MODEL_LAYERS][i % WSMOD_MODEL_LAYERS];
+        free(*texture);
+        *texture = nullptr;
+    }
+}
+
+/// What simple shapes were made of is not needed any more.
+bool wsmod_model_kind_make(WSModModelKind* kind, const WSModForm form) {
+    for (size_t part = 0; part < kind->shape.part_count; part++) {
+        for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
+            const uint16_t* texture = kind->shape.parts[part].layers[i].file;
+            kind->textures[part][i] = texture[0] != 0 ? wsmod_kept_texture(texture) : nullptr;
+        }
+    }
+    const WSModFormRoom* room = &WSMOD_FORM_ROOMS[form];
+    if (!room->solid) {
+        return true;
+    }
+    kind->simple = malloc(room->slots * sizeof *kind->simple);
+    const bool made = kind->simple && wsmod_simple_shape_make(&kind->shape, kind->textures, WSMOD_MODEL_TEXTURE_SIDE,
+                                                              room->slots, kind->simple);
+    if (!made) {
+        free(kind->simple);
+        kind->simple = nullptr;
+    }
+    free_textures(kind);
+    wsmod_model_shape_free(&kind->shape);
+    return made;
+}
+
+/// All it still has.
+void wsmod_model_kind_free(WSModModelKind* kind) {
+    if (!kind) {
+        return;
+    }
+    wsmod_model_shape_free(&kind->shape);
+    free(kind->simple);
+    free_textures(kind);
+    free(kind);
+}

@@ -5,6 +5,9 @@
 
 #include "land_patches.h"
 
+#include "../../utils/numbers.h"
+#include "../../utils/view_sides.h"
+
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
@@ -19,67 +22,20 @@ static constexpr int32_t OUTER = 17;
 static constexpr float LOWEST_M = -WSMOD_LAND_LOWEST_M;
 static constexpr float HIGHEST_M = 65535.0f / WSMOD_HEIGHTS_A_METRE - WSMOD_LAND_LOWEST_M;
 
-/// The larger of two numbers. fmaxf is a call to a library, for what else it does with numbers that are none.
+/// Whether a piece of land is outside the picture.
 ///
-/// @param a  One.
-/// @param b  The other.
-/// @return The larger.
-static inline float larger(const float a, const float b) {
-    return a > b ? a : b;
-}
-
-/// The sides of what the camera sees: left, right, below, above and behind. How far inside each a place is, is a sum:
-/// so much for each metre east, up and south, and a start. Below 0 it is past that side.
-#define SIDES 5
-typedef struct {
-    float east[SIDES];
-    float up[SIDES];
-    float south[SIDES];
-    float start[SIDES];
-    float across[SIDES]; ///< And how much further than its middle the best corner of a square is, by half its side.
-} Sides;
-
-/// Finds them: x and y have to be between -w and w, and w in front of the camera.
-///
-/// @param to_clip  From a place to the screen.
-/// @return They.
-static Sides find_sides(const float to_clip[4][4]) {
-    Sides sides;
-    float* const slopes[4] = {sides.east, sides.up, sides.south, sides.start};
-    for (size_t i = 0; i < 4; i++) {
-        const float w = to_clip[3][i];
-        slopes[i][0] = w + to_clip[0][i];
-        slopes[i][1] = w - to_clip[0][i];
-        slopes[i][2] = w + to_clip[1][i];
-        slopes[i][3] = w - to_clip[1][i];
-        slopes[i][4] = w;
-    }
-    for (size_t side = 0; side < SIDES; side++) {
-        sides.across[side] = fabsf(sides.east[side]) + fabsf(sides.south[side]);
-    }
-    return sides;
-}
-
-/// Whether a piece of land is past one of the sides: the corner of the box around it that is furthest inside is.
-///
-/// @param sides  The sides.
+/// @param sides  The view's sides.
 /// @param west   Its north-west corner, relative to the middle.
 /// @param north  The same.
 /// @param side   Its side.
 /// @param low    Its lowest ground, relative to the middle.
 /// @param high   Its highest.
 /// @return True if nothing of it is in the picture.
-static bool out_of_view(const Sides* sides, const float west, const float north, const float side, const float low,
-                        const float high) {
-    const float half = side * 0.5f;
-    const float x = west + half;
-    const float z = north + half;
-    bool out = false;
-    for (size_t i = 0; i < SIDES; i++) {
-        const float level = sides->start[i] + sides->east[i] * x + sides->south[i] * z + sides->across[i] * half;
-        out |= level + larger(sides->up[i] * low, sides->up[i] * high) < 0.0f;
-    }
-    return out;
+static bool out_of_view(const WSModViewSides* sides, const float west, const float north, const float side,
+                        const float low, const float high) {
+    const float min[3] = {west, low, north};
+    const float max[3] = {west + side, high, north + side};
+    return wsmod_view_box_outside(sides, min, max);
 }
 
 /// Whether anything of a patch can be seen. What costs least is asked first.
@@ -90,12 +46,12 @@ static bool out_of_view(const Sides* sides, const float west, const float north,
 /// @param north  The same.
 /// @param side   Its side.
 /// @return True if so.
-static bool can_be_seen(const WSModPatchView* view, const Sides* sides, const float west, const float north,
+static bool can_be_seen(const WSModPatchView* view, const WSModViewSides* sides, const float west, const float north,
                         const float side) {
-    const float nearest_x = larger(larger(west, -(west + side)), 0.0f);
-    const float nearest_z = larger(larger(north, -(north + side)), 0.0f);
-    const float furthest_x = larger(-west, west + side);
-    const float furthest_z = larger(-north, north + side);
+    const float nearest_x = wsmod_larger(wsmod_larger(west, -(west + side)), 0.0f);
+    const float nearest_z = wsmod_larger(wsmod_larger(north, -(north + side)), 0.0f);
+    const float furthest_x = wsmod_larger(-west, west + side);
+    const float furthest_z = wsmod_larger(-north, north + side);
     if (nearest_x * nearest_x + nearest_z * nearest_z > WSMOD_LAND_END_M * WSMOD_LAND_END_M ||
         furthest_x * furthest_x + furthest_z * furthest_z < view->start * view->start) {
         return false;
@@ -127,8 +83,8 @@ static constexpr float STEP_M = 64.0f;
 /// @param patch  The patch.
 /// @return The step.
 static uint32_t step_of(const WSModPatchView* view, const float patch[4]) {
-    const float x = larger(larger(patch[0] - view->eye[0], view->eye[0] - (patch[0] + patch[2])), 0.0f);
-    const float z = larger(larger(patch[1] - view->eye[2], view->eye[2] - (patch[1] + patch[2])), 0.0f);
+    const float x = wsmod_larger(wsmod_larger(patch[0] - view->eye[0], view->eye[0] - (patch[0] + patch[2])), 0.0f);
+    const float z = wsmod_larger(wsmod_larger(patch[1] - view->eye[2], view->eye[2] - (patch[1] + patch[2])), 0.0f);
     const uint32_t step = (uint32_t)(sqrtf(x * x + z * z) / STEP_M);
     return step < STEPS ? step : STEPS - 1;
 }
@@ -142,7 +98,8 @@ size_t wsmod_choose_patches(const WSModPatchView* view, WSModPatches* out) {
     out->inner[1] = north - (float)INNER * LARGE_M;
     out->inner[2] = west + (float)INNER * LARGE_M;
     out->inner[3] = north + (float)INNER * LARGE_M;
-    const Sides sides = find_sides(view->to_clip);
+    WSModViewSides sides;
+    wsmod_view_sides(view->to_clip, &sides);
     float chosen[WSMOD_MOST_PATCHES][4]; // 32 KB
     uint8_t steps[WSMOD_MOST_PATCHES];
     size_t starts[STEPS + 1] = {}; // of the next step, while they are counted

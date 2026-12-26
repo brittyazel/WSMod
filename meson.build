@@ -114,6 +114,7 @@ utils_sources = files(
     'src/utils/shader_scan.c',
     'src/utils/shadow_reach.c',
     'src/utils/text.c',
+    'src/utils/view_sides.c',
     'src/utils/version.c'
 )
 
@@ -223,9 +224,13 @@ graphics_sources = files(
     'src/graphics/lighting/sky_suns.c',
     'src/graphics/lighting/tune_file.c',
     'src/graphics/lod/building_shape.c',
+    'src/graphics/lod/forms.c',
     'src/graphics/lod/kept_textures.c',
+    'src/graphics/lod/kind_list.c',
+    'src/graphics/lod/kinds.c',
     'src/graphics/lod/lod.c',
     'src/graphics/lod/model_file.c',
+    'src/graphics/lod/model_kind.c',
     'src/graphics/lod/model_pictures.c',
     'src/graphics/lod/model_shape.c',
     'src/graphics/lod/object_types.c',

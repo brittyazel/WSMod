@@ -14,6 +14,7 @@
 #include "placed_models.h"
 
 #include "../../platform/game/object_solid.h"
+#include "../../utils/view_sides.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -39,8 +40,10 @@ typedef struct {
     float turn[4];
     float scale;
     float tint[3];
-    float faces_up; ///< Its type's.
-    uint32_t kind; ///< Its number says too in which form it is drawn (lod_sizes.h).
+    uint32_t kind;
+    uint32_t slot; ///< The first of its kind's, among all pictures or all simple shapes (forms).
+    uint16_t slots; ///< How many follow each other.
+    bool solid; ///< They are simple shapes.
 } WSModStandIn;
 
 /// One that is drawn, as lod.hlsl reads it.
@@ -50,7 +53,7 @@ typedef struct {
     float half;
     float picture; ///< Its place among all pictures, those from all sides counted.
     float opacity;
-    float faces_up;
+    float unused;
     float tint[3];
     float part; ///< 0: it is all of it; else 1 and so many more: a part of a large one, row by row from above.
 } WSModStandInDrawn;
@@ -98,15 +101,8 @@ typedef struct {
     WSModStandInHidden* hidden;
     const uint8_t* scene; ///< Handed to it.
     const bool* ready; ///< For each kind whether it can be drawn.
-    /// The sides of the picture and what is behind the camera (wsmod_stand_in_view_sides): so many metres is a place
-    /// inside of each, by its way from the middle times the first three and the last one added.
-    float sides[5][4];
+    WSModViewSides sides; ///< Of to_clip.
 } WSModStandInView;
-
-/// Call once the rest of a view is filled in, to work its sides out.
-///
-/// @param view  The view.
-void wsmod_stand_in_view_sides(WSModStandInView* view);
 
 /// Call to learn how large an object is.
 ///

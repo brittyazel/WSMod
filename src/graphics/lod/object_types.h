@@ -20,8 +20,6 @@ typedef struct {
     /// pictures (model_pictures).
     bool solid;
     bool detailed; ///< These are finer than others': straight edges and thin parts show what is missing.
-    float most_times_wider; ///< As a picture: what is wider to one side than so many times its height has none.
-    float faces_up; ///< As a picture: how much it faces up, against how much it faces out, for its light.
 } WSModObjectType;
 
 /// Call to learn what type an object is of.

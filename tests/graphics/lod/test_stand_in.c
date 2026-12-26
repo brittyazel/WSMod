@@ -14,14 +14,14 @@
 /// The kinds: the first picture and the second simple shape are ready, those next to them are not.
 static constexpr uint32_t PICTURE = 0;
 static constexpr uint32_t LARGE = WSMOD_PICTURE_KINDS + 3;
-static constexpr uint32_t SMALL = WSMOD_FIRST_SMALL_KIND + 5;
-static constexpr uint32_t SIMPLE = WSMOD_SOLID_KINDS + 1;
-static constexpr uint32_t FINE = WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + 2;
-static constexpr uint32_t FINEST = WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS + 3;
+static constexpr uint32_t SMALL = WSMOD_PICTURE_KINDS + WSMOD_LARGE_KINDS + 5;
+static constexpr uint32_t SIMPLE = WSMOD_PICTURE_KINDS + WSMOD_LARGE_KINDS + WSMOD_SMALL_KINDS + 1;
+static constexpr uint32_t FINE = SIMPLE - 1 + WSMOD_SIMPLE_KINDS + 2;
+static constexpr uint32_t FINEST = FINE - 2 + WSMOD_FINE_KINDS + 3;
 static const bool READY[WSMOD_ALL_KINDS] = {
         [PICTURE] = true, [LARGE] = true, [SMALL] = true, [SIMPLE] = true, [FINE] = true, [FINEST] = true,
     };
-static const WSModObjectType TYPE = {.most_times_wider = 2.0f, .faces_up = 0.7f};
+static const WSModObjectType TYPE = {};
 static const WSModModelReach REACH = {
         .min = {-4.0f, -1.0f, -2.0f}, .max = {3.0f, 19.0f, 2.0f}, .low = -1.0f, .high = 19.0f, .wide = 4.0f,
     };
@@ -53,7 +53,7 @@ static WSModStandInView ahead() {
             .to_clip = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {}, {0.0f, 0.0f, 1.0f, 0.0f}},
             .far_m = 2000.0f, .solid = solid, .hidden = hidden, .scene = SCENE, .ready = READY,
         };
-    wsmod_stand_in_view_sides(&view);
+    wsmod_view_sides(view.to_clip, &view.sides);
     return view;
 }
 
@@ -117,7 +117,7 @@ static void test_chosen() {
     const WSModStandInDrawn* first = &g_drawn.pictures[0];
     CHECK(first->foot[0] == 0.0f && near(first->foot[1], 8.0f, 0.01f) && first->foot[2] == 1000.0f);
     CHECK(first->opacity == 1.0f && first->half == 8.0f && first->height == 40.0f && first->tint[1] == 0.2f);
-    CHECK(first->faces_up == 0.7f && g_drawn.pictures[1].foot[0] == 1005.0f);
+    CHECK(g_drawn.pictures[1].foot[0] == 1005.0f);
 }
 
 /// It goes as the game's own comes, and stays whole until that is half there.
