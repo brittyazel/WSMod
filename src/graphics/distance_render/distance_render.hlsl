@@ -1,9 +1,8 @@
 // distance_render.hlsl - the land behind the view distance, of the ground it is made of (see far_land.h)
 //
-// Three passes, one after the other, once the detailed world is lit (land_drawing). nearer_ps prepares a depth, so that
-// what the detailed world hides is not worked out; land_vs and land_ps draw the land against it, into a picture of its
-// own, from where the detailed world starts to fade; blend_ps lays that picture where nothing else is, and over the
-// detailed world where it fades.
+// Drawn twice, once the detailed world is lit (land_drawing). First only its depth, by land_vs alone, so that then
+// land_ps works out each pixel once, for the nearest land there: over the light where nothing solid is, and over the
+// detailed world where that fades.
 //
 // Build: tools/build_shaders.py
 //
@@ -40,9 +39,7 @@ Texture2D<float4> cell_shares : register(t22);
 Texture2D<float4> ground_tint : register(t23);
 Texture2DArray<float4> layers : register(t24);
 Texture2D<float> world_depth : register(t25); // the detailed world's
-Texture2D<float4> land_seen : register(t26); // what land_ps drew
-Texture2D<float> land_depth : register(t27); // and its depth
-Texture2D<float4> sky_picture : register(t28); // blurred: the haze takes its colour from it
+Texture2D<float4> sky_picture : register(t26); // blurred: the haze takes its colour from it
 SamplerState wrapped : register(s14); // anisotropic
 SamplerState wrapped_smooth : register(s15);
 
@@ -94,14 +91,13 @@ float3 layer(uint slot, float2 at, float2 across, float2 down) {
 // The ground's colour, mixed as the game mixes it close by. On steep land its textures are seen from the side: from
 // above they would be drawn out down the slope.
 //
+// across, down  How far apart in the world two pixels are, side by side and one below the other.
+//
 // Returns no opacity where there is no ground.
-float4 ground(float2 at, float up, float3 n, float wide) {
+float4 ground(float2 at, float up, float3 n, float wide, float3 across, float3 down) {
     const float2 place = (at / SQUARE_M + WSMOD_MIDDLE_SQUARE) / SQUARES;
-    const float2 across = ddx(at);
-    const float2 down = ddy(at);
-    const float up_across = ddx(up);
-    const float up_down = ddy(up);
-    const float4 tint = ground_tint.Sample(wrapped, place);
+    const float4 tint = ground_tint.SampleGrad(wrapped, place, across.xz / (SQUARES * SQUARE_M),
+                                               down.xz / (SQUARES * SQUARE_M));
 
     const float2 cell = frac(place) * SQUARES * SQUARE_CELLS;
     const uint4 slots = cells.Load(int3(int2(cell), 0));
@@ -132,16 +128,16 @@ float4 ground(float2 at, float up, float3 n, float wide) {
             float3 seen = 0;
             float all_sides = 0;
             [branch] if (side.y > LEAST_SHARE) {
-                seen += layer(slots[i], at, across, down) * side.y;
+                seen += layer(slots[i], at, across.xz, down.xz) * side.y;
                 all_sides += side.y;
             }
             [branch] if (side.x > LEAST_SHARE) {
-                seen += layer(slots[i], float2(at.y, up), float2(across.y, up_across), float2(down.y, up_down)) *
+                seen += layer(slots[i], float2(at.y, up), across.zy, down.zy) *
                     side.x;
                 all_sides += side.x;
             }
             [branch] if (side.z > LEAST_SHARE) {
-                seen += layer(slots[i], float2(at.x, up), float2(across.x, up_across), float2(down.x, up_down)) *
+                seen += layer(slots[i], float2(at.x, up), across.xy, down.xy) *
                     side.z;
                 all_sides += side.z;
             }
@@ -162,17 +158,18 @@ float land_left(float distance) {
 
 // The land at a pixel.
 //
-// place  Where it is, relative to the middle.
+// place         Where it is, relative to the middle.
+// across, down  As for ground.
 //
 // Returns its colour; no opacity where there is no ground, or none to be drawn.
-float4 land(float4 position, float3 place) {
+float4 land(float4 position, float3 place, float3 across, float3 down) {
     const float2 way = place.xz;
     const float2 in_sky = (position.xy - 0.5) * to_picture.xy + to_picture.zw;
     const float4 behind = sky_picture.SampleLevel(wrapped_smooth, in_sky, 0);
     const float2 at = middle.xz + way;
-    const float wide = max(max(length(ddx(way)), length(ddy(way))), HEIGHT_M);
+    const float wide = max(max(length(across.xz), length(down.xz)), HEIGHT_M);
     const float3 normal = facing(at, wide);
-    const float4 earth = ground(at, place.y + middle.y, normal, wide);
+    const float4 earth = ground(at, place.y + middle.y, normal, wide, across, down);
     const float3 seen = float3(dot(light_axes[0].xyz, normal), dot(light_axes[1].xyz, normal),
                                dot(light_axes[2].xyz, normal));
     const float3 light = sky_light(seen) * WSMOD_MATERIAL_SKY +
@@ -196,6 +193,7 @@ float corner_height(float2 way) {
 struct LandPixel {
     float4 position : SV_Position;
     float3 place : TEXCOORD0; // relative to the middle
+    float2 inside : SV_ClipDistance0; // how far it is from where the land starts and from where it ends
 };
 
 // A patch's corners, from the north-west, row by row.
@@ -222,15 +220,9 @@ LandPixel land_vs(uint id : SV_VertexID, uint patch_number : SV_InstanceID) {
     const float along = dot(to_clip[3], place);
     result.position = float4(dot(to_clip[0], place), dot(to_clip[1], place), along * view.z + view.w, along);
     result.place = place.xyz;
+    const float distance = length(way);
+    result.inside = float2(distance - screen.z, END_M - distance);
     return result;
-}
-
-float4 land_ps(LandPixel pixel) : SV_Target {
-    const float distance = length(pixel.place.xz);
-    clip(float2(distance - screen.z, END_M - distance));
-    const float4 color = land(pixel.position, pixel.place);
-    clip(color.a - LEAST_OPACITY);
-    return color;
 }
 
 // How far along the view something is, in metres.
@@ -250,27 +242,17 @@ float3 place_of(float2 position, float depth) {
         axes[2].xyz);
 }
 
-// The depth to draw the land against: the detailed world's where it does not fade.
-float nearer_ps(float4 position : SV_Position) : SV_Depth {
-    const float depth = world_depth.Load(int3(position.xy, 0));
-    return depth < 1 && length(place_of(position.xy, depth).xz) < screen.z ? depth : 1;
-}
-
-// Drawn with its opacity, over the sky and over the lit world. Of the world only the ground, and what is inside it,
+// How much of the land there is over what the detailed world has at a pixel. Only the ground, and what is inside it,
 // goes over into the far land: a tree half gone is a ghost, and the game fades what stands on the ground out by itself,
 // over the last few metres.
-float4 blend_ps(float4 position : SV_Position) : SV_Target {
-    const float depth = world_depth.Load(int3(position.xy, 0));
-    const float3 way = place_of(position.xy, depth);
-    const float fading = depth < 1 ? smoothstep(screen.z, screen.w, length(way.xz)) : 1;
-    [branch] if (fading < LEAST_OPACITY) { // most of the screen: the rest is not worked out there
-        discard;
+//
+// depth  The detailed world's there, less than 1.
+// along  How far along the view the land is, in metres.
+float over_world(float2 position, float depth, float along) {
+    const float3 way = place_of(position, depth);
+    const float fading = smoothstep(screen.z, screen.w, length(way.xz));
+    [branch] if (fading < LEAST_OPACITY) { // most of what is hidden: the rest is not worked out there
         return 0;
-    }
-    const float4 color = land_seen.Load(int3(position.xy, 0));
-    [branch] if (depth >= 1) {
-        clip(color.a - LEAST_OPACITY);
-        return color;
     }
     const float2 at = middle.xz + way.xz;
     const float above = way.y + middle.y - (height(at, 0) - WSMOD_LAND_LOWEST_M);
@@ -278,9 +260,21 @@ float4 blend_ps(float4 position : SV_Position) : SV_Target {
     const float on_ground = 1 - smoothstep(ON_GROUND_M.x, ON_GROUND_M.y, off_ground);
     // a large thing is drawn when its nearest edge is in reach, the ground around the rest of it is not: a fortress in
     // a mountain showed through it
-    const float behind = metres_along(depth) - metres_along(land_depth.Load(int3(position.xy, 0)));
-    const float inside = smoothstep(INSIDE_M.x, INSIDE_M.y, behind);
-    const float share = fading * color.a * max(on_ground, inside);
-    clip(share - LEAST_OPACITY);
-    return float4(color.rgb, share);
+    const float inside = smoothstep(INSIDE_M.x, INSIDE_M.y, metres_along(depth) - along);
+    return fading * max(on_ground, inside);
+}
+
+// Drawn with its opacity, over the sky and over the lit world.
+float4 land_ps(LandPixel pixel) : SV_Target {
+    const float3 across = ddx(pixel.place);
+    const float3 down = ddy(pixel.place);
+    const float depth = world_depth.Load(int3(pixel.position.xy, 0));
+    const float share = depth < 1 ? over_world(pixel.position.xy, depth, metres_along(pixel.position.z)) : 1;
+    [branch] if (share < LEAST_OPACITY) {
+        discard;
+        return 0;
+    }
+    const float4 color = land(pixel.position, pixel.place, across, down);
+    clip(color.a * share - LEAST_OPACITY);
+    return float4(color.rgb, color.a * share);
 }

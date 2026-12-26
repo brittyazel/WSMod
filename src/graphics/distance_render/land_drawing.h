@@ -1,8 +1,7 @@
-// land_drawing - the passes that draw the far land
+// land_drawing - the two passes that draw the far land
 //
-// Three, one after the other, over the finished light of the world: the depth of the detailed world where that does not
-// fade; the land against it, into a picture of its own; and that picture over the light, where nothing else is and
-// where the detailed world's ground fades (distance_render.hlsl). Only on the thread that renders.
+// Over the finished light of the world: the land's depth alone, then the land, each pixel once, where nothing solid is
+// and where the detailed world's ground fades (distance_render.hlsl). Only on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -53,7 +52,7 @@ typedef struct {
 /// Call to draw the land.
 ///
 /// @param drawing  With what; some of its constants are filled in.
-/// @return False if a picture as large as the world's cannot be made (logged once a size).
+/// @return False if a depth as large as the world's cannot be made (logged once a size).
 [[nodiscard]] bool wsmod_land_draw(WSModLandDrawing* drawing);
 
 #endif

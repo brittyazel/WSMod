@@ -29,35 +29,27 @@ static constexpr UINT CONSTANTS_SLOT = 11;
 static constexpr UINT SAMPLERS_SLOT = 14;
 static constexpr UINT GROUND_SLOT = 20;
 static constexpr UINT WORLD_DEPTH_SLOT = 25;
-static constexpr UINT LAND_SLOT = 26;
-static constexpr UINT LAND_DEPTH_SLOT = 27;
-static constexpr UINT SKY_SLOT = 28;
+static constexpr UINT SKY_SLOT = 26;
 
 /// A patch has so many corners in each direction, and two triangles for each of its steps.
 #define PATCH_CORNERS (WSMOD_PATCH_STEPS + 1)
 #define PATCH_INDICES (WSMOD_PATCH_STEPS * WSMOD_PATCH_STEPS * 6)
 
-/// The pixel shaders, in the order they are used in.
-typedef enum { SHADER_NEARER, SHADER_LAND, SHADER_BLEND, SHADERS } Shader;
-
 static ID3D11DeviceContext* g_context; ///< The game's immediate context, which it keeps for as long as it runs.
 static ID3D11DeviceContext1* g_context1;
 static WSModD3D11Fullscreen g_fullscreen;
 static ID3D11VertexShader* g_land_vertex;
-static ID3D11PixelShader* g_shaders[SHADERS];
+static ID3D11PixelShader* g_land_pixel;
 static ID3D11Buffer* g_constants;
 static ID3D11Buffer* g_patches;
 static ID3D11Buffer* g_corners; ///< Which corners a patch's triangles have.
 static ID3D11SamplerState* g_samplers[2];
-static ID3D11DepthStencilState* g_always; ///< Writes the depth whatever there is.
 static ID3D11DepthStencilState* g_nearest; ///< Draws what is nearer, and writes its depth.
+static ID3D11DepthStencilState* g_same; ///< Draws what has the depth that is there.
 static ID3D11BlendState* g_blending; ///< Over what is there; the alpha is 1 where the land is whole.
 
-// The land's picture and its depth, as large as the world's, and a view of the world's depth.
-static ID3D11RenderTargetView* g_picture_target;
-static ID3D11ShaderResourceView* g_picture;
-static ID3D11DepthStencilView* g_picture_depth;
-static ID3D11ShaderResourceView* g_picture_depth_view;
+// The land's depth, as large as the world's, and a view of the world's.
+static ID3D11DepthStencilView* g_land_depth;
 static ID3D11ShaderResourceView* g_world_depth;
 static UINT g_width;
 static UINT g_height;
@@ -120,14 +112,15 @@ static HRESULT make_states(ID3D11Device* device) {
         hr = ID3D11Device_CreateSamplerState(device, &sampler, &g_samplers[1]);
     }
     D3D11_DEPTH_STENCIL_DESC depth = {
-            .DepthEnable = TRUE, .DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL, .DepthFunc = D3D11_COMPARISON_ALWAYS,
+            .DepthEnable = TRUE, .DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL, .DepthFunc = D3D11_COMPARISON_LESS,
         };
     if (SUCCEEDED(hr)) {
-        hr = ID3D11Device_CreateDepthStencilState(device, &depth, &g_always);
-    }
-    depth.DepthFunc = D3D11_COMPARISON_LESS;
-    if (SUCCEEDED(hr)) {
         hr = ID3D11Device_CreateDepthStencilState(device, &depth, &g_nearest);
+    }
+    depth.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    depth.DepthFunc = D3D11_COMPARISON_EQUAL;
+    if (SUCCEEDED(hr)) {
+        hr = ID3D11Device_CreateDepthStencilState(device, &depth, &g_same);
     }
     D3D11_BLEND_DESC blend = {};
     blend.RenderTarget[0].BlendEnable = TRUE;
@@ -144,19 +137,8 @@ static HRESULT make_states(ID3D11Device* device) {
     return hr;
 }
 
-/// A pixel shader's bytecode.
-typedef struct {
-    const void* bytecode;
-    size_t size;
-} ShaderCode;
-
 /// Shaders, buffers and states.
 bool wsmod_land_drawing_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
-    const ShaderCode codes[SHADERS] = {
-            [SHADER_NEARER] = {distance_render_nearer_ps, sizeof distance_render_nearer_ps},
-            [SHADER_LAND] = {distance_render_land_ps, sizeof distance_render_land_ps},
-            [SHADER_BLEND] = {distance_render_blend_ps, sizeof distance_render_blend_ps},
-        };
     g_context = immediate;
     g_context1 = wsmod_d3d11_context1(immediate);
     HRESULT hr = wsmod_d3d11_fullscreen_make(device, &g_fullscreen) ? S_OK : E_FAIL;
@@ -164,8 +146,9 @@ bool wsmod_land_drawing_init(ID3D11Device* device, ID3D11DeviceContext* immediat
         hr = wsmod_d3d11_create_vertex_shader(device, distance_render_land_vs, sizeof distance_render_land_vs,
                                               &g_land_vertex);
     }
-    for (size_t i = 0; i < SHADERS && SUCCEEDED(hr); i++) {
-        hr = wsmod_d3d11_create_pixel_shader(device, codes[i].bytecode, codes[i].size, &g_shaders[i]);
+    if (SUCCEEDED(hr)) {
+        hr = wsmod_d3d11_create_pixel_shader(device, distance_render_land_ps, sizeof distance_render_land_ps,
+                                             &g_land_pixel);
     }
     if (SUCCEEDED(hr)) {
         hr = make_buffer(device, sizeof(WSModLandConstants), &g_constants);
@@ -203,49 +186,31 @@ static HRESULT view_depth(ID3D11Device* device, ID3D11Texture2D* texture, const 
     return ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)texture, &desc, &g_world_depth);
 }
 
-/// Makes the land's picture and its depth.
+/// Makes the land's depth.
 ///
 /// @param device  The device.
 /// @return What Direct3D returned.
-static HRESULT make_picture(ID3D11Device* device) {
-    WSMOD_RELEASE_CLEAR(g_picture_target);
-    WSMOD_RELEASE_CLEAR(g_picture);
-    WSMOD_RELEASE_CLEAR(g_picture_depth);
-    WSMOD_RELEASE_CLEAR(g_picture_depth_view);
-    if (!wsmod_d3d11_make_drawn(device, DXGI_FORMAT_R16G16B16A16_FLOAT, g_width, g_height, &g_picture_target,
-                                &g_picture)) {
-        return E_FAIL;
-    }
+static HRESULT make_depth(ID3D11Device* device) {
+    WSMOD_RELEASE_CLEAR(g_land_depth);
     const D3D11_TEXTURE2D_DESC desc = {
-            .Width = g_width, .Height = g_height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R32_TYPELESS,
-            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
-            .BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE,
-        };
-    const D3D11_DEPTH_STENCIL_VIEW_DESC target_desc = {
-            .Format = DXGI_FORMAT_D32_FLOAT, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D,
-        };
-    const D3D11_SHADER_RESOURCE_VIEW_DESC view_desc = {
-            .Format = DXGI_FORMAT_R32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
-            .Texture2D = {.MipLevels = 1},
+            .Width = g_width, .Height = g_height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_D32_FLOAT,
+            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_DEPTH_STENCIL,
         };
     ID3D11Texture2D* depth = nullptr;
     HRESULT hr = wsmod_d3d11_create_texture_2d(device, &desc, nullptr, &depth);
     if (SUCCEEDED(hr)) {
-        hr = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource*)depth, &target_desc, &g_picture_depth);
-    }
-    if (SUCCEEDED(hr)) {
-        hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)depth, &view_desc, &g_picture_depth_view);
+        hr = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource*)depth, nullptr, &g_land_depth);
     }
     WSMOD_RELEASE(depth);
     return hr;
 }
 
-/// Has the picture as large as the world's, and a view of its depth, unless they are there already.
+/// Has the land's depth as large as the world's, and a view of its depth, unless they are there already.
 ///
 /// @param depth    The world's depth.
 /// @param desc     What it is like.
 /// @return False if they cannot be made (logged once a size).
-static bool fit_picture(ID3D11Texture2D* depth, const D3D11_TEXTURE2D_DESC* desc) {
+static bool fit_depths(ID3D11Texture2D* depth, const D3D11_TEXTURE2D_DESC* desc) {
     const bool fits = desc->Width == g_width && desc->Height == g_height;
     if (fits && (g_failed || wsmod_d3d11_view_is_of((ID3D11View*)g_world_depth, depth))) {
         return !g_failed;
@@ -257,12 +222,12 @@ static bool fit_picture(ID3D11Texture2D* depth, const D3D11_TEXTURE2D_DESC* desc
     ID3D11DeviceContext_GetDevice(g_context, &device);
     HRESULT hr = view_depth(device, depth, desc->Format);
     if (SUCCEEDED(hr) && !fits) {
-        hr = make_picture(device);
+        hr = make_depth(device);
     }
     WSMOD_RELEASE(device);
     g_failed = FAILED(hr);
     if (g_failed) {
-        wsmod_log("distance_render: could not make the far land's picture (%ux%u, 0x%08lx): there is none",
+        wsmod_log("distance_render: could not make the far land's depth (%ux%u, 0x%08lx): there is none",
                   g_width, g_height, (unsigned long)hr);
     }
     return !g_failed;
@@ -284,10 +249,13 @@ static bool write_buffer(ID3D11Buffer* buffer, const void* data, const size_t si
     return true;
 }
 
-/// Binds what the shaders of all three passes read. Nothing else has those registers.
+/// Binds what the land's shaders read. Nothing else has those registers.
 ///
 /// @param drawing  What the land is drawn with.
 static void bind_inputs(const WSModLandDrawing* drawing) {
+    ID3D11DeviceContext_VSSetConstantBuffers(g_context, PATCHES_SLOT, 1, &g_patches);
+    ID3D11DeviceContext_VSSetConstantBuffers(g_context, CONSTANTS_SLOT, 1, &g_constants);
+    ID3D11DeviceContext_VSSetShaderResources(g_context, GROUND_SLOT, 1, &drawing->ground[WSMOD_GROUND_HEIGHTS]);
     ID3D11DeviceContext_PSSetConstantBuffers(g_context, CONSTANTS_SLOT, 1, &g_constants);
     ID3D11DeviceContext_PSSetSamplers(g_context, SAMPLERS_SLOT, 2, g_samplers);
     ID3D11DeviceContext_PSSetShaderResources(g_context, GROUND_SLOT, WSMOD_GROUND_TEXTURES, drawing->ground);
@@ -295,59 +263,39 @@ static void bind_inputs(const WSModLandDrawing* drawing) {
     ID3D11DeviceContext_PSSetShaderResources(g_context, SKY_SLOT, 1, &drawing->sky);
 }
 
-/// Unbinds the textures that are drawn into elsewhere: a target cannot be bound as a texture too.
-static void unbind_inputs() {
-    ID3D11ShaderResourceView* const nothing[4] = {}; // from the world's depth to the sky's picture
-    static_assert(SKY_SLOT - WORLD_DEPTH_SLOT == 3);
-    ID3D11DeviceContext_PSSetShaderResources(g_context, WORLD_DEPTH_SLOT, 4, nothing);
-}
-
-/// Draws the patches.
+/// Draws the patches twice: their depth, then what is nearest at each pixel over the light.
 ///
 /// @param drawing  What the land is drawn with.
-static void draw_patches(const WSModLandDrawing* drawing) {
+static void draw_passes(const WSModLandDrawing* drawing) {
     ID3D11Buffer* game_indices = nullptr; // the pass state does not have them
     DXGI_FORMAT game_format = DXGI_FORMAT_UNKNOWN;
     UINT game_offset = 0;
     ID3D11DeviceContext_IAGetIndexBuffer(g_context, &game_indices, &game_format, &game_offset);
+    constexpr FLOAT none[4] = {};
+    const UINT count = (UINT)drawing->patch_count;
+    // the targets first: the world's depth is one of the game's, and is read here
+    wsmod_d3d11_set_targets(g_context, 0, nullptr, g_land_depth);
+    ID3D11DeviceContext_ClearDepthStencilView(g_context, g_land_depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
+    bind_inputs(drawing);
+    wsmod_d3d11_fullscreen_bind(g_context, &g_fullscreen, g_width, g_height); // but for its vertex shader
     ID3D11DeviceContext_IASetIndexBuffer(g_context, g_corners, DXGI_FORMAT_R16_UINT, 0);
-    ID3D11DeviceContext_VSSetConstantBuffers(g_context, PATCHES_SLOT, 1, &g_patches);
-    ID3D11DeviceContext_VSSetConstantBuffers(g_context, CONSTANTS_SLOT, 1, &g_constants);
-    ID3D11DeviceContext_VSSetShaderResources(g_context, GROUND_SLOT, 1, &drawing->ground[WSMOD_GROUND_HEIGHTS]);
     ID3D11DeviceContext_VSSetShader(g_context, g_land_vertex, nullptr, 0);
-    ID3D11DeviceContext_PSSetShader(g_context, g_shaders[SHADER_LAND], nullptr, 0);
-    wsmod_d3d11_draw_indexed_instanced(g_context, PATCH_INDICES, (UINT)drawing->patch_count);
+    ID3D11DeviceContext_PSSetShader(g_context, nullptr, nullptr, 0);
+    ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_nearest, 0);
+    wsmod_d3d11_draw_indexed_instanced(g_context, PATCH_INDICES, count);
+
+    wsmod_d3d11_set_targets(g_context, 1, &drawing->light, g_land_depth);
+    ID3D11DeviceContext_PSSetShader(g_context, g_land_pixel, nullptr, 0);
+    ID3D11DeviceContext_OMSetBlendState(g_context, g_blending, none, 0xffffffff);
+    ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_same, 0);
+    wsmod_d3d11_draw_indexed_instanced(g_context, PATCH_INDICES, count);
+
+    // the world's depth and the sky's picture are drawn into again: a target cannot be bound as a texture too
+    ID3D11ShaderResourceView* const nothing[2] = {};
+    static_assert(SKY_SLOT - WORLD_DEPTH_SLOT == 1);
+    ID3D11DeviceContext_PSSetShaderResources(g_context, WORLD_DEPTH_SLOT, 2, nothing);
     ID3D11DeviceContext_IASetIndexBuffer(g_context, game_indices, game_format, game_offset);
     WSMOD_RELEASE(game_indices);
-}
-
-/// The three passes.
-///
-/// @param drawing  What the land is drawn with.
-static void draw_passes(const WSModLandDrawing* drawing) {
-    constexpr FLOAT none[4] = {};
-    // the targets first: the world's depth is one of the game's, and is read here
-    wsmod_d3d11_set_targets(g_context, 0, nullptr, g_picture_depth);
-    bind_inputs(drawing);
-    wsmod_d3d11_fullscreen_bind(g_context, &g_fullscreen, g_width, g_height);
-    ID3D11DeviceContext_OMSetBlendState(g_context, nullptr, none, 0xffffffff);
-    ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_always, 0);
-    ID3D11DeviceContext_PSSetShader(g_context, g_shaders[SHADER_NEARER], nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(g_context);
-
-    ID3D11DeviceContext_ClearRenderTargetView(g_context, g_picture_target, none);
-    wsmod_d3d11_set_targets(g_context, 1, &g_picture_target, g_picture_depth);
-    ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_nearest, 0);
-    draw_patches(drawing);
-
-    wsmod_d3d11_set_targets(g_context, 1, &drawing->light, nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(g_context, LAND_SLOT, 1, &g_picture);
-    ID3D11DeviceContext_PSSetShaderResources(g_context, LAND_DEPTH_SLOT, 1, &g_picture_depth_view);
-    wsmod_d3d11_fullscreen_bind(g_context, &g_fullscreen, g_width, g_height);
-    ID3D11DeviceContext_OMSetBlendState(g_context, g_blending, none, 0xffffffff);
-    ID3D11DeviceContext_PSSetShader(g_context, g_shaders[SHADER_BLEND], nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(g_context);
-    unbind_inputs();
 }
 
 /// Everything the passes need, then them, with the game's state put back after. A predicate of the game's would have
@@ -355,7 +303,7 @@ static void draw_passes(const WSModLandDrawing* drawing) {
 bool wsmod_land_draw(WSModLandDrawing* drawing) {
     D3D11_TEXTURE2D_DESC depth_desc;
     ID3D11Texture2D* depth = wsmod_d3d11_view_texture((ID3D11View*)drawing->depth, &depth_desc);
-    const bool fits = depth && fit_picture(depth, &depth_desc);
+    const bool fits = depth && fit_depths(depth, &depth_desc);
     WSMOD_RELEASE(depth);
     if (!fits) {
         return false;
