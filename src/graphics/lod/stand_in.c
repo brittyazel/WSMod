@@ -181,9 +181,16 @@ static float opacity_of(const WSModStandInView* view, const WSModStandIn* object
 /// @param drawn    To these, if there is room.
 static void add_picture(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                         WSModStandInsDrawn* drawn) {
-    const bool large = object->kind >= WSMOD_PICTURE_KINDS;
+    const bool small = object->kind >= WSMOD_FIRST_SMALL_KIND;
+    const bool large = object->kind >= WSMOD_PICTURE_KINDS && !small;
     const uint32_t parts = large ? WSMOD_FINE_ACROSS * WSMOD_FINE_ACROSS : 1;
-    const uint32_t first = large ? WSMOD_PICTURE_KINDS + (object->kind - WSMOD_PICTURE_KINDS) * parts : object->kind;
+    uint32_t first = object->kind;
+    if (large) {
+        first = WSMOD_PICTURE_KINDS + (object->kind - WSMOD_PICTURE_KINDS) * parts;
+    }
+    else if (small) {
+        first = WSMOD_PICTURES + (object->kind - WSMOD_FIRST_SMALL_KIND);
+    }
     if (drawn->picture_count + parts > WSMOD_MOST_STAND_INS) {
         return;
     }

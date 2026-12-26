@@ -20,6 +20,9 @@
 /// How many pixels a texture has in each direction that a model's pictures are drawn with.
 #define WSMOD_MODEL_TEXTURE_SIDE 256
 
+/// How many arrays the pictures are in.
+#define WSMOD_PICTURE_ARRAYS 2
+
 /// A kind of model, read and not yet drawn.
 typedef struct {
     WSModModelShape shape;
@@ -42,7 +45,7 @@ void wsmod_model_kind_free(WSModModelKind* kind);
 
 /// Call to draw a kind's pictures, between the game's passes. The game's state is put back.
 ///
-/// @param first   Where they go, below WSMOD_PICTURES.
+/// @param first   Where they go: below WSMOD_PICTURES, or for small ones that and so many more.
 /// @param across  How many parts each has each way, 1: it is one. They go one after the other, row by row from above.
 /// @param kind    The kind.
 /// @return False if they cannot be drawn.
@@ -50,7 +53,8 @@ void wsmod_model_kind_free(WSModModelKind* kind);
 
 /// Call to get at them, once they are made.
 ///
-/// @return A view of the array: picture after picture, side after side.
-[[nodiscard]] ID3D11ShaderResourceView* wsmod_model_pictures_view();
+/// @return Views of the WSMOD_PICTURE_ARRAYS arrays, the ordinary pictures and the small ones: picture after picture,
+///         side after side.
+[[nodiscard]] ID3D11ShaderResourceView* const* wsmod_model_pictures_views();
 
 #endif

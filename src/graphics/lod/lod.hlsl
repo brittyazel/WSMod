@@ -11,6 +11,7 @@
 
 Buffer<float4> stand_ins : register(t27); // laid out as WSModStandInDrawn (stand_in.h)
 Texture2DArray<float4> pictures : register(t28); // their colours times how much of a pixel they cover, and that
+Texture2DArray<float4> small_pictures : register(t29); // the same, counted after those
 // in the simple shapes' draw: one after the other, laid out as WSModSimpleShape (simple_shape.h)
 Buffer<float4> shapes : register(t28);
 
@@ -71,9 +72,20 @@ float4 stand_in_ps(Pixel pixel) : SV_Target {
         discard;
         return 0;
     }
-    const float2 rim = 0.5 / float2(WSMOD_PICTURE_WIDTH, WSMOD_PICTURE_HEIGHT); // the sampler wraps round
-    const float3 at = float3(clamp(pixel.picture.xy, rim, 1 - rim), pixel.picture.z);
-    const float4 seen = pictures.SampleGrad(wrapped_smooth, at, across, down);
+    const float number = round(pixel.picture.z);
+    const bool is_small = number >= WSMOD_PICTURES * WSMOD_PICTURE_SIDES;
+    const float2 pixels = is_small ? float2(WSMOD_SMALL_WIDTH, WSMOD_SMALL_HEIGHT)
+                                   : float2(WSMOD_PICTURE_WIDTH, WSMOD_PICTURE_HEIGHT);
+    const float2 rim = 0.5 / pixels; // the sampler wraps round
+    const float2 at = clamp(pixel.picture.xy, rim, 1 - rim);
+    float4 seen;
+    [branch] if (is_small) {
+        const float3 place = float3(at, number - WSMOD_PICTURES * WSMOD_PICTURE_SIDES);
+        seen = small_pictures.SampleGrad(wrapped_smooth, place, across, down);
+    }
+    else {
+        seen = pictures.SampleGrad(wrapped_smooth, float3(at, number), across, down);
+    }
     clip(seen.a - LEAST_COVER);
 
     const float side = pixel.picture.w * 2 - 1;

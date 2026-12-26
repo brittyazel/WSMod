@@ -1,5 +1,5 @@
 // model_pictures_shaders.h - compiled from model_pictures.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: 6a4e084a1b0e790e20a253e3f5a24628eeb1760f44d5d9ec88617a43f17e1f7b
+// Made from: 0dc38d447e9e7241d20d6900dc787d84a05097bbcdaab93e603a963c906812ba
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

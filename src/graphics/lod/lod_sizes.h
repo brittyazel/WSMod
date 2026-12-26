@@ -15,6 +15,10 @@
 /// are narrower than they are high.
 #define WSMOD_PICTURE_WIDTH 96
 #define WSMOD_PICTURE_HEIGHT 192
+/// Small objects get smaller ones: the game leaves those out where they are less than 30 pixels high there, and what
+/// is 36 m high is about 96.
+#define WSMOD_SMALL_WIDTH (WSMOD_PICTURE_WIDTH / 2)
+#define WSMOD_SMALL_HEIGHT (WSMOD_PICTURE_HEIGHT / 2)
 /// How many layers of texture a model's material mixes at most.
 #define WSMOD_MODEL_LAYERS 4
 /// How many rows of four floats a point of a model's shape has, and a model that is drawn.
@@ -30,19 +34,21 @@
 /// way, each a part of a larger one.
 #define WSMOD_FINE_PARTS 8
 #define WSMOD_FINE_ACROSS 2
-/// How many kinds of model there is room for as pictures, as large pictures, as simple shapes and as fine ones,
-/// numbered in this order: of the 208 kinds of trees on the open maps at most 112 are within reach of one place, of
-/// rocks some 230. Of large trees there can be more than there is room for; the others get an ordinary picture.
+/// How many kinds of model there is room for as pictures, as large pictures, as small ones, as simple shapes and as
+/// fine ones, numbered in this order. Of the trees and plants on the open maps at most 136 kinds, 37 and 252 are within
+/// reach of one place, of rocks some 230. Those there is no room for get the next smaller picture.
 #define WSMOD_PICTURE_KINDS 128
 #define WSMOD_LARGE_KINDS 32
+#define WSMOD_SMALL_KINDS 256
 #define WSMOD_SIMPLE_KINDS 512
 #define WSMOD_FINE_KINDS 96
-/// The first number of a simple shape, and how many there are in all.
-#define WSMOD_SOLID_KINDS (WSMOD_PICTURE_KINDS + WSMOD_LARGE_KINDS)
+/// The first number of a small picture and of a simple shape, and how many there are in all.
+#define WSMOD_FIRST_SMALL_KIND (WSMOD_PICTURE_KINDS + WSMOD_LARGE_KINDS)
+#define WSMOD_SOLID_KINDS (WSMOD_FIRST_SMALL_KIND + WSMOD_SMALL_KINDS)
 #define WSMOD_ALL_KINDS (WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS)
 /// How many pictures there is room for from each side, and how many simple shapes: one of each ordinary kind, then all
 /// of each large one. Times the sides, the pictures are the 2048 that Direct3D 11 allows in one array: there is no room
-/// for more.
+/// for more. So are the small ones, which have an array of their own and are counted after all others.
 #define WSMOD_PICTURES (WSMOD_PICTURE_KINDS + WSMOD_LARGE_KINDS * WSMOD_FINE_ACROSS * WSMOD_FINE_ACROSS)
 #define WSMOD_SIMPLE_SHAPES (WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS * WSMOD_FINE_PARTS)
 

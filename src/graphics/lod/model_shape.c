@@ -26,9 +26,12 @@ static constexpr size_t MATERIAL_WAY = 0x14;
 /// are laid over what is there.
 static constexpr uint32_t MOST_WAY = 2;
 static constexpr size_t MATERIAL_LAYERS = 0x20;
-/// A layer's: its texture's number (16 bits, below 0: none), and whether that has holes.
+/// A layer's: its texture's number (16 bits, below 0: none), and what its alpha is: 0 nothing, 1 and once 3 holes, and
+/// 5 something faint that is none, its shine most likely.
 static constexpr size_t LAYER_BYTES = 0x128;
-static constexpr size_t LAYER_HOLES = 0x08;
+static constexpr size_t LAYER_ALPHA = 0x08;
+static constexpr uint32_t ALPHA_NOTHING = 0;
+static constexpr uint32_t ALPHA_SHINE = 5;
 
 /// The geometry's: how many points, how many bytes one has, what each of its fields is and where in a point; the
 /// indices; and the parts. The points come after it, and the rest is counted from there.
@@ -146,10 +149,10 @@ static bool read_layers(const Bytes* file, const uint16_t material, WSModModelLa
     for (size_t i = 0; i < WSMOD_MODEL_LAYERS && i < list[0]; i++) {
         const uint64_t at = first + i * LAYER_BYTES;
         int16_t texture;
-        uint32_t holes;
+        uint32_t alpha;
         uint64_t name[2];
         if (list[1] > file->size || !copy(file, at, &texture, sizeof texture) ||
-            !copy(file, at + LAYER_HOLES, &holes, sizeof holes) || texture < 0 || (uint64_t)texture >= textures) {
+            !copy(file, at + LAYER_ALPHA, &alpha, sizeof alpha) || texture < 0 || (uint64_t)texture >= textures) {
             continue;
         }
         (void)copy(file, textures_at + (uint64_t)texture * TEXTURE_BYTES + TEXTURE_NAME, name, sizeof name);
@@ -159,7 +162,7 @@ static bool read_layers(const Bytes* file, const uint16_t material, WSModModelLa
             continue;
         }
         layers[i].file[name[0]] = 0;
-        layers[i].holes = holes != 0;
+        layers[i].holes = alpha != ALPHA_NOTHING && alpha != ALPHA_SHINE;
     }
     return true;
 }

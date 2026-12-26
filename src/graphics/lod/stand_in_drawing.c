@@ -106,8 +106,9 @@ bool wsmod_stand_in_drawing_init(ID3D11Device* device) {
 /// @param size   How many bytes one of them has.
 /// @param count  How many there are; can be 0.
 /// @param kinds  What each kind of them looks like.
+/// @param views  How many views that is.
 static void draw_form(const WSModFarView* view, const Form* form, const void* drawn, const size_t size,
-                      const size_t count, ID3D11ShaderResourceView* const kinds) {
+                      const size_t count, ID3D11ShaderResourceView* const* kinds, const UINT views) {
     ID3D11DeviceContext* context = view->context;
     D3D11_MAPPED_SUBRESOURCE mapped;
     if (count == 0 || FAILED(ID3D11DeviceContext_Map(context, (ID3D11Resource*)form->drawn, 0,
@@ -117,8 +118,8 @@ static void draw_form(const WSModFarView* view, const Form* form, const void* dr
     memcpy(mapped.pData, drawn, count * size);
     ID3D11DeviceContext_Unmap(context, (ID3D11Resource*)form->drawn, 0);
     ID3D11DeviceContext_VSSetShaderResources(context, DRAWN_SLOT, 1, &form->drawn_view);
-    ID3D11DeviceContext_VSSetShaderResources(context, KINDS_SLOT, 1, &kinds);
-    ID3D11DeviceContext_PSSetShaderResources(context, KINDS_SLOT, 1, &kinds);
+    ID3D11DeviceContext_VSSetShaderResources(context, KINDS_SLOT, views, kinds);
+    ID3D11DeviceContext_PSSetShaderResources(context, KINDS_SLOT, views, kinds);
     ID3D11DeviceContext_IASetIndexBuffer(context, form->indices, DXGI_FORMAT_R16_UINT, 0);
     ID3D11DeviceContext_VSSetShader(context, form->vertex, nullptr, 0);
     ID3D11DeviceContext_PSSetShader(context, form->pixel, nullptr, 0);
@@ -128,7 +129,8 @@ static void draw_form(const WSModFarView* view, const Form* form, const void* dr
 /// The simple shapes first: they hide more.
 void wsmod_stand_in_draw(const WSModFarView* view, const WSModStandInsDrawn* drawn) {
     ID3D11DeviceContext_OMSetDepthStencilState(view->context, view->nearest, 0);
-    draw_form(view, &g_simple, drawn->simple, sizeof drawn->simple[0], drawn->simple_count, wsmod_simple_shapes_view());
+    ID3D11ShaderResourceView* const shapes = wsmod_simple_shapes_view();
+    draw_form(view, &g_simple, drawn->simple, sizeof drawn->simple[0], drawn->simple_count, &shapes, 1);
     draw_form(view, &g_pictures, drawn->pictures, sizeof drawn->pictures[0], drawn->picture_count,
-              wsmod_model_pictures_view());
+              wsmod_model_pictures_views(), WSMOD_PICTURE_ARRAYS);
 }

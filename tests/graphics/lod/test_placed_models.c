@@ -100,6 +100,14 @@ static void test_names() {
     CHECK(read(g_size) == 0);
     make_file(u"Art\\Prop\\Natural\\Rock\\Round\\RockParts_001.m3", places, 1);
     CHECK(read(g_size) == 1 && g_last.type->solid);
+    static const uint16_t* const low[] = {
+            u"Art\\Prop\\Natural\\Plant\\Corn\\Corn_000.m3", u"Art\\Prop\\Natural\\Bush\\Bush_000.m3",
+            u"Art\\Prop\\Natural\\Overgrowth\\Moss_000.m3",
+        };
+    for (size_t i = 0; i < sizeof low / sizeof low[0]; i++) {
+        make_file(low[i], places, 1);
+        CHECK(read(g_size) == 1 && !g_last.type->solid);
+    }
 }
 
 /// Places that are none are left out, and a cut or wrong file is not read past its end.

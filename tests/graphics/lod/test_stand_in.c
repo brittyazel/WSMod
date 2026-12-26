@@ -14,9 +14,12 @@
 /// The kinds: the first picture and the second simple shape are ready, those next to them are not.
 static constexpr uint32_t PICTURE = 0;
 static constexpr uint32_t LARGE = WSMOD_PICTURE_KINDS + 3;
+static constexpr uint32_t SMALL = WSMOD_FIRST_SMALL_KIND + 5;
 static constexpr uint32_t SIMPLE = WSMOD_SOLID_KINDS + 1;
 static constexpr uint32_t FINE = WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + 2;
-static const bool READY[WSMOD_ALL_KINDS] = {[PICTURE] = true, [LARGE] = true, [SIMPLE] = true, [FINE] = true};
+static const bool READY[WSMOD_ALL_KINDS] = {
+        [PICTURE] = true, [LARGE] = true, [SMALL] = true, [SIMPLE] = true, [FINE] = true,
+    };
 static const WSModObjectType TYPE = {.most_times_wider = 2.0f, .faces_up = 0.7f};
 static const WSModModelReach REACH = {
         .min = {-4.0f, -1.0f, -2.0f}, .max = {3.0f, 19.0f, 2.0f}, .low = -1.0f, .high = 19.0f, .wide = 4.0f,
@@ -177,6 +180,16 @@ static void test_large() {
     CHECK(g_drawn.picture_count == WSMOD_MOST_STAND_INS - parts + 1);
 }
 
+/// A small picture is one as any other, counted after them all.
+static void test_small_picture() {
+    const WSModStandInView view = ahead();
+    const WSModStandIn both[] = {object_at(0.0f, 700.0f, 0.0f, SMALL), object_at(0.0f, 700.0f, 0.0f, PICTURE)};
+    CHECK(choose(&view, both, 2) == 2 && g_drawn.simple_count == 0);
+    const float side = g_drawn.pictures[1].picture;
+    CHECK(g_drawn.pictures[0].picture == (float)((WSMOD_PICTURES + 5) * WSMOD_PICTURE_SIDES) + side);
+    CHECK(g_drawn.pictures[0].part == 0.0f && g_drawn.pictures[0].height == g_drawn.pictures[1].height);
+}
+
 /// What is too small to be missed is not there, and goes little by little.
 static void test_small() {
     const WSModStandInView view = ahead();
@@ -318,6 +331,7 @@ int main() {
     test_simple();
     test_fine();
     test_large();
+    test_small_picture();
     test_small();
     test_room_for();
     test_blocks();

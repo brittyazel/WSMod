@@ -17,10 +17,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/// The forms a kind can have. A model can be a kind in two of them: for its small objects and for its large ones.
+/// The forms a kind can have. A model can be a kind in several: for its small objects and for its large ones.
 typedef enum {
     FORM_PICTURE,
     FORM_LARGE, ///< Pictures too, of more pixels.
+    FORM_SMALL, ///< And of fewer.
     FORM_SIMPLE,
     FORM_FINE,
     FORMS
@@ -28,16 +29,24 @@ typedef enum {
 
 /// The first number a kind of each form can have, how many there are, and what they are called in the log.
 static constexpr size_t FIRST[FORMS] = {
-        0, WSMOD_PICTURE_KINDS, WSMOD_SOLID_KINDS, WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS,
+        0, WSMOD_PICTURE_KINDS, WSMOD_FIRST_SMALL_KIND, WSMOD_SOLID_KINDS, WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS,
     };
-static constexpr size_t ROOM[FORMS] = {WSMOD_PICTURE_KINDS, WSMOD_LARGE_KINDS, WSMOD_SIMPLE_KINDS, WSMOD_FINE_KINDS};
-static const char* const NAMES[FORMS] = {"pictures", "large pictures", "simple shapes", "fine shapes"};
+static constexpr size_t ROOM[FORMS] = {
+        WSMOD_PICTURE_KINDS, WSMOD_LARGE_KINDS, WSMOD_SMALL_KINDS, WSMOD_SIMPLE_KINDS, WSMOD_FINE_KINDS,
+    };
+static const char* const NAMES[FORMS] = {
+        "pictures", "large pictures", "small pictures", "simple shapes", "fine shapes",
+    };
+/// The coarser form a kind gets if there is no room for it in one; FORMS: there is none.
+static constexpr Form COARSER[FORMS] = {FORM_SMALL, FORM_PICTURE, FORMS, FORMS, FORM_SIMPLE};
 
 /// From this radius on a solid object is a fine shape, in metres: 600 m away it is some 200 pixels wide on a screen of
 /// 1440, and with the few triangles of a simple one it has another outline.
 static constexpr float FINE_RADIUS_M = 40.0f;
 /// And from this one on another is a large picture: it is over 400 pixels high there, and an ordinary one has 192.
 static constexpr float LARGE_RADIUS_M = 80.0f;
+/// Up to this one it is a small picture: that is about 96 pixels high there, as many as it has.
+static constexpr float SMALL_RADIUS_M = 18.0f;
 
 /// How large a texture is, as it is read.
 static constexpr size_t TEXTURE_BYTES = (size_t)WSMOD_MODEL_TEXTURE_SIDE * WSMOD_MODEL_TEXTURE_SIDE * 4;
@@ -198,7 +207,7 @@ static void say_full(const Form form) {
     if (!said[form]) {
         said[form] = true;
         wsmod_log("lod: more than %zu kinds are around as %s: the others have %s", ROOM[form], NAMES[form],
-                  form == FORM_LARGE || form == FORM_FINE ? "coarser stand-ins" : "no stand-ins");
+                  COARSER[form] != FORMS ? "coarser stand-ins" : "no stand-ins");
     }
 }
 
@@ -241,11 +250,13 @@ static Form form_of(const WSModModelReach* reach, const WSModModelPlace* place) 
     if (place->type->solid) {
         return radius >= FINE_RADIUS_M ? FORM_FINE : FORM_SIMPLE;
     }
-    return radius >= LARGE_RADIUS_M ? FORM_LARGE : FORM_PICTURE;
+    if (radius >= LARGE_RADIUS_M) {
+        return FORM_LARGE;
+    }
+    return radius >= SMALL_RADIUS_M ? FORM_PICTURE : FORM_SMALL;
 }
 
-/// Reads a kind of model for an object, and gives it a number. If there is no room for its finer form it gets the
-/// ordinary one.
+/// Reads a kind of model for an object, and gives it a number: of its form, or of a coarser one if there is no room.
 ///
 /// @param name   Its file.
 /// @param place  The object.
@@ -267,15 +278,14 @@ static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
     }
     Form form = form_of(&reach, place);
     size_t number = free_number(form);
-    if (number == WSMOD_ALL_KINDS) {
+    while (number == WSMOD_ALL_KINDS) {
         say_full(form);
-        form = type->solid ? FORM_SIMPLE : FORM_PICTURE;
+        form = COARSER[form];
+        if (form == FORMS) {
+            wsmod_model_kind_free(kind);
+            return number;
+        }
         number = free_number(form);
-    }
-    if (number == WSMOD_ALL_KINDS) {
-        say_full(form);
-        wsmod_model_kind_free(kind);
-        return number;
     }
     take_number(form, number);
     if (kind) {
@@ -303,16 +313,17 @@ static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
 static size_t kind_of(const uint16_t* name, const WSModModelPlace* place) {
     g_asked++;
     const uint32_t mark = mark_of(name);
-    const Form ordinary = place->type->solid ? FORM_SIMPLE : FORM_PICTURE;
-    const Form finer = place->type->solid ? FORM_FINE : FORM_LARGE;
-    const size_t plain = find_kind(name, mark, ordinary);
-    const size_t fine = find_kind(name, mark, finer);
-    const size_t known = plain < WSMOD_ALL_KINDS ? plain : fine;
-    // without room a model is not read again for each of its objects
-    const bool room = free_number(ordinary) < WSMOD_ALL_KINDS;
+    size_t found[FORMS];
+    size_t known = WSMOD_ALL_KINDS;
+    for (Form form = 0; form < FORMS; form++) {
+        found[form] = find_kind(name, mark, form);
+        known = found[form] < WSMOD_ALL_KINDS ? found[form] : known;
+    }
     if (known == WSMOD_ALL_KINDS) {
-        if (!room) {
-            say_full(ordinary);
+        // without room a model is not read again for each of its objects
+        const Form coarsest = place->type->solid ? FORM_SIMPLE : FORM_SMALL;
+        if (free_number(coarsest) == WSMOD_ALL_KINDS) {
+            say_full(coarsest);
             return WSMOD_ALL_KINDS;
         }
         return new_kind(name, place);
@@ -320,15 +331,15 @@ static size_t kind_of(const uint16_t* name, const WSModModelPlace* place) {
     if (!(g_reaches[known].high > g_reaches[known].low)) {
         return known;
     }
-    const bool wants_fine = form_of(&g_reaches[known], place) == finer;
-    const size_t found = wants_fine ? fine : plain;
-    if (found < WSMOD_ALL_KINDS) {
-        return found;
+    for (Form form = form_of(&g_reaches[known], place); form != FORMS; form = COARSER[form]) {
+        if (found[form] < WSMOD_ALL_KINDS) {
+            return found[form];
+        }
+        if (free_number(form) < WSMOD_ALL_KINDS) {
+            return new_kind(name, place);
+        }
     }
-    if (wants_fine && free_number(finer) == WSMOD_ALL_KINDS) {
-        return plain;
-    }
-    return wants_fine || room ? new_kind(name, place) : fine;
+    return known;
 }
 
 /// Adds an object to a square's.
@@ -369,9 +380,9 @@ static void say_all() {
     }
     if (objects > 0) {
         said = true;
-        wsmod_log("lod: %ld objects around have stand-ins: %zu kinds as pictures, %zu as large ones, %zu as simple "
-                  "shapes, %zu as fine ones", objects, kinds[FORM_PICTURE], kinds[FORM_LARGE], kinds[FORM_SIMPLE],
-                  kinds[FORM_FINE]);
+        wsmod_log("lod: %ld objects around have stand-ins: %zu kinds as pictures, %zu as large ones, %zu as small "
+                  "ones, %zu as simple shapes, %zu as fine ones", objects, kinds[FORM_PICTURE], kinds[FORM_LARGE],
+                  kinds[FORM_SMALL], kinds[FORM_SIMPLE], kinds[FORM_FINE]);
     }
 }
 
@@ -506,10 +517,13 @@ static bool finish(const size_t number, const WSModModelKind* kind) {
     if (number < FIRST[FORM_LARGE]) {
         return wsmod_model_pictures_draw(number, 1, kind);
     }
-    if (number < FIRST[FORM_SIMPLE]) {
+    if (number < FIRST[FORM_SMALL]) {
         const size_t parts = WSMOD_FINE_ACROSS * WSMOD_FINE_ACROSS;
         const size_t first = WSMOD_PICTURE_KINDS + (number - FIRST[FORM_LARGE]) * parts;
         return wsmod_model_pictures_draw(first, WSMOD_FINE_ACROSS, kind);
+    }
+    if (number < FIRST[FORM_SIMPLE]) {
+        return wsmod_model_pictures_draw(WSMOD_PICTURES + number - FIRST[FORM_SMALL], 1, kind);
     }
     if (kind->simple && number < FIRST[FORM_FINE]) {
         wsmod_simple_shapes_put(number - FIRST[FORM_SIMPLE], kind->simple, 1);

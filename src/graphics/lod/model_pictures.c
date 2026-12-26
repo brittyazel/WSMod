@@ -31,9 +31,11 @@ static constexpr UINT SAMPLER_SLOT = 14;
 static constexpr UINT POINTS_SLOT = 20;
 static constexpr UINT LAYERS_SLOT = 21;
 
-/// A picture is drawn 2 ^ SMALLER times as large, and its smaller sizes are kept: SIZES of them.
+/// A picture is drawn 2 ^ SMALLER times as large, and its smaller sizes are kept: SIZES of them. Of a small one those
+/// but the first.
 static constexpr UINT SMALLER = 2;
 static constexpr UINT SIZES = 5;
+static_assert(WSMOD_SMALL_WIDTH * 2 == WSMOD_PICTURE_WIDTH && WSMOD_SMALL_HEIGHT * 2 == WSMOD_PICTURE_HEIGHT);
 static constexpr UINT DRAWN_WIDTH = WSMOD_PICTURE_WIDTH << SMALLER;
 static constexpr UINT DRAWN_HEIGHT = WSMOD_PICTURE_HEIGHT << SMALLER;
 
@@ -46,8 +48,9 @@ static ID3D11PixelShader* g_pixel;
 static ID3D11Buffer* g_constants;
 static ID3D11SamplerState* g_sampler;
 static ID3D11DepthStencilState* g_nearest;
-static ID3D11Texture2D* g_pictures;
-static ID3D11ShaderResourceView* g_pictures_view;
+// the ordinary ones, then the small ones
+static ID3D11Texture2D* g_pictures[WSMOD_PICTURE_ARRAYS];
+static ID3D11ShaderResourceView* g_pictures_views[WSMOD_PICTURE_ARRAYS];
 // a picture while it is drawn
 static ID3D11Texture2D* g_drawn;
 static ID3D11RenderTargetView* g_drawn_target;
@@ -67,19 +70,23 @@ void wsmod_model_kind_free(WSModModelKind* kind) {
     free(kind);
 }
 
-/// Makes the array of the pictures.
+/// Makes an array of pictures.
 ///
+/// @param array  Which.
 /// @return What Direct3D returned.
-static HRESULT make_pictures() {
+static HRESULT make_pictures(const UINT array) {
     static_assert(WSMOD_PICTURES * WSMOD_PICTURE_SIDES <= D3D11_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION);
+    static_assert(WSMOD_SMALL_KINDS * WSMOD_PICTURE_SIDES <= D3D11_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION);
+    const UINT kinds = array == 0 ? WSMOD_PICTURES : WSMOD_SMALL_KINDS;
     const D3D11_TEXTURE2D_DESC desc = {
-            .Width = WSMOD_PICTURE_WIDTH, .Height = WSMOD_PICTURE_HEIGHT, .MipLevels = SIZES,
-            .ArraySize = WSMOD_PICTURES * WSMOD_PICTURE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+            .Width = WSMOD_PICTURE_WIDTH >> array, .Height = WSMOD_PICTURE_HEIGHT >> array,
+            .MipLevels = SIZES - array, .ArraySize = kinds * WSMOD_PICTURE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
             .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_SHADER_RESOURCE,
         };
-    HRESULT hr = wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_pictures);
+    HRESULT hr = wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_pictures[array]);
     if (SUCCEEDED(hr)) {
-        hr = ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_pictures, nullptr, &g_pictures_view);
+        hr = ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_pictures[array], nullptr,
+                                                   &g_pictures_views[array]);
     }
     return hr;
 }
@@ -159,8 +166,8 @@ bool wsmod_model_pictures_make(ID3D11DeviceContext* context) {
     g_context1 = wsmod_d3d11_context1(context);
     ID3D11DeviceContext_GetDevice(context, &g_device);
     HRESULT hr = make_objects();
-    if (SUCCEEDED(hr)) {
-        hr = make_pictures();
+    for (UINT array = 0; array < WSMOD_PICTURE_ARRAYS && SUCCEEDED(hr); array++) {
+        hr = make_pictures(array);
     }
     if (SUCCEEDED(hr)) {
         hr = make_drawn();
@@ -294,10 +301,13 @@ static void draw_side(const Part* part, const size_t side, const WSModModelShape
         wsmod_d3d11_draw_indexed_instanced(g_context, shape->parts[k].count, 1);
     }
     ID3D11DeviceContext_GenerateMips(g_context, g_drawn_view);
-    for (UINT size = 0; size < SIZES; size++) {
-        const UINT to = (UINT)(part->place * WSMOD_PICTURE_SIDES + side) * SIZES + size;
-        ID3D11DeviceContext_CopySubresourceRegion(g_context, (ID3D11Resource*)g_pictures, to, 0, 0, 0,
-                                                  (ID3D11Resource*)g_drawn, SMALLER + size, nullptr);
+    const UINT array = part->place < WSMOD_PICTURES ? 0 : 1;
+    const size_t place = array == 0 ? part->place : part->place - WSMOD_PICTURES;
+    const UINT sizes = SIZES - array;
+    for (UINT size = 0; size < sizes; size++) {
+        const UINT to = (UINT)(place * WSMOD_PICTURE_SIDES + side) * sizes + size;
+        ID3D11DeviceContext_CopySubresourceRegion(g_context, (ID3D11Resource*)g_pictures[array], to, 0, 0, 0,
+                                                  (ID3D11Resource*)g_drawn, SMALLER + array + size, nullptr);
     }
 }
 
@@ -356,6 +366,6 @@ bool wsmod_model_pictures_draw(const size_t first, const size_t across, const WS
 }
 
 /// Of all of them.
-ID3D11ShaderResourceView* wsmod_model_pictures_view() {
-    return g_pictures_view;
+ID3D11ShaderResourceView* const* wsmod_model_pictures_views() {
+    return g_pictures_views;
 }

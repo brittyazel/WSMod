@@ -63,6 +63,8 @@ static void make_file(const bool floats, const bool colors) {
         put(layers + i * 0x128, &textures[i], sizeof textures[i]);
     }
     put(layers + 0x128 + 8, &holes, sizeof holes);
+    const uint32_t shine = 5; // the first part's: no holes either
+    put(layers + 8, &shine, sizeof shine);
     // the geometry
     put_list(0x250, 1, 0x800);
     const size_t geometry = HEAD + 0x800;
