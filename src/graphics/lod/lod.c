@@ -11,6 +11,7 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/far_view.h"
+#include "../../platform/game/game_setting.h"
 #include "../../platform/game/loading_screen.h"
 #include "../../platform/game/map_sizes.h"
 #include "../../platform/game/map_squares.h"
@@ -18,14 +19,22 @@
 #include "../../platform/game/scene_view.h"
 #include "../../platform/log.h"
 
+#include <math.h>
 #include <string.h>
 
 #define DESCRIPTION \
-    "# Off by default: an experiment, and only with distance_render on. Trees and rocks stand on the land behind\n" \
-    "# the view distance too, as simple stand-ins that are made from the game's own files while a world loads\n"
+    "# Off by default: an experiment, and only with distance_render on. Trees, plants, rocks and buildings stand on\n" \
+    "# the land behind the view distance too, as simple stand-ins that are made from the game's own files while a\n" \
+    "# world loads\n"
 
 #define OFF_SWITCH_PATH "wsmod\\lod_off"
 
+/// The game's settings for how far it is seen, in metres, and for the height of what is seen, in degrees.
+static constexpr uint32_t VIEW_DISTANCE_RVA = 0xc46410;
+static constexpr uint32_t FIELD_OF_VIEW_RVA = 0xc4de90;
+
+static const WSModGameSetting* g_view_distance;
+static const WSModGameSetting* g_field_of_view;
 static WSModFileSwitch g_off_switch;
 static bool g_can_draw; ///< All is there to draw with.
 
@@ -49,15 +58,32 @@ static void draw(const WSModFarView* land) {
     wsmod_stand_in_draw(land, &drawn);
 }
 
-/// At the end of each frame: looks for the off switch, and finishes the kinds that were read.
+/// How many pixels high a metre is at the view distance: there the stand-ins take over. By the player's settings: what
+/// a scene has of them is not there while a world loads, when most stand-ins are made.
 ///
-/// @param swap_chain  Unused.
-static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+/// @param swap_chain  The game's.
+/// @return So many, or 0 if that is not known.
+static float pixels_a_metre(IDXGISwapChain* swap_chain) {
+    constexpr float half_a_degree = 0.00872664626f; // in radians
+    const float view_m = wsmod_game_setting_number(g_view_distance);
+    const float half_field = wsmod_game_setting_number(g_field_of_view) * half_a_degree;
+    DXGI_SWAP_CHAIN_DESC desc;
+    if (!(view_m > 0.0f) || !(half_field > 0.0f && half_field < 1.5f) ||
+        FAILED(IDXGISwapChain_GetDesc(swap_chain, &desc))) {
+        return 0.0f;
+    }
+    return (float)desc.BufferDesc.Height / 2.0f / (tanf(half_field) * view_m);
+}
+
+/// At the end of each frame: looks for the off switch, and finishes kinds that were read.
+///
+/// @param swap_chain  The game's.
+static void before_present(IDXGISwapChain* swap_chain) {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         wsmod_log("lod: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
     if (g_can_draw) {
-        wsmod_stand_ins_frame();
+        wsmod_stand_ins_frame(pixels_a_metre(swap_chain));
     }
 }
 
@@ -94,6 +120,12 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     if (!wsmod_stand_ins_read()) {
         wsmod_log("lod: the code that reads the game's files is not the build this knows: there are no stand-ins");
         return;
+    }
+    g_view_distance = wsmod_game_setting(VIEW_DISTANCE_RVA, u"lod.viewDistance");
+    g_field_of_view = wsmod_game_setting(FIELD_OF_VIEW_RVA, u"camera.fovY");
+    if (!g_view_distance || !g_field_of_view) {
+        wsmod_log("lod: the game's settings are not where this knows them: stand-ins are made for a view distance of "
+                  "600 m");
     }
     if (!wsmod_d3d11_listen("lod", &LISTENER) || !wsmod_far_view_draw_on(draw)) {
         return;

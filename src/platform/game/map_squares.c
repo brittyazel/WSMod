@@ -53,6 +53,7 @@ static size_t g_reader_count;
 static SRWLOCK g_more_lock = SRWLOCK_INIT; ///< Of the two below, by which the helpers learn of more to do.
 static CONDITION_VARIABLE g_more = CONDITION_VARIABLE_INIT;
 static uint32_t g_more_count; ///< Counts how often there was more.
+static HANDLE g_wake; ///< Set when a place is wanted or there is more; the thread that reads waits for it.
 
 static SRWLOCK g_lock = SRWLOCK_INIT; ///< Of the six below, which both threads use.
 static Place g_places[WSMOD_SQUARES];
@@ -63,7 +64,6 @@ static bool g_paused; ///< Nothing is to be read.
 static uint32_t g_map_count; ///< Counts the maps: what was begun for the last one is dropped.
 
 // only the thread that renders uses these
-static HANDLE g_wake; ///< Set when a place is wanted; the other thread waits for it.
 static WSModSquare g_first = {.column = INT32_MIN}; ///< Of the squares around, as last seen.
 static uint64_t g_next_map_ms; ///< When the map is looked at again.
 static WSModSquaresThere g_there;
@@ -128,12 +128,14 @@ static void rest() {
     }
 }
 
-/// Counted, so that a helper that is about to wait does not miss it.
+/// Counted, so that a helper that is about to wait does not miss it. The thread that reads helps too when no square
+/// waits.
 void wsmod_map_squares_more() {
     AcquireSRWLockExclusive(&g_more_lock);
     g_more_count++;
     ReleaseSRWLockExclusive(&g_more_lock);
-    WakeConditionVariable(&g_more);
+    WakeAllConditionVariable(&g_more);
+    SetEvent(g_wake);
 }
 
 /// A thread that helps with what the readers left for later. Nothing waits for it, and it ends with the game.

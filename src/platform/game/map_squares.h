@@ -66,7 +66,7 @@ typedef struct {
 /// @return False if there are too many (logged).
 [[nodiscard]] bool wsmod_map_squares_read_for(const WSModSquareReader* reader);
 
-/// Call from a reader's read when it has left something for read_more, to have the helpers start on it.
+/// Call on any thread, once a reader's start has run, when there is something for read_more to do.
 void wsmod_map_squares_more();
 
 /// Which squares are there.

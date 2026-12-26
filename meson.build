@@ -75,6 +75,7 @@ platform_sources = files(
     'src/platform/game/dxvk_load.c',
     'src/platform/game/far_view.c',
     'src/platform/game/game_file.c',
+    'src/platform/game/game_setting.c',
     'src/platform/game/image.c',
     'src/platform/game/land_squares.c',
     'src/platform/game/lighting_shaders.c',

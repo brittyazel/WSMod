@@ -8,6 +8,7 @@
 #include "object_reach.h"
 
 #include "../../platform/clock.h"
+#include "../../platform/game/game_setting.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/object_solid.h"
 #include "../../platform/game/scene_view.h"
@@ -80,12 +81,10 @@ static constexpr size_t THING_OUT_OF_DOORS = 0x418;
 static constexpr size_t THING_LISTED_BY = 0x4d0;
 static constexpr size_t THING_NEXT = 0x4d8;
 
-/// The game's setting world.propScreenHeightPercentMin: its highest level, and a value for each; the level that is set
-/// (a pointer to it); and the two numbers it is multiplied by for the size things are gone at.
-static constexpr uint32_t SIZE_LEVELS_RVA = 0xc43f10;
-static constexpr uint32_t SIZE_VALUES_RVA = 0xc43f20;
-static constexpr uint32_t LEVEL_POINTER_RVA = 0xc63750;
-static constexpr int32_t MOST_LEVELS = 4;
+/// The game's setting for the size things are left out at, and the two numbers it is multiplied by for the size they
+/// are gone at.
+static constexpr uint32_t LEAST_SIZE_RVA = 0xc43f00;
+#define LEAST_SIZE_NAME u"world.propScreenHeightPercentMin"
 static constexpr float PER_PERCENT = 0.01f * 0.75f;
 
 /// How far behind the view distance squares are gone through for parts of what is within it: the game has one more
@@ -105,9 +104,7 @@ static constexpr float SAME_PLACE_M = 4.0f;
 static ListSquares list_squares_detour;
 static ListSquares* g_real_list_squares;
 
-static const int32_t* g_highest_level;
-static const float* g_size_values;
-static const int32_t* const* g_level;
+static const WSModGameSetting* g_least_size;
 
 /// Written between frames, and read by the job that lists things, which each frame waits for.
 static WSModViewpoints g_views;
@@ -493,11 +490,9 @@ static float solid_of(const WSModBody* body) {
 
 /// Checks the bytes, then hooks them.
 bool wsmod_object_list_install() {
-    g_highest_level = wsmod_game_image_rva_to_ptr(SIZE_LEVELS_RVA, sizeof *g_highest_level);
-    g_size_values = wsmod_game_image_rva_to_ptr(SIZE_VALUES_RVA, MOST_LEVELS * sizeof *g_size_values);
-    g_level = wsmod_game_image_rva_to_ptr(LEVEL_POINTER_RVA, sizeof *g_level);
+    g_least_size = wsmod_game_setting(LEAST_SIZE_RVA, LEAST_SIZE_NAME);
     g_solid = wsmod_game_image_rva_to_ptr(SOLID_RVA, 1);
-    if (!g_highest_level || !g_size_values || !g_level || !g_solid ||
+    if (!g_least_size || !g_solid ||
         !wsmod_game_image_matches_pattern(SOLIDITY_RVA, SOLIDITY) ||
         !wsmod_game_image_matches_pattern(SOLID_RVA, SOLID) ||
         !wsmod_game_image_matches_pattern(LIST_SQUARES_RVA, LIST_SQUARES)) {
@@ -521,16 +516,12 @@ bool wsmod_object_list_install() {
 /// @param scene  The scene.
 /// @return It, or 0 if that is not known.
 static float distance_per_radius(const uint8_t* scene) {
-    const int32_t* level_at = *g_level;
     const float scale = number_at(scene, SCENE_SCALE);
-    if (!level_at || number_at(scene, SCENE_BY_SIZE) == 0.0f || !(scale > 0.0f)) {
+    const float percent = wsmod_game_setting_number(g_least_size);
+    if (number_at(scene, SCENE_BY_SIZE) == 0.0f || !(scale > 0.0f) || !(percent > 0.0f)) {
         return 0.0f;
     }
-    const int32_t level = *level_at < *g_highest_level ? *level_at : *g_highest_level;
-    if (level < 0 || level >= MOST_LEVELS || !(g_size_values[level] > 0.0f)) {
-        return 0.0f;
-    }
-    return 2.0f * scale / (g_size_values[level] * PER_PERCENT);
+    return 2.0f * scale / (percent * PER_PERCENT);
 }
 
 /// Notes where the scene is seen from, and from how far things are drawn.
