@@ -5,6 +5,8 @@
 
 #include "stand_in.h"
 
+#include "../../utils/numbers.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -144,21 +146,6 @@ static void picture_room(const WSModStandIn* object, float min[3], float max[3])
     max[1] += object->height;
 }
 
-/// Whether an object is hidden behind something, by the room its stand-in takes.
-///
-/// @param view    How it is seen.
-/// @param object  The object.
-/// @return True if nothing of it can show.
-static bool is_hidden(const WSModStandInView* view, const WSModStandIn* object) {
-    if (object->kind >= WSMOD_PICTURE_KINDS) {
-        return view->hidden(view->scene, object->body.min, object->body.max);
-    }
-    float min[3];
-    float max[3];
-    picture_room(object, min, max);
-    return view->hidden(view->scene, min, max);
-}
-
 /// How much of a stand-in there is.
 ///
 /// @param view    How it is seen.
@@ -223,7 +210,8 @@ static void add_simple(const WSModStandInView* view, const WSModStandIn* object,
     drawn->simple_count++;
 }
 
-/// Those near enough, large enough, in the picture, not hidden, and not all there in the game's own way.
+/// Those near enough, large enough, in the picture, and not all there in the game's own way. Whether something hides
+/// them is only asked for a whole block: to ask for each took ten times as long as to draw those that are hidden.
 void wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* objects, const size_t count,
                             WSModStandInsDrawn* drawn) {
     for (size_t i = 0; i < count; i++) {
@@ -237,7 +225,7 @@ void wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* ob
             continue;
         }
         const float opacity = opacity_of(view, object, centre);
-        if (!(opacity > 0.0f) || is_hidden(view, object)) {
+        if (!(opacity > 0.0f)) {
             continue;
         }
         if (object->kind >= WSMOD_PICTURE_KINDS) {
@@ -320,8 +308,8 @@ static bool box_out_of_picture(const WSModStandInView* view, const float min[3],
 
 /// The cheap questions first.
 bool wsmod_stand_in_block_shows(const WSModStandInView* view, const WSModStandInBlock* block) {
-    const float x = fmaxf(fmaxf(block->min[0] - view->middle[0], view->middle[0] - block->max[0]), 0.0f);
-    const float z = fmaxf(fmaxf(block->min[2] - view->middle[2], view->middle[2] - block->max[2]), 0.0f);
+    const float x = wsmod_larger(wsmod_larger(block->min[0] - view->middle[0], view->middle[0] - block->max[0]), 0.0f);
+    const float z = wsmod_larger(wsmod_larger(block->min[2] - view->middle[2], view->middle[2] - block->max[2]), 0.0f);
     return block->count > 0 && x * x + z * z <= view->far_m * view->far_m &&
         !box_out_of_picture(view, block->min, block->max) && !view->hidden(view->scene, block->min, block->max);
 }

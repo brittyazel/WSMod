@@ -33,7 +33,9 @@ bool wsmod_reach_is_part(const WSModBody* body, const WSModBody* whole) {
 /// @param body  The thing.
 /// @return So many metres.
 static float edge_behind(const WSModBody* body) {
-    return hypotf(body->max[0] - body->min[0], body->max[2] - body->min[2]);
+    const float x = body->max[0] - body->min[0];
+    const float z = body->max[2] - body->min[2];
+    return sqrtf(x * x + z * z); // hypotf is a call into the C library
 }
 
 /// The centre of what it is part of can be further away than its own, by both their radii. But that is larger and so in

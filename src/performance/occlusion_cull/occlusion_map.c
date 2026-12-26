@@ -5,6 +5,8 @@
 
 #include "occlusion_map.h"
 
+#include "../../utils/numbers.h"
+
 #include <float.h>
 #include <xmmintrin.h>
 #include <math.h>
@@ -411,10 +413,10 @@ static WSModOcclusionResult judge(const WSModOcclusionMap* map, const float near
     }
     const uint32_t width = map->width[0];
     const uint32_t height = map->height[0];
-    const float column_left = fmaxf(0.0f, (fmaxf(left, -1.0f) * 0.5f + 0.5f) * map->picture_width);
-    const float column_right = fmaxf(0.0f, (fminf(right, 1.0f) * 0.5f + 0.5f) * map->picture_width);
-    const float row_top = fmaxf(0.0f, (0.5f - fminf(top, 1.0f) * 0.5f) * map->picture_height);
-    const float row_bottom = fmaxf(0.0f, (0.5f - fmaxf(bottom, -1.0f) * 0.5f) * map->picture_height);
+    const float column_left = wsmod_larger((wsmod_larger(left, -1.0f) * 0.5f + 0.5f) * map->picture_width, 0.0f);
+    const float column_right = wsmod_larger((wsmod_smaller(right, 1.0f) * 0.5f + 0.5f) * map->picture_width, 0.0f);
+    const float row_top = wsmod_larger((0.5f - wsmod_smaller(top, 1.0f) * 0.5f) * map->picture_height, 0.0f);
+    const float row_bottom = wsmod_larger((0.5f - wsmod_larger(bottom, -1.0f) * 0.5f) * map->picture_height, 0.0f);
     uint32_t x0 = (uint32_t)column_left;
     uint32_t x1 = (uint32_t)column_right;
     uint32_t y0 = (uint32_t)row_top;

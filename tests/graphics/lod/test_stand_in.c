@@ -127,20 +127,7 @@ static void test_solid() {
     g_solid = 0.0f;
 }
 
-/// What is hidden is left out, by the room its picture takes in the world.
-static void test_hidden() {
-    WSModStandInView view = ahead();
-    view.middle[0] = 7.0f;
-    const WSModStandIn object = object_at(0.0f, 500.0f, 0.0f, PICTURE);
-    CHECK(choose(&view, &object, 1) == 1);
-    CHECK(g_box[0][0] == -8.0f && g_box[1][0] == 8.0f && g_box[0][2] == 492.0f && g_box[1][2] == 508.0f);
-    CHECK(near(g_box[0][1], 8.0f, 0.01f) && near(g_box[1][1], 48.0f, 0.01f));
-    g_hidden = true;
-    CHECK(choose(&view, &object, 1) == 0);
-    g_hidden = false;
-}
-
-/// A solid kind is a simple shape, where the object is and turned as it is; it is hidden by the room of its model.
+/// A solid kind is a simple shape, where the object is and turned as it is.
 static void test_simple() {
     WSModStandInView view = ahead();
     view.middle[0] = 100.0f;
@@ -153,7 +140,6 @@ static void test_simple() {
     CHECK(near(one->turn[1], sinf(0.5f), 0.001f) && near(one->turn[3], cosf(0.5f), 0.001f));
     CHECK(one->kind == 1.0f && one->opacity == 1.0f && one->tint[2] == 0.3f);
     CHECK(near(one->off, 0.2f * sqrtf(116.0f), 0.01f));
-    CHECK(g_box[0][1] == objects[1].body.min[1] && g_box[1][0] == objects[1].body.max[0]);
 }
 
 /// What is too small to be missed is not there, and goes little by little.
@@ -244,6 +230,7 @@ static void test_block_shows() {
         block++;
     }
     CHECK(wsmod_stand_in_block_shows(&view, block));
+    CHECK(memcmp(g_box[0], block->min, sizeof g_box[0]) == 0 && memcmp(g_box[1], block->max, sizeof g_box[1]) == 0);
     g_hidden = true;
     CHECK(!wsmod_stand_in_block_shows(&view, block));
     g_hidden = false;
@@ -293,7 +280,6 @@ int main() {
     test_room();
     test_chosen();
     test_solid();
-    test_hidden();
     test_simple();
     test_small();
     test_room_for();

@@ -142,6 +142,7 @@ host_tests = [
      files(src / 'graphics/godrays/beam_height.c')],
     ['godrays/options', 'graphics/godrays/test_options.c',
      files(src / 'graphics/godrays/options.c')],
+    ['utils/numbers', 'utils/test_numbers.c', files()],
     ['utils/bc1', 'utils/test_bc1.c',
      files(src / 'utils/bc1.c')],
     ['distance_render/ground_layer', 'graphics/distance_render/test_ground_layer.c',
