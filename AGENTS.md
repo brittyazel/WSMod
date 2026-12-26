@@ -95,6 +95,40 @@ Each of these has hung the game or cost a day once:
 - Before proposing an optimisation or a graphics change, read [docs/tried-and-dropped.md](docs/tried-and-dropped.md),
   and `git log` for the area: many ideas were measured and dropped, and the list says when one is worth retrying.
 
+## Cohesion review of a feature
+
+A feature that took many rounds to get working ends up as patches on patches. When the maintainer asks for a cohesion
+review (also called a design review or "cohesivity analysis"; done for `distance_render` and `lod`), the question is:
+would it be built this way if all that is known now had been known from the start, as one system that fits the game?
+
+First the review, and no changes:
+
+- Read all of the feature, its shaders and tests, what it shares in `platform/` and `utils/`, its `git log` and
+  [docs/tried-and-dropped.md](docs/tried-and-dropped.md). For each piece ask what it is for, whether that is still
+  needed, and whether it is the best way to the result. Look for:
+  - **Faults**: bugs, races, what happens at a change of world, on a lost device, at a low frame rate, with other
+    settings (view distance, resolution), and when something is full or a file is broken. Limits that are reached
+    without a word in the log.
+  - **What the game has already**: functions, values and hook points of its own. Look in the decompiled client for each
+    thing the feature works out, decodes or finds for itself. Say also where its own way is right, and why.
+  - **Patches**: workarounds whose cause is gone, special cases that one rule would cover, the same thing done in two
+    places, state that is kept twice, code for one type of thing where a row in a table would do.
+  - **Cost**: work in every frame, or for every object, that could be done once, less often or not at all.
+  - **Shape**: files that do several things, what belongs lower down for others to share, parts without a test, names,
+    comments and documents that are out of date.
+  - **Gaps**: what the feature was meant to cover and does not.
+- Check what is found in the code, the decompile, the data or a measurement, and mark what was only read. Several
+  guesses in the first two reviews were wrong once measured.
+- Report the findings by weight, in plain words, with what was looked at and is right as it is. Propose stages: faults
+  first, then structure, then gaps. Do not fill it up with matters of taste.
+
+Then, with the maintainer's word for each stage:
+
+- One stage at a time, each built, tested, seen in the game and committed before the next.
+- A change of structure must not change the result: compare before and after on real data (checksums of what is drawn or
+  made, the same counts in the game's log), and measure the cost again.
+- Replace, do not add: what a new part makes needless goes in the same commit.
+
 ## Deploying to a game install
 
 - Never copy into the game folder while the game runs. Make the copy conditional:
