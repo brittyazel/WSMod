@@ -1,0 +1,24 @@
+// kept_textures - reads the textures of models, and keeps the last ones
+//
+// Most models of a kind of tree or building share theirs, and come one after another. Can be called on several threads
+// at once: one that wants what another is reading waits for that.
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_LOD_KEPT_TEXTURES_H
+#define WSMOD_LOD_KEPT_TEXTURES_H
+
+#include <stdint.h>
+
+/// Call to read a texture, once wsmod_picture_file_known has returned true.
+///
+/// @param name  Its file's name.
+/// @return Its pixels, WSMOD_MODEL_TEXTURE_SIDE each way and four bytes each, plain grey if it cannot be read; free
+///         them. nullptr if there is no memory for them.
+[[nodiscard]] uint8_t* wsmod_kept_texture(const uint16_t* name);
+
+/// Call when no more are wanted for now, to give the memory of those kept back.
+void wsmod_kept_textures_forget();
+
+#endif

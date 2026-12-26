@@ -26,6 +26,9 @@ static constexpr float MOST_M = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
 /// How often it is looked whether the map is another, in milliseconds.
 static constexpr uint64_t MAP_INTERVAL_MS = 100;
 
+/// How many threads help with what is left for later, besides the one that reads the squares.
+#define HELPERS 2
+
 /// Where a place stands.
 typedef enum {
     PLACE_EMPTY, ///< No square, and none to come.
@@ -46,6 +49,10 @@ typedef struct {
 static const WSModSquareReader* g_readers[WSMOD_MOST_SQUARE_READERS];
 static bool g_reading[WSMOD_MOST_SQUARE_READERS]; ///< Which of them could start.
 static size_t g_reader_count;
+
+static SRWLOCK g_more_lock = SRWLOCK_INIT; ///< Of the two below, by which the helpers learn of more to do.
+static CONDITION_VARIABLE g_more = CONDITION_VARIABLE_INIT;
+static uint32_t g_more_count; ///< Counts how often there was more.
 
 static SRWLOCK g_lock = SRWLOCK_INIT; ///< Of the six below, which both threads use.
 static Place g_places[WSMOD_SQUARES];
@@ -112,6 +119,42 @@ static bool read_more() {
     return any;
 }
 
+/// Has the readers rest.
+static void rest() {
+    for (size_t i = 0; i < g_reader_count; i++) {
+        if (g_reading[i] && g_readers[i]->rest) {
+            g_readers[i]->rest();
+        }
+    }
+}
+
+/// Counted, so that a helper that is about to wait does not miss it.
+void wsmod_map_squares_more() {
+    AcquireSRWLockExclusive(&g_more_lock);
+    g_more_count++;
+    ReleaseSRWLockExclusive(&g_more_lock);
+    WakeConditionVariable(&g_more);
+}
+
+/// A thread that helps with what the readers left for later. Nothing waits for it, and it ends with the game.
+///
+/// @param unused  Unused.
+/// @return Never.
+static DWORD WINAPI help_loop([[maybe_unused]] void* unused) {
+    uint32_t seen = 0;
+    for (;;) {
+        while (read_more()) {
+        }
+        AcquireSRWLockExclusive(&g_more_lock);
+        while (g_more_count == seen) {
+            SleepConditionVariableSRW(&g_more, &g_more_lock, INFINITE, 0);
+        }
+        seen = g_more_count;
+        ReleaseSRWLockExclusive(&g_more_lock);
+    }
+    return 0;
+}
+
 /// Finds the wanted place whose square is nearest to the camera's. The lock is held.
 ///
 /// @return It, or nullptr if none is wanted or nothing is to be read.
@@ -144,6 +187,7 @@ static DWORD WINAPI read_loop([[maybe_unused]] void* unused) {
         if (!place) {
             ReleaseSRWLockExclusive(&g_lock);
             if (!read_more()) {
+                rest();
                 WaitForSingleObject(g_wake, INFINITE);
             }
             continue;
@@ -193,7 +237,21 @@ static void put_square() {
     }
 }
 
-/// Starts the readers, then the thread.
+/// Starts a thread, behind the game's in priority.
+///
+/// @param loop  What it runs.
+/// @return False if it cannot be.
+static bool start_thread(const LPTHREAD_START_ROUTINE loop) {
+    const HANDLE thread = CreateThread(nullptr, 0, loop, nullptr, 0, nullptr);
+    if (!thread) {
+        return false;
+    }
+    SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);
+    CloseHandle(thread);
+    return true;
+}
+
+/// Starts the readers, then the thread and its helpers. Without these it does all itself.
 ///
 /// @param context  The game's immediate context.
 /// @return False if there is no reader or it cannot be (logged).
@@ -207,13 +265,13 @@ static bool start(ID3D11DeviceContext* context) {
         return false;
     }
     g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    const HANDLE thread = g_wake ? CreateThread(nullptr, 0, read_loop, nullptr, 0, nullptr) : nullptr;
-    if (!thread) {
+    if (!g_wake || !start_thread(read_loop)) {
         wsmod_log("game/map_squares: could not start the thread that reads the land: none is read");
         return false;
     }
-    SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL);
-    CloseHandle(thread);
+    for (size_t i = 0; i < HELPERS; i++) {
+        (void)start_thread(help_loop);
+    }
     return true;
 }
 

@@ -50,10 +50,14 @@ typedef struct {
     ///
     /// @param place  The place.
     void (*clear)(size_t place);
-    /// Runs on the thread that reads while no square waits; can be nullptr.
+    /// Goes on with one thing that read left for later. Runs on the thread that reads while no square waits, and on its
+    /// helpers at any time, also while read does: on several at once. Can be nullptr.
     ///
     /// @return False if there was nothing to do.
     bool (*read_more)();
+    /// Runs on the thread that reads when no square waits and read_more had nothing to do, before it waits. The helpers
+    /// can still be at something. Can be nullptr.
+    void (*rest)();
 } WSModSquareReader;
 
 /// Call from a feature's apply to have the squares read for it.
@@ -61,6 +65,9 @@ typedef struct {
 /// @param reader  What it does; kept.
 /// @return False if there are too many (logged).
 [[nodiscard]] bool wsmod_map_squares_read_for(const WSModSquareReader* reader);
+
+/// Call from a reader's read when it has left something for read_more, to have the helpers start on it.
+void wsmod_map_squares_more();
 
 /// Which squares are there.
 typedef struct {

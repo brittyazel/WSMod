@@ -222,6 +222,7 @@ graphics_sources = files(
     'src/graphics/lighting/sky_suns.c',
     'src/graphics/lighting/tune_file.c',
     'src/graphics/lod/building_shape.c',
+    'src/graphics/lod/kept_textures.c',
     'src/graphics/lod/lod.c',
     'src/graphics/lod/model_file.c',
     'src/graphics/lod/model_pictures.c',
