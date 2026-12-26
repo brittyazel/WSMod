@@ -13,6 +13,7 @@
 #include "../memory.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 /// Where a scene has the map its far land is from, and that its folder and name. The map's class, by its table.
@@ -26,16 +27,24 @@ static constexpr float MOST_M = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
 /// How often it is looked whether the map is another, in milliseconds.
 static constexpr uint64_t MAP_INTERVAL_MS = 100;
 
-/// How many threads help at any time with what is left for later, besides the one that reads the squares.
+/// How many threads help at any time, besides those that read the squares.
 static constexpr uint32_t USUAL_HELPERS = 2;
 /// The others go on for so long after they were last told to hurry: a frame of a loading screen can take a second.
 static constexpr uint64_t HURRY_MS = 2000;
 
+/// How many files are open at most: those that are read, and the next ones. They have some 4 MB each.
+static constexpr size_t MOST_OPEN = 8;
+
+/// A square's file while any reader is at it.
+typedef struct {
+    WSModGameFile file;
+    volatile LONG users; ///< The place, and each reader that is at it: the last gives it back.
+} SquareFile;
+
 /// Where a place stands.
 typedef enum {
     PLACE_EMPTY, ///< No square, and none to come.
-    PLACE_WANTED, ///< The thread is to read its square.
-    PLACE_READING,
+    PLACE_WANTED, ///< Its square is to be read by some reader still.
     PLACE_READ, ///< It is to be handed out.
     PLACE_THERE,
 } PlaceState;
@@ -44,30 +53,34 @@ typedef enum {
 typedef struct {
     PlaceState state;
     WSModSquare square;
-    void* made[WSMOD_MOST_SQUARE_READERS]; ///< In PLACE_READ: what each reader made of it.
+    uint32_t turn; ///< Counts the squares that had the place: what was begun for the last one is dropped.
+    bool opening; ///< In PLACE_WANTED: a thread is opening its file, or has.
+    SquareFile* file; ///< In PLACE_WANTED: once it is open.
+    bool done[WSMOD_MOST_SQUARE_READERS]; ///< In PLACE_WANTED: who has read it, or does not.
+    void* made[WSMOD_MOST_SQUARE_READERS]; ///< In PLACE_WANTED and PLACE_READ: what each made of it.
 } Place;
 
 // set during startup, and the second at the first update, before there is a thread
 static const WSModSquareReader* g_readers[WSMOD_MOST_SQUARE_READERS];
 static bool g_reading[WSMOD_MOST_SQUARE_READERS]; ///< Which of them could start.
 static size_t g_reader_count;
-static uint32_t g_helpers = USUAL_HELPERS;
+static uint32_t g_threads; ///< How many there are to be, if more than usual.
 
-static SRWLOCK g_more_lock = SRWLOCK_INIT; ///< Of the two below, by which the helpers learn of more to do.
+static SRWLOCK g_more_lock = SRWLOCK_INIT; ///< Of the two below, by which all threads learn of more to do.
 static CONDITION_VARIABLE g_more = CONDITION_VARIABLE_INIT;
 static uint32_t g_more_count; ///< Counts how often there was more.
 static volatile LONG64 g_hurried_ms = -(LONG64)HURRY_MS; ///< When that was last told; before any time: never.
-static HANDLE g_wake; ///< Set when a place is wanted or there is more; the thread that reads waits for it.
 
-static SRWLOCK g_lock = SRWLOCK_INIT; ///< Of the six below, which both threads use.
+static SRWLOCK g_lock = SRWLOCK_INIT; ///< Of the five below, which all threads use, and the condition.
+static CONDITION_VARIABLE g_opened = CONDITION_VARIABLE_INIT; ///< Woken when a file is open, or is none.
 static Place g_places[WSMOD_SQUARES];
 static uint16_t g_folder[WSMOD_SQUARE_NAME_MAX];
 static uint16_t g_name[WSMOD_SQUARE_NAME_MAX];
 static WSModSquare g_middle; ///< The square the camera is in.
 static bool g_paused; ///< Nothing is to be read.
-static uint32_t g_map_count; ///< Counts the maps: what was begun for the last one is dropped.
 
 // only the thread that renders uses these
+static uint32_t g_map_count; ///< Counts the maps.
 static WSModSquare g_first = {.column = INT32_MIN}; ///< Of the squares around, as last seen.
 static uint64_t g_next_map_ms; ///< When the map is looked at again.
 static WSModSquaresThere g_there;
@@ -96,20 +109,14 @@ static void drop_all(void* made[WSMOD_MOST_SQUARE_READERS]) {
     }
 }
 
-/// Reads a square for all readers.
+/// Lets a file go.
 ///
-/// @param name    Its file.
-/// @param square  Which it is.
-/// @param made    Receives what each made of it.
-/// @return False if there is no such file.
-static bool read_square(const uint16_t* name, const WSModSquare square, void* made[WSMOD_MOST_SQUARE_READERS]) {
-    const WSModGameFile file = wsmod_game_file_open(name);
-    const bool read = file.bytes != nullptr;
-    for (size_t i = 0; i < g_reader_count && read; i++) {
-        made[i] = g_reading[i] ? g_readers[i]->read(file.bytes, file.size, square) : nullptr;
+/// @param file  It, or nullptr.
+static void leave_file(SquareFile* file) {
+    if (file && InterlockedDecrement(&file->users) == 0) {
+        wsmod_game_file_close(&file->file);
+        free(file);
     }
-    wsmod_game_file_close(&file);
-    return read;
 }
 
 /// Has the readers go on with what they left for later.
@@ -123,28 +130,29 @@ static bool read_more() {
     return any;
 }
 
-/// Has the readers rest.
-static void rest() {
-    for (size_t i = 0; i < g_reader_count; i++) {
-        if (g_reading[i] && g_readers[i]->rest) {
-            g_readers[i]->rest();
-        }
-    }
-}
-
-/// Counted, so that a helper that is about to wait does not miss it. The thread that reads helps too when no square
-/// waits.
+/// Counted, so that a thread that is about to wait does not miss it. Those that read help too when no square waits.
 void wsmod_map_squares_more() {
     AcquireSRWLockExclusive(&g_more_lock);
     g_more_count++;
     ReleaseSRWLockExclusive(&g_more_lock);
     WakeAllConditionVariable(&g_more);
-    SetEvent(g_wake);
+}
+
+/// Waits until there is more to do than when it last did.
+///
+/// @param seen  How often there was then; receives how often there was now.
+static void wait_for_more(uint32_t* seen) {
+    AcquireSRWLockExclusive(&g_more_lock);
+    while (g_more_count == *seen) {
+        SleepConditionVariableSRW(&g_more, &g_more_lock, INFINITE, 0);
+    }
+    *seen = g_more_count;
+    ReleaseSRWLockExclusive(&g_more_lock);
 }
 
 /// Kept until the threads are started.
 void wsmod_map_squares_threads(const uint32_t threads) {
-    g_helpers = threads > USUAL_HELPERS + 1 ? threads - 1 : USUAL_HELPERS;
+    g_threads = threads;
 }
 
 /// Whether all threads are to help.
@@ -159,12 +167,95 @@ static bool is_hurried() {
 void wsmod_map_squares_hurry() {
     const bool was = is_hurried();
     InterlockedExchange64(&g_hurried_ms, (LONG64)GetTickCount64());
-    if (!was && g_wake) {
+    if (!was) {
         wsmod_map_squares_more();
     }
 }
 
-/// A thread that helps with what the readers left for later. Nothing waits for it, and it ends with the game.
+/// Whether another file can be opened. The lock is held.
+///
+/// @return False if so many are open that some have to be read first.
+static bool can_open() {
+    size_t open = 0;
+    for (size_t i = 0; i < WSMOD_SQUARES; i++) {
+        open += g_places[i].state == PLACE_WANTED && g_places[i].opening;
+    }
+    return open < MOST_OPEN;
+}
+
+/// Finds the wanted place whose square is nearest to the camera's. The lock is held.
+///
+/// @param reader  Of those this reader has not read; or g_reader_count: of those whose file nobody is opening.
+/// @param open    Of those only whose file is being opened, or is open.
+/// @return It, or nullptr if there is none or nothing is to be read.
+static Place* nearest_wanted(const size_t reader, const bool open) {
+    if (g_paused) {
+        return nullptr;
+    }
+    Place* nearest = nullptr;
+    int32_t least = INT32_MAX;
+    for (size_t i = 0; i < WSMOD_SQUARES; i++) {
+        Place* place = &g_places[i];
+        const int32_t columns = place->square.column - g_middle.column;
+        const int32_t rows = place->square.row - g_middle.row;
+        const int32_t distance = columns * columns + rows * rows;
+        const bool wanted = place->state == PLACE_WANTED &&
+            (reader < g_reader_count ? !place->done[reader] : !place->opening) && (place->opening || !open);
+        if (wanted && distance < least) {
+            nearest = place;
+            least = distance;
+        }
+    }
+    return nearest;
+}
+
+/// Opens a place's file. The lock is held, but not while it does.
+///
+/// @param place  The place, whose file nobody is opening.
+static void open_file(Place* place) {
+    const uint32_t turn = place->turn;
+    uint16_t name[WSMOD_SQUARE_NAME_MAX];
+    const bool named = wsmod_square_file_name(g_folder, g_name, place->square, name);
+    place->opening = true;
+    ReleaseSRWLockExclusive(&g_lock);
+
+    SquareFile* file = named ? calloc(1, sizeof *file) : nullptr;
+    if (file) {
+        file->users = 1;
+        file->file = wsmod_game_file_open(name);
+    }
+    if (file && !file->file.bytes) {
+        leave_file(file);
+        file = nullptr;
+    }
+
+    AcquireSRWLockExclusive(&g_lock);
+    if (place->turn == turn) {
+        place->file = file;
+        place->state = file ? PLACE_WANTED : PLACE_EMPTY;
+        file = nullptr;
+    }
+    WakeAllConditionVariable(&g_opened);
+    ReleaseSRWLockExclusive(&g_lock);
+    leave_file(file); // the place has gone to another square meanwhile
+    AcquireSRWLockExclusive(&g_lock);
+}
+
+/// Opens the next file that will be wanted, if not too many are open.
+///
+/// @return False if there was nothing to do.
+static bool open_ahead() {
+    AcquireSRWLockExclusive(&g_lock);
+    Place* place = can_open() ? nearest_wanted(g_reader_count, false) : nullptr;
+    if (place) {
+        open_file(place);
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return place != nullptr;
+}
+
+/// A thread that opens files ahead and helps with what the readers left for later. Nothing waits for it, and it ends
+/// with the game.
 ///
 /// @param number  Which it is, from 0.
 /// @return Never.
@@ -172,75 +263,77 @@ static DWORD WINAPI help_loop(void* number) {
     const bool always = (uintptr_t)number < USUAL_HELPERS;
     uint32_t seen = 0;
     for (;;) {
-        while ((always || is_hurried()) && read_more()) {
+        while ((always || is_hurried()) && (open_ahead() || read_more())) {
         }
-        AcquireSRWLockExclusive(&g_more_lock);
-        while (g_more_count == seen) {
-            SleepConditionVariableSRW(&g_more, &g_more_lock, INFINITE, 0);
-        }
-        seen = g_more_count;
-        ReleaseSRWLockExclusive(&g_more_lock);
+        wait_for_more(&seen);
     }
     return 0;
 }
 
-/// Finds the wanted place whose square is nearest to the camera's. The lock is held.
+/// Reads the nearest square that a reader has not read yet; of those whose file is open if no more can be opened. If it
+/// has read all these there is another reader that has not, so one of them always goes on.
 ///
-/// @return It, or nullptr if none is wanted or nothing is to be read.
-static Place* nearest_wanted() {
-    if (g_paused) {
-        return nullptr;
+/// @param reader  Its number.
+/// @return False if there was none, or the others have to go on first.
+static bool read_square(const size_t reader) {
+    AcquireSRWLockExclusive(&g_lock);
+    Place* place = nearest_wanted(reader, !can_open());
+    if (place && !place->opening) {
+        open_file(place);
     }
-    Place* nearest = nullptr;
-    int32_t least = INT32_MAX;
-    for (size_t i = 0; i < WSMOD_SQUARES; i++) {
-        const int32_t columns = g_places[i].square.column - g_middle.column;
-        const int32_t rows = g_places[i].square.row - g_middle.row;
-        const int32_t distance = columns * columns + rows * rows;
-        if (g_places[i].state == PLACE_WANTED && distance < least) {
-            nearest = &g_places[i];
-            least = distance;
+    const uint32_t turn = place ? place->turn : 0;
+    while (place && place->turn == turn && place->state == PLACE_WANTED && !place->file) {
+        SleepConditionVariableSRW(&g_opened, &g_lock, INFINITE, 0);
+    }
+    if (!place || place->turn != turn || place->state != PLACE_WANTED) {
+        ReleaseSRWLockExclusive(&g_lock);
+        return place != nullptr; // there is no such file, or the place has gone to another square
+    }
+    SquareFile* file = place->file;
+    InterlockedIncrement(&file->users);
+    const WSModSquare square = place->square;
+    ReleaseSRWLockExclusive(&g_lock);
+
+    void* made = g_readers[reader]->read(file->file.bytes, file->file.size, square);
+
+    AcquireSRWLockExclusive(&g_lock);
+    if (place->turn == turn) {
+        place->made[reader] = made;
+        place->done[reader] = true;
+        made = nullptr;
+        bool all = true;
+        for (size_t i = 0; i < g_reader_count; i++) {
+            all = all && place->done[i];
+        }
+        if (all) {
+            leave_file(place->file); // not the last: this thread is at it
+            place->file = nullptr;
+            place->state = PLACE_READ;
         }
     }
-    return nearest;
+    ReleaseSRWLockExclusive(&g_lock);
+    leave_file(file);
+    if (made) {
+        g_readers[reader]->drop(made); // the place has gone to another square meanwhile
+    }
+    wsmod_map_squares_more(); // another file can be opened
+    return true;
 }
 
-/// The thread that reads the squares. Nothing waits for it, and it ends with the game.
+/// A reader's thread. Nothing waits for it, and it ends with the game.
 ///
-/// @param unused  Unused.
+/// @param number  The reader's.
 /// @return Never.
-static DWORD WINAPI read_loop([[maybe_unused]] void* unused) {
+static DWORD WINAPI read_loop(void* number) {
+    const size_t reader = (uintptr_t)number;
+    uint32_t seen = 0;
     for (;;) {
-        AcquireSRWLockExclusive(&g_lock);
-        Place* place = nearest_wanted();
-        if (!place) {
-            ReleaseSRWLockExclusive(&g_lock);
-            if (!read_more()) {
-                rest();
-                WaitForSingleObject(g_wake, INFINITE);
-            }
-            continue;
+        while (read_square(reader) || read_more()) {
         }
-        place->state = PLACE_READING;
-        const WSModSquare wanted = place->square;
-        const uint32_t map_count = g_map_count;
-        uint16_t name[WSMOD_SQUARE_NAME_MAX];
-        const bool named = wsmod_square_file_name(g_folder, g_name, wanted, name);
-        ReleaseSRWLockExclusive(&g_lock);
-
-        void* made[WSMOD_MOST_SQUARE_READERS] = {};
-        const bool read = named && read_square(name, wanted, made);
-
-        AcquireSRWLockExclusive(&g_lock);
-        const bool still = place->state == PLACE_READING && g_map_count == map_count &&
-            place->square.column == wanted.column && place->square.row == wanted.row;
-        if (still) {
-            memcpy(place->made, made, sizeof place->made);
-            memset(made, 0, sizeof made);
-            place->state = read ? PLACE_READ : PLACE_EMPTY;
+        if (g_readers[reader]->rest) {
+            g_readers[reader]->rest();
         }
-        ReleaseSRWLockExclusive(&g_lock);
-        drop_all(made); // the place has gone to another square meanwhile
+        wait_for_more(&seen);
     }
     return 0;
 }
@@ -281,28 +374,27 @@ static bool start_thread(const LPTHREAD_START_ROUTINE loop, const uint32_t numbe
     return true;
 }
 
-/// Starts the readers, then the thread and its helpers. Without these it does all itself.
+/// Starts the readers, a thread for each, and the helpers. Without these the others do all themselves.
 ///
 /// @param context  The game's immediate context.
 /// @return False if there is no reader or it cannot be (logged).
 static bool start(ID3D11DeviceContext* context) {
-    bool any = false;
+    uint32_t threads = 0;
     for (size_t i = 0; i < g_reader_count; i++) {
         g_reading[i] = g_readers[i]->start(context);
-        any = any || g_reading[i];
     }
-    if (!any) {
-        return false;
+    for (uint32_t i = 0; i < g_reader_count; i++) {
+        if (g_reading[i] && !start_thread(read_loop, i)) {
+            wsmod_log("game/map_squares: could not start a thread that reads the land: none is read");
+            return false;
+        }
+        threads += g_reading[i];
     }
-    g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!g_wake || !start_thread(read_loop, 0)) {
-        wsmod_log("game/map_squares: could not start the thread that reads the land: none is read");
-        return false;
-    }
-    for (uint32_t i = 0; i < g_helpers; i++) {
+    const uint32_t helpers = g_threads > threads + USUAL_HELPERS ? g_threads - threads : USUAL_HELPERS;
+    for (uint32_t i = 0; i < helpers && threads > 0; i++) {
         (void)start_thread(help_loop, i);
     }
-    return true;
+    return threads > 0;
 }
 
 /// Copies a text of the game's.
@@ -361,8 +453,15 @@ static bool hand_out(const bool all) {
             }
         }
         drop_all(place->made);
+        leave_file(place->file);
+        place->file = nullptr;
+        place->opening = false;
+        place->turn++;
         place->square = square;
         place->state = g_name[0] != 0 ? PLACE_WANTED : PLACE_EMPTY;
+        for (size_t k = 0; k < g_reader_count; k++) {
+            place->done[k] = !g_reading[k];
+        }
         any = any || place->state == PLACE_WANTED;
     }
     return any;
@@ -414,10 +513,8 @@ void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene
     wsmod_squares_around(camera[0], camera[2], &first);
     AcquireSRWLockExclusive(&g_lock);
     g_middle = wsmod_square_at(camera[0], camera[2]);
-    if (g_paused) {
-        g_paused = false;
-        SetEvent(g_wake);
-    }
+    bool more = g_paused;
+    g_paused = false;
     const uint64_t now_ms = GetTickCount64();
     const bool look = now_ms >= g_next_map_ms;
     if (look) {
@@ -429,16 +526,17 @@ void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene
     }
     if (another_map || first.column != g_first.column || first.row != g_first.row) {
         g_first = first;
-        if (hand_out(another_map)) {
-            SetEvent(g_wake);
-        }
+        more = hand_out(another_map) || more;
     }
     look_there(camera);
     ReleaseSRWLockExclusive(&g_lock);
+    if (more) {
+        wsmod_map_squares_more();
+    }
     put_square();
 }
 
-/// The thread finishes the square it is at, then waits.
+/// Each thread finishes what it is at, then waits.
 void wsmod_map_squares_pause() {
     g_there.known = false;
     g_there.in_reach = false;

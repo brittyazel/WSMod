@@ -1,8 +1,9 @@
 // map_squares - the game's map files of the land around the player, read once for all who want something of them
 //
 // A map is made of squares of 512 m, each with a file of its own of some megabytes: the ground, and what stands on it.
-// A thread of its own reads those around the player, the nearest first, and hands each to every reader; what a reader
-// makes of it is handed back to it on the thread that renders, a square a frame. Features do not know of each other's.
+// Those around the player are read, the nearest first. Each reader has a thread of its own that hands it one square
+// after the other, helpers open the next files meanwhile, and what the readers make of a square is handed back to them
+// on the thread that renders, a square a frame. Features do not know of each other's.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -29,14 +30,14 @@ typedef struct {
     /// @param context  The game's immediate context.
     /// @return False if it cannot: it is not asked again.
     bool (*start)(ID3D11DeviceContext* context);
-    /// Runs on the thread that reads, for each square that has a file.
+    /// Runs on the reader's own thread, for each square that has a file, on one after the other.
     ///
     /// @param file    The file.
     /// @param size    Its size in bytes.
     /// @param square  Which square it is.
     /// @return What it makes of it, for put; nullptr: nothing.
     void* (*read)(const void* file, size_t size, WSModSquare square);
-    /// Runs on either thread instead of put, if the square is not wanted any more.
+    /// Runs on that thread or the one that renders instead of put, if the square is not wanted any more.
     ///
     /// @param made  What read returned; never nullptr.
     void (*drop)(void* made);
@@ -50,13 +51,13 @@ typedef struct {
     ///
     /// @param place  The place.
     void (*clear)(size_t place);
-    /// Goes on with one thing that read left for later. Runs on the thread that reads while no square waits, and on its
-    /// helpers at any time, also while read does: on several at once. Can be nullptr.
+    /// Goes on with one thing that read left for later. Runs on helpers at any time, also while read does, and on the
+    /// threads that read while no square waits: on several at once. Can be nullptr.
     ///
     /// @return False if there was nothing to do.
     bool (*read_more)();
-    /// Runs on the thread that reads when no square waits and read_more had nothing to do, before it waits. The helpers
-    /// can still be at something. Can be nullptr.
+    /// Runs on the reader's own thread when no square waits and read_more had nothing to do, before it waits. The
+    /// helpers can still be at something. Can be nullptr.
     void (*rest)();
 } WSModSquareReader;
 
@@ -72,7 +73,7 @@ void wsmod_map_squares_more();
 /// Call from a feature's apply to have more threads help with read_more. A few do at any time; the others only while a
 /// loading screen is up (wsmod_map_squares_hurry), as while the game is played they would take the time of its own.
 ///
-/// @param threads  How many there are to be, the one that reads the squares counted; not fewer than without this.
+/// @param threads  How many there are to be, the readers' own counted; not fewer than without this.
 void wsmod_map_squares_threads(uint32_t threads);
 
 /// Call in each frame in which all are to help, from a loading screen.
@@ -89,7 +90,7 @@ typedef struct {
 
 /// Call at the end of each frame, on the thread that renders, while the player's character is in the world: has the
 /// squares around where the scene is seen from read, and hands out one that was. At the first call it starts the
-/// readers, and the thread.
+/// readers, and the threads.
 ///
 /// @param context  The game's immediate context.
 /// @param scene    The world's scene; nullptr while there is none.

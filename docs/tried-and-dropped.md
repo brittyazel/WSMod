@@ -101,6 +101,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   most 4% busy. The only long waits, up to minutes, were loads the game had held back while the world loaded, begun
   when something first used them. Worth another look for a PC with few cores or a slow disk.
 
+- **Doing less twice while `lod` loads** (2026-12-26). Each solid model is simplified once to learn how coarse it can be
+  and again to be made, and a model that is to have two forms is read again for the second. Outside the game, on real map
+  files: without the second simplification loading takes 4.8 s in place of 4.9 with 7 threads, and 8.1 in place of 8.4
+  with 3; with the shape shared between the forms 4.9 as before, and more memory. All threads are busy by then, and
+  opening files is most of it. Worth another look only if loading waits for one thread again.
+
 ## Graphics
 
 - **SMAA in place of the game's FXAA** (2026-12-15 and 2026-12-25). It worked both times, never on top of FXAA. The
