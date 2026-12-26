@@ -26,4 +26,9 @@ bool wsmod_object_fade_install();
 /// @param short_fade  True for the short one, false for the game's.
 void wsmod_object_fade_set(bool short_fade);
 
+/// Call to learn of what size on the screen an object is gone.
+///
+/// @return That, for a least size of 1 (the setting's value).
+[[nodiscard]] float wsmod_object_fade_gone();
+
 #endif

@@ -5,6 +5,7 @@
 
 #include "distance_render.h"
 
+#include "arrival_hook.h"
 #include "far_land.h"
 #include "haze_hook.h"
 #include "land_ground.h"
@@ -41,6 +42,7 @@ static void set(const bool on, const bool land) {
     wsmod_haze_hook_set(on, land);
     wsmod_far_land_set(land);
     wsmod_object_fade_set(land); // else the fade into the sky hides what is half there
+    wsmod_arrival_hook_frame(land ? wsmod_world_scene() : nullptr);
 }
 
 /// At the end of each frame: looks for the off switch and whether the player is in the world, and has the land read.
@@ -99,6 +101,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     }
     g_land_known = wsmod_land_ground_known() && wsmod_far_land_install();
     (void)wsmod_object_fade_install(); // else: as in the game
+    (void)wsmod_arrival_hook_install(); // else: at once
     wsmod_log("distance_render: on, a thin haze%s",
               g_land_known ? ", and the world goes over into the far land" : ", the far land is the game's");
 }

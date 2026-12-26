@@ -155,6 +155,8 @@ host_tests = [
      files(src / 'graphics/distance_render/land_ranges.c', src / 'graphics/distance_render/land_squares.c')],
     ['distance_render/land_pictures', 'graphics/distance_render/test_land_pictures.c',
      files(src / 'graphics/distance_render/land_pictures.c', src / 'graphics/distance_render/bc1.c')],
+    ['distance_render/object_arrival', 'graphics/distance_render/test_object_arrival.c',
+     files(src / 'graphics/distance_render/object_arrival.c')],
     ['distance_render/object_fade', 'graphics/distance_render/test_object_fade.c',
      files(src / 'graphics/distance_render/object_fade.c')],
     ['distance_render/land_squares', 'graphics/distance_render/test_land_squares.c',

@@ -92,6 +92,7 @@ int main() {
     const float games_gone = number_read(SIZE_WHOLE, 9) * number_read(SIZE_GONE, 9);
     wsmod_object_fade_set(false);
     CHECK(g_writes == 0); // it is the game's already
+    CHECK(wsmod_object_fade_gone() == games_gone);
     wsmod_object_fade_set(true);
     wsmod_object_fade_set(true);
     CHECK(g_writes == 3 && number_read(FAR_WHOLE, 8) == 0.99f);
@@ -100,6 +101,7 @@ int main() {
     const float gone = whole * number_read(SIZE_GONE, 9);
     CHECK(gone >= games_gone && gone < games_gone * 1.04f);
     CHECK(whole > gone && whole < gone * 1.02f);
+    CHECK(wsmod_object_fade_gone() == gone);
     wsmod_object_fade_set(false);
     CHECK(g_writes == 6 && memcmp(games, g_code, sizeof games) == 0);
     return check_report();

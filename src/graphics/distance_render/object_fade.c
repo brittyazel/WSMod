@@ -99,3 +99,12 @@ void wsmod_object_fade_set(const bool short_fade) {
         wsmod_log("distance_render: objects are whole from 99%% of the view distance on, and however small they look");
     }
 }
+
+/// The last two numbers, one times the other.
+float wsmod_object_fade_gone() {
+    float gone = 1.0f;
+    for (size_t i = 1; i < COUNT; i++) {
+        gone *= g_short ? MULTIPLIES[i].our_number : MULTIPLIES[i].games_number;
+    }
+    return gone;
+}
