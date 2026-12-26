@@ -376,6 +376,7 @@ typedef uint64_t ListProps(uint8_t* scene);
 
 static ListProps list_props_detour;
 static ListProps* g_real_list_props;
+static WSModPropsListing* g_props_listing; ///< Set during startup only; may be nullptr.
 // the props given a shadow for the listing under way: only touched by the thread that lists, while render_around waits
 static uint8_t* g_shaded_props[MAX_SHADED_PROPS];
 static size_t g_shaded_count;
@@ -403,12 +404,15 @@ static void give_shadows(const uint8_t* link) {
     }
 }
 
-/// Replacement for FUN_1403640d0 (see ListProps): while what is around a point is rendered, what stands in the shade is
-/// listed too.
+/// Replacement for FUN_1403640d0 (see ListProps): a feature may add to the scenery first; and while what is around a
+/// point is rendered, what stands in the shade is listed too.
 ///
 /// @param scene  The scene.
 /// @return What the game's function returns.
 static uint64_t list_props_detour(uint8_t* scene) {
+    if (g_props_listing) {
+        g_props_listing(scene);
+    }
     if (!g_narrowed.on) {
         return g_real_list_props(scene);
     }
@@ -583,6 +587,27 @@ bool wsmod_scene_view_reuse_shadows(WSModShadowReuseDecision* decision) {
     return true;
 }
 
+/// Checks and hooks the scenery's listing, unless it is hooked already.
+///
+/// @return True if the hook is in place.
+static bool hook_list_props() {
+    return g_real_list_props || (wsmod_game_image_matches(LIST_PROPS_RVA, LIST_PROPS_BYTES, sizeof LIST_PROPS_BYTES) &&
+                                 hook_once(LIST_PROPS_RVA, (void*)list_props_detour, (void**)&g_real_list_props));
+}
+
+/// Hooks the listing, then keeps the function.
+bool wsmod_scene_view_watch_props(WSModPropsListing* listing) {
+    if (g_props_listing) {
+        wsmod_log("game/scene_view: another feature adds to the scenery already");
+        return false;
+    }
+    if (!hook_list_props()) {
+        return false;
+    }
+    g_props_listing = listing;
+    return true;
+}
+
 /// Hooks the render and the scene's view, then keeps the functions.
 bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* render) {
     if (g_has_characters) {
@@ -593,8 +618,7 @@ bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* rende
         !hook_once(SET_VIEW_RVA, (void*)set_view_detour, (void**)&g_real_set_view)) {
         return false;
     }
-    if (!wsmod_game_image_matches(LIST_PROPS_RVA, LIST_PROPS_BYTES, sizeof LIST_PROPS_BYTES) ||
-        !hook_once(LIST_PROPS_RVA, (void*)list_props_detour, (void**)&g_real_list_props)) {
+    if (!hook_list_props()) {
         wsmod_log("game/scene_view: the scenery's listing cannot be hooked: what stands in the shade has no shadow");
     }
     g_characters = *render;

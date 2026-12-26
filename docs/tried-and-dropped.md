@@ -146,6 +146,11 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   line in which the land ended, seen from a taxi, but the rings and stars showed through the mountains, and a peak half
   gone looked like the ghost of another. The haze fades it now, and only the last 250 m, which that has all but hidden,
   are see-through.
+- **Large trees and buildings drawn up to 300 m behind the view distance** (2026-12-25, `distance_render`), if they are
+  twice as large on the screen as the least drawn. It had the ground's squares loaded out to 964 m instead of about
+  640, which is about twice the objects. The maintainer found the frame rate "a lot lower", and had it back in the build
+  without it; it was not measured, nor which part of it cost that much. Buildings still popped in. Retry only if the
+  far objects can be known without loading all that stands around them.
 - **Other ways to draw `godrays`** (2026-12-24, each seen by the maintainer in Celestion or on a frame captured there).
   Light for all sunlit air washed the whole view out. Less of it the more of a line's air is sunlit took the wash away,
   and the tops of the beams with it, where most of the air is: they seemed to start 10 to 15 m overhead. 24 steps a line

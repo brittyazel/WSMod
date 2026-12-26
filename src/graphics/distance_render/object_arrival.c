@@ -80,53 +80,52 @@ void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now) {
     }
 }
 
-/// How far a box's nearest edge is from a place, along the ground, as FUN_1403640d0 (build 16042) has it.
-///
-/// @param thing  The thing.
-/// @param from   The place.
-/// @return The distance.
-static float edge_distance(const WSModThing* thing, const float from[3]) {
-    const float west = thing->min[0] - from[0];
-    const float east = from[0] - thing->max[0];
-    const float north = thing->min[2] - from[2];
-    const float south = from[2] - thing->max[2];
+/// As FUN_1403640d0 (build 16042) has it.
+float wsmod_edge_distance(const WSModViewpoint* view, const WSModBody* body) {
+    const float west = body->min[0] - view->middle[0];
+    const float east = view->middle[0] - body->max[0];
+    const float north = body->min[2] - view->middle[2];
+    const float south = view->middle[2] - body->max[2];
     const float x = west > 0.0f ? west : east > 0.0f ? east : 0.0f;
     const float z = north > 0.0f ? north : south > 0.0f ? south : 0.0f;
     return sqrtf(x * x + z * z);
 }
 
-/// How far a thing has come up that is drawn from a distance on.
+/// The same.
+float wsmod_centre_distance(const WSModViewpoint* view, const WSModBody* body) {
+    return apart(body->centre, view->eye);
+}
+
+/// For how much of the way from one distance to another a thing was in reach.
 ///
 /// @param now     How far it is.
 /// @param before  How far it was ARRIVAL_MS ago.
-/// @param limit   The distance.
-/// @return 1 if it was in reach already; else how much of that time it has been.
-static float come(const float now, const float before, const float limit) {
-    if (before <= limit || before <= now) {
+/// @param reach   Up to where it is in reach.
+/// @return The share, 0 to 1.
+static float share_in_reach(const float now, const float before, const float reach) {
+    const float nearest = now < before ? now : before;
+    const float farthest = now < before ? before : now;
+    if (farthest <= reach) {
         return 1.0f;
     }
-    const float share = (limit - now) / (before - now);
-    return share > 0.0f ? share : 0.0f;
+    return nearest >= reach ? 0.0f : (reach - nearest) / (farthest - nearest);
 }
 
-/// The less of both. Most things are far from either limit: they are whole.
-float wsmod_arrival(const WSModViewpoints* views, const WSModThing* thing) {
+/// The less of both. Most things are far from either limit: only where they are now is looked at.
+float wsmod_arrival(const WSModViewpoints* views, const WSModBody* body, const float edge_reach_m,
+                    const float centre_reach_m) {
+    const float edge = wsmod_edge_distance(&views->now, body);
+    const float centre = wsmod_centre_distance(&views->now, body);
+    if (edge - views->moved >= edge_reach_m || centre - views->moved >= centre_reach_m) {
+        return 0.0f;
+    }
     float solid = 1.0f;
-    if (views->moved <= 0.0f) {
-        return solid;
+    if (edge + views->moved > edge_reach_m) {
+        solid = share_in_reach(edge, wsmod_edge_distance(&views->before, body), edge_reach_m);
     }
-    if (thing->view_distance > 0.0f) {
-        const float now = edge_distance(thing, views->now.middle);
-        if (now + views->moved > thing->view_distance) {
-            solid = come(now, edge_distance(thing, views->before.middle), thing->view_distance);
-        }
-    }
-    if (thing->size_distance > 0.0f) {
-        const float now = apart(thing->centre, views->now.eye);
-        if (now + views->moved > thing->size_distance) {
-            const float by_size = come(now, apart(thing->centre, views->before.eye), thing->size_distance);
-            solid = by_size < solid ? by_size : solid;
-        }
+    if (centre + views->moved > centre_reach_m) {
+        const float by_size = share_in_reach(centre, wsmod_centre_distance(&views->before, body), centre_reach_m);
+        solid = by_size < solid ? by_size : solid;
     }
     return solid;
 }

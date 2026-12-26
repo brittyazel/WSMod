@@ -13,7 +13,8 @@
 //     what is around a point (characters and scenery) rendered alone, for maps of its own: the light's view is
 //     narrowed to them there, and the scene's ground and effects are left out;
 //   - FUN_14035b0e0, the job that lists the characters in a view, for either: told once it is done, a feature may take
-//     some off the list (game/character_list).
+//     some off the list (game/character_list);
+//   - FUN_1403640d0, in the job that lists the scenery in a view, for either: one feature may add to it before.
 // What is in view and what casts a shadow into view are different questions: an object left out of one list says
 // nothing about the other. Each hook is installed only if the function starts with the bytes this build has.
 //
@@ -89,6 +90,11 @@ typedef struct {
 /// @param scene  The scene.
 typedef void WSModCharactersListed(uint8_t* scene);
 
+/// Runs each time the scenery in a scene's view is about to be listed, for any scene and view, on the job's thread.
+///
+/// @param scene  The scene.
+typedef void WSModPropsListing(uint8_t* scene);
+
 /// How many of each can be registered.
 constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 8;
 
@@ -151,6 +157,13 @@ void wsmod_scene_view_forget_shadow_map();
 /// @param listed  The function to run.
 /// @return False as wsmod_scene_view_handle_boxes.
 [[nodiscard]] bool wsmod_scene_view_watch_characters(WSModCharactersListed* listed);
+
+/// Call from a feature's apply to be told when a view's scenery is about to be listed. The first call installs the
+/// hook. One feature can.
+///
+/// @param listing  The function to run.
+/// @return False as wsmod_scene_view_handle_boxes, or if another feature is told already.
+[[nodiscard]] bool wsmod_scene_view_watch_props(WSModPropsListing* listing);
 
 /// Call, on the thread that renders, whenever it changes, to say how far from the camera the world's shadows have faded
 /// out: what casts only past it can then be left out of the shadow map. For the feature that sets that distance.

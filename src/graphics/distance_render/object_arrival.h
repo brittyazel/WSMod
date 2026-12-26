@@ -1,10 +1,11 @@
-// object_arrival - how solid what stands on the ground is, as it comes into reach
+// object_arrival - how solid what stands on the ground is, as it comes into reach and leaves it
 //
-// The game draws a thing from the view distance on, by its nearest edge, and from the least size on the screen that it
-// draws. With the haze gone things came up all at once there, and fading them in by distance leaves whoever stands
-// still with trees they can see through. So they fade in by time: by where the player and the camera were ARRIVAL_MS
-// ago. What was out of reach from there and is in reach now has come as far as the way since then says. Whoever stands
-// still has everything whole after that time, and turning the camera changes nothing. Pure C (host-testable).
+// The game draws a thing within the view distance, by its nearest edge, and down to a least size on the screen. With
+// the haze gone things came and went all at once there, and fading them by distance leaves whoever stands still with
+// trees they can see through. So they fade by time: by where the player and the camera were ARRIVAL_MS ago. What was
+// out of reach from there and is in reach now is as solid as the share of the way since then that it was in reach
+// for; what has left it, the same. Whoever stands still has everything whole after that time, and turning the camera
+// changes nothing. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -42,20 +43,36 @@ typedef struct {
 /// @param now    This one.
 void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now);
 
-/// A thing, and from how far it is drawn.
+/// The room a thing takes, in the world.
 typedef struct {
-    const float* min; ///< Its box's smallest corner, in the world.
-    const float* max; ///< Its largest.
-    const float* centre;
-    float view_distance; ///< From the player to its nearest edge, along the ground; 0 or less: from anywhere.
-    float size_distance; ///< From the camera to its centre; 0 or less: from anywhere.
-} WSModThing;
+    float min[3]; ///< Its box's smallest corner.
+    float max[3]; ///< Its largest.
+    float centre[3]; ///< Of the sphere around it.
+    float radius;
+} WSModBody;
+
+/// Call to learn how far a thing is for the view distance: from the player to its nearest edge, along the ground.
+///
+/// @param view  Where it is seen from.
+/// @param body  It.
+/// @return The distance.
+[[nodiscard]] float wsmod_edge_distance(const WSModViewpoint* view, const WSModBody* body);
+
+/// Call to learn how far a thing is for its size on the screen: from the camera to its centre.
+///
+/// @param view  Where it is seen from.
+/// @param body  It.
+/// @return The distance.
+[[nodiscard]] float wsmod_centre_distance(const WSModViewpoint* view, const WSModBody* body);
 
 /// Call to learn how solid a thing is.
 ///
-/// @param views  The viewpoints.
-/// @param thing  It.
-/// @return From 0, as it comes into reach, to 1.
-[[nodiscard]] float wsmod_arrival(const WSModViewpoints* views, const WSModThing* thing);
+/// @param views          The viewpoints.
+/// @param body           It.
+/// @param edge_reach_m   It is drawn while its edge is nearer than this...
+/// @param centre_reach_m ...and its centre nearer than this.
+/// @return From 0, out of reach, to 1.
+[[nodiscard]] float wsmod_arrival(const WSModViewpoints* views, const WSModBody* body, float edge_reach_m,
+                                  float centre_reach_m);
 
 #endif
