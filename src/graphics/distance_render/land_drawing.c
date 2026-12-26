@@ -6,7 +6,7 @@
 #include "land_drawing.h"
 
 #include "distance_render_shaders.h"
-#include "land_ground.h"
+#include "land_textures.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/fullscreen.h"

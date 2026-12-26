@@ -9,6 +9,7 @@
 #include "land_drawing.h"
 #include "land_ground.h"
 #include "land_patches.h"
+#include "land_textures.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/textures.h"
@@ -223,7 +224,7 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     if (drawing.patch_count == 0) {
         return true; // nothing of it shows
     }
-    drawing.ground = wsmod_land_ground_views();
+    drawing.ground = wsmod_land_textures_views();
     drawing.sky = g_sky;
     drawing.light = light;
     drawing.depth = depth;
