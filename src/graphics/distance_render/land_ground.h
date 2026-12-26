@@ -1,6 +1,6 @@
 // land_ground - the ground of the land around the player, as textures
 //
-// What the game mixes the ground from close by, read from the same files (land_file, layer_table, ground_texture), at
+// What the game mixes the ground from close by, read from the same files (land_file, ground_layer), at
 // the size it is seen at from far away. A thread of its own reads them from the game's archives, the nearest square
 // first, and the thread that renders puts them into the textures. Where there is no ground, or not yet, the numbers of
 // its textures are all 0.

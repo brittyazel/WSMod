@@ -6,14 +6,14 @@
 #include "land_ground.h"
 
 #include "bc1.h"
-#include "ground_texture.h"
+#include "ground_layer.h"
 #include "land_file.h"
 #include "land_ranges.h"
 #include "land_squares.h"
-#include "layer_table.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/game/game_file.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
@@ -23,33 +23,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/// FUN_1401b6d00: reads a whole file, from the archives or the disk (any thread).
-///
-/// @param unused  Not read by the function.
-/// @param name    The file's name.
-/// @param buffer  Receives a buffer object with its bytes; release it.
-/// @return An HRESULT.
-typedef uint64_t ReadGameFile(void* unused, const uint16_t* name, void** buffer);
-static constexpr uint32_t READ_FILE_RVA = 0x1b6d00;
-#define READ_FILE_START \
-    "48 89 4C 24 08 56 48 83 EC 30 49 8B F0 4D 85 C0 75 0B B8 57 00 07 80 48 83 C4 30 5E C3 48 8B 0D"
-
-// a buffer object's functions, by place in its class's table
-typedef void ReleaseBuffer(void* buffer);
-typedef uint64_t BufferSize(void* buffer);
-typedef const void* BufferBytes(void* buffer);
-static constexpr size_t RELEASE = 1;
-static constexpr size_t BUFFER_SIZE = 2;
-static constexpr size_t BUFFER_BYTES = 4;
-
 /// Where a scene has the map its far land is from, and that its folder and name. The map's class, by its table.
 static constexpr size_t SCENE_FAR_MAP = 0x20;
 static constexpr uint32_t MAP_CLASS_RVA = 0xb62d20;
 static constexpr size_t MAP_FOLDER = 0x10;
 static constexpr size_t MAP_NAME = 0x218;
-
-/// The game's table of ground textures.
-static constexpr uint16_t LAYER_TABLE[] = u"DB\\WorldLayer.tbl";
 
 /// How many sizes each texture has: the heights down to a pixel a square, the shares down to a block a cell, the tint
 /// down to a block a square, the ground textures down to 4 pixels.
@@ -63,13 +41,10 @@ static constexpr uint16_t LAYER_TABLE[] = u"DB\\WorldLayer.tbl";
 static constexpr float MOST_M = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
 /// How often it is looked whether the map is another, in milliseconds.
 static constexpr uint64_t MAP_INTERVAL_MS = 100;
-/// How much a ground covers that does not say it, in metres.
-static constexpr float USUAL_METRES = 32.0f;
-
 /// All sizes of a square picture together, in pixels, are less than this many times the full size.
 #define ALL_SIZES(side) ((side) * (side) * 4 / 3 + 1)
 static constexpr size_t PIXELS = WSMOD_LAND_PIXELS;
-static constexpr size_t LAYER_SIDE = WSMOD_GROUND_TEXTURE_SIDE;
+static constexpr size_t LAYER_SIDE = WSMOD_GROUND_LAYER_SIDE;
 
 /// A square ready for the textures: each picture's sizes one after the other, the full one first.
 typedef struct {
@@ -86,7 +61,7 @@ typedef struct {
 
 /// A ground texture ready for the array: four bytes a pixel, its sizes one after the other.
 typedef struct {
-    uint8_t pixels[ALL_SIZES(WSMOD_GROUND_TEXTURE_SIDE)][4];
+    uint8_t pixels[ALL_SIZES(WSMOD_GROUND_LAYER_SIDE)][4];
 } Layer;
 
 /// Where a place in the textures stands.
@@ -124,7 +99,6 @@ static struct {
 } g_ranges[WSMOD_SQUARES];
 
 static HANDLE g_wake; ///< Set when a place is wanted.
-static ReadGameFile* g_read_file;
 static WSModSquare g_first = {.column = INT32_MIN}; ///< Of the squares around, as last seen.
 static uint64_t g_next_map_ms; ///< When the map is looked at again.
 static bool g_ready;
@@ -132,63 +106,14 @@ static bool g_started;
 static ID3D11Texture2D* g_textures[WSMOD_GROUND_TEXTURES];
 static ID3D11ShaderResourceView* g_views[WSMOD_GROUND_TEXTURES];
 
-/// Checks the function's first bytes.
+/// Asks the modules that read the game's files.
 bool wsmod_land_ground_known() {
-    if (!wsmod_game_image_matches_pattern(READ_FILE_RVA, READ_FILE_START)) {
-        wsmod_log("distance_render: the code that reads files is not the build this knows: the far land stays the "
+    if (!wsmod_game_file_known() || !wsmod_ground_layer_known()) {
+        wsmod_log("distance_render: the code that reads the ground is not the build this knows: the far land stays the "
                   "game's");
         return false;
     }
-    g_read_file = wsmod_game_image_rva_to_ptr(READ_FILE_RVA, 1);
-    return g_read_file != nullptr;
-}
-
-/// Finds a function of one of the game's objects.
-///
-/// @param object  The object.
-/// @param place   Its place in the class's table.
-/// @return The function.
-static void* method(void* object, const size_t place) {
-    void* const* const* table = object;
-    return (*table)[place];
-}
-
-/// A file of the game's, in memory.
-typedef struct {
-    void* buffer; ///< The game's; nullptr: there is no such file.
-    const void* bytes;
-    size_t size;
-} GameFile;
-
-/// Reads a file.
-///
-/// @param name  Its name.
-/// @return It; close it.
-static GameFile open_file(const uint16_t* name) {
-    GameFile file = {};
-    const int32_t status = (int32_t)g_read_file(nullptr, name, &file.buffer);
-    if (status < 0 || !file.buffer) {
-        file.buffer = nullptr;
-        return file;
-    }
-    BufferSize* buffer_size = method(file.buffer, BUFFER_SIZE);
-    BufferBytes* buffer_bytes = method(file.buffer, BUFFER_BYTES);
-    file.size = buffer_size(file.buffer);
-    file.bytes = buffer_bytes(file.buffer);
-    if (!file.bytes) {
-        file.size = 0;
-    }
-    return file;
-}
-
-/// Gives a file's memory back.
-///
-/// @param file  The file.
-static void close_file(const GameFile* file) {
-    if (file->buffer) {
-        ReleaseBuffer* release = method(file->buffer, RELEASE);
-        release(file->buffer);
-    }
+    return true;
 }
 
 /// Makes a picture half as large.
@@ -246,30 +171,17 @@ static void shrink_heights(const uint16_t heights[WSMOD_LAND_HEIGHTS][WSMOD_LAND
 
 /// Reads a ground texture.
 ///
-/// @param table   The game's table of them.
 /// @param number  Its number.
-/// @return It with all its sizes; free it. One without a file is all its average colour. nullptr if there is none of
-///         that number.
-static Layer* read_layer(const GameFile* table, const uint32_t number) {
-    WSModLayer known;
-    if (!wsmod_layer_find(table->bytes, table->size, number, &known)) {
-        return nullptr;
-    }
-    static uint8_t rgb[WSMOD_GROUND_TEXTURE_SIDE][WSMOD_GROUND_TEXTURE_SIDE][3]; // only the thread's
-    GameFile file = {};
-    if (known.file[0] != 0) {
-        file = open_file(known.file);
-    }
-    const bool read = file.buffer && wsmod_ground_texture_read(file.bytes, file.size, rgb);
-    close_file(&file);
+/// @return It with all its sizes; free it. nullptr if there is none of that number.
+static Layer* read_layer(const uint32_t number) {
     Layer* layer = malloc(sizeof *layer);
     if (!layer) {
         return nullptr;
     }
-    const float metres = known.metres >= 1.0f && known.metres <= 255.0f ? known.metres : USUAL_METRES;
-    for (size_t i = 0; i < LAYER_SIDE * LAYER_SIDE; i++) {
-        memcpy(layer->pixels[i], read ? rgb[i / LAYER_SIDE][i % LAYER_SIDE] : known.average, 3);
-        layer->pixels[i][3] = (uint8_t)(metres + 0.5f);
+    uint8_t (*full)[WSMOD_GROUND_LAYER_SIDE][4] = (void*)layer->pixels;
+    if (!wsmod_ground_layer_read(number, full)) {
+        free(layer);
+        return nullptr;
     }
     uint8_t* from = layer->pixels[0];
     for (size_t side = LAYER_SIDE; side > LAYER_SIDE >> (LAYER_SIZES - 1); side /= 2) {
@@ -308,11 +220,10 @@ static size_t free_slot(const bool ours[LAYER_SLOTS]) {
 
 /// Finds a ground texture's slot; reads it if it has none.
 ///
-/// @param table   The game's table of them.
 /// @param number  Its number.
 /// @param ours    The slots the square being read has so far; changed.
 /// @return Its slot, or 0 if there is none for it.
-static uint8_t slot_of(const GameFile* table, const uint32_t number, bool ours[LAYER_SLOTS]) {
+static uint8_t slot_of(const uint32_t number, bool ours[LAYER_SLOTS]) {
     if (number == 0) {
         return 0;
     }
@@ -322,7 +233,7 @@ static uint8_t slot_of(const GameFile* table, const uint32_t number, bool ours[L
             return (uint8_t)slot;
         }
     }
-    Layer* layer = read_layer(table, number);
+    Layer* layer = read_layer(number);
     if (!layer) {
         return 0;
     }
@@ -342,15 +253,14 @@ static uint8_t slot_of(const GameFile* table, const uint32_t number, bool ours[L
 
 /// Reads a square.
 ///
-/// @param table  The game's table of ground textures.
 /// @param name   The square's file.
 /// @param cells  Receives where its ground textures are.
 /// @return It; free it. nullptr if there is none.
-static Square* read_square(const GameFile* table, const uint16_t* name, Cells* cells) {
+static Square* read_square(const uint16_t* name, Cells* cells) {
     static WSModLandGround ground; // 1.7 MB, only the thread's
-    const GameFile file = open_file(name);
-    const bool read = file.buffer && wsmod_land_file_read(file.bytes, file.size, &ground);
-    close_file(&file);
+    const WSModGameFile file = wsmod_game_file_open(name);
+    const bool read = file.bytes && wsmod_land_file_read(file.bytes, file.size, &ground);
+    wsmod_game_file_close(&file);
     Square* square = read ? malloc(sizeof *square) : nullptr;
     if (!square) {
         return nullptr;
@@ -358,7 +268,7 @@ static Square* read_square(const GameFile* table, const uint16_t* name, Cells* c
     bool ours[LAYER_SLOTS] = {};
     for (size_t cell = 0; cell < WSMOD_LAND_CELLS * WSMOD_LAND_CELLS; cell++) {
         for (size_t i = 0; i < WSMOD_CELL_LAYERS; i++) {
-            cells->slots[cell][i] = slot_of(table, ground.layers[cell][i], ours);
+            cells->slots[cell][i] = slot_of(ground.layers[cell][i], ours);
         }
     }
     wsmod_land_ranges(ground.heights, &square->ranges);
@@ -394,7 +304,6 @@ static Place* nearest_wanted() {
 /// @param unused  Unused.
 /// @return Never.
 static DWORD WINAPI read_loop([[maybe_unused]] void* unused) {
-    const GameFile table = open_file(LAYER_TABLE); // kept as long as the game runs
     for (;;) {
         AcquireSRWLockExclusive(&g_lock);
         Place* place = nearest_wanted();
@@ -411,7 +320,7 @@ static DWORD WINAPI read_loop([[maybe_unused]] void* unused) {
         ReleaseSRWLockExclusive(&g_lock);
 
         Cells cells = {};
-        Square* square = named ? read_square(&table, name, &cells) : nullptr;
+        Square* square = named ? read_square(name, &cells) : nullptr;
 
         AcquireSRWLockExclusive(&g_lock);
         const bool still = place->state == PLACE_READING && g_map_count == map_count &&
@@ -523,7 +432,7 @@ static bool make_textures(ID3D11DeviceContext* context) {
             [WSMOD_GROUND_CELLS] = {WSMOD_SQUARES_ACROSS * WSMOD_LAND_CELLS, 1, 1, DXGI_FORMAT_R8G8B8A8_UINT},
             [WSMOD_GROUND_SHARES] = {WSMOD_SQUARES_ACROSS * WSMOD_LAND_PIXELS, SHARE_SIZES, 1, DXGI_FORMAT_BC1_UNORM},
             [WSMOD_GROUND_TINT] = {WSMOD_SQUARES_ACROSS * WSMOD_LAND_PIXELS, TINT_SIZES, 1, DXGI_FORMAT_BC1_UNORM},
-            [WSMOD_GROUND_LAYERS] = {WSMOD_GROUND_TEXTURE_SIDE, LAYER_SIZES, LAYER_SLOTS, DXGI_FORMAT_R8G8B8A8_UNORM},
+            [WSMOD_GROUND_LAYERS] = {WSMOD_GROUND_LAYER_SIDE, LAYER_SIZES, LAYER_SLOTS, DXGI_FORMAT_R8G8B8A8_UNORM},
         };
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext_GetDevice(context, &device);
