@@ -20,8 +20,8 @@ static const WSModObjectType TYPES[] = {
         {.folder = u"\\natural\\bush\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
         {.folder = u"\\natural\\overgrowth\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
         // rocks, and what is left of felled trees: solid, wide and low, and seen from above as often as not
-        {.folder = u"\\natural\\rock\\", .solid = true},
-        {.folder = u"\\natural\\stump\\", .solid = true},
+        {.folder = u"\\natural\\rock\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.folder = u"\\natural\\stump\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
     };
 
 /// Whether a name has some text in it, small or large letters.

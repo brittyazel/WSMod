@@ -63,6 +63,7 @@ typedef struct {
 static uint16_t g_names[WSMOD_ALL_KINDS][WSMOD_MODEL_NAME_MAX];
 static uint32_t g_marks[WSMOD_ALL_KINDS]; ///< Worked out of each name, to find it faster.
 static WSModModelReach g_reaches[WSMOD_ALL_KINDS]; ///< Not known how high: there is nothing to draw of that kind.
+static Form g_coarsest[WSMOD_ALL_KINDS]; ///< The coarsest form each kind's model can have.
 static size_t g_counts[FORMS]; ///< How many numbers of each form were given out.
 static uint32_t g_asked_for[WSMOD_ALL_KINDS]; ///< When each kind last came up, counted in kinds asked for.
 static uint32_t g_asked;
@@ -240,15 +241,31 @@ static size_t find_kind(const uint16_t* name, const uint32_t mark, const Form fo
     return WSMOD_ALL_KINDS;
 }
 
+/// Which form is the coarsest that a model can have.
+///
+/// @param type  Its type.
+/// @param kind  It, or nullptr if there is nothing to draw of it.
+/// @return FORM_SIMPLE or FORM_FINE, or FORM_SMALL if it gets pictures.
+static Form coarsest_form(const WSModObjectType* type, const WSModModelKind* kind) {
+    if (!type->solid) {
+        return FORM_SMALL;
+    }
+    if (!kind || wsmod_simple_shape_can(&kind->shape, 1)) {
+        return FORM_SIMPLE;
+    }
+    return wsmod_simple_shape_can(&kind->shape, WSMOD_FINE_PARTS) ? FORM_FINE : FORM_SMALL;
+}
+
 /// Which form an object has.
 ///
-/// @param reach  Its kind's; not known how high: there is nothing to draw, in any form.
-/// @param place  The object.
+/// @param reach     Its kind's; not known how high: there is nothing to draw, in any form.
+/// @param place     The object.
+/// @param coarsest  The coarsest its model can have.
 /// @return It.
-static Form form_of(const WSModModelReach* reach, const WSModModelPlace* place) {
+static Form form_of(const WSModModelReach* reach, const WSModModelPlace* place, const Form coarsest) {
     const float radius = wsmod_stand_in_radius(reach, place->scale);
-    if (place->type->solid) {
-        return radius >= FINE_RADIUS_M ? FORM_FINE : FORM_SIMPLE;
+    if (coarsest != FORM_SMALL) {
+        return radius >= FINE_RADIUS_M ? FORM_FINE : coarsest;
     }
     if (radius >= LARGE_RADIUS_M) {
         return FORM_LARGE;
@@ -265,7 +282,9 @@ static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
     const WSModObjectType* type = place->type;
     WSModModelKind* kind = read_kind(name);
     WSModModelReach reach = {};
-    if (kind && (type->solid || kind->shape.wide < type->most_times_wider * (kind->shape.high - kind->shape.low))) {
+    const Form coarsest = coarsest_form(type, kind);
+    if (kind && (coarsest != FORM_SMALL ||
+                 kind->shape.wide < type->most_times_wider * (kind->shape.high - kind->shape.low))) {
         memcpy(reach.min, kind->shape.min, sizeof reach.min);
         memcpy(reach.max, kind->shape.max, sizeof reach.max);
         reach.low = kind->shape.low;
@@ -276,7 +295,7 @@ static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
         wsmod_model_kind_free(kind);
         kind = nullptr;
     }
-    Form form = form_of(&reach, place);
+    Form form = form_of(&reach, place, coarsest);
     size_t number = free_number(form);
     while (number == WSMOD_ALL_KINDS) {
         say_full(form);
@@ -296,6 +315,7 @@ static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
     g_marks[number] = mark_of(name);
     wcsncpy((wchar_t*)g_names[number], (const wchar_t*)name, WSMOD_MODEL_NAME_MAX - 1);
     g_reaches[number] = reach;
+    g_coarsest[number] = coarsest;
     // what is there is of another kind
     AcquireSRWLockExclusive(&g_lock);
     give_up(g_fresh[number]);
@@ -321,9 +341,9 @@ static size_t kind_of(const uint16_t* name, const WSModModelPlace* place) {
     }
     if (known == WSMOD_ALL_KINDS) {
         // without room a model is not read again for each of its objects
-        const Form coarsest = place->type->solid ? FORM_SIMPLE : FORM_SMALL;
-        if (free_number(coarsest) == WSMOD_ALL_KINDS) {
-            say_full(coarsest);
+        const Form usual = place->type->solid ? FORM_SIMPLE : FORM_SMALL;
+        if (free_number(usual) == WSMOD_ALL_KINDS) {
+            say_full(usual);
             return WSMOD_ALL_KINDS;
         }
         return new_kind(name, place);
@@ -331,7 +351,7 @@ static size_t kind_of(const uint16_t* name, const WSModModelPlace* place) {
     if (!(g_reaches[known].high > g_reaches[known].low)) {
         return known;
     }
-    for (Form form = form_of(&g_reaches[known], place); form != FORMS; form = COARSER[form]) {
+    for (Form form = form_of(&g_reaches[known], place, g_coarsest[known]); form != FORMS; form = COARSER[form]) {
         if (found[form] < WSMOD_ALL_KINDS) {
             return found[form];
         }

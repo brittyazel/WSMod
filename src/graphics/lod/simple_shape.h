@@ -43,4 +43,12 @@ typedef uint8_t* const WSModPartTextures[WSMOD_MODEL_LAYERS];
 [[nodiscard]] bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, uint32_t side,
                                            size_t parts, WSModSimpleShape* out);
 
+/// Call to learn, without its textures, whether a model can be made. One that is sheets with holes cannot, and one of
+/// many thin pieces only of several simple shapes, if at all.
+///
+/// @param shape  The model's shape.
+/// @param parts  Of how many simple shapes.
+/// @return True if so.
+[[nodiscard]] bool wsmod_simple_shape_can(const WSModModelShape* shape, size_t parts);
+
 #endif

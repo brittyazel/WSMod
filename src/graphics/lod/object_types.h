@@ -15,7 +15,9 @@
 typedef struct {
     const uint16_t* folder; ///< What the name of its models' files has in it, in small letters.
     const uint16_t* not_with; ///< What it does not have in it; nullptr: anything goes.
-    bool solid; ///< Its stand-ins are simple shapes (simple_shape); else pictures (model_pictures).
+    /// Its stand-ins are simple shapes (simple_shape), but for models that cannot be made one; else, and for those,
+    /// pictures (model_pictures).
+    bool solid;
     float most_times_wider; ///< As a picture: what is wider to one side than so many times its height has none.
     float faces_up; ///< As a picture: how much it faces up, against how much it faces out, for its light.
 } WSModObjectType;

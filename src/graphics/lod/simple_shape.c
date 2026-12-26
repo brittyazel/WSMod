@@ -391,7 +391,7 @@ static bool is_there(const Work* work, const int32_t corners[3]) {
 ///
 /// @param work      The work; its points are there.
 /// @param shape     The model's shape.
-/// @param textures  Its textures.
+/// @param textures  Its textures, or nullptr: no colours are taken.
 /// @param side      Their size.
 /// @param same      Which point each of the model's is.
 static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
@@ -423,7 +423,9 @@ static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTe
                 work->next[work->count * 3 + c] = point->first;
                 point->first = work->count * 3 + c;
             }
-            add_colors(work, corners, of, textures[part], side, (float)surface);
+            if (textures) {
+                add_colors(work, corners, of, textures[part], side, (float)surface);
+            }
             work->count++;
         }
     }
@@ -612,9 +614,15 @@ static bool has_size(const Work* work, const WSModModelShape* shape) {
 }
 
 /// Makes room for the work, does it, and gives the room back.
-bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
-                             const size_t parts, WSModSimpleShape* out) {
-    memset(out, 0, parts * sizeof *out);
+///
+/// @param shape     The model's shape.
+/// @param textures  Its textures, or nullptr: no colours are worked out.
+/// @param side      Their size.
+/// @param parts     Of how many simple shapes it is to be.
+/// @param out       Receives them; nullptr: only to learn whether it can be made.
+/// @return False if there is no memory, or it cannot be made.
+static bool make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side, const size_t parts,
+                 WSModSimpleShape* out) {
     const int32_t most = (int32_t)(parts * WSMOD_SIMPLE_TRIANGLES);
     const size_t triangles = shape->index_count / 3;
     int32_t* same = malloc(shape->point_count * sizeof *same);
@@ -638,7 +646,7 @@ bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* te
         }
     }
     const bool made = room && !work.failed && work.living <= most && has_size(&work, shape);
-    if (made) {
+    if (made && out) {
         write_shape(&work, parts, out);
     }
     free(same);
@@ -648,4 +656,16 @@ bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* te
     free(work.dead);
     free(work.pairs);
     return made;
+}
+
+/// All of it at once.
+bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
+                             const size_t parts, WSModSimpleShape* out) {
+    memset(out, 0, parts * sizeof *out);
+    return make(shape, textures, side, parts, out);
+}
+
+/// By trying. Where it goes does not depend on its colours.
+bool wsmod_simple_shape_can(const WSModModelShape* shape, const size_t parts) {
+    return make(shape, nullptr, 0, parts, nullptr);
 }

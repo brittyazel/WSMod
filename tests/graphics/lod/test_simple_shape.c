@@ -240,9 +240,13 @@ static void test_refused() {
             .parts = {{.count = 750}}, .high = 0.1f, .wide = 26.0f,
         };
     CHECK(!wsmod_simple_shape_make(&thin, g_textures, SIDE, 1, &g_simple));
+    CHECK(!wsmod_simple_shape_can(&thin, 1));
+    CHECK(wsmod_simple_shape_can(&thin, WSMOD_FINE_PARTS)); // there is room for all pieces
     WSModModelShape ball = make_ball();
+    CHECK(wsmod_simple_shape_can(&ball, 1));
     ball.parts[0].layers[0].holes = true;
     CHECK(!wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
+    CHECK(!wsmod_simple_shape_can(&ball, 1));
 }
 
 /// Runs the tests.
