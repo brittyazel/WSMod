@@ -27,7 +27,6 @@ SHADERS = [
         ('land_vs', 'vs_4_0', 'distance_render_land_vs'),
         ('land_ps', 'ps_4_0', 'distance_render_land_ps'),
         ('nearer_ps', 'ps_4_0', 'distance_render_nearer_ps'),
-        ('show_ps', 'ps_4_0', 'distance_render_show_ps'),
         ('blend_ps', 'ps_4_0', 'distance_render_blend_ps'),
         ('shape_ps', 'ps_4_0', 'distance_render_shape_ps'),
     ]),

@@ -5,6 +5,11 @@
 // there for as long as they stand. In the game nobody did: the world was faded into the sky by then. With the far land
 // behind it a tree is seen through, so here it is whole at 99%: few metres, crossed in a moment.
 //
+// It has a second fade, by how large an object is on the screen: whole at the least size it draws (its setting
+// world.propScreenHeightPercentMin), gone at three quarters of that. A tree some 13 m tall is half there over the outer
+// quarter of a view distance of 600 m that way. Here the two sizes are 1% apart, just above the smaller one, so that
+// things are drawn as far away as in the game, but whole.
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 

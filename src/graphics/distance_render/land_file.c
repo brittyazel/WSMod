@@ -29,6 +29,9 @@ static constexpr size_t HEIGHTS_ACROSS = 19;
 static constexpr size_t CELL_HEIGHTS = WSMOD_LAND_HEIGHTS / WSMOD_LAND_CELLS;
 static constexpr size_t CELL_PIXELS = WSMOD_LAND_PIXELS / WSMOD_LAND_CELLS;
 static constexpr size_t BLOCKS_ACROSS = 17;
+/// How high the ground is, in 1/8 m, in a cell that has textures but no heights: it is flat. The rims of all the cells
+/// beside such ones have this height there.
+static constexpr uint16_t FLAT = 8191;
 /// No texture has a number this high: what is read there is something else.
 static constexpr uint32_t MOST_LAYERS = 1 << 16;
 
@@ -100,10 +103,12 @@ static void read_cell(const uint8_t* record, const size_t size, const size_t cel
         parts[part] = record + at;
         at += PART_BYTES[part];
     }
-    if (!parts[HEIGHTS_PART] || !parts[LAYERS_PART]) {
+    if (!parts[LAYERS_PART]) {
         return;
     }
-    read_heights(parts[HEIGHTS_PART], cell, out);
+    if (parts[HEIGHTS_PART]) { // else it stays flat
+        read_heights(parts[HEIGHTS_PART], cell, out);
+    }
     memcpy(out->layers[cell], parts[LAYERS_PART], sizeof out->layers[cell]);
     for (size_t i = 0; i < WSMOD_CELL_LAYERS; i++) {
         if (out->layers[cell][i] >= MOST_LAYERS) {
@@ -122,6 +127,9 @@ static void read_cell(const uint8_t* record, const size_t size, const size_t cel
 bool wsmod_land_file_read(const void* file, const size_t size, WSModLandGround* out) {
     memset(out, 0, sizeof *out);
     memset(out->tint, 128, sizeof out->tint);
+    for (size_t i = 0; i < sizeof out->heights / sizeof out->heights[0][0]; i++) {
+        out->heights[i / WSMOD_LAND_HEIGHTS][i % WSMOD_LAND_HEIGHTS] = FLAT << 1;
+    }
     const uint8_t* bytes = file;
     uint32_t cells_size;
     if (size < CELLS_AT || memcmp(bytes, FILE_NAME, 4) != 0 || memcmp(bytes + 8, CELLS_NAME, 4) != 0) {

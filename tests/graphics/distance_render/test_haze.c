@@ -76,14 +76,42 @@ static void test_no_land() {
     CHECK(block[EDGE_START] == 450.0f && block[EDGE_END] == 600.0f && hidden(block, 600.0f) < 0.32f);
 }
 
-/// What stays as it is: a place's own fog, the haze indoors and under water, and none.
+/// A room seen from outside is as clear as what is around it; without land its haze is the game's, and a fog of its own
+/// always is.
+static void test_room() {
+    float room[WSMOD_SUN_BLOCK_FLOATS];
+    float outdoors[WSMOD_SUN_BLOCK_FLOATS];
+    fill(outdoors, 50.0f, 700.0f);
+    fill(room, 50.0f, 700.0f);
+    room[LIFT] = 1.0f;
+    wsmod_haze_thin(outdoors, true);
+    wsmod_haze_thin(room, true);
+    CHECK(room[EDGE_START] >= room[EDGE_END]);
+    room[LIFT] = outdoors[LIFT];
+    CHECK(memcmp(room, outdoors, sizeof room) == 0);
+
+    static const struct {
+        float end;
+        bool land;
+    } kept[] = {{700.0f, false}, {400.0f, true}};
+    for (size_t i = 0; i < sizeof kept / sizeof kept[0]; i++) {
+        float before[WSMOD_SUN_BLOCK_FLOATS];
+        fill(before, 50.0f, kept[i].end);
+        before[LIFT] = 1.0f;
+        memcpy(room, before, sizeof room);
+        wsmod_haze_thin(room, kept[i].land);
+        CHECK(memcmp(room, before, sizeof room) == 0);
+    }
+}
+
+/// What stays as it is: a place's own fog, the haze under water, and none.
 static void test_kept() {
     static const struct {
         float start;
         float end;
         float lift; ///< 1: indoors.
         float water; ///< 1: under water.
-    } cases[] = {{50, 700, 1, 0}, {50, 700, 0, 1}, {0, 55, 0, 0}, {0, 500, 0, 0}, {50, 0, 0, 0}};
+    } cases[] = {{50, 400, 1, 0}, {50, 700, 0, 1}, {0, 55, 0, 0}, {0, 500, 0, 0}, {50, 0, 0, 0}};
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         float before[WSMOD_SUN_BLOCK_FLOATS];
         fill(before, cases[i].start, cases[i].end);
@@ -119,6 +147,7 @@ static void test_between() {
 int main() {
     test_away();
     test_no_land();
+    test_room();
     test_kept();
     test_between();
     return check_report();

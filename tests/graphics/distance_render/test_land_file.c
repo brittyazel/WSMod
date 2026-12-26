@@ -63,7 +63,7 @@ static void add_cell(const uint32_t skipped, const uint32_t flags, const uint16_
     const size_t head = g_size;
     add_number(0);
     add_number(flags);
-    for (uint32_t y = 0; y < 19; y++) {
+    for (uint32_t y = 0; flags & 1 && y < 19; y++) {
         for (uint32_t x = 0; x < 19; x++) {
             const uint16_t number = (uint16_t)((height + x + 2 * y) | 0x8000);
             add(&number, sizeof number);
@@ -117,6 +117,21 @@ static void test_cells() {
     check_cell(21, 300);
     check_cell(22, 500);
     CHECK(g_ground.layers[1][0] == 0 && g_ground.tint[0][32][0] == 128 && g_ground.shares[0][32][0] == 0);
+}
+
+/// A cell with textures but no heights is flat ground at the height its neighbours have at that edge, 1/8 m below
+/// -1024; so is what has no record, which has no ground.
+static void test_flat() {
+    begin();
+    add_cell(0, USUAL & ~1u, 0);
+    add_cell(0, USUAL, 200);
+    CHECK(end());
+    for (size_t i = 0; i < 16; i++) {
+        CHECK((float)g_ground.heights[i][15 - i] / WSMOD_HEIGHTS_A_METRE - WSMOD_LAND_LOWEST_M == -1024.125f);
+    }
+    CHECK(g_ground.layers[0][0] == 44 && g_ground.layers[0][2] == 400);
+    check_cell(1, 200);
+    CHECK(g_ground.heights[16][0] == g_ground.heights[0][0] && g_ground.layers[16][0] == 0);
 }
 
 /// A cell with a part that is not known before those used has no ground; the next one does.
@@ -174,6 +189,7 @@ static void test_broken() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_cells();
+    test_flat();
     test_unknown();
     test_short();
     test_broken();

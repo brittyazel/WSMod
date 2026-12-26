@@ -17,12 +17,13 @@ static constexpr float HIDDEN_KM = 0.64f;
 /// How far a scene's haze is the ordinary one: by the middle of the two distances, which its thickness goes by.
 ///
 /// @param block  The scene's block.
-/// @return 1 for the ordinary one, 0 for a fog, for haze indoors or under water and for none; in between where one
-///         turns into the other.
-static float how_ordinary(const float block[WSMOD_SUN_BLOCK_FLOATS]) {
+/// @param land   There is land to be seen behind the view distance: then a room's haze counts too.
+/// @return 1 for the ordinary one, 0 for a fog, for haze under water and for none; in between where one turns into the
+///         other.
+static float how_ordinary(const float block[WSMOD_SUN_BLOCK_FLOATS], const bool land) {
     const bool none = !(block[WSMOD_SUN_BLOCK_HAZE_END] > block[WSMOD_SUN_BLOCK_HAZE_START]);
     const bool indoors = block[WSMOD_SUN_BLOCK_SHADOW_LIFT] > WSMOD_SUN_BLOCK_INDOORS;
-    if (none || indoors || block[WSMOD_SUN_BLOCK_UNDER_WATER] > 0.0f) {
+    if (none || (indoors && !land) || block[WSMOD_SUN_BLOCK_UNDER_WATER] > 0.0f) {
         return 0.0f;
     }
     const float middle = (block[WSMOD_SUN_BLOCK_HAZE_START] + block[WSMOD_SUN_BLOCK_HAZE_END]) * 0.5f;
@@ -33,7 +34,7 @@ static float how_ordinary(const float block[WSMOD_SUN_BLOCK_FLOATS]) {
 /// middle it hides 16/15 of 1 - 2^-(the square of the distance over the middle). The fade starts later and
 /// later, until it starts where it ends and is none.
 void wsmod_haze_thin(float block[WSMOD_SUN_BLOCK_FLOATS], const bool land) {
-    const float ordinary = how_ordinary(block);
+    const float ordinary = how_ordinary(block, land);
     if (ordinary <= 0.0f) {
         return;
     }

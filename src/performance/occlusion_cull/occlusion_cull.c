@@ -4,13 +4,13 @@
 //   - FUN_14035fc90, the main camera's render of a scene (main thread; sets the scene's mode +0x1818 to 1, starts
 //     the jobs that build its lists, runs the main pass FUN_14035ff70 and waits for the jobs): for the world's scene,
 //     builds the map on the way in;
-//   - FUN_14025a310, slot 6 of the renderer helper PTR_140c65688 (it steps the frame through its stages): its call
-//     with stage 1 from the main pass (return 0x3603cb), right after the G-buffer is drawn and before the far land,
-//     the lights and the see-through things, captures the depth buffer for a later frame: only what is opaque is in
-//     it then, so glass, water or particles that write depth later never hide anything;
+//   - through game/render_stage, the main pass's step right after the G-buffer is drawn and before the far land, the
+//     lights and the see-through things, captures the depth buffer for a later frame: only what is opaque is in it
+//     then, so glass, water or particles that write depth later never hide anything;
 // and through game/scene_view, FUN_14035bdf0, the scene's test of a box against its frustum (job threads and the main
-// thread): tests the boxes the game keeps, from the two allowed calls, while the map is up, and answers "not in view"
-// for a hidden one.
+// thread): tests the boxes the game keeps, from the three allowed calls, while the map is up, and answers "not in view"
+// for a hidden one. The game's far land is among them, and distance_render asks the same of its own
+// (wsmod_scene_view_box_hidden).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -31,6 +31,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/render_stage.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/world.h"
 #include "../../platform/hook.h"
@@ -56,15 +57,9 @@ static constexpr uint8_t PROPS_CALL_BYTES[] = {0xe8, 0x34, 0x7b, 0xff, 0xff, 0x8
 /// The terrain tiles' call of it (FUN_1403613f0), just before each tile is drawn.
 static constexpr uint32_t TERRAIN_CALL_RVA = 0x36173b;
 static constexpr uint8_t TERRAIN_CALL_BYTES[] = {0xe8, 0xb0, 0xa6, 0xff, 0xff, 0x85, 0xc0};
-/// The renderer helper's stage step (slot 6 of PTR_140c65688), and its call with stage 1 in the main pass:
-/// `mov edx, 1; mov rax, [rcx]; call [rax+0x30]`, which returns to STAGE_CALL_RVA + STAGE_CALL_LENGTH.
-static constexpr uint32_t STAGE_RVA = 0x25a310;
-static constexpr uint8_t STAGE_BYTES[] = {
-        0x48, 0x89, 0x5c, 0x24, 0x18, 0x55, 0x56, 0x57, 0x48, 0x8b, 0xec, 0x48, 0x83, 0xec, 0x60,
-    };
-static constexpr uint32_t STAGE_CALL_RVA = 0x3603c0;
-static constexpr uint8_t STAGE_CALL_BYTES[] = {0xba, 0x01, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x01, 0xff, 0x50, 0x30};
-static constexpr uint32_t STAGE_CALL_LENGTH = sizeof STAGE_CALL_BYTES;
+/// The far land's call of it (FUN_140362750), for each of its pieces; one left out is not drawn.
+static constexpr uint32_t FAR_LAND_CALL_RVA = 0x362c79;
+static constexpr uint8_t FAR_LAND_CALL_BYTES[] = {0xe8, 0x72, 0x91, 0xff, 0xff, 0x85, 0xc0};
 /// A call instruction's length: its return address is the call's RVA plus this.
 static constexpr uint32_t CALL_LENGTH = 5;
 
@@ -86,28 +81,19 @@ static constexpr uint64_t MAX_GRID_AGE = 4;
 /// @return An HRESULT (negative on failure).
 typedef uint64_t MainView(uint8_t* scene);
 
-/// FUN_14025a310: the renderer helper steps the frame to a stage (slot 6 of C_140b60750).
-///
-/// @param helper  The helper (PTR_140c65688).
-/// @param stage   The stage.
-/// @return What the game's function returns.
-typedef uint64_t RenderStage(void* helper, int32_t stage);
-
 static MainView main_view_detour;
-static RenderStage render_stage_detour;
 static MainView* g_real_main_view;
-static RenderStage* g_real_render_stage;
-/// Where the main pass's stage-1 call returns to (the image base plus its RVA and length).
-static uintptr_t g_stage_return;
-
 /// The calls of the box test that are counted.
 typedef enum {
     SITE_PROPS,
     SITE_TERRAIN,
+    SITE_FAR_LAND, ///< The game's pieces of it.
+    GAME_SITES,
+    SITE_ASKED = GAME_SITES, ///< No call of the game's: what other features ask about (box_hidden).
     SITE_COUNT,
 } Site;
 
-static const char* const SITE_NAMES[SITE_COUNT] = {"props", "terrain tiles"};
+static const char* const SITE_NAMES[SITE_COUNT] = {"props", "terrain tiles", "far land", "distance_render's land"};
 
 /// Each site's counts, from any thread.
 typedef struct {
@@ -120,7 +106,7 @@ typedef struct {
 
 static SiteCounts g_sites[SITE_COUNT];
 /// Each site's return address (the image base plus the call's RVA and length).
-static uintptr_t g_site_returns[SITE_COUNT];
+static uintptr_t g_site_returns[GAME_SITES];
 
 static WSModOcclusionCullOptions g_options;
 /// The threads that land the map's rows with the main thread, and how many shares a build is split into (the pool's
@@ -198,6 +184,32 @@ static void stamp_kept(const uint8_t* scene, const float* bounds) {
     memcpy(prop + PROP_KEPT_FRAME, &frame, sizeof frame);
 }
 
+/// Tests a box against the map, which is up, and counts it for the log with debug_log_counts.
+///
+/// @param site  What is tested.
+/// @param min   The box's smallest corner.
+/// @param max   Its largest corner.
+/// @return True if it is hidden and culling is on.
+static bool is_hidden(const Site site, const float min[3], const float max[3]) {
+    const WSModOcclusionResult result = wsmod_occlusion_map_test(&g_map, min, max);
+    if (g_options.debug_log_counts) {
+        atomic_fetch_add_explicit(&g_sites[site].in_view, 1, memory_order_relaxed);
+        count_result(&g_sites[site], result);
+    }
+    return result == WSMOD_OCCLUSION_HIDDEN && atomic_load_explicit(&g_culling, memory_order_relaxed);
+}
+
+/// What other features ask (see WSModBoxHidden).
+///
+/// @param scene  The scene.
+/// @param min    The box's smallest corner.
+/// @param max    Its largest corner.
+/// @return True if it is hidden; false while there is no map for that scene.
+static bool box_hidden(const uint8_t* scene, const float min[3], const float max[3]) {
+    return (uintptr_t)scene == atomic_load_explicit(&g_active_scene, memory_order_acquire) &&
+        is_hidden(SITE_ASKED, min, max);
+}
+
 /// The box test's handler (game/scene_view): leaves out a box the game keeps, from an allowed call while the map is
 /// up, that the map says is hidden, while culling is on; and in the shadow map's view, a prop that cannot show
 /// (unseen_props). Counted for the log with debug_log_counts.
@@ -220,7 +232,7 @@ static bool leave_out_box([[maybe_unused]] void* context, const uint8_t* scene, 
         return false;
     }
     Site site = SITE_COUNT;
-    for (int i = 0; i < SITE_COUNT; i++) {
+    for (int i = 0; i < GAME_SITES; i++) {
         if (returns_to == g_site_returns[i]) {
             site = (Site)i;
         }
@@ -236,12 +248,7 @@ static bool leave_out_box([[maybe_unused]] void* context, const uint8_t* scene, 
     }
     const float min[3] = {bounds[0], bounds[1], bounds[2]};
     const float max[3] = {bounds[4], bounds[5], bounds[6]};
-    const WSModOcclusionResult result = wsmod_occlusion_map_test(&g_map, min, max);
-    if (g_options.debug_log_counts) {
-        atomic_fetch_add_explicit(&g_sites[site].in_view, 1, memory_order_relaxed);
-        count_result(&g_sites[site], result);
-    }
-    if (result == WSMOD_OCCLUSION_HIDDEN && atomic_load_explicit(&g_culling, memory_order_relaxed)) {
+    if (is_hidden(site, min, max)) {
         if (site == SITE_PROPS) {
             stamp_kept(scene, bounds);
         }
@@ -388,10 +395,15 @@ static void log_counts() {
     }
     char props[300];
     char terrain[300];
+    char far_land[300];
+    char asked[300];
     char depth[200];
     describe_site(SITE_PROPS, g_log_mapped, props, sizeof props);
     describe_site(SITE_TERRAIN, g_log_mapped, terrain, sizeof terrain);
+    describe_site(SITE_FAR_LAND, g_log_mapped, far_land, sizeof far_land);
+    describe_site(SITE_ASKED, g_log_mapped, asked, sizeof asked);
     wsmod_depth_readback_describe(depth, sizeof depth);
+    wsmod_log("occlusion_cull: %s; %s", far_land, asked);
     const double mapped = g_log_mapped ? (double)g_log_mapped : 1.0;
     wsmod_log("occlusion_cull (%s): %llu frames, a map in %llu (no camera %llu, no grid yet %llu, grid too "
               "old or another scene's %llu); grid %.1f frames old, %.0f%% of cells covered, map built in %.3f ms; "
@@ -438,22 +450,16 @@ static void capture_depth() {
     }
 }
 
-/// Replacement for FUN_14025a310 (see RenderStage). Its call with stage 1 from the main pass of the world's scene,
-/// on the thread that renders, captures the depth buffer first: the G-buffer is drawn, nothing see-through yet.
-///
-/// @param helper  The helper.
-/// @param stage   The stage.
-/// @return What the game's function returns.
-static uint64_t render_stage_detour(void* helper, const int32_t stage) {
-    if (g_in_view && !g_captured && stage == 1 && (uintptr_t)__builtin_return_address(0) == g_stage_return &&
-        GetCurrentThreadId() == g_render_thread) {
+/// The main pass has drawn the G-buffer, and nothing see-through yet: during the world's scene, on the thread that
+/// renders, captures the depth buffer.
+static void solid_drawn() {
+    if (g_in_view && !g_captured && GetCurrentThreadId() == g_render_thread) {
         capture_depth();
     }
-    return g_real_render_stage(helper, stage);
 }
 
 /// Replacement for FUN_14035fc90 (see MainView). For the world's scene, on the thread that renders: reads the camera
-/// and builds the map, and lets the box tests use it while the game renders (render_stage_detour captures the depth
+/// and builds the map, and lets the box tests use it while the game renders (solid_drawn captures the depth
 /// buffer for a later frame meanwhile). Any other scene, or a render inside one, is left to the game.
 ///
 /// @param scene  The scene.
@@ -547,15 +553,14 @@ static void apply(const WSModIniSection* settings) {
         !wsmod_game_image_matches(MAIN_VIEW_RVA, MAIN_VIEW_BYTES, sizeof MAIN_VIEW_BYTES) ||
         !wsmod_game_image_matches(PROPS_CALL_RVA, PROPS_CALL_BYTES, sizeof PROPS_CALL_BYTES) ||
         !wsmod_game_image_matches(TERRAIN_CALL_RVA, TERRAIN_CALL_BYTES, sizeof TERRAIN_CALL_BYTES) ||
-        !wsmod_game_image_matches(STAGE_RVA, STAGE_BYTES, sizeof STAGE_BYTES) ||
-        !wsmod_game_image_matches(STAGE_CALL_RVA, STAGE_CALL_BYTES, sizeof STAGE_CALL_BYTES)) {
+        !wsmod_game_image_matches(FAR_LAND_CALL_RVA, FAR_LAND_CALL_BYTES, sizeof FAR_LAND_CALL_BYTES)) {
         wsmod_log("occlusion_cull: the scene's code is not the build this knows, nothing changed");
         return;
     }
     const uintptr_t base = wsmod_game_image_base();
     g_site_returns[SITE_PROPS] = base + PROPS_CALL_RVA + CALL_LENGTH;
     g_site_returns[SITE_TERRAIN] = base + TERRAIN_CALL_RVA + CALL_LENGTH;
-    g_stage_return = base + STAGE_CALL_RVA + STAGE_CALL_LENGTH;
+    g_site_returns[SITE_FAR_LAND] = base + FAR_LAND_CALL_RVA + CALL_LENGTH;
     g_options = options;
     // the main thread counted: it builds the first share of the map's rows
     const uint32_t threads = wsmod_job_system_threads(options.threads_auto, options.threads,
@@ -574,16 +579,15 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("occlusion_cull: no say over what is in view, nothing culled");
         return;
     }
-    // as one: the main view builds its map from the depth the stage step captured
-    WSModHookList hooks = {};
-    wsmod_hook_list_add(&hooks, STAGE_RVA, (void*)render_stage_detour, (void**)&g_real_render_stage);
-    wsmod_hook_list_add(&hooks, MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view);
-    if (!wsmod_hook_list_install(&hooks, "occlusion_cull")) {
+    // before the main view: a map is only ever made of what this step captured
+    if (!wsmod_render_stage_watch(WSMOD_STAGE_SOLID_DRAWN, solid_drawn) ||
+        !wsmod_hook_install(MAIN_VIEW_RVA, (void*)main_view_detour, (void**)&g_real_main_view)) {
         wsmod_log("occlusion_cull: hook failed, nothing culled");
         return;
     }
-    wsmod_log("occlusion_cull: %s props and terrain tiles an earlier frame's depth hides, the map built by the main "
-              "thread and %zu more%s", options.debug_count_only ? "counting (not culling) the" : "culling the",
+    wsmod_scene_view_set_box_hidden(box_hidden);
+    wsmod_log("occlusion_cull: %s props, terrain tiles and far land an earlier frame's depth hides, the map built by "
+              "the main thread and %zu more%s", options.debug_count_only ? "counting (not culling) the" : "culling the",
               g_shares - 1,
               options.debug_log_counts ? "; the counts are logged every 10 s" : "");
     if (options.hide_characters) {

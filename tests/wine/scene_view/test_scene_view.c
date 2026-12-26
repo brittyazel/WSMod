@@ -337,6 +337,30 @@ static unsigned render(uint8_t* scene) {
     return bits;
 }
 
+/// A feature that can tell what is hidden: in the scene, boxes that start past 100 to the east.
+///
+/// @param scene  The scene.
+/// @param min    The box's smallest corner.
+/// @param max    Its largest.
+/// @return True if it is hidden.
+static bool hidden_past_100(const uint8_t* scene, const float min[3], const float max[3]) {
+    CHECK(max[0] >= min[0]);
+    return scene == g_scene && min[0] > 100.0f;
+}
+
+/// Nothing is hidden until a feature can tell; then its answer is handed on.
+static void test_box_hidden() {
+    const float near_min[3] = {90.0f, 0.0f, 0.0f};
+    const float far_min[3] = {110.0f, 0.0f, 0.0f};
+    const float max[3] = {120.0f, 1.0f, 1.0f};
+    CHECK(!wsmod_scene_view_box_hidden(g_scene, far_min, max));
+    wsmod_scene_view_set_box_hidden(hidden_past_100);
+    CHECK(wsmod_scene_view_box_hidden(g_scene, far_min, max));
+    CHECK(!wsmod_scene_view_box_hidden(g_scene, near_min, max));
+    CHECK(!wsmod_scene_view_box_hidden(g_other_scene, far_min, max));
+    wsmod_scene_view_set_box_hidden(nullptr);
+}
+
 /// Only the prop that cannot show is left out, only of the world's shadow map, and none while the switch or the
 /// feature is off or before the sun is set; outside the render the camera's view keeps every box.
 static void test_props() {
@@ -749,6 +773,7 @@ int main() {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;
     }
+    test_box_hidden();
     test_props();
     test_characters();
     test_beside();

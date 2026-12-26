@@ -43,6 +43,16 @@ typedef enum {
 [[nodiscard]] ID3D11ShaderResourceView* const* wsmod_land_ground_views(ID3D11DeviceContext* context,
                                                                        const uint8_t* scene, const float camera[3]);
 
+/// Call after wsmod_land_ground_views, on its thread, to learn how low and how high a piece of the ground lies.
+///
+/// @param west   Its north-west corner, in the world, in metres.
+/// @param north  The same.
+/// @param side   Its side.
+/// @param low    Receives the lowest, in the world.
+/// @param high   Receives the highest.
+/// @return False if not all of that ground is there.
+[[nodiscard]] bool wsmod_land_ground_range(float west, float north, float side, float* low, float* high);
+
 /// Call when the player is not in the world: nothing more is read until wsmod_land_ground_views is called again.
 void wsmod_land_ground_pause();
 

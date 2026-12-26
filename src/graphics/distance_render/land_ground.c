@@ -8,6 +8,7 @@
 #include "bc1.h"
 #include "ground_texture.h"
 #include "land_file.h"
+#include "land_ranges.h"
 #include "land_squares.h"
 #include "layer_table.h"
 
@@ -17,6 +18,7 @@
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -71,6 +73,7 @@ typedef struct {
     uint16_t heights[ALL_SIZES(WSMOD_LAND_HEIGHTS)];
     uint8_t shares[ALL_SIZES(WSMOD_LAND_PIXELS) / 2 + 8]; ///< BC1: half a byte a pixel.
     uint8_t tint[ALL_SIZES(WSMOD_LAND_PIXELS) / 2 + 8];
+    WSModLandRanges ranges;
 } Square;
 
 /// The places of a square's cells in the array of ground textures.
@@ -109,6 +112,13 @@ static bool g_paused; ///< Nothing is to be read.
 static uint32_t g_map_count; ///< Counts the maps: what was begun for the last one is dropped.
 static uint32_t g_slot_layers[LAYER_SLOTS]; ///< Which ground texture is in each slot; 0: none.
 static Layer* g_fresh[LAYER_SLOTS]; ///< Those to be put into the array.
+
+/// The ground in each place that is in the textures: only the thread's that renders.
+static struct {
+    bool there;
+    WSModSquare square;
+    WSModLandRanges ranges;
+} g_ranges[WSMOD_SQUARES];
 
 static HANDLE g_wake; ///< Set when a place is wanted.
 static ReadGameFile* g_read_file;
@@ -348,6 +358,7 @@ static Square* read_square(const GameFile* table, const uint16_t* name, Cells* c
             cells->slots[cell][i] = slot_of(table, ground.layers[cell][i], ours);
         }
     }
+    wsmod_land_ranges(ground.heights, &square->ranges);
     shrink_heights(ground.heights, square->heights);
     pack_sizes(ground.shares[0][0], SHARE_SIZES, square->shares);
     pack_sizes(ground.tint[0][0], TINT_SIZES, square->tint);
@@ -611,6 +622,7 @@ static bool hand_out(ID3D11DeviceContext* context, const bool all) {
         if (place->state == PLACE_SHOWN) {
             put_cells(context, i, &none);
         }
+        g_ranges[i].there = false;
         free(place->ready);
         place->ready = nullptr;
         place->square = square;
@@ -683,6 +695,9 @@ ID3D11ShaderResourceView* const* wsmod_land_ground_views(ID3D11DeviceContext* co
         if (place->state == PLACE_READ) {
             put_square(context, i, place->ready);
             put_cells(context, i, &place->cells);
+            g_ranges[i].there = true;
+            g_ranges[i].square = place->square;
+            g_ranges[i].ranges = place->ready->ranges;
             free(place->ready);
             place->ready = nullptr;
             place->state = PLACE_SHOWN;
@@ -695,6 +710,39 @@ ID3D11ShaderResourceView* const* wsmod_land_ground_views(ID3D11DeviceContext* co
     say_all();
     ReleaseSRWLockExclusive(&g_lock);
     return g_views;
+}
+
+/// The heights on the far sides belong to the next pieces, so those are looked at too.
+bool wsmod_land_ground_range(const float west, const float north, const float side, float* low, float* high) {
+    constexpr int32_t middle = WSMOD_MIDDLE_SQUARE * WSMOD_RANGES;
+    // to whole metres: the corners were worked out relative to the player
+    const int32_t first_column = middle + (int32_t)floorf(roundf(west) / WSMOD_RANGE_M);
+    const int32_t first_row = middle + (int32_t)floorf(roundf(north) / WSMOD_RANGE_M);
+    const int32_t last_column = middle + (int32_t)floorf(roundf(west + side) / WSMOD_RANGE_M);
+    const int32_t last_row = middle + (int32_t)floorf(roundf(north + side) / WSMOD_RANGE_M);
+    if (first_column < 0 || first_row < 0) {
+        return false;
+    }
+    uint16_t lowest = UINT16_MAX;
+    uint16_t highest = 0;
+    for (int32_t row = first_row; row <= last_row; row++) {
+        for (int32_t column = first_column; column <= last_column; column++) {
+            const WSModSquare square = {.column = column / WSMOD_RANGES, .row = row / WSMOD_RANGES};
+            const size_t place = wsmod_square_place(square);
+            if (!g_ranges[place].there || g_ranges[place].square.column != square.column ||
+                g_ranges[place].square.row != square.row) {
+                return false;
+            }
+            const WSModLandRanges* ranges = &g_ranges[place].ranges;
+            const uint16_t piece_low = ranges->low[row % WSMOD_RANGES][column % WSMOD_RANGES];
+            const uint16_t piece_high = ranges->high[row % WSMOD_RANGES][column % WSMOD_RANGES];
+            lowest = piece_low < lowest ? piece_low : lowest;
+            highest = piece_high > highest ? piece_high : highest;
+        }
+    }
+    *low = wsmod_land_height_m(lowest);
+    *high = wsmod_land_height_m(highest);
+    return true;
 }
 
 /// The thread finishes the square it is at, then waits.

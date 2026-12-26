@@ -3,8 +3,10 @@
 // The game's ordinary haze is complete at 700 m, and the last quarter of the way to the view distance fades into the
 // colour of the sky besides, so that the world ends in a wall of it. This makes the haze so thin that it only softens
 // what is far away, and takes the fade away where there is land behind it. A fog that belongs to a place stays as it
-// is, and so does the haze indoors and under water. Works on copies of the block in which the game hands a scene's
-// light to its renderer (build 16042). Pure C (host-testable).
+// is, and so does the haze under water. A room with a light of its own, a cave say, has a haze of its own too, and is
+// seen from outside through its mouth: with land behind the view distance it is made as thin as the outdoors', or the
+// mouth would be a flat patch of the haze's colour in a clear mountain. Works on copies of the block in which the game
+// hands a scene's light to its renderer (build 16042). Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

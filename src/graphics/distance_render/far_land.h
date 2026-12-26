@@ -3,10 +3,9 @@
 // The game draws it with LandLowPS (build 16042): the land's shape filled with the sky's colours, from the view
 // distance on. When it starts to, this draws the land as patches of its own (land_patches), of the ground the game has
 // there close by (land_ground), lit like everything outdoors by the sun or moon and the sky. It goes into a picture of
-// its own, from three quarters of the view distance on. What of it nothing hides is put into the game's light at once.
-// Once the detailed world is lit its ground is blended into that picture, a little at three quarters of the view
-// distance and all of it at the end: so nothing changes all at once as the player walks. What stands on the ground is
-// not: the game fades that out itself.
+// its own, from three quarters of the view distance on. Once the detailed world is lit that picture is laid behind it,
+// and the world's ground is blended into it, a little at three quarters of the view distance and all of it at the end:
+// so nothing changes all at once as the player walks. What stands on the ground is not: the game fades that out itself.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -42,11 +41,10 @@
 /// @return The shader to draw with, which leaves out what was drawn, or nullptr for the game's.
 [[nodiscard]] ID3D11PixelShader* wsmod_far_land_draw(ID3D11DeviceContext* context);
 
-/// Call right after the haze was laid over the lit world, before anything else is drawn: blends the world into the
-/// land, once a frame.
-///
-/// @param context  The game's immediate context.
-void wsmod_far_land_blend(ID3D11DeviceContext* context);
+/// Call once all the haze was laid over the lit world, before anything else is drawn, on the thread that renders:
+/// blends the world into the land, once a frame. Haze laid after it would lie twice over the ground, but not over the
+/// land behind that, and the ground would end in a line.
+void wsmod_far_land_blend();
 
 /// Call at the end of each frame, on the thread that renders. If no land was drawn in it, as while a world is loading,
 /// the land around the player is read already.

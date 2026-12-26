@@ -17,6 +17,7 @@
 #include "../../platform/d3d11/predication.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/game/outdoor_light.h"
+#include "../../platform/game/scene_view.h"
 #include "../../platform/game/sky_light.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
@@ -60,13 +61,14 @@ static constexpr UINT CONSTANTS_SLOT = 11;
 static constexpr UINT GROUND_SLOT = 20;
 static constexpr UINT DEPTH_SLOT = 25;
 static constexpr UINT SEEN_SLOT = 26;
+static constexpr UINT SEEN_DEPTH_SLOT = 27;
 static constexpr UINT SAMPLERS_SLOT = 14;
 
 /// Where a scene has the point its distances are measured from (three floats).
 static constexpr size_t SCENE_MIDDLE = 0x360;
 
 /// The pixel shaders, in the order they are used in.
-typedef enum { SHADER_NEARER, SHADER_LAND, SHADER_SHOW, SHADER_BLEND, SHADER_SHAPE, SHADERS } Shader;
+typedef enum { SHADER_NEARER, SHADER_LAND, SHADER_BLEND, SHADER_SHAPE, SHADERS } Shader;
 
 static ID3D11DeviceContext* g_context; ///< The game's immediate context, which it keeps for as long as it runs.
 static ID3D11DeviceContext1* g_context1;
@@ -78,12 +80,13 @@ static ID3D11Buffer* g_patches;
 static ID3D11SamplerState* g_samplers[2];
 static ID3D11DepthStencilState* g_always; ///< Writes the depth whatever there is.
 static ID3D11DepthStencilState* g_nearest; ///< Draws what is nearer, and writes its depth.
-static ID3D11BlendState* g_blending;
+static ID3D11BlendState* g_blending; ///< Over what is there; the alpha is 1 where the land is whole.
 
 // The land's picture and its depth, as large as the game's, and a view of the game's depth.
 static ID3D11RenderTargetView* g_picture_target;
 static ID3D11ShaderResourceView* g_picture;
 static ID3D11DepthStencilView* g_picture_depth;
+static ID3D11ShaderResourceView* g_picture_depth_view;
 static ID3D11ShaderResourceView* g_world_depth;
 static UINT g_width;
 static UINT g_height;
@@ -92,9 +95,11 @@ static bool g_failed; ///< They cannot be made for that size.
 static bool g_ready; ///< All of the above it was made.
 static bool g_begun; ///< This frame's first draw of the far land was.
 static bool g_drawn; ///< And our land with it.
+static bool g_empty; ///< But nothing of it shows: there is no picture of it in this frame.
 static bool g_blended;
+static bool g_land; ///< Our land was drawn, or hidden, when the game last drew its own.
 static ID3D11ShaderResourceView* const* g_ground; ///< The ground's textures.
-static const void* g_light; ///< The texture it was put into, by its address.
+static ID3D11RenderTargetView* g_light; ///< What it goes into; held until the frame ends.
 
 /// Compares the checksum with the known ones.
 bool wsmod_is_far_land_shader(const void* bytecode, const size_t size) {
@@ -145,11 +150,10 @@ static HRESULT make_states(ID3D11Device* device) {
     blend.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
     blend.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
     blend.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
-    blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
-    blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
+    blend.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    blend.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
     blend.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-    blend.RenderTarget[0].RenderTargetWriteMask =
-        D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN | D3D11_COLOR_WRITE_ENABLE_BLUE;
+    blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     if (SUCCEEDED(hr)) {
         hr = ID3D11Device_CreateBlendState(device, &blend, &g_blending);
     }
@@ -167,7 +171,6 @@ bool wsmod_far_land_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     const ShaderCode codes[SHADERS] = {
             [SHADER_NEARER] = {distance_render_nearer_ps, sizeof distance_render_nearer_ps},
             [SHADER_LAND] = {distance_render_land_ps, sizeof distance_render_land_ps},
-            [SHADER_SHOW] = {distance_render_show_ps, sizeof distance_render_show_ps},
             [SHADER_BLEND] = {distance_render_blend_ps, sizeof distance_render_blend_ps},
             [SHADER_SHAPE] = {distance_render_shape_ps, sizeof distance_render_shape_ps},
         };
@@ -208,15 +211,21 @@ static void read_ahead() {
     }
 }
 
-/// The next draw of the far land is of another frame.
+/// The next draw of the far land is of another frame. Behind the walls of a city the game may draw nothing of its own
+/// (occlusion_cull): the land is still there then, and the haze must not change with each turn of the camera.
 bool wsmod_far_land_frame_end(const bool on) {
-    const bool land = g_drawn && wsmod_land_ground_here();
+    if (g_begun) {
+        g_land = g_drawn;
+    }
+    const bool land = on && g_land && wsmod_land_ground_here();
     if (g_ready && on && !g_begun) {
         read_ahead();
     }
     g_begun = false;
     g_drawn = false;
+    g_empty = false;
     g_blended = false;
+    WSMOD_RELEASE_CLEAR(g_light);
     return land;
 }
 
@@ -245,18 +254,30 @@ static HRESULT make_picture(ID3D11Device* device) {
     WSMOD_RELEASE_CLEAR(g_picture_target);
     WSMOD_RELEASE_CLEAR(g_picture);
     WSMOD_RELEASE_CLEAR(g_picture_depth);
+    WSMOD_RELEASE_CLEAR(g_picture_depth_view);
     if (!wsmod_d3d11_make_drawn(device, DXGI_FORMAT_R16G16B16A16_FLOAT, g_width, g_height, &g_picture_target,
                                 &g_picture)) {
         return E_FAIL;
     }
     const D3D11_TEXTURE2D_DESC desc = {
-            .Width = g_width, .Height = g_height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_D32_FLOAT,
-            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_DEPTH_STENCIL,
+            .Width = g_width, .Height = g_height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R32_TYPELESS,
+            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
+            .BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE,
+        };
+    const D3D11_DEPTH_STENCIL_VIEW_DESC target_desc = {
+            .Format = DXGI_FORMAT_D32_FLOAT, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D,
+        };
+    const D3D11_SHADER_RESOURCE_VIEW_DESC view_desc = {
+            .Format = DXGI_FORMAT_R32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
+            .Texture2D = {.MipLevels = 1},
         };
     ID3D11Texture2D* depth = nullptr;
     HRESULT hr = wsmod_d3d11_create_texture_2d(device, &desc, nullptr, &depth);
     if (SUCCEEDED(hr)) {
-        hr = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource*)depth, nullptr, &g_picture_depth);
+        hr = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource*)depth, &target_desc, &g_picture_depth);
+    }
+    if (SUCCEEDED(hr)) {
+        hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)depth, &view_desc, &g_picture_depth_view);
     }
     WSMOD_RELEASE(depth);
     return hr;
@@ -334,11 +355,9 @@ static bool fill_view(const uint8_t* scene, FarLandConstants* out) {
         }
     }
     memcpy(out->axes[2], out->to_clip[3], 3 * sizeof(float));
-    // the depth is view[2] + view[3] / metres along the view
-    const float* depth_row = out->to_clip[2];
-    const float* forward = out->to_clip[3];
-    out->view[2] = depth_row[0] * forward[0] + depth_row[1] * forward[1] + depth_row[2] * forward[2];
-    out->view[3] = depth_row[3] - out->view[2] * forward[3];
+    float projection[4][4];
+    memcpy(projection, scene + WSMOD_SCENE_PROJECTION, sizeof projection);
+    wsmod_land_depth_scale(projection, &out->view[2]);
     out->screen[0] = 1.0f / (float)g_width;
     out->screen[1] = 1.0f / (float)g_height;
     out->screen[2] = fade[0];
@@ -387,14 +406,23 @@ static bool write_buffer(ID3D11DeviceContext* context, ID3D11Buffer* buffer, con
     return true;
 }
 
-/// Draws the land into its picture, and what of it nothing hides into the game's light.
+/// Binds what the land's shaders read, and SHADER_SHAPE, which the game's own draws use. It stays bound: no other
+/// shader has those registers.
+///
+/// @param context  The game's immediate context.
+/// @param views    The ground's textures.
+static void bind_ground(ID3D11DeviceContext* context, ID3D11ShaderResourceView* const* views) {
+    ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_constants);
+    ID3D11DeviceContext_PSSetShaderResources(context, GROUND_SLOT, WSMOD_GROUND_TEXTURES, views);
+    ID3D11DeviceContext_PSSetSamplers(context, SAMPLERS_SLOT, 2, g_samplers);
+}
+
+/// Draws the land into its picture.
 ///
 /// @param context  The game's immediate context.
 /// @param views    The ground's textures.
 /// @param count    How many patches there are.
-/// @param light    The game's light.
-static void draw_land(ID3D11DeviceContext* context, ID3D11ShaderResourceView* const* views, const size_t count,
-                      ID3D11RenderTargetView* light) {
+static void draw_land(ID3D11DeviceContext* context, ID3D11ShaderResourceView* const* views, const size_t count) {
     constexpr WSModD3D11PassSlots no_slots = {};
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(context, g_context1, &no_slots, &saved);
@@ -404,10 +432,7 @@ static void draw_land(ID3D11DeviceContext* context, ID3D11ShaderResourceView* co
     wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, g_width, g_height);
     ID3D11DeviceContext_OMSetBlendState(context, nullptr, none, 0xffffffff);
     wsmod_d3d11_set_targets(context, 0, nullptr, g_picture_depth); // the game's depth is no target any more
-    ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_constants);
-    ID3D11DeviceContext_PSSetShaderResources(context, GROUND_SLOT, WSMOD_GROUND_TEXTURES, views);
     ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &g_world_depth);
-    ID3D11DeviceContext_PSSetSamplers(context, SAMPLERS_SLOT, 2, g_samplers);
     ID3D11DeviceContext_ClearRenderTargetView(context, g_picture_target, none);
 
     ID3D11DeviceContext_OMSetDepthStencilState(context, g_always, 0);
@@ -423,14 +448,44 @@ static void draw_land(ID3D11DeviceContext* context, ID3D11ShaderResourceView* co
     ID3D11DeviceContext_PSSetShader(context, g_shaders[SHADER_LAND], nullptr, 0);
     wsmod_d3d11_draw(context, (UINT)count * WSMOD_PATCH_STEPS * WSMOD_PATCH_STEPS * 6, 0);
 
-    wsmod_d3d11_set_targets(context, 1, &light, nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(context, SEEN_SLOT, 1, &g_picture);
-    wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, g_width, g_height);
-    ID3D11DeviceContext_PSSetShader(context, g_shaders[SHADER_SHOW], nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(context);
-
     ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &nothing);
     wsmod_d3d11_pass_state_restore(context, g_context1, &saved);
+}
+
+/// What patch_hidden goes by.
+typedef struct {
+    const uint8_t* scene;
+    const FarLandConstants* constants;
+} HiddenBy;
+
+/// Where the ground is not known it can be as low or as high as a file can say, in metres.
+static constexpr float LOWEST_M = -WSMOD_LAND_LOWEST_M;
+static constexpr float HIGHEST_M = 65535.0f / WSMOD_HEIGHTS_A_METRE - WSMOD_LAND_LOWEST_M;
+
+/// Whether nothing of a patch can be seen: it is outside the picture, or something stands before all of it (see
+/// WSModPatchView).
+///
+/// @param context  A HiddenBy.
+/// @param west     The patch's north-west corner, relative to the middle.
+/// @param north    The same.
+/// @param side     Its side.
+/// @return True if so.
+static bool patch_hidden(const void* context, const float west, const float north, const float side) {
+    const HiddenBy* by = context;
+    const float* middle = by->constants->middle;
+    const float at_x = middle[0] + west;
+    const float at_z = middle[2] + north;
+    float low = LOWEST_M;
+    float high = HIGHEST_M;
+    (void)wsmod_land_ground_range(at_x, at_z, side, &low, &high); // else they stay as they are
+    const float from_middle_min[3] = {west, low - middle[1], north};
+    const float from_middle_max[3] = {west + side, high - middle[1], north + side};
+    if (wsmod_box_out_of_view(by->constants->to_clip, from_middle_min, from_middle_max)) {
+        return true;
+    }
+    const float min[3] = {at_x, low, at_z};
+    const float max[3] = {at_x + side, high, at_z + side};
+    return wsmod_scene_view_box_hidden(by->scene, min, max);
 }
 
 /// Everything for this frame's land, then the land.
@@ -461,7 +516,8 @@ static bool draw_frame(ID3D11DeviceContext* context, ID3D11RenderTargetView* lig
     if (!views) {
         return false;
     }
-    WSModPatchView view = {.start = constants.screen[2]};
+    const HiddenBy hidden_by = {.scene = scene, .constants = &constants};
+    WSModPatchView view = {.start = constants.screen[2], .hidden = patch_hidden, .context = &hidden_by};
     memcpy(view.middle, constants.middle, sizeof view.middle);
     memcpy(view.eye, constants.eye, sizeof view.eye);
     memcpy(view.forward, constants.axes[2], sizeof view.forward);
@@ -473,23 +529,12 @@ static bool draw_frame(ID3D11DeviceContext* context, ID3D11RenderTargetView* lig
         return false;
     }
     g_ground = views;
-    draw_land(context, views, count, light);
-    return true;
-}
-
-/// The address of a target's texture.
-///
-/// @param target  The target; can be nullptr.
-/// @return It, without a reference.
-static const void* texture_of(ID3D11RenderTargetView* target) {
-    if (!target) {
-        return nullptr;
+    bind_ground(context, views);
+    g_empty = count == 0;
+    if (!g_empty) {
+        draw_land(context, views, count);
     }
-    ID3D11Resource* resource = nullptr;
-    ID3D11RenderTargetView_GetResource(target, &resource);
-    const void* address = resource;
-    WSMOD_RELEASE(resource);
-    return address;
+    return true;
 }
 
 /// The land at the first draw, into what the game has bound for it.
@@ -499,51 +544,47 @@ ID3D11PixelShader* wsmod_far_land_draw(ID3D11DeviceContext* context) {
     }
     if (!g_begun) {
         g_begun = true;
-        ID3D11RenderTargetView* light = nullptr;
         ID3D11DepthStencilView* depth = nullptr;
-        ID3D11DeviceContext_OMGetRenderTargets(context, 1, &light, &depth);
-        g_drawn = draw_frame(context, light, depth);
-        g_light = texture_of(light);
-        WSMOD_RELEASE(light);
+        WSMOD_RELEASE_CLEAR(g_light);
+        ID3D11DeviceContext_OMGetRenderTargets(context, 1, &g_light, &depth);
+        g_drawn = draw_frame(context, g_light, depth);
         WSMOD_RELEASE(depth);
     }
     return g_drawn ? g_shaders[SHADER_SHAPE] : nullptr;
 }
 
-/// Over the same light the land was put into.
-void wsmod_far_land_blend(ID3D11DeviceContext* context) {
-    if (!g_drawn || g_blended) {
+/// Over the light the game had bound at its first draw of the far land.
+void wsmod_far_land_blend() {
+    if (!g_drawn || g_empty || g_blended) {
         return;
     }
-    ID3D11RenderTargetView* light = nullptr;
-    ID3D11DeviceContext_OMGetRenderTargets(context, 1, &light, nullptr);
-    if (light && texture_of(light) == g_light) {
-        g_blended = true;
-        constexpr WSModD3D11PassSlots no_slots = {};
-        WSModD3D11PassState saved;
-        WSModD3D11Predication held; // a predicate of the game's would have the blend skipped
-        wsmod_d3d11_predication_lift(context, &held);
-        wsmod_d3d11_pass_state_save(context, g_context1, &no_slots, &saved);
-        constexpr FLOAT none[4] = {};
-        ID3D11ShaderResourceView* const nothing = nullptr;
-        wsmod_d3d11_set_targets(context, 1, &light, nullptr);
-        wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, g_width, g_height);
-        ID3D11DeviceContext_OMSetBlendState(context, g_blending, none, 0xffffffff);
-        ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_constants);
-        ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &g_world_depth);
-        ID3D11DeviceContext_PSSetShaderResources(context, SEEN_SLOT, 1, &g_picture);
-        ID3D11DeviceContext_PSSetShaderResources(context, GROUND_SLOT, 1, g_ground); // the heights
-        ID3D11DeviceContext_PSSetSamplers(context, SAMPLERS_SLOT, 2, g_samplers);
-        ID3D11DeviceContext_PSSetShader(context, g_shaders[SHADER_BLEND], nullptr, 0);
-        wsmod_d3d11_fullscreen_draw(context);
-        ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &nothing);
-        wsmod_d3d11_pass_state_restore(context, g_context1, &saved);
-        wsmod_d3d11_predication_restore(context, &held);
-        static bool said;
-        if (!said) {
-            said = true;
-            wsmod_log("distance_render: the detailed world is blended into the far land");
-        }
+    g_blended = true;
+    ID3D11DeviceContext* context = g_context;
+    constexpr WSModD3D11PassSlots no_slots = {};
+    WSModD3D11PassState saved;
+    WSModD3D11Predication held; // a predicate of the game's would have the blend skipped
+    wsmod_d3d11_predication_lift(context, &held);
+    wsmod_d3d11_pass_state_save(context, g_context1, &no_slots, &saved);
+    constexpr FLOAT none[4] = {};
+    ID3D11ShaderResourceView* const nothing = nullptr;
+    wsmod_d3d11_set_targets(context, 1, &g_light, nullptr);
+    wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, g_width, g_height);
+    ID3D11DeviceContext_OMSetBlendState(context, g_blending, none, 0xffffffff);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_constants);
+    ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &g_world_depth);
+    ID3D11DeviceContext_PSSetShaderResources(context, SEEN_SLOT, 1, &g_picture);
+    ID3D11DeviceContext_PSSetShaderResources(context, SEEN_DEPTH_SLOT, 1, &g_picture_depth_view);
+    ID3D11DeviceContext_PSSetShaderResources(context, GROUND_SLOT, 1, g_ground); // the heights
+    ID3D11DeviceContext_PSSetSamplers(context, SAMPLERS_SLOT, 2, g_samplers);
+    ID3D11DeviceContext_PSSetShader(context, g_shaders[SHADER_BLEND], nullptr, 0);
+    wsmod_d3d11_fullscreen_draw(context);
+    ID3D11DeviceContext_PSSetShaderResources(context, DEPTH_SLOT, 1, &nothing);
+    ID3D11DeviceContext_PSSetShaderResources(context, SEEN_DEPTH_SLOT, 1, &nothing);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &saved);
+    wsmod_d3d11_predication_restore(context, &held);
+    static bool said;
+    if (!said) {
+        said = true;
+        wsmod_log("distance_render: the far land is laid behind the detailed world, after all its haze");
     }
-    WSMOD_RELEASE(light);
 }

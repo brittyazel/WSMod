@@ -127,6 +127,7 @@ void box_visible_thunk();
 
 static WSModBoxHandler g_handlers[WSMOD_MAX_SCENE_VIEW_HANDLERS];
 static size_t g_handler_count;
+static WSModBoxHidden* g_box_hidden; ///< nullptr: no feature can tell.
 static WSModShadowRenderStarts* g_starts[WSMOD_MAX_SCENE_VIEW_HANDLERS];
 static size_t g_starts_count;
 static WSModCharactersListed* g_listed[WSMOD_MAX_SCENE_VIEW_HANDLERS];
@@ -222,6 +223,16 @@ __attribute__((used)) static uint64_t scene_box_visible(const uint8_t* scene, co
         }
     }
     return visible;
+}
+
+/// Set before the game renders, and never changed after.
+void wsmod_scene_view_set_box_hidden(WSModBoxHidden* hidden) {
+    g_box_hidden = hidden;
+}
+
+/// Asks the feature that can tell.
+bool wsmod_scene_view_box_hidden(const uint8_t* scene, const float min[3], const float max[3]) {
+    return g_box_hidden && g_box_hidden(scene, min, max);
 }
 
 /// Reads the direction the light travels.

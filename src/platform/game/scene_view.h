@@ -43,6 +43,14 @@ typedef struct {
     void* context; ///< Passed to `leave_out`.
 } WSModBoxHandler;
 
+/// Tells whether a box in a scene's view is hidden behind something, on any thread, while that view is drawn.
+///
+/// @param scene  The scene.
+/// @param min    The box's smallest corner, in the world.
+/// @param max    Its largest corner.
+/// @return True only if nothing of it can show; false when that is not known.
+typedef bool WSModBoxHidden(const uint8_t* scene, const float min[3], const float max[3]);
+
 /// Runs on the main thread once a frame, when the world's shadow map is about to be rendered or would be.
 ///
 /// @param rendered  False when the map rendered last is used again instead: nothing is listed for it in this frame.
@@ -96,6 +104,19 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 8;
 /// @return False if the game's code is not known, the hook cannot be installed or there are too many handlers. The
 ///         reason is in the log; the game is untouched.
 [[nodiscard]] bool wsmod_scene_view_handle_boxes(const WSModBoxHandler* handler);
+
+/// Call from a feature's apply to answer wsmod_scene_view_box_hidden for all. One feature can.
+///
+/// @param hidden  The function to ask.
+void wsmod_scene_view_set_box_hidden(WSModBoxHidden* hidden);
+
+/// Call, while a scene's view is drawn, before drawing something of one's own that the game does not test.
+///
+/// @param scene  The scene.
+/// @param min    A box around it: the smallest corner, in the world.
+/// @param max    The largest corner.
+/// @return True if it is hidden behind something; false also when no feature can tell.
+[[nodiscard]] bool wsmod_scene_view_box_hidden(const uint8_t* scene, const float min[3], const float max[3]);
 
 /// Call from a feature's apply to be told, once a frame, when the world's shadow map is about to be rendered (or is
 /// used again), and to make wsmod_scene_view_shadow_camera work. The first call installs the hook.

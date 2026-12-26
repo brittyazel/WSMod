@@ -29,6 +29,8 @@ constexpr size_t WSMOD_SCENE_EYE = 0x390;
 /// the shadow map is drawn both are the light's.
 constexpr size_t WSMOD_SCENE_VIEW_AXES = 0x4c0;
 constexpr size_t WSMOD_SCENE_TO_CLIP = 0x5c0;
+/// And its projection, from what the camera sees to clip space, laid out the same way.
+constexpr size_t WSMOD_SCENE_PROJECTION = 0x500;
 
 /// Call to get at the world object.
 ///
