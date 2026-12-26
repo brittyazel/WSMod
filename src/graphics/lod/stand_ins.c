@@ -24,7 +24,10 @@ typedef struct {
     WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
 } Square;
 
-static Square* g_squares[WSMOD_SQUARES]; ///< Only the thread that renders uses it.
+// only the thread that renders uses these
+static Square* g_squares[WSMOD_SQUARES];
+/// Made anew: each is to go in place of the other once all its kinds are on the graphics card.
+static Square* g_next[WSMOD_SQUARES];
 
 /// Has room in a square for one more object.
 ///
@@ -112,20 +115,41 @@ static void drop_square(void* made) {
 ///
 /// @param place  The place.
 static void clear_square(const size_t place) {
-    if (g_squares[place]) {
-        drop_square(g_squares[place]);
-        g_squares[place] = nullptr;
+    Square** const both[] = {&g_squares[place], &g_next[place]};
+    for (size_t i = 0; i < sizeof both / sizeof both[0]; i++) {
+        if (*both[i]) {
+            drop_square(*both[i]);
+            *both[i] = nullptr;
+        }
     }
 }
 
-/// Has a square's stand-ins drawn from now on.
+/// Has a square's stand-ins drawn from now on, or once they can be if it has others.
 ///
 /// @param place   Its place.
 /// @param number  Which it is.
 /// @param made    The Square.
 static void put_square(const size_t place, [[maybe_unused]] const WSModSquare number, void* made) {
-    clear_square(place);
-    g_squares[place] = made;
+    if (!g_squares[place]) {
+        g_squares[place] = made;
+        return;
+    }
+    if (g_next[place]) {
+        drop_square(g_next[place]);
+    }
+    g_next[place] = made;
+}
+
+/// Puts those that were made anew in place of the others, if they can be drawn.
+static void take_next() {
+    for (size_t i = 0; i < WSMOD_SQUARES; i++) {
+        Square* next = g_next[i];
+        if (next && wsmod_kinds_finished(next->objects, next->count)) {
+            drop_square(g_squares[i]);
+            g_squares[i] = next;
+            g_next[i] = nullptr;
+        }
+    }
 }
 
 /// Makes what the stand-ins are kept in.
@@ -146,8 +170,14 @@ bool wsmod_stand_ins_read() {
     return wsmod_picture_file_known() && wsmod_map_squares_read_for(&READER);
 }
 
+/// By reading the squares again.
+void wsmod_stand_ins_make_anew() {
+    wsmod_map_squares_read_again(&READER);
+}
+
 /// From all squares, block by block.
 void wsmod_stand_ins_choose(WSModStandInView* view, WSModStandInsDrawn* drawn) {
+    take_next();
     view->ready = wsmod_kinds_ready();
     drawn->picture_count = 0;
     drawn->simple_count = 0;

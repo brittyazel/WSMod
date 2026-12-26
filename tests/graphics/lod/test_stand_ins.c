@@ -33,12 +33,27 @@ static int g_users[WSMOD_ALL_KINDS];
 static int g_announced; ///< Since the last forget.
 static bool g_read; ///< What was announced was read.
 static int g_forgotten;
+static int g_anew; ///< How often the squares were to be read again.
 static bool g_known; ///< The game's code for pictures is.
 static bool g_pictures; ///< Room for pictures can be made.
 
 bool wsmod_map_squares_read_for(const WSModSquareReader* reader) {
     g_reader = reader;
     return true;
+}
+
+void wsmod_map_squares_read_again(const WSModSquareReader* reader) {
+    CHECK(reader == g_reader);
+    g_anew++;
+}
+
+/// Those that are ready are finished here, and of the others none.
+bool wsmod_kinds_finished(const WSModStandIn* objects, const size_t count) {
+    bool finished = true;
+    for (size_t i = 0; i < count; i++) {
+        finished = finished && g_ready[objects[i].kind];
+    }
+    return finished;
 }
 
 bool wsmod_picture_file_known() {
@@ -185,13 +200,32 @@ static void test_squares() {
     CHECK(choose() == 2 * (size_t)each);
     g_ready[WSMOD_FORM_ROOMS[WSMOD_FORM_SIMPLE].first_kind + 1] = false; // not on the graphics card yet
     CHECK(choose() == 2 * (size_t)each - 2);
-    void* third = read(6, 2);
-    g_reader->put(3, NOWHERE, third); // in place of the first
-    CHECK(users() == each + 4 && choose() == (size_t)each - 1 + 3);
+    g_ready[WSMOD_FORM_ROOMS[WSMOD_FORM_SIMPLE].first_kind + 1] = true;
     g_reader->drop(read(MANY, 5)); // nobody wants it any more
-    CHECK(users() == each + 4);
+    CHECK(users() == 2 * each);
     g_reader->clear(3);
     g_reader->clear(4);
+    CHECK(users() == 0 && choose() == 0);
+}
+
+/// A square that is made anew comes in place of the other only once all of it can be drawn.
+static void test_anew() {
+    const uint32_t late = WSMOD_FORM_ROOMS[WSMOD_FORM_SIMPLE].first_kind + 8;
+    wsmod_stand_ins_make_anew();
+    CHECK(g_anew == 1);
+    g_reader->put(3, NOWHERE, read(6, 2));
+    CHECK(users() == 4 && choose() == 4);
+    g_ready[late] = false;
+    g_reader->put(3, NOWHERE, read(11, 2));
+    CHECK(users() == 4 + 8 && choose() == 4);
+    g_reader->put(3, NOWHERE, read(10, 2)); // and once more before that
+    CHECK(users() == 4 + 8 && choose() == 4);
+    g_ready[late] = true;
+    CHECK(choose() == 8 && users() == 8);
+    g_ready[late] = false;
+    g_reader->put(3, NOWHERE, read(MANY, 2));
+    CHECK(choose() == 7);
+    g_reader->clear(3); // the camera has gone on: both go
     CHECK(users() == 0 && choose() == 0);
 }
 
@@ -201,5 +235,6 @@ static void test_squares() {
 int main() {
     test_start();
     test_squares();
+    test_anew();
     return check_report();
 }

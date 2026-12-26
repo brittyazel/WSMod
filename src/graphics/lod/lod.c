@@ -41,6 +41,11 @@ static const WSModGameSetting* g_field_of_view;
 static WSModFileSwitch g_off_switch;
 static bool g_can_draw; ///< All is there to draw with.
 
+/// The stand-ins are made anew if a metre is so much higher or lower at the view distance than they were made for, as a
+/// share, for so long: not while the player is still moving the slider.
+static constexpr float ANOTHER_SIZE = 0.1f;
+static constexpr uint64_t STAYS_MS = 1000;
+
 /// Draws the stand-ins, once the far land is drawn (see WSModFarDraw).
 ///
 /// @param land  What they are drawn on.
@@ -83,6 +88,36 @@ static float pixels_a_metre(IDXGISwapChain* swap_chain) {
     return (float)desc.BufferDesc.Height / 2.0f / (tanf(half_field) * view_m);
 }
 
+/// Has the stand-ins made anew when they were made for another view distance, field of view or screen.
+///
+/// @param now     How many pixels high a metre is at the view distance now; 0: that is not known.
+/// @param now_ms  The time.
+static void follow_settings(const float now, const uint64_t now_ms) {
+    static uint32_t map; // which they were made for...
+    static float made_for; // ...and with how many
+    static float last;
+    static uint64_t since_ms;
+    const WSModSquaresThere there = wsmod_map_squares_there();
+    if (!there.known || !(now > 0.0f)) {
+        return;
+    }
+    if (there.map != map) {
+        map = there.map;
+        made_for = now;
+    }
+    if (now != last) {
+        last = now;
+        since_ms = now_ms;
+    }
+    const float share = now / made_for - 1.0f;
+    if ((share > ANOTHER_SIZE || share < -ANOTHER_SIZE) && now_ms - since_ms >= STAYS_MS) {
+        wsmod_log("lod: a metre is %.2f pixels high at the view distance now, not %.2f: the stand-ins are made anew",
+                  (double)now, (double)made_for);
+        made_for = now;
+        wsmod_stand_ins_make_anew();
+    }
+}
+
 /// At the end of each frame: looks for the off switch, and finishes kinds that were read.
 ///
 /// @param swap_chain  The game's.
@@ -91,7 +126,9 @@ static void before_present(IDXGISwapChain* swap_chain) {
         wsmod_log("lod: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
     if (g_can_draw) {
-        wsmod_kinds_frame(pixels_a_metre(swap_chain));
+        const float pixels = pixels_a_metre(swap_chain);
+        wsmod_kinds_frame(pixels);
+        follow_settings(pixels, GetTickCount64());
     }
 }
 

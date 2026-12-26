@@ -55,6 +55,11 @@ frame's time (`model_pictures` draws the pictures, `simple_shapes` has the buffe
 While a loading screen is up it waits for all this, 20 seconds at most (`game/loading_screen`), and as many threads help
 as the performance features take with `auto`. While the game is played two do.
 
+When the view distance changes while the game is played (or the field of view, or the window's size), other forms and
+other props are right. Once the setting has stood for a second all squares are read again; those there are stay until
+all of what comes in a square's place is on the graphics card. The kinds of both need places meanwhile, so some keep a
+coarser form than they would have after a loading screen.
+
 | Threads | What they do |
 |---|---|
 | the one that renders | puts squares and kinds in, chooses, draws |

@@ -57,6 +57,7 @@ typedef struct {
     bool opening; ///< In PLACE_WANTED: a thread is opening its file, or has.
     SquareFile* file; ///< In PLACE_WANTED: once it is open.
     bool done[WSMOD_MOST_SQUARE_READERS]; ///< In PLACE_WANTED: who has read it, or does not.
+    bool again[WSMOD_MOST_SQUARE_READERS]; ///< Who has the square there already, and reads it again.
     void* made[WSMOD_MOST_SQUARE_READERS]; ///< In PLACE_WANTED and PLACE_READ: what each made of it.
 } Place;
 
@@ -278,10 +279,10 @@ static DWORD WINAPI help_loop(void* number) {
 static bool read_square(const size_t reader) {
     AcquireSRWLockExclusive(&g_lock);
     Place* place = nearest_wanted(reader, !can_open());
+    const uint32_t turn = place ? place->turn : 0; // once the lock is let go the place can be another square's
     if (place && !place->opening) {
         open_file(place);
     }
-    const uint32_t turn = place ? place->turn : 0;
     while (place && place->turn == turn && place->state == PLACE_WANTED && !place->file) {
         SleepConditionVariableSRW(&g_opened, &g_lock, INFINITE, 0);
     }
@@ -341,6 +342,7 @@ static DWORD WINAPI read_loop(void* number) {
 /// Hands out a square that was read. The lock is not held: only this thread takes a place on from PLACE_READ.
 static void put_square() {
     void* made[WSMOD_MOST_SQUARE_READERS] = {};
+    bool again[WSMOD_MOST_SQUARE_READERS] = {};
     size_t number = 0;
     AcquireSRWLockExclusive(&g_lock);
     while (number < WSMOD_SQUARES && g_places[number].state != PLACE_READ) {
@@ -348,13 +350,18 @@ static void put_square() {
     }
     if (number < WSMOD_SQUARES) {
         memcpy(made, g_places[number].made, sizeof made);
+        memcpy(again, g_places[number].again, sizeof again);
         memset(g_places[number].made, 0, sizeof made);
+        memset(g_places[number].again, 0, sizeof again);
         g_places[number].state = PLACE_THERE;
     }
     ReleaseSRWLockExclusive(&g_lock);
     for (size_t i = 0; i < g_reader_count; i++) {
         if (made[i]) {
             g_readers[i]->put(number, g_places[number].square, made[i]);
+        }
+        else if (again[i]) {
+            g_readers[i]->clear(number);
         }
     }
 }
@@ -461,10 +468,54 @@ static bool hand_out(const bool all) {
         place->state = g_name[0] != 0 ? PLACE_WANTED : PLACE_EMPTY;
         for (size_t k = 0; k < g_reader_count; k++) {
             place->done[k] = !g_reading[k];
+            place->again[k] = false;
         }
         any = any || place->state == PLACE_WANTED;
     }
     return any;
+}
+
+/// Whether a square is there, though some reader may read it again. The lock is held.
+///
+/// @param place  Its place.
+/// @return True if so.
+static bool is_there(const Place* place) {
+    bool again = false;
+    for (size_t i = 0; i < g_reader_count; i++) {
+        again = again || place->again[i];
+    }
+    return again || place->state == PLACE_THERE;
+}
+
+/// As if it had not read them. What any thread is at of these squares is dropped, and begun again.
+void wsmod_map_squares_read_again(const WSModSquareReader* reader) {
+    size_t number = 0;
+    while (number < g_reader_count && g_readers[number] != reader) {
+        number++;
+    }
+    if (number == g_reader_count || !g_reading[number]) {
+        return;
+    }
+    AcquireSRWLockExclusive(&g_lock);
+    for (size_t i = 0; i < WSMOD_SQUARES; i++) {
+        Place* place = &g_places[i];
+        if (place->state == PLACE_EMPTY) {
+            continue;
+        }
+        if (place->made[number]) {
+            reader->drop(place->made[number]);
+            place->made[number] = nullptr;
+        }
+        place->again[number] = place->again[number] || place->state == PLACE_THERE;
+        leave_file(place->file);
+        place->file = nullptr;
+        place->opening = false;
+        place->turn++;
+        place->done[number] = false;
+        place->state = PLACE_WANTED;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    wsmod_map_squares_more();
 }
 
 /// Looks which squares are there. The lock is held.
@@ -478,7 +529,7 @@ static void look_there(const float camera[3]) {
     g_there.name = g_name;
     for (size_t i = 0; i < WSMOD_SQUARES; i++) {
         const Place* place = &g_places[i];
-        if (place->state == PLACE_THERE || place->state == PLACE_EMPTY) {
+        if (is_there(place) || place->state == PLACE_EMPTY) {
             continue; // an empty one has none to come
         }
         g_there.all = false;

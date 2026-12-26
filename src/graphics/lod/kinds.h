@@ -60,6 +60,13 @@ void wsmod_kinds_frame(float pixels_a_metre);
 /// @return For each whether it can.
 [[nodiscard]] const bool* wsmod_kinds_ready();
 
+/// Call on the thread that renders to learn whether there is something to draw of some objects, or never will be.
+///
+/// @param objects  The objects.
+/// @param count    How many.
+/// @return False if a kind of theirs is still to be put on the graphics card.
+[[nodiscard]] bool wsmod_kinds_finished(const WSModStandIn* objects, size_t count);
+
 /// Call on the thread that renders when nothing can be put on the graphics card any more: no more is made.
 void wsmod_kinds_stop();
 

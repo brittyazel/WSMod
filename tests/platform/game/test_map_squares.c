@@ -53,6 +53,8 @@ void* wsmod_game_image_rva_to_ptr([[maybe_unused]] uint32_t rva, [[maybe_unused]
 static atomic_int g_open; ///< How many files are.
 static atomic_int g_most_open;
 static atomic_int g_opened; ///< How many were.
+static atomic_bool g_held; ///< Those that are being opened are not until this is over.
+static atomic_int g_holding; ///< How many are.
 
 /// Works a number out of a file's name.
 static uint32_t number_of(const uint16_t* name) {
@@ -76,7 +78,11 @@ WSModGameFile wsmod_game_file_open(const uint16_t* name) {
     }
     atomic_fetch_add(&g_opened, 1);
     const struct timespec time = {.tv_nsec = 300000};
-    (void)thrd_sleep(&time, nullptr);
+    atomic_fetch_add(&g_holding, 1);
+    do {
+        (void)thrd_sleep(&time, nullptr);
+    } while (atomic_load(&g_held));
+    atomic_fetch_sub(&g_holding, 1);
     uint32_t* bytes = malloc(sizeof *bytes);
     *bytes = number;
     const WSModGameFile file = {.bytes = bytes, .size = sizeof *bytes, .buffer = bytes};
@@ -107,6 +113,8 @@ typedef struct {
 } Reader;
 
 static Reader g_seen[READERS];
+static bool g_again; ///< The second reads every square again.
+static atomic_bool g_makes_nothing; ///< It makes nothing of any square now.
 
 /// Waits.
 static void rest(const long ms) {
@@ -132,6 +140,9 @@ static void* read_first(const void* file, const size_t size, const WSModSquare s
 }
 
 static void* read_second(const void* file, const size_t size, const WSModSquare square) {
+    if (atomic_load(&g_makes_nothing)) {
+        return nullptr;
+    }
     return read_for(&g_seen[1], file, size, square);
 }
 
@@ -150,7 +161,13 @@ static void put_for(Reader* reader, const size_t place, const WSModSquare square
     uint16_t name[WSMOD_SQUARE_NAME_MAX];
     CHECK(wsmod_square_file_name((const uint16_t*)(g_map + 0x10), (const uint16_t*)(g_map + 0x218), square, name));
     CHECK(made->number == number_of(name));
-    CHECK(!reader->there[place] && made->square.column == square.column && made->square.row == square.row);
+    if (reader->there[place]) { // read again
+        CHECK(g_again && reader == &g_seen[1]);
+        atomic_fetch_sub(&reader->made, 1);
+        free(reader->there[place]);
+        reader->there[place] = nullptr;
+    }
+    CHECK(made->square.column == square.column && made->square.row == square.row);
     reader->there[place] = made;
 }
 
@@ -239,6 +256,73 @@ static void test_squares() {
     check_all();
 }
 
+/// The camera is far away before the files are open that were being opened, by the readers themselves too: nobody waits
+/// for one that is not wanted any more.
+static void test_far_away() {
+    for (int i = 0; i < 30; i++) {
+        atomic_store(&g_held, true);
+        go_to(i % 2 == 0 ? -4000.0f : 4000.0f, 300.0f * (float)i);
+        for (int frame = 0; frame < 50 && atomic_load(&g_holding) < 2; frame++) {
+            wsmod_map_squares_update(nullptr, g_scene);
+            rest(1);
+        }
+        rest(1);
+        go_to(i % 2 == 0 ? -1900.0f : 1900.0f, 300.0f * (float)i - 2600.0f);
+        wsmod_map_squares_update(nullptr, g_scene);
+        atomic_store(&g_held, false);
+        wait_for_all();
+    }
+    check_all();
+}
+
+/// How many squares the second reader has.
+static int count_second() {
+    int count = 0;
+    for (size_t i = 0; i < WSMOD_SQUARES; i++) {
+        count += g_seen[1].there[i] != nullptr;
+    }
+    return count;
+}
+
+/// One reader reads all again: what it has stays until each is put, all count as there meanwhile, and the other is not
+/// asked.
+static void test_again(const WSModSquareReader* second) {
+    const int before = count_second();
+    Made* first[WSMOD_SQUARES];
+    Made* old[WSMOD_SQUARES];
+    memcpy(first, g_seen[0].there, sizeof first);
+    memcpy(old, g_seen[1].there, sizeof old);
+    g_again = true;
+    for (int i = 0; i < 12; i++) { // also while it is at it
+        wsmod_map_squares_read_again(second);
+        wsmod_map_squares_update(nullptr, g_scene);
+        CHECK(wsmod_map_squares_there().all && count_second() == before);
+        rest(i % 4);
+    }
+    int still = before;
+    for (int frame = 0; frame < 3000 && still > 0; frame++) {
+        wsmod_map_squares_update(nullptr, g_scene);
+        rest(1);
+        still = 0;
+        for (size_t i = 0; i < WSMOD_SQUARES; i++) {
+            still += old[i] && g_seen[1].there[i] == old[i];
+        }
+        CHECK(count_second() == before);
+    }
+    rest(20);
+    CHECK(memcmp(first, g_seen[0].there, sizeof first) == 0);
+    check_all();
+    atomic_store(&g_makes_nothing, true);
+    wsmod_map_squares_read_again(second);
+    for (int frame = 0; frame < 3000 && count_second() > 0; frame++) {
+        wsmod_map_squares_update(nullptr, g_scene);
+        rest(1);
+    }
+    CHECK(count_second() == 0 && wsmod_map_squares_there().all);
+    atomic_store(&g_makes_nothing, false);
+    g_again = false;
+}
+
 /// Can always start.
 static bool start([[maybe_unused]] ID3D11DeviceContext* context) {
     return true;
@@ -304,6 +388,8 @@ int main() {
     wsmod_map_squares_threads(THREADS);
     wsmod_map_squares_hurry(); // before there are any
     test_squares();
+    test_far_away();
+    test_again(&second);
     atomic_fetch_add(&g_now_ms, 10000);
     test_threads();
     return check_report();

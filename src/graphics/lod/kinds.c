@@ -432,6 +432,17 @@ bool wsmod_kinds_loading() {
     return any;
 }
 
+/// Until the first that is not.
+bool wsmod_kinds_finished(const WSModStandIn* objects, const size_t count) {
+    bool finished = true;
+    AcquireSRWLockExclusive(&g_lock);
+    for (size_t i = 0; i < count && finished; i++) {
+        finished = !g_kinds[objects[i].kind].unfinished;
+    }
+    ReleaseSRWLockExclusive(&g_lock);
+    return finished;
+}
+
 /// As of the last frame.
 const bool* wsmod_kinds_ready() {
     return g_ready;

@@ -41,7 +41,8 @@ typedef struct {
     ///
     /// @param made  What read returned; never nullptr.
     void (*drop)(void* made);
-    /// Runs on the thread that renders: the square is there from now on.
+    /// Runs on the thread that renders: the square is there from now on. If it was read again
+    /// (wsmod_map_squares_read_again) what was made of it before still is, and this takes its place.
     ///
     /// @param place   Its place, below WSMOD_SQUARES (wsmod_square_place).
     /// @param square  Which it is.
@@ -69,6 +70,12 @@ typedef struct {
 
 /// Call on any thread, once a reader's start has run, when there is something for read_more to do.
 void wsmod_map_squares_more();
+
+/// Call on the thread that renders to have a reader read every square again, as it would make something else of them
+/// now. Those that are there stay until each is put anew; for one of which it makes nothing now, clear runs.
+///
+/// @param reader  It.
+void wsmod_map_squares_read_again(const WSModSquareReader* reader);
 
 /// Call from a feature's apply to have more threads help with read_more. A few do at any time; the others only while a
 /// loading screen is up (wsmod_map_squares_hurry), as while the game is played they would take the time of its own.

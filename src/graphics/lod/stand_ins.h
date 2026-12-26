@@ -22,4 +22,8 @@
 /// @param drawn  Receives them.
 void wsmod_stand_ins_choose(WSModStandInView* view, WSModStandInsDrawn* drawn);
 
+/// Call on the thread that renders to have all of them made anew, as others are right for the player's settings now.
+/// Those there are stay until what comes in their place can be drawn.
+void wsmod_stand_ins_make_anew();
+
 #endif
