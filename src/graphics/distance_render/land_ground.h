@@ -44,6 +44,11 @@ void wsmod_land_ground_update(ID3D11DeviceContext* context, const uint8_t* scene
 /// @return False if not all of that ground is there.
 [[nodiscard]] bool wsmod_land_ground_range(float west, float north, float side, float* low, float* high);
 
+/// Call on the thread that renders to learn whether some of the land around, or of the trees on it, is still to come.
+///
+/// @return True if so; false too while it is not known where the player is, or if there is none to come.
+[[nodiscard]] bool wsmod_land_ground_loading();
+
 /// Call when the player is not in the world: nothing more is read, and it is not
 /// ready, until the next update.
 void wsmod_land_ground_pause();

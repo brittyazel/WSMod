@@ -51,11 +51,23 @@ static void test_pack() {
     }
 }
 
+/// The last channel of a BC3 block: seven steps between its ends, or five and the two extremes.
+static void test_alpha() {
+    uint8_t alpha[16];
+    const uint8_t seven[8] = {210, 70, 0x88, 0xc6, 0xfa, 0, 0, 0}; // the first eight pixels: 0 to 7
+    wsmod_bc3_alpha(seven, alpha);
+    CHECK(alpha[0] == 210 && alpha[1] == 70 && alpha[2] == 190 && alpha[7] == 90 && alpha[8] == 210);
+    const uint8_t five[8] = {50, 100, 0x88, 0xc6, 0xfa, 0, 0, 0};
+    wsmod_bc3_alpha(five, alpha);
+    CHECK(alpha[0] == 50 && alpha[1] == 100 && alpha[2] == 60 && alpha[5] == 90 && alpha[6] == 0 && alpha[7] == 255);
+}
+
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_unpack();
     test_pack();
+    test_alpha();
     return check_report();
 }

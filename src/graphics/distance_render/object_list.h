@@ -13,6 +13,8 @@
 #ifndef WSMOD_DISTANCE_RENDER_OBJECT_LIST_H
 #define WSMOD_DISTANCE_RENDER_OBJECT_LIST_H
 
+#include "object_arrival.h"
+
 #include <stdint.h>
 
 /// Call once, when the feature starts: checks the game's code and hooks it. Nothing changes before
@@ -25,5 +27,11 @@
 ///
 /// @param scene  The world's scene; nullptr to have things come and go as the game has it.
 void wsmod_object_list_frame(const uint8_t* scene);
+
+/// Call on the same thread to learn how solid the game draws a thing by itself, whatever it is part of.
+///
+/// @param body  The room it takes.
+/// @return From 0, out of reach, to 1; 0 while things come and go as the game has it.
+[[nodiscard]] float wsmod_object_list_solid(const WSModBody* body);
 
 #endif

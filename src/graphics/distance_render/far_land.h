@@ -35,8 +35,9 @@
 
 /// Call at the end of each frame, on the thread that renders.
 ///
-/// @param on  True to draw the world's far land from now on, whose ground has to be there (wsmod_land_ground_ready);
-///            false for the game's.
-void wsmod_far_land_set(bool on);
+/// @param on          True to draw the world's far land from now on, whose ground has to be there
+///                    (wsmod_land_ground_ready); false for the game's.
+/// @param with_trees  Whether the trees on it are drawn too.
+void wsmod_far_land_set(bool on, bool with_trees);
 
 #endif

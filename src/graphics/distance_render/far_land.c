@@ -5,11 +5,14 @@
 
 #include "far_land.h"
 
+#include "far_trees.h"
 #include "haze.h"
 #include "land_drawing.h"
 #include "land_ground.h"
 #include "land_patches.h"
 #include "land_textures.h"
+#include "object_list.h"
+#include "tree_pictures.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/textures.h"
@@ -57,6 +60,7 @@ static void* const* g_helper;
 
 static ID3D11DeviceContext* g_context; ///< The game's immediate context; nullptr: nothing can be drawn.
 static bool g_on;
+static bool g_with_trees;
 static const uint8_t* g_wanted; ///< The scene whose far land was to be drawn: ours is, once its haze is laid.
 static bool g_missed; ///< What it is drawn with was not there the last time.
 static ID3D11ShaderResourceView* g_sky; ///< The outdoors' picture of the sky, as last bound for its haze.
@@ -195,6 +199,25 @@ static bool box_hidden(const void* scene, const float min[3], const float max[3]
     return wsmod_scene_view_box_hidden(scene, min, max);
 }
 
+/// Chooses the trees on the land.
+///
+/// @param constants  How it is seen.
+/// @param drawing    Receives them.
+static void choose_trees(const WSModLandConstants* constants, WSModLandDrawing* drawing) {
+    static WSModTreeDrawn trees[WSMOD_MOST_TREES_DRAWN]; // only the thread's that renders
+    drawing->tree_count = 0;
+    if (!g_with_trees) {
+        return;
+    }
+    WSModTreeView view = {.far_m = WSMOD_LAND_END_M, .solid = wsmod_object_list_solid};
+    memcpy(view.middle, constants->middle, sizeof view.middle);
+    memcpy(view.eye, constants->eye, sizeof view.eye);
+    memcpy(view.to_clip, constants->to_clip, sizeof view.to_clip);
+    drawing->trees = trees;
+    drawing->tree_count = wsmod_far_trees_choose(&view, trees);
+    drawing->tree_pictures = wsmod_tree_pictures_view();
+}
+
 /// Draws the land.
 ///
 /// @param scene  The world's scene.
@@ -224,6 +247,7 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     if (drawing.patch_count == 0) {
         return true; // nothing of it shows
     }
+    choose_trees(constants, &drawing);
     drawing.ground = wsmod_land_textures_views();
     drawing.sky = g_sky;
     drawing.light = light;
@@ -290,7 +314,8 @@ bool wsmod_far_land_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 }
 
 /// From the next picture on.
-void wsmod_far_land_set(const bool on) {
+void wsmod_far_land_set(const bool on, const bool with_trees) {
+    g_with_trees = with_trees;
     g_on = on && g_context;
     g_wanted = nullptr;
 }

@@ -2,7 +2,7 @@
 //
 // Drawn twice, once the detailed world is lit (land_drawing). First only its depth, by land_vs alone, so that then
 // land_ps works out each pixel once, for the nearest land there: over the light where nothing solid is, and over the
-// detailed world where that fades.
+// detailed world where that fades. After it the trees that stand on it, as pictures (tree_view, tree_pictures).
 //
 // Build: tools/build_shaders.py
 //
@@ -10,6 +10,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "land_sizes.h"
+#include "tree_sizes.h"
 #include "../../platform/game/shading.h"
 
 cbuffer Land : register(b11) { // laid out as WSModLandConstants (land_drawing.h)
@@ -40,6 +41,8 @@ Texture2D<float4> ground_tint : register(t23);
 Texture2DArray<float4> layers : register(t24);
 Texture2D<float> world_depth : register(t25); // the detailed world's
 Texture2D<float4> sky_picture : register(t26); // blurred: the haze takes its colour from it
+Buffer<float4> trees : register(t27); // laid out as WSModTreeDrawn (tree_view.h)
+Texture2DArray<float4> tree_pictures : register(t28); // their colours times how much of a pixel they cover, and that
 SamplerState wrapped : register(s14); // anisotropic
 SamplerState wrapped_smooth : register(s15);
 
@@ -156,6 +159,23 @@ float land_left(float distance) {
     return 1 - smoothstep(END_FADE_M, END_M, distance);
 }
 
+// What the haze makes of a colour, as FogPS (build 16042) lays it: by the way from the camera, which from high up is
+// longer than that along the ground.
+//
+// place  Where it is, relative to the middle.
+float3 hazy(float3 color, float4 position, float3 place) {
+    const float2 in_sky = (position.xy - 0.5) * to_picture.xy + to_picture.zw;
+    const float4 behind = sky_picture.SampleLevel(wrapped_smooth, in_sky, 0);
+    const float through = length(place - eye.xyz);
+    const float thin = saturate((1 - exp2(-(through * through + through) * haze.x * behind.a)) * haze.y);
+    return lerp(color, behind.rgb, thin);
+}
+
+// A direction in the light's space.
+float3 in_light(float3 way) {
+    return float3(dot(light_axes[0].xyz, way), dot(light_axes[1].xyz, way), dot(light_axes[2].xyz, way));
+}
+
 // The land at a pixel.
 //
 // place         Where it is, relative to the middle.
@@ -164,22 +184,14 @@ float land_left(float distance) {
 // Returns its colour; no opacity where there is no ground, or none to be drawn.
 float4 land(float4 position, float3 place, float3 across, float3 down) {
     const float2 way = place.xz;
-    const float2 in_sky = (position.xy - 0.5) * to_picture.xy + to_picture.zw;
-    const float4 behind = sky_picture.SampleLevel(wrapped_smooth, in_sky, 0);
     const float2 at = middle.xz + way;
     const float wide = max(max(length(across.xz), length(down.xz)), HEIGHT_M);
     const float3 normal = facing(at, wide);
     const float4 earth = ground(at, place.y + middle.y, normal, wide, across, down);
-    const float3 seen = float3(dot(light_axes[0].xyz, normal), dot(light_axes[1].xyz, normal),
-                               dot(light_axes[2].xyz, normal));
+    const float3 seen = in_light(normal);
     const float3 light = sky_light(seen) * WSMOD_MATERIAL_SKY +
         sun.rgb * saturate(dot(seen, to_sun.xyz)) * WSMOD_MATERIAL_SUN;
-
-    // the haze as FogPS (build 16042) lays it: by the way from the camera, which from high up is longer than that along
-    // the ground
-    const float through = length(place - eye.xyz);
-    const float thin = saturate((1 - exp2(-(through * through + through) * haze.x * behind.a)) * haze.y);
-    return float4(lerp(earth.rgb * light, behind.rgb, thin), earth.a * land_left(length(way)));
+    return float4(hazy(earth.rgb * light, position, place), earth.a * land_left(length(way)));
 }
 
 // The height at a place relative to the middle that is a whole number of heights in the world, relative to it too.
@@ -277,4 +289,56 @@ float4 land_ps(LandPixel pixel) : SV_Target {
     const float4 color = land(pixel.position, pixel.place, across, down);
     clip(color.a * share - LEAST_OPACITY);
     return float4(color.rgb, color.a * share);
+}
+
+static const float TREE_UP = 0.4; // how much a tree's needles face up, against how much they face out
+static const float SUN_AROUND = 0.3; // the sun lights them a little past the edge of its side
+static const float LEAST_COVER = 0.25; // a pixel less of which is tree than this has none
+static const float COVER = 1.3; // the smaller sizes of a picture are thinner than the tree is
+
+struct TreePixel {
+    float4 position : SV_Position;
+    float3 place : TEXCOORD0; // relative to the middle
+    float3 picture : TEXCOORD1; // the place on it, and which
+    nointerpolation float3 tint : TEXCOORD2;
+    nointerpolation float opacity : TEXCOORD3;
+    nointerpolation float2 toward : TEXCOORD4; // from the tree to the camera, along the ground
+};
+
+// The corners of a tree's picture, which stands upright and faces the camera.
+TreePixel tree_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
+    const float4 foot = trees.Load(number * WSMOD_TREE_DRAWN_ROWS);
+    const float4 kind = trees.Load(number * WSMOD_TREE_DRAWN_ROWS + 1);
+    const float2 corner = float2(id % 2, id / 2);
+    TreePixel result;
+    result.toward = normalize(eye.xz - foot.xz);
+    const float across = (corner.x * 2 - 1) * kind.x;
+    result.place = foot.xyz + float3(result.toward.y * across, corner.y * foot.w, -result.toward.x * across);
+    const float4 place = float4(result.place, 1);
+    const float along = dot(to_clip[3], place);
+    result.position = float4(dot(to_clip[0], place), dot(to_clip[1], place), along * view.z + view.w, along);
+    result.picture = float3(corner.x, 1 - corner.y, kind.y);
+    result.tint = trees.Load(number * WSMOD_TREE_DRAWN_ROWS + 2).rgb;
+    result.opacity = kind.z;
+    return result;
+}
+
+// A tree, lit as something round.
+float4 tree_ps(TreePixel pixel) : SV_Target {
+    const float2 rim = 0.5 / float2(WSMOD_TREE_WIDTH, WSMOD_TREE_HEIGHT); // the sampler wraps round
+    const float3 at = float3(clamp(pixel.picture.xy, rim, 1 - rim), pixel.picture.z);
+    const float4 seen = tree_pictures.Sample(wrapped_smooth, at);
+    clip(seen.a - LEAST_COVER);
+    const float depth = world_depth.Load(int3(pixel.position.xy, 0));
+    clip(depth < 1 ? metres_along(depth) - metres_along(pixel.position.z) : 1);
+
+    const float side = pixel.picture.x * 2 - 1;
+    const float front = sqrt(saturate(1 - side * side));
+    const float3 normal = in_light(normalize(float3(pixel.toward.y * side + pixel.toward.x * front, TREE_UP,
+                                                    -pixel.toward.x * side + pixel.toward.y * front)));
+    const float lit = saturate((dot(normal, to_sun.xyz) + SUN_AROUND) / (1 + SUN_AROUND));
+    const float3 light = sky_light(normal) * WSMOD_MATERIAL_SKY + sun.rgb * lit * WSMOD_MATERIAL_SUN;
+    const float3 color = seen.rgb / seen.a * pixel.tint * 2 * light;
+    const float left = land_left(length(pixel.place.xz));
+    return float4(hazy(color, pixel.position, pixel.place), saturate(seen.a * COVER) * pixel.opacity * left);
 }

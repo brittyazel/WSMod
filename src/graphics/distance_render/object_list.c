@@ -541,3 +541,8 @@ void wsmod_object_list_frame(const uint8_t* scene) {
     g_reach.view_m = view_m;
     g_scene = scene;
 }
+
+/// By the reach of the last frame.
+float wsmod_object_list_solid(const WSModBody* body) {
+    return g_scene ? wsmod_reach_solid(&g_reach, &g_views, body) : 0.0f;
+}

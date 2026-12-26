@@ -5,6 +5,7 @@
 
 #include "land_ground.h"
 
+#include "far_trees.h"
 #include "ground_layer.h"
 #include "land_file.h"
 #include "land_pictures.h"
@@ -37,7 +38,18 @@ static constexpr uint64_t MAP_INTERVAL_MS = 100;
 typedef struct {
     WSModSquarePictures pictures;
     WSModLandRanges ranges;
+    WSModTreeSquare trees;
 } Square;
+
+/// Gives a square that was read back.
+///
+/// @param square  It, or nullptr.
+static void free_square(Square* square) {
+    if (square) {
+        wsmod_far_trees_free(&square->trees);
+        free(square);
+    }
+}
 
 /// Where a place in the textures stands.
 typedef enum {
@@ -163,15 +175,19 @@ static uint8_t slot_of(const uint32_t number, bool ours[WSMOD_LAYER_SLOTS]) {
 
 /// Reads a square.
 ///
-/// @param name   The square's file.
-/// @param cells  Receives where its ground textures are.
-/// @return It; free it. nullptr if there is none.
-static Square* read_square(const uint16_t* name, WSModCells* cells) {
+/// @param name    The square's file.
+/// @param number  Which it is.
+/// @param cells   Receives where its ground textures are.
+/// @return It; give it to free_square. nullptr if there is none.
+static Square* read_square(const uint16_t* name, const WSModSquare number, WSModCells* cells) {
     static WSModLandGround ground; // 1.7 MB, only the thread's
     const WSModGameFile file = wsmod_game_file_open(name);
     const bool read = file.bytes && wsmod_land_file_read(file.bytes, file.size, &ground);
-    wsmod_game_file_close(&file);
     Square* square = read ? malloc(sizeof *square) : nullptr;
+    if (square) {
+        wsmod_far_trees_read(file.bytes, file.size, number, &square->trees);
+    }
+    wsmod_game_file_close(&file);
     if (!square) {
         return nullptr;
     }
@@ -217,7 +233,9 @@ static DWORD WINAPI read_loop([[maybe_unused]] void* unused) {
         Place* place = nearest_wanted();
         if (!place) {
             ReleaseSRWLockExclusive(&g_lock);
-            WaitForSingleObject(g_wake, INFINITE);
+            if (!wsmod_far_trees_read_textures()) {
+                WaitForSingleObject(g_wake, INFINITE);
+            }
             continue;
         }
         place->state = PLACE_READING;
@@ -228,7 +246,7 @@ static DWORD WINAPI read_loop([[maybe_unused]] void* unused) {
         ReleaseSRWLockExclusive(&g_lock);
 
         WSModCells cells = {};
-        Square* square = named ? read_square(name, &cells) : nullptr;
+        Square* square = named ? read_square(name, wanted, &cells) : nullptr;
 
         AcquireSRWLockExclusive(&g_lock);
         const bool still = place->state == PLACE_READING && g_map_count == map_count &&
@@ -240,7 +258,7 @@ static DWORD WINAPI read_loop([[maybe_unused]] void* unused) {
             square = nullptr;
         }
         ReleaseSRWLockExclusive(&g_lock);
-        free(square); // the place has gone to another square meanwhile
+        free_square(square); // the place has gone to another square meanwhile
     }
     return 0;
 }
@@ -263,7 +281,8 @@ static void put_square() {
         if (place->state == PLACE_READ) {
             wsmod_land_textures_put_square(i, &place->ready->pictures, &place->cells);
             wsmod_range_map_put(&g_ranges, place->square, &place->ready->ranges);
-            free(place->ready);
+            wsmod_far_trees_put(i, &place->ready->trees);
+            free_square(place->ready);
             place->ready = nullptr;
             place->state = PLACE_SHOWN;
             return;
@@ -279,6 +298,7 @@ static bool start(ID3D11DeviceContext* context) {
     if (!wsmod_land_textures_make(context)) {
         return false;
     }
+    wsmod_far_trees_start(context); // without them there is only the land
     g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     const HANDLE thread = g_wake ? CreateThread(nullptr, 0, read_loop, nullptr, 0, nullptr) : nullptr;
     if (!thread) {
@@ -344,7 +364,8 @@ static bool hand_out(const bool all) {
             wsmod_land_textures_clear_square(i);
         }
         wsmod_range_map_clear(&g_ranges, i);
-        free(place->ready);
+        wsmod_far_trees_clear(i);
+        free_square(place->ready);
         place->ready = nullptr;
         place->square = square;
         place->state = g_name[0] != 0 ? PLACE_WANTED : PLACE_EMPTY;
@@ -439,11 +460,25 @@ void wsmod_land_ground_update(ID3D11DeviceContext* context, const uint8_t* scene
     g_ready = g_name[0] != 0 && all_in_reach(camera);
     say_all();
     ReleaseSRWLockExclusive(&g_lock);
+    wsmod_far_trees_frame();
 }
 
 /// Of the squares that are in the textures.
 bool wsmod_land_ground_range(const float west, const float north, const float side, float* low, float* high) {
     return wsmod_range_map_find(&g_ranges, west, north, side, low, high);
+}
+
+/// Of the squares that are wanted, being read or not yet in the textures; then of the trees.
+bool wsmod_land_ground_loading() {
+    bool loading = false;
+    AcquireSRWLockExclusive(&g_lock);
+    for (size_t i = 0; i < WSMOD_SQUARES && !g_paused && !loading; i++) {
+        const PlaceState state = g_places[i].state;
+        loading = state == PLACE_WANTED || state == PLACE_READING || state == PLACE_READ;
+    }
+    loading = loading || (!g_paused && wsmod_far_trees_loading());
+    ReleaseSRWLockExclusive(&g_lock);
+    return loading;
 }
 
 /// The thread finishes the square it is at, then waits.

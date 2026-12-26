@@ -45,6 +45,22 @@ void wsmod_bc1_unpack(const uint8_t* block, const bool four, uint8_t rgb[16][3])
     }
 }
 
+/// Three bits a pixel say which of eight: the two ends, and those between them.
+void wsmod_bc3_alpha(const uint8_t* block, uint8_t alpha[16]) {
+    const uint32_t first = block[0];
+    const uint32_t second = block[1];
+    uint32_t palette[8] = {first, second, 0, 0, 0, 0, 0, 255};
+    const uint32_t between = first > second ? 6 : 4; // else the last two are 0 and 255
+    for (uint32_t i = 1; i <= between; i++) {
+        palette[i + 1] = ((between + 1 - i) * first + i * second) / (between + 1);
+    }
+    uint64_t which = 0;
+    memcpy(&which, block + 2, 6);
+    for (size_t i = 0; i < 16; i++) {
+        alpha[i] = (uint8_t)palette[which >> 3 * i & 7];
+    }
+}
+
 /// Packs one block: its two colours are the two pixels furthest from each other.
 ///
 /// @param pixels  Its 16 pixels.

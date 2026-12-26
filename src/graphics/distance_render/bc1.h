@@ -20,6 +20,12 @@
 /// @param rgb    Receives its 16 pixels, row by row.
 void wsmod_bc1_unpack(const uint8_t* block, bool four, uint8_t rgb[16][3]);
 
+/// Call to unpack the last channel of a BC3 block, whose colours come after it as a BC1 block's.
+///
+/// @param block  The block's first 8 bytes.
+/// @param alpha  Receives it for its 16 pixels, row by row.
+void wsmod_bc3_alpha(const uint8_t* block, uint8_t alpha[16]);
+
 /// Call to pack a picture.
 ///
 /// @param rgb     Its pixels, three bytes each.

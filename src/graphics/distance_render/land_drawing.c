@@ -6,6 +6,7 @@
 #include "land_drawing.h"
 
 #include "distance_render_shaders.h"
+#include "far_trees.h"
 #include "land_textures.h"
 
 #include "../../platform/com.h"
@@ -30,6 +31,8 @@ static constexpr UINT SAMPLERS_SLOT = 14;
 static constexpr UINT GROUND_SLOT = 20;
 static constexpr UINT WORLD_DEPTH_SLOT = 25;
 static constexpr UINT SKY_SLOT = 26;
+static constexpr UINT TREES_SLOT = 27;
+static constexpr UINT TREE_PICTURES_SLOT = 28;
 
 /// A patch has so many corners in each direction, and two triangles for each of its steps.
 #define PATCH_CORNERS (WSMOD_PATCH_STEPS + 1)
@@ -43,6 +46,11 @@ static ID3D11PixelShader* g_land_pixel;
 static ID3D11Buffer* g_constants;
 static ID3D11Buffer* g_patches;
 static ID3D11Buffer* g_corners; ///< Which corners a patch's triangles have.
+static ID3D11VertexShader* g_tree_vertex;
+static ID3D11PixelShader* g_tree_pixel;
+static ID3D11Buffer* g_trees;
+static ID3D11ShaderResourceView* g_trees_view;
+static ID3D11Buffer* g_tree_corners; ///< Which corners a picture's two triangles have.
 static ID3D11SamplerState* g_samplers[2];
 static ID3D11DepthStencilState* g_nearest; ///< Draws what is nearer, and writes its depth.
 static ID3D11DepthStencilState* g_same; ///< Draws what has the depth that is there.
@@ -94,6 +102,42 @@ static HRESULT make_corners(ID3D11Device* device) {
         };
     const D3D11_SUBRESOURCE_DATA data = {.pSysMem = indices};
     return ID3D11Device_CreateBuffer(device, &desc, &data, &g_corners);
+}
+
+/// Makes what the trees are drawn with.
+///
+/// @param device  The device.
+/// @return What Direct3D returned.
+static HRESULT make_trees(ID3D11Device* device) {
+    HRESULT hr = wsmod_d3d11_create_vertex_shader(device, distance_render_tree_vs, sizeof distance_render_tree_vs,
+                                                  &g_tree_vertex);
+    if (SUCCEEDED(hr)) {
+        hr = wsmod_d3d11_create_pixel_shader(device, distance_render_tree_ps, sizeof distance_render_tree_ps,
+                                             &g_tree_pixel);
+    }
+    const D3D11_BUFFER_DESC trees = {
+            .ByteWidth = WSMOD_MOST_TREES_DRAWN * sizeof(WSModTreeDrawn), .Usage = D3D11_USAGE_DYNAMIC,
+            .BindFlags = D3D11_BIND_SHADER_RESOURCE, .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE,
+        };
+    if (SUCCEEDED(hr)) {
+        hr = ID3D11Device_CreateBuffer(device, &trees, nullptr, &g_trees);
+    }
+    const D3D11_SHADER_RESOURCE_VIEW_DESC view = {
+            .Format = DXGI_FORMAT_R32G32B32A32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_BUFFER,
+            .Buffer = {.NumElements = WSMOD_MOST_TREES_DRAWN * WSMOD_TREE_DRAWN_ROWS},
+        };
+    if (SUCCEEDED(hr)) {
+        hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)g_trees, &view, &g_trees_view);
+    }
+    constexpr uint16_t corners[] = {0, 1, 2, 1, 3, 2};
+    const D3D11_BUFFER_DESC desc = {
+            .ByteWidth = sizeof corners, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_INDEX_BUFFER,
+        };
+    const D3D11_SUBRESOURCE_DATA data = {.pSysMem = corners};
+    if (SUCCEEDED(hr)) {
+        hr = ID3D11Device_CreateBuffer(device, &desc, &data, &g_tree_corners);
+    }
+    return hr;
 }
 
 /// Makes the states.
@@ -161,6 +205,9 @@ bool wsmod_land_drawing_init(ID3D11Device* device, ID3D11DeviceContext* immediat
     }
     if (SUCCEEDED(hr)) {
         hr = make_states(device);
+    }
+    if (SUCCEEDED(hr)) {
+        hr = make_trees(device);
     }
     if (FAILED(hr)) {
         wsmod_log("distance_render: could not make what the far land is drawn with (0x%08lx): it stays the game's",
@@ -263,7 +310,20 @@ static void bind_inputs(const WSModLandDrawing* drawing) {
     ID3D11DeviceContext_PSSetShaderResources(g_context, SKY_SLOT, 1, &drawing->sky);
 }
 
-/// Draws the patches twice: their depth, then what is nearest at each pixel over the light.
+/// Draws the trees over the land, whose depth is bound.
+///
+/// @param drawing  What they are drawn with.
+static void draw_trees(const WSModLandDrawing* drawing) {
+    ID3D11DeviceContext_VSSetShaderResources(g_context, TREES_SLOT, 1, &g_trees_view);
+    ID3D11DeviceContext_PSSetShaderResources(g_context, TREE_PICTURES_SLOT, 1, &drawing->tree_pictures);
+    ID3D11DeviceContext_IASetIndexBuffer(g_context, g_tree_corners, DXGI_FORMAT_R16_UINT, 0);
+    ID3D11DeviceContext_VSSetShader(g_context, g_tree_vertex, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(g_context, g_tree_pixel, nullptr, 0);
+    ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_nearest, 0);
+    wsmod_d3d11_draw_indexed_instanced(g_context, 6, (UINT)drawing->tree_count);
+}
+
+/// Draws the patches twice: their depth, then what is nearest at each pixel over the light. Then the trees.
 ///
 /// @param drawing  What the land is drawn with.
 static void draw_passes(const WSModLandDrawing* drawing) {
@@ -290,6 +350,10 @@ static void draw_passes(const WSModLandDrawing* drawing) {
     ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_same, 0);
     wsmod_d3d11_draw_indexed_instanced(g_context, PATCH_INDICES, count);
 
+    if (drawing->tree_count > 0) {
+        draw_trees(drawing);
+    }
+
     // the world's depth and the sky's picture are drawn into again: a target cannot be bound as a texture too
     ID3D11ShaderResourceView* const nothing[2] = {};
     static_assert(SKY_SLOT - WORLD_DEPTH_SLOT == 1);
@@ -315,6 +379,10 @@ bool wsmod_land_draw(WSModLandDrawing* drawing) {
     if (!write_buffer(g_constants, &drawing->constants, sizeof drawing->constants) ||
         !write_buffer(g_patches, &drawing->patches, patches_size)) {
         return false;
+    }
+    if (drawing->tree_count > 0 &&
+        !write_buffer(g_trees, drawing->trees, drawing->tree_count * sizeof *drawing->trees)) {
+        drawing->tree_count = 0;
     }
     constexpr WSModD3D11PassSlots no_slots = {};
     WSModD3D11PassState saved;
