@@ -5,6 +5,7 @@
 
 #include "stand_ins.h"
 
+#include "building_shape.h"
 #include "model_pictures.h"
 #include "placed_models.h"
 #include "simple_shapes.h"
@@ -24,21 +25,26 @@ typedef enum {
     FORM_SMALL, ///< And of fewer.
     FORM_SIMPLE,
     FORM_FINE,
+    FORM_FINEST,
     FORMS
 } Form;
 
 /// The first number a kind of each form can have, how many there are, and what they are called in the log.
 static constexpr size_t FIRST[FORMS] = {
         0, WSMOD_PICTURE_KINDS, WSMOD_FIRST_SMALL_KIND, WSMOD_SOLID_KINDS, WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS,
+        WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS,
     };
 static constexpr size_t ROOM[FORMS] = {
         WSMOD_PICTURE_KINDS, WSMOD_LARGE_KINDS, WSMOD_SMALL_KINDS, WSMOD_SIMPLE_KINDS, WSMOD_FINE_KINDS,
+        WSMOD_FINEST_KINDS,
     };
 static const char* const NAMES[FORMS] = {
-        "pictures", "large pictures", "small pictures", "simple shapes", "fine shapes",
+        "pictures", "large pictures", "small pictures", "simple shapes", "fine shapes", "finest shapes",
     };
 /// The coarser form a kind gets if there is no room for it in one; FORMS: there is none.
-static constexpr Form COARSER[FORMS] = {FORM_SMALL, FORM_PICTURE, FORMS, FORMS, FORM_SIMPLE};
+static constexpr Form COARSER[FORMS] = {FORM_SMALL, FORM_PICTURE, FORMS, FORMS, FORM_SIMPLE, FORM_FINE};
+/// Of how many simple shapes each form is; 0: it is pictures.
+static constexpr size_t PARTS[FORMS] = {0, 0, 0, 1, WSMOD_FINE_PARTS, WSMOD_FINEST_PARTS};
 
 /// From this radius on a solid object is a fine shape, in metres: 600 m away it is some 200 pixels wide on a screen of
 /// 1440, and with the few triangles of a simple one it has another outline.
@@ -61,6 +67,7 @@ typedef struct {
 
 // only the thread that reads uses these
 static uint16_t g_names[WSMOD_ALL_KINDS][WSMOD_MODEL_NAME_MAX];
+static uint32_t g_looks[WSMOD_ALL_KINDS]; ///< The look (WSModModelPlace) of each: with another it is another kind.
 static uint32_t g_marks[WSMOD_ALL_KINDS]; ///< Worked out of each name, to find it faster.
 static WSModModelReach g_reaches[WSMOD_ALL_KINDS]; ///< Not known how high: there is nothing to draw of that kind.
 static Form g_coarsest[WSMOD_ALL_KINDS]; ///< The coarsest form each kind's model can have.
@@ -143,14 +150,36 @@ static uint8_t* read_texture(const uint16_t* name) {
     return pixels;
 }
 
-/// Reads a model, but for its textures.
+/// Reads the shape of a building.
+///
+/// @param file  Its file.
+/// @param name  That file's name.
+/// @param look  Which look it has.
+/// @param out   Receives it.
+/// @return False if it cannot be read.
+static bool read_building(const WSModGameFile* file, const uint16_t* name, const uint32_t look, WSModModelShape* out) {
+    uint16_t outside_name[WSMOD_MODEL_NAME_MAX];
+    if (!wsmod_building_outside(file->bytes, file->size, name, outside_name)) {
+        return false;
+    }
+    const WSModGameFile outside = wsmod_game_file_open(outside_name);
+    const bool read = outside.bytes &&
+        wsmod_building_shape_read(file->bytes, file->size, outside.bytes, outside.size, look, out);
+    wsmod_game_file_close(&outside);
+    return read;
+}
+
+/// Reads a model or a building, but for its textures.
 ///
 /// @param name  Its file.
+/// @param look  Which look it has.
 /// @return It, or nullptr if it cannot be read (logged).
-static WSModModelKind* read_kind(const uint16_t* name) {
+static WSModModelKind* read_kind(const uint16_t* name, const uint32_t look) {
     WSModModelKind* kind = calloc(1, sizeof *kind);
     const WSModGameFile file = wsmod_game_file_open(name);
-    const bool read = kind && file.bytes && wsmod_model_shape_read(file.bytes, file.size, &kind->shape);
+    const bool read = kind && file.bytes &&
+        (wsmod_model_shape_read(file.bytes, file.size, &kind->shape) ||
+         read_building(&file, name, look, &kind->shape));
     wsmod_game_file_close(&file);
     if (!read) {
         wsmod_log("lod: %ls has no stand-in: its file cannot be read", (const wchar_t*)name);
@@ -215,9 +244,10 @@ static void say_full(const Form form) {
 /// Works a number out of a name, whatever the size of its letters, that hardly another has.
 ///
 /// @param name  The name, with an end.
+/// @param look  The look that belongs to it.
 /// @return It.
-static uint32_t mark_of(const uint16_t* name) {
-    uint32_t mark = 2166136261u;
+static uint32_t mark_of(const uint16_t* name, const uint32_t look) {
+    uint32_t mark = 2166136261u ^ look;
     for (; *name != 0; name++) {
         const uint16_t small = *name >= 'A' && *name <= 'Z' ? (uint16_t)(*name + ('a' - 'A')) : *name;
         mark = (mark ^ small) * 16777619u;
@@ -228,12 +258,14 @@ static uint32_t mark_of(const uint16_t* name) {
 /// Finds a kind that was read.
 ///
 /// @param name  Its file.
-/// @param mark  The name's.
+/// @param look  Its look.
+/// @param mark  Of both.
 /// @param form  Its form.
 /// @return Its number, or WSMOD_ALL_KINDS if there is none.
-static size_t find_kind(const uint16_t* name, const uint32_t mark, const Form form) {
+static size_t find_kind(const uint16_t* name, const uint32_t look, const uint32_t mark, const Form form) {
     for (size_t i = FIRST[form]; i < FIRST[form] + g_counts[form]; i++) {
-        if (g_marks[i] == mark && _wcsicmp((const wchar_t*)g_names[i], (const wchar_t*)name) == 0) {
+        if (g_marks[i] == mark && g_looks[i] == look &&
+            _wcsicmp((const wchar_t*)g_names[i], (const wchar_t*)name) == 0) {
             g_asked_for[i] = g_asked;
             return i;
         }
@@ -245,15 +277,16 @@ static size_t find_kind(const uint16_t* name, const uint32_t mark, const Form fo
 ///
 /// @param type  Its type.
 /// @param kind  It, or nullptr if there is nothing to draw of it.
-/// @return FORM_SIMPLE or FORM_FINE, or FORM_SMALL if it gets pictures.
+/// @return FORM_SIMPLE or a finer one, or FORM_SMALL if it gets pictures.
 static Form coarsest_form(const WSModObjectType* type, const WSModModelKind* kind) {
     if (!type->solid) {
         return FORM_SMALL;
     }
-    if (!kind || wsmod_simple_shape_can(&kind->shape, 1)) {
-        return FORM_SIMPLE;
+    const Form first = type->detailed ? FORM_FINE : FORM_SIMPLE;
+    if (!kind || wsmod_simple_shape_can(&kind->shape, PARTS[first])) {
+        return first;
     }
-    return wsmod_simple_shape_can(&kind->shape, WSMOD_FINE_PARTS) ? FORM_FINE : FORM_SMALL;
+    return wsmod_simple_shape_can(&kind->shape, PARTS[first + 1]) ? first + 1 : FORM_SMALL;
 }
 
 /// Which form an object has.
@@ -265,7 +298,8 @@ static Form coarsest_form(const WSModObjectType* type, const WSModModelKind* kin
 static Form form_of(const WSModModelReach* reach, const WSModModelPlace* place, const Form coarsest) {
     const float radius = wsmod_stand_in_radius(reach, place->scale);
     if (coarsest != FORM_SMALL) {
-        return radius >= FINE_RADIUS_M ? FORM_FINE : coarsest;
+        const Form large = place->type->detailed ? FORM_FINEST : FORM_FINE;
+        return radius >= FINE_RADIUS_M ? large : coarsest;
     }
     if (radius >= LARGE_RADIUS_M) {
         return FORM_LARGE;
@@ -280,7 +314,7 @@ static Form form_of(const WSModModelReach* reach, const WSModModelPlace* place, 
 /// @return Its number, or WSMOD_ALL_KINDS if there is no room for it.
 static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
     const WSModObjectType* type = place->type;
-    WSModModelKind* kind = read_kind(name);
+    WSModModelKind* kind = read_kind(name, place->look);
     WSModModelReach reach = {};
     const Form coarsest = coarsest_form(type, kind);
     if (kind && (coarsest != FORM_SMALL ||
@@ -312,7 +346,8 @@ static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
         InterlockedIncrement(&g_unfinished);
     }
     g_asked_for[number] = g_asked;
-    g_marks[number] = mark_of(name);
+    g_marks[number] = mark_of(name, place->look);
+    g_looks[number] = place->look;
     wcsncpy((wchar_t*)g_names[number], (const wchar_t*)name, WSMOD_MODEL_NAME_MAX - 1);
     g_reaches[number] = reach;
     g_coarsest[number] = coarsest;
@@ -332,11 +367,11 @@ static size_t new_kind(const uint16_t* name, const WSModModelPlace* place) {
 /// @return Its number, or WSMOD_ALL_KINDS if there is no room for it.
 static size_t kind_of(const uint16_t* name, const WSModModelPlace* place) {
     g_asked++;
-    const uint32_t mark = mark_of(name);
+    const uint32_t mark = mark_of(name, place->look);
     size_t found[FORMS];
     size_t known = WSMOD_ALL_KINDS;
     for (Form form = 0; form < FORMS; form++) {
-        found[form] = find_kind(name, mark, form);
+        found[form] = find_kind(name, place->look, mark, form);
         known = found[form] < WSMOD_ALL_KINDS ? found[form] : known;
     }
     if (known == WSMOD_ALL_KINDS) {
@@ -401,8 +436,9 @@ static void say_all() {
     if (objects > 0) {
         said = true;
         wsmod_log("lod: %ld objects around have stand-ins: %zu kinds as pictures, %zu as large ones, %zu as small "
-                  "ones, %zu as simple shapes, %zu as fine ones", objects, kinds[FORM_PICTURE], kinds[FORM_LARGE],
-                  kinds[FORM_SMALL], kinds[FORM_SIMPLE], kinds[FORM_FINE]);
+                  "ones, %zu as simple shapes, %zu as fine ones, %zu as the finest", objects,
+                  kinds[FORM_PICTURE], kinds[FORM_LARGE],
+                  kinds[FORM_SMALL], kinds[FORM_SIMPLE], kinds[FORM_FINE], kinds[FORM_FINEST]);
     }
 }
 
@@ -411,7 +447,11 @@ static void say_all() {
 /// @param number  The kind's number.
 /// @param kind    The kind.
 static void make_simple(const size_t number, WSModModelKind* kind) {
-    const size_t parts = number >= FIRST[FORM_FINE] ? WSMOD_FINE_PARTS : 1;
+    Form form = FORM_SIMPLE;
+    while (form + 1 < FORMS && number >= FIRST[form + 1]) {
+        form++;
+    }
+    const size_t parts = PARTS[form];
     kind->simple = malloc(parts * sizeof *kind->simple);
     if (kind->simple &&
         !wsmod_simple_shape_make(&kind->shape, kind->textures, WSMOD_MODEL_TEXTURE_SIDE, parts, kind->simple)) {
@@ -548,9 +588,13 @@ static bool finish(const size_t number, const WSModModelKind* kind) {
     if (kind->simple && number < FIRST[FORM_FINE]) {
         wsmod_simple_shapes_put(number - FIRST[FORM_SIMPLE], kind->simple, 1);
     }
-    else if (kind->simple) {
+    else if (kind->simple && number < FIRST[FORM_FINEST]) {
         const size_t first = WSMOD_SIMPLE_KINDS + (number - FIRST[FORM_FINE]) * WSMOD_FINE_PARTS;
         wsmod_simple_shapes_put(first, kind->simple, WSMOD_FINE_PARTS);
+    }
+    else if (kind->simple) {
+        const size_t first = WSMOD_FIRST_FINEST_SHAPE + (number - FIRST[FORM_FINEST]) * WSMOD_FINEST_PARTS;
+        wsmod_simple_shapes_put(first, kind->simple, WSMOD_FINEST_PARTS);
     }
     return kind->simple != nullptr;
 }

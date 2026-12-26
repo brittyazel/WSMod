@@ -7,21 +7,30 @@
 
 #include <stddef.h>
 
-/// What the name of every model that can be read has in it.
+/// The endings of files that can be read.
 static constexpr uint16_t MODEL[] = u".m3";
+static constexpr uint16_t BUILDING[] = u".i3";
 
 /// The types; the first that takes a model has it. The folders are the game's own.
 static const WSModObjectType TYPES[] = {
+        // buildings, and what else is as large: canyon walls, forts, wrecks. A few lie in the folders of trees and
+        // rocks
+        {.ending = BUILDING, .folder = u"art\\", .solid = true, .detailed = true, .most_times_wider = 2.0f,
+         .faces_up = 0.4f},
+        // the sails that stand before windmills
+        {.ending = MODEL, .folder = u"\\constructed\\windmill\\", .solid = true, .detailed = true,
+         .most_times_wider = 2.0f, .faces_up = 0.4f},
         // trees. Pieces of them lie about or are put together to something else, and roots lie flat: they would look
         // wrong standing up
-        {.folder = u"\\natural\\tree\\", .not_with = u"parts", .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\tree\\", .not_with = u"parts", .most_times_wider = 2.0f,
+         .faces_up = 0.4f},
         // what is lower than trees and seen through as they are
-        {.folder = u"\\natural\\plant\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
-        {.folder = u"\\natural\\bush\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
-        {.folder = u"\\natural\\overgrowth\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\plant\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\bush\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\overgrowth\\", .most_times_wider = 2.0f, .faces_up = 0.4f},
         // rocks, and what is left of felled trees: solid, wide and low, and seen from above as often as not
-        {.folder = u"\\natural\\rock\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
-        {.folder = u"\\natural\\stump\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\rock\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
+        {.ending = MODEL, .folder = u"\\natural\\stump\\", .solid = true, .most_times_wider = 2.0f, .faces_up = 0.4f},
     };
 
 /// Whether a name has some text in it, small or large letters.
@@ -44,9 +53,11 @@ static bool has_text(const uint16_t* name, const uint16_t* text) {
 
 /// By its file's name.
 const WSModObjectType* wsmod_object_type_of(const uint16_t* file) {
-    for (size_t i = 0; i < sizeof TYPES / sizeof TYPES[0] && has_text(file, MODEL); i++) {
-        if (has_text(file, TYPES[i].folder) && !(TYPES[i].not_with && has_text(file, TYPES[i].not_with))) {
-            return &TYPES[i];
+    for (size_t i = 0; i < sizeof TYPES / sizeof TYPES[0]; i++) {
+        const WSModObjectType* type = &TYPES[i];
+        if (has_text(file, type->ending) && has_text(file, type->folder) &&
+            !(type->not_with && has_text(file, type->not_with))) {
+            return type;
         }
     }
     return nullptr;

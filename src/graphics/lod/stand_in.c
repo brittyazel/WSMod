@@ -218,10 +218,18 @@ static void add_picture(const WSModStandInView* view, const WSModStandIn* object
 /// @param drawn    To these, if there is room.
 static void add_simple(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                        WSModStandInsDrawn* drawn) {
+    constexpr uint32_t finest = WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS;
     const uint32_t number = object->kind - WSMOD_SOLID_KINDS;
-    const bool fine = number >= WSMOD_SIMPLE_KINDS;
-    const uint32_t first = fine ? WSMOD_SIMPLE_KINDS + (number - WSMOD_SIMPLE_KINDS) * WSMOD_FINE_PARTS : number;
-    const uint32_t parts = fine ? WSMOD_FINE_PARTS : 1;
+    uint32_t parts = 1;
+    uint32_t first = number;
+    if (number >= finest) {
+        parts = WSMOD_FINEST_PARTS;
+        first = WSMOD_FIRST_FINEST_SHAPE + (number - finest) * parts;
+    }
+    else if (number >= WSMOD_SIMPLE_KINDS) {
+        parts = WSMOD_FINE_PARTS;
+        first = WSMOD_SIMPLE_KINDS + (number - WSMOD_SIMPLE_KINDS) * parts;
+    }
     if (drawn->simple_count + parts > WSMOD_MOST_STAND_INS) {
         return;
     }

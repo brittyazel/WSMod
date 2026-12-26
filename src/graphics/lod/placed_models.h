@@ -23,6 +23,7 @@ typedef struct {
     float turn[4]; ///< A quaternion, its last number the real one.
     float scale;
     float tint[3]; ///< Red, green and blue; 0.5 leaves it as it is.
+    uint32_t look; ///< A building's, if it comes in several: a number worked out of its name; 0: the first.
     const WSModObjectType* type;
 } WSModModelPlace;
 

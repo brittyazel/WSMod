@@ -17,8 +17,9 @@ static constexpr uint32_t LARGE = WSMOD_PICTURE_KINDS + 3;
 static constexpr uint32_t SMALL = WSMOD_FIRST_SMALL_KIND + 5;
 static constexpr uint32_t SIMPLE = WSMOD_SOLID_KINDS + 1;
 static constexpr uint32_t FINE = WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + 2;
+static constexpr uint32_t FINEST = WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS + 3;
 static const bool READY[WSMOD_ALL_KINDS] = {
-        [PICTURE] = true, [LARGE] = true, [SMALL] = true, [SIMPLE] = true, [FINE] = true,
+        [PICTURE] = true, [LARGE] = true, [SMALL] = true, [SIMPLE] = true, [FINE] = true, [FINEST] = true,
     };
 static const WSModObjectType TYPE = {.most_times_wider = 2.0f, .faces_up = 0.7f};
 static const WSModModelReach REACH = {
@@ -160,6 +161,17 @@ static void test_fine() {
     g_drawn.simple_count = WSMOD_MOST_STAND_INS - WSMOD_FINE_PARTS + 1; // not even one is drawn of what has no room
     wsmod_choose_stand_ins(&view, &object, 1, &g_drawn);
     CHECK(g_drawn.simple_count == WSMOD_MOST_STAND_INS - WSMOD_FINE_PARTS + 1);
+}
+
+/// So is the finest, of more, after all those of the others.
+static void test_finest() {
+    const WSModStandInView view = ahead();
+    const WSModStandIn object = object_at(0.0f, 700.0f, 1.0f, FINEST);
+    CHECK(choose(&view, &object, 1) == 0 && g_drawn.simple_count == WSMOD_FINEST_PARTS);
+    for (size_t i = 0; i < WSMOD_FINEST_PARTS; i++) {
+        const size_t shape = WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS * WSMOD_FINE_PARTS + 3 * WSMOD_FINEST_PARTS + i;
+        CHECK(g_drawn.simple[i].shape == (float)shape && shape < WSMOD_SIMPLE_SHAPES);
+    }
 }
 
 /// A large picture is all its parts, which know which they are.
@@ -330,6 +342,7 @@ int main() {
     test_solid();
     test_simple();
     test_fine();
+    test_finest();
     test_large();
     test_small_picture();
     test_small();

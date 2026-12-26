@@ -108,6 +108,45 @@ static void test_names() {
         make_file(low[i], places, 1);
         CHECK(read(g_size) == 1 && !g_last.type->solid);
     }
+    static const uint16_t* const detailed[] = {
+            u"Art\\Structure\\Model\\Fort\\Gate.i3", u"Art\\Prop\\Natural\\Tree\\House.I3",
+            u"Art\\Prop\\Constructed\\Windmill\\Blades.m3",
+        };
+    for (size_t i = 0; i < sizeof detailed / sizeof detailed[0]; i++) {
+        make_file(detailed[i], places, 1);
+        CHECK(read(g_size) == 1 && g_last.type->solid && g_last.type->detailed);
+    }
+    make_file(u"Art\\Structure\\Model\\Fort\\Gate.m3", places, 1);
+    CHECK(read(g_size) == 0);
+}
+
+/// What is changed of a building says which look it has.
+static void test_look() {
+    static const float places[][3] = {{600.0f, 5.0f, -100.0f}};
+    make_file(u"Art\\Structure\\Mill.i3", places, 1);
+    CHECK(read(g_size) == 1 && g_last.look == 0);
+    uint32_t changes[7] = {2, 3, 2, 77, 2, 0, 0x620f2fee}; // two: of a colour, whatever that is of, and of the look
+    const uint32_t at = (uint32_t)(g_size - g_count + 3) / 4 * 4;
+    memcpy(g_file + g_count + 4 + 0x18, &at, sizeof at);
+    memcpy(g_file + g_count + at, changes, sizeof changes);
+    const uint32_t size = at + sizeof changes;
+    memcpy(g_file + g_count - 4, &size, sizeof size);
+    g_size = g_count + size;
+    CHECK(read(g_size) == 1 && g_last.look == 0x620f2fee);
+    changes[4] = 4;
+    memcpy(g_file + g_count + at, changes, sizeof changes);
+    CHECK(read(g_size) == 1 && g_last.look == 0);
+    changes[4] = 2;
+    changes[0] = 1; // the second does not count
+    memcpy(g_file + g_count + at, changes, sizeof changes);
+    CHECK(read(g_size) == 1 && g_last.look == 0);
+    changes[0] = 1000; // more than there are: read as far as they go
+    memcpy(g_file + g_count + at, changes, sizeof changes);
+    CHECK(read(g_size) == 1 && g_last.look == 0x620f2fee);
+    for (uint32_t place = at; place < size + 8; place++) {
+        memcpy(g_file + g_count + 4 + 0x18, &place, sizeof place);
+        CHECK(read(g_size) == 1);
+    }
 }
 
 /// Places that are none are left out, and a cut or wrong file is not read past its end.
@@ -133,6 +172,7 @@ static void test_broken() {
 int main() {
     test_places();
     test_names();
+    test_look();
     test_broken();
     return check_report();
 }
