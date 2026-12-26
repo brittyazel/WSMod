@@ -166,6 +166,8 @@ host_tests = [
     ['lod/placed_models', 'graphics/lod/test_placed_models.c',
      files(src / 'graphics/lod/placed_models.c', src / 'graphics/lod/object_types.c',
            src / 'platform/game/land_squares.c')],
+    ['lod/simple_shape', 'graphics/lod/test_simple_shape.c',
+     files(src / 'graphics/lod/simple_shape.c')],
     ['lod/stand_in', 'graphics/lod/test_stand_in.c',
      files(src / 'graphics/lod/stand_in.c')],
     ['game/land_squares', 'platform/game/test_land_squares.c',

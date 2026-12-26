@@ -11,13 +11,12 @@
 #define WSMOD_LOD_MODEL_PICTURES_H
 
 #include "model_shape.h"
+#include "simple_shape.h"
 
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11.h>
 
-/// How many kinds of model there is room for: of the 208 on the open maps at most 112 are within reach of one place.
-#define WSMOD_MODEL_KINDS 128
 /// How many pixels a texture has in each direction that a model's pictures are drawn with.
 #define WSMOD_MODEL_TEXTURE_SIDE 256
 
@@ -27,9 +26,10 @@ typedef struct {
     /// The textures of its parts' layers, WSMOD_MODEL_TEXTURE_SIDE pixels each way and four bytes a pixel; nullptr
     /// where there is none.
     uint8_t* textures[WSMOD_MODEL_PARTS][WSMOD_MODEL_LAYERS];
+    WSModSimpleShape* simple; ///< Instead of pictures; nullptr: it gets those.
 } WSModModelKind;
 
-/// Call to give a kind's memory back.
+/// Call on any thread to give a kind's memory back.
 ///
 /// @param kind  It, or nullptr.
 void wsmod_model_kind_free(WSModModelKind* kind);
@@ -42,7 +42,7 @@ void wsmod_model_kind_free(WSModModelKind* kind);
 
 /// Call to draw a kind's pictures, between the game's passes. The game's state is put back.
 ///
-/// @param number  The kind's number, below WSMOD_MODEL_KINDS.
+/// @param number  The kind's number, below WSMOD_PICTURE_KINDS.
 /// @param kind    It.
 /// @return False if they cannot be drawn.
 [[nodiscard]] bool wsmod_model_pictures_draw(size_t number, const WSModModelKind* kind);

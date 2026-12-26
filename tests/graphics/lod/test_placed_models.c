@@ -87,17 +87,19 @@ static void test_places() {
     CHECK(g_last.tint[0] == 1.0f && near(g_last.tint[1], 0.4f, 0.001f) && near(g_last.tint[2], 0.2f, 0.001f));
 }
 
-/// Only models in the folder of models, and no pieces of models.
+/// Only models in the folder of a type, and no pieces of trees.
 static void test_names() {
     static const float places[][3] = {{600.0f, 5.0f, -100.0f}};
     make_file(u"Art\\Prop\\Natural\\TREE\\POINTYPINE\\TREE.M3", places, 1);
     CHECK(read(g_size) == 1);
-    make_file(u"Art\\Prop\\Natural\\Rock\\PointyPine\\Tree.m3", places, 1);
+    make_file(u"Art\\Prop\\Natural\\Water\\PointyPine\\Tree.m3", places, 1);
     CHECK(read(g_size) == 0);
     make_file(u"Art\\Prop\\Natural\\Tree\\PointyPine\\TreeParts_001.m3", places, 1);
     CHECK(read(g_size) == 0);
     make_file(u"Art\\Prop\\Natural\\Tree\\PointyPine\\Tree_001.dgn", places, 1);
     CHECK(read(g_size) == 0);
+    make_file(u"Art\\Prop\\Natural\\Rock\\Round\\RockParts_001.m3", places, 1);
+    CHECK(read(g_size) == 1 && g_last.type->solid);
 }
 
 /// Places that are none are left out, and a cut or wrong file is not read past its end.

@@ -1,4 +1,5 @@
-// stand_in_drawing - draws the stand-ins on the far land, all in one draw (lod.hlsl)
+// stand_in_drawing - draws the stand-ins on the far land, all pictures in one draw and all simple
+// shapes in another (lod.hlsl)
 //
 // Only on the thread that renders.
 //
@@ -22,7 +23,6 @@
 ///
 /// @param view   What they are drawn on.
 /// @param drawn  Them.
-/// @param count  How many; at least 1, at most WSMOD_MOST_STAND_INS (stand_ins).
-void wsmod_stand_in_draw(const WSModFarView* view, const WSModStandInDrawn* drawn, size_t count);
+void wsmod_stand_in_draw(const WSModFarView* view, const WSModStandInsDrawn* drawn);
 
 #endif

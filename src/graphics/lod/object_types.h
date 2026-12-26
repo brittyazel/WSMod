@@ -1,7 +1,7 @@
 // object_types - which kinds of the game's objects have stand-ins far away, and what sets them apart
 //
-// Everything else is the same for all: their files are read, their pictures made and drawn by the same code. A new
-// type is a row in the table. Pure C (host-testable).
+// Everything else is the same for all: their files are read, and their stand-ins made, chosen and drawn, by the same
+// code. A new type is a row in the table. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -15,8 +15,9 @@
 typedef struct {
     const uint16_t* folder; ///< What the name of its models' files has in it, in small letters.
     const uint16_t* not_with; ///< What it does not have in it; nullptr: anything goes.
-    float most_times_wider; ///< What is wider to one side than so many times its height has no stand-in.
-    float faces_up; ///< How much its surface faces up, against how much it faces out: how it is lit.
+    bool solid; ///< Its stand-ins are simple shapes (simple_shape); else pictures (model_pictures).
+    float most_times_wider; ///< As a picture: what is wider to one side than so many times its height has none.
+    float faces_up; ///< As a picture: how much it faces up, against how much it faces out, for its light.
 } WSModObjectType;
 
 /// Call to learn what type an object is of.

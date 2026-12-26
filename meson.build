@@ -226,6 +226,8 @@ graphics_sources = files(
     'src/graphics/lod/model_shape.c',
     'src/graphics/lod/object_types.c',
     'src/graphics/lod/placed_models.c',
+    'src/graphics/lod/simple_shape.c',
+    'src/graphics/lod/simple_shapes.c',
     'src/graphics/lod/stand_in.c',
     'src/graphics/lod/stand_in_drawing.c',
     'src/graphics/lod/stand_ins.c',

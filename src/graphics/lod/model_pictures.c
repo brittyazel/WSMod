@@ -59,6 +59,7 @@ void wsmod_model_kind_free(WSModModelKind* kind) {
         return;
     }
     wsmod_model_shape_free(&kind->shape);
+    free(kind->simple);
     for (size_t i = 0; i < WSMOD_MODEL_PARTS * WSMOD_MODEL_LAYERS; i++) {
         free(kind->textures[i / WSMOD_MODEL_LAYERS][i % WSMOD_MODEL_LAYERS]);
     }
@@ -71,7 +72,7 @@ void wsmod_model_kind_free(WSModModelKind* kind) {
 static HRESULT make_pictures() {
     const D3D11_TEXTURE2D_DESC desc = {
             .Width = WSMOD_PICTURE_WIDTH, .Height = WSMOD_PICTURE_HEIGHT, .MipLevels = SIZES,
-            .ArraySize = WSMOD_MODEL_KINDS * WSMOD_PICTURE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+            .ArraySize = WSMOD_PICTURE_KINDS * WSMOD_PICTURE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
             .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_SHADER_RESOURCE,
         };
     HRESULT hr = wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_pictures);

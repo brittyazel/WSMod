@@ -1,0 +1,648 @@
+// simple_shape.c - see simple_shape.h
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#include "simple_shape.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+/// Along how many steps of each side a triangle's colour is looked up.
+static constexpr uint32_t COLOR_STEPS = 12;
+/// How much more than the surface an open edge counts: it is part of the outline.
+static constexpr double EDGE_COUNTS = 2.0;
+/// What has less than this share of the model's height or width left looks like something else: it was all thin pieces.
+static constexpr float LEAST_SIZE = 0.8f;
+/// How much of a shape's surface faces out, from -1 to 1, below which it is inside out.
+static constexpr double INSIDE_OUT = -0.15;
+/// The end of a list of corners.
+static constexpr int32_t NONE = -1;
+
+/// How far a place is from some planes: the sum of the squares, in the ten numbers of a symmetric matrix.
+typedef struct {
+    double n[10];
+} Planes;
+
+/// A point.
+typedef struct {
+    Planes planes; ///< Of the triangles it had.
+    float place[3];
+    float color[3]; ///< Times weight.
+    float weight;
+    int32_t first; ///< The first of the corners that lie on it: three for each triangle.
+    uint32_t changes; ///< Counts them: what was worked out before the last is out of date.
+    bool gone; ///< It was drawn into another.
+} Point;
+
+/// Two points that can be drawn together.
+typedef struct {
+    double cost;
+    int32_t from;
+    int32_t into;
+    uint32_t from_changes; ///< What `changes` were when it was worked out.
+    uint32_t into_changes;
+    float place[3]; ///< Where to.
+} Pair;
+
+/// Everything there is while a shape is worked on.
+typedef struct {
+    Point* points;
+    int32_t (*triangles)[3];
+    int32_t* next; ///< For each corner the next on the same point.
+    bool* dead; ///< Triangles that have no surface any more.
+    int32_t count; ///< Of triangles.
+    int32_t twice; ///< How many of the model's were there already.
+    int32_t living;
+    Pair* pairs; ///< A heap: the first costs least.
+    size_t pair_count;
+    size_t pair_room;
+    bool failed; ///< There was no memory.
+} Work;
+
+/// Takes one place from another.
+///
+/// @param a    The one.
+/// @param b    The other.
+/// @param out  Receives the way from b to a.
+static void way(const float a[3], const float b[3], double out[3]) {
+    for (size_t i = 0; i < 3; i++) {
+        out[i] = (double)a[i] - (double)b[i];
+    }
+}
+
+/// Works out which way is square to two others.
+///
+/// @param a    The one.
+/// @param b    The other.
+/// @param out  Receives it, 1 long, or 0 if they go the same way.
+/// @return The size of the surface between them.
+static double square_to(const double a[3], const double b[3], double out[3]) {
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+    const double length = sqrt(out[0] * out[0] + out[1] * out[1] + out[2] * out[2]);
+    for (size_t i = 0; i < 3 && length > 0.0; i++) {
+        out[i] /= length;
+    }
+    return length;
+}
+
+/// Works out which way a triangle faces.
+///
+/// @param a       Its corners.
+/// @param b       The same.
+/// @param c       The same.
+/// @param normal  Receives it.
+/// @return Twice its surface.
+static double faces(const float a[3], const float b[3], const float c[3], double normal[3]) {
+    double first[3];
+    double second[3];
+    way(b, a, first);
+    way(c, a, second);
+    return square_to(first, second, normal);
+}
+
+/// Adds a plane.
+///
+/// @param planes  To these.
+/// @param normal  Which way it faces.
+/// @param on      A place on it.
+/// @param weight  How much it counts.
+static void add_plane(Planes* planes, const double normal[3], const float on[3], const double weight) {
+    const double plane[4] = {
+            normal[0], normal[1], normal[2],
+            -(normal[0] * (double)on[0] + normal[1] * (double)on[1] + normal[2] * (double)on[2]),
+        };
+    size_t k = 0;
+    for (size_t i = 0; i < 4; i++) {
+        for (size_t j = i; j < 4; j++) {
+            planes->n[k] += weight * plane[i] * plane[j];
+            k++;
+        }
+    }
+}
+
+/// How far a place is from planes.
+///
+/// @param planes  Them.
+/// @param place   It.
+/// @return The sum of the squares.
+static double distance_to(const Planes* planes, const float place[3]) {
+    const double* n = planes->n;
+    const double x = (double)place[0];
+    const double y = (double)place[1];
+    const double z = (double)place[2];
+    return n[0] * x * x + n[4] * y * y + n[7] * z * z + n[9] +
+        2.0 * (n[1] * x * y + n[2] * x * z + n[3] * x + n[5] * y * z + n[6] * y + n[8] * z);
+}
+
+/// Finds the place that is nearest to planes.
+///
+/// @param planes  Them.
+/// @param place   Receives it.
+/// @return False if there is no one such place.
+static bool nearest_place(const Planes* planes, float place[3]) {
+    const double* n = planes->n;
+    // the matrix's minors: n is xx xy xz x yy yz y zz z 1
+    const double xx = n[4] * n[7] - n[5] * n[5];
+    const double xy = n[2] * n[5] - n[1] * n[7];
+    const double xz = n[1] * n[5] - n[2] * n[4];
+    const double yy = n[0] * n[7] - n[2] * n[2];
+    const double yz = n[1] * n[2] - n[0] * n[5];
+    const double zz = n[0] * n[4] - n[1] * n[1];
+    const double all = n[0] * xx + n[1] * xy + n[2] * xz;
+    const double size = n[0] + n[4] + n[7];
+    if (!(fabs(all) > 1e-6 * size * size * size)) {
+        return false;
+    }
+    place[0] = (float)(-(xx * n[3] + xy * n[6] + xz * n[8]) / all);
+    place[1] = (float)(-(xy * n[3] + yy * n[6] + yz * n[8]) / all);
+    place[2] = (float)(-(xz * n[3] + yz * n[6] + zz * n[8]) / all);
+    return true;
+}
+
+/// Puts a pair into the heap.
+///
+/// @param work  The work.
+/// @param pair  It.
+static void push(Work* work, const Pair* pair) {
+    if (work->pair_count == work->pair_room) {
+        const size_t room = work->pair_room > 0 ? work->pair_room * 2 : 4096;
+        Pair* more = realloc(work->pairs, room * sizeof *more);
+        if (!more) {
+            work->failed = true;
+            return;
+        }
+        work->pairs = more;
+        work->pair_room = room;
+    }
+    size_t at = work->pair_count;
+    work->pair_count++;
+    while (at > 0 && work->pairs[(at - 1) / 2].cost > pair->cost) {
+        work->pairs[at] = work->pairs[(at - 1) / 2];
+        at = (at - 1) / 2;
+    }
+    work->pairs[at] = *pair;
+}
+
+/// Takes the pair that costs least out of the heap, which has one.
+///
+/// @param work  The work.
+/// @return It.
+static Pair pop(Work* work) {
+    const Pair least = work->pairs[0];
+    work->pair_count--;
+    const Pair last = work->pairs[work->pair_count];
+    size_t at = 0;
+    for (;;) {
+        size_t below = 2 * at + 1;
+        if (below >= work->pair_count) {
+            break;
+        }
+        if (below + 1 < work->pair_count && work->pairs[below + 1].cost < work->pairs[below].cost) {
+            below++;
+        }
+        if (work->pairs[below].cost >= last.cost) {
+            break;
+        }
+        work->pairs[at] = work->pairs[below];
+        at = below;
+    }
+    work->pairs[at] = last;
+    return least;
+}
+
+/// Works out what it costs to draw two points together, and where to.
+///
+/// @param work  The work; receives the pair.
+/// @param from  The one.
+/// @param into  The other.
+static void consider(Work* work, const int32_t from, const int32_t into) {
+    const Point* a = &work->points[from];
+    const Point* b = &work->points[into];
+    Planes both;
+    float places[4][3];
+    double apart = 0.0;
+    for (size_t i = 0; i < sizeof both.n / sizeof both.n[0]; i++) {
+        both.n[i] = a->planes.n[i] + b->planes.n[i];
+    }
+    for (size_t i = 0; i < 3; i++) {
+        places[0][i] = a->place[i];
+        places[1][i] = b->place[i];
+        places[2][i] = (a->place[i] + b->place[i]) / 2.0f;
+        apart += ((double)a->place[i] - (double)b->place[i]) * ((double)a->place[i] - (double)b->place[i]);
+    }
+    size_t count = 3;
+    if (nearest_place(&both, places[3])) {
+        double off[3];
+        way(places[3], places[2], off);
+        // on nearly flat ground it can be far away
+        count += off[0] * off[0] + off[1] * off[1] + off[2] * off[2] < 4.0 * apart;
+    }
+    Pair pair = {
+            .cost = INFINITY, .from = from, .into = into, .from_changes = a->changes, .into_changes = b->changes,
+        };
+    for (size_t i = 0; i < count; i++) {
+        const double cost = distance_to(&both, places[i]);
+        if (cost < pair.cost) {
+            pair.cost = cost;
+            memcpy(pair.place, places[i], sizeof pair.place);
+        }
+    }
+    if (isfinite(pair.cost)) {
+        push(work, &pair);
+    }
+}
+
+/// Looks a colour up in the textures of a part, mixed as its points say.
+///
+/// @param textures  The part's.
+/// @param side      How many pixels each has in each direction.
+/// @param picture   Where on them.
+/// @param shares    How much there is of each.
+/// @param color     Receives it.
+static void look_up(WSModPartTextures textures, const uint32_t side, const float picture[2],
+                    const float shares[WSMOD_MODEL_LAYERS], float color[3]) {
+    const uint32_t x = (uint32_t)((picture[0] - floorf(picture[0])) * (float)side) & (side - 1);
+    const uint32_t y = (uint32_t)((picture[1] - floorf(picture[1])) * (float)side) & (side - 1);
+    memset(color, 0, 3 * sizeof *color);
+    for (size_t layer = 0; layer < WSMOD_MODEL_LAYERS; layer++) {
+        const uint8_t* pixel = textures[layer] ? textures[layer] + ((size_t)y * side + x) * 4 : nullptr;
+        for (size_t i = 0; i < 3; i++) {
+            color[i] += shares[layer] * (pixel ? (float)pixel[i] / 255.0f : 0.5f);
+        }
+    }
+}
+
+/// Gives a triangle's colours to its points, each the more the nearer it is.
+///
+/// @param work      The work.
+/// @param corners   Which points they are.
+/// @param of        The model's points there.
+/// @param textures  The part's textures.
+/// @param side      Their size.
+/// @param surface   The triangle's.
+static void add_colors(const Work* work, const int32_t corners[3], const WSModModelPoint* const of[3],
+                       WSModPartTextures textures, const uint32_t side, const float surface) {
+    constexpr float step = 1.0f / (float)COLOR_STEPS;
+    for (uint32_t row = 0; row < COLOR_STEPS; row++) {
+        for (uint32_t column = 0; row + column < COLOR_STEPS; column++) {
+            const float first = ((float)row + 1.0f / 3.0f) * step;
+            const float second = ((float)column + 1.0f / 3.0f) * step;
+            const float share[3] = {first, second, 1.0f - first - second};
+            WSModModelPoint here = {};
+            for (size_t c = 0; c < 3; c++) {
+                for (size_t i = 0; i < 2; i++) {
+                    here.picture[i] += share[c] * of[c]->picture[i];
+                }
+                for (size_t i = 0; i < 3; i++) {
+                    here.color[i] += share[c] * of[c]->color[i];
+                }
+                for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
+                    here.shares[i] += share[c] * of[c]->shares[i];
+                }
+            }
+            float seen[3];
+            look_up(textures, side, here.picture, here.shares, seen);
+            for (size_t c = 0; c < 3; c++) {
+                Point* point = &work->points[corners[c]];
+                const float weight = share[c] * share[c] * surface;
+                for (size_t i = 0; i < 3; i++) {
+                    point->color[i] += weight * seen[i] * here.color[i] * 2.0f;
+                }
+                point->weight += weight;
+            }
+        }
+    }
+}
+
+/// A point of the model and its number, to sort them by place.
+typedef struct {
+    float place[3];
+    uint32_t number;
+} Placed;
+
+/// Compares two of them for qsort.
+///
+/// @param a  A Placed.
+/// @param b  Another.
+/// @return Below 0 if the first comes first; 0 only for points in the same place.
+static int compare_places(const void* a, const void* b) {
+    const Placed* first = a;
+    const Placed* second = b;
+    for (size_t i = 0; i < 3; i++) {
+        if (first->place[i] != second->place[i]) {
+            return first->place[i] < second->place[i] ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+/// Makes one point of all that are in the same place: where textures meet the model has several.
+///
+/// @param shape   The model's shape.
+/// @param points  Receives them.
+/// @param same    Receives for each of the model's which it is.
+/// @return False if there is no memory.
+static bool join_points(const WSModModelShape* shape, Point* points, int32_t* same) {
+    Placed* placed = malloc(shape->point_count * sizeof *placed);
+    if (!placed) {
+        return false;
+    }
+    for (uint32_t i = 0; i < shape->point_count; i++) {
+        memcpy(placed[i].place, shape->points[i].place, sizeof placed[i].place);
+        placed[i].number = i;
+    }
+    qsort(placed, shape->point_count, sizeof *placed, compare_places);
+    int32_t count = 0;
+    for (uint32_t i = 0; i < shape->point_count; i++) {
+        if (i == 0 || compare_places(&placed[i], &placed[i - 1]) != 0) {
+            memcpy(points[count].place, placed[i].place, sizeof points[count].place);
+            points[count].first = NONE;
+            count++;
+        }
+        same[placed[i].number] = count - 1;
+    }
+    free(placed);
+    return true;
+}
+
+/// Whether there is a triangle of the same three points already: many models have each surface twice, once for each
+/// side.
+///
+/// @param work     The work.
+/// @param corners  The points.
+/// @return True if so.
+static bool is_there(const Work* work, const int32_t corners[3]) {
+    for (int32_t at = work->points[corners[0]].first; at != NONE; at = work->next[at]) {
+        const int32_t* other = work->triangles[at / 3];
+        const bool second = other[0] == corners[1] || other[1] == corners[1] || other[2] == corners[1];
+        const bool third = other[0] == corners[2] || other[1] == corners[2] || other[2] == corners[2];
+        if (second && third) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Takes the model's triangles over, with their planes and colours.
+///
+/// @param work      The work; its points are there.
+/// @param shape     The model's shape.
+/// @param textures  Its textures.
+/// @param side      Their size.
+/// @param same      Which point each of the model's is.
+static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
+                           const int32_t* same) {
+    for (uint32_t part = 0; part < shape->part_count; part++) {
+        if (shape->parts[part].layers[0].holes) {
+            continue; // moss that hangs down, say: without its holes it would be a board
+        }
+        const uint32_t end = shape->parts[part].first + shape->parts[part].count;
+        for (uint32_t i = shape->parts[part].first; i + 3 <= end; i += 3) {
+            int32_t* corners = work->triangles[work->count];
+            const WSModModelPoint* of[3];
+            for (size_t c = 0; c < 3; c++) {
+                corners[c] = same[shape->indices[i + c]];
+                of[c] = &shape->points[shape->indices[i + c]];
+            }
+            double normal[3];
+            const double surface = faces(of[0]->place, of[1]->place, of[2]->place, normal) / 2.0;
+            if (!(surface > 0.0)) {
+                continue;
+            }
+            if (is_there(work, corners)) {
+                work->twice++;
+                continue;
+            }
+            for (int32_t c = 0; c < 3; c++) {
+                Point* point = &work->points[corners[c]];
+                add_plane(&point->planes, normal, of[0]->place, surface);
+                work->next[work->count * 3 + c] = point->first;
+                point->first = work->count * 3 + c;
+            }
+            add_colors(work, corners, of, textures[part], side, (float)surface);
+            work->count++;
+        }
+    }
+    work->living = work->count;
+}
+
+/// How many triangles have an edge.
+///
+/// @param work  The work.
+/// @param a     The points it is between.
+/// @param b     The same.
+/// @return So many.
+static uint32_t edge_users(const Work* work, const int32_t a, const int32_t b) {
+    uint32_t users = 0;
+    for (int32_t corner = work->points[a].first; corner != NONE; corner = work->next[corner]) {
+        const int32_t* corners = work->triangles[corner / 3];
+        users += corners[0] == b || corners[1] == b || corners[2] == b;
+    }
+    return users;
+}
+
+/// Goes through all edges: those that only one triangle has are held where they are by a plane that stands on them, and
+/// every one is a pair.
+///
+/// @param work  The work.
+static void take_edges(Work* work) {
+    for (int32_t i = 0; i < work->count; i++) {
+        const int32_t* corners = work->triangles[i];
+        for (size_t c = 0; c < 3; c++) {
+            Point* a = &work->points[corners[c]];
+            Point* b = &work->points[corners[(c + 1) % 3]];
+            if (edge_users(work, corners[c], corners[(c + 1) % 3]) != 1) {
+                continue;
+            }
+            double normal[3];
+            double along[3];
+            double standing[3];
+            (void)faces(a->place, b->place, work->points[corners[(c + 2) % 3]].place, normal);
+            way(b->place, a->place, along);
+            const double length = square_to(along, normal, standing);
+            add_plane(&a->planes, standing, a->place, length * length * EDGE_COUNTS);
+            add_plane(&b->planes, standing, a->place, length * length * EDGE_COUNTS);
+        }
+    }
+    for (int32_t i = 0; i < work->count; i++) {
+        for (size_t c = 0; c < 3; c++) {
+            consider(work, work->triangles[i][c], work->triangles[i][(c + 1) % 3]);
+        }
+    }
+}
+
+/// Draws two points together.
+///
+/// @param work  The work.
+/// @param pair  Them.
+static void draw_together(Work* work, const Pair* pair) {
+    Point* into = &work->points[pair->into];
+    Point* from = &work->points[pair->from];
+    for (size_t i = 0; i < sizeof into->planes.n / sizeof into->planes.n[0]; i++) {
+        into->planes.n[i] += from->planes.n[i];
+    }
+    for (size_t i = 0; i < 3; i++) {
+        into->color[i] += from->color[i];
+    }
+    into->weight += from->weight;
+    memcpy(into->place, pair->place, sizeof into->place);
+    into->changes++;
+    from->gone = true;
+    int32_t last = NONE;
+    for (int32_t corner = from->first; corner != NONE; corner = work->next[corner]) {
+        work->triangles[corner / 3][corner % 3] = pair->into;
+        last = corner;
+    }
+    if (last != NONE) {
+        work->next[last] = into->first;
+        into->first = from->first;
+    }
+    for (int32_t corner = into->first; corner != NONE; corner = work->next[corner]) {
+        const int32_t* corners = work->triangles[corner / 3];
+        const bool flat = corners[0] == corners[1] || corners[1] == corners[2] || corners[0] == corners[2];
+        if (flat && !work->dead[corner / 3]) {
+            work->dead[corner / 3] = true;
+            work->living--;
+        }
+    }
+    for (int32_t corner = into->first; corner != NONE; corner = work->next[corner]) {
+        for (size_t c = 0; c < 3 && !work->dead[corner / 3]; c++) {
+            const int32_t other = work->triangles[corner / 3][c];
+            if (other != pair->into) {
+                consider(work, other, pair->into);
+            }
+        }
+    }
+}
+
+/// Whether a shape is inside out: its surfaces clearly face its middle. A few models are. One that is open, a face of a
+/// cliff say, is neither.
+///
+/// @param work  The work.
+/// @return True if so.
+static bool inside_out(const Work* work) {
+    double middle[3] = {};
+    double facing_out = 0.0;
+    double all = 0.0; // what it would be if all faced straight away from the middle
+    for (int32_t i = 0; i < work->count; i++) {
+        for (size_t c = 0; c < 9 && !work->dead[i]; c++) {
+            middle[c % 3] += (double)work->points[work->triangles[i][c / 3]].place[c % 3] / (3.0 * work->living);
+        }
+    }
+    for (int32_t i = 0; i < work->count; i++) {
+        const int32_t* corners = work->triangles[i];
+        const float* place = work->points[corners[0]].place;
+        double normal[3];
+        const double surface = work->dead[i] ? 0.0 :
+            faces(place, work->points[corners[1]].place, work->points[corners[2]].place, normal);
+        double away[3];
+        double length = 0.0;
+        for (size_t c = 0; c < 3 && surface > 0.0; c++) {
+            away[c] = (double)place[c] - middle[c];
+            facing_out += surface * normal[c] * away[c];
+            length += away[c] * away[c];
+        }
+        all += surface * sqrt(length);
+    }
+    return facing_out < INSIDE_OUT * all;
+}
+
+/// Writes what is left.
+///
+/// @param work  The work.
+/// @param out   Receives it.
+static void write_shape(const Work* work, WSModSimpleShape* out) {
+    // of one that has both sides each is there twice, and which was taken does not matter
+    const bool two_sided = work->twice > work->count / 2;
+    const bool turn = inside_out(work);
+    size_t written = 0;
+    for (int32_t i = 0; i < work->count && written < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
+        for (size_t c = 0; c < 3 && !work->dead[i]; c++) {
+            const int32_t number = work->triangles[i][turn ? 2 - c : c];
+            const Point* point = &work->points[number];
+            WSModSimpleCorner* corner = &out->corners[written];
+            written++;
+            memcpy(corner->place, point->place, sizeof corner->place);
+            corner->two_sided = two_sided ? 1.0f : 0.0f;
+            double sum[3] = {};
+            for (int32_t at = point->first; at != NONE; at = work->next[at]) {
+                const int32_t* corners = work->triangles[at / 3];
+                double normal[3];
+                const double surface = work->dead[at / 3] ? 0.0 :
+                    faces(work->points[corners[0]].place, work->points[corners[1]].place,
+                          work->points[corners[2]].place, normal);
+                for (size_t k = 0; k < 3 && surface > 0.0; k++) {
+                    sum[k] += normal[k] * surface;
+                }
+            }
+            const double length = sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+            for (size_t k = 0; k < 3; k++) {
+                const float way_out = length > 0.0 ? (float)(sum[k] / length) : k == 1 ? 1.0f : 0.0f;
+                corner->normal[k] = turn ? -way_out : way_out;
+                corner->color[k] = point->weight > 0.0f ? point->color[k] / point->weight : 0.5f;
+            }
+        }
+    }
+}
+
+/// Whether what is left is still about as large as the model.
+///
+/// @param work   The work.
+/// @param shape  The model's shape.
+/// @return True if so.
+static bool has_size(const Work* work, const WSModModelShape* shape) {
+    float low = INFINITY;
+    float high = -INFINITY;
+    float wide = 0.0f;
+    for (int32_t i = 0; i < work->count; i++) {
+        for (size_t c = 0; c < 3 && !work->dead[i]; c++) {
+            const float* place = work->points[work->triangles[i][c]].place;
+            low = fminf(low, place[1]);
+            high = fmaxf(high, place[1]);
+            wide = fmaxf(wide, hypotf(place[0], place[2]));
+        }
+    }
+    return high - low >= LEAST_SIZE * (shape->high - shape->low) && wide >= LEAST_SIZE * shape->wide;
+}
+
+/// Makes room for the work, does it, and gives the room back.
+bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
+                             WSModSimpleShape* out) {
+    memset(out, 0, sizeof *out);
+    const size_t triangles = shape->index_count / 3;
+    int32_t* same = malloc(shape->point_count * sizeof *same);
+    Work work = {
+            .points = calloc(shape->point_count, sizeof *work.points),
+            .triangles = calloc(triangles, sizeof *work.triangles),
+            .next = calloc(triangles * 3, sizeof *work.next), .dead = calloc(triangles, sizeof *work.dead),
+        };
+    const bool room = same && work.points && work.triangles && work.next && work.dead &&
+        join_points(shape, work.points, same);
+    if (room) {
+        take_triangles(&work, shape, textures, side, same);
+        take_edges(&work);
+    }
+    while (room && work.living > WSMOD_SIMPLE_TRIANGLES && work.pair_count > 0 && !work.failed) {
+        const Pair pair = pop(&work);
+        const Point* from = &work.points[pair.from];
+        const Point* into = &work.points[pair.into];
+        if (!from->gone && !into->gone && from->changes == pair.from_changes && into->changes == pair.into_changes) {
+            draw_together(&work, &pair);
+        }
+    }
+    const bool made = room && !work.failed && work.living <= WSMOD_SIMPLE_TRIANGLES && has_size(&work, shape);
+    if (made) {
+        write_shape(&work, out);
+    }
+    free(same);
+    free(work.points);
+    free(work.triangles);
+    free(work.next);
+    free(work.dead);
+    free(work.pairs);
+    return made;
+}

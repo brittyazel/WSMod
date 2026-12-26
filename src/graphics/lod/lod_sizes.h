@@ -21,4 +21,14 @@
 #define WSMOD_MODEL_POINT_ROWS 3
 #define WSMOD_STAND_IN_ROWS 3
 
+/// How many triangles a simple shape has, and how many rows of four floats each of their corners, and one that is
+/// drawn.
+#define WSMOD_SIMPLE_TRIANGLES 96
+#define WSMOD_SIMPLE_ROWS 3
+#define WSMOD_SIMPLE_DRAWN_ROWS 4
+/// How many kinds of model there is room for as pictures, and as simple shapes, whose numbers come after those: of the
+/// 208 kinds of trees on the open maps at most 112 are within reach of one place, of rocks some 230.
+#define WSMOD_PICTURE_KINDS 128
+#define WSMOD_SIMPLE_KINDS 512
+
 #endif

@@ -1,0 +1,45 @@
+// simple_shape - a model's shape with only a few triangles, for models that are solid
+//
+// Pairs of points are drawn together, those first that change the surface least, until SIMPLE_TRIANGLES are left (the
+// "quadric error" way: each point knows the planes it was on). The textures become a colour of each point. Seen from
+// where the game draws no model any more it can hardly be told from the whole one. Pure C (host-testable).
+//
+// SPDX-License-Identifier: MIT
+// Part of WSMod. See the LICENSE file in the repository root.
+
+#ifndef WSMOD_LOD_SIMPLE_SHAPE_H
+#define WSMOD_LOD_SIMPLE_SHAPE_H
+
+#include "model_shape.h"
+
+/// A corner of a triangle, as lod.hlsl reads it.
+typedef struct {
+    float place[3]; ///< In metres; the second is up.
+    float two_sided; ///< 1: the model shows both sides of its surfaces; 0: only that which faces out.
+    float normal[3]; ///< Which way the surface faces there; 1 long.
+    float unused_too;
+    float color[3]; ///< Red, green and blue.
+    float unused_as_well;
+} WSModSimpleCorner;
+static_assert(sizeof(WSModSimpleCorner) == WSMOD_SIMPLE_ROWS * 4 * sizeof(float));
+
+/// The shape. From where a triangle faces its corners go round against the clock. Those that are left over have all
+/// their corners in one place.
+typedef struct {
+    WSModSimpleCorner corners[WSMOD_SIMPLE_TRIANGLES * 3];
+} WSModSimpleShape;
+
+/// The textures of a model's parts: for each part and layer `side` * `side` pixels of four bytes, or nullptr.
+typedef uint8_t* const WSModPartTextures[WSMOD_MODEL_LAYERS];
+
+/// Call to make a model's.
+///
+/// @param shape     The model's shape.
+/// @param textures  Its textures: one of these for each part.
+/// @param side      How many pixels they have in each direction, a power of 2.
+/// @param out       Receives it.
+/// @return False if there is no memory for it, or it cannot be made that simple without losing much of its size.
+[[nodiscard]] bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, uint32_t side,
+                                           WSModSimpleShape* out);
+
+#endif

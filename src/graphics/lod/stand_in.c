@@ -6,7 +6,16 @@
 #include "stand_in.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
+
+/// An object further away than so many times its radius is too small to be missed; up to the first it is whole. On a
+/// screen of 1440 it is about 10 pixels high then.
+static constexpr float WHOLE_RADII = 250.0f;
+static constexpr float GONE_RADII = 300.0f;
+
+/// How far a simple shape's surface can be from its model's, as a share of its radius.
+static constexpr float OFF_RADII = 0.1f;
 
 /// Turns a direction as an object is turned.
 ///
@@ -24,29 +33,38 @@ static void turn(const float q[4], const float v[3], float out[3]) {
     out[2] = v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0];
 }
 
-/// The room is that of its kind's upright cylinder, turned. A leaning one's picture stands upright in its middle.
+/// The room is that of its kind's box, turned. A leaning one's picture stands upright in the middle of the cylinder
+/// around it.
 WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelReach* reach, const uint32_t kind) {
     constexpr float axes[3][3] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
     float turned[3][3];
     for (size_t i = 0; i < 3; i++) {
         turn(place->turn, axes[i], turned[i]);
     }
-    WSModStandIn object = {.kind = kind};
-    const float half[3] = {reach->wide, (reach->high - reach->low) / 2.0f, reach->wide};
+    WSModStandIn object = {.kind = kind, .scale = place->scale};
+    memcpy(object.at, place->at, sizeof object.at);
+    memcpy(object.turn, place->turn, sizeof object.turn);
+    const float half_height = (reach->high - reach->low) / 2.0f;
     const float up = (reach->high + reach->low) / 2.0f;
+    float middle[3]; // of the upright cylinder around the model
     for (size_t c = 0; c < 3; c++) {
-        object.body.centre[c] = place->at[c] + place->scale * up * turned[1][c];
-        const float reaches = place->scale * (half[1] * fabsf(turned[1][c]) +
-            half[0] * sqrtf(fmaxf(1.0f - turned[1][c] * turned[1][c], 0.0f)));
-        object.body.min[c] = object.body.centre[c] - reaches;
-        object.body.max[c] = object.body.centre[c] + reaches;
+        middle[c] = place->at[c] + place->scale * up * turned[1][c];
+        float centre = place->at[c];
+        float reaches = 0.0f;
+        for (size_t i = 0; i < 3; i++) {
+            centre += place->scale * (reach->max[i] + reach->min[i]) / 2.0f * turned[i][c];
+            reaches += place->scale * (reach->max[i] - reach->min[i]) / 2.0f * fabsf(turned[i][c]);
+        }
+        object.body.centre[c] = centre;
+        object.body.min[c] = centre - reaches;
+        object.body.max[c] = centre + reaches;
     }
-    object.body.radius = place->scale * hypotf(half[0], half[1]);
-    object.height = place->scale * 2.0f * half[1];
+    object.body.radius = place->scale * hypotf(reach->wide, half_height);
+    object.height = place->scale * 2.0f * half_height;
     object.half = place->scale * reach->wide;
-    object.foot[0] = object.body.centre[0];
-    object.foot[1] = object.body.centre[1] - object.height / 2.0f;
-    object.foot[2] = object.body.centre[2];
+    object.foot[0] = middle[0];
+    object.foot[1] = middle[1] - object.height / 2.0f;
+    object.foot[2] = middle[2];
     object.east[0] = turned[0][0];
     object.east[1] = turned[2][0];
     object.south[0] = turned[0][2];
@@ -56,6 +74,23 @@ WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelRea
     return object;
 }
 
+/// Each side is where a place's share of the screen, or that the other way round, is all of its depth.
+void wsmod_stand_in_view_sides(WSModStandInView* view) {
+    const float* depth = view->to_clip[3];
+    for (size_t i = 0; i < 5; i++) {
+        const float* across = view->to_clip[i / 2 % 2];
+        const float sign = i == 4 ? 0.0f : i % 2 == 0 ? 1.0f : -1.0f;
+        float* side = view->sides[i];
+        for (size_t c = 0; c < 4; c++) {
+            side[c] = depth[c] + sign * across[c];
+        }
+        const float length = sqrtf(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+        for (size_t c = 0; c < 4; c++) {
+            side[c] /= length;
+        }
+    }
+}
+
 /// Whether a sphere is outside the picture.
 ///
 /// @param view    How it is seen.
@@ -63,47 +98,135 @@ WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelRea
 /// @param radius  Its radius.
 /// @return True if all of it is.
 static bool out_of_picture(const WSModStandInView* view, const float centre[3], const float radius) {
-    float at[4];
-    float stretch[4];
-    for (size_t row = 0; row < 4; row++) {
-        const float* r = view->to_clip[row];
-        at[row] = r[0] * centre[0] + r[1] * centre[1] + r[2] * centre[2] + r[3];
-        stretch[row] = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+    for (size_t i = 0; i < 5; i++) {
+        const float* side = view->sides[i];
+        if (side[0] * centre[0] + side[1] * centre[1] + side[2] * centre[2] + side[3] < -radius) {
+            return true;
+        }
     }
-    const float along = at[3] + radius * stretch[3];
-    return fabsf(at[0]) > along + radius * stretch[0] || fabsf(at[1]) > along + radius * stretch[1];
+    return false;
 }
 
-/// Which side of its model an object shows.
+/// Which side of its model an object shows: the pictures are from the first axis on, each an eighth of a circle further
+/// toward the third.
 ///
 /// @param object  The object.
 /// @param toward  From it to the camera, east and south.
 /// @return The side's number.
 static uint32_t side_of(const WSModStandIn* object, const float toward[2]) {
-    const float along_first = toward[0] * object->east[0] + toward[1] * object->south[0];
-    const float along_third = toward[0] * object->east[1] + toward[1] * object->south[1];
-    constexpr float circle = 6.2831853f;
-    const float sides = atan2f(along_third, along_first) / circle * WSMOD_PICTURE_SIDES;
-    return (uint32_t)(lroundf(sides) + WSMOD_PICTURE_SIDES) % WSMOD_PICTURE_SIDES;
+    static_assert(WSMOD_PICTURE_SIDES == 8);
+    constexpr float half_a_side = 0.41421356f; // the tangent of a sixteenth of a circle
+    const float first = toward[0] * object->east[0] + toward[1] * object->south[0];
+    const float third = toward[0] * object->east[1] + toward[1] * object->south[1];
+    if (fabsf(third) <= half_a_side * fabsf(first)) {
+        return first >= 0.0f ? 0 : 4;
+    }
+    if (fabsf(first) <= half_a_side * fabsf(third)) {
+        return third >= 0.0f ? 2 : 6;
+    }
+    if (first >= 0.0f) {
+        return third >= 0.0f ? 1 : 7;
+    }
+    return third >= 0.0f ? 3 : 5;
 }
 
-/// Whether the picture of an object is hidden behind something.
+/// Works out the room an object's picture takes, whichever way it is seen.
+///
+/// @param object  The object.
+/// @param min     Receives its smallest corner, in the world.
+/// @param max     And its largest.
+static void picture_room(const WSModStandIn* object, float min[3], float max[3]) {
+    const float reaches[3] = {object->half, 0.0f, object->half};
+    for (size_t c = 0; c < 3; c++) {
+        min[c] = object->foot[c] - reaches[c];
+        max[c] = object->foot[c] + reaches[c];
+    }
+    max[1] += object->height;
+}
+
+/// Whether an object is hidden behind something, by the room its stand-in takes.
 ///
 /// @param view    How it is seen.
 /// @param object  The object.
 /// @return True if nothing of it can show.
 static bool is_hidden(const WSModStandInView* view, const WSModStandIn* object) {
-    const float* foot = object->foot;
-    const float min[3] = {foot[0] - object->half, foot[1], foot[2] - object->half};
-    const float max[3] = {foot[0] + object->half, foot[1] + object->height, foot[2] + object->half};
+    if (object->kind >= WSMOD_PICTURE_KINDS) {
+        return view->hidden(view->scene, object->body.min, object->body.max);
+    }
+    float min[3];
+    float max[3];
+    picture_room(object, min, max);
     return view->hidden(view->scene, min, max);
 }
 
-/// Those near enough, in the picture, not hidden, and not all there in the game's own way.
-size_t wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* objects, const size_t count,
-                              WSModStandInDrawn* drawn, const size_t room) {
-    size_t written = 0;
-    for (size_t i = 0; i < count && written < room; i++) {
+/// How much of a stand-in there is.
+///
+/// @param view    How it is seen.
+/// @param object  The object.
+/// @param centre  Its centre, relative to the middle.
+/// @return From 0, none, to 1.
+static float opacity_of(const WSModStandInView* view, const WSModStandIn* object, const float centre[3]) {
+    float apart = 0.0f;
+    for (size_t c = 0; c < 3; c++) {
+        apart += (centre[c] - view->eye[c]) * (centre[c] - view->eye[c]);
+    }
+    const float radii = sqrtf(apart) / object->body.radius;
+    if (radii >= GONE_RADII) {
+        return 0.0f;
+    }
+    // whole until the game's own is half there: two halves over each other would let some of the land through
+    const float left = 2.0f - 2.0f * view->solid(&object->body);
+    const float by_size = (GONE_RADII - radii) / (GONE_RADII - WHOLE_RADII);
+    const float least = left < by_size ? left : by_size;
+    return least < 1.0f ? least : 1.0f;
+}
+
+/// Adds a picture.
+///
+/// @param view     How it is seen.
+/// @param object   The object.
+/// @param opacity  How much of it there is.
+/// @param drawn    To these; there is room.
+static void add_picture(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
+                        WSModStandInsDrawn* drawn) {
+    const float* middle = view->middle;
+    const float foot[3] = {object->foot[0] - middle[0], object->foot[1] - middle[1], object->foot[2] - middle[2]};
+    const float toward[2] = {view->eye[0] - foot[0], view->eye[2] - foot[2]};
+    const WSModStandInDrawn one = {
+            .foot = {foot[0], foot[1], foot[2]}, .height = object->height, .half = object->half,
+            .picture = (float)(object->kind * WSMOD_PICTURE_SIDES + side_of(object, toward)), .opacity = opacity,
+            .faces_up = object->faces_up, .tint = {object->tint[0], object->tint[1], object->tint[2]},
+        };
+    drawn->pictures[drawn->picture_count] = one;
+    drawn->picture_count++;
+}
+
+/// Adds a simple shape.
+///
+/// @param view     How it is seen.
+/// @param object   The object.
+/// @param opacity  How much of it there is.
+/// @param drawn    To these; there is room.
+static void add_simple(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
+                       WSModStandInsDrawn* drawn) {
+    WSModSimpleDrawn* one = &drawn->simple[drawn->simple_count];
+    memset(one, 0, sizeof *one);
+    for (size_t c = 0; c < 3; c++) {
+        one->at[c] = object->at[c] - view->middle[c];
+    }
+    one->scale = object->scale;
+    memcpy(one->turn, object->turn, sizeof one->turn);
+    memcpy(one->tint, object->tint, sizeof one->tint);
+    one->opacity = opacity;
+    one->kind = (float)(object->kind - WSMOD_PICTURE_KINDS);
+    one->off = object->body.radius * OFF_RADII;
+    drawn->simple_count++;
+}
+
+/// Those near enough, large enough, in the picture, not hidden, and not all there in the game's own way.
+void wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* objects, const size_t count,
+                            WSModStandInsDrawn* drawn) {
+    for (size_t i = 0; i < count; i++) {
         const WSModStandIn* object = &objects[i];
         const float centre[3] = {
                 object->body.centre[0] - view->middle[0], object->body.centre[1] - view->middle[1],
@@ -113,20 +236,92 @@ size_t wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* 
             out_of_picture(view, centre, object->body.radius)) {
             continue;
         }
-        // whole until the game's own is half there: two halves over each other would let some of the land through
-        const float opacity = fminf(2.0f - 2.0f * view->solid(&object->body), 1.0f);
+        const float opacity = opacity_of(view, object, centre);
         if (!(opacity > 0.0f) || is_hidden(view, object)) {
             continue;
         }
-        const float toward[2] = {view->eye[0] - centre[0], view->eye[2] - centre[2]};
-        const WSModStandInDrawn one = {
-                .foot = {centre[0], object->foot[1] - view->middle[1], centre[2]}, .height = object->height,
-                .half = object->half, .picture = (float)(object->kind * WSMOD_PICTURE_SIDES + side_of(object, toward)),
-                .opacity = opacity, .faces_up = object->faces_up,
-                .tint = {object->tint[0], object->tint[1], object->tint[2]},
-            };
-        drawn[written] = one;
-        written++;
+        if (object->kind >= WSMOD_PICTURE_KINDS) {
+            if (drawn->simple_count < WSMOD_MOST_STAND_INS) {
+                add_simple(view, object, opacity, drawn);
+            }
+        }
+        else if (drawn->picture_count < WSMOD_MOST_STAND_INS) {
+            add_picture(view, object, opacity, drawn);
+        }
     }
-    return written;
+}
+
+/// Which block of its square an object is in, by its place.
+///
+/// @param object  The object.
+/// @return The block's number.
+static size_t block_of(const WSModStandIn* object) {
+    constexpr float side = (float)WSMOD_SQUARE_M / WSMOD_BLOCKS_ACROSS;
+    const int32_t column = (int32_t)floorf(object->at[0] / side);
+    const int32_t row = (int32_t)floorf(object->at[2] / side);
+    // the world's middle is a corner of a square, so these count on from there
+    return (size_t)((row & (WSMOD_BLOCKS_ACROSS - 1)) * WSMOD_BLOCKS_ACROSS + (column & (WSMOD_BLOCKS_ACROSS - 1)));
+}
+static_assert((WSMOD_BLOCKS_ACROSS & (WSMOD_BLOCKS_ACROSS - 1)) == 0, "the numbers above wrap round by bits");
+
+/// Compares two objects for qsort by their blocks.
+///
+/// @param a  A WSModStandIn.
+/// @param b  Another.
+/// @return Below 0 if the first comes first.
+static int compare_blocks(const void* a, const void* b) {
+    return (int)block_of(a) - (int)block_of(b);
+}
+
+/// Sorts them, then goes through each block's.
+void wsmod_stand_ins_sort(WSModStandIn* objects, const size_t count,
+                          WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS]) {
+    memset(blocks, 0, WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS * sizeof *blocks);
+    if (count == 0) {
+        return;
+    }
+    qsort(objects, count, sizeof *objects, compare_blocks);
+    for (size_t i = 0; i < count; i++) {
+        const WSModStandIn* object = &objects[i];
+        WSModStandInBlock* block = &blocks[block_of(object)];
+        float min[3];
+        float max[3];
+        picture_room(object, min, max);
+        for (size_t c = 0; c < 3; c++) {
+            min[c] = fminf(min[c], object->body.min[c]);
+            max[c] = fmaxf(max[c], object->body.max[c]);
+            block->min[c] = block->count == 0 ? min[c] : fminf(block->min[c], min[c]);
+            block->max[c] = block->count == 0 ? max[c] : fmaxf(block->max[c], max[c]);
+        }
+        block->first = block->count == 0 ? i : block->first;
+        block->count++;
+    }
+}
+
+/// Whether a box is outside the picture: all of it is, on one side.
+///
+/// @param view  How it is seen.
+/// @param min   Its smallest corner, in the world.
+/// @param max   Its largest.
+/// @return True if so.
+static bool box_out_of_picture(const WSModStandInView* view, const float min[3], const float max[3]) {
+    for (size_t i = 0; i < 5; i++) {
+        const float* side = view->sides[i];
+        float inside = side[3]; // of the corner that is furthest in
+        for (size_t c = 0; c < 3; c++) {
+            inside += side[c] * ((side[c] > 0.0f ? max[c] : min[c]) - view->middle[c]);
+        }
+        if (inside < 0.0f) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The cheap questions first.
+bool wsmod_stand_in_block_shows(const WSModStandInView* view, const WSModStandInBlock* block) {
+    const float x = fmaxf(fmaxf(block->min[0] - view->middle[0], view->middle[0] - block->max[0]), 0.0f);
+    const float z = fmaxf(fmaxf(block->min[2] - view->middle[2], view->middle[2] - block->max[2]), 0.0f);
+    return block->count > 0 && x * x + z * z <= view->far_m * view->far_m &&
+        !box_out_of_picture(view, block->min, block->max) && !view->hidden(view->scene, block->min, block->max);
 }

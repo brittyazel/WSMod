@@ -21,8 +21,8 @@
 #include <string.h>
 
 #define DESCRIPTION \
-    "# Off by default: an experiment, and only with distance_render on. Trees stand on the land behind the view\n" \
-    "# distance too, as simple pictures that are made from the game's own files while a world loads\n"
+    "# Off by default: an experiment, and only with distance_render on. Trees and rocks stand on the land behind\n" \
+    "# the view distance too, as simple stand-ins that are made from the game's own files while a world loads\n"
 
 #define OFF_SWITCH_PATH "wsmod\\lod_off"
 
@@ -33,7 +33,7 @@ static bool g_can_draw; ///< All is there to draw with.
 ///
 /// @param land  What they are drawn on.
 static void draw(const WSModFarView* land) {
-    static WSModStandInDrawn drawn[WSMOD_MOST_STAND_INS]; // only the thread's that renders
+    static WSModStandInsDrawn drawn; // 0.9 MB, only the thread's that renders
     if (!g_can_draw || g_off_switch.on) {
         return;
     }
@@ -44,13 +44,12 @@ static void draw(const WSModFarView* land) {
     memcpy(view.middle, land->constants->middle, sizeof view.middle);
     memcpy(view.eye, land->constants->eye, sizeof view.eye);
     memcpy(view.to_clip, land->constants->to_clip, sizeof view.to_clip);
-    const size_t count = wsmod_stand_ins_choose(&view, drawn);
-    if (count > 0) {
-        wsmod_stand_in_draw(land, drawn, count);
-    }
+    wsmod_stand_in_view_sides(&view);
+    wsmod_stand_ins_choose(&view, &drawn);
+    wsmod_stand_in_draw(land, &drawn);
 }
 
-/// At the end of each frame: looks for the off switch, and makes the pictures of a kind that was read.
+/// At the end of each frame: looks for the off switch, and finishes the kinds that were read.
 ///
 /// @param swap_chain  Unused.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {

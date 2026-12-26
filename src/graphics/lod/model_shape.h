@@ -48,6 +48,8 @@ typedef struct {
     uint32_t index_count;
     uint32_t part_count;
     WSModModelPart parts[WSMOD_MODEL_PARTS];
+    float min[3]; ///< Its box.
+    float max[3];
     float low; ///< How low and how high it reaches...
     float high;
     float wide; ///< ...and how far from its middle to the side, any way it is turned.

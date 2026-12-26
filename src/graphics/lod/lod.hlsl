@@ -1,4 +1,5 @@
-// lod.hlsl - draws the stand-ins on the far land: flat pictures that stand upright and face the camera (see stand_in.h)
+// lod.hlsl - draws the stand-ins on the far land: flat pictures that stand upright and face the camera, and simple
+// shapes (see stand_in.h)
 //
 // Build: tools/build_shaders.py
 //
@@ -10,6 +11,7 @@
 
 Buffer<float4> stand_ins : register(t27); // laid out as WSModStandInDrawn (stand_in.h)
 Texture2DArray<float4> pictures : register(t28); // their colours times how much of a pixel they cover, and that
+Buffer<float4> shapes : register(t28); // in the simple shapes' draw: laid out as WSModSimpleShape (simple_shape.h)
 
 static const float SUN_AROUND = 0.3; // the sun lights them a little past the edge of its side
 static const float LEAST_COVER = 0.25; // a pixel less of which is covered than this has nothing
@@ -23,6 +25,19 @@ struct Pixel {
     nointerpolation float2 kind : TEXCOORD3; // its opacity, and how much it faces up
     nointerpolation float2 toward : TEXCOORD4; // from it to the camera, along the ground
 };
+
+// Whether the detailed world is before a pixel, or less than so many metres behind it.
+bool behind_world(float4 position, float metres) {
+    const float depth = world_depth.Load(int3(position.xy, 0));
+    return depth < 1 && metres_along(depth) < metres_along(position.z) + metres;
+}
+
+// The light on something that faces a way.
+float3 light_on(float3 way) {
+    const float3 normal = in_light(way);
+    const float lit = saturate((dot(normal, to_sun.xyz) + SUN_AROUND) / (1 + SUN_AROUND));
+    return sky_light(normal) * WSMOD_MATERIAL_SKY + sun.rgb * lit * WSMOD_MATERIAL_SUN;
+}
 
 // The corners of a picture.
 Pixel stand_in_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
@@ -46,8 +61,7 @@ Pixel stand_in_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
 float4 stand_in_ps(Pixel pixel) : SV_Target {
     const float2 across = ddx(pixel.picture.xy);
     const float2 down = ddy(pixel.picture.xy);
-    const float depth = world_depth.Load(int3(pixel.position.xy, 0));
-    [branch] if (depth < 1 && metres_along(depth) < metres_along(pixel.position.z)) { // behind the detailed world
+    [branch] if (behind_world(pixel.position, 0)) {
         discard;
         return 0;
     }
@@ -58,11 +72,61 @@ float4 stand_in_ps(Pixel pixel) : SV_Target {
 
     const float side = pixel.picture.x * 2 - 1;
     const float front = sqrt(saturate(1 - side * side));
-    const float3 normal = in_light(normalize(float3(pixel.toward.y * side + pixel.toward.x * front, pixel.kind.y,
-                                                    -pixel.toward.x * side + pixel.toward.y * front)));
-    const float lit = saturate((dot(normal, to_sun.xyz) + SUN_AROUND) / (1 + SUN_AROUND));
-    const float3 light = sky_light(normal) * WSMOD_MATERIAL_SKY + sun.rgb * lit * WSMOD_MATERIAL_SUN;
-    const float3 color = seen.rgb / seen.a * pixel.tint * 2 * light;
+    const float3 normal = normalize(float3(pixel.toward.y * side + pixel.toward.x * front, pixel.kind.y,
+                                           -pixel.toward.x * side + pixel.toward.y * front));
+    const float3 color = seen.rgb / seen.a * pixel.tint * 2 * light_on(normal);
     const float left = land_left(length(pixel.place.xz));
     return float4(hazy(color, pixel.position, pixel.place), saturate(seen.a * COVER) * pixel.kind.x * left);
+}
+
+struct SimplePixel {
+    float4 position : SV_Position;
+    float3 place : TEXCOORD0; // relative to the middle
+    float3 normal : TEXCOORD1; // in the world
+    float3 color : TEXCOORD2;
+    nointerpolation float opacity : TEXCOORD3;
+    nointerpolation float off : TEXCOORD4; // how far the surface can be from the real one's
+    nointerpolation float two_sided : TEXCOORD5; // 1 if both sides show
+};
+
+// Turns a direction as an object is turned.
+//
+// turn  How: a quaternion.
+float3 turned(float4 turn, float3 way) {
+    return way + 2 * cross(turn.xyz, cross(turn.xyz, way) + turn.w * way);
+}
+
+// The corners of a simple shape.
+SimplePixel simple_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
+    const float4 at = stand_ins.Load(number * WSMOD_SIMPLE_DRAWN_ROWS);
+    const float4 turn = stand_ins.Load(number * WSMOD_SIMPLE_DRAWN_ROWS + 1);
+    const float4 tint = stand_ins.Load(number * WSMOD_SIMPLE_DRAWN_ROWS + 2);
+    const float4 kind = stand_ins.Load(number * WSMOD_SIMPLE_DRAWN_ROWS + 3);
+    const uint corner = (uint(kind.x) * WSMOD_SIMPLE_TRIANGLES * 3 + id) * WSMOD_SIMPLE_ROWS;
+    SimplePixel result;
+    const float4 of_shape = shapes.Load(corner);
+    result.place = at.xyz + at.w * turned(turn, of_shape.xyz);
+    result.two_sided = of_shape.w;
+    result.off = kind.y;
+    result.normal = turned(turn, shapes.Load(corner + 1).xyz);
+    result.color = shapes.Load(corner + 2).rgb * tint.rgb * 2;
+    result.opacity = tint.a;
+    const float4 place = float4(result.place, 1);
+    const float along = dot(to_clip[3], place);
+    result.position = float4(dot(to_clip[0], place), dot(to_clip[1], place), along * view.z + view.w, along);
+    return result;
+}
+
+// A simple shape, lit as it lies. The side of a surface that faces in is not drawn, as the game does not: at the
+// outline it showed through as dark specks. Where the real one is there already that is seen, not both by turns.
+//
+// clockwise  The corners go round with the clock, as seen: this is the side that faces in.
+float4 simple_ps(SimplePixel pixel, bool clockwise : SV_IsFrontFace) : SV_Target {
+    [branch] if ((clockwise && pixel.two_sided == 0) || behind_world(pixel.position, pixel.off)) {
+        discard;
+        return 0;
+    }
+    const float3 facing = clockwise ? -pixel.normal : pixel.normal;
+    const float3 color = pixel.color * light_on(normalize(facing));
+    return float4(hazy(color, pixel.position, pixel.place), pixel.opacity * land_left(length(pixel.place.xz)));
 }

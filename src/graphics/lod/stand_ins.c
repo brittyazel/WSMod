@@ -7,6 +7,7 @@
 
 #include "model_pictures.h"
 #include "placed_models.h"
+#include "simple_shapes.h"
 
 #include "../../platform/game/game_file.h"
 #include "../../platform/game/map_squares.h"
@@ -16,6 +17,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+/// Kinds are numbered in two ranges: those that are pictures, then those that are simple shapes.
+#define ALL_KINDS (WSMOD_PICTURE_KINDS + WSMOD_SIMPLE_KINDS)
+
 /// How large a texture is, as it is read.
 static constexpr size_t TEXTURE_BYTES = (size_t)WSMOD_MODEL_TEXTURE_SIDE * WSMOD_MODEL_TEXTURE_SIDE * 4;
 
@@ -23,16 +27,18 @@ static constexpr size_t TEXTURE_BYTES = (size_t)WSMOD_MODEL_TEXTURE_SIDE * WSMOD
 typedef struct {
     size_t count;
     size_t room;
-    WSModStandIn* objects;
+    WSModStandIn* objects; ///< In the order of their blocks.
+    WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
 } Square;
 
 // only the thread that reads uses these
-static uint16_t g_names[WSMOD_MODEL_KINDS][WSMOD_MODEL_NAME_MAX];
-static WSModModelReach g_reaches[WSMOD_MODEL_KINDS]; ///< Not known how high: there is nothing to draw of that kind.
-static size_t g_kinds;
-static uint32_t g_asked_for[WSMOD_MODEL_KINDS]; ///< When each kind last came up, counted in kinds asked for.
+static uint16_t g_names[ALL_KINDS][WSMOD_MODEL_NAME_MAX];
+static uint32_t g_marks[ALL_KINDS]; ///< Worked out of each name, to find it faster.
+static WSModModelReach g_reaches[ALL_KINDS]; ///< Not known how high: there is nothing to draw of that kind.
+static size_t g_counts[2]; ///< How many numbers of each range were given out; the second is the simple shapes'.
+static uint32_t g_asked_for[ALL_KINDS]; ///< When each kind last came up, counted in kinds asked for.
 static uint32_t g_asked;
-static WSModModelKind* g_pending[WSMOD_MODEL_KINDS]; ///< Those whose textures are still to be read.
+static WSModModelKind* g_pending[ALL_KINDS]; ///< Those whose textures are still to be read.
 
 /// A texture as it was read. Most models of a kind of tree share theirs, and come one after another.
 typedef struct {
@@ -43,16 +49,16 @@ typedef struct {
 static Kept g_kept[16];
 static uint32_t g_reads;
 
-static volatile LONG g_users[WSMOD_MODEL_KINDS]; ///< How many objects there are of each kind; both threads count.
-static volatile LONG g_unfinished; ///< How many kinds were read and do not have their pictures; both threads count.
+static volatile LONG g_users[ALL_KINDS]; ///< How many objects there are of each kind; both threads count.
+static volatile LONG g_unfinished; ///< How many kinds were read and are not finished; both threads count.
 
 static SRWLOCK g_lock = SRWLOCK_INIT;
 // under the lock
-static WSModModelKind* g_fresh[WSMOD_MODEL_KINDS]; ///< Those read whose pictures are to be drawn.
-static bool g_outdated[WSMOD_MODEL_KINDS]; ///< The pictures of these numbers are not to be used any more.
+static WSModModelKind* g_fresh[ALL_KINDS]; ///< Those read that are to be put on the graphics card.
+static bool g_outdated[ALL_KINDS]; ///< What there is of these numbers is not to be used any more.
 
 // only the thread that renders uses these
-static bool g_ready[WSMOD_MODEL_KINDS];
+static bool g_ready[ALL_KINDS];
 static Square* g_squares[WSMOD_SQUARES];
 
 /// Finds a texture among those kept, or reads it in place of the one longest not used.
@@ -125,7 +131,7 @@ static WSModModelKind* read_kind(const uint16_t* name) {
     return kind;
 }
 
-/// Gives back a kind whose pictures are not drawn any more.
+/// Gives back a kind that is finished, or not needed any more.
 ///
 /// @param kind  It, or nullptr.
 static void give_up(WSModModelKind* kind) {
@@ -138,19 +144,22 @@ static void give_up(WSModModelKind* kind) {
 /// Finds a number for a new kind of model. Of those that no object has any more the one that has not come up for
 /// longest is given up for it.
 ///
-/// @return It, or WSMOD_MODEL_KINDS if there is none (logged once).
-static size_t free_number() {
-    if (g_kinds < WSMOD_MODEL_KINDS) {
-        g_kinds++;
-        return g_kinds - 1;
+/// @param simple  It is to be a simple shape.
+/// @return It, or ALL_KINDS if there is none (logged once).
+static size_t free_number(const bool simple) {
+    const size_t first = simple ? WSMOD_PICTURE_KINDS : 0;
+    const size_t room = simple ? WSMOD_SIMPLE_KINDS : WSMOD_PICTURE_KINDS;
+    if (g_counts[simple] < room) {
+        g_counts[simple]++;
+        return first + g_counts[simple] - 1;
     }
-    size_t oldest = WSMOD_MODEL_KINDS;
-    for (size_t i = 0; i < WSMOD_MODEL_KINDS; i++) {
-        if (g_users[i] == 0 && (oldest == WSMOD_MODEL_KINDS || g_asked_for[i] < g_asked_for[oldest])) {
+    size_t oldest = ALL_KINDS;
+    for (size_t i = first; i < first + room; i++) {
+        if (g_users[i] == 0 && (oldest == ALL_KINDS || g_asked_for[i] < g_asked_for[oldest])) {
             oldest = i;
         }
     }
-    if (oldest < WSMOD_MODEL_KINDS) {
+    if (oldest < ALL_KINDS) {
         give_up(g_pending[oldest]);
         g_pending[oldest] = nullptr;
         return oldest;
@@ -158,33 +167,52 @@ static size_t free_number() {
     static bool said;
     if (!said) {
         said = true;
-        wsmod_log("lod: more than %d kinds of models are around: the others have no stand-ins", WSMOD_MODEL_KINDS);
+        wsmod_log("lod: more than %zu kinds of %s are around: the others have no stand-ins", room,
+                  simple ? "simple shapes" : "pictures");
     }
-    return WSMOD_MODEL_KINDS;
+    return ALL_KINDS;
+}
+
+/// Works a number out of a name, whatever the size of its letters, that hardly another has.
+///
+/// @param name  The name, with an end.
+/// @return It.
+static uint32_t mark_of(const uint16_t* name) {
+    uint32_t mark = 2166136261u;
+    for (; *name != 0; name++) {
+        const uint16_t small = *name >= 'A' && *name <= 'Z' ? (uint16_t)(*name + ('a' - 'A')) : *name;
+        mark = (mark ^ small) * 16777619u;
+    }
+    return mark;
 }
 
 /// Finds the kind an object is of; reads its model if it is new.
 ///
 /// @param name  Its file.
 /// @param type  What type of object it is.
-/// @return Its number, or WSMOD_MODEL_KINDS if there is no room for it.
+/// @return Its number, or ALL_KINDS if there is no room for it.
 static size_t kind_of(const uint16_t* name, const WSModObjectType* type) {
     g_asked++;
-    for (size_t i = 0; i < g_kinds; i++) {
-        if (_wcsicmp((const wchar_t*)g_names[i], (const wchar_t*)name) == 0) {
+    const uint32_t mark = mark_of(name);
+    const size_t first = type->solid ? WSMOD_PICTURE_KINDS : 0;
+    for (size_t i = first; i < first + g_counts[type->solid]; i++) {
+        if (g_marks[i] == mark && _wcsicmp((const wchar_t*)g_names[i], (const wchar_t*)name) == 0) {
             g_asked_for[i] = g_asked;
             return i;
         }
     }
-    const size_t number = free_number();
-    if (number == WSMOD_MODEL_KINDS) {
+    const size_t number = free_number(type->solid);
+    if (number == ALL_KINDS) {
         return number;
     }
     g_asked_for[number] = g_asked;
+    g_marks[number] = mark;
     wcsncpy((wchar_t*)g_names[number], (const wchar_t*)name, WSMOD_MODEL_NAME_MAX - 1);
     WSModModelKind* kind = read_kind(name);
     WSModModelReach reach = {};
-    if (kind && kind->shape.wide < type->most_times_wider * (kind->shape.high - kind->shape.low)) {
+    if (kind && (type->solid || kind->shape.wide < type->most_times_wider * (kind->shape.high - kind->shape.low))) {
+        memcpy(reach.min, kind->shape.min, sizeof reach.min);
+        memcpy(reach.max, kind->shape.max, sizeof reach.max);
         reach.low = kind->shape.low;
         reach.high = kind->shape.high;
         reach.wide = kind->shape.wide;
@@ -195,7 +223,7 @@ static size_t kind_of(const uint16_t* name, const WSModObjectType* type) {
         wsmod_model_kind_free(kind);
     }
     g_reaches[number] = reach;
-    // the pictures there are of another kind's
+    // what is there is of another kind
     AcquireSRWLockExclusive(&g_lock);
     give_up(g_fresh[number]);
     g_fresh[number] = nullptr;
@@ -212,7 +240,7 @@ static size_t kind_of(const uint16_t* name, const WSModObjectType* type) {
 static void add_object(void* context, const uint16_t* file, const WSModModelPlace* place) {
     Square* square = context;
     const size_t kind = kind_of(file, place->type);
-    if (kind == WSMOD_MODEL_KINDS || !(g_reaches[kind].high > g_reaches[kind].low)) {
+    if (kind == ALL_KINDS || !(g_reaches[kind].high > g_reaches[kind].low)) {
         return;
     }
     if (square->count == square->room) {
@@ -229,34 +257,53 @@ static void add_object(void* context, const uint16_t* file, const WSModModelPlac
     InterlockedIncrement(&g_users[kind]);
 }
 
-/// Logs, once, that every kind of model around has been read.
+/// Logs, once, that every kind of model around has been read. There is nothing that waits.
 static void say_all() {
     static bool said;
-    for (size_t i = 0; i < g_kinds; i++) {
-        if (said || g_pending[i]) {
-            return;
-        }
-    }
     LONG objects = 0;
-    size_t kinds = 0;
-    for (size_t i = 0; i < g_kinds; i++) {
+    size_t kinds[2] = {};
+    for (size_t i = 0; i < ALL_KINDS && !said; i++) {
         objects += g_users[i];
-        kinds += g_users[i] > 0;
+        kinds[i >= WSMOD_PICTURE_KINDS] += g_users[i] > 0;
     }
-    said = true;
-    wsmod_log("lod: %ld objects of %zu kinds around have stand-ins", objects, kinds);
+    if (objects > 0) {
+        said = true;
+        wsmod_log("lod: %ld objects around have stand-ins: %zu kinds as pictures, %zu as simple shapes", objects,
+                  kinds[0], kinds[1]);
+    }
 }
 
-/// Reads the textures of the first kind that waits for them (see WSModSquareReader).
+/// Makes a solid kind's simple shape, and gives back the textures it was coloured with.
+///
+/// @param number  The kind's number, for the log.
+/// @param kind    The kind.
+static void make_simple(const size_t number, WSModModelKind* kind) {
+    kind->simple = malloc(sizeof *kind->simple);
+    if (kind->simple &&
+        !wsmod_simple_shape_make(&kind->shape, kind->textures, WSMOD_MODEL_TEXTURE_SIDE, kind->simple)) {
+        wsmod_log("lod: %ls has no stand-in: it cannot be made simple", (const wchar_t*)g_names[number]);
+        free(kind->simple);
+        kind->simple = nullptr;
+    }
+    for (size_t i = 0; i < WSMOD_MODEL_PARTS * WSMOD_MODEL_LAYERS; i++) {
+        uint8_t** texture = &kind->textures[i / WSMOD_MODEL_LAYERS][i % WSMOD_MODEL_LAYERS];
+        free(*texture);
+        *texture = nullptr;
+    }
+}
+
+/// Reads the textures of the first kind that waits for them, and makes its simple shape if it gets one (see
+/// WSModSquareReader).
 ///
 /// @return False if none does.
 static bool read_textures() {
     size_t number = 0;
-    while (number < g_kinds && !g_pending[number]) {
+    while (number < ALL_KINDS && !g_pending[number]) {
         number++;
     }
-    if (number == g_kinds) {
+    if (number == ALL_KINDS) {
         forget_textures();
+        say_all();
         return false;
     }
     WSModModelKind* kind = g_pending[number];
@@ -267,10 +314,12 @@ static bool read_textures() {
             kind->textures[part][i] = texture[0] != 0 ? read_texture(texture) : nullptr;
         }
     }
+    if (number >= WSMOD_PICTURE_KINDS) {
+        make_simple(number, kind);
+    }
     AcquireSRWLockExclusive(&g_lock);
     g_fresh[number] = kind;
     ReleaseSRWLockExclusive(&g_lock);
-    say_all();
     return true;
 }
 
@@ -288,6 +337,9 @@ static void* read_square(const void* file, const size_t size, const WSModSquare 
     if (square && square->count == 0) {
         free(square);
         return nullptr;
+    }
+    if (square) {
+        wsmod_stand_ins_sort(square->objects, square->count, square->blocks);
     }
     return square;
 }
@@ -324,8 +376,16 @@ static void put_square(const size_t place, [[maybe_unused]] const WSModSquare nu
     g_squares[place] = made;
 }
 
+/// Makes what the stand-ins are kept in.
+///
+/// @param context  The game's immediate context.
+/// @return False if it cannot be made (logged).
+static bool start(ID3D11DeviceContext* context) {
+    return wsmod_model_pictures_make(context) && wsmod_simple_shapes_make(context);
+}
+
 static const WSModSquareReader READER = {
-        .start = wsmod_model_pictures_make, .read = read_square, .drop = drop_square, .put = put_square,
+        .start = start, .read = read_square, .drop = drop_square, .put = put_square,
         .clear = clear_square, .read_more = read_textures,
     };
 
@@ -334,26 +394,44 @@ bool wsmod_stand_ins_read() {
     return wsmod_picture_file_known() && wsmod_map_squares_read_for(&READER);
 }
 
-/// One kind a frame: it takes eight pictures.
+/// Puts a kind that was read on the graphics card.
+///
+/// @param number  Its number.
+/// @param kind    It.
+/// @return False if there is nothing to draw of it.
+static bool finish(const size_t number, const WSModModelKind* kind) {
+    if (number < WSMOD_PICTURE_KINDS) {
+        return wsmod_model_pictures_draw(number, kind);
+    }
+    if (kind->simple) {
+        wsmod_simple_shapes_put(number - WSMOD_PICTURE_KINDS, kind->simple);
+    }
+    return kind->simple != nullptr;
+}
+
+/// One kind of picture a frame, as it takes eight of them, and all the simple shapes.
 void wsmod_stand_ins_frame() {
-    WSModModelKind* kind = nullptr;
-    size_t number = 0;
+    WSModModelKind* taken[ALL_KINDS] = {};
+    bool any_picture = false;
     AcquireSRWLockExclusive(&g_lock);
-    for (size_t i = 0; i < WSMOD_MODEL_KINDS; i++) {
+    for (size_t i = 0; i < ALL_KINDS; i++) {
         if (g_outdated[i]) {
             g_outdated[i] = false;
             g_ready[i] = false;
         }
-        if (g_fresh[i] && !kind) {
-            number = i;
-            kind = g_fresh[i];
+        const bool is_picture = i < WSMOD_PICTURE_KINDS;
+        if (g_fresh[i] && !(is_picture && any_picture)) {
+            any_picture = any_picture || is_picture;
+            taken[i] = g_fresh[i];
             g_fresh[i] = nullptr;
         }
     }
     ReleaseSRWLockExclusive(&g_lock);
-    if (kind) {
-        g_ready[number] = wsmod_model_pictures_draw(number, kind);
-        give_up(kind);
+    for (size_t i = 0; i < ALL_KINDS; i++) {
+        if (taken[i]) {
+            g_ready[i] = finish(i, taken[i]);
+            give_up(taken[i]);
+        }
     }
 }
 
@@ -362,15 +440,18 @@ bool wsmod_stand_ins_loading() {
     return g_unfinished > 0;
 }
 
-/// From all squares.
-size_t wsmod_stand_ins_choose(WSModStandInView* view, WSModStandInDrawn* drawn) {
+/// From all squares, block by block.
+void wsmod_stand_ins_choose(WSModStandInView* view, WSModStandInsDrawn* drawn) {
     view->ready = g_ready;
-    size_t count = 0;
+    drawn->picture_count = 0;
+    drawn->simple_count = 0;
     for (size_t i = 0; i < WSMOD_SQUARES; i++) {
-        if (g_squares[i]) {
-            count += wsmod_choose_stand_ins(view, g_squares[i]->objects, g_squares[i]->count, &drawn[count],
-                                            WSMOD_MOST_STAND_INS - count);
+        const Square* square = g_squares[i];
+        for (size_t k = 0; square && k < sizeof square->blocks / sizeof square->blocks[0]; k++) {
+            const WSModStandInBlock* block = &square->blocks[k];
+            if (wsmod_stand_in_block_shows(view, block)) {
+                wsmod_choose_stand_ins(view, &square->objects[block->first], block->count, drawn);
+            }
         }
     }
-    return count;
 }

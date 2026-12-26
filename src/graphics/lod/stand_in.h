@@ -1,8 +1,8 @@
-// stand_in - which objects are drawn as pictures, and which picture each is
+// stand_in - which stand-ins are drawn, and how
 //
-// A model is drawn as a flat picture that stands upright and faces the camera. There is one of its kind from each
-// of WSMOD_PICTURE_SIDES sides, and the one nearest to how it is seen is taken. While the game's own model is there the
-// picture is not. Pure C (host-testable).
+// A solid object is drawn as a simple shape, where and as it stands. Any other is a flat picture that stands upright
+// and faces the camera. There is one of its kind from each of WSMOD_PICTURE_SIDES sides, and the one nearest to how it
+// is seen is taken. While the game's own model is there the picture is not. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -20,6 +20,8 @@
 
 /// How far a kind of model reaches (WSModModelShape).
 typedef struct {
+    float min[3];
+    float max[3];
     float low;
     float high;
     float wide;
@@ -33,9 +35,12 @@ typedef struct {
     float half; ///< ...and half how wide.
     float east[2]; ///< Its model's first and third axis along the ground: how far each points east and south.
     float south[2];
+    float at[3]; ///< Where its model's middle is, how that is turned and how large it is.
+    float turn[4];
+    float scale;
     float tint[3];
     float faces_up; ///< Its type's.
-    uint32_t kind;
+    uint32_t kind; ///< From WSMOD_PICTURE_KINDS on it is a simple shape.
 } WSModStandIn;
 
 /// One that is drawn, as lod.hlsl reads it.
@@ -50,6 +55,30 @@ typedef struct {
     float unused;
 } WSModStandInDrawn;
 static_assert(sizeof(WSModStandInDrawn) == WSMOD_STAND_IN_ROWS * 4 * sizeof(float));
+
+/// A simple shape that is drawn, as lod.hlsl reads it.
+typedef struct {
+    float at[3]; ///< Relative to the middle.
+    float scale;
+    float turn[4];
+    float tint[3];
+    float opacity;
+    float kind; ///< Its number among the simple shapes.
+    float off; ///< How far its surface can be from the real one's, in metres.
+    float unused[2];
+} WSModSimpleDrawn;
+static_assert(sizeof(WSModSimpleDrawn) == WSMOD_SIMPLE_DRAWN_ROWS * 4 * sizeof(float));
+
+/// How many of each are drawn at most.
+#define WSMOD_MOST_STAND_INS 8192
+
+/// Those that are drawn.
+typedef struct {
+    size_t picture_count;
+    size_t simple_count;
+    WSModStandInDrawn pictures[WSMOD_MOST_STAND_INS];
+    WSModSimpleDrawn simple[WSMOD_MOST_STAND_INS];
+} WSModStandInsDrawn;
 
 /// Tells whether a box is hidden behind something.
 ///
@@ -68,8 +97,16 @@ typedef struct {
     WSModObjectSolid* solid; ///< Tells how solid the game draws an object itself.
     WSModStandInHidden* hidden;
     const uint8_t* scene; ///< Handed to it.
-    const bool* ready; ///< For each kind whether it has its pictures.
+    const bool* ready; ///< For each kind whether it can be drawn.
+    /// The sides of the picture and what is behind the camera (wsmod_stand_in_view_sides): so many metres is a place
+    /// inside of each, by its way from the middle times the first three and the last one added.
+    float sides[5][4];
 } WSModStandInView;
+
+/// Call once the rest of a view is filled in, to work its sides out.
+///
+/// @param view  The view.
+void wsmod_stand_in_view_sides(WSModStandInView* view);
 
 /// Call to put an object into the world.
 ///
@@ -79,15 +116,39 @@ typedef struct {
 /// @return The object.
 [[nodiscard]] WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelReach* reach, uint32_t kind);
 
+/// How many blocks a square is divided into in each direction.
+#define WSMOD_BLOCKS_ACROSS 4
+
+/// The objects in a block of a square: what holds for the block need not be asked of each.
+typedef struct {
+    float min[3]; ///< The room they and their stand-ins take together, in the world.
+    float max[3];
+    size_t first; ///< Among the square's.
+    size_t count;
+} WSModStandInBlock;
+
+/// Call to sort a square's objects into blocks.
+///
+/// @param objects  The objects; their order changes.
+/// @param count    How many.
+/// @param blocks   Receives the blocks; some can be empty.
+void wsmod_stand_ins_sort(WSModStandIn* objects, size_t count,
+                          WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS]);
+
+/// Call to learn whether any of a block's stand-ins can be drawn.
+///
+/// @param view   How they are seen.
+/// @param block  The block.
+/// @return False if all are too far away, outside the picture or hidden.
+[[nodiscard]] bool wsmod_stand_in_block_shows(const WSModStandInView* view, const WSModStandInBlock* block);
+
 /// Call to choose from some objects those that are drawn.
 ///
 /// @param view     How they are seen.
 /// @param objects  The objects.
 /// @param count    How many.
-/// @param drawn    Receives those that are.
-/// @param room     For how many there is room.
-/// @return How many were written.
-[[nodiscard]] size_t wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* objects, size_t count,
-                                            WSModStandInDrawn* drawn, size_t room);
+/// @param drawn    Those that are, as far as there is room, are added to it.
+void wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* objects, size_t count,
+                            WSModStandInsDrawn* drawn);
 
 #endif
