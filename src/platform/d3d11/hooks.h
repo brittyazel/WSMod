@@ -194,6 +194,13 @@ void wsmod_d3d11_log_cost();
 /// @param first    The first vertex.
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, UINT count, UINT first);
 
+/// The game's DrawIndexedInstanced from the first index, corner and instance, without the hook: as wsmod_d3d11_draw.
+///
+/// @param context    The game's immediate context.
+/// @param count      How many indices, per instance.
+/// @param instances  How many instances.
+void wsmod_d3d11_draw_indexed_instanced(ID3D11DeviceContext* context, UINT count, UINT instances);
+
 /// The game's draw being made now, for a listener's before_draw and after_draw (on the thread that renders).
 ///
 /// @return The draw: which call, and its arguments. Only meaningful during those callbacks.

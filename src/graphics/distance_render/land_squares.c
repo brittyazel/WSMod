@@ -14,7 +14,8 @@ static constexpr int32_t MOST = 128;
 /// Counted from the middle of the world.
 WSModSquare wsmod_square_at(const float x, const float z) {
     const WSModSquare square = {
-            .column = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(x / WSMOD_SQUARE_M), .row = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(z / WSMOD_SQUARE_M),
+            .column = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(x / WSMOD_SQUARE_M),
+            .row = WSMOD_MIDDLE_SQUARE + (int32_t)floorf(z / WSMOD_SQUARE_M),
         };
     return square;
 }

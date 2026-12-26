@@ -11,9 +11,7 @@
 #include "object_fade.h"
 
 #include "../../platform/d3d11/hooks.h"
-#include "../../platform/d3d11/marks.h"
 #include "../../platform/files.h"
-#include "../../platform/game/render_stage.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
@@ -24,11 +22,6 @@
 
 #include <stdint.h>
 
-static constexpr uint32_t MARK_FAR_LAND = 1; ///< Noted on a shader that is one of LandLowPS's variants.
-static constexpr GUID SHADER_GUID = {
-        .Data1 = 0x6b1f42e9, .Data2 = 0x0c37, .Data3 = 0x4d8a, .Data4 = {0x91, 0x5e, 0x27, 0xd3, 0x48, 0xba, 0x06, 0xf1}
-    };
-
 /// The comment written above the [distance_render] line in a new settings.ini.
 #define DESCRIPTION \
     "# Off by default: an experiment. No wall of haze: the land goes on behind the view distance, roughly but\n" \
@@ -37,63 +30,38 @@ static constexpr GUID SHADER_GUID = {
 #define OFF_SWITCH_PATH "wsmod\\distance_render_off"
 
 static WSModFileSwitch g_off_switch;
-static bool g_land_known; ///< The code the far land needs is the build this knows.
-static bool g_device_ready; ///< The game's device is there, and the first one.
-static bool g_on; ///< In the world, and not switched off.
-static WSModD3D11MarkCache g_shader_cache; ///< Only touched on the thread that renders.
+static ID3D11DeviceContext* g_context; ///< The first device's; nullptr before, and once the game has made another.
+static bool g_land_known; ///< The far land's code is the build this knows, and all is there to draw it with.
 
-/// When the game makes a pixel shader: notes on it if it draws the far land.
+/// Has the haze, the far land and what stands on it as they are to be from the next frame on.
 ///
-/// @param device    Unused.
-/// @param bytecode  The bytecode the game passed to CreatePixelShader.
-/// @param size      Its size in bytes.
-/// @param shader    The shader.
-static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
-                              ID3D11PixelShader* shader) {
-    if (wsmod_is_far_land_shader(bytecode, size)) {
-        wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &SHADER_GUID, &MARK_FAR_LAND, sizeof MARK_FAR_LAND);
-    }
+/// @param on    The feature is not switched off, and the player is in the world.
+/// @param land  And there is land to be seen behind the view distance: ours, whole.
+static void set(const bool on, const bool land) {
+    wsmod_haze_hook_set(on, land);
+    wsmod_far_land_set(land);
+    wsmod_object_fade_set(land); // else the fade into the sky hides what is half there
 }
 
-/// Before each of the game's draws: the far land is drawn before the game's.
-///
-/// @param c  The game's immediate context.
-/// @return Our shader, or nullptr to draw with the game's.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (!g_on || !g_land_known) {
-        return nullptr;
-    }
-    uint32_t mark = 0; // for any other shader
-    (void)wsmod_d3d11_mark_drawn(&g_shader_cache, c, &SHADER_GUID, &mark, sizeof mark);
-    return mark == MARK_FAR_LAND ? wsmod_far_land_draw(c) : nullptr;
-}
-
-/// The world is lit and has all its haze: it is blended into the far land.
-static void haze_laid() {
-    if (g_on && g_device_ready) {
-        wsmod_far_land_blend();
-    }
-}
-
-/// At the end of each frame: looks for the off switch and whether the player is in the world, and sets the haze.
+/// At the end of each frame: looks for the off switch and whether the player is in the world, and has the land read.
 ///
 /// @param swap_chain  Unused.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
-    if (!g_device_ready) {
+    if (!g_context) {
         return;
     }
     const uint64_t now_ms = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("distance_render: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
-    const bool in_world = wsmod_world_player() != nullptr;
-    g_on = !g_off_switch.on && in_world;
-    const bool land = wsmod_far_land_frame_end(g_on);
-    if (!in_world) {
+    const bool on = !g_off_switch.on && wsmod_world_player() != nullptr;
+    if (on && g_land_known) {
+        wsmod_land_ground_update(g_context, wsmod_world_scene());
+    }
+    else {
         wsmod_land_ground_pause();
     }
-    wsmod_haze_hook_set(g_on, land);
-    wsmod_object_fade_set(g_on && land); // else the fade into the sky hides what is half there
+    set(on, wsmod_land_ground_ready());
 }
 
 /// When the game makes its device: what the far land is drawn with.
@@ -102,24 +70,21 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
 /// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_land_known = g_land_known && wsmod_far_land_init(device, immediate);
-    g_device_ready = true;
+    g_context = immediate;
 }
 
 /// When the game makes another device in place of the first: nothing is drawn with our shaders after this, so the haze
 /// is the game's again too.
 static void device_lost() {
-    g_device_ready = false;
-    g_on = false;
-    wsmod_haze_hook_set(false, false);
-    wsmod_object_fade_set(false);
+    g_context = nullptr;
+    set(false, false);
 }
 
 static const WSModD3D11Listener LISTENER = {
-        .device_made = device_made, .device_lost = device_lost, .pixel_shader_made = pixel_shader_made,
-        .before_draw = before_draw, .before_present = before_present,
+        .device_made = device_made, .device_lost = device_lost, .before_present = before_present,
     };
 
-/// Asks to be told about the game's device, and hooks the haze.
+/// Asks to be told about the game's device, and hooks the haze and the far land.
 ///
 /// @param settings  The section, which has no keys of its own.
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
@@ -132,8 +97,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     if (!wsmod_d3d11_listen("distance_render", &LISTENER) || !wsmod_haze_hook_install()) {
         return;
     }
-    // without that step the far land would begin in a line: then it stays the game's
-    g_land_known = wsmod_land_ground_known() && wsmod_render_stage_watch(WSMOD_STAGE_HAZE_LAID, haze_laid);
+    g_land_known = wsmod_land_ground_known() && wsmod_far_land_install();
     (void)wsmod_object_fade_install(); // else: as in the game
     wsmod_log("distance_render: on, a thin haze%s",
               g_land_known ? ", and the world goes over into the far land" : ", the far land is the game's");

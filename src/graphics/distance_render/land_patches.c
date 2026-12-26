@@ -7,7 +7,6 @@
 
 #include <math.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 /// The sides of the two kinds, in metres; the grid is that of the large ones.
@@ -16,89 +15,126 @@ static constexpr float LARGE_M = 128.0f;
 /// How many large ones the inner square reaches from the middle, and the outer one.
 static constexpr int32_t INNER = 8;
 static constexpr int32_t OUTER = 17;
-/// The land is nowhere higher or lower than the camera by more than this, in metres.
-static constexpr float MOST_HEIGHT_M = 2048.0f;
+/// Ground that is not known can lie as low or as high as a file can say, in metres.
+static constexpr float LOWEST_M = -WSMOD_LAND_LOWEST_M;
+static constexpr float HIGHEST_M = 65535.0f / WSMOD_HEIGHTS_A_METRE - WSMOD_LAND_LOWEST_M;
 
-/// Whether anything of a patch can be seen.
+/// The larger of two numbers. fmaxf is a call to a library, for what else it does with numbers that are none.
 ///
-/// @param view  What by.
-/// @param west  Its corner, relative to the middle.
-/// @param north The same.
-/// @param side  Its side.
-/// @return False if it is too near, too far away or behind the camera.
-static bool can_be_seen(const WSModPatchView* view, const float west, const float north, const float side) {
-    const float nearest_x = fmaxf(fmaxf(west, -(west + side)), 0.0f);
-    const float nearest_z = fmaxf(fmaxf(north, -(north + side)), 0.0f);
-    const float furthest_x = fmaxf(fabsf(west), fabsf(west + side));
-    const float furthest_z = fmaxf(fabsf(north), fabsf(north + side));
-    if (hypotf(nearest_x, nearest_z) > WSMOD_LAND_END_M || hypotf(furthest_x, furthest_z) < view->start) {
-        return false;
-    }
-    const float ahead_x = fmaxf((west - view->eye[0]) * view->forward[0],
-                                (west + side - view->eye[0]) * view->forward[0]);
-    const float ahead_z = fmaxf((north - view->eye[2]) * view->forward[2],
-                                (north + side - view->eye[2]) * view->forward[2]);
-    return ahead_x + ahead_z + MOST_HEIGHT_M * fabsf(view->forward[1]) > 0.0f;
+/// @param a  One.
+/// @param b  The other.
+/// @return The larger.
+static inline float larger(const float a, const float b) {
+    return a > b ? a : b;
 }
 
-/// The depth is (z * p22 + p32) / (z * p23), and z * p23 the metres along the view (p23 is 1 or -1).
-void wsmod_land_depth_scale(const float projection[4][4], float out[2]) {
-    out[0] = projection[2][2] * projection[2][3];
-    out[1] = projection[3][2];
-}
-
-/// Outside if all eight corners are past the same side: x or y beyond w, or w not in front of the camera.
-bool wsmod_box_out_of_view(const float to_clip[4][4], const float min[3], const float max[3]) {
-    uint32_t past_all = 0x1f; // a bit a side
-    for (uint32_t corner = 0; corner < 8; corner++) {
-        const float x = corner & 1 ? max[0] : min[0];
-        const float y = corner & 2 ? max[1] : min[1];
-        const float z = corner & 4 ? max[2] : min[2];
-        float at[4];
-        for (size_t row = 0; row < 4; row++) {
-            at[row] = to_clip[row][0] * x + to_clip[row][1] * y + to_clip[row][2] * z + to_clip[row][3];
-        }
-        const uint32_t left = at[0] < -at[3] ? 1 : 0;
-        const uint32_t right = at[0] > at[3] ? 2 : 0;
-        const uint32_t below = at[1] < -at[3] ? 4 : 0;
-        const uint32_t above = at[1] > at[3] ? 8 : 0;
-        const uint32_t behind = at[3] <= 0.0f ? 16 : 0;
-        past_all &= left | right | below | above | behind;
-    }
-    return past_all != 0;
-}
-
-/// A chosen patch.
+/// The sides of what the camera sees: left, right, below, above and behind. How far inside each a place is, is a sum:
+/// so much for each metre east, up and south, and a start. Below 0 it is past that side.
+#define SIDES 5
 typedef struct {
-    float distance; ///< From the camera to its nearest point, along the ground, squared.
-    float patch[4]; ///< As WSModPatches has it.
-} Chosen;
+    float east[SIDES];
+    float up[SIDES];
+    float south[SIDES];
+    float start[SIDES];
+    float across[SIDES]; ///< And how much further than its middle the best corner of a square is, by half its side.
+} Sides;
 
-/// How far a patch is from the camera.
+/// Finds them: x and y have to be between -w and w, and w in front of the camera.
+///
+/// @param to_clip  From a place to the screen.
+/// @return They.
+static Sides find_sides(const float to_clip[4][4]) {
+    Sides sides;
+    float* const slopes[4] = {sides.east, sides.up, sides.south, sides.start};
+    for (size_t i = 0; i < 4; i++) {
+        const float w = to_clip[3][i];
+        slopes[i][0] = w + to_clip[0][i];
+        slopes[i][1] = w - to_clip[0][i];
+        slopes[i][2] = w + to_clip[1][i];
+        slopes[i][3] = w - to_clip[1][i];
+        slopes[i][4] = w;
+    }
+    for (size_t side = 0; side < SIDES; side++) {
+        sides.across[side] = fabsf(sides.east[side]) + fabsf(sides.south[side]);
+    }
+    return sides;
+}
+
+/// Whether a piece of land is past one of the sides: the corner of the box around it that is furthest inside is.
+///
+/// @param sides  The sides.
+/// @param west   Its north-west corner, relative to the middle.
+/// @param north  The same.
+/// @param side   Its side.
+/// @param low    Its lowest ground, relative to the middle.
+/// @param high   Its highest.
+/// @return True if nothing of it is in the picture.
+static bool out_of_view(const Sides* sides, const float west, const float north, const float side, const float low,
+                        const float high) {
+    const float half = side * 0.5f;
+    const float x = west + half;
+    const float z = north + half;
+    bool out = false;
+    for (size_t i = 0; i < SIDES; i++) {
+        const float level = sides->start[i] + sides->east[i] * x + sides->south[i] * z + sides->across[i] * half;
+        out |= level + larger(sides->up[i] * low, sides->up[i] * high) < 0.0f;
+    }
+    return out;
+}
+
+/// Whether anything of a patch can be seen. What costs least is asked first.
 ///
 /// @param view   What by.
+/// @param sides  The sides of what the camera sees.
 /// @param west   Its corner, relative to the middle.
 /// @param north  The same.
 /// @param side   Its side.
-/// @return The distance to its nearest point, along the ground, squared.
-static float distance_to(const WSModPatchView* view, const float west, const float north, const float side) {
-    const float x = fmaxf(fmaxf(west - view->eye[0], view->eye[0] - (west + side)), 0.0f);
-    const float z = fmaxf(fmaxf(north - view->eye[2], view->eye[2] - (north + side)), 0.0f);
-    return x * x + z * z;
+/// @return True if so.
+static bool can_be_seen(const WSModPatchView* view, const Sides* sides, const float west, const float north,
+                        const float side) {
+    const float nearest_x = larger(larger(west, -(west + side)), 0.0f);
+    const float nearest_z = larger(larger(north, -(north + side)), 0.0f);
+    const float furthest_x = larger(-west, west + side);
+    const float furthest_z = larger(-north, north + side);
+    if (nearest_x * nearest_x + nearest_z * nearest_z > WSMOD_LAND_END_M * WSMOD_LAND_END_M ||
+        furthest_x * furthest_x + furthest_z * furthest_z < view->start * view->start) {
+        return false;
+    }
+    const float up = view->middle[1];
+    if (out_of_view(sides, west, north, side, LOWEST_M - up, HIGHEST_M - up)) { // whatever its ground is like
+        return false;
+    }
+    const float at_x = view->middle[0] + west;
+    const float at_z = view->middle[2] + north;
+    float low = LOWEST_M;
+    float high = HIGHEST_M;
+    if (view->range(at_x, at_z, side, &low, &high) && out_of_view(sides, west, north, side, low - up, high - up)) {
+        return false;
+    }
+    const float world_min[3] = {at_x, low, at_z};
+    const float world_max[3] = {at_x + side, high, at_z + side};
+    return !view->hidden(view->hidden_context, world_min, world_max);
 }
 
-/// Puts the nearer of two first (for qsort).
+/// How far apart, in metres, two patches have to be for their order to matter, and how many such steps there are to the
+/// furthest one: its distance is from the camera, which can be a little behind the player.
+static constexpr float STEP_M = 64.0f;
+#define STEPS 48
+
+/// Which step from the camera a patch is in, by its nearest point along the ground.
 ///
-/// @param a  A Chosen.
-/// @param b  Another.
-/// @return Below 0 if a comes first, above 0 if b does.
-static int nearer_first(const void* a, const void* b) {
-    const Chosen* one = a;
-    const Chosen* other = b;
-    return (one->distance > other->distance) - (one->distance < other->distance);
+/// @param view   What by.
+/// @param patch  The patch.
+/// @return The step.
+static uint32_t step_of(const WSModPatchView* view, const float patch[4]) {
+    const float x = larger(larger(patch[0] - view->eye[0], view->eye[0] - (patch[0] + patch[2])), 0.0f);
+    const float z = larger(larger(patch[1] - view->eye[2], view->eye[2] - (patch[1] + patch[2])), 0.0f);
+    const uint32_t step = (uint32_t)(sqrtf(x * x + z * z) / STEP_M);
+    return step < STEPS ? step : STEPS - 1;
 }
 
-/// Goes through the grid of large ones; each in the inner square is four small ones. Then sorts what it chose.
+/// Goes through the grid of large ones; each in the inner square is four small ones. Then puts those chosen in the
+/// order of their steps, by how many come before each step.
 size_t wsmod_choose_patches(const WSModPatchView* view, WSModPatches* out) {
     const float west = floorf(view->middle[0] / LARGE_M + 0.5f) * LARGE_M - view->middle[0];
     const float north = floorf(view->middle[2] / LARGE_M + 0.5f) * LARGE_M - view->middle[2];
@@ -106,7 +142,10 @@ size_t wsmod_choose_patches(const WSModPatchView* view, WSModPatches* out) {
     out->inner[1] = north - (float)INNER * LARGE_M;
     out->inner[2] = west + (float)INNER * LARGE_M;
     out->inner[3] = north + (float)INNER * LARGE_M;
-    Chosen chosen[WSMOD_MOST_PATCHES]; // 40 KB
+    const Sides sides = find_sides(view->to_clip);
+    float chosen[WSMOD_MOST_PATCHES][4]; // 32 KB
+    uint8_t steps[WSMOD_MOST_PATCHES];
+    size_t starts[STEPS + 1] = {}; // of the next step, while they are counted
     size_t count = 0;
     for (int32_t z = -OUTER; z < OUTER; z++) {
         for (int32_t x = -OUTER; x < OUTER; x++) {
@@ -115,21 +154,22 @@ size_t wsmod_choose_patches(const WSModPatchView* view, WSModPatches* out) {
             for (int32_t i = 0; i < (small ? 4 : 1); i++) {
                 const float at_x = west + (float)x * LARGE_M + (float)(i % 2) * SMALL_M;
                 const float at_z = north + (float)z * LARGE_M + (float)(i / 2) * SMALL_M;
-                if (count < WSMOD_MOST_PATCHES && can_be_seen(view, at_x, at_z, side) &&
-                    !(view->hidden && view->hidden(view->context, at_x, at_z, side))) {
-                    chosen[count].distance = distance_to(view, at_x, at_z, side);
-                    chosen[count].patch[0] = at_x;
-                    chosen[count].patch[1] = at_z;
-                    chosen[count].patch[2] = side;
-                    chosen[count].patch[3] = small ? 1.0f : 0.0f;
-                    count++;
+                if (count == WSMOD_MOST_PATCHES || !can_be_seen(view, &sides, at_x, at_z, side)) {
+                    continue;
                 }
+                const float patch[4] = {at_x, at_z, side, small ? 1.0f : 0.0f};
+                memcpy(chosen[count], patch, sizeof patch);
+                steps[count] = (uint8_t)step_of(view, patch);
+                starts[steps[count] + 1]++;
+                count++;
             }
         }
     }
-    qsort(chosen, count, sizeof chosen[0], nearer_first);
+    for (size_t step = 0; step < STEPS; step++) {
+        starts[step + 1] += starts[step];
+    }
     for (size_t i = 0; i < count; i++) {
-        memcpy(out->patches[i], chosen[i].patch, sizeof out->patches[i]);
+        memcpy(out->patches[starts[steps[i]]++], chosen[i], sizeof chosen[i]);
     }
     return count;
 }

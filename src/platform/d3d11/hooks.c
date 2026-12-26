@@ -1198,6 +1198,11 @@ void wsmod_d3d11_draw(ID3D11DeviceContext* context, const UINT count, const UINT
     g_real_draw(context, count, first);
 }
 
+/// The trampoline.
+void wsmod_d3d11_draw_indexed_instanced(ID3D11DeviceContext* context, const UINT count, const UINT instances) {
+    g_real_draw_indexed_instanced(context, count, instances, 0, 0, 0);
+}
+
 /// Returns g_draw, which before_draw writes for each of the immediate context's draws.
 const WSModD3D11Draw* wsmod_d3d11_current_draw() {
     return &g_draw;

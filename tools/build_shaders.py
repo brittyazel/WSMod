@@ -28,7 +28,6 @@ SHADERS = [
         ('land_ps', 'ps_4_0', 'distance_render_land_ps'),
         ('nearer_ps', 'ps_4_0', 'distance_render_nearer_ps'),
         ('blend_ps', 'ps_4_0', 'distance_render_blend_ps'),
-        ('shape_ps', 'ps_4_0', 'distance_render_shape_ps'),
     ]),
     ('src/graphics/lighting/lighting.hlsl', 'src/graphics/lighting/lighting_shaders.h', [
         ('world_ps', 'ps_4_0', 'lighting_world_ps'),

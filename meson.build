@@ -178,6 +178,7 @@ graphics_sources = files(
     'src/graphics/distance_render/ground_texture.c',
     'src/graphics/distance_render/haze.c',
     'src/graphics/distance_render/haze_hook.c',
+    'src/graphics/distance_render/land_drawing.c',
     'src/graphics/distance_render/land_file.c',
     'src/graphics/distance_render/land_ground.c',
     'src/graphics/distance_render/land_patches.c',

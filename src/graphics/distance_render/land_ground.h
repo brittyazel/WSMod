@@ -33,17 +33,25 @@ typedef enum {
 /// @return False if it is not the build this knows (logged).
 [[nodiscard]] bool wsmod_land_ground_known();
 
-/// Call once a frame on the thread that renders: before the far land is drawn, or without it, to have the land read
-/// already. At the first call it makes the textures and starts the thread.
+/// Call at the end of each frame, on the thread that renders, while the player's character is in the world: has the
+/// land around where the scene is seen from read, and puts what was read into the textures. At the first call it makes
+/// them and starts the thread that reads.
 ///
 /// @param context  The game's immediate context.
-/// @param scene    The world's scene.
-/// @param camera   Where the camera is, three floats.
-/// @return WSMOD_GROUND_TEXTURES views, or nullptr if there are none (logged once).
-[[nodiscard]] ID3D11ShaderResourceView* const* wsmod_land_ground_views(ID3D11DeviceContext* context,
-                                                                       const uint8_t* scene, const float camera[3]);
+/// @param scene    The world's scene; nullptr while there is none.
+void wsmod_land_ground_update(ID3D11DeviceContext* context, const uint8_t* scene);
 
-/// Call after wsmod_land_ground_views, on its thread, to learn how low and how high a piece of the ground lies.
+/// Call to learn whether the land can be drawn.
+///
+/// @return True if, as of the last update, the map has far land and all its ground within WSMOD_LAND_END_M is there.
+[[nodiscard]] bool wsmod_land_ground_ready();
+
+/// Call, once it is ready, to get at the textures.
+///
+/// @return WSMOD_GROUND_TEXTURES views.
+[[nodiscard]] ID3D11ShaderResourceView* const* wsmod_land_ground_views();
+
+/// Call on the thread that renders to learn how low and how high a piece of the ground lies.
 ///
 /// @param west   Its north-west corner, in the world, in metres.
 /// @param north  The same.
@@ -53,12 +61,8 @@ typedef enum {
 /// @return False if not all of that ground is there.
 [[nodiscard]] bool wsmod_land_ground_range(float west, float north, float side, float* low, float* high);
 
-/// Call when the player is not in the world: nothing more is read until wsmod_land_ground_views is called again.
+/// Call when the player is not in the world: nothing more is read, and it is not
+/// ready, until the next update.
 void wsmod_land_ground_pause();
-
-/// Call to learn whether the square the camera is in is there, which stands for those around it.
-///
-/// @return True if so, as of the last call of wsmod_land_ground_views.
-[[nodiscard]] bool wsmod_land_ground_here();
 
 #endif

@@ -15,6 +15,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 
@@ -58,6 +59,8 @@ static constexpr uint16_t LAYER_TABLE[] = u"DB\\WorldLayer.tbl";
 #define LAYER_SIZES 6
 /// How many ground textures there is room for; number 0 stands for none.
 #define LAYER_SLOTS 256
+/// The world reaches no further than this from its middle, in metres.
+static constexpr float MOST_M = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
 /// How often it is looked whether the map is another, in milliseconds.
 static constexpr uint64_t MAP_INTERVAL_MS = 100;
 /// How much a ground covers that does not say it, in metres.
@@ -124,7 +127,7 @@ static HANDLE g_wake; ///< Set when a place is wanted.
 static ReadGameFile* g_read_file;
 static WSModSquare g_first = {.column = INT32_MIN}; ///< Of the squares around, as last seen.
 static uint64_t g_next_map_ms; ///< When the map is looked at again.
-static bool g_here;
+static bool g_ready;
 static bool g_started;
 static ID3D11Texture2D* g_textures[WSMOD_GROUND_TEXTURES];
 static ID3D11ShaderResourceView* g_views[WSMOD_GROUND_TEXTURES];
@@ -654,17 +657,41 @@ static void say_all() {
               WSMOD_SQUARES, layers, (const wchar_t*)g_name);
 }
 
+/// Whether all the squares are there that land is drawn of from a place. The lock is held.
+///
+/// @param camera  The place.
+/// @return True if so, or if a missing one has no ground.
+static bool all_in_reach(const float camera[3]) {
+    for (size_t i = 0; i < WSMOD_SQUARES; i++) {
+        const Place* place = &g_places[i];
+        if (place->state == PLACE_SHOWN || place->state == PLACE_EMPTY) {
+            continue;
+        }
+        const float west = (float)(place->square.column - WSMOD_MIDDLE_SQUARE) * WSMOD_SQUARE_M - camera[0];
+        const float north = (float)(place->square.row - WSMOD_MIDDLE_SQUARE) * WSMOD_SQUARE_M - camera[2];
+        const float x = fmaxf(fmaxf(west, -(west + WSMOD_SQUARE_M)), 0.0f);
+        const float z = fmaxf(fmaxf(north, -(north + WSMOD_SQUARE_M)), 0.0f);
+        if (x * x + z * z < WSMOD_LAND_END_M * WSMOD_LAND_END_M) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// Hands out the places anew when the camera is in another square or the map is another, and puts in what was read, a
 /// square a frame.
-ID3D11ShaderResourceView* const* wsmod_land_ground_views(ID3D11DeviceContext* context, const uint8_t* scene,
-                                                         const float camera[3]) {
-    static bool ready;
+void wsmod_land_ground_update(ID3D11DeviceContext* context, const uint8_t* scene) {
+    static bool usable;
     if (!g_started) {
         g_started = true;
-        ready = start(context);
+        usable = start(context);
     }
-    if (!ready) {
-        return nullptr;
+    float camera[3];
+    g_ready = false;
+    // while a world loads the scene need not be there yet, nor known where it is seen from: the middle of the world
+    if (!usable || !scene || !wsmod_memory_read((uintptr_t)scene + WSMOD_SCENE_MIDDLE, camera, sizeof camera) ||
+        (camera[0] == 0.0f && camera[2] == 0.0f) || !(fabsf(camera[0]) < MOST_M) || !(fabsf(camera[2]) < MOST_M)) {
+        return;
     }
     WSModSquare first;
     wsmod_squares_around(camera[0], camera[2], &first);
@@ -704,12 +731,9 @@ ID3D11ShaderResourceView* const* wsmod_land_ground_views(ID3D11DeviceContext* co
             break;
         }
     }
-    const Place* middle = &g_places[wsmod_square_place(g_middle)];
-    g_here = middle->state == PLACE_SHOWN && middle->square.column == g_middle.column &&
-        middle->square.row == g_middle.row;
+    g_ready = g_name[0] != 0 && all_in_reach(camera);
     say_all();
     ReleaseSRWLockExclusive(&g_lock);
-    return g_views;
 }
 
 /// The heights on the far sides belong to the next pieces, so those are looked at too.
@@ -747,12 +771,18 @@ bool wsmod_land_ground_range(const float west, const float north, const float si
 
 /// The thread finishes the square it is at, then waits.
 void wsmod_land_ground_pause() {
+    g_ready = false;
     AcquireSRWLockExclusive(&g_lock);
     g_paused = true;
     ReleaseSRWLockExclusive(&g_lock);
 }
 
-/// As the last frame left it.
-bool wsmod_land_ground_here() {
-    return g_here;
+/// As the last update left it.
+bool wsmod_land_ground_ready() {
+    return g_ready;
+}
+
+/// Made by the first update.
+ID3D11ShaderResourceView* const* wsmod_land_ground_views() {
+    return g_views;
 }
