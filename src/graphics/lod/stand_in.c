@@ -154,6 +154,7 @@ static float opacity_of(const WSModStandInView* view, const WSModStandIn* object
 static void add_picture(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                         WSModStandInsDrawn* drawn) {
     if (drawn->picture_count + object->slots > WSMOD_MOST_PICTURES) {
+        drawn->left_out++;
         return;
     }
     const float* middle = view->middle;
@@ -181,6 +182,7 @@ static void add_picture(const WSModStandInView* view, const WSModStandIn* object
 static void add_simple(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                        WSModStandInsDrawn* drawn) {
     if (drawn->simple_count + object->slots > WSMOD_MOST_SHAPES) {
+        drawn->left_out++;
         return;
     }
     WSModSimpleDrawn* one = &drawn->simple[drawn->simple_count];

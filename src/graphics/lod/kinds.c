@@ -73,7 +73,8 @@ static void say_full() {
         if (g_list.full[form] && !said[form]) {
             const WSModFormRoom* room = &WSMOD_FORM_ROOMS[form];
             said[form] = true;
-            wsmod_log("lod: more than %u kinds are around as %s: the others have %s", room->kinds, room->name,
+            wsmod_log("lod: more than %u kinds are around as %s: the others have %s",
+                      room->kinds - room->kept, room->name,
                       room->coarser != WSMOD_FORMS ? "coarser stand-ins" : "no stand-ins");
         }
     }
@@ -172,7 +173,8 @@ static uint32_t find_kind(const uint16_t* name, const WSModModelPlace* place) {
         }
     }
     bool is_new;
-    const uint32_t kind = wsmod_kind_list_choose(&g_list, &found, form_for(&facts, place), is_used, &is_new);
+    const uint32_t kind = wsmod_kind_list_choose(&g_list, &found, form_for(&facts, place), facts.coarsest, is_used,
+                                                 &is_new);
     if (is_new && !read && shows(&facts.reach)) {
         read = wsmod_model_kind_read(name, place->look); // it is there in another form
     }

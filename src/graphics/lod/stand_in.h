@@ -72,15 +72,16 @@ typedef struct {
 } WSModSimpleDrawn;
 static_assert(sizeof(WSModSimpleDrawn) == WSMOD_SIMPLE_DRAWN_ROWS * 4 * sizeof(float));
 
-/// How many pictures and how many simple shapes are drawn at most. In the most crowded places there are 4,200 and 9,000
-/// in the picture if nothing is hidden.
+/// How many pictures and how many simple shapes are drawn at most. In the most crowded places there are 4,600 and
+/// 12,500 in the picture if nothing is hidden, and with a view distance of 200 m 6,300 and 26,200.
 #define WSMOD_MOST_PICTURES 8192
-#define WSMOD_MOST_SHAPES 16384
+#define WSMOD_MOST_SHAPES 32768
 
 /// Those that are drawn.
 typedef struct {
     size_t picture_count;
     size_t simple_count;
+    size_t left_out; ///< How many objects there was no room for.
     WSModStandInDrawn pictures[WSMOD_MOST_PICTURES];
     WSModSimpleDrawn simple[WSMOD_MOST_SHAPES];
 } WSModStandInsDrawn;

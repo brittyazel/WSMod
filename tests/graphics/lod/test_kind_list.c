@@ -40,7 +40,7 @@ static const uint16_t* name_of(const uint32_t number) {
 /// @return Its number.
 static uint32_t choose(const uint16_t* name, const uint32_t look, const WSModForm form, bool* is_new) {
     const WSModKindsFound found = wsmod_kind_list_find(&g_list, name, look);
-    const uint32_t kind = wsmod_kind_list_choose(&g_list, &found, form, used, is_new);
+    const uint32_t kind = wsmod_kind_list_choose(&g_list, &found, form, form, used, is_new);
     if (*is_new) {
         wsmod_kind_list_put(&g_list, kind, name, look, &FACTS);
     }
@@ -87,6 +87,38 @@ static void test_full() {
     CHECK(choose(name_of(3), 0, WSMOD_FORM_LARGE, &is_new) == WSMOD_FORM_ROOMS[WSMOD_FORM_LARGE].first_kind + 3);
 }
 
+/// The last places of a finer form are for models that can have no coarser one: the others get that.
+static void test_kept() {
+    begin();
+    bool is_new;
+    const WSModFormRoom* room = &WSMOD_FORM_ROOMS[WSMOD_FORM_FINE];
+    CHECK(room->kept > 0 && room->kept < room->kinds);
+    for (uint32_t i = 0; i < room->kinds; i++) {
+        const WSModKindsFound found = wsmod_kind_list_find(&g_list, name_of(i), 0);
+        const uint32_t kind = wsmod_kind_list_choose(&g_list, &found, WSMOD_FORM_FINE, WSMOD_FORM_SIMPLE, used,
+                                                     &is_new);
+        const bool fits = i < room->kinds - room->kept;
+        CHECK(is_new && wsmod_form_of_kind(kind) == (fits ? WSMOD_FORM_FINE : WSMOD_FORM_SIMPLE));
+        CHECK(g_list.full[WSMOD_FORM_FINE] == !fits);
+        wsmod_kind_list_put(&g_list, kind, name_of(i), 0, &FACTS);
+        g_used[kind] = true;
+    }
+    for (uint32_t i = 0; i < room->kept; i++) {
+        const uint32_t kind = choose(name_of(2000 + i), 0, WSMOD_FORM_FINE, &is_new);
+        CHECK(is_new && wsmod_form_of_kind(kind) == WSMOD_FORM_FINE);
+        g_used[kind] = true;
+    }
+    // once enough of them are free again there is room for the others too
+    const WSModKindsFound none = wsmod_kind_list_find(&g_list, name_of(3000), 0);
+    for (uint32_t i = 0; i <= room->kept; i++) {
+        CHECK(wsmod_form_of_kind(wsmod_kind_list_choose(&g_list, &none, WSMOD_FORM_FINE, WSMOD_FORM_SIMPLE, used,
+                                                        &is_new)) == WSMOD_FORM_SIMPLE);
+        g_used[room->first_kind + i] = false;
+    }
+    CHECK(wsmod_form_of_kind(wsmod_kind_list_choose(&g_list, &none, WSMOD_FORM_FINE, WSMOD_FORM_SIMPLE, used,
+                                                    &is_new)) == WSMOD_FORM_FINE);
+}
+
 /// The number that goes to another kind is of the one that has no object and has not come up for longest.
 static void test_oldest() {
     begin();
@@ -124,6 +156,7 @@ static void test_long_name() {
 int main() {
     test_find();
     test_full();
+    test_kept();
     test_oldest();
     test_long_name();
     return check_report();

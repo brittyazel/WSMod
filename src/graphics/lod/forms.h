@@ -30,6 +30,7 @@ typedef struct {
     const char* name; ///< For the log, of many.
     bool solid; ///< It is simple shapes; else pictures.
     uint32_t kinds; ///< How many kinds there is room for.
+    uint32_t kept; ///< So many of these are only for kinds that can have no coarser form.
     uint32_t across; ///< Of a picture: how many parts it has each way.
     uint32_t slots; ///< How many each kind has.
     uint32_t first_kind; ///< The number of the first kind.

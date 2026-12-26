@@ -160,7 +160,8 @@ static void test_fine() {
     }
     g_drawn.simple_count = WSMOD_MOST_SHAPES - WSMOD_FINE_PARTS + 1; // not even one is drawn of what has no room
     wsmod_choose_stand_ins(&view, &object, 1, &g_drawn);
-    CHECK(g_drawn.simple_count == WSMOD_MOST_SHAPES - WSMOD_FINE_PARTS + 1);
+    CHECK(g_drawn.simple_count == WSMOD_MOST_SHAPES - WSMOD_FINE_PARTS + 1 && g_drawn.left_out > 0);
+    g_drawn.left_out = 0;
 }
 
 /// So is the finest, of more, after all those of the others.
@@ -189,7 +190,8 @@ static void test_large() {
     }
     g_drawn.picture_count = WSMOD_MOST_PICTURES - parts + 1;
     wsmod_choose_stand_ins(&view, both, 1, &g_drawn);
-    CHECK(g_drawn.picture_count == WSMOD_MOST_PICTURES - parts + 1);
+    CHECK(g_drawn.picture_count == WSMOD_MOST_PICTURES - parts + 1 && g_drawn.left_out > 0);
+    g_drawn.left_out = 0;
 }
 
 /// A small picture is one as any other, counted after them all.

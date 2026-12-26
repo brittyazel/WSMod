@@ -71,13 +71,35 @@ uint32_t wsmod_kind_list_room(WSModKindList* list, const WSModForm form, WSModKi
     return oldest;
 }
 
+/// Whether only those places are left in a form that are kept for kinds that can have no coarser one.
+///
+/// @param list  The list.
+/// @param form  The form.
+/// @param used  Tells which kinds cannot give their number away.
+/// @return True if so.
+static bool only_kept_left(const WSModKindList* list, const WSModForm form, WSModKindUsed* used) {
+    const WSModFormRoom* room = &WSMOD_FORM_ROOMS[form];
+    if (room->kept == 0 || list->counts[form] < room->kinds - room->kept) {
+        return false;
+    }
+    uint32_t taken = 0;
+    for (uint32_t i = room->first_kind; i < room->first_kind + list->counts[form]; i++) {
+        taken += used(i);
+    }
+    return taken >= room->kinds - room->kept;
+}
+
 /// Form by form.
 uint32_t wsmod_kind_list_choose(WSModKindList* list, const WSModKindsFound* found, const WSModForm form,
-                                WSModKindUsed* used, bool* is_new) {
+                                const WSModForm coarsest, WSModKindUsed* used, bool* is_new) {
     *is_new = false;
     for (WSModForm at = form; at != WSMOD_FORMS; at = WSMOD_FORM_ROOMS[at].coarser) {
         if (found->kinds[at] != WSMOD_NO_KIND) {
             return found->kinds[at];
+        }
+        if (at != coarsest && only_kept_left(list, at, used)) {
+            list->full[at] = true;
+            continue;
         }
         const uint32_t kind = wsmod_kind_list_room(list, at, used);
         if (kind != WSMOD_NO_KIND) {

@@ -68,14 +68,15 @@ typedef struct {
 /// Call to choose a kind for an object whose model is known: in the form it is to have, or the next coarser one that
 /// there is or that has room.
 ///
-/// @param list   The list.
-/// @param found  The model's kinds; none if it was only just read.
-/// @param form   The form.
-/// @param used   As above.
-/// @param is_new Receives whether the number is to be given to a new kind (wsmod_kind_list_put).
+/// @param list      The list.
+/// @param found     The model's kinds; none if it was only just read.
+/// @param form      The form.
+/// @param coarsest  The coarsest its model can have: in a finer one it does not get the places kept for others.
+/// @param used      As above.
+/// @param is_new    Receives whether the number is to be given to a new kind (wsmod_kind_list_put).
 /// @return The number, or WSMOD_NO_KIND if there is no room in any of them.
 [[nodiscard]] uint32_t wsmod_kind_list_choose(WSModKindList* list, const WSModKindsFound* found, WSModForm form,
-                                              WSModKindUsed* used, bool* is_new);
+                                              WSModForm coarsest, WSModKindUsed* used, bool* is_new);
 
 /// Call to give a number to a kind.
 ///

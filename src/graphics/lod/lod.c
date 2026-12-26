@@ -43,7 +43,7 @@ static bool g_can_draw; ///< All is there to draw with.
 ///
 /// @param land  What they are drawn on.
 static void draw(const WSModFarView* land) {
-    static WSModStandInsDrawn drawn; // 1.4 MB, only the thread's that renders
+    static WSModStandInsDrawn drawn; // 2.5 MB, only the thread's that renders
     if (!g_can_draw || g_off_switch.on) {
         return;
     }
@@ -56,6 +56,11 @@ static void draw(const WSModFarView* land) {
     memcpy(view.to_clip, land->constants->to_clip, sizeof view.to_clip);
     wsmod_view_sides(view.to_clip, &view.sides);
     wsmod_stand_ins_choose(&view, &drawn);
+    static bool said;
+    if (drawn.left_out > 0 && !said) {
+        said = true;
+        wsmod_log("lod: more is in view than can be drawn: %zu objects are left out", drawn.left_out);
+    }
     wsmod_stand_in_draw(land, &drawn);
 }
 

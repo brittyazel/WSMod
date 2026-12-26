@@ -38,12 +38,13 @@
 /// How many kinds of model there is room for as pictures, as large pictures, as small ones, as simple shapes, as fine
 /// ones and as the finest. Of the trees and plants on the open maps at most 136 kinds, 37 and 252 are within reach of
 /// one place, of rocks, pieces of buildings and what else was built some 700 that are small and 310 that are large or
-/// thin, of large buildings 65. Those there is no room for get the next coarser form.
+/// thin, of large buildings 65. Those there is no room for get the next coarser form. With a shorter view distance more
+/// are to be large than there is room for.
 #define WSMOD_PICTURE_KINDS 128
 #define WSMOD_LARGE_KINDS 32
 #define WSMOD_SMALL_KINDS 256
 #define WSMOD_SIMPLE_KINDS 1024
-#define WSMOD_FINE_KINDS 352
+#define WSMOD_FINE_KINDS 448
 #define WSMOD_FINEST_KINDS 80
 /// How many there are in all. Which numbers each form has is in forms.c.
 #define WSMOD_ALL_KINDS \
