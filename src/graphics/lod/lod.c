@@ -26,9 +26,9 @@
 #include <string.h>
 
 #define DESCRIPTION \
-    "# Off by default: an experiment, and only with distance_render on. Trees, plants, rocks and buildings stand on\n" \
-    "# the land behind the view distance too, as simple stand-ins that are made from the game's own files while a\n" \
-    "# world loads\n"
+    "# Off by default: an experiment, and only with distance_render on. Trees, plants, rocks, buildings and large\n" \
+    "# props stand on the land behind the view distance too, as simple stand-ins that are made from the game's own\n" \
+    "# files while a world loads\n"
 
 #define OFF_SWITCH_PATH "wsmod\\lod_off"
 
@@ -106,6 +106,7 @@ static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceConte
 /// When the game makes another device in place of the first: nothing is drawn after this.
 static void device_lost() {
     g_can_draw = false;
+    wsmod_kinds_stop();
 }
 
 /// Whether the loading screen is to wait for the stand-ins. While it is up all threads work on them.

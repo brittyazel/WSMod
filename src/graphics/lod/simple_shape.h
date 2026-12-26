@@ -15,7 +15,7 @@
 /// A corner of a triangle, as lod.hlsl reads it.
 typedef struct {
     float place[3]; ///< In metres; the second is up.
-    float two_sided; ///< 1: the model shows both sides of its surfaces; 0: only that which faces out.
+    float two_sided; ///< 1: the model shows both sides of the surface; 0: only that which faces out.
     float normal[3]; ///< Which way the surface faces there; 1 long.
     float unused_too;
     float color[3]; ///< Red, green and blue.

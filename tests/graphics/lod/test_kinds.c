@@ -381,9 +381,10 @@ static void test_room_again() {
     }
 }
 
-/// An object below its type's least size has no kind, by its model's size times its own.
+/// An object that is not high enough for its type where stand-ins take over has no kind, by its model's size times its
+/// own. A metre is one pixel high until the last lines.
 static void test_too_small() {
-    static const WSModObjectType sign = {.solid = true, .least_radius = 12.0f};
+    static const WSModObjectType sign = {.solid = true, .least_pixels = 24.0f};
     WSModModelReach reach;
     WSModModelPlace place = {.scale = 5.0f, .type = &sign}; // this model's radius is 1.7 m
     CHECK(wsmod_kind_for(u"m1000", &place, &reach) == WSMOD_NO_KIND);
@@ -407,6 +408,42 @@ static void test_too_small() {
     CHECK(wsmod_kind_for(u"m3001", &place, &reach) == WSMOD_NO_KIND && atomic_load(&g_models_read) == before + 1);
     wsmod_kind_leave(large);
     wsmod_models_forget();
+    wsmod_kinds_frame(2.0f); // stand-ins begin at half the distance now
+    const uint32_t nearer = wsmod_kind_for(u"m3001", &place, &reach);
+    CHECK(nearer != WSMOD_NO_KIND);
+    wsmod_kind_leave(nearer);
+    wsmod_kinds_frame(1.0f);
+}
+
+/// A model that cannot be as coarse as the only form there is room for has no stand-in, and is not read for each of its
+/// objects.
+static void test_no_room() {
+    static const WSModObjectType fine = {.solid = true, .detailed = true};
+    const WSModModelPlace place = {.scale = 1.0f, .type = &fine};
+    WSModModelReach reach;
+    uint16_t name[8];
+    for (uint32_t i = 0; i < WSMOD_FINE_KINDS; i++) {
+        make_name(7000 + i, name);
+        g_objects[i].kind = wsmod_kind_for(name, &place, &reach);
+        CHECK(wsmod_form_of_kind(g_objects[i].kind) == WSMOD_FORM_FINE);
+    }
+    const size_t before = atomic_load(&g_models_read);
+    for (uint32_t i = 0; i < 5; i++) {
+        CHECK(wsmod_kind_for(u"m9000", &place, &reach) == WSMOD_NO_KIND);
+    }
+    CHECK(atomic_load(&g_models_read) == before + 1);
+    for (uint32_t i = 0; i < WSMOD_FINE_KINDS; i++) {
+        leave(&g_objects[i]);
+    }
+}
+
+/// Once nothing can be drawn any more nothing is made.
+static void test_stop() {
+    Object late;
+    take(&late, 9500);
+    wsmod_kinds_stop();
+    CHECK(!wsmod_kinds_go_on());
+    leave(&late);
 }
 
 /// More models than can be read ahead: the others are read when they are asked for.
@@ -468,5 +505,10 @@ int main() {
     test_room_again();
     test_too_small();
     test_many_new();
+    for (size_t i = 0; i < 400; i++) {
+        leave(&g_objects[i]);
+    }
+    test_no_room();
+    test_stop();
     return check_report();
 }

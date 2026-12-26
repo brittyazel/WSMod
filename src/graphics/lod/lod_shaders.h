@@ -1,5 +1,5 @@
 // lod_shaders.h - compiled from lod.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: 79f1d83b10f82e2648e43e33eb292f7661746da3c2a557bddecef4cf3569ff40
+// Made from: 9d1881da06a72aeb869336061f65c3c682b6bb587eba0f3a4e82b3db0fea0448
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

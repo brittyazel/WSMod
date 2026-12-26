@@ -73,7 +73,7 @@ typedef struct {
 static_assert(sizeof(WSModSimpleDrawn) == WSMOD_SIMPLE_DRAWN_ROWS * 4 * sizeof(float));
 
 /// How many pictures and how many simple shapes are drawn at most. In the most crowded places there are 4,600 and
-/// 12,500 in the picture if nothing is hidden, and with a view distance of 200 m 6,300 and 26,200.
+/// 12,500 in the picture if nothing is hidden, and with the shortest view distance, 256 m, 5,800 and 25,600.
 #define WSMOD_MOST_PICTURES 8192
 #define WSMOD_MOST_SHAPES 32768
 

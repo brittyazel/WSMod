@@ -33,7 +33,7 @@ const WSModFormRoom WSMOD_FORM_ROOMS[WSMOD_FORMS] = {
             },
         [WSMOD_FORM_FINE] = {
                 .name = "fine shapes", .solid = true, .kinds = WSMOD_FINE_KINDS, .slots = WSMOD_FINE_PARTS,
-                .kept = 96, .first_kind = FIRST_FINE, .first_slot = FINE_SHAPES, .coarser = WSMOD_FORM_SIMPLE,
+                .kept = 200, .first_kind = FIRST_FINE, .first_slot = FINE_SHAPES, .coarser = WSMOD_FORM_SIMPLE,
             },
         [WSMOD_FORM_FINEST] = {
                 .name = "finest shapes", .solid = true, .kinds = WSMOD_FINEST_KINDS, .slots = WSMOD_FINEST_PARTS,

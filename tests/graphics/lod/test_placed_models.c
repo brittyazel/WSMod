@@ -120,9 +120,9 @@ static void test_names() {
     CHECK(read(g_size) == 1 && g_last.type->solid && g_last.type->detailed);
     make_file(u"Art\\Structure\\Model\\Fort\\Stairs.m3", places, 1);
     CHECK(read(g_size) == 1 && g_last.type->solid && !g_last.type->detailed);
-    CHECK(g_last.type->least_radius == 0.0f);
+    CHECK(g_last.type->least_pixels == 0.0f);
     make_file(u"Art\\Prop\\Constructed\\Sign\\Mine.m3", places, 1);
-    CHECK(read(g_size) == 1 && g_last.type->solid && !g_last.type->detailed && g_last.type->least_radius > 0.0f);
+    CHECK(read(g_size) == 1 && g_last.type->solid && !g_last.type->detailed && g_last.type->least_pixels > 0.0f);
     make_file(u"Art\\Prop\\Constructed\\Ward\\Air_Effects.m3", places, 1);
     CHECK(read(g_size) == 0);
     make_file(u"Art\\Prop\\Housing\\Sign.m3", places, 1);

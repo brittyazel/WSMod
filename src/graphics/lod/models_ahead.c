@@ -24,10 +24,11 @@ typedef struct {
     uint32_t look;
     const WSModObjectType* type;
     float scale; ///< The largest object's that is one.
+    float least; ///< With a smaller radius that has no stand-in; 0: whatever it has.
     WSModModelKind* read; ///< nullptr also if it cannot be read, or is too small.
     WSModKindFacts facts; ///< Unless it is too small.
     float radius; ///< 0 if it cannot be read.
-    bool small; ///< For its type, at that scale: only its radius is known.
+    bool small; ///< Too small, at that scale: only its radius is known.
     bool done;
 } Wanted;
 
@@ -66,19 +67,18 @@ static WSModKindFacts facts_of(const WSModModelKind* kind, const WSModObjectType
 
 /// Reads a model that is wanted. Only one thread is at each.
 ///
-/// @param wanted  It; its name, look, type and scale do not change meanwhile.
+/// @param wanted  It; what is wanted of it does not change meanwhile.
 static void read_model(Wanted* wanted) {
-    const float least = wanted->type->least_radius;
     WSModModelKind* read = wsmod_model_kind_read(wanted->name, wanted->look);
     if (read) {
         const WSModModelReach reach = {.low = read->shape.low, .high = read->shape.high, .wide = read->shape.wide};
         wanted->radius = wsmod_stand_in_radius(&reach, 1.0f);
     }
-    else if (least == 0.0f) {
-        wsmod_log("lod: %ls has no stand-in: its file cannot be read, or nothing of it is seen from outside",
+    else if (wanted->least == 0.0f) {
+        wsmod_log("lod: %ls has no stand-in: its file cannot be read or understood, or nothing is seen from outside",
                   (const wchar_t*)wanted->name);
     }
-    wanted->small = least > 0.0f && wanted->radius * wanted->scale < least;
+    wanted->small = wanted->radius * wanted->scale < wanted->least;
     if (wanted->small) {
         wsmod_model_kind_free(read);
         return;
@@ -91,8 +91,9 @@ static void read_model(Wanted* wanted) {
 ///
 /// @param name    The model's file.
 /// @param place   An object that is one.
+/// @param least   With a smaller radius it has no stand-in.
 /// @param wanted  Receives it.
-static void note(const uint16_t* name, const WSModModelPlace* place, Wanted* wanted) {
+static void note(const uint16_t* name, const WSModModelPlace* place, const float least, Wanted* wanted) {
     memset(wanted, 0, sizeof *wanted);
     for (size_t i = 0; i + 1 < WSMOD_MODEL_NAME_MAX && name[i] != 0; i++) {
         wanted->name[i] = name[i];
@@ -101,6 +102,7 @@ static void note(const uint16_t* name, const WSModModelPlace* place, Wanted* wan
     wanted->look = place->look;
     wanted->type = place->type;
     wanted->scale = place->scale;
+    wanted->least = least;
 }
 
 /// Finds a model among those wanted. The lock is held.
@@ -117,12 +119,12 @@ static size_t find(const uint64_t mark, const uint32_t look) {
 }
 
 /// Once for all objects that are one.
-void wsmod_models_want(const uint16_t* name, const WSModModelPlace* place) {
+void wsmod_models_want(const uint16_t* name, const WSModModelPlace* place, const float least) {
     const uint64_t mark = wsmod_model_mark(name);
     AcquireSRWLockExclusive(&g_lock);
     const size_t at = find(mark, place->look);
     if (at == g_count && g_count < sizeof g_wanted / sizeof g_wanted[0]) {
-        note(name, place, &g_wanted[at]);
+        note(name, place, least, &g_wanted[at]);
         g_count++;
     }
     else if (at < g_count && at >= g_begun && place->scale > g_wanted[at].scale) {
@@ -169,7 +171,8 @@ void wsmod_models_read_wanted() {
 }
 
 /// All that were wanted are read by now, so no other thread is at any.
-WSModModelKind* wsmod_models_take(const uint16_t* name, const WSModModelPlace* place, WSModKindFacts* facts) {
+WSModModelKind* wsmod_models_take(const uint16_t* name, const WSModModelPlace* place, const float least,
+                                  WSModKindFacts* facts) {
     AcquireSRWLockExclusive(&g_lock);
     const size_t at = find(wsmod_model_mark(name), place->look);
     Wanted* ahead = at < g_count && g_wanted[at].done && !g_wanted[at].small ? &g_wanted[at] : nullptr;
@@ -183,7 +186,7 @@ WSModModelKind* wsmod_models_take(const uint16_t* name, const WSModModelPlace* p
     ReleaseSRWLockExclusive(&g_lock);
     if (!ahead) {
         Wanted now;
-        note(name, place, &now);
+        note(name, place, least, &now);
         read_model(&now);
         wsmod_model_radius_note(now.mark, now.radius);
         read = now.read;

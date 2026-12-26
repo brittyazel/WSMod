@@ -21,6 +21,7 @@ static uint8_t g_red[SIDE * SIDE * 4];
 static uint8_t g_blue[SIDE * SIDE * 4];
 static uint8_t* g_textures[1][WSMOD_MODEL_LAYERS] = {{g_red, g_blue}};
 static WSModSimpleShape g_simple;
+static WSModSimpleShape g_fine[WSMOD_FINE_PARTS];
 
 /// Makes a shape of a grid of points, each two of them a triangle.
 ///
@@ -268,6 +269,46 @@ static void put_triangle(const uint32_t number, const bool blue, const float at[
     }
 }
 
+/// Of a ball whose upper half alone is there twice, the inner side first, that shows both sides and the rest does not;
+/// and all of it is lit from outside: a rock was full of holes where only the first was kept.
+static void test_some_two_sides() {
+    static uint16_t some[2 * ROWS * COLUMNS * 6];
+    WSModModelShape ball = make_ball();
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < ball.index_count; i += 3) {
+        const uint16_t* one = &g_indices[i];
+        const bool upper = g_points[one[0]].place[1] + g_points[one[1]].place[1] + g_points[one[2]].place[1] > 0.0f;
+        const uint16_t two[6] = {one[2], one[1], one[0], one[0], one[1], one[2]};
+        memcpy(&some[count], upper ? two : one, (upper ? 6 : 3) * sizeof *one);
+        count += upper ? 6 : 3;
+    }
+    ball.indices = some;
+    ball.index_count = count;
+    ball.parts[0].count = count;
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, WSMOD_FINE_PARTS, g_fine));
+    size_t shows = 0;
+    for (size_t i = 0; i < WSMOD_FINE_PARTS * WSMOD_SIMPLE_TRIANGLES; i++) {
+        const WSModSimpleCorner* corners = &g_fine[i / WSMOD_SIMPLE_TRIANGLES].corners[i % WSMOD_SIMPLE_TRIANGLES * 3];
+        const float* a = corners[0].place;
+        const float* b = corners[1].place;
+        const float* c = corners[2].place;
+        const float volume = a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) +
+            a[2] * (b[0] * c[1] - b[1] * c[0]);
+        if (volume == 0.0f) {
+            continue; // left over
+        }
+        const float height = a[1] + b[1] + c[1];
+        CHECK(volume > 0.0f || corners[0].two_sided == 1.0f); // else there is a hole
+        CHECK(height > -3.0f || corners[0].two_sided == 0.0f);
+        // seen from outside it is lit by the way it faces there
+        const float* normal = corners[0].normal;
+        const float out = (normal[0] * a[0] + normal[1] * a[1] + normal[2] * a[2]) * (volume > 0.0f ? 1.0f : -1.0f);
+        CHECK(out > 0.0f);
+        shows++;
+    }
+    CHECK(shows > 300);
+}
+
 /// Many small blue triangles around a point and a red one that is as large as all of them together: the point is as
 /// much of one as of the other, though the small ones are looked at in fewer places.
 static void test_small_triangles() {
@@ -344,6 +385,7 @@ int main() {
     test_simple_already();
     test_outline();
     test_refused();
+    test_some_two_sides();
     test_small_triangles();
     test_boards();
     return check_report();

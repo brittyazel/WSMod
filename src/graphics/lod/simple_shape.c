@@ -57,10 +57,10 @@ typedef struct {
     int32_t (*triangles)[3];
     int32_t* next; ///< For each corner the next on the same point.
     bool* dead; ///< Triangles that have no surface any more.
+    bool* both_sides; ///< Those that were there once for each side.
     int32_t point_count;
     uint32_t round; ///< Counts the points whose pairs were looked for.
     int32_t count; ///< Of triangles.
-    int32_t twice; ///< How many of the model's were there already.
     int32_t living;
     double surface; ///< Of all triangles as they were.
     Pair* pairs; ///< A heap: the first costs least.
@@ -381,22 +381,23 @@ static int32_t join_points(const WSModModelShape* shape, Point* points, int32_t*
     return count;
 }
 
-/// Whether there is a triangle of the same three points already: many models have each surface twice, once for each
-/// side.
+/// Finds a triangle of the same three points: many models have some of their surfaces twice, once for each side.
 ///
 /// @param work     The work.
 /// @param corners  The points.
-/// @return True if so.
-static bool is_there(const Work* work, const int32_t corners[3]) {
+/// @param turned   Receives whether it goes round the other way.
+/// @return Its number, or NONE.
+static int32_t find_same(const Work* work, const int32_t corners[3], bool* turned) {
     for (int32_t at = work->points[corners[0]].first; at != NONE; at = work->next[at]) {
         const int32_t* other = work->triangles[at / 3];
-        const bool second = other[0] == corners[1] || other[1] == corners[1] || other[2] == corners[1];
-        const bool third = other[0] == corners[2] || other[1] == corners[2] || other[2] == corners[2];
-        if (second && third) {
-            return true;
+        const int32_t second = other[(at + 1) % 3];
+        const int32_t third = other[(at + 2) % 3];
+        *turned = second == corners[2] && third == corners[1];
+        if (*turned || (second == corners[1] && third == corners[2])) {
+            return at / 3;
         }
     }
-    return false;
+    return NONE;
 }
 
 /// Adds up the surface of a model's triangles.
@@ -442,8 +443,10 @@ static void take_triangles(Work* work, const WSModModelShape* shape, WSModPartTe
             if (!(surface > 0.0)) {
                 continue;
             }
-            if (is_there(work, corners)) {
-                work->twice++;
+            bool turned;
+            const int32_t same_one = find_same(work, corners, &turned);
+            if (same_one != NONE) {
+                work->both_sides[same_one] = work->both_sides[same_one] || turned;
                 continue;
             }
             work->surface += surface;
@@ -561,39 +564,64 @@ static void draw_together(Work* work, const Pair* pair) {
     consider_around(work, pair->into, work->point_count);
 }
 
+/// Works out which way a triangle that is left faces.
+///
+/// @param work      The work.
+/// @param triangle  Its number.
+/// @param normal    Receives it.
+/// @return Twice its surface.
+static double faces_now(const Work* work, const int32_t triangle, double normal[3]) {
+    const int32_t* corners = work->triangles[triangle];
+    return faces(work->points[corners[0]].place, work->points[corners[1]].place, work->points[corners[2]].place,
+                 normal);
+}
+
+/// Works out which way the surface faces at a corner: as the triangles there do, each the more the larger it is. One
+/// that shows both sides counts as facing the way it does next to the others.
+///
+/// @param work      The work.
+/// @param triangle  The corner's.
+/// @param point     Where it is.
+/// @param out       Receives it, 1 long.
+static void faces_at(const Work* work, const int32_t triangle, const Point* point, float out[3]) {
+    double own[3];
+    double sum[3] = {};
+    (void)faces_now(work, triangle, own);
+    for (int32_t at = point->first; at != NONE; at = work->next[at]) {
+        double normal[3];
+        const double surface = work->dead[at / 3] ? 0.0 : faces_now(work, at / 3, normal);
+        if (!(surface > 0.0)) {
+            continue;
+        }
+        const bool away = normal[0] * own[0] + normal[1] * own[1] + normal[2] * own[2] < 0.0;
+        const bool turned = away && (work->both_sides[triangle] || work->both_sides[at / 3]);
+        for (size_t c = 0; c < 3; c++) {
+            sum[c] += (turned ? -normal[c] : normal[c]) * surface;
+        }
+    }
+    const double length = sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+    for (size_t c = 0; c < 3; c++) {
+        out[c] = length > 0.0 ? (float)(sum[c] / length) : c == 1 ? 1.0f : 0.0f;
+    }
+}
+
 /// Writes what is left.
 ///
 /// @param work   The work.
 /// @param parts  In how many simple shapes.
 /// @param out    Receives them.
 static void write_shape(const Work* work, const size_t parts, WSModSimpleShape* out) {
-    // of one that has both sides each is there twice, and which was taken does not matter
-    const bool two_sided = work->twice > work->count / 2;
+    constexpr size_t in_one = WSMOD_SIMPLE_TRIANGLES * 3;
     size_t written = 0;
-    for (int32_t i = 0; i < work->count && written < parts * WSMOD_SIMPLE_TRIANGLES * 3; i++) {
+    for (int32_t i = 0; i < work->count && written < parts * in_one; i++) {
         for (size_t c = 0; c < 3 && !work->dead[i]; c++) {
-            const int32_t number = work->triangles[i][c];
-            const Point* point = &work->points[number];
-            constexpr size_t in_one = WSMOD_SIMPLE_TRIANGLES * 3;
+            const Point* point = &work->points[work->triangles[i][c]];
             WSModSimpleCorner* corner = &out[written / in_one].corners[written % in_one];
             written++;
             memcpy(corner->place, point->place, sizeof corner->place);
-            corner->two_sided = two_sided ? 1.0f : 0.0f;
-            double sum[3] = {};
-            for (int32_t at = point->first; at != NONE; at = work->next[at]) {
-                const int32_t* corners = work->triangles[at / 3];
-                double normal[3];
-                const double surface = work->dead[at / 3] ? 0.0 :
-                    faces(work->points[corners[0]].place, work->points[corners[1]].place,
-                          work->points[corners[2]].place, normal);
-                for (size_t k = 0; k < 3 && surface > 0.0; k++) {
-                    sum[k] += normal[k] * surface;
-                }
-            }
-            const double length = sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+            corner->two_sided = work->both_sides[i] ? 1.0f : 0.0f;
+            faces_at(work, i, point, corner->normal);
             for (size_t k = 0; k < 3; k++) {
-                const float way_out = length > 0.0 ? (float)(sum[k] / length) : k == 1 ? 1.0f : 0.0f;
-                corner->normal[k] = way_out;
                 corner->color[k] = point->weight > 0.0f ? point->color[k] / point->weight : 0.5f;
             }
         }
@@ -627,11 +655,8 @@ static bool has_size(const Work* work, const WSModModelShape* shape) {
 static bool has_surface(const Work* work) {
     double left = 0.0;
     for (int32_t i = 0; i < work->count; i++) {
-        const int32_t* corners = work->triangles[i];
         double normal[3];
-        left += work->dead[i] ? 0.0 :
-            faces(work->points[corners[0]].place, work->points[corners[1]].place, work->points[corners[2]].place,
-                  normal) / 2.0;
+        left += work->dead[i] ? 0.0 : faces_now(work, i, normal) / 2.0;
     }
     return left >= LEAST_SURFACE * work->surface;
 }
@@ -653,7 +678,8 @@ static bool begin_work(const WSModModelShape* shape, WSModPartTextures* textures
     work->triangles = calloc(triangles, sizeof *work->triangles);
     work->next = calloc(triangles * 3, sizeof *work->next);
     work->dead = calloc(triangles, sizeof *work->dead);
-    if (same && work->points && work->triangles && work->next && work->dead) {
+    work->both_sides = calloc(triangles, sizeof *work->both_sides);
+    if (same && work->points && work->triangles && work->next && work->dead && work->both_sides) {
         work->point_count = join_points(shape, work->points, same);
     }
     if (work->point_count > 0) {
@@ -691,6 +717,7 @@ static void end_work(const Work* work) {
     free(work->triangles);
     free(work->next);
     free(work->dead);
+    free(work->both_sides);
     free(work->pairs);
 }
 

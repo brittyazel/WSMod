@@ -20,7 +20,8 @@ typedef struct {
     /// pictures (model_pictures).
     bool solid;
     bool detailed; ///< These are finer than others': straight edges and thin parts show what is missing.
-    float least_radius; ///< Smaller objects have no stand-in, in metres (model_sizes); 0: all have one.
+    /// Objects that are fewer pixels high where their stand-ins take over have none (model_sizes); 0: all have one.
+    float least_pixels;
 } WSModObjectType;
 
 /// Call to learn what type an object is of.

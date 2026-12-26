@@ -35,9 +35,10 @@ static const WSModObjectType TYPES[] = {
         {.ending = MODEL, .folder = u"\\natural\\rock\\", .solid = true},
         {.ending = MODEL, .folder = u"\\natural\\stump\\", .solid = true},
         // what else was built: signs, ships, tents, bridges, water towers. Most of it is small, and lies about in
-        // yards: only what is seen from afar. Wind that blows around a tower is there as a model of its own
+        // yards: only what is seen from afar, with a
+        // view distance of 600 m what is 24 m high. Wind that blows around a tower is there as a model of its own
         {.ending = MODEL, .folder = u"\\prop\\constructed\\", .not_with = u"effects", .solid = true,
-         .least_radius = 12.0f},
+         .least_pixels = 60.0f},
     };
 
 /// Whether a name has some text in it, small or large letters.

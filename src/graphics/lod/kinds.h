@@ -60,4 +60,7 @@ void wsmod_kinds_frame(float pixels_a_metre);
 /// @return For each whether it can.
 [[nodiscard]] const bool* wsmod_kinds_ready();
 
+/// Call on the thread that renders when nothing can be put on the graphics card any more: no more is made.
+void wsmod_kinds_stop();
+
 #endif

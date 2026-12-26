@@ -21,7 +21,8 @@
 ///
 /// @param name   Its model's file.
 /// @param place  The object.
-void wsmod_models_want(const uint16_t* name, const WSModModelPlace* place);
+/// @param least  With a smaller radius it has no stand-in, in metres; 0: whatever it has.
+void wsmod_models_want(const uint16_t* name, const WSModModelPlace* place, float least);
 
 /// Call on that thread to have all that are wanted read, by it and by whoever helps. Returns when they are.
 void wsmod_models_read_wanted();
@@ -35,10 +36,10 @@ bool wsmod_models_read_one();
 ///
 /// @param name   Its file.
 /// @param place  An object that is one.
+/// @param least  As above.
 /// @param facts  Receives what is known of it. If there is nothing to draw of it, its reach says so.
-/// @return It, to give to wsmod_model_kind_free; or nullptr: it cannot be read, or the object is too small for its
-///         type.
-[[nodiscard]] WSModModelKind* wsmod_models_take(const uint16_t* name, const WSModModelPlace* place,
+/// @return It, to give to wsmod_model_kind_free; or nullptr: it cannot be read, or the object is too small.
+[[nodiscard]] WSModModelKind* wsmod_models_take(const uint16_t* name, const WSModModelPlace* place, float least,
                                                 WSModKindFacts* facts);
 
 /// Call on that thread once it is done with the square.

@@ -18,6 +18,8 @@
 
 #include <windows.h>
 
+#include <string.h>
+
 /// The share of a frame's time in which kinds are put on the graphics card: one at least, as nothing else shows that it
 /// takes too long.
 static constexpr double FRAME_SHARE = 0.125;
@@ -32,6 +34,7 @@ static volatile LONG g_users[WSMOD_ALL_KINDS]; ///< How many objects there are o
 /// How high a metre is at the view distance, in thousandths of a pixel; the thread that renders sets it. As it is with
 /// 600 m and a screen of 1440 lines until then.
 static volatile LONG g_pixels_a_metre = 2568;
+static volatile LONG g_stopped; ///< Nothing is made any more; the thread that renders sets it.
 
 /// A kind on its way.
 typedef struct {
@@ -80,15 +83,21 @@ static void say_full() {
     }
 }
 
+/// How high a metre is where stand-ins take over.
+///
+/// @return So many pixels.
+static float pixels_a_metre() {
+    return (float)InterlockedCompareExchange(&g_pixels_a_metre, 0, 0) / 1000.0f;
+}
+
 /// Which form an object is to have.
 ///
 /// @param facts  What is known of its model.
 /// @param place  The object.
 /// @return It.
 static WSModForm form_for(const WSModKindFacts* facts, const WSModModelPlace* place) {
-    const float pixels_a_metre = (float)InterlockedCompareExchange(&g_pixels_a_metre, 0, 0) / 1000.0f;
     const float height = 2.0f * wsmod_stand_in_radius(&facts->reach, place->scale);
-    return wsmod_form_for(height * pixels_a_metre, place->type->detailed, facts->coarsest);
+    return wsmod_form_for(height * pixels_a_metre(), place->type->detailed, facts->coarsest);
 }
 
 /// Whether there is something to draw of a model.
@@ -125,13 +134,21 @@ static void put_kind(const uint32_t kind, const uint16_t* name, const uint32_t l
     ReleaseSRWLockExclusive(&g_lock);
 }
 
+/// The least radius objects of a type have that have a stand-in.
+///
+/// @param type  The type.
+/// @return It, in metres; 0: whatever they have.
+static float least_radius(const WSModObjectType* type) {
+    return type->least_pixels / 2.0f / pixels_a_metre();
+}
+
 /// Whether an object is too small for its type, as far as is known.
 ///
 /// @param name   Its model's file.
 /// @param place  The object.
 /// @return True if so.
 static bool too_small(const uint16_t* name, const WSModModelPlace* place) {
-    const float least = place->type->least_radius;
+    const float least = least_radius(place->type);
     float radius;
     return least > 0.0f && wsmod_model_radius(wsmod_model_mark(name), &radius) && radius * place->scale < least;
 }
@@ -167,7 +184,7 @@ static uint32_t find_kind(const uint16_t* name, const WSModModelPlace* place) {
         if (!has_room(place->type)) {
             return WSMOD_NO_KIND;
         }
-        read = wsmod_models_take(name, place, &facts);
+        read = wsmod_models_take(name, place, least_radius(place->type), &facts);
         if (too_small(name, place)) {
             return WSMOD_NO_KIND; // that is known now
         }
@@ -175,6 +192,11 @@ static uint32_t find_kind(const uint16_t* name, const WSModModelPlace* place) {
     bool is_new;
     const uint32_t kind = wsmod_kind_list_choose(&g_list, &found, form_for(&facts, place), facts.coarsest, is_used,
                                                  &is_new);
+    if (is_new && wsmod_form_of_kind(kind) < facts.coarsest) {
+        // there was no room but in a form it cannot have: remembered, or it would be read for each of its objects
+        wsmod_log("lod: %ls has no stand-in: there is no room for it", (const wchar_t*)name);
+        memset(&facts.reach, 0, sizeof facts.reach);
+    }
     if (is_new && !read && shows(&facts.reach)) {
         read = wsmod_model_kind_read(name, place->look); // it is there in another form
     }
@@ -192,7 +214,7 @@ static uint32_t find_kind(const uint16_t* name, const WSModModelPlace* place) {
 void wsmod_kind_announce(const uint16_t* name, const WSModModelPlace* place) {
     if (!too_small(name, place) && wsmod_kind_list_find(&g_list, name, place->look).any == WSMOD_NO_KIND &&
         has_room(place->type)) {
-        wsmod_models_want(name, place);
+        wsmod_models_want(name, place, least_radius(place->type));
     }
 }
 
@@ -213,6 +235,11 @@ uint32_t wsmod_kind_for(const uint16_t* name, const WSModModelPlace* place, WSMo
 /// Its number can go to another once it has no object.
 void wsmod_kind_leave(const uint32_t kind) {
     InterlockedDecrement(&g_users[kind]);
+}
+
+/// Kept: there is no way back.
+void wsmod_kinds_stop() {
+    InterlockedExchange(&g_stopped, 1);
 }
 
 /// Takes the kind that has waited longest for its textures. One that no object has is left: its world is gone, or its
@@ -250,7 +277,7 @@ bool wsmod_kinds_go_on() {
     }
     uint32_t kind;
     uint32_t turn = 0;
-    WSModModelKind* read = take_read(&kind, &turn);
+    WSModModelKind* read = InterlockedCompareExchange(&g_stopped, 0, 0) == 0 ? take_read(&kind, &turn) : nullptr;
     if (!read) {
         return false;
     }
