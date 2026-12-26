@@ -271,6 +271,19 @@ test('lod/kinds', executable(
      timeout : 90
 )
 
+# The threads that read the map, the same way.
+test('game/map_squares', executable(
+         'test_map_squares',
+         files('platform/game/test_map_squares.c', 'support/check.c'),
+         files(src / 'platform/game/map_squares.c', src / 'platform/game/land_squares.c'),
+         include_directories : [include_directories('support/windows'), test_inc],
+         native : true,
+         c_args : thread_sanitize + ['-fshort-wchar', '-Wno-format'],
+         link_args : thread_sanitize + ['-lm', '-pthread']
+     ),
+     suite : 'host'
+)
+
 # include/wsmod_api.h, the interface mods are written against, compiles as C17: mods need not be built as C23
 test('include/wsmod_api', executable(
          'test_include_wsmod_api', files('include/test_wsmod_api.c'),

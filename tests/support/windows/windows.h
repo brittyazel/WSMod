@@ -11,8 +11,17 @@
 
 #include <pthread.h>
 #include <stdint.h>
+#include <stdlib.h>
+
+#define WINAPI
+#define FALSE 0
+#define THREAD_PRIORITY_BELOW_NORMAL (-1)
 
 typedef int32_t LONG;
+typedef int64_t LONG64;
+typedef uint32_t DWORD;
+typedef void* HANDLE;
+typedef DWORD (*LPTHREAD_START_ROUTINE)(void*);
 typedef pthread_mutex_t SRWLOCK;
 typedef pthread_cond_t CONDITION_VARIABLE;
 
@@ -54,6 +63,97 @@ static inline LONG InterlockedCompareExchange(volatile LONG* number, const LONG 
     (void)__atomic_compare_exchange_n(number, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
     return expected;
 }
+
+static inline LONG64 InterlockedExchange64(volatile LONG64* number, const LONG64 value) {
+    return __atomic_exchange_n(number, value, __ATOMIC_SEQ_CST);
+}
+
+static inline LONG64 InterlockedCompareExchange64(volatile LONG64* number, const LONG64 value, LONG64 expected) {
+    (void)__atomic_compare_exchange_n(number, &expected, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    return expected;
+}
+
+/// The time in milliseconds: a test that needs it says what it is.
+uint64_t GetTickCount64();
+
+/// An event that lets one thread through each time it is set.
+typedef struct {
+    pthread_mutex_t lock;
+    pthread_cond_t changed;
+    bool set;
+} TestEvent;
+
+static inline HANDLE CreateEventW([[maybe_unused]] const void* security, [[maybe_unused]] const int manual,
+                                  const int set, [[maybe_unused]] const void* name) {
+    TestEvent* event = calloc(1, sizeof *event);
+    (void)pthread_mutex_init(&event->lock, nullptr);
+    (void)pthread_cond_init(&event->changed, nullptr);
+    event->set = set;
+    return event;
+}
+
+static inline void SetEvent(const HANDLE handle) {
+    TestEvent* event = handle;
+    (void)pthread_mutex_lock(&event->lock);
+    event->set = true;
+    (void)pthread_cond_signal(&event->changed);
+    (void)pthread_mutex_unlock(&event->lock);
+}
+
+static inline DWORD WaitForSingleObject(const HANDLE handle, [[maybe_unused]] const DWORD ms) {
+    TestEvent* event = handle;
+    (void)pthread_mutex_lock(&event->lock);
+    while (!event->set) {
+        (void)pthread_cond_wait(&event->changed, &event->lock);
+    }
+    event->set = false;
+    (void)pthread_mutex_unlock(&event->lock);
+    return 0;
+}
+
+/// What a thread runs, for wsmod_test_run.
+typedef struct {
+    LPTHREAD_START_ROUTINE loop;
+    void* argument;
+} TestThread;
+
+static inline void* wsmod_test_run(void* started) {
+    const TestThread thread = *(const TestThread*)started;
+    free(started);
+    (void)thread.loop(thread.argument);
+    return nullptr;
+}
+
+static inline HANDLE CreateThread([[maybe_unused]] const void* security, [[maybe_unused]] const size_t stack,
+                                  const LPTHREAD_START_ROUTINE loop, void* argument,
+                                  [[maybe_unused]] const DWORD flags, [[maybe_unused]] DWORD* id) {
+    pthread_t thread;
+    TestThread* started = malloc(sizeof *started);
+    started->loop = loop;
+    started->argument = argument;
+    if (pthread_create(&thread, nullptr, wsmod_test_run, started) != 0) {
+        free(started);
+        return nullptr;
+    }
+    (void)pthread_detach(thread);
+    return started; // only whether there is one matters
+}
+
+static inline void SetThreadPriority([[maybe_unused]] const HANDLE thread, [[maybe_unused]] const int priority) {
+}
+
+static inline void CloseHandle([[maybe_unused]] const HANDLE handle) {
+}
+
+/// Compares two names.
+static inline int wsmod_test_compare_names(const wchar_t* a, const wchar_t* b) {
+    while (*a != 0 && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a - *b;
+}
+#define wcscmp wsmod_test_compare_names // the build machine's has other characters
 
 /// Compares two names whatever the size of their letters.
 static inline int _wcsicmp(const wchar_t* a, const wchar_t* b) {

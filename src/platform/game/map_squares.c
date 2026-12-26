@@ -26,8 +26,10 @@ static constexpr float MOST_M = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
 /// How often it is looked whether the map is another, in milliseconds.
 static constexpr uint64_t MAP_INTERVAL_MS = 100;
 
-/// How many threads help with what is left for later, besides the one that reads the squares.
-#define HELPERS 2
+/// How many threads help at any time with what is left for later, besides the one that reads the squares.
+static constexpr uint32_t USUAL_HELPERS = 2;
+/// The others go on for so long after they were last told to hurry: a frame of a loading screen can take a second.
+static constexpr uint64_t HURRY_MS = 2000;
 
 /// Where a place stands.
 typedef enum {
@@ -49,10 +51,12 @@ typedef struct {
 static const WSModSquareReader* g_readers[WSMOD_MOST_SQUARE_READERS];
 static bool g_reading[WSMOD_MOST_SQUARE_READERS]; ///< Which of them could start.
 static size_t g_reader_count;
+static uint32_t g_helpers = USUAL_HELPERS;
 
 static SRWLOCK g_more_lock = SRWLOCK_INIT; ///< Of the two below, by which the helpers learn of more to do.
 static CONDITION_VARIABLE g_more = CONDITION_VARIABLE_INIT;
 static uint32_t g_more_count; ///< Counts how often there was more.
+static volatile LONG64 g_hurried_ms = -(LONG64)HURRY_MS; ///< When that was last told; before any time: never.
 static HANDLE g_wake; ///< Set when a place is wanted or there is more; the thread that reads waits for it.
 
 static SRWLOCK g_lock = SRWLOCK_INIT; ///< Of the six below, which both threads use.
@@ -138,14 +142,37 @@ void wsmod_map_squares_more() {
     SetEvent(g_wake);
 }
 
+/// Kept until the threads are started.
+void wsmod_map_squares_threads(const uint32_t threads) {
+    g_helpers = threads > USUAL_HELPERS + 1 ? threads - 1 : USUAL_HELPERS;
+}
+
+/// Whether all threads are to help.
+///
+/// @return True if so.
+static bool is_hurried() {
+    const LONG64 last = InterlockedCompareExchange64(&g_hurried_ms, 0, 0);
+    return (LONG64)GetTickCount64() - last < (LONG64)HURRY_MS;
+}
+
+/// Wakes those that did not help until now: they may have slept through what there is to do.
+void wsmod_map_squares_hurry() {
+    const bool was = is_hurried();
+    InterlockedExchange64(&g_hurried_ms, (LONG64)GetTickCount64());
+    if (!was && g_wake) {
+        wsmod_map_squares_more();
+    }
+}
+
 /// A thread that helps with what the readers left for later. Nothing waits for it, and it ends with the game.
 ///
-/// @param unused  Unused.
+/// @param number  Which it is, from 0.
 /// @return Never.
-static DWORD WINAPI help_loop([[maybe_unused]] void* unused) {
+static DWORD WINAPI help_loop(void* number) {
+    const bool always = (uintptr_t)number < USUAL_HELPERS;
     uint32_t seen = 0;
     for (;;) {
-        while (read_more()) {
+        while ((always || is_hurried()) && read_more()) {
         }
         AcquireSRWLockExclusive(&g_more_lock);
         while (g_more_count == seen) {
@@ -241,10 +268,11 @@ static void put_square() {
 
 /// Starts a thread, behind the game's in priority.
 ///
-/// @param loop  What it runs.
+/// @param loop    What it runs.
+/// @param number  Handed to it.
 /// @return False if it cannot be.
-static bool start_thread(const LPTHREAD_START_ROUTINE loop) {
-    const HANDLE thread = CreateThread(nullptr, 0, loop, nullptr, 0, nullptr);
+static bool start_thread(const LPTHREAD_START_ROUTINE loop, const uint32_t number) {
+    const HANDLE thread = CreateThread(nullptr, 0, loop, (void*)(uintptr_t)number, 0, nullptr);
     if (!thread) {
         return false;
     }
@@ -267,12 +295,12 @@ static bool start(ID3D11DeviceContext* context) {
         return false;
     }
     g_wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!g_wake || !start_thread(read_loop)) {
+    if (!g_wake || !start_thread(read_loop, 0)) {
         wsmod_log("game/map_squares: could not start the thread that reads the land: none is read");
         return false;
     }
-    for (size_t i = 0; i < HELPERS; i++) {
-        (void)start_thread(help_loop);
+    for (uint32_t i = 0; i < g_helpers; i++) {
+        (void)start_thread(help_loop, i);
     }
     return true;
 }

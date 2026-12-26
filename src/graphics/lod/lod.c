@@ -9,6 +9,7 @@
 #include "stand_in_drawing.h"
 #include "stand_ins.h"
 
+#include "../../core/job_system.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/far_view.h"
@@ -19,6 +20,7 @@
 #include "../../platform/game/object_solid.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/log.h"
+#include "../../platform/process.h"
 
 #include <math.h>
 #include <string.h>
@@ -106,12 +108,16 @@ static void device_lost() {
     g_can_draw = false;
 }
 
-/// Whether the loading screen is to wait for the stand-ins.
+/// Whether the loading screen is to wait for the stand-ins. While it is up all threads work on them.
 ///
 /// @return True if some are still to come.
 static bool still_loading() {
     const WSModSquaresThere there = wsmod_map_squares_there();
-    return g_can_draw && !g_off_switch.on && there.known && (!there.all || wsmod_kinds_loading());
+    const bool loading = g_can_draw && !g_off_switch.on && there.known && (!there.all || wsmod_kinds_loading());
+    if (loading) {
+        wsmod_map_squares_hurry();
+    }
+    return loading;
 }
 
 static const WSModD3D11Listener LISTENER = {
@@ -133,6 +139,9 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("lod: the game's settings are not where this knows them: stand-ins are made for a view distance of "
                   "600 m");
     }
+    // as many of WSMod's threads as the other features have: one less than counted, for the main thread
+    const uint32_t threads = wsmod_job_system_threads(true, 0, wsmod_process_logical_cpus());
+    wsmod_map_squares_threads(threads - 1);
     if (!wsmod_d3d11_listen("lod", &LISTENER) || !wsmod_far_view_draw_on(draw)) {
         return;
     }

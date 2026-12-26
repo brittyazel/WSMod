@@ -69,6 +69,15 @@ typedef struct {
 /// Call on any thread, once a reader's start has run, when there is something for read_more to do.
 void wsmod_map_squares_more();
 
+/// Call from a feature's apply to have more threads help with read_more. A few do at any time; the others only while a
+/// loading screen is up (wsmod_map_squares_hurry), as while the game is played they would take the time of its own.
+///
+/// @param threads  How many there are to be, the one that reads the squares counted; not fewer than without this.
+void wsmod_map_squares_threads(uint32_t threads);
+
+/// Call in each frame in which all are to help, from a loading screen.
+void wsmod_map_squares_hurry();
+
 /// Which squares are there.
 typedef struct {
     bool known; ///< It is known where the scene is seen from, and it has a map with far land.
