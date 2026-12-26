@@ -18,7 +18,7 @@ bool wsmod_simple_shapes_make(ID3D11DeviceContext* context) {
     ID3D11Device* device = nullptr;
     ID3D11DeviceContext_GetDevice(context, &device);
     const D3D11_BUFFER_DESC desc = {
-            .ByteWidth = WSMOD_SIMPLE_KINDS * sizeof(WSModSimpleShape), .Usage = D3D11_USAGE_DEFAULT,
+            .ByteWidth = WSMOD_SIMPLE_SHAPES * sizeof(WSModSimpleShape), .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_SHADER_RESOURCE,
         };
     HRESULT hr = ID3D11Device_CreateBuffer(device, &desc, nullptr, &g_shapes);
@@ -36,13 +36,13 @@ bool wsmod_simple_shapes_make(ID3D11DeviceContext* context) {
     return SUCCEEDED(hr);
 }
 
-/// At its place in the buffer.
-void wsmod_simple_shapes_put(const size_t number, const WSModSimpleShape* shape) {
+/// At their places in the buffer.
+void wsmod_simple_shapes_put(const size_t first, const WSModSimpleShape* shapes, const size_t count) {
     const D3D11_BOX place = {
-            .left = (UINT)(number * sizeof *shape), .right = (UINT)((number + 1) * sizeof *shape), .bottom = 1,
+            .left = (UINT)(first * sizeof *shapes), .right = (UINT)((first + count) * sizeof *shapes), .bottom = 1,
             .back = 1,
         };
-    ID3D11DeviceContext_UpdateSubresource(g_context, (ID3D11Resource*)g_shapes, 0, &place, shape, 0, 0);
+    ID3D11DeviceContext_UpdateSubresource(g_context, (ID3D11Resource*)g_shapes, 0, &place, shapes, 0, 0);
 }
 
 /// Of all of them.

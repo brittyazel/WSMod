@@ -11,6 +11,7 @@ cbuffer Picture : register(b11) { // laid out as PictureConstants (model_picture
     float4 toward; // from the model to whoever looks, upright
     float4 reach; // how low the model is, how high above that it reaches, and how far to the side
     float4 holes; // for each layer 1 if it has holes
+    float4 part; // x: how many times larger than its target the picture is; yz: which part of it is drawn
 };
 
 Buffer<float4> points : register(t20); // laid out as WSModModelPoint (model_shape.h)
@@ -31,7 +32,8 @@ Pixel picture_vs(uint id : SV_VertexID) {
     const float across = dot(first.xz, float2(toward.z, -toward.x)) / reach.z;
     const float nearer = dot(first.xz, toward.xz) / reach.z;
     Pixel result;
-    result.position = float4(across, (first.y - reach.x) / reach.y * 2 - 1, 0.5 - 0.49 * nearer, 1);
+    const float2 whole = float2(across, (first.y - reach.x) / reach.y * 2 - 1);
+    result.position = float4(whole * part.x + part.yz, 0.5 - 0.49 * nearer, 1);
     result.picture = float2(first.w, second.x);
     result.color = second.yzw;
     result.shares = points.Load(id * WSMOD_MODEL_POINT_ROWS + 2);

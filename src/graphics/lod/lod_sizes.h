@@ -26,9 +26,24 @@
 #define WSMOD_SIMPLE_TRIANGLES 96
 #define WSMOD_SIMPLE_ROWS 3
 #define WSMOD_SIMPLE_DRAWN_ROWS 4
-/// How many kinds of model there is room for as pictures, and as simple shapes, whose numbers come after those: of the
-/// 208 kinds of trees on the open maps at most 112 are within reach of one place, of rocks some 230.
+/// Large objects have a finer stand-in: so many simple shapes, which together are the model, or so many pictures each
+/// way, each a part of a larger one.
+#define WSMOD_FINE_PARTS 8
+#define WSMOD_FINE_ACROSS 2
+/// How many kinds of model there is room for as pictures, as large pictures, as simple shapes and as fine ones,
+/// numbered in this order: of the 208 kinds of trees on the open maps at most 112 are within reach of one place, of
+/// rocks some 230. Of large trees there can be more than there is room for; the others get an ordinary picture.
 #define WSMOD_PICTURE_KINDS 128
+#define WSMOD_LARGE_KINDS 32
 #define WSMOD_SIMPLE_KINDS 512
+#define WSMOD_FINE_KINDS 96
+/// The first number of a simple shape, and how many there are in all.
+#define WSMOD_SOLID_KINDS (WSMOD_PICTURE_KINDS + WSMOD_LARGE_KINDS)
+#define WSMOD_ALL_KINDS (WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS)
+/// How many pictures there is room for from each side, and how many simple shapes: one of each ordinary kind, then all
+/// of each large one. Times the sides, the pictures are the 2048 that Direct3D 11 allows in one array: there is no room
+/// for more.
+#define WSMOD_PICTURES (WSMOD_PICTURE_KINDS + WSMOD_LARGE_KINDS * WSMOD_FINE_ACROSS * WSMOD_FINE_ACROSS)
+#define WSMOD_SIMPLE_SHAPES (WSMOD_SIMPLE_KINDS + WSMOD_FINE_KINDS * WSMOD_FINE_PARTS)
 
 #endif

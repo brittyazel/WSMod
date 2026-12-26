@@ -22,6 +22,7 @@ typedef struct {
     float toward[4];
     float reach[4];
     float holes[4];
+    float part[4];
 } PictureConstants;
 
 // The shaders' registers, as game/far_view's: ones none of the game's shaders use.
@@ -70,9 +71,10 @@ void wsmod_model_kind_free(WSModModelKind* kind) {
 ///
 /// @return What Direct3D returned.
 static HRESULT make_pictures() {
+    static_assert(WSMOD_PICTURES * WSMOD_PICTURE_SIDES <= D3D11_REQ_TEXTURE2D_ARRAY_AXIS_DIMENSION);
     const D3D11_TEXTURE2D_DESC desc = {
             .Width = WSMOD_PICTURE_WIDTH, .Height = WSMOD_PICTURE_HEIGHT, .MipLevels = SIZES,
-            .ArraySize = WSMOD_PICTURE_KINDS * WSMOD_PICTURE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
+            .ArraySize = WSMOD_PICTURES * WSMOD_PICTURE_SIDES, .Format = DXGI_FORMAT_R8G8B8A8_UNORM,
             .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_SHADER_RESOURCE,
         };
     HRESULT hr = wsmod_d3d11_create_texture_2d(g_device, &desc, nullptr, &g_pictures);
@@ -254,36 +256,46 @@ static void release_kind(KindObjects* objects) {
     }
 }
 
+/// Which part of a kind's picture is drawn.
+typedef struct {
+    size_t place; ///< Where it goes among the pictures.
+    size_t across; ///< How many parts there are each way.
+    size_t column; ///< From the left.
+    size_t row; ///< From above.
+} Part;
+
 /// Draws a kind from one side, and puts that into the array.
 ///
-/// @param number   The kind's number.
-/// @param side     The side's.
+/// @param part     Which part of it.
+/// @param side     The side's number.
 /// @param shape    Its shape.
 /// @param objects  What it is drawn from.
-static void draw_side(const size_t number, const size_t side, const WSModModelShape* shape,
+static void draw_side(const Part* part, const size_t side, const WSModModelShape* shape,
                       const KindObjects* objects) {
     constexpr FLOAT nothing[4] = {};
     constexpr float circle = 6.2831853f;
     const float angle = circle * (float)side / WSMOD_PICTURE_SIDES;
     ID3D11DeviceContext_ClearRenderTargetView(g_context, g_drawn_target, nothing);
     ID3D11DeviceContext_ClearDepthStencilView(g_context, g_drawn_depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
-    for (size_t part = 0; part < shape->part_count; part++) {
+    for (size_t k = 0; k < shape->part_count; k++) {
         PictureConstants constants = {
                 .toward = {cosf(angle), 0.0f, sinf(angle)},
                 .reach = {shape->low, shape->high - shape->low, shape->wide},
+                .part = {(float)part->across, (float)part->across - 1.0f - 2.0f * (float)part->column,
+                         2.0f * (float)part->row - (float)part->across + 1.0f},
             };
         for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
-            constants.holes[i] = shape->parts[part].layers[i].holes ? 1.0f : 0.0f;
+            constants.holes[i] = shape->parts[k].layers[i].holes ? 1.0f : 0.0f;
         }
         ID3D11DeviceContext_UpdateSubresource(g_context, (ID3D11Resource*)g_constants, 0, nullptr, &constants, 0, 0);
-        ID3D11DeviceContext_PSSetShaderResources(g_context, LAYERS_SLOT, WSMOD_MODEL_LAYERS, objects->layers[part]);
+        ID3D11DeviceContext_PSSetShaderResources(g_context, LAYERS_SLOT, WSMOD_MODEL_LAYERS, objects->layers[k]);
         ID3D11DeviceContext_IASetIndexBuffer(g_context, objects->indices, DXGI_FORMAT_R16_UINT,
-                                             shape->parts[part].first * (UINT)sizeof *shape->indices);
-        wsmod_d3d11_draw_indexed_instanced(g_context, shape->parts[part].count, 1);
+                                             shape->parts[k].first * (UINT)sizeof *shape->indices);
+        wsmod_d3d11_draw_indexed_instanced(g_context, shape->parts[k].count, 1);
     }
     ID3D11DeviceContext_GenerateMips(g_context, g_drawn_view);
     for (UINT size = 0; size < SIZES; size++) {
-        const UINT to = (UINT)(number * WSMOD_PICTURE_SIDES + side) * SIZES + size;
+        const UINT to = (UINT)(part->place * WSMOD_PICTURE_SIDES + side) * SIZES + size;
         ID3D11DeviceContext_CopySubresourceRegion(g_context, (ID3D11Resource*)g_pictures, to, 0, 0, 0,
                                                   (ID3D11Resource*)g_drawn, SMALLER + size, nullptr);
     }
@@ -291,10 +303,12 @@ static void draw_side(const size_t number, const size_t side, const WSModModelSh
 
 /// Draws a kind from all sides.
 ///
-/// @param number   The kind's number.
+/// @param first    Where it goes among the pictures.
+/// @param across   How many parts it has each way.
 /// @param shape    Its shape.
 /// @param objects  What it is drawn from.
-static void draw_sides(const size_t number, const WSModModelShape* shape, const KindObjects* objects) {
+static void draw_sides(const size_t first, const size_t across, const WSModModelShape* shape,
+                       const KindObjects* objects) {
     ID3D11Buffer* game_indices = nullptr; // the pass state does not have them
     DXGI_FORMAT game_format = DXGI_FORMAT_UNKNOWN;
     UINT game_offset = 0;
@@ -310,7 +324,10 @@ static void draw_sides(const size_t number, const WSModModelShape* shape, const 
     ID3D11DeviceContext_OMSetBlendState(g_context, nullptr, nullptr, 0xffffffff);
     ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_nearest, 0);
     for (size_t side = 0; side < WSMOD_PICTURE_SIDES; side++) {
-        draw_side(number, side, shape, objects);
+        for (size_t i = 0; i < across * across; i++) {
+            const Part part = {.place = first + i, .across = across, .column = i % across, .row = i / across};
+            draw_side(&part, side, shape, objects);
+        }
     }
     ID3D11ShaderResourceView* const nothing[WSMOD_MODEL_LAYERS] = {};
     ID3D11DeviceContext_VSSetShaderResources(g_context, POINTS_SLOT, 1, nothing);
@@ -321,7 +338,7 @@ static void draw_sides(const size_t number, const WSModModelShape* shape, const 
 
 /// What it is drawn from, then the pictures, with the game's state put back after. A predicate of the game's would have
 /// them skipped.
-bool wsmod_model_pictures_draw(const size_t number, const WSModModelKind* kind) {
+bool wsmod_model_pictures_draw(const size_t first, const size_t across, const WSModModelKind* kind) {
     KindObjects objects = {};
     const bool made = SUCCEEDED(make_kind(kind, &objects));
     if (made) {
@@ -330,7 +347,7 @@ bool wsmod_model_pictures_draw(const size_t number, const WSModModelKind* kind) 
         WSModD3D11Predication held;
         wsmod_d3d11_predication_lift(g_context, &held);
         wsmod_d3d11_pass_state_save(g_context, g_context1, &no_slots, &saved);
-        draw_sides(number, &kind->shape, &objects);
+        draw_sides(first, across, &kind->shape, &objects);
         wsmod_d3d11_pass_state_restore(g_context, g_context1, &saved);
         wsmod_d3d11_predication_restore(g_context, &held);
     }

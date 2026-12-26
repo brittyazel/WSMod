@@ -35,6 +35,11 @@ static void turn(const float q[4], const float v[3], float out[3]) {
     out[2] = v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0];
 }
 
+/// As the game has it.
+float wsmod_stand_in_radius(const WSModModelReach* reach, const float scale) {
+    return scale * hypotf(reach->wide, (reach->high - reach->low) / 2.0f);
+}
+
 /// The room is that of its kind's box, turned. A leaning one's picture stands upright in the middle of the cylinder
 /// around it.
 WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelReach* reach, const uint32_t kind) {
@@ -61,7 +66,7 @@ WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelRea
         object.body.min[c] = centre - reaches;
         object.body.max[c] = centre + reaches;
     }
-    object.body.radius = place->scale * hypotf(reach->wide, half_height);
+    object.body.radius = wsmod_stand_in_radius(reach, place->scale);
     object.height = place->scale * 2.0f * half_height;
     object.half = place->scale * reach->wide;
     object.foot[0] = middle[0];
@@ -168,34 +173,51 @@ static float opacity_of(const WSModStandInView* view, const WSModStandIn* object
     return least < 1.0f ? least : 1.0f;
 }
 
-/// Adds a picture.
+/// Adds a picture, or all parts of a large one.
 ///
 /// @param view     How it is seen.
 /// @param object   The object.
 /// @param opacity  How much of it there is.
-/// @param drawn    To these; there is room.
+/// @param drawn    To these, if there is room.
 static void add_picture(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                         WSModStandInsDrawn* drawn) {
+    const bool large = object->kind >= WSMOD_PICTURE_KINDS;
+    const uint32_t parts = large ? WSMOD_FINE_ACROSS * WSMOD_FINE_ACROSS : 1;
+    const uint32_t first = large ? WSMOD_PICTURE_KINDS + (object->kind - WSMOD_PICTURE_KINDS) * parts : object->kind;
+    if (drawn->picture_count + parts > WSMOD_MOST_STAND_INS) {
+        return;
+    }
     const float* middle = view->middle;
     const float foot[3] = {object->foot[0] - middle[0], object->foot[1] - middle[1], object->foot[2] - middle[2]};
     const float toward[2] = {view->eye[0] - foot[0], view->eye[2] - foot[2]};
-    const WSModStandInDrawn one = {
-            .foot = {foot[0], foot[1], foot[2]}, .height = object->height, .half = object->half,
-            .picture = (float)(object->kind * WSMOD_PICTURE_SIDES + side_of(object, toward)), .opacity = opacity,
-            .faces_up = object->faces_up, .tint = {object->tint[0], object->tint[1], object->tint[2]},
-        };
-    drawn->pictures[drawn->picture_count] = one;
-    drawn->picture_count++;
+    const uint32_t side = side_of(object, toward);
+    for (uint32_t i = 0; i < parts; i++) {
+        const WSModStandInDrawn one = {
+                .foot = {foot[0], foot[1], foot[2]}, .height = object->height, .half = object->half,
+                .picture = (float)((first + i) * WSMOD_PICTURE_SIDES + side), .opacity = opacity,
+                .faces_up = object->faces_up, .tint = {object->tint[0], object->tint[1], object->tint[2]},
+                .part = large ? (float)(i + 1) : 0.0f,
+            };
+        drawn->pictures[drawn->picture_count + i] = one;
+    }
+    drawn->picture_count += parts;
 }
 
-/// Adds a simple shape.
+/// Adds a simple shape, or all those a fine one is made of.
 ///
 /// @param view     How it is seen.
 /// @param object   The object.
 /// @param opacity  How much of it there is.
-/// @param drawn    To these; there is room.
+/// @param drawn    To these, if there is room.
 static void add_simple(const WSModStandInView* view, const WSModStandIn* object, const float opacity,
                        WSModStandInsDrawn* drawn) {
+    const uint32_t number = object->kind - WSMOD_SOLID_KINDS;
+    const bool fine = number >= WSMOD_SIMPLE_KINDS;
+    const uint32_t first = fine ? WSMOD_SIMPLE_KINDS + (number - WSMOD_SIMPLE_KINDS) * WSMOD_FINE_PARTS : number;
+    const uint32_t parts = fine ? WSMOD_FINE_PARTS : 1;
+    if (drawn->simple_count + parts > WSMOD_MOST_STAND_INS) {
+        return;
+    }
     WSModSimpleDrawn* one = &drawn->simple[drawn->simple_count];
     memset(one, 0, sizeof *one);
     for (size_t c = 0; c < 3; c++) {
@@ -205,9 +227,13 @@ static void add_simple(const WSModStandInView* view, const WSModStandIn* object,
     memcpy(one->turn, object->turn, sizeof one->turn);
     memcpy(one->tint, object->tint, sizeof one->tint);
     one->opacity = opacity;
-    one->kind = (float)(object->kind - WSMOD_PICTURE_KINDS);
+    one->shape = (float)first;
     one->off = object->body.radius * OFF_RADII;
-    drawn->simple_count++;
+    for (uint32_t i = 1; i < parts; i++) {
+        one[i] = *one;
+        one[i].shape = (float)(first + i);
+    }
+    drawn->simple_count += parts;
 }
 
 /// Those near enough, large enough, in the picture, and not all there in the game's own way. Whether something hides
@@ -228,12 +254,10 @@ void wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* ob
         if (!(opacity > 0.0f)) {
             continue;
         }
-        if (object->kind >= WSMOD_PICTURE_KINDS) {
-            if (drawn->simple_count < WSMOD_MOST_STAND_INS) {
-                add_simple(view, object, opacity, drawn);
-            }
+        if (object->kind >= WSMOD_SOLID_KINDS) {
+            add_simple(view, object, opacity, drawn);
         }
-        else if (drawn->picture_count < WSMOD_MOST_STAND_INS) {
+        else {
             add_picture(view, object, opacity, drawn);
         }
     }

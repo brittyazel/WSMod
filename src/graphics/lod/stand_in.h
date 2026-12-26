@@ -40,7 +40,7 @@ typedef struct {
     float scale;
     float tint[3];
     float faces_up; ///< Its type's.
-    uint32_t kind; ///< From WSMOD_PICTURE_KINDS on it is a simple shape.
+    uint32_t kind; ///< Its number says too in which form it is drawn (lod_sizes.h).
 } WSModStandIn;
 
 /// One that is drawn, as lod.hlsl reads it.
@@ -48,11 +48,11 @@ typedef struct {
     float foot[3]; ///< Relative to the middle.
     float height;
     float half;
-    float picture; ///< Its number among all kinds' pictures.
+    float picture; ///< Its place among all pictures, those from all sides counted.
     float opacity;
     float faces_up;
     float tint[3];
-    float unused;
+    float part; ///< 0: it is all of it; else 1 and so many more: a part of a large one, row by row from above.
 } WSModStandInDrawn;
 static_assert(sizeof(WSModStandInDrawn) == WSMOD_STAND_IN_ROWS * 4 * sizeof(float));
 
@@ -63,7 +63,7 @@ typedef struct {
     float turn[4];
     float tint[3];
     float opacity;
-    float kind; ///< Its number among the simple shapes.
+    float shape; ///< Its place among the simple shapes.
     float off; ///< How far its surface can be from the real one's, in metres.
     float unused[2];
 } WSModSimpleDrawn;
@@ -107,6 +107,13 @@ typedef struct {
 ///
 /// @param view  The view.
 void wsmod_stand_in_view_sides(WSModStandInView* view);
+
+/// Call to learn how large an object is.
+///
+/// @param reach  Its kind's.
+/// @param scale  The object's.
+/// @return The radius of the sphere around it, in metres.
+[[nodiscard]] float wsmod_stand_in_radius(const WSModModelReach* reach, float scale);
 
 /// Call to put an object into the world.
 ///

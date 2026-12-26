@@ -104,7 +104,7 @@ static void test_ball(const bool inside_out) {
     if (inside_out) {
         turn_over(&ball);
     }
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, &g_simple));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
     const uint32_t left = triangles_left();
     CHECK(left > 80 && left <= WSMOD_SIMPLE_TRIANGLES);
     double inside = 0.0;
@@ -128,6 +128,21 @@ static void test_ball(const bool inside_out) {
     CHECK(inside > 3600.0 && inside < 4300.0); // the ball has 4,189; below 0 it would go round the wrong way
 }
 
+/// A fine shape goes over all its parts, has as many triangles as they can, and is nearer to the ball.
+static void test_fine() {
+    const WSModModelShape ball = make_ball();
+    static WSModSimpleShape fine[4];
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 4, fine));
+    size_t left = 0;
+    for (size_t i = 0; i < 4 * WSMOD_SIMPLE_TRIANGLES * 3; i++) {
+        const float* p = fine[i / (WSMOD_SIMPLE_TRIANGLES * 3)].corners[i % (WSMOD_SIMPLE_TRIANGLES * 3)].place;
+        const float away = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        left += away > 0.0f;
+        CHECK(away == 0.0f || (away > 9.7f && away < 10.4f));
+    }
+    CHECK(left > 370 * 3 && left <= 384 * 3);
+}
+
 /// Surfaces that are there twice, once for each side, count once: the ball is the same as with one.
 static void test_two_sides() {
     static uint16_t both[2 * ROWS * COLUMNS * 6];
@@ -138,11 +153,11 @@ static void test_two_sides() {
         memcpy(&both[2 * i], two, sizeof two);
     }
     static WSModSimpleShape one_sided;
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, &one_sided));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &one_sided));
     ball.indices = both;
     ball.index_count *= 2;
     ball.parts[0].count = ball.index_count;
-    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, &g_simple));
+    CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         CHECK(g_simple.corners[i].two_sided == 1.0f || i >= triangles_left() * 3);
         g_simple.corners[i].two_sided = 0.0f;
@@ -163,7 +178,7 @@ static void test_simple_already() {
     WSModModelShape shape = make_grid(1, 1);
     shape.high = 3.0f;
     shape.wide = sqrtf(80.0f);
-    CHECK(wsmod_simple_shape_make(&shape, g_textures, SIDE, &g_simple));
+    CHECK(wsmod_simple_shape_make(&shape, g_textures, SIDE, 1, &g_simple));
     CHECK(triangles_left() == 2 && g_simple.corners[1].place[0] == 8.0f);
     CHECK(near(g_simple.corners[0].color[1], 0.5f, 0.01f));
 }
@@ -184,7 +199,7 @@ static void test_outline() {
     shape.low = -3.0f;
     shape.high = 3.0f;
     shape.wide = 20.0f;
-    CHECK(wsmod_simple_shape_make(&shape, g_textures, SIDE, &g_simple));
+    CHECK(wsmod_simple_shape_make(&shape, g_textures, SIDE, 1, &g_simple));
     float most[2] = {};
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         most[0] = fmaxf(most[0], fabsf(g_simple.corners[i].place[0]));
@@ -224,10 +239,10 @@ static void test_refused() {
             .points = g_points, .indices = g_indices, .point_count = 750, .index_count = 750, .part_count = 1,
             .parts = {{.count = 750}}, .high = 0.1f, .wide = 26.0f,
         };
-    CHECK(!wsmod_simple_shape_make(&thin, g_textures, SIDE, &g_simple));
+    CHECK(!wsmod_simple_shape_make(&thin, g_textures, SIDE, 1, &g_simple));
     WSModModelShape ball = make_ball();
     ball.parts[0].layers[0].holes = true;
-    CHECK(!wsmod_simple_shape_make(&ball, g_textures, SIDE, &g_simple));
+    CHECK(!wsmod_simple_shape_make(&ball, g_textures, SIDE, 1, &g_simple));
 }
 
 /// Runs the tests.
@@ -240,6 +255,7 @@ int main() {
     }
     test_ball(false);
     test_ball(true);
+    test_fine();
     test_two_sides();
     test_simple_already();
     test_outline();

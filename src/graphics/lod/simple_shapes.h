@@ -1,6 +1,6 @@
 // simple_shapes - the simple shapes (simple_shape) on the graphics card
 //
-// All in one buffer, each kind's at its number, so that one draw can have any of them. Only on the thread that renders.
+// All in one buffer, so that one draw can have any of them. Only on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -20,11 +20,12 @@
 /// @return False if it cannot be made (logged).
 [[nodiscard]] bool wsmod_simple_shapes_make(ID3D11DeviceContext* context);
 
-/// Call to put a kind's in.
+/// Call to put some in.
 ///
-/// @param number  The kind's number among the simple shapes, below WSMOD_SIMPLE_KINDS.
-/// @param shape   It.
-void wsmod_simple_shapes_put(size_t number, const WSModSimpleShape* shape);
+/// @param first   The place of the first.
+/// @param shapes  Them.
+/// @param count   How many; all below WSMOD_SIMPLE_SHAPES.
+void wsmod_simple_shapes_put(size_t first, const WSModSimpleShape* shapes, size_t count);
 
 /// Call to get at them, once they are made.
 ///

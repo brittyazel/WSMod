@@ -553,18 +553,20 @@ static bool inside_out(const Work* work) {
 
 /// Writes what is left.
 ///
-/// @param work  The work.
-/// @param out   Receives it.
-static void write_shape(const Work* work, WSModSimpleShape* out) {
+/// @param work   The work.
+/// @param parts  In how many simple shapes.
+/// @param out    Receives them.
+static void write_shape(const Work* work, const size_t parts, WSModSimpleShape* out) {
     // of one that has both sides each is there twice, and which was taken does not matter
     const bool two_sided = work->twice > work->count / 2;
     const bool turn = inside_out(work);
     size_t written = 0;
-    for (int32_t i = 0; i < work->count && written < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
+    for (int32_t i = 0; i < work->count && written < parts * WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         for (size_t c = 0; c < 3 && !work->dead[i]; c++) {
             const int32_t number = work->triangles[i][turn ? 2 - c : c];
             const Point* point = &work->points[number];
-            WSModSimpleCorner* corner = &out->corners[written];
+            constexpr size_t in_one = WSMOD_SIMPLE_TRIANGLES * 3;
+            WSModSimpleCorner* corner = &out[written / in_one].corners[written % in_one];
             written++;
             memcpy(corner->place, point->place, sizeof corner->place);
             corner->two_sided = two_sided ? 1.0f : 0.0f;
@@ -611,8 +613,9 @@ static bool has_size(const Work* work, const WSModModelShape* shape) {
 
 /// Makes room for the work, does it, and gives the room back.
 bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, const uint32_t side,
-                             WSModSimpleShape* out) {
-    memset(out, 0, sizeof *out);
+                             const size_t parts, WSModSimpleShape* out) {
+    memset(out, 0, parts * sizeof *out);
+    const int32_t most = (int32_t)(parts * WSMOD_SIMPLE_TRIANGLES);
     const size_t triangles = shape->index_count / 3;
     int32_t* same = malloc(shape->point_count * sizeof *same);
     Work work = {
@@ -626,7 +629,7 @@ bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* te
         take_triangles(&work, shape, textures, side, same);
         take_edges(&work);
     }
-    while (room && work.living > WSMOD_SIMPLE_TRIANGLES && work.pair_count > 0 && !work.failed) {
+    while (room && work.living > most && work.pair_count > 0 && !work.failed) {
         const Pair pair = pop(&work);
         const Point* from = &work.points[pair.from];
         const Point* into = &work.points[pair.into];
@@ -634,9 +637,9 @@ bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* te
             draw_together(&work, &pair);
         }
     }
-    const bool made = room && !work.failed && work.living <= WSMOD_SIMPLE_TRIANGLES && has_size(&work, shape);
+    const bool made = room && !work.failed && work.living <= most && has_size(&work, shape);
     if (made) {
-        write_shape(&work, out);
+        write_shape(&work, parts, out);
     }
     free(same);
     free(work.points);

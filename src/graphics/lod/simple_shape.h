@@ -1,6 +1,6 @@
 // simple_shape - a model's shape with only a few triangles, for models that are solid
 //
-// Pairs of points are drawn together, those first that change the surface least, until SIMPLE_TRIANGLES are left (the
+// Pairs of points are drawn together, those first that change the surface least, until as few are left as wanted (the
 // "quadric error" way: each point knows the planes it was on). The textures become a colour of each point. Seen from
 // where the game draws no model any more it can hardly be told from the whole one. Pure C (host-testable).
 //
@@ -32,14 +32,15 @@ typedef struct {
 /// The textures of a model's parts: for each part and layer `side` * `side` pixels of four bytes, or nullptr.
 typedef uint8_t* const WSModPartTextures[WSMOD_MODEL_LAYERS];
 
-/// Call to make a model's.
+/// Call to make a model's, of one simple shape or of several that are it together.
 ///
 /// @param shape     The model's shape.
 /// @param textures  Its textures: one of these for each part.
 /// @param side      How many pixels they have in each direction, a power of 2.
-/// @param out       Receives it.
+/// @param parts     Of how many: it has WSMOD_SIMPLE_TRIANGLES for each.
+/// @param out       Receives them.
 /// @return False if there is no memory for it, or it cannot be made that simple without losing much of its size.
 [[nodiscard]] bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* textures, uint32_t side,
-                                           WSModSimpleShape* out);
+                                           size_t parts, WSModSimpleShape* out);
 
 #endif

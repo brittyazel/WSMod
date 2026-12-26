@@ -19,8 +19,12 @@ static constexpr size_t GEOMETRY_AT = 0x250;
 /// A texture's record: its name's length in characters and its place in the names after the records.
 static constexpr size_t TEXTURE_BYTES = 0x20;
 static constexpr size_t TEXTURE_NAME = 0x10;
-/// A material's: its layers, whose records come after the materials'.
+/// A material's: how it is drawn, and its layers, whose records come after the materials'.
 static constexpr size_t MATERIAL_BYTES = 0x30;
+static constexpr size_t MATERIAL_WAY = 0x14;
+/// The ways: solid, with holes, and one that a few whole rocks have. The others are lights, webs and the like, which
+/// are laid over what is there.
+static constexpr uint32_t MOST_WAY = 2;
 static constexpr size_t MATERIAL_LAYERS = 0x20;
 /// A layer's: its texture's number (16 bits, below 0: none), and whether that has holes.
 static constexpr size_t LAYER_BYTES = 0x128;
@@ -55,10 +59,6 @@ static constexpr size_t PART_BYTES = 0x70;
 static constexpr size_t PART_MATERIAL = 0x16;
 static constexpr size_t PART_FLAGS = 0x38;
 static constexpr uint8_t NOT_DRAWN = 2;
-
-/// No model is larger than this, in metres. A part that reaches further is an effect, a beam of light say, whose points
-/// the game puts in place as it runs; it is left out.
-static constexpr float LARGEST_M = 500.0f;
 
 /// Bytes, and where they end.
 typedef struct {
@@ -124,8 +124,10 @@ static float whole_float(const uint16_t half) {
 /// @param file      The file.
 /// @param material  Its number.
 /// @param layers    Receives them; those that are not there stay empty.
+/// @param shows     Receives whether it covers what is behind it.
 /// @return False if there is no such material.
-static bool read_layers(const Bytes* file, const uint16_t material, WSModModelLayer layers[WSMOD_MODEL_LAYERS]) {
+static bool read_layers(const Bytes* file, const uint16_t material, WSModModelLayer layers[WSMOD_MODEL_LAYERS],
+                        bool* shows) {
     uint64_t materials;
     uint64_t materials_at;
     uint64_t textures;
@@ -135,6 +137,9 @@ static bool read_layers(const Bytes* file, const uint16_t material, WSModModelLa
         return false;
     }
     const uint64_t names_at = aligned(textures_at + textures * TEXTURE_BYTES);
+    uint32_t drawn;
+    (void)copy(file, materials_at + material * MATERIAL_BYTES + MATERIAL_WAY, &drawn, sizeof drawn);
+    *shows = drawn <= MOST_WAY;
     uint64_t list[2];
     (void)copy(file, materials_at + material * MATERIAL_BYTES + MATERIAL_LAYERS, list, sizeof list);
     const uint64_t first = aligned(materials_at + materials * MATERIAL_BYTES) + list[1];
@@ -171,13 +176,14 @@ static float all_shares(const WSModModelPoint* point) {
     return all;
 }
 
-/// Reads a point. One that is not seen at all has no share of any layer.
+/// Reads a point.
 ///
 /// @param bytes   Its bytes.
 /// @param kinds   What each field is.
 /// @param places  Where in a point.
 /// @param out     Receives it.
-static void read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t* places, WSModModelPoint* out) {
+/// @return False if it is clear: not seen where its part has holes.
+static bool read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t* places, WSModModelPoint* out) {
     if (kinds[FIELD_PLACE] == KIND_FLOATS) {
         memcpy(out->place, bytes + places[FIELD_PLACE], sizeof out->place);
     }
@@ -204,12 +210,10 @@ static void read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t
     for (size_t i = 0; i < 3; i++) {
         out->color[i] = (float)color[FROM[i]] / 255.0f;
     }
-    for (size_t i = 0; i < WSMOD_MODEL_LAYERS && color[3] > 0; i++) {
+    for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
         out->shares[i] = (float)shares[FROM[i]] / 255.0f;
     }
-    if (color[3] > 0 && all_shares(out) == 0.0f) {
-        out->shares[0] = 1.0f;
-    }
+    return color[3] > 0;
 }
 
 /// How many bytes a field of a kind has.
@@ -238,8 +242,10 @@ static size_t kind_bytes(const uint8_t kind) {
 /// @param at    Where the geometry's record is.
 /// @param base  Where the points are.
 /// @param out   Receives them.
+/// @param seen  Receives for each whether it is not clear; free it.
 /// @return False if they are not all there or of another kind.
-static bool read_points(const Bytes* file, const uint64_t at, const uint64_t base, WSModModelShape* out) {
+static bool read_points(const Bytes* file, const uint64_t at, const uint64_t base, WSModModelShape* out,
+                        bool** seen) {
     uint32_t count;
     uint16_t stride;
     uint8_t kinds[11];
@@ -261,31 +267,15 @@ static bool read_points(const Bytes* file, const uint64_t at, const uint64_t bas
         }
     }
     out->points = calloc(count, sizeof *out->points);
-    if (!out->points) {
+    *seen = calloc(count, sizeof **seen);
+    if (!out->points || !*seen) {
         return false;
     }
     out->point_count = count;
     for (uint32_t i = 0; i < count; i++) {
-        read_point(file->bytes + base + (uint64_t)i * stride, kinds, places, &out->points[i]);
+        (*seen)[i] = read_point(file->bytes + base + (uint64_t)i * stride, kinds, places, &out->points[i]);
     }
     return true;
-}
-
-/// Whether a part reaches further from the model's middle than any model does.
-///
-/// @param part   The part.
-/// @param shape  The shape it is of.
-/// @return True if so, or if a place is none.
-static bool out_of_size(const WSModModelPart* part, const WSModModelShape* shape) {
-    for (uint32_t i = 0; i < part->count; i++) {
-        const float* place = shape->points[shape->indices[part->first + i]].place;
-        for (size_t c = 0; c < 3; c++) {
-            if (!(fabsf(place[c]) < LARGEST_M)) {
-                return true;
-            }
-        }
-    }
-    return false;
 }
 
 /// Gives the shares of layers that a part does not have to those it has. A material of one layer pays no heed to them.
@@ -295,7 +285,6 @@ static bool out_of_size(const WSModModelPart* part, const WSModModelShape* shape
 static void share_out(const WSModModelPart* part, const WSModModelShape* shape) {
     for (uint32_t i = 0; i < part->count; i++) {
         WSModModelPoint* point = &shape->points[shape->indices[part->first + i]];
-        const bool seen = all_shares(point) > 0.0f;
         size_t there = 0;
         for (size_t layer = WSMOD_MODEL_LAYERS; layer-- > 0;) {
             if (part->layers[layer].file[0] != 0) {
@@ -309,22 +298,36 @@ static void share_out(const WSModModelPart* part, const WSModModelShape* shape) 
         for (size_t layer = 0; layer < WSMOD_MODEL_LAYERS && all > 0.0f; layer++) {
             point->shares[layer] /= all;
         }
-        if (seen && all == 0.0f) {
+        if (all == 0.0f) {
             point->shares[there] = 1.0f;
         }
     }
 }
 
-/// Reads a part's triangles and layers.
+/// Whether a part has holes in any of its layers.
+///
+/// @param part  The part.
+/// @return True if so.
+static bool has_holes(const WSModModelPart* part) {
+    bool holes = false;
+    for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
+        holes = holes || part->layers[i].holes;
+    }
+    return holes;
+}
+
+/// Reads a part's layers and triangles. A triangle whose points are all clear is not seen, but only where there are
+/// holes: solid parts have something else there, and some rocks are clear all over.
 ///
 /// @param file     The file.
 /// @param record   Where its record is.
 /// @param indices  Where all indices are.
 /// @param all      How many there are.
+/// @param seen     For each point whether it is not clear.
 /// @param out      Receives it, after the parts it has.
 /// @return False if it is broken.
 static bool read_part(const Bytes* file, const uint64_t record, const uint64_t indices, const uint32_t all,
-                      WSModModelShape* out) {
+                      const bool* seen, WSModModelShape* out) {
     uint32_t numbers[4]; // the first index, the first point, how many of each
     uint16_t material;
     uint8_t flags;
@@ -341,7 +344,16 @@ static bool read_part(const Bytes* file, const uint64_t record, const uint64_t i
     }
     WSModModelPart* part = &out->parts[out->part_count];
     part->first = out->index_count;
-    float seen = 0.0f; // of the triangle being read
+    bool covers;
+    if (!read_layers(file, material, part->layers, &covers)) {
+        return false;
+    }
+    if (!covers) {
+        memset(part, 0, sizeof *part);
+        return true;
+    }
+    const bool solid = !has_holes(part);
+    bool shows = false; // of the triangle being read
     for (uint32_t i = 0; i < numbers[2]; i++) {
         uint16_t index;
         (void)copy(file, indices + ((uint64_t)numbers[0] + i) * sizeof index, &index, sizeof index);
@@ -350,20 +362,13 @@ static bool read_part(const Bytes* file, const uint64_t record, const uint64_t i
             return false;
         }
         out->indices[part->first + part->count + i % 3] = (uint16_t)point;
-        seen = (i % 3 == 0 ? 0.0f : seen) + all_shares(&out->points[point]);
-        if (i % 3 == 2 && seen > 0.0f) {
+        shows = (i % 3 != 0 && shows) || solid || seen[point];
+        if (i % 3 == 2 && shows) {
             part->count += 3;
         }
     }
-    if (out_of_size(part, out)) {
-        memset(part, 0, sizeof *part);
-        return true;
-    }
     out->index_count += part->count;
     out->part_count++;
-    if (!read_layers(file, material, part->layers)) {
-        return false;
-    }
     share_out(part, out);
     return true;
 }
@@ -393,8 +398,9 @@ static bool measure(WSModModelShape* shape) {
 ///
 /// @param file  The file.
 /// @param out   Receives it, also in part.
+/// @param seen  Receives for each point whether it is not clear; free it.
 /// @return False if it is broken.
-static bool read_shape(const Bytes* file, WSModModelShape* out) {
+static bool read_shape(const Bytes* file, WSModModelShape* out, bool** seen) {
     uint64_t count;
     uint64_t at;
     char name[4];
@@ -407,7 +413,7 @@ static bool read_shape(const Bytes* file, WSModModelShape* out) {
     uint8_t index_bytes;
     uint64_t indices_at;
     uint64_t parts[2];
-    if (!read_points(file, at, base, out) || !copy(file, at + GEOMETRY_INDICES, &indices, sizeof indices) ||
+    if (!read_points(file, at, base, out, seen) || !copy(file, at + GEOMETRY_INDICES, &indices, sizeof indices) ||
         !copy(file, at + GEOMETRY_INDEX_BYTES, &index_bytes, sizeof index_bytes) ||
         !copy(file, at + GEOMETRY_INDICES_AT, &indices_at, sizeof indices_at) ||
         !copy(file, at + GEOMETRY_PARTS, parts, sizeof parts) || index_bytes != sizeof(uint16_t) || indices == 0 ||
@@ -420,7 +426,7 @@ static bool read_shape(const Bytes* file, WSModModelShape* out) {
         return false;
     }
     for (uint64_t i = 0; i < parts[0]; i++) {
-        if (!read_part(file, base + parts[1] + i * PART_BYTES, base + indices_at, indices, out)) {
+        if (!read_part(file, base + parts[1] + i * PART_BYTES, base + indices_at, indices, *seen, out)) {
             return false;
         }
     }
@@ -431,7 +437,10 @@ static bool read_shape(const Bytes* file, WSModModelShape* out) {
 bool wsmod_model_shape_read(const void* file, const size_t size, WSModModelShape* out) {
     memset(out, 0, sizeof *out);
     const Bytes bytes = {.bytes = file, .size = size};
-    if (!read_shape(&bytes, out)) {
+    bool* seen = nullptr;
+    const bool read = read_shape(&bytes, out, &seen);
+    free(seen);
+    if (!read) {
         wsmod_model_shape_free(out);
         return false;
     }

@@ -11,7 +11,8 @@
 
 Buffer<float4> stand_ins : register(t27); // laid out as WSModStandInDrawn (stand_in.h)
 Texture2DArray<float4> pictures : register(t28); // their colours times how much of a pixel they cover, and that
-Buffer<float4> shapes : register(t28); // in the simple shapes' draw: laid out as WSModSimpleShape (simple_shape.h)
+// in the simple shapes' draw: one after the other, laid out as WSModSimpleShape (simple_shape.h)
+Buffer<float4> shapes : register(t28);
 
 static const float SUN_AROUND = 0.3; // the sun lights them a little past the edge of its side
 static const float LEAST_COVER = 0.25; // a pixel less of which is covered than this has nothing
@@ -20,7 +21,7 @@ static const float COVER = 1.3; // the smaller sizes of a picture are thinner th
 struct Pixel {
     float4 position : SV_Position;
     float3 place : TEXCOORD0; // relative to the middle
-    float3 picture : TEXCOORD1; // the place on it, and which
+    float4 picture : TEXCOORD1; // the place on it, and which; and how far across all of a large one it is, 0 to 1
     nointerpolation float3 tint : TEXCOORD2;
     nointerpolation float2 kind : TEXCOORD3; // its opacity, and how much it faces up
     nointerpolation float2 toward : TEXCOORD4; // from it to the camera, along the ground
@@ -43,16 +44,21 @@ float3 light_on(float3 way) {
 Pixel stand_in_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
     const float4 foot = stand_ins.Load(number * WSMOD_STAND_IN_ROWS);
     const float4 kind = stand_ins.Load(number * WSMOD_STAND_IN_ROWS + 1);
+    const float4 look = stand_ins.Load(number * WSMOD_STAND_IN_ROWS + 2);
     const float2 corner = float2(id % 2, id / 2);
+    // where on all of it the corner is, if this is a part
+    const uint part = uint(look.a);
+    const float2 from = float2((part - 1) % WSMOD_FINE_ACROSS, WSMOD_FINE_ACROSS - 1 - (part - 1) / WSMOD_FINE_ACROSS);
+    const float2 whole = part == 0 ? corner : (from + corner) / WSMOD_FINE_ACROSS;
     Pixel result;
     result.toward = normalize(eye.xz - foot.xz);
-    const float across = (corner.x * 2 - 1) * kind.x;
-    result.place = foot.xyz + float3(result.toward.y * across, corner.y * foot.w, -result.toward.x * across);
+    const float across = (whole.x * 2 - 1) * kind.x;
+    result.place = foot.xyz + float3(result.toward.y * across, whole.y * foot.w, -result.toward.x * across);
     const float4 place = float4(result.place, 1);
     const float along = dot(to_clip[3], place);
     result.position = float4(dot(to_clip[0], place), dot(to_clip[1], place), along * view.z + view.w, along);
-    result.picture = float3(corner.x, 1 - corner.y, kind.y);
-    result.tint = stand_ins.Load(number * WSMOD_STAND_IN_ROWS + 2).rgb;
+    result.picture = float4(corner.x, 1 - corner.y, kind.y, whole.x);
+    result.tint = look.rgb;
     result.kind = kind.zw;
     return result;
 }
@@ -70,7 +76,7 @@ float4 stand_in_ps(Pixel pixel) : SV_Target {
     const float4 seen = pictures.SampleGrad(wrapped_smooth, at, across, down);
     clip(seen.a - LEAST_COVER);
 
-    const float side = pixel.picture.x * 2 - 1;
+    const float side = pixel.picture.w * 2 - 1;
     const float front = sqrt(saturate(1 - side * side));
     const float3 normal = normalize(float3(pixel.toward.y * side + pixel.toward.x * front, pixel.kind.y,
                                            -pixel.toward.x * side + pixel.toward.y * front));

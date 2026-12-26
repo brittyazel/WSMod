@@ -160,8 +160,8 @@ static void test_plain() {
     wsmod_model_shape_free(&shape);
 }
 
-/// What a point has of a layer that its part does not have goes to those it has; triangles whose points are not seen
-/// are left out.
+/// What a point has of a layer that its part does not have goes to those it has; triangles whose points are clear
+/// are left out where there are holes.
 static void test_shares() {
     make_file(false, true);
     const size_t base = HEAD + 0x800 + 0xd0;
@@ -174,27 +174,32 @@ static void test_shares() {
     CHECK(near(shape.points[3].shares[0], 1.0f, 0.001f) && shape.points[3].shares[2] == 0.0f);
     CHECK(shape.points[0].shares[0] == 1.0f && shape.points[0].shares[1] == 0.0f);
     wsmod_model_shape_free(&shape);
-    const uint8_t unseen[4] = {0, 255, 0, 0}; // its colour's last number
-    for (size_t i = 0; i < 3; i++) {
-        put(base + i * 28 + 12, unseen, sizeof unseen);
+    const uint8_t clear[4] = {0, 255, 0, 0}; // its colour's last number
+    for (size_t i = 0; i < 4; i++) {
+        put(base + i * 28 + 12, clear, sizeof clear);
     }
-    CHECK(read(g_size, &shape));
-    CHECK(shape.part_count == 2 && shape.parts[0].count == 0 && shape.parts[1].count == 3);
-    CHECK(shape.parts[1].first == 0 && shape.indices[2] == 3);
+    CHECK(read(g_size, &shape)); // the second part has holes, the first is solid
+    CHECK(shape.part_count == 2 && shape.parts[0].count == 3 && shape.parts[1].count == 0);
+    CHECK(shape.points[0].shares[0] == 1.0f && shape.high == 4.0f);
     wsmod_model_shape_free(&shape);
 }
 
-/// A part that reaches further than any model is left out; one with nothing else is no model.
-static void test_size() {
-    make_file(true, true);
-    const float high = 501.0f;
-    put(HEAD + 0x800 + 0xd0 + 3 * 28 + 4, &high, sizeof high); // only the second part has this point
+/// A part that is a light or the like is left out; a model of nothing else is none.
+static void test_effects() {
+    make_file(false, true);
+    const uint32_t light = 3;
+    put(HEAD + 0x100 + 0x30 + 0x14, &light, sizeof light); // the second part's material
     WSModModelShape shape;
     CHECK(read(g_size, &shape));
     CHECK(shape.part_count == 1 && shape.index_count == 3 && shape.high == 4.0f);
     wsmod_model_shape_free(&shape);
-    put(HEAD + 0x800 + 0xd0 + 4, &high, sizeof high);
+    put(HEAD + 0x100 + 0x14, &light, sizeof light);
     CHECK(!read(g_size, &shape));
+    for (uint32_t way = 0; way <= 2; way++) {
+        put(HEAD + 0x100 + 0x14, &way, sizeof way);
+        CHECK(read(g_size, &shape) && shape.part_count == 1);
+        wsmod_model_shape_free(&shape);
+    }
 }
 
 /// A file that is cut anywhere, or has a wrong byte anywhere, is read without reaching outside of it.
@@ -231,7 +236,7 @@ int main() {
     test_shape();
     test_plain();
     test_shares();
-    test_size();
+    test_effects();
     test_broken();
     return check_report();
 }

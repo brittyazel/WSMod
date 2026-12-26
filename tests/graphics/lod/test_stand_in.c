@@ -13,8 +13,10 @@
 
 /// The kinds: the first picture and the second simple shape are ready, those next to them are not.
 static constexpr uint32_t PICTURE = 0;
-static constexpr uint32_t SIMPLE = WSMOD_PICTURE_KINDS + 1;
-static const bool READY[WSMOD_PICTURE_KINDS + 2] = {[PICTURE] = true, [SIMPLE] = true};
+static constexpr uint32_t LARGE = WSMOD_PICTURE_KINDS + 3;
+static constexpr uint32_t SIMPLE = WSMOD_SOLID_KINDS + 1;
+static constexpr uint32_t FINE = WSMOD_SOLID_KINDS + WSMOD_SIMPLE_KINDS + 2;
+static const bool READY[WSMOD_ALL_KINDS] = {[PICTURE] = true, [LARGE] = true, [SIMPLE] = true, [FINE] = true};
 static const WSModObjectType TYPE = {.most_times_wider = 2.0f, .faces_up = 0.7f};
 static const WSModModelReach REACH = {
         .min = {-4.0f, -1.0f, -2.0f}, .max = {3.0f, 19.0f, 2.0f}, .low = -1.0f, .high = 19.0f, .wide = 4.0f,
@@ -138,8 +140,41 @@ static void test_simple() {
     const WSModSimpleDrawn* one = &g_drawn.simple[0];
     CHECK(one->at[0] == 30.0f && one->at[1] == 10.0f && one->at[2] == 700.0f && one->scale == 2.0f);
     CHECK(near(one->turn[1], sinf(0.5f), 0.001f) && near(one->turn[3], cosf(0.5f), 0.001f));
-    CHECK(one->kind == 1.0f && one->opacity == 1.0f && one->tint[2] == 0.3f);
+    CHECK(one->shape == 1.0f && one->opacity == 1.0f && one->tint[2] == 0.3f);
     CHECK(near(one->off, 0.2f * sqrtf(116.0f), 0.01f));
+}
+
+/// A fine shape is all its simple ones, in the same place.
+static void test_fine() {
+    const WSModStandInView view = ahead();
+    const WSModStandIn object = object_at(0.0f, 700.0f, 1.0f, FINE);
+    CHECK(choose(&view, &object, 1) == 0 && g_drawn.simple_count == WSMOD_FINE_PARTS);
+    for (size_t i = 0; i < WSMOD_FINE_PARTS; i++) {
+        const WSModSimpleDrawn* one = &g_drawn.simple[i];
+        CHECK(one->shape == (float)(WSMOD_SIMPLE_KINDS + 2 * WSMOD_FINE_PARTS + i));
+        CHECK(one->at[2] == 700.0f && one->scale == 2.0f && one->opacity == 1.0f);
+    }
+    g_drawn.simple_count = WSMOD_MOST_STAND_INS - WSMOD_FINE_PARTS + 1; // not even one is drawn of what has no room
+    wsmod_choose_stand_ins(&view, &object, 1, &g_drawn);
+    CHECK(g_drawn.simple_count == WSMOD_MOST_STAND_INS - WSMOD_FINE_PARTS + 1);
+}
+
+/// A large picture is all its parts, which know which they are.
+static void test_large() {
+    const WSModStandInView view = ahead();
+    const WSModStandIn both[] = {object_at(0.0f, 700.0f, 0.0f, LARGE), object_at(0.0f, 700.0f, 0.0f, PICTURE)};
+    const size_t parts = WSMOD_FINE_ACROSS * WSMOD_FINE_ACROSS;
+    CHECK(choose(&view, both, 2) == parts + 1 && g_drawn.pictures[parts].part == 0.0f);
+    const float side = g_drawn.pictures[parts].picture;
+    for (size_t i = 0; i < parts; i++) {
+        const WSModStandInDrawn* one = &g_drawn.pictures[i];
+        const size_t place = WSMOD_PICTURE_KINDS + 3 * parts + i;
+        CHECK(one->part == (float)(i + 1) && one->picture == (float)(place * WSMOD_PICTURE_SIDES) + side);
+        CHECK(one->height == 40.0f && one->half == 8.0f && one->foot[2] == 700.0f);
+    }
+    g_drawn.picture_count = WSMOD_MOST_STAND_INS - parts + 1;
+    wsmod_choose_stand_ins(&view, both, 1, &g_drawn);
+    CHECK(g_drawn.picture_count == WSMOD_MOST_STAND_INS - parts + 1);
 }
 
 /// What is too small to be missed is not there, and goes little by little.
@@ -281,6 +316,8 @@ int main() {
     test_chosen();
     test_solid();
     test_simple();
+    test_fine();
+    test_large();
     test_small();
     test_room_for();
     test_blocks();
