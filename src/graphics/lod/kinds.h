@@ -1,9 +1,9 @@
 // kinds - the kinds of models around, from the game's files to the graphics card
 //
-// On the thread that reads the map's squares (game/map_squares) each object asks for its kind; a model that is new is
-// read then. Its helpers read the textures and make the simple shapes (model_kind). The thread that renders puts a kind
-// on the graphics card, for a share of each frame (model_pictures, simple_shapes). A kind that no object has any more
-// makes room for another (kind_list).
+// On the thread that reads the map's squares (game/map_squares) each object announces its model, those that are new are
+// read together with the helpers (models_ahead), and each asks for its kind. Then the helpers read the textures and
+// make the simple shapes (model_kind). The thread that renders puts a kind on the graphics card, for a share of each
+// frame (model_pictures, simple_shapes). A kind that no object has any more makes room for another (kind_list).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

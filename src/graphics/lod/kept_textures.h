@@ -1,7 +1,7 @@
 // kept_textures - reads the textures of models, and keeps the last ones
 //
-// Most models of a kind of tree or building share theirs, and come one after another. Can be called on several threads
-// at once: one that wants what another is reading waits for that.
+// Most models of a kind of tree or building share theirs, and so do some that are far apart. Can be called on several
+// threads at once: one that wants what another is reading waits for that.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

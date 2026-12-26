@@ -284,6 +284,20 @@ test('game/map_squares', executable(
      suite : 'host'
 )
 
+# What of `lod` is around the player: its header has Direct3D's names, but it calls nothing of Windows.
+test('lod/stand_ins', executable(
+         'test_lod_stand_ins',
+         files('graphics/lod/test_stand_ins.c', 'support/check.c'),
+         files(src / 'graphics/lod/stand_ins.c', src / 'graphics/lod/stand_in.c', src / 'graphics/lod/forms.c',
+               src / 'utils/view_sides.c'),
+         include_directories : [include_directories('support/windows'), test_inc],
+         native : true,
+         c_args : sanitize + ['-fshort-wchar'],
+         link_args : sanitize + ['-lm']
+     ),
+     suite : 'host'
+)
+
 # include/wsmod_api.h, the interface mods are written against, compiles as C17: mods need not be built as C23
 test('include/wsmod_api', executable(
          'test_include_wsmod_api', files('include/test_wsmod_api.c'),
