@@ -45,7 +45,8 @@ typedef struct {
 /// the defaults; a test checks that.
 #define WSMOD_SSAO_DEFAULT_SETTINGS \
     "# how dark hidden places get, in percent (" WSMOD_INI_TEXT(WSMOD_SSAO_MIN_STRENGTH) "-" \
-    WSMOD_INI_TEXT(WSMOD_SSAO_MAX_STRENGTH) ")\n" \
+    WSMOD_INI_TEXT(WSMOD_SSAO_MAX_STRENGTH) "): " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_STRENGTH) \
+    " is the look that was chosen\n" \
     "strength = " WSMOD_INI_TEXT(WSMOD_SSAO_DEFAULT_STRENGTH) "\n"
 
 /// The section of diagnostics.ini: the debugging keys, which make the game look broken or fill the log.
