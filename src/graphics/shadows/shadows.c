@@ -12,7 +12,7 @@
 //   - the filter (shadow_filter): at the shadowed lighting draws that cover the screen, filter_ps works the shadow
 //     out and compose_ps puts it into the copy of the G-buffer texture the draw is given (d3d11/lighting_gbuffer); the
 //     draw's constants are changed so that it leaves its own lookup out (shadow_lighting);
-//   - the character map (shadow_characters): the characters around the player taken out of the map and drawn into one
+//   - the maps around the player (shadow_pass): the characters near the player taken out of the map and drawn into one
 //     of their own, close up, so their shadows are crisp, and darken the sky's light under a canopy too; and the
 //     scenery around the player drawn into another;
 //   - the map drawn every second frame only, and used again in the one between (shadow_reuse), when just those
@@ -31,10 +31,12 @@
 #include "blob_draws.h"
 #include "options.h"
 #include "../../utils/shader_scan.h"
-#include "shadow_characters.h"
+#include "near_draws.h"
+#include "near_maps.h"
 #include "shadow_cost.h"
 #include "shadow_filter.h"
 #include "shadow_lighting.h"
+#include "shadow_pass.h"
 #include "shadow_reuse.h"
 #include "shadow_switch.h"
 
@@ -156,20 +158,20 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
         wsmod_blob_draws_map_bound(GetTickCount64());
         wsmod_shadow_cost_map_bound(c);
         wsmod_shadow_filter_map_new();
-        if (wsmod_shadow_characters_alone()) {
+        if (wsmod_shadow_pass_around()) {
             return; // the map stays as it was drawn
         }
-        wsmod_shadow_characters_map_bound();
+        wsmod_near_maps_games_bound();
     }
 }
 
-/// Before a depth target is cleared: the map keeps what it holds while the characters alone are rendered.
+/// Before a depth target is cleared: the map keeps what it holds while only what is around the player is rendered.
 ///
 /// @param c       Unused.
 /// @param target  The depth target.
 /// @return True to leave the clear out.
 static bool leave_out_clear_depth([[maybe_unused]] ID3D11DeviceContext* c, ID3D11DepthStencilView* target) {
-    return wsmod_shadow_characters_alone() && wsmod_d3d11_view_is_of((ID3D11View*)target, g_shadow_texture);
+    return wsmod_shadow_pass_around() && wsmod_d3d11_view_is_of((ID3D11View*)target, g_shadow_texture);
 }
 
 // reads_shadow's cache: the last draw's pixel shader and its READS_SHADOW_GUID mark
@@ -193,8 +195,8 @@ static bool reads_shadow(ID3D11DeviceContext* c) {
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     wsmod_shadow_cost_draw_seen(c, g_into_map);
     wsmod_shadow_filter_draw_seen(c);
-    if (wsmod_shadow_characters_drawing()) {
-        wsmod_shadow_characters_before_draw(c);
+    if (wsmod_near_draws_drawing()) {
+        wsmod_near_draws_before_draw(c);
         return nullptr;
     }
     if (g_into_map || !reads_shadow(c)) {
@@ -204,7 +206,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (wsmod_shadow_switch_off() || !wsmod_shadow_lighting_make(c)) {
         return nullptr;
     }
-    const WSModShadowFilterMaps maps = wsmod_shadow_characters_for_filter();
+    const WSModShadowFilterMaps maps = wsmod_shadow_pass_maps();
     if (wsmod_shadow_filter_draw(c, &maps)) {
         wsmod_shadow_lighting_bind(c);
     }
@@ -231,7 +233,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     ID3D11DeviceContext1* context1 = wsmod_d3d11_context1(immediate);
     wsmod_shadow_cost_device_made(device);
     wsmod_shadow_filter_device_made(device, context1, AMBIENT, AMBIENT_IN_SHADE, g_distance_m);
-    wsmod_shadow_characters_device_made(device, immediate);
+    wsmod_shadow_pass_device_made(device, immediate);
     wsmod_shadow_lighting_device_made(device, context1);
 }
 
@@ -241,7 +243,7 @@ static void device_lost() {
     wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, false);
     wsmod_scene_view_set_shadow_distance(0.0f);
     wsmod_scene_view_stop_reusing_shadows();
-    wsmod_shadow_characters_device_lost();
+    wsmod_shadow_pass_device_lost();
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): they wrote the targets bound
@@ -256,14 +258,14 @@ static void after_played_back(ID3D11DeviceContext* c) {
 }
 
 /// When draws are recorded on another thread: into one of our maps, the recording needs room for the rasterizer state
-/// of ours it has bound (wsmod_shadow_characters_before_recorded_draw).
+/// of ours it has bound (wsmod_near_draws_before_recorded_draw).
 ///
 /// @param immediate  Unused.
 /// @param deferred   Unused.
 /// @return That room, or nullptr: the draws are the game's own, or there is no memory (they work it out at each).
 static void* recording_begin([[maybe_unused]] ID3D11DeviceContext* immediate,
                              [[maybe_unused]] ID3D11DeviceContext* deferred) {
-    return wsmod_shadow_characters_drawing() ? calloc(1, sizeof(ID3D11RasterizerState*)) : nullptr;
+    return wsmod_near_draws_drawing() ? calloc(1, sizeof(ID3D11RasterizerState*)) : nullptr;
 }
 
 /// Nothing to put back: the state ends with the recording. Frees the room.
@@ -282,8 +284,8 @@ static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void*
 /// @return nullptr: the game's pixel shader is kept.
 static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session,
                                                [[maybe_unused]] const WSModD3D11Draw* draw) {
-    if (wsmod_shadow_characters_drawing()) {
-        wsmod_shadow_characters_before_recorded_draw(c, session);
+    if (wsmod_near_draws_drawing()) {
+        wsmod_near_draws_before_recorded_draw(c, session);
     }
     return nullptr;
 }
@@ -324,7 +326,7 @@ static void apply(const WSModIniSection* settings) {
     }
     const bool log_cost = options.debug_log_cost;
     const uint32_t distance_m = options.shadow_distance_m;
-    wsmod_shadow_characters_install();
+    wsmod_shadow_pass_install();
     g_distance_m = (float)distance_m;
     if (!wsmod_lighting_gbuffer_install() || !wsmod_d3d11_listen("shadows", &LISTENER)) {
         return;

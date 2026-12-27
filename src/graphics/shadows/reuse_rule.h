@@ -7,7 +7,7 @@
 // or place, or its field of view changed: the shadows would be missing for a frame. In a turn only those at the
 // screen's edge could be, for one frame, and in the game none were seen to. (Until 2026-12-26 a turn of 3 degrees drew
 // the map: a fast one drew it in nearly every frame, and what moves had a second shadow from a scenery map up to 11
-// frames old.) The scenery map (shadow_characters) is drawn only in the frames that use the map again, so while the
+// frames old.) The scenery map (shadow_pass) is drawn only in the frames that use the map again, so while the
 // camera leaps on and on one of those comes now and then all the same.
 // At any frame rate: what moves has its shadow a frame late, 3 cm for a walk at 50 frames a second and 20 for a run at
 // 30. (Until 2026-12-25 each frame below 45 a second drew its own map. That was from before the characters near the

@@ -702,8 +702,8 @@ static void test_around() {
     constexpr uint32_t draws = 0xb7bfffd;
     memcpy(g_scene + 0x80, &draws, sizeof draws);
 
-    const WSModShadowCharactersRender around = {.begins = around_begins, .ends = around_ends};
-    CHECK(wsmod_scene_view_render_characters(&around) && g_set_view && g_list_props);
+    const WSModShadowAroundRender around = {.begins = around_begins, .ends = around_ends};
+    CHECK(wsmod_scene_view_render_around(&around) && g_set_view && g_list_props);
     g_use_again = false;
     g_begins = true;
     CHECK(frame(g_scene) && g_draws_seen == draws && g_plane_seen == -500.0f && g_ended == 0);

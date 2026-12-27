@@ -82,7 +82,7 @@ typedef struct {
 
     /// Runs after it, if `begins` returned true.
     void (*ends)();
-} WSModShadowCharactersRender;
+} WSModShadowAroundRender;
 
 /// Runs each time the characters in a scene's view have been listed, for any scene and view, on the job's thread; what
 /// queues and draws them waits for it.
@@ -146,7 +146,7 @@ void wsmod_scene_view_set_box_hidden(WSModBoxHidden* hidden);
 ///
 /// @param render  What to run around it; copied.
 /// @return False as wsmod_scene_view_handle_boxes, or if another feature does already.
-[[nodiscard]] bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* render);
+[[nodiscard]] bool wsmod_scene_view_render_around(const WSModShadowAroundRender* render);
 
 /// Call, on the thread that renders, when what the shadow map holds may be gone and the feature that decides on its
 /// reuse has ended (the game replaced its device): from then on every frame renders it, and nothing is rendered alone.

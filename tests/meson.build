@@ -474,6 +474,18 @@ test_shadow_filter = executable(
     build_by_default : false
 )
 
+# the test of who is drawn into which shadow map and when those around the player are used, on stand-ins for the game and
+# Direct3D
+test_shadow_pass = executable(
+    'test_shadow_pass', 'wine/shadow_pass/test_shadow_pass.c', 'support/check.c',
+    files(src / 'graphics/shadows/close_up.c', src / 'graphics/shadows/near_casters.c',
+          src / 'graphics/shadows/near_draws.c', src / 'graphics/shadows/near_maps.c',
+          src / 'graphics/shadows/pass_items.c', src / 'graphics/shadows/shadow_pass.c',
+          src / 'graphics/shadows/sinking.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of what the godrays' passes read and when they run, on a stand-in Direct3D
 test_beam_passes = executable(
     'test_beam_passes', 'wine/beam_passes/test_beam_passes.c', 'support/check.c',
@@ -506,12 +518,12 @@ if wine.found()
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes],
+                test_cmaa2_passes, test_shadow_pass],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes],
+                test_cmaa2_passes, test_shadow_pass],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

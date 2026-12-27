@@ -141,8 +141,8 @@ static struct {
     uint8_t world_to_map[MATRIX_BYTES];
 } g_kept;
 
-static WSModShadowCharactersRender g_characters;
-static bool g_has_characters;
+static WSModShadowAroundRender g_around;
+static bool g_has_around;
 /// While what is around a point is rendered (main thread): what the light's view is narrowed to.
 static struct {
     bool on;
@@ -401,7 +401,7 @@ static void give_shadows(const uint8_t* link) {
             static bool said; // one thread lists at a time
             if (!said) {
                 said = true;
-                wsmod_log("game/scene_view: more than %zu props in the shade around the player: the rest have no shadow",
+                wsmod_log("game/scene_view: more than %zu props in the shade around the player: the rest have none",
                           MAX_SHADED_PROPS);
             }
             return;
@@ -448,8 +448,8 @@ static uint64_t list_props_detour(uint8_t* scene) {
 /// @param inverse     Its inverse.
 /// @param projection  Its projection.
 static void render_around(uint8_t* scene, const float* view, const float* inverse, const float* projection) {
-    if (!g_has_characters || !read_sun(g_narrowed.from_sun) ||
-        !g_characters.begins(scene, g_narrowed.at, &g_narrowed.reach_m)) {
+    if (!g_has_around || !read_sun(g_narrowed.from_sun) ||
+        !g_around.begins(scene, g_narrowed.at, &g_narrowed.reach_m)) {
         return;
     }
     uint32_t draws;
@@ -460,11 +460,11 @@ static void render_around(uint8_t* scene, const float* view, const float* invers
     (void)g_real_shadow_render(scene, view, inverse, projection); // it waits for its jobs
     g_narrowed.on = false;
     memcpy(scene + SCENE_DRAWS, &draws, sizeof draws);
-    g_characters.ends();
+    g_around.ends();
 }
 
 /// Replacement for FUN_14036f190 (see ShadowRender). For the world's scene: asks whether the last map is used again,
-/// and tells the features. If it is, renders the characters a feature asks for, puts back what the map's render left
+/// and tells the features. If it is, renders what a feature asks for, puts back what the map's render left
 /// and is done: the game sets the scene to the camera again after this function in any case. If not, keeps the
 /// camera's planes, which the render replaces with the light's, for as long as it runs.
 ///
@@ -618,9 +618,9 @@ bool wsmod_scene_view_watch_props(WSModPropsListing* listing) {
 }
 
 /// Hooks the render and the scene's view, then keeps the functions.
-bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* render) {
-    if (g_has_characters) {
-        wsmod_log("game/scene_view: another feature has characters rendered already");
+bool wsmod_scene_view_render_around(const WSModShadowAroundRender* render) {
+    if (g_has_around) {
+        wsmod_log("game/scene_view: another feature has what is around a point rendered already");
         return false;
     }
     if (!hook_once(SHADOW_RENDER_RVA, (void*)shadow_render_detour, (void**)&g_real_shadow_render) ||
@@ -630,8 +630,8 @@ bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* rende
     if (!hook_list_props()) {
         wsmod_log("game/scene_view: the scenery's listing cannot be hooked: what stands in the shade has no shadow");
     }
-    g_characters = *render;
-    g_has_characters = true;
+    g_around = *render;
+    g_has_around = true;
     return true;
 }
 
