@@ -18,7 +18,8 @@ extern const char* const WSMOD_TERRAIN_FINE_DETAIL_KEYS[];
 
 /// The settings read from the [terrain_fine_detail] section.
 typedef struct {
-    bool debug_show_detail; ///< Tint the ground green where it is drawn with detail, and red by how much is added.
+    bool debug_show_detail; ///< Tint the ground green where it is drawn with detail, red by how much is added, and blue
+                            ///< by how much of the second detail.
 } WSModTerrainFineDetailOptions;
 
 /// The comment written above the [terrain_fine_detail] line in a new settings.ini.
@@ -36,7 +37,8 @@ typedef struct {
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_TERRAIN_FINE_DETAIL_DIAGNOSTICS_SETTINGS \
-    "# yes = tint the ground green where it is drawn with the grain's shader, and red by how much grain it gets\n" \
+    "# yes = tint the ground green where it is drawn with the grain's shader, red by how much grain it\n" \
+    "# gets, and blue by how much of the second, finer grain that very stretched ground gets\n" \
     "debug_show_detail = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

@@ -41,6 +41,11 @@ static_assert(FINER * FINER > 72.999999 && FINER * FINER < 73.000001, "the matri
 static constexpr float SCALE = (float)FINER;
 static constexpr float TURN_COS = (float)(MATRIX_A / FINER);
 static constexpr float TURN_SIN = (float)(MATRIX_B / FINER);
+// Where the ground is magnified so much that the detail is blurred too, as on the layers that are stretched over 64 or
+// 128 m, a second detail is added in the same way: the matrix once more, so 73 times finer and turned by twice the
+// angle.
+static constexpr float TURN_COS_2 = (float)((MATRIX_A * MATRIX_A - MATRIX_B * MATRIX_B) / (FINER * FINER));
+static constexpr float TURN_SIN_2 = (float)(2.0 * MATRIX_A * MATRIX_B / (FINER * FINER));
 
 // The fade starts where a texel spans half a pixel (REACH: 1 / 2; at 1 / 4 the detail showed twice as far, but cost
 // about twice as much of the graphics card's time) and is whole where it spans SCALE / 2 pixels: FADE times log2(texels
@@ -48,13 +53,14 @@ static constexpr float TURN_SIN = (float)(MATRIX_B / FINER);
 static constexpr double REACH_MIPS = 1.0; // log2 of 2
 static constexpr float FADE = (float)(-0.5 / FINER_MIPS);
 static constexpr float FADE_START = (float)(REACH_MIPS / FINER_MIPS);
+static constexpr float FADE_START_2 = (float)(REACH_MIPS / FINER_MIPS - 1.0); // where the first detail is whole
 
-static constexpr uint32_t ADDED_TEMPS = 4;
+static constexpr uint32_t ADDED_TEMPS = 6;
 
 // the most tokens the inserted instructions take for one read (see write_setup and write_detail)
-static constexpr size_t SETUP_TOKENS = 136;
-static constexpr size_t DETAIL_TOKENS = 67;
-static constexpr size_t SHOW_TOKENS = 14;
+static constexpr size_t SETUP_TOKENS = 203;
+static constexpr size_t DETAIL_TOKENS = 134;
+static constexpr size_t SHOW_TOKENS = 21;
 static constexpr size_t TOKENS_PER_READ = SETUP_TOKENS + DETAIL_TOKENS + SHOW_TOKENS;
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -158,6 +164,7 @@ static bool plain_read(const uint32_t t[9], Read* out) {
 ///          trilinearly, not with the sampler's 16x anisotropy: one lookup instead of up to sixteen); at least a texel
 ///   t2.zw  (g * SCALE, 0): the blurred read's, log2(SCALE) mips coarser
 ///   t2.x   the fade; t2.y not 0 where it is above 0
+///   t4, t5 the same as t0 and t2, for the second detail
 /// The colour and normal reads of a layer share their coordinates, so the second of a pair reuses all this.
 /// At most SETUP_TOKENS tokens.
 ///
@@ -167,6 +174,8 @@ static bool plain_read(const uint32_t t[9], Read* out) {
 static void write_setup(WSModShaderWriter* w, const Read* r, const uint32_t t0) {
     const uint32_t t1 = t0 + 1;
     const uint32_t t2 = t0 + 2;
+    const uint32_t t4 = t0 + 4;
+    const uint32_t t5 = t0 + 5;
     const uint32_t coord = wsmod_shader_swizzle(r->coord_x, r->coord_y, r->coord_x, r->coord_y);
 
     // the layer's footprint: the longer of the coordinates' screen derivatives, squared, in t2.x
@@ -210,6 +219,24 @@ static void write_setup(WSModShaderWriter* w, const Read* r, const uint32_t t0) 
     wsmod_shader_dst(w, t0, 0x4);
     wsmod_shader_src(w, t2, wsmod_shader_swizzle(Y, Y, Y, Y));
     wsmod_shader_imm1(w, wsmod_shader_float_bits(SCALE));
+    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t4.z, t0.z, l(scale)
+    wsmod_shader_dst(w, t4, 0x4);
+    wsmod_shader_src(w, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_imm1(w, wsmod_shader_float_bits(SCALE));
+    wsmod_shader_op(w, WSMOD_SHADER_MAX, 7, 0); // max t4.z, t4.z, t1.y
+    wsmod_shader_dst(w, t4, 0x4);
+    wsmod_shader_src(w, t4, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_src(w, t1, wsmod_shader_swizzle(Y, Y, Y, Y));
+    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t5.z, t4.z, l(scale)
+    wsmod_shader_dst(w, t5, 0x4);
+    wsmod_shader_src(w, t4, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_imm1(w, wsmod_shader_float_bits(SCALE));
+    wsmod_shader_op(w, WSMOD_SHADER_MOV, 5, 0); // mov t4.w, l(0)
+    wsmod_shader_dst(w, t4, 0x8);
+    wsmod_shader_imm1(w, 0);
+    wsmod_shader_op(w, WSMOD_SHADER_MOV, 5, 0); // mov t5.w, l(0)
+    wsmod_shader_dst(w, t5, 0x8);
+    wsmod_shader_imm1(w, 0);
     wsmod_shader_op(w, WSMOD_SHADER_MAX, 7, 0); // max t0.z, t0.z, t1.y
     wsmod_shader_dst(w, t0, 0x4);
     wsmod_shader_src(w, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
@@ -238,6 +265,15 @@ static void write_setup(WSModShaderWriter* w, const Read* r, const uint32_t t0) 
     wsmod_shader_op(w, WSMOD_SHADER_LOG, 5, 0); // log t2.x, t2.x
     wsmod_shader_dst(w, t2, 0x1);
     wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(w, WSMOD_SHADER_MAD, 9, WSMOD_SHADER_SATURATE); // mad_sat t5.x, t2.x, l(fade), l(fade_start_2)
+    wsmod_shader_dst(w, t5, 0x1);
+    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_imm1(w, wsmod_shader_float_bits(FADE));
+    wsmod_shader_imm1(w, wsmod_shader_float_bits(FADE_START_2));
+    wsmod_shader_op(w, WSMOD_SHADER_LT, 7, 0); // lt t5.y, l(0), t5.x
+    wsmod_shader_dst(w, t5, 0x2);
+    wsmod_shader_imm1(w, 0);
+    wsmod_shader_src(w, t5, wsmod_shader_swizzle(X, X, X, X));
     wsmod_shader_op(w, WSMOD_SHADER_MAD, 9, WSMOD_SHADER_SATURATE); // mad_sat t2.x, t2.x, l(fade), l(fade_start)
     wsmod_shader_dst(w, t2, 0x1);
     wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
@@ -257,9 +293,18 @@ static void write_setup(WSModShaderWriter* w, const Read* r, const uint32_t t0) 
     wsmod_shader_dst(w, t0, 0x2);
     wsmod_shader_src(w, r->coord, coord);
     wsmod_shader_imm4(w, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
+    wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t4.x, t0.xy, l(a, -b, 0, 0)
+    wsmod_shader_dst(w, t4, 0x1);
+    wsmod_shader_src(w, t0, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_imm4(w, MATRIX_A, -MATRIX_B, 0.0f, 0.0f);
+    wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t4.y, t0.xy, l(b, a, 0, 0)
+    wsmod_shader_dst(w, t4, 0x2);
+    wsmod_shader_src(w, t0, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_imm4(w, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
 }
 
-/// For `show`: after a colour read, adds green everywhere and the fade as red. SHOW_TOKENS tokens.
+/// For `show`: after a colour read, adds green everywhere, the fade as red and the second detail's as blue. SHOW_TOKENS
+/// tokens.
 ///
 /// @param w   The writer.
 /// @param r   The colour read.
@@ -274,38 +319,46 @@ static void write_show(WSModShaderWriter* w, const Read* r, const uint32_t t0) {
     wsmod_shader_dst(w, r->dest, 0x2);
     wsmod_shader_src(w, r->dest, wsmod_shader_swizzle(Y, Y, Y, Y));
     wsmod_shader_imm1(w, wsmod_shader_float_bits(0.25f));
+    wsmod_shader_op(w, WSMOD_SHADER_ADD, 7, 0); // add r[dest].z, r[dest].z, t5.x
+    wsmod_shader_dst(w, r->dest, 0x4);
+    wsmod_shader_src(w, r->dest, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_src(w, t0 + 5, wsmod_shader_swizzle(X, X, X, X));
 }
 
-/// Writes what goes after a read: where the fade is above 0, the fine read less the blurred one, times the fade
-/// (t2.x), added to what the read got (`added_mask` of it); a normal's y and w turned back first, as the
-/// detail's coordinates are turned. Elsewhere, most of the screen, nothing more is read. At most DETAIL_TOKENS tokens.
+/// One of the two details: its registers, filled by write_setup, and the angle its coordinates are turned by.
+typedef struct {
+    uint32_t coords; // t0 or t4
+    uint32_t fade; // t2 or t5
+    float turn_cos;
+    float turn_sin;
+} Detail;
+
+/// Writes the two reads of a detail and adds the fine one less the blurred one, times the fade, to what the game's read
+/// got; a normal's y and w turned back first, as the detail's coordinates are turned.
 ///
 /// @param w           The writer.
 /// @param r           The read.
-/// @param t0          The first added temporary, as for write_setup.
+/// @param detail      Which detail.
+/// @param t1          A register to work in.
+/// @param t3          Another.
 /// @param added_mask  The components of the read's destination the detail is added to: rgb, or a normal's y and w.
 /// @param normal      Whether it is a normal map's read.
-static void write_detail(WSModShaderWriter* w, const Read* r, const uint32_t t0, const uint32_t added_mask,
-                         const bool normal) {
-    const uint32_t t1 = t0 + 1;
-    const uint32_t t2 = t0 + 2;
-    const uint32_t t3 = t0 + 3;
-    wsmod_shader_op(w, WSMOD_SHADER_IF, 3, WSMOD_SHADER_IF_NONZERO); // if_nz t2.y
-    wsmod_shader_src_scalar(w, t2, Y);
-    wsmod_shader_op(w, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t1, t0.xy, t[n], s[n], t0.zw, t0.wz
+static void write_added(WSModShaderWriter* w, const Read* r, const Detail* detail, const uint32_t t1, const uint32_t t3,
+                        const uint32_t added_mask, const bool normal) {
+    wsmod_shader_op(w, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t1, coords.xy, t[n], s[n], coords.zw, coords.wz
     wsmod_shader_dst(w, t1, 0xf);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(X, Y, X, X));
     wsmod_shader_put_all(w, r->texture, 2);
     wsmod_shader_put_all(w, r->sampler, 2);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(Z, W, Z, Z));
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(W, Z, W, W));
-    wsmod_shader_op(w, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t3, t0.xy, t[n], s[n], t2.zw, t2.wz
+    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(Z, W, Z, Z));
+    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(W, Z, W, W));
+    wsmod_shader_op(w, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t3, coords.xy, t[n], s[n], fade.zw, fade.wz
     wsmod_shader_dst(w, t3, 0xf);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(X, Y, X, X));
     wsmod_shader_put_all(w, r->texture, 2);
     wsmod_shader_put_all(w, r->sampler, 2);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(Z, W, Z, Z));
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(W, Z, W, W));
+    wsmod_shader_src(w, detail->fade, wsmod_shader_swizzle(Z, W, Z, Z));
+    wsmod_shader_src(w, detail->fade, wsmod_shader_swizzle(W, Z, W, W));
     wsmod_shader_op(w, WSMOD_SHADER_ADD, 8, 0); // add t1, t1, -t3
     wsmod_shader_dst(w, t1, 0xf);
     wsmod_shader_src(w, t1, XYZW);
@@ -315,18 +368,39 @@ static void write_detail(WSModShaderWriter* w, const Read* r, const uint32_t t0,
         wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t3.y, t1.yw, l(cos, sin, 0, 0)
         wsmod_shader_dst(w, t3, 0x2);
         wsmod_shader_src(w, t1, wsmod_shader_swizzle(Y, W, Y, Y));
-        wsmod_shader_imm4(w, TURN_COS, TURN_SIN, 0.0f, 0.0f);
+        wsmod_shader_imm4(w, detail->turn_cos, detail->turn_sin, 0.0f, 0.0f);
         wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t3.w, t1.wy, l(cos, -sin, 0, 0)
         wsmod_shader_dst(w, t3, 0x8);
         wsmod_shader_src(w, t1, wsmod_shader_swizzle(W, Y, W, W));
-        wsmod_shader_imm4(w, TURN_COS, -TURN_SIN, 0.0f, 0.0f);
+        wsmod_shader_imm4(w, detail->turn_cos, -detail->turn_sin, 0.0f, 0.0f);
         added = t3;
     }
-    wsmod_shader_op(w, WSMOD_SHADER_MAD, 9, 0); // mad r[dest].mask, added, t2.x, r[dest]
+    wsmod_shader_op(w, WSMOD_SHADER_MAD, 9, 0); // mad r[dest].mask, added, fade.x, r[dest]
     wsmod_shader_dst(w, r->dest, added_mask);
     wsmod_shader_src(w, added, XYZW);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_src(w, detail->fade, wsmod_shader_swizzle(X, X, X, X));
     wsmod_shader_src(w, r->dest, XYZW);
+}
+
+/// Writes what goes after a read: where the first fade is above 0 its detail, and there, where the second one is, that
+/// one's. Elsewhere, most of the screen, nothing more is read. At most DETAIL_TOKENS tokens.
+///
+/// @param w           The writer.
+/// @param r           The read.
+/// @param t0          The first added temporary, as for write_setup.
+/// @param added_mask  The components of the read's destination the detail is added to: rgb, or a normal's y and w.
+/// @param normal      Whether it is a normal map's read.
+static void write_detail(WSModShaderWriter* w, const Read* r, const uint32_t t0, const uint32_t added_mask,
+                         const bool normal) {
+    const Detail first = {.coords = t0, .fade = t0 + 2, .turn_cos = TURN_COS, .turn_sin = TURN_SIN};
+    const Detail finer = {.coords = t0 + 4, .fade = t0 + 5, .turn_cos = TURN_COS_2, .turn_sin = TURN_SIN_2};
+    wsmod_shader_op(w, WSMOD_SHADER_IF, 3, WSMOD_SHADER_IF_NONZERO); // if_nz t2.y
+    wsmod_shader_src_scalar(w, first.fade, Y);
+    write_added(w, r, &first, t0 + 1, t0 + 3, added_mask, normal);
+    wsmod_shader_op(w, WSMOD_SHADER_IF, 3, WSMOD_SHADER_IF_NONZERO); // if_nz t5.y
+    wsmod_shader_src_scalar(w, finer.fade, Y);
+    write_added(w, r, &finer, t0 + 1, t0 + 3, added_mask, normal);
+    wsmod_shader_op(w, WSMOD_SHADER_ENDIF, 1, 0);
     wsmod_shader_op(w, WSMOD_SHADER_ENDIF, 1, 0);
 }
 

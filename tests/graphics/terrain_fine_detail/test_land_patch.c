@@ -30,6 +30,10 @@ typedef struct {
     uint32_t turned; // of an immediate (8, -3): the first row of the matrix the detail's coordinates get
     uint32_t turns; // of an immediate (cos, sin) or (cos, -sin) of the angle those are turned by
     uint32_t turns_back; // of them, the ones with -sin
+    uint32_t starts; // the immediate appears that has the first fade start where a texel spans half a pixel
+    uint32_t starts_2; // the one that has the second start where the first is whole
+    uint32_t turns_2; // the same of twice the angle, which the second detail is turned by
+    uint32_t turns_back_2;
 } Code;
 
 /// Counts what a shader's code holds by walking the instructions of its SHDR chunk.
@@ -68,6 +72,11 @@ static bool read_code(const uint8_t* bytecode, const size_t size, Code* out) {
             const bool cosine = token == 0x3f6fb345; // 8 / sqrt(73)
             out->turns += cosine && (after == 0x3eb3c674 || after == 0xbeb3c674); // 3 / sqrt(73), and less than 0
             out->turns_back += cosine && after == 0xbeb3c674;
+            out->starts += token == 0x3ea56ecc; // 2 / log2(73)
+            out->starts_2 += token == 0xbf2d489a; // that less 1
+            const bool cosine_2 = token == 0x3f40e070; // 55 / 73
+            out->turns_2 += cosine_2 && (after == 0x3f28542a || after == 0xbf28542a); // 48 / 73, and less than 0
+            out->turns_back_2 += cosine_2 && after == 0xbf28542a;
         }
     }
     return true;
@@ -97,8 +106,9 @@ static void test_recognise() {
     CHECK(!wsmod_land_patch_is_land(nullptr, 0));
 }
 
-/// Each of the four layer reads gets a branch with a detail read and a blurred one; each layer's colour and normal
-/// reads share one setup (one texture size); four more temporaries; the blend map's read is left alone; the other
+/// Each of the four layer reads gets a branch with a detail read and a blurred one, and in it another with the second
+/// detail's; each layer's colour and normal
+/// reads share one setup (one texture size); six more temporaries; the blend map's read is left alone; the other
 /// chunks are copied; the checksum is right and the result is still recognised.
 static void test_patch() {
     const size_t capacity = wsmod_land_patch_max_size(sizeof LAND_FIXTURE);
@@ -111,10 +121,12 @@ static void test_patch() {
     Code after;
     CHECK(read_code(LAND_FIXTURE, sizeof LAND_FIXTURE, &before) && before.samples == 5 && !before.gradient_samples);
     CHECK(read_code(out, size, &after));
-    CHECK(after.temps == before.temps + 4 && after.samples == 5 && after.gradient_samples == 8 &&
-        after.branches == 4 && after.resinfos == 2);
-    CHECK(after.finer == 2 * 2 && after.turned == 2); // in each setup: the two reads' gradients, and the coordinates
+    CHECK(after.temps == before.temps + 6 && after.samples == 5 && after.gradient_samples == 16 &&
+        after.branches == 8 && after.resinfos == 2);
+    CHECK(after.finer == 2 * 4 && after.turned == 2 * 2); // in each setup: four gradients, and two details' coordinates
     CHECK(after.turns == 4 && after.turns_back == 2); // each normal's y and w turned back; the colours not
+    CHECK(after.starts == 2 && after.starts_2 == 2);
+    CHECK(after.turns_2 == 4 && after.turns_back_2 == 2);
 
     uint8_t sum[16];
     wsmod_dxbc_checksum(out, size, sum);
@@ -125,9 +137,9 @@ static void test_patch() {
     CHECK(same_chunk(LAND_FIXTURE, sizeof LAND_FIXTURE, out, size, "OSGN"));
     CHECK(same_chunk(LAND_FIXTURE, sizeof LAND_FIXTURE, out, size, "STAT"));
 
-    // show: two more instructions after each of the two colour reads, and the 0.25 of green among the immediates
+    // show: three more instructions after each of the two colour reads
     const size_t shown_size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, true, out, capacity, &reads);
-    CHECK(shown_size == size + 2 * 2 * 7 * 4 && reads == 4);
+    CHECK(shown_size == size + 2 * 3 * 7 * 4 && reads == 4);
     free(out);
 }
 
@@ -141,7 +153,7 @@ static void test_height_only() {
     CHECK(read_code(HEIGHT_FIXTURE, sizeof HEIGHT_FIXTURE, &code) && code.samples == 6);
     const size_t size = wsmod_land_patch(HEIGHT_FIXTURE, sizeof HEIGHT_FIXTURE, false, out, capacity, &reads);
     CHECK(size && reads == 4 && read_code(out, size, &code));
-    CHECK(code.samples == 6 && code.gradient_samples == 8 && code.branches == 4 && code.resinfos == 2);
+    CHECK(code.samples == 6 && code.gradient_samples == 16 && code.branches == 8 && code.resinfos == 2);
     free(out);
 }
 

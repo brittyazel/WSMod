@@ -18,9 +18,10 @@
 // reads are made with explicit gradients of the same length in both directions, so the hardware filters them
 // trilinearly instead of with the sampler's 16x anisotropy (one lookup instead of up to sixteen); the game's own
 // read is untouched. The fade is 0 where a texel spans half a pixel or less and reaches 1 where it spans
-// about four. A layer's colour and normal reads share their coordinates, so the second of such a pair
-// reuses the first's setup. The reads' own coordinates and the height are left alone, so where each layer shows does
-// not change.
+// about four. From there on the detail is magnified itself, as on the layers stretched over 64 or 128 m: a second one
+// fades in, made from the first as that is from the layer, so 73 times finer than the layer. A layer's colour and
+// normal reads share their coordinates, so the second of such a pair reuses the first's setup. The reads' own
+// coordinates and the height are left alone, so where each layer shows does not change.
 //
 // Pure: no Windows or D3D headers, tested on the host.
 //
@@ -52,7 +53,8 @@
 ///
 /// @param bytecode  A shader wsmod_land_patch_is_land accepted.
 /// @param size      Its size in bytes.
-/// @param show      For debugging: tint the colours green where the shader is patched, and red by the detail added.
+/// @param show      For debugging: tint the colours green where the shader is patched, red by the detail
+///                  added, and blue by the second one.
 /// @param out       Receives the patched shader, checksum included.
 /// @param out_size  Size of `out`: wsmod_land_patch_max_size(size) is always enough.
 /// @param reads     Receives how many layer reads got detail. May be nullptr.
