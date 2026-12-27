@@ -5,10 +5,8 @@
 
 #include "ring_shape.h"
 
-#include "../../platform/game/image.h"
 #include "../../platform/game/model_layout.h"
-#include "../../platform/game/sky_models.h"
-#include "../../platform/hook.h"
+#include "../../platform/game/model_points.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
 
@@ -22,20 +20,6 @@ static constexpr size_t POINT_SOLID = 15;
 static constexpr size_t POINT_ACROSS = 22;
 /// How far from the viewer the points are.
 static constexpr float RADIUS = 1900.0f;
-
-/// FUN_14030dbb0: makes what is drawn of a model from its file, once that is read and its pointers are set.
-///
-/// @param resource  The model's resource.
-typedef void BuildModel(uint8_t* resource);
-static constexpr uint32_t BUILD_MODEL_RVA = 0x30dbb0;
-#define BUILD_MODEL_START "4C 8B DC 53 48 83 EC 40 48 8B 41 38 49 89 6B 08 49 89 73 10 49 89 7B 18"
-static BuildModel build_model_detour;
-static BuildModel* g_real_build_model;
-
-// the resource: its file's name and its data
-static constexpr uint64_t RESOURCE_DATA = 0x38;
-// the data's geometry: where its points are
-static constexpr uint64_t GEOMETRY_POINTS = 0x40;
 static constexpr uint32_t RING_POINTS = 291;
 
 /// Reads a 16-bit float that is not negative.
@@ -99,47 +83,20 @@ bool wsmod_ring_stop_picture(const uint64_t model) {
     return true;
 }
 
-/// Whether a resource is the ring.
+/// Makes the ring whole as it is loaded, if it is the one this knows.
 ///
-/// @param resource  The resource.
-/// @return True if so.
-static bool is_ring(const uint64_t resource) {
-    char name[WSMOD_MODEL_NAME_SIZE];
-    return wsmod_model_file_name(resource, name) && strstr(name, "algoroc_ring_001");
-}
-
-/// Replacement for FUN_14030dbb0 (see BuildModel): the ring's points changed first. On whatever thread loads it.
-///
-/// @param resource  Passed on.
-static void build_model_detour(uint8_t* resource) {
-    const uint64_t at = (uint64_t)(uintptr_t)resource;
-    uint64_t data = 0;
-    uint64_t geometry = 0;
-    uint64_t points = 0;
-    struct {
-        uint32_t count;
-        uint16_t bytes;
-        uint16_t parts;
-    } shape = {};
-    if (is_ring(at) && wsmod_memory_read(at + RESOURCE_DATA, &data, sizeof data) &&
-        wsmod_memory_read(data + WSMOD_MODEL_DATA_GEOMETRY, &geometry, sizeof geometry) &&
-        wsmod_memory_read(geometry + WSMOD_MODEL_POINT_COUNT, &shape, sizeof shape) &&
-        wsmod_memory_read(geometry + GEOMETRY_POINTS, &points, sizeof points)) {
-        const size_t size = shape.count * (size_t)shape.bytes;
-        if (shape.count == RING_POINTS && shape.bytes == POINT_BYTES &&
-            wsmod_memory_readable((const void*)(uintptr_t)points, size)) {
-            wsmod_ring_shape((uint8_t*)(uintptr_t)points, shape.count);
-            wsmod_log("skybox: the inner ring made whole");
-        }
-        else {
-            wsmod_log("skybox: the inner ring is not the model this knows, it stays as it is");
-        }
+/// @param points  Its points.
+static void change_ring(const WSModModelPoints* points) {
+    if (points->count == RING_POINTS && points->size == POINT_BYTES) {
+        wsmod_ring_shape(points->bytes, points->count);
+        wsmod_log("skybox: the inner ring made whole");
     }
-    g_real_build_model(resource);
+    else {
+        wsmod_log("skybox: the inner ring is not the model this knows, it stays as it is");
+    }
 }
 
-/// Checks the bytes, then hooks it.
+/// By its file's name.
 bool wsmod_ring_shape_install() {
-    return wsmod_game_image_matches_pattern(BUILD_MODEL_RVA, BUILD_MODEL_START) &&
-        wsmod_hook_install(BUILD_MODEL_RVA, (void*)build_model_detour, (void**)&g_real_build_model);
+    return wsmod_model_points_change("algoroc_ring_001", change_ring);
 }

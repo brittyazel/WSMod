@@ -6,10 +6,12 @@
 #include "registry.h"
 
 #include "asset_names/asset_names.h"
+#include "sky_seams/sky_seams.h"
 
 // the order they run in, and that of their sections in a new settings.ini
 static const WSModFeature* const FEATURES[] = {
         &wsmod_asset_names_feature,
+        &wsmod_sky_seams_feature,
     };
 
 // the group's banner text, which WSMOD_SETTINGS_GROUP writes between two rules

@@ -82,6 +82,7 @@ platform_sources = files(
     'src/platform/game/loading_screen.c',
     'src/platform/game/map_squares.c',
     'src/platform/game/messages.c',
+    'src/platform/game/model_points.c',
     'src/platform/game/object_arrival.c',
     'src/platform/game/object_solid.c',
     'src/platform/game/render_sort.c',
@@ -176,6 +177,9 @@ fixes_sources = files(
     'src/fixes/asset_names/names.c',
     'src/fixes/asset_names/options.c',
     'src/fixes/asset_names/right_names.c',
+    'src/fixes/sky_seams/box_edges.c',
+    'src/fixes/sky_seams/sky_pictures.c',
+    'src/fixes/sky_seams/sky_seams.c',
 )
 
 # src/graphics/: the features that change how the game renders, each in its own folder, built like those in
