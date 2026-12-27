@@ -164,6 +164,11 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   "random bright streaks", and those down among people and things were in the way. The game's own LightShaftPS does not
   read the shadow map: it draws scrolling waves, for under water.
 
+- **Leaving out of the shadow maps around the player what casts no shadow that shows** (2026-12-26, `shadows`). The
+  game's own map leaves out what is out of view with its shadow; the frames that render only what is around the player
+  do not. Told of the camera there too, `occlusion_cull` and `pose_cull` left out 9% of the items (430 to 392), and the
+  frame rate was the same within its noise (147.8 and 148.8 FPS, five rounds of 10 seconds each). Not measured in a
+  dense crowd, and a frame limit may have been on. Worth another look only where many stand behind the camera.
 - **An overview of the shadow maps around the player** (`shadows`; in from 2026-12-22 to 26). The nearest depth in and
   around each 32x32 texels, made each time a map was drawn, so that one read told where nothing casts a shadow. It was
   from before the filter works by blocks of 4x4 pixels, and cost more than it spared: at 3440x1440 the filter took 0.51
