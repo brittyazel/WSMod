@@ -92,7 +92,11 @@ static void test_names() {
     static const float places[][3] = {{600.0f, 5.0f, -100.0f}};
     make_file(u"Art\\Prop\\Natural\\TREE\\POINTYPINE\\TREE.M3", places, 1);
     CHECK(read(g_size) == 1);
-    make_file(u"Art\\Prop\\Natural\\Water\\PointyPine\\Tree.m3", places, 1);
+    make_file(u"Art\\Prop\\Unnatural\\Water\\PointyPine\\Tree.m3", places, 1);
+    CHECK(read(g_size) == 0);
+    make_file(u"Art\\Prop\\Natural\\Strain\\Jawbone.m3", places, 1);
+    CHECK(read(g_size) == 1 && g_last.type->solid && g_last.type->no_pictures && g_last.type->least_pixels > 0.0f);
+    make_file(u"Art\\Prop\\Natural\\Cobwebs\\Cobweb.m3", places, 1);
     CHECK(read(g_size) == 0);
     make_file(u"Art\\Prop\\Natural\\Tree\\PointyPine\\TreeParts_001.m3", places, 1);
     CHECK(read(g_size) == 0);

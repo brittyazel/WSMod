@@ -14,7 +14,8 @@ static constexpr uint16_t MODEL[] = u".m3";
 static constexpr uint16_t BUILDING[] = u".i3";
 static constexpr uint16_t FURNISHED[] = u".dgn";
 
-/// The types; the first that takes a model has it. The folders are the game's own.
+/// The types; the first of a model's ending and folder decides, also that it has no stand-in. The folders are the
+/// game's own.
 static const WSModObjectType TYPES[] = {
         // buildings, and what else is as large: canyon walls, forts, wrecks. A few lie in the folders of trees and
         // rocks
@@ -34,9 +35,13 @@ static const WSModObjectType TYPES[] = {
         // rocks, and what is left of felled trees: solid, wide and low, and seen from above as often as not
         {.ending = MODEL, .folder = u"\\natural\\rock\\", .solid = true},
         {.ending = MODEL, .folder = u"\\natural\\stump\\", .solid = true},
-        // what else was built: signs, ships, tents, bridges, water towers. Most of it is small, and lies about in
-        // yards: only what is seen from afar, with a
-        // view distance of 600 m what is 24 m high. Wind that blows around a tower is there as a model of its own
+        // what else there is of nature: strain, roots, logs, coral, bones, ice. Of cobwebs only the threads would be
+        // left. What cannot be made simple has nothing: as pictures some 30 kinds would take the places of plants. Here
+        // and below only what is seen from afar, with a view distance of 600 m what is 24 m high: most is small
+        {.ending = MODEL, .folder = u"\\prop\\natural\\", .not_with = u"cobweb", .solid = true, .no_pictures = true,
+         .least_pixels = 60.0f},
+        // what else was built: signs, ships, tents, bridges, water towers. Wind that blows around a tower is there as a
+        // model of its own
         {.ending = MODEL, .folder = u"\\prop\\constructed\\", .not_with = u"effects", .solid = true,
          .least_pixels = 60.0f},
     };
@@ -63,9 +68,8 @@ static bool has_text(const uint16_t* name, const uint16_t* text) {
 const WSModObjectType* wsmod_object_type_of(const uint16_t* file) {
     for (size_t i = 0; i < sizeof TYPES / sizeof TYPES[0]; i++) {
         const WSModObjectType* type = &TYPES[i];
-        if (has_text(file, type->ending) && has_text(file, type->folder) &&
-            !(type->not_with && has_text(file, type->not_with))) {
-            return type;
+        if (has_text(file, type->ending) && has_text(file, type->folder)) {
+            return type->not_with && has_text(file, type->not_with) ? nullptr : type;
         }
     }
     return nullptr;

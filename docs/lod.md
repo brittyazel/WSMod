@@ -11,10 +11,11 @@ off while the game runs. Ideas that were measured and dropped are in [tried-and-
 ## One way for every type
 
 A type of objects is a row in the table of `object_types`: the ending and the folder of its models' files, what their
-names must not have in them, how many pixels high its objects have to be, and which forms its stand-ins have. There are
-rows for buildings and pieces of them, the sails of windmills, trees, plants, bushes, overgrowth, rocks, stumps, and
-what else was built, from signs to ships. Everything after that is the same for all. To cover another type, add a row;
-then look at what it does to room and loading, and at the shapes.
+names must not have in them, how many pixels high its objects have to be, and which forms its stand-ins have. There
+are rows for buildings and pieces of them, the sails of windmills, trees, plants, bushes, overgrowth, rocks, stumps,
+what else there is of nature, from strain to bones, and what else was built, from signs to ships. The first row of a
+model's ending and folder decides, also that it has no stand-in. Everything after that is the same for all. To cover
+another type, add a row; then look at what it does to room and loading, and at the shapes.
 
 ## The forms
 
@@ -35,8 +36,9 @@ the finer forms an object gets goes by how high it is, in pixels, where its stan
   room for another.
 - If there is no room in a form, a kind gets the next coarser one. Some places of the finer solid forms are kept for
   models that cannot be coarser: with a short view distance more are to be fine than there is room for.
-- The small pictures are as many as Direct3D 11 allows in one array. With a view distance of 256 m a few kinds of plants
-  find no place in the most crowded parts of the west.
+- The small pictures are as many as Direct3D 11 allows in one array. In the most crowded places a few kinds of plants
+  find none with a view distance of 256 m. So a type that is solid can say that it has no pictures (`no_pictures`): what
+  cannot be made simple has nothing then.
 
 ## From the map to a stand-in
 

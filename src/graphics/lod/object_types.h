@@ -15,10 +15,11 @@
 typedef struct {
     const uint16_t* ending; ///< Of its models' files: that of models, or one of buildings' two (building_shape).
     const uint16_t* folder; ///< What the name of its models' files has in it, in small letters.
-    const uint16_t* not_with; ///< What it does not have in it; nullptr: anything goes.
+    const uint16_t* not_with; ///< With this in it as well a model has no stand-in; nullptr: all have.
     /// Its stand-ins are simple shapes (simple_shape), but for models that cannot be made one; else, and for those,
     /// pictures (model_pictures).
     bool solid;
+    bool no_pictures; ///< A solid one's: models that cannot be made a simple shape have no stand-in.
     bool detailed; ///< These are finer than others': straight edges and thin parts show what is missing.
     /// Objects that are fewer pixels high where their stand-ins take over have none (model_sizes); 0: all have one.
     float least_pixels;

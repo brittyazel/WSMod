@@ -90,7 +90,8 @@ static void put_list(uint8_t* file, const size_t at, const uint64_t count, const
 }
 
 /// Makes a model's file: a pyramid, as high as its number says, of one texture.
-static WSModGameFile make_model(const uint32_t model) {
+/// With holes in its texture if that is said.
+static WSModGameFile make_model(const uint32_t model, const uint32_t holes) {
     constexpr size_t head = 0x630;
     constexpr size_t geometry = head + 0x400;
     constexpr size_t base = geometry + 0xd0;
@@ -103,6 +104,7 @@ static WSModGameFile make_model(const uint32_t model) {
     put(file, head + 0x20, texture, sizeof texture);
     put_list(file, 0x1f0, 1, 0x100);
     put_list(file, head + 0x100 + 0x20, 1, 0);
+    put(file, head + 0x130 + 8, &holes, sizeof holes); // its only layer's record
     put_list(file, 0x250, 1, 0x400);
     const uint32_t points = 4;
     const uint16_t stride = 20;
@@ -145,7 +147,7 @@ WSModGameFile wsmod_game_file_open(const uint16_t* name) {
     for (size_t i = 1; name[i] != 0; i++) {
         model = model * 10 + (uint32_t)(name[i] - '0');
     }
-    return make_model(model);
+    return make_model(model, name[0] == 'h');
 }
 
 void wsmod_game_file_close(const WSModGameFile* file) {
@@ -178,6 +180,11 @@ bool wsmod_model_pictures_draw(const size_t first, const size_t across, const WS
 }
 
 static void take(Object* object, uint32_t model);
+
+/// Whether a kind has a small picture.
+static bool has_small_picture(const uint32_t kind) {
+    return wsmod_form_of_kind(kind) == WSMOD_FORM_SMALL;
+}
 
 /// The same of simple shapes.
 void wsmod_simple_shapes_put(const size_t first, const WSModSimpleShape* shapes, const size_t count) {
@@ -437,6 +444,22 @@ static void test_no_room() {
     }
 }
 
+/// What cannot be made simple gets pictures if its type has them: a model with holes, here.
+static void test_no_pictures() {
+    static const WSModObjectType with = {.solid = true};
+    static const WSModObjectType without = {.solid = true, .no_pictures = true};
+    WSModModelReach reach;
+    WSModModelPlace place = {.scale = 1.0f, .type = &with};
+    const uint32_t kind = wsmod_kind_for(u"h9100", &place, &reach);
+    CHECK(kind != WSMOD_NO_KIND && has_small_picture(kind));
+    wsmod_kind_leave(kind);
+    place.type = &without;
+    CHECK(wsmod_kind_for(u"h9101", &place, &reach) == WSMOD_NO_KIND);
+    const uint32_t whole = wsmod_kind_for(u"m9102", &place, &reach);
+    CHECK(whole != WSMOD_NO_KIND && !has_small_picture(whole));
+    wsmod_kind_leave(whole);
+}
+
 /// Once nothing can be drawn any more nothing is made.
 static void test_stop() {
     Object late;
@@ -503,12 +526,16 @@ int main() {
     CHECK(atomic_load(&g_wrong) == 0 && atomic_load(&g_open) == 0);
     wsmod_kinds_rest();
     test_room_again();
+    for (size_t i = 0; i < WSMOD_SMALL_KINDS; i++) {
+        leave(&g_objects[i]);
+    }
     test_too_small();
     test_many_new();
     for (size_t i = 0; i < 400; i++) {
         leave(&g_objects[i]);
     }
     test_no_room();
+    test_no_pictures();
     test_stop();
     return check_report();
 }

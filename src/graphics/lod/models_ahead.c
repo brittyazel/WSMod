@@ -52,7 +52,7 @@ static WSModKindFacts facts_of(const WSModModelKind* kind, const WSModObjectType
     const WSModModelShape* shape = &kind->shape;
     facts.coarsest = wsmod_model_kind_coarsest(kind, type);
     if (!WSMOD_FORM_ROOMS[facts.coarsest].solid &&
-        !(shape->wide < MOST_TIMES_WIDER * (shape->high - shape->low))) {
+        (type->no_pictures || !(shape->wide < MOST_TIMES_WIDER * (shape->high - shape->low)))) {
         return facts;
     }
     for (size_t c = 0; c < 3; c++) {
