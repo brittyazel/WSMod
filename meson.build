@@ -314,6 +314,7 @@ performance_sources = files(
     'src/performance/parallel_draws/building.c',
     'src/performance/parallel_draws/game_locks.c',
     'src/performance/parallel_draws/game_renderer.c',
+    'src/performance/parallel_draws/left_loads.c',
     'src/performance/parallel_draws/options.c',
     'src/performance/parallel_draws/parallel_draws.c',
     'src/performance/parallel_draws/pass_census.c',

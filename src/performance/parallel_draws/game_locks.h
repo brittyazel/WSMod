@@ -12,9 +12,10 @@
 //
 // A resolve whose streamed load is unfinished may wait for it, and the load can need the thread that renders, which
 // meanwhile waits for the recording threads (a freeze seen while running into new areas). So on a recording thread
-// such a resolve is not made: it answers "not ready", as the resolve does while the load is unfinished (the draw goes
-// on without it, as when the game's streaming budget for the frame is spent), and once the recording is over the
-// thread that renders gives it the resolve's finishing step, without waiting (wsmod_game_locks_finish_deferred).
+// such a resolve is not made: it answers "not ready" and the draw goes on without it, and once the recording is over
+// the thread that renders gives it the resolve's finishing step, without waiting (wsmod_game_locks_finish_deferred).
+// The game would do the same, as those who ask give it no time to wait: a texture handle, say, gives the level it has
+// until a finer one is loaded. debug_log_cost counts the times the game would have waited instead (none seen).
 //
 // A shader set's resolve cannot answer "not ready": the bind goes on to read the set. While the set's file is still
 // loading, it waits for the load job, which the game's job wait helps along only on the thread that renders. So a
@@ -34,6 +35,8 @@
 
 #include <windows.h>
 
+#include <stdint.h>
+
 /// Call once, from the feature's apply: checks the functions' code and adds them to the feature's hooks, which the
 /// feature installs as one.
 ///
@@ -51,6 +54,20 @@ void wsmod_game_locks_set_recording(bool on);
 ///
 /// @param out  Receives it.
 void wsmod_game_locks_take_cost(WSModLockCost* out);
+
+/// What the recording threads left to the thread that renders since it was last read.
+typedef struct {
+    uint64_t asked; ///< Times a resource with an unfinished load was asked for (a draw may ask more than once).
+    uint64_t no_limit; ///< Those of them for which the game would have waited however long it took.
+    uint64_t no_room; ///< Those of them that found the set of resources full.
+    uint64_t resources; ///< Resources left, each counted once a recording.
+    uint64_t finished; ///< Those of them finished without waiting, right after the recording.
+} WSModLeftCost;
+
+/// Call on the thread that renders to read and restart those counts, for debug_log_cost.
+///
+/// @param out  Receives them.
+void wsmod_game_locks_take_left(WSModLeftCost* out);
 
 /// Call once for each recording thread, before it first records: only those threads, and the thread that renders,
 /// take the lock or leave resolves to the thread that renders; the game's own threads never do.

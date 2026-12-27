@@ -5,7 +5,6 @@
 
 #include "record_cost.h"
 
-#include "game_locks.h"
 #include "state_maps.h"
 
 #include "../../platform/clock.h"
@@ -49,6 +48,14 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
               (double)cost->maps.taken / loops, (double)cost->maps.waited / loops,
               (double)cost->maps.wait_ticks * ms, (double)cost->game.taken / loops, (double)cost->game.waited / loops,
               (double)cost->game.wait_ticks * ms);
+    if (cost->left.asked != 0) {
+        wsmod_log("parallel_draws: %s, in all: resources still loading asked for %llu times while recording (%llu "
+                  "where the game would have waited, %llu found no room); %llu resources, %llu of them "
+                  "finished right after",
+                  cost->forks, (unsigned long long)cost->left.asked, (unsigned long long)cost->left.no_limit,
+                  (unsigned long long)cost->left.no_room, (unsigned long long)cost->left.resources,
+                  (unsigned long long)cost->left.finished);
+    }
     char shares[512] = "";
     size_t used = 0;
     for (size_t i = 0; i < WSMOD_MAX_RECORDERS && used < sizeof shares; i++) {
@@ -109,6 +116,13 @@ void wsmod_record_cost_add(WSModRecordCost* cost, const WSModForkReport* report)
     add_lock_cost(&cost->maps, &lock);
     wsmod_game_locks_take_cost(&lock);
     add_lock_cost(&cost->game, &lock);
+    WSModLeftCost left;
+    wsmod_game_locks_take_left(&left);
+    cost->left.asked += left.asked;
+    cost->left.no_limit += left.no_limit;
+    cost->left.no_room += left.no_room;
+    cost->left.resources += left.resources;
+    cost->left.finished += left.finished;
 
     uint64_t elapsed_ms;
     if (wsmod_interval_due(&cost->interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {

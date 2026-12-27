@@ -95,6 +95,8 @@ host_tests = [
      files(src / 'graphics/cmaa2/fxaa_shaders.c')],
     ['parallel_draws/building', 'performance/parallel_draws/test_building.c',
      files(src / 'performance/parallel_draws/building.c')],
+    ['parallel_draws/left_loads', 'performance/parallel_draws/test_left_loads.c',
+     files(src / 'performance/parallel_draws/left_loads.c')],
     ['parallel_draws/options', 'performance/parallel_draws/test_options.c',
      files(src / 'performance/parallel_draws/options.c')],
     ['parallel_draws/ring_plan', 'performance/parallel_draws/test_ring_plan.c',

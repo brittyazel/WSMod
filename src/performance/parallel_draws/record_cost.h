@@ -11,6 +11,7 @@
 #ifndef WSMOD_PARALLEL_DRAWS_RECORD_COST_H
 #define WSMOD_PARALLEL_DRAWS_RECORD_COST_H
 
+#include "game_locks.h"
 #include "lock_cost.h"
 #include "recorders.h"
 
@@ -37,6 +38,7 @@ typedef struct {
     int64_t fastest_ticks; ///< from waking the threads until the fastest finished
     WSModLockCost maps; ///< the state-object maps' lock
     WSModLockCost game; ///< game_locks' lock
+    WSModLeftCost left; ///< loads left to the thread that renders (game_locks)
     uint64_t share_calls[WSMOD_MAX_RECORDERS]; ///< each recorder's calls,
     uint64_t share_weight[WSMOD_MAX_RECORDERS]; ///< their weight,
     int64_t share_ticks[WSMOD_MAX_RECORDERS]; ///< and its recording time, summed over the loops

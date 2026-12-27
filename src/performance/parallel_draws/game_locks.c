@@ -5,6 +5,7 @@
 
 #include "game_locks.h"
 
+#include "left_loads.h"
 #include "recorders.h"
 #include "view_array.h"
 
@@ -113,7 +114,8 @@ typedef void* TextureSampler(void* texture);
 typedef void* ShaderLayout(void* shaders, uint32_t variant, int32_t format);
 /// A shader set's shader `variant`.
 typedef void* ShaderVariant(void* shaders, uint32_t variant);
-/// A resource's resolve (slot 4). `context` is what the game's getters pass (most resolves do not read it).
+/// A resource's resolve (slot 4). `context` is the budget the game's getters pass (ResolveBudget), which
+/// each resolve hands to the resource's loader.
 typedef uint64_t Resolve(void* resource, void* context);
 /// A texture handle's texture getter (slot 7).
 typedef void* HandleTexture(void* handle);
@@ -274,31 +276,24 @@ void wsmod_game_locks_add_recording_thread(const DWORD id) {
 // ---------------------------------------------------------------------------------------------------------------
 // resolves left to the thread that renders
 
-/// The game's resolve may wait for a streamed load to finish, and that load can need the thread that renders, which
-/// waits for the recording threads meanwhile: so a recording thread never waits in one. It answers "not ready" (what
-/// the resolve itself answers while the load is unfinished, so the draw goes on without it, as when the game's
-/// streaming budget for the frame is spent) and notes the resource; after the recording, the thread that renders
-/// gives each noted one the resolve's finishing step, without waiting.
-typedef struct {
-    size_t index; ///< Which resolve (an index into RESOLVE_RVAS).
-    void* resource;
-} Deferred;
+// The game's resolve may wait for a streamed load to finish, and that load can need the thread that renders, which
+// waits for the recording threads meanwhile: so a recording thread never waits in one. It answers "not ready" and
+// leaves the resource to the thread that renders, which gives each the resolve's finishing step, without waiting, after
+// the recording. The game answers the same when its caller gave it no time to wait, and nearly every caller does: a
+// texture handle asks so for the finer level it is loading, and gives the level it has until then. With no limit the
+// game would wait instead; debug_log_cost counts those: none of 43,923 in 3.5 minutes of travelling (2026-12-26).
 
-static constexpr size_t DEFERRED_MAX = 256;
-static Deferred g_deferred[DEFERRED_MAX];
-static atomic_size_t g_deferred_count; ///< Taken, which may pass DEFERRED_MAX (those are not noted: a later frame's).
+/// Each resource left, with its resolve (an index into RESOLVE_RVAS).
+static WSModLeftLoads g_left;
+/// Set once a resource that found no room in it has been logged.
+static atomic_bool g_said_no_room;
 
-/// Notes a resolve left to the thread that renders; past DEFERRED_MAX it is counted but not noted.
-///
-/// @param index     Which resolve (an index into RESOLVE_RVAS).
-/// @param resource  The resource it was called on.
-static void defer(const size_t index, void* resource) {
-    const size_t at = atomic_fetch_add_explicit(&g_deferred_count, 1, memory_order_relaxed);
-    if (at < DEFERRED_MAX) {
-        const Deferred noted = {.index = index, .resource = resource};
-        g_deferred[at] = noted;
-    }
-}
+// what was left, for debug_log_cost: counted only when something is
+static atomic_ullong g_left_asked;
+static atomic_ullong g_left_no_limit;
+static atomic_ullong g_left_no_room;
+static uint64_t g_left_resources; ///< This and the next: the thread that renders only.
+static uint64_t g_left_finished;
 
 /// The resolves' time budget (the game passes one along): milliseconds to wait at most, then the counter's ticks
 /// when it was given. 0 ms: do what can be done now, then answer.
@@ -307,6 +302,41 @@ typedef struct {
     uint32_t unused;
     int64_t since;
 } ResolveBudget;
+
+/// Leaves a resolve to the thread that renders, and counts it.
+///
+/// @param index     Which resolve (an index into RESOLVE_RVAS).
+/// @param resource  The resource it was called on: its load is waiting.
+/// @param context   What the game's getter passed: its budget, which the loader reads while the load is unfinished.
+static void leave_to_renderer(const size_t index, void* resource, const void* context) {
+    atomic_fetch_add_explicit(&g_left_asked, 1, memory_order_relaxed);
+    if (context) {
+        int32_t wait_ms;
+        memcpy(&wait_ms, context, sizeof wait_ms);
+        if (wait_ms < 0) {
+            atomic_fetch_add_explicit(&g_left_no_limit, 1, memory_order_relaxed);
+        }
+    }
+    if (wsmod_left_loads_add(&g_left, resource, index) != WSMOD_LEFT_LOAD_NO_ROOM) {
+        return;
+    }
+    atomic_fetch_add_explicit(&g_left_no_room, 1, memory_order_relaxed);
+    if (!atomic_exchange(&g_said_no_room, true)) {
+        wsmod_log("parallel_draws: more than %u resources still loading were bound in one recording; the rest are "
+                  "finished in a later one (logged once)", WSMOD_LEFT_LOADS_MOST);
+    }
+}
+
+/// Swaps each counter for 0.
+void wsmod_game_locks_take_left(WSModLeftCost* out) {
+    out->asked = atomic_exchange_explicit(&g_left_asked, 0, memory_order_relaxed);
+    out->no_limit = atomic_exchange_explicit(&g_left_no_limit, 0, memory_order_relaxed);
+    out->no_room = atomic_exchange_explicit(&g_left_no_room, 0, memory_order_relaxed);
+    out->resources = g_left_resources;
+    out->finished = g_left_finished;
+    g_left_resources = 0;
+    g_left_finished = 0;
+}
 
 /// Reads g_recording.
 bool wsmod_game_locks_recording() {
@@ -370,7 +400,7 @@ static void* locked_sampler(const size_t kind, void* texture) {
     return sampler;
 }
 
-/// Resolve `index`: nothing to lock when no load is waiting; on a recording thread with one waiting, noted for
+/// Resolve `index`: nothing to lock when no load is waiting; on a recording thread with one waiting, left for
 /// wsmod_game_locks_finish_deferred and answered "not ready"; otherwise run under the lock.
 ///
 /// @param index     Which resolve (an index into RESOLVE_RVAS).
@@ -380,8 +410,8 @@ static void* locked_sampler(const size_t kind, void* texture) {
 static uint64_t locked_resolve(const size_t index, void* resource, void* context) {
     const bool settled = read_pointer(resource, RESOLVE_PENDING[index]) == nullptr;
     if (!settled && on_recording_thread()) {
-        defer(index, resource);
-        return 0; // not ready, as the resolve answers while the load is unfinished
+        leave_to_renderer(index, resource, context);
+        return 0; // not ready
     }
     const bool entered = enter(settled);
     const uint64_t result = g_real_resolves[index](resource, context);
@@ -636,18 +666,24 @@ static uint64_t shader_resolve_1_detour(void* set, void* budget) {
     return shader_resolve(1, set, budget);
 }
 
-/// Runs the game's resolve with a 0 ms budget on each noted resource whose load is still waiting, then forgets them.
-void wsmod_game_locks_finish_deferred() {
-    const size_t taken = atomic_exchange_explicit(&g_deferred_count, 0, memory_order_relaxed);
-    const size_t count = taken < DEFERRED_MAX ? taken : DEFERRED_MAX;
-    for (size_t i = 0; i < count; i++) {
-        const Deferred* d = &g_deferred[i];
-        if (read_pointer(d->resource, RESOLVE_PENDING[d->index]) == nullptr) {
-            continue; // done meanwhile (noted twice, or by another bind)
-        }
+/// Runs the game's resolve with a 0 ms budget on a resource that was left, if its load is still waiting.
+///
+/// @param resource  The resource.
+/// @param index     Its resolve (an index into RESOLVE_RVAS).
+static void finish_left(void* resource, const size_t index) {
+    g_left_resources++;
+    if (read_pointer(resource, RESOLVE_PENDING[index]) != nullptr) {
         ResolveBudget budget = {.wait_ms = 0, .since = wsmod_clock_ticks()};
-        (void)g_real_resolves[d->index](d->resource, &budget);
+        (void)g_real_resolves[index](resource, &budget);
     }
+    if (read_pointer(resource, RESOLVE_PENDING[index]) == nullptr) {
+        g_left_finished++;
+    }
+}
+
+/// finish_left on each resource left, which empties the set.
+void wsmod_game_locks_finish_deferred() {
+    wsmod_left_loads_take(&g_left, finish_left);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
