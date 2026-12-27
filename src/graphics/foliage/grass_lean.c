@@ -5,9 +5,10 @@
 
 #include "grass_lean.h"
 
+#include "place_number.h"
+
 #include <math.h>
 #include <stddef.h>
-#include <string.h>
 
 /// The angle from upright that tufts get, and how far it may be off to either side, in radians: 45 and 5 degrees.
 static constexpr float RAISED_LEAN = 0.78539816f;
@@ -153,27 +154,10 @@ static void leaning_direction(const WSModGrassLean* lean, const PlantAxes* axes,
     }
 }
 
-/// Makes a number from a place: the same for the same place, and without a pattern from one to the next.
-///
-/// @param position  The place.
-/// @return A number from -1 to 1.
-static float number_of_place(const float position[3]) {
-    uint32_t x;
-    uint32_t z;
-    memcpy(&x, &position[0], sizeof x);
-    memcpy(&z, &position[2], sizeof z);
-    uint32_t mixed = x * 0x9e3779b1u ^ z * 0x85ebca77u;
-    mixed ^= mixed >> 15;
-    mixed *= 0x2c1b3c6du;
-    mixed ^= mixed >> 12;
-    mixed *= 0x297a2d39u;
-    mixed ^= mixed >> 15;
-    return (float)(mixed & 0xffff) / 32767.5f - 1.0f;
-}
-
 /// Tips the plant's up away from the way it leans, then moves it so that the edge its blades grow from is where it was.
 void wsmod_grass_lean_raise(const WSModGrassLean* lean, WSModPlacedPlant* plant) {
-    const float wanted = RAISED_LEAN + RAISED_LEAN_SPREAD * number_of_place(plant->position);
+    const float wanted = RAISED_LEAN +
+        RAISED_LEAN_SPREAD * wsmod_place_number(plant->position, WSMOD_PLACE_NUMBER_LEAN);
     const float tip = lean->lean - wanted;
     const PlantAxes before = plant_axes(plant->up, plant->turn);
     float leaning_before[3];

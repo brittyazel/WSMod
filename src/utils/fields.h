@@ -6,6 +6,7 @@
 #ifndef WSMOD_FIELDS_H
 #define WSMOD_FIELDS_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -19,7 +20,18 @@
     return pointer;
 }
 
-/// Call to write one.
+/// Call to read a 32-bit number that an object keeps. The object must be there: nothing is checked.
+///
+/// @param object  The object.
+/// @param offset  Where in it.
+/// @return The number.
+[[nodiscard]] static inline uint32_t wsmod_number_at(const uint8_t* object, const size_t offset) {
+    uint32_t number;
+    memcpy(&number, object + offset, sizeof number);
+    return number;
+}
+
+/// Call to write a pointer.
 ///
 /// @param at       Where it is: the object and its offset in it.
 /// @param pointer  The pointer.

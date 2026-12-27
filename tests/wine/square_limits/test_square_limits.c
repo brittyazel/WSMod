@@ -1,4 +1,4 @@
-// test_square_limits.c - tests of `foliage`'s `square_limits`, `kept_sets` and `raised_grass`: the numbers written into
+// test_square_limits.c - tests of `foliage`'s `square_limits` and `square_job` with its parts: the numbers written into
 // the game's code, changed by the off switch and the density only while a scene's plants are stopped, the densities of
 // what keeps the game's number, the plants that turn more freely, the grass that is tipped up, and the plants left out
 // that come out of a wall
@@ -10,8 +10,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/foliage/kept_sets.h"
-#include "graphics/foliage/raised_grass.h"
+#include "graphics/foliage/square_job.h"
 #include "graphics/foliage/square_limits.h"
 #include "graphics/foliage/square_log.h"
 #include "graphics/foliage/wall_guard.h"
@@ -21,6 +20,7 @@
 #include "platform/log.h"
 #include "platform/memory.h"
 
+#include <math.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -308,105 +308,111 @@ static void check_square(const float road, const float mushrooms, void* job) {
     CHECK(*density(0) == 100 && *density(1) == 60 && *density(2) == 250 && *density(3) == 64); // put back
 }
 
-alignas(8) static uint8_t g_curl_square[0x400]; ///< A square with set 361: a curl, a pod and a curl.
-alignas(8) static uint8_t g_curl_set[0x60];
-alignas(8) static uint8_t g_curl_plants[3][0x58];
-static const float GAME_TURNS[3][2] = {{-2.705f, -2.705f}, {0.0f, 0.0f}, {-0.838f, 0.925f}};
+static constexpr size_t STANDING = 4; ///< Plants of the square below, each placed twice.
+alignas(8) static uint8_t g_stand_square[0x400];
+alignas(8) static uint8_t g_stand_plants[4][0x58];
+alignas(8) static uint8_t g_stand_result[0x600];
+alignas(8) static uint8_t g_stand_placed[8][0x80];
+/// A curl that the game turns a little, a pod with a single angle, a grass that lies flat with a single angle, and one
+/// that stands upright on a slope, which the game turns.
+static const float GAME_TURNS[4][2] = {{-0.838f, 0.925f}, {0.5f, 0.5f}, {1, 1}, {0, 6}};
+static const float SLOPE[3] = {0.6f, 0.8f, 0};
 
-/// Fills the square with the curls, with the game's angles.
-static void make_curls() {
-    const uint32_t set_id = 361;
-    const uint32_t count = 3;
-    memcpy(g_curl_set + 0x18, &set_id, sizeof set_id);
-    memcpy(g_curl_set + 0x2c, &count, sizeof count);
-    for (size_t i = 0; i < count; i++) {
-        void* plant = g_curl_plants[i];
-        memcpy(g_curl_set + 0x30 + i * sizeof plant, &plant, sizeof plant);
-        memcpy(g_curl_plants[i] + 0x30, GAME_TURNS[i], sizeof GAME_TURNS[i]);
+/// Fills the square: its sixth set has the four plants.
+static void make_standing() {
+    static const wchar_t* const PATHS[4] = {
+            L"Art\\Clutter_Celestion_Plant_Curly_LifeInfused_003.m3", L"Art\\Clutter_Celestion_Plant_Pod_001.m3",
+            L"Art\\Clutter_Galeras_Grass_001.m3", L"Art\\Clutter_Ellevar_Grass_000.m3",
+        };
+    alignas(8) static uint8_t set[0x60];
+    const uint32_t count = STANDING;
+    const uint32_t game_flags = 4;
+    memcpy(set + 0x2c, &count, sizeof count);
+    for (size_t i = 0; i < STANDING; i++) {
+        void* plant = g_stand_plants[i];
+        memcpy(g_stand_plants[i] + 0x24, &game_flags, sizeof game_flags);
+        memcpy(g_stand_plants[i] + 0x30, GAME_TURNS[i], sizeof GAME_TURNS[i]);
+        memcpy(g_stand_plants[i] + 0x40, &PATHS[i], sizeof PATHS[i]);
+        memcpy(set + 0x30 + i * sizeof plant, &plant, sizeof plant);
+        // the last set's last four
+        memcpy(g_stand_result + 0x120 + 15 * 0x40 + (i + 2) * sizeof plant, &plant, sizeof plant);
     }
-    void* set = g_curl_set;
-    memcpy(g_curl_square + 0x200 + 5 * sizeof set, &set, sizeof set);
-    put_into_scene(g_curl_square);
+    void* its_set = set;
+    memcpy(g_stand_square + 0x200 + 5 * sizeof its_set, &its_set, sizeof its_set);
+    put_into_scene(g_stand_square);
 }
 
-/// Starts the square with the curls, and checks which way they face afterwards.
+/// Reads a number out of a placed plant's record.
 ///
-/// @param any  The curls must face any direction and the pod turn a little, else as in the game.
-/// @param job  The square's running job, or nullptr.
-static void check_turns(const bool any, void* job) {
-    memcpy(g_curl_square + 0x360, &job, sizeof job);
-    CHECK(g_start_square(g_curl_square) == 7);
-    for (size_t i = 0; i < 3; i++) {
-        float turn[2];
-        memcpy(turn, g_curl_plants[i] + 0x30, sizeof turn);
-        if (any && i != 1) {
-            CHECK(turn[0] == 0.0f && turn[1] > 6.28f && turn[1] < 6.29f);
-        }
-        else if (any) {
-            CHECK(turn[0] < -0.17f && turn[0] > -0.18f && turn[1] > 0.17f && turn[1] < 0.18f); // the pod: a little
-        }
-        else {
-            CHECK(turn[0] == GAME_TURNS[i][0] && turn[1] == GAME_TURNS[i][1]);
-        }
-    }
+/// @param placed  Which.
+/// @param offset  Where.
+/// @return It.
+static float placed_number(const size_t placed, const size_t offset) {
+    float number;
+    memcpy(&number, g_stand_placed[placed] + offset, sizeof number);
+    return number;
 }
 
-/// Has a job place a tuft of the long grass and another plant on flat ground, and checks which is tipped up.
+/// Grows the square and checks how its plants stand.
 ///
-/// @param on     The feature is on.
-/// @param count  The number of points the job makes room for.
-/// @param tips   The grass must be tipped up.
-static void check_raised(const bool on, const uint64_t count, const bool tips) {
-    alignas(8) static uint8_t result[0x600];
-    alignas(8) static uint8_t plants[2][0x58];
-    alignas(8) static uint8_t placed[2][0x80];
-    static const wchar_t* const PATHS[2] = {L"Art\\Clutter_Galeras_Grass_001.m3", L"Art\\Clutter_Galeras_Plant_013.m3"};
-    static const wchar_t* const ELLEVAR = L"Art\\Clutter_Ellevar_Grass_000.m3";
-    static const float POSITION[3] = {10, 20, 30};
+/// @param ours   They must be turned and tipped up, else stand as the game places them.
+/// @param count  The number of points the job makes room for: 0 as it starts, when the records are the last one's.
+static void check_standing(const bool ours, const uint64_t count) {
     static const float UP[3] = {0, 1, 0};
     const float scale = 1;
-    const uint64_t placed_count = 2;
-    void* list = placed;
-    memcpy(result + 0x68, &list, sizeof list);
-    memcpy(result + 0x70, &placed_count, sizeof placed_count);
-    for (size_t i = 0; i < 2; i++) {
-        void* plant = plants[i];
-        memcpy(plants[i] + 0x40, &PATHS[i], sizeof PATHS[i]);
-        memcpy(result + 0x120 + 3 * 0x40 + (4 + i) * sizeof plant, &plant, sizeof plant); // the fourth set's last two
-        memcpy(placed[i] + 0x10, POSITION, sizeof POSITION);
-        memcpy(placed[i] + 0x20, UP, sizeof UP);
-        memcpy(placed[i] + 0x64, &scale, sizeof scale);
-        memcpy(placed[i] + 0x70, &plant, sizeof plant);
+    const uint64_t placed_count = 2 * STANDING;
+    void* list = g_stand_placed;
+    void* no_job = nullptr;
+    memcpy(g_stand_square + 0x360, &no_job, sizeof no_job);
+    CHECK(g_start_square(g_stand_square) == 7);
+    for (size_t i = 0; i < STANDING; i++) {
+        uint32_t flags;
+        memcpy(&flags, g_stand_plants[i] + 0x24, sizeof flags);
+        CHECK(flags == (ours && i == 3 ? 6 : 4)); // the one that has the job look at the up of its record
+        CHECK(memcmp(g_stand_plants[i] + 0x30, GAME_TURNS[i], sizeof GAME_TURNS[i]) == 0); // the game's stay
     }
-    wsmod_raised_grass_frame(on);
-    g_resize_points(result + 0x10, count);
+    memcpy(g_stand_result + 0x68, &list, sizeof list);
+    memcpy(g_stand_result + 0x70, &placed_count, sizeof placed_count);
+    for (size_t i = 0; i < 2 * STANDING; i++) {
+        const float position[3] = {10.0f + (float)i, 20, 30};
+        void* plant = g_stand_plants[i / 2];
+        memcpy(g_stand_placed[i] + 0x10, position, sizeof position);
+        memcpy(g_stand_placed[i] + 0x20, i / 2 == 3 ? SLOPE : UP, sizeof UP);
+        memcpy(g_stand_placed[i] + 0x64, &scale, sizeof scale);
+        memcpy(g_stand_placed[i] + 0x68, &GAME_TURNS[i / 2][0], sizeof(float));
+        memcpy(g_stand_placed[i] + 0x70, &plant, sizeof plant);
+    }
+    g_resize_points(g_stand_result + 0x10, count);
     CHECK(g_resized == count);
-    float up[3];
-    memcpy(up, placed[0] + 0x20, sizeof up);
-    CHECK(tips ? up[1] > 0.86f && up[1] < 0.96f && up[2] > 0.2f : up[1] == 1); // 18 to 28 degrees, against its lean
-    CHECK((memcmp(placed[0] + 0x10, POSITION, sizeof POSITION) != 0) == tips);
-    CHECK(memcmp(placed[1] + 0x10, POSITION, sizeof POSITION) == 0 && memcmp(placed[1] + 0x20, UP, sizeof UP) == 0);
-
-    // a grass that stands upright on a slope: tipped up from there, with the flag that has the job look
-    static const float SLOPE[3] = {0.6f, 0.8f, 0};
-    const uint32_t game_flags = 4;
-    uint32_t flags;
-    memcpy(plants[0] + 0x40, &ELLEVAR, sizeof ELLEVAR);
-    memcpy(plants[0] + 0x24, &game_flags, sizeof game_flags);
-    memcpy(plants[1] + 0x24, &game_flags, sizeof game_flags);
-    memcpy(placed[0] + 0x20, SLOPE, sizeof SLOPE);
-    wsmod_raised_grass_prepare(plants[0], on);
-    wsmod_raised_grass_prepare(plants[1], on);
-    memcpy(&flags, plants[0] + 0x24, sizeof flags);
-    CHECK(flags == (on ? 6 : 4));
-    memcpy(&flags, plants[1] + 0x24, sizeof flags);
-    CHECK(flags == 4); // not a grass
-    g_resize_points(result + 0x10, count);
-    memcpy(up, placed[0] + 0x20, sizeof up);
-    CHECK(tips ? up[1] > 0.9f && up[1] < 0.98f : up[1] == SLOPE[1]); // 15 to 25 degrees from upright
-    wsmod_raised_grass_prepare(plants[0], false);
-    memcpy(&flags, plants[0] + 0x24, sizeof flags);
-    CHECK(flags == 4);
+    const bool changed = ours && count > 0;
+    for (size_t i = 0; i < 2 * STANDING; i++) {
+        const size_t plant = i / 2;
+        const float turned = fabsf(placed_number(i, 0x68) - GAME_TURNS[plant][0]);
+        const float most = plant == 0 ? 3.1416f : 0.1746f;
+        CHECK(changed && plant < 3 ? turned > 0 && turned < most : turned == 0);
+        const float up = placed_number(i, 0x24);
+        if (plant == 2) {
+            CHECK(changed ? up > 0.86f && up < 0.96f : up == 1); // 18 to 28 degrees
+        }
+        else if (plant == 3) {
+            CHECK(changed ? up > 0.9f && up < 0.98f : up == SLOPE[1]); // 15 to 25 degrees, from upright
+        }
+        else {
+            CHECK(up == 1);
+        }
+        const bool moved = placed_number(i, 0x10) != 10.0f + (float)i || placed_number(i, 0x18) != 30;
+        CHECK(moved == (changed && plant >= 2));
+    }
+    // two of a kind do not turn alike
+    CHECK(!changed || placed_number(0, 0x68) != placed_number(1, 0x68));
+    CHECK(!changed || placed_number(2, 0x68) != placed_number(3, 0x68));
+    if (changed) { // the grass is tipped the way it leans after it was turned: 0.375 along x and -0.927 along z
+        const float turn = placed_number(4, 0x68);
+        const float leans_x = 0.375f * cosf(turn) - 0.927f * sinf(turn);
+        const float leans_z = -0.375f * sinf(turn) - 0.927f * cosf(turn);
+        const float across = placed_number(4, 0x20) * leans_z - placed_number(4, 0x28) * leans_x;
+        CHECK(fabsf(across) < 0.002f && placed_number(4, 0x20) * leans_x + placed_number(4, 0x28) * leans_z < -0.2f);
+    }
 }
 
 /// Tells whether a prop has solid parts.
@@ -614,17 +620,18 @@ static unsigned grow_walls() {
 /// Checks which plants are left out, and that models and buildings are held while the job runs and no longer.
 static void check_walls() {
     make_walls();
-    wsmod_raised_grass_frame(false);
     g_next_result = g_wall_result;
-    CHECK(grow_walls() == 0 && g_held == 0); // not started
+    CHECK(grow_walls() == 0 && g_held == 0); // the guard was not started
     game_stop_square(g_wall_square);
 
     wsmod_wall_guard_start();
-    wsmod_wall_guard_frame(false, 0, false);
+    g_switch_on = true;
+    frame(AREA);
     CHECK(grow_walls() == 0 && g_held == 0); // switched off
     g_stop_square(g_wall_square);
+    g_switch_on = false;
+    frame(AREA);
 
-    wsmod_wall_guard_frame(true, 0, false);
     CHECK(grow_walls() == (1u << 0 | 1u << 3) && g_held == 2);
     CHECK(g_start_square(g_wall_square) == 7 && g_held == 2); // its job runs: nothing is held again
     g_stop_square(g_wall_square);
@@ -632,8 +639,9 @@ static void check_walls() {
     g_stop_square(g_wall_square);
     CHECK(g_held == 0);
 
-    put(g_wall_scene, 0x9f8, nullptr); // the job cannot start yet
-    g_next_result = nullptr;
+    g_next_result = nullptr; // the job could start, but does not yet
+    CHECK(g_start_square(g_wall_square) == 7 && g_held == 0);
+    put(g_wall_scene, 0x9f8, nullptr); // it cannot start yet
     CHECK(g_start_square(g_wall_square) == 7 && g_held == 0);
     g_next_result = g_wall_result;
     put(g_wall_scene, 0x9f8, g_wall_result);
@@ -734,31 +742,29 @@ int main() {
     g_stopped = true; // nothing grows before the game starts
 
     CHECK(!wsmod_square_limits_start(200) && code_has(0x4000, 0x10000)); // another build: left alone
-    CHECK(!wsmod_kept_sets_start() && g_start_square == nullptr);
+    CHECK(!wsmod_square_job_start() && g_start_square == nullptr);
     g_known = true;
     g_writable = false;
     CHECK(!wsmod_square_limits_start(200) && code_has(0x4000, 0x10000));
     g_writable = true;
     CHECK(wsmod_square_limits_start(200) && code_has(0xffff, 0x60000));
     CHECK(tries(250) == 8000 && tries(600) == 16000);
-    CHECK(wsmod_kept_sets_start());
+    CHECK(wsmod_square_job_start());
     set_free_result(true);
     check_square(0.5f, 29.0f / 32.0f, nullptr);
     check_square(1, 1, g_scene); // its job runs: nothing is read
-    make_curls();
-    check_turns(false, g_scene);
     set_free_result(false); // nor while it has to wait
     check_square(1, 1, nullptr);
-    check_turns(false, nullptr);
     set_free_result(true);
-    check_turns(true, nullptr);
 
-    wsmod_raised_grass_start();
-    check_raised(true, 12, true);
-    check_raised(true, 0, false); // the job starts: the records are the last one's
-    check_raised(false, 12, false);
+    make_standing();
+    check_standing(true, 12);
+    check_standing(true, 0);
+    frame(AREA);
     check_walls();
+    g_emptied = 0;
     wsmod_square_log_start();
+    (void)logged(""); // the first call only starts the interval
     check_log(true);
     check_main_thread_log();
 
@@ -772,7 +778,7 @@ int main() {
     CHECK(g_emptied == 1 && code_has(0x4000, 0x10000));
     CHECK(tries(250) == 4000 && tries(600) == 8000); // as the game's
     check_square(1, 1, nullptr);
-    check_turns(false, nullptr);
+    check_standing(false, 12);
     check_log(false);
     frame(AREA);
     CHECK(g_emptied == 1); // once
@@ -791,7 +797,7 @@ int main() {
     g_percent = 100;
     frame(AREA);
     check_square(1, 1, nullptr);
-    check_turns(true, nullptr); // at the game's density too
+    check_standing(true, 12); // at the game's density too
     g_percent = 700;
     frame(AREA);
     CHECK(g_emptied == 5 && tries(250) == 28000 && tries(600) == 56000);

@@ -6,9 +6,9 @@
 #include "foliage.h"
 
 #include "density_tune.h"
-#include "kept_sets.h"
 #include "options.h"
-#include "raised_grass.h"
+#include "placed_plants.h"
+#include "square_job.h"
 #include "square_limits.h"
 #include "square_log.h"
 #include "wall_guard.h"
@@ -44,17 +44,17 @@ static uint64_t update_area_detour(uint8_t* scene) {
     const uint32_t density_percent = g_options.debug_tune ? wsmod_density_tune(now_ms, g_options.density_percent)
                                                           : g_options.density_percent;
     wsmod_square_limits_frame(scene, now_ms, density_percent);
-    wsmod_raised_grass_frame(wsmod_square_limits_raised());
-    wsmod_wall_guard_frame(wsmod_square_limits_raised(), now_ms, g_options.debug_log_squares);
+    wsmod_placed_plants_frame();
+    wsmod_wall_guard_frame(now_ms, g_options.debug_log_squares);
     if (g_options.debug_log_squares) {
         wsmod_square_log_frame(now_ms);
     }
     return g_real_update_area(scene);
 }
 
-/// Hooks the start of a square's job, for what keeps the game's number (without it the density stays the game's and
-/// only the limits are raised), writes the numbers, then hooks the update; without that hook the numbers stay and the
-/// off switch is only read at start-up.
+/// Hooks the job that grows a square's plants (without that the density stays the game's and only the limits are
+/// raised), writes the numbers, then hooks the update; without that hook the numbers stay and the off switch is only
+/// read at start-up.
 ///
 /// @param settings  The [foliage] section.
 static void apply(const WSModIniSection* settings) {
@@ -63,7 +63,10 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("foliage: [foliage] rejected, nothing changed (%s)", error);
         return;
     }
-    if (!wsmod_kept_sets_start()) {
+    if (wsmod_square_job_start()) {
+        wsmod_wall_guard_start();
+    }
+    else {
         g_options.density_percent = WSMOD_FOLIAGE_MIN_DENSITY_PERCENT;
         g_options.debug_tune = false;
     }
@@ -75,8 +78,6 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("foliage: the plants' update cannot be hooked: foliage_off is only read when the game starts");
         return;
     }
-    wsmod_raised_grass_start();
-    wsmod_wall_guard_start();
     if (g_options.debug_log_squares) {
         wsmod_square_log_start();
     }

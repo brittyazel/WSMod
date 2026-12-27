@@ -444,16 +444,17 @@ test_asset_names = executable(
     build_by_default : false
 )
 
-# the test of the numbers foliage writes into the game's code, of its off switch, the densities kept, the plants turned, the grass raised and
-# the plants left out that come out of a wall
+# the test of the numbers foliage writes into the game's code, of its off switch, the densities kept, the plants turned,
+# the grass raised and the plants left out that come out of a wall
 test_square_limits = executable(
     'test_square_limits', 'wine/square_limits/test_square_limits.c', 'support/check.c',
     files(src / 'graphics/foliage/square_limits.c', src / 'graphics/foliage/kept_sets.c',
           src / 'graphics/foliage/kept_lists.c', src / 'graphics/foliage/turned_plants.c',
-          src / 'graphics/foliage/raised_grass.c', src / 'graphics/foliage/grass_lean.c',
+          src / 'graphics/foliage/square_job.c', src / 'graphics/foliage/solid_things.c',
+          src / 'graphics/foliage/placed_plants.c', src / 'graphics/foliage/grass_lean.c',
           src / 'graphics/foliage/wall_guard.c', src / 'graphics/foliage/wall_sweep.c',
           src / 'graphics/foliage/solid_shape.c', src / 'graphics/foliage/plant_outline.c',
-          src / 'graphics/foliage/square_log.c', src / 'platform/clock.c'),
+          src / 'graphics/foliage/square_log.c', src / 'platform/clock.c', src / 'utils/interval.c'),
     include_directories : test_inc,
     build_by_default : false
 )

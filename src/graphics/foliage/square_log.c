@@ -18,7 +18,6 @@
 
 #include <stdatomic.h>
 #include <stddef.h>
-#include <string.h>
 
 static constexpr uint32_t GROW_SQUARE_RVA = 0x381970;
 #define GROW_SQUARE_START "40 55 53 57 41 56 41 57 48 8D AC 24 10 FD FF FF 48 81 EC F0 03 00 00"
@@ -49,7 +48,7 @@ static atomic_ullong g_vertices, g_indices; ///< Of all of them together.
 static atomic_ullong g_ticks; ///< How long all of them took together (wsmod_clock_ticks).
 
 // the main thread's
-static uint64_t g_next_log_ms;
+static WSModInterval g_log_interval;
 static bool g_timing;
 static unsigned g_started;
 static unsigned g_handed_over;
@@ -57,17 +56,6 @@ static int64_t g_start_ticks; ///< Of all that were started together, and of tho
 static int64_t g_hand_ticks;
 static int64_t g_frame_ticks; ///< Of both in this frame,
 static int64_t g_worst_ticks; ///< and in the worst since the last log.
-
-/// Reads a 32-bit number out of one of the game's objects.
-///
-/// @param object  The object.
-/// @param offset  Where.
-/// @return It.
-static uint32_t number_at(const uint8_t* object, const size_t offset) {
-    uint32_t number;
-    memcpy(&number, object + offset, sizeof number);
-    return number;
-}
 
 /// Tells whether a square's job stopped at a limit: one more of its largest plant would have passed it.
 ///
@@ -78,15 +66,15 @@ static uint32_t number_at(const uint8_t* object, const size_t offset) {
 static bool is_full(const uint8_t* result, const uint64_t vertices, const uint64_t indices) {
     uint32_t most_vertices = 0;
     uint32_t most_indices = 0;
-    for (size_t set = 0; set < WSMOD_SQUARE_LAYERS * WSMOD_SETS_PER_LAYER; set++) {
+    for (size_t set = 0; set < WSMOD_SQUARE_SETS; set++) {
         const uint8_t* plants = result + WSMOD_RESULT_SET_PLANTS + set * WSMOD_RESULT_SET_SIZE;
         for (size_t i = 0; i < WSMOD_PLANTS_PER_SET; i++) {
             const uint8_t* plant = wsmod_pointer_at(plants + i * sizeof plant);
             const uint8_t* file = plant != nullptr ? wsmod_pointer_at(plant + WSMOD_PLANT_FILE) : nullptr;
             const uint8_t* geometry = file != nullptr ? wsmod_pointer_at(file + WSMOD_MODEL_DATA_GEOMETRY) : nullptr;
             if (geometry != nullptr) {
-                const uint32_t its_vertices = number_at(geometry, WSMOD_MODEL_POINT_COUNT);
-                const uint32_t its_indices = number_at(geometry, GEOMETRY_INDEX_COUNT);
+                const uint32_t its_vertices = wsmod_number_at(geometry, WSMOD_MODEL_POINT_COUNT);
+                const uint32_t its_indices = wsmod_number_at(geometry, GEOMETRY_INDEX_COUNT);
                 most_vertices = its_vertices > most_vertices ? its_vertices : most_vertices;
                 most_indices = its_indices > most_indices ? its_indices : most_indices;
             }
@@ -178,10 +166,9 @@ static void log_main_thread() {
 void wsmod_square_log_frame(const uint64_t now_ms) {
     g_worst_ticks = g_frame_ticks > g_worst_ticks ? g_frame_ticks : g_worst_ticks;
     g_frame_ticks = 0;
-    if (now_ms < g_next_log_ms) {
+    if (!wsmod_interval_due(&g_log_interval, now_ms, WSMOD_LOG_INTERVAL_MS, nullptr)) {
         return;
     }
-    g_next_log_ms = now_ms + WSMOD_LOG_INTERVAL_MS;
     log_main_thread();
     const unsigned grown = atomic_exchange(&g_grown, 0);
     if (grown == 0) {

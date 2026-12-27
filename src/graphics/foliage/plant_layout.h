@@ -15,6 +15,10 @@
 constexpr size_t WSMOD_SQUARE_LAYERS = 4;
 constexpr size_t WSMOD_SETS_PER_LAYER = 4;
 constexpr size_t WSMOD_PLANTS_PER_SET = 6;
+constexpr size_t WSMOD_SQUARE_SETS = WSMOD_SQUARE_LAYERS * WSMOD_SETS_PER_LAYER;
+constexpr size_t WSMOD_SQUARE_PLANTS = WSMOD_SQUARE_SETS * WSMOD_PLANTS_PER_SET;
+/// Where a square has the pointers to its plant sets, each texture's together.
+constexpr size_t WSMOD_SQUARE_SET_LIST = 0x200;
 /// Where a square has its job's result (a pointer).
 constexpr size_t WSMOD_SQUARE_RESULT = 0x370;
 
