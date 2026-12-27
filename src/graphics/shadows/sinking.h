@@ -20,7 +20,7 @@
 #define WSMOD_SINKING_THINGS 32
 /// For so many frames what a map is allowed stays: it changes in turn with the maps, and shadows would with it.
 #define WSMOD_SINKING_HELD_FRAMES 4
-/// The most that is allowed, in metres: a fast lift, with the camera turning (reuse_rule).
+/// The most that is allowed, in metres: a fast lift, with the camera leaping on (reuse_rule).
 #define WSMOD_SINKING_MOST_M 2.0f
 
 /// The maps that are drawn in turn.

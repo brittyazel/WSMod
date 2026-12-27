@@ -51,9 +51,9 @@ static WSModShadowReuseAnswer after(const WSModShadowReuseCamera drawn, const WS
 /// not.
 static void test_camera() {
     const WSModShadowReuseCamera drawn = camera_at(100.0f, 10.0f);
-    CHECK(after(drawn, camera_at(102.8f, 10.0f)) == WSMOD_SHADOW_REUSED);
-    CHECK(after(drawn, camera_at(103.2f, 10.0f)) == WSMOD_SHADOW_DRAWN_CAMERA);
-    CHECK(after(drawn, camera_at(96.8f, 10.0f)) == WSMOD_SHADOW_DRAWN_CAMERA);
+    CHECK(after(drawn, camera_at(119.8f, 10.0f)) == WSMOD_SHADOW_REUSED);
+    CHECK(after(drawn, camera_at(120.2f, 10.0f)) == WSMOD_SHADOW_DRAWN_CAMERA);
+    CHECK(after(drawn, camera_at(79.8f, 10.0f)) == WSMOD_SHADOW_DRAWN_CAMERA);
     CHECK(after(drawn, camera_at(280.0f, 10.0f)) == WSMOD_SHADOW_DRAWN_CAMERA); // straight back
     CHECK(after(drawn, camera_at(100.0f, 10.9f)) == WSMOD_SHADOW_REUSED);
     CHECK(after(drawn, camera_at(100.0f, 11.1f)) == WSMOD_SHADOW_DRAWN_CAMERA);
@@ -78,16 +78,27 @@ static void test_turning() {
     CHECK(reused == 50);
 }
 
-/// In a long fast turn the map is used again after every WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA frames of its own, once,
-/// but not if it is not there; and a turn that was over before starts the count again.
+/// A fast turn, 10 degrees a frame, is no other than a slow one: every second frame.
+static void test_fast_turn() {
+    WSModShadowReuse reuse = {};
+    unsigned reused = 0;
+    for (int i = 0; i < 100; i++) {
+        const WSModShadowReuseCamera camera = camera_at(10.0f * (float)i, 0.0f);
+        reused += wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED;
+    }
+    CHECK(reused == 50);
+}
+
+/// While the camera leaps on in every frame the map is used again after every WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA frames
+/// of its own, once, but not if it is not there; and a turn that was over before starts the count again.
 static void test_long_turn() {
     WSModShadowReuse reuse = {};
     float turned = 0.0f;
     unsigned drawn = 0;
     unsigned most = 0;
     unsigned reused = 0;
-    for (int i = 0; i < 240; i++) { // 4 degrees a frame
-        turned += 4.0f;
+    for (int i = 0; i < 240; i++) { // 25 degrees a frame
+        turned += 25.0f;
         const WSModShadowReuseCamera camera = camera_at(turned, 0.0f);
         if (wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED) {
             reused++;
@@ -100,7 +111,7 @@ static void test_long_turn() {
     }
     CHECK(most == WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA + 1 && reused == 20); // and the one after it, in turn
     for (int i = 0; i < 30; i++) {
-        turned += 4.0f;
+        turned += 25.0f;
         const WSModShadowReuseCamera camera = camera_at(turned, 0.0f);
         CHECK(wsmod_reuse_rule_step(&reuse, &camera, false) == WSMOD_SHADOW_DRAWN_IN_TURN);
     }
@@ -116,6 +127,7 @@ int main() {
     test_every_second();
     test_camera();
     test_turning();
+    test_fast_turn();
     test_long_turn();
     return check_report();
 }
