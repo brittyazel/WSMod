@@ -37,17 +37,13 @@
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1; // for constant buffers bound with an offset; nullptr if there is none
-static float g_ambient; // how much of the sky's light a shadow takes away
-static float g_ambient_in_shade; // and a character's where it stands in the shade
-static float g_distance_m; // shadow_distance_m
 static float g_sunlight = 1.0f; // how much of its light the sun or moon gives
-static float g_far_depth = 1.0f; // nothing there, for the game's comparison: the character map is cleared to it
 
 typedef struct {
     float radius_m;
     float penumbra_per_m;
     float max_radius_m;
-    float blocked_sign;
+    float sunlight; // how much of its light the sun or moon gives
     float ambient;
     float ambient_height_m;
     float characters; // 1: the character map is bound as t11
@@ -60,10 +56,9 @@ typedef struct {
     float scenery_depth[2];
     float reach; // cb1[14].w for how far shadows show: 1 over the distance squared
     float ambient_in_shade; // as ambient, for a character's shadow in another
-    float sunlight; // how much of its light the sun or moon gives
     float sunk_m; // how far something has sunk since the game's map was drawn, and since the scenery map was
     float scenery_sunk_m;
-    float unused;
+    float unused[2];
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
@@ -97,13 +92,12 @@ static struct {
     ID3D11Buffer* overview_settings; // OverviewSettings
     ID3D11SamplerState* plain; // for the overviews' gathers
     Overview overviews[2]; // the characters' and the scenery's
-    ID3D11Buffer* settings; // FilterSettings; blocked_sign follows the game's sampler
-    FilterSettings values; // what it holds
+    ID3D11Buffer* settings; // FilterSettings
+    FilterSettings values; // what it holds, once values_set
     bool values_set;
     ID3D11BlendState* put_in; // into the G-buffer's copy: its blue replaced, its alpha multiplied
-    // the game's comparison sampler, and ours: the same with bilinear filtering
-    ID3D11SamplerState* game_sampler; // with a reference, so its address is not reused for another
-    ID3D11SamplerState* sampler;
+    ID3D11SamplerState* game_sampler; // the last looked at, with a reference, so its address is not reused for another
+    bool sampler_fits;
     UINT width; // the size of the G-buffer, and of our textures
     UINT height;
     ID3D11RenderTargetView* shadow_target; // filter_ps's result: the shadow, and the share of the sky light left
@@ -226,50 +220,26 @@ static bool have_textures(const UINT width, const UINT height) {
     return made;
 }
 
-/// Our sampler for the game's comparison sampler `game`: the same, with bilinear filtering; and the sign of a blocked
-/// comparison into the filter's settings, and the character map's clear depth. Made once per game sampler.
+/// Whether the game's comparison sampler says lit where nothing is nearer the light, as the filter's shaders take it
+/// to. Looked at once for each.
 ///
 /// @param game  The lighting draw's s9.
-/// @return False if its comparison is not LESS, LESS_EQUAL, GREATER or GREATER_EQUAL, or ours could not be made.
-static bool have_sampler(ID3D11SamplerState* game) {
+/// @return False if it compares another way (logged): the game's filter stays.
+static bool sampler_fits(ID3D11SamplerState* game) {
     if (game == g_res.game_sampler) {
-        return g_res.sampler != nullptr;
+        return g_res.sampler_fits;
     }
     WSMOD_RELEASE(g_res.game_sampler);
-    WSMOD_RELEASE(g_res.sampler);
-    g_res.sampler = nullptr;
     ID3D11SamplerState_AddRef(game);
     g_res.game_sampler = game;
     D3D11_SAMPLER_DESC desc;
     ID3D11SamplerState_GetDesc(game, &desc);
-    const D3D11_FILTER game_filter = desc.Filter;
-    desc.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
     const D3D11_COMPARISON_FUNC f = desc.ComparisonFunc;
-    const bool passes_below = f == D3D11_COMPARISON_LESS || f == D3D11_COMPARISON_LESS_EQUAL;
-    const bool passes_above = f == D3D11_COMPARISON_GREATER || f == D3D11_COMPARISON_GREATER_EQUAL;
-    if (!passes_below && !passes_above) {
-        wsmod_log("shadows: the game's shadow sampler compares with function %d; the game's filter stays", (int)f);
-        return false;
-    }
-    if (FAILED(ID3D11Device_CreateSamplerState(g_device, &desc, &g_res.sampler))) {
-        g_res.sampler = nullptr;
-        return false;
-    }
-    const FilterSettings values = {
-            .radius_m = FILTER_RADIUS_M, .penumbra_per_m = PENUMBRA_PER_M, .max_radius_m = FILTER_MAX_RADIUS_M,
-            .blocked_sign = passes_below ? 1.0f : -1.0f, .ambient = g_ambient,
-            .ambient_height_m = AMBIENT_HEIGHT_M, .character_radius_m = CHARACTER_RADIUS_M,
-            .character_penumbra_per_m = CHARACTER_PENUMBRA_PER_M, .reach = 1.0f / (g_distance_m * g_distance_m),
-            .ambient_in_shade = g_ambient_in_shade,
-        };
-    g_res.values = values;
-    g_res.values_set = false; // sent with the filter's next passes
-    g_far_depth = passes_below ? 1.0f : 0.0f; // nothing there: further than anything, for the game's comparison
-    wsmod_log(
-        "shadows: the game's shadow sampler: filter 0x%x, comparison %d, address %d/%d, border %.2f; ours filters "
-        "bilinearly", (unsigned)game_filter, (int)f, (int)desc.AddressU, (int)desc.AddressV,
-        (double)desc.BorderColor[0]);
-    return true;
+    g_res.sampler_fits = f == D3D11_COMPARISON_LESS || f == D3D11_COMPARISON_LESS_EQUAL;
+    wsmod_log("shadows: the game's shadow sampler: filter 0x%x, comparison %d, address %d/%d, border %.2f%s",
+              (unsigned)desc.Filter, (int)f, (int)desc.AddressU, (int)desc.AddressV, (double)desc.BorderColor[0],
+              g_res.sampler_fits ? "" : "; that is not the way this knows, and the game's filter stays");
+    return g_res.sampler_fits;
 }
 
 /// The next frame's is another, whatever the game draws.
@@ -277,10 +247,11 @@ void wsmod_shadow_filter_frame_end() {
     g_res.shadow_fresh = false;
 }
 
-/// The pixel-shader slots the filter's passes bind their own objects in: b2-b3, t10-t15 and s10-s11.
+/// The pixel-shader slots the filter's passes bind their own objects in: b2-b3, t10-t15 and s10. (The
+/// maps are compared with the game's own sampler, s9.)
 static const WSModD3D11PassSlots PASS_SLOTS = {
         .constants = {.first = 2, .count = 2}, .textures = {.first = 10, .count = 6},
-        .samplers = {.first = 10, .count = 2},
+        .samplers = {.first = 10, .count = 1},
     };
 
 /// Makes an overview's textures for a map, the first time.
@@ -366,7 +337,6 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
     wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
     ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &gbuffer->game); // ssao may have given the draw the copy
     ID3D11DeviceContext_PSSetConstantBuffers(c, 2, 1, &g_res.settings);
-    ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_res.sampler);
     FilterSettings values = g_res.values;
     values.characters = maps->characters.view ? 1.0f : 0.0f;
     values.scenery = maps->scenery.view ? 1.0f : 0.0f;
@@ -387,7 +357,7 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
         ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
         ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
         ID3D11DeviceContext_PSSetShaderResources(c, 11, 4, none);
-        ID3D11DeviceContext_PSSetSamplers(c, 11, 1, &g_res.plain);
+        ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_res.plain);
         ID3D11ShaderResourceView* const overviews[2] = {
                 overview_of(c, &g_res.overviews[0], &maps->characters),
                 overview_of(c, &g_res.overviews[1], &maps->scenery),
@@ -442,7 +412,7 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMap
     WSModLightingGbuffer gbuffer;
     const bool filtered = depth && map && sampler && wsmod_lighting_gbuffer_open(c, &gbuffer) &&
         wsmod_lighting_draw_covers(c, gbuffer.width, gbuffer.height) && have_textures(gbuffer.width, gbuffer.height) &&
-        have_sampler(sampler);
+        sampler_fits(sampler);
     if (filtered) {
         if (!wsmod_d3d11_view_is_of((ID3D11View*)depth, g_res.depth) || gbuffer.changes != g_res.worked_out_from) {
             ID3D11Resource* resource = nullptr;
@@ -516,24 +486,23 @@ void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* c) {
     }
 }
 
-/// Keeps them.
+/// Keeps them, in the filter's settings.
 void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1* context1, const float ambient,
                                      const float ambient_in_shade, const float distance_m) {
     g_device = device;
     g_context1 = context1;
-    g_ambient = ambient;
-    g_ambient_in_shade = ambient_in_shade;
-    g_distance_m = distance_m;
+    const FilterSettings values = {
+            .radius_m = FILTER_RADIUS_M, .penumbra_per_m = PENUMBRA_PER_M, .max_radius_m = FILTER_MAX_RADIUS_M,
+            .ambient = ambient, .ambient_height_m = AMBIENT_HEIGHT_M, .character_radius_m = CHARACTER_RADIUS_M,
+            .character_penumbra_per_m = CHARACTER_PENUMBRA_PER_M, .reach = 1.0f / (distance_m * distance_m),
+            .ambient_in_shade = ambient_in_shade,
+        };
+    g_res.values = values; // sent with the first passes
 }
 
 /// The shadow is lost.
 void wsmod_shadow_filter_map_new() {
     g_res.shadow_fresh = false;
-}
-
-/// Set by have_sampler.
-float wsmod_shadow_filter_far_depth() {
-    return g_far_depth;
 }
 
 /// Sent with the next passes.

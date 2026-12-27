@@ -90,9 +90,4 @@ void wsmod_shadow_filter_map_new();
 /// draw into the scene was seen, so a lighting draw never reads an earlier frame's.
 void wsmod_shadow_filter_frame_end();
 
-/// The depth that means nothing there, for the game's comparison (the far end): what the character map is cleared to.
-///
-/// @return 1, or 0 once the game's sampler is seen to pass for greater depths.
-[[nodiscard]] float wsmod_shadow_filter_far_depth();
-
 #endif

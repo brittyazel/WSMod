@@ -363,7 +363,7 @@ static void draw_map(const Map* map, const WSModCloseUp* close_up, void* queue, 
 
     g_drawing = map;
     take_targets(c);
-    ID3D11DeviceContext_ClearDepthStencilView(c, map->target, D3D11_CLEAR_DEPTH, wsmod_shadow_filter_far_depth(), 0);
+    ID3D11DeviceContext_ClearDepthStencilView(c, map->target, D3D11_CLEAR_DEPTH, 1.0f, 0);
     float game_matrix[4][4];
     float matrix[4][4];
     memcpy(game_matrix, g_items.renderer + RENDERER_TO_CLIP, sizeof game_matrix);

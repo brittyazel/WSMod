@@ -45,7 +45,7 @@ cbuffer Filter : register(b2) {
     float radius_m; // every edge's softness: the disk's radius on the ground
     float penumbra_per_m; // how much the radius grows for each metre between the shadow and what casts it; 0: not
     float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
-    float blocked_sign; // +1: the game's comparison passes for a depth at most the map's (LESS, LESS_EQUAL), else -1
+    float sunlight; // how much of its light the sun or moon gives (0-1)
     float ambient; // how much of the sky light a full shadow takes away too (0-1)
     float ambient_height_m; // only shadows cast from at most this far off the surface take sky light
     float characters; // 1: t11 is the character map: the characters around the player are in it, not in the map
@@ -59,10 +59,9 @@ cbuffer Filter : register(b2) {
     float2 scenery_depth;
     float reach; // light[14].w for how far shadows show; never less far than the game's
     float ambient_in_shade; // as `ambient`, for a character's shadow where it stands in another
-    float sunlight; // how much of its light the sun or moon gives (0-1)
     float sunk_m; // how far something has sunk since the map was drawn: as much nearer the light nothing shades
     float scenery_sunk_m; // the same for the scenery map
-    float unused;
+    float2 unused;
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -75,8 +74,8 @@ cbuffer Filter : register(b2) {
 Texture2D<float4> gbuffer : register(t2); // the game's: normal in .xy, its shadow for beyond the reach in .z
 Texture2D<float> scene_depth : register(t3); // the game's hardware depth
 Texture2D<float> shadow_map : register(t9);
-SamplerComparisonState compare_linear : register(s10); // the game's comparison, with bilinear filtering
-SamplerState plain : register(s11); // a plain one, for the overviews' gathers
+SamplerComparisonState compare_linear : register(s9); // the game's: lit where nothing is nearer the light, bilinear
+SamplerState plain : register(s10); // a plain one, for the overviews' gathers
 Texture2D<float4> shadow : register(t10); // compose_ps: filter_ps's result
 Texture2D<float> character_map : register(t11); // filter_ps: the characters around the player, close up
 // filter_ps: the scenery around the player and the characters farther off, without what is some 25 m above the player
@@ -133,15 +132,6 @@ float faded_by() {
     return min(reach, light[14].w);
 }
 
-/// The depth nearer the light of two.
-///
-/// @param a  One.
-/// @param b  The other.
-/// @return It, by the game's comparison.
-float nearer_light(const float a, const float b) {
-    return blocked_sign > 0 ? min(a, b) : max(a, b);
-}
-
 /// The depth nearest the light in one tile of a map: the first step of its overview. A pixel whose surroundings hold
 /// nothing nearer the light than itself is lit, and most of these maps are empty: one read in place of 24.
 ///
@@ -151,7 +141,7 @@ float nearest_ps(const float4 position : SV_Position) : SV_Target {
     float2 size;
     overview_source.GetDimensions(size.x, size.y);
     const float2 corner = floor(position.xy) * WSMOD_OVERVIEW_TILE;
-    float nearest = blocked_sign > 0 ? 1 : 0;
+    float nearest = 1;
     if (any(corner / size > used.zw) || any((corner + WSMOD_OVERVIEW_TILE) / size < used.xy)) {
         return nearest;
     }
@@ -160,10 +150,7 @@ float nearest_ps(const float4 position : SV_Position) : SV_Target {
         [loop]
         for (uint x = 0; x < WSMOD_OVERVIEW_TILE; x += 2) {
             const float4 four = overview_source.Gather(plain, (corner + float2(x, y) + 1) / size);
-            // (nearer_light three times over the four compiled, with fxc 8.0, into code that left x and y out)
-            const float lowest = min(min(four.x, four.y), min(four.z, four.w));
-            const float highest = max(max(four.x, four.y), max(four.z, four.w));
-            nearest = nearer_light(nearest, blocked_sign > 0 ? lowest : highest);
+            nearest = min(nearest, min(min(four.x, four.y), min(four.z, four.w)));
         }
     }
     return nearest;
@@ -177,13 +164,13 @@ float spread_ps(const float4 position : SV_Position) : SV_Target {
     int2 size;
     overview_source.GetDimensions(size.x, size.y);
     const int2 tile = int2(position.xy);
-    float nearest = blocked_sign > 0 ? 1 : 0;
+    float nearest = 1;
     [loop]
     for (int y = -spread; y <= spread; y++) {
         [loop]
         for (int x = -spread; x <= spread; x++) {
             const int2 at = clamp(tile + int2(x, y), 0, size - 1);
-            nearest = nearer_light(nearest, overview_source.Load(int3(at, 0)));
+            nearest = min(nearest, overview_source.Load(int3(at, 0)));
         }
     }
     return nearest;
@@ -237,8 +224,7 @@ float3 geometry_normal(const int2 pixel, const float3 here) {
     return dot(n, here) > 0 ? -n : n; // toward the camera
 }
 
-/// A point of the scene in one of the maps, and how that map is read there. Depths are counted so that a greater one is
-/// always further from the light, whichever way the map's go (blocked_sign).
+/// A point of the scene in one of the maps, and how that map is read there. A greater depth is further from the light.
 struct Place {
     float3 at; // uv, and the depth less the bias
     float2 slope; // how the surface's depth changes with a texel
@@ -318,11 +304,11 @@ Place place_in(const Ground ground, const float4 window, const float2 depth, con
     place.depth_per_m = ground.depth_per_m * depth.x;
     place.texels_per_m = ground.uv_per_m * window.x * size;
     const float steep = steepest * ground.depth_per_m / ground.uv_per_m;
-    place.slope = clamp(ground.slope, -steep, steep) * depth.x / (window.x * size) * blocked_sign;
+    place.slope = clamp(ground.slope, -steep, steep) * depth.x / (window.x * size);
     // a comparison reads texels up to a texel away on the surface's slope: on a steep face (a step's riser) they differ
     // by more than the map's depth bias, and the face shades itself in stripes. So each allows a texel and a half of it
     const float allowed = (abs(place.slope.x) + abs(place.slope.y)) * SLOPE_BIAS_TEXELS + bias;
-    place.at.z = (ground.at.z * depth.x + depth.y) * blocked_sign - allowed;
+    place.at.z = ground.at.z * depth.x + depth.y - allowed;
     place.radius = softness.x * place.texels_per_m;
     place.grow = softness.y / place.depth_per_m * place.texels_per_m;
     place.least = least;
@@ -356,7 +342,7 @@ Ground off_steep(const Ground ground, const float texels) {
     const float3 lift = ground.normal * share * STEEP_LIFT_TEXELS / (ground.uv_per_m * texels);
     Ground lifted = ground;
     lifted.at += float3(dot(lift, light[11].xyz), dot(lift, light[12].xyz), dot(lift, light[13].xyz));
-    lifted.at.z -= share * STEEP_CLEAR_M * ground.depth_per_m * blocked_sign;
+    lifted.at.z -= share * STEEP_CLEAR_M * ground.depth_per_m;
     return lifted;
 }
 
@@ -409,7 +395,7 @@ Places places_at(const int2 pixel, const float3 view) {
 float takes_sky(const Place place, const float gap) {
     const float by_height = 1 - saturate((gap / place.depth_per_m - place.sky.x) / place.sky.y);
     // (such a map's depth is 0 at its top)
-    const float below_top_m = (place.at.z - gap) * blocked_sign / place.depth_per_m;
+    const float below_top_m = (place.at.z - gap) / place.depth_per_m;
     return by_height * lerp(1, smoothstep(0, SCENERY_TOP_FADE_M, below_top_m), place.cut);
 }
 
@@ -421,9 +407,8 @@ float takes_sky(const Place place, const float gap) {
 /// @param stored  What they hold.
 /// @return For each, how much nearer the light than the plane, in the map's depth: above 0, it casts a shadow on it.
 float4 gaps(const Place place, const float4 offset, const float4 down, const float4 stored) {
-    const float4 gap = place.at.z + place.slope.x * offset + place.slope.y * down - stored * blocked_sign;
-    const float4 empty = blocked_sign > 0 ? (stored > 0.9999 ? 1 : 0) : (stored < 0.0001 ? 1 : 0);
-    return empty > 0 ? -1 : gap;
+    const float4 gap = place.at.z + place.slope.x * offset + place.slope.y * down - stored;
+    return stored > 0.9999 ? -1 : gap; // (nothing is there)
 }
 
 // ---- blocks_ps and settle_ps: where filter_ps has nothing to do
@@ -541,9 +526,8 @@ float block_around(const Texture2D<float> map, const Texture2D<float> overview, 
         const float2 tiles = place.texels / WSMOD_OVERVIEW_TILE;
         const int2 first = clamp(own_low * tiles, 0, tiles - 1);
         const int2 last = clamp(own_high * tiles, 0, tiles - 1);
-        const float4 four = float4(overview.Load(int3(first, 0)), overview.Load(int3(last, 0)),
-                                   overview.Load(int3(first.x, last.y, 0)), overview.Load(int3(last.x, first.y, 0)));
-        const float4 nearest = four * blocked_sign;
+        const float4 nearest = float4(overview.Load(int3(first, 0)), overview.Load(int3(last, 0)),
+                                      overview.Load(int3(first.x, last.y, 0)), overview.Load(int3(last.x, first.y, 0)));
         [branch] if (min(min(nearest.x, nearest.y), min(nearest.z, nearest.w)) < furthest) {
             said = block_in(map, place, own_low, own_high, off_m, ring);
         }
@@ -704,7 +688,7 @@ float2 wide_shadow(const Texture2D<float> map, const Place place, const float ra
     for (i = 0; i < TAPS; i++) {
         const float2 offset = disk(i, turn.yx * float2(-1, 1)) * radius; // a quarter-turn from the filter's
         const float stored = map.Load(int3(clamp(centre + offset, 0, place.texels - 1), 0));
-        const float gap = place.at.z + dot(place.slope, offset) - stored * blocked_sign;
+        const float gap = place.at.z + dot(place.slope, offset) - stored;
         // only what could reach the point: something low and far to the side does not shade it
         if (gap > 0 && length(offset) <= place.radius + gap * place.grow + 1) {
             sum += gap;
@@ -720,7 +704,7 @@ float2 wide_shadow(const Texture2D<float> map, const Place place, const float ra
     [unroll]
     for (i = 0; i < TAPS; i++) {
         const float2 offset = disk(i, turn) * narrowed;
-        const float reference = (place.at.z + dot(place.slope, offset)) * blocked_sign;
+        const float reference = place.at.z + dot(place.slope, offset);
         lit += map.SampleCmpLevelZero(compare_linear, place.at.xy + offset / place.texels, reference);
     }
     return float2(lit / TAPS, gap);

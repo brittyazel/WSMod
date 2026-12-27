@@ -46,6 +46,9 @@ static size_t g_thing_count;
 static Thing g_game_map = {.methods = &g_object_methods, .texture = &g_game_map};
 static Thing g_game_depth = {.methods = &g_object_methods, .texture = &g_game_depth};
 static Thing g_game_sampler = {.methods = &g_object_methods};
+static Thing g_other_sampler = {.methods = &g_object_methods}; ///< Compares the other way round.
+static bool g_other_sampled; ///< The lighting draw has that one.
+static bool g_plain_bound; ///< A sampler of the filter's own is bound where its shaders have it.
 static Thing g_character_map = {.methods = &g_object_methods, .texture = &g_character_map};
 static Thing g_scenery_map = {.methods = &g_object_methods, .texture = &g_scenery_map};
 static Thing g_gbuffer = {.methods = &g_object_methods, .texture = &g_gbuffer};
@@ -224,8 +227,11 @@ static ULONG STDMETHODCALLTYPE release([[maybe_unused]] ID3D11SamplerState* obje
     return 1;
 }
 
-static void STDMETHODCALLTYPE sampler_desc([[maybe_unused]] ID3D11SamplerState* sampler, D3D11_SAMPLER_DESC* desc) {
-    const D3D11_SAMPLER_DESC what = {.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL};
+static void STDMETHODCALLTYPE sampler_desc(ID3D11SamplerState* sampler, D3D11_SAMPLER_DESC* desc) {
+    const bool other = sampler == (ID3D11SamplerState*)&g_other_sampler;
+    const D3D11_SAMPLER_DESC what = {
+            .ComparisonFunc = other ? D3D11_COMPARISON_GREATER : D3D11_COMPARISON_LESS_EQUAL,
+        };
     *desc = what;
 }
 
@@ -263,7 +269,7 @@ static void STDMETHODCALLTYPE get_textures([[maybe_unused]] ID3D11DeviceContext*
 static void STDMETHODCALLTYPE get_samplers([[maybe_unused]] ID3D11DeviceContext* context, const UINT first,
                                            const UINT count, ID3D11SamplerState** samplers) {
     CHECK(count == 1 && first == 9);
-    samplers[0] = (ID3D11SamplerState*)&g_game_sampler;
+    samplers[0] = (ID3D11SamplerState*)(g_other_sampled ? &g_other_sampler : &g_game_sampler);
 }
 
 static void STDMETHODCALLTYPE get_viewports([[maybe_unused]] ID3D11DeviceContext* context, UINT* count,
@@ -301,9 +307,10 @@ static void STDMETHODCALLTYPE set_shader([[maybe_unused]] ID3D11DeviceContext* c
     g_shader = (const Thing*)shader;
 }
 
-static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
-                                           [[maybe_unused]] UINT count,
-                                           [[maybe_unused]] ID3D11SamplerState* const* samplers) {
+static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* context, const UINT first,
+                                           const UINT count, ID3D11SamplerState* const* samplers) {
+    CHECK(first == 10 && count == 1); // s9 stays the game's, which the filter compares with
+    g_plain_bound = samplers[0] != nullptr;
 }
 
 static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
@@ -327,7 +334,7 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* conte
                                      [[maybe_unused]] ID3D11Resource* resource, [[maybe_unused]] UINT subresource,
                                      [[maybe_unused]] const D3D11_BOX* box, const void* data,
                                      [[maybe_unused]] UINT row, [[maybe_unused]] UINT slice) {
-    static constexpr size_t SUNLIGHT_AT = 24; // cbuffer Filter in shadow_filter.hlsl
+    static constexpr size_t SUNLIGHT_AT = 3; // cbuffer Filter in shadow_filter.hlsl
     const float* values = data;
     if (values[0] == 0.01f) {
         g_sent_sunlight = values[SUNLIGHT_AT];
@@ -387,6 +394,15 @@ int main() {
     CHECK(g_sent_sunlight == 1.0f);
     wsmod_shadow_filter_set_sunlight(0.25f);
     light(3, 3, 0);
-    CHECK(g_sent_sunlight == 0.25f);
+    CHECK(g_sent_sunlight == 0.25f && g_plain_bound);
+    // a sampler that compares the other way round is not this game's: its own filter stays, and ours comes back with
+    // the one that is
+    const WSModShadowFilterMaps none = {};
+    g_other_sampled = true;
+    g_filter_passes = 0;
+    CHECK(!wsmod_shadow_filter_draw((ID3D11DeviceContext*)&g_context, &none) && g_filter_passes == 0);
+    CHECK(!wsmod_shadow_filter_draw((ID3D11DeviceContext*)&g_context, &none) && g_filter_passes == 0);
+    g_other_sampled = false;
+    light(3, 3, 0);
     return check_report();
 }
