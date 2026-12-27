@@ -6,14 +6,14 @@
 # and what each feature does at start-up.
 # Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
-# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE
+# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE
 # (Meson passes the built files: meson test -C buildDir --suite wine)
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
 set -euo pipefail
-[ $# -eq 23 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE" >&2; exit 2; }
+[ $# -eq 24 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
 ROUTER_TEST=$(realpath "$5"); HOOKS_TEST=$(realpath "$6"); POSES_TEST=$(realpath "$7"); VIEW_TEST=$(realpath "$8"); BLOBS_TEST=$(realpath "$9")
 PREDICATION_TEST=$(realpath "${10}"); PASS_RUN_TEST=$(realpath "${11}")
@@ -29,6 +29,7 @@ CMAA2_TEST=$(realpath "${20}")
 LAST_FRAME_TEST=$(realpath "${22}")
 SHADOW_PASS_TEST=$(realpath "${21}")
 OBJECT_LIST_TEST=$(realpath "${23}")
+GODRAYS_TEST=$(realpath "${24}")
 mkdir -p "$4"; DIR=$(realpath "$4")
 
 NM=x86_64-w64-mingw32-nm
@@ -82,6 +83,10 @@ expect "game/scene_view: its own tests pass"              "$DIR/scene_view.txt" 
 (wine "$BLOBS_TEST" || true) | tr -d '\r' > "$DIR/blob_draws.txt"
 cat "$DIR/blob_draws.txt"
 expect "shadows/blob_draws: its own tests pass"           "$DIR/blob_draws.txt" "all tests passed"
+(wine "$GODRAYS_TEST" || true) | tr -d '\r' > "$DIR/godrays.txt"
+cat "$DIR/godrays.txt"
+expect "godrays: its own tests pass"                      "$DIR/godrays.txt" "all tests passed"
+
 (wine "$OBJECT_LIST_TEST" || true) | tr -d '\r' > "$DIR/object_list.txt"
 cat "$DIR/object_list.txt"
 expect "distance_render/object_list: its own tests pass"  "$DIR/object_list.txt" "all tests passed"

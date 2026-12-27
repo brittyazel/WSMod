@@ -535,6 +535,15 @@ test_object_list = executable(
     build_by_default : false
 )
 
+# the test of when godrays has beams, on stand-ins for its passes and the game
+test_godrays = executable(
+    'test_godrays', 'wine/godrays/test_godrays.c', 'support/check.c',
+    files(src / 'graphics/godrays/godrays.c', src / 'graphics/godrays/beam_height.c',
+          src / 'graphics/godrays/options.c', src / 'utils/ini.c', src / 'utils/text.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -551,12 +560,12 @@ if wine.found()
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
