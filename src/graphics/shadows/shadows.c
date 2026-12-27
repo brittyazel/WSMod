@@ -5,7 +5,8 @@
 // cb1[11..13] . the view-space position; 3x3 sample_c_lz taps at the uv offsets in cb1[14].x/.y/.z (each pair of
 // them), averaged; the shadow fades out as (|position|^2 * cb1[14].w)^2 nears 1; then cb1[8].w lifts it (shadow +
 // cb1[8].w * (1 - shadow)). Every shadowed variant reads them the same way. In game the map spans about 218 m of ground
-// while the shadow fades out by 45 m, so shadows can show further with the map as it is: shadow_distance_m.
+// while the shadow fades out by 45 m (it is 1 / cb1[14].w = half the map's texels, in square metres: 32 m at 2048), so
+// shadows can show further with the map as it is: shadow_distance_m.
 //
 // This file follows the game's shaders, targets and draws (d3d11/hooks), recognises the map, and hands each event to
 // the modules that do the work:

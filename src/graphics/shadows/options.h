@@ -17,7 +17,8 @@
 
 /// `shadow_distance_m` when it is not set.
 #define WSMOD_SHADOWS_DEFAULT_DISTANCE_M 70
-/// The smallest `shadow_distance_m` accepted: the game's own distance.
+/// The smallest `shadow_distance_m` accepted: the game's own distance with its largest map (45.3 m; 32 at 2048 texels,
+/// 22.6 at 1024).
 #define WSMOD_SHADOWS_MIN_DISTANCE_M 45
 /// The largest: the game's largest map goes this far whichever way the camera looks. (Smaller ones, and narrower
 /// screens, end sooner: shadow_filter.hlsl's GAME_FADE_IN.)
@@ -50,8 +51,9 @@ typedef struct {
 /// defaults; a test checks that.
 #define WSMOD_SHADOWS_DEFAULT_SETTINGS \
     "# how far from the camera shadows show, in metres (" WSMOD_INI_TEXT(WSMOD_SHADOWS_MIN_DISTANCE_M) \
-    ", the game's own, to " WSMOD_INI_TEXT(WSMOD_SHADOWS_MAX_DISTANCE_M) "). Further costs a little\n" \
-    "# more; they are as sharp at any distance\n" \
+    " to " WSMOD_INI_TEXT(WSMOD_SHADOWS_MAX_DISTANCE_M) "). Further costs a little more; they are as\n" \
+    "# sharp at any distance. The game's own end at 45 m with its highest shadow option, sooner with others.\n" \
+    "# With others these can end sooner too, whatever is set here: at about 50 m with a shadow map of 2048 texels\n" \
     "shadow_distance_m = " WSMOD_INI_TEXT(WSMOD_SHADOWS_DEFAULT_DISTANCE_M) "\n"
 
 /// The section of diagnostics.ini: the debugging keys, which fill the log.
