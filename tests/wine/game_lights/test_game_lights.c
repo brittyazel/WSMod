@@ -11,6 +11,7 @@
 #include "platform/game/day_clock.h"
 #include "platform/game/image.h"
 #include "platform/game/outdoor_light.h"
+#include "platform/game/sky_light.h"
 #include "platform/game/world.h"
 #include "platform/hook.h"
 #include "platform/log.h"
@@ -69,6 +70,16 @@ const uint8_t* wsmod_world_scene() {
 /// Keeps what lighting hands on for distance_render.
 void wsmod_outdoor_light_say(const float* block) {
     g_said_sun = block ? block[SUN] : 0.0f;
+}
+
+static bool g_moved; ///< The sun was moved: the game had it to the world's east, twice as strong.
+
+/// As the test says.
+bool wsmod_sky_light_games(float to_light[3], float* strength) {
+    static const float east[3] = {1.0f, 0.0f, 0.0f};
+    memcpy(to_light, east, sizeof east);
+    *strength = 0.5f;
+    return g_moved;
 }
 
 /// By address.
@@ -182,6 +193,7 @@ static void fill(float block[WSMOD_SUN_BLOCK_FLOATS], const float light, const f
 static bool lit_in(const uint8_t* scene, const float* block) {
     g_lit = block;
     CHECK(g_light_scene(scene, 0xc, g_room, g_window) == 7);
+    wsmod_game_lights_frame_end();
     return memcmp(g_written, block, sizeof g_written) == 0;
 }
 
@@ -452,6 +464,35 @@ int main() {
     static const uint16_t painted[] = u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3";
     CHECK(sky_of(1, painted, 1, 0.0f) == 1.0f && sky_haze() == 0.0f); // another sky covers the painted one
     CHECK(sky_of(1, painted, 1, 1.0f) == 1.0f && sky_haze() == 0.3f);
+    wsmod_game_lights_frame_end();
+    (void)sky_of(1, painted, 1, 0.25f); // it goes over into another
+    (void)sky_of(0, u"Art\\Sky\\Celestial\\Sky_Celestial_Sun_000.m3", 1, 0.75f);
+    CHECK(fabsf(sky_haze() - 0.075f) < 1e-5f);
+    wsmod_game_lights_frame_end();
+    (void)sun_red(1);
+    CHECK(sky_haze() == 0.0f); // at once, once it is gone
+
+    // the sky of a picture in the interface: its sun is the game's, its paint and its day are not the world's
+    static uint8_t others[8];
+    put(g_worlds[0] + 0x120, others);
+    CHECK(sky_of(1, painted, 1, 1.0f) == 1.0f && sun_red(3) == 3.0f && sky_haze() == 0.0f);
+    put(g_worlds[0] + 0x120, nullptr);
+    CHECK(sun_red(3) == 12.0f);
+
+    // a sun that was moved: the sky's light is taken from where the game had it, in the camera's space (it looks to the
+    // south: the east is to its left)
+    const float left[3] = {-1.0f, 0.0f, 0.0f};
+    memcpy(g_worlds[0] + 0x4c0, left, sizeof left);
+    g_outdoors[1] = 0.0f;
+    g_outdoors[3] = 1.0f; // red, brighter to the camera's left
+    (void)lit_as_is(g_outdoors);
+    CHECK(g_written[3] == 1.0f && g_written[SUN] == 1.0f); // not from where the sun is, straight above
+    g_moved = true;
+    (void)lit_as_is(g_outdoors);
+    CHECK(g_written[3] > 0.45f && g_written[3] < 0.55f && g_written[SUN] > 1.05f);
+    g_moved = false;
+    g_outdoors[3] = 0.0f;
+    memset(g_worlds[0] + 0x4c0, 0, sizeof left);
 
     fill(g_outdoors, 0.1f, 0.0f); // night, with a blue moon that loses some of its colour
     g_outdoors[SUN + 2] = 0.5f;

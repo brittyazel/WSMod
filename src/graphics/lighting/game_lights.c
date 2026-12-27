@@ -11,12 +11,11 @@
 #include "../../platform/game/image.h"
 #include "../../platform/game/outdoor_light.h"
 #include "../../platform/game/sky_day.h"
+#include "../../platform/game/sky_light.h"
 #include "../../platform/game/sky_set.h"
 #include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
-
-#include <windows.h>
 
 #include <math.h>
 #include <stdint.h>
@@ -92,19 +91,15 @@ static DrawLamp* g_real_draw_lamp;
 static DrawAreaLamp* g_real_draw_area_lamp;
 static DrawSkyHaze* g_real_draw_sky_haze;
 
-/// When a sky with a painting was last worked out (GetTickCount64), and for how long after that the sky counts as one:
-/// the game works each out every frame, two while one turns into the other.
-static uint64_t g_painted_ms;
-static constexpr uint64_t PAINTED_FOR_MS = 1000;
-
-/// What the outdoors' skies of the last frame say of the day, two while one turns into the other. A room's sky, which
-/// lies over them while the camera is in it, says nothing: most have one mood.
+/// What the skies of the last frame are, two while one turns into the other. Of the day only the outdoors' tell: a
+/// room's, which lies over them while the camera is in it, has one mood mostly.
 static struct {
-    bool read; ///< The light was made with it: the next sky is of another frame.
+    bool ended; ///< The frame has ended: the next sky is of another.
     float hour_day; ///< How much of a day it is by the clock in the sky being worked out; below 0: it has one mood.
     float told; ///< How much of the outdoors' sky are those that have a day,
     float day; ///< and that times how much of a day it is in them.
     float untold; ///< How much are the others.
+    float painted; ///< How much of what is seen of the sky are those with a painting.
 } g_skies;
 
 static WSModLightBalance g_balance;
@@ -144,8 +139,24 @@ static void read_up(const uint8_t* scene) {
 static float day_outdoors(const float* block) {
     const float by_the_light = wsmod_daylight(block);
     const float all = g_skies.told + g_skies.untold;
-    g_skies.read = true;
     return all > 0.0f ? (g_skies.day + g_skies.untold * by_the_light) / all : by_the_light;
+}
+
+/// Learns where the game had the sun, if it was moved.
+///
+/// @param games  Receives it.
+/// @return False if it was not.
+static bool games_sun(WSModGamesSun* games) {
+    float to_sun[3]; // in the world
+    if (!wsmod_sky_light_games(to_sun, &games->strength)) {
+        return false;
+    }
+    for (size_t axis = 0; axis < 3; axis++) {
+        float way[3];
+        memcpy(way, g_daylight_world + WSMOD_SCENE_VIEW_AXES + axis * 4 * sizeof(float), sizeof way);
+        games->to_sun[axis] = way[0] * to_sun[0] + way[1] * to_sun[1] + way[2] * to_sun[2];
+    }
+    return true;
 }
 
 /// Replacement for FUN_140366730 (see LightScene): notes that the world is being lit. (Its list of the rooms in view
@@ -181,7 +192,8 @@ static void write_sun_detour(void* helper, const float* block) {
     if (outdoors) {
         g_daylight = day_outdoors(block);
         g_daylight_world = wsmod_world_scene();
-        wsmod_balance_sun(changed, &g_balance, g_daylight);
+        WSModGamesSun games;
+        wsmod_balance_sun(changed, &g_balance, g_daylight, games_sun(&games) ? &games : nullptr);
         read_up(g_daylight_world);
         g_ground = wsmod_ground_light(changed, g_up);
         wsmod_outdoor_light_say(changed);
@@ -279,12 +291,6 @@ static void sky_starts(uint8_t* sky) {
 ///
 /// @param share  How much of the outdoors' sky is it; 0: a sky laid over that.
 static void note_day(const float share) {
-    if (g_skies.read) {
-        g_skies.read = false;
-        g_skies.told = 0.0f;
-        g_skies.day = 0.0f;
-        g_skies.untold = 0.0f;
-    }
     if (g_skies.hour_day < 0.0f) {
         g_skies.untold += share;
         return;
@@ -293,18 +299,24 @@ static void note_day(const float share) {
     g_skies.day += share * g_skies.hour_day;
 }
 
-/// Once the game has worked a sky out: the suns made brighter, and a painted sky and the day noted.
+/// Once the game has worked one of the world's skies out: the suns made brighter, and a painted sky and the day noted.
 ///
 /// @param sky  The sky.
 static void sky_worked_out(uint8_t* sky) {
-    if (!g_changing) {
+    if (!g_changing || !wsmod_sky_of_world(sky)) {
         return;
     }
-    const float share = wsmod_sky_share(sky);
+    if (g_skies.ended) {
+        g_skies.ended = false;
+        g_skies.told = 0.0f;
+        g_skies.day = 0.0f;
+        g_skies.untold = 0.0f;
+        g_skies.painted = 0.0f;
+    }
     note_day(wsmod_sky_outdoor_share(sky));
     const WSModSkyFound found = wsmod_sky_suns_brighten(sky, g_balance.sun_shine);
-    if (found.painted && share > 0.0f) {
-        g_painted_ms = GetTickCount64();
+    if (found.painted) {
+        g_skies.painted += wsmod_sky_share(sky);
     }
     static bool said;
     if (found.suns > 0 && !said) {
@@ -320,13 +332,13 @@ static void sky_worked_out(uint8_t* sky) {
 /// @param helper  Passed through.
 /// @param block   The scene's block.
 static void draw_sky_haze_detour(void* helper, const float* block) {
-    if (!g_changing || g_painted_ms == 0 || GetTickCount64() - g_painted_ms > PAINTED_FOR_MS) {
+    if (!g_changing || !(g_skies.painted > 0.0f)) {
         g_real_draw_sky_haze(helper, block);
         return;
     }
     alignas(16) float changed[WSMOD_SUN_BLOCK_FLOATS];
     memcpy(changed, block, sizeof changed);
-    wsmod_balance_sky_haze(changed, &g_balance, g_daylight);
+    wsmod_balance_sky_haze(changed, &g_balance, g_daylight, fminf(g_skies.painted, 1.0f));
     g_real_draw_sky_haze(helper, changed);
 }
 
@@ -365,6 +377,11 @@ void wsmod_game_lights_set(const WSModLightBalance* balance) {
         g_daylight_world = nullptr; // it may be another world next
         wsmod_outdoor_light_say(nullptr);
     }
+}
+
+/// Not at the first light that is made with them: an indoor scene may make none.
+void wsmod_game_lights_frame_end() {
+    g_skies.ended = true;
 }
 
 /// That of the last frame's lights.

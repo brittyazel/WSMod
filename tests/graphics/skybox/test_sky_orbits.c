@@ -68,6 +68,29 @@ const uint8_t* wsmod_sky_file(const uint8_t* sky) {
     return file;
 }
 
+static bool g_of_world = true;
+
+/// As the test says.
+bool wsmod_sky_of_world([[maybe_unused]] const uint8_t* sky) {
+    return g_of_world;
+}
+
+/// All of the outdoors'.
+float wsmod_sky_outdoor_share([[maybe_unused]] const uint8_t* sky) {
+    return 1.0f;
+}
+
+static unsigned g_moved; ///< How often it was said where the game had the light, and what was said last.
+static float g_games[3];
+static float g_strength;
+
+/// Notes it.
+void wsmod_sky_light_moved(const float to_light[3], const float strength, [[maybe_unused]] const float share) {
+    g_moved++;
+    memcpy(g_games, to_light, sizeof g_games);
+    g_strength = strength;
+}
+
 static bool g_stretched; ///< The scene's clock, as it was set.
 
 /// Hooks nothing.
@@ -406,6 +429,9 @@ int main() {
     work_out();
     memcpy(color, g_sky + 0x9b0, sizeof color);
     const float strength = wsmod_orbit_light_strength(sinf(10.0f * 3.14159265f / 180.0f), to_light[1]);
+    float games_way[3];
+    wsmod_orbit_direction(low, games_way);
+    CHECK(near(g_strength, strength, 1e-3f) && memcmp(g_games, games_way, sizeof games_way) == 0);
     CHECK(strength < 0.6f && near(color[0], 1.43f * strength, 1e-3f) && near(color[2], 1.02f * strength, 1e-3f));
     memcpy(g_sky + 0x9b0, games_color, sizeof games_color);
     memcpy(g_sky + 0x9d0, low, sizeof low);
@@ -432,7 +458,9 @@ int main() {
     const float games_light[2] = {45.0f, 45.0f};
     memcpy(g_sky + 0x9d0, games_light, sizeof games_light);
     wsmod_sky_orbits_set(nullptr, 9.0f, nullptr, FRAME);
+    const unsigned moved = g_moved;
     work_out();
+    CHECK(g_moved == moved);
     CHECK(memcmp(g_sky + 0x9d0, games_light, sizeof games_light) == 0);
     CHECK(memcmp(g_sky + 0x9b0, games_color, sizeof games_color) == 0);
 
@@ -467,6 +495,19 @@ int main() {
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light, FRAME);
     work_out();
     CHECK(!stands(MOON, to_moon) && !stands(MAIN, to_sun) && has_files_layers());
+    // its light too, but it is said where that comes from; not of a picture's in the interface
+    const float left[2] = {45.0f, 45.0f};
+    memcpy(g_sky + 0x9d0, left, sizeof left);
+    g_moved = 0;
+    work_out();
+    float left_way[3];
+    wsmod_orbit_direction(left, left_way);
+    CHECK(g_moved == 1 && g_strength == 1.0f && memcmp(g_games, left_way, sizeof left_way) == 0);
+    CHECK(memcmp(g_sky + 0x9d0, left, sizeof left) == 0);
+    g_of_world = false;
+    work_out();
+    CHECK(g_moved == 1);
+    g_of_world = true;
     g_sunlight[0][1] = 0.1f;
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light, FRAME);
     work_out();
@@ -503,7 +544,9 @@ int main() {
     g_set_matrix(g_models[RING], games_matrix);
     CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0);
     CHECK(!has_files_layers());
+    g_moved = 0;
     work_out(); // the next sky the game works out is its own again, layers too
+    CHECK(g_moved == 0);
     CHECK(has_files_layers());
     return check_report();
 }

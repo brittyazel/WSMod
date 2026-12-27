@@ -93,14 +93,25 @@ float wsmod_daylight(const float block[WSMOD_SUN_BLOCK_FLOATS]) {
     return fminf(fmaxf((light - NIGHT_LIGHT) / (DAY_LIGHT - NIGHT_LIGHT), 0.0f), 1.0f);
 }
 
-/// Mixes the sun's colour with a grey as bright, the more the darker and the bluer it is.
+/// Mixes a colour with a grey as bright.
+///
+/// @param colour  The colour; changed.
+/// @param kept    How much of it stays, 0 to 1.
+static void towards_grey(float colour[3], const float kept) {
+    const float grey = BRIGHTNESS[0] * colour[0] + BRIGHTNESS[1] * colour[1] + BRIGHTNESS[2] * colour[2];
+    for (size_t i = 0; i < 3; i++) {
+        colour[i] = grey + (colour[i] - grey) * kept;
+    }
+}
+
+/// Greys the sun's colour, the more the darker and the bluer it is, and its highlights' as much: they stayed blue on
+/// grey ground.
 ///
 /// @param block       The block; changed.
 /// @param saturation  How much of its colour the moonlight keeps.
 /// @param day         How much of a day it is.
 static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturation, const float day) {
-    float* sun = &block[WSMOD_SUN_BLOCK_SUN];
-    const float grey = BRIGHTNESS[0] * sun[0] + BRIGHTNESS[1] * sun[1] + BRIGHTNESS[2] * sun[2];
+    const float* sun = &block[WSMOD_SUN_BLOCK_SUN];
     const float bluer = sun[2] - fmaxf(sun[0], sun[1]);
     if (!(bluer > 0.0f)) {
         return; // no moonlight
@@ -110,18 +121,19 @@ static void soften_moon(float block[WSMOD_SUN_BLOCK_FLOATS], const float saturat
     if (kept >= 1.0f) {
         return;
     }
-    for (unsigned colour = 0; colour < 3; colour++) {
-        sun[colour] = grey + (sun[colour] - grey) * kept;
-    }
+    towards_grey(&block[WSMOD_SUN_BLOCK_SUN], kept);
+    towards_grey(&block[WSMOD_SUN_BLOCK_HIGHLIGHT], kept);
 }
 
 /// The source in the sky's light is as strong as makes the linear numbers' share along the way to the sun, half of it.
 /// A sky that is darker towards the sun has none.
-void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
+void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day,
+                       const WSModGamesSun* games) {
     if (block[WSMOD_SUN_BLOCK_SHADOW_LIFT] > WSMOD_SUN_BLOCK_INDOORS) {
         return;
     }
-    const float* to_sun = &block[WSMOD_SUN_BLOCK_TO_SUN];
+    const float* to_sun = games ? games->to_sun : &block[WSMOD_SUN_BLOCK_TO_SUN];
+    const float for_the_sun = SUN_FOR_SKY * (games ? games->strength : 1.0f);
     for (unsigned colour = 0; colour < 3; colour++) {
         float* n = &block[WSMOD_SUN_BLOCK_SKY + colour * WSMOD_SUN_BLOCK_SKY_STRIDE];
         const float facing_before = wsmod_sky_light(block, colour, to_sun);
@@ -133,7 +145,7 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
         }
         const float lost = facing_before - wsmod_sky_light(block, colour, to_sun);
         if (lost > 0.0f) {
-            block[WSMOD_SUN_BLOCK_SUN + colour] += lost * SUN_FOR_SKY;
+            block[WSMOD_SUN_BLOCK_SUN + colour] += lost * for_the_sun;
         }
     }
     const float by_the_light = DUSK_SKY + (1.0f - DUSK_SKY) * day;
@@ -191,9 +203,10 @@ float wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBa
     return strength;
 }
 
-/// Raises it to that, less the darker it is; more stays.
-void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day) {
-    block[WSMOD_SUN_BLOCK_SKY_HAZE] = fmaxf(block[WSMOD_SUN_BLOCK_SKY_HAZE], balance->sky_haze * day);
+/// Raises it to that, less the darker it is and the less of the sky is painted; more stays.
+void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, const float day,
+                            const float painted) {
+    block[WSMOD_SUN_BLOCK_SKY_HAZE] = fmaxf(block[WSMOD_SUN_BLOCK_SKY_HAZE], balance->sky_haze * day * painted);
 }
 
 /// How strong a lamp may be: as much as fits between the light on the ground and the most there may be, in the colour

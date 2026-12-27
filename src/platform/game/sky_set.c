@@ -6,6 +6,7 @@
 #include "sky_set.h"
 
 #include "image.h"
+#include "world.h"
 #include "../hook.h"
 #include "../log.h"
 #include "../../utils/fields.h"
@@ -66,6 +67,19 @@ float wsmod_sky_room_share(const uint8_t* sky) {
     float share;
     memcpy(&share, sky + SKY_MIDDLE_LAYER, sizeof share);
     return share;
+}
+
+/// One of its fields.
+const uint8_t* wsmod_sky_skies(const uint8_t* sky) {
+    static constexpr size_t SKY_SKIES = 0x18;
+    return wsmod_pointer_at(sky + SKY_SKIES);
+}
+
+/// The scene has what works its skies out too.
+bool wsmod_sky_of_world(const uint8_t* sky) {
+    static constexpr size_t SCENE_SKIES = 0x120;
+    const uint8_t* scene = wsmod_world_scene();
+    return scene && wsmod_sky_skies(sky) == wsmod_pointer_at(scene + SCENE_SKIES);
 }
 
 /// One of its fields.

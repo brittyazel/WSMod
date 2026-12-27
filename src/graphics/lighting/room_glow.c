@@ -6,19 +6,14 @@
 #include "room_glow.h"
 
 #include "../../platform/game/sky_set.h"
-#include "../../platform/game/world.h"
 #include "../../platform/log.h"
-#include "../../utils/fields.h"
 
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
-/// Where a scene has what works its skies out, and a sky that and from what light on things glow in it. The game sets
-/// that for the hour each time it works the sky out, then mixes the skies' by how much of each there is
-/// (FUN_1407c4fc0).
-static constexpr size_t SCENE_SKIES = 0x120;
-static constexpr size_t SKY_SKIES = 0x18;
+/// Where a sky has from what light on things glow in it. The game sets that for the hour each time it works the sky
+/// out, then mixes the skies' by how much of each there is (FUN_1407c4fc0).
 static constexpr size_t SKY_GLOW_FROM = 0xa7c;
 
 static float g_share; ///< The least in rooms, as a share of that outdoors; 0: the game's.
@@ -36,11 +31,10 @@ static struct {
 ///
 /// @param sky  The sky.
 static void sky_worked_out(uint8_t* sky) {
-    const uint8_t* scene = wsmod_world_scene();
-    const uint8_t* skies = wsmod_pointer_at(sky + SKY_SKIES);
-    if (!scene || skies != wsmod_pointer_at(scene + SCENE_SKIES)) {
-        return; // of a picture in the interface
+    if (!wsmod_sky_of_world(sky)) {
+        return;
     }
+    const uint8_t* skies = wsmod_sky_skies(sky);
     if (skies != g_outdoors.skies) {
         memset(&g_outdoors, 0, sizeof g_outdoors);
         g_outdoors.skies = skies;

@@ -7,6 +7,9 @@
 // from, is turned to it; with none, or nothing said, it stays the game's. At a leap, from the sun to the moon, the
 // light goes out, the map is turned, and it comes up again (utils/handover).
 //
+// The sky's own light stays brightest from where the game has the sun: it is not turned. So the feature that moves the
+// sun also says where that is, for `lighting`, which goes by it.
+//
 // Every call is on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
@@ -55,5 +58,21 @@ void wsmod_sky_light_follow(WSModSkyLightFollower follower, bool follows);
 ///
 /// @return 0 to 1.
 [[nodiscard]] float wsmod_sky_light_ground_share();
+
+/// Call each frame for each of the outdoors' skies, from the feature that says the light, when it has given the sky's
+/// light another way: from where the game had it. For one it left alone while it moves others, say that with a strength
+/// of 1.
+///
+/// @param to_light  The game's way to the sun or moon, a unit vector in the world.
+/// @param strength  How much of the game's light was kept, 0 to 1.
+/// @param share     How much of the outdoors' sky is that one.
+void wsmod_sky_light_moved(const float to_light[3], float strength, float share);
+
+/// Call to learn where the game had it: of two skies, while one turns into the other, the mean.
+///
+/// @param to_light  Receives the way there, a unit vector in the world.
+/// @param strength  Receives how much of the game's light was kept.
+/// @return False if the light comes from where the game has it.
+[[nodiscard]] bool wsmod_sky_light_games(float to_light[3], float* strength);
 
 #endif

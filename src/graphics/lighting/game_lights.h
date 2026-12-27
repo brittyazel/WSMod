@@ -27,6 +27,9 @@
 /// @param balance  How, or nullptr for the game's own light.
 void wsmod_game_lights_set(const WSModLightBalance* balance);
 
+/// Call once a frame, after its lights: the skies worked out from then on are the next frame's.
+void wsmod_game_lights_frame_end();
+
 /// Call to learn how much of a day it is outdoors, as the lights were last shared out by: from game/day_clock, or from
 /// the light under a sky of one mood. Whatever else goes by day and night asks here, so that all of it does alike.
 ///

@@ -70,6 +70,47 @@ static bool games() {
     return !g_turned && !wsmod_sky_light_cast_from(to_light) && wsmod_sky_light_share() == 1.0f;
 }
 
+/// Whether the game had the light in a direction.
+///
+/// @param x         The direction's.
+/// @param y         The same.
+/// @param z         The same.
+/// @param strength  How much of its light was kept.
+/// @return True if so.
+static bool games_was(const float x, const float y, const float z, const float strength) {
+    float to_light[3];
+    float kept;
+    return wsmod_sky_light_games(to_light, &kept) && near(to_light[0], x, 1e-3f) && near(to_light[1], y, 1e-3f) &&
+        near(to_light[2], z, 1e-3f) && near(kept, strength, 1e-3f);
+}
+
+/// Where the game had the light: as said in this frame or the last, of two skies the mean, and forgotten with the light
+/// and once no sky is moved any more.
+static void test_games() {
+    static const float sun[3] = {-0.6f, 0.8f, 0.0f};
+    static const float east[3] = {1.0f, 0.0f, 0.0f};
+    static const float up[3] = {0.0f, 1.0f, 0.0f};
+    float to_light[3];
+    float strength;
+    say(sun, 0.05f);
+    CHECK(!wsmod_sky_light_games(to_light, &strength));
+    wsmod_sky_light_moved(east, 0.5f, 1.0f);
+    CHECK(games_was(1.0f, 0.0f, 0.0f, 0.5f));
+    say(sun, 0.05f);
+    CHECK(games_was(1.0f, 0.0f, 0.0f, 0.5f)); // a frame may be lit before its skies are worked out
+    wsmod_sky_light_moved(east, 0.5f, 0.5f);
+    wsmod_sky_light_moved(up, 1.0f, 0.5f);
+    CHECK(games_was(0.7071f, 0.7071f, 0.0f, 0.75f));
+    wsmod_sky_light_moved(east, 0.1f, 0.0f); // a room's, laid over them
+    CHECK(games_was(0.7071f, 0.7071f, 0.0f, 0.75f));
+    say(sun, 0.05f);
+    say(sun, 0.05f);
+    CHECK(!wsmod_sky_light_games(to_light, &strength));
+    wsmod_sky_light_moved(east, 0.5f, 1.0f);
+    wsmod_sky_light_leap();
+    CHECK(!wsmod_sky_light_games(to_light, &strength));
+}
+
 int main() {
     static const float sun[3] = {-0.6f, 0.8f, 0.0f};
     static const float moon[3] = {0.0f, 0.6f, 0.8f};
@@ -129,6 +170,8 @@ int main() {
     say(moon, 0.05f);
     CHECK(cast_from(0.0f, 0.6f, 0.8f));
 
+    test_games();
+    say(moon, 0.05f);
     // nothing said, as in a cave: back to the game's own the same way, and then the map is let go
     say(nullptr, WSMOD_HANDOVER_SECONDS / 2.0f);
     CHECK(g_turned && near(g_to_sun[2], 0.8f, 1e-3f) && wsmod_sky_light_share() < 0.6f);

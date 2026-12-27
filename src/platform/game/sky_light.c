@@ -22,6 +22,14 @@ static bool g_follows[WSMOD_SKY_LIGHT_FOLLOWERS];
 static WSModHandover g_handover; ///< Begun: the map is turned.
 static float g_share = 1.0f;
 
+/// Where the game had the light, of the skies of a frame together, each times its share.
+static struct {
+    float to_light[3];
+    float strength;
+    float share;
+    bool ended; ///< The frame has ended: the next sky is of another.
+} g_games;
+
 /// Needs to be told nothing of the shadow maps, only that the hook is there that turns them.
 ///
 /// @param rendered  Not used.
@@ -39,6 +47,7 @@ bool wsmod_sky_light_start() {
 
 /// Gives the map back to the game at once.
 static void let_go() {
+    memset(&g_games, 0, sizeof g_games);
     if (g_handover.begun) {
         g_handover.begun = false;
         g_share = 1.0f;
@@ -64,6 +73,10 @@ static void raise(const float to_light[3], float raised[3]) {
 
 /// With nothing said it hands over to the game's own, and lets go once that is in full light.
 void wsmod_sky_light_say(const float* to_light, const float seconds) {
+    if (g_games.ended) { // and no sky was moved in the frame after it
+        memset(&g_games, 0, sizeof g_games);
+    }
+    g_games.ended = true;
     bool followed = false;
     for (int i = 0; i < WSMOD_SKY_LIGHT_FOLLOWERS; i++) {
         followed = followed || g_follows[i];
@@ -111,4 +124,30 @@ float wsmod_sky_light_share() {
 /// The share, if shadows follows.
 float wsmod_sky_light_ground_share() {
     return g_follows[WSMOD_SKY_LIGHT_SHADOWS] ? g_share : 1.0f;
+}
+
+/// Added up until the frame ends.
+void wsmod_sky_light_moved(const float to_light[3], const float strength, const float share) {
+    if (g_games.ended) {
+        memset(&g_games, 0, sizeof g_games);
+    }
+    for (int k = 0; k < 3; k++) {
+        g_games.to_light[k] += to_light[k] * share;
+    }
+    g_games.strength += strength * share;
+    g_games.share += share;
+}
+
+/// The sums, made a mean.
+bool wsmod_sky_light_games(float to_light[3], float* strength) {
+    const float* sum = g_games.to_light;
+    const float length = sqrtf(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+    if (!(g_games.share > 0.0f) || !(length > 0.0f)) {
+        return false;
+    }
+    for (int k = 0; k < 3; k++) {
+        to_light[k] = sum[k] / length;
+    }
+    *strength = g_games.strength / g_games.share;
+    return true;
 }

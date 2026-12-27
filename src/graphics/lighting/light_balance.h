@@ -9,6 +9,11 @@
 // bright, and what it does not gets darker, down to what is left of the sky. At night a bright sky is dimmed too. Each
 // colour is worked out on its own, so the sun gets the colour of what was taken.
 //
+// `skybox` puts the sun elsewhere and leaves the sky's light as it is, brightest from where the game had the sun. So
+// the light is taken there, and the sun gets as much less of it as skybox made it weaker: the shade is as dark as with
+// the game's sun. (Taken where the sun is, there was hardly any in the afternoon: Celestion's shade was at 0.88 of the
+// sunlit ground at 16 h, now 0.71, with the game's sun 0.74.)
+//
 // Lamps and rooms go by the light there is outdoors, not by the hour: a lamp is as strong as the ground can take without
 // losing its detail, and a room that is brighter than the shade outside comes nearer to that.
 //
@@ -44,6 +49,12 @@ typedef struct {
     float shade[3]; ///< Of the sky alone.
 } WSModGroundLight;
 
+/// Where the game had a sun that was moved.
+typedef struct {
+    float to_sun[3]; ///< The way to it, of length 1, in the block's space (the camera's).
+    float strength; ///< How much of its light it has kept, 0 to 1.
+} WSModGamesSun;
+
 /// The size of a lamp's block, in bytes.
 constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 
@@ -57,14 +68,16 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 
 /// Call to share a scene's light out anew. The darker it is the less the sun gets, nothing at night: the light is the
 /// moon's then, a strong blue that made leaves a flat one, so it also loses some of its colour. Only blue light does:
-/// many zones have a sun as dim as that all day, golden or orange or green, and it keeps its colour. Where shadows are
-/// lifted (indoors, where the game's "sun" is a light from straight above that nothing casts a shadow in) nothing is
-/// changed.
+/// many zones have a sun as dim as that all day, golden or orange or green, and it keeps its colour. Its highlights go
+/// with it. Where shadows are lifted (indoors, where the game's "sun" is a light from straight above that nothing casts
+/// a shadow in) nothing is changed.
 ///
 /// @param block    A copy of the block; changed.
 /// @param balance  How.
 /// @param day      How much of a day it is, 0 to 1.
-void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
+/// @param games    Where the game had the sun; nullptr: where it is.
+void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day,
+                       const WSModGamesSun* games);
 
 /// Call to learn the light on level ground: with the outdoors' block, or with a room's, on its floor.
 ///
@@ -91,7 +104,9 @@ float wsmod_balance_room(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBa
 /// @param block    A copy of the block; changed.
 /// @param balance  How.
 /// @param day      How much of a day it is, 0 to 1.
-void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day);
+/// @param painted  How much of the sky is painted, 0 to 1: less while one turns into another.
+void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBalance* balance, float day,
+                            float painted);
 
 /// Call to change how strong a lamp is and how far it reaches, that if it shines from a point (not one that lights a
 /// box evenly). It is as strong as brings none of the ground's colours past the most: bright grass is nearly pure green,

@@ -14,6 +14,7 @@
 
 #include "../../platform/game/day_clock.h"
 #include "../../platform/game/sky_day.h"
+#include "../../platform/game/sky_light.h"
 #include "../../platform/game/sky_set.h"
 #include "../../platform/log.h"
 
@@ -48,7 +49,8 @@ static void before_sky(uint8_t* sky) {
     }
 }
 
-/// Has the light on things come from where shadows are cast from, weaker where that is higher than the game had it.
+/// Has the light on things come from where shadows are cast from, weaker where that is higher than the game had it, and
+/// says where the game had it. The light of a sky that does not go round is only said.
 ///
 /// @param sky  The sky, with the game's light for its hour.
 static void turn_light(uint8_t* sky) {
@@ -57,10 +59,16 @@ static void turn_light(uint8_t* sky) {
     float to[3];
     float color[3];
     memcpy(games, sky + SKY_LIGHT_ANGLES, sizeof games);
-    memcpy(color, sky + SKY_LIGHT_COLOR, sizeof color);
     wsmod_orbit_direction(games, from);
     wsmod_orbit_direction(g_light_angles, to);
-    const float strength = wsmod_orbit_light_strength(from[1], to[1]);
+    const float strength = g_turns ? wsmod_orbit_light_strength(from[1], to[1]) : 1.0f;
+    if (wsmod_sky_of_world(sky)) {
+        wsmod_sky_light_moved(from, strength, wsmod_sky_outdoor_share(sky));
+    }
+    if (!g_turns) {
+        return;
+    }
+    memcpy(color, sky + SKY_LIGHT_COLOR, sizeof color);
     for (int k = 0; k < 3; k++) {
         color[k] *= strength;
     }
@@ -72,13 +80,13 @@ static void turn_light(uint8_t* sky) {
 ///
 /// @param sky  The sky.
 static void after_sky(uint8_t* sky) {
+    if (g_on && g_turned_light) {
+        turn_light(sky);
+    }
     if (!g_turns) {
         return;
     }
     wsmod_sky_places_put(sky, g_hour, g_inner_hour);
-    if (g_turned_light) {
-        turn_light(sky);
-    }
     if (wsmod_sky_share(sky) > 0.0f) {
         g_shown = SHOWN_FOR;
     }

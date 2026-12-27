@@ -58,6 +58,18 @@ typedef struct {
 /// @return It, from 0 (it is no room's) up; the rooms' together are the whole.
 [[nodiscard]] float wsmod_sky_room_share(const uint8_t* sky);
 
+/// Call to learn which skies a sky is one of: they change with the world.
+///
+/// @param sky  The sky.
+/// @return What works them out, to compare.
+[[nodiscard]] const uint8_t* wsmod_sky_skies(const uint8_t* sky);
+
+/// Call to tell the world's skies from those of a picture in the interface, which the game works out the same way.
+///
+/// @param sky  The sky.
+/// @return True if it is one of the world's.
+[[nodiscard]] bool wsmod_sky_of_world(const uint8_t* sky);
+
 /// Call to get at the file a sky was loaded from, as it is in memory.
 ///
 /// @param sky  The sky.
