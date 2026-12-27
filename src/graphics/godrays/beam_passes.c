@@ -21,10 +21,32 @@
 #include <stdint.h>
 #include <string.h>
 
-static_assert(sizeof(WSModBeamLook) == 48, "godrays.hlsl's cbuffer Beams is three rows");
+/// godrays.hlsl's cbuffer Beams.
+typedef struct {
+    WSModBeamLook look; ///< Its strength in the light there is.
+    float feet_m;
+    float light_kept;
+    float noise;
+} Constants;
+static_assert(sizeof(Constants) == 32, "it is two rows");
 
-/// The passes' own slots: b2 for the look, t10 for what the pass before made, t11 and s10 for the soft copy.
-static constexpr UINT LOOK_SLOT = 2;
+/// The passes, in the order they are drawn in.
+typedef enum { MARCH, BLUR, SHRINK, ALONG, ACROSS, DOWN, COLOR, ADD, PASSES } Pass;
+
+/// Their shaders.
+static const struct {
+    const void* bytecode;
+    SIZE_T size;
+} SHADERS[PASSES] = {
+        [MARCH] = {godrays_march_ps, sizeof godrays_march_ps}, [BLUR] = {godrays_blur_ps, sizeof godrays_blur_ps},
+        [SHRINK] = {godrays_shrink_ps, sizeof godrays_shrink_ps},
+        [ALONG] = {godrays_along_ps, sizeof godrays_along_ps},
+        [ACROSS] = {godrays_across_ps, sizeof godrays_across_ps}, [DOWN] = {godrays_down_ps, sizeof godrays_down_ps},
+        [COLOR] = {godrays_color_ps, sizeof godrays_color_ps}, [ADD] = {godrays_add_ps, sizeof godrays_add_ps},
+    };
+
+/// The passes' own slots: b2 for the constants, t10 for what the pass before made, t11 and s10 for the soft copy.
+static constexpr UINT CONSTANTS_SLOT = 2;
 static constexpr UINT BEFORE_SLOT = 10;
 static constexpr UINT AROUND_SLOT = 11;
 static constexpr UINT SMOOTH_SLOT = 10;
@@ -32,12 +54,12 @@ static constexpr UINT SMOOTH_SLOT = 10;
 static constexpr UINT SOFT_PIXELS = WSMOD_BEAM_PIXELS * WSMOD_BEAM_SHRINK;
 /// What working them out changes. The game's depth, map and sampler stay where they are.
 static const WSModD3D11PassSlots WORK_SLOTS = {
-        .constants = {.first = LOOK_SLOT, .count = 1}, .textures = {.first = BEFORE_SLOT, .count = 2},
+        .constants = {.first = CONSTANTS_SLOT, .count = 1}, .textures = {.first = BEFORE_SLOT, .count = 2},
         .samplers = {.first = SMOOTH_SLOT, .count = 1},
     };
 /// What adding them changes: Direct3D empties t0, the light, as it becomes the target.
 static const WSModD3D11PassSlots ADD_SLOTS = {
-        .constants = {.first = LOOK_SLOT, .count = 1}, .textures = {.first = 0, .count = 1},
+        .constants = {.first = CONSTANTS_SLOT, .count = 1}, .textures = {.first = 0, .count = 1},
     };
 static const WSModD3D11PassSlots ADD_BEFORE_SLOTS = {.textures = {.first = BEFORE_SLOT, .count = 1}};
 
@@ -56,18 +78,10 @@ static struct {
     bool made;
     bool broken;
     WSModD3D11Fullscreen fullscreen;
-    ID3D11PixelShader* march;
-    ID3D11PixelShader* blur;
-    ID3D11PixelShader* along;
-    ID3D11PixelShader* shrink;
-    ID3D11PixelShader* across;
-    ID3D11PixelShader* down;
-    ID3D11PixelShader* color;
-    ID3D11PixelShader* add;
+    ID3D11PixelShader* shaders[PASSES];
     ID3D11BlendState* adding;
-    ID3D11BlendState* replacing;
     ID3D11SamplerState* smooth;
-    ID3D11Buffer* look;
+    ID3D11Buffer* constants;
     UINT width; ///< The picture's size the textures are for.
     UINT height;
     Drawn marched; ///< Half that size: march_ps's result, and at last the smooth one.
@@ -76,8 +90,9 @@ static struct {
     Drawn beams; ///< The whole size: the light to add.
 } g_res;
 
-static WSModBeamLook g_look;
-static bool g_look_sent;
+static WSModBeamLook g_look; ///< In full light.
+static Constants g_constants; ///< Of this frame,
+static Constants g_sent; ///< and as the GPU has them.
 static bool g_worked_out; ///< In this frame.
 static bool g_said;
 
@@ -94,7 +109,20 @@ static void release_drawn(Drawn* drawn) {
     WSMOD_RELEASE_CLEAR(drawn->view);
 }
 
-/// Makes the shaders, states and the look's buffer the first time.
+/// Makes the shaders.
+///
+/// @return False if one could not be made.
+static bool make_shaders() {
+    for (size_t pass = 0; pass < PASSES; pass++) {
+        if (FAILED(wsmod_d3d11_create_pixel_shader(g_device, SHADERS[pass].bytecode, SHADERS[pass].size,
+                &g_res.shaders[pass]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Makes the shaders, states and the constants' buffer the first time.
 ///
 /// @return False if any of them failed, now or before (logged then).
 static bool make_objects() {
@@ -102,25 +130,17 @@ static bool make_objects() {
         return !g_res.broken;
     }
     g_res.made = true;
-    const D3D11_BUFFER_DESC look = {
-            .ByteWidth = sizeof(WSModBeamLook), .Usage = D3D11_USAGE_DEFAULT,
+    const D3D11_BUFFER_DESC constants = {
+            .ByteWidth = sizeof(Constants), .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
-    constexpr UINT8 rgb = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN |
-        D3D11_COLOR_WRITE_ENABLE_BLUE;
     const D3D11_BLEND_DESC adding = {
             .RenderTarget[0] = {
                 .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ONE, .DestBlend = D3D11_BLEND_ONE,
                 .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO,
                 .DestBlendAlpha = D3D11_BLEND_ONE, .BlendOpAlpha = D3D11_BLEND_OP_ADD,
-                .RenderTargetWriteMask = rgb,
-            },
-        };
-    const D3D11_BLEND_DESC replacing = {
-            .RenderTarget[0] = {
-                .SrcBlend = D3D11_BLEND_ONE, .DestBlend = D3D11_BLEND_ZERO, .BlendOp = D3D11_BLEND_OP_ADD,
-                .SrcBlendAlpha = D3D11_BLEND_ONE, .DestBlendAlpha = D3D11_BLEND_ZERO,
-                .BlendOpAlpha = D3D11_BLEND_OP_ADD, .RenderTargetWriteMask = rgb,
+                .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN |
+                    D3D11_COLOR_WRITE_ENABLE_BLUE,
             },
         };
     const D3D11_SAMPLER_DESC smooth = {
@@ -128,42 +148,20 @@ static bool make_objects() {
             .AddressV = D3D11_TEXTURE_ADDRESS_CLAMP, .AddressW = D3D11_TEXTURE_ADDRESS_CLAMP,
             .ComparisonFunc = D3D11_COMPARISON_NEVER, .MaxLOD = D3D11_FLOAT32_MAX,
         };
-    const bool made = wsmod_d3d11_fullscreen_make(g_device, &g_res.fullscreen) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_march_ps, sizeof godrays_march_ps,
-            &g_res.march)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_blur_ps, sizeof godrays_blur_ps,
-            &g_res.blur)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_along_ps, sizeof godrays_along_ps,
-            &g_res.along)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_shrink_ps, sizeof godrays_shrink_ps,
-            &g_res.shrink)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_across_ps, sizeof godrays_across_ps,
-            &g_res.across)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_down_ps, sizeof godrays_down_ps,
-            &g_res.down)) &&
+    const bool made = wsmod_d3d11_fullscreen_make(g_device, &g_res.fullscreen) && make_shaders() &&
         SUCCEEDED(ID3D11Device_CreateSamplerState(g_device, &smooth, &g_res.smooth)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_color_ps, sizeof godrays_color_ps,
-            &g_res.color)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, godrays_add_ps, sizeof godrays_add_ps, &g_res.add)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &adding, &g_res.adding)) &&
-        SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &replacing, &g_res.replacing)) &&
-        SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &look, nullptr, &g_res.look));
+        SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &constants, nullptr, &g_res.constants));
     if (!made) {
         wsmod_log("godrays: could not make the shaders or states: there are no beams");
         g_res.broken = true;
         wsmod_d3d11_fullscreen_release(&g_res.fullscreen);
-        WSMOD_RELEASE_CLEAR(g_res.march);
-        WSMOD_RELEASE_CLEAR(g_res.blur);
-        WSMOD_RELEASE_CLEAR(g_res.along);
-        WSMOD_RELEASE_CLEAR(g_res.shrink);
-        WSMOD_RELEASE_CLEAR(g_res.across);
-        WSMOD_RELEASE_CLEAR(g_res.down);
+        for (size_t pass = 0; pass < PASSES; pass++) {
+            WSMOD_RELEASE_CLEAR(g_res.shaders[pass]);
+        }
         WSMOD_RELEASE_CLEAR(g_res.smooth);
-        WSMOD_RELEASE_CLEAR(g_res.color);
-        WSMOD_RELEASE_CLEAR(g_res.add);
         WSMOD_RELEASE_CLEAR(g_res.adding);
-        WSMOD_RELEASE_CLEAR(g_res.replacing);
-        WSMOD_RELEASE_CLEAR(g_res.look);
+        WSMOD_RELEASE_CLEAR(g_res.constants);
     }
     return made;
 }
@@ -227,10 +225,10 @@ static bool lights_the_picture(ID3D11DeviceContext* c, UINT* width, UINT* height
 /// Draws one pass over all of a texture.
 ///
 /// @param c       The immediate context, with the full-screen triangle bound.
-/// @param shader  The pass's shader.
+/// @param pass    Which.
 /// @param before  What it reads as t10. May be nullptr.
 /// @param into    What it draws into.
-static void draw_pass(ID3D11DeviceContext* c, ID3D11PixelShader* shader, ID3D11ShaderResourceView* before,
+static void draw_pass(ID3D11DeviceContext* c, const Pass pass, ID3D11ShaderResourceView* before,
                       const Drawn* into) {
     UINT width = 0;
     UINT height = 0;
@@ -238,52 +236,52 @@ static void draw_pass(ID3D11DeviceContext* c, ID3D11PixelShader* shader, ID3D11S
     wsmod_d3d11_fullscreen_size(c, width, height);
     wsmod_d3d11_set_targets(c, 1, &into->target, nullptr); // first: what it reads was the last pass's target
     ID3D11DeviceContext_PSSetShaderResources(c, BEFORE_SLOT, 1, &before);
-    ID3D11DeviceContext_PSSetShader(c, shader, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(c, g_res.shaders[pass], nullptr, 0);
     wsmod_d3d11_fullscreen_draw(c);
 }
 
-/// Sends the look to the GPU if it has changed.
+/// Sends the constants to the GPU if they have changed.
 ///
 /// @param c  The immediate context.
-static void send_look(ID3D11DeviceContext* c) {
-    if (!g_look_sent) {
-        ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.look, 0, nullptr, &g_look, 0, 0);
-        g_look_sent = true;
+static void send_constants(ID3D11DeviceContext* c) {
+    if (memcmp(&g_constants, &g_sent, sizeof g_sent) != 0) {
+        ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.constants, 0, nullptr, &g_constants, 0, 0);
+        g_sent = g_constants;
     }
 }
 
 /// Along the lines of sight, the pattern averaged out, the soft copy, and the light at full size.
-void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const float feet_m) {
+void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const WSModBeamFrame* frame) {
     UINT width = 0;
     UINT height = 0;
-    const bool none = g_look.strength <= 0.0f && g_look.only <= 0.0f;
-    if (none || g_worked_out || !lights_the_picture(c, &width, &height) || !make_objects() ||
+    const float strength = g_look.strength * frame->light_share;
+    if (!(strength > 0.0f) || g_worked_out || !lights_the_picture(c, &width, &height) || !make_objects() ||
         !have_textures(width, height)) {
         return;
     }
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
-    if (feet_m != g_look.feet_m) {
-        g_look.feet_m = feet_m;
-        g_look_sent = false;
-    }
-    send_look(c);
+    g_constants.look = g_look;
+    g_constants.look.strength = strength;
+    g_constants.feet_m = frame->feet_m;
+    g_constants.light_kept = frame->light_kept;
+    send_constants(c);
     WSModD3D11PassState saved;
     wsmod_d3d11_pass_state_save(c, g_context1, &WORK_SLOTS, &saved);
     constexpr FLOAT no_factor[4] = {};
     wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, width, height);
     ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, LOOK_SLOT, 1, &g_res.look);
+    ID3D11DeviceContext_PSSetConstantBuffers(c, CONSTANTS_SLOT, 1, &g_res.constants);
     ID3D11DeviceContext_PSSetSamplers(c, SMOOTH_SLOT, 1, &g_res.smooth);
-    draw_pass(c, g_res.march, nullptr, &g_res.marched);
-    draw_pass(c, g_res.blur, g_res.marched.view, &g_res.blurred);
-    draw_pass(c, g_res.shrink, g_res.marched.view, &g_res.soft[0]);
-    draw_pass(c, g_res.along, g_res.blurred.view, &g_res.marched); // what was in there has been read
-    draw_pass(c, g_res.across, g_res.soft[0].view, &g_res.soft[1]);
-    draw_pass(c, g_res.down, g_res.soft[1].view, &g_res.soft[0]);
+    draw_pass(c, MARCH, nullptr, &g_res.marched);
+    draw_pass(c, BLUR, g_res.marched.view, &g_res.blurred);
+    draw_pass(c, SHRINK, g_res.marched.view, &g_res.soft[0]);
+    draw_pass(c, ALONG, g_res.blurred.view, &g_res.marched); // what was in there has been read
+    draw_pass(c, ACROSS, g_res.soft[0].view, &g_res.soft[1]);
+    draw_pass(c, DOWN, g_res.soft[1].view, &g_res.soft[0]);
     // the target first: Direct3D leaves a slot empty while its texture is one
     wsmod_d3d11_set_targets(c, 1, &g_res.beams.target, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(c, AROUND_SLOT, 1, &g_res.soft[0].view);
-    draw_pass(c, g_res.color, g_res.marched.view, &g_res.beams);
+    draw_pass(c, COLOR, g_res.marched.view, &g_res.beams);
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
     wsmod_gpu_timer_end(g_timer, c, timing);
     g_worked_out = true;
@@ -323,12 +321,8 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* lig
         return;
     }
     g_worked_out = false; // once a frame
-    const float noise = desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 0.0f : 1.0f / 255.0f;
-    if (noise != g_look.noise) {
-        g_look.noise = noise;
-        g_look_sent = false;
-        send_look(c);
-    }
+    g_constants.noise = desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 0.0f : 1.0f / 255.0f;
+    send_constants(c);
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
     WSModD3D11PassState saved;
     WSModD3D11PassState saved_before;
@@ -336,11 +330,11 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* lig
     wsmod_d3d11_pass_state_save(c, g_context1, &ADD_BEFORE_SLOTS, &saved_before);
     constexpr FLOAT no_factor[4] = {};
     wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
-    ID3D11DeviceContext_OMSetBlendState(c, g_look.only > 0 ? g_res.replacing : g_res.adding, no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, LOOK_SLOT, 1, &g_res.look);
+    ID3D11DeviceContext_OMSetBlendState(c, g_res.adding, no_factor, 0xffffffff);
+    ID3D11DeviceContext_PSSetConstantBuffers(c, CONSTANTS_SLOT, 1, &g_res.constants);
     wsmod_d3d11_set_targets(c, 1, &target, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(c, BEFORE_SLOT, 1, &g_res.beams.view);
-    ID3D11DeviceContext_PSSetShader(c, g_res.add, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(c, g_res.shaders[ADD], nullptr, 0);
     wsmod_d3d11_fullscreen_draw(c);
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved_before);
     wsmod_d3d11_pass_state_restore(c, g_context1, &saved); // last: the light can be read once it is no target
@@ -383,8 +377,7 @@ void wsmod_beam_passes_frame_end(ID3D11DeviceContext* c) {
 
 /// Sent with the next frame's passes.
 void wsmod_beam_passes_set_look(const WSModBeamLook* look) {
-    g_look = *look; // (the passes set noise and feet_m again where they need them)
-    g_look_sent = false;
+    g_look = *look;
 }
 
 /// Keeps them.

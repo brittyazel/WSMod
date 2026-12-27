@@ -33,17 +33,15 @@ cbuffer Light : register(b1) { // the lighting's cb1, as the game bound it
     float4 light[15];
 };
 
-cbuffer Beams : register(b2) { // laid out as WSModBeamLook
-    float strength; // how bright beams are
+cbuffer Beams : register(b2) { // laid out as beam_passes.c's Constants
+    float strength; // how bright beams are, in the light there is
     float reach_m; // how far from the camera the air is looked at
     float haze; // how bright the air is between the beams, where there is shade around
-    float only; // 1: add_ps shows the beams alone
-    float noise; // how much noise add_ps adds: a step of 8 bits, or none for a picture in more
-    float feet_m; // how high the player stands from the camera, in metres
-    float none_below_m; // up to this height above that there are no beams
+    float none_below_m; // up to this height above the player's feet there are no beams
     float full_above_m; // and from this one on they are there in full
+    float feet_m; // how high those are from the camera, in metres
     float light_kept; // how much of the game's light the sun or moon has kept: less if it was put higher up
-    float3 not_used;
+    float noise; // how much noise add_ps adds: a step of 8 bits, or none for a picture in more
 };
 
 Texture2D<float> scene_depth : register(t3); // the game's hardware depth
@@ -73,6 +71,7 @@ SamplerState smooth : register(s10); // bilinear, clamped
 #define SCALE 2.4 // what a strength of 1 stands for
 #define ALONG_TAPS 10 // to either side, in along_ps
 #define ALONG_APART 2.5 // and how far apart, in march_ps's pixels
+#define SHRINK_TAPS 4 // of a side of WSMOD_BEAM_SHRINK pixels, in shrink_ps
 #define SOFT_TAPS 12 // to either side, in across_ps and down_ps
 #define SOFT_WIDTH 5.5 // the deviation of their bell curve, in their pixels: 88 of the picture's
 
@@ -261,16 +260,16 @@ float2 shrink_ps(const float4 position : SV_Position) : SV_Target {
     const int2 corner = int2(position.xy) * WSMOD_BEAM_SHRINK;
     float2 sum = 0;
     [unroll]
-    for (int y = 0; y < 4; y++) {
+    for (int y = 0; y < SHRINK_TAPS; y++) {
         [unroll]
-        for (int x = 0; x < 4; x++) {
+        for (int x = 0; x < SHRINK_TAPS; x++) {
             // (one step across and one down the pattern each time, so all 16 of its places are read)
-            const int2 at = corner + int2(x, y) * 2 + int2(y & 1, x & 1);
+            const int2 at = corner + int2(x, y) * (WSMOD_BEAM_SHRINK / SHRINK_TAPS) + int2(y & 1, x & 1);
             const float3 there = before.Load(int3(min(at, size - 1), 0)).xyz;
             sum += float2(there.x * there.z, there.z);
         }
     }
-    return sum / 16;
+    return sum / (SHRINK_TAPS * SHRINK_TAPS);
 }
 
 /// The small picture softened along one axis.
@@ -324,7 +323,7 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
         return 0;
     }
     const float end_m = min(distance_m, reach_m);
-    const float2 at = float2(pixel) * 0.5 - 0.5; // (blur_ps's half pixel)
+    const float2 at = float2(pixel) / WSMOD_BEAM_PIXELS - 0.5; // (blur_ps's half pixel)
     const int2 corner = int2(floor(at));
     const float2 between = at - corner;
     float3 sum = 0; // how much of the air is sunlit, how much sunlit air that is, and how much air

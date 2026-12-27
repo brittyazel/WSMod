@@ -12,8 +12,7 @@ const char* const WSMOD_GODRAYS_KEYS[] = {"debug_tune", "debug_log_cost", nullpt
 
 /// The keys of debug_tune's file.
 static const char* const LOOK_KEYS[] = {
-        "strength_percent", "reach_m", "haze_percent", "none_below_m", "full_above_m", "show_only",
-        nullptr
+        "strength_percent", "reach_m", "haze_percent", "none_below_m", "full_above_m", nullptr
     };
 
 /// The look when nothing changes it.
@@ -58,8 +57,7 @@ bool wsmod_godrays_look_read(const char* text, WSModGodraysLook* look, char* err
         wsmod_ini_section_uint(&section, "reach_m", 10, 200, &read.reach_m, err, err_size) &&
         wsmod_ini_section_uint(&section, "haze_percent", 0, 100, &read.haze_percent, err, err_size) &&
         wsmod_ini_section_uint(&section, "none_below_m", 0, 200, &read.none_below_m, err, err_size) &&
-        wsmod_ini_section_uint(&section, "full_above_m", 1, 300, &read.full_above_m, err, err_size) &&
-        wsmod_ini_section_flag(&section, "show_only", &read.show_only, err, err_size);
+        wsmod_ini_section_uint(&section, "full_above_m", 1, 300, &read.full_above_m, err, err_size);
     const bool rises = read.none_below_m < read.full_above_m;
     if (good && !rises) {
         snprintf(err, err_size, "none_below_m must be less than full_above_m");

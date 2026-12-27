@@ -61,7 +61,19 @@ static const Thing* g_target;
 static const Thing* g_shader;
 static const Thing* g_blend;
 static D3D11_VIEWPORT g_viewport = {.Width = WIDTH, .Height = HEIGHT};
-static WSModBeamLook g_look; ///< As last sent.
+/// godrays.hlsl's cbuffer Beams, as last sent.
+static struct {
+    float strength;
+    float reach_m;
+    float haze;
+    float none_below_m;
+    float full_above_m;
+    float feet_m;
+    float light_kept;
+    float noise;
+} g_sent;
+static unsigned g_sends; ///< How often.
+static float g_light_share = 1.0f; ///< What the next frame goes by.
 static char g_ran[128]; ///< The passes run, by name.
 static const Thing* g_beams; ///< What color_ps drew into.
 static int g_saved; ///< Pass states saved and not put back.
@@ -347,7 +359,8 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* conte
                                      [[maybe_unused]] ID3D11Resource* resource, [[maybe_unused]] UINT subresource,
                                      [[maybe_unused]] const D3D11_BOX* box, const void* data,
                                      [[maybe_unused]] UINT row, [[maybe_unused]] UINT slice) {
-    memcpy(&g_look, data, sizeof g_look);
+    memcpy(&g_sent, data, sizeof g_sent);
+    g_sends++;
 }
 
 /// One of the game's lighting draws, then one that reads the finished light.
@@ -363,11 +376,12 @@ static const char* frame(const Thing* depth, const Thing* map, const UINT width,
     g_slots[DEPTH_SLOT] = depth;
     g_slots[MAP_SLOT] = map;
     const D3D11_VIEWPORT lit = {.Width = (float)width, .Height = HEIGHT};
+    const WSModBeamFrame by = {.feet_m = feet_m, .light_share = g_light_share, .light_kept = 0.75f};
     g_viewport = lit;
-    wsmod_beam_passes_work_out(c, feet_m);
+    wsmod_beam_passes_work_out(c, &by);
     CHECK(g_saved == 0);
     g_viewport = lit;
-    wsmod_beam_passes_work_out(c, feet_m); // the frame's second lighting draw: nothing more
+    wsmod_beam_passes_work_out(c, &by); // the frame's second lighting draw: nothing more
     g_slots[0] = &g_light;
     wsmod_beam_passes_add(c, (ID3D11ShaderResourceView*)&g_light);
     g_slots[0] = &g_light;
@@ -400,7 +414,7 @@ int main() {
     static const char every[] = "march blur shrink along across down color add ";
 
     wsmod_beam_passes_device_made((ID3D11Device*)&g_device, nullptr, false);
-    WSModBeamLook look = {.strength = 1, .reach_m = 100, .none_below_m = 5, .full_above_m = 20, .light_kept = 0.75f};
+    WSModBeamLook look = {.strength = 1, .reach_m = 100, .none_below_m = 5, .haze = 0.5f, .full_above_m = 20};
     wsmod_beam_passes_set_look(&look);
     // none at a lighting draw without a shadow map, of the water (its depth is no depth buffer) or of a portrait
     const Thing water = {.methods = &g_view_methods, .width = WIDTH, .height = HEIGHT};
@@ -410,20 +424,22 @@ int main() {
     // each pass once a frame, added to the light; the light's own slot is put back last, once it is no target
     CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), every) == 0);
     CHECK(g_blend && g_blend->adds && g_put_back_last == 0);
-    CHECK(g_look.reach_m == 100 && g_look.feet_m == -3 && g_look.none_below_m == 5 && g_look.noise == 0);
-    CHECK(g_look.light_kept == 0.75f);
-    // another look, with where the player stands again; light in 8 bits gets noise
+    CHECK(g_sent.strength == 1 && g_sent.reach_m == 100 && g_sent.haze == 0.5f && g_sent.none_below_m == 5);
+    CHECK(g_sent.full_above_m == 20 && g_sent.feet_m == -3 && g_sent.light_kept == 0.75f && g_sent.noise == 0);
+    const unsigned sends = g_sends;
+    CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), every) == 0 && g_sends == sends); // the same: sent once
+    // another look in half the light; a picture in 8 bits gets noise
     look.strength = 2;
-    look.only = 1;
     wsmod_beam_passes_set_look(&look);
+    g_light_share = 0.5f;
     g_light.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), every) == 0);
-    CHECK(g_look.strength == 2 && g_look.feet_m == -3 && g_look.noise > 0 && !g_blend->adds);
-    // with a light that makes no beams nothing is drawn, unless they are shown alone
+    CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -4), every) == 0);
+    CHECK(g_sent.strength == 1 && g_sent.feet_m == -4 && g_sent.noise > 0 && g_blend->adds);
+    // with a light that makes no beams, or a look without, nothing is drawn
+    g_light_share = 0.0f;
+    CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), "") == 0);
+    g_light_share = 1.0f;
     look.strength = 0;
-    wsmod_beam_passes_set_look(&look);
-    CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), every) == 0);
-    look.only = 0;
     wsmod_beam_passes_set_look(&look);
     CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), "") == 0);
     look.strength = 2;

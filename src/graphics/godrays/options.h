@@ -24,7 +24,6 @@ typedef struct {
     uint32_t haze_percent; ///< How bright the air is between the beams, where there is shade around.
     uint32_t none_below_m; ///< Up to this height above the player's feet there are no beams, in metres.
     uint32_t full_above_m; ///< And from this one on they are there in full.
-    bool show_only; ///< The beams alone, on black.
 } WSModGodraysLook;
 
 /// The settings.
@@ -45,7 +44,7 @@ typedef struct {
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_GODRAYS_DIAGNOSTICS_SETTINGS \
     "# yes = read how beams look from wsmod\\godrays_tune.txt while the game runs: strength_percent, reach_m,\n" \
-    "# haze_percent, none_below_m, full_above_m, show_only\n" \
+    "# haze_percent, none_below_m, full_above_m\n" \
     "debug_tune = no\n" \
     "# yes = log the GPU time of the beams every 10 seconds\n" \
     "debug_log_cost = no\n"

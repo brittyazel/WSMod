@@ -22,7 +22,7 @@ static void test_options() {
     char err[256];
     WSModGodraysOptions options;
     CHECK(read_options("godrays", "", read_godrays, &options, err, sizeof err) && !options.debug_tune &&
-        !options.debug_log_cost && options.look.strength_percent > 0 && !options.look.show_only);
+        !options.debug_log_cost && options.look.strength_percent > 0);
     CHECK(read_options("godrays", "debug_tune = yes\n", read_godrays, &options, err, sizeof err) &&
         options.debug_tune);
 }
@@ -33,8 +33,8 @@ static void test_look() {
     WSModGodraysLook fixed;
     CHECK(wsmod_godrays_look_read("", &fixed, err, sizeof err));
     WSModGodraysLook look;
-    CHECK(wsmod_godrays_look_read("strength_percent = 250\nshow_only = yes\n", &look, err, sizeof err));
-    CHECK(look.strength_percent == 250 && look.show_only && look.reach_m == fixed.reach_m &&
+    CHECK(wsmod_godrays_look_read("strength_percent = 250\nfull_above_m = 30\n", &look, err, sizeof err));
+    CHECK(look.strength_percent == 250 && look.full_above_m == 30 && look.reach_m == fixed.reach_m &&
         look.haze_percent == fixed.haze_percent);
 
     const WSModGodraysLook before = look;

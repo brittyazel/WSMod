@@ -13,7 +13,6 @@
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/files.h"
-#include "../../platform/game/character_list.h"
 #include "../../platform/game/outdoor_light.h"
 #include "../../platform/game/picture_shaders.h"
 #include "../../platform/game/scene_view.h"
@@ -44,17 +43,11 @@ static WSModGodraysOptions g_options;
 static WSModFileSwitch g_off_switch;
 static ID3D11DeviceContext* g_context; // the game's immediate context, which it keeps for as long as it runs
 static WSModD3D11MarkCache g_role_cache; // only touched on the thread that renders
-static WSModBeamLook g_look; // the look chosen, in full light
-static float g_sunlight = 1.0f; // how strong beams are by the light: how much it gives, and how high it stands
-static float g_light_kept = 1.0f; // how much of the game's light the sun or moon has kept, if it was put elsewhere
 static float g_reach_m; // how far from the camera beams are looked for
 static bool g_in_world; // the player's character is in the world
 
 static float g_feet = INFINITY; // the height the player stands at, in the world, followed slowly
 static uint64_t g_followed_ms;
-static bool g_followed; // in this frame
-static constexpr float FOLLOW_MS = 1500.0f; // how slowly
-static constexpr float FOLLOW_MOST_M = 20.0f; // it is never further off than this: in a long fall, or another place
 
 static WSModFileText g_tune; // debug_tune's file
 
@@ -78,57 +71,18 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
     }
 }
 
-/// Follows the height the player stands at, once a frame and slowly, so that the beams do not bob as they jump. At a
-/// draw, where the game itself reads the characters' models (wsmod_character_box).
+/// Follows the height the player stands at. While the world is drawn, as `shadows` reads it: not in a loading screen.
+/// (By the time that passed: at a frame's second lighting draw that is none.)
 static void follow_player() {
-    const uint8_t* player = wsmod_world_player();
-    float min[3];
-    float max[3];
-    if (g_followed || !player || !wsmod_character_box(player, 0.0f, min, max)) {
-        return;
-    }
-    g_followed = true;
     const uint64_t now_ms = GetTickCount64();
-    const float passed = (float)(now_ms - g_followed_ms) / FOLLOW_MS;
-    const float feet = min[1];
-    const float followed = isfinite(g_feet) ? g_feet + (feet - g_feet) * (1.0f - expf(-passed)) : feet;
-    g_feet = fminf(fmaxf(followed, feet - FOLLOW_MOST_M), feet + FOLLOW_MOST_M);
+    float at[3];
+    if (wsmod_world_player_place(at)) {
+        g_feet = wsmod_beam_height_follow(g_feet, at[1], (float)(now_ms - g_followed_ms) / 1000.0f);
+    }
     g_followed_ms = now_ms;
 }
 
-/// Before each of the game's draws: works the beams out at the lighting, and adds them before the light is first read.
-///
-/// @param c  The immediate context.
-/// @return nullptr: the game's pixel shader is kept.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    if (!g_in_world || g_off_switch.on) {
-        return nullptr;
-    }
-    uint32_t role;
-    if (!wsmod_d3d11_mark_drawn(&g_role_cache, c, &ROLE_GUID, &role, sizeof role)) {
-        return nullptr;
-    }
-    if (role == ROLE_LIGHTS) {
-        follow_player();
-        const uint8_t* scene = wsmod_world_scene();
-        if (scene && isfinite(g_feet)) {
-            float eye[3];
-            memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
-            const float under_water_m = wsmod_outdoor_light_of(scene)[WSMOD_SUN_BLOCK_UNDER_WATER];
-            if (!(under_water_m > 0)) { // the game draws light shafts of its own there
-                wsmod_beam_passes_work_out(c, g_feet - eye[1]);
-            }
-        }
-        return nullptr;
-    }
-    ID3D11ShaderResourceView* light = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, 1, &light);
-    wsmod_beam_passes_add(c, light);
-    WSMOD_RELEASE(light);
-    return nullptr;
-}
-
-/// How strong beams are by the light.
+/// How strong beams are by the light: how much it gives, and how high it stands.
 ///
 /// @return 0 to 1; 1 for the game's own light.
 static float by_the_light() {
@@ -146,12 +100,48 @@ static float kept_of_the_light() {
     return wsmod_sky_light_games(to_light, &kept) ? kept : 1.0f;
 }
 
-/// Hands the look to the passes, as strong as the light is now.
-static void send_look() {
-    WSModBeamLook passes = g_look;
-    passes.strength *= g_sunlight;
-    passes.light_kept = g_light_kept;
-    wsmod_beam_passes_set_look(&passes);
+/// Works the beams out, unless the camera is under water, where the game draws light shafts of its own.
+///
+/// @param c  The immediate context, at a lighting draw.
+static void work_out(ID3D11DeviceContext* c) {
+    follow_player();
+    const uint8_t* scene = wsmod_world_scene();
+    if (!scene || !isfinite(g_feet)) {
+        return;
+    }
+    const bool under_water = wsmod_outdoor_light_of(scene)[WSMOD_SUN_BLOCK_UNDER_WATER] > 0.0f;
+    if (under_water) {
+        return;
+    }
+    float eye[3];
+    memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
+    const WSModBeamFrame frame = {
+            .feet_m = g_feet - eye[1], .light_share = by_the_light(), .light_kept = kept_of_the_light(),
+        };
+    wsmod_beam_passes_work_out(c, &frame);
+}
+
+/// Before each of the game's draws: works the beams out at the lighting, and adds them before the light is first read.
+///
+/// @param c  The immediate context.
+/// @return nullptr: the game's pixel shader is kept.
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
+    if (!g_in_world || g_off_switch.on) {
+        return nullptr;
+    }
+    uint32_t role;
+    if (!wsmod_d3d11_mark_drawn(&g_role_cache, c, &ROLE_GUID, &role, sizeof role)) {
+        return nullptr;
+    }
+    if (role == ROLE_LIGHTS) {
+        work_out(c);
+        return nullptr;
+    }
+    ID3D11ShaderResourceView* light = nullptr;
+    ID3D11DeviceContext_PSGetShaderResources(c, 0, 1, &light);
+    wsmod_beam_passes_add(c, light);
+    WSMOD_RELEASE(light);
+    return nullptr;
 }
 
 /// Hands a look to the passes: percentages become shares.
@@ -162,11 +152,9 @@ static void use_look(const WSModGodraysLook* look) {
             .strength = (float)look->strength_percent / 100.0f, .reach_m = (float)look->reach_m,
             .haze = (float)look->haze_percent / 100.0f,
             .none_below_m = (float)look->none_below_m, .full_above_m = (float)look->full_above_m,
-            .only = look->show_only ? 1.0f : 0.0f,
         };
-    g_look = passes;
     g_reach_m = passes.reach_m;
-    send_look();
+    wsmod_beam_passes_set_look(&passes);
 }
 
 /// Uses what debug_tune's file has now.
@@ -178,9 +166,8 @@ static void read_tune_file() {
         return;
     }
     use_look(&look);
-    wsmod_log("godrays: tuned: strength_percent %u, reach_m %u, haze_percent %u, none_below_m %u, full_above_m %u%s",
-              look.strength_percent, look.reach_m, look.haze_percent, look.none_below_m, look.full_above_m,
-              look.show_only ? ", show_only" : "");
+    wsmod_log("godrays: tuned: strength_percent %u, reach_m %u, haze_percent %u, none_below_m %u, full_above_m %u",
+              look.strength_percent, look.reach_m, look.haze_percent, look.none_below_m, look.full_above_m);
 }
 
 /// At the end of each frame: looks for the files, and whether the player is in the world.
@@ -196,19 +183,11 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
         wsmod_log("godrays: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
     g_in_world = wsmod_world_player() != nullptr;
-    g_followed = false;
     if (g_options.debug_tune && wsmod_file_text_changed(&g_tune, now_ms)) {
         read_tune_file();
     }
     wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, !g_off_switch.on);
-    const float sunlight = by_the_light();
-    const float kept = kept_of_the_light();
-    if (sunlight != g_sunlight || kept != g_light_kept) {
-        g_sunlight = sunlight;
-        g_light_kept = kept;
-        send_look();
-    }
-    const bool shown = g_in_world && !g_off_switch.on && g_sunlight > 0.0f; // under a high sun there are none
+    const bool shown = g_in_world && !g_off_switch.on && by_the_light() > 0.0f; // from a low sun there are none
     wsmod_scene_view_set_air_distance(shown ? g_reach_m : 0.0f);
 }
 

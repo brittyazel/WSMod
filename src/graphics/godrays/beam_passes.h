@@ -15,19 +15,21 @@
 #include <windows.h>
 #include <d3d11_1.h>
 
-/// How beams look, laid out as godrays.hlsl's cbuffer Beams.
+/// How beams look.
 typedef struct {
-    float strength;
-    float reach_m;
-    float haze;
-    float only; ///< 1: the beams replace the picture.
-    float noise; ///< Set by the passes.
-    float feet_m; ///< Set by the passes: wsmod_beam_passes_work_out's.
-    float none_below_m;
-    float full_above_m;
-    float light_kept; ///< How much of the game's light the sun or moon has kept, 0 to 1.
-    float unused[3];
+    float strength; ///< How bright they are, in full light.
+    float reach_m; ///< How far from the camera the air is looked at.
+    float haze; ///< How bright the air is between them, where there is shade around.
+    float none_below_m; ///< Up to this height above the player's feet there are none.
+    float full_above_m; ///< And from this one on they are there in full.
 } WSModBeamLook;
+
+/// What they go by in a frame.
+typedef struct {
+    float feet_m; ///< How high the player stands from the camera, in metres (mostly below 0).
+    float light_share; ///< How strong beams are by the light, 0 (none) to 1.
+    float light_kept; ///< How much of the game's light the sun or moon has kept, 0 to 1.
+} WSModBeamFrame;
 
 /// Call when the game makes its device.
 ///
@@ -44,9 +46,9 @@ void wsmod_beam_passes_set_look(const WSModBeamLook* look);
 /// Call before a lighting draw that reads the shadow map: works the frame's beams out, if they are not yet and the
 /// draw lights the whole picture by the hardware depth (not the water, nor a character's portrait).
 ///
-/// @param c       The immediate context, at the draw.
-/// @param feet_m  How high the player stands from the camera, in metres (mostly below 0).
-void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, float feet_m);
+/// @param c      The immediate context, at the draw.
+/// @param frame  What they go by.
+void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const WSModBeamFrame* frame);
 
 /// Call before a draw that reads the finished light: adds the frame's beams to it, once.
 ///
