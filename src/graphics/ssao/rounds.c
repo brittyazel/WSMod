@@ -24,7 +24,7 @@ static bool lights_the_scene(const WSModRoundDraw* draw) {
         fabsf(draw->viewport_height - (float)draw->target_height) > 1.0f) {
         return false;
     }
-    return draw->shader.role == WSMOD_LIGHTING_SUN_DEPTH && draw->depth_bound && draw->depth_is_buffer;
+    return draw->shader.role == WSMOD_LIGHTING_SUN_DEPTH && draw->reads_depth_buffer;
 }
 
 /// A draw that is not lighting ends the round in progress, unless it leaves the round's target alone; a lighting draw

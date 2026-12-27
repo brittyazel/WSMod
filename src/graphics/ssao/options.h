@@ -52,7 +52,7 @@ typedef struct {
 #define WSMOD_SSAO_DIAGNOSTICS_SETTINGS \
     "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n" \
     "debug_show_ao = no\n" \
-    "# yes = log the GPU time of the occlusion every 600 lighting rounds\n" \
+    "# yes = log the GPU time of the occlusion every 10 seconds\n" \
     "debug_log_cost = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

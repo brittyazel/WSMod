@@ -40,18 +40,19 @@
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/lighting_draw.h"
 #include "../../platform/d3d11/lighting_gbuffer.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/d3d11/timer.h"
 #include "../../platform/files.h"
 #include "../../platform/log.h"
+#include "../../utils/interval.h"
 
 #include <string.h>
 
-// with debug_log_cost: GPU timings in flight (read back a few frames later), and how many go into each logged average
-#define TIMINGS 8
-#define TIMINGS_PER_LOG 600
+// with debug_log_cost: GPU timings in flight, which are read back a few frames later: up to eight a frame
+#define TIMINGS 64
 
 // marks a pixel shader with its WSModLightingRole (ID3D11DeviceChild private data)
 static constexpr GUID ROLE_GUID = {
@@ -91,13 +92,13 @@ static unsigned g_reused;
 /// wsmod\ssao_off: nothing is darkened while it is there.
 static WSModFileSwitch g_off_switch;
 
-static WSModGpuTimer* g_timer; // GPU time around our work, with debug_log_cost
-static double g_timing_total_ms;
-static double g_timing_max_ms;
-static unsigned g_timing_count;
+static ID3D11DeviceContext* g_context; // the game's immediate context, which it keeps for as long as it runs
 
-static UINT g_width; // the size the occlusion was last drawn at
-static UINT g_height;
+static WSModGpuTimer* g_timer; // GPU time around our work, with debug_log_cost, and what is logged of it:
+static WSModInterval g_interval;
+static double g_total_ms;
+static unsigned g_timed;
+static unsigned g_frames;
 
 // logged once, not every frame
 static bool g_said_running;
@@ -106,37 +107,46 @@ static bool g_said_no_views;
 // ---------------------------------------------------------------------------------------------------------------
 // the GPU time our work takes (debug_log_cost)
 
-/// One lighting round's GPU time, from the timer: added up, and logged as an average every TIMINGS_PER_LOG rounds.
+/// Adds a timing the GPU has finished.
 ///
 /// @param slot  The timer's slot (not used).
 /// @param ms    The GPU time, in milliseconds.
 /// @param user  Not used.
 static void timed([[maybe_unused]] const int slot, const double ms, [[maybe_unused]] void* user) {
-    g_timing_total_ms += ms;
-    g_timing_max_ms = ms > g_timing_max_ms ? ms : g_timing_max_ms;
-    if (++g_timing_count == TIMINGS_PER_LOG) {
-        wsmod_log("ssao: GPU time per lighting round %.3f ms on average, %.3f ms at most (%u rounds, %ux%u; "
-                  "occlusion worked out %u times, reused %u times)",
-                  g_timing_total_ms / g_timing_count, g_timing_max_ms, g_timing_count, g_width, g_height,
-                  g_computed, g_reused);
-        g_computed = 0;
-        g_reused = 0;
-        g_timing_total_ms = 0;
-        g_timing_max_ms = 0;
-        g_timing_count = 0;
+    g_total_ms += ms;
+    g_timed++;
+}
+
+/// Once a frame: takes the timings that are ready, and logs what they come to a frame now and then.
+///
+/// @param now_ms  The time now, in milliseconds.
+static void log_cost(const uint64_t now_ms) {
+    if (!g_timer) {
+        return;
     }
+    wsmod_gpu_timer_collect(g_timer, g_context, timed, nullptr);
+    g_frames++;
+    uint64_t elapsed_ms = 0;
+    if (!wsmod_interval_due(&g_interval, now_ms, WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
+        return;
+    }
+    wsmod_log("ssao: %.3f ms of the GPU a frame (%u frames, %u stretches timed; occlusion worked out %u times, used "
+              "again %u times)", g_total_ms / g_frames, g_frames, g_timed, g_computed, g_reused);
+    g_total_ms = 0;
+    g_timed = 0;
+    g_frames = 0;
+    g_computed = 0;
+    g_reused = 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // following the lighting rounds
 
-/// Notes the size the occlusion is drawn at, for debug_log_cost, and logs it once.
+/// Logs once that it works, and at what size.
 ///
 /// @param width   The lit image's width in pixels.
 /// @param height  Its height in pixels.
 static void say_running(const UINT width, const UINT height) {
-    g_width = width;
-    g_height = height;
     if (!g_said_running) {
         g_said_running = true;
         wsmod_log("ssao: drawing occlusion, %ux%u, into the G-buffer's ambient occlusion%s", width, height,
@@ -171,19 +181,9 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
         draw->viewport_width = viewport.Width;
         draw->viewport_height = viewport.Height;
     }
-    ID3D11ShaderResourceView* depth = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
-    if (!depth) {
-        return;
-    }
-    draw->depth_bound = true;
-    D3D11_TEXTURE2D_DESC desc;
-    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)depth, &desc);
-    ID3D11ShaderResourceView_Release(depth);
-    if (texture) {
-        draw->depth_is_buffer = (desc.BindFlags & D3D11_BIND_DEPTH_STENCIL) != 0;
-        ID3D11Texture2D_Release(texture);
-    }
+    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(c, nullptr);
+    draw->reads_depth_buffer = depth != nullptr;
+    WSMOD_RELEASE(depth);
 }
 
 /// Whether the draw about to be made leaves the colour of its render target as it is: it has no pixel shader, or its
@@ -237,22 +237,22 @@ static void put_again(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffe
 /// With the depth the draw reads: puts the occlusion into the copy of the G-buffer texture its
 /// sky light reads (d3d11/lighting_gbuffer), unless it is in there from the round before.
 ///
-/// @param c      The game's immediate context, at the draw that decides a round that lights the scene.
-/// @param depth  The view the draw has in t3.
+/// @param c             The game's immediate context, at the draw that decides a round that lights the scene.
+/// @param depth         The view the draw has in t3.
+/// @param depth_width   Its size.
+/// @param depth_height  The same.
 /// @return true if it is in; false if the depth or normals do not fit the lit image, our objects could not be made or
 ///         the texture cannot be copied.
-static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth) {
+static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, const UINT depth_width,
+                             const UINT depth_height) {
     UINT width = 0;
     UINT height = 0;
     wsmod_d3d11_view_size((ID3D11View*)g_lit, &width, &height);
-    // checked first: a round of another size that cannot be lit anyway must not remake our textures
-    UINT depth_width = 0;
-    UINT depth_height = 0;
-    wsmod_d3d11_view_size((ID3D11View*)depth, &depth_width, &depth_height);
     WSModLightingGbuffer gbuffer;
     if (!wsmod_lighting_gbuffer_open(c, &gbuffer)) {
         return false;
     }
+    // checked first: a round of another size that cannot be lit anyway must not remake our textures
     if (depth_width != width || depth_height != height || gbuffer.width != width || gbuffer.height != height) {
         if (!g_said_no_views) {
             g_said_no_views = true;
@@ -277,20 +277,18 @@ static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* d
     const int timing = wsmod_gpu_timer_begin(g_timer, c);
     const bool fresh = g_occlusion_fresh;
     *(fresh ? &g_reused : &g_computed) += 1;
-    // the copy of the lit image first: whether there is one decides how much of the occlusion the sky's light gets here
-    g_lit_before = g_settings.direct > 0 && !g_show_ao ? wsmod_lit_copy_take(c, g_lit) : nullptr;
-    const bool sky_only = !g_lit_before;
+    g_lit_before = g_settings.direct > 0 ? wsmod_lit_copy_take(c, g_lit) : nullptr;
     if (!g_first_lit) {
         g_first_lit = (uintptr_t)g_lit; // only its identity is kept
     }
     const bool in = gbuffer.version == g_in_version;
-    if (!in || !fresh || g_put_in.sky_only != sky_only) {
+    if (!in || !fresh) {
         if (in) {
             wsmod_lighting_gbuffer_renew(c, false, &gbuffer); // what is in there is another
         }
         const WSModOcclusionRun run = {
                 .depth = fresh ? nullptr : depth, .normals = gbuffer.game,
-                .use = WSMOD_OCCLUSION_INTO_ALPHA, .plants = (uintptr_t)g_lit != g_first_lit, .sky_only = sky_only,
+                .use = WSMOD_OCCLUSION_INTO_ALPHA, .plants = (uintptr_t)g_lit != g_first_lit,
             };
         g_put_in = run;
         put_in(c, &gbuffer);
@@ -306,9 +304,9 @@ static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* d
 /// @param c  The game's immediate context, at the draw that decides a round that lights the scene.
 /// @return true if the occlusion is in.
 static bool apply_occlusion(ID3D11DeviceContext* c) {
-    ID3D11ShaderResourceView* depth = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 3, 1, &depth);
-    const bool applied = depth && apply_with_depth(c, depth);
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(c, &desc);
+    const bool applied = depth && apply_with_depth(c, depth, desc.Width, desc.Height);
     WSMOD_RELEASE(depth);
     return applied;
 }
@@ -321,9 +319,9 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
 /// @param ended  The round that ended.
 static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
     if (ended->applied && !wsmod_occlusion_passes_broken()) {
-        WSModOcclusionRun run = {.out = g_lit, .sky_only = !g_lit_before};
+        WSModOcclusionRun run = {.out = g_lit};
+        const int timing = wsmod_gpu_timer_begin(g_timer, c);
         if (g_lit_before) {
-            // not timed: debug_log_cost averages one timing a round, the one that puts the occlusion in
             run.use = WSMOD_OCCLUSION_OVER_ADDED_LIGHT;
             run.before = g_lit_before;
             wsmod_occlusion_passes_run(c, &run);
@@ -332,6 +330,7 @@ static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
             run.use = WSMOD_OCCLUSION_SHOWN;
             wsmod_occlusion_passes_run(c, &run);
         }
+        wsmod_gpu_timer_end(g_timer, c, timing);
     }
     g_lit_before = nullptr;
     WSMOD_RELEASE(g_lit);
@@ -380,9 +379,6 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     const WSModRoundSteps steps = wsmod_round_step(&g_round, &draw);
     if (steps.end) {
         end_round(c, &steps.ended);
-        if (g_log_cost && draw.shader.role == WSMOD_LIGHTING_NONE) {
-            wsmod_gpu_timer_collect(g_timer, c, timed, nullptr);
-        }
     }
     if (draw.shader.role == WSMOD_LIGHTING_NONE) {
         return nullptr;
@@ -431,13 +427,13 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
+    g_context = immediate;
     // kept, as the device and its immediate context are, for as long as the game runs
     ID3D11DeviceContext1* context1 = wsmod_d3d11_context1(immediate);
     wsmod_lit_copy_device_made(device);
     wsmod_occlusion_passes_device_made(device, context1, &g_settings);
     if (g_log_cost) {
         g_timer = wsmod_gpu_timer_create(device, TIMINGS, "ssao");
-        g_log_cost = g_timer != nullptr;
     }
     wsmod_log("ssao: the game made its D3D11 device; waiting for its lighting shaders");
 }
@@ -449,7 +445,9 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     g_first_lit = 0;
     g_occlusion_fresh = false;
-    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+    const uint64_t now_ms = GetTickCount64();
+    log_cost(now_ms);
+    if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("ssao: %s", g_off_switch.on ? "off (wsmod\\ssao_off is there)" : "on again");
     }
 }

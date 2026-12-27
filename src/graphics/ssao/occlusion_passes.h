@@ -41,7 +41,6 @@ typedef struct {
     ID3D11ShaderResourceView* before; ///< With WSMOD_OCCLUSION_OVER_ADDED_LIGHT: the target from before the light.
     bool plants; ///< Only the grass and shrubs of this round show: they are darkened less, and the alpha, which
                  ///< holds how far each has faded out, is not to darken them.
-    bool sky_only; ///< The sun's and lamps' light gets none of it, so the alpha gets all of it.
 } WSModOcclusionRun;
 
 /// Call once the game has its device; nothing is made yet.

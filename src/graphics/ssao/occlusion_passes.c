@@ -30,7 +30,6 @@ typedef struct {
     ID3D11PixelShader* apply;
     ID3D11PixelShader* direct;
     ID3D11Buffer* settings; // ssao.hlsl's Settings
-    ID3D11Buffer* sky_only; // the same with direct 0: for a round whose lit image could not be copied
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11BlendState* replace_alpha; // the occlusion in that alpha's place
@@ -59,13 +58,11 @@ static void release_texture() {
 /// @return false if the device would not make one of them.
 static bool make_fixed_objects() {
     const float settings[4] = {g_settings.direct}; // Settings, in its order
-    constexpr float sky_only[4] = {};
     static_assert(sizeof settings % 16 == 0, "the settings are a constant buffer: a multiple of 16 bytes");
     const D3D11_BUFFER_DESC settings_desc = {
             .ByteWidth = sizeof settings, .Usage = D3D11_USAGE_IMMUTABLE, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
     const D3D11_SUBRESOURCE_DATA settings_data = {.pSysMem = settings};
-    const D3D11_SUBRESOURCE_DATA sky_only_data = {.pSysMem = sky_only};
 
     D3D11_BLEND_DESC opaque = {};
     opaque.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
@@ -96,7 +93,6 @@ static bool make_fixed_objects() {
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, ssao_direct_ps, sizeof ssao_direct_ps,
             &g_res.direct)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &settings_data, &g_res.settings)) &&
-        SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings_desc, &sky_only_data, &g_res.sky_only)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &opaque, &g_res.opaque)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &multiply_alpha, &g_res.multiply_alpha)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &replace_alpha, &g_res.replace_alpha)) &&
@@ -185,7 +181,7 @@ void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun*
 
     // the finished occlusion (t2) into its target, whose texture may be the normals'
     wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 1, run->sky_only ? &g_res.sky_only : &g_res.settings);
+    ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 1, &g_res.settings);
     wsmod_d3d11_set_targets(c, 1, &run->out, nullptr);
     ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.finished_view);
     if (over_added_light) {

@@ -45,8 +45,7 @@ typedef struct {
     float viewport_y;
     float viewport_width;
     float viewport_height;
-    bool depth_bound; // the pixel shader has a texture in slot 3
-    bool depth_is_buffer; // and it is a depth-stencil texture
+    bool reads_depth_buffer; // the pixel shader has a depth-stencil texture in slot 3
 } WSModRoundDraw;
 
 /// The round in progress. Zeroed: no round.

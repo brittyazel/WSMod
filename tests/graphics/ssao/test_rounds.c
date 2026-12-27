@@ -41,7 +41,7 @@ static WSModRoundDraw lighting(const WSModLightingRole role, const int variant, 
     const WSModRoundDraw draw = {
             .shader = {.role = role, .variant = variant}, .target = target, .target_width = 3440,
             .target_height = 1440, .viewport_x = 0.5f, .viewport_y = 0.5f, .viewport_width = 3440,
-            .viewport_height = 1440, .depth_bound = true, .depth_is_buffer = true,
+            .viewport_height = 1440, .reads_depth_buffer = true,
         };
     return draw;
 }
@@ -61,8 +61,7 @@ static WSModRoundSteps step(WSModRound* round, const WSModRoundDraw draw) {
 /// @return The draw.
 static WSModRoundDraw empty_fill(const uintptr_t target) {
     WSModRoundDraw draw = lighting(WSMOD_LIGHTING_FILL, -1, target);
-    draw.depth_bound = false;
-    draw.depth_is_buffer = false;
+    draw.reads_depth_buffer = false;
     return draw;
 }
 
@@ -188,7 +187,7 @@ static void test_rounds_viewport() {
 static void test_rounds_leftovers() {
     WSModRound round = {};
     WSModRoundDraw leftover = lighting(WSMOD_LIGHTING_FILL, -1, SCENE_A);
-    leftover.depth_is_buffer = false;
+    leftover.reads_depth_buffer = false;
     WSModRoundSteps steps = wsmod_round_step(&round, &leftover);
     CHECK(!steps.decide && !round.decided);
     leftover.shader = shader_of(WSMOD_LIGHTING_POINT, -1);
@@ -213,14 +212,13 @@ static void test_rounds_leftovers() {
 static void test_rounds_water() {
     WSModRound round = {};
     WSModRoundDraw water = lighting(WSMOD_LIGHTING_SUN, 14, SCENE_B);
-    water.depth_is_buffer = false;
+    water.reads_depth_buffer = false;
     WSModRoundSteps steps = wsmod_round_step(&round, &water);
     CHECK(steps.decide && !steps.scene);
 
     memset(&round, 0, sizeof round);
     WSModRoundDraw bare = lighting(WSMOD_LIGHTING_SUN_DEPTH, 49, SCENE_A);
-    bare.depth_bound = false;
-    bare.depth_is_buffer = false;
+    bare.reads_depth_buffer = false;
     steps = wsmod_round_step(&round, &bare);
     CHECK(steps.decide && !steps.scene);
 
