@@ -239,6 +239,7 @@ graphics_sources = files(
     'src/graphics/lod/models_ahead.c',
     'src/graphics/lod/object_types.c',
     'src/graphics/lod/placed_models.c',
+    'src/graphics/lod/outside_only.c',
     'src/graphics/lod/simple_shape.c',
     'src/graphics/lod/simple_shapes.c',
     'src/graphics/lod/stand_in.c',

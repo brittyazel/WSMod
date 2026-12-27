@@ -76,6 +76,8 @@ still at the last one: `turn` counts the kinds that had it, and what was begun f
 - `model_shape` reads models (`.m3`): points, triangles, and the layers of texture each part mixes. `building_shape`
   reads buildings (`.i3`), only the part that is seen from outside, in the look the map says, also those that are placed
   with their furniture (`.dgn`). `model_file` has what both share.
+- `outside_only` takes out of a building what is not seen from any side: made simple, a wall that goes on under a roof
+  came through it.
 - Parts whose material is laid over what is behind it (its way of drawing, at `+0x14` of its record, is above 2: lights,
   webs) are left out. A layer's alpha is only holes if its record says so at `+0x08` (5: it is not).
 - The points of a model with a skeleton are stored as they were fastened to its bones. `model_pose` puts them where the

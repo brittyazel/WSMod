@@ -7,6 +7,7 @@
 
 #include "building_shape.h"
 #include "kept_textures.h"
+#include "outside_only.h"
 
 #include "../../platform/game/game_file.h"
 
@@ -28,6 +29,9 @@ static bool read_building(const WSModGameFile* file, const uint16_t* name, const
     const bool read = outside.bytes &&
         wsmod_building_shape_read(file->bytes, file->size, outside.bytes, outside.size, look, out);
     wsmod_game_file_close(&outside);
+    if (read) {
+        wsmod_outside_only(out);
+    }
     return read;
 }
 
