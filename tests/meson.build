@@ -129,6 +129,8 @@ host_tests = [
     ['asset_names/right_names', 'fixes/asset_names/test_right_names.c',
      files(src / 'fixes/asset_names/right_names.c', src / 'fixes/asset_names/names.c',
            src / 'fixes/asset_names/options.c')],
+    ['flat_water/water_patch', 'fixes/flat_water/test_water_patch.c',
+     files(src / 'fixes/flat_water/water_patch.c', src / 'utils/shader_rewrite.c')],
     ['sky_seams/box_edges', 'fixes/sky_seams/test_box_edges.c',
      files(src / 'fixes/sky_seams/box_edges.c')],
     ['sky_seams/sky_seams', 'fixes/sky_seams/test_sky_seams.c',
@@ -253,7 +255,7 @@ host_tests = [
     ['ssao/rounds', 'graphics/ssao/test_rounds.c',
      files(src / 'graphics/ssao/rounds.c')],
     ['terrain_detail/land_patch', 'graphics/terrain_detail/test_land_patch.c',
-     files(src / 'graphics/terrain_detail/land_patch.c')],
+     files(src / 'graphics/terrain_detail/land_patch.c', src / 'utils/shader_rewrite.c')],
     ['terrain_detail/options', 'graphics/terrain_detail/test_options.c',
      files(src / 'graphics/terrain_detail/options.c')],
     ['url_mapper/options', 'features/url_mapper/test_options.c',
@@ -586,7 +588,7 @@ test_terrain_detail = executable(
     'test_terrain_detail', 'wine/terrain_detail/test_terrain_detail.c', 'support/check.c',
     files(src / 'graphics/terrain_detail/terrain_detail.c',
           src / 'graphics/terrain_detail/land_patch.c', src / 'graphics/terrain_detail/options.c',
-          src / 'utils/dxbc.c', src / 'utils/shader_code.c', src / 'utils/ini.c', src / 'utils/text.c'),
+          src / 'utils/dxbc.c', src / 'utils/shader_code.c', src / 'utils/shader_rewrite.c', src / 'utils/ini.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false
 )

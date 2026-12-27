@@ -62,6 +62,11 @@ typedef struct {
     /// listener that uses it outside these callbacks, or whose own hooks go on changing something, needs this one. On
     /// the thread that makes the device, between frames.
     void (*device_lost)();
+    /// The game is about to have a pixel shader made. May return other bytecode to make it from, from malloc, with its
+    /// size in `changed` (the first listener that returns some wins; it is freed), or nullptr. If the device refuses
+    /// that, the shader is made from the game's. pixel_shader_made is told the game's bytecode either way.
+    /// Can be called on any thread.
+    void* (*change_pixel_shader)(const void* bytecode, SIZE_T size, SIZE_T* changed);
     /// The game made a pixel shader (`shader` is the game's; a listener that keeps it takes its own reference).
     /// Can be called on any thread.
     void (*pixel_shader_made)(ID3D11Device* device, const void* bytecode, SIZE_T size, ID3D11PixelShader* shader);

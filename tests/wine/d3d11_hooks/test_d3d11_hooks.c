@@ -18,6 +18,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /// A stand-in device or context: only a vtable, of which the hooks use a few entries.
@@ -52,6 +53,8 @@ static int g_told_lost;
 static int g_told_draws;
 static int g_told_targets;
 static int g_told_shaders;
+static char g_told_code[16]; // the shader it was told of last
+static char g_made_from[16]; // what Direct3D made the last from
 static int g_told_textures;
 static char g_last_log[512];
 
@@ -136,11 +139,15 @@ static void STDMETHODCALLTYPE get_shader([[maybe_unused]] ID3D11DeviceContext* c
     *shader = nullptr;
 }
 
-static HRESULT STDMETHODCALLTYPE create_pixel_shader([[maybe_unused]] ID3D11Device* device,
-                                                     [[maybe_unused]] const void* bytecode,
-                                                     [[maybe_unused]] const SIZE_T size,
-                                                     [[maybe_unused]] ID3D11ClassLinkage* linkage,
+/// Makes one of anything but "refused". The compiler must not make a copy of it for one caller: that is not hooked.
+[[gnu::noipa]]
+static HRESULT STDMETHODCALLTYPE create_pixel_shader([[maybe_unused]] ID3D11Device* device, const void* bytecode,
+                                                     const SIZE_T size, [[maybe_unused]] ID3D11ClassLinkage* linkage,
                                                      ID3D11PixelShader** shader) {
+    snprintf(g_made_from, sizeof g_made_from, "%.*s", (int)size, (const char*)bytecode);
+    if (strcmp(g_made_from, "refused") == 0) {
+        return E_INVALIDARG;
+    }
     *shader = (ID3D11PixelShader*)&g_shader_object;
     return S_OK;
 }
@@ -247,9 +254,23 @@ static void told_targets([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_
     g_told_targets++;
 }
 
-static void told_shader([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] const void* bytecode,
-                        [[maybe_unused]] const SIZE_T size, [[maybe_unused]] ID3D11PixelShader* shader) {
+static void told_shader([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                        [[maybe_unused]] ID3D11PixelShader* shader) {
     g_told_shaders++;
+    snprintf(g_told_code, sizeof g_told_code, "%.*s", (int)size, (const char*)bytecode);
+}
+
+/// Gives "other" for "one", and what Direct3D refuses for "two".
+static void* change_shader(const void* bytecode, const SIZE_T size, SIZE_T* changed) {
+    const char* other = size != 3 ? nullptr : memcmp(bytecode, "one", 3) == 0 ? "other"
+                                            : memcmp(bytecode, "two", 3) == 0 ? "refused" : nullptr;
+    if (!other) {
+        return nullptr;
+    }
+    *changed = strlen(other);
+    void* code = malloc(*changed);
+    CHECK(code != nullptr);
+    return code ? memcpy(code, other, *changed) : nullptr;
 }
 
 static void told_texture([[maybe_unused]] ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc,
@@ -270,7 +291,7 @@ static const WSModD3D11Listener LISTENER = {
         .before_present = told_present,
     };
 // one without device_lost, as most features are: it must not be called through a null pointer
-static const WSModD3D11Listener PLAIN_LISTENER = {.before_draw = told_draw};
+static const WSModD3D11Listener PLAIN_LISTENER = {.before_draw = told_draw, .change_pixel_shader = change_shader};
 
 /// Makes a device as the game does.
 ///
@@ -296,6 +317,22 @@ static void use(ID3D11Device* device) {
     const D3D11_TEXTURE2D_DESC desc = {.Width = 100, .Height = 100};
     ID3D11Texture2D* texture = nullptr;
     ID3D11Device_CreateTexture2D(device, &desc, nullptr, &texture);
+}
+
+/// A shader is made from what a listener gives in its place, or from the game's if Direct3D refuses that. The listeners
+/// are told of the game's either way, once.
+///
+/// @param device  The device.
+static void test_changed_shaders(ID3D11Device* device) {
+    static const char* const CODES[3] = {"one", "two", "six"};
+    static const char* const MADE_FROM[3] = {"other", "two", "six"};
+    for (size_t i = 0; i < 3; i++) {
+        const int told = g_told_shaders;
+        ID3D11PixelShader* shader = nullptr;
+        CHECK(SUCCEEDED(ID3D11Device_CreatePixelShader(device, CODES[i], 3, nullptr, &shader)) && shader);
+        CHECK(strcmp(g_made_from, MADE_FROM[i]) == 0);
+        CHECK(strcmp(g_told_code, CODES[i]) == 0 && g_told_shaders == told + 1);
+    }
 }
 
 /// A draw the game makes under a predicate (the GPU may skip it): the listeners are told with it off the context, so
@@ -354,6 +391,8 @@ static void test_devices() {
     use(device);
     CHECK(g_drawn == 1 && g_targets_set == 1 && g_texture_width == 100);
     CHECK(g_told_draws == 2 && g_told_targets == 1 && g_told_shaders == 1 && g_told_textures == 1);
+    test_changed_shaders(device);
+    g_told_shaders = 1;
     test_predicate();
     test_frames();
     g_drawn = 1;

@@ -19,6 +19,7 @@
 #include <dxgi.h>
 
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <stdio.h>
 #include <x86intrin.h>
 #include <string.h>
@@ -581,6 +582,31 @@ static void STDMETHODCALLTYPE deferred_draw_indexed_instanced_detour(ID3D11Devic
 // ---------------------------------------------------------------------------------------------------------------
 // the device
 
+/// Makes a pixel shader from what a listener gives in place of the game's bytecode, if one does.
+///
+/// @param device    The device.
+/// @param bytecode  The game's bytecode.
+/// @param size      Its size, in bytes.
+/// @param linkage   Class linkage, passed through.
+/// @param shader    Receives the shader.
+/// @return What CreatePixelShader returned; a failure if there is nothing in its place.
+static HRESULT make_changed_shader(ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                                   ID3D11ClassLinkage* linkage, ID3D11PixelShader** shader) {
+    void* other = nullptr;
+    SIZE_T other_size = 0;
+    for (size_t i = 0; i < g_listener_count && !other; i++) {
+        if (g_listeners[i]->change_pixel_shader) {
+            other = g_listeners[i]->change_pixel_shader(bytecode, size, &other_size);
+        }
+    }
+    if (!other) {
+        return E_FAIL;
+    }
+    const HRESULT hr = g_real_create_pixel_shader(device, other, other_size, linkage, shader);
+    free(other);
+    return hr;
+}
+
 /// Replacement for CreatePixelShader: makes the shader, then, if it was made, tells each listener's pixel_shader_made.
 ///
 /// @param device    The device.
@@ -592,7 +618,10 @@ static void STDMETHODCALLTYPE deferred_draw_indexed_instanced_detour(ID3D11Devic
 static HRESULT STDMETHODCALLTYPE create_pixel_shader_detour(ID3D11Device* device, const void* bytecode,
                                                             const SIZE_T size, ID3D11ClassLinkage* linkage,
                                                             ID3D11PixelShader** shader) {
-    const HRESULT hr = g_real_create_pixel_shader(device, bytecode, size, linkage, shader);
+    HRESULT hr = shader ? make_changed_shader(device, bytecode, size, linkage, shader) : E_FAIL;
+    if (FAILED(hr)) {
+        hr = g_real_create_pixel_shader(device, bytecode, size, linkage, shader);
+    }
     if (FAILED(hr) || !shader || !*shader) {
         return hr;
     }

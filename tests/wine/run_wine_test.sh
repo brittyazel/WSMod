@@ -246,6 +246,7 @@ expect_first_setting "diagnostics.ini default: light_probe starts with enabled =
 expect_first_setting "diagnostics.ini default: time_of_day starts with enabled = no" "$DIAGNOSTICS" time_of_day "enabled = no"
 expect_first_setting "settings.ini default: asset_names starts with enabled = yes" "$SETTINGS" asset_names "enabled = yes"
 expect_first_setting "settings.ini default: sky_seams starts with enabled = yes" "$SETTINGS" sky_seams "enabled = yes"
+expect_first_setting "settings.ini default: flat_water starts with enabled = yes" "$SETTINGS" flat_water "enabled = yes"
 expect "diagnostics.ini has asset_names' debugging key" "$DIAGNOSTICS" "debug_log_missing = no"
 expect_first_setting "settings.ini default: lighting starts with enabled = no" "$SETTINGS" lighting "enabled = no"
 expect_not "settings.ini default: how the light looks is not a setting" "$SETTINGS" "sun_from_sky_percent"
