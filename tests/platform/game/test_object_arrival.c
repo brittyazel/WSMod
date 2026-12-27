@@ -1,4 +1,4 @@
-// test_object_arrival.c - host unit tests of `distance_render`'s `object_arrival`
+// test_object_arrival.c - host unit tests of game/object_arrival
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -6,7 +6,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/distance_render/object_arrival.h"
+#include "platform/game/object_arrival.h"
 
 #include <math.h>
 #include <string.h>

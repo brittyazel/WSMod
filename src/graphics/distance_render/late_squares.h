@@ -10,7 +10,7 @@
 #ifndef WSMOD_DISTANCE_RENDER_LATE_SQUARES_H
 #define WSMOD_DISTANCE_RENDER_LATE_SQUARES_H
 
-#include "object_arrival.h"
+#include "../../platform/game/object_arrival.h"
 
 #include <stddef.h>
 #include <stdint.h>

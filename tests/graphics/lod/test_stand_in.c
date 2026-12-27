@@ -31,6 +31,7 @@ static float g_solid; ///< How solid the game's own objects are.
 static bool g_hidden; ///< Whether something stands before everything.
 static float g_box[2][3]; ///< The last box that was asked about.
 static WSModStandInsDrawn g_drawn;
+static WSModViewpoints g_views; ///< Nobody has moved.
 
 /// Tells it.
 static float solid([[maybe_unused]] const WSModBody* body) {
@@ -51,7 +52,8 @@ static bool hidden(const uint8_t* scene, const float min[3], const float max[3])
 static WSModStandInView ahead() {
     WSModStandInView view = {
             .to_clip = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {}, {0.0f, 0.0f, 1.0f, 0.0f}},
-            .far_m = 2000.0f, .solid = solid, .hidden = hidden, .scene = SCENE, .ready = READY,
+            .far_m = 2000.0f, .landmark_m = 2300.0f, .views = &g_views, .solid = solid, .hidden = hidden,
+            .scene = SCENE, .ready = READY,
         };
     wsmod_view_sides(view.to_clip, &view.sides);
     return view;
@@ -81,6 +83,8 @@ static WSModStandIn object_at(const float x, const float z, const float angle, c
 static size_t choose(const WSModStandInView* view, const WSModStandIn* objects, const size_t count) {
     g_drawn.picture_count = 0;
     g_drawn.simple_count = 0;
+    g_drawn.fading_pictures = 0;
+    g_drawn.fading_simple = 0;
     wsmod_choose_stand_ins(view, objects, count, &g_drawn);
     return g_drawn.picture_count;
 }
@@ -127,7 +131,8 @@ static void test_solid() {
     g_solid = 0.5f;
     CHECK(choose(&view, &object, 1) == 1 && g_drawn.pictures[0].opacity == 1.0f);
     g_solid = 0.75f;
-    CHECK(choose(&view, &object, 1) == 1 && g_drawn.pictures[0].opacity == 0.5f);
+    CHECK(choose(&view, &object, 1) == 0 && g_drawn.fading_pictures == 1); // from the end
+    CHECK(g_drawn.pictures[WSMOD_MOST_PICTURES - 1].opacity == 0.5f);
     g_solid = 1.0f;
     CHECK(choose(&view, &object, 1) == 0);
     g_solid = 0.0f;
@@ -204,7 +209,7 @@ static void test_small_picture() {
     CHECK(g_drawn.pictures[0].part == 0.0f && g_drawn.pictures[0].height == g_drawn.pictures[1].height);
 }
 
-/// What is too small to be missed is not there, and goes little by little.
+/// What is too small to be missed is not there, and nothing is half there while nobody moves.
 static void test_small() {
     const WSModStandInView view = ahead();
     WSModStandIn object = object_at(0.0f, 900.0f, 0.0f, PICTURE);
@@ -213,12 +218,128 @@ static void test_small() {
         away += object.body.centre[c] * object.body.centre[c];
     }
     away = sqrtf(away);
-    object.body.radius = away / 249.0f;
+    object.body.radius = away / 274.0f;
     CHECK(choose(&view, &object, 1) == 1 && g_drawn.pictures[0].opacity == 1.0f);
-    object.body.radius = away / 275.0f;
-    CHECK(choose(&view, &object, 1) == 1 && near(g_drawn.pictures[0].opacity, 0.5f, 0.01f));
-    object.body.radius = away / 301.0f;
-    CHECK(choose(&view, &object, 1) == 0);
+    object.body.radius = away / 276.0f;
+    CHECK(choose(&view, &object, 1) == 0 && g_drawn.fading_pictures == 0);
+}
+
+/// Goes to a place, and says where that was half a second ago.
+///
+/// @param view    How things are seen; its middle is put there.
+/// @param from_z  How far south it was.
+/// @param to_z    And is.
+static void go(WSModStandInView* view, const float from_z, const float to_z) {
+    view->middle[2] = to_z;
+    g_views = (WSModViewpoints){};
+    g_views.before.middle[2] = from_z;
+    g_views.before.eye[2] = from_z;
+    g_views.moved = fabsf(to_z - from_z);
+}
+
+/// What comes to the end of all that is seen is whole or not there while nobody moves; it comes up and goes by time.
+static void test_end() {
+    WSModStandInView view = ahead();
+    const WSModStandIn object = object_at(0.0f, 2100.0f, 0.0f, SIMPLE);
+    const float reached = object.whole[2] - view.far_m; // from here on it is in reach
+    for (int metre = -60; metre <= 60; metre++) {
+        go(&view, reached + (float)metre, reached + (float)metre);
+        (void)choose(&view, &object, 1);
+        CHECK(g_drawn.fading_simple == 0);
+        CHECK(metre == 0 || g_drawn.simple_count == (metre > 0 ? 1 : 0));
+    }
+    // 20 m in the half second, of which it was in reach for the last 5, and then the other way
+    go(&view, reached - 15.0f, reached + 5.0f);
+    (void)choose(&view, &object, 1);
+    CHECK(g_drawn.simple_count == 0 && g_drawn.fading_simple == 1);
+    CHECK(near(g_drawn.simple[WSMOD_MOST_SHAPES - 1].opacity, 0.25f, 0.02f));
+    go(&view, reached + 5.0f, reached - 15.0f);
+    (void)choose(&view, &object, 1);
+    CHECK(g_drawn.fading_simple == 1 && near(g_drawn.simple[WSMOD_MOST_SHAPES - 1].opacity, 0.25f, 0.02f));
+    // its block is not left out as long as any of it is there
+    WSModStandIn one = object;
+    WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
+    wsmod_stand_ins_sort(&one, 1, blocks);
+    bool shows = false;
+    for (size_t b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        shows = shows || wsmod_stand_in_block_shows(&view, &blocks[b]);
+    }
+    CHECK(shows);
+    g_views = (WSModViewpoints){};
+}
+
+/// What touches a larger thing goes by that, as the parts of a tower do, and so does what touches that part; a tree and
+/// what stands by itself do not.
+static void test_parts() {
+    enum { TOWER, SAIL, TIP, TREE, HUT, COUNT };
+    WSModStandIn objects[COUNT] = {
+            object_at(100.0f, 100.0f, 0.0f, SIMPLE), object_at(112.0f, 100.0f, 0.0f, SIMPLE),
+            object_at(122.0f, 100.0f, 0.0f, SIMPLE), object_at(100.0f, 105.0f, 0.0f, PICTURE),
+            object_at(300.0f, 300.0f, 0.0f, SIMPLE),
+        };
+    objects[TOWER].body.radius = 40.0f;
+    objects[SAIL].body.radius = 20.0f;
+    objects[TIP].body.radius = 10.0f;
+    float tower[3];
+    memcpy(tower, objects[TOWER].body.centre, sizeof tower);
+    WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
+    wsmod_stand_ins_sort(objects, COUNT, blocks);
+    size_t with_tower = 0;
+    for (size_t i = 0; i < COUNT; i++) {
+        const WSModStandIn* object = &objects[i];
+        const bool own = memcmp(object->whole, object->body.centre, sizeof tower) == 0;
+        const bool towers = memcmp(object->whole, tower, sizeof tower) == 0;
+        with_tower += object->solid && towers;
+        CHECK(own || (towers && object->solid));
+    }
+    CHECK(with_tower == 3);
+    // so all are there or none is, from wherever they are seen
+    WSModStandInView view = ahead();
+    for (int metre = 0; metre < 60; metre++) {
+        view.middle[0] = 100.0f - 2000.0f + 1.0f * (float)metre;
+        view.middle[2] = 100.0f;
+        size_t parts = 0;
+        for (size_t i = 0; i < COUNT; i++) {
+            WSModStandInView all_round = view;
+            memset(&all_round.sides, 0, sizeof all_round.sides);
+            (void)choose(&all_round, &objects[i], 1);
+            parts += objects[i].body.min[0] < 200.0f && g_drawn.simple_count > 0;
+        }
+        CHECK(parts == 0 || parts == 3);
+    }
+}
+
+/// A tower is seen from further away than the rest and through less haze, with what is part of it; a cliff as high is
+/// not.
+static void test_landmarks() {
+    static const WSModModelReach TOWER = {
+            .min = {-90.0f, 0.0f, -90.0f}, .max = {90.0f, 700.0f, 90.0f}, .high = 700.0f, .wide = 100.0f,
+        };
+    static const WSModModelReach CLIFF = {
+            .min = {-300.0f, 0.0f, -300.0f}, .max = {300.0f, 700.0f, 300.0f}, .high = 700.0f, .wide = 300.0f,
+        };
+    static const WSModModelReach BALCONY = {
+            .min = {-60.0f, 0.0f, -60.0f}, .max = {60.0f, 200.0f, 60.0f}, .high = 200.0f, .wide = 85.0f,
+        };
+    const WSModModelPlace place = {.turn = {0.0f, 0.0f, 0.0f, 1.0f}, .scale = 1.0f, .type = &TYPE};
+    WSModModelPlace beside = place;
+    beside.at[0] = 120.0f;
+    WSModStandIn objects[] = {wsmod_stand_in_at(&place, &TOWER, SIMPLE), wsmod_stand_in_at(&beside, &BALCONY, SIMPLE)};
+    WSModStandIn cliff = wsmod_stand_in_at(&place, &CLIFF, SIMPLE);
+    CHECK(!objects[1].landmark && !cliff.landmark);
+    WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
+    wsmod_stand_ins_sort(objects, 2, blocks);
+    CHECK(objects[0].landmark && objects[1].landmark && blocks[0].landmark);
+    WSModStandInView view = ahead();
+    for (int far = 1950; far <= 2350; far += 10) {
+        view.middle[2] = -(float)far;
+        CHECK(wsmod_stand_in_block_shows(&view, &blocks[0]) == (far <= 2300));
+        (void)choose(&view, objects, 2);
+        CHECK(g_drawn.simple_count == (far <= 2300 ? 2 : 0) && g_drawn.fading_simple == 0);
+        CHECK(far > 2300 || (g_drawn.simple[0].most_haze == 0.8f && g_drawn.simple[1].most_haze == 0.8f));
+        (void)choose(&view, &cliff, 1);
+        CHECK(g_drawn.simple_count == (far <= 2000 ? 1 : 0) && (far > 2000 || g_drawn.simple[0].most_haze == 1.0f));
+    }
 }
 
 /// There are no more than there is room for.
@@ -348,6 +469,9 @@ int main() {
     test_large();
     test_small_picture();
     test_small();
+    test_end();
+    test_parts();
+    test_landmarks();
     test_room_for();
     test_blocks();
     test_block_shows();

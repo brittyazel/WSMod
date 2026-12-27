@@ -30,8 +30,10 @@ SHADERS = [
     ('src/graphics/lod/lod.hlsl', 'src/graphics/lod/lod_shaders.h', [
         ('stand_in_vs', 'vs_4_0', 'lod_stand_in_vs'),
         ('stand_in_ps', 'ps_4_0', 'lod_stand_in_ps'),
+        ('stand_in_depth_ps', 'ps_4_0', 'lod_stand_in_depth_ps'),
         ('simple_vs', 'vs_4_0', 'lod_simple_vs'),
         ('simple_ps', 'ps_4_0', 'lod_simple_ps'),
+        ('simple_depth_ps', 'ps_4_0', 'lod_simple_depth_ps'),
     ]),
     ('src/graphics/lod/model_pictures.hlsl', 'src/graphics/lod/model_pictures_shaders.h', [
         ('picture_vs', 'vs_4_0', 'lod_picture_vs'),

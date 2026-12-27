@@ -181,6 +181,8 @@ void wsmod_stand_ins_choose(WSModStandInView* view, WSModStandInsDrawn* drawn) {
     view->ready = wsmod_kinds_ready();
     drawn->picture_count = 0;
     drawn->simple_count = 0;
+    drawn->fading_pictures = 0;
+    drawn->fading_simple = 0;
     drawn->left_out = 0;
     for (size_t i = 0; i < WSMOD_SQUARES; i++) {
         const Square* square = g_squares[i];

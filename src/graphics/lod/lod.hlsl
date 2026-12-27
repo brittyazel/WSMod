@@ -65,8 +65,8 @@ Pixel stand_in_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
     return result;
 }
 
-// A stand-in, lit as something round.
-float4 stand_in_ps(Pixel pixel) : SV_Target {
+// What a picture has at a pixel, which is left out if that is nothing or behind the detailed world.
+float4 picture_at(Pixel pixel) {
     const float2 across = ddx(pixel.picture.xy);
     const float2 down = ddy(pixel.picture.xy);
     [branch] if (behind_world(pixel.position, 0)) {
@@ -88,14 +88,23 @@ float4 stand_in_ps(Pixel pixel) : SV_Target {
         seen = pictures.SampleGrad(wrapped_smooth, float3(at, number), across, down);
     }
     clip(seen.a - LEAST_COVER);
+    return seen;
+}
 
+// Leaves out what the next does, and only the depth is written.
+void stand_in_depth_ps(Pixel pixel) {
+    picture_at(pixel);
+}
+
+// A stand-in, lit as something round.
+float4 stand_in_ps(Pixel pixel) : SV_Target {
+    const float4 seen = picture_at(pixel);
     const float side = pixel.picture.w * 2 - 1;
     const float front = sqrt(saturate(1 - side * side));
     const float3 normal = normalize(float3(pixel.toward.y * side + pixel.toward.x * front, FACES_UP,
                                            -pixel.toward.x * side + pixel.toward.y * front));
     const float3 color = seen.rgb / seen.a * pixel.tint * 2 * light_on(normal);
-    const float left = land_left(length(pixel.place.xz));
-    return float4(hazy(color, pixel.position, pixel.place), saturate(seen.a * COVER) * pixel.opacity * left);
+    return float4(hazy(color, pixel.position, pixel.place, 1), saturate(seen.a * COVER) * pixel.opacity);
 }
 
 struct SimplePixel {
@@ -106,6 +115,7 @@ struct SimplePixel {
     nointerpolation float opacity : TEXCOORD3;
     nointerpolation float off : TEXCOORD4; // how far the surface can be from the real one's
     nointerpolation float two_sided : TEXCOORD5; // 1 if both sides show
+    nointerpolation float most_haze : TEXCOORD6; // hides so much of it at most
 };
 
 // Turns a direction as an object is turned.
@@ -127,6 +137,7 @@ SimplePixel simple_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
     result.place = at.xyz + at.w * turned(turn, of_shape.xyz);
     result.two_sided = of_shape.w;
     result.off = kind.y;
+    result.most_haze = kind.z;
     result.normal = turned(turn, shapes.Load(corner + 1).xyz);
     result.color = shapes.Load(corner + 2).rgb * tint.rgb * 2;
     result.opacity = tint.a;
@@ -136,16 +147,29 @@ SimplePixel simple_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
     return result;
 }
 
-// A simple shape, lit as it lies. The side of a surface that faces in is not drawn, as the game does not: at the
-// outline it showed through as dark specks. Where the real one is there already that is seen, not both by turns.
+// Whether a pixel of a simple shape is left out. The side of a surface that faces in is not drawn, as the game does
+// not: at the outline it showed through as dark specks. Where the real one is there already that is seen, not both by
+// turns.
 //
 // clockwise  The corners go round with the clock, as seen: this is the side that faces in.
+bool left_out(SimplePixel pixel, bool clockwise) {
+    return (clockwise && pixel.two_sided == 0) || behind_world(pixel.position, pixel.off);
+}
+
+// Leaves out what the next does, and only the depth is written.
+void simple_depth_ps(SimplePixel pixel, bool clockwise : SV_IsFrontFace) {
+    if (left_out(pixel, clockwise)) {
+        discard;
+    }
+}
+
+// A simple shape, lit as it lies.
 float4 simple_ps(SimplePixel pixel, bool clockwise : SV_IsFrontFace) : SV_Target {
-    [branch] if ((clockwise && pixel.two_sided == 0) || behind_world(pixel.position, pixel.off)) {
+    [branch] if (left_out(pixel, clockwise)) {
         discard;
         return 0;
     }
     const float3 facing = clockwise ? -pixel.normal : pixel.normal;
     const float3 color = pixel.color * light_on(normalize(facing));
-    return float4(hazy(color, pixel.position, pixel.place), pixel.opacity * land_left(length(pixel.place.xz)));
+    return float4(hazy(color, pixel.position, pixel.place, pixel.most_haze), pixel.opacity);
 }

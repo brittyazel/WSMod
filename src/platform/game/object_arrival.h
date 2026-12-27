@@ -10,10 +10,10 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#ifndef WSMOD_DISTANCE_RENDER_OBJECT_ARRIVAL_H
-#define WSMOD_DISTANCE_RENDER_OBJECT_ARRIVAL_H
+#ifndef WSMOD_GAME_OBJECT_ARRIVAL_H
+#define WSMOD_GAME_OBJECT_ARRIVAL_H
 
-#include "../../platform/game/object_solid.h"
+#include "object_solid.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -58,6 +58,22 @@ void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now);
 /// @param body  It.
 /// @return The distance.
 [[nodiscard]] float wsmod_centre_distance(const WSModViewpoint* view, const WSModBody* body);
+
+/// Call to learn for how much of the last ARRIVAL_MS a thing was in reach, if it came nearer or went away evenly.
+///
+/// @param now     How far it is.
+/// @param before  How far it was then.
+/// @param reach   Up to where it is in reach.
+/// @return The share, 0 to 1.
+[[nodiscard]] float wsmod_share_in_reach(float now, float before, float reach);
+
+/// Call to learn whether a thing is taken for part of another: what looks like one thing is often several to the game,
+/// with nothing that says so.
+///
+/// @param body   It.
+/// @param whole  The other.
+/// @return True if it touches it, and is smaller, but not by much.
+[[nodiscard]] bool wsmod_body_is_part(const WSModBody* body, const WSModBody* whole);
 
 /// Call to learn how solid a thing is.
 ///

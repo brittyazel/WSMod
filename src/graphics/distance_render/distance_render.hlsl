@@ -132,7 +132,7 @@ float4 land(float4 position, float3 place, float3 across, float3 down) {
     const float3 seen = in_light(normal);
     const float3 light = sky_light(seen) * WSMOD_MATERIAL_SKY +
         sun.rgb * saturate(dot(seen, to_sun.xyz)) * WSMOD_MATERIAL_SUN;
-    return float4(hazy(earth.rgb * light, position, place), earth.a * land_left(length(way)));
+    return float4(hazy(earth.rgb * light, position, place, 1), earth.a * land_left(length(way)));
 }
 
 // The height at a place relative to the middle that is a whole number of heights in the world, relative to it too.

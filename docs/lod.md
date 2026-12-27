@@ -100,13 +100,25 @@ are left. The textures become a colour of each point.
 
 `stand_in` chooses, first by blocks: those that are too far, outside the picture or hidden (`game/scene_view`, which
 `occlusion_cull` answers) are left out. Then one by one: an object is drawn if it is in the picture, not too small to be
-missed (nearer than 300 of its radii), and as far as the game does not draw it itself (`game/object_solid`), so that one
-goes as the other comes. The game draws nothing of a square of 32 m before all that stands on it is loaded, which
-whoever travels fast is ahead of: until then the stand-in stays, however near. To ask for each object whether it is
-hidden costs more than it saves.
+missed (nearer than 275 of its radii), not past the end of what is seen (1900 m), and as far as the game does not draw
+it itself (`game/object_solid`), so that one goes as the other comes. The game draws nothing of a square of 32 m before
+all that stands on it is loaded, which whoever travels fast is ahead of: until then the stand-in stays, however near. To
+ask for each object whether it is hidden costs more than it saves.
+
+What comes into reach at that end, or by its size, comes up in half a second, and goes in as long
+(`game/object_arrival`, as `distance_render` has the game's own objects do): so whoever stands still has everything
+whole. By distance, over the last 250 m, a tower stood there half gone, with the sky behind it showing through. What
+touches a larger thing goes by the middle of that (`find_wholes`, as the squares are read, within each), or half a
+building would be there.
+
+A tower or a spire, over 300 m high and half as high again as wide, is a landmark. It is seen up to 2250 m away, as far
+as the squares around are sure to be there, and the haze hides at most 80% of it: with all of it hidden it was a flat
+patch that did not have the colour of the sky behind it. Cliffs and crater walls look and end as the land they stand in.
 
 `stand_in_drawing` draws them on the land (`game/far_view`), in two draws: all simple shapes as they lie, then all
-pictures, upright and facing the camera, tested against the land's depth and the world's.
+pictures, upright and facing the camera, tested against the land's depth and the world's. Those that are coming or going
+are drawn after them: first their depths, then only what is nearest at each pixel, or the parts of one thing would show
+through each other.
 
 ## Tests
 

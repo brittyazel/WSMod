@@ -41,6 +41,7 @@ static ID3D11Buffer* g_constants;
 static ID3D11Buffer* g_patches;
 static ID3D11Buffer* g_corners; ///< Which corners a patch's triangles have.
 static ID3D11SamplerState* g_samplers[2];
+static ID3D11BlendState* g_no_light; ///< Writes none.
 static ID3D11DepthStencilState* g_nearest; ///< Draws what is nearer, and writes its depth.
 static ID3D11DepthStencilState* g_same; ///< Draws what has the depth that is there.
 static ID3D11BlendState* g_blending; ///< Over what is there; the alpha is 1 where the land is whole.
@@ -130,6 +131,10 @@ static HRESULT make_states(ID3D11Device* device) {
     blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     if (SUCCEEDED(hr)) {
         hr = ID3D11Device_CreateBlendState(device, &blend, &g_blending);
+    }
+    const D3D11_BLEND_DESC no_light = {};
+    if (SUCCEEDED(hr)) {
+        hr = ID3D11Device_CreateBlendState(device, &no_light, &g_no_light);
     }
     return hr;
 }
@@ -290,6 +295,7 @@ static void draw_passes(const WSModLandDrawing* drawing) {
 
     const WSModFarView view = {
             .context = g_context, .scene = drawing->scene, .constants = &drawing->constants, .nearest = g_nearest,
+            .same = g_same, .over = g_blending, .nothing = g_no_light,
         };
     wsmod_far_view_drawn(&view);
 

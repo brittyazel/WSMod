@@ -2,7 +2,9 @@
 //
 // A solid object is drawn as a simple shape, where and as it stands. Any other is a flat picture that stands upright
 // and faces the camera. There is one of its kind from each of WSMOD_PICTURE_SIDES sides, and the one nearest to how it
-// is seen is taken. While the game's own model is there the picture is not. Pure C (host-testable).
+// is seen is taken. While the game's own model is there the picture is not. What comes into reach or leaves it, at the
+// end of what is seen or by its size, does so in half a second (game/object_arrival): nothing stays half there, or the
+// sky would be seen through it. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -13,6 +15,7 @@
 #include "lod_sizes.h"
 #include "placed_models.h"
 
+#include "../../platform/game/object_arrival.h"
 #include "../../platform/game/object_solid.h"
 #include "../../utils/view_sides.h"
 
@@ -31,6 +34,7 @@ typedef struct {
 /// An object in the world.
 typedef struct {
     WSModBody body; ///< The room it takes.
+    float whole[3]; ///< The centre of what it is part of, or its own: they come and go together.
     float foot[3]; ///< Where its picture's lower edge has its middle.
     float height; ///< How high its picture is, in metres...
     float half; ///< ...and half how wide.
@@ -44,6 +48,7 @@ typedef struct {
     uint32_t slot; ///< The first of its kind's, among all pictures or all simple shapes (forms).
     uint16_t slots; ///< How many follow each other.
     bool solid; ///< They are simple shapes.
+    bool landmark; ///< It is, or is part of, a tower that is seen from further away than all else.
 } WSModStandIn;
 
 /// One that is drawn, as lod.hlsl reads it.
@@ -68,7 +73,8 @@ typedef struct {
     float opacity;
     float shape; ///< Its place among the simple shapes.
     float off; ///< How far its surface can be from the real one's, in metres.
-    float unused[2];
+    float most_haze; ///< How much of it the haze hides at most, 0 to 1.
+    float unused;
 } WSModSimpleDrawn;
 static_assert(sizeof(WSModSimpleDrawn) == WSMOD_SIMPLE_DRAWN_ROWS * 4 * sizeof(float));
 
@@ -77,10 +83,13 @@ static_assert(sizeof(WSModSimpleDrawn) == WSMOD_SIMPLE_DRAWN_ROWS * 4 * sizeof(f
 #define WSMOD_MOST_PICTURES 8192
 #define WSMOD_MOST_SHAPES 32768
 
-/// Those that are drawn.
+/// Those that are drawn. The whole ones are from the first place on, and those that come up or go from behind the last
+/// one down: they are drawn after all others, in another way.
 typedef struct {
     size_t picture_count;
     size_t simple_count;
+    size_t fading_pictures;
+    size_t fading_simple;
     size_t left_out; ///< How many objects there was no room for.
     WSModStandInDrawn pictures[WSMOD_MOST_PICTURES];
     WSModSimpleDrawn simple[WSMOD_MOST_SHAPES];
@@ -99,7 +108,9 @@ typedef struct {
     float middle[3]; ///< What places are relative to.
     float eye[3]; ///< The camera, relative to the middle.
     float to_clip[4][4]; ///< From a place relative to the middle to the screen.
-    float far_m; ///< No model further than this from the middle, along the ground, is drawn.
+    float far_m; ///< Nothing that has its middle further than this from ours, along the ground, is drawn.
+    float landmark_m; ///< The same for landmarks.
+    const WSModViewpoints* views; ///< Where they were seen from until now.
     WSModObjectSolid* solid; ///< Tells how solid the game draws an object itself.
     WSModStandInHidden* hidden;
     const uint8_t* scene; ///< Handed to it.
@@ -129,11 +140,14 @@ typedef struct {
 typedef struct {
     float min[3]; ///< The room they and their stand-ins take together, in the world.
     float max[3];
+    float whole_min[2]; ///< Where what they are part of has its middles, along the ground.
+    float whole_max[2];
+    bool landmark; ///< Some are.
     size_t first; ///< Among the square's.
     size_t count;
 } WSModStandInBlock;
 
-/// Call to sort a square's objects into blocks.
+/// Call to sort a square's objects into blocks, and to find which are part of others.
 ///
 /// @param objects  The objects; their order changes.
 /// @param count    How many.

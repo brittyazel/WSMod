@@ -96,13 +96,24 @@ float wsmod_centre_distance(const WSModViewpoint* view, const WSModBody* body) {
     return apart(body->centre, view->eye);
 }
 
-/// For how much of the way from one distance to another a thing was in reach.
-///
-/// @param now     How far it is.
-/// @param before  How far it was ARRIVAL_MS ago.
-/// @param reach   Up to where it is in reach.
-/// @return The share, 0 to 1.
-static float share_in_reach(const float now, const float before, const float reach) {
+/// How much larger than its part a thing can be: the crates in a tower's yard come up by themselves.
+static constexpr float MOST_TIMES_LARGER = 3.0f;
+
+/// By their sizes, and whether their boxes touch.
+bool wsmod_body_is_part(const WSModBody* body, const WSModBody* whole) {
+    if (whole->radius <= body->radius || whole->radius > body->radius * MOST_TIMES_LARGER) {
+        return false;
+    }
+    for (size_t i = 0; i < 3; i++) {
+        if (body->min[i] > whole->max[i] || whole->min[i] > body->max[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// The part of the way between the two distances that is within reach.
+float wsmod_share_in_reach(const float now, const float before, const float reach) {
     const float nearest = now < before ? now : before;
     const float farthest = now < before ? before : now;
     if (farthest <= reach) {
@@ -121,10 +132,10 @@ float wsmod_arrival(const WSModViewpoints* views, const WSModBody* body, const f
     }
     float solid = 1.0f;
     if (edge + views->moved > edge_reach_m) {
-        solid = share_in_reach(edge, wsmod_edge_distance(&views->before, body), edge_reach_m);
+        solid = wsmod_share_in_reach(edge, wsmod_edge_distance(&views->before, body), edge_reach_m);
     }
     if (centre + views->moved > centre_reach_m) {
-        const float by_size = share_in_reach(centre, wsmod_centre_distance(&views->before, body), centre_reach_m);
+        const float by_size = wsmod_share_in_reach(centre, wsmod_centre_distance(&views->before, body), centre_reach_m);
         solid = by_size < solid ? by_size : solid;
     }
     return solid;

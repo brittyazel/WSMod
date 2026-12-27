@@ -20,6 +20,7 @@
 
 #include <string.h>
 
+static const WSModViewpoints VIEWS = {}; ///< Nobody moves.
 static const WSModSquare NOWHERE = {}; ///< Which square it is does not matter.
 
 /// How many objects a square's file has: the file is their number. More than there is room for at first.
@@ -157,7 +158,8 @@ static bool in_sight([[maybe_unused]] const uint8_t* scene, [[maybe_unused]] con
 static size_t choose() {
     static WSModStandInsDrawn drawn;
     WSModStandInView view = {
-            .to_clip = {{1.0f}, {0.0f, 1.0f}, {0.0f}, {0.0f, 0.0f, 0.0f, 1e6f}}, .far_m = 2048.0f, .solid = not_there,
+            .to_clip = {{1.0f}, {0.0f, 1.0f}, {0.0f}, {0.0f, 0.0f, 0.0f, 1e6f}}, .views = &VIEWS,
+            .far_m = 2048.0f, .landmark_m = 2048.0f, .solid = not_there,
             .hidden = in_sight,
         };
     wsmod_view_sides(view.to_clip, &view.sides);

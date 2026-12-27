@@ -12,7 +12,7 @@
 #ifndef WSMOD_DISTANCE_RENDER_OBJECT_REACH_H
 #define WSMOD_DISTANCE_RENDER_OBJECT_REACH_H
 
-#include "object_arrival.h"
+#include "../../platform/game/object_arrival.h"
 
 /// From how far things are drawn.
 typedef struct {

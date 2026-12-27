@@ -47,10 +47,13 @@ typedef struct {
     const uint8_t* scene; ///< The world's scene, for wsmod_scene_view_box_hidden.
     const WSModFarConstants* constants;
     ID3D11DepthStencilState* nearest; ///< Draws what is nearer than that depth, and writes its own; not bound yet.
+    ID3D11DepthStencilState* same; ///< Draws what has that depth: only the nearest, once all have written theirs.
+    ID3D11BlendState* over; ///< What is bound: by the alpha, over what is there.
+    ID3D11BlendState* nothing; ///< Leaves the light as it is, to write depths alone.
 } WSModFarView;
 
 /// Draws there. The shaders, the index buffer, the depth state and textures from WSMOD_FAR_FREE_TEXTURES on can be
-/// changed; everything else is to be left as it is.
+/// changed; everything else is to be left as it is, and `over` bound again.
 ///
 /// @param view  What there is.
 typedef void WSModFarDraw(const WSModFarView* view);

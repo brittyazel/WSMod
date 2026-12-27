@@ -8,23 +8,12 @@
 #include <math.h>
 #include <stddef.h>
 
-/// How much larger than its part a thing can be: the crates in a tower's yard come up by themselves.
-static constexpr float MOST_TIMES_LARGER = 3.0f;
-/// And how large at most: larger ones are the landscape's own pieces.
+/// How large what a thing is part of can be: larger ones are the landscape's own pieces.
 static constexpr float LARGEST_RADIUS_M = 100.0f;
 
-/// By their sizes, and whether their boxes touch.
+/// But for the largest.
 bool wsmod_reach_is_part(const WSModBody* body, const WSModBody* whole) {
-    if (whole->radius <= body->radius || whole->radius > LARGEST_RADIUS_M ||
-        whole->radius > body->radius * MOST_TIMES_LARGER) {
-        return false;
-    }
-    for (size_t i = 0; i < 3; i++) {
-        if (body->min[i] > whole->max[i] || whole->min[i] > body->max[i]) {
-            return false;
-        }
-    }
-    return true;
+    return whole->radius <= LARGEST_RADIUS_M && wsmod_body_is_part(body, whole);
 }
 
 /// How far the edge of what a thing is part of can be behind its own at most: that touches it, so its edge is no

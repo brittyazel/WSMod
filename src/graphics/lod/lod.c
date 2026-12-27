@@ -10,6 +10,7 @@
 #include "stand_ins.h"
 
 #include "../../core/job_system.h"
+#include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/far_view.h"
@@ -17,6 +18,7 @@
 #include "../../platform/game/loading_screen.h"
 #include "../../platform/game/map_sizes.h"
 #include "../../platform/game/map_squares.h"
+#include "../../platform/game/object_arrival.h"
 #include "../../platform/game/object_solid.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/log.h"
@@ -46,22 +48,37 @@ static bool g_can_draw; ///< All is there to draw with.
 static constexpr float ANOTHER_SIZE = 0.1f;
 static constexpr uint64_t STAYS_MS = 1000;
 
+/// How far away the last ones are, in metres, by the middle of each: most of the land is still there under them. It
+/// fades into the sky from 1800 to 2048 m (far_view.hlsl), and an object that did the same would be a ghost for as long
+/// as the player stands there.
+static constexpr float FURTHEST_M = 1900.0f;
+/// And the last landmarks. The squares they are on are there up to four and a half away, whichever way that is; a
+/// little less, as a square goes by where an object is put and this by its middle.
+static constexpr float LANDMARKS_M = 4.5f * WSMOD_SQUARE_M - 54.0f;
+
 /// Draws the stand-ins, once the far land is drawn (see WSModFarDraw).
 ///
 /// @param land  What they are drawn on.
 static void draw(const WSModFarView* land) {
     static WSModStandInsDrawn drawn; // 2.5 MB, only the thread's that renders
+    static WSModViewpoints views;
     if (!g_can_draw || g_off_switch.on) {
         return;
     }
     WSModStandInView view = {
-            .far_m = WSMOD_LAND_END_M, .solid = wsmod_object_solid, .hidden = wsmod_scene_view_box_hidden,
-            .scene = land->scene,
+            .far_m = FURTHEST_M, .landmark_m = LANDMARKS_M, .views = &views, .solid = wsmod_object_solid,
+            .hidden = wsmod_scene_view_box_hidden, .scene = land->scene,
         };
     memcpy(view.middle, land->constants->middle, sizeof view.middle);
     memcpy(view.eye, land->constants->eye, sizeof view.eye);
     memcpy(view.to_clip, land->constants->to_clip, sizeof view.to_clip);
     wsmod_view_sides(view.to_clip, &view.sides);
+    WSModViewpoint now = {.at_ms = wsmod_clock_ms(wsmod_clock_ticks())};
+    for (size_t c = 0; c < 3; c++) {
+        now.middle[c] = view.middle[c];
+        now.eye[c] = view.middle[c] + view.eye[c];
+    }
+    wsmod_viewpoints_note(&views, &now);
     wsmod_stand_ins_choose(&view, &drawn);
     static bool said;
     if (drawn.left_out > 0 && !said) {

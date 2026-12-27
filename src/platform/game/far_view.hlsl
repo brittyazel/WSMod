@@ -48,12 +48,13 @@ float3 sky_light(float3 n) {
 // longer than that along the ground.
 //
 // place  Where it is, relative to the middle.
-float3 hazy(float3 color, float4 position, float3 place) {
+// most   How much of it the haze hides at most, 0 to 1.
+float3 hazy(float3 color, float4 position, float3 place, float most) {
     const float2 in_sky = (position.xy - 0.5) * to_picture.xy + to_picture.zw;
     const float4 behind = sky_picture.SampleLevel(wrapped_smooth, in_sky, 0);
     const float through = length(place - eye.xyz);
     const float thin = saturate((1 - exp2(-(through * through + through) * haze.x * behind.a)) * haze.y);
-    return lerp(color, behind.rgb, thin);
+    return lerp(color, behind.rgb, min(thin, most));
 }
 
 // A direction in the light's space.
