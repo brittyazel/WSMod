@@ -158,6 +158,8 @@ host_tests = [
      files(src / 'graphics/distance_render/land_ranges.c', src / 'platform/game/land_squares.c')],
     ['distance_render/land_pictures', 'graphics/distance_render/test_land_pictures.c',
      files(src / 'graphics/distance_render/land_pictures.c', src / 'utils/bc1.c')],
+    ['distance_render/late_squares', 'graphics/distance_render/test_late_squares.c',
+     files(src / 'graphics/distance_render/late_squares.c')],
     ['distance_render/object_arrival', 'graphics/distance_render/test_object_arrival.c',
      files(src / 'graphics/distance_render/object_arrival.c')],
     ['distance_render/object_reach', 'graphics/distance_render/test_object_reach.c',

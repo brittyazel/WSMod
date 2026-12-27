@@ -194,6 +194,7 @@ graphics_sources = files(
     'src/graphics/distance_render/land_pictures.c',
     'src/graphics/distance_render/land_ranges.c',
     'src/graphics/distance_render/land_textures.c',
+    'src/graphics/distance_render/late_squares.c',
     'src/graphics/distance_render/object_arrival.c',
     'src/graphics/distance_render/object_list.c',
     'src/graphics/distance_render/object_reach.c',

@@ -5,6 +5,7 @@
 
 #include "object_list.h"
 
+#include "late_squares.h"
 #include "object_reach.h"
 
 #include "../../platform/clock.h"
@@ -53,12 +54,12 @@ static constexpr size_t SCENE_HIDDEN_BY_GROUND = 0x354;
 static constexpr size_t SCENE_LOADED = 0x88c;
 static constexpr size_t SCENE_TABLE_SIZE = 0x89c;
 static constexpr size_t SCENE_TABLE = 0x8e0;
-static constexpr float SQUARE_M = 32.0f;
-static constexpr float MIDDLE_SQUARE = 1024.0f; ///< The column, and the row, that begins in the middle of the world.
+/// Its first square that is not finished: not all that stands on it is loaded.
+static constexpr size_t SCENE_LATE_SQUARES = 0x8f8;
 
 /// A square: its box; what a thing's top must reach to be seen over the ground (the least, and how much a metre above
-/// and below the camera counts); where the list has the link to it, and its link to the next; and its loading (a
-/// pointer, nullptr: it is ready).
+/// and below the camera counts); where the list has the link to it, and its link to the next; its column and row; and
+/// where the list of those not finished has the link to it (nullptr: it is finished), and its link to the next.
 static constexpr size_t SQUARE_MIN = 0x100;
 static constexpr size_t SQUARE_MAX = 0x110;
 static constexpr size_t SQUARE_SEEN_FROM = 0x510;
@@ -66,7 +67,10 @@ static constexpr size_t SQUARE_ABOVE = 0x514;
 static constexpr size_t SQUARE_BELOW = 0x518;
 static constexpr size_t SQUARE_LISTED_BY = 0x588;
 static constexpr size_t SQUARE_NEXT = 0x590;
-static constexpr size_t SQUARE_LOADING = 0x5b8;
+static constexpr size_t SQUARE_COLUMN = 0x08;
+static constexpr size_t SQUARE_ROW = 0x0c;
+static constexpr size_t SQUARE_LATE_BY = 0x5b8;
+static constexpr size_t SQUARE_NEXT_LATE = 0x5c0;
 
 /// A thing: its own solidity, in two; the sphere around it; its box; the top of the box things are in view by; whether
 /// it is out of doors (0: no); and its links as a square's.
@@ -115,6 +119,8 @@ static bool g_installed;
 /// job that lists things for the same view. Empty in between, as squares are let go then.
 static const uint8_t* g_squares_behind[1024];
 static size_t g_behind_count;
+/// The squares that were not finished when they were last listed. Only the main thread uses these.
+static WSModLateSquares g_late;
 
 /// What a thing is part of, as it was looked up. Only the job that lists things uses these. The thing is never read
 /// through this: another may be in its place by now.
@@ -214,7 +220,7 @@ static const uint8_t* find_square(const uint8_t* scene, const int32_t column, co
     }
     const size_t index = (size_t)(row % size[1]) * (size_t)size[0] + (size_t)(column % size[0]);
     const uint8_t* square = wsmod_pointer_at(table + index * sizeof(void*));
-    return square && !wsmod_pointer_at(square + SQUARE_LOADING) ? square : nullptr;
+    return square && !wsmod_pointer_at(square + SQUARE_LATE_BY) ? square : nullptr;
 }
 
 /// The first of a square's links to the things on it.
@@ -234,10 +240,10 @@ static const uint8_t* first_link(const uint8_t* square) {
 /// @param whole  Receives that of what it is part of, or its own.
 static void look_up(const uint8_t* scene, const uint8_t* thing, const WSModBody* body, WSModBody* whole) {
     *whole = *body;
-    const int32_t west = (int32_t)(body->min[0] / SQUARE_M + MIDDLE_SQUARE);
-    const int32_t east = (int32_t)(body->max[0] / SQUARE_M + MIDDLE_SQUARE);
-    const int32_t north = (int32_t)(body->min[2] / SQUARE_M + MIDDLE_SQUARE);
-    const int32_t south = (int32_t)(body->max[2] / SQUARE_M + MIDDLE_SQUARE);
+    const int32_t west = (int32_t)(body->min[0] / WSMOD_GROUND_SQUARE_M + (float)WSMOD_GROUND_MIDDLE);
+    const int32_t east = (int32_t)(body->max[0] / WSMOD_GROUND_SQUARE_M + (float)WSMOD_GROUND_MIDDLE);
+    const int32_t north = (int32_t)(body->min[2] / WSMOD_GROUND_SQUARE_M + (float)WSMOD_GROUND_MIDDLE);
+    const int32_t south = (int32_t)(body->max[2] / WSMOD_GROUND_SQUARE_M + (float)WSMOD_GROUND_MIDDLE);
     if (east - west >= MOST_SQUARES || south - north >= MOST_SQUARES) {
         return;
     }
@@ -444,6 +450,17 @@ static void add_parts_behind(uint8_t* scene) {
     g_behind_count = 0;
 }
 
+/// Notes the squares that are not finished, right after the game has finished what it could.
+///
+/// @param scene  The scene.
+static void note_late(const uint8_t* scene) {
+    wsmod_late_squares_clear(&g_late);
+    const uint8_t* square = wsmod_pointer_at(scene + SCENE_LATE_SQUARES);
+    for (; square; square = wsmod_pointer_at(square + SQUARE_NEXT_LATE)) {
+        wsmod_late_squares_add(&g_late, count_at(square, SQUARE_COLUMN), count_at(square, SQUARE_ROW));
+    }
+}
+
 /// Replacement for FUN_140359e70 (see ListSquares): has more listed, so that they are readied, and takes those behind
 /// the view distance off again.
 ///
@@ -459,6 +476,7 @@ static void list_squares_detour(uint8_t* scene) {
     memcpy(scene + SCENE_VIEW_DISTANCE, &listed_m, sizeof listed_m);
     g_real_list_squares(scene);
     memcpy(scene + SCENE_VIEW_DISTANCE, &view_m, sizeof view_m);
+    note_late(scene);
 
     WSModViewpoint from = {};
     memcpy(from.middle, scene + WSMOD_SCENE_MIDDLE, sizeof from.middle);
@@ -479,13 +497,15 @@ static void list_squares_detour(uint8_t* scene) {
     }
 }
 
-/// How solid the game draws a thing at least (see WSModObjectSolid), by the reach of the last frame. While things come
-/// and go as the game has it that is not known, and it is taken not to be there.
+/// How solid the game draws a thing at least (see WSModObjectSolid), by the reach of the last frame, and not at all
+/// before a square it is on is finished. While things come and go as the game has it that is not known, and it is taken
+/// not to be there.
 ///
 /// @param body  The room it takes.
 /// @return It.
 static float solid_of(const WSModBody* body) {
-    return g_scene ? wsmod_reach_surely(&g_reach, &g_views, body) : 0.0f;
+    const float solid = g_scene ? wsmod_reach_surely(&g_reach, &g_views, body) : 0.0f;
+    return solid > 0.0f && wsmod_late_squares_has(&g_late, &g_views.now, g_reach.view_m, body) ? solid : 0.0f;
 }
 
 /// Checks the bytes, then hooks them.

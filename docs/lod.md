@@ -99,7 +99,9 @@ are left. The textures become a colour of each point.
 `stand_in` chooses, first by blocks: those that are too far, outside the picture or hidden (`game/scene_view`, which
 `occlusion_cull` answers) are left out. Then one by one: an object is drawn if it is in the picture, not too small to be
 missed (nearer than 300 of its radii), and as far as the game does not draw it itself (`game/object_solid`), so that one
-goes as the other comes. To ask for each object whether it is hidden costs more than it saves.
+goes as the other comes. The game draws nothing of a square of 32 m before all that stands on it is loaded, which
+whoever travels fast is ahead of: until then the stand-in stays, however near. To ask for each object whether it is
+hidden costs more than it saves.
 
 `stand_in_drawing` draws them on the land (`game/far_view`), in two draws: all simple shapes as they lie, then all
 pictures, upright and facing the camera, tested against the land's depth and the world's.
