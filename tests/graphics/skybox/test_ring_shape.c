@@ -59,7 +59,7 @@ alignas(8) static uint8_t g_points[POINTS][24];
 alignas(8) static uint8_t g_geometry[0x100];
 alignas(8) static uint8_t g_data[0x300];
 alignas(8) static uint8_t g_resource[0x100];
-static uint16_t g_name[64];
+alignas(64) static uint16_t g_name[64]; ///< Names are read in whole pieces of 64 bytes.
 
 /// A lopsided band, painted on one half, as the game's is.
 static void fill() {

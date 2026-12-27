@@ -31,7 +31,7 @@ bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) 
 enum { MODELS = 400 };
 alignas(8) static uint8_t g_models[MODELS][0x100];
 alignas(8) static uint8_t g_resources[MODELS][0x20];
-static uint16_t g_names[MODELS][64];
+alignas(64) static uint16_t g_names[MODELS][64]; ///< Names are read in whole pieces of 64 bytes.
 
 /// Makes a model.
 ///

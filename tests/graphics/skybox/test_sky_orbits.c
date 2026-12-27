@@ -164,7 +164,7 @@ static float g_sunlight[2][4] = {{0.1f, 0.1f, 0.1f, 1.0f}, {0.4f, 0.4f, 0.4f, 1.
 alignas(8) static uint8_t g_places[MODELS][0x20];
 alignas(8) static uint8_t g_models[MODELS][0x400];
 alignas(8) static uint8_t g_resources[MODELS][0x20];
-static uint16_t g_names[MODELS][64];
+alignas(64) static uint16_t g_names[MODELS][64]; ///< Names are read in whole pieces of 64 bytes.
 
 /// Writes a pointer.
 ///
