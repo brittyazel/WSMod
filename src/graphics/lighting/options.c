@@ -8,15 +8,15 @@
 #include <stdio.h>
 #include <string.h>
 
-const char* const WSMOD_LIGHTING_KEYS[] = {"debug_show_clipped", "debug_tune", nullptr};
+const char* const WSMOD_LIGHTING_KEYS[] = {"debug_tune", nullptr};
 
 /// The keys of the file debug_tune reads.
 static const char* const TUNE_KEYS[] = {
         "sun_from_sky_percent", "moon_saturation_percent", "sky_brightness_percent", "sky_haze_percent",
         "keep_hue_percent", "sun_shine_percent", "room_to_shade_percent",
         "room_glow_start_percent", "ground_most_percent",
-        "lamp_most_percent", "lamp_least_percent", "lamp_reach_percent", "highlight_start_percent",
-        "bloom_limit_percent", nullptr
+        "lamp_most_percent", "lamp_least_percent", "lamp_reach_percent", "bloom_limit_percent",
+        nullptr
     };
 
 /// The longest text debug_tune reads, with its header, in bytes.
@@ -58,14 +58,11 @@ static bool read_settings(const WSModIniSection* section, WSModLightingOptions* 
                                &out->lamp_least_percent, err, err_size) &&
         wsmod_ini_section_uint(section, "lamp_reach_percent", WSMOD_LIGHTING_MIN_LAMP_REACH_PERCENT,
                                WSMOD_LIGHTING_MAX_LAMP_REACH_PERCENT, &out->lamp_reach_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "highlight_start_percent", WSMOD_LIGHTING_MIN_HIGHLIGHT_START_PERCENT,
-                               WSMOD_LIGHTING_MAX_HIGHLIGHT_START_PERCENT, &out->highlight_start_percent, err,
-                               err_size) &&
         wsmod_ini_section_uint(section, "bloom_limit_percent", WSMOD_LIGHTING_MIN_BLOOM_LIMIT_PERCENT,
                                WSMOD_LIGHTING_MAX_BLOOM_LIMIT_PERCENT, &out->bloom_limit_percent, err, err_size);
 }
 
-/// The light's values are fixed; only the debugging keys are read, stopping at the first bad one.
+/// The light's values are fixed; only the debugging key is read.
 bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOptions* out, char* err,
                                  const size_t err_size) {
     memset(out, 0, sizeof *out);
@@ -81,10 +78,8 @@ bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOp
     out->lamp_most_percent = WSMOD_LIGHTING_DEFAULT_LAMP_MOST_PERCENT;
     out->lamp_least_percent = WSMOD_LIGHTING_DEFAULT_LAMP_LEAST_PERCENT;
     out->lamp_reach_percent = WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT;
-    out->highlight_start_percent = WSMOD_LIGHTING_DEFAULT_HIGHLIGHT_START_PERCENT;
     out->bloom_limit_percent = WSMOD_LIGHTING_DEFAULT_BLOOM_LIMIT_PERCENT;
-    return wsmod_ini_section_flag(section, "debug_show_clipped", &out->debug_show_clipped, err, err_size) &&
-        wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
+    return wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
 }
 
 /// Puts the section's header before the text and reads it as settings.ini is. A key it does not know is a mistake, as
@@ -131,17 +126,14 @@ WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
     return balance;
 }
 
-/// Percentages become shares of white. A start of 100 becomes one no colour reaches: the curve has no room at 1.
+/// Percentages become shares of white.
 WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, const bool original,
                                                 const float day) {
     WSModLightingConstants constants = {
-            .highlight_start = NO_LIMIT, .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
+            .light_limit = 1.0f, .bloom_limit = 1.0f, .sky_brightness = 1.0f,
         };
     if (original) {
         return constants;
-    }
-    if (options->highlight_start_percent < WSMOD_LIGHTING_MAX_HIGHLIGHT_START_PERCENT) {
-        constants.highlight_start = (float)options->highlight_start_percent / 100.0f;
     }
     constants.light_limit = NO_LIMIT;
     constants.bloom_limit = (float)options->bloom_limit_percent / 100.0f;

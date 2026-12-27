@@ -2,9 +2,9 @@
 // (Downsample1_2PS#1) again, and the sky's
 //
 // The light target is 16-bit float here, so what it holds can be brighter than 1. WorldPS works out the final picture
-// from it: these do what the game's two variants do, with the brightest colours rolled off below 1 rather than cut off
-// there. The result is still cut off at 1 as an 8-bit target did, since the picture goes into one of the light targets
-// too and later passes blend onto it. The _show ones paint the pixels whose light 8 bits would have cut off.
+// from it: these do what the game's two variants do, and leave colours past white some of their hue. The result is
+// still cut off at 1 as an 8-bit target did, since the picture goes into one of the light targets too and later passes
+// blend onto it.
 //
 // Compiled ahead of time into lighting_shaders.h by tools/build_shaders.py.
 //
@@ -34,18 +34,15 @@ cbuffer world : register(b0) {
 
 // the feature's settings, laid out as WSModLightingConstants, in a slot none of the game's shaders use
 cbuffer settings : register(b12) {
-    float highlight_start; // colours whose brightest channel is above this are rolled off
     float light_limit; // the light is cut off at this before the bloom is added
     float bloom_limit; // the brightest light the bloom is given, 1 to 4
     float sky_brightness; // what a sky as bright as white is multiplied by at this hour: 1 at night
-    float keep_hue; // how much of its hue a colour above highlight_start keeps, 0 to 1
-    float3 not_used;
+    float keep_hue; // how much of its hue a colour past white keeps, 0 to 1
 };
 
-// the roll-off reaches 1 at this brightness
-static const float ROLL_OFF_END = 8.0;
-// a colour keeps its hue up to this brightness, and is white at ROLL_OFF_END
+// a colour past white keeps some of its hue up to the first brightness, and has none of it left at the second
 static const float WHITENING_START = 2.0;
+static const float WHITENING_END = 8.0;
 // the brightest light the bloom's 8-bit pictures can hold: their alpha is (brightness - 1) / 3
 static const float BLOOM_MOST = 4.0;
 
@@ -53,23 +50,12 @@ static const float BLOOM_MOST = 4.0;
 static const float PALE_FROM = 0.2;
 static const float PALE_FULL = 0.7;
 
-// above this, 8 bits would have rounded down to white (half a step of 1/255 above it)
-static const float WHITE = 1.0 + 0.5 / 255.0;
-
 // what the vertex shader (DefaultVS) hands on, in the order the game's has it
 struct Input {
     float4 position : SV_Position;
     float4 color : COLOR;
     float2 uv : TEXCOORD;
 };
-
-// whether a channel is infinite or not a number: every exponent bit set
-//
-// @param rgb  The colour.
-// @return True if one is.
-bool is_invalid(float3 rgb) {
-    return any((asuint(rgb) & 0x7f800000) == 0x7f800000);
-}
 
 // a colour's brightest channel
 //
@@ -96,37 +82,19 @@ float3 grade(float3 light, float2 uv) {
     return color * gain;
 }
 
-// a brightness rolled off: up to highlight_start it is left as it is, above it follows a curve that starts with the
-// slope of 1 and reaches 1 at ROLL_OFF_END
+// a colour past white brought back to it
 //
-// @param brightness  It.
-// @return It, at most 1 if highlight_start is below 1.
-float3 level_off(float3 brightness) {
-    const float range = max(1 - highlight_start, 1e-4);
-    const float end = (ROLL_OFF_END - highlight_start) / range;
-    const float3 above = clamp((brightness - highlight_start) / range, 0, end);
-    const float3 rolled = highlight_start + range * above * (1 + above / (end * end)) / (1 + above);
-    return brightness <= highlight_start ? brightness : rolled;
-}
-
-// a colour with its brightest part rolled off, so that what would be cut off at 1 keeps its shading
-//
-// Each channel levels off by itself: on ground lit past white the red is at its end, and the green and blue still tell
+// Each channel is cut off by itself: on ground lit past white the red is at its end, and the green and blue still tell
 // one stone from the next, as in the game. All three scaled as one keep the hue, but with it everything that bright is
 // one colour: red ground in an evening's sun was a flat orange. keep_hue is how much of that is mixed in. The very
 // brightest colours go to white.
 //
 // @param color  The graded colour, not cut off.
-// @return The colour, its brightest channel at most 1 if highlight_start is below 1.
-float3 roll_off(float3 color) {
+// @return The colour, its brightest channel at most 1.
+float3 within_white(float3 color) {
     const float brightness = brightest(color);
-    if (brightness <= highlight_start) {
-        return color;
-    }
-    const float rolled = level_off(brightness).x;
-    const float whitening = smoothstep(WHITENING_START, ROLL_OFF_END, brightness);
-    const float3 as_one = lerp(color * (rolled / brightness), rolled, whitening);
-    return lerp(level_off(color), as_one, keep_hue);
+    const float3 as_one = lerp(color / max(brightness, 1), 1, smoothstep(WHITENING_START, WHITENING_END, brightness));
+    return lerp(min(color, 1), as_one, keep_hue);
 }
 
 // a colour through the grading table, which is 16 texels a side: 0 and 1 are the middles of its end texels
@@ -144,28 +112,6 @@ float3 look_up(float3 color) {
 // @return The pixel.
 float4 finish(float3 color, float alpha) {
     return saturate(float4(pow(abs(color), gamma_power), alpha));
-}
-
-// the picture with a pixel painted by how much of its light 8 bits would have cut off
-//
-// @param picture  The finished pixel.
-// @param light    Its light.
-// @return The pixel, painted if it is brighter than white or not a number.
-float4 paint(float4 picture, float3 light) {
-    const float brightness = brightest(light);
-    float3 mark = float3(1, 1, 0);
-    if (is_invalid(light)) {
-        mark = float3(0, 1, 1);
-    } else if (brightness <= WHITE) {
-        return picture;
-    } else if (brightness > 4) {
-        mark = float3(1, 0, 1);
-    } else if (brightness > 2) {
-        mark = float3(1, 0, 0);
-    } else if (brightness > 1.25) {
-        mark = float3(1, 0.5, 0);
-    }
-    return float4(lerp(picture.rgb, mark, 0.75), picture.a);
 }
 
 // Downsample1_2PS#1, the bloom's first step: the light at half size, its colour up to 1 and what it is times that in
@@ -208,7 +154,7 @@ float4 sky_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Target {
 // @return The pixel.
 float4 world_ps(Input input) : SV_Target {
     const float4 light = light_texture.Sample(light_sampler, input.uv);
-    return finish(roll_off(grade(light.rgb, input.uv)), light.a);
+    return finish(within_white(grade(light.rgb, input.uv)), light.a);
 }
 
 // WorldPS#1, with a grading table
@@ -217,23 +163,5 @@ float4 world_ps(Input input) : SV_Target {
 // @return The pixel.
 float4 world_graded_ps(Input input) : SV_Target {
     const float4 light = light_texture.Sample(light_sampler, input.uv);
-    return finish(look_up(roll_off(grade(light.rgb, input.uv))), light.a);
-}
-
-// world_ps, painted
-//
-// @param input  From the vertex shader.
-// @return The pixel.
-float4 world_show_ps(Input input) : SV_Target {
-    const float4 light = light_texture.Sample(light_sampler, input.uv);
-    return paint(finish(roll_off(grade(light.rgb, input.uv)), light.a), light.rgb);
-}
-
-// world_graded_ps, painted
-//
-// @param input  From the vertex shader.
-// @return The pixel.
-float4 world_graded_show_ps(Input input) : SV_Target {
-    const float4 light = light_texture.Sample(light_sampler, input.uv);
-    return paint(finish(look_up(roll_off(grade(light.rgb, input.uv))), light.a), light.rgb);
+    return finish(look_up(within_white(grade(light.rgb, input.uv))), light.a);
 }

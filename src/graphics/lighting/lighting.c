@@ -61,12 +61,10 @@ static const uint8_t SKY_CHECKSUMS[SHADER_COUNT - SHADER_SKY][WSMOD_DXBC_CHECKSU
 // shaders use (they use 0 to 3 and 13). In 13 it was the colour DefaultPS clears a picture to: portraits were lit on
 // top of it and came out white
 static constexpr UINT SETTINGS_SLOT = 12;
-static_assert(sizeof(WSModLightingConstants) == 32, "lighting.hlsl's `settings` is eight floats");
+static_assert(sizeof(WSModLightingConstants) == 16, "lighting.hlsl's `settings` is four floats");
 
 // while this file is there the lights are the game's and the picture is cut off as its own is, to compare
 #define OFF_SWITCH_PATH "wsmod\\lighting_off"
-// while this one is there the lamps are
-#define LAMPS_SWITCH_PATH "wsmod\\lighting_lamps_off"
 // while this one is there rooms glow as in the game
 #define ROOM_GLOW_SWITCH_PATH "wsmod\\lighting_room_glow_off"
 
@@ -77,7 +75,6 @@ static ID3D11Buffer* g_settings; // the constants for g_in_use, at g_day
 static float g_day; // how much of a day it is in them
 static ID3D11Buffer* g_original; // the constants for the game's own picture
 static WSModFileSwitch g_off_switch;
-static WSModFileSwitch g_lamps_switch; // the lamps alone
 static WSModFileSwitch g_room_glow_switch; // the glow in rooms alone
 static bool g_in_world; // the player's character is in the world: not the login or the character screen
 
@@ -136,12 +133,7 @@ static ID3D11Buffer* make_constants(ID3D11Device* device, const bool original) {
 /// outside the world: the character screen is lit by strong coloured lamps close by, which made faces a flat pink when
 /// they were made stronger.
 static void set_lights() {
-    WSModLightBalance balance = wsmod_lighting_balance(&g_in_use);
-    if (g_lamps_switch.on) {
-        balance.lamp_most = 1.0f;
-        balance.lamp_least = 1.0f;
-        balance.lamp_reach = 1.0f;
-    }
+    const WSModLightBalance balance = wsmod_lighting_balance(&g_in_use);
     const bool ours = g_in_world && !g_off_switch.on;
     wsmod_game_lights_set(ours ? &balance : nullptr);
     const bool glow_ours = ours && !g_room_glow_switch.on;
@@ -169,11 +161,6 @@ static void frame_lit(ID3D11DeviceContext* c) {
         wsmod_log("lighting: %s", g_off_switch.on
                       ? "off, the light is the game's (" OFF_SWITCH_PATH " is there)"
                       : "back on");
-        set_lights();
-    }
-    if (wsmod_file_switch_changed(&g_lamps_switch, now_ms)) {
-        wsmod_log("lighting: %s", g_lamps_switch.on ? "lamps are the game's (" LAMPS_SWITCH_PATH " is there)"
-                                                    : "lamps are ours again");
         set_lights();
     }
     if (wsmod_file_switch_changed(&g_room_glow_switch, now_ms)) {
@@ -272,7 +259,8 @@ static void make_shader(ID3D11Device* device, const GameShader which, const void
     }
 }
 
-/// When the game makes its device: the constants, our shaders (the ones that paint, with debug_show_clipped). Without the constants no shader is made: they would read a start of 0 and dim everything.
+/// When the game makes its device: the constants and our shaders. Without the constants no shader is made: they would
+/// read a limit of 0 and leave everything black.
 ///
 /// @param device     The game's device.
 /// @param immediate  Not used.
@@ -283,14 +271,8 @@ static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceConte
         make_shader(device, SHADER_BLOOM, lighting_bloom_ps, sizeof lighting_bloom_ps);
         make_shader(device, SHADER_SKY, lighting_sky_ps, sizeof lighting_sky_ps);
         make_shader(device, SHADER_SKY_HAZE, lighting_sky_haze_ps, sizeof lighting_sky_haze_ps);
-        if (g_options.debug_show_clipped) {
-            make_shader(device, SHADER_WORLD, lighting_world_show_ps, sizeof lighting_world_show_ps);
-            make_shader(device, SHADER_WORLD_GRADED, lighting_world_graded_show_ps,
-                        sizeof lighting_world_graded_show_ps);
-        } else {
-            make_shader(device, SHADER_WORLD, lighting_world_ps, sizeof lighting_world_ps);
-            make_shader(device, SHADER_WORLD_GRADED, lighting_world_graded_ps, sizeof lighting_world_graded_ps);
-        }
+        make_shader(device, SHADER_WORLD, lighting_world_ps, sizeof lighting_world_ps);
+        make_shader(device, SHADER_WORLD_GRADED, lighting_world_graded_ps, sizeof lighting_world_graded_ps);
     }
 }
 
@@ -333,7 +315,6 @@ static void apply(const WSModIniSection* settings) {
     }
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
-    (void)wsmod_file_switch_init(&g_lamps_switch, LAMPS_SWITCH_PATH);
     (void)wsmod_file_switch_init(&g_room_glow_switch, ROOM_GLOW_SWITCH_PATH);
     g_in_use = g_options;
     if (!wsmod_d3d11_listen("lighting", &LISTENER) || !wsmod_light_targets_install()) {
@@ -348,9 +329,8 @@ static void apply(const WSModIniSection* settings) {
     if (wsmod_room_glow_install()) {
         wsmod_log("lighting: light glows in rooms from %u%% of what it takes outdoors on", g_options.room_glow_start_percent);
     }
-    wsmod_log("lighting: on, colours above %u%% of white rolled off, bloom from light up to %u%% of white%s%s",
-              g_options.highlight_start_percent, g_options.bloom_limit_percent,
-              g_options.debug_show_clipped ? ", debug_show_clipped (yellow, orange, red, magenta: light cut off)" : "",
+    wsmod_log("lighting: on, colours past white keep %u%% of their hue, bloom from light up to %u%% of white%s",
+              g_options.keep_hue_percent, g_options.bloom_limit_percent,
               g_options.debug_tune ? ", debug_tune (wsmod\\lighting_tune.txt)" : "");
 }
 
