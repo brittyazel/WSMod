@@ -16,6 +16,7 @@
 #include "../../platform/game/image.h"
 #include "../../platform/game/outdoor_light.h"
 #include "../../platform/game/render_stage.h"
+#include "../../platform/game/renderer_layout.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/sky_light.h"
 #include "../../platform/game/world.h"
@@ -43,7 +44,6 @@ static constexpr uint32_t DRAW_FAR_LAND_RVA = 0x362750;
 typedef void PlaceInSky(const void* helper, void* picture, float place[4]);
 static constexpr uint32_t PLACE_IN_SKY_RVA = 0x262570;
 #define PLACE_IN_SKY_START "48 89 5C 24 08 57 48 83 EC 40 49 8B D8 48 8B F9 48 85 D2 0F 84 0A 01 00"
-static constexpr uint32_t HELPER_POINTER_RVA = 0xc65688;
 
 /// Where a scene's block of light has the sky's picture (a pointer), and the scene the room the camera is in.
 static constexpr size_t BLOCK_SKY_PICTURE = 0x300;
@@ -268,7 +268,7 @@ static void haze_laid() {
 
 /// Checks the game's code, then hooks it.
 bool wsmod_far_land_install() {
-    g_helper = wsmod_game_image_rva_to_ptr(HELPER_POINTER_RVA, sizeof(void*));
+    g_helper = wsmod_game_image_rva_to_ptr(WSMOD_RENDERER_HELPER_POINTER_RVA, sizeof(void*));
     if (!g_helper || !wsmod_game_image_matches_pattern(DRAW_FAR_LAND_RVA, DRAW_FAR_LAND_START) ||
         !wsmod_game_image_matches_pattern(PLACE_IN_SKY_RVA, PLACE_IN_SKY_START)) {
         wsmod_log("distance_render: the far land's code is not the build this knows: it stays the game's");

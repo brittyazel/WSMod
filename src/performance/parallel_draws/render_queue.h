@@ -1,24 +1,13 @@
-// render_queue - the main scene's and the shadow map's model passes, recorded on the recorders
+// render_queue - the main scene's and the shadow map's passes of models and buildings, recorded
 //
-// The game draws its models (and much else) through a render queue: FUN_1407c2170(queue, pass, mask) (build 16042)
-// sorts a pass's items, groups consecutive items with the same handler into batches and calls the handler's draw
-// once per batch. This hooks the runner and six handlers' draws. While the runner draws a recorded pass, each batch
-// is only noted, with a copy of its items; after it, the models' and buildings' batches are shared out among the
-// recorders (by weight: items + 6 a batch, 13 for a building's), recorded and played back:
-//   - pass 0 of the main scene (the call returning to RVA 0x360368): in the runner's order, each run of the models'
-//     and buildings' batches recorded and played back, the other handlers' batches (and a model batch that draws into
-//     targets of its own, the model draw's offscreen branch, and a building still being loaded) drawn here in their
-//     places between the runs;
-//   - pass 0 of the shadow map's view (returning to 0x361395): whose result does not depend on the order of its draws
-//     (depth only, the nearest wins), so all its models' and buildings' batches, wherever they are, with the others
-//     drawn here first. It is not sorted either (wsmod_pass_run_game_unsorted), which saves the main thread ~1.1 ms a
-//     frame in a city.
-// Otherwise, too few to share out, or when a listener needs the pass on the immediate context, all are drawn here as
-// before. A batch is given the batch before it (its `previous`) only when that was drawn just before it on the same
-// context; otherwise it is drawn as the first of its pass and sets everything. With debug_log_passes every runner
-// call is counted (pass_census), and the two recorded passes' time is split into its pieces every 10 seconds: the
-// check of their handlers, the game's runner and its sort, the batches drawn here, and the models' recording and
-// playback.
+// The game draws its models (and much else) through a render queue, which its runner (FUN_1407c2170, build 16042) draws
+// a pass at a time. This draws two of the passes in the runner's place (game/pass_run), by the call that runs them:
+//   - pass 0 of the main scene (returning to RVA 0x360368), whose order is kept;
+//   - pass 0 of the shadow map's view (returning to 0x361395), whose result does not depend on the order of its draws.
+// The runner runs with the batches only noted (batches); those that can go on another thread (recordable) are then
+// shared out among the recorders by weight, recorded and played back, and the others are drawn here. Too few to share
+// out, or when a listener of d3d11/hooks needs the pass on the immediate context, all are drawn here. Every other pass
+// is left to the game. debug_log_passes counts every pass (pass_census) and splits the time of the two (pass_pieces).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

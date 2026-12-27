@@ -35,10 +35,7 @@ static constexpr size_t PAD_TO_MINIMUM = 0x1a70;
 static constexpr size_t TEXTURE_VIEWS = 0x1e30;
 static constexpr size_t SAMPLERS = 0x1ef8;
 static constexpr size_t VIEW_AND_SAMPLER_COUNT = 20;
-static constexpr size_t SHADERS[] = {0x1ff0, 0x2008, 0x2018, 0x2028};
-/// The three maps of D3D11 state objects (rasterizer, depth-stencil, blend), each a 0x28-byte header.
-static constexpr size_t STATE_MAPS[WSMOD_RENDERER_STATE_MAP_COUNT] = WSMOD_RENDERER_STATE_MAPS;
-static constexpr size_t STATE_MAP_SIZE = WSMOD_RENDERER_STATE_MAP_SIZE;
+static constexpr size_t SHADERS[] = {0x1ff0, WSMOD_RENDERER_DEFAULT_VS, 0x2018, 0x2028};
 
 /// AddRef or Release of a counted game object.
 typedef void CountMethod(void* object);
@@ -379,14 +376,14 @@ void wsmod_renderer_copy_add_counts(void* renderer, const uint32_t growth[WSMOD_
 
 /// Copies the three 0x28-byte map headers one way or the other.
 void wsmod_renderer_copy_sync_maps(WSModRendererCopy* copy, void* renderer, const WSModMapsDirection direction) {
-    for (size_t i = 0; i < sizeof STATE_MAPS / sizeof STATE_MAPS[0]; i++) {
-        uint8_t* ours = copy->object + STATE_MAPS[i];
-        uint8_t* theirs = (uint8_t*)renderer + STATE_MAPS[i];
+    for (size_t i = 0; i < WSMOD_RENDERER_STATE_MAP_COUNT; i++) {
+        uint8_t* ours = copy->object + WSMOD_RENDERER_STATE_MAPS[i];
+        uint8_t* theirs = (uint8_t*)renderer + WSMOD_RENDERER_STATE_MAPS[i];
         if (direction == WSMOD_MAPS_TO_COPY) {
-            memcpy(ours, theirs, STATE_MAP_SIZE);
+            memcpy(ours, theirs, WSMOD_RENDERER_STATE_MAP_SIZE);
         }
         else {
-            memcpy(theirs, ours, STATE_MAP_SIZE);
+            memcpy(theirs, ours, WSMOD_RENDERER_STATE_MAP_SIZE);
         }
     }
 }

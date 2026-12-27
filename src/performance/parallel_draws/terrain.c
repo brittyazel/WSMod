@@ -6,6 +6,7 @@
 #include "terrain.h"
 
 #include "game_renderer.h"
+#include "readiness.h"
 #include "record_cost.h"
 #include "recorders.h"
 #include "work_plan.h"
@@ -147,18 +148,18 @@ static void record_terrain(const uint8_t* scene) {
     WSModForkReport report;
     if (!wsmod_recorders_fork(g_call_count, recorders, record_tiles, nullptr, nullptr, WSMOD_FORK_ORDERED_PIECES,
                               &report)) {
-        wsmod_game_renderer_give_up("a command list of the terrain could not be finished");
+        wsmod_readiness_give_up("a command list of the terrain could not be finished");
     }
     wsmod_record_cost_add(&g_cost, &report);
 }
 
-/// Replacement for the terrain loop: once a frame asks game_renderer whether to record; if so, runs the loop with the
+/// Replacement for the terrain loop: once a frame asks readiness whether to record; if so, runs the loop with the
 /// tile draws only noted, then records and plays them back.
 ///
 /// @param scene  The scene whose tiles it draws.
 /// @return The game's loop's result (an HRESULT).
 static int32_t terrain_loop_detour(uint8_t* scene) {
-    if (!wsmod_game_renderer_frame()) {
+    if (!wsmod_readiness_frame()) {
         return g_real_terrain_loop(scene);
     }
     g_call_count = 0;

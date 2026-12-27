@@ -21,7 +21,7 @@ extern const char* const WSMOD_PARALLEL_DRAWS_KEYS[];
 /// The settings read from the [parallel_draws] section.
 typedef struct {
     bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
-    uint32_t threads; ///< Otherwise: how many threads record, the main thread counted (1: it alone).
+    uint32_t threads; ///< Otherwise: how many threads record, the main thread counted (1: nothing is recorded).
     bool debug_log_cost; ///< Log the time recording and playing back takes.
     bool debug_log_passes; ///< Log the render queue's passes: their time, items and handlers.
 } WSModParallelDrawsOptions;
@@ -29,15 +29,15 @@ typedef struct {
 /// The comment written above the [parallel_draws] line in a new settings.ini.
 #define WSMOD_PARALLEL_DRAWS_DESCRIPTION \
     "# Experimental, on by default. The game sends every draw to the graphics card from its main thread, which\n" \
-    "# is what limits the frame rate. This records the draws of the terrain, of the scene's models and of the\n" \
-    "# shadow map on several threads at once into command lists, which the main thread then only plays back.\n" \
+    "# is what limits the frame rate. This records the draws of the terrain, of the scene's models and buildings\n" \
+    "# and of the shadow map on several threads at once into command lists, which the main thread then plays back.\n" \
     "# Creating the file wsmod\\parallel_draws_off in the game folder turns it off while the game runs (deleting\n" \
     "# it turns it back on), to compare.\n"
 
 /// The text of the [parallel_draws] section for a new settings.ini, without the [parallel_draws] line. It reads
 /// back as the defaults; a test checks that.
 #define WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS \
-    "# how many threads record, the main thread counted (1 = the main thread alone; auto = as many as the\n" \
+    "# how many threads record, the main thread counted (1 = nothing is recorded; auto = as many as the\n" \
     "# game's job system has workers: job_workers' workers, or one per logical CPU when job_workers is off;\n" \
     "# with 8, the main thread and 7 more). A larger number is capped at the logical CPUs, at most " \
     WSMOD_INI_TEXT(WSMOD_JOB_SYSTEM_MAX_THREADS) "\n" \

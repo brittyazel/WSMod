@@ -9,6 +9,7 @@
 #include "game_locks.h"
 #include "game_renderer.h"
 #include "options.h"
+#include "readiness.h"
 #include "recorders.h"
 #include "render_queue.h"
 #include "state_maps.h"
@@ -58,7 +59,8 @@ static void apply(const WSModIniSection* settings) {
     const uint32_t recorders = wsmod_job_system_threads(options.threads_auto, options.threads,
                                                         wsmod_process_logical_cpus());
     const uint32_t threads = recorders - 1; // the main thread is one of them
-    wsmod_game_renderer_install(threads);
+    wsmod_game_renderer_install();
+    wsmod_readiness_install(threads);
     if (!wsmod_stack_watch_access_violations("parallel_draws", is_recording_crash)) {
         wsmod_log("parallel_draws: could not watch for crashes (they would not be logged)");
     }
@@ -79,7 +81,8 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_log("parallel_draws: hooked the terrain loop and the render queue; recording starts with the first frame "
-              "(%u threads besides the main one), the models' once their draw's static data is set up", threads);
+              "(%u threads besides the main one), the models and buildings once their draws' static data is set up",
+              threads);
 }
 
 /// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.

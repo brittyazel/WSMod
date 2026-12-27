@@ -1,13 +1,6 @@
-// game_renderer - the game's renderer object as parallel_draws uses it: finding it, its lock, whether draws can be
-// recorded now, and the off switch
+// game_renderer - the game's renderer object as parallel_draws reaches it: the object, its context and its lock
 //
-// The renderer (C_140b61270 at PTR_140c65670, build 16042) is made after the game starts. On the first frame that
-// finds it, this checks it is the D3D11 one this knows, that it binds constants at offsets and that its device can
-// give recorded draws their constants (D3D11 feature support), makes the router and the recorders, and swaps the
-// renderer's vtable for the router's. From then on each frame (the terrain loop, which runs once a frame) asks
-// whether to record; the file wsmod\parallel_draws_off in the game folder puts the
-// renderer's own vtable back while it is there. When something cannot be made, a command list cannot be finished,
-// or the game makes a new device, the feature gives up for good and the game draws as before.
+// The renderer is C_140b61270 at PTR_140c65670 (build 16042; game/renderer_layout). The game makes it after it starts.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -27,20 +20,7 @@
 [[nodiscard]] bool wsmod_game_renderer_known();
 
 /// Call once, from the feature's apply, after wsmod_game_renderer_known.
-///
-/// @param threads  How many threads record besides the main thread.
-void wsmod_game_renderer_install(uint32_t threads);
-
-/// Call once a frame, on the thread that renders (from the terrain loop): gets ready the first time it can and checks
-/// the off switch.
-///
-/// @return Whether the frame's draws may be recorded.
-[[nodiscard]] bool wsmod_game_renderer_frame();
-
-/// Call to ask whether draws may be recorded now (ready, not switched off, not given up).
-///
-/// @return True if they may.
-[[nodiscard]] bool wsmod_game_renderer_recording();
+void wsmod_game_renderer_install();
 
 /// Call to get the game's renderer object.
 ///
@@ -67,10 +47,5 @@ void wsmod_game_renderer_lock(void** holder);
 ///
 /// @param holder  What wsmod_game_renderer_lock gave.
 void wsmod_game_renderer_unlock(void** holder);
-
-/// Call when recording cannot go on: puts the renderer's own vtable back and records nothing more.
-///
-/// @param why  For the log: what went wrong.
-void wsmod_game_renderer_give_up(const char* why);
 
 #endif

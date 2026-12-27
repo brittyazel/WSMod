@@ -15,7 +15,7 @@
 //                                     a push or pop on a copy corrupts the game's (render_queue keeps the batches that
 //                                     would on the thread that renders)
 //   +0x0008-+0x18c0  the base class   copied, as is; the draws read it. Within it:
-//     +0x0470-+0x0488  running counts six uint32_t totals every draw adds to (draws, primitives and the like). A
+//     +0x0470-+0x0488  running counts six uint32_t totals of the triangle lists drawn (renderer_layout.h). A
 //                                     later pass reads them: carried back after playback, the game's renderer gets
 //                                     what each copy's counts grew by (wsmod_renderer_copy_count_growth, _add_counts).
 //                                     Without it the main scene's models came out black.
@@ -48,37 +48,14 @@
 #ifndef WSMOD_PARALLEL_DRAWS_RENDERER_COPY_H
 #define WSMOD_PARALLEL_DRAWS_RENDERER_COPY_H
 
+#include "../../platform/game/renderer_layout.h"
+
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11_1.h>
 
 #include <stddef.h>
 #include <stdint.h>
-
-/// The renderer object's size and its methods.
-#define WSMOD_RENDERER_SIZE 0x21e0u
-#define WSMOD_RENDERER_SLOTS 95u
-/// The D3D11 renderer's vtable (C_140b61270), as an RVA.
-#define WSMOD_RENDERER_VTABLE_RVA 0xb61270u
-/// The three maps of D3D11 state objects in the renderer (rasterizer, depth-stencil, blend: the state flush's dirty
-/// bits 1, 2 and 4), each a header of WSMOD_RENDERER_STATE_MAP_SIZE bytes: an initializer for an array of
-/// WSMOD_RENDERER_STATE_MAP_COUNT offsets.
-#define WSMOD_RENDERER_STATE_MAPS {0x1c38u, 0x1ca0u, 0x1df0u}
-#define WSMOD_RENDERER_STATE_MAP_COUNT 3u
-#define WSMOD_RENDERER_STATE_MAP_SIZE 0x28u
-
-/// Fields of the renderer object.
-#define WSMOD_RENDERER_DEVICE 0x18c0u ///< ID3D11Device*
-#define WSMOD_RENDERER_CONTEXT 0x18d0u ///< ID3D11DeviceContext*: the immediate context
-#define WSMOD_RENDERER_CONTEXT1 0x18d8u ///< ID3D11DeviceContext1*: the same context
-#define WSMOD_RENDERER_LOCK 0x18e0u ///< its lock: owner thread, count, waiters, event (4 x 8 bytes)
-#define WSMOD_RENDERER_CBUFFER_OFFSETS 0x1924u ///< int: constants are bound at offsets (*SetConstantBuffers1)
-#define WSMOD_RENDERER_CBUFFER_REBIND 0x1940u ///< int: 0 = unbind a slot before binding it at an offset
-/// Six uint32_t running counts that every draw adds to (+0x470 to +0x488: totals of draws, primitives and the like).
-/// A later pass reads them: when the recorded draws were missing from the game's renderer's counts, the models of
-/// the main scene came out black.
-#define WSMOD_RENDERER_COUNTS_AT 0x470u
-#define WSMOD_RENDERER_COUNTS 6u
 
 /// A copy.
 typedef struct WSModRendererCopy WSModRendererCopy;
