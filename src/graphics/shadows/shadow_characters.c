@@ -110,7 +110,7 @@ static struct {
 
 /// The matrix from the world to clip space the game's map was drawn with.
 static float g_map_clip[4][4];
-static bool g_map_clip_known;
+static bool g_map_clip_known; ///< It is that of the map as it is now.
 /// Only what is around the player is being rendered, in a frame that uses the game's map again.
 static bool g_alone;
 
@@ -227,12 +227,30 @@ static void see_large(const uint8_t* model, const float min[3], const float max[
     wsmod_sinking_see(&g_sinking, model, place[1]);
 }
 
+/// Logs, once each, that there was no room for all characters or their items, or for all large things.
+///
+/// @param too_many  There were more characters than have room.
+static void note_limits(const bool too_many) {
+    static bool said_items;
+    static bool said_things;
+    if (!said_items && (too_many || g_items.full || g_flyers.full)) {
+        said_items = true;
+        wsmod_log("shadows: more characters around the player than there is room for (%zu, of %zu parts): the "
+                  "rest stay in the other maps", WSMOD_PASS_ITEMS_MODELS, WSMOD_PASS_ITEMS_MAX);
+    }
+    if (!said_things && g_sinking.full) {
+        said_things = true;
+        wsmod_log("shadows: more than %d large characters at once: some may flicker as they go down",
+                  WSMOD_SINKING_THINGS);
+    }
+}
+
 /// Places the characters' close-up, and lists the characters in it as the models wanted from the pass, and those that
 /// fly (g_flyers).
 ///
 /// @param scene    The world's scene, while its shadow map is drawn.
 /// @param to_clip  Its matrix from the world to the light's clip space.
-/// @return False if there is no player or its place cannot be used: nothing is taken out of the pass.
+/// @return False if there is no player or its place cannot be used: none is listed.
 static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
     g_items.model_count = 0;
     g_flyers.model_count = 0;
@@ -244,9 +262,9 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
     memcpy(g_pass.used, nothing, sizeof g_pass.used);
     float at[3];
     const bool leave_out_flyers = !g_alone && wsmod_scene_view_air_distance() > 0.0f && wsmod_world_player_place(at);
+    bool too_many = false;
     const uint8_t* next;
-    for (const uint8_t* character = wsmod_pointer_at(scene + WSMOD_CHARACTER_LIST);
-         character && g_items.model_count < WSMOD_PASS_ITEMS_MODELS; character = next) {
+    for (const uint8_t* character = wsmod_pointer_at(scene + WSMOD_CHARACTER_LIST); character; character = next) {
         next = wsmod_pointer_at(character + WSMOD_CHARACTER_NEXT);
         float min[3];
         float max[3];
@@ -266,15 +284,21 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
             continue;
         }
         const uint8_t* model = wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL);
-        if (fit == WSMOD_CLOSE_UP_OVERLAPS) {
-            see_large(model, min, max);
+        const bool has_room = g_items.model_count < WSMOD_PASS_ITEMS_MODELS;
+        if (fit == WSMOD_CLOSE_UP_OVERLAPS || !has_room) {
+            see_large(model, min, max); // it is in the maps drawn in turn
+        }
+        if (!has_room) {
+            too_many = true;
+            continue;
         }
         const WSModPassItemsModel wanted = {.model = model, .only_later = fit == WSMOD_CLOSE_UP_INSIDE};
         g_items.models[g_items.model_count] = wanted;
         wsmod_close_up_use(&g_pass.close_up, to_clip, min, max, HELD_M, g_pass.used);
         g_items.model_count++;
     }
-    return g_items.model_count > 0;
+    note_limits(too_many);
+    return true;
 }
 
 /// Remembers the targets bound now as the game's, in place of those remembered before, and binds the map being
@@ -428,7 +452,8 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         return draw_rest;
     }
     uint8_t* const* head = (uint8_t* const*)queue + pass;
-    if (find_characters(scene, to_clip)) {
+    const bool placed = find_characters(scene, to_clip);
+    if (placed && (g_alone || g_items.model_count > 0)) { // (alone, for the renderer the scenery is drawn by too)
         wsmod_pass_items_take(&g_items, head, mask, wsmod_game_image_rva_to_ptr(WSMOD_MODEL_DRAW_RVA, 1));
     }
     if (g_flyers.model_count > 0) {
@@ -436,10 +461,16 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
         wsmod_pass_items_take(&g_flyers, head, mask, wsmod_game_image_rva_to_ptr(WSMOD_MODEL_DRAW_RVA, 1));
         note_flyers();
     }
-    if (g_alone && g_items.renderer) {
-        draw_scenery(queue, pass, mask, to_clip);
+    if (!g_alone) {
+        wsmod_sinking_frame(&g_sinking, WSMOD_SINKING_GAMES);
     }
-    wsmod_sinking_frame(&g_sinking, g_alone ? WSMOD_SINKING_SCENERY : WSMOD_SINKING_GAMES);
+    else if (placed) {
+        g_scenery.holds = false; // with no model in the pass nothing around the player casts a shadow
+        if (g_items.renderer) {
+            draw_scenery(queue, pass, mask, to_clip);
+        }
+        wsmod_sinking_frame(&g_sinking, WSMOD_SINKING_SCENERY);
+    }
     return draw_rest;
 }
 
@@ -466,14 +497,14 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
 }
 
 /// Before a frame that uses the game's map again: what is around the player is rendered, if the map can be kept
-/// from the game's clear and it holds them.
+/// from the game's clear and the filter reads ours. (Whether there are characters or not: the scenery needs none.)
 ///
 /// @param scene    Unused.
 /// @param at       Receives where the player is.
 /// @param reach_m  Receives half the scenery map's width.
 /// @return False to leave our maps as they were last drawn.
 static bool characters_begin([[maybe_unused]] const uint8_t* scene, float at[3], float* reach_m) {
-    if (!g_device || wsmod_shadow_switch_off() || !g_characters.holds || !g_map_clip_known ||
+    if (!g_device || wsmod_shadow_switch_off() || !wsmod_shadow_filter_works() || g_broken || !g_map_clip_known ||
         !wsmod_d3d11_clear_depth_hooked() || !wsmod_world_player_place(at)) {
         return false;
     }
@@ -489,11 +520,12 @@ static void characters_end() {
 
 /// Before the game's shadow map is rendered: one drawn anew lies elsewhere. The scenery map is looked up from the new
 /// one in before_pass, which does not come when nothing casts a shadow: the last trees' shadows slid over a bare plain
-/// with the camera.
+/// with the camera. Where the new one lies is known from before_pass too.
 ///
 /// @param rendered  Whether it is drawn anew.
 static void map_starts(const bool rendered) {
     g_scenery.placed = g_scenery.placed && !rendered;
+    g_map_clip_known = g_map_clip_known && !rendered;
 }
 
 /// Checks the scene's code, then asks to split the pass (which checks the runner's).

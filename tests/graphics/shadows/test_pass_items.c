@@ -193,24 +193,48 @@ static void test_give_back() {
     CHECK(g_head == g_item[0] && memcmp(g_item, g_before, sizeof g_item) == 0);
 }
 
-/// Nothing wanted, nothing changed; and an empty chain.
+/// Nothing wanted, nothing changed, but the renderer of the pass's models is known; and an empty chain has none.
 static void test_nothing() {
     static WSModPassItems items;
     make_chain();
     wsmod_pass_items_take(&items, &g_head, 0xffffffffu, &g_draw);
-    CHECK(items.item_count == 0 && !items.renderer && memcmp(g_item, g_before, sizeof g_item) == 0);
+    CHECK(items.item_count == 0 && items.renderer == g_renderer[0] && memcmp(g_item, g_before, sizeof g_item) == 0);
     const WSModPassItemsModel scenery = {.model = g_model[4], .only_later = true};
     items.models[0] = scenery;
     items.model_count = 1;
     uint8_t* empty = nullptr;
     wsmod_pass_items_take(&items, &empty, 1, &g_draw);
-    CHECK(items.item_count == 0);
+    CHECK(items.item_count == 0 && !items.renderer);
     // the first item of all taken out: the chain starts elsewhere, and is put back
     wsmod_pass_items_take(&items, &g_head, 1, &g_draw);
     wsmod_pass_items_only(&items, &g_head);
     CHECK(drawn(g_head, 1) == 0b1);
     wsmod_pass_items_put_back(&items, &g_head);
     CHECK(g_head == g_item[0] && memcmp(g_item, g_before, sizeof g_item) == 0);
+}
+
+/// Items past the room there is stay in the first run, and it is said that there were some.
+static void test_full() {
+    static WSModPassItems items;
+    static uint8_t many[WSMOD_PASS_ITEMS_MAX + 1][0x60];
+    static uint8_t* order[WSMOD_PASS_ITEMS_MAX + 1];
+    make_chain();
+    for (size_t i = 0; i < WSMOD_PASS_ITEMS_MAX + 1; i++) {
+        memcpy(many[i], g_item[1], sizeof many[i]); // one of the first body's
+        order[i] = many[i];
+    }
+    const WSModPassItemsModel body = {.model = g_model[0], .only_later = true};
+    items.models[0] = body;
+    items.model_count = 1;
+    link_chain(order, WSMOD_PASS_ITEMS_MAX);
+    wsmod_pass_items_take(&items, &g_head, 1, &g_draw);
+    CHECK(items.item_count == WSMOD_PASS_ITEMS_MAX && !items.full);
+    wsmod_pass_items_give_back(&items);
+    link_chain(order, WSMOD_PASS_ITEMS_MAX + 1);
+    wsmod_pass_items_take(&items, &g_head, 1, &g_draw);
+    uint32_t last_mask;
+    memcpy(&last_mask, many[WSMOD_PASS_ITEMS_MAX] + WSMOD_RENDER_ITEM_MASK, sizeof last_mask);
+    CHECK(items.item_count == WSMOD_PASS_ITEMS_MAX && items.full && last_mask == 1);
 }
 
 /// Runs the tests.
@@ -221,5 +245,6 @@ int main() {
     test_give_back();
     test_all();
     test_nothing();
+    test_full();
     return check_report();
 }

@@ -41,9 +41,10 @@ static const WSModPassItemsModel* wanted(const WSModPassItems* items, const uint
 /// One walk along the chain.
 void wsmod_pass_items_take(WSModPassItems* items, uint8_t* const* head, const uint32_t mask, const void* draw) {
     items->item_count = 0;
+    items->full = false;
     items->renderer = nullptr;
-    for (uint8_t* item = *head; item && items->item_count < WSMOD_PASS_ITEMS_MAX;
-         item = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
+    uint8_t* first_renderer = nullptr;
+    for (uint8_t* item = *head; item; item = wsmod_pointer_at(item + WSMOD_RENDER_ITEM_NEXT)) {
         uint32_t item_mask;
         memcpy(&item_mask, item + WSMOD_RENDER_ITEM_MASK, sizeof item_mask);
         if ((item_mask & mask) == 0) {
@@ -56,8 +57,13 @@ void wsmod_pass_items_take(WSModPassItems* items, uint8_t* const* head, const ui
         }
         const WSModPassItemsModel* model = wanted(items, wsmod_pointer_at(item + WSMOD_RENDER_ITEM_MODEL));
         uint8_t* renderer = wsmod_pointer_at(handler + HANDLER_RENDERER);
+        first_renderer = first_renderer ? first_renderer : renderer;
         if (!model || !renderer || (items->renderer && renderer != items->renderer)) {
             continue;
+        }
+        if (items->item_count == WSMOD_PASS_ITEMS_MAX) {
+            items->full = true;
+            break;
         }
         items->renderer = renderer;
         items->items[items->item_count] = item;
@@ -68,6 +74,7 @@ void wsmod_pass_items_take(WSModPassItems* items, uint8_t* const* head, const ui
             memcpy(item + WSMOD_RENDER_ITEM_MASK, &none, sizeof none);
         }
     }
+    items->renderer = items->renderer ? items->renderer : first_renderer;
 }
 
 /// Writes the masks back.

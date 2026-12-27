@@ -148,9 +148,9 @@ void wsmod_scene_view_set_box_hidden(WSModBoxHidden* hidden);
 /// @return False as wsmod_scene_view_handle_boxes, or if another feature does already.
 [[nodiscard]] bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* render);
 
-/// Call, on the thread that renders, when what the shadow map holds may be gone (the game replaced its device): the
-/// next frame renders it.
-void wsmod_scene_view_forget_shadow_map();
+/// Call, on the thread that renders, when what the shadow map holds may be gone and the feature that decides on its
+/// reuse has ended (the game replaced its device): from then on every frame renders it, and nothing is rendered alone.
+void wsmod_scene_view_stop_reusing_shadows();
 
 /// Call from a feature's apply to be told when a view's characters have been listed. The first call installs the hook.
 ///

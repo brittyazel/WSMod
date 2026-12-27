@@ -78,13 +78,48 @@ static void test_jump() {
     CHECK(allowed(&sinking, 0.1f));
 }
 
+/// What is only ever in one of the maps, as it is far off or behind the camera, says nothing of the other, however far
+/// it goes down; and what comes into the other too counts there from then on.
+static void test_in_one_map() {
+    for (int only = 0; only < WSMOD_SINKING_MAPS; only++) {
+        WSModSinking sinking = {};
+        float height = 100.0f;
+        for (int i = 0; i < 60; i++) {
+            const WSModSinkingMap drawn = i % 2 == 0 ? WSMOD_SINKING_GAMES : WSMOD_SINKING_SCENERY;
+            height -= 0.1f;
+            if ((int)drawn == only) {
+                wsmod_sinking_see(&sinking, &g_lift, height);
+            }
+            wsmod_sinking_frame(&sinking, drawn);
+            CHECK(allowed(&sinking, 0.0f));
+        }
+        go(&sinking, &height, -0.1f, 6);
+        CHECK(allowed(&sinking, 0.1f));
+    }
+}
+
+/// Once it is on one list only, the map drawn without it is not allowed for it any more.
+static void test_leaves_a_map() {
+    WSModSinking sinking = {};
+    float height = 100.0f;
+    go(&sinking, &height, -0.1f, 6);
+    for (int i = 0; i < 40; i++) {
+        height -= 0.1f;
+        if (i % 2 == 0) {
+            wsmod_sinking_see(&sinking, &g_lift, height);
+        }
+        wsmod_sinking_frame(&sinking, i % 2 == 0 ? WSMOD_SINKING_GAMES : WSMOD_SINKING_SCENERY);
+    }
+    CHECK(allowed(&sinking, 0.0f));
+}
+
 /// Things that are gone make room for others.
 static void test_room() {
     WSModSinking sinking = {};
     for (size_t i = 0; i < sizeof g_crates / sizeof g_crates[0]; i++) {
         wsmod_sinking_see(&sinking, &g_crates[i], 1.0f);
     }
-    CHECK(sinking.count == WSMOD_SINKING_THINGS);
+    CHECK(sinking.count == WSMOD_SINKING_THINGS && sinking.full);
     for (int i = 0; i < 40; i++) {
         wsmod_sinking_frame(&sinking, WSMOD_SINKING_GAMES);
     }
@@ -98,6 +133,8 @@ int main() {
     test_down_only();
     test_old_map();
     test_jump();
+    test_in_one_map();
+    test_leaves_a_map();
     test_room();
     return check_report();
 }

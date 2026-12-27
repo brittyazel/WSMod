@@ -473,8 +473,7 @@ static bool shadows_from(const float height, const float to_sun[3]) {
 }
 
 /// The last map is used again when that is decided and it is still the scene's, with what its render left put back; and
-/// never after another scene's render, into another map, for another world's scene, after a render that failed or once
-/// it is forgotten.
+/// never after another scene's render, into another map, for another world's scene, or after a render that failed.
 static void test_reuse() {
     int maps[2];
     put_pointer(g_scene + 0x1578, &maps[0]);
@@ -502,8 +501,6 @@ static void test_reuse() {
     put_pointer(g_world + 0x7248, g_scene);
     CHECK(frame(g_scene) && !g_kept);
     CHECK(!frame(g_scene));
-    wsmod_scene_view_forget_shadow_map();
-    CHECK(frame(g_scene) && !g_kept);
     g_use_again = false;
     g_result = 0x80004005u;
     CHECK(frame(g_scene));
@@ -735,6 +732,19 @@ static void test_around() {
     CHECK(!frame(g_scene) && g_ended == 1);
 }
 
+/// Once the game has replaced its device every frame renders the map, whatever was decided, and nothing is rendered
+/// alone.
+static void test_stop_reusing() {
+    g_use_again = true;
+    g_begins = true;
+    const unsigned ended = g_ended;
+    wsmod_scene_view_stop_reusing_shadows();
+    for (int i = 0; i < 4; i++) {
+        CHECK(frame(g_scene) && lit_by(g_scene, g_renders));
+    }
+    CHECK(g_ended == ended);
+}
+
 /// Only the world's own light is the outdoors': no other of its scene, nor another scene's; and none before there is a
 /// world.
 static void test_outdoor_light() {
@@ -780,6 +790,7 @@ int main() {
     test_in_a_room();
     test_reuse();
     test_around();
+    test_stop_reusing();
     test_outdoor_light();
     return check_report();
 }

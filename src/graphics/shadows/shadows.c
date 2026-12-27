@@ -140,7 +140,9 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
         D3D11_TEXTURE2D_DESC desc;
         if (wsmod_d3d11_texture_desc(resource, &desc) && desc.Format == DXGI_FORMAT_R16_TYPELESS &&
             desc.Width == desc.Height && desc.Width >= MIN_MAP_SIZE) {
-            if (!g_shadow_texture) {
+            static UINT said_size; // it changes with the game's option
+            if (desc.Width != said_size) {
+                said_size = desc.Width;
                 wsmod_log("shadows: found the shadow map, %ux%u", desc.Width, desc.Height);
             }
             WSMOD_RELEASE(g_shadow_texture);
@@ -238,7 +240,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 static void device_lost() {
     wsmod_sky_light_follow(WSMOD_SKY_LIGHT_SHADOWS, false);
     wsmod_scene_view_set_shadow_distance(0.0f);
-    wsmod_scene_view_forget_shadow_map();
+    wsmod_scene_view_stop_reusing_shadows();
     wsmod_shadow_characters_device_lost();
 }
 

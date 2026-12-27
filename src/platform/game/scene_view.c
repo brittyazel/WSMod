@@ -394,8 +394,17 @@ static void give_shadows(const uint8_t* link) {
         float radius;
         memcpy(&strength, prop + PROP_SHADOW, sizeof strength);
         memcpy(&radius, prop + PROP_RADIUS, sizeof radius);
-        if (strength != 0.0f || !(radius < SHADED_PROP_RADIUS_M) || g_shaded_count == MAX_SHADED_PROPS) {
+        if (strength != 0.0f || !(radius < SHADED_PROP_RADIUS_M)) {
             continue; // (one linked from several tiles has its shadow by the second)
+        }
+        if (g_shaded_count == MAX_SHADED_PROPS) {
+            static bool said; // one thread lists at a time
+            if (!said) {
+                said = true;
+                wsmod_log("game/scene_view: more than %zu props in the shade around the player: the rest have no shadow",
+                          MAX_SHADED_PROPS);
+            }
+            return;
         }
         constexpr float whole = 1.0f;
         memcpy(prop + PROP_SHADOW, &whole, sizeof whole);
@@ -626,8 +635,9 @@ bool wsmod_scene_view_render_characters(const WSModShadowCharactersRender* rende
     return true;
 }
 
-/// Forgets what the last render left.
-void wsmod_scene_view_forget_shadow_map() {
+/// Asks no more, and forgets what the last render left.
+void wsmod_scene_view_stop_reusing_shadows() {
+    g_reuse = nullptr;
     g_kept.scene = nullptr;
 }
 
