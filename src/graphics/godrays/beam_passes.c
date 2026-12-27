@@ -21,7 +21,7 @@
 #include <stdint.h>
 #include <string.h>
 
-static_assert(sizeof(WSModBeamLook) == 32, "godrays.hlsl's cbuffer Beams is two rows");
+static_assert(sizeof(WSModBeamLook) == 48, "godrays.hlsl's cbuffer Beams is three rows");
 
 /// The passes' own slots: b2 for the look, t10 for what the pass before made, t11 and s10 for the soft copy.
 static constexpr UINT LOOK_SLOT = 2;

@@ -167,6 +167,9 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   left a woven texture, and smoothing that every way made the edges soft. Beams seen from the side or from behind were
   "random bright streaks", and those down among people and things were in the way. The game's own LightShaftPS does not
   read the shadow map: it draws scrolling waves, for under water.
+  Ending the beams where the shadow map ends (2026-12-26; air outside of it counts as sunlit): on a made-up forest, the
+  beams with the game's map at 2048 were 0.96 alike to those with one that has no end, and ended with the map 0.90; at
+  1024 0.76 and 0.58. What counts as sunlit everywhere hardly shows, as beams are the difference to what is around.
 
 - **Leaving out of the shadow maps around the player what casts no shadow that shows** (2026-12-26, `shadows`). The
   game's own map leaves out what is out of view with its shadow; the frames that render only what is around the player

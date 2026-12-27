@@ -42,6 +42,8 @@ cbuffer Beams : register(b2) { // laid out as WSModBeamLook
     float feet_m; // how high the player stands from the camera, in metres
     float none_below_m; // up to this height above that there are no beams
     float full_above_m; // and from this one on they are there in full
+    float light_kept; // how much of the game's light the sun or moon has kept: less if it was put higher up
+    float3 not_used;
 };
 
 Texture2D<float> scene_depth : register(t3); // the game's hardware depth
@@ -171,7 +173,7 @@ float4 march_ps(const float4 position : SV_Position) : SV_Target {
         const float at_m = (i + offset) * step_m;
         const float3 at = start + per_m * at_m;
         const float share = counts(at_m) * counts_up(at_m * up_per_m - feet_m) * step_m;
-        const bool inside = all(at.xy == saturate(at.xy));
+        const bool inside = all(at.xy == saturate(at.xy)); // what is outside the map counts as sunlit
         lit_m += inside ? shadow_map.SampleCmpLevelZero(in_the_sun, at.xy, at.z) * share : share;
         all_m += share;
     }
@@ -357,7 +359,9 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     const float3 sun = max(light[8].rgb, 0);
     const float brightest = max(max(sun.r, sun.g), max(sun.b, 0.001));
     // (how bright to the eye: by its strongest colour a night's deep blue moon would count for as much as the sun)
-    const float luminance = dot(sun, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE));
+    // (and as the game has it: what is taken off a light that was put higher up is for the ground, which it shines on
+    // more squarely then. Air has no such slope: a high moon's beams were only half as bright)
+    const float luminance = dot(sun, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE)) / max(light_kept, 0.01);
     const float3 color = lerp(sun / brightest, 1, WHITENESS) * pow(saturate(luminance / SUN_FULL), WEAKER);
     // (where shadows are lifted, as indoors, the light is not the sun's)
     return float4(color * amount * seen * strength * SCALE * (1 - saturate(light[8].w)), 1);

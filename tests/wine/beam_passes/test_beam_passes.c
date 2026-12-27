@@ -400,7 +400,7 @@ int main() {
     static const char every[] = "march blur shrink along across down color add ";
 
     wsmod_beam_passes_device_made((ID3D11Device*)&g_device, nullptr, false);
-    WSModBeamLook look = {.strength = 1, .reach_m = 100, .none_below_m = 5, .full_above_m = 20};
+    WSModBeamLook look = {.strength = 1, .reach_m = 100, .none_below_m = 5, .full_above_m = 20, .light_kept = 0.75f};
     wsmod_beam_passes_set_look(&look);
     // none at a lighting draw without a shadow map, of the water (its depth is no depth buffer) or of a portrait
     const Thing water = {.methods = &g_view_methods, .width = WIDTH, .height = HEIGHT};
@@ -411,6 +411,7 @@ int main() {
     CHECK(strcmp(frame(&g_depth, &g_map, WIDTH, -3), every) == 0);
     CHECK(g_blend && g_blend->adds && g_put_back_last == 0);
     CHECK(g_look.reach_m == 100 && g_look.feet_m == -3 && g_look.none_below_m == 5 && g_look.noise == 0);
+    CHECK(g_look.light_kept == 0.75f);
     // another look, with where the player stands again; light in 8 bits gets noise
     look.strength = 2;
     look.only = 1;

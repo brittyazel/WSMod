@@ -46,6 +46,7 @@ static ID3D11DeviceContext* g_context; // the game's immediate context, which it
 static WSModD3D11MarkCache g_role_cache; // only touched on the thread that renders
 static WSModBeamLook g_look; // the look chosen, in full light
 static float g_sunlight = 1.0f; // how strong beams are by the light: how much it gives, and how high it stands
+static float g_light_kept = 1.0f; // how much of the game's light the sun or moon has kept, if it was put elsewhere
 static float g_reach_m; // how far from the camera beams are looked for
 static bool g_in_world; // the player's character is in the world
 
@@ -136,10 +137,20 @@ static float by_the_light() {
     return wsmod_sky_light_cast_from(to_light) ? share * wsmod_beam_height_share(to_light[1]) : share;
 }
 
+/// How much of the game's light the sun or moon has kept.
+///
+/// @return 0 to 1; 1 where the game has it.
+static float kept_of_the_light() {
+    float to_light[3];
+    float kept;
+    return wsmod_sky_light_games(to_light, &kept) ? kept : 1.0f;
+}
+
 /// Hands the look to the passes, as strong as the light is now.
 static void send_look() {
     WSModBeamLook passes = g_look;
     passes.strength *= g_sunlight;
+    passes.light_kept = g_light_kept;
     wsmod_beam_passes_set_look(&passes);
 }
 
@@ -190,8 +201,11 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
         read_tune_file();
     }
     wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, !g_off_switch.on);
-    if (by_the_light() != g_sunlight) {
-        g_sunlight = by_the_light();
+    const float sunlight = by_the_light();
+    const float kept = kept_of_the_light();
+    if (sunlight != g_sunlight || kept != g_light_kept) {
+        g_sunlight = sunlight;
+        g_light_kept = kept;
         send_look();
     }
     const bool shown = g_in_world && !g_off_switch.on && g_sunlight > 0.0f; // under a high sun there are none

@@ -25,6 +25,8 @@ typedef struct {
     float feet_m; ///< Set by the passes: wsmod_beam_passes_work_out's.
     float none_below_m;
     float full_above_m;
+    float light_kept; ///< How much of the game's light the sun or moon has kept, 0 to 1.
+    float unused[3];
 } WSModBeamLook;
 
 /// Call when the game makes its device.
