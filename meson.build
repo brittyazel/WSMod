@@ -94,6 +94,7 @@ platform_sources = files(
     'src/platform/game/sky_light.c',
     'src/platform/game/sky_models.c',
     'src/platform/game/sky_set.c',
+    'src/platform/game/sky_things.c',
     'src/platform/game/world.c'
 )
 
@@ -250,7 +251,7 @@ graphics_sources = files(
     'src/graphics/skybox/orbit.c',
     'src/graphics/skybox/ring_shape.c',
     'src/graphics/skybox/sky_orbits.c',
-    'src/graphics/skybox/sky_things.c',
+    'src/graphics/skybox/sky_places.c',
     'src/graphics/skybox/skybox.c',
     'src/graphics/skybox/sun_disc.c',
     'src/graphics/ssao/assao.c',

@@ -6,10 +6,12 @@
 #include "sun_disc.h"
 
 #include "../../platform/game/model_layout.h"
+#include "../../platform/game/sky_things.h"
 #include "../../platform/game/world.h"
 #include "../../platform/memory.h"
 
 #include <math.h>
+#include <string.h>
 
 // a model: its bones' matrices to the camera's space (FUN_1402fb310)
 static constexpr uint64_t MODEL_BONES = 0x338;
@@ -56,4 +58,26 @@ bool wsmod_sun_disc(const uint8_t* scene, const uint64_t model, float to_disc[3]
         to_disc[axis] /= sqrtf(squared);
     }
     return true;
+}
+
+/// The way to the disc in the world, turned back by the model's axes: a sun's disc moves about on its model.
+void wsmod_sun_discs_measure(const uint8_t* scene) {
+    WSModSkyThing* sun;
+    for (size_t i = 0; (sun = wsmod_sky_thing_at(i)) != nullptr; i++) {
+        float axes[3][4];
+        float to_disc[3];
+        if (sun->kind != WSMOD_SKY_THING_SUN || !wsmod_sun_disc(scene, sun->model, to_disc) ||
+            !wsmod_memory_read(sun->model + WSMOD_MODEL_MATRIX, axes, sizeof axes)) {
+            continue;
+        }
+        float own[3];
+        for (int axis = 0; axis < 3; axis++) {
+            own[axis] = to_disc[0] * axes[axis][0] + to_disc[1] * axes[axis][1] + to_disc[2] * axes[axis][2];
+        }
+        const float squared = own[0] * own[0] + own[1] * own[1] + own[2] * own[2];
+        if (squared > 0.98f && squared < 1.02f) { // its axes are unit vectors: it has been placed
+            memcpy(sun->own, own, sizeof own);
+            sun->measured = true;
+        }
+    }
 }

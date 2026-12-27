@@ -2,7 +2,7 @@
 //
 // A sky's sun, moons, stars, rings and clouds are models of their own (build 16042), in an array that each sky has.
 // The game sets where each stands and its colour for the time of day (game/sky_set). What one of them is, only the
-// name of its file tells. Names are read safely: a model is there before what it was loaded from is.
+// name of its file tells (game/sky_things). Names are read safely: a model is there before what it was loaded from is.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -44,11 +44,5 @@ constexpr size_t WSMOD_MODEL_NAME_SIZE = 260;
 /// @param name      Receives the name, in lower case.
 /// @return False if it cannot be read.
 [[nodiscard]] bool wsmod_model_file_name(uint64_t resource, char name[WSMOD_MODEL_NAME_SIZE]);
-
-/// Call to know whether a sky's model is a sun.
-///
-/// @param name  Its file's name, in lower case.
-/// @return True for the game's suns (art\sky\celestial\sky_celestial_...sun...); not for moons and glares.
-[[nodiscard]] bool wsmod_sky_name_is_sun(const char* name);
 
 #endif

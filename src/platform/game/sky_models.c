@@ -65,8 +65,3 @@ bool wsmod_model_file_name(const uint64_t resource, char name[WSMOD_MODEL_NAME_S
     }
     return false;
 }
-
-/// By the words in it.
-bool wsmod_sky_name_is_sun(const char* name) {
-    return strstr(name, "celestial_") && strstr(name, "sun") && !strstr(name, "moon") && !strstr(name, "glare");
-}

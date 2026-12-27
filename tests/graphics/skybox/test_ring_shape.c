@@ -138,5 +138,25 @@ int main() {
         CHECK(g_points[i][15] == 255);
         CHECK(memcmp(g_points[i] + 6, before[i] + 6, 9) == 0 && memcmp(g_points[i] + 16, before[i] + 16, 8) == 0);
     }
+
+    // the other rings' pictures slide by one movement with two keys: once the data is there the second is the first
+    alignas(8) static uint8_t model[0x100];
+    alignas(8) static uint8_t movement[0x80];
+    static float keys[2][2] = {{0.0f, 0.0f}, {0.0f, -1.0f}};
+    static const float strange[2] = {0.5f, -1.0f};
+    const uint64_t one = 1;
+    const uint64_t two = 2;
+    const void* data = g_data;
+    const void* movements = movement;
+    const void* values = keys;
+    CHECK(!wsmod_ring_stop_picture((uint64_t)(uintptr_t)model));
+    memcpy(model + 0x40, &data, sizeof data);
+    memcpy(g_data + 0x1e0, &one, sizeof one);
+    memcpy(g_data + 0x1e8, &movements, sizeof movements);
+    memcpy(movement + 0x58, &two, sizeof two);
+    memcpy(movement + 0x68, &values, sizeof values);
+    CHECK(wsmod_ring_stop_picture((uint64_t)(uintptr_t)model) && keys[1][0] == 0.0f && keys[1][1] == 0.0f);
+    memcpy(keys[1], strange, sizeof strange);
+    CHECK(wsmod_ring_stop_picture((uint64_t)(uintptr_t)model) && keys[1][0] == 0.5f); // not as it is known
     return check_report();
 }

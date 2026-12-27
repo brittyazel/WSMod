@@ -1,4 +1,5 @@
-// sky_orbits - the suns and moons of the game's skies put on circles of their own (orbit.h)
+// sky_orbits - when the things in the game's skies are put on circles of their own (sky_places.h), and their light with
+// them
 //
 // Each time the game has worked a sky out (platform/game/sky_set), its suns and moons are given other angles, with
 // their glares and rings, and its light comes from the one that is up. It is worked out for the hour of its own day
@@ -23,14 +24,15 @@
 /// @param scene     The world's scene; nullptr for none.
 /// @param hour      The world's hour, 0 to 24.
 /// @param to_light  Where the light on things comes from in the next frame; nullptr for where the game has it.
-void wsmod_sky_orbits_set(const uint8_t* scene, float hour, const float* to_light);
+/// @param seconds   The time since the last frame.
+void wsmod_sky_orbits_set(const uint8_t* scene, float hour, const float* to_light, float seconds);
 
 /// Call to leave the skies to the game again.
 void wsmod_sky_orbits_stop();
 
 /// Call to know whether the world's sky has a sun on its circle now.
 ///
-/// @return True if one was put there within the last 60 frames.
+/// @return True if one was put there within the last half second.
 [[nodiscard]] bool wsmod_sky_orbits_shown();
 
 #endif

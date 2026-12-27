@@ -12,6 +12,7 @@
 #include "../../platform/files.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/sky_light.h"
+#include "../../platform/game/sky_things.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
 
@@ -67,6 +68,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     // a long gap, as in a loading screen, is no step of the light's
     const float seconds = fminf((float)(now_ms - g_last_ms) / 1000.0f, 0.1f);
     g_last_ms = now_ms;
+    wsmod_sky_things_age();
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("skybox: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
@@ -96,7 +98,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     }
     float cast_from[3];
     const bool turned = wsmod_sky_light_cast_from(cast_from);
-    wsmod_sky_orbits_set(wsmod_world_scene(), hour, turned ? cast_from : nullptr);
+    wsmod_sky_orbits_set(wsmod_world_scene(), hour, turned ? cast_from : nullptr, seconds);
 }
 
 // (once the device is another no frame is reported, but the game goes on working its sky out)

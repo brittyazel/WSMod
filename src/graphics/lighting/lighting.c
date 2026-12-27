@@ -19,6 +19,7 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/picture_shaders.h"
+#include "../../platform/game/sky_things.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
 #include "../../utils/dxbc.h"
@@ -301,9 +302,16 @@ static void device_lost() {
     wsmod_room_glow_set(0.0f);
 }
 
+/// Once a frame: what is known of the skies' models is for as long as they are there.
+///
+/// @param swap_chain  Not used.
+static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+    wsmod_sky_things_age();
+}
+
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made, .device_lost = device_lost, .pixel_shader_made = pixel_shader_made,
-        .before_draw = before_draw,
+        .before_draw = before_draw, .before_present = before_present,
     };
 
 /// Reads the settings, checks the game's code, asks to be told about the game's device, and hooks how the light targets

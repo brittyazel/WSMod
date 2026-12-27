@@ -7,7 +7,7 @@
 
 #include "support/check.h"
 #include "graphics/lighting/sky_suns.h"
-#include "platform/game/sky_models.h"
+#include "platform/log.h"
 #include "platform/memory.h"
 
 #include <string.h>
@@ -59,16 +59,11 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
     return true;
 }
 
-/// Which names are suns'.
-static void test_names() {
-    CHECK(wsmod_sky_name_is_sun("art\\sky\\celestial\\sky_celestial_standardsun_white.m3"));
-    CHECK(wsmod_sky_name_is_sun("art\\sky\\celestial\\sky_celestial_sun_tiny_000.m3"));
-    CHECK(!wsmod_sky_name_is_sun("art\\sky\\celestial\\sky_celestial_moon_white.m3"));
-    CHECK(!wsmod_sky_name_is_sun("art\\sky\\glare\\sky_glare_advancedsunglare_white.m3"));
-    CHECK(!wsmod_sky_name_is_sun(""));
+/// Says nothing.
+void wsmod_log([[maybe_unused]] const char* format, ...) {
 }
 
-/// The suns alone get brighter, once for each time the game sets their colour. One that is not loaded is passed over,
+/// The suns alone get brighter, each time the game has set their colours. One that is not loaded is passed over,
 /// and so is one whose file is not there yet, wherever its pointers lead; it is asked again. Names are not read each
 /// time.
 static void test_brighten() {
@@ -98,12 +93,14 @@ static void test_brighten() {
     CHECK(found.suns == 1 && !found.painted && has(0, 0.5f) && has(1, 2.0f) && has(2, 0.5f) && has(3, 0.5f));
     put(g_models[0] + 0x38, g_resources[0]);
     put(g_resources[2] + 0x18, &g_names[2][2]);
+    colour(1, 0.5f);
     found = wsmod_sky_suns_brighten(g_sky, 4.0f);
     CHECK(found.suns == 2 && found.painted && has(0, 0.5f) && has(1, 2.0f) && has(2, 2.0f));
     g_reads = 0;
     colour(1, 0.25f);
+    colour(2, 0.5f);
     found = wsmod_sky_suns_brighten(g_sky, 4.0f);
-    CHECK(found.suns == 2 && has(1, 1.0f) && has(2, 2.0f) && g_reads == 0); // the game left the other as it was
+    CHECK(found.suns == 2 && has(1, 1.0f) && has(2, 2.0f) && g_reads == 0);
     count = 1000000;
     memcpy(g_sky + 0x120, &count, sizeof count);
     CHECK(wsmod_sky_suns_brighten(g_sky, 4.0f).suns == 0);
@@ -111,11 +108,10 @@ static void test_brighten() {
     CHECK(wsmod_sky_suns_brighten(g_sky, 4.0f).suns == 0);
 }
 
-/// Runs both.
+/// Runs it.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
-    test_names();
     test_brighten();
     return check_report();
 }

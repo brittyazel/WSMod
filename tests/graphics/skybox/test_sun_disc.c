@@ -6,6 +6,8 @@
 #include "support/check.h"
 
 #include "graphics/skybox/sun_disc.h"
+#include "platform/game/sky_things.h"
+#include "platform/log.h"
 #include "platform/memory.h"
 
 #include <math.h>
@@ -19,6 +21,10 @@ bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) 
     }
     memcpy(buffer, (const void*)(uintptr_t)address, size);
     return true;
+}
+
+/// Says nothing.
+void wsmod_log([[maybe_unused]] const char* format, ...) {
 }
 
 // a scene; a model, its data, that's numbers and places, and its bones

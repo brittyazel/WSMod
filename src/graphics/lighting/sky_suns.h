@@ -4,7 +4,7 @@
 // stands and what colour it has for the time of day (FUN_1407d3560), and draws them into the light: a colour of 1 at
 // most, made for a picture that cut off there, so that by day the sun is hardly brighter than the sky round it. Here
 // its colour is multiplied once the game has set it: with light kept above white the bloom makes it shine. Suns are
-// told by their files' names (game/sky_models); some skies have three.
+// told by their files' names (game/sky_things); some skies have three.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

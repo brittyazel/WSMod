@@ -77,6 +77,28 @@ void wsmod_ring_shape(uint8_t* points, const size_t count) {
     }
 }
 
+/// The model's data has a list of such movements, each with its keys: one that has two is given the first one's value
+/// for both.
+bool wsmod_ring_stop_picture(const uint64_t model) {
+    static constexpr uint64_t DATA_MOVEMENTS = 0x1e0; // how many, then where
+    static constexpr uint64_t MOVEMENT_KEYS = 0x58; // how many, then where their times are, and their values
+    uint64_t data = 0;
+    uint64_t movements[2] = {};
+    uint64_t keys[3] = {};
+    float values[2][2];
+    if (!wsmod_memory_read(model + WSMOD_MODEL_DATA, &data, sizeof data) ||
+        !wsmod_memory_read(data + DATA_MOVEMENTS, movements, sizeof movements)) {
+        return false;
+    }
+    if (movements[0] != 1 || !wsmod_memory_read(movements[1] + MOVEMENT_KEYS, keys, sizeof keys) || keys[0] != 2 ||
+        !wsmod_memory_read(keys[2], values, sizeof values) || values[0][0] != 0.0f || values[0][1] != 0.0f ||
+        values[1][0] != 0.0f || fabsf(values[1][1]) != 1.0f) {
+        return true; // done, or not what is known
+    }
+    memset((uint8_t*)(uintptr_t)keys[2] + sizeof values[0], 0, sizeof values[1]);
+    return true;
+}
+
 /// Whether a resource is the ring.
 ///
 /// @param resource  The resource.
