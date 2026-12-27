@@ -9,7 +9,6 @@
 #include "model_matrices.h"
 #include "orbit.h"
 #include "ring_shape.h"
-#include "sky_drawing.h"
 #include "sky_things.h"
 
 #include "../../platform/game/day_clock.h"
@@ -29,6 +28,26 @@ static constexpr size_t SKY_LIGHT_COLOR = 0x9b0; // its red, green and blue
 // the file: whether it has a sun (bit 0), then which model it is
 static constexpr size_t FILE_FLAGS = 0x8;
 static constexpr size_t FILE_SUN = 0xc;
+// and its models: how many, and where they are, in the order of the sky's array; of each the layer comes first (16 bits)
+static constexpr size_t FILE_MODEL_COUNT = 0x2e8;
+static constexpr size_t FILE_MODELS = 0x2f0;
+static constexpr size_t FILE_MODEL_BYTES = 0x30;
+// a model: its layer. What is seen through is drawn from the lowest up, and only in one layer the farthest first. The
+// game sets it from the file as it loads the sky (FUN_1407d24d0), and reads it for each frame.
+static constexpr size_t MODEL_LAYER = 0x130;
+
+/// The layers of what goes round, the nearer the higher: all of a sky's models lie round the viewer, so how far they are
+/// says nothing, and the files have them for where the things were. In the game's skies that go round these are above
+/// every sun and star, and below all that is nearer than the sky (Whitevale's mist has 400, mountains 700).
+static const uint32_t LAYERS[] = {
+        [WSMOD_SKY_THING_PLANET_GLOW] = 381,
+        [WSMOD_SKY_THING_PLANET] = 382,
+        [WSMOD_SKY_THING_RING] = 383, // the one that the moon is in
+        [WSMOD_SKY_THING_RING_AROUND] = 384,
+        [WSMOD_SKY_THING_MOON_FLAMES] = 385,
+        [WSMOD_SKY_THING_MOON] = 386,
+        [WSMOD_SKY_THING_INNER_RING] = 387,
+    };
 
 // all on the thread that renders
 static bool g_on;
@@ -116,6 +135,30 @@ static void turn_ring(const uint64_t model, const WSModOrbit orbit, const float 
     }
 }
 
+/// Gives a sky's models the layers that its file has for them: they may have had ours.
+///
+/// @param sky  The sky.
+static void give_layers_back(const uint8_t* sky) {
+    uint64_t count;
+    const uint8_t* models = wsmod_sky_models(sky, &count);
+    if (count == 0) {
+        return; // its file may not be loaded either
+    }
+    const uint8_t* file = wsmod_sky_file(sky);
+    const uint8_t* listed = wsmod_pointer_at(file + FILE_MODELS);
+    uint32_t in_file;
+    memcpy(&in_file, file + FILE_MODEL_COUNT, sizeof in_file);
+    for (uint64_t i = 0; i < count && i < in_file; i++) {
+        uint8_t* model = wsmod_pointer_at(models + i * WSMOD_SKY_MODEL_BYTES);
+        if (model) {
+            uint16_t layer;
+            memcpy(&layer, listed + i * FILE_MODEL_BYTES, sizeof layer);
+            const uint32_t whole = layer;
+            memcpy(model + MODEL_LAYER, &whole, sizeof whole);
+        }
+    }
+}
+
 /// Before the game works a sky out: looks whether it is one that goes round.
 ///
 /// @param sky  The sky.
@@ -123,6 +166,9 @@ static void before_sky(uint8_t* sky) {
     g_turns = false;
     if (g_on) {
         g_turns = has_sun(sky) && wsmod_sky_has_day(wsmod_sky_file(sky));
+    }
+    if (!g_turns) {
+        give_layers_back(sky);
     }
 }
 
@@ -296,6 +342,9 @@ static void turn_far(const WSModSkyThing* thing, uint8_t* place) {
 static void put_thing(const WSModSkyThing* thing, uint8_t* place, const bool first_sun, Taken* taken) {
     float angles[2];
     float to[3];
+    if ((size_t)thing->kind < sizeof LAYERS / sizeof LAYERS[0] && LAYERS[thing->kind] != 0) {
+        memcpy((uint8_t*)(uintptr_t)thing->model + MODEL_LAYER, &LAYERS[thing->kind], sizeof LAYERS[0]);
+    }
     switch (thing->kind) {
     case WSMOD_SKY_THING_SUN:
         put_sun(thing, first_sun, taken, angles);
@@ -393,9 +442,6 @@ bool wsmod_sky_orbits_install() {
     }
     if (!wsmod_ring_shape_install()) {
         wsmod_log("skybox: the inner ring stays as it is, half a ring");
-    }
-    if (!wsmod_sky_drawing_install()) {
-        wsmod_log("skybox: the sky is drawn in the game's order");
     }
     const WSModSkyWatcher watcher = {.before = before_sky, .after = after_sky};
     return wsmod_sky_set_watch(&watcher);

@@ -50,12 +50,6 @@ typedef struct {
 /// @return It, until the next call; nullptr if it cannot be told yet, or there are too many (logged).
 [[nodiscard]] const WSModSkyThing* wsmod_sky_thing(uint64_t model);
 
-/// Call to learn what a model was found to be.
-///
-/// @param model  The model.
-/// @return As above; nullptr if it was not looked at.
-[[nodiscard]] const WSModSkyThing* wsmod_sky_thing_seen(uint64_t model);
-
 /// Call once a frame: forgets the models that no sky has had lately.
 void wsmod_sky_things_age();
 

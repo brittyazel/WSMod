@@ -11,7 +11,6 @@
 #include "../../../src/graphics/skybox/sky_orbits.h"
 #include "../../../src/graphics/skybox/sky_things.h"
 #include "../../../src/platform/game/image.h"
-#include "../../../src/platform/game/render_sort.h"
 #include "../../../src/platform/game/sky_set.h"
 #include "../../../src/platform/hook.h"
 #include "../../../src/platform/log.h"
@@ -32,14 +31,6 @@ bool wsmod_galaxy_install() {
 
 /// Hooks nothing.
 bool wsmod_ring_shape_install() {
-    return true;
-}
-
-static WSModRenderSortHandler g_sort;
-
-/// Keeps the handler.
-bool wsmod_render_sort_handle(const WSModRenderSortHandler* handler) {
-    g_sort = *handler;
     return true;
 }
 
@@ -128,7 +119,13 @@ static const char* const NAMES[MODELS] = {
         "Sky_Glare_AdvancedSunGlare_Yellow_Small.m3", "Sky_Galeras_GlowSmall_000.m3", "Sky_LunarFlames_000.m3",
     };
 alignas(8) static uint8_t g_sky[0xa00];
-alignas(8) static uint8_t g_file[0x2a0];
+alignas(8) static uint8_t g_file[0x300];
+// its models as its file lists them, each with a layer: the ring over all, the inner one under all
+alignas(8) static uint8_t g_listed[MODELS][0x30];
+static const uint16_t FILE_LAYERS[MODELS] = {
+        [SMALL] = 273, [MAIN] = 304, [GLARE] = 400, [MOON] = 171, [RING] = 70, [PLANET] = 500, [AROUND] = 1000,
+        [NEBULA] = 2, [GREEN] = 1, [STARS] = 203, [GLOW] = 450, [FLAMES] = 440,
+    };
 // its sunlight: dark at midnight, bright at noon
 static const uint32_t g_times[2] = {0, 12 * 3600};
 static float g_sunlight[2][4] = {{0.1f, 0.1f, 0.1f, 1.0f}, {0.4f, 0.4f, 0.4f, 1.0f}};
@@ -158,6 +155,27 @@ static void call_it(const int model, const char* name) {
     for (size_t k = 0; name[k]; k++) {
         g_names[model][k] = (uint16_t)name[k];
     }
+}
+
+/// The layer a model has now.
+///
+/// @param model  Which.
+/// @return It.
+static uint32_t layer_of(const int model) {
+    uint32_t layer;
+    memcpy(&layer, g_models[model] + 0x130, sizeof layer);
+    return layer;
+}
+
+/// Whether every model has the layer its file gives it.
+///
+/// @return True if so.
+static bool has_files_layers() {
+    bool all = true;
+    for (int i = 0; i < MODELS; i++) {
+        all = all && layer_of(i) == FILE_LAYERS[i];
+    }
+    return all;
 }
 
 /// The game works the sky out, with the watcher round it: the angles are its own again.
@@ -203,6 +221,9 @@ int main() {
         point(g_places[i], g_models[i]);
         point(g_models[i] + 0x38, g_resources[i]);
         point(g_resources[i] + 0x18, g_names[i]);
+        memcpy(g_listed[i], &FILE_LAYERS[i], sizeof FILE_LAYERS[i]);
+        const uint32_t layer = FILE_LAYERS[i]; // as the game gives it on loading
+        memcpy(g_models[i] + 0x130, &layer, sizeof layer);
         for (size_t k = 0; NAMES[i][k]; k++) {
             g_names[i][k] = (uint16_t)NAMES[i][k];
         }
@@ -213,6 +234,9 @@ int main() {
     point(g_sky + 0x118, g_places);
     memcpy(g_sky + 0x120, &count, sizeof count);
     memcpy(g_file + 0x8, file, sizeof file);
+    const uint32_t listed = MODELS;
+    memcpy(g_file + 0x2e8, &listed, sizeof listed);
+    point(g_file + 0x2f0, g_listed);
     const uint32_t keys = 2;
     memcpy(g_file + 0x288, &keys, sizeof keys);
     point(g_file + 0x290, g_times);
@@ -315,27 +339,13 @@ int main() {
         CHECK(memcmp(g_given, games_matrix, sizeof wanted) == 0);
     }
 
-    // drawn: a cloud that is not known, the planet nearest and the moon farthest; it goes the other way round
-    alignas(8) static uint8_t items[3][0x60];
-    const float far_off[3] = {7.0f, 1.0f, 1900.0f};
-    const uint8_t* models[3] = {g_sky, g_models[PLANET], g_models[MOON]};
-    for (int i = 0; i < 3; i++) {
-        memcpy(items[i] + 0x10, &far_off[i], sizeof far_off[i]);
-        point(items[i] + 0x30, models[i]);
-        point(items[i] + 0x28, i < 2 ? items[i + 1] : nullptr);
+    // drawn from the farthest to the nearest, whatever the file says; what is not ours keeps its layer
+    static const int NEARER[] = {MAIN, STARS, GLOW, PLANET, RING, AROUND, FLAMES, MOON, INNER};
+    for (size_t i = 1; i < sizeof NEARER / sizeof NEARER[0]; i++) {
+        CHECK(i == 1 || layer_of(NEARER[i - 1]) < layer_of(NEARER[i]));
     }
-    uint8_t* list = items[0];
-    int32_t pass = 4;
-    float now[3];
-    CHECK(!g_sort.sort(nullptr, &list, nullptr, nullptr, &pass, 3)); // another pass
-    memcpy(&now[1], items[1] + 0x10, sizeof now[1]);
-    CHECK(now[1] == 1.0f);
-    pass = 5;
-    CHECK(!g_sort.sort(nullptr, &list, nullptr, nullptr, &pass, 3));
-    for (int i = 0; i < 3; i++) {
-        memcpy(&now[i], items[i] + 0x10, sizeof now[i]);
-    }
-    CHECK(now[0] == 7.0f && now[1] == 1900.0f && now[2] == 1.0f);
+    CHECK(layer_of(MAIN) == FILE_LAYERS[MAIN] && layer_of(STARS) == FILE_LAYERS[STARS]);
+    CHECK(layer_of(GLOW) > 304 && layer_of(INNER) < 400); // between the suns, and the nearest mist, in the game's files
 
     // the inner ring goes on, faster than the moon, through midnight too, and not when the clock is set
     float inner_hour = NAN;
@@ -442,11 +452,11 @@ int main() {
     memcpy(g_sunlight[0], g_sunlight[1], sizeof g_sunlight[0]);
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
     work_out();
-    CHECK(!stands(MOON, to_moon) && !stands(MAIN, to_sun));
+    CHECK(!stands(MOON, to_moon) && !stands(MAIN, to_sun) && has_files_layers());
     g_sunlight[0][1] = 0.1f;
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
     work_out();
-    CHECK(stands(MOON, to_moon));
+    CHECK(stands(MOON, to_moon) && !has_files_layers());
 
     // a sky without a sun is left alone, and after a while does not count as one
     g_names[SMALL][4] = 'X';
@@ -459,7 +469,7 @@ int main() {
     g_set_matrix(g_models[RING], games_matrix);
     CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0); // and its ring is the game's again
     work_out();
-    CHECK(!stands(MOON, to_moon) && !wsmod_sky_orbits_shown());
+    CHECK(!stands(MOON, to_moon) && !wsmod_sky_orbits_shown() && has_files_layers());
     // a sky that another covers does not count, though it goes round; nor does any once stopped, when a model that
     // comes to be where the ring was has the matrix the game gives it
     call_it(SMALL, NAMES[SMALL]);
@@ -478,5 +488,8 @@ int main() {
     CHECK(!wsmod_sky_orbits_shown() && !g_stretched);
     g_set_matrix(g_models[RING], games_matrix);
     CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0);
+    CHECK(!has_files_layers());
+    work_out(); // the next sky the game works out is its own again, layers too
+    CHECK(has_files_layers());
     return check_report();
 }

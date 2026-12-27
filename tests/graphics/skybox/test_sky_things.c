@@ -116,7 +116,6 @@ int main() {
         CHECK(ask(0));
         wsmod_sky_things_age();
     }
-    CHECK(!wsmod_sky_thing_seen((uint64_t)(uintptr_t)g_models[1]));
     CHECK(ask(1)->kind == WSMOD_SKY_THING_MOON);
 
     // more than there is room for are left alone, and the log says so once; those known stay
@@ -126,7 +125,7 @@ int main() {
     }
     CHECK(known == 256 && g_logged == 1 && ask(0)->measured);
     wsmod_sky_things_drop();
-    CHECK(!wsmod_sky_thing_seen((uint64_t)(uintptr_t)g_models[0]) && !ask(0)->measured);
+    CHECK(!ask(0)->measured);
 
     // four skies with 8 matrices each, and one too many
     for (uint64_t model = 1; model <= 32; model++) {

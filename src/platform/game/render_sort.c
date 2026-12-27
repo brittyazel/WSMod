@@ -24,13 +24,10 @@ typedef void QueueSort(void* list, void* sorters, void* sorter, void* pass, int6
 static QueueSort sort_detour;
 
 static QueueSort* g_real_sort;
-static WSModRenderSortHandler g_handlers[WSMOD_MAX_RENDER_SORT_HANDLERS];
-static size_t g_handler_count;
 static bool g_installed;
 static thread_local WSModRenderSortTally g_tally;
 
-/// Replacement for the render queue's sort: the handlers in order, until one deals with the list; else the game's.
-/// Adds the call and its time to the calling thread's tally.
+/// Replacement for the render queue's sort: the game's, its call and time added to the calling thread's tally.
 ///
 /// @param list     The pass's item list.
 /// @param sorters  The table of comparisons, one for each pass.
@@ -39,13 +36,7 @@ static thread_local WSModRenderSortTally g_tally;
 /// @param count    The queue's item count for the pass.
 static void sort_detour(void* list, void* sorters, void* sorter, void* pass, const int64_t count) {
     const int64_t start = wsmod_clock_ticks();
-    bool dealt_with = false;
-    for (size_t i = 0; i < g_handler_count && !dealt_with; i++) {
-        dealt_with = g_handlers[i].sort(g_handlers[i].context, list, sorters, sorter, pass, count);
-    }
-    if (!dealt_with) {
-        g_real_sort(list, sorters, sorter, pass, count);
-    }
+    g_real_sort(list, sorters, sorter, pass, count);
     g_tally.calls++;
     g_tally.ticks += wsmod_clock_ticks() - start;
 }
@@ -69,21 +60,7 @@ static bool install_hook() {
     return true;
 }
 
-/// Adds the handler to the list and installs the hook if this is the first. Handlers are only added during startup
-/// (the features' apply, on the main thread, before the game renders), so the detour reads the list without a lock.
-bool wsmod_render_sort_handle(const WSModRenderSortHandler* handler) {
-    if (g_handler_count >= WSMOD_MAX_RENDER_SORT_HANDLERS) {
-        wsmod_log("game/render_sort: too many handlers");
-        return false;
-    }
-    if (!install_hook()) {
-        return false;
-    }
-    g_handlers[g_handler_count++] = *handler;
-    return true;
-}
-
-/// Installs the hook if no handler has.
+/// Installs the hook the first time.
 bool wsmod_render_sort_time() {
     return install_hook();
 }

@@ -161,11 +161,6 @@ static WSModSkyThing* find(const uint64_t model) {
     return nullptr;
 }
 
-/// Among those known.
-const WSModSkyThing* wsmod_sky_thing_seen(const uint64_t model) {
-    return find(model);
-}
-
 /// Keeps what it finds. A ring may be known before its data is loaded: its picture is stopped once that is there.
 const WSModSkyThing* wsmod_sky_thing(const uint64_t model) {
     WSModSkyThing* thing = find(model);
