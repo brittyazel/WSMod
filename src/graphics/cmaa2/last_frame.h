@@ -4,7 +4,8 @@
 // frame is mixed in, from where the camera's movement says each pixel was (view_motion), or from the same place on the
 // screen where that fits better: the player's own character goes along with the camera. It is held to the colours
 // around the pixel, so that what is not there any more leaves no ghost. More than half of it is little calmer, and
-// blurs; but far away, where whole things are smaller than a pixel, a little more is kept and held less tightly.
+// blurs; but far away, where whole things are smaller than a pixel, a little more is kept and held less tightly, unless
+// something near was there: each frame is kept with that in its alpha.
 //
 // All on the thread that renders.
 //

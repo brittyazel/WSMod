@@ -14,7 +14,7 @@ cbuffer Mix : register(b0) { // laid out as Constants (last_frame.c)
 };
 
 Texture2D<float4> picture : register(t0);
-Texture2D<float4> last : register(t1);
+Texture2D<float4> last : register(t1); // the alpha: whether something near was there, 0 to 1
 Texture2D<float> world_depth : register(t2);
 SamplerState smooth_clamped : register(s0);
 
@@ -22,7 +22,8 @@ static const int2 AROUND[4] = {int2(0, -1), int2(-1, 0), int2(1, 0), int2(0, 1)}
 static const int2 CORNERS[4] = {int2(-1, -1), int2(1, -1), int2(-1, 1), int2(1, 1)};
 static const float KEPT = 0.5; // how much of the last frame is mixed in: more of it is little calmer, and blurs
 // Far away whole things are smaller than a pixel. They are gone from one frame and there in the next, so more is kept,
-// and what is kept may be a little off the colours around: held to those, what is gone now was forgotten at once.
+// and what is kept may be a little off the colours around: held to those, what is gone now was forgotten at once. Not
+// where something near was: that is no far thing which flickers, and left ghosts of the player's character behind it.
 static const float KEPT_FAR = 0.65;
 static const float SLACK_FAR = 0.08;
 static const float NEAR_M = 60; // up to here a thing is near, ...
@@ -85,10 +86,11 @@ float4 last_frame_ps(float4 position : SV_Position) : SV_Target {
     const float along = dot(rows[2], seen);
     const float2 was = float2(dot(rows[0], seen), dot(rows[1], seen)) / along;
     const float2 from = (was * float2(0.5, -0.5) + 0.5) * size;
+    const float near = smoothstep(1 / FAR_M, 1 / NEAR_M, nearness);
     [branch] if (follows <= 0 || along <= 0 || any(from < 0) || any(from > size)) {
-        return float4(now, 1);
+        return float4(now, near);
     }
-    const float far = 1 - smoothstep(1 / FAR_M, 1 / NEAR_M, nearness);
+    const float far = 1 - near;
     float3 before;
     const float2 moved = from - position.xy;
     bool stayed = false;
@@ -109,6 +111,8 @@ float4 last_frame_ps(float4 position : SV_Position) : SV_Target {
     else {
         before = last_at(from);
     }
-    const float slack = SLACK_FAR * far;
-    return float4(lerp(now, clamp(before, least - slack, most + slack), lerp(KEPT, KEPT_FAR, far)), 1);
+    const float4 near_then = last.GatherAlpha(smooth_clamped, from / size);
+    const float still_far = min(far, 1 - max(max(near_then.x, near_then.y), max(near_then.z, near_then.w)));
+    const float slack = SLACK_FAR * still_far;
+    return float4(lerp(now, clamp(before, least - slack, most + slack), lerp(KEPT, KEPT_FAR, still_far)), near);
 }
