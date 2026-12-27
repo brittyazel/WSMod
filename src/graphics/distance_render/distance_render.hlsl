@@ -18,6 +18,7 @@ cbuffer Patches : register(b10) {
     float4 patches[WSMOD_MOST_PATCHES];
 };
 
+Texture2D<float4> sea_distance : register(t19); // x: how far along the view the game's sea is, in metres
 Texture2D<float> heights : register(t20); // land_ground's, in its order
 Texture2D<uint4> cells : register(t21);
 Texture2D<float4> cell_shares : register(t22);
@@ -34,6 +35,7 @@ static const float LEAST_SHARE = 0.02; // of less nothing is seen
 static const uint PATCH_STEPS = WSMOD_PATCH_STEPS;
 static const float LEAST_OPACITY = 0.002;
 static const float2 ON_GROUND_M = float2(1, 3); // up to the first a thing is ground, from the second on it is not
+static const float NO_SEA_M = 60000; // what the picture of its distance has where there is none is more
 static const float2 INSIDE_M = float2(1, 3); // so far behind the land's surface it starts to be inside, and is
 
 // The height of the land, in metres above some level. The number for a place is in the middle of its pixel.
@@ -122,7 +124,8 @@ float4 ground(float2 at, float up, float3 n, float wide, float3 across, float3 d
 // place         Where it is, relative to the middle.
 // across, down  As for ground.
 //
-// Returns its colour; no opacity where there is no ground, or none to be drawn.
+// Returns its colour; no opacity where there is no ground, or none to be drawn. In front of the sea it does not go over
+// into the sky: that is not what is behind it.
 float4 land(float4 position, float3 place, float3 across, float3 down) {
     const float2 way = place.xz;
     const float2 at = middle.xz + way;
@@ -132,7 +135,10 @@ float4 land(float4 position, float3 place, float3 across, float3 down) {
     const float3 seen = in_light(normal);
     const float3 light = sky_light(seen) * WSMOD_MATERIAL_SKY +
         sun.rgb * saturate(dot(seen, to_sun.xyz)) * WSMOD_MATERIAL_SUN;
-    return float4(hazy(earth.rgb * light, position, place, 1), earth.a * land_left(length(way)));
+    const float sea_along = sea_distance.Load(int3(position.xy, 0)).x; // 0 with no such picture bound
+    const bool before_sea = sea_along > 0 && sea_along < NO_SEA_M;
+    const float left = before_sea ? 1 : land_left(length(way));
+    return float4(hazy(earth.rgb * light, position, place, 1), earth.a * left);
 }
 
 // The height at a place relative to the middle that is a whole number of heights in the world, relative to it too.

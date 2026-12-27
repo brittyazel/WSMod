@@ -6,6 +6,7 @@
 #include "land_drawing.h"
 
 #include "distance_render_shaders.h"
+#include "far_sea.h"
 #include "land_textures.h"
 
 #include "../../platform/com.h"
@@ -26,6 +27,7 @@ static_assert(sizeof(WSModPatches) % 16 == 0 && offsetof(WSModPatches, patches) 
 // The shaders' own registers, beside those of game/far_view: ones none of the game's shaders use, so nothing has to be
 // put back there.
 static constexpr UINT PATCHES_SLOT = 10;
+static constexpr UINT SEA_DISTANCE_SLOT = 19;
 static constexpr UINT GROUND_SLOT = 20;
 
 /// A patch has so many corners in each direction, and two triangles for each of its steps.
@@ -48,6 +50,7 @@ static ID3D11BlendState* g_blending; ///< Over what is there; the alpha is 1 whe
 
 // The land's depth, as large as the world's, and a view of the world's.
 static ID3D11DepthStencilView* g_land_depth;
+static ID3D11ShaderResourceView* g_land_depth_view;
 static ID3D11ShaderResourceView* g_world_depth;
 static UINT g_width;
 static UINT g_height;
@@ -194,14 +197,26 @@ static HRESULT view_depth(ID3D11Device* device, ID3D11Texture2D* texture, const 
 /// @return What Direct3D returned.
 static HRESULT make_depth(ID3D11Device* device) {
     WSMOD_RELEASE_CLEAR(g_land_depth);
+    WSMOD_RELEASE_CLEAR(g_land_depth_view);
     const D3D11_TEXTURE2D_DESC desc = {
-            .Width = g_width, .Height = g_height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_D32_FLOAT,
-            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_DEPTH_STENCIL,
+            .Width = g_width, .Height = g_height, .MipLevels = 1, .ArraySize = 1, .Format = DXGI_FORMAT_R32_TYPELESS,
+            .SampleDesc = {.Count = 1}, .Usage = D3D11_USAGE_DEFAULT,
+            .BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE,
+        };
+    const D3D11_DEPTH_STENCIL_VIEW_DESC drawn = {
+            .Format = DXGI_FORMAT_D32_FLOAT, .ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D,
+        };
+    const D3D11_SHADER_RESOURCE_VIEW_DESC read = {
+            .Format = DXGI_FORMAT_R32_FLOAT, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
+            .Texture2D = {.MipLevels = 1},
         };
     ID3D11Texture2D* depth = nullptr;
     HRESULT hr = wsmod_d3d11_create_texture_2d(device, &desc, nullptr, &depth);
     if (SUCCEEDED(hr)) {
-        hr = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource*)depth, nullptr, &g_land_depth);
+        hr = ID3D11Device_CreateDepthStencilView(device, (ID3D11Resource*)depth, &drawn, &g_land_depth);
+    }
+    if (SUCCEEDED(hr)) {
+        hr = ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)depth, &read, &g_land_depth_view);
     }
     WSMOD_RELEASE(depth);
     return hr;
@@ -255,18 +270,19 @@ static bool write_buffer(ID3D11Buffer* buffer, const void* data, const size_t si
 ///
 /// @param drawing  What the land is drawn with.
 static void bind_inputs(const WSModLandDrawing* drawing) {
-    ID3D11DeviceContext_VSSetConstantBuffers(g_context, PATCHES_SLOT, 1, &g_patches);
+    ID3D11ShaderResourceView* const sea_distance = wsmod_far_sea_distance();
     ID3D11DeviceContext_VSSetConstantBuffers(g_context, WSMOD_FAR_CONSTANTS_SLOT, 1, &g_constants);
     ID3D11DeviceContext_VSSetShaderResources(g_context, GROUND_SLOT, 1, &drawing->ground[WSMOD_GROUND_HEIGHTS]);
     ID3D11DeviceContext_PSSetConstantBuffers(g_context, WSMOD_FAR_CONSTANTS_SLOT, 1, &g_constants);
     ID3D11DeviceContext_PSSetSamplers(g_context, WSMOD_FAR_SAMPLERS_SLOT, 2, g_samplers);
+    ID3D11DeviceContext_PSSetShaderResources(g_context, SEA_DISTANCE_SLOT, 1, &sea_distance);
     ID3D11DeviceContext_PSSetShaderResources(g_context, GROUND_SLOT, WSMOD_GROUND_TEXTURES, drawing->ground);
     ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_DEPTH_SLOT, 1, &g_world_depth);
     ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_SKY_SLOT, 1, &drawing->sky);
 }
 
-/// Draws the patches twice: their depth, then what is nearest at each pixel over the light. Then whatever else wants to
-/// be there.
+/// Draws the patches twice: their depth, with the sea over it, then what is nearest at each pixel over the light. Then
+/// whatever else wants to be there.
 ///
 /// @param drawing  What the land is drawn with.
 static void draw_passes(const WSModLandDrawing* drawing) {
@@ -281,10 +297,12 @@ static void draw_passes(const WSModLandDrawing* drawing) {
     ID3D11DeviceContext_ClearDepthStencilView(g_context, g_land_depth, D3D11_CLEAR_DEPTH, 1.0f, 0);
     bind_inputs(drawing);
     wsmod_d3d11_fullscreen_bind(g_context, &g_fullscreen, g_width, g_height); // but for its vertex shader
+    ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_nearest, 0);
+    wsmod_far_sea_put_in_land(); // first: the most of the bed is not drawn at all then
+    ID3D11DeviceContext_PSSetShader(g_context, nullptr, nullptr, 0);
+    ID3D11DeviceContext_VSSetConstantBuffers(g_context, PATCHES_SLOT, 1, &g_patches);
     ID3D11DeviceContext_IASetIndexBuffer(g_context, g_corners, DXGI_FORMAT_R16_UINT, 0);
     ID3D11DeviceContext_VSSetShader(g_context, g_land_vertex, nullptr, 0);
-    ID3D11DeviceContext_PSSetShader(g_context, nullptr, nullptr, 0);
-    ID3D11DeviceContext_OMSetDepthStencilState(g_context, g_nearest, 0);
     wsmod_d3d11_draw_indexed_instanced(g_context, PATCH_INDICES, count);
 
     wsmod_d3d11_set_targets(g_context, 1, &drawing->light, g_land_depth);
@@ -303,6 +321,8 @@ static void draw_passes(const WSModLandDrawing* drawing) {
     ID3D11ShaderResourceView* const nothing[2] = {};
     static_assert(WSMOD_FAR_SKY_SLOT - WSMOD_FAR_DEPTH_SLOT == 1);
     ID3D11DeviceContext_PSSetShaderResources(g_context, WSMOD_FAR_DEPTH_SLOT, 2, nothing);
+    ID3D11DeviceContext_PSSetShaderResources(g_context, SEA_DISTANCE_SLOT, 1, nothing);
+    wsmod_far_sea_unmark(g_land_depth_view);
     ID3D11DeviceContext_IASetIndexBuffer(g_context, game_indices, game_format, game_offset);
     WSMOD_RELEASE(game_indices);
 }

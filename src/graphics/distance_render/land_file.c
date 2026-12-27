@@ -17,13 +17,19 @@ static_assert(sizeof FILE_NAME == 5 && sizeof CELLS_NAME == 5);
 
 /// How large each part of a cell's record is that comes before or is one of those used, by its flag; 0: not known.
 static constexpr size_t PART_BYTES[] = {
-        722, 16, 8450, 8450, 0, 0, 64, 16, 0, 0, 0, 578, 0, 4624, 2312, 8450, 4096, 2312,
+        722, 16, 8450, 8450, 0, 0, 64, 16, 0, 0, 0, 578, 0, 4624, 2312, 8450, 4096, 2312, 2312, 2312, 2312, 1, 16,
     };
 static constexpr size_t PARTS = sizeof PART_BYTES / sizeof PART_BYTES[0];
 static constexpr size_t HEIGHTS_PART = 0; ///< 19 x 19 heights of 16 bits, one row and column more on each side.
 static constexpr size_t LAYERS_PART = 1;
 static constexpr size_t TINT_PART = 13; ///< 68 x 68 pixels, BC3; the last four are the next cell's.
 static constexpr size_t SHARES_PART = 17; ///< The same, BC1.
+/// A byte whose lowest bit says whether the sea is over the cell; without it it is. FUN_14037cb70 puts it at the
+/// square's + 0x460.
+static constexpr size_t SEA_PART = 21;
+static constexpr size_t WAVES_PART = 22; ///< The numbers of its four kinds of wave.
+/// How much there is of the first three kinds, as SHARES_PART; the rest is the fourth.
+static constexpr size_t WAVE_SHARES_PART = 19;
 
 static constexpr size_t HEIGHTS_ACROSS = 19;
 static constexpr size_t CELL_HEIGHTS = WSMOD_LAND_HEIGHTS / WSMOD_LAND_CELLS;
@@ -76,6 +82,36 @@ static void read_picture(const uint8_t* blocks, const size_t stride, const size_
     }
 }
 
+/// Reads the waves of a cell of the sea. How much of each kind there is changes slowly from place to place: a quarter
+/// of the blocks is enough for the whole cell's.
+///
+/// @param kinds   The numbers of the kinds.
+/// @param blocks  How much there is of the first three.
+/// @param out     Receives them.
+static void read_waves(const uint8_t* kinds, const uint8_t* blocks, WSModCellWaves* out) {
+    memcpy(out->kinds, kinds, sizeof out->kinds);
+    uint32_t sums[3] = {};
+    uint32_t pixels = 0;
+    for (size_t y = 0; y < BLOCKS_ACROSS; y += 2) {
+        for (size_t x = 0; x < BLOCKS_ACROSS; x += 2) {
+            uint8_t rgb[16][3];
+            wsmod_bc1_unpack(blocks + (y * BLOCKS_ACROSS + x) * WSMOD_BC1_BLOCK_BYTES, false, rgb);
+            for (size_t i = 0; i < 16; i++) {
+                for (size_t c = 0; c < 3; c++) {
+                    sums[c] += rgb[i][c];
+                }
+            }
+            pixels += 16;
+        }
+    }
+    uint32_t left = 255;
+    for (size_t c = 0; c < 3; c++) {
+        out->shares[c] = (uint8_t)((sums[c] + pixels / 2) / pixels);
+        left -= out->shares[c] < left ? out->shares[c] : left;
+    }
+    out->shares[3] = (uint8_t)left;
+}
+
 /// Reads a cell's record.
 ///
 /// @param record  It, from its flags on.
@@ -99,6 +135,10 @@ static void read_cell(const uint8_t* record, const size_t size, const size_t cel
         }
         parts[part] = record + at;
         at += PART_BYTES[part];
+    }
+    out->sea[cell] = !parts[SEA_PART] || (*parts[SEA_PART] & 1) != 0;
+    if (out->sea[cell] && parts[WAVES_PART] && parts[WAVE_SHARES_PART]) {
+        read_waves(parts[WAVES_PART], parts[WAVE_SHARES_PART], &out->waves[cell]);
     }
     if (!parts[LAYERS_PART]) {
         return;

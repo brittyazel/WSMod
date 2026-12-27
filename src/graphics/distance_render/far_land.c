@@ -5,6 +5,8 @@
 
 #include "far_land.h"
 
+#include "far_camera.h"
+#include "far_sea.h"
 #include "haze.h"
 #include "land_drawing.h"
 #include "land_ground.h"
@@ -75,56 +77,15 @@ static uint64_t draw_far_land_detour(const uint8_t* scene) {
     return g_missed ? g_real_draw_far_land(scene) : 0;
 }
 
-/// The length of three floats.
-///
-/// @param v  The three.
-/// @return Their length.
-static float length_of(const float v[3]) {
-    return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
-}
-
 /// Fills in how the scene is seen.
 ///
 /// @param scene  The scene.
 /// @param out    Receives it.
 /// @return False if the scene has no view distance.
 static bool fill_view(const uint8_t* scene, WSModFarConstants* out) {
-    float columns[4][4]; // the game's: column by column
-    float middle[3];
-    float eye[3];
     float fade[2];
-    memcpy(columns, scene + WSMOD_SCENE_TO_CLIP, sizeof columns);
-    memcpy(middle, scene + WSMOD_SCENE_MIDDLE, sizeof middle);
-    memcpy(eye, scene + WSMOD_SCENE_VIEW_AXES + 3 * sizeof columns[0], sizeof eye);
     memcpy(fade, &wsmod_outdoor_light_of(scene)[WSMOD_SUN_BLOCK_EDGE_START], sizeof fade);
-    for (size_t row = 0; row < 4; row++) {
-        double moved = columns[3][row]; // a place relative to the middle needs less exact numbers than one in the world
-        for (size_t c = 0; c < 3; c++) {
-            out->to_clip[row][c] = columns[c][row];
-            moved += (double)columns[c][row] * (double)middle[c];
-        }
-        out->to_clip[row][3] = (float)moved;
-    }
-    memcpy(out->middle, middle, sizeof middle);
-    for (size_t c = 0; c < 3; c++) {
-        out->eye[c] = eye[c] - middle[c];
-    }
-    // the first two rows are the view's axes, stretched; the last is where it looks
-    for (size_t axis = 0; axis < 2; axis++) {
-        const float stretched = length_of(out->to_clip[axis]);
-        out->view[axis] = 1.0f / stretched;
-        for (size_t c = 0; c < 3; c++) {
-            out->axes[axis][c] = out->to_clip[axis][c] / stretched;
-        }
-    }
-    memcpy(out->axes[2], out->to_clip[3], 3 * sizeof(float));
-    float projection[4][4];
-    memcpy(projection, scene + WSMOD_SCENE_PROJECTION, sizeof projection);
-    // the depth is (z * p22 + p32) / (z * p23), and z * p23 the metres along the view. From the projection alone:
-    // to_clip is rounded differently for each way the camera looks, and worked out of that it was up to 3.5 m off at
-    // 600 m
-    out->view[2] = projection[2][2] * projection[2][3];
-    out->view[3] = projection[3][2];
+    wsmod_far_camera(scene, out);
     out->screen[2] = fade[0];
     out->screen[3] = fade[1];
     return fade[0] > 0.0f && fade[1] > fade[0];
@@ -161,6 +122,7 @@ static void fill_light(const WSModOutdoorLight* light, WSModFarConstants* out) {
 static void find_sky(const uint8_t* scene) {
     uint64_t room;
     memcpy(&room, scene + SCENE_CAMERA_ROOM, sizeof room);
+    wsmod_far_sea_find_reach();
     if (room != 0) {
         return;
     }
@@ -224,7 +186,7 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     memcpy(view.eye, constants->eye, sizeof view.eye);
     memcpy(view.to_clip, constants->to_clip, sizeof view.to_clip);
     drawing.patch_count = wsmod_choose_patches(&view, &drawing.patches);
-    if (drawing.patch_count == 0) {
+    if (drawing.patch_count == 0 && !wsmod_far_sea_distance()) {
         return true; // nothing of it shows
     }
     drawing.ground = wsmod_land_textures_views();
@@ -281,6 +243,7 @@ bool wsmod_far_land_install() {
         wsmod_log("distance_render: could not hook the far land: it stays the game's");
         return false;
     }
+    (void)wsmod_far_sea_install(); // else it ends at the view distance
     return true;
 }
 
@@ -290,6 +253,7 @@ bool wsmod_far_land_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
         return false;
     }
     g_context = immediate;
+    (void)wsmod_far_sea_init(device, immediate); // else it ends at the view distance
     return true;
 }
 
@@ -297,4 +261,5 @@ bool wsmod_far_land_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 void wsmod_far_land_set(const bool on) {
     g_on = on && g_context;
     g_wanted = nullptr;
+    wsmod_far_sea_set(g_on && !g_missed);
 }

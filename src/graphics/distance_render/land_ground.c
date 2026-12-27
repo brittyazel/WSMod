@@ -5,6 +5,7 @@
 
 #include "land_ground.h"
 
+#include "far_sea.h"
 #include "ground_layer.h"
 #include "land_file.h"
 #include "land_pictures.h"
@@ -28,6 +29,7 @@ typedef struct Used {
 typedef struct {
     WSModSquarePictures pictures;
     WSModLandRanges ranges;
+    WSModSeaSquare sea;
     Used* used;
 } Square;
 
@@ -174,6 +176,7 @@ static void* read_square(const void* file, const size_t size, [[maybe_unused]] c
     ReleaseSRWLockExclusive(&g_lock);
     wsmod_land_ranges(ground.heights, &square->ranges);
     wsmod_square_pictures(&ground, &square->pictures);
+    wsmod_sea_square(&ground, &square->sea);
     return square;
 }
 
@@ -209,6 +212,7 @@ static void put_square(const size_t place, const WSModSquare number, void* made)
     put_layers();
     wsmod_land_textures_put_square(place, &square->pictures, &square->used->cells);
     wsmod_range_map_put(&g_ranges, number, &square->ranges);
+    wsmod_sea_map_put(wsmod_far_sea_map(), number, &square->sea);
     g_shown[place] = square->used;
     free(square);
 }
@@ -223,6 +227,7 @@ static void clear_square(const size_t place) {
         g_shown[place] = nullptr;
     }
     wsmod_range_map_clear(&g_ranges, place);
+    wsmod_sea_map_clear(wsmod_far_sea_map(), place);
 }
 
 /// Makes the textures, without ground.

@@ -27,6 +27,12 @@ SHADERS = [
         ('land_vs', 'vs_4_0', 'distance_render_land_vs'),
         ('land_ps', 'ps_4_0', 'distance_render_land_ps'),
     ]),
+    ('src/graphics/distance_render/sea.hlsl', 'src/graphics/distance_render/sea_shaders.h', [
+        ('sea_distance_ps', 'ps_4_0', 'sea_distance_ps'),
+        ('sea_land_ps', 'ps_4_0', 'sea_land_ps'),
+        ('sea_hidden_ps', 'ps_4_0', 'sea_hidden_ps'),
+        ('sea_surface_vs', 'vs_4_0', 'sea_surface_vs'),
+    ]),
     ('src/graphics/lod/lod.hlsl', 'src/graphics/lod/lod_shaders.h', [
         ('stand_in_vs', 'vs_4_0', 'lod_stand_in_vs'),
         ('stand_in_ps', 'ps_4_0', 'lod_stand_in_ps'),

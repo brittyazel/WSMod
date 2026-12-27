@@ -9,7 +9,7 @@
 // the end: so nothing changes all at once as the player walks. What stands on the ground does not: the game fades that
 // out itself. It has to be at that moment. Any haze laid later would lie twice over the ground, but not over the land
 // behind that; and the sky's own lights, an aurora's say, drawn right after the game's far land wherever nothing solid
-// is, would fall on ours and not on the ground.
+// is, would fall on ours and not on the ground. Where the land goes down below the sea, the sea is seen (far_sea).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

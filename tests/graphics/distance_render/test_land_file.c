@@ -14,6 +14,7 @@
 static uint8_t g_file[64 * 1024];
 static size_t g_size;
 static WSModLandGround g_ground;
+static uint8_t g_sea; ///< The byte of the next cell that has one for the sea.
 
 /// Adds bytes to the file.
 ///
@@ -82,6 +83,14 @@ static void add_cell(const uint32_t skipped, const uint32_t flags, const uint16_
         const uint8_t block[8] = {i < 17 ? 0x00 : 0x1f, i < 17 ? 0xf8 : 0x00};
         add(block, sizeof block);
     }
+    add(nullptr, flags & 1u << 18 ? 2312 : 0);
+    for (size_t i = 0; i < 17 * 17 && flags & 1u << 19; i++) { // BC1: all of one colour
+        const uint8_t block[8] = {0x00, 0x55, 0x40, 0x05};
+        add(block, sizeof block);
+    }
+    add(&g_sea, flags & 1u << 21 ? 1 : 0);
+    const uint32_t waves[4] = {80, 0, 139, 140};
+    add(waves, flags & 1u << 22 ? sizeof waves : 0);
     add(nullptr, 7); // parts that are not known come after those used
     const uint32_t record = (uint32_t)(g_size - head - 4) | skipped << 24;
     memcpy(g_file + head, &record, sizeof record);
@@ -143,6 +152,44 @@ static void test_unknown() {
     CHECK(g_ground.layers[0][0] == 0 && g_ground.layers[1][0] == 44);
 }
 
+/// The sea is over a cell with a record unless that has a byte that says it is not, or cannot be read.
+static void test_sea() {
+    begin();
+    add_cell(0, USUAL, 100);
+    g_sea = 0;
+    add_cell(0, USUAL | 1u << 18 | 1u << 21, 100);
+    g_sea = 1;
+    add_cell(0, USUAL | 1u << 18 | 1u << 21, 100);
+    g_sea = 2;
+    add_cell(1, USUAL | 1u << 21, 100); // cell 4
+    add_cell(0, USUAL | 1u << 4, 100);
+    CHECK(end());
+    CHECK(g_ground.sea[0] && !g_ground.sea[1] && g_ground.sea[2] && !g_ground.sea[3]);
+    CHECK(!g_ground.sea[4] && !g_ground.sea[5] && !g_ground.sea[6]);
+    check_cell(1, 100);
+}
+
+/// The waves of a cell are its kinds and how much of each there is in the middle; a cell without the sea, or without
+/// one of the two parts, has none.
+static void test_waves() {
+    static constexpr uint32_t WAVES = 1u << 19 | 1u << 22;
+    begin();
+    add_cell(0, USUAL | WAVES, 100);
+    add_cell(0, USUAL | 1u << 19, 100);
+    add_cell(0, USUAL | 1u << 22, 100);
+    g_sea = 0;
+    add_cell(0, USUAL | WAVES | 1u << 21, 100);
+    CHECK(end());
+    const WSModCellWaves* waves = g_ground.waves;
+    CHECK(waves[0].kinds[0] == 80 && waves[0].kinds[1] == 0 && waves[0].kinds[2] == 139 && waves[0].kinds[3] == 140);
+    // all of the first colour, 0x5500: 10 of 31 of red, 40 of 63 of green
+    CHECK(waves[0].shares[0] == 82 && waves[0].shares[1] == 162 && waves[0].shares[2] == 0);
+    CHECK(waves[0].shares[3] == 255 - 82 - 162);
+    for (size_t i = 1; i < 5; i++) {
+        CHECK(waves[i].kinds[0] == 0 && waves[i].kinds[3] == 0 && waves[i].shares[3] == 0);
+    }
+}
+
 /// A record that is shorter than its parts gives no ground, and nothing past it is read.
 static void test_short() {
     begin();
@@ -191,6 +238,8 @@ int main() {
     test_cells();
     test_flat();
     test_unknown();
+    test_sea();
+    test_waves();
     test_short();
     test_broken();
     return check_report();
