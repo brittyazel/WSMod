@@ -76,6 +76,7 @@ static void test_lights() {
     CHECK(tune_rejects("lamp_reach_percent = 99\n", "lamp_reach_percent"));
     CHECK(tune_rejects("lamp_reach_percent = 201\n", "lamp_reach_percent"));
     CHECK(tune_rejects("keep_hue_percent = 101\n", "keep_hue_percent"));
+    CHECK(tune_rejects("sun_shine_percent = 2001\n", "sun_shine_percent"));
     CHECK(tune_rejects("bloom_limit_percent = 99\n", "bloom_limit_percent"));
     CHECK(tune_rejects("bloom_limit_percent = 401\n", "bloom_limit_percent"));
     CHECK(tune_rejects("debug_tune = yes\n", "debug_tune"));
@@ -92,11 +93,21 @@ static void test_lights() {
     const WSModLightBalance balance = wsmod_lighting_balance(&options);
     CHECK(balance.sun_from_sky == 0.0f && balance.lamp_reach == 1.25f &&
         balance.lamp_most == 3.0f && balance.room_to_shade == 0.4f && balance.ground_most == 1.1f &&
-        balance.sun_shine == 2.5f &&
         balance.lamp_least == 0.0f &&
         balance.sky_haze == 0.4f && balance.moon_saturation == 0.8f &&
         wsmod_lighting_constants(&options, false, 1.0f).sky_brightness == 0.6f &&
         wsmod_lighting_constants(&options, false, 1.0f).keep_hue == 0.4f);
+    const WSModSkiesLook skies = wsmod_lighting_skies(&options);
+    CHECK(skies.sun_shine == 2.5f && skies.room_glow == 0.35f);
+    char said[512];
+    wsmod_lighting_options_say(&options, said, sizeof said);
+    CHECK(strcmp(said, "sun_from_sky_percent 0, moon_saturation_percent 80, sky_brightness_percent 60, "
+        "sky_haze_percent 40, keep_hue_percent 40, sun_shine_percent 250, room_to_shade_percent 40, "
+        "room_glow_start_percent 35, ground_most_percent 110, lamp_most_percent 300, lamp_least_percent 0, "
+        "lamp_reach_percent 125, bloom_limit_percent 300") == 0);
+    char no_room[24];
+    wsmod_lighting_options_say(&options, no_room, sizeof no_room);
+    CHECK(strcmp(no_room, "sun_from_sky_percent 0,") == 0);
 }
 
 /// debug_tune's text: what it has is changed and the rest stays; with a mistake (a value out of range, a key that does

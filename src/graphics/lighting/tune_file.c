@@ -27,14 +27,8 @@ bool wsmod_lighting_tune(const uint64_t now_ms, const WSModLightingOptions* sett
         return false;
     }
     *options = read;
-    wsmod_log("lighting: tuned: sun_from_sky_percent %u, moon_saturation_percent %u, "
-              "sky_brightness_percent %u, sky_haze_percent %u, keep_hue_percent %u, "
-              "sun_shine_percent %u, room_to_shade_percent %u, room_glow_start_percent %u, ground_most_percent %u, "
-              "lamp_most_percent %u, lamp_least_percent %u, lamp_reach_percent %u, bloom_limit_percent %u",
-              read.sun_from_sky_percent, read.moon_saturation_percent, read.sky_brightness_percent,
-              read.sky_haze_percent, read.keep_hue_percent,
-              read.sun_shine_percent, read.room_to_shade_percent, read.room_glow_start_percent, read.ground_most_percent,
-              read.lamp_most_percent, read.lamp_least_percent, read.lamp_reach_percent,
-              read.bloom_limit_percent);
+    char values[512];
+    wsmod_lighting_options_say(&read, values, sizeof values);
+    wsmod_log("lighting: tuned: %s", values);
     return true;
 }

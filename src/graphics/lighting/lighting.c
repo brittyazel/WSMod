@@ -1,5 +1,4 @@
-// lighting.c - drawing the bloom's first step and the last colour pass from the 16-bit float light, and setting
-// how the game's lights are shared out (see lighting.h)
+// lighting.c - the settings, the switches, and when the light is ours (see lighting.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -7,61 +6,23 @@
 #include "lighting.h"
 
 #include "game_lights.h"
+#include "game_passes.h"
 #include "light_targets.h"
-#include "lighting_shaders.h"
 #include "options.h"
-#include "room_glow.h"
 #include "tune_file.h"
+#include "world_skies.h"
 
-#include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
-#include "../../platform/d3d11/marks.h"
-#include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
-#include "../../platform/game/picture_shaders.h"
 #include "../../platform/game/sky_things.h"
 #include "../../platform/game/world.h"
 #include "../../platform/log.h"
-#include "../../utils/dxbc.h"
 
 #define COBJMACROS
 #include <windows.h>
 #include <d3d11.h>
 
 #include <stdint.h>
-
-// which of the shaders below a shader is, is noted on it (a uint32_t)
-static constexpr GUID SHADER_GUID = {
-        .Data1 = 0x2d90a7c4, .Data2 = 0x51be, .Data3 = 0x4f63, .Data4 = {0x8a, 0x17, 0xe4, 0x0b, 0x96, 0x3c, 0x7d, 0x25}
-    };
-
-// the game's shaders that ours are drawn in place of: the first three read the finished light
-typedef enum {
-    SHADER_WORLD, // WorldPS#0, the last colour pass without a colour-grading table
-    SHADER_WORLD_GRADED, // WorldPS#1, with one
-    SHADER_BLOOM, // Downsample1_2PS#1, the bloom's first step
-    SHADER_SKY, // SkyPS#0, the sky behind its clouds
-    SHADER_SKY_HAZE, // SkyPS#1, the picture of it the haze takes its colour from
-    SHADER_COUNT,
-} GameShader;
-static_assert(SHADER_WORLD == (int)WSMOD_PICTURE_WORLD && SHADER_WORLD_GRADED == (int)WSMOD_PICTURE_WORLD_GRADED &&
-    SHADER_BLOOM == (int)WSMOD_PICTURE_BLOOM, "the first three are game/picture_shaders' own");
-
-static const char* const SHADER_NAMES[SHADER_COUNT] = {
-        "WorldPS#0", "WorldPS#1", "Downsample1_2PS#1", "SkyPS#0", "SkyPS#1",
-    };
-
-// the sky's two, by their DXBC checksums, from SkyPS.ps_4_0.sho (game/picture_shaders knows the first three)
-static const uint8_t SKY_CHECKSUMS[SHADER_COUNT - SHADER_SKY][WSMOD_DXBC_CHECKSUM_SIZE] = {
-        {0x5e, 0x3f, 0x1e, 0x7a, 0xa8, 0x6c, 0xe9, 0x8e, 0xc0, 0x85, 0xfa, 0xac, 0x9d, 0xd4, 0xd1, 0x29},
-        {0x54, 0x5c, 0xd3, 0xe1, 0x37, 0xa6, 0xc8, 0x53, 0xbc, 0x01, 0x67, 0x92, 0x50, 0x13, 0x5e, 0x3d},
-    };
-
-// lighting.hlsl's register for the settings. It stays bound after a draw, so it is one that none of the game's pixel
-// shaders use (they use 0 to 3 and 13). In 13 it was the colour DefaultPS clears a picture to: portraits were lit on
-// top of it and came out white
-static constexpr UINT SETTINGS_SLOT = 12;
-static_assert(sizeof(WSModLightingConstants) == 16, "lighting.hlsl's `settings` is four floats");
 
 // while this file is there the lights are the game's and the picture is cut off as its own is, to compare
 #define OFF_SWITCH_PATH "wsmod\\lighting_off"
@@ -70,85 +31,29 @@ static_assert(sizeof(WSModLightingConstants) == 16, "lighting.hlsl's `settings` 
 
 static WSModLightingOptions g_options; // from the settings
 static WSModLightingOptions g_in_use; // the same, or as debug_tune's file has them
-static ID3D11PixelShader* g_shaders[SHADER_COUNT]; // drawn in place of the game's; nullptr: could not be made
-static ID3D11Buffer* g_settings; // the constants for g_in_use, at g_day
-static float g_day; // how much of a day it is in them
-static ID3D11Buffer* g_original; // the constants for the game's own picture
 static WSModFileSwitch g_off_switch;
 static WSModFileSwitch g_room_glow_switch; // the glow in rooms alone
 static bool g_in_world; // the player's character is in the world: not the login or the character screen
 
-// the shader the last draw had, and its mark; only touched on the thread that renders
-static WSModD3D11MarkCache g_shader_cache;
-static bool g_said_drawn[SHADER_COUNT];
-
-/// When the game makes a pixel shader: notes on it which of the shaders we replace it is, if it is one.
+/// Whether the light is ours: in the world, without the off switch's file.
 ///
-/// @param device    Unused.
-/// @param bytecode  The bytecode the game passed to CreatePixelShader.
-/// @param size      Its size in bytes.
-/// @param shader    The shader.
-static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
-                              ID3D11PixelShader* shader) {
-    static constexpr size_t SKY_SHADERS = SHADER_COUNT - SHADER_SKY;
-    const int sky = wsmod_dxbc_which(bytecode, size, SKY_CHECKSUMS, SKY_SHADERS);
-    const int found = sky >= 0 ? SHADER_SKY + sky : (int)wsmod_picture_shader(bytecode, size);
-    if (found >= 0) {
-        const uint32_t which = (uint32_t)found;
-        wsmod_d3d11_mark_set((ID3D11DeviceChild*)shader, &SHADER_GUID, &which, sizeof which);
-    }
+/// @return False if it is the game's.
+static bool light_is_ours() {
+    return g_in_world && !g_off_switch.on;
 }
 
-/// Which of the shaders we replace the draw is made with.
-///
-/// @param c      The game's immediate context.
-/// @param which  Receives the shader (a GameShader).
-/// @return False if it is made with another shader.
-static bool shader_drawn(ID3D11DeviceContext* c, uint32_t* which) {
-    return wsmod_d3d11_mark_drawn(&g_shader_cache, c, &SHADER_GUID, which, sizeof *which);
-}
-
-/// Makes a buffer of the shaders' constants.
-///
-/// @param device    The game's device.
-/// @param original  For the game's own picture instead of the settings.
-/// @return The buffer, or nullptr if it cannot be made (logged).
-static ID3D11Buffer* make_constants(ID3D11Device* device, const bool original) {
-    const WSModLightingConstants constants = wsmod_lighting_constants(&g_in_use, original, g_day);
-    const D3D11_BUFFER_DESC desc = {
-            .ByteWidth = sizeof constants, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
-        };
-    const D3D11_SUBRESOURCE_DATA data = {.pSysMem = &constants};
-    ID3D11Buffer* buffer = nullptr;
-    const HRESULT hr = ID3D11Device_CreateBuffer(device, &desc, &data, &buffer);
-    if (FAILED(hr)) {
-        wsmod_log("lighting: could not make the shaders' constants (0x%08lx); the game's shaders are drawn",
-                  (unsigned long)hr);
-        return nullptr;
-    }
-    return buffer;
-}
-
-/// Shares the game's lights out by the settings in use. They stay the game's while the off switch's file is there, and
-/// outside the world: the character screen is lit by strong coloured lamps close by, which made faces a flat pink when
-/// they were made stronger.
+/// Shares the game's lights out by the settings in use, and changes its skies. They stay the game's while the off
+/// switch's file is there, and outside the world: the character screen is lit by strong coloured lamps close by, which
+/// made faces a flat pink when they were made stronger.
 static void set_lights() {
     const WSModLightBalance balance = wsmod_lighting_balance(&g_in_use);
-    const bool ours = g_in_world && !g_off_switch.on;
-    wsmod_game_lights_set(ours ? &balance : nullptr);
-    const bool glow_ours = ours && !g_room_glow_switch.on;
-    wsmod_room_glow_set(glow_ours ? (float)g_in_use.room_glow_start_percent / 100.0f : 0.0f);
-}
-
-/// Writes the shaders' constants again after the settings in use or the day changed.
-///
-/// @param c  The game's immediate context.
-static void renew_constants(ID3D11DeviceContext* c) {
-    if (!g_settings) {
-        return;
+    WSModSkiesLook skies = wsmod_lighting_skies(&g_in_use);
+    if (g_room_glow_switch.on) {
+        skies.room_glow = 0.0f;
     }
-    const WSModLightingConstants constants = wsmod_lighting_constants(&g_in_use, false, g_day);
-    ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_settings, 0, nullptr, &constants, 0, 0);
+    const bool ours = light_is_ours();
+    wsmod_game_lights_set(ours ? &balance : nullptr);
+    wsmod_world_skies_set(ours ? &skies : nullptr);
 }
 
 /// Once a frame, at the last colour pass: looks for the off switches' files and debug_tune's, and whether the player is
@@ -178,102 +83,52 @@ static void frame_lit(ID3D11DeviceContext* c) {
     }
     if (g_options.debug_tune && wsmod_lighting_tune(now_ms, &g_options, &g_in_use)) {
         set_lights();
-        renew_constants(c);
     }
-    wsmod_room_glow_frame_end();
-    wsmod_game_lights_frame_end();
-    const float day = wsmod_game_lights_day();
-    if (day != g_day) {
-        g_day = day;
-        renew_constants(c);
-    }
+    wsmod_world_skies_frame_end();
+    wsmod_game_passes_set(c, &g_in_use, wsmod_game_lights_day());
 }
 
-/// What to draw the sky with.
+/// When the game makes a pixel shader.
 ///
-/// @param c      The game's immediate context.
-/// @param which  SHADER_SKY or SHADER_SKY_HAZE.
-/// @return Our shader with its settings bound, or nullptr for the game's.
-static ID3D11PixelShader* sky_shader(ID3D11DeviceContext* c, const uint32_t which) {
-    if (!g_in_world || g_off_switch.on || !g_shaders[which]) {
-        return nullptr;
-    }
-    ID3D11DeviceContext_PSSetConstantBuffers(c, SETTINGS_SLOT, 1, &g_settings);
-    if (!g_said_drawn[which]) {
-        g_said_drawn[which] = true;
-        wsmod_log("lighting: drawing our copy of %s", SHADER_NAMES[which]);
-    }
-    return g_shaders[which];
+/// @param device    Unused.
+/// @param bytecode  The bytecode the game passed to CreatePixelShader.
+/// @param size      Its size in bytes.
+/// @param shader    The shader.
+static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void* bytecode, const SIZE_T size,
+                              ID3D11PixelShader* shader) {
+    wsmod_game_passes_shader_made(bytecode, size, shader);
 }
 
-/// Before each of the game's draws: one that reads a 16-bit float light target with a shader we replace is made with
-/// ours, the settings bound for it.
+/// Before each of the game's draws: one of game_passes' is made with our shader. The sky's only while the light is
+/// ours; what reads the light always, as the game's own shaders are made for light that is cut off at white: with the
+/// off switch ours gives the game's own picture.
 ///
 /// @param c  The game's immediate context (d3d11/hooks passes no other).
 /// @return Our shader, or nullptr to draw with the game's.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    uint32_t which = 0;
-    if (!shader_drawn(c, &which)) {
-        return nullptr;
+    const WSModGamePass pass = wsmod_game_passes_drawn(c);
+    switch (pass) {
+    case WSMOD_PASS_WORLD:
+    case WSMOD_PASS_WORLD_GRADED:
+        frame_lit(c);
+        return wsmod_game_passes_shader(c, pass, g_off_switch.on);
+    case WSMOD_PASS_BLOOM:
+        return wsmod_game_passes_shader(c, pass, g_off_switch.on);
+    case WSMOD_PASS_SKY:
+    case WSMOD_PASS_SKY_HAZE:
+        return light_is_ours() ? wsmod_game_passes_shader(c, pass, false) : nullptr;
+    case WSMOD_PASSES:
+        break;
     }
-    if (which == SHADER_SKY || which == SHADER_SKY_HAZE) {
-        return sky_shader(c, which);
-    }
-    ID3D11ShaderResourceView* light = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, 1, &light);
-    D3D11_TEXTURE2D_DESC desc;
-    ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)light, &desc);
-    ID3D11PixelShader* ours = nullptr;
-    if (texture && desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT) {
-        if (which != SHADER_BLOOM) {
-            frame_lit(c);
-        }
-        ours = g_shaders[which];
-    }
-    if (ours) {
-        ID3D11Buffer* settings = g_off_switch.on ? g_original : g_settings;
-        ID3D11DeviceContext_PSSetConstantBuffers(c, SETTINGS_SLOT, 1, &settings);
-        if (!g_said_drawn[which]) {
-            g_said_drawn[which] = true;
-            wsmod_log("lighting: drawing our copy of %s from the 16-bit float light (%ux%u)", SHADER_NAMES[which],
-                      desc.Width, desc.Height);
-        }
-    }
-    WSMOD_RELEASE(texture);
-    WSMOD_RELEASE(light);
-    return ours;
+    return nullptr;
 }
 
-/// Makes one of our shaders.
-///
-/// @param device    The game's device.
-/// @param which     The game's shader it stands for.
-/// @param bytecode  Its bytecode.
-/// @param size      The bytecode's size in bytes.
-static void make_shader(ID3D11Device* device, const GameShader which, const void* bytecode, const SIZE_T size) {
-    const HRESULT hr = wsmod_d3d11_create_pixel_shader(device, bytecode, size, &g_shaders[which]);
-    if (FAILED(hr)) {
-        g_shaders[which] = nullptr;
-        wsmod_log("lighting: could not make our copy of %s (0x%08lx); the game's is drawn", SHADER_NAMES[which],
-                  (unsigned long)hr);
-    }
-}
-
-/// When the game makes its device: the constants and our shaders. Without the constants no shader is made: they would
-/// read a limit of 0 and leave everything black.
+/// When the game makes its device.
 ///
 /// @param device     The game's device.
 /// @param immediate  Not used.
 static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
-    g_settings = make_constants(device, false);
-    g_original = make_constants(device, true);
-    if (g_settings && g_original) {
-        make_shader(device, SHADER_BLOOM, lighting_bloom_ps, sizeof lighting_bloom_ps);
-        make_shader(device, SHADER_SKY, lighting_sky_ps, sizeof lighting_sky_ps);
-        make_shader(device, SHADER_SKY_HAZE, lighting_sky_haze_ps, sizeof lighting_sky_haze_ps);
-        make_shader(device, SHADER_WORLD, lighting_world_ps, sizeof lighting_world_ps);
-        make_shader(device, SHADER_WORLD_GRADED, lighting_world_graded_ps, sizeof lighting_world_graded_ps);
-    }
+    wsmod_game_passes_device_made(device, &g_in_use);
 }
 
 /// When the game makes another device in place of the first: nothing is drawn with our shaders after this, so the
@@ -282,7 +137,7 @@ static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceConte
 static void device_lost() {
     wsmod_light_targets_stop();
     wsmod_game_lights_set(nullptr);
-    wsmod_room_glow_set(0.0f);
+    wsmod_world_skies_set(nullptr);
 }
 
 /// Once a frame: what is known of the skies' models is for as long as they are there.
@@ -320,14 +175,16 @@ static void apply(const WSModIniSection* settings) {
     if (!wsmod_d3d11_listen("lighting", &LISTENER) || !wsmod_light_targets_install()) {
         return;
     }
-    if (wsmod_game_lights_install()) {
+    const bool skies_known = wsmod_world_skies_install(); // the lights go by the day in them
+    if (skies_known) {
+        wsmod_log("lighting: light glows in rooms from %u%% of what it takes outdoors on",
+                  g_options.room_glow_start_percent);
+    }
+    if (skies_known && wsmod_game_lights_install()) {
         wsmod_log("lighting: the sun gets %u%% of the sky's light from its side; lamps outdoors "
                   "bring the ground to %u%% of white at most, are %u%% to %u%% as strong and reach %u%% as far",
                   g_options.sun_from_sky_percent, g_options.ground_most_percent,
                   g_options.lamp_least_percent, g_options.lamp_most_percent, g_options.lamp_reach_percent);
-    }
-    if (wsmod_room_glow_install()) {
-        wsmod_log("lighting: light glows in rooms from %u%% of what it takes outdoors on", g_options.room_glow_start_percent);
     }
     wsmod_log("lighting: on, colours past white keep %u%% of their hue, bloom from light up to %u%% of white%s",
               g_options.keep_hue_percent, g_options.bloom_limit_percent,

@@ -7,7 +7,7 @@
 
 #include "support/check.h"
 #include "graphics/lighting/game_lights.h"
-#include "graphics/lighting/room_glow.h"
+#include "graphics/lighting/world_skies.h"
 #include "platform/game/day_clock.h"
 #include "platform/game/image.h"
 #include "platform/game/outdoor_light.h"
@@ -193,7 +193,7 @@ static void fill(float block[WSMOD_SUN_BLOCK_FLOATS], const float light, const f
 static bool lit_in(const uint8_t* scene, const float* block) {
     g_lit = block;
     CHECK(g_light_scene(scene, 0xc, g_room, g_window) == 7);
-    wsmod_game_lights_frame_end();
+    wsmod_world_skies_frame_end();
     return memcmp(g_written, block, sizeof g_written) == 0;
 }
 
@@ -359,7 +359,7 @@ static float glows_from(const Place to, const Place from, const float in) {
         memcpy(&light, room_skies[place] + 0xa7c, sizeof light);
         glow += light * (outdoors ? 1.0f - rooms : rooms * room);
     }
-    wsmod_room_glow_frame_end();
+    wsmod_world_skies_frame_end();
     return glow;
 }
 
@@ -382,7 +382,6 @@ static float glow_of(const uint8_t* sky) {
 /// without a step, and a room that asks for more keeps that.
 static void test_room_glow() {
     g_world = g_worlds[0];
-    CHECK(wsmod_room_glow_install());
     CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.05f)); // not asked for yet
     static uint8_t other_skies[0x10c0]; // the outdoors of another world is not this one's
     put(g_worlds[0] + 0x120, other_skies);
@@ -392,7 +391,8 @@ static void test_room_glow() {
     memcpy(other + 0x54, &one, sizeof one);
     memcpy(other + 0xa7c, &low, sizeof low);
     put(other + 0x18, other_skies);
-    wsmod_room_glow_set(0.8f);
+    const WSModSkiesLook look = {.sun_shine = 1.0f, .room_glow = 0.8f};
+    wsmod_world_skies_set(&look);
     g_set_sky(other, 0);
     CHECK(glow_of(other) == low); // nothing known of its outdoors yet
     (void)glows_from(MINE, OUTDOORS, 1.0f);
@@ -419,7 +419,7 @@ static void test_room_glow() {
     CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.05f));
     g_outdoors_glow = 0.5f;
     (void)glows_from(MINE, OUTDOORS, 1.0f);
-    wsmod_room_glow_set(0.0f);
+    wsmod_world_skies_set(nullptr);
     CHECK(same(glows_from(MINE, OUTDOORS, 1.0f), 0.05f));
 }
 
@@ -429,7 +429,7 @@ static void test_room_glow() {
 int main() {
     const WSModLightBalance balance = {
             .sun_from_sky = 0.5f, .moon_saturation = 0.1f,
-            .room_to_shade = 0.5f, .sun_shine = 4.0f, .sky_haze = 0.3f,
+            .room_to_shade = 0.5f, .sky_haze = 0.3f,
             .ground_most = 1.3f, .lamp_most = 1.25f, .lamp_least = 0.25f, .lamp_reach = 1.0f,
         };
     const float one = 1.0f;
@@ -443,12 +443,14 @@ int main() {
     fill(g_room, 0.4f, 1.0f);
     fill(g_window, 0.1f, 0.0f);
     g_window[SUN + 2] = 0.6f; // blue, as moonlight is
-    CHECK(wsmod_game_lights_install() && g_light_scene && g_write_sun && g_draw_lamp &&
+    CHECK(wsmod_world_skies_install() && wsmod_game_lights_install() && g_light_scene && g_write_sun && g_draw_lamp &&
         g_draw_area_lamp);
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(2) == 2.0f); // not on yet
     g_outdoors[0xb9] = 0.0f; // the game has no haze over the sky
 
+    const WSModSkiesLook look = {.sun_shine = 4.0f};
     wsmod_game_lights_set(&balance);
+    wsmod_world_skies_set(&look);
     CHECK(lit_as_is(g_room) && lamp() == 1.0f); // the outdoors not seen yet: a dungeon may have none
     CHECK(fabsf(lamp_inside(g_world) - 0.6f) < 1e-3f); // but its rooms have floors
     (void)lit_as_is(g_outdoors); // by day, and with no shadow map, as with shadows off in the game's options
@@ -464,11 +466,11 @@ int main() {
     static const uint16_t painted[] = u"Art\\Sky\\SkyBox\\Celestion\\SKY_Celestion_Canopy_000.m3";
     CHECK(sky_of(1, painted, 1, 0.0f) == 1.0f && sky_haze() == 0.0f); // another sky covers the painted one
     CHECK(sky_of(1, painted, 1, 1.0f) == 1.0f && sky_haze() == 0.3f);
-    wsmod_game_lights_frame_end();
+    wsmod_world_skies_frame_end();
     (void)sky_of(1, painted, 1, 0.25f); // it goes over into another
     (void)sky_of(0, u"Art\\Sky\\Celestial\\Sky_Celestial_Sun_000.m3", 1, 0.75f);
     CHECK(fabsf(sky_haze() - 0.075f) < 1e-5f);
-    wsmod_game_lights_frame_end();
+    wsmod_world_skies_frame_end();
     (void)sun_red(1);
     CHECK(sky_haze() == 0.0f); // at once, once it is gone
 
@@ -542,6 +544,7 @@ int main() {
     CHECK(wsmod_game_lights_day() == 1.0f);
     g_outdoor_share = -1.0f;
 
+    wsmod_world_skies_set(nullptr);
     wsmod_game_lights_set(nullptr); // as when the device is replaced
     CHECK(lit_as_is(g_outdoors) && lit_as_is(g_room) && lamp() == 1.0f && sun_red(5) == 5.0f);
     CHECK(lamp_inside(g_world) == 1.0f);

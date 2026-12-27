@@ -1,7 +1,7 @@
 // options - the lighting feature's settings: the [lighting] section of wsmod/settings.ini. Pure C (host-testable).
 //
-// How the light looks is fixed here (WSMOD_LIGHTING_DEFAULT_*): the values belong together, and with shadows' and
-// ssao's. The section has only a debugging key, debug_tune, which reads other values from a file while the game runs,
+// How the light looks is fixed here (the table in options.c): the values belong together, and with shadows' and ssao's.
+// The section has only a debugging key, debug_tune, which reads other values from a file while the game runs,
 // to work on them. Also here: what the shaders and the lights are given for them.
 //
 // SPDX-License-Identifier: MIT
@@ -11,6 +11,7 @@
 #define WSMOD_LIGHTING_OPTIONS_H
 
 #include "light_balance.h"
+#include "world_skies.h"
 
 #include "../../utils/ini.h"
 
@@ -45,35 +46,6 @@ typedef struct {
     float sky_brightness; ///< What a sky as bright as white is multiplied by at this hour: 1 at night.
     float keep_hue; ///< How much of its hue a colour past white keeps, 0 to 1.
 } WSModLightingConstants;
-
-#define WSMOD_LIGHTING_MAX_SUN_FROM_SKY_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT 50
-#define WSMOD_LIGHTING_MAX_MOON_SATURATION_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_MOON_SATURATION_PERCENT 10
-#define WSMOD_LIGHTING_MIN_SKY_BRIGHTNESS_PERCENT 50
-#define WSMOD_LIGHTING_MAX_SKY_BRIGHTNESS_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT 85
-#define WSMOD_LIGHTING_MAX_SKY_HAZE_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT 30
-#define WSMOD_LIGHTING_MAX_KEEP_HUE_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_KEEP_HUE_PERCENT 20
-#define WSMOD_LIGHTING_MAX_SUN_SHINE_PERCENT 2000
-#define WSMOD_LIGHTING_DEFAULT_SUN_SHINE_PERCENT 400
-#define WSMOD_LIGHTING_MAX_ROOM_TO_SHADE_PERCENT 100
-#define WSMOD_LIGHTING_DEFAULT_ROOM_TO_SHADE_PERCENT 50
-#define WSMOD_LIGHTING_MAX_GROUND_MOST_PERCENT 400
-#define WSMOD_LIGHTING_DEFAULT_GROUND_MOST_PERCENT 100
-#define WSMOD_LIGHTING_MAX_ROOM_GLOW_START_PERCENT 400
-#define WSMOD_LIGHTING_DEFAULT_ROOM_GLOW_START_PERCENT 100
-#define WSMOD_LIGHTING_MAX_LAMP_PERCENT 400
-#define WSMOD_LIGHTING_DEFAULT_LAMP_MOST_PERCENT 125
-#define WSMOD_LIGHTING_DEFAULT_LAMP_LEAST_PERCENT 25
-#define WSMOD_LIGHTING_MIN_LAMP_REACH_PERCENT 100
-#define WSMOD_LIGHTING_MAX_LAMP_REACH_PERCENT 200
-#define WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT 115
-#define WSMOD_LIGHTING_MIN_BLOOM_LIMIT_PERCENT 100
-#define WSMOD_LIGHTING_MAX_BLOOM_LIMIT_PERCENT 400
-#define WSMOD_LIGHTING_DEFAULT_BLOOM_LIMIT_PERCENT 200
 
 /// The comment written above the [lighting] line in a new settings.ini.
 #define WSMOD_LIGHTING_DESCRIPTION \
@@ -112,11 +84,24 @@ typedef struct {
 [[nodiscard]] bool wsmod_lighting_options_tune(const char* text, WSModLightingOptions* options, char* err,
                                                size_t err_size);
 
+/// Call for a line that says what the light's values are.
+///
+/// @param options  The settings.
+/// @param text     Receives "key value, key value", cut short if there is no room.
+/// @param size     Size of `text`, in bytes.
+void wsmod_lighting_options_say(const WSModLightingOptions* options, char* text, size_t size);
+
 /// Call for how the game's lights are shared out.
 ///
 /// @param options  The settings.
 /// @return It.
 [[nodiscard]] WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options);
+
+/// Call for what is changed in the game's skies.
+///
+/// @param options  The settings.
+/// @return It.
+[[nodiscard]] WSModSkiesLook wsmod_lighting_skies(const WSModLightingOptions* options);
 
 /// Call for what the shaders are given.
 ///

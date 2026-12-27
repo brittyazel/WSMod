@@ -10,14 +10,35 @@
 
 const char* const WSMOD_LIGHTING_KEYS[] = {"debug_tune", nullptr};
 
-/// The keys of the file debug_tune reads.
-static const char* const TUNE_KEYS[] = {
-        "sun_from_sky_percent", "moon_saturation_percent", "sky_brightness_percent", "sky_haze_percent",
-        "keep_hue_percent", "sun_shine_percent", "room_to_shade_percent",
-        "room_glow_start_percent", "ground_most_percent",
-        "lamp_most_percent", "lamp_least_percent", "lamp_reach_percent", "bloom_limit_percent",
-        nullptr
+/// One of the values the light's look is made of: its key in the file debug_tune reads, its field, the least and the
+/// most it can be, and what it is.
+typedef struct {
+    const char* key;
+    size_t field;
+    uint32_t least;
+    uint32_t most;
+    uint32_t chosen;
+} LookValue;
+
+#define FIELD(name) #name, offsetof(WSModLightingOptions, name)
+static const LookValue LOOK[] = {
+        {FIELD(sun_from_sky_percent), 0, 100, 50},
+        {FIELD(moon_saturation_percent), 0, 100, 10},
+        {FIELD(sky_brightness_percent), 50, 100, 85},
+        {FIELD(sky_haze_percent), 0, 100, 30},
+        {FIELD(keep_hue_percent), 0, 100, 20},
+        {FIELD(sun_shine_percent), 0, 2000, 400},
+        {FIELD(room_to_shade_percent), 0, 100, 50},
+        {FIELD(room_glow_start_percent), 0, 400, 100},
+        {FIELD(ground_most_percent), 0, 400, 100},
+        {FIELD(lamp_most_percent), 0, 400, 125},
+        {FIELD(lamp_least_percent), 0, 400, 25},
+        {FIELD(lamp_reach_percent), 100, 200, 115},
+        {FIELD(bloom_limit_percent), 100, 400, 200},
     };
+#undef FIELD
+static constexpr size_t LOOK_VALUES = sizeof LOOK / sizeof LOOK[0];
+static_assert(LOOK_VALUES * sizeof(uint32_t) == offsetof(WSModLightingOptions, debug_tune), "each value has its row");
 
 /// The longest text debug_tune reads, with its header, in bytes.
 static constexpr size_t MAX_TUNE_TEXT = 2048;
@@ -32,53 +53,26 @@ static constexpr float NO_LIMIT = 65536.0f;
 /// @param err       Receives a one-line message if a value is wrong.
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if a value is wrong.
-static bool read_settings(const WSModIniSection* section, WSModLightingOptions* out, char* err, const size_t err_size) {
-    return wsmod_ini_section_uint(section, "sun_from_sky_percent", 0, WSMOD_LIGHTING_MAX_SUN_FROM_SKY_PERCENT,
-                                  &out->sun_from_sky_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "moon_saturation_percent", 0, WSMOD_LIGHTING_MAX_MOON_SATURATION_PERCENT,
-                               &out->moon_saturation_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "sky_brightness_percent", WSMOD_LIGHTING_MIN_SKY_BRIGHTNESS_PERCENT,
-                               WSMOD_LIGHTING_MAX_SKY_BRIGHTNESS_PERCENT, &out->sky_brightness_percent, err,
-                               err_size) &&
-        wsmod_ini_section_uint(section, "sky_haze_percent", 0, WSMOD_LIGHTING_MAX_SKY_HAZE_PERCENT,
-                               &out->sky_haze_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "keep_hue_percent", 0, WSMOD_LIGHTING_MAX_KEEP_HUE_PERCENT,
-                               &out->keep_hue_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "sun_shine_percent", 0, WSMOD_LIGHTING_MAX_SUN_SHINE_PERCENT,
-                               &out->sun_shine_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "room_to_shade_percent", 0, WSMOD_LIGHTING_MAX_ROOM_TO_SHADE_PERCENT,
-                               &out->room_to_shade_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "room_glow_start_percent", 0, WSMOD_LIGHTING_MAX_ROOM_GLOW_START_PERCENT,
-                               &out->room_glow_start_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "ground_most_percent", 0, WSMOD_LIGHTING_MAX_GROUND_MOST_PERCENT,
-                               &out->ground_most_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "lamp_most_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
-                               &out->lamp_most_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "lamp_least_percent", 0, WSMOD_LIGHTING_MAX_LAMP_PERCENT,
-                               &out->lamp_least_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "lamp_reach_percent", WSMOD_LIGHTING_MIN_LAMP_REACH_PERCENT,
-                               WSMOD_LIGHTING_MAX_LAMP_REACH_PERCENT, &out->lamp_reach_percent, err, err_size) &&
-        wsmod_ini_section_uint(section, "bloom_limit_percent", WSMOD_LIGHTING_MIN_BLOOM_LIMIT_PERCENT,
-                               WSMOD_LIGHTING_MAX_BLOOM_LIMIT_PERCENT, &out->bloom_limit_percent, err, err_size);
+static bool read_look(const WSModIniSection* section, WSModLightingOptions* out, char* err, const size_t err_size) {
+    for (size_t i = 0; i < LOOK_VALUES; i++) {
+        const LookValue* row = &LOOK[i];
+        uint32_t value;
+        memcpy(&value, (const char*)out + row->field, sizeof value);
+        if (!wsmod_ini_section_uint(section, row->key, row->least, row->most, &value, err, err_size)) {
+            return false;
+        }
+        memcpy((char*)out + row->field, &value, sizeof value);
+    }
+    return true;
 }
 
 /// The light's values are fixed; only the debugging key is read.
 bool wsmod_lighting_options_read(const WSModIniSection* section, WSModLightingOptions* out, char* err,
                                  const size_t err_size) {
     memset(out, 0, sizeof *out);
-    out->sun_from_sky_percent = WSMOD_LIGHTING_DEFAULT_SUN_FROM_SKY_PERCENT;
-    out->moon_saturation_percent = WSMOD_LIGHTING_DEFAULT_MOON_SATURATION_PERCENT;
-    out->sky_brightness_percent = WSMOD_LIGHTING_DEFAULT_SKY_BRIGHTNESS_PERCENT;
-    out->sky_haze_percent = WSMOD_LIGHTING_DEFAULT_SKY_HAZE_PERCENT;
-    out->keep_hue_percent = WSMOD_LIGHTING_DEFAULT_KEEP_HUE_PERCENT;
-    out->sun_shine_percent = WSMOD_LIGHTING_DEFAULT_SUN_SHINE_PERCENT;
-    out->room_to_shade_percent = WSMOD_LIGHTING_DEFAULT_ROOM_TO_SHADE_PERCENT;
-    out->room_glow_start_percent = WSMOD_LIGHTING_DEFAULT_ROOM_GLOW_START_PERCENT;
-    out->ground_most_percent = WSMOD_LIGHTING_DEFAULT_GROUND_MOST_PERCENT;
-    out->lamp_most_percent = WSMOD_LIGHTING_DEFAULT_LAMP_MOST_PERCENT;
-    out->lamp_least_percent = WSMOD_LIGHTING_DEFAULT_LAMP_LEAST_PERCENT;
-    out->lamp_reach_percent = WSMOD_LIGHTING_DEFAULT_LAMP_REACH_PERCENT;
-    out->bloom_limit_percent = WSMOD_LIGHTING_DEFAULT_BLOOM_LIMIT_PERCENT;
+    for (size_t i = 0; i < LOOK_VALUES; i++) {
+        memcpy((char*)out + LOOK[i].field, &LOOK[i].chosen, sizeof LOOK[i].chosen);
+    }
     return wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size);
 }
 
@@ -97,17 +91,32 @@ bool wsmod_lighting_options_tune(const char* text, WSModLightingOptions* options
     }
     const WSModIniSection section = {.ini = &ini, .name = "lighting"};
     WSModLightingOptions read = *options;
+    const char* keys[LOOK_VALUES + 1] = {}; // the last stays nullptr: the end
+    for (size_t i = 0; i < LOOK_VALUES; i++) {
+        keys[i] = LOOK[i].key;
+    }
     unsigned line = 0;
-    const char* unknown = wsmod_ini_section_unknown_key(&section, TUNE_KEYS, &line);
+    const char* unknown = wsmod_ini_section_unknown_key(&section, keys, &line);
     if (unknown) {
         snprintf(err, err_size, "line %u: no setting %s", line, unknown);
     }
-    const bool good = !unknown && read_settings(&section, &read, err, err_size);
+    const bool good = !unknown && read_look(&section, &read, err, err_size);
     if (good) {
         *options = read;
     }
     wsmod_ini_free(&ini);
     return good;
+}
+
+/// One after the other, in the table's order.
+void wsmod_lighting_options_say(const WSModLightingOptions* options, char* text, const size_t size) {
+    size_t length = 0;
+    for (size_t i = 0; i < LOOK_VALUES && length < size; i++) {
+        uint32_t value;
+        memcpy(&value, (const char*)options + LOOK[i].field, sizeof value);
+        const int added = snprintf(text + length, size - length, "%s%s %u", i > 0 ? ", " : "", LOOK[i].key, value);
+        length += added > 0 ? (size_t)added : 0;
+    }
 }
 
 /// Percentages become shares.
@@ -116,7 +125,6 @@ WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
             .sun_from_sky = (float)options->sun_from_sky_percent / 100.0f,
             .moon_saturation = (float)options->moon_saturation_percent / 100.0f,
             .sky_haze = (float)options->sky_haze_percent / 100.0f,
-            .sun_shine = (float)options->sun_shine_percent / 100.0f,
             .room_to_shade = (float)options->room_to_shade_percent / 100.0f,
             .ground_most = (float)options->ground_most_percent / 100.0f,
             .lamp_most = (float)options->lamp_most_percent / 100.0f,
@@ -124,6 +132,15 @@ WSModLightBalance wsmod_lighting_balance(const WSModLightingOptions* options) {
             .lamp_reach = (float)options->lamp_reach_percent / 100.0f,
         };
     return balance;
+}
+
+/// Percentages become shares.
+WSModSkiesLook wsmod_lighting_skies(const WSModLightingOptions* options) {
+    const WSModSkiesLook look = {
+            .sun_shine = (float)options->sun_shine_percent / 100.0f,
+            .room_glow = (float)options->room_glow_start_percent / 100.0f,
+        };
+    return look;
 }
 
 /// Percentages become shares of white.

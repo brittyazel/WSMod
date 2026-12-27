@@ -35,7 +35,6 @@ typedef struct {
     float sun_from_sky; ///< The share of the sky's sunward light that the sun gets, 0 to 1.
     float moon_saturation; ///< How much of its colour the moonlight keeps, 0 (grey) to 1.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
-    float sun_shine; ///< How many times as bright the suns in the sky are.
     float room_to_shade; ///< How far a room brighter than the shade outdoors comes down to that, 0 to 1.
     float ground_most; ///< The most light a lamp may bring the ground to, with what is on it already: 1 for white.
     float lamp_most; ///< How many times as strong a lamp is at most.
