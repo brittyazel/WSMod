@@ -1,9 +1,6 @@
 // shader_scan - what a compiled shader declares, read from its DXBC bytecode (see shader_scan.h)
 //
-// The container's chunks are found with utils/dxbc. The SHDR/SHEX data is a version token, a length in tokens, then
-// the instructions: each starts with an opcode token (opcode in bits 0-10, length in tokens in bits 24-30), except
-// customdata (opcode 0x35), whose length is the token after it. The ISGN data is an element count, a word, then 24
-// bytes an element: the offset of its semantic name (from the data's start), its semantic index, ...
+// The container's chunks are found with utils/dxbc, and the program's instructions gone through with utils/shader_code.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -11,23 +8,11 @@
 #include "shader_scan.h"
 
 #include "dxbc.h"
+#include "shader_code.h"
 
 #include <stdint.h>
-#include <string.h>
 
-#define OPCODE_CUSTOMDATA 0x35
-#define OPCODE_DCL_SAMPLER 0x5a
-#define SAMPLER_MODE_COMPARISON 1
-
-/// A 32-bit little-endian word at `at`, which need not be aligned.
-///
-/// @param at  Its first byte.
-/// @return The word.
-static uint32_t word(const unsigned char* at) {
-    uint32_t value;
-    memcpy(&value, at, sizeof value);
-    return value;
-}
+static constexpr uint32_t SAMPLER_MODE_COMPARISON = 1;
 
 /// Whether the program declares a comparison sampler: walks its declarations, token by token, up to its length.
 ///
@@ -35,36 +20,21 @@ static uint32_t word(const unsigned char* at) {
 /// @param size  Its size in bytes.
 /// @return True if a dcl_sampler with mode_comparison comes before the program's end; false for none or a malformed
 ///         program.
-static bool program_compares(const unsigned char* code, const size_t size) {
+static bool program_compares(const uint8_t* code, const size_t size) {
     const size_t tokens = size / 4;
-    if (tokens < 2) {
+    if (tokens < WSMOD_SHADER_FIRST_INSTRUCTION) {
         return false;
     }
-    size_t end = word(code + 4); // the program's length in tokens
-    if (end > tokens) {
-        end = tokens;
-    }
-    size_t i = 2;
-    while (i < end) {
-        const uint32_t token = word(code + i * 4);
-        const uint32_t opcode = token & 0x7ff;
-        size_t length;
-        if (opcode == OPCODE_CUSTOMDATA) {
-            if (i + 1 >= end) {
-                return false;
-            }
-            length = word(code + (i + 1) * 4);
+    const size_t length = wsmod_shader_word(code + 4); // the program's own, in tokens
+    const size_t end = length < tokens ? length : tokens;
+    WSModShaderInstruction next;
+    for (size_t at = WSMOD_SHADER_FIRST_INSTRUCTION; at < end; at += next.length) {
+        if (!wsmod_shader_instruction(code, end, at, &next)) {
+            return false;
         }
-        else {
-            length = (token >> 24) & 0x7f;
-        }
-        if (opcode == OPCODE_DCL_SAMPLER && ((token >> 11) & 0xf) == SAMPLER_MODE_COMPARISON) {
+        if (next.opcode == WSMOD_SHADER_DCL_SAMPLER && (next.token >> 11 & 0xf) == SAMPLER_MODE_COMPARISON) {
             return true;
         }
-        if (length == 0) {
-            return false; // malformed: it would never advance
-        }
-        i += length;
     }
     return false;
 }

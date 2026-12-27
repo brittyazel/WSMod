@@ -113,6 +113,7 @@ utils_sources = files(
     'src/utils/dxbc.c',
     'src/utils/ini.c',
     'src/utils/interval.c',
+    'src/utils/shader_code.c',
     'src/utils/shader_scan.c',
     'src/utils/shadow_reach.c',
     'src/utils/text.c',

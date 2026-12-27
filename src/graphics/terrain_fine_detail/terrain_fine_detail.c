@@ -11,6 +11,7 @@
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
+#include "../../platform/files.h"
 #include "../../platform/log.h"
 
 #define COBJMACROS
@@ -25,18 +26,17 @@ static constexpr GUID DETAIL_GUID = {
         .Data1 = 0x6c1f3b52, .Data2 = 0x9a4e, .Data3 = 0x4d17, .Data4 = {0xb2, 0x8e, 0x3f, 0x51, 0x0c, 0x77, 0xd4, 0x9a}
     };
 
+#define OFF_SWITCH_PATH "wsmod\\terrain_fine_detail_off"
 
-// The grain's settings, fixed: added as it is, 8x finer than the ground's textures (turned by the matrix (8 -3; 3 8),
-// so 8.54x; at 4x small copies of a texture's own shapes, such as clover leaves, could be made out), fading in from
-// where a texel spans half a pixel to where it spans about four, to the bumps too. A reach of 4 showed it twice as
-// far but cost about twice as much GPU time (measured). A bicubic read of the magnified ground,
-// with a light unsharp mask, was tried and dropped: no visible difference, for up to six more reads per layer
-static WSModLandDetail g_detail = {.scale = 8.0f, .strength = 1.0f, .reach = 2.0f, .normals = true};
+static bool g_show_detail; ///< debug_show_detail. Set before the game makes its device.
+
+static WSModFileSwitch g_off_switch; ///< Looked for on the thread that renders...
+static atomic_bool g_off; ///< ...and as it was then, for the threads that record draws too.
 
 static atomic_bool g_said_patched;
 static atomic_bool g_said_failed;
 
-// the shader the last draw had and the one drawn in its place (detail_for); only touched on the thread that renders
+// the shader the last draw had and the one drawn in its place; only touched on the thread that renders
 static WSModD3D11MarkCache g_detail_cache;
 
 /// When the game makes a pixel shader: if it is a terrain shader, makes it again with detail and keeps that on it.
@@ -56,7 +56,7 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
         return;
     }
     uint32_t reads = 0;
-    const size_t patched_size = wsmod_land_patch(bytecode, size, &g_detail, patched, capacity, &reads);
+    const size_t patched_size = wsmod_land_patch(bytecode, size, g_show_detail, patched, capacity, &reads);
     ID3D11PixelShader* detail = nullptr;
     HRESULT hr = E_FAIL;
     if (patched_size) {
@@ -81,24 +81,26 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
     }
 }
 
-/// The shader that pixel_shader_made kept on `bound`: read without any cache, so it can be asked on several
-/// threads at once (it only reads the shader's private data). The game's shader keeps the reference, so the one
-/// returned lives as long as `bound` does.
+/// The shader to draw with in place of the one bound, from what pixel_shader_made kept on that. The game's shader keeps
+/// the reference, so the one returned lives as long as that does.
 ///
-/// @param bound  The game's pixel shader.
-/// @return The patched shader, without a reference of its own, or nullptr for none.
-static ID3D11PixelShader* kept_detail(ID3D11PixelShader* bound) {
-    IUnknown* detail = wsmod_d3d11_mark_interface((ID3D11DeviceChild*)bound, &DETAIL_GUID);
-    return (ID3D11PixelShader*)detail;
-}
-
-/// The shader to draw with in place of `bound`, from what pixel_shader_made kept on it. The last shader's answer
-/// is kept, as draws in a row mostly share one; only on the thread that renders.
-///
-/// @param bound  The game's pixel shader.
-/// @return The patched shader, or nullptr for none.
-static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
-    IUnknown* detail = wsmod_d3d11_mark_interface_cached(&g_detail_cache, (ID3D11DeviceChild*)bound, &DETAIL_GUID);
+/// @param c      The context.
+/// @param cache  The last shader's answer, as draws in a row mostly share one: on the thread that renders. nullptr on
+///               any other.
+/// @return The patched shader, without a reference of its own, or nullptr to draw with the game's.
+static ID3D11PixelShader* detail_for_draw(ID3D11DeviceContext* c, WSModD3D11MarkCache* cache) {
+    if (atomic_load_explicit(&g_off, memory_order_relaxed)) {
+        return nullptr;
+    }
+    ID3D11PixelShader* bound = nullptr;
+    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
+    if (bound == nullptr) {
+        return nullptr;
+    }
+    ID3D11DeviceChild* shader = (ID3D11DeviceChild*)bound;
+    IUnknown* detail = cache != nullptr ? wsmod_d3d11_mark_interface_cached(cache, shader, &DETAIL_GUID)
+                                        : wsmod_d3d11_mark_interface(shader, &DETAIL_GUID);
+    WSMOD_RELEASE(bound); // the context keeps it
     return (ID3D11PixelShader*)detail;
 }
 
@@ -107,15 +109,10 @@ static ID3D11PixelShader* detail_for(ID3D11PixelShader* bound) {
 /// @param c  The game's immediate context (d3d11/hooks passes no other).
 /// @return The patched shader, or nullptr to draw with the game's.
 static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    ID3D11PixelShader* bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
-    ID3D11PixelShader* detail = bound ? detail_for(bound) : nullptr;
-    WSMOD_RELEASE(bound); // the context keeps it, and g_detail_cache holds a reference
-    return detail;
+    return detail_for_draw(c, &g_detail_cache);
 }
 
-/// Before each of the game's draws recorded on another thread (parallel_draws): a terrain draw is made with the
-/// shader that has detail, as on the immediate context. Thread-safe: no cache.
+/// Before each of the game's draws recorded on another thread (parallel_draws), as before_draw.
 ///
 /// @param c        The deferred context the draw is recorded on.
 /// @param session  Not used.
@@ -123,23 +120,21 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
 /// @return The patched shader, or nullptr to draw with the game's.
 static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, [[maybe_unused]] void* session,
                                                [[maybe_unused]] const WSModD3D11Draw* draw) {
-    ID3D11PixelShader* bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
-    ID3D11PixelShader* detail = bound ? kept_detail(bound) : nullptr;
-    WSMOD_RELEASE(bound); // the context keeps it
-    return detail;
+    return detail_for_draw(c, nullptr);
 }
 
-/// When the game makes its device: says so in the log.
+/// At the end of each frame: the off switch.
 ///
-/// @param device     Not used.
-/// @param immediate  Not used.
-static void device_made([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] ID3D11DeviceContext* immediate) {
-    wsmod_log("terrain_fine_detail: the game made its D3D11 device; waiting for its terrain shaders");
+/// @param swap_chain  Not used.
+static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
+    if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
+        atomic_store(&g_off, g_off_switch.on);
+        wsmod_log("terrain_fine_detail: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
+    }
 }
 
 static const WSModD3D11Listener LISTENER = {
-        .device_made = device_made, .pixel_shader_made = pixel_shader_made, .before_draw = before_draw,
+        .pixel_shader_made = pixel_shader_made, .before_draw = before_draw, .before_present = before_present,
         .before_recorded_draw = before_recorded_draw,
     };
 
@@ -153,7 +148,8 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("terrain_fine_detail: [terrain_fine_detail] rejected, nothing changed (%s)", error);
         return;
     }
-    g_detail.show = options.debug_show_detail;
+    g_show_detail = options.debug_show_detail;
+    (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH); // else: never off
     if (!wsmod_d3d11_listen("terrain_fine_detail", &LISTENER)) {
         return;
     }

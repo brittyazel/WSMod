@@ -1,8 +1,7 @@
-// options - the terrain_fine_detail feature's settings: the [terrain_fine_detail] section of wsmod/settings.ini. Pure C
-// (host-testable).
+// options - the terrain_fine_detail feature's settings: the [terrain_fine_detail] section of wsmod/settings.ini,
+// which has no keys, and of wsmod/diagnostics.ini (its debug_* key). Pure C (host-testable).
 //
-// The keys, their defaults and ranges, the text a new settings.ini gets for the section, and reading the section.
-// The defaults and ranges are macros so the text is built from them and cannot say something else.
+// The text new files get for the section, and reading it.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -27,7 +26,9 @@ typedef struct {
     "# On by default. Sharper ground up close: the game stretches each ground texture over 1 to 128 m, so near\n" \
     "# the camera one of its texels covers many pixels and the ground looks blurred next to everything else. This\n" \
     "# adds the fine grain of the same texture, read again at a finer scale, where the ground is close enough to\n" \
-    "# be blurred, and leaves distant ground, the textures' colours and where each one shows as they were.\n"
+    "# be blurred, and leaves distant ground, the textures' colours and where each one shows as they were.\n" \
+    "# While the game runs, creating the file wsmod\\terrain_fine_detail_off in the game folder turns it off, to\n" \
+    "# compare (deleting it turns it on again).\n"
 
 /// The text of the [terrain_fine_detail] section for a new settings.ini, without the [terrain_fine_detail] line. It
 /// reads back as the defaults; a test checks that.

@@ -13,21 +13,11 @@
 #include "graphics/terrain_fine_detail/land_fixture.h"
 #include "graphics/terrain_fine_detail/land_patch.h"
 #include "utils/dxbc.h"
+#include "utils/shader_code.h"
 
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
-enum {
-    OP_DCL_TEMPS = 104,
-    OP_SAMPLE = 69,
-    OP_SAMPLE_D = 73,
-    OP_IF = 31,
-    OP_RESINFO = 61,
-    OP_CUSTOMDATA = 53,
-};
-
-static constexpr WSModLandDetail DETAIL = {.scale = 4.0f, .strength = 0.75f, .reach = 2.0f, .normals = true};
 
 /// What a shader's code holds, counted by walking its SHDR chunk.
 typedef struct {
@@ -36,20 +26,11 @@ typedef struct {
     uint32_t gradient_samples;
     uint32_t branches;
     uint32_t resinfos;
-    bool has_strength; // the immediate 0.75 appears
-    uint32_t turns; // of an immediate (cos, sin) or (cos, -sin) of the angle DETAIL's coordinates are turned by
+    uint32_t finer; // times the immediate 8.54 appears: how much finer the detail is
+    uint32_t turned; // of an immediate (8, -3): the first row of the matrix the detail's coordinates get
+    uint32_t turns; // of an immediate (cos, sin) or (cos, -sin) of the angle those are turned by
     uint32_t turns_back; // of them, the ones with -sin
 } Code;
-
-/// Reads a 32-bit token, which need not be aligned.
-///
-/// @param p  Where the token is.
-/// @return The token.
-static uint32_t token_at(const uint8_t* p) {
-    uint32_t v;
-    memcpy(&v, p, sizeof v);
-    return v;
-}
 
 /// Counts what a shader's code holds by walking the instructions of its SHDR chunk.
 ///
@@ -65,29 +46,29 @@ static bool read_code(const uint8_t* bytecode, const size_t size, Code* out) {
         return false;
     }
     const size_t count = shdr.size / 4;
-    if (token_at(shdr.data + 4) != count) {
+    if (wsmod_shader_word(shdr.data + 4) != count) {
         return false;
     }
-    for (size_t i = 2; i < count;) {
-        const uint32_t token = token_at(shdr.data + 4 * i);
-        const uint32_t opcode = token & 0x7ff;
-        const size_t length = opcode == OP_CUSTOMDATA ? token_at(shdr.data + 4 * (i + 1)) : token >> 24 & 0x7f;
-        if (length == 0 || i + length > count) {
+    WSModShaderInstruction next;
+    for (size_t i = WSMOD_SHADER_FIRST_INSTRUCTION; i < count; i += next.length) {
+        if (!wsmod_shader_instruction(shdr.data, count, i, &next)) {
             return false;
         }
-        out->temps = opcode == OP_DCL_TEMPS ? token_at(shdr.data + 4 * (i + 1)) : out->temps;
-        out->samples += opcode == OP_SAMPLE;
-        out->gradient_samples += opcode == OP_SAMPLE_D;
-        out->branches += opcode == OP_IF;
-        out->resinfos += opcode == OP_RESINFO;
-        for (size_t j = 1; j < length; j++) {
-            out->has_strength |= token_at(shdr.data + 4 * (i + j)) == 0x3f400000; // 0.75f
-            const bool cosine = token_at(shdr.data + 4 * (i + j)) == 0x3f785b42; // 4 / sqrt(17)
-            const uint32_t next = cosine && j + 1 < length ? token_at(shdr.data + 4 * (i + j + 1)) : 0;
-            out->turns += next == 0x3e785b42 || next == 0xbe785b42; // 1 / sqrt(17), and less than 0
-            out->turns_back += next == 0xbe785b42;
+        const uint8_t* tokens = shdr.data + 4 * i;
+        out->temps = next.opcode == WSMOD_SHADER_DCL_TEMPS ? wsmod_shader_word(tokens + 4) : out->temps;
+        out->samples += next.opcode == WSMOD_SHADER_SAMPLE;
+        out->gradient_samples += next.opcode == WSMOD_SHADER_SAMPLE_D;
+        out->branches += next.opcode == WSMOD_SHADER_IF;
+        out->resinfos += next.opcode == WSMOD_SHADER_RESINFO;
+        for (size_t j = 1; j < next.length; j++) {
+            const uint32_t token = wsmod_shader_word(tokens + 4 * j);
+            const uint32_t after = j + 1 < next.length ? wsmod_shader_word(tokens + 4 * (j + 1)) : 0;
+            out->finer += token == 0x4108b43d; // sqrt(73)
+            out->turned += token == 0x41000000 && after == 0xc0400000; // 8, -3
+            const bool cosine = token == 0x3f6fb345; // 8 / sqrt(73)
+            out->turns += cosine && (after == 0x3eb3c674 || after == 0xbeb3c674); // 3 / sqrt(73), and less than 0
+            out->turns_back += cosine && after == 0xbeb3c674;
         }
-        i += length;
     }
     return true;
 }
@@ -118,13 +99,12 @@ static void test_recognise() {
 
 /// Each of the four layer reads gets a branch with a detail read and a blurred one; each layer's colour and normal
 /// reads share one setup (one texture size); four more temporaries; the blend map's read is left alone; the other
-/// chunks are copied; the checksum is right and the result is still recognised. Without normals only the two colour
-/// reads get detail.
+/// chunks are copied; the checksum is right and the result is still recognised.
 static void test_patch() {
     const size_t capacity = wsmod_land_patch_max_size(sizeof LAND_FIXTURE);
     uint8_t* out = malloc(capacity);
     uint32_t reads = 0;
-    const size_t size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &DETAIL, out, capacity, &reads);
+    const size_t size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, false, out, capacity, &reads);
     CHECK(size > sizeof LAND_FIXTURE && size <= capacity && reads == 4);
 
     Code before;
@@ -132,7 +112,8 @@ static void test_patch() {
     CHECK(read_code(LAND_FIXTURE, sizeof LAND_FIXTURE, &before) && before.samples == 5 && !before.gradient_samples);
     CHECK(read_code(out, size, &after));
     CHECK(after.temps == before.temps + 4 && after.samples == 5 && after.gradient_samples == 8 &&
-        after.branches == 4 && after.resinfos == 2 && after.has_strength);
+        after.branches == 4 && after.resinfos == 2);
+    CHECK(after.finer == 2 * 2 && after.turned == 2); // in each setup: the two reads' gradients, and the coordinates
     CHECK(after.turns == 4 && after.turns_back == 2); // each normal's y and w turned back; the colours not
 
     uint8_t sum[16];
@@ -144,20 +125,9 @@ static void test_patch() {
     CHECK(same_chunk(LAND_FIXTURE, sizeof LAND_FIXTURE, out, size, "OSGN"));
     CHECK(same_chunk(LAND_FIXTURE, sizeof LAND_FIXTURE, out, size, "STAT"));
 
-    const WSModLandDetail colours_only = {.scale = 4.0f, .strength = 1.0f, .reach = 1.0f, .normals = false};
-    const size_t colours_size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &colours_only, out, capacity,
-                                                 &reads);
-    CHECK(colours_size && reads == 2 && read_code(out, colours_size, &after) && after.resinfos == 2);
-
     // show: two more instructions after each of the two colour reads, and the 0.25 of green among the immediates
-    const WSModLandDetail shown = {.scale = 4.0f, .strength = 0.75f, .reach = 1.0f, .normals = true, .show = true};
-    const size_t shown_size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &shown, out, capacity, &reads);
+    const size_t shown_size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, true, out, capacity, &reads);
     CHECK(shown_size == size + 2 * 2 * 7 * 4 && reads == 4);
-
-    // a strength of 1 leaves out the multiply by it: one instruction of 7 tokens in each of the two setups
-    const WSModLandDetail as_is = {.scale = 4.0f, .strength = 1.0f, .reach = 2.0f, .normals = true};
-    const size_t as_is_size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &as_is, out, capacity, &reads);
-    CHECK(as_is_size == size - 2 * 7 * 4 && reads == 4 && read_code(out, as_is_size, &after) && !after.has_strength);
     free(out);
 }
 
@@ -169,24 +139,20 @@ static void test_height_only() {
     uint32_t reads = 0;
     Code code;
     CHECK(read_code(HEIGHT_FIXTURE, sizeof HEIGHT_FIXTURE, &code) && code.samples == 6);
-    const size_t size = wsmod_land_patch(HEIGHT_FIXTURE, sizeof HEIGHT_FIXTURE, &DETAIL, out, capacity, &reads);
+    const size_t size = wsmod_land_patch(HEIGHT_FIXTURE, sizeof HEIGHT_FIXTURE, false, out, capacity, &reads);
     CHECK(size && reads == 4 && read_code(out, size, &code));
     CHECK(code.samples == 6 && code.gradient_samples == 8 && code.branches == 4 && code.resinfos == 2);
     free(out);
 }
 
-/// Nothing is made for another shader, a scale under 2, a reach under 1, a buffer too small, or a layer read in a form
-/// the patch does not know (here, one with an extended opcode token).
+/// Nothing is made for another shader, a buffer too small, or a layer read in a form the patch does not know (here, one
+/// with an extended opcode token).
 static void test_refuse() {
     const size_t capacity = wsmod_land_patch_max_size(sizeof LAND_FIXTURE);
     uint8_t* out = malloc(capacity);
     uint32_t reads = 1;
-    CHECK(!wsmod_land_patch(OTHER_FIXTURE, sizeof OTHER_FIXTURE, &DETAIL, out, capacity, &reads) && reads == 0);
-    const WSModLandDetail too_coarse = {.scale = 1.0f, .strength = 1.0f, .reach = 1.0f, .normals = true};
-    CHECK(!wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &too_coarse, out, capacity, nullptr));
-    const WSModLandDetail too_short = {.scale = 4.0f, .strength = 1.0f, .reach = 0.5f, .normals = true};
-    CHECK(!wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &too_short, out, capacity, nullptr));
-    CHECK(!wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, &DETAIL, out, sizeof LAND_FIXTURE + 64, nullptr));
+    CHECK(!wsmod_land_patch(OTHER_FIXTURE, sizeof OTHER_FIXTURE, false, out, capacity, &reads) && reads == 0);
+    CHECK(!wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, false, out, sizeof LAND_FIXTURE + 64, nullptr));
 
     uint8_t copy[sizeof LAND_FIXTURE];
     memcpy(copy, LAND_FIXTURE, sizeof copy);
@@ -194,14 +160,14 @@ static void test_refuse() {
     CHECK(wsmod_dxbc_find(copy, sizeof copy, "SHDR", &shdr));
     bool marked = false;
     for (size_t i = 0; i + 4 <= shdr.size && !marked; i += 4) {
-        if (token_at(shdr.data + i) == 0x09000045) {
+        if (wsmod_shader_word(shdr.data + i) == 0x09000045) {
             // the first `sample`, a layer's
             constexpr uint32_t extended = 0x89000045;
             memcpy(copy + (shdr.data - copy) + i, &extended, 4);
             marked = true;
         }
     }
-    CHECK(marked && !wsmod_land_patch(copy, sizeof copy, &DETAIL, out, capacity, nullptr));
+    CHECK(marked && !wsmod_land_patch(copy, sizeof copy, false, out, capacity, nullptr));
     free(out);
 }
 

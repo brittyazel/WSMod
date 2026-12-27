@@ -39,6 +39,7 @@ host_tests = [
     ['utils/dxbc', 'utils/test_dxbc.c', []],
     ['utils/ini', 'utils/test_ini.c', []],
     ['utils/interval', 'utils/test_interval.c', []],
+    ['utils/shader_code', 'utils/test_shader_code.c', []],
     ['utils/shader_scan', 'utils/test_shader_scan.c', []],
     ['utils/shadow_reach', 'utils/test_shadow_reach.c', []],
     ['utils/text', 'utils/test_text.c', []],
@@ -259,7 +260,7 @@ foreach t : host_tests
              link_with : test_common,
              native : true,
              c_args : sanitize,
-             # -lm: close_up use sqrt, land_patch log2; -pthread: job_signals/signal_gate's
+             # -lm: close_up use sqrt; -pthread: job_signals/signal_gate's
              # threads
              link_args : sanitize + ['-lm', '-pthread']
          ),
@@ -563,6 +564,16 @@ test_predication = executable(
     build_by_default : false
 )
 
+# the test of which draws terrain_fine_detail gives its shader, on stand-in ones
+test_terrain_fine_detail = executable(
+    'test_terrain_fine_detail', 'wine/terrain_fine_detail/test_terrain_fine_detail.c', 'support/check.c',
+    files(src / 'graphics/terrain_fine_detail/terrain_fine_detail.c',
+          src / 'graphics/terrain_fine_detail/land_patch.c', src / 'graphics/terrain_fine_detail/options.c',
+          src / 'utils/dxbc.c', src / 'utils/shader_code.c', src / 'utils/ini.c', src / 'utils/text.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 wine = find_program('wine', required : get_option('wine_test')) # -Dwine_test=enabled makes it required
 if wine.found()
     test(
@@ -571,12 +582,14 @@ if wine.found()
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
+                test_terrain_fine_detail],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
+                test_terrain_fine_detail],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
