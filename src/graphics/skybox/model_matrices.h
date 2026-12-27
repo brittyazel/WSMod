@@ -20,7 +20,7 @@
 /// Call to give a model a matrix of ours for the next frames.
 ///
 /// @param model  The model.
-/// @return Where to write it, four rows of four; nullptr if there are too many.
+/// @return Where to write it, four rows of four; nullptr if there are too many (logged).
 [[nodiscard]] float* wsmod_model_matrix(uint64_t model);
 
 /// Call once a frame: lets go of those that were not given one lately.

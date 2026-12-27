@@ -9,15 +9,18 @@
 
 #include "../../platform/game/model_layout.h"
 #include "../../platform/game/sky_models.h"
+#include "../../platform/log.h"
 #include "../../platform/memory.h"
 
 #include <math.h>
 #include <string.h>
 
-static constexpr size_t MOST_KNOWN = 128;
+/// The game's fullest sky has 48 models, and a few skies are there at once.
+static constexpr size_t MOST_KNOWN = 256;
+/// Every sky there is, is worked out in every frame.
+static constexpr unsigned KEPT_FOR = 2;
 static WSModSkyThing g_known[MOST_KNOWN];
 static size_t g_known_count;
-static size_t g_next_again; ///< The one to look at again next.
 
 /// How far apart from the first of its kind a sun or planet stands, by its name: Nexus has one sky, and what is in it
 /// is at one place whatever zone it is seen from.
@@ -61,7 +64,14 @@ static bool kind_of(const uint64_t model, WSModSkyKind* kind, float* apart) {
         *kind = WSMOD_SKY_THING_SUN;
     }
     else if (strstr(name, "glare")) {
-        *kind = WSMOD_SKY_THING_GLARE;
+        // in every sky the small one is the sun's. The others are at the moon by night, and Algoroc's at the sun by day
+        *kind = strstr(name, "small") ? WSMOD_SKY_THING_SUN_GLARE : WSMOD_SKY_THING_GLARE;
+    }
+    else if (strstr(name, "lunarflames")) {
+        *kind = WSMOD_SKY_THING_MOON_FLAMES;
+    }
+    else if (strstr(name, "galeras_glowsmall")) {
+        *kind = WSMOD_SKY_THING_PLANET_GLOW;
     }
     else if (strstr(name, "moon")) {
         *kind = WSMOD_SKY_THING_MOON;
@@ -97,7 +107,8 @@ static bool kind_of(const uint64_t model, WSModSkyKind* kind, float* apart) {
 /// one's value for both. Lasts until the game loads the model again.
 ///
 /// @param model  The ring.
-static void still_picture(const uint64_t model) {
+/// @return False if its data cannot be read yet.
+static bool still_picture(const uint64_t model) {
     static constexpr uint64_t DATA_MOVEMENTS = 0x1e0; // how many, then where
     static constexpr uint64_t MOVEMENT_KEYS = 0x58; // how many, then where their times are, and their values
     uint64_t data = 0;
@@ -105,35 +116,43 @@ static void still_picture(const uint64_t model) {
     uint64_t keys[3] = {};
     float values[2][2];
     if (!wsmod_memory_read(model + WSMOD_MODEL_DATA, &data, sizeof data) ||
-        !wsmod_memory_read(data + DATA_MOVEMENTS, movements, sizeof movements) || movements[0] != 1 ||
-        !wsmod_memory_read(movements[1] + MOVEMENT_KEYS, keys, sizeof keys) || keys[0] != 2 ||
+        !wsmod_memory_read(data + DATA_MOVEMENTS, movements, sizeof movements)) {
+        return false;
+    }
+    if (movements[0] != 1 || !wsmod_memory_read(movements[1] + MOVEMENT_KEYS, keys, sizeof keys) || keys[0] != 2 ||
         !wsmod_memory_read(keys[2], values, sizeof values) || values[0][0] != 0.0f || values[0][1] != 0.0f ||
         values[1][0] != 0.0f || fabsf(values[1][1]) != 1.0f) {
-        return; // done, or not what is known
+        return true; // done, or not what is known
     }
     memset((uint8_t*)(uintptr_t)keys[2] + sizeof values[0], 0, sizeof values[1]);
+    return true;
 }
 
-/// By turns.
-void wsmod_sky_things_check() {
-    if (g_known_count == 0) {
-        return;
-    }
-    g_next_again = (g_next_again + 1) % g_known_count;
-    WSModSkyKind kind;
-    float apart;
-    if (!kind_of(g_known[g_next_again].model, &kind, &apart) || kind != g_known[g_next_again].kind ||
-        apart != g_known[g_next_again].apart) {
-        g_known_count--;
-        g_known[g_next_again] = g_known[g_known_count];
-    }
-    else if (kind == WSMOD_SKY_THING_RING || kind == WSMOD_SKY_THING_RING_AROUND) {
-        still_picture(g_known[g_next_again].model);
+/// The last one takes the place of one that goes.
+void wsmod_sky_things_age() {
+    size_t at = 0;
+    while (at < g_known_count) {
+        g_known[at].idle++;
+        if (g_known[at].idle > KEPT_FOR) {
+            g_known_count--;
+            g_known[at] = g_known[g_known_count];
+        }
+        else {
+            at++;
+        }
     }
 }
 
-/// Among those known.
-const WSModSkyThing* wsmod_sky_thing_seen(const uint64_t model) {
+/// Empties the list.
+void wsmod_sky_things_drop() {
+    g_known_count = 0;
+}
+
+/// Finds a model among those known.
+///
+/// @param model  The model.
+/// @return It; nullptr if it is not there.
+static WSModSkyThing* find(const uint64_t model) {
     for (size_t i = 0; i < g_known_count; i++) {
         if (g_known[i].model == model) {
             return &g_known[i];
@@ -142,24 +161,37 @@ const WSModSkyThing* wsmod_sky_thing_seen(const uint64_t model) {
     return nullptr;
 }
 
-/// Keeps what it finds. With no more room all are forgotten: those still there are soon known again.
+/// Among those known.
+const WSModSkyThing* wsmod_sky_thing_seen(const uint64_t model) {
+    return find(model);
+}
+
+/// Keeps what it finds. A ring may be known before its data is loaded: its picture is stopped once that is there.
 const WSModSkyThing* wsmod_sky_thing(const uint64_t model) {
-    const WSModSkyThing* seen = wsmod_sky_thing_seen(model);
-    if (seen) {
-        return seen;
+    WSModSkyThing* thing = find(model);
+    if (!thing) {
+        WSModSkyThing found = {.model = model};
+        if (!kind_of(model, &found.kind, &found.apart)) {
+            return nullptr;
+        }
+        if (g_known_count == MOST_KNOWN) {
+            static bool said;
+            if (!said) {
+                said = true;
+                wsmod_log("skybox: over %u models in the skies at once, the rest stay where the game has them",
+                          (unsigned)MOST_KNOWN);
+            }
+            return nullptr;
+        }
+        thing = &g_known[g_known_count];
+        g_known_count++;
+        *thing = found;
     }
-    WSModSkyThing found = {.model = model};
-    if (!kind_of(model, &found.kind, &found.apart)) {
-        return nullptr;
+    thing->idle = 0;
+    if (!thing->still && (thing->kind == WSMOD_SKY_THING_RING || thing->kind == WSMOD_SKY_THING_RING_AROUND)) {
+        thing->still = still_picture(model);
     }
-    if (g_known_count == MOST_KNOWN) {
-        g_known_count = 0;
-        g_next_again = 0;
-    }
-    WSModSkyThing* kept = &g_known[g_known_count];
-    g_known_count++;
-    *kept = found;
-    return kept;
+    return thing;
 }
 
 /// The way to the disc in the world, turned back by the model's axes: a sun's disc moves about on its model.

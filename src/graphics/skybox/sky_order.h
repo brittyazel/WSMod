@@ -17,8 +17,10 @@
 /// How near a thing is, from the farthest.
 typedef enum {
     WSMOD_SKY_STARS,
+    WSMOD_SKY_PLANET_GLOW,
     WSMOD_SKY_PLANET,
     WSMOD_SKY_RING, ///< The one that the moon is in.
+    WSMOD_SKY_MOON_FLAMES,
     WSMOD_SKY_MOON_IN_RING,
     WSMOD_SKY_INNER_RING,
 } WSModSkyRank;

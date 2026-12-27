@@ -9,6 +9,7 @@
 #include "../../../src/graphics/skybox/orbit.h"
 #include "../../../src/graphics/skybox/ring_shape.h"
 #include "../../../src/graphics/skybox/sky_orbits.h"
+#include "../../../src/graphics/skybox/sky_things.h"
 #include "../../../src/platform/game/image.h"
 #include "../../../src/platform/game/render_sort.h"
 #include "../../../src/platform/game/sky_set.h"
@@ -115,13 +116,16 @@ bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) 
 }
 
 // a sky, its file and its models: a small sun, the main one, a glare, a moon, its ring, a planet, the
-// ring's other layer
-enum { SMALL, MAIN, GLARE, MOON, RING, PLANET, AROUND, INNER, NEBULA, GREEN, STARS, MODELS };
+// ring's other layer, ..., the sun's own glare, and what goes with the planet and the moon
+enum {
+    SMALL, MAIN, GLARE, MOON, RING, PLANET, AROUND, INNER, NEBULA, GREEN, STARS, SUN_GLARE, GLOW, FLAMES, MODELS
+};
 static const char* const NAMES[MODELS] = {
         "Sky_Celestial_Sun_Tiny_000.m3", "Sky_Celestial_StandardSun_White.m3", "Sky_Glare_AdvancedSunGlare_White.m3",
         "SKY_Algoroc_Moon_000.m3", "Sky_Algoroc_Ring_000.m3", "Sky_NorthernWilds_Planet_001.m3",
         "Sky_Algoroc_Ring_003.m3", "Sky_Algoroc_Ring_001.m3",
         "Sky_Algoroc_Nebula_001.m3", "Sky_Algoroc_Nebula_000.m3", "Sky_Night_StarBase_000.m3",
+        "Sky_Glare_AdvancedSunGlare_Yellow_Small.m3", "Sky_Galeras_GlowSmall_000.m3", "Sky_LunarFlames_000.m3",
     };
 alignas(8) static uint8_t g_sky[0xa00];
 alignas(8) static uint8_t g_file[0x2a0];
@@ -161,7 +165,7 @@ static void work_out() {
     static const float games[MODELS][2] = {
             {56.0f, 70.0f}, {20.0f, 53.0f}, {65.0f, 53.0f}, {29.0f, 132.0f}, {29.0f, 132.0f}, {54.0f, 165.0f},
             {29.0f, 132.0f}, {75.0f, 153.0f}, {59.0f, 11.0f},
-            {36.0f, 53.0f}, {0.0f, 67.0f},
+            {36.0f, 53.0f}, {0.0f, 67.0f}, {8.0f, 56.0f}, {54.0f, 165.0f}, {29.0f, 132.0f},
         };
     g_watcher.before(g_sky);
     for (int i = 0; i < MODELS; i++) {
@@ -183,6 +187,15 @@ static bool stands(const int model, const float to[3]) {
     memcpy(angles, g_places[model] + 8, sizeof angles);
     wsmod_orbit_direction(angles, now);
     return near(now[0], to[0], 1e-3f) && near(now[1], to[1], 1e-3f) && near(now[2], to[2], 1e-3f);
+}
+
+/// Has the models' names read again, as for another sky, and works that out.
+///
+/// @param to_light  Where the light comes from.
+static void look_anew(const float to_light[3]) {
+    wsmod_sky_things_drop();
+    wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
+    work_out();
 }
 
 int main() {
@@ -261,7 +274,14 @@ int main() {
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         float to_planet_now[3];
         wsmod_orbit_on_suns_circle(-10.0f + 0.9f * from_midnight, to_planet_now);
-        CHECK(stands(PLANET, to_planet_now));
+        CHECK(stands(PLANET, to_planet_now) && stands(GLOW, to_planet_now));
+        // a glare is at the one that is up, but for the sun's own
+        float to_sun_now[3];
+        float to_moon_now[3];
+        wsmod_orbit_stand(WSMOD_ORBIT_SUN, (float)hour, 0.0f, to_sun_now);
+        wsmod_orbit_stand(WSMOD_ORBIT_MOON, (float)hour, 0.0f, to_moon_now);
+        CHECK(stands(SUN_GLARE, to_sun_now) && stands(FLAMES, to_moon_now));
+        CHECK(stands(GLARE, hour >= 6 && hour < 18 ? to_sun_now : to_moon_now));
         // away from the moon while they show, and there only in the dark
         float nebula_alpha[2];
         memcpy(&nebula_alpha[0], g_places[NEBULA] + 0x1c, sizeof nebula_alpha[0]);
@@ -400,35 +420,23 @@ int main() {
     wsmod_orbit_on_suns_circle(-10.0f - 30.0f + 0.9f * 9.0f * 15.0f, to_small_planet);
     call_it(GREEN, "Sky_Celestial_Sun_000.m3");
     call_it(PLANET, "Sky_Algoroc_PlanetSmall_000.m3");
-    for (int frame = 0; frame < 20; frame++) { // (names are looked at again one a frame)
-        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        work_out();
-    }
+    look_anew(to_light);
     CHECK(stands(MAIN, to_sun) && stands(SMALL, to_second) && stands(GREEN, to_third));
-    CHECK(stands(PLANET, to_small_planet));
+    CHECK(stands(PLANET, to_small_planet) && stands(GLOW, to_small_planet));
     call_it(SMALL, "Sky_Celestial_Sun_000.m3");
     call_it(GREEN, "Sky_Celestial_Sun_Small_000.m3");
-    for (int frame = 0; frame < 20; frame++) {
-        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        work_out();
-    }
+    look_anew(to_light);
     CHECK(stands(MAIN, to_sun) && stands(SMALL, to_third) && stands(GREEN, to_second));
     // with none marked a big one goes first, though a small one is listed before it
     const uint32_t unmarked = 0;
     memcpy(g_file + 0x8, &unmarked, sizeof unmarked);
     call_it(SMALL, "Sky_Celestial_Sun_Tiny_000.m3");
-    for (int frame = 0; frame < 20; frame++) {
-        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        work_out();
-    }
+    look_anew(to_light);
     CHECK(stands(MAIN, to_sun) && stands(SMALL, to_second));
     memcpy(g_file + 0x8, file, sizeof file);
     call_it(GREEN, NAMES[GREEN]);
     call_it(PLANET, NAMES[PLANET]);
-    for (int frame = 0; frame < 20; frame++) {
-        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        work_out();
-    }
+    look_anew(to_light);
 
     // a sky with one mood is left alone, sun or no sun
     memcpy(g_sunlight[0], g_sunlight[1], sizeof g_sunlight[0]);
@@ -443,6 +451,7 @@ int main() {
     // a sky without a sun is left alone, and after a while does not count as one
     g_names[SMALL][4] = 'X';
     g_names[MAIN][4] = 'X';
+    look_anew(to_light);
     for (int frame = 0; frame < 100; frame++) {
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
         work_out();
@@ -455,10 +464,7 @@ int main() {
     // comes to be where the ring was has the matrix the game gives it
     call_it(SMALL, NAMES[SMALL]);
     call_it(MAIN, NAMES[MAIN]);
-    for (int frame = 0; frame < 20; frame++) {
-        wsmod_sky_orbits_set(nullptr, 9.0f, to_light);
-        work_out();
-    }
+    look_anew(to_light);
     for (int frame = 0; frame < 61; frame++) {
         g_shows = frame < 1;
         wsmod_sky_orbits_set(nullptr, 9.0f, to_light);

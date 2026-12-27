@@ -122,7 +122,6 @@ static void turn_ring(const uint64_t model, const WSModOrbit orbit, const float 
 static void before_sky(uint8_t* sky) {
     g_turns = false;
     if (g_on) {
-        wsmod_sky_things_check();
         g_turns = has_sun(sky) && wsmod_sky_has_day(wsmod_sky_file(sky));
     }
 }
@@ -219,10 +218,27 @@ static uint64_t first_sun(const uint8_t* sky, const uint8_t* models, const uint6
     return first;
 }
 
-/// The suns and moons of a sky that have their places already.
+/// Where the first planet of a sky stands, for the glow round it: that may be listed before it.
+///
+/// @param models  The sky's models.
+/// @param count   How many.
+/// @return How far ahead (WSModSkyThing); 0 if there is none.
+static float first_planet(const uint8_t* models, const uint64_t count) {
+    for (uint64_t i = 0; i < count; i++) {
+        const WSModSkyThing* thing = thing_at(models, i);
+        if (thing && thing->kind == WSMOD_SKY_THING_PLANET) {
+            return thing->apart;
+        }
+    }
+    return 0.0f;
+}
+
+/// What is known of a sky while its things are put in their places: the suns and moons that have theirs already, and
+/// where its planet is.
 typedef struct {
     bool suns[8]; ///< By their hours behind the first.
     unsigned moons;
+    float planet; ///< How far ahead its first planet stands (WSModSkyThing).
 } Taken;
 
 /// Puts a sun on its circle.
@@ -284,8 +300,16 @@ static void put_thing(const WSModSkyThing* thing, uint8_t* place, const bool fir
     case WSMOD_SKY_THING_SUN:
         put_sun(thing, first_sun, taken, angles);
         break;
-    case WSMOD_SKY_THING_GLARE:
+    case WSMOD_SKY_THING_SUN_GLARE:
         wsmod_orbit_stand(WSMOD_ORBIT_SUN, g_hour, 0.0f, to);
+        wsmod_orbit_angles(to, angles);
+        break;
+    case WSMOD_SKY_THING_GLARE:
+        wsmod_orbit_stand(wsmod_orbit_up(g_hour), g_hour, 0.0f, to);
+        wsmod_orbit_angles(to, angles);
+        break;
+    case WSMOD_SKY_THING_MOON_FLAMES:
+        wsmod_orbit_stand(WSMOD_ORBIT_MOON, g_hour, 0.0f, to);
         wsmod_orbit_angles(to, angles);
         break;
     case WSMOD_SKY_THING_MOON:
@@ -297,6 +321,10 @@ static void put_thing(const WSModSkyThing* thing, uint8_t* place, const bool fir
         wsmod_orbit_on_suns_circle(PLANET_AT + turned(PLANET_SPEED) + thing->apart, to);
         wsmod_orbit_angles(to, angles);
         make_solid(place, 1.0f);
+        break;
+    case WSMOD_SKY_THING_PLANET_GLOW:
+        wsmod_orbit_on_suns_circle(PLANET_AT + turned(PLANET_SPEED) + taken->planet, to);
+        wsmod_orbit_angles(to, angles);
         break;
     case WSMOD_SKY_THING_RING:
         turn_ring(thing->model, WSMOD_ORBIT_MOON, g_hour, RING_AXIS, RING_WIDTH);
@@ -329,7 +357,7 @@ static void after_sky(uint8_t* sky) {
     uint64_t count;
     uint8_t* models = wsmod_sky_models(sky, &count);
     const uint64_t first = first_sun(sky, models, count);
-    Taken taken = {.suns = {true}};
+    Taken taken = {.suns = {true}, .planet = first_planet(models, count)};
     for (uint64_t i = 0; i < count; i++) {
         const WSModSkyThing* thing = thing_at(models, i);
         if (thing) {
@@ -388,6 +416,7 @@ void wsmod_sky_orbits_set(const uint8_t* scene, const float hour, const float* t
     if (scene) {
         wsmod_sky_things_measure(scene);
     }
+    wsmod_sky_things_age();
 }
 
 /// From the next sky on.
@@ -396,6 +425,7 @@ void wsmod_sky_orbits_stop() {
     g_shown = 0;
     wsmod_day_clock_stretch(false);
     wsmod_model_matrices_drop();
+    wsmod_sky_things_drop();
 }
 
 /// By how long ago one was put there.

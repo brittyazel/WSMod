@@ -29,6 +29,9 @@ static bool rank_of(const WSModSkyKind kind, WSModSkyRank* rank) {
     case WSMOD_SKY_THING_GREEN_NEBULA:
         *rank = WSMOD_SKY_STARS;
         return true;
+    case WSMOD_SKY_THING_PLANET_GLOW:
+        *rank = WSMOD_SKY_PLANET_GLOW;
+        return true;
     case WSMOD_SKY_THING_PLANET:
         *rank = WSMOD_SKY_PLANET;
         return true;
@@ -38,6 +41,9 @@ static bool rank_of(const WSModSkyKind kind, WSModSkyRank* rank) {
     case WSMOD_SKY_THING_RING:
     case WSMOD_SKY_THING_RING_AROUND:
         *rank = WSMOD_SKY_RING;
+        return true;
+    case WSMOD_SKY_THING_MOON_FLAMES:
+        *rank = WSMOD_SKY_MOON_FLAMES;
         return true;
     case WSMOD_SKY_THING_MOON:
         *rank = WSMOD_SKY_MOON_IN_RING;
