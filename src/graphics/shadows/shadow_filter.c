@@ -61,7 +61,9 @@ typedef struct {
     float reach; // cb1[14].w for how far shadows show: 1 over the distance squared
     float ambient_in_shade; // as ambient, for a character's shadow in another
     float sunlight; // how much of its light the sun or moon gives
-    float unused[3];
+    float sunk_m; // how far something has sunk since the game's map was drawn, and since the scenery map was
+    float scenery_sunk_m;
+    float unused;
 } FilterSettings; // filter_ps's and compose_ps's cbuffer Filter
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
@@ -373,6 +375,8 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
     memcpy(values.character_depth, maps->characters.depth, sizeof values.character_depth);
     memcpy(values.scenery_window, maps->scenery.window, sizeof values.scenery_window);
     memcpy(values.scenery_depth, maps->scenery.depth, sizeof values.scenery_depth);
+    values.sunk_m = maps->sunk_m;
+    values.scenery_sunk_m = maps->scenery.sunk_m;
     if (!g_res.values_set || memcmp(&values, &g_res.values, sizeof values) != 0) {
         g_res.values = values;
         ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.settings, 0, nullptr, &g_res.values, 0, 0);

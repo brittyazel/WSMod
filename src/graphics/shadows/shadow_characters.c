@@ -11,6 +11,7 @@
 #include "reuse_rule.h"
 #include "shadow_sizes.h"
 #include "shadow_switch.h"
+#include "sinking.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
@@ -66,6 +67,9 @@ static constexpr MapKind SCENERY = {
 static constexpr unsigned SCENERY_MOST_MAPS = WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA + 2;
 /// How far what a character holds or wears may reach out of its box.
 static constexpr float HELD_M = 1.0f;
+/// What is as wide and goes down is allowed for (sinking): lifts are characters to the game. What is smaller shades
+/// little of itself, and every step down a stair would count.
+static constexpr float LARGE_M = 4.0f;
 
 /// Where the model renderer keeps the matrix to clip space its draws use (row vectors, from view space).
 static constexpr size_t RENDERER_TO_CLIP = 0x590;
@@ -92,6 +96,7 @@ static Map g_scenery = {.kind = &SCENERY};
 static bool g_made; ///< Making them was tried,
 static bool g_broken; ///< and failed.
 static unsigned g_maps_since; ///< How often the game drew its own map since the scenery map was drawn.
+static WSModSinking g_sinking;
 static float g_held_height = INFINITY; ///< What the scenery map's depths are counted from (MapKind's `held`).
 /// The top-left of the viewport the game draws its map through, as a part of its size.
 static float g_drawn_at[2];
@@ -207,6 +212,21 @@ static bool place(const MapKind* kind, const float to_clip[4][4], WSModCloseUp* 
     return !g_alone || wsmod_close_up_rebase(in_map, to_clip, g_map_clip, at);
 }
 
+/// Notes how high a character is that is in the maps that are drawn in turn, if it is large.
+///
+/// @param model  Its model.
+/// @param min    Its box, HELD_M larger on every side: the smallest corner.
+/// @param max    The largest.
+static void see_large(const uint8_t* model, const float min[3], const float max[3]) {
+    constexpr float least = LARGE_M + 2.0f * HELD_M;
+    if (max[0] - min[0] < least && max[2] - min[2] < least) {
+        return;
+    }
+    float place[3];
+    memcpy(place, model + WSMOD_MODEL_PLACE, sizeof place);
+    wsmod_sinking_see(&g_sinking, model, place[1]);
+}
+
 /// Places the characters' close-up, and lists the characters in it as the models wanted from the pass, and those that
 /// fly (g_flyers).
 ///
@@ -242,9 +262,13 @@ static bool find_characters(const uint8_t* scene, const float to_clip[4][4]) {
         }
         const WSModCloseUpFit fit = wsmod_close_up_fit(&g_pass.close_up, to_clip, min, max, edge);
         if (fit == WSMOD_CLOSE_UP_OUTSIDE) {
+            see_large(wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL), min, max);
             continue;
         }
         const uint8_t* model = wsmod_pointer_at(character + WSMOD_CHARACTER_MODEL);
+        if (fit == WSMOD_CLOSE_UP_OVERLAPS) {
+            see_large(model, min, max);
+        }
         const WSModPassItemsModel wanted = {.model = model, .only_later = fit == WSMOD_CLOSE_UP_INSIDE};
         g_items.models[g_items.model_count] = wanted;
         wsmod_close_up_use(&g_pass.close_up, to_clip, min, max, HELD_M, g_pass.used);
@@ -415,6 +439,7 @@ static bool before_pass(void* queue, const int32_t pass, const uint32_t mask) {
     if (g_alone && g_items.renderer) {
         draw_scenery(queue, pass, mask, to_clip);
     }
+    wsmod_sinking_frame(&g_sinking, g_alone ? WSMOD_SINKING_SCENERY : WSMOD_SINKING_GAMES);
     return draw_rest;
 }
 
@@ -623,6 +648,7 @@ static WSModShadowFilterMap for_filter(const Map* map) {
     with.size_m = map->kind->size_m;
     memcpy(with.used, map->used, sizeof with.used);
     with.drawing = map->drawing;
+    with.sunk_m = map == &g_scenery ? wsmod_sinking_allowed(&g_sinking, WSMOD_SINKING_SCENERY) : 0.0f;
     return with;
 }
 
@@ -630,6 +656,7 @@ static WSModShadowFilterMap for_filter(const Map* map) {
 WSModShadowFilterMaps wsmod_shadow_characters_for_filter() {
     const WSModShadowFilterMaps with = {
             .characters = for_filter(&g_characters), .scenery = for_filter(&g_scenery),
+            .sunk_m = wsmod_sinking_allowed(&g_sinking, WSMOD_SINKING_GAMES),
         };
     return with;
 }

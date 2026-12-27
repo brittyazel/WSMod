@@ -31,12 +31,14 @@ typedef struct {
     float size_m; ///< How much ground it spans.
     float used[4]; ///< Nothing is in it but from uv [0], [1] to [2], [3].
     unsigned drawing; ///< Another number each time it is drawn.
+    float sunk_m; ///< How far something has sunk since it was drawn (sinking).
 } WSModShadowFilterMap;
 
 /// The two of them.
 typedef struct {
     WSModShadowFilterMap characters; ///< Bound as t11: the characters nearest the player.
     WSModShadowFilterMap scenery; ///< Bound as t12: the scenery, and the characters farther off.
+    float sunk_m; ///< How far something has sunk since the game's own map was drawn.
 } WSModShadowFilterMaps;
 
 /// Call when the game makes its device.

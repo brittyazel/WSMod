@@ -220,6 +220,8 @@ host_tests = [
      files(src / 'graphics/skybox/sun_disc.c')],
     ['shadows/close_up', 'graphics/shadows/test_close_up.c',
      files(src / 'graphics/shadows/close_up.c')],
+    ['shadows/sinking', 'graphics/shadows/test_sinking.c',
+     files(src / 'graphics/shadows/sinking.c')],
     ['shadows/options', 'graphics/shadows/test_options.c',
      files(src / 'graphics/shadows/options.c')],
     ['shadows/pass_items', 'graphics/shadows/test_pass_items.c',

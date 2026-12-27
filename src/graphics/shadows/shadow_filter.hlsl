@@ -60,7 +60,9 @@ cbuffer Filter : register(b2) {
     float reach; // light[14].w for how far shadows show; never less far than the game's
     float ambient_in_shade; // as `ambient`, for a character's shadow where it stands in another
     float sunlight; // how much of its light the sun or moon gives (0-1)
-    float3 unused;
+    float sunk_m; // how far something has sunk since the map was drawn: as much nearer the light nothing shades
+    float scenery_sunk_m; // the same for the scenery map
+    float unused;
 };
 
 #define AMBIENT_FADE_M 2.0 // beyond ambient_height_m, a shadow's share of the sky light fades out over this far
@@ -372,12 +374,14 @@ Places places_at(const int2 pixel, const float3 view) {
     shadow_map.GetDimensions(size.x, size.y);
     // (a steep face allows a step of the map's depth more, for its rounding)
     places.game = place_in(off_steep(ground, size.x), float4(1, 0, 0, GAME_FADE_IN), float2(1, 0), size.x,
-                           DEPTH_STEP * (2 + steepness), STEEPEST,
+                           DEPTH_STEP * (2 + steepness) + sunk_m * ground.depth_per_m, STEEPEST,
                            float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
                            float2(ambient_height_m, AMBIENT_FADE_M));
     scenery_map.GetDimensions(size.x, size.y);
     places.around = place_in(off_steep(ground, scenery_window.x * max(size.x, 1)), scenery_window, scenery_depth,
-                             max(size.x, 1), CHARACTER_BIAS + 2 * DEPTH_STEP, STEEPEST,
+                             max(size.x, 1),
+                             CHARACTER_BIAS + 2 * DEPTH_STEP + scenery_sunk_m * ground.depth_per_m * scenery_depth.x,
+                             STEEPEST,
                              float2(radius_m, penumbra_per_m), LEAST_RADIUS_TEXELS,
                              float2(WSMOD_SCENERY_HEIGHT_M, WSMOD_SCENERY_FADE_M));
     const float slope = length(ground.slope) * ground.uv_per_m / ground.depth_per_m;
