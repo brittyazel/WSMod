@@ -5,6 +5,8 @@
 
 #include "main_help.h"
 
+#include "work_log.h"
+
 #include "../../platform/clock.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
@@ -12,7 +14,6 @@
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/fields.h"
-#include "../../utils/interval.h"
 
 #include <windows.h>
 
@@ -93,13 +94,7 @@ static uintptr_t g_semaphore_release;
 // the main thread's, and only it reads or writes them
 static DWORD g_main_thread;
 static int g_depth;
-static bool g_log_counts;
 static WSModFileSwitch g_off_switch;
-static uint64_t g_next_log_ms;
-static uint64_t g_waits_helped; ///< waits on a queued job the main thread ran instances in
-static uint64_t g_instances; ///< instances it ran
-static uint64_t g_instances_awaited; ///< of them, the awaited job's own
-static int64_t g_run_ticks; ///< their time
 
 /// Reads a field of the game's.
 ///
@@ -173,6 +168,7 @@ static void help(uint8_t* job) {
     if ((uintptr_t)vtable[3] != g_semaphore_wait || (uintptr_t)vtable[2] != g_semaphore_release) {
         return;
     }
+    const bool timed = wsmod_work_log_on();
     bool helped = false;
     while (job_state(job) != WSMOD_JOB_DONE) {
         uint32_t instance = 0;
@@ -181,33 +177,15 @@ static void help(uint8_t* job) {
             break;
         }
         helped = true;
-        const int64_t start = g_log_counts ? wsmod_clock_ticks() : 0;
+        const int64_t start = timed ? wsmod_clock_ticks() : 0;
         g_run(0, record, taken, instance);
-        if (g_log_counts) {
-            g_run_ticks += wsmod_clock_ticks() - start;
-            g_instances++;
-            g_instances_awaited += taken == job;
+        if (timed) {
+            wsmod_work_log_instance(taken == job, wsmod_clock_ticks() - start);
         }
     }
-    g_waits_helped += helped;
-}
-
-/// Logs the counts since the last log (debug_log_levels), and starts them again.
-///
-/// @param now  GetTickCount64.
-static void log_counts(const uint64_t now) {
-    if (now < g_next_log_ms) {
-        return;
+    if (timed && helped) {
+        wsmod_work_log_helped_wait();
     }
-    g_next_log_ms = now + WSMOD_LOG_INTERVAL_MS;
-    wsmod_log("job_workers: in 10 s, the main thread helped in %llu job waits: ran %llu job instances (%llu of the "
-              "awaited jobs), %.1f ms%s", (unsigned long long)g_waits_helped, (unsigned long long)g_instances,
-              (unsigned long long)g_instances_awaited, wsmod_clock_ms(g_run_ticks),
-              g_off_switch.on ? "; OFF (wsmod\\main_helps_off)" : "");
-    g_waits_helped = 0;
-    g_instances = 0;
-    g_instances_awaited = 0;
-    g_run_ticks = 0;
 }
 
 /// Replacement for the workers' jobs' wait FUN_1401c7b70 (see WorkerJobWait): on the main thread, for a wait with
@@ -226,9 +204,7 @@ static uint64_t worker_job_wait_detour(uint8_t* job, uint32_t* budget) {
                                          ? "the main thread waits for its jobs as before (wsmod\\main_helps_off)"
                                          : "the main thread runs the jobs it waits for again");
     }
-    if (g_log_counts) {
-        log_counts(now);
-    }
+    wsmod_work_log_tick();
     int32_t milliseconds;
     memcpy(&milliseconds, budget, sizeof milliseconds);
     if (!g_off_switch.on && milliseconds < 0 && g_depth < MAX_DEPTH && job_state(job) == WSMOD_JOB_QUEUED) {
@@ -240,7 +216,7 @@ static uint64_t worker_job_wait_detour(uint8_t* job, uint32_t* budget) {
 }
 
 /// Checks the bytes of every function used, finds them and the job system, notes the main thread and hooks the wait.
-bool wsmod_main_help_install(const bool log_counts) {
+void wsmod_main_help_install() {
     if (!wsmod_game_image_matches(WORKER_JOB_WAIT_RVA, WORKER_JOB_WAIT_BYTES, sizeof WORKER_JOB_WAIT_BYTES) ||
         !wsmod_game_image_matches(PICK_RVA, PICK_BYTES, sizeof PICK_BYTES) ||
         !wsmod_game_image_matches(RUN_RVA, RUN_BYTES, sizeof RUN_BYTES) ||
@@ -248,7 +224,7 @@ bool wsmod_main_help_install(const bool log_counts) {
         !wsmod_game_image_matches(WSMOD_GAME_UNLOCK_RVA, WSMOD_GAME_UNLOCK_BYTES,
                                   sizeof WSMOD_GAME_UNLOCK_BYTES)) {
         wsmod_log("job_workers: the job wait's code is not the build this knows; the main thread waits as before");
-        return false;
+        return;
     }
     g_pick = wsmod_game_image_rva_to_ptr(PICK_RVA, 1);
     g_run = wsmod_game_image_rva_to_ptr(RUN_RVA, 1);
@@ -259,18 +235,15 @@ bool wsmod_main_help_install(const bool log_counts) {
     g_semaphore_release = (uintptr_t)wsmod_game_image_rva_to_ptr(SEMAPHORE_RELEASE_RVA, 1);
     if (!g_system || !g_semaphore_wait || !g_semaphore_release) {
         wsmod_log("job_workers: the job system is not in the game's image; the main thread waits as before");
-        return false;
+        return;
     }
     g_main_thread = GetCurrentThreadId();
-    g_log_counts = log_counts;
-    g_next_log_ms = GetTickCount64() + WSMOD_LOG_INTERVAL_MS;
     if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\main_helps_off")) {
         wsmod_log("job_workers: no off switch for the main thread's help (the path could not be made)");
     }
     if (!wsmod_hook_install(WORKER_JOB_WAIT_RVA, (void*)worker_job_wait_detour, (void**)&g_real_wait)) {
         wsmod_log("job_workers: the job wait could not be hooked; the main thread waits as before");
-        return false;
+        return;
     }
     wsmod_log("job_workers: the main thread runs a queued job it waits for (and others queued) instead of sleeping");
-    return true;
 }

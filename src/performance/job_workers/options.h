@@ -10,14 +10,11 @@
 #ifndef WSMOD_JOB_WORKERS_OPTIONS_H
 #define WSMOD_JOB_WORKERS_OPTIONS_H
 
+#include "../../core/job_system.h"
 #include "../../utils/ini.h"
 
 #include <stddef.h>
 #include <stdint.h>
-
-/// The most workers the game's job system ever starts (its own limit): `workers` is capped at it, and at the logical
-/// CPUs.
-#define WSMOD_JOB_WORKERS_MAX_WORKERS 32
 
 /// The keys of the [job_workers] section, ending with a nullptr.
 extern const char* const WSMOD_JOB_WORKERS_KEYS[];
@@ -42,7 +39,7 @@ typedef struct {
 #define WSMOD_JOB_WORKERS_DEFAULT_SETTINGS \
     "# how many worker threads the game's job system starts (auto = one per physical core). A larger number\n" \
     "# is capped at what the game would start by itself: one per logical CPU, at most " \
-    WSMOD_INI_TEXT(WSMOD_JOB_WORKERS_MAX_WORKERS) "\n" \
+    WSMOD_INI_TEXT(WSMOD_JOB_SYSTEM_MAX_THREADS) "\n" \
     "workers = auto\n"
 
 /// The section of diagnostics.ini: the debugging keys.
@@ -64,11 +61,11 @@ typedef struct {
 /// Call to work out how many workers the game should start.
 ///
 /// @param options         The settings.
-/// @param game_count      What the game would start by itself: the logical CPUs, at most 32.
+/// @param logical_cpus    The machine's logical CPUs.
 /// @param physical_cores  The physical cores, or 0 if they could not be counted.
-/// @return The setting, or for auto the physical cores (half of `game_count` when they are unknown); never more than
-///         `game_count`, never less than 1.
-[[nodiscard]] uint32_t wsmod_job_workers_count(const WSModJobWorkersOptions* options, uint32_t game_count,
+/// @return The setting, or for auto the physical cores (half of the logical CPUs when they are unknown), kept to what
+///         wsmod_job_system_threads allows: at least 1, at most the logical CPUs and WSMOD_JOB_SYSTEM_MAX_THREADS.
+[[nodiscard]] uint32_t wsmod_job_workers_count(const WSModJobWorkersOptions* options, uint32_t logical_cpus,
                                                uint32_t physical_cores);
 
 #endif

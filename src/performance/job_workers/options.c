@@ -22,16 +22,13 @@ bool wsmod_job_workers_options_read(const WSModIniSection* section, WSModJobWork
         wsmod_ini_section_flag(section, "debug_log_levels", &out->debug_log_levels, err, err_size);
 }
 
-/// Takes the setting, or for auto one per physical core (half of `game_count` when the cores are unknown, as most
-/// CPUs run two threads a core); then keeps it between 1 and `game_count`.
-uint32_t wsmod_job_workers_count(const WSModJobWorkersOptions* options, const uint32_t game_count,
+/// Takes the setting, or for auto one per physical core (half of `logical_cpus` when the cores are unknown, as most
+/// CPUs run two threads a core); the limits are those of every thread count.
+uint32_t wsmod_job_workers_count(const WSModJobWorkersOptions* options, const uint32_t logical_cpus,
                                  const uint32_t physical_cores) {
     uint32_t wanted = options->workers;
     if (options->workers_auto) {
-        wanted = physical_cores != 0 ? physical_cores : game_count / 2;
+        wanted = physical_cores != 0 ? physical_cores : logical_cpus / 2;
     }
-    if (wanted > game_count) {
-        wanted = game_count;
-    }
-    return wanted != 0 ? wanted : 1;
+    return wsmod_job_system_threads(false, wanted, logical_cpus);
 }

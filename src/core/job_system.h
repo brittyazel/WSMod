@@ -17,8 +17,9 @@
 
 #include <stdint.h>
 
-/// The most threads a feature's `threads` can give its work, the main thread counted. (A worker pool's own cap, its
-/// threads not counting the caller, is one more, so it never refuses what this allows.)
+/// The most worker threads the game's job system starts (its own limit), and the most a feature's `threads` can give
+/// its work, the main thread counted. (A worker pool's own cap, its threads not counting the caller, is one more, so
+/// it never refuses what this allows.)
 #define WSMOD_JOB_SYSTEM_MAX_THREADS 32
 
 /// Call once, at startup, with how many worker threads the game's job system will get (job_workers does, when it is

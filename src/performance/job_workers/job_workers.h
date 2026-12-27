@@ -4,9 +4,8 @@
 // worker, and the main thread handing out jobs, takes the same spin lock to reach the job queue. With many CPUs
 // they spend much of each frame spinning on it, more so at long view distances; on an 8-core, 16-thread CPU under
 // Wine that was about a fifth of the main thread's time in the game's code. This makes the game start fewer
-// workers, one per physical core by default, without changing what any other code sees. It also has the main
-// thread take part in the game's level-by-level object update instead of waiting idle for the workers
-// (level_dispatch).
+// workers, one per physical core by default. It also has the main thread take part in the game's level-by-level object
+// update instead of waiting idle for the workers (level_dispatch), and run the queued jobs it waits for (main_help).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -64,7 +64,7 @@ host_tests = [
     ['frame_probe/options', 'features/frame_probe/test_options.c',
      files(src / 'features/frame_probe/options.c')],
     ['job_workers/options', 'performance/job_workers/test_options.c',
-     files(src / 'performance/job_workers/options.c')],
+     files(src / 'performance/job_workers/options.c', src / 'core/job_system.c')],
     ['message_injector/message_patch', 'features/message_injector/test_message_patch.c',
      files(src / 'features/message_injector/message_patch.c')],
     ['message_injector/options', 'features/message_injector/test_options.c',
@@ -544,6 +544,17 @@ test_object_list = executable(
     build_by_default : false
 )
 
+# the test of job_workers as a whole, on stand-ins for the game's job system
+test_job_workers = executable(
+    'test_job_workers', 'wine/job_workers/test_job_workers.c', 'support/check.c', 'support/options_check.c',
+    files(src / 'performance/job_workers/job_workers.c', src / 'performance/job_workers/level_dispatch.c',
+          src / 'performance/job_workers/main_help.c', src / 'performance/job_workers/options.c',
+          src / 'performance/job_workers/work_log.c', src / 'core/job_system.c', src / 'platform/clock.c',
+          src / 'utils/ini.c', src / 'utils/interval.c', src / 'utils/text.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of when godrays has beams, on stand-ins for its passes and the game
 test_godrays = executable(
     'test_godrays', 'wine/godrays/test_godrays.c', 'support/check.c',
@@ -589,13 +600,13 @@ if wine.found()
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_fine_detail],
+                test_terrain_fine_detail, test_job_workers],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_fine_detail],
+                test_terrain_fine_detail, test_job_workers],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

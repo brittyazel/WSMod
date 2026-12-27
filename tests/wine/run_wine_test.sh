@@ -6,14 +6,14 @@
 # and what each feature does at start-up.
 # Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
-# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE
+# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE
 # (Meson passes the built files: meson test -C buildDir --suite wine)
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
 set -euo pipefail
-[ $# -eq 26 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE" >&2; exit 2; }
+[ $# -eq 27 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
 ROUTER_TEST=$(realpath "$5"); HOOKS_TEST=$(realpath "$6"); POSES_TEST=$(realpath "$7"); VIEW_TEST=$(realpath "$8"); BLOBS_TEST=$(realpath "$9")
 PREDICATION_TEST=$(realpath "${10}"); PASS_RUN_TEST=$(realpath "${11}")
@@ -32,6 +32,7 @@ OBJECT_LIST_TEST=$(realpath "${23}")
 GODRAYS_TEST=$(realpath "${24}")
 SSAO_TEST=$(realpath "${25}")
 TERRAIN_TEST=$(realpath "${26}")
+JOBS_TEST=$(realpath "${27}")
 mkdir -p "$4"; DIR=$(realpath "$4")
 
 NM=x86_64-w64-mingw32-nm
@@ -112,6 +113,9 @@ expect "asset_names: its own tests pass"                  "$DIR/asset_names.txt"
 (wine "$TERRAIN_TEST" || true) | tr -d '\r' > "$DIR/terrain_fine_detail.txt"
 cat "$DIR/terrain_fine_detail.txt"
 expect "terrain_fine_detail: its own tests pass"          "$DIR/terrain_fine_detail.txt" "all tests passed"
+(wine "$JOBS_TEST" || true) | tr -d '\r' > "$DIR/job_workers.txt"
+cat "$DIR/job_workers.txt"
+expect "job_workers: its own tests pass"                  "$DIR/job_workers.txt" "all tests passed"
 (wine "$PREDICATION_TEST" || true) | tr -d '\r' > "$DIR/predication.txt"
 cat "$DIR/predication.txt"
 expect "d3d11/predication: its own tests pass"            "$DIR/predication.txt" "all tests passed"
@@ -483,6 +487,9 @@ expect "enabled = yes: occlusion_cull refuses a different build" "$DIR/wsmod.log
 expect "enabled = yes: parallel_sorts refuses a different build" "$DIR/wsmod.log" "parallel_sorts: the scene's list sorts are not the build this knows, nothing changed"
 expect "enabled = yes: script_checks refuses a different build" "$DIR/wsmod.log" "script_checks: the code that starts the scripts is not the build this knows, nothing changed"
 expect "enabled = yes: bone_matrices refuses a different build" "$DIR/wsmod.log" "bone_matrices: the bones' code is not the build this knows, nothing changed"
+expect "enabled = yes: job_workers' object update refuses a different build" "$DIR/wsmod.log" "job_workers: the object update's code is not the build this knows, its levels are left alone"
+expect "enabled = yes: job_workers' job wait refuses a different build" "$DIR/wsmod.log" "job_workers: the job wait's code is not the build this knows; the main thread waits as before"
+expect "enabled = yes: job_workers' worker count refuses a different build" "$DIR/wsmod.log" "job_workers: the job system's code is not the build this knows; it starts its usual worker threads"
 expect "enabled = yes: job_signals refuses a different build" "$DIR/wsmod.log" "job_signals: the game's event code is not the build this knows, nothing changed"
 expect "enabled = yes: texture_jobs refuses a different build" "$DIR/wsmod.log" "texture_jobs: the game's job code is not the build this knows, nothing changed"
 

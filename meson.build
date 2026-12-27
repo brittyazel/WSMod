@@ -304,6 +304,7 @@ performance_sources = files(
     'src/performance/job_workers/level_dispatch.c',
     'src/performance/job_workers/main_help.c',
     'src/performance/job_workers/options.c',
+    'src/performance/job_workers/work_log.c',
     'src/performance/occlusion_cull/depth_readback.c',
     'src/performance/occlusion_cull/hidden_characters.c',
     'src/performance/occlusion_cull/occlusion_cull.c',

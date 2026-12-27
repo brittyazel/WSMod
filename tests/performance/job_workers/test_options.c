@@ -34,7 +34,7 @@ static void test_options() {
 }
 
 /// wsmod_job_workers_count gives auto one worker per physical core (half the logical CPUs when the cores are unknown),
-/// at least 1, and caps auto or a set number at the game's own count.
+/// at least 1, and caps auto or a set number at the logical CPUs and at the game's own limit of 32.
 static void test_count() {
     const WSModJobWorkersOptions automatic = {.workers_auto = true};
     CHECK(wsmod_job_workers_count(&automatic, 16, 8) == 8); // the user's 5800X3D: one per core
@@ -42,7 +42,8 @@ static void test_count() {
     CHECK(wsmod_job_workers_count(&automatic, 4, 4) == 4); // no SMT: every logical CPU
     CHECK(wsmod_job_workers_count(&automatic, 16, 0) == 8); // cores unknown: half the logical CPUs
     CHECK(wsmod_job_workers_count(&automatic, 1, 0) == 1); // never none
-    CHECK(wsmod_job_workers_count(&automatic, 32, 48) == 32); // never more than the game would start
+    CHECK(wsmod_job_workers_count(&automatic, 96, 48) == 32); // never more than the game would start
+    CHECK(wsmod_job_workers_count(&automatic, 96, 0) == 32); // half of them is still past the limit
     const WSModJobWorkersOptions six = {.workers = 6};
     CHECK(wsmod_job_workers_count(&six, 16, 8) == 6); // set: taken as it is
     const WSModJobWorkersOptions many = {.workers = 64};

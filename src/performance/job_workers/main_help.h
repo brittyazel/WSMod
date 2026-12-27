@@ -28,10 +28,8 @@
 #define WSMOD_JOB_WORKERS_MAIN_HELP_H
 
 /// Call once, from the feature's apply, on the game's main thread (the thread that applies the features): checks the
-/// game's code and hooks the job wait.
-///
-/// @param log_counts  Every 10 seconds, log how many waits the main thread helped with and how much it ran.
-/// @return False if the game's code is not the build this knows or the hook failed (the reason is logged).
-[[nodiscard]] bool wsmod_main_help_install(bool log_counts);
+/// game's code and hooks the wait. If the code is not the build this knows or the hook fails, it logs that and the game
+/// waits as before.
+void wsmod_main_help_install();
 
 #endif
