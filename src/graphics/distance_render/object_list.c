@@ -346,8 +346,13 @@ static bool is_ours(const uint8_t* scene) {
 /// @return It, or below 0 to have the game work it out.
 float object_list_solidity(const uint8_t* thing, const uint8_t* scene);
 
-/// See above.
+/// See above. In the sun's shadow map a thing is whole as long as it is listed: the game took it out where it is gone for
+/// the camera, and the shadow of a rock that floats high over the land went from all around the player with one step.
+/// (What casts no shadow that shows is not listed: occlusion_cull.)
 __attribute__((used)) float object_list_solidity(const uint8_t* thing, const uint8_t* scene) {
+    if (scene == g_scene && wsmod_scene_view_shadow_camera(scene)) {
+        return 1.0f;
+    }
     return is_ours(scene) ? solidity(scene, thing) : -1.0f;
 }
 

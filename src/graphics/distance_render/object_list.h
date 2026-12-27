@@ -6,6 +6,8 @@
 //   - squares are listed one further out, from those the game has loaded, and taken off the list again, so their
 //     ground and plants are not drawn: only the things on them that are part of one within the view distance are added;
 //   - how solid a thing is comes from here, in place of the game's two fades, by distance and by size.
+// In the sun's shadow map what is listed is whole, however far away: the game's fade by distance took a shadow away at
+// once, that of a rock high over the land from all around the player.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

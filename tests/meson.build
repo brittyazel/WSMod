@@ -525,6 +525,16 @@ test_last_frame = executable(
     build_by_default : false
 )
 
+# the test of how solid distance_render has things, for the camera and in the shadow map
+test_object_list = executable(
+    'test_object_list', 'wine/object_list/test_object_list.c', 'support/check.c',
+    files(src / 'graphics/distance_render/object_list.c', src / 'graphics/distance_render/object_reach.c',
+          src / 'graphics/distance_render/late_squares.c', src / 'platform/game/object_arrival.c',
+          src / 'platform/clock.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -541,12 +551,12 @@ if wine.found()
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
