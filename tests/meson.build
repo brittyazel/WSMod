@@ -452,7 +452,8 @@ test_square_limits = executable(
           src / 'graphics/foliage/kept_lists.c', src / 'graphics/foliage/turned_plants.c',
           src / 'graphics/foliage/raised_grass.c', src / 'graphics/foliage/grass_lean.c',
           src / 'graphics/foliage/wall_guard.c', src / 'graphics/foliage/wall_sweep.c',
-          src / 'graphics/foliage/solid_shape.c', src / 'graphics/foliage/plant_outline.c', src / 'platform/clock.c'),
+          src / 'graphics/foliage/solid_shape.c', src / 'graphics/foliage/plant_outline.c',
+          src / 'graphics/foliage/square_log.c', src / 'platform/clock.c'),
     include_directories : test_inc,
     build_by_default : false
 )

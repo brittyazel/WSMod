@@ -13,6 +13,7 @@
 #include "graphics/foliage/kept_sets.h"
 #include "graphics/foliage/raised_grass.h"
 #include "graphics/foliage/square_limits.h"
+#include "graphics/foliage/square_log.h"
 #include "graphics/foliage/wall_guard.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
@@ -20,7 +21,9 @@
 #include "platform/log.h"
 #include "platform/memory.h"
 
+#include <stdarg.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static constexpr uint32_t CODE_RVA = 0x381df8;
@@ -50,8 +53,15 @@ static bool g_stopped; ///< The scene's plants are stopped: the limits may be wr
 static unsigned g_writes_while_growing;
 static uint8_t g_scene[0xa00];
 
-/// Logs nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
+static char g_logged[2][400]; ///< The last two lines.
+
+/// Keeps the line.
+void wsmod_log(const char* format, ...) {
+    memcpy(g_logged[0], g_logged[1], sizeof g_logged[0]);
+    va_list values;
+    va_start(values, format);
+    vsnprintf(g_logged[1], sizeof g_logged[1], format, values);
+    va_end(values);
 }
 
 /// As g_known says.
@@ -206,6 +216,16 @@ static void (*g_stop_square)(uint8_t* square);
 static unsigned g_held; ///< How many times models and buildings are held now.
 static unsigned g_held_as_stopped; ///< That, when the game's function ran.
 
+static uint64_t (*g_grow_square)(uint8_t* square);
+
+/// The game's job: what it made is in the result already.
+///
+/// @param square  The square.
+/// @return 0, as the game's.
+static uint64_t game_grow_square([[maybe_unused]] uint8_t* square) {
+    return 0;
+}
+
 /// The game's end of a job: gives its result back.
 ///
 /// @param square  The square.
@@ -225,6 +245,11 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     if (rva == 0x389e30) {
         g_resize_points = (void (*)(uint8_t*, uint64_t))detour;
         *original = (void*)game_resize_points;
+        return true;
+    }
+    if (rva == 0x381970) {
+        g_grow_square = detour;
+        *original = (void*)game_grow_square;
         return true;
     }
     CHECK(rva == 0x381300);
@@ -625,6 +650,79 @@ static void check_walls() {
     g_next_result = nullptr;
 }
 
+/// Has a job make a mesh of a square whose largest plant has 100 vertices and 300 indices.
+///
+/// @param vertices  Its vertices.
+/// @param indices   And indices.
+static void grow(const uint64_t vertices, const uint64_t indices) {
+    alignas(8) static uint8_t geometry[0x70];
+    alignas(8) static uint8_t file[0x260];
+    alignas(8) static uint8_t plant[0x60];
+    alignas(8) static uint8_t result[0x600];
+    alignas(8) static uint8_t square[0x400];
+    static const uint32_t PLANT_VERTICES = 100;
+    static const uint32_t PLANT_INDICES = 300;
+    memcpy(geometry + 0x18, &PLANT_VERTICES, sizeof PLANT_VERTICES);
+    memcpy(geometry + 0x68, &PLANT_INDICES, sizeof PLANT_INDICES);
+    put(file, 0x258, geometry);
+    put(plant, 0x50, file);
+    put(result, 0x120 + 15 * 0x40 + 5 * sizeof(void*), plant); // the last set's last
+    put_number(result, 0x18, vertices);
+    put_number(result, 0x08, indices);
+    put(square, 0x370, result);
+    CHECK(g_grow_square(square) == 0);
+}
+
+/// Has the log written.
+///
+/// @param from  What a line of it is to say.
+/// @return True if one of the two lines does.
+static bool logged(const char* from) {
+    static uint64_t now_ms;
+    now_ms += 10000;
+    memset(g_logged, 0, sizeof g_logged);
+    wsmod_square_log_frame(now_ms);
+    return strstr(g_logged[0], from) != nullptr || strstr(g_logged[1], from) != nullptr;
+}
+
+/// debug_log_squares: which squares count as past the game's limits, and which as stopped by those in force; and what
+/// counts as started and as handed over on the main thread.
+///
+/// @param raised  Whether the raised limits are in force, else the game's.
+static void check_log(const bool raised) {
+    grow(16000, 40000);
+    grow(16300, 40000); // another plant would not fit into the game's
+    grow(20000, 50000);
+    grow(20000, 65300);
+    CHECK(logged(raised ? "4 squares grown, 2 of them beyond the game's limits and 0 stopped by the limit"
+                        : "4 squares grown, 2 of them beyond the game's limits and 3 stopped by the limit"));
+    grow(65400, 50000);
+    grow(65436, 50000);
+    grow(20000, 393000);
+    CHECK(!raised || logged("3 squares grown, 3 of them beyond the game's limits and 2 stopped by the limit"));
+    (void)logged("");
+}
+
+/// What the main thread did.
+static void check_main_thread_log() {
+    static uint8_t scene[0xa00];
+    static uint8_t square[0x400];
+    put(square, 0, scene);
+    CHECK(g_start_square(square) == 7); // no result is free: it waits
+    CHECK(g_start_square(square) == 7);
+    CHECK(!logged("on the main thread"));
+    put(scene, 0x9f8, g_sets);
+    CHECK(g_start_square(square) == 7); // it could start, but does not yet: its ground is not there
+    g_next_result = (uint8_t*)g_sets;
+    CHECK(g_start_square(square) == 7); // started
+    CHECK(g_start_square(square) == 7); // and, as the stand-in says 7, done
+    g_next_result = nullptr;
+    CHECK(g_start_square(square) == 7); // (and again)
+    memset(square + 0x360, 0, sizeof(void*));
+    CHECK(logged("1 squares started") && strstr(g_logged[1], "2 handed over") != nullptr);
+    CHECK(!logged("on the main thread")); // counted once
+}
+
 /// Runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -660,6 +758,9 @@ int main() {
     check_raised(true, 0, false); // the job starts: the records are the last one's
     check_raised(false, 12, false);
     check_walls();
+    wsmod_square_log_start();
+    check_log(true);
+    check_main_thread_log();
 
     frame(NONE);
     frame(AREA);
@@ -672,6 +773,7 @@ int main() {
     CHECK(tries(250) == 4000 && tries(600) == 8000); // as the game's
     check_square(1, 1, nullptr);
     check_turns(false, nullptr);
+    check_log(false);
     frame(AREA);
     CHECK(g_emptied == 1); // once
 

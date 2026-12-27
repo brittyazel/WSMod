@@ -54,8 +54,9 @@ typedef struct {
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_FOLIAGE_DIAGNOSTICS_SETTINGS \
-    "# yes = log every 10 seconds how many squares of plants were built, how many are bigger than the game allows,\n" \
-    "# their size and how long they took, and how many plants were left out as they came out of a wall\n" \
+    "# yes = log every 10 seconds how many squares of plants were built, how many are bigger than the game allows\n" \
+    "# or were stopped by the limit, their size, how long they took on a worker and the main thread, and how many\n" \
+    "# plants were left out as they came out of a wall\n" \
     "debug_log_squares = no\n" \
     "# yes = while the file wsmod\\foliage_density.txt is there, use the number in it instead of density_percent,\n" \
     "# looked at a few times a second, to try densities while the game runs\n" \

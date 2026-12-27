@@ -22,11 +22,8 @@ static constexpr uint32_t RESIZE_POINTS_RVA = 0x389e30;
 #define RESIZE_POINTS_START \
         "48 89 5C 24 10 57 48 83 EC 20 48 8B FA 48 8B D9 48 39 51 08 0F 87 F5 00 00 00 48 8B 09 41 B8 38 00 00 00"
 
-/// Where the job's result keeps its list of points (a pointer and a count) and, for each of the square's plant sets,
-/// the pointers to the set's plants.
+/// Where the job's result keeps its list of points (a pointer and a count).
 static constexpr size_t RESULT_POINTS = 0x10;
-static constexpr size_t RESULT_SET_PLANTS = 0x120;
-static constexpr size_t RESULT_SET_SIZE = 0x40;
 static constexpr size_t SETS = WSMOD_SQUARE_LAYERS * WSMOD_SETS_PER_LAYER;
 /// Where a plant keeps the pointer to its model's path.
 static constexpr size_t PLANT_PATH = 0x40;
@@ -68,7 +65,8 @@ static const WSModGrassLean* lean_of_plant(const uint8_t* plant) {
 static size_t find_grass(const uint8_t* result, SquareGrass found[SETS * WSMOD_PLANTS_PER_SET]) {
     size_t count = 0;
     for (size_t set = 0; set < SETS; set++) {
-        const uint8_t* const* plants = (const uint8_t* const*)(result + RESULT_SET_PLANTS + set * RESULT_SET_SIZE);
+        const uint8_t* const* plants = (const uint8_t* const*)(result + WSMOD_RESULT_SET_PLANTS +
+            set * WSMOD_RESULT_SET_SIZE);
         for (size_t i = 0; i < WSMOD_PLANTS_PER_SET; i++) {
             const WSModGrassLean* lean = lean_of_plant(plants[i]);
             if (lean != nullptr) {

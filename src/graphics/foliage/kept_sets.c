@@ -9,6 +9,7 @@
 #include "plant_layout.h"
 #include "raised_grass.h"
 #include "square_limits.h"
+#include "square_log.h"
 #include "turned_plants.h"
 #include "wall_guard.h"
 
@@ -166,8 +167,12 @@ static bool can_start(const uint8_t* square) {
 /// @param square  The square of ground, passed through.
 /// @return What the game's returned.
 static uint64_t start_square_detour(uint8_t* square) {
+    const int64_t since = wsmod_square_log_look();
     if (!can_start(square)) {
-        return g_real_start_square(square);
+        const bool had_job = *(void* const*)(square + SQUARE_JOB) != nullptr;
+        const uint64_t looked_after = g_real_start_square(square);
+        wsmod_square_log_looked_after(since, false, had_job && (uint32_t)looked_after != 0);
+        return looked_after;
     }
     turn_plants(square, wsmod_square_limits_raised());
     wsmod_wall_guard_starting(square);
@@ -178,9 +183,11 @@ static uint64_t start_square_detour(uint8_t* square) {
     for (size_t i = 0; i < count; i++) {
         *lowered[i].density = lowered[i].was;
     }
-    if (*(void* const*)(square + SQUARE_JOB) == nullptr) {
-        wsmod_wall_guard_stopped(square); // it did not start yet
+    const bool started = *(void* const*)(square + SQUARE_JOB) != nullptr;
+    if (!started) {
+        wsmod_wall_guard_stopped(square); // it waits
     }
+    wsmod_square_log_looked_after(since, started, false);
     return returned;
 }
 

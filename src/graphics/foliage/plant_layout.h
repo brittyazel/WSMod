@@ -21,6 +21,9 @@ constexpr size_t WSMOD_SQUARE_RESULT = 0x370;
 /// Where the result has its placed plants (a pointer) and how many there are.
 constexpr size_t WSMOD_RESULT_PLACED = 0x68;
 constexpr size_t WSMOD_RESULT_PLACED_COUNT = 0x70;
+/// Where it has the pointers to the plants of each of the square's sets, and how far one set's are from the next's.
+constexpr size_t WSMOD_RESULT_SET_PLANTS = 0x120;
+constexpr size_t WSMOD_RESULT_SET_SIZE = 0x40;
 /// A placed plant: its size in bytes, its position, the direction of its up, its scale, its turn, and its plant.
 constexpr size_t WSMOD_PLACED_SIZE = 0x80;
 constexpr size_t WSMOD_PLACED_POSITION = 0x10;
@@ -29,6 +32,8 @@ constexpr size_t WSMOD_PLACED_SCALE = 0x64;
 constexpr size_t WSMOD_PLACED_TURN = 0x68;
 constexpr size_t WSMOD_PLACED_PLANT = 0x70;
 
+/// Where a plant has its model's data (game/model_layout goes on from there).
+constexpr size_t WSMOD_PLANT_FILE = 0x50;
 /// Where a plant has its flags, and the one of a plant that stands square to the ground: the job uses the up of its
 /// record.
 constexpr size_t WSMOD_PLANT_FLAGS = 0x24;

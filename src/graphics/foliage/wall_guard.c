@@ -94,8 +94,7 @@ static constexpr size_t LISTS_INDICES = 0x60;
 static constexpr size_t LISTS_TRIANGLE_COUNT = 0x68;
 static constexpr size_t LISTS_FLAGS = 0x70;
 
-/// A plant (plant_layout.h has the rest): its model's data and its own copy of the model's points.
-static constexpr size_t PLANT_FILE = 0x50;
+/// A plant's own copy of its model's points (plant_layout.h has the rest).
 static constexpr size_t PLANT_POINTS = 0x138;
 static constexpr size_t POINT_SIZE = 0x4c;
 
@@ -426,7 +425,7 @@ static const WSModPlantOutline* outline_of(PlantKinds* kinds, const uint8_t* pla
         return nullptr;
     }
     WSModPlantOutline outline = {};
-    const uint8_t* file = plant != nullptr ? wsmod_pointer_at(plant + PLANT_FILE) : nullptr;
+    const uint8_t* file = plant != nullptr ? wsmod_pointer_at(plant + WSMOD_PLANT_FILE) : nullptr;
     const uint8_t* points = plant != nullptr ? wsmod_pointer_at(plant + PLANT_POINTS) : nullptr;
     const uint8_t* mesh = file != nullptr ? wsmod_pointer_at(file + WSMOD_MODEL_DATA_GEOMETRY) : nullptr;
     if (mesh != nullptr && points != nullptr) {
