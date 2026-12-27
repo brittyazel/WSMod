@@ -16,9 +16,11 @@
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/square_layout.h"
 #include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../utils/fields.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -64,6 +66,7 @@ static constexpr size_t SQUARE_PICTURES = 0x488;
 static constexpr size_t SQUARE_BOX = 0x4a0;
 static constexpr size_t SQUARE_NEXT = 0x590;
 static constexpr size_t SQUARE_BYTES = 0x600;
+static constexpr size_t LISTS_BYTES = 0x100; ///< More than any of its lists begins at.
 static constexpr size_t WAVES_AND_PICTURES_SIZE = 7 * sizeof(void*);
 static constexpr size_t PICTURES = 3;
 /// Its kinds of wave, a bit for each, when it has all four.
@@ -80,10 +83,11 @@ static constexpr UINT FOG_REACH_SLOT = 3;
 /// Where OceanPS has the two pictures of how much of each kind of wave there is, one after the other, and their tint.
 static constexpr UINT MIX_SLOT = 8;
 static constexpr UINT TINT_SLOT = 15;
-/// The game marks the water's pixels in the stencil by the first of these. The second is ours, beside it. The game has
-/// it for some kinds of solid things, but looks at it in none of its steps for the water.
+/// The game marks the water's pixels in the stencil by the first of these. The second is ours, beside it: three bits
+/// that say what kind of solid thing is there, by which the lamps go. No bit is free, but of these the game sets one at
+/// most: the ground has 0x08, a model 0x10, 0x20 or none, and each takes the others away. Water over one keeps it.
 static constexpr UINT8 WATER_MARK = 0x04;
-static constexpr UINT8 FAR_MARK = 0x20;
+static constexpr UINT8 FAR_MARK = 0x08 | 0x10 | 0x20;
 static constexpr UINT8 BOTH_MARKS = WATER_MARK | FAR_MARK;
 
 /// sea.hlsl's cbuffer Sea.
@@ -120,6 +124,9 @@ static ID3D11SamplerState* g_smooth;
 
 static WSModSeaMap g_map;
 alignas(16) static uint8_t g_square[SQUARE_BYTES]; ///< The square put on the scene's list.
+/// The lists of what stands on it: all empty. The game's jobs that list what is in view, FUN_14035b640 and
+/// FUN_14035b910, can still go through the scene's squares meanwhile, and look into each one's lists unasked.
+alignas(16) static const uint8_t g_no_lists[LISTS_BYTES];
 static const uint8_t* g_waves; ///< The square of the game's whose waves it has; nullptr: none yet.
 static uint32_t g_kinds; ///< Which kinds of wave that has, a bit for each; NO_WAVES: it has none.
 static int32_t g_waves_at[2]; ///< Its column and row: the game uses a square's memory again for others.
@@ -266,8 +273,8 @@ static void set_bare(const bool has) {
     }
 }
 
-/// Makes our square: with the waves, the pictures and the record of g_waves; always in view by its box, and never seen,
-/// as it lies further away than the camera sees.
+/// Makes our square: with the waves, the pictures and the record of g_waves, and nothing that stands on it; always in
+/// view by its box, and never seen, as it lies further away than the camera sees.
 ///
 /// @param scene   The scene.
 /// @param middle  Where the player is, in the world.
@@ -287,6 +294,7 @@ static void make_square(uint8_t* scene, const float middle[3]) {
     memcpy(g_square + SQUARE_SCENE, &scene, sizeof scene);
     memcpy(g_square + SQUARE_COLUMN, at, sizeof at);
     memcpy(g_square + SQUARE_RECORD, g_waves + SQUARE_RECORD, sizeof(void*));
+    wsmod_set_pointer_at(g_square + WSMOD_SQUARE_LISTS, g_no_lists);
     g_square[SQUARE_HAS_SEA] = 1;
     memcpy(g_square + SQUARE_WAVES, g_waves + SQUARE_WAVES, WAVES_AND_PICTURES_SIZE);
     memcpy(g_square + SQUARE_BOX, box, sizeof box);

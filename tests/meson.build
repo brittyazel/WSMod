@@ -549,6 +549,16 @@ test_object_list = executable(
     build_by_default : false
 )
 
+# the test of what the far sea has on the game's list, and of its marks, on a stand-in game and Direct3D
+test_far_sea = executable(
+    'test_far_sea', 'wine/far_sea/test_far_sea.c', 'support/check.c',
+    files(src / 'graphics/distance_render/far_sea.c', src / 'graphics/distance_render/far_camera.c',
+          src / 'graphics/distance_render/sea_map.c', src / 'platform/game/land_squares.c',
+          src / 'utils/view_sides.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of job_workers as a whole, on stand-ins for the game's job system
 test_job_workers = executable(
     'test_job_workers', 'wine/job_workers/test_job_workers.c', 'support/check.c', 'support/options_check.c',
@@ -605,13 +615,13 @@ if wine.found()
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_detail, test_job_workers],
+                test_terrain_detail, test_job_workers, test_far_sea],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_detail, test_job_workers],
+                test_terrain_detail, test_job_workers, test_far_sea],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
