@@ -93,6 +93,8 @@ host_tests = [
      files(src / 'performance/texture_jobs/options.c')],
     ['cmaa2/fxaa_shaders', 'graphics/cmaa2/test_fxaa_shaders.c',
      files(src / 'graphics/cmaa2/fxaa_shaders.c')],
+    ['cmaa2/view_motion', 'graphics/cmaa2/test_view_motion.c',
+     files(src / 'graphics/cmaa2/view_motion.c')],
     ['parallel_draws/building', 'performance/parallel_draws/test_building.c',
      files(src / 'performance/parallel_draws/building.c')],
     ['parallel_draws/left_loads', 'performance/parallel_draws/test_left_loads.c',
@@ -515,6 +517,14 @@ test_cmaa2_passes = executable(
     build_by_default : false
 )
 
+# the test of which frame cmaa2 mixes into which, on a stand-in Direct3D
+test_last_frame = executable(
+    'test_last_frame', 'wine/last_frame/test_last_frame.c', 'support/check.c',
+    files(src / 'graphics/cmaa2/last_frame.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -531,12 +541,12 @@ if wine.found()
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

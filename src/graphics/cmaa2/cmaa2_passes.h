@@ -30,12 +30,20 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 [[nodiscard]] bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* c, ID3D11ShaderResourceView* picture, UINT width,
                                                UINT height);
 
-/// Call after wsmod_cmaa2_passes_work_out, before a draw of the game's that covers its target pixel for pixel with the
-/// picture bound at t0: binds the result.
+/// Call after that to get at it.
 ///
-/// @param c  The immediate context.
+/// @return The smoothed picture; its alpha says nothing.
+[[nodiscard]] ID3D11ShaderResourceView* wsmod_cmaa2_passes_result();
+
+/// Call after wsmod_cmaa2_passes_work_out, before a draw of the game's that covers its target pixel for pixel with the
+/// picture bound at t0: binds what it is to show.
+///
+/// @param c       The immediate context.
+/// @param result  What that is: wsmod_cmaa2_passes_result, or what became of it.
+/// @param soft    Whether small things that stand out are softened.
 /// @return The pixel shader to make the draw with. wsmod_cmaa2_passes_unbind is due after it.
-[[nodiscard]] ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* c);
+[[nodiscard]] ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* c,
+                                                         ID3D11ShaderResourceView* result, bool soft);
 
 /// Call after that draw: puts back what was bound.
 ///

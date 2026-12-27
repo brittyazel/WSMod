@@ -113,8 +113,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   second time it could be switched against FXAA, CMAA2 and no smoothing while the game ran: at 3440x1440 the maintainer
   could not tell it from FXAA. On a drawn picture its error against the same drawn 64 times as finely was 2.0 of 255, CMAA2's
   2.2, FXAA's 4.2; it took 0.15 ms of the GPU, the other two 0.11. So CMAA2 was kept (`cmaa2`). What helped both: edges
-  found by colour, not only brightness, and mixing light, not the stored numbers. None of them helps against shimmer in
-  motion: that takes more than one frame (TAA) or a larger picture (supersampling).
+  found by colour, not only brightness, and mixing light, not the stored numbers. In motion they
+  differ: CMAA2 alone flickers 18 to 36% more than FXAA, which softens what stands out from the pixels around. That takes
+  the last frame (`cmaa2` has a part of it since 2026-12-26) or a larger picture (supersampling).
+- **More of the last frame in `cmaa2`** (2026-12-26, on moved screenshots). Near by 70% or more is hardly calmer than half
+  and blurs (0.7 of the fine detail, where half leaves 0.9). Far away, not held to the colours around, distant towers are
+  a little calmer still, but sparks before them leave trails three times as long.
 - **MSAA** (2026-12-25, not tried). The game lights its picture from several others (colour, normals, depth); with MSAA
   each would hold several samples a pixel, and every shader of the game's that reads them would have to be replaced.
 - **Snapping the shadow map to whole texels** (2026-12-17, tried twice). Rounding the map's zoom and offset to keep

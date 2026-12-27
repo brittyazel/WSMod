@@ -11,11 +11,15 @@
 // so never both. The game also makes small pictures with FXAA (characters' portraits); those, and any that is scaled,
 // stay as they are. With FXAA off in the game's settings there is no draw to take, and no smoothing at all.
 //
-// Measured outside the game (2026-12-25; Radeon RX 7900 XT, DXVK, 3440x1440): 0.11 ms of the GPU, as FXAA takes; and on
-// a drawn picture, against the same drawn 64 times as finely, an error of 2.2 of 255 to FXAA's 4.2 and 5.7 with
-// neither. SMAA was as good (2.0) and took 0.15 ms. In the game all three look alike at that resolution.
+// CMAA2 changes only what lies along an edge, so grass, twigs and all that is far away flickered more with it than with
+// FXAA as the camera moved. So a part of the last frame is mixed in, followed by the camera's movement and the world's
+// depth (last_frame, view_motion). Where that cannot be, small things that stand out are softened, by FXAA's own rule.
 //
-// Like FXAA it knows only the one frame: what shimmers while the camera moves still does.
+// Measured outside the game (2026-12-26; Radeon RX 7900 XT, DXVK, 3440x1440): 0.22 ms of the GPU, where FXAA takes 0.13
+// and CMAA2 alone 0.12. On screenshots moved by parts of a pixel, against the same with 16 times the pixels, what
+// flickers is 19 to 30% less than FXAA's near by and 41 to 45% less far away, where CMAA2 alone had 18 to 36% more. The
+// error is smaller too. Far away it is a little softer than FXAA. SMAA was as good as CMAA2 on a still picture, and
+// slower.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

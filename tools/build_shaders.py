@@ -81,10 +81,14 @@ SHADERS = [
     ('src/graphics/cmaa2/cmaa2.hlsl', 'src/graphics/cmaa2/cmaa2_shaders.h', [
         ('take_ps', 'ps_5_0', 'cmaa2_take_ps'),
         ('give_ps', 'ps_5_0', 'cmaa2_give_ps'),
+        ('give_soft_ps', 'ps_5_0', 'cmaa2_give_soft_ps'),
         ('EdgesColor2x2CS', 'cs_5_0', 'cmaa2_edges_cs'),
         ('ComputeDispatchArgsCS', 'cs_5_0', 'cmaa2_arguments_cs'),
         ('ProcessCandidatesCS', 'cs_5_0', 'cmaa2_candidates_cs'),
         ('DeferredColorApply2x2CS', 'cs_5_0', 'cmaa2_apply_cs'),
+    ]),
+    ('src/graphics/cmaa2/last_frame.hlsl', 'src/graphics/cmaa2/last_frame_shaders.h', [
+        ('last_frame_ps', 'ps_5_0', 'cmaa2_last_frame_ps'),
     ]),
     ('src/performance/occlusion_cull/occlusion_cull.hlsl', 'src/performance/occlusion_cull/occlusion_cull_shaders.h', [
         ('reduce_cs', 'cs_5_0', 'occlusion_cull_reduce_cs'),

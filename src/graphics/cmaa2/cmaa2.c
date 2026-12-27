@@ -7,12 +7,16 @@
 
 #include "cmaa2_passes.h"
 #include "fxaa_shaders.h"
+#include "last_frame.h"
+#include "view_motion.h"
 
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/marks.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
+#include "../../platform/game/render_stage.h"
+#include "../../platform/game/world.h"
 #include "../../platform/log.h"
 
 #include <stdint.h>
@@ -31,6 +35,12 @@ static ID3D11DeviceContext* g_context; ///< The game's immediate context; nullpt
 static WSModD3D11MarkCache g_fxaa_cache; // only touched on the thread that renders
 static UINT g_screen_width; ///< Of the last frame shown.
 static UINT g_screen_height;
+static ID3D11ShaderResourceView* g_depth; ///< The world's.
+static WSModSeen g_seen; ///< How this frame sees the world,
+static bool g_seen_now; ///< once that is known;
+static bool g_kept_now; ///< and it was mixed, and is kept for the next.
+static WSModSeen g_seen_last; ///< How the last frame did,
+static bool g_kept_last; ///< if that was kept.
 static bool g_bound; ///< The draw being made shows CMAA2's result: after_draw puts back what that took.
 
 /// When the game makes a pixel shader: notes on it whether it is FXAA.
@@ -70,6 +80,57 @@ static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* c) {
     return picture;
 }
 
+/// Once the world is lit, when the view is set and its depth is bound: notes both for the end of the frame.
+static void world_lit() {
+    const uint8_t* scene = wsmod_world_scene();
+    if (!g_context || !scene || g_off_switch.on) {
+        return;
+    }
+    ID3D11DepthStencilView* target = nullptr;
+    ID3D11DeviceContext_OMGetRenderTargets(g_context, 0, nullptr, &target);
+    D3D11_TEXTURE2D_DESC desc;
+    ID3D11Texture2D* depth = wsmod_d3d11_view_texture((ID3D11View*)target, &desc);
+    if (depth && desc.Width == g_screen_width && desc.Height == g_screen_height) {
+        if (!wsmod_d3d11_view_is_of((ID3D11View*)g_depth, depth)) {
+            WSMOD_RELEASE_CLEAR(g_depth);
+            const D3D11_SHADER_RESOURCE_VIEW_DESC view = {
+                    .Format = wsmod_d3d11_depth_view_format(desc.Format),
+                    .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D, .Texture2D.MipLevels = 1,
+                };
+            ID3D11Device* device = nullptr;
+            ID3D11DeviceContext_GetDevice(g_context, &device);
+            const bool made = view.Format != DXGI_FORMAT_UNKNOWN &&
+                SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)depth, &view, &g_depth));
+            wsmod_log("cmaa2: %s", made ? "the last frame is followed by the world's depth"
+                                        : "the world's depth cannot be read: each frame stays by itself");
+            WSMOD_RELEASE(device);
+        }
+        g_seen = wsmod_seen_from(scene);
+        g_seen_now = true;
+    }
+    WSMOD_RELEASE(depth);
+    WSMOD_RELEASE(target);
+}
+
+/// Mixes the smoothed picture with the last frame.
+///
+/// @param c  The immediate context.
+/// @return What came of it; nullptr if the depth is not known, or something could not be made.
+static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* c) {
+    if (!g_seen_now || !g_depth) {
+        return nullptr;
+    }
+    WSModFrameMix mix = {
+            .picture = wsmod_cmaa2_passes_result(), .depth = g_depth, .depth_of = {g_seen.depth[0], g_seen.depth[1]},
+            .width = g_screen_width, .height = g_screen_height,
+        };
+    mix.follows = g_kept_last && wsmod_view_motion(&g_seen, &g_seen_last, mix.rows);
+    ID3D11ShaderResourceView* mixed = wsmod_last_frame_mix(c, &mix);
+    g_seen_last = g_seen;
+    g_kept_now = mixed != nullptr;
+    return mixed;
+}
+
 /// Before each of the game's draws: at the FXAA of the screen, CMAA2, and the shader that shows its result.
 ///
 /// @param c  The immediate context.
@@ -90,8 +151,10 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     if (!worked_out) {
         return nullptr;
     }
+    ID3D11ShaderResourceView* mixed = mixed_with_last(c);
     g_bound = true;
-    return wsmod_cmaa2_passes_bind(c);
+    // by itself a frame flickers less if what stands out is softened, as FXAA does
+    return wsmod_cmaa2_passes_bind(c, mixed ? mixed : wsmod_cmaa2_passes_result(), !mixed);
 }
 
 /// After that draw: puts back what before_draw bound.
@@ -104,13 +167,16 @@ static void after_draw(ID3D11DeviceContext* c) {
     }
 }
 
-/// At the end of each frame: the screen's size, and the off switch.
+/// At the end of each frame: what the next can use, the screen's size, and the off switch.
 ///
 /// @param swap_chain  The swap chain shown.
 static void before_present(IDXGISwapChain* swap_chain) {
     if (!g_context) {
         return;
     }
+    g_kept_last = g_kept_now; // not after a frame without, as in a loading screen: what is kept is older then
+    g_kept_now = false;
+    g_seen_now = false;
     DXGI_SWAP_CHAIN_DESC desc;
     if (SUCCEEDED(IDXGISwapChain_GetDesc(swap_chain, &desc))) {
         g_screen_width = desc.BufferDesc.Width;
@@ -128,6 +194,7 @@ static void before_present(IDXGISwapChain* swap_chain) {
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_context = immediate;
     wsmod_cmaa2_passes_device_made(device, wsmod_d3d11_context1(immediate));
+    wsmod_last_frame_device_made(device, wsmod_d3d11_context1(immediate));
 }
 
 /// When the game replaces its device: the old one is not used again.
@@ -145,6 +212,7 @@ static const WSModD3D11Listener LISTENER = {
 /// @param settings  Not read: the feature has no settings of its own.
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH); // else: never off
+    (void)wsmod_render_stage_watch(WSMOD_STAGE_HAZE_LAID, world_lit); // else: each frame stays by itself
     if (wsmod_d3d11_listen("cmaa2", &LISTENER)) {
         wsmod_log("cmaa2: on: it takes the place of the game's FXAA, where that is on");
     }
@@ -154,8 +222,8 @@ const WSModFeature wsmod_cmaa2_feature = {
         .name = "cmaa2",
         .enabled_by_default = true,
         .description =
-        "# On by default. Smooths jagged edges with Intel's CMAA2 in place of the game's FXAA, in the same time. FXAA\n"
-        "# also softens textures and small things, and does not see edges between colours that are equally bright.\n"
+        "# On by default. Smooths jagged edges with Intel's CMAA2 in place of the game's FXAA, and mixes in a part of\n"
+        "# the last frame, so that grass, thin things and all that is far away flicker less as you move.\n"
         "# Keep FXAA on in the game's settings: CMAA2 takes its place, and its level then makes no difference.\n"
         "# While the game runs, creating the file wsmod\\cmaa2_off in the game folder brings FXAA back, to compare\n"
         "# (deleting it turns CMAA2 on again).\n",

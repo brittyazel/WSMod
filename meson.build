@@ -184,6 +184,8 @@ graphics_sources = files(
     'src/graphics/cmaa2/cmaa2.c',
     'src/graphics/cmaa2/cmaa2_passes.c',
     'src/graphics/cmaa2/fxaa_shaders.c',
+    'src/graphics/cmaa2/last_frame.c',
+    'src/graphics/cmaa2/view_motion.c',
     'src/graphics/distance_render/distance_render.c',
     'src/graphics/distance_render/far_land.c',
     'src/graphics/distance_render/ground_layer.c',

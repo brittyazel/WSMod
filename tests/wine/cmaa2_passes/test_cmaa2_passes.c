@@ -97,6 +97,7 @@ static const char* name_of(const void* bytecode, const SIZE_T size) {
         size_t size;
     } known[] = {
             {"take", cmaa2_take_ps, sizeof cmaa2_take_ps}, {"give", cmaa2_give_ps, sizeof cmaa2_give_ps},
+            {"soft", cmaa2_give_soft_ps, sizeof cmaa2_give_soft_ps},
             {"edges", cmaa2_edges_cs, sizeof cmaa2_edges_cs},
             {"arguments", cmaa2_arguments_cs, sizeof cmaa2_arguments_cs},
             {"candidates", cmaa2_candidates_cs, sizeof cmaa2_candidates_cs},
@@ -408,7 +409,7 @@ static const char* frame(const UINT height) {
         CHECK(g_uavs[i] == (i == 2 ? &games[3] : nullptr));
     }
     if (worked_out) {
-        const Thing* shader = (Thing*)wsmod_cmaa2_passes_bind(c);
+        const Thing* shader = (Thing*)wsmod_cmaa2_passes_bind(c, wsmod_cmaa2_passes_result(), false);
         const Thing* result = g_pixel_textures[RESULT_SLOT];
         CHECK(strcmp(shader->shader, "give") == 0 && g_pixel_textures[0] == picture);
         CHECK(result != &games[1] && result->format == DXGI_FORMAT_R8G8B8A8_UNORM);

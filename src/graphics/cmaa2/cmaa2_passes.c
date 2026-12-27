@@ -46,6 +46,7 @@ static struct {
     WSModD3D11Fullscreen fullscreen;
     ID3D11PixelShader* take;
     ID3D11PixelShader* give;
+    ID3D11PixelShader* give_soft;
     ID3D11ComputeShader* edges;
     ID3D11ComputeShader* arguments;
     ID3D11ComputeShader* candidates;
@@ -77,6 +78,8 @@ static bool make_objects() {
     g_objects.made = wsmod_d3d11_fullscreen_make(g_device, &g_objects.fullscreen) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, cmaa2_take_ps, sizeof cmaa2_take_ps, &g_objects.take)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, cmaa2_give_ps, sizeof cmaa2_give_ps, &g_objects.give)) &&
+        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, cmaa2_give_soft_ps, sizeof cmaa2_give_soft_ps,
+            &g_objects.give_soft)) &&
         SUCCEEDED(ID3D11Device_CreateComputeShader(g_device, cmaa2_edges_cs, sizeof cmaa2_edges_cs, nullptr,
             &g_objects.edges)) &&
         SUCCEEDED(ID3D11Device_CreateComputeShader(g_device, cmaa2_arguments_cs, sizeof cmaa2_arguments_cs, nullptr,
@@ -320,11 +323,17 @@ bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* c, ID3D11ShaderResourceVie
     return true;
 }
 
+/// The copy, as stored.
+ID3D11ShaderResourceView* wsmod_cmaa2_passes_result() {
+    return g_sized.as_stored;
+}
+
 /// The result at RESULT_SLOT; the game's own at t0.
-ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* c) {
+ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* c, ID3D11ShaderResourceView* result,
+                                           const bool soft) {
     ID3D11DeviceContext_PSGetShaderResources(c, RESULT_SLOT, 1, &g_was_bound);
-    ID3D11DeviceContext_PSSetShaderResources(c, RESULT_SLOT, 1, &g_sized.as_stored);
-    return g_objects.give;
+    ID3D11DeviceContext_PSSetShaderResources(c, RESULT_SLOT, 1, &result);
+    return soft ? g_objects.give_soft : g_objects.give;
 }
 
 /// What bind took. The copy is bound nowhere then, as the next frame draws into it.

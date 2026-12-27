@@ -35,3 +35,34 @@ float4 give_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
     return float4(g_result.Load(at).rgb, g_inoutColorReadonly.Load(at).a);
 }
+
+static const float3 BRIGHT = float3(0.299, 0.587, 0.114);
+static const float SOFTENED = 0.75; // so much of the pixels around at most, as FXAA has it at its highest level
+
+// The same with what stands out from the pixels beside it mixed with those around, by FXAA's rule: small things flicker
+// less as the camera moves.
+//
+// @param position  The pixel.
+// @return Its colour and alpha.
+float4 give_soft_ps(float4 position : SV_Position) : SV_Target {
+    const int3 at = int3(position.xy, 0);
+    const float alpha = g_inoutColorReadonly.Load(at).a;
+    const float3 now = g_result.Load(at).rgb;
+    const float3 up = g_result.Load(at, int2(0, -1)).rgb;
+    const float3 down = g_result.Load(at, int2(0, 1)).rgb;
+    const float3 left = g_result.Load(at, int2(-1, 0)).rgb;
+    const float3 right = g_result.Load(at, int2(1, 0)).rgb;
+    const float4 beside = float4(dot(up, BRIGHT), dot(down, BRIGHT), dot(left, BRIGHT), dot(right, BRIGHT));
+    const float own = dot(now, BRIGHT);
+    const float most = max(own, max(max(beside.x, beside.y), max(beside.z, beside.w)));
+    const float least = min(own, min(min(beside.x, beside.y), min(beside.z, beside.w)));
+    const float range = most - least;
+    [branch] if (range < max(most / 8, 1.0 / 24)) {
+        return float4(now, alpha);
+    }
+    const float stands_out = abs(dot(beside, 0.25) - own) / range;
+    const float share = saturate((stands_out - 0.25) / 0.75) * SOFTENED;
+    const float3 all = now + up + down + left + right + g_result.Load(at, int2(-1, -1)).rgb +
+        g_result.Load(at, int2(1, -1)).rgb + g_result.Load(at, int2(-1, 1)).rgb + g_result.Load(at, int2(1, 1)).rgb;
+    return float4(lerp(now, all / 9, share), alpha);
+}
