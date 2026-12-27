@@ -40,6 +40,9 @@ static constexpr size_t MODEL_LAYER = 0x130;
 static const struct {
     uint32_t layer; ///< 0: the file's.
     float speed; ///< Against the sun's.
+    /// By day it goes back to where it is at sunset. What is slower than once a day has to be brought back somewhere,
+    /// and the stars are above the ground all day: at noon, at once, they leapt by 90 degrees.
+    bool returns;
     /// Where it is at midnight, in degrees past its highest. The planet is up all night, and passes the nebulas. Those
     /// are where the moon never comes near: it is painted half clear, and they would show through it.
     float at;
@@ -47,9 +50,9 @@ static const struct {
     /// through, and its inner ring, 0.15, was hardly there.
     float solid;
 } KINDS[WSMOD_SKY_THING_KINDS] = {
-        [WSMOD_SKY_THING_STARS] = {.speed = 0.25f},
-        [WSMOD_SKY_THING_NEBULA] = {.speed = 0.25f, .at = 40.0f},
-        [WSMOD_SKY_THING_GREEN_NEBULA] = {.speed = 0.25f, .at = 5.0f},
+        [WSMOD_SKY_THING_STARS] = {.speed = 0.25f, .returns = true},
+        [WSMOD_SKY_THING_NEBULA] = {.speed = 0.25f, .returns = true, .at = 40.0f},
+        [WSMOD_SKY_THING_GREEN_NEBULA] = {.speed = 0.25f, .returns = true, .at = 5.0f},
         [WSMOD_SKY_THING_PLANET_GLOW] = {.layer = 381, .speed = 0.9f, .at = -10.0f},
         [WSMOD_SKY_THING_PLANET] = {.layer = 382, .speed = 0.9f, .at = -10.0f, .solid = 1.0f},
         [WSMOD_SKY_THING_RING] = {.layer = 383}, // the one that the moon is in
@@ -145,7 +148,9 @@ static void fade_nebula(uint8_t* place, const float hour) {
 /// @param hour  The hour.
 /// @return How far past its highest, in degrees; below 0 it is still to come there.
 static float past_top(const WSModSkyKind kind, const float hour) {
-    return KINDS[kind].at + wsmod_orbit_from_midnight(hour) * 15.0f * KINDS[kind].speed;
+    const bool day = hour >= WSMOD_SUNRISE && hour < WSMOD_SUNSET;
+    const float from_midnight = KINDS[kind].returns && day ? 12.0f - hour : wsmod_orbit_from_midnight(hour);
+    return KINDS[kind].at + from_midnight * 15.0f * KINDS[kind].speed;
 }
 
 /// Lays a ring along a circle. A ring may be known before its data is loaded: its picture is stopped once that is

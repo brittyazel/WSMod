@@ -290,11 +290,12 @@ int main() {
         wsmod_orbit_band(WSMOD_ORBIT_MOON, (float)hour + 12.0f, axis, 0.4f, wanted); // half round from it
         g_set_matrix(g_models[AROUND], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
-        const float from_midnight = (float)(hour < 12 ? hour : hour - 24) * 15.0f; // the nebulas go with the stars
-        wsmod_orbit_far(40.0f + 0.25f * from_midnight, 0.42f, wanted);
+        const float from_midnight = (float)(hour < 12 ? hour : hour - 24) * 15.0f;
+        const float stars_on = (float)(hour < 6 ? hour : hour < 18 ? 12 - hour : hour - 24) * 15.0f; // back by day
+        wsmod_orbit_far(40.0f + 0.25f * stars_on, 0.42f, wanted); // the nebulas go with the stars
         g_set_matrix(g_models[NEBULA], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
-        wsmod_orbit_far(5.0f + 0.25f * from_midnight, 0.42f, wanted);
+        wsmod_orbit_far(5.0f + 0.25f * stars_on, 0.42f, wanted);
         g_set_matrix(g_models[GREEN], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         float to_planet_now[3];
@@ -320,13 +321,13 @@ int main() {
             float moon_now[3];
             float nebula_now[3];
             wsmod_orbit_stand(WSMOD_ORBIT_MOON, (float)hour, 0.0f, moon_now);
-            wsmod_orbit_on_suns_circle((i == 0 ? 40.0f : 5.0f) + 0.25f * from_midnight, nebula_now);
+            wsmod_orbit_on_suns_circle((i == 0 ? 40.0f : 5.0f) + 0.25f * stars_on, nebula_now);
             const float cosine = moon_now[0] * nebula_now[0] + moon_now[1] * nebula_now[1] +
                 moon_now[2] * nebula_now[2];
             CHECK(light || cosine < 0.86f); // 30 degrees: the moon's 15 and most of a nebula's 16
         }
         static const float stars[2] = {0.0f, 67.0f};
-        wsmod_orbit_dome(stars, 0.25f * from_midnight, wanted);
+        wsmod_orbit_dome(stars, 0.25f * stars_on, wanted);
         g_set_matrix(g_models[STARS], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         float alpha;
@@ -338,6 +339,18 @@ int main() {
         CHECK(alpha == 0.32f); // the moon is as the game paints it
         g_set_matrix(g_models[MOON], games_matrix);
         CHECK(memcmp(g_given, games_matrix, sizeof wanted) == 0);
+    }
+
+    // the stars leap at no hour: a minute turns them by a fifteenth of a degree at most
+    float before[16];
+    for (int minute = 0; minute <= 24 * 60; minute++) {
+        wsmod_sky_orbits_set(nullptr, fmodf((float)minute / 60.0f, 24.0f), to_light, FRAME);
+        work_out();
+        g_set_matrix(g_models[STARS], games_matrix);
+        for (int k = 0; k < 16 && minute > 0; k++) {
+            CHECK(near(g_given[k], before[k], 0.0013f));
+        }
+        memcpy(before, g_given, sizeof before);
     }
 
     // drawn from the farthest to the nearest, whatever the file says; what is not ours keeps its layer

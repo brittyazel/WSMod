@@ -53,7 +53,7 @@ void wsmod_orbit_stand(WSModOrbit orbit, float hour, float behind, float to[3]);
 void wsmod_orbit_band(WSModOrbit orbit, float hour, const float own[3], float width, float matrix[16]);
 
 /// Call to know how far the night has come, for what goes round more slowly than once a day: it is at the same place
-/// each midnight, and starts anew at noon, when it does not show.
+/// each midnight, and starts anew at noon.
 ///
 /// @param hour  0 to 24.
 /// @return Hours from midnight, -12 to 12.
