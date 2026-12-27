@@ -93,31 +93,6 @@ WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_
     return inside ? WSMOD_CLOSE_UP_INSIDE : WSMOD_CLOSE_UP_OVERLAPS;
 }
 
-/// The box's extent on each axis of clip space, as wsmod_close_up_fit has it, then in the map's uv (v is down).
-void wsmod_close_up_use(const WSModCloseUp* close_up, const float to_clip[4][4], const float min[3],
-                        const float max[3], const float margin_m, float used[4]) {
-    float middle[3];
-    float half_size[3];
-    for (int i = 0; i < 3; i++) {
-        if (!(min[i] < max[i]) || !isfinite(min[i]) || !isfinite(max[i])) {
-            return;
-        }
-        middle[i] = (min[i] + max[i]) * 0.5f;
-        half_size[i] = (max[i] - min[i]) * 0.5f + margin_m;
-    }
-    for (int axis = 0; axis < 2; axis++) {
-        double half = 0.0;
-        for (int i = 0; i < 3; i++) {
-            half += fabs((double)to_clip[i][axis]) * (double)half_size[i];
-        }
-        half *= close_up->scale * 0.5;
-        const double down = axis == 1 ? -0.5 : 0.5;
-        const double at = 0.5 + (clip_of(to_clip, middle, axis) - close_up->centre[axis]) * close_up->scale * down;
-        used[axis] = fminf(used[axis], (float)fmax(at - half, 0.0));
-        used[axis + 2] = fmaxf(used[axis + 2], (float)fmin(at + half, 1.0));
-    }
-}
-
 /// Each row's x, y and depth, moved by its share of w.
 void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]) {
     for (int row = 0; row < 4; row++) {

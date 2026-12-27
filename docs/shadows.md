@@ -78,13 +78,11 @@ draw gets constants that say that everything is far away (`shadow_lighting`). No
 
 `shadow_filter` runs these passes (`shadow_filter.hlsl`):
 
-1. `nearest_ps` and `spread_ps`: an overview of each map around the player, the nearest depth in and around each 32 x 32
-   texels. Most of both maps is empty, and one read tells.
-2. `blocks_ps`: for each 4 x 4 pixels, whether each map leaves them all lit, shades them all, or neither. `settle_ps`
+1. `blocks_ps`: for each 4 x 4 pixels, whether each map leaves them all lit, shades them all, or neither. `settle_ps`
    carries what is neither a little further. About nine blocks in ten need no more.
-3. `filter_ps`, for the rest: it looks for what casts the shadow, and averages over a disk that grows with the distance
+2. `filter_ps`, for the rest: it looks for what casts the shadow, and averages over a disk that grows with the distance
    from it. So a shadow is sharp where it meets what casts it and softer further off, as the sun's own are.
-4. `compose_ps`: puts the result into the copy, and averages out the pattern of the wide disks.
+3. `compose_ps`: puts the result into the copy, and averages out the pattern of the wide disks.
 
 The darkest of the three maps counts. Each lookup allows for the slope of the surface, or steep faces would shade
 themselves in stripes.

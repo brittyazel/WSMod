@@ -65,8 +65,6 @@ SHADERS = [
         ('compose_ps', 'ps_5_0', 'shadows_compose_ps'),
         ('blocks_ps', 'ps_5_0', 'shadows_blocks_ps'),
         ('settle_ps', 'ps_5_0', 'shadows_settle_ps'),
-        ('nearest_ps', 'ps_5_0', 'shadows_nearest_ps'),
-        ('spread_ps', 'ps_5_0', 'shadows_spread_ps'),
     ]),
     ('src/graphics/godrays/godrays.hlsl', 'src/graphics/godrays/godrays_shaders.h', [
         ('march_ps', 'ps_5_0', 'godrays_march_ps'),

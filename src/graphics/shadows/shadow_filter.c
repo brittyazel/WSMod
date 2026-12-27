@@ -63,22 +63,6 @@ typedef struct {
 // a constant buffer's size must be a multiple of 16 bytes (Windows' D3D11 refuses others; DXVK does not)
 static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant buffer: a multiple of 16 bytes");
 
-/// What nearest_ps and spread_ps are given.
-typedef struct {
-    float used[4];
-    int32_t spread;
-    int32_t unused[3];
-} OverviewSettings; // cbuffer Overview
-static_assert(sizeof(OverviewSettings) % 16 == 0, "OverviewSettings is a constant buffer: a multiple of 16 bytes");
-
-/// The overview of one of the maps of what is around the player, which spares most pixels the filtering of it.
-typedef struct {
-    ID3D11RenderTargetView* target[2]; ///< [0] nearest_ps's result, [1] spread_ps's: the overview.
-    ID3D11ShaderResourceView* view[2];
-    bool holds;
-    unsigned drawing; ///< The drawing of the map it was made from (WSModShadowFilterMap's).
-} Overview;
-
 static struct {
     bool made;
     bool broken;
@@ -87,11 +71,7 @@ static struct {
     ID3D11PixelShader* compose;
     ID3D11PixelShader* blocks;
     ID3D11PixelShader* settle;
-    ID3D11PixelShader* nearest;
-    ID3D11PixelShader* spread;
-    ID3D11Buffer* overview_settings; // OverviewSettings
-    ID3D11SamplerState* plain; // for the overviews' gathers
-    Overview overviews[2]; // the characters' and the scenery's
+    ID3D11SamplerState* plain; // for the shaders' gathers
     ID3D11Buffer* settings; // FilterSettings
     FilterSettings values; // what it holds, once values_set
     bool values_set;
@@ -131,10 +111,6 @@ static bool make_objects() {
             .ByteWidth = sizeof(FilterSettings), .Usage = D3D11_USAGE_DEFAULT,
             .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
         };
-    const D3D11_BUFFER_DESC overview = {
-            .ByteWidth = sizeof(OverviewSettings), .Usage = D3D11_USAGE_DEFAULT,
-            .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
-        };
     const D3D11_SAMPLER_DESC plain = {
             .Filter = D3D11_FILTER_MIN_MAG_MIP_POINT, .AddressU = D3D11_TEXTURE_ADDRESS_CLAMP,
             .AddressV = D3D11_TEXTURE_ADDRESS_CLAMP, .AddressW = D3D11_TEXTURE_ADDRESS_CLAMP,
@@ -157,11 +133,6 @@ static bool make_objects() {
             &g_res.blocks)) &&
         SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_settle_ps, sizeof shadows_settle_ps,
             &g_res.settle)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_nearest_ps, sizeof shadows_nearest_ps,
-            &g_res.nearest)) &&
-        SUCCEEDED(wsmod_d3d11_create_pixel_shader(g_device, shadows_spread_ps, sizeof shadows_spread_ps,
-            &g_res.spread)) &&
-        SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &overview, nullptr, &g_res.overview_settings)) &&
         SUCCEEDED(ID3D11Device_CreateSamplerState(g_device, &plain, &g_res.plain)) &&
         SUCCEEDED(ID3D11Device_CreateBuffer(g_device, &settings, nullptr, &g_res.settings)) &&
         SUCCEEDED(ID3D11Device_CreateBlendState(g_device, &put_in, &g_res.put_in));
@@ -173,9 +144,6 @@ static bool make_objects() {
         WSMOD_RELEASE_CLEAR(g_res.compose);
         WSMOD_RELEASE_CLEAR(g_res.blocks);
         WSMOD_RELEASE_CLEAR(g_res.settle);
-        WSMOD_RELEASE_CLEAR(g_res.nearest);
-        WSMOD_RELEASE_CLEAR(g_res.spread);
-        WSMOD_RELEASE_CLEAR(g_res.overview_settings);
         WSMOD_RELEASE_CLEAR(g_res.plain);
         WSMOD_RELEASE_CLEAR(g_res.settings);
         WSMOD_RELEASE_CLEAR(g_res.put_in);
@@ -247,81 +215,12 @@ void wsmod_shadow_filter_frame_end() {
     g_res.shadow_fresh = false;
 }
 
-/// The pixel-shader slots the filter's passes bind their own objects in: b2-b3, t10-t15 and s10. (The
+/// The pixel-shader slots the filter's passes bind their own objects in: b2, t10-t13 and s10. (The
 /// maps are compared with the game's own sampler, s9.)
 static const WSModD3D11PassSlots PASS_SLOTS = {
-        .constants = {.first = 2, .count = 2}, .textures = {.first = 10, .count = 6},
+        .constants = {.first = 2, .count = 1}, .textures = {.first = 10, .count = 4},
         .samplers = {.first = 10, .count = 1},
     };
-
-/// Makes an overview's textures for a map, the first time.
-///
-/// @param overview  The overview.
-/// @param size      Its size, in its own texels each way.
-/// @return False if one could not be made.
-static bool have_overview(Overview* overview, const UINT size) {
-    if (overview->view[1]) {
-        return true;
-    }
-    const bool made = wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R16_UNORM, size, size, &overview->target[0],
-                                             &overview->view[0]) &&
-        wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R16_UNORM, size, size, &overview->target[1], &overview->view[1]);
-    if (!made) {
-        for (int i = 0; i < 2; i++) {
-            WSMOD_RELEASE_CLEAR(overview->target[i]);
-            WSMOD_RELEASE_CLEAR(overview->view[i]);
-        }
-    }
-    return made;
-}
-
-/// Works out a map's overview, unless it is of the map as it is now. In the filter's passes: the triangle, its states
-/// and the filter's settings are bound.
-///
-/// @param c         The immediate context.
-/// @param overview  The overview.
-/// @param map       The map; one without a view has none.
-/// @return Its view, or nullptr if there is none: the filter then looks at the map itself for every block (an empty
-///         slot reads as 0, nearer the light than anything for the game's comparison).
-static ID3D11ShaderResourceView* overview_of(ID3D11DeviceContext* c, Overview* overview,
-                                             const WSModShadowFilterMap* map) {
-    if (!map->view) {
-        return nullptr;
-    }
-    if (overview->holds && overview->drawing == map->drawing) {
-        return overview->view[1];
-    }
-    UINT width = 0;
-    UINT height = 0;
-    wsmod_d3d11_view_size((ID3D11View*)map->view, &width, &height);
-    const UINT size = width / WSMOD_OVERVIEW_TILE;
-    if (!size || !have_overview(overview, size)) {
-        return nullptr;
-    }
-    // the search reaches this many of the map's texels, and a bilinear comparison one more
-    const float reach = FILTER_MAX_RADIUS_M / map->size_m * (float)width + 2.0f;
-    OverviewSettings settings = {.spread = (int32_t)ceilf(reach / (float)WSMOD_OVERVIEW_TILE)};
-    memcpy(settings.used, map->used, sizeof settings.used);
-    ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.overview_settings, 0, nullptr, &settings, 0, 0);
-    wsmod_d3d11_fullscreen_size(c, size, size);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 3, 1, &g_res.overview_settings);
-    ID3D11ShaderResourceView* const sources[2] = {map->view, overview->view[0]};
-    ID3D11PixelShader* const shaders[2] = {g_res.nearest, g_res.spread};
-    ID3D11ShaderResourceView* const none = nullptr;
-    for (int i = 0; i < 2; i++) {
-        ID3D11DeviceContext_PSSetShaderResources(c, 15, 1, &none);
-        wsmod_d3d11_set_targets(c, 1, &overview->target[i], nullptr);
-        ID3D11DeviceContext_PSSetShaderResources(c, 15, 1, &sources[i]);
-        ID3D11DeviceContext_PSSetShader(c, shaders[i], nullptr, 0);
-        wsmod_d3d11_fullscreen_draw(c);
-    }
-    ID3D11DeviceContext_PSSetShaderResources(c, 15, 1, &none);
-    // Direct3D leaves a slot empty when its texture is still a target, and another target set later does not fill it
-    wsmod_d3d11_set_targets(c, 0, nullptr, nullptr);
-    overview->holds = true;
-    overview->drawing = map->drawing;
-    return overview->view[1];
-}
 
 /// The filter's passes, as needed: the shadow (from the lighting's own cb0, cb1, t2, t3 and t9, still bound), then that
 /// put into the G-buffer's copy. The pipeline's state is put back, but for t2, which is the game's.
@@ -355,19 +254,12 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
     if (!g_res.shadow_fresh) {
         const int timing = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_FILTER);
         ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
-        ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
-        ID3D11DeviceContext_PSSetShaderResources(c, 11, 4, none);
+        ID3D11ShaderResourceView* const none = nullptr;
         ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_res.plain);
-        ID3D11ShaderResourceView* const overviews[2] = {
-                overview_of(c, &g_res.overviews[0], &maps->characters),
-                overview_of(c, &g_res.overviews[1], &maps->scenery),
-            };
-        ID3D11ShaderResourceView* const views[4] = {
-                maps->characters.view, maps->scenery.view, overviews[0], overviews[1],
-            };
-        ID3D11DeviceContext_PSSetShaderResources(c, 11, 4, views);
+        ID3D11ShaderResourceView* const views[2] = {maps->characters.view, maps->scenery.view};
+        ID3D11DeviceContext_PSSetShaderResources(c, 11, 2, views);
         // which blocks are wholly lit or shaded, then that carried on where a penumbra is wide, then the filter for the
-        // rest: each reads the one before as t15
+        // rest: each reads the one before as t13
         const UINT blocks_wide = (g_res.width + WSMOD_SHADOW_BLOCK - 1) / WSMOD_SHADOW_BLOCK;
         const UINT blocks_high = (g_res.height + WSMOD_SHADOW_BLOCK - 1) / WSMOD_SHADOW_BLOCK;
         ID3D11RenderTargetView* const targets[3] = {
@@ -376,10 +268,10 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
         ID3D11ShaderResourceView* const before[3] = {nullptr, g_res.block_view[0], g_res.block_view[1]};
         ID3D11PixelShader* const shaders[3] = {g_res.blocks, g_res.settle, g_res.filter};
         for (int i = 0; i < 3; i++) {
-            ID3D11DeviceContext_PSSetShaderResources(c, 15, 1, &none[0]);
+            ID3D11DeviceContext_PSSetShaderResources(c, 13, 1, &none);
             wsmod_d3d11_set_targets(c, 1, &targets[i], nullptr);
             wsmod_d3d11_fullscreen_size(c, i < 2 ? blocks_wide : g_res.width, i < 2 ? blocks_high : g_res.height);
-            ID3D11DeviceContext_PSSetShaderResources(c, 15, 1, &before[i]);
+            ID3D11DeviceContext_PSSetShaderResources(c, 13, 1, &before[i]);
             ID3D11DeviceContext_PSSetShader(c, shaders[i], nullptr, 0);
             wsmod_d3d11_fullscreen_draw(c);
         }

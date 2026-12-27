@@ -26,7 +26,6 @@ static constexpr float LARGE_M = 4.0f;
 
 static WSModPassItems g_items; ///< The characters'.
 static bool g_too_many; ///< There were more of them than have room.
-static float g_used[4]; ///< Where in the character map they are.
 /// The items of what flies, left out of the game's map while shadows show in the air: a lone bird drew a streak of
 /// shade across the sky, in the beams (godrays). What is in our maps has its shadow on the ground all the same.
 static WSModPassItems g_flyers;
@@ -63,8 +62,6 @@ void wsmod_near_casters_list(const uint8_t* scene, const float to_clip[4][4], co
                              const bool around) {
     const WSModNearMapKind* kind = wsmod_near_maps_kind(WSMOD_NEAR_CHARACTERS);
     const float edge = kind->edge_m / kind->size_m;
-    constexpr float nothing[4] = {1.0f, 1.0f, 0.0f, 0.0f};
-    memcpy(g_used, nothing, sizeof g_used);
     float at[3];
     const bool leave_out_flyers = !around && wsmod_scene_view_air_distance() > 0.0f && wsmod_world_player_place(at);
     const uint8_t* next;
@@ -98,7 +95,6 @@ void wsmod_near_casters_list(const uint8_t* scene, const float to_clip[4][4], co
         }
         const WSModPassItemsModel wanted = {.model = model, .only_later = fit == WSMOD_CLOSE_UP_INSIDE};
         g_items.models[g_items.model_count] = wanted;
-        wsmod_close_up_use(close_up, to_clip, min, max, HELD_M, g_used);
         g_items.model_count++;
     }
 }
@@ -145,11 +141,6 @@ void wsmod_near_casters_take(uint8_t* const* head, const uint32_t mask, const bo
 /// As the items' walk found it.
 uint8_t* wsmod_near_casters_renderer() {
     return g_items.renderer;
-}
-
-/// g_used.
-const float* wsmod_near_casters_used() {
-    return g_used;
 }
 
 /// The flyers' masks, then the chain.

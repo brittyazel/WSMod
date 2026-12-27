@@ -67,18 +67,6 @@ typedef enum {
                                                  const float min[3], const float max[3],
                                                  float edge);
 
-/// Call to learn which part of the window a box can shade or be drawn in.
-///
-/// @param close_up  The close-up.
-/// @param to_clip   The matrix it was placed with.
-/// @param min       The box's smallest corner, in the world.
-/// @param max       Its largest.
-/// @param margin_m  How much wider to take the box on every side.
-/// @param used      Grown to hold it: the smallest u and v and the largest, of the close-up's map. Start it with
-///                  {1, 1, 0, 0}: nothing. A box that is not one leaves it alone.
-void wsmod_close_up_use(const WSModCloseUp* close_up, const float to_clip[4][4], const float min[3],
-                        const float max[3], float margin_m, float used[4]);
-
 /// Call to turn a matrix to the game's map's clip space (from any space) into one to the close-up's.
 ///
 /// @param close_up  The close-up.

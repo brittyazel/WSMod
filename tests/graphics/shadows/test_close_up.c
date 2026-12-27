@@ -70,36 +70,6 @@ static void test_uneven_depths() {
     CHECK(near(clip[2], 1.0f, 0.01f));
 }
 
-/// The part of the window a box uses: around the middle for one at the player, grown by a second one to the side; what
-/// its corners are drawn at lies in it; cut at the window's sides; nothing for a box that is not one.
-static void test_use() {
-    WSModCloseUp close_up;
-    CHECK(wsmod_close_up_place(GAME, PLAYER, 26.0f, 80.0f, 80.0f, TEXELS, &close_up));
-    float matrix[4][4];
-    memcpy(matrix, GAME, sizeof matrix);
-    wsmod_close_up_apply(&close_up, matrix);
-    float used[4] = {1.0f, 1.0f, 0.0f, 0.0f};
-    const float min[3] = {PLAYER[0] - 1.0f, PLAYER[1], PLAYER[2] - 0.5f};
-    const float max[3] = {PLAYER[0] + 1.0f, PLAYER[1] + 2.0f, PLAYER[2] + 0.5f};
-    wsmod_close_up_use(&close_up, GAME, max, min, 0.0f, used); // the wrong way round
-    CHECK(used[0] == 1.0f && used[3] == 0.0f);
-    wsmod_close_up_use(&close_up, GAME, min, max, 0.0f, used);
-    CHECK(used[0] > 0.4f && used[1] > 0.4f && used[2] < 0.6f && used[3] < 0.6f);
-    for (int corner = 0; corner < 8; corner++) {
-        const float at[3] = {corner & 1 ? max[0] : min[0], corner & 2 ? max[1] : min[1], corner & 4 ? max[2] : min[2]};
-        float clip[3];
-        through(matrix, at, clip);
-        const float u = 0.5f + clip[0] * 0.5f;
-        const float v = 0.5f - clip[1] * 0.5f;
-        CHECK(u > used[0] - 1e-3f && u < used[2] + 1e-3f && v > used[1] - 1e-3f && v < used[3] + 1e-3f);
-    }
-    const float before[4] = {used[0], used[1], used[2], used[3]};
-    const float far_min[3] = {min[0] + 12.0f, min[1], min[2]};
-    const float far_max[3] = {max[0] + 40.0f, max[1], max[2]};
-    wsmod_close_up_use(&close_up, GAME, far_min, far_max, 0.5f, used);
-    CHECK(used[0] == before[0] && used[2] == 1.0f && used[1] < before[1] && used[3] > before[3]);
-}
-
 /// Moving the player moves the window by whole texels from a point of the world near their height, so its place on them
 /// is always the same.
 static void test_whole_texels() {
@@ -334,7 +304,6 @@ static void test_still_as_light_turns() {
 int main() {
     test_place();
     test_uneven_depths();
-    test_use();
     test_whole_texels();
     test_lookup();
     test_fit();

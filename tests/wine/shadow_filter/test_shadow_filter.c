@@ -1,4 +1,4 @@
-// test_shadow_filter.c - test of what `shadow_filter`'s passes have bound: every map and overview they read
+// test_shadow_filter.c - test of what `shadow_filter`'s passes have bound: every map they read
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for Direct3D with the few methods the filter
 // calls, on views and textures that are plain memory. As the real one does, it leaves a shader-resource slot empty when
@@ -28,12 +28,10 @@ typedef struct Thing {
     const char* shader; ///< A pixel shader's name.
 } Thing;
 
-/// The filter's slots: maps, overviews, and the pass before.
+/// The filter's slots: maps, and the pass before.
 static constexpr UINT CHARACTER_MAP = 11;
 static constexpr UINT SCENERY_MAP = 12;
-static constexpr UINT CHARACTER_OVERVIEW = 13;
-static constexpr UINT SCENERY_OVERVIEW = 14;
-static constexpr UINT BEFORE = 15;
+static constexpr UINT BEFORE = 13;
 
 static ID3D11DeviceVtbl g_device_methods;
 static ID3D11DeviceContextVtbl g_context_methods;
@@ -57,7 +55,6 @@ static Thing g_gbuffer_copy = {.methods = &g_object_methods, .texture = &g_gbuff
 static const Thing* g_slots[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]; ///< The pixel shader's textures.
 static const Thing* g_target; ///< The one target.
 static const Thing* g_shader;
-static int g_overview_passes; ///< Draws of nearest_ps and spread_ps.
 static int g_filter_passes; ///< Draws of blocks_ps, settle_ps and filter_ps.
 static unsigned g_version = 1; ///< The G-buffer copy's.
 
@@ -121,7 +118,7 @@ void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* contex
                                     [[maybe_unused]] ID3D11DeviceContext1* context1,
                                     [[maybe_unused]] WSModD3D11PassState* state) {
     g_target = nullptr;
-    memset(&g_slots[10], 0, 6 * sizeof g_slots[0]);
+    memset(&g_slots[10], 0, 4 * sizeof g_slots[0]);
 }
 
 /// Makes nothing.
@@ -149,16 +146,9 @@ void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* context,
 void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* context) {
     CHECK(g_shader && g_target);
     const char* shader = g_shader->shader;
-    if (strcmp(shader, "nearest") == 0 || strcmp(shader, "spread") == 0) {
-        g_overview_passes++;
-        CHECK(g_slots[BEFORE] != nullptr);
-    }
-    else if (strcmp(shader, "compose") != 0) {
+    if (strcmp(shader, "compose") != 0) {
         g_filter_passes++;
         CHECK(g_slots[CHARACTER_MAP] == &g_character_map && g_slots[SCENERY_MAP] == &g_scenery_map);
-        CHECK(g_slots[CHARACTER_OVERVIEW] != nullptr);
-        CHECK(g_slots[SCENERY_OVERVIEW] != nullptr);
-        CHECK(g_slots[CHARACTER_OVERVIEW] != g_slots[SCENERY_OVERVIEW]);
         CHECK((g_slots[BEFORE] != nullptr) == (strcmp(shader, "blocks") != 0));
     }
 }
@@ -175,8 +165,6 @@ HRESULT wsmod_d3d11_create_pixel_shader([[maybe_unused]] ID3D11Device* device, c
             {shadows_compose_ps, sizeof shadows_compose_ps, "compose"},
             {shadows_blocks_ps, sizeof shadows_blocks_ps, "blocks"},
             {shadows_settle_ps, sizeof shadows_settle_ps, "settle"},
-            {shadows_nearest_ps, sizeof shadows_nearest_ps, "nearest"},
-            {shadows_spread_ps, sizeof shadows_spread_ps, "spread"},
         };
     Thing* made = make();
     for (size_t i = 0; i < sizeof known / sizeof known[0]; i++) {
@@ -197,12 +185,6 @@ bool wsmod_d3d11_make_drawn([[maybe_unused]] ID3D11Device* device, [[maybe_unuse
     *target = (ID3D11RenderTargetView*)made;
     *view = (ID3D11ShaderResourceView*)made;
     return true;
-}
-
-/// Every map is 4096 texels wide.
-void wsmod_d3d11_view_size([[maybe_unused]] ID3D11View* view, UINT* width, UINT* height) {
-    *width = 4096;
-    *height = 4096;
 }
 
 /// By the texture.
@@ -329,34 +311,25 @@ static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* co
 
 static float g_sent_sunlight = -1.0f; // the sunlight in the filter's settings as they were last sent
 
-/// Notes the sunlight sent. The filter's settings are told from the overviews' by what they begin with, the radius.
+/// Notes the sunlight sent.
 static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* context,
                                      [[maybe_unused]] ID3D11Resource* resource, [[maybe_unused]] UINT subresource,
                                      [[maybe_unused]] const D3D11_BOX* box, const void* data,
                                      [[maybe_unused]] UINT row, [[maybe_unused]] UINT slice) {
     static constexpr size_t SUNLIGHT_AT = 3; // cbuffer Filter in shadow_filter.hlsl
     const float* values = data;
-    if (values[0] == 0.01f) {
-        g_sent_sunlight = values[SUNLIGHT_AT];
-    }
+    g_sent_sunlight = values[SUNLIGHT_AT];
 }
 
-/// A lighting draw: the filter's three passes run, and the overviews of the maps drawn since the last.
-///
-/// @param characters  The drawing of the characters' map.
-/// @param scenery     The scenery map's.
-/// @param overviews   How many overviews have to be worked out.
-static void light(const unsigned characters, const unsigned scenery, const int overviews) {
+/// A lighting draw: the filter's three passes run.
+static void light() {
     const WSModShadowFilterMaps maps = {
-            .characters = {
-                .view = (ID3D11ShaderResourceView*)&g_character_map, .size_m = 26, .drawing = characters,
-            },
-            .scenery = {.view = (ID3D11ShaderResourceView*)&g_scenery_map, .size_m = 80, .drawing = scenery},
+            .characters = {.view = (ID3D11ShaderResourceView*)&g_character_map},
+            .scenery = {.view = (ID3D11ShaderResourceView*)&g_scenery_map},
         };
-    g_overview_passes = 0;
     g_filter_passes = 0;
     CHECK(wsmod_shadow_filter_draw((ID3D11DeviceContext*)&g_context, &maps));
-    CHECK(g_overview_passes == overviews * 2 && g_filter_passes == 3);
+    CHECK(g_filter_passes == 3);
     wsmod_shadow_filter_frame_end();
 }
 
@@ -386,14 +359,11 @@ int main() {
     g_context_methods.UpdateSubresource = update;
 
     wsmod_shadow_filter_device_made((ID3D11Device*)&g_device, nullptr, 0.1f, 0.3f, 70.0f);
-    light(1, 1, 2); // both maps are new
-    light(2, 1, 1); // a frame that draws the game's map: only the characters' is new
-    light(3, 2, 2); // one that uses it again
-    light(3, 3, 1); // the scenery's alone
-    light(3, 3, 0);
+    light();
+    light();
     CHECK(g_sent_sunlight == 1.0f);
     wsmod_shadow_filter_set_sunlight(0.25f);
-    light(3, 3, 0);
+    light();
     CHECK(g_sent_sunlight == 0.25f && g_plain_bound);
     // a sampler that compares the other way round is not this game's: its own filter stays, and ours comes back with
     // the one that is
@@ -403,6 +373,6 @@ int main() {
     CHECK(!wsmod_shadow_filter_draw((ID3D11DeviceContext*)&g_context, &none) && g_filter_passes == 0);
     CHECK(!wsmod_shadow_filter_draw((ID3D11DeviceContext*)&g_context, &none) && g_filter_passes == 0);
     g_other_sampled = false;
-    light(3, 3, 0);
+    light();
     return check_report();
 }

@@ -1,5 +1,5 @@
 // shadow_lighting_shaders.h - compiled from shadow_lighting.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: a42c6f00c8b5c205671139eef9a2d3034350fcbda576267c4c58822a3171e2ae
+// Made from: b722658f5f57e5a1294fab14e15803e5c3e2ef2c65cc39001797fa87132be094
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

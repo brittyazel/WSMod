@@ -131,8 +131,7 @@ void wsmod_near_maps_games_viewport(const D3D11_VIEWPORT* game);
 ///
 /// @param map    The map.
 /// @param place  Where it lies.
-/// @param used   Where in it anything is, as uv: from [0], [1] to [2], [3].
-void wsmod_near_maps_drawn(WSModNearMap map, const WSModNearPlace* place, const float used[4]);
+void wsmod_near_maps_drawn(WSModNearMap map, const WSModNearPlace* place);
 
 /// Call when what a map held is not right any more: it is not used until it is drawn.
 ///

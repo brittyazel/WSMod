@@ -46,11 +46,6 @@ void wsmod_near_casters_take(uint8_t* const* head, uint32_t mask, bool around);
 /// @return The model renderer; nullptr if there is no model in the pass (or, unless `around`, no character listed).
 [[nodiscard]] uint8_t* wsmod_near_casters_renderer();
 
-/// Where in the character map those listed are.
-///
-/// @return As uv: from [0], [1] to [2], [3].
-[[nodiscard]] const float* wsmod_near_casters_used();
-
 /// Call once the pass is drawn: what flies is given back, and the list made to hold the characters' items alone.
 ///
 /// @param head  Where the pass's list starts.

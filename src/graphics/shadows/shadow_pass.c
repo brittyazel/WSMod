@@ -38,8 +38,7 @@ static void draw_scenery(void* queue, const int32_t pass, const uint32_t mask, c
         return;
     }
     wsmod_near_draws_run(WSMOD_NEAR_SCENERY, &place.close_up, renderer, queue, pass, mask);
-    constexpr float everywhere[4] = {0.0f, 0.0f, 1.0f, 1.0f};
-    wsmod_near_maps_drawn(WSMOD_NEAR_SCENERY, &place, everywhere);
+    wsmod_near_maps_drawn(WSMOD_NEAR_SCENERY, &place);
 }
 
 /// Before the world's shadow map's pass: takes the characters around the player out of it, if the filter that reads
@@ -94,7 +93,7 @@ static void after_pass(void* queue, const int32_t pass, const uint32_t mask) {
     wsmod_near_draws_run(WSMOD_NEAR_CHARACTERS, &g_characters.close_up, wsmod_near_casters_renderer(), queue, pass,
                          mask);
     wsmod_near_casters_put_back(head);
-    wsmod_near_maps_drawn(WSMOD_NEAR_CHARACTERS, &g_characters, wsmod_near_casters_used());
+    wsmod_near_maps_drawn(WSMOD_NEAR_CHARACTERS, &g_characters);
 }
 
 /// Before a frame that uses the game's map again: what is around the player is rendered, if the map can be kept

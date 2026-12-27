@@ -75,22 +75,12 @@ Texture2D<float4> gbuffer : register(t2); // the game's: normal in .xy, its shad
 Texture2D<float> scene_depth : register(t3); // the game's hardware depth
 Texture2D<float> shadow_map : register(t9);
 SamplerComparisonState compare_linear : register(s9); // the game's: lit where nothing is nearer the light, bilinear
-SamplerState plain : register(s10); // a plain one, for the overviews' gathers
+SamplerState plain : register(s10); // a plain one, for the gathers
 Texture2D<float4> shadow : register(t10); // compose_ps: filter_ps's result
 Texture2D<float> character_map : register(t11); // filter_ps: the characters around the player, close up
 // filter_ps: the scenery around the player and the characters farther off, without what is some 25 m above the player
 Texture2D<float> scenery_map : register(t12);
-// the overviews of those two (nearest_ps, spread_ps): the depth nearest the light around each place in them
-Texture2D<float> character_overview : register(t13);
-Texture2D<float> scenery_overview : register(t14);
-Texture2D<float> overview_source : register(t15); // nearest_ps: a map; spread_ps: nearest_ps's result
-Texture2D<float4> blocks : register(t15); // settle_ps: blocks_ps's result; filter_ps: settle_ps's
-
-cbuffer Overview : register(b3) { // nearest_ps and spread_ps
-    float4 used; // nothing is in the map but from uv .xy to .zw
-    int spread; // how many tiles the filter's search can reach from one, rounded up
-    int3 not_used;
-};
+Texture2D<float4> blocks : register(t13); // settle_ps: blocks_ps's result; filter_ps: settle_ps's
 
 #define TAPS 16
 #define GOLDEN_ANGLE 2.39996323
@@ -130,50 +120,6 @@ cbuffer Overview : register(b3) { // nearest_ps and spread_ps
 /// @return It.
 float faded_by() {
     return min(reach, light[14].w);
-}
-
-/// The depth nearest the light in one tile of a map: the first step of its overview. A pixel whose surroundings hold
-/// nothing nearer the light than itself is lit, and most of these maps are empty: one read in place of 24.
-///
-/// @param position  The tile (+0.5).
-/// @return The depth, or the far end where the map is known to be empty.
-float nearest_ps(const float4 position : SV_Position) : SV_Target {
-    float2 size;
-    overview_source.GetDimensions(size.x, size.y);
-    const float2 corner = floor(position.xy) * WSMOD_OVERVIEW_TILE;
-    float nearest = 1;
-    if (any(corner / size > used.zw) || any((corner + WSMOD_OVERVIEW_TILE) / size < used.xy)) {
-        return nearest;
-    }
-    [loop]
-    for (uint y = 0; y < WSMOD_OVERVIEW_TILE; y += 2) {
-        [loop]
-        for (uint x = 0; x < WSMOD_OVERVIEW_TILE; x += 2) {
-            const float4 four = overview_source.Gather(plain, (corner + float2(x, y) + 1) / size);
-            nearest = min(nearest, min(min(four.x, four.y), min(four.z, four.w)));
-        }
-    }
-    return nearest;
-}
-
-/// The nearest of the tiles around one too, as far as the filter's search reaches: the overview.
-///
-/// @param position  The tile (+0.5).
-/// @return The depth nearest the light within reach of any place in the tile.
-float spread_ps(const float4 position : SV_Position) : SV_Target {
-    int2 size;
-    overview_source.GetDimensions(size.x, size.y);
-    const int2 tile = int2(position.xy);
-    float nearest = 1;
-    [loop]
-    for (int y = -spread; y <= spread; y++) {
-        [loop]
-        for (int x = -spread; x <= spread; x++) {
-            const int2 at = clamp(tile + int2(x, y), 0, size - 1);
-            nearest = min(nearest, overview_source.Load(int3(at, 0)));
-        }
-    }
-    return nearest;
 }
 
 /// Tap i of TAPS on a disk of radius 1 (a Vogel spiral), turned by (cos, sin) `turn`.
@@ -502,11 +448,9 @@ float block_in(const Texture2D<float> map, const Place place, const float2 low, 
     return say_mixed(radius / place.most);
 }
 
-/// block_in, for a map of what is around the player: with nothing by its overview, or outside its window, the block is
-/// lit without looking further.
+/// block_in, for a map of what is around the player: outside its window the block is lit without looking further.
 ///
 /// @param map       The map.
-/// @param overview  Its overview.
 /// @param window    Its window.
 /// @param place     The place of a pixel in the block's middle.
 /// @param low       The block's own ground in the game's map: its least uv,
@@ -514,23 +458,13 @@ float block_in(const Texture2D<float> map, const Place place, const float2 low, 
 /// @param off_m     How far the block's corners are off the middle's plane.
 /// @param ring      The turn of the ring.
 /// @return What to say of it.
-float block_around(const Texture2D<float> map, const Texture2D<float> overview, const float4 window, const Place place,
-                   const float2 low, const float2 high, const float off_m, const float2 ring) {
+float block_around(const Texture2D<float> map, const float4 window, const Place place, const float2 low,
+                   const float2 high, const float off_m, const float2 ring) {
     const float2 own_low = low * window.x + window.yz;
     const float2 own_high = high * window.x + window.yz;
     float said = 0;
     [branch] if (all(own_high > 0) && all(own_low < 1)) {
-        // the furthest from the light the surface is, anywhere the search looks from the block
-        const float2 reach = place.most + max(own_high - place.at.xy, place.at.xy - own_low) * place.texels;
-        const float furthest = place.at.z + dot(abs(place.slope), reach) + off_m * place.depth_per_m;
-        const float2 tiles = place.texels / WSMOD_OVERVIEW_TILE;
-        const int2 first = clamp(own_low * tiles, 0, tiles - 1);
-        const int2 last = clamp(own_high * tiles, 0, tiles - 1);
-        const float4 nearest = float4(overview.Load(int3(first, 0)), overview.Load(int3(last, 0)),
-                                      overview.Load(int3(first.x, last.y, 0)), overview.Load(int3(last.x, first.y, 0)));
-        [branch] if (min(min(nearest.x, nearest.y), min(nearest.z, nearest.w)) < furthest) {
-            said = block_in(map, place, own_low, own_high, off_m, ring);
-        }
+        said = block_in(map, place, own_low, own_high, off_m, ring);
     }
     return said;
 }
@@ -574,7 +508,7 @@ float4 blocks_ps(const float4 position : SV_Position) : SV_Target {
     const float2 ring = TURNS[(uint(position.x) & 1) + (uint(position.y) & 1) * 2];
     float4 said = 0;
     [branch] if (scenery > 0) {
-        said.z = block_around(scenery_map, scenery_overview, scenery_window, places.around, low, high, off_m, ring);
+        said.z = block_around(scenery_map, scenery_window, places.around, low, high, off_m, ring);
     }
     [branch] if (!is_lit(said.z) && !is_mixed(said.z) && said_share(said.z) > 0.99) {
         said.x = say_shaded(1); // a full shadow from the scenery takes all that the game's map could: no need to look
@@ -582,8 +516,7 @@ float4 blocks_ps(const float4 position : SV_Position) : SV_Target {
         said.x = block_in(shadow_map, places.game, low, high, off_m, ring);
     }
     [branch] if (characters > 0) { // (in the shade too, where a character's takes more)
-        said.y = block_around(character_map, character_overview, character_window, places.character, low, high, off_m,
-                              ring);
+        said.y = block_around(character_map, character_window, places.character, low, high, off_m, ring);
     }
     return said;
 }

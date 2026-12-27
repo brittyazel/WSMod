@@ -50,8 +50,6 @@ typedef struct {
     bool holds; ///< What it shows is in it.
     bool placed; ///< And it is looked up from the game's map as that is now.
     WSModCloseUp close_up; ///< In the clip space of the game's map as it is now.
-    float used[4]; ///< Where in it anything was drawn, as uv: from [0], [1] to [2], [3].
-    unsigned drawing; ///< How many times it was drawn.
 } Map;
 
 static Map g_maps[WSMOD_NEAR_MAPS] = {
@@ -215,14 +213,12 @@ bool wsmod_near_maps_place(const WSModNearMap map, const float to_clip[4][4], co
     return !again || wsmod_close_up_rebase(&place->in_map, to_clip, g_map_clip, at);
 }
 
-/// Another drawing of it; the scenery's starts to age.
-void wsmod_near_maps_drawn(const WSModNearMap map, const WSModNearPlace* place, const float used[4]) {
+/// Its place is kept; the scenery's starts to age.
+void wsmod_near_maps_drawn(const WSModNearMap map, const WSModNearPlace* place) {
     Map* drawn = &g_maps[map];
     drawn->holds = true;
     drawn->placed = true;
     drawn->close_up = place->in_map;
-    memcpy(drawn->used, used, sizeof drawn->used);
-    drawn->drawing++;
     if (map == WSMOD_NEAR_SCENERY) {
         g_maps_since = 0;
     }
@@ -243,8 +239,5 @@ WSModShadowFilterMap wsmod_near_maps_lookup(const WSModNearMap id) {
     with.view = map->view;
     wsmod_close_up_lookup(&map->close_up, g_drawn_at, with.window, with.depth);
     with.window[3] = map->kind->size_m / map->kind->edge_m;
-    with.size_m = map->kind->size_m;
-    memcpy(with.used, map->used, sizeof with.used);
-    with.drawing = map->drawing;
     return with;
 }

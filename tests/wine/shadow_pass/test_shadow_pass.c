@@ -388,7 +388,8 @@ static bool draw_around(const unsigned things) {
 static bool used(const WSModNearMap map) {
     const WSModShadowFilterMaps maps = wsmod_shadow_pass_maps();
     const WSModShadowFilterMap* one = map == WSMOD_NEAR_CHARACTERS ? &maps.characters : &maps.scenery;
-    CHECK(!one->view || (one->size_m == (map == WSMOD_NEAR_CHARACTERS ? 26.0f : 80.0f) && one->window[0] > 1.0f));
+    const float closer = 218.6f / (map == WSMOD_NEAR_CHARACTERS ? 26.0f : 80.0f);
+    CHECK(!one->view || fabsf(one->window[0] - closer) < 0.01f);
     return one->view != nullptr;
 }
 
@@ -410,12 +411,10 @@ static void test_who() {
     CHECK(g_into_games == (ALL & ~(1u << PLAYER)));
     CHECK(g_into[WSMOD_NEAR_CHARACTERS] == (1u << PLAYER | 1u << ROBOT) && g_into[WSMOD_NEAR_SCENERY] == 0);
     CHECK(used(WSMOD_NEAR_CHARACTERS) && !used(WSMOD_NEAR_SCENERY));
-    const unsigned drawing = wsmod_shadow_pass_maps().characters.drawing;
     CHECK(draw_around(ALL));
     CHECK(g_into[WSMOD_NEAR_SCENERY] == (ALL & ~(1u << PLAYER)));
     CHECK(g_into[WSMOD_NEAR_CHARACTERS] == (1u << PLAYER | 1u << ROBOT));
     CHECK(used(WSMOD_NEAR_CHARACTERS) && used(WSMOD_NEAR_SCENERY));
-    CHECK(wsmod_shadow_pass_maps().characters.drawing == drawing + 1);
 }
 
 /// With shadows in the air what flies is left out of the game's map, not of ours.
@@ -450,7 +449,7 @@ static void test_games_map_moves() {
     const WSModShadowFilterMap after = wsmod_shadow_pass_maps().scenery;
     // a point's uv in the game's map is 0.125 more now, and its place in ours the same
     CHECK(after.view && fabsf(after.window[0] * 0.125f + after.window[1] - before.window[1]) < 1e-3f);
-    CHECK(after.window[2] == before.window[2] && after.drawing == before.drawing);
+    CHECK(after.window[2] == before.window[2]);
     for (int i = 2; i <= 12; i++) {
         draw_games(ALL);
         CHECK(used(WSMOD_NEAR_SCENERY));

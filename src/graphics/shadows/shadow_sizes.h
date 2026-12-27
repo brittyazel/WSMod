@@ -17,8 +17,6 @@
 /// these on, over the second, so that it is gone 3 m below the cut.
 #define WSMOD_SCENERY_FADE_M 8.0f
 #define WSMOD_SCENERY_HEIGHT_M (WSMOD_SCENERY_ABOVE_M - 3.0f - WSMOD_SCENERY_FADE_M)
-/// Texels of a map, each way, to a texel of its overview.
-#define WSMOD_OVERVIEW_TILE 32
 /// Pixels, each way, to a texel of blocks_ps's result.
 #define WSMOD_SHADOW_BLOCK 4
 /// The rows of the lighting's constants (cb1) that have to do with the light and its shadow.

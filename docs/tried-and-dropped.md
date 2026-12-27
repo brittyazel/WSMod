@@ -164,6 +164,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   "random bright streaks", and those down among people and things were in the way. The game's own LightShaftPS does not
   read the shadow map: it draws scrolling waves, for under water.
 
+- **An overview of the shadow maps around the player** (`shadows`; in from 2026-12-22 to 26). The nearest depth in and
+  around each 32x32 texels, made each time a map was drawn, so that one read told where nothing casts a shadow. It was
+  from before the filter works by blocks of 4x4 pixels, and cost more than it spared: at 3440x1440 the filter took 0.51
+  to 0.59 ms of the GPU with it and 0.35 to 0.44 without, with the same picture; at 3840x2160 it was still 0.13 to 0.15
+  ms dearer (one AMD card, DXVK, a made-up scene).
+
 - **The characters' shadows on the water's surface** (2026-12-22). The characters near the player are taken out of the
   game's shadow map, and only our filter reads the map they are in instead. The water is lit by a `LightSunSkyPS` of
   its own (variant 14), which reads the surface's distance in metres from an R16G16_FLOAT texture, so the filter leaves
