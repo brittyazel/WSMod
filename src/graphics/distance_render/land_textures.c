@@ -41,6 +41,18 @@ static void put_cells(const size_t place, const WSModCells* cells) {
                 (size_t)WSMOD_LAND_CELLS * WSMOD_CELL_LAYERS);
 }
 
+/// Puts all sizes of a square's heights.
+///
+/// @param place    Its place.
+/// @param heights  They, the full size first.
+static void put_heights(const size_t place, const uint16_t* heights) {
+    for (UINT size = 0; size < WSMOD_HEIGHT_SIZES; size++) {
+        const size_t side = (size_t)WSMOD_LAND_HEIGHTS >> size;
+        put_picture(WSMOD_GROUND_HEIGHTS, size, place, side, heights, side * sizeof *heights);
+        heights += side * side;
+    }
+}
+
 /// Puts all sizes of a picture that is packed as BC1.
 ///
 /// @param which  The texture.
@@ -57,21 +69,24 @@ static void put_packed(const WSModGroundTexture which, const UINT sizes, const s
 
 /// The cells last: with them it is seen.
 void wsmod_land_textures_put_square(const size_t place, const WSModSquarePictures* pictures, const WSModCells* cells) {
-    const uint16_t* heights = pictures->heights;
-    for (UINT size = 0; size < WSMOD_HEIGHT_SIZES; size++) {
-        const size_t side = (size_t)WSMOD_LAND_HEIGHTS >> size;
-        put_picture(WSMOD_GROUND_HEIGHTS, size, place, side, heights, side * sizeof *heights);
-        heights += side * side;
-    }
+    put_heights(place, pictures->heights);
     put_packed(WSMOD_GROUND_SHARES, WSMOD_SHARE_SIZES, place, pictures->shares);
     put_packed(WSMOD_GROUND_TINT, WSMOD_TINT_SIZES, place, pictures->tint);
     put_cells(place, cells);
 }
 
-/// Cells of no ground textures.
+/// Cells of no ground textures, and flat: hills left behind from another map, though nothing is drawn of them, hid what
+/// lies behind them, the sea for one.
 void wsmod_land_textures_clear_square(const size_t place) {
     static const WSModCells none;
+    static uint16_t flat[WSMOD_ALL_SIZES(WSMOD_LAND_HEIGHTS)]; // 170 KB
+    if (flat[0] == 0) {
+        for (size_t i = 0; i < sizeof flat / sizeof flat[0]; i++) {
+            flat[i] = WSMOD_LAND_FLAT;
+        }
+    }
     put_cells(place, &none);
+    put_heights(place, flat);
 }
 
 /// All its sizes.

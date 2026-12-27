@@ -18,6 +18,10 @@
 /// How many textures a cell has.
 #define WSMOD_CELL_LAYERS 4
 
+/// How high the ground is where the files say nothing of it, as a square's heights count: 1/8 m below -1024. The rims
+/// of all the cells beside such ones have this height there.
+constexpr uint16_t WSMOD_LAND_FLAT = 8191 << 1;
+
 /// A square's ground.
 typedef struct {
     uint16_t heights[WSMOD_LAND_HEIGHTS][WSMOD_LAND_HEIGHTS]; ///< In 1/16 m from -2048 m on.
