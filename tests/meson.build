@@ -544,6 +544,15 @@ test_godrays = executable(
     build_by_default : false
 )
 
+# the test of when ssao works the occlusion out and where it puts it, on stand-ins for its passes and the game
+test_ssao = executable(
+    'test_ssao', 'wine/ssao/test_ssao.c', 'support/check.c',
+    files(src / 'graphics/ssao/ssao.c', src / 'graphics/ssao/rounds.c', src / 'graphics/ssao/options.c',
+          src / 'utils/ini.c', src / 'utils/text.c', src / 'utils/interval.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the game's predicate taken off its context, on a stand-in one
 test_predication = executable(
     'test_predication', 'wine/predication/test_predication.c', 'support/check.c',
@@ -560,12 +569,12 @@ if wine.found()
                 test_d3d11_hooks, test_pose_cull, test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
-                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays],
+                test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
