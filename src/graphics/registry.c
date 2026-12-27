@@ -14,7 +14,7 @@
 #include "shadows/shadows.h"
 #include "skybox/skybox.h"
 #include "ssao/ssao.h"
-#include "terrain_fine_detail/terrain_fine_detail.h"
+#include "terrain_detail/terrain_detail.h"
 
 // order matters: each feature registers its D3D11 listener as it runs, listeners are told in that order, and where
 // two answer the same call the first wins (platform/d3d11/hooks.h). This is the order they have always run in,
@@ -24,7 +24,7 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_skybox_feature,
         &wsmod_ssao_feature,
         &wsmod_shadows_feature,
-        &wsmod_terrain_fine_detail_feature,
+        &wsmod_terrain_detail_feature,
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
         &wsmod_distance_render_feature,
@@ -37,7 +37,7 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_shadows_feature,
         &wsmod_ssao_feature,
         &wsmod_cmaa2_feature,
-        &wsmod_terrain_fine_detail_feature,
+        &wsmod_terrain_detail_feature,
         &wsmod_foliage_feature,
         &wsmod_lighting_feature,
         &wsmod_distance_render_feature,

@@ -131,7 +131,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
 - **Snapping the shadow map to whole texels** (2026-12-17, tried twice). Rounding the map's zoom and offset to keep
   shadow edges from crawling as the camera moves rounded the maintainer's usual zoom down to x1.00: about 2.7 cm a
   texel instead of about 2 cm, visibly softer. No edge crawl was seen without it. Retry only if crawl is seen.
-- **Fine detail on models** (2026-12-17, shelved). The terrain's grain (`terrain_fine_detail`) could go on buildings
+- **Fine detail on models** (2026-12-17, shelved). The terrain's grain (`terrain_detail`) could go on buildings
   and boulders: `ModelPS` has the terrain's layer layout, but it has 16,958 variants, 20-29% of its layer reads clamp
   (and must be skipped), and many model textures are small. Not rejected: nobody has measured whether models look
   blurred. Start, if ever, with a debug-only patch that tints pixels by texels per pixel.

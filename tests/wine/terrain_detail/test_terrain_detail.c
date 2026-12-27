@@ -1,4 +1,4 @@
-// test_terrain_fine_detail.c - tests of `terrain_fine_detail`: which draws get the shader with detail, on the thread
+// test_terrain_detail.c - tests of `terrain_detail`: which draws get the shader with detail, on the thread
 // that renders and on those that record, and that none does while the off switch is there
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game, its shaders and the shared hooks.
@@ -7,8 +7,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/terrain_fine_detail/land_fixture.h"
-#include "graphics/terrain_fine_detail/terrain_fine_detail.h"
+#include "graphics/terrain_detail/land_fixture.h"
+#include "graphics/terrain_detail/terrain_detail.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/marks.h"
 #include "platform/files.h"
@@ -113,7 +113,7 @@ IUnknown* wsmod_d3d11_mark_interface_cached(WSModD3D11MarkCache* cache, ID3D11De
 
 /// Nothing to set up.
 bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, const char* relative) {
-    CHECK(strcmp(relative, "wsmod\\terrain_fine_detail_off") == 0);
+    CHECK(strcmp(relative, "wsmod\\terrain_detail_off") == 0);
     return true;
 }
 
@@ -151,7 +151,7 @@ int main() {
     g_land.references = g_other.references = 1;
 
     const WSModIniSection settings = {};
-    wsmod_terrain_fine_detail_feature.apply(&settings);
+    wsmod_terrain_detail_feature.apply(&settings);
     if (g_listener == nullptr) {
         CHECK(false);
         return check_report();
@@ -172,13 +172,13 @@ int main() {
     g_switch_on = true;
     check_draws(&context, &g_land, true); // it changes between frames only
     g_listener->before_present(nullptr);
-    CHECK(strstr(g_logged, "terrain_fine_detail: off") != nullptr);
+    CHECK(strstr(g_logged, "terrain_detail: off") != nullptr);
     check_draws(&context, &g_land, false);
     g_listener->pixel_shader_made(nullptr, LAND_FIXTURE, sizeof LAND_FIXTURE, &g_land.shader); // still made
     CHECK(g_made == 2);
     g_switch_on = false;
     g_listener->before_present(nullptr);
-    CHECK(strstr(g_logged, "terrain_fine_detail: back on") != nullptr);
+    CHECK(strstr(g_logged, "terrain_detail: back on") != nullptr);
     check_draws(&context, &g_land, true);
     return check_report();
 }

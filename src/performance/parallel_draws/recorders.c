@@ -191,7 +191,7 @@ static bool make_recorder(Recorder* recorder, ID3D11Device* device) {
     if (!recorder->copy) {
         return false;
     }
-    // the graphics features (terrain_fine_detail's ground grain) are told about the draws recorded on it
+    // the graphics features (terrain_detail's ground grain) are told about the draws recorded on it
     ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(recorder->copy);
     if (!wsmod_d3d11_watch_deferred(deferred)) {
         wsmod_log("parallel_draws: the graphics features are not told about the draws recorded on other threads");

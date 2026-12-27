@@ -7,7 +7,7 @@
 // texture, a sampler) and an index or the immediate's values.
 //
 // Only what the project needs is here: stepping over instructions, following a temporary register, and writing the
-// forms of operands that terrain_fine_detail adds. Lives in src/utils/, so it depends on nothing else in the project
+// forms of operands that terrain_detail adds. Lives in src/utils/, so it depends on nothing else in the project
 // and is unit-tested on the host.
 //
 // SPDX-License-Identifier: MIT

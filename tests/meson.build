@@ -252,10 +252,10 @@ host_tests = [
      files(src / 'graphics/ssao/options.c')],
     ['ssao/rounds', 'graphics/ssao/test_rounds.c',
      files(src / 'graphics/ssao/rounds.c')],
-    ['terrain_fine_detail/land_patch', 'graphics/terrain_fine_detail/test_land_patch.c',
-     files(src / 'graphics/terrain_fine_detail/land_patch.c')],
-    ['terrain_fine_detail/options', 'graphics/terrain_fine_detail/test_options.c',
-     files(src / 'graphics/terrain_fine_detail/options.c')],
+    ['terrain_detail/land_patch', 'graphics/terrain_detail/test_land_patch.c',
+     files(src / 'graphics/terrain_detail/land_patch.c')],
+    ['terrain_detail/options', 'graphics/terrain_detail/test_options.c',
+     files(src / 'graphics/terrain_detail/options.c')],
     ['url_mapper/options', 'features/url_mapper/test_options.c',
      files(src / 'features/url_mapper/options.c')],
 ]
@@ -581,11 +581,11 @@ test_predication = executable(
     build_by_default : false
 )
 
-# the test of which draws terrain_fine_detail gives its shader, on stand-in ones
-test_terrain_fine_detail = executable(
-    'test_terrain_fine_detail', 'wine/terrain_fine_detail/test_terrain_fine_detail.c', 'support/check.c',
-    files(src / 'graphics/terrain_fine_detail/terrain_fine_detail.c',
-          src / 'graphics/terrain_fine_detail/land_patch.c', src / 'graphics/terrain_fine_detail/options.c',
+# the test of which draws terrain_detail gives its shader, on stand-in ones
+test_terrain_detail = executable(
+    'test_terrain_detail', 'wine/terrain_detail/test_terrain_detail.c', 'support/check.c',
+    files(src / 'graphics/terrain_detail/terrain_detail.c',
+          src / 'graphics/terrain_detail/land_patch.c', src / 'graphics/terrain_detail/options.c',
           src / 'utils/dxbc.c', src / 'utils/shader_code.c', src / 'utils/ini.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -600,13 +600,13 @@ if wine.found()
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_fine_detail, test_job_workers],
+                test_terrain_detail, test_job_workers],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_fine_detail, test_job_workers],
+                test_terrain_detail, test_job_workers],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

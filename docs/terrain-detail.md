@@ -1,9 +1,9 @@
-# How `terrain_fine_detail` works
+# How `terrain_detail` works
 
-`terrain_fine_detail` makes the ground sharper up close. It adds fine grain from the ground's own textures where these
+`terrain_detail` makes the ground sharper up close. It adds fine grain from the ground's own textures where these
 are magnified, and changes nothing else: distant ground, the colours and where each texture shows stay as they are.
 
-It is on by default. `wsmod\terrain_fine_detail_off` has the game's own shaders draw while the game runs.
+It is on by default. `wsmod\terrain_detail_off` has the game's own shaders draw while the game runs.
 
 ## What the game does
 
@@ -87,7 +87,7 @@ it. So was a start at a texel of a quarter of a pixel: it showed twice as far fo
 
 | File | What it does |
 |---|---|
-| `terrain_fine_detail` | has each of the game's terrain shaders patched, draws with the copy, and the off switch |
+| `terrain_detail` | has each of the game's terrain shaders patched, draws with the copy, and the off switch |
 | `land_patch` | recognises the shader and adds the grain to its bytecode |
 | `options` | the debugging key |
 
@@ -96,6 +96,6 @@ it. So was a start at a texel of a quarter of a pixel: it showed twice as far fo
 ## Tests
 
 `land_patch` and `utils/shader_code` have host tests, on small shaders of our own with the same inputs and reads.
-`tests/wine/terrain_fine_detail` checks which draws get the copy, and the off switch. The game's variants are not in the
+`tests/wine/terrain_detail` checks which draws get the copy, and the off switch. The game's variants are not in the
 repository: after a change to the patch, patch all of them and have Direct3D make the results. How the grain looks has
 no automated test.

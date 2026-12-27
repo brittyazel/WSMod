@@ -1,4 +1,4 @@
-// test_land_patch.c - host unit tests of `terrain_fine_detail`'s `land_patch`
+// test_land_patch.c - host unit tests of `terrain_detail`'s `land_patch`
 //
 // Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
@@ -10,8 +10,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
-#include "graphics/terrain_fine_detail/land_fixture.h"
-#include "graphics/terrain_fine_detail/land_patch.h"
+#include "graphics/terrain_detail/land_fixture.h"
+#include "graphics/terrain_detail/land_patch.h"
 #include "utils/dxbc.h"
 #include "utils/shader_code.h"
 

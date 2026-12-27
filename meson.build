@@ -288,9 +288,9 @@ graphics_sources = files(
     'src/graphics/shadows/sinking.c',
     'src/graphics/shadows/options.c',
     'src/graphics/shadows/shadows.c',
-    'src/graphics/terrain_fine_detail/land_patch.c',
-    'src/graphics/terrain_fine_detail/options.c',
-    'src/graphics/terrain_fine_detail/terrain_fine_detail.c',
+    'src/graphics/terrain_detail/land_patch.c',
+    'src/graphics/terrain_detail/options.c',
+    'src/graphics/terrain_detail/terrain_detail.c',
 )
 
 # src/performance/: the features that make the game run faster, each in its own folder, built like those in

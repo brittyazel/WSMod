@@ -343,7 +343,7 @@ static void test_devices() {
     CHECK(wsmod_d3d11_listen("test", &LISTENER));
     CHECK(wsmod_d3d11_listen("plain", &PLAIN_LISTENER));
     // as many more as there are features and shared modules that listen: ssao, shadows, the G-buffer's copy,
-    // terrain_fine_detail, lighting, occlusion_cull, light_probe, frame_probe, time_of_day (9 with two of these)
+    // terrain_detail, lighting, occlusion_cull, light_probe, frame_probe, time_of_day (9 with two of these)
     static const WSModD3D11Listener quiet = {};
     for (int i = 0; i < 7; i++) {
         CHECK(wsmod_d3d11_listen("quiet", &quiet));
