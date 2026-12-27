@@ -20,21 +20,13 @@
 #include <string.h>
 
 /// The game's functions this uses (build 16042), each checked by its first bytes.
-static constexpr uint32_t JOB_WAIT_RVA = 0x1c6420; ///< FUN_1401c6420(job, budget): waits for a job
-static constexpr uint8_t JOB_WAIT_BYTES[] = {
-        0x40, 0x55, 0x56, 0x41, 0x56, 0x48, 0x83, 0xec, 0x70, 0x83, 0x79, 0x28, 0x04, 0x48, 0x8b, 0xea,
-    };
-static constexpr uint32_t PRIORITY_RVA = 0x1c6050; ///< FUN_1401c6050(job, priority): raises a job and its parts
-static constexpr uint8_t PRIORITY_BYTES[] = {
-        0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xec, 0x20, 0x8b, 0xfa, 0x48, 0x8b, 0xf1, 0x39,
+static constexpr uint32_t WORKER_JOB_WAIT_RVA = 0x1c7b70; ///< FUN_1401c7b70(job, budget): a workers' job's wait
+static constexpr uint8_t WORKER_JOB_WAIT_BYTES[] = {
+        0x40, 0x53, 0x55, 0x56, 0x41, 0x54, 0x41, 0x56, 0x48, 0x83, 0xec, 0x60, 0x48, 0x8b, 0x05, 0xd5,
     };
 static constexpr uint32_t PICK_RVA = 0x1d76e0; ///< FUN_1401d76e0(queues): the job to take an instance of, or null
 static constexpr uint8_t PICK_BYTES[] = {
         0x48, 0x83, 0xec, 0x28, 0x48, 0x83, 0x79, 0x30, 0x00, 0x4c, 0x8b, 0xd1, 0x75, 0x53, 0xb8, 0x03,
-    };
-static constexpr uint32_t DEQUEUE_RVA = 0x1d7680; ///< FUN_1401d7680(queues, job): takes a job off its queue
-static constexpr uint8_t DEQUEUE_BYTES[] = {
-        0x4c, 0x8b, 0x82, 0x88, 0x00, 0x00, 0x00, 0x48, 0x8b, 0x82, 0x90, 0x00, 0x00, 0x00, 0x4c, 0x8b,
     };
 static constexpr uint32_t RUN_RVA = 0x1c89c0; ///< FUN_1401c89c0(_, record, job, instance): runs and reports one
 static constexpr uint8_t RUN_BYTES[] = {
@@ -52,32 +44,22 @@ static constexpr size_t SYSTEM_SEMAPHORE = 0xb0; ///< one token for each job ins
 // a job's fields
 static constexpr size_t JOB_INSTANCES = 0x10; ///< uint32: how many instances it runs as
 static constexpr size_t JOB_TAKEN = 0x9c; ///< uint32: instances taken so far
-/// The priority the game's job wait gives the awaited job on a thread that is not a worker.
-static constexpr int MAIN_PRIORITY = 2;
 /// How deep the main thread may help: a job it runs may itself wait for another.
 static constexpr int MAX_DEPTH = 4;
 
-/// FUN_1401c6420: waits for `job` within `budget` (a game budget; its milliseconds negative: no limit).
+/// FUN_1401c7b70: waits for `job`, one that the workers run, within `budget` (a game budget; its milliseconds negative:
+/// no limit).
 ///
 /// @param job     The job.
 /// @param budget  The budget.
 /// @return Nonzero when the job is done.
-typedef uint64_t JobWait(uint8_t* job, uint32_t* budget);
-/// FUN_1401c6050: raises a job's priority, and its parts'.
-///
-/// @param job       The job.
-/// @param priority  The priority.
-typedef void JobPrioritize(uint8_t* job, int priority);
-/// FUN_1401d76e0: the job whose next instance is to be taken (made current, and running, when it is first picked).
+typedef uint64_t WorkerJobWait(uint8_t* job, uint32_t* budget);
+/// FUN_1401d76e0: the job whose next instance is to be taken: the current one, or the first of the highest queue, which
+/// it takes off the queue and makes current, and running.
 ///
 /// @param queues  The job system's run queues.
 /// @return The job, or nullptr when none is queued.
 typedef uint8_t* JobPick(uint8_t* queues);
-/// FUN_1401d7680: takes a job off its run queue.
-///
-/// @param queues  The run queues.
-/// @param job     The job.
-typedef void JobDequeue(uint8_t* queues, uint8_t* job);
 /// FUN_1401c89c0: runs one instance of a job on the calling thread, as `record`'s thread, and reports it.
 ///
 /// @param unused    Overwritten before it is read.
@@ -97,12 +79,10 @@ typedef bool SemaphoreWait(void* semaphore, uint32_t timeout_ms);
 /// @param count      How many.
 typedef void SemaphoreRelease(void* semaphore, int count);
 
-static JobWait job_wait_detour;
+static WorkerJobWait worker_job_wait_detour;
 
-static JobWait* g_real_wait;
-static JobPrioritize* g_prioritize;
+static WorkerJobWait* g_real_wait;
 static JobPick* g_pick;
-static JobDequeue* g_dequeue;
 static JobRun* g_run;
 static WSModGameLock* g_lock;
 static WSModGameUnlock* g_unlock;
@@ -142,7 +122,7 @@ static int job_state(const uint8_t* job) {
 }
 
 /// Takes the next job instance as the game's helping wait does: a token first, without waiting, then under the lock
-/// the job FUN_1401d76e0 gives, its instance counted (and the job taken off the queues with its last), and the token
+/// the job FUN_1401d76e0 gives, its instance counted (with its last, it is no longer the current job), and the token
 /// given back if there was nothing to take.
 ///
 /// @param system     The job system.
@@ -161,13 +141,7 @@ static uint8_t* take_instance(uint8_t* system, void* semaphore, uint32_t* instan
         const uint32_t now = taken + 1;
         memcpy(job + JOB_TAKEN, &now, sizeof now);
         if (now == u32_at(job + JOB_INSTANCES)) {
-            if (job == wsmod_pointer_at(system + SYSTEM_CURRENT)) {
-                uint8_t* const none = nullptr;
-                memcpy(system + SYSTEM_CURRENT, &none, sizeof none);
-            }
-            else {
-                g_dequeue(system + SYSTEM_QUEUES, job);
-            }
+            wsmod_set_pointer_at(system + SYSTEM_CURRENT, nullptr);
         }
         *instance = taken;
     }
@@ -178,8 +152,8 @@ static uint8_t* take_instance(uint8_t* system, void* semaphore, uint32_t* instan
     return job;
 }
 
-/// The main thread's help with a wait on `job`, still queued: raises its priority as the game's wait does, then runs
-/// job instances (the awaited job's first, as it is now the highest) until it is done or nothing is left to take.
+/// The main thread's help with a wait on `job`, still queued: runs job instances (the awaited job's first, as the
+/// game has raised its priority to the highest before it comes here) until it is done or nothing is left to take.
 ///
 /// @param job  The awaited job.
 static void help(uint8_t* job) {
@@ -199,10 +173,6 @@ static void help(uint8_t* job) {
     if ((uintptr_t)vtable[3] != g_semaphore_wait || (uintptr_t)vtable[2] != g_semaphore_release) {
         return;
     }
-    void* holder = nullptr;
-    g_lock(&holder, system + SYSTEM_LOCK);
-    g_prioritize(job, MAIN_PRIORITY);
-    g_unlock(&holder);
     bool helped = false;
     while (job_state(job) != WSMOD_JOB_DONE) {
         uint32_t instance = 0;
@@ -240,13 +210,13 @@ static void log_counts(const uint64_t now) {
     g_run_ticks = 0;
 }
 
-/// Replacement for the job wait FUN_1401c6420 (see JobWait): on the main thread, for a wait with no time limit on a
-/// job still queued, helps first (help); then the game's wait.
+/// Replacement for the workers' jobs' wait FUN_1401c7b70 (see WorkerJobWait): on the main thread, for a wait with
+/// no time limit on a job still queued, helps first (help); then the game's wait.
 ///
 /// @param job     The job.
 /// @param budget  The game budget.
 /// @return What the game's wait returns.
-static uint64_t job_wait_detour(uint8_t* job, uint32_t* budget) {
+static uint64_t worker_job_wait_detour(uint8_t* job, uint32_t* budget) {
     if (GetCurrentThreadId() != g_main_thread) {
         return g_real_wait(job, budget);
     }
@@ -260,11 +230,8 @@ static uint64_t job_wait_detour(uint8_t* job, uint32_t* budget) {
         log_counts(now);
     }
     int32_t milliseconds;
-    if (budget) {
-        memcpy(&milliseconds, budget, sizeof milliseconds);
-    }
-    if (!g_off_switch.on && budget && milliseconds < 0 && g_depth < MAX_DEPTH &&
-        job_state(job) == WSMOD_JOB_QUEUED) {
+    memcpy(&milliseconds, budget, sizeof milliseconds);
+    if (!g_off_switch.on && milliseconds < 0 && g_depth < MAX_DEPTH && job_state(job) == WSMOD_JOB_QUEUED) {
         g_depth++;
         help(job);
         g_depth--;
@@ -274,10 +241,8 @@ static uint64_t job_wait_detour(uint8_t* job, uint32_t* budget) {
 
 /// Checks the bytes of every function used, finds them and the job system, notes the main thread and hooks the wait.
 bool wsmod_main_help_install(const bool log_counts) {
-    if (!wsmod_game_image_matches(JOB_WAIT_RVA, JOB_WAIT_BYTES, sizeof JOB_WAIT_BYTES) ||
-        !wsmod_game_image_matches(PRIORITY_RVA, PRIORITY_BYTES, sizeof PRIORITY_BYTES) ||
+    if (!wsmod_game_image_matches(WORKER_JOB_WAIT_RVA, WORKER_JOB_WAIT_BYTES, sizeof WORKER_JOB_WAIT_BYTES) ||
         !wsmod_game_image_matches(PICK_RVA, PICK_BYTES, sizeof PICK_BYTES) ||
-        !wsmod_game_image_matches(DEQUEUE_RVA, DEQUEUE_BYTES, sizeof DEQUEUE_BYTES) ||
         !wsmod_game_image_matches(RUN_RVA, RUN_BYTES, sizeof RUN_BYTES) ||
         !wsmod_game_image_matches(WSMOD_GAME_LOCK_RVA, WSMOD_GAME_LOCK_BYTES, sizeof WSMOD_GAME_LOCK_BYTES) ||
         !wsmod_game_image_matches(WSMOD_GAME_UNLOCK_RVA, WSMOD_GAME_UNLOCK_BYTES,
@@ -285,9 +250,7 @@ bool wsmod_main_help_install(const bool log_counts) {
         wsmod_log("job_workers: the job wait's code is not the build this knows; the main thread waits as before");
         return false;
     }
-    g_prioritize = wsmod_game_image_rva_to_ptr(PRIORITY_RVA, 1);
     g_pick = wsmod_game_image_rva_to_ptr(PICK_RVA, 1);
-    g_dequeue = wsmod_game_image_rva_to_ptr(DEQUEUE_RVA, 1);
     g_run = wsmod_game_image_rva_to_ptr(RUN_RVA, 1);
     g_lock = wsmod_game_image_rva_to_ptr(WSMOD_GAME_LOCK_RVA, 1);
     g_unlock = wsmod_game_image_rva_to_ptr(WSMOD_GAME_UNLOCK_RVA, 1);
@@ -304,7 +267,7 @@ bool wsmod_main_help_install(const bool log_counts) {
     if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\main_helps_off")) {
         wsmod_log("job_workers: no off switch for the main thread's help (the path could not be made)");
     }
-    if (!wsmod_hook_install(JOB_WAIT_RVA, (void*)job_wait_detour, (void**)&g_real_wait)) {
+    if (!wsmod_hook_install(WORKER_JOB_WAIT_RVA, (void*)worker_job_wait_detour, (void**)&g_real_wait)) {
         wsmod_log("job_workers: the job wait could not be hooked; the main thread waits as before");
         return false;
     }

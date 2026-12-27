@@ -6,13 +6,18 @@
 // does. Measured standing in a busy city spot: the world update (FUN_1403e85d0) waits ~60 ms of every second of the
 // main thread on its group jobs while they are still queued, not picked up by any worker.
 //
-// This hooks the job wait. On the main thread, for a wait with no time limit on a job still queued, it raises the
-// job's priority as the game's wait does, then does what the game's helping wait does: while the job is not done,
-// it takes a token of the job system's semaphore without waiting (one token for each job instance queued; none left:
+// This hooks the wait of the jobs that the workers run (FUN_1401c7b70 itself), which the job wait ends in once it has
+// raised the priority and the job is no longer held back by others. The game's other kinds of job have a wait of their
+// own there: those only the main thread runs, and those done outside the job system. On the main thread, for a wait
+// with no time limit on a job still queued, it does what the game's helping wait does: while the job is not done, it
+// takes a token of the job system's semaphore without waiting (one token for each job instance queued; none left:
 // every instance is taken, so it stops), takes the next instance under the job system's lock (FUN_1401d76e0, the
-// instance count at +0x9c, the job taken off its queue with its last instance), and runs it with the main thread's
-// record (FUN_1401c89c0, which reports it). Then the game's wait runs as before. A token taken with nothing to pick
-// (only at shutdown) is given back: a worker woken to an empty queue stops for good.
+// instance count at +0x9c, the job no longer the current one with its last instance), and runs it with the main
+// thread's record (FUN_1401c89c0, which reports it). Then the game's wait runs as before. A token taken with nothing
+// to pick (only at shutdown) is given back: a worker woken to an empty queue stops for good.
+//
+// After the awaited job's last instance it may take those of others while that job is not done. Counted while riding
+// and in a city (ten minutes, 2026-12-27): 11 of 4 million instances were another job's, the longest 0.29 ms.
 //
 // The file wsmod\main_helps_off leaves the waits to the game while it exists.
 //

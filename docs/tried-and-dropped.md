@@ -37,6 +37,13 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   and a job's own fields (its work pointer, its state) must not be changed. `job_signals` takes another route: it
   keeps both under the lock and skips `SetEvent` when no thread waits, with a gate kept in unused padding of the
   job's event object.
+- **The main thread helping with jobs that others held back** (2026-12-27, `job_workers`). About 3.5 of the main thread's
+  job waits a frame in a city begin on a job that waits for others (the render queue's merges, `FUN_1407c2470`), 0.8 ms
+  a frame, and `main_help` looked at a job only when the wait began. Helping from the workers' jobs' own wait
+  (`FUN_1401c7b70`), which comes after that, did not help with one such job: when it is queued, no token is left for the
+  main thread, most likely as an idle worker is given it at once. 75.0 FPS against 74.5 (four 21 s windows each way, a
+  tie). The hook stayed there because it is simpler. For the same reason `level_dispatch` cannot be left to `main_help`:
+  with 8 idle threads waiting on a semaphore, the thread that gave it 8 tokens got one back in 0 of 2,000 tries (Wine).
 - **Working out looked-up poses ahead on other threads** (0.1.10 to 0.2.0, removed 2026-12-22). `parallel_poses` took
   the poses the character update looks bones up in off the main thread, up to 340 a frame. They turned out to be worked
   out only to tell how far away a character is; not asking for them does better (`distance_poses`), and left the
