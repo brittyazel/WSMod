@@ -101,8 +101,6 @@ typedef struct {
 
 /// The thread whose batches are being noted (the one running the model pass), or 0.
 static DWORD g_noting_thread;
-/// Whether the pass whose batches are being noted is left unsorted (its RecordedPass's `sorted` is false).
-static bool g_noting_unsorted;
 static BatchCall* g_batches;
 static size_t g_batch_count;
 static size_t g_batch_capacity;
@@ -128,7 +126,7 @@ typedef struct {
     int64_t check_ticks; ///< handlers_known's walk over the pass's items
     int64_t runner_ticks; ///< the game's runner, noting the batches instead of drawing them (its sort included)
     int64_t sort_ticks; ///< the game's sort of the pass, inside the runner
-    uint64_t sorts; ///< calls in which the runner asked for the pass to be sorted (and it was, or was left as it is)
+    uint64_t sorts; ///< calls in which the runner had the pass sorted
     uint64_t batches; ///< batches noted
     uint64_t items; ///< items noted
     int64_t here_ticks; ///< batches drawn here, on the thread that renders (other handlers', and models not recorded)
@@ -727,8 +725,8 @@ static void pieces_add(PassPieces* pieces, const uint32_t site, const int32_t pa
     const uint64_t recorded = n - pieces->unrecorded;
     const int64_t known = pieces->check_ticks + pieces->runner_ticks + pieces->here_ticks + pieces->fork_ticks;
     wsmod_log("parallel_draws: pass %d from 0x%x, a call (%.0f calls/s, %llu drawn as before): %.3f ms; checking its "
-              "handlers %.3f, the game's runner %.3f (%.0f batches of %.0f items noted) of which its sort %.3f (asked "
-              "for in %.0f%% of calls), batches drawn here %.3f "
+              "handlers %.3f, the game's runner %.3f (%.0f batches of %.0f items noted) of which its sort %.3f (in "
+              "%.0f%% of calls), batches drawn here %.3f "
               "(%.0f batches, %.0f items), models recorded and played back %.3f, the rest %.3f", pass, site,
               (double)n * 1000.0 / (double)(elapsed_ms ? elapsed_ms : 1),
               (unsigned long long)pieces->unrecorded, ms_a_call(pieces->total_ticks, n),
@@ -742,27 +740,6 @@ static void pieces_add(PassPieces* pieces, const uint32_t site, const int32_t pa
     const WSModInterval interval = pieces->interval;
     memset(pieces, 0, sizeof *pieces);
     pieces->interval = interval;
-}
-
-/// The render queue's sort (game/render_sort's handler): leaves the list as it is when the runner of a recorded pass
-/// that is not sorted calls it, on the thread noting that pass's batches (the runner still marks the pass sorted).
-/// Every other call is left to the other handlers and the game.
-///
-/// @param context  Unused.
-/// @param list     The pass's item list.
-/// @param sorters  The table of comparisons.
-/// @param sorter   This pass's.
-/// @param pass     A pointer to the pass's number.
-/// @param count    The queue's item count for the pass.
-/// @return True when it leaves the list as it is.
-static bool leave_unsorted(void* context, void* list, void* sorters, void* sorter, void* pass, const int64_t count) {
-    (void)context;
-    (void)list;
-    (void)sorters;
-    (void)sorter;
-    (void)pass;
-    (void)count;
-    return g_noting_thread == GetCurrentThreadId() && g_noting_unsorted;
 }
 
 /// Draws each pass in the runner's place (game/pass_run): for a recorded pass, runs it with the handlers' draws only
@@ -788,11 +765,11 @@ static uint64_t draw_pass(void* queue, const int32_t pass, const uint32_t mask, 
         g_batch_count = 0;
         g_item_count = 0;
         g_noting_thread = GetCurrentThreadId();
-        g_noting_unsorted = !recorded->sorted;
         g_record_buildings = buildings_recordable();
         const int64_t runner_start = g_pieces ? wsmod_clock_ticks() : 0;
         const WSModRenderSortTally sorts_before = wsmod_render_sort_tally();
-        result = wsmod_pass_run_game(queue, pass, mask);
+        result = recorded->sorted ? wsmod_pass_run_game(queue, pass, mask)
+                                  : wsmod_pass_run_game_unsorted(queue, pass, mask);
         if (g_pieces) {
             const WSModRenderSortTally sorts_after = wsmod_render_sort_tally();
             g_pieces->sort_ticks += sorts_after.ticks - sorts_before.ticks;
@@ -829,9 +806,9 @@ static uint64_t draw_pass(void* queue, const int32_t pass, const uint32_t mask, 
     return result;
 }
 
-/// Checks the bytes of the runner, of the sort (game/render_sort) and of each handler's draw.
+/// Checks the bytes of the runner and of each handler's draw.
 bool wsmod_render_queue_known() {
-    if (!wsmod_pass_run_known() || !wsmod_render_sort_known()) {
+    if (!wsmod_pass_run_known()) {
         return false;
     }
     for (size_t i = 0; i < BATCH_KINDS; i++) {
@@ -842,24 +819,22 @@ bool wsmod_render_queue_known() {
     return true;
 }
 
-/// Sets the cost and census flags, registers the sort's handler, then adds each handler's draw to the list.
-bool wsmod_render_queue_install(const bool log_cost, const bool census, WSModHookList* hooks) {
+/// Sets the cost and census flags (the census has the queue's sorts timed), then adds each handler's draw to the list.
+void wsmod_render_queue_install(const bool log_cost, const bool census, WSModHookList* hooks) {
     g_main_cost.on = log_cost;
     g_shadow_cost.on = log_cost;
     g_census = census;
+    if (census && !wsmod_render_sort_time()) {
+        wsmod_log("parallel_draws: the render queue's sort is not timed");
+    }
     (void)wsmod_file_switch_init(&g_buildings_switch, "wsmod\\parallel_buildings_off");
     g_helper = wsmod_game_image_rva_to_ptr(HELPER_POINTER_RVA, sizeof(void*));
     BatchDraw* const detours[BATCH_KINDS] = {
             batch_0_detour, batch_1_detour, batch_2_detour, batch_3_detour, batch_4_detour, batch_5_detour,
         };
-    const WSModRenderSortHandler handler = {.sort = leave_unsorted};
-    if (!wsmod_render_sort_handle(&handler)) {
-        return false;
-    }
     for (size_t i = 0; i < BATCH_KINDS; i++) {
         wsmod_hook_list_add(hooks, BATCH_DRAW_RVAS[i], (void*)detours[i], (void**)&g_real_batch_draws[i]);
     }
-    return true;
 }
 
 /// Hands the passes to draw_pass.

@@ -6,7 +6,6 @@
 #include "game_locks.h"
 
 #include "left_loads.h"
-#include "recorders.h"
 #include "view_array.h"
 
 #include "../../platform/clock.h"
@@ -160,33 +159,14 @@ static ShaderResolve* g_real_shader_resolves[SHADER_RESOLVES];
 
 static atomic_bool g_recording;
 static DWORD g_main_thread; ///< The thread that started the recording (the one that renders).
-/// The recording threads (wsmod_game_locks_add_recording_thread): with the thread that renders, the only ones that
-/// take the lock or leave resolves; the game's own threads (its streaming threads finishing loads) never do. A
-/// recording thread missing from the list would be taken for one of the game's: it would make things without the lock
-/// and wait in the game's loader. So the list has room for every recorder but the main thread's.
-static constexpr size_t RECORDING_THREADS_MAX = WSMOD_MAX_RECORDERS - 1;
-static DWORD g_recording_threads[RECORDING_THREADS_MAX];
-static atomic_size_t g_recording_thread_count;
+/// What the recording threads set their copies with (wsmod_game_locks_set_threads).
+static const WSModRouter* g_router;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static atomic_ulong g_owner; ///< The thread that holds g_lock, or 0.
 static uint32_t g_depth; ///< How many times it has taken it (only that thread reads or writes it).
 static atomic_ullong g_taken;
 static atomic_ullong g_waited;
 static atomic_llong g_wait_ticks;
-
-/// Whether thread `id` is one of the recording threads.
-///
-/// @param id  The thread's id.
-/// @return True if wsmod_game_locks_add_recording_thread listed it.
-static bool is_recording_thread(const DWORD id) {
-    const size_t count = atomic_load_explicit(&g_recording_thread_count, memory_order_acquire);
-    for (size_t i = 0; i < count; i++) {
-        if (g_recording_threads[i] == id) {
-            return true;
-        }
-    }
-    return false;
-}
 
 /// Takes the lock while threads record, on the thread that renders or a recording thread, unless there is nothing to
 /// make; again (one level deeper) when this thread holds it already.
@@ -198,7 +178,7 @@ static bool enter(const bool settled) {
         return false;
     }
     const DWORD self = GetCurrentThreadId();
-    if (self != g_main_thread && !is_recording_thread(self)) {
+    if (self != g_main_thread && !wsmod_router_thread_copy(g_router)) {
         return false; // one of the game's own threads: as without parallel_draws
     }
     if (atomic_load_explicit(&g_owner, memory_order_relaxed) == self) {
@@ -248,7 +228,8 @@ void wsmod_game_locks_set_recording(const bool on) {
 ///
 /// @return True if threads are recording and this is one of them.
 static bool on_recording_thread() {
-    return atomic_load_explicit(&g_recording, memory_order_acquire) && is_recording_thread(GetCurrentThreadId());
+    return atomic_load_explicit(&g_recording, memory_order_acquire) && GetCurrentThreadId() != g_main_thread &&
+        wsmod_router_thread_copy(g_router) != nullptr;
 }
 
 /// The recording threads' pool, whose caller (the thread that renders) takes the shader resolves they hand over.
@@ -256,21 +237,10 @@ static WSModWorkerPool* g_pool;
 /// Set once a hand-over has been logged.
 static atomic_bool g_said_handed;
 
-/// Keeps the pool in g_pool for shader_resolve.
-void wsmod_game_locks_set_pool(WSModWorkerPool* pool) {
+/// Keeps both.
+void wsmod_game_locks_set_threads(const WSModRouter* router, WSModWorkerPool* pool) {
+    g_router = router;
     g_pool = pool;
-}
-
-/// Appends the id to g_recording_threads, or logs that the list is full.
-void wsmod_game_locks_add_recording_thread(const DWORD id) {
-    const size_t count = atomic_load_explicit(&g_recording_thread_count, memory_order_relaxed);
-    if (count >= RECORDING_THREADS_MAX) {
-        wsmod_log("parallel_draws: more recording threads than game_locks can tell apart (%zu); thread %lu is not "
-                  "one of them", count, id);
-        return;
-    }
-    g_recording_threads[count] = id;
-    atomic_store_explicit(&g_recording_thread_count, count + 1, memory_order_release);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

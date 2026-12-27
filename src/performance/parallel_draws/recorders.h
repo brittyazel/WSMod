@@ -2,8 +2,8 @@
 // context, and one fork: share noted calls out, record them, play the command lists back
 //
 // recorders[0] is the main thread's; the others each have a thread that sleeps until a fork wakes it. At a fork the
-// main thread reads the immediate context's state (under the renderer's lock), shares the calls out (work_plan),
-// wakes the threads it needs and records its own share; each recorder gives its deferred context that state,
+// main thread reads the immediate context's state (under the renderer's lock), cuts the calls into pieces
+// (work_plan), wakes the threads it needs and records pieces too; each recorder gives its deferred context that state,
 // refreshes its copy from the game's renderer (renderer_copy), sends the game's calls on its renderer to the copy
 // (router) while it draws its calls, and finishes its command list. The main thread waits for the last one, plays the
 // lists back in order keeping the immediate context's state, adds what the copies' running counts grew by to the
@@ -45,11 +45,9 @@ typedef void WSModRecordRange(size_t first, size_t end);
 
 /// How a fork shares its calls among the recorders.
 typedef enum {
-    /// One run for each recorder, cut beforehand by weight; the lists are played back in order.
-    WSMOD_FORK_SHARES,
-    /// More runs than recorders (pieces), cut beforehand by weight, each in a command list of its own, taken by the
-    /// recorders as they become free and played back in the pieces' order: the calls keep their order, and a recorder
-    /// slowed down (sharing its core) takes fewer pieces instead of holding the others up.
+    /// Runs cut beforehand by weight (pieces), each in a command list of its own, taken by the recorders as they become
+    /// free and played back in the pieces' order: the calls keep their order, and a recorder slowed down (sharing its
+    /// core) takes fewer pieces instead of holding the others up. With few calls, one piece for each recorder.
     WSMOD_FORK_ORDERED_PIECES,
     /// Small runs taken from a shared count into each recorder's one command list, in whatever order they are taken:
     /// only for calls whose order does not matter (the shadow map's depth).
@@ -67,7 +65,7 @@ typedef struct {
     /// when every command list was finished (played back as recorded: when the main thread found the last one done),
     int64_t recorded;
     int64_t end; ///< and when they had been played back.
-    /// Each recorder's calls (in the other ways than SHARES, how many it drew, from 0),
+    /// How many calls each recorder drew (from 0), and their weight,
     WSModWorkRange shares[WSMOD_MAX_RECORDERS];
     int64_t began[WSMOD_MAX_RECORDERS]; ///< when it started recording,
     int64_t ended[WSMOD_MAX_RECORDERS]; ///< and when its command list was finished.
@@ -93,11 +91,11 @@ typedef struct {
 /// Call on the thread that renders to record `count` noted calls on `recorders` recorders and play them back.
 ///
 /// @param count      The calls; at least `recorders`.
-/// @param recorders  How many recorders to share them among (wsmod_work_recorders); at least 1.
+/// @param recorders  How many recorders to share them among (wsmod_work_recorders); at least 2.
 /// @param record     Draws a run of the calls, assuming nothing drawn before its first.
 /// @param weight     Each call's weight for sharing them out (work_plan), or nullptr for every call alike.
 /// @param context    Passed to `weight`.
-/// @param way        How to share the calls out (WSModForkWay); with too few calls for pieces, ORDERED_PIECES shares.
+/// @param way        How to share the calls out.
 /// @param report     Receives what the fork did.
 /// @return False if a command list could not be finished (its draws are lost): the caller gives up.
 [[nodiscard]] bool wsmod_recorders_fork(size_t count, size_t recorders, WSModRecordRange* record,

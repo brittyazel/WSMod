@@ -50,11 +50,6 @@ static void sort_detour(void* list, void* sorters, void* sorter, void* pass, con
     g_tally.ticks += wsmod_clock_ticks() - start;
 }
 
-/// By the sort's first bytes, until the hook is over them.
-bool wsmod_render_sort_known() {
-    return g_installed || wsmod_game_image_matches_pattern(SORT_RVA, SORT_PROLOGUE);
-}
-
 /// Checks the game's code and installs the hook, once.
 ///
 /// @return True if the hook is in place.
@@ -62,7 +57,7 @@ static bool install_hook() {
     if (g_installed) {
         return true;
     }
-    if (!wsmod_render_sort_known()) {
+    if (!wsmod_game_image_matches_pattern(SORT_RVA, SORT_PROLOGUE)) {
         wsmod_log("game/render_sort: the render queue's sort is not where this build expects, nothing hooked");
         return false;
     }
@@ -86,6 +81,11 @@ bool wsmod_render_sort_handle(const WSModRenderSortHandler* handler) {
     }
     g_handlers[g_handler_count++] = *handler;
     return true;
+}
+
+/// Installs the hook if no handler has.
+bool wsmod_render_sort_time() {
+    return install_hook();
 }
 
 /// The calling thread's tally.

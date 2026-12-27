@@ -29,6 +29,7 @@
 #define WSMOD_PARALLEL_DRAWS_GAME_LOCKS_H
 
 #include "lock_cost.h"
+#include "router.h"
 
 #include "../../platform/hook.h"
 #include "../../platform/worker_pool.h"
@@ -69,17 +70,14 @@ typedef struct {
 /// @param out  Receives them.
 void wsmod_game_locks_take_left(WSModLeftCost* out);
 
-/// Call once for each recording thread, before it first records: only those threads, and the thread that renders,
-/// take the lock or leave resolves to the thread that renders; the game's own threads never do.
+/// Call once, before threads first record. A thread that has set its copy with the router is recording: only those, and
+/// the thread that renders, take the lock or leave resolves to the thread that renders; the game's own threads never
+/// do.
 ///
-/// @param id  The thread's id.
-void wsmod_game_locks_add_recording_thread(DWORD id);
-
-/// Call once, with the pool the recording threads belong to: its caller, the thread that renders, takes the shader
-/// resolves they hand over.
-///
-/// @param pool  The pool.
-void wsmod_game_locks_set_pool(WSModWorkerPool* pool);
+/// @param router  The router the recording threads set their copies with.
+/// @param pool    The pool they belong to: its caller, the thread that renders, takes the shader resolves they hand
+///                over.
+void wsmod_game_locks_set_threads(const WSModRouter* router, WSModWorkerPool* pool);
 
 /// Call on the thread that renders after the recording threads have finished (with wsmod_game_locks_set_recording
 /// false): gives the streamed loads that a recording thread found unfinished, and left, the resolve's finishing step

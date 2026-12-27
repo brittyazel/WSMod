@@ -122,7 +122,9 @@ static void check_router(const bool in_expansion) {
     for (size_t slot = 0; slot < SLOTS; slot++) {
         CHECK(reaches(&object, slot, 10, &object));
     }
+    CHECK(wsmod_router_thread_copy(router) == nullptr);
     CHECK(wsmod_router_set_thread_copy(router, &copy));
+    CHECK(wsmod_router_thread_copy(router) == &copy);
     CHECK(reaches(&object, 0, 20, &copy));
     CHECK(reaches(&object, 1, 10, &copy));
     CHECK(reaches(&object, 2, 10, &object));
@@ -138,6 +140,7 @@ static void check_router(const bool in_expansion) {
     CHECK(g_other_thread_right);
 
     CHECK(wsmod_router_set_thread_copy(router, nullptr));
+    CHECK(wsmod_router_thread_copy(router) == nullptr);
     CHECK(reaches(&object, 0, 10, &object));
     CHECK(wsmod_router_uninstall(router, &object));
     CHECK(object.vtable == table + 1);

@@ -61,11 +61,6 @@ typedef struct {
     int64_t ticks; ///< their time, in performance-counter ticks, whoever sorted
 } WSModRenderSortTally;
 
-/// Call to check, before hooking anything, that the render queue's sort is the build this was written for.
-///
-/// @return True if its first bytes are what this build has.
-[[nodiscard]] bool wsmod_render_sort_known();
-
 /// Call from a feature's apply to have a say over every call of the render queue's sort. The first call installs the
 /// hook. The handler is copied, so it can live on the stack. Handlers run in the order they were registered.
 ///
@@ -73,6 +68,11 @@ typedef struct {
 /// @return False if the game's code is not the build this was written for, if the hook cannot be installed, or if
 ///         there are already WSMOD_MAX_RENDER_SORT_HANDLERS handlers. The reason is in the log; the game is untouched.
 [[nodiscard]] bool wsmod_render_sort_handle(const WSModRenderSortHandler* handler);
+
+/// Call from a feature's apply to have the sorts timed (wsmod_render_sort_tally) without a say over them.
+///
+/// @return False if the hook cannot be installed (the reason is in the log): the tally stays zero.
+[[nodiscard]] bool wsmod_render_sort_time();
 
 /// Call to read the calling thread's tally, for example before and after a pass, to time its sort.
 ///

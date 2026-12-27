@@ -11,8 +11,8 @@
 //     places between the runs;
 //   - pass 0 of the shadow map's view (returning to 0x361395): whose result does not depend on the order of its draws
 //     (depth only, the nearest wins), so all its models' and buildings' batches, wherever they are, with the others
-//     drawn here first. It is not sorted either: at the runner's sort (FUN_1407c2470, through game/render_sort, which
-//     other features share) its list is left as it is, which saves the main thread ~1.1 ms a frame in a city.
+//     drawn here first. It is not sorted either (wsmod_pass_run_game_unsorted), which saves the main thread ~1.1 ms a
+//     frame in a city.
 // Otherwise, too few to share out, or when a listener needs the pass on the immediate context, all are drawn here as
 // before. A batch is given the batch before it (its `previous`) only when that was drawn just before it on the same
 // context; otherwise it is drawn as the first of its pass and sets everything. With debug_log_passes every runner
@@ -30,18 +30,16 @@
 
 /// Call once, from the feature's apply, before installing.
 ///
-/// @return False if the runner, the sort or a handler's draw is not the build this knows.
+/// @return False if the runner or a handler's draw is not the build this knows.
 [[nodiscard]] bool wsmod_render_queue_known();
 
-/// Call once, from the feature's apply: registers with the render queue's sort (a handler that acts only inside the
-/// runner's detour, so harmless if the feature's hooks then fail), and adds the handlers' draws to the feature's hooks,
-/// which the feature installs as one.
+/// Call once, from the feature's apply: adds the handlers' draws to the feature's hooks, which the feature installs as
+/// one.
 ///
 /// @param log_cost  debug_log_cost
 /// @param census    debug_log_passes
 /// @param hooks     The feature's hook list.
-/// @return False if the sort cannot be handled (the reason is logged): nothing is added.
-[[nodiscard]] bool wsmod_render_queue_install(bool log_cost, bool census, WSModHookList* hooks);
+void wsmod_render_queue_install(bool log_cost, bool census, WSModHookList* hooks);
 
 /// Call once, from the feature's apply, when those hooks are in place: draws the passes from then on. Without it the
 /// hooks change nothing.

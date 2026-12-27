@@ -68,10 +68,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_state_maps_install(options.debug_log_cost, &hooks);
-    if (!wsmod_render_queue_install(options.debug_log_cost, options.debug_log_passes, &hooks)) {
-        wsmod_log("parallel_draws: the render queue's sort cannot be handled, nothing changed");
-        return;
-    }
+    wsmod_render_queue_install(options.debug_log_cost, options.debug_log_passes, &hooks);
     wsmod_terrain_install(options.debug_log_cost, &hooks);
     if (!wsmod_hook_list_install(&hooks, "parallel_draws")) {
         wsmod_log("parallel_draws: hook failed, the game draws as before");

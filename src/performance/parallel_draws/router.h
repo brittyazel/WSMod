@@ -67,4 +67,10 @@ void wsmod_router_reserve();
 ///         object itself, so a thread that records must not draw.
 bool wsmod_router_set_thread_copy(const WSModRouter* router, void* copy);
 
+/// Call to learn whether the calling thread's calls go to a copy.
+///
+/// @param router  The router.
+/// @return The copy it set (wsmod_router_set_thread_copy), or nullptr.
+[[nodiscard]] void* wsmod_router_thread_copy(const WSModRouter* router);
+
 #endif

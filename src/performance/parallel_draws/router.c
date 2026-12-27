@@ -252,3 +252,8 @@ bool wsmod_router_uninstall(const WSModRouter* router, void* object) {
 bool wsmod_router_set_thread_copy(const WSModRouter* router, void* copy) {
     return TlsSetValue(router->tls, copy) != FALSE;
 }
+
+/// Reads the calling thread's value of that slot.
+void* wsmod_router_thread_copy(const WSModRouter* router) {
+    return TlsGetValue(router->tls);
+}
