@@ -48,7 +48,7 @@ constexpr size_t WSMOD_SCENE_PROJECTION = 0x500;
 /// @return It, or nullptr before there is one.
 [[nodiscard]] const uint8_t* wsmod_world_player();
 
-/// Call to learn where the player stands.
+/// Call to learn where the player stands, or the mount under them.
 ///
 /// @param at  Receives it, in the world.
 /// @return False if there is no player, or it has no model yet.

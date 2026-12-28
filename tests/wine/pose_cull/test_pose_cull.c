@@ -588,15 +588,18 @@ static void test_props() {
 /// @param metres  How far.
 /// @param model   Whether it has a model yet.
 /// @param world   Asked by the world's call; false: by another, as the game's character windows do.
+/// @param riding  Whether it rides: its own place is 0, 0, 0 then, counted from the mount, which is that far.
 /// @return How many times the game worked it out.
-static size_t faces_at(const float metres, const bool model, const bool world) {
+static size_t faces_of(const float metres, const bool model, const bool world, const bool riding) {
     static uint8_t bodies[16][0xc80];
-    static uint8_t models[16][0x100];
+    static uint8_t models[16][0x4c8];
+    static uint8_t mounts[16][0x4c8];
     static size_t next;
     uint8_t* body = bodies[next]; // one not asked about yet
     const float place[3] = {5.0f + metres, 0.0f, 0.0f};
     const float eye[3] = {5.0f, 0.0f, 0.0f};
-    memcpy(models[next] + 0x80, place, sizeof place);
+    memcpy((riding ? mounts : models)[next] + 0x80, place, sizeof place);
+    put_pointer(models[next] + 0x4c0, riding ? mounts[next] : nullptr);
     put_pointer(body + 0x128, model ? models[next] : nullptr);
     memcpy(g_drawing_scene + 0x390, eye, sizeof eye);
     next++;
@@ -618,13 +621,26 @@ static size_t faces_at(const float metres, const bool model, const bool world) {
     return asked_alike;
 }
 
+/// The same for one on foot.
+///
+/// @param metres  How far.
+/// @param model   Whether it has a model yet.
+/// @param world   Asked by the world's call.
+/// @return How many times the game worked it out.
+static size_t faces_at(const float metres, const bool model, const bool world) {
+    return faces_of(metres, model, world, false);
+}
+
 /// A near character's face is worked out every time it is asked for, a far one's when its turn comes: the first time
 /// (as the weight is new), the second (as it is not known yet) and hardly again in the moment this takes. One with no
-/// model, or before there is a world, is taken for near, and so is any that another call asks for.
+/// model, or before there is a world, is taken for near, and so is any that another call asks for. A rider is where the
+/// mount is.
 static void test_faces() {
     CHECK(faces_at(39.0f, true, true) == 100);
     const size_t far_away = faces_at(41.0f, true, true);
     CHECK(far_away >= 2 && far_away <= 4);
+    CHECK(faces_of(39.0f, true, true, true) == 100);
+    CHECK(faces_of(41.0f, true, true, true) <= 4);
     CHECK(faces_at(41.0f, true, false) == 100);
     CHECK(faces_at(41.0f, false, true) == 100);
     put_pointer(g_image + WORLD_RVA, nullptr);

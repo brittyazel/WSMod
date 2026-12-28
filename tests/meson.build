@@ -123,6 +123,7 @@ host_tests = [
      files(src / 'platform/game/lighting_shaders.c', src / 'utils/dxbc.c')],
     ['game/loading_screen', 'platform/game/test_loading_screen.c', files(src / 'platform/game/loading_screen.c')],
     ['game/character_list', 'platform/game/test_character_list.c', files(src / 'platform/game/character_list.c')],
+    ['game/world', 'platform/game/test_world.c', files(src / 'platform/game/world.c')],
     ['sender_tracer/options', 'features/sender_tracer/test_options.c',
      files(src / 'features/sender_tracer/options.c')],
     ['asset_names/right_names', 'fixes/asset_names/test_right_names.c',

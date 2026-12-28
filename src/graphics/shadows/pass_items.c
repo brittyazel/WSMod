@@ -5,15 +5,12 @@
 
 #include "pass_items.h"
 
+#include "../../platform/game/model_layout.h"
 #include "../../platform/game/render_sort.h"
 #include "../../utils/fields.h"
 
 #include <string.h>
 
-/// Where a model keeps the one it is attached to (a pointer; nullptr for a body).
-static constexpr size_t MODEL_PARENT = 0x4c0;
-/// How far up it is followed (2 is the most seen).
-static constexpr int DEEPEST = 8;
 /// Where a handler keeps its renderer.
 static constexpr size_t HANDLER_RENDERER = 0x10;
 
@@ -23,15 +20,9 @@ static constexpr size_t HANDLER_RENDERER = 0x10;
 /// @param model  The item's model.
 /// @return It, or nullptr.
 static const WSModPassItemsModel* wanted(const WSModPassItems* items, const uint8_t* model) {
-    for (int depth = 0; depth < DEEPEST && model; depth++) {
-        const uint8_t* parent = wsmod_pointer_at(model + MODEL_PARENT);
-        if (!parent) {
-            break;
-        }
-        model = parent;
-    }
+    const uint8_t* body = model ? wsmod_model_body(model) : nullptr;
     for (size_t i = 0; i < items->model_count; i++) {
-        if (items->models[i].model == model) {
+        if (items->models[i].model == body) {
             return &items->models[i];
         }
     }

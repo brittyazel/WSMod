@@ -37,13 +37,13 @@ const uint8_t* wsmod_world_player() {
     return unit ? wsmod_pointer_at(unit + UNIT_CHARACTER) : nullptr;
 }
 
-/// Its model's.
+/// Its model's, or its mount's.
 bool wsmod_world_player_place(float at[3]) {
     const uint8_t* player = wsmod_world_player();
     const uint8_t* model = player ? wsmod_pointer_at(player + WSMOD_CHARACTER_MODEL) : nullptr;
     if (!model) {
         return false;
     }
-    memcpy(at, model + WSMOD_MODEL_PLACE, 3 * sizeof at[0]);
+    memcpy(at, wsmod_model_body(model) + WSMOD_MODEL_PLACE, 3 * sizeof at[0]);
     return true;
 }

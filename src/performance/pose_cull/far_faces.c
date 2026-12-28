@@ -68,7 +68,7 @@ static bool is_far(const uint8_t* body) {
     }
     float place[3];
     float eye[3];
-    memcpy(place, model + WSMOD_MODEL_PLACE, sizeof place);
+    memcpy(place, wsmod_model_body(model) + WSMOD_MODEL_PLACE, sizeof place); // (a rider's own is 0, 0, 0)
     memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
     float squared = 0.0f;
     for (int axis = 0; axis < 3; axis++) {
