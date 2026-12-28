@@ -12,8 +12,6 @@
 //                   (work class C_140b5ff20) made in the texture loader
 //   FUN_14019dca0   makes a function job: light for the header and decode jobs when what they depend on is light
 //   FUN_14019e200   reports a job's result: a light job's goes to it
-//   FUN_1402aebb0   the loader's start, and FUN_1402b1ae0, its readiness check: with start_loads_off_main, the start
-//                   runs on a thread of WSMod's and the check waits for it where it may (load_starts)
 // A light function job runs on the pool with the job-system thread record the game's work expects (its current job
 // at +0x08, so the work finds the read it depended on); file reads still run on the stream's queue and the asset
 // threads, and a texture's making on the renderer's loading thread: only their jobs change.
@@ -22,7 +20,8 @@
 // so a header or decode job whose read is light is always made light, or fails like a failed schedule (the loader then
 // gives up that texture) if it cannot be.
 //
-// Experimental, on by default. Turning it off takes a restart: jobs made light stay light.
+// Experimental, on by default. While the file wsmod\texture_jobs_off is there, new loads run on the game's own jobs:
+// what depends on a light job is still made light, so each part of a load ends the way it began (job_choice).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

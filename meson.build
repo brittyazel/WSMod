@@ -106,7 +106,6 @@ platform_sources = files(
 utils_sources = files(
     'src/utils/bc1.c',
     'src/utils/array.c',
-    'src/utils/atomics.c',
     'src/utils/body_box.c',
     'src/utils/byte_pattern.c',
     'src/utils/cmdline.c',
@@ -325,9 +324,8 @@ performance_sources = files(
     'src/performance/script_checks/script_checks.c',
     'src/performance/bone_matrices/bone_matrices.c',
     'src/performance/bone_matrices/bone_matrix.c',
-    'src/performance/texture_jobs/cost_tally.c',
+    'src/performance/texture_jobs/job_choice.c',
     'src/performance/texture_jobs/light_job.c',
-    'src/performance/texture_jobs/load_starts.c',
     'src/performance/texture_jobs/options.c',
     'src/performance/texture_jobs/texture_jobs.c',
     'src/performance/parallel_draws/batches.c',

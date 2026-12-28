@@ -31,7 +31,6 @@ test_common = static_library(
 host_tests = [
     # [name, the test, the modules it tests]
     ['utils/array', 'utils/test_array.c', []],
-    ['utils/atomics', 'utils/test_atomics.c', []],
     ['utils/body_box', 'utils/test_body_box.c', []],
     ['utils/byte_pattern', 'utils/test_byte_pattern.c', []],
     ['utils/cmdline', 'utils/test_cmdline.c', []],
@@ -86,8 +85,8 @@ host_tests = [
      files(src / 'performance/job_signals/options.c')],
     ['job_signals/signal_gate', 'performance/job_signals/test_signal_gate.c',
      files(src / 'performance/job_signals/signal_gate.c')],
-    ['texture_jobs/cost_tally', 'performance/texture_jobs/test_cost_tally.c',
-     files(src / 'performance/texture_jobs/cost_tally.c')],
+    ['texture_jobs/job_choice', 'performance/texture_jobs/test_job_choice.c',
+     files(src / 'performance/texture_jobs/job_choice.c')],
     ['texture_jobs/light_job', 'performance/texture_jobs/test_light_job.c',
      files(src / 'performance/texture_jobs/light_job.c')],
     ['texture_jobs/options', 'performance/texture_jobs/test_options.c',

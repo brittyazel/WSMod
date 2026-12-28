@@ -86,18 +86,27 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
 - **`texture_budget` and `texture_loads`** (2026-12-19). `texture_loads` started the game's texture loads on a
   thread of WSMod's own; it worked, with no gain in frame rate. Both were removed, with their probes. The first-visit
   drop came from the job system's global lock, not from the loads themselves (see
-  [first-visit-stutter.md](first-visit-stutter.md)). `texture_jobs` later moved the load starts off the main thread
-  together with the loader's jobs, which does help.
+  [first-visit-stutter.md](first-visit-stutter.md)). `texture_jobs` keeps the loader's jobs off that lock,
+  which does help.
+- **Moving the load starts off the main thread, a second time** (part of `texture_jobs` from 2026-12-20 to
+  2026-12-27). With the loader's jobs off the lock, starting a load takes the main thread about 25 µs, and handing it
+  to a thread of WSMod's 2 µs. That is 2 ms in a second of riding (80 loads a second) and 5 ms in the city (200): 0.2
+  to 0.5%, and no difference in the frame rate that could be told from chance. In single frames, riding: 0.19 ms at
+  most in 99% of them and 1.86 in the worst, and never the reason for a slow one; at most 94 loads began in one frame.
+  It took 530 lines, a queue and a hook on the loader's readiness check, and had three faults mended. Worth another
+  look only if bursts of a thousand loads a second show in play. Then do not have the game's own readiness check
+  (`FUN_1402b1ae0`) wait on the loader's "being started" field (+0x10): run outside the game, it took one of the 20
+  places for loads under way and never gave it back in 3% of the waits without a limit and 81% of those with 100 ms.
 - **Fewer `texture_jobs` threads, or a lower thread priority for them** (2026-12-20). With 3 threads or 1 instead of
   7 the steady frame rate was the same, and textures arrived later. `SetThreadPriority` succeeds under the Wine
   runner used for testing, but the Linux threads' priorities do not change, so priorities do nothing there. Untested
   on Windows.
 - **Moving the parked texture loads off the main thread** (2026-12-21). The game holds back loads over 20 under way,
-  and begins each later in a readiness check, mostly on the main thread. Measured in one session (Wine, DXVK) with
-  `texture_jobs`' `debug_log_counts`: 371 loads were parked while the world loaded and none in the 5.5 minutes of
-  running after it, with up to 4,900 load starts in 10 seconds. The main thread began 42 left over from the loading,
-  1 ms together. All its readiness checks that may not wait took 0.8 ms in the worst second. Not built. Worth another
-  look if a log from another PC (a slower disk) shows loads parked during play.
+  and begins each later in a readiness check, mostly on the main thread. Measured in one session (Wine, DXVK): 371
+  loads were parked while the world loaded and none in the 5.5 minutes of running after it, with up to 4,900 load
+  starts in 10 seconds. The main thread began 42 left over from the loading, 1 ms together. All its readiness checks
+  that may not wait took 0.8 ms in the worst second. Not built. Worth another look if a log from another PC (a slower
+  disk) shows loads parked during play.
 
 - **Keeping textures the game lets go of, so they need no second load** (2026-12-22, measured, not built). In four
   minutes in and out of a city (Wine, DXVK, eight cores) 85% of 40,348 loads were of a texture loaded before: the game

@@ -5,11 +5,12 @@
 
 #include "texture_jobs.h"
 
+#include "job_choice.h"
 #include "light_job.h"
-#include "load_starts.h"
 #include "options.h"
 
 #include "../../core/job_system.h"
+#include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/job_layout.h"
 #include "../../platform/hook.h"
@@ -98,6 +99,13 @@ typedef void ReportResult(void* job, uint32_t hr, uint64_t index);
 /// @return 0, or a failing HRESULT.
 typedef uint32_t LoaderReadHeader(void* loader);
 
+/// The game's budget helper (FUN_14001c520): how long a wait with a game budget (milliseconds at +0, the start's
+/// performance-counter time at +8) may still last. It marks a used-up budget used up (0 at +0).
+///
+/// @param budget  The budget.
+/// @return -1 for no limit, 0 when used up, else the milliseconds left.
+typedef int32_t BudgetLeft(void* budget);
+
 /// WaitOnAddress, looked up at start-up.
 typedef BOOL WINAPI WaitOnAddressFunction(volatile void* address, void* compare, SIZE_T size, DWORD timeout_ms);
 
@@ -113,7 +121,7 @@ static MakeFunctionJob* g_real_make_function;
 static MakeObjectJob* g_real_make_object;
 static ReportResult* g_real_report;
 static LoaderReadHeader* g_real_loader_read_header;
-static WSModGameBudgetLeft* g_budget_left; ///< FUN_14001c520 (see load_starts.h)
+static BudgetLeft* g_budget_left;
 static WaitOnAddressFunction* g_wait_on_address;
 static WakeByAddressAllFunction* g_wake_by_address_all;
 
@@ -133,6 +141,11 @@ static WSModLightJob* g_queue_first;
 static WSModLightJob* g_queue_last;
 
 static WSModTextureJobsOptions g_options;
+
+/// While this file is there, no load begins on light jobs. Only its own thread looks (watch_loop).
+#define OFF_SWITCH_PATH "wsmod\\texture_jobs_off"
+static WSModFileSwitch g_off_switch;
+static atomic_bool g_off;
 
 /// Freed light jobs' blocks, kept for the next jobs (a lock-free list; HeapAlloc's blocks are 16-byte aligned, as its
 /// entries must be).
@@ -317,6 +330,24 @@ static void refuse(const char* what) {
     }
 }
 
+/// Whether the off switch is on.
+///
+/// @return It.
+static bool jobs_off() {
+    return atomic_load_explicit(&g_off, memory_order_relaxed);
+}
+
+/// What a job the game asks for is to depend on.
+///
+/// @param dependency  The job it runs after, or nullptr.
+/// @return Which kind that is.
+static WSModJobDependency depends_on(const void* dependency) {
+    if (dependency == nullptr) {
+        return WSMOD_DEPENDS_ON_NOTHING;
+    }
+    return wsmod_light_job_is(dependency) ? WSMOD_DEPENDS_ON_LIGHT : WSMOD_DEPENDS_ON_GAMES;
+}
+
 /// Replacement for the function-job maker: the header and decode jobs, when what they depend on is light, become
 /// light jobs; any other job that would depend on a light job fails; everything else is the game's.
 ///
@@ -327,12 +358,15 @@ static void refuse(const char* what) {
 /// @return 0, or a failing HRESULT.
 static uint64_t make_function_detour(const JobDescription* description, const uint64_t options, void* dependency,
                                      void** out) {
-    if (!wsmod_light_job_is(dependency)) {
+    const WSModJobDependency depends = depends_on(dependency);
+    if (depends != WSMOD_DEPENDS_ON_LIGHT) {
+        // no function job begins a load: a header or decode job always runs after a read
         return g_real_make_function(description, options, dependency, out);
     }
     const uintptr_t function = (uintptr_t)description->function;
-    if ((function == g_header_job || function == g_decode_job) && description->call_type == CALL_TYPE_CONTEXT &&
-        description->result_count == 1 && options == 0 && out != nullptr) {
+    const bool known = (function == g_header_job || function == g_decode_job) &&
+        description->call_type == CALL_TYPE_CONTEXT && description->result_count == 1 && options == 0 && out != nullptr;
+    if (wsmod_job_choice(depends, known, jobs_off()) == WSMOD_JOB_LIGHT) {
         WSModLightJob* job = wsmod_light_job_function(description->flags,
                                                       (WSModLightJobFunction*)description->function,
                                                       description->context, description->argument, dependency);
@@ -349,9 +383,9 @@ static uint64_t make_function_detour(const JobDescription* description, const ui
     return FAILED;
 }
 
-/// Replacement for the object-job maker: a texture's making, and a file read made in the texture loader, become
-/// light jobs when what they depend on is light or nothing; any other job that would depend on a light job fails;
-/// everything else is the game's.
+/// Replacement for the object-job maker: a texture's making, and a file read made in the texture loader, become light
+/// jobs when what they depend on is light, or when that is nothing and the off switch is not on; any other job that
+/// would depend on a light job fails; everything else is the game's.
 ///
 /// @param unused1     Passed through.
 /// @param work        Passed through.
@@ -360,24 +394,26 @@ static uint64_t make_function_detour(const JobDescription* description, const ui
 /// @param out         Passed through.
 /// @return 0, or a failing HRESULT.
 static uint64_t make_object_detour(void* unused1, void* work, void* unused3, void* dependency, void** out) {
-    const bool light_dependency = wsmod_light_job_is(dependency);
-    if (work != nullptr && out != nullptr && (dependency == nullptr || light_dependency)) {
+    const WSModJobDependency depends = depends_on(dependency);
+    bool making = false;
+    bool reading = false;
+    if (work != nullptr && out != nullptr && depends != WSMOD_DEPENDS_ON_GAMES) {
         const uintptr_t vtable = *(const uintptr_t*)work;
-        const bool making = vtable == g_make_texture_vtable;
-        const bool reading = vtable == g_file_read_vtable && t_in_loader != 0;
-        if (making || reading) {
-            WSModLightJob* job = wsmod_light_job_object(work, dependency);
-            if (job != nullptr) {
-                *out = job;
-                wsmod_light_job_start(job);
-                if (g_options.debug_log_counts) {
-                    atomic_fetch_add(making ? &g_made_texture : &g_made_read, 1);
-                }
-                return 0;
+        making = vtable == g_make_texture_vtable;
+        reading = vtable == g_file_read_vtable && t_in_loader != 0;
+    }
+    if (wsmod_job_choice(depends, making || reading, jobs_off()) == WSMOD_JOB_LIGHT) {
+        WSModLightJob* job = wsmod_light_job_object(work, dependency);
+        if (job != nullptr) {
+            *out = job;
+            wsmod_light_job_start(job);
+            if (g_options.debug_log_counts) {
+                atomic_fetch_add(making ? &g_made_texture : &g_made_read, 1);
             }
+            return 0;
         }
     }
-    if (light_dependency) {
+    if (depends == WSMOD_DEPENDS_ON_LIGHT) {
         refuse("object");
         return FAILED;
     }
@@ -406,11 +442,9 @@ static void report_detour(void* job, const uint32_t hr, const uint64_t index) {
 /// @param loader  Passed through.
 /// @return What the game's header read returned.
 static uint32_t loader_read_header_detour(void* loader) {
-    const int64_t start = wsmod_load_starts_header_read_begin();
     t_in_loader++;
     const uint32_t result = g_real_loader_read_header(loader);
     t_in_loader--;
-    wsmod_load_starts_header_read_end(loader, start);
     return result;
 }
 
@@ -476,9 +510,6 @@ static DWORD WINAPI log_loop(void* unused) {
                       atomic_exchange(&g_made_read, 0), atomic_exchange(&g_made_header, 0),
                       atomic_exchange(&g_made_decode, 0), atomic_exchange(&g_made_texture, 0),
                       atomic_exchange(&g_refused, 0), (long long)wsmod_light_jobs_live());
-            if (g_options.start_loads_off_main) {
-                wsmod_load_starts_log_counts();
-            }
         }
         if (g_options.debug_check) {
             OldJobs old = {.now = GetTickCount64()};
@@ -496,6 +527,51 @@ static DWORD WINAPI log_loop(void* unused) {
         }
     }
     return 0;
+}
+
+// ---- the off switch -----------------------------------------------------------------------------------------------
+
+/// Looks for the off switch's file.
+///
+/// @return Whether it came or went.
+static bool look_at_switch() {
+    const bool changed = wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
+    if (changed) {
+        atomic_store(&g_off, g_off_switch.on);
+    }
+    return changed;
+}
+
+/// The off switch's thread.
+///
+/// @param unused  Nothing.
+/// @return Nothing: it runs until the game exits.
+static DWORD WINAPI watch_loop(void* unused) {
+    (void)unused;
+    for (;;) {
+        Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
+        if (look_at_switch()) {
+            wsmod_log("texture_jobs: %s", jobs_off()
+                                              ? "off (" OFF_SWITCH_PATH " is there): new loads run on the game's jobs"
+                                              : "on again");
+        }
+    }
+    return 0;
+}
+
+/// Sets the off switch up, looks at it for the first time and starts its thread.
+static void start_switch() {
+    if (!wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH)) {
+        wsmod_log("texture_jobs: no off switch (the path could not be made)");
+        return;
+    }
+    (void)look_at_switch();
+    const HANDLE watcher = CreateThread(nullptr, 0, watch_loop, nullptr, 0, nullptr);
+    if (watcher == nullptr) {
+        wsmod_log("texture_jobs: no thread for the off switch (error %lu)", GetLastError());
+        return;
+    }
+    CloseHandle(watcher);
 }
 
 // ---- start-up -----------------------------------------------------------------------------------------------------
@@ -524,8 +600,7 @@ static bool find_address_waits() {
 
 /// Checks the game's code and the system, starts the pool, then hooks as one the report (acts only on light jobs),
 /// the function-job maker (acts only when the dependency is light), the object-job maker (light makings and light
-/// reads) and the loader's header read. Last, with start_loads_off_main, the load starts (load_starts), which the
-/// light jobs do not need: if they cannot be moved, the rest stays.
+/// reads) and the loader's header read.
 ///
 /// @param settings  The [texture_jobs] section.
 static void apply(const WSModIniSection* settings) {
@@ -581,6 +656,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
 
+    start_switch();
     WSModHookList hooks = {};
     wsmod_hook_list_add(&hooks, REPORT_RESULT_RVA, (void*)report_detour, (void**)&g_real_report);
     wsmod_hook_list_add(&hooks, MAKE_FUNCTION_JOB_RVA, (void*)make_function_detour, (void**)&g_real_make_function);
@@ -600,18 +676,8 @@ static void apply(const WSModIniSection* settings) {
             CloseHandle(logger);
         }
     }
-    bool starts_moved = false;
-    if (g_options.start_loads_off_main) {
-        if (!wsmod_load_starts_known()) {
-            wsmod_log("texture_jobs: the texture loader's start is not the build this knows, the loads are started "
-                "where the game starts them");
-        }
-        else {
-            starts_moved = wsmod_load_starts_install(g_budget_left, g_options.debug_log_counts);
-        }
-    }
     wsmod_log("texture_jobs: the texture loader's jobs run on %u threads of WSMod's own%s", started,
-              starts_moved ? ", and the loads are started on a thread of WSMod's" : "");
+              jobs_off() ? "; off for now (" OFF_SWITCH_PATH " is there)" : "");
 }
 
 /// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.

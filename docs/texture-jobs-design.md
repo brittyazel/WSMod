@@ -45,7 +45,7 @@ Other formats (`.dds`, `.tga`, ...) go straight to step 5 with `FUN_1402b0970`. 
 (`FUN_14029cec0`): at most 20 under way at once (`DAT_140c657a8` against a table at `DAT_140c40660`, by the mode at
 `*DAT_140c63750`). A load over the limit is parked (loader `+0x0c`), and only its readiness check begins it, when it
 asks and there is room again, on the thread that asks and under the loader lock `DAT_140c79b50` (loader `+0x10` is 1
-meanwhile). What begins there is the header read; the file is open already. `debug_log_counts` counts them.
+meanwhile). What begins there is the header read; the file is open already.
 
 ## What the game expects of a job
 
@@ -120,7 +120,7 @@ It never touches the global lock, the game's run queues or the game's dependency
 | Hook | Becomes light when | Else |
 |---|---|---|
 | `FUN_14019dca0` (make and start a function job) | the function is `FUN_1402af030` or `FUN_1402affc0`, and what it depends on is a light job | the game's own |
-| `FUN_14019e010` (make and start an object job) | the work object is `C_140b61fd8` (step 5), or a read request `C_140b5ff20` made while the calling thread is in the texture loader (a thread-local flag set around `FUN_1402aee80` and around the light header job's run) | the game's own |
+| `FUN_14019e010` (make and start an object job) | it depends on nothing (and `texture_jobs_off` is not there) or on a light job, and the work object is `C_140b61fd8` (step 5), or a read request `C_140b5ff20` made while the calling thread is in the texture loader (a thread-local flag set around `FUN_1402aee80` and around the light header job's run) | the game's own |
 | `FUN_14019e200` (report a result) | the job is light: store the result and complete it WSMod's way | the game's |
 
 A light function job is made only when what it depends on is light too, so a chain is either all light or all the
@@ -150,31 +150,10 @@ that is still in its start (a read's cancel, `FUN_1401da6b0`, reads the job its 
 work as starting under its own guard; a cancel that comes then is held back and passed on when the start returns. The
 job holds a reference across the start, since the work may report, and the owner let go, before the start returns.
 
-### Load starts off the main thread (`load_starts`, `start_loads_off_main`)
-
-Added after the first runs. With the jobs light, a load's start (`FUN_1402aebb0`: pick the format, open the archive
-file, make the header's read and job) no longer waits on the lock, but it still costs about 35-60 µs on the thread that
-asks for the texture, nearly always the main one: up to ~490 ms in the 10 s of loading into the world. With
-`start_loads_off_main = yes` (the default) the start is hooked and queued, with a reference on the loader and a copy
-of the name, for one thread of WSMod's, which runs the game's own start; the caller is told "started" at once.
-
-- The loader's readiness check (`FUN_1402b1ae0`, its slot 4) is hooked with it, or neither is: it skips
-  stages that have no job yet,
-  so a never-started loader would read as ready. For a loader still queued it answers "not ready" when the caller may
-  not wait (budget 0, nearly every call), and otherwise runs the start there (or waits for WSMod's thread to finish
-  it), then checks as the game would.
-- A loader the game has let go of before its start ran (only WSMod's reference left) is released, not started.
-- A start that fails ends in the loader's own failure path (`FUN_1402b1940`: error code at `+0x30`, marked done), as a
-  later stage's failure does, instead of being returned to `FUN_140279ed0`.
-- The queue is a ring of 4,096; when full, or on WSMod's own thread, the start runs in place. The file
-  `wsmod\texture_starts_off` puts new starts back on the caller's thread while it exists.
-
-One square run with it: low 48.2 FPS against about 46 without (one run each); every start ran off the main thread.
-
 ## What it does not change
 
 - The order and the code of the work: the same game functions, the same results, the same error handling
-  (`FUN_1402b1940`). Loads start on a thread of WSMod's (`start_loads_off_main`), throttled as the game does; the upload is unchanged.
+  (`FUN_1402b1940`). Loads start where and when the game starts them; the upload is unchanged.
 - The game's other jobs (the scene update, the sorts, everything that is not a texture load).
 - `job_signals`: light jobs have no done event, so its gate never sees them.
 - `parallel_draws`: its `game_locks` wraps the readiness check and keeps recording threads out of the loader; the
@@ -193,8 +172,9 @@ One square run with it: low 48.2 FPS against about 46 without (one run each); ev
 | Reused jobs (what hung the game twice) | texture jobs are never reused: the loader only waits, cancels and releases them (slots 4, 13, 1), never slot 14 |
 | `WaitOnAddress` on Windows | exists from Windows 8 on (not on Windows 7); under Wine it is a futex. If it is missing, the feature turns itself off and says so |
 
-`enabled = no` and a restart turn it off. No file switch turns the jobs off while the game runs (jobs made light stay
-light); `wsmod\texture_starts_off` puts only the load starts back on the main thread.
+`enabled = no` and a restart turn it off. While the game runs, the file `wsmod\texture_jobs_off` has new loads run on the
+game's jobs: what depends on nothing (a read, or the making after a decode) is then the game's, and what depends on a
+light job stays light, so no job ever depends on one of the other kind (`job_choice`).
 
 ## Expected gain
 
@@ -202,6 +182,14 @@ Up to all five jobs of every `.tex` load leave the global lock: up to ~7,000 job
 the earlier counts most of the lock's traffic there (77% of all jobs while the world loads). By the same counts, standing
 in the world it is ~19%. Each job also stops making and closing a system event. How much of that becomes frame rate is
 not known until a run.
+
+Measured 2026-12-27 (Wine, DXVK, eight cores) with `texture_jobs_off` put there and taken away every 3.5 s, on a ride and
+a run through Thayd, 53 windows with it and 52 without: 127.5 FPS against 123.9. Paired with their neighbours, the
+windows without it took 0.19 ms a frame more (95% range -0.05 to 0.48), and the slowest 1% of their frames 0.59 ms more
+(0.03 to 1.22). Starting a load took the main thread about 25 µs with it and 61 without (80 in the city). It loaded 80
+textures a second riding and about 200 in the city; no burst of 1,400 came up. "With it" had the load starts on a
+thread of WSMod's as well, which was taken out afterwards ([tried-and-dropped.md](tried-and-dropped.md)): by the times
+above that part was 0.2 to 0.5% of the main thread.
 
 ## Tests
 

@@ -266,7 +266,8 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   no lock waits in it, so the code came back as part of `texture_jobs` (`start_loads_off_main`, on by default there;
   without the pacing, which was only for the lock). One square run with it (`job_signals` and `texture_jobs`
   on): low 48.2 FPS, against about 46 without it, also one run; every start ran off the main thread, about 490 ms
-  of them in the 10 s of loading in (**measured**, but within what one run each can tell apart).
+  of them in the 10 s of loading in (**measured**, but within what one run each can tell apart). Taken out again on
+  2026-12-27: see [tried-and-dropped.md](tried-and-dropped.md).
 - **The render queue's sort without jobs**: first `queue_sort` inside `parallel_draws` (a stable merge sort over keys
   read once per item, the game's comparison asked only when two keys are equal, so the order is the game's), then,
   until 2026-12-20, in `parallel_sorts` on the shared hook `game/render_sort`. It sorted every list whose comparison is the game's
