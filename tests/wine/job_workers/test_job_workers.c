@@ -29,6 +29,8 @@
 static constexpr uint32_t LIMIT_RVA = 0x1c80d7;
 static constexpr uint32_t HANDOFF_RVA = 0x3109ea;
 static constexpr uint32_t UPDATE_LOOP_RVA = 0x310e70;
+static constexpr uint32_t FAR_LAND_SORT_RVA = 0x370f91;
+static constexpr uint32_t SQUARES_SORT_RVA = 0x3715e4;
 static constexpr uint32_t WORKER_JOB_WAIT_RVA = 0x1c7b70;
 static constexpr uint32_t PICK_RVA = 0x1d76e0;
 static constexpr uint32_t RUN_RVA = 0x1c89c0;
@@ -68,11 +70,33 @@ static const uint8_t HANDOFF_CODE[] = {
     };
 static constexpr size_t HANDOFF_AT = 16;
 
+/// A sort of the land's squares, with the number of pieces (rcx) in rsi as the game has it. Returns WHOLE where the
+/// game calls its list sort, and IN_JOBS where it goes on to cut the list up.
+static const uint8_t SORT_CODE[] = {
+        0x56, // push rsi
+        0x48, 0x89, 0xce, // mov rsi, rcx
+        0x48, 0x83, 0xfe, 0x01, 0x75, 0x10, 0x45, 0x33, 0xc9, 0x49, 0x8b, 0xd2, 0xe8, // the game's
+        0x0c, 0x00, 0x00, 0x00, // (the call's distance, to the function at the end)
+        0xeb, 0x08, // jmp done
+        0x90, 0x90, 0x90,
+        0xb8, 0x02, 0x00, 0x00, 0x00, // pieces: mov eax, IN_JOBS
+        0x5e, // done: pop rsi
+        0xc3, // ret
+        0xb8, 0x01, 0x00, 0x00, 0x00, // mov eax, WHOLE
+        0xc3, // ret
+    };
+static constexpr size_t SORT_AT = 4;
+enum { WHOLE = 1, IN_JOBS = 2 };
+/// Where the two sorts are in g_code.
+static constexpr size_t FAR_LAND_SORT = 0x200;
+static constexpr size_t SQUARES_SORT = 0x280;
+
 typedef uint32_t SizePool(uint32_t logical_cpus);
+typedef uint32_t SortList(uint64_t pieces);
 typedef uint8_t* HandOff(uint8_t* traversal);
 typedef uint64_t WorkerJobWait(uint8_t* job, WSModGameTimeLimit* limit);
 
-static uint8_t* g_code; ///< A page that can run: LIMIT_CODE, and HANDOFF_CODE at 0x100.
+static uint8_t* g_code; ///< A page that can run: LIMIT_CODE, HANDOFF_CODE at 0x100, and SORT_CODE twice.
 static WorkerJobWait* g_detour; ///< What the feature hooked the wait with.
 static bool g_known_build = true; ///< Whether the checks of the code by its bytes pass.
 static bool g_off; ///< The off switch's file is there.
@@ -236,6 +260,10 @@ void* wsmod_game_image_rva_to_ptr(const uint32_t rva, [[maybe_unused]] const siz
             return g_code + LIMIT_AT;
         case HANDOFF_RVA:
             return g_code + 0x100 + HANDOFF_AT;
+        case FAR_LAND_SORT_RVA:
+            return g_code + FAR_LAND_SORT + SORT_AT;
+        case SQUARES_SORT_RVA:
+            return g_code + SQUARES_SORT + SORT_AT;
         case UPDATE_LOOP_RVA:
             return (void*)update_loop;
         case PICK_RVA:
@@ -259,7 +287,8 @@ void* wsmod_game_image_rva_to_ptr(const uint32_t rva, [[maybe_unused]] const siz
 
 /// Compares the code that is here byte for byte; of the other functions, says what the test wants.
 bool wsmod_game_image_matches(const uint32_t rva, const void* bytes, const size_t size) {
-    if (g_known_build && (rva == LIMIT_RVA || rva == HANDOFF_RVA)) {
+    if (g_known_build && (rva == LIMIT_RVA || rva == HANDOFF_RVA || rva == FAR_LAND_SORT_RVA ||
+        rva == SQUARES_SORT_RVA)) {
         return memcmp(wsmod_game_image_rva_to_ptr(rva, size), bytes, size) == 0;
     }
     return g_known_build;
@@ -317,6 +346,8 @@ static void start(const char* settings) {
     char err[256];
     memcpy(g_code, LIMIT_CODE, sizeof LIMIT_CODE);
     memcpy(g_code + 0x100, HANDOFF_CODE, sizeof HANDOFF_CODE);
+    memcpy(g_code + FAR_LAND_SORT, SORT_CODE, sizeof SORT_CODE);
+    memcpy(g_code + SQUARES_SORT, SORT_CODE, sizeof SORT_CODE);
     g_detour = nullptr;
     CHECK(read_options("job_workers", settings, apply, nullptr, err, sizeof err));
 }
@@ -329,6 +360,15 @@ static uint32_t pool_size(const uint32_t logical_cpus) {
     return ((SizePool*)(void*)g_code)(logical_cpus);
 }
 
+/// Sorts a list through the game's code.
+///
+/// @param sort    Which sort: where it is in g_code.
+/// @param pieces  How many pieces the game would cut the list into.
+/// @return WHOLE or IN_JOBS.
+static uint32_t sort_list(const size_t sort, const uint64_t pieces) {
+    return ((SortList*)(void*)(g_code + sort))(pieces);
+}
+
 /// A build it does not know is left as it is, and no count is said.
 static void test_other_build() {
     g_known_build = false;
@@ -339,6 +379,8 @@ static void test_other_build() {
     CHECK(wsmod_job_system_workers() == 0);
     CHECK(pool_size(16) == 16); // the game's own
     CHECK(pool_size(64) == 32);
+    CHECK(sort_list(FAR_LAND_SORT, 1) == WHOLE && sort_list(FAR_LAND_SORT, 2) == IN_JOBS); // the game's own
+    CHECK(sort_list(SQUARES_SORT, 1) == WHOLE && sort_list(SQUARES_SORT, 2) == IN_JOBS);
     g_known_build = true;
 }
 
@@ -377,6 +419,15 @@ static void test_levels() {
     CHECK(strcmp(run_level(1), "u") == 0);
     CHECK(strcmp(run_level(16), "u") == 0);
     CHECK(strcmp(run_level(17), "suw") == 0);
+}
+
+/// Both sorts take every list whole, however many pieces the game would make of it.
+static void test_sorts() {
+    static const uint64_t PIECES[] = {0, 1, 2, 8};
+    for (size_t i = 0; i < sizeof PIECES / sizeof PIECES[0]; i++) {
+        CHECK(sort_list(FAR_LAND_SORT, PIECES[i]) == WHOLE);
+        CHECK(sort_list(SQUARES_SORT, PIECES[i]) == WHOLE);
+    }
 }
 
 /// Makes g_job a queued job, the main thread the only one to run it, and forgets what happened.
@@ -504,6 +555,7 @@ int main() {
     test_other_build();
     test_worker_count();
     test_levels();
+    test_sorts();
     test_help();
     test_no_help();
     test_depth();

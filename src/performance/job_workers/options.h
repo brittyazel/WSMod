@@ -32,7 +32,8 @@ typedef struct {
     "# one lock: with many CPUs they spend much of the frame waiting for each other. This starts fewer. And\n" \
     "# while the workers update the scene's objects, the main thread waits idle: this has it update them too,\n" \
     "# and run itself any job it waits for that no worker has picked up yet. Creating the file\n" \
-    "# wsmod\\main_helps_off in the game folder leaves those waits to the game while it exists.\n"
+    "# wsmod\\main_helps_off in the game folder leaves those waits to the game while it exists. Two sorts that\n" \
+    "# the game cuts up into tiny jobs are done whole instead.\n"
 
 /// The text of the [job_workers] section for a new settings.ini, without the [job_workers] line. It reads back as
 /// the defaults; a test checks that.

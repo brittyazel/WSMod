@@ -567,7 +567,8 @@ test_job_workers = executable(
     'test_job_workers', 'wine/job_workers/test_job_workers.c', 'support/check.c', 'support/options_check.c',
     files(src / 'performance/job_workers/job_workers.c', src / 'performance/job_workers/level_dispatch.c',
           src / 'performance/job_workers/main_help.c', src / 'performance/job_workers/options.c',
-          src / 'performance/job_workers/work_log.c', src / 'core/job_system.c', src / 'platform/clock.c',
+          src / 'performance/job_workers/square_sorts.c', src / 'performance/job_workers/work_log.c',
+          src / 'core/job_system.c', src / 'platform/clock.c',
           src / 'utils/ini.c', src / 'utils/interval.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false

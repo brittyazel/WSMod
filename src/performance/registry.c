@@ -11,7 +11,6 @@
 #include "occlusion_cull/occlusion_cull.h"
 #include "parallel_draws/parallel_draws.h"
 #include "pose_cull/pose_cull.h"
-#include "parallel_sorts/parallel_sorts.h"
 #include "script_checks/script_checks.h"
 #include "texture_jobs/texture_jobs.h"
 
@@ -22,7 +21,6 @@ static const WSModFeature* const FEATURES[] = {
         &wsmod_parallel_draws_feature,
         &wsmod_pose_cull_feature,
         &wsmod_occlusion_cull_feature,
-        &wsmod_parallel_sorts_feature,
         &wsmod_job_signals_feature,
         &wsmod_texture_jobs_feature,
         &wsmod_script_checks_feature,
@@ -35,7 +33,6 @@ static const WSModFeature* const SETTINGS_ORDER[] = {
         &wsmod_parallel_draws_feature,
         &wsmod_pose_cull_feature,
         &wsmod_occlusion_cull_feature,
-        &wsmod_parallel_sorts_feature,
         &wsmod_job_signals_feature,
         &wsmod_texture_jobs_feature,
         &wsmod_script_checks_feature,

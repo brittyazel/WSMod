@@ -2,8 +2,8 @@
 //
 // The one place where the job system sizes its pool of worker threads (FUN_1401c80a0, build 16042) takes the logical
 // CPUs, at most 32. That limit is a number in the game's code: the count wanted is written over it. The code is checked
-// first, so a different build of the game is left alone. The object update's level hand-off (level_dispatch) and the
-// main thread's job waits (main_help) are installed from here too.
+// first, so a different build of the game is left alone. The object update's level hand-off (level_dispatch), the
+// main thread's job waits (main_help) and the sorts of the land's squares (square_sorts) are installed from here too.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -13,6 +13,7 @@
 #include "level_dispatch.h"
 #include "main_help.h"
 #include "options.h"
+#include "square_sorts.h"
 #include "work_log.h"
 
 #include "../../core/job_system.h"
@@ -58,7 +59,7 @@ static void limit_workers(const WSModJobWorkersOptions* options) {
               workers, usual, logical_cpus, cores);
 }
 
-/// Reads the settings, then installs the three parts; each says in the log what it did.
+/// Reads the settings, then installs the four parts; each says in the log what it did.
 ///
 /// @param settings  The [job_workers] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
@@ -73,6 +74,7 @@ static void apply(const WSModIniSection* settings) {
     }
     wsmod_level_dispatch_install();
     wsmod_main_help_install();
+    wsmod_square_sorts_install();
     limit_workers(&options);
 }
 

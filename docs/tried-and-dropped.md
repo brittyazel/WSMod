@@ -80,6 +80,14 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   of it nearly always shows. Plants stand up to 5.5 m high, out of the game's box (the ground and 1 m round it), so
   the box has to be higher; without that, 4 of 24 would have been hidden, with their tips. All the grass the `foliage`
   feature adds at 3x costs about 0.2 ms a frame, so there is little to win. Do not retry for whole squares.
+- **Sorting the render queue without the game's jobs** (2026-12-19 to 2026-12-20, `queue_sort` in `parallel_sorts`).
+  The game sorts each pass's list as jobs (`FUN_1407c2470`). WSMod sorted it on the calling thread by keys read once
+  for each item. While the job system's lock was busy that took a city spot from about 67 to 73 FPS. Once
+  `job_signals` and `texture_jobs` had quietened the lock it lost: 55.7 and 55.5 FPS against 56.0 and 56.8 with the
+  game's sort, and the main thread was on the CPU 80.7% of the time against 74.4%. The comparisons are the cost
+  (materials and textures through virtual calls, about 35,000 a frame), and the game spreads them over workers that
+  have little else to do. Worth another look only if that lock is the limit again. The two sorts that compare a few
+  numbers are another matter: those are done whole (`square_sorts` in `job_workers`).
 
 ## Streaming
 

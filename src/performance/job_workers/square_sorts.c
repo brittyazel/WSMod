@@ -1,9 +1,9 @@
-// parallel_sorts.c - has the game sort the scene's two lists whole (see parallel_sorts.h)
+// square_sorts.c - has the game sort the land's squares whole (see square_sorts.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "parallel_sorts.h"
+#include "square_sorts.h"
 
 #include "../../platform/game/image.h"
 #include "../../platform/log.h"
@@ -30,42 +30,20 @@ static constexpr uint8_t NO_JUMP[] = {0x90, 0x90};
 
 /// Checks both sorts, then takes the jump out of each. With only one of them written the other's list is still cut
 /// up, which does no harm.
-///
-/// @param settings  Not read: the feature has no settings of its own.
-static void apply([[maybe_unused]] const WSModIniSection* settings) {
+void wsmod_square_sorts_install() {
     for (size_t i = 0; i < SORT_COUNT; i++) {
         if (!wsmod_game_image_matches(PIECES_RVAS[i], PIECES_BYTES, sizeof PIECES_BYTES)) {
-            wsmod_log("parallel_sorts: the scene's list sorts are not the build this knows, nothing changed");
+            wsmod_log("job_workers: the sorts of the land's squares are not the build this knows, they are left alone");
             return;
         }
     }
     for (size_t i = 0; i < SORT_COUNT; i++) {
         uint8_t* const pieces = wsmod_game_image_rva_to_ptr(PIECES_RVAS[i], sizeof PIECES_BYTES);
-        if (!wsmod_memory_write_code(pieces + JUMP_OFFSET, NO_JUMP, sizeof NO_JUMP)) {
-            wsmod_log("parallel_sorts: could not write to the scene's list sort at %x, it still uses the game's jobs",
+        if (!pieces || !wsmod_memory_write_code(pieces + JUMP_OFFSET, NO_JUMP, sizeof NO_JUMP)) {
+            wsmod_log("job_workers: could not write to the sort at rva 0x%x, it still uses the game's jobs",
                       PIECES_RVAS[i]);
             return;
         }
     }
-    wsmod_log("parallel_sorts: the scene's two lists are sorted without the game's jobs");
+    wsmod_log("job_workers: the land's squares are sorted without the game's jobs");
 }
-
-/// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
-static const WSModDefaultChange CHANGED_DEFAULTS[] = {
-        {.version = "0.2.0", .key = "enabled", .value = "no"},
-        {},
-    };
-
-const WSModFeature wsmod_parallel_sorts_feature = {
-        .name = "parallel_sorts",
-        .enabled_by_default = true,
-        .description =
-        "# Experimental, on by default. Every frame the game sorts two of the scene's lists by splitting each into\n"
-        "# tiny jobs, and every job waits its turn at one lock that all of the game's threads share. This has the\n"
-        "# game sort them whole, as it does short lists, in the same order, so its threads wait less for each other.\n",
-        .default_settings = nullptr,
-        .diagnostics_settings = nullptr,
-        .keys = nullptr,
-        .changed_defaults = CHANGED_DEFAULTS,
-        .apply = apply,
-    };

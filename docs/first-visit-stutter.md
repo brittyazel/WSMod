@@ -246,9 +246,9 @@ A read-only count of completed jobs by what they run (2026-12-19, `texture_loads
 
 The two list-sort jobs are a parallel merge sort over linked lists that three of the game's sorts use: the render
 queue's (`FUN_1407c2470`, which cuts each pass's list into chunks sorted as jobs and merges them pairwise in a tree of
-jobs built by `FUN_140370c80`), and two sorts of the scene's lists (`FUN_140370f00`, list link at `+0x70`, and
-`FUN_140371550`, link `+0x588`, called from `FUN_140359e70` and `FUN_140362750` with the comparisons `FUN_14038aa00` and
-`FUN_1403838d0`).
+jobs built by `FUN_140370c80`), and two sorts of the scene's lists: the land's squares (`FUN_140371550`, link
+`+0x588`, called from `FUN_140359e70` with the comparison `FUN_1403838d0`) and the pieces of the far land
+(`FUN_140370f00`, link `+0x70`, called from `FUN_140362750` with `FUN_14038aa00`).
 Together they are about 65 tiny jobs a frame, **58% of all the job system's traffic in the world, every frame, calm
 or not**. Textures dominate only while the world loads. The A/B below split it: the render queue's sort is about 735
 jobs a second (about 10 a frame), the two scene-list sorts about 2,800. Earlier work (2026-12-19) found the render
@@ -297,8 +297,8 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   game's in turn): the game's own sort 56.0 and 56.8 FPS against ours 55.7 and 55.5, and the main thread on the
   CPU 74.4% against 80.7% (`queue_sort` and the game's comparison it called took ~73 ms of each second of it).
   With the lock quiet, the game's sort spread over its workers costs the main thread less; `queue_sort` is gone,
-  the scene's lists stay sorted by `parallel_sorts` (since 2026-12-25 by the game's own path for short lists, with
-  no hooks and no off switch).
+  the scene's lists are still sorted whole (since 2026-12-25 by the game's own path for short lists, with no hooks
+  and no off switch, and since 2026-12-28 as `square_sorts` in `job_workers`).
 - **Who waits for the done signals** (probe, 2026-12-19; **measured**). One run, about a minute: the world load and
   about 45 s in the world. Of the done events' signals (all from `FUN_1401c6280`, all under the job lock), **80% had no
   thread waiting**: 231,000 against 57,000. Those cost **about 20 µs each** (85% took 10-50 µs), while a signal with a
@@ -322,10 +322,12 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   off switch `wsmod\job_signals_off` (every signal goes to the system's event again; the gates are kept), ten 30 s
   windows standing in the busy city spot, frame rate from `parallel_draws`' main pass: 54.0 FPS on against 51.4 off
   (+2.6, +5.1%), every on window above both off windows beside it. Kept.
-- **The two scene-list sorts** (built 2026-12-19 in `parallel_sorts`' `scene_sort`; removed and brought back the same day: their comparisons are a few fields, so each list is sorted whole on the calling thread with the game's `FUN_140370b30`, no jobs). Standing in the busy city spot: ~280 sorts a second of 234 items on average (353 at most), 0.016 ms each on the thread that renders (~0.1 ms a frame); ~650,000 neighbouring pairs a window checked, 0 out of order, 0 broken links. With `parallel_sorts` on, the game made ~2,200 jobs a second against ~5,300 off (58% fewer). The on/off frame-rate A/B (five 30 s windows) leaned ~5% towards on but drifted as much as that within the run, so the scene sorts' own share is not measured; with `parallel_sorts` off the frame rate moved only marginally. The comparisons are in fact `FUN_14038aa00` and `FUN_1403838d0` (a few fields each), not `FUN_140354f50`. Before: About 2,800 list-sort jobs a second remain, from `FUN_140370f00` (list link at
-  `+0x70`) and `FUN_140371550` (link `+0x588`), called from `FUN_140359e70` and `FUN_140362750`, with the comparison
-  `FUN_140354f50`. Running the game's own chunk sorts and merges (`FUN_140370b30`, `FUN_140370d30`) on WSMod's
-  fork-join threads would take those off the job system too, with the same order.
+- **The two scene-list sorts** (built 2026-12-19 in `parallel_sorts`). Their comparisons are a few fields, so each list
+  is sorted whole on the calling thread, with no jobs. Standing in the busy city spot: ~280 sorts a second of 234 items
+  on average (353 at most), 0.016 ms each on the thread that renders; ~650,000 neighbouring pairs a window checked, 0
+  out of order. The game made ~2,200 jobs a second against ~5,300 without it (58% fewer). An on/off comparison of the
+  frame rate (five 30 s windows) leaned ~5% towards on but drifted as much as that within the run, so what they are
+  worth in frames is not known. How it is done now: [job-workers.md](job-workers.md).
 - The allocator freeing pages under its lock (`FUN_14018b710`) is a second, smaller lock problem.
 
 ## How the probes were made
