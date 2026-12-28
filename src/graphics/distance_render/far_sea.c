@@ -12,6 +12,7 @@
 #include "sea_squares.h"
 
 #include "../../platform/game/image.h"
+#include "../../platform/game/map_squares.h"
 #include "../../platform/game/scene_view.h"
 #include "../../platform/game/world.h"
 #include "../../platform/hook.h"
@@ -39,6 +40,9 @@ static constexpr size_t SCENE_SEA_LOOK = 0x12c8;
 static constexpr size_t SCENE_UNDER_WATER = 0x10f0;
 static constexpr size_t LOOK_KIND = 0x24;
 
+/// So long new squares of the map wait at most before the sea is worked out with them, in milliseconds.
+static constexpr uint64_t LONGEST_WAIT_MS = 500;
+
 static DrawWater draw_distance_detour;
 static DrawWater draw_surface_detour;
 static DrawWater* g_real_draw_distance;
@@ -47,6 +51,26 @@ static DrawWater* g_real_draw_surface;
 static bool g_made; ///< All is there to draw it with.
 static bool g_on;
 static const uint8_t* g_drawn; ///< The scene in whose picture the far sea is; nullptr: in none.
+
+/// Works out where the sea is, when squares of the map have come or gone or the player is in another. That takes up to
+/// a millisecond, and as the player goes some ten come one after the other, more than two kilometres away: it is done
+/// once all are there, or from time to time.
+///
+/// @param map     The sea.
+/// @param middle  Where the player is, in the world.
+/// @return True if it is another.
+static bool settle(WSModSeaMap* map, const float middle[3]) {
+    static uint64_t last_ms;
+    const uint64_t now_ms = GetTickCount64();
+    if (!wsmod_map_squares_there().all && now_ms - last_ms < LONGEST_WAIT_MS) {
+        return false;
+    }
+    if (!wsmod_sea_map_settle(map, middle[0], middle[2])) {
+        return false;
+    }
+    last_ms = now_ms;
+    return true;
+}
 
 /// Works out how much of each kind of wave there is around, when the sea around is another or its waves are.
 ///
@@ -130,7 +154,7 @@ static uint64_t draw_distance_detour(uint8_t* scene) {
     WSModFarConstants camera = {};
     wsmod_far_camera(scene, &camera);
     WSModSeaMap* map = wsmod_land_ground_sea();
-    const bool settled = wsmod_sea_map_settle(map, camera.middle[0], camera.middle[2]);
+    const bool settled = settle(map, camera.middle);
     if (settled) {
         wsmod_sea_drawing_set_cells(map);
     }

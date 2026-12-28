@@ -18,6 +18,7 @@
 #include "platform/d3d11/predication.h"
 #include "platform/d3d11/textures.h"
 #include "platform/game/image.h"
+#include "platform/game/map_squares.h"
 #include "platform/game/scene_view.h"
 #include "platform/game/world.h"
 #include "platform/hook.h"
@@ -75,6 +76,8 @@ static bool g_bare_had_sea;
 static uint8_t g_marks[MARKS]; ///< Each pixel's.
 static bool g_passed[MARKS]; ///< Whether the last pass drew there.
 static const Thing* g_state;
+static bool g_all_there = true; ///< The squares of the map.
+static int g_uploads; ///< What is where was written anew for the graphics card.
 static uint8_t g_reference;
 
 /// A new stand-in.
@@ -189,6 +192,7 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* c, [[
                                      [[maybe_unused]] UINT part, [[maybe_unused]] const D3D11_BOX* box,
                                      [[maybe_unused]] const void* data, [[maybe_unused]] UINT row,
                                      [[maybe_unused]] UINT slice) {
+    g_uploads++;
 }
 
 /// The game's pictures of the water and its depth, all one here.
@@ -249,6 +253,12 @@ static void STDMETHODCALLTYPE set_depth_state([[maybe_unused]] ID3D11DeviceConte
 }
 
 // what far_sea has of WSMod's own
+
+/// Whether all squares of the map are there, as the test has it.
+WSModSquaresThere wsmod_map_squares_there() {
+    const WSModSquaresThere there = {.known = true, .in_reach = true, .all = g_all_there};
+    return there;
+}
 
 /// The sea of the squares around.
 WSModSeaMap* wsmod_land_ground_sea() {
@@ -479,6 +489,32 @@ static void test_marks() {
     }
 }
 
+/// Has a square of the map come.
+static void put_square() {
+    static WSModSeaSquare cells;
+    const WSModSquare square = {.column = WSMOD_MIDDLE_SQUARE + 4, .row = WSMOD_MIDDLE_SQUARE};
+    wsmod_sea_map_put(wsmod_land_ground_sea(), square, &cells);
+}
+
+/// While more squares are to come the sea is not worked out for each, but once they are there.
+static void test_waits() {
+    g_uploads = 0;
+    g_all_there = false;
+    for (int i = 0; i < 5; i++) {
+        put_square();
+        CHECK(g_distance(g_scene) == 7 && wsmod_far_sea_distance() != nullptr); // drawn as it was
+    }
+    CHECK(g_uploads == 0);
+    g_all_there = true;
+    CHECK(g_distance(g_scene) == 7 && g_uploads == 2); // where it is, and its waves
+    CHECK(g_distance(g_scene) == 7 && g_uploads == 2);
+    // on a long way there are always more to come: then from time to time
+    g_all_there = false;
+    put_square();
+    Sleep(600);
+    CHECK(g_distance(g_scene) == 7 && g_uploads == 4);
+}
+
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -510,5 +546,6 @@ int main() {
     wsmod_far_sea_set(true);
     test_list();
     test_marks();
+    test_waits();
     return check_report();
 }
