@@ -19,22 +19,24 @@ static constexpr size_t ROOM_BOX = 0x20;
 static constexpr size_t ROOM_PROP = 0x08;
 static constexpr size_t PROP_BOX = 0x270;
 
+static bool g_count_only;
 static WSModFileSwitch g_off_switch;
 /// Hidden rooms are left out this frame (set before the render starts, read by its job).
 static atomic_bool g_leaving_out;
 
 /// Its path and how often it is looked for.
-void wsmod_hidden_rooms_init() {
+void wsmod_hidden_rooms_init(const bool count_only) {
+    g_count_only = count_only;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\hide_rooms_off");
 }
 
 /// The switch's change is logged.
-void wsmod_hidden_rooms_frame(const bool culling) {
+void wsmod_hidden_rooms_frame() {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         wsmod_log("occlusion_cull: hide_rooms %s",
                   g_off_switch.on ? "off (buildings behind things are drawn)" : "on again");
     }
-    atomic_store_explicit(&g_leaving_out, culling && !g_off_switch.on, memory_order_relaxed);
+    atomic_store_explicit(&g_leaving_out, !g_count_only && !g_off_switch.on, memory_order_relaxed);
 }
 
 /// The room's box first: most are in sight.

@@ -7,8 +7,8 @@
 
 #include "../../utils/numbers.h"
 
+#include <emmintrin.h>
 #include <float.h>
-#include <xmmintrin.h>
 #include <math.h>
 #include <string.h>
 
@@ -110,64 +110,50 @@ bool wsmod_occlusion_depth_scale(const WSModOcclusionMatrix* view_projection, WS
     return far_metres > 0.0;
 }
 
-/// Turns the depth back into metres with the scale's two numbers; -1 for the far plane (the sky) or nonsense.
-float wsmod_occlusion_metres(const WSModOcclusionDepthScale* scale, const float depth) {
-    const double metres = scale->b / ((double)depth - scale->a);
-    if (!(metres > 0.0) || !isfinite(metres) || metres >= (double)scale->far_metres * 0.999) {
-        return -1.0f;
-    }
-    return (float)metres;
-}
-
 /// Marks the map empty (no levels): it hides nothing.
 void wsmod_occlusion_map_clear(WSModOcclusionMap* map) {
     map->levels = 0;
     map->cells_hit = 0;
 }
 
-/// Works out, once, how a cell of the grid goes to the new camera's clip space: the inverse of the old camera times
-/// the new one, in double precision (going through the world in floats lost the points near the camera: world
-/// coordinates run to thousands of metres and the near plane is 0.1 m, and with the camera standing still a third of
-/// them landed in the wrong cell), and which depth values hold something.
-bool wsmod_occlusion_map_begin(WSModOcclusionMap* map, const WSModOcclusionGrid* grid,
-                               const WSModOcclusionMatrix* view_projection) {
-    wsmod_occlusion_map_clear(map);
-    map->grid = nullptr;
-    const uint32_t width = grid->width;
-    const uint32_t height = grid->height;
-    if (width == 0 || height == 0 || width > WSMOD_OCCLUSION_MAX_WIDTH || height > WSMOD_OCCLUSION_MAX_HEIGHT) {
+/// How a cell of the grid goes to the new camera's clip space. A point t metres ahead of the old camera, seen by it at
+/// (x, y) on the screen (-1 to 1), is at t * (x * across + y * up + ahead) + moved there: the numbers are x, y and w
+/// (how far ahead of the new camera it is).
+typedef struct {
+    float across[3];
+    float up[3];
+    float ahead[3];
+    float moved[3];
+} Move;
+
+/// Works that out once, in double precision: through the world, whose coordinates run to thousands of metres while the
+/// near plane is at 0.1 m, floats put a third of the points in the wrong cell even with the camera standing still. What
+/// comes out goes from one camera to the other, without the world's coordinates, and floats hold it.
+///
+/// @param grid  The grid, with the camera that drew it.
+/// @param now   The camera now.
+/// @param out   Receives it.
+/// @return False if the grid's camera cannot be inverted.
+static bool work_out_move(const WSModOcclusionGrid* grid, const WSModOcclusionMatrix* now, Move* out) {
+    double inverse[16];
+    if (!invert_double(&grid->view_projection, inverse)) {
         return false;
     }
-    // the picture ends in the last column and row
-    if (!(grid->picture_width > (float)(width - 1) && grid->picture_width <= (float)width &&
-          grid->picture_height > (float)(height - 1) && grid->picture_height <= (float)height)) {
-        return false;
-    }
-    map->picture_width = grid->picture_width;
-    map->picture_height = grid->picture_height;
-    if (!invert_double(&grid->view_projection, map->inverse)) {
-        return false;
-    }
-    for (int row = 0; row < 4; row++) {
-        for (int column = 0; column < 4; column++) {
-            double sum = 0.0;
+    static constexpr int COMPONENTS[3] = {0, 1, 3}; // x, y, w
+    for (int i = 0; i < 3; i++) {
+        double column[4]; // of the inverse times the new camera: what x, y, the depth and 1 each add
+        for (int row = 0; row < 4; row++) {
+            column[row] = 0.0;
             for (int k = 0; k < 4; k++) {
-                sum += map->inverse[row * 4 + k] * view_projection->m[k][column];
+                column[row] += inverse[row * 4 + k] * now->m[k][COMPONENTS[i]];
             }
-            map->to_clip[row][column] = sum;
         }
+        // the depth is a + b / t, and the whole is to be multiplied by t
+        out->across[i] = (float)column[0];
+        out->up[i] = (float)column[1];
+        out->ahead[i] = (float)(column[3] + grid->scale.a * column[2]);
+        out->moved[i] = (float)(grid->scale.b * column[2]);
     }
-    // which depths hold something: between the camera and the far plane (the sky). Distance grows with depth when b
-    // is negative (depth 0 near, 1 far) and shrinks with it otherwise; this decides per cell without a division
-    const double a = grid->scale.a;
-    const double b = grid->scale.b;
-    map->farther_is_larger = b < 0.0;
-    const double sky_depth = a + b / ((double)grid->scale.far_metres * 0.999);
-    map->lowest_depth = (float)(map->farther_is_larger ? -INFINITY : sky_depth);
-    map->highest_depth = (float)(map->farther_is_larger ? sky_depth : INFINITY);
-    map->camera_depth = (float)a; // where the distance would be 0 (or infinite): never a real depth
-    map->view_projection = *view_projection;
-    map->grid = grid;
     return true;
 }
 
@@ -177,149 +163,161 @@ bool wsmod_occlusion_map_begin(WSModOcclusionMap* map, const WSModOcclusionGrid*
 /// @param index    The column or row.
 /// @param picture  The picture's width or height, in cells.
 /// @return The middle.
-static double middle_of(const uint32_t index, const double picture) {
-    const double first = index;
-    const double end = first + 1.0 < picture ? first + 1.0 : picture;
-    return (first + end) * 0.5;
+static float middle_of(const uint32_t index, const float picture) {
+    const float first = (float)index;
+    const float end = wsmod_smaller(first + 1.0f, picture);
+    return (first + end) * 0.5f;
 }
 
-/// For each cell of the rows: its farthest point, put back into the world with the camera that drew it and taken to
-/// the new camera's screen. Cells with the sky in them, or that land behind the camera or off the screen, land
-/// nowhere.
-void wsmod_occlusion_map_land_rows(WSModOcclusionMap* map, const uint32_t first, const uint32_t end) {
-    const WSModOcclusionGrid* grid = map->grid;
-    const uint32_t width = grid->width;
-    const uint32_t height = grid->height;
-    const double picture_width = grid->picture_width;
-    const double picture_height = grid->picture_height;
-    const double* inverse = map->inverse;
-    const double (*to_clip)[4] = map->to_clip;
-    const bool farther_is_larger = map->farther_is_larger;
-    const float lowest = map->lowest_depth;
-    const float highest = map->highest_depth;
-    const float camera_depth = map->camera_depth;
-    for (uint32_t row = first; row < end && row < height; row++) {
-        const double ndc_y = 1.0 - middle_of(row, picture_height) / picture_height * 2.0;
-        // the parts of the sums that are the same along the row
-        double row_clip[4];
-        for (int i = 0; i < 4; i++) {
-            row_clip[i] = ndc_y * to_clip[1][i] + to_clip[3][i];
-        }
-        const double row_w = ndc_y * inverse[7] + inverse[15];
-        const float* pair = grid->cells + (size_t)row * width * 2;
-        WSModOcclusionLanded* landed = map->landed + (size_t)row * width;
-        for (uint32_t column = 0; column < width; column++, pair += 2) {
-            landed[column].cell = UINT32_MAX;
-            const float near_end = pair[0];
-            const float far_end = pair[1];
-            // the sky or something unreadable anywhere in the cell: it hides nothing
-            if (!(near_end > lowest && near_end < highest && far_end > lowest && far_end < highest)) {
-                continue;
-            }
-            if (farther_is_larger ? far_end >= camera_depth : near_end <= camera_depth) {
-                continue;
-            }
-            // the cell's farthest point
-            const double depth = farther_is_larger ? far_end : near_end;
-            const double ndc_x = middle_of(column, picture_width) / picture_width * 2.0 - 1.0;
-            // [ndc_x ndc_y depth 1] * inverse gives the world point times its w; the same times to_clip, its clip
-            // position times that w
-            const double world_w = ndc_x * inverse[3] + depth * inverse[11] + row_w;
-            const double clip_x = ndc_x * to_clip[0][0] + depth * to_clip[2][0] + row_clip[0];
-            const double clip_y = ndc_x * to_clip[0][1] + depth * to_clip[2][1] + row_clip[1];
-            const double clip_h = ndc_x * to_clip[0][3] + depth * to_clip[2][3] + row_clip[3];
-            const double clip_w = clip_h / world_w;
-            if (!(clip_w > NEAR_METRES)) {
-                continue;
-            }
-            const double per_h = 1.0 / clip_h;
-            const double screen_x = (clip_x * per_h * 0.5 + 0.5) * picture_width;
-            const double screen_y = (0.5 - clip_y * per_h * 0.5) * picture_height;
-            if (!(screen_x >= 0.0 && screen_x < picture_width && screen_y >= 0.0 && screen_y < picture_height)) {
-                continue;
-            }
-            landed[column].cell = (uint32_t)screen_y * width + (uint32_t)screen_x;
-            landed[column].metres = (float)clip_w;
-        }
-    }
-}
-
-/// Puts the landed cells on the map's first level (each map cell keeping the farthest that landed in it, NAN where
-/// nothing did).
+/// Puts a row of the grid on the map, four cells at a time: each one's farthest point is put back in front of the
+/// camera that drew it, and taken to the new camera's screen; the map's cell there keeps the farthest that lands in it.
+/// Cells with the sky in them, or that land behind the camera or off the screen, land nowhere.
 ///
-/// @param map     The map, every row landed.
-/// @param out     Receives the cells: width * height.
-/// @return How many map cells something landed in.
-static uint32_t place_landed(const WSModOcclusionMap* map, float* out) {
-    const size_t cells = (size_t)map->grid->width * map->grid->height;
-    for (size_t i = 0; i < cells; i++) {
-        out[i] = NAN;
+/// @param grid     The grid, at least four cells wide.
+/// @param move     Where its cells go.
+/// @param middles  Each column's middle on the screen, -1 to 1.
+/// @param row      The row.
+/// @param placed   The map's cells: 0 where nothing landed.
+static void land_row(const WSModOcclusionGrid* grid, const Move* move, const float* middles, const uint32_t row,
+                     float* placed) {
+    const uint32_t width = grid->width;
+    const float* pairs = grid->cells + (size_t)row * width * 2;
+    // metres = b / (depth - a); a is taken off in two parts, as far away the depth is close to it
+    const float camera_depth = (float)grid->scale.a;
+    const __m128 camera = _mm_set1_ps(camera_depth);
+    const __m128 camera_rest = _mm_set1_ps((float)(grid->scale.a - (double)camera_depth));
+    const __m128 scale = _mm_set1_ps((float)grid->scale.b);
+    const __m128 sky = _mm_set1_ps(grid->scale.far_metres * 0.999f);
+    const bool farther_is_larger = grid->scale.b < 0.0;
+    // the parts of x, y and w that are the same along the row
+    const float screen_y = 1.0f - middle_of(row, grid->picture_height) / grid->picture_height * 2.0f;
+    __m128 across[3];
+    __m128 along_row[3];
+    __m128 moved[3];
+    for (int i = 0; i < 3; i++) {
+        across[i] = _mm_set1_ps(move->across[i]);
+        along_row[i] = _mm_set1_ps(screen_y * move->up[i] + move->ahead[i]);
+        moved[i] = _mm_set1_ps(move->moved[i]);
     }
-    uint32_t hit = 0;
-    for (size_t i = 0; i < cells; i++) {
-        const WSModOcclusionLanded* landed = &map->landed[i];
-        if (landed->cell == UINT32_MAX) {
+    const __m128 picture_width = _mm_set1_ps(grid->picture_width);
+    const __m128 picture_height = _mm_set1_ps(grid->picture_height);
+    const __m128 near_limit = _mm_set1_ps(NEAR_METRES);
+    const __m128 half = _mm_set1_ps(0.5f);
+    const __m128 zero = _mm_setzero_ps();
+    for (uint32_t next = 0; next < width; next += 4) {
+        const uint32_t column = next + 4 <= width ? next : width - 4; // (one landed twice changes nothing)
+        const __m128 first_two = _mm_loadu_ps(pairs + (size_t)column * 2);
+        const __m128 last_two = _mm_loadu_ps(pairs + (size_t)column * 2 + 4);
+        const __m128 depth = farther_is_larger ? _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(3, 1, 3, 1))
+                                               : _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(2, 0, 2, 0));
+        const __m128 metres = _mm_div_ps(scale, _mm_sub_ps(_mm_sub_ps(depth, camera), camera_rest));
+        const __m128 screen_x = _mm_loadu_ps(middles + column);
+        __m128 clip[3]; // x, y, w
+        for (int i = 0; i < 3; i++) {
+            const __m128 ray = _mm_add_ps(_mm_mul_ps(screen_x, across[i]), along_row[i]);
+            clip[i] = _mm_add_ps(_mm_mul_ps(metres, ray), moved[i]);
+        }
+        const __m128 per_w = _mm_div_ps(half, clip[2]);
+        const __m128 x = _mm_mul_ps(_mm_add_ps(half, _mm_mul_ps(clip[0], per_w)), picture_width);
+        const __m128 y = _mm_mul_ps(_mm_sub_ps(half, _mm_mul_ps(clip[1], per_w)), picture_height);
+        const __m128 is_something = _mm_and_ps(_mm_cmpgt_ps(metres, zero), _mm_cmplt_ps(metres, sky));
+        const __m128 in_width = _mm_and_ps(_mm_cmpge_ps(x, zero), _mm_cmplt_ps(x, picture_width));
+        const __m128 in_height = _mm_and_ps(_mm_cmpge_ps(y, zero), _mm_cmplt_ps(y, picture_height));
+        const __m128 in_front = _mm_cmpgt_ps(clip[2], near_limit);
+        const __m128 in_picture = _mm_and_ps(in_front, _mm_and_ps(in_width, in_height));
+        const int lands = _mm_movemask_ps(_mm_and_ps(is_something, in_picture));
+        if (lands == 0) {
             continue;
         }
-        float* cell = &out[landed->cell];
-        if (isnan(*cell)) {
-            *cell = landed->metres;
-            hit++;
-        }
-        else if (landed->metres > *cell) {
-            *cell = landed->metres;
+        int32_t to_column[4];
+        int32_t to_row[4];
+        float ahead[4];
+        _mm_storeu_si128((__m128i*)to_column, _mm_cvttps_epi32(x));
+        _mm_storeu_si128((__m128i*)to_row, _mm_cvttps_epi32(y));
+        _mm_storeu_ps(ahead, clip[2]);
+        for (int lane = 0; lane < 4; lane++) {
+            if ((lands >> lane & 1) != 0) {
+                float* cell = &placed[(size_t)to_row[lane] * width + (size_t)to_column[lane]];
+                *cell = wsmod_larger(*cell, ahead[lane]);
+            }
         }
     }
-    return hit;
 }
 
-/// Fills the first level: each cell the farthest of the 3x3 cells around it in `landed` (cells off the grid are left
-/// out), INFINITY if any of them had nothing land in it. In two passes, across then down; `landed` is changed.
+/// Puts every cell of the grid on the map.
 ///
-/// @param landed  What place_landed made: across the rows on the way, so it is changed.
-/// @param width   Its width.
-/// @param height  Its height.
+/// @param grid    The grid, at least four cells wide.
+/// @param move    Where its cells go.
+/// @param placed  The map's cells, all 0: where something lands, how far off it is.
+static void land(const WSModOcclusionGrid* grid, const Move* move, float* placed) {
+    float middles[WSMOD_OCCLUSION_MAX_WIDTH];
+    for (uint32_t column = 0; column < grid->width; column++) {
+        middles[column] = middle_of(column, grid->picture_width) / grid->picture_width * 2.0f - 1.0f;
+    }
+    for (uint32_t row = 0; row < grid->height; row++) {
+        land_row(grid, move, middles, row, placed);
+    }
+}
+
+/// Opens the cells nothing landed in: they, and everything beside them, hide nothing.
+///
+/// @param placed  The map's cells: 0 becomes INFINITY.
+/// @param cells   How many, a multiple of 4.
+/// @return How many something landed in.
+static uint32_t open_empty(float* placed, const size_t cells) {
+    static constexpr uint8_t BITS[16] = {0, 1, 1, 2, 1, 2, 2, 3, 1, 2, 2, 3, 2, 3, 3, 4};
+    const __m128 zero = _mm_setzero_ps();
+    const __m128 open = _mm_set1_ps(INFINITY);
+    size_t hit = 0;
+    for (size_t i = 0; i < cells; i += 4) {
+        const __m128 four = _mm_loadu_ps(placed + i);
+        const __m128 empty = _mm_cmpeq_ps(four, zero);
+        _mm_storeu_ps(placed + i, _mm_or_ps(four, _mm_and_ps(empty, open)));
+        hit += 4u - BITS[_mm_movemask_ps(empty)];
+    }
+    return (uint32_t)hit;
+}
+
+/// Each number the largest of three, place by place.
+///
+/// @param a      The first numbers.
+/// @param b      The second...
+/// @param c      ...and third.
+/// @param count  How many of each.
+/// @param out    Receives them; none of the three.
+static void largest_of_three(const float* a, const float* b, const float* c, const uint32_t count, float* out) {
+    uint32_t i = 0;
+    for (; i + 4 <= count; i += 4) {
+        const __m128 two = _mm_max_ps(_mm_loadu_ps(a + i), _mm_loadu_ps(b + i));
+        _mm_storeu_ps(out + i, _mm_max_ps(two, _mm_loadu_ps(c + i)));
+    }
+    for (; i < count; i++) {
+        out[i] = wsmod_larger(wsmod_larger(a[i], b[i]), c[i]);
+    }
+}
+
+/// Fills the first level: each cell the farthest of the 3x3 cells around it (cells off the grid are left out), so
+/// INFINITY if nothing landed in one of them. Across the rows, then down.
+///
+/// @param placed  The cells as they landed; changed.
+/// @param width   Their width, at least 4.
+/// @param height  Their height.
 /// @param out     Receives the level.
-static void spread_farthest(float* landed, const uint32_t width, const uint32_t height, float* out) {
-    const size_t cells = (size_t)width * height;
-    for (size_t i = 0; i < cells; i++) {
-        if (isnan(landed[i])) {
-            landed[i] = INFINITY; // nothing landed: open, and everything beside it too
-        }
-    }
-    // across: each cell the farthest of itself and its left and right neighbours, into out
+static void spread_farthest(float* placed, const uint32_t width, const uint32_t height, float* out) {
     for (uint32_t row = 0; row < height; row++) {
-        const float* in = landed + (size_t)row * width;
+        const float* in = placed + (size_t)row * width;
         float* across = out + (size_t)row * width;
-        for (uint32_t column = 0; column < width; column++) {
-            float farthest = in[column];
-            if (column > 0 && in[column - 1] > farthest) {
-                farthest = in[column - 1];
-            }
-            if (column + 1 < width && in[column + 1] > farthest) {
-                farthest = in[column + 1];
-            }
-            across[column] = farthest;
-        }
+        across[0] = wsmod_larger(in[0], in[1]);
+        largest_of_three(in, in + 1, in + 2, width - 2, across + 1);
+        across[width - 1] = wsmod_larger(in[width - 2], in[width - 1]);
     }
-    // down: the farthest of the cell above, itself and the one below, from out back into landed, then copied out
     for (uint32_t row = 0; row < height; row++) {
         const float* middle = out + (size_t)row * width;
         const float* above = row > 0 ? middle - width : middle;
         const float* below = row + 1 < height ? middle + width : middle;
-        float* down = landed + (size_t)row * width;
-        for (uint32_t column = 0; column < width; column++) {
-            float farthest = middle[column];
-            if (above[column] > farthest) {
-                farthest = above[column];
-            }
-            if (below[column] > farthest) {
-                farthest = below[column];
-            }
-            down[column] = farthest;
-        }
+        largest_of_three(above, middle, below, width, placed + (size_t)row * width);
     }
-    memcpy(out, landed, cells * sizeof *out);
+    memcpy(out, placed, (size_t)width * height * sizeof *out);
 }
 
 /// Fills a level from the one before: each cell the farthest of the (up to) 2x2 cells it covers.
@@ -332,32 +330,35 @@ static void halve(const float* from, const uint32_t from_width, const uint32_t f
     const uint32_t width = (from_width + 1) / 2;
     const uint32_t height = (from_height + 1) / 2;
     for (uint32_t row = 0; row < height; row++) {
-        for (uint32_t column = 0; column < width; column++) {
-            float farthest = 0.0f;
-            for (uint32_t y = row * 2; y < row * 2 + 2 && y < from_height; y++) {
-                for (uint32_t x = column * 2; x < column * 2 + 2 && x < from_width; x++) {
-                    const float value = from[(size_t)y * from_width + x];
-                    if (value > farthest) {
-                        farthest = value;
-                    }
-                }
-            }
-            out[(size_t)row * width + column] = farthest;
+        const float* upper = from + (size_t)row * 2 * from_width;
+        const float* lower = row * 2 + 1 < from_height ? upper + from_width : upper;
+        float* to = out + (size_t)row * width;
+        uint32_t column = 0;
+        for (; column * 2 + 8 <= from_width; column += 4) {
+            const float* above = upper + (size_t)column * 2;
+            const float* below = lower + (size_t)column * 2;
+            const __m128 left = _mm_max_ps(_mm_loadu_ps(above), _mm_loadu_ps(below));
+            const __m128 right = _mm_max_ps(_mm_loadu_ps(above + 4), _mm_loadu_ps(below + 4));
+            const __m128 even = _mm_shuffle_ps(left, right, _MM_SHUFFLE(2, 0, 2, 0));
+            const __m128 odd = _mm_shuffle_ps(left, right, _MM_SHUFFLE(3, 1, 3, 1));
+            _mm_storeu_ps(to + column, _mm_max_ps(even, odd));
+        }
+        for (; column < width; column++) {
+            const uint32_t first = column * 2;
+            const uint32_t second = first + 1 < from_width ? first + 1 : first;
+            to[column] = wsmod_larger(wsmod_larger(upper[first], upper[second]),
+                                      wsmod_larger(lower[first], lower[second]));
         }
     }
 }
 
-/// Places the landed cells, spreads each cell's farthest over its neighbours, then makes the smaller levels.
-void wsmod_occlusion_map_finish(WSModOcclusionMap* map) {
-    if (!map->grid) {
-        return;
-    }
-    const uint32_t width = map->grid->width;
-    const uint32_t height = map->grid->height;
-    // the levels from the start of storage; the placed points after the largest the levels can take
-    const size_t first_cells = (size_t)width * height;
-    float* placed = map->storage + sizeof map->storage / sizeof map->storage[0] - first_cells;
-    map->cells_hit = place_landed(map, placed);
+/// Makes the levels, from the start of the map's storage.
+///
+/// @param map     The map.
+/// @param placed  The cells as they landed, in the end of its storage; changed.
+/// @param width   Their width.
+/// @param height  Their height.
+static void make_levels(WSModOcclusionMap* map, float* placed, const uint32_t width, const uint32_t height) {
     float* next = map->storage;
     uint32_t level_width = width;
     uint32_t level_height = height;
@@ -381,23 +382,41 @@ void wsmod_occlusion_map_finish(WSModOcclusionMap* map) {
         level_height = (level_height + 1) / 2;
     }
     map->levels = levels;
-    map->grid = nullptr;
 }
 
-/// Begins, lands every row, and finishes, on the calling thread.
+/// Lands the grid's cells, opens the ones left empty, then makes the levels.
 bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid* grid,
                                const WSModOcclusionMatrix* view_projection) {
-    if (!wsmod_occlusion_map_begin(map, grid, view_projection)) {
+    wsmod_occlusion_map_clear(map);
+    const uint32_t width = grid->width;
+    const uint32_t height = grid->height;
+    if (width < 4 || height == 0 || width > WSMOD_OCCLUSION_MAX_WIDTH || height > WSMOD_OCCLUSION_MAX_HEIGHT) {
         return false;
     }
-    wsmod_occlusion_map_land_rows(map, 0, grid->height);
-    wsmod_occlusion_map_finish(map);
+    // the picture ends in the last column and row
+    if (!(grid->picture_width > (float)(width - 1) && grid->picture_width <= (float)width &&
+          grid->picture_height > (float)(height - 1) && grid->picture_height <= (float)height)) {
+        return false;
+    }
+    Move move;
+    if (!work_out_move(grid, view_projection, &move)) {
+        return false;
+    }
+    map->picture_width = grid->picture_width;
+    map->picture_height = grid->picture_height;
+    map->view_projection = *view_projection;
+    const size_t cells = ((size_t)width * height + 3) / 4 * 4; // whole fours: what is over stays empty
+    const size_t room = sizeof map->storage / sizeof map->storage[0];
+    float* placed = map->storage + room - cells;
+    memset(placed, 0, cells * sizeof *placed);
+    land(grid, &move, placed);
+    map->cells_hit = open_empty(placed, cells);
+    make_levels(map, placed, width, height);
     return true;
 }
 
-/// The second half of a box's test: finds the cells the box's screen
-/// extent covers in the first level, climbs levels until it covers at most 2x2, and compares its nearest corner with
-/// the farthest of those cells.
+/// The second half of a box's test: finds the cells the box's screen extent covers in the first level, climbs levels
+/// until it covers at most 2x2, and compares its nearest corner with the farthest of those cells.
 ///
 /// @param map      The map (with levels).
 /// @param nearest  The box's nearest corner's distance in front of the camera (every corner is in front).

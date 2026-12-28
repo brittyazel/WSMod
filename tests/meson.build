@@ -415,7 +415,7 @@ test_scene_view = executable(
           src / 'performance/occlusion_cull/unseen_props.c',
           src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
           src / 'platform/game/scene_view.c', src / 'platform/game/world.c',
-          src / 'utils/body_box.c', src / 'utils/shadow_reach.c'),
+          src / 'utils/body_box.c', src / 'utils/shadow_reach.c', src / 'utils/view_sides.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -473,10 +473,10 @@ test_square_limits = executable(
     build_by_default : false
 )
 
-# the test of how occlusion_cull finds the scene's depth buffer, on stand-in textures
+# the test of how occlusion_cull asks the renderer for the scene's depth buffer, on a stand-in for it
 test_scene_depth = executable(
     'test_scene_depth', 'wine/scene_depth/test_scene_depth.c', 'support/check.c',
-    files(src / 'performance/occlusion_cull/grid_age.c', src / 'performance/occlusion_cull/scene_depth.c'),
+    files(src / 'performance/occlusion_cull/scene_depth.c'),
     include_directories : test_inc,
     build_by_default : false
 )

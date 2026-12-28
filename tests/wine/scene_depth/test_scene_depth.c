@@ -1,8 +1,8 @@
-// test_scene_depth.c - tests of `occlusion_cull`'s `scene_depth`: which depth buffer is taken, also where none is bound
-// before it is wanted, and that every reference is given back
+// test_scene_depth.c - tests of `occlusion_cull`'s `scene_depth`: the way from the game's image to the depth buffer its
+// renderer has set, and that nothing is taken where a step is missing
 //
-// A Windows program, run under Wine by run_wine_test.sh. Its textures only have a description and a reference count,
-// and its views are the addresses of what they show.
+// A Windows program, run under Wine by run_wine_test.sh. The image, the renderer and its depth target are plain memory,
+// and a view is the address of what it shows.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -10,136 +10,53 @@
 #include "support/check.h"
 #include "performance/occlusion_cull/scene_depth.h"
 #include "platform/d3d11/textures.h"
-#include "platform/log.h"
+#include "platform/game/image.h"
 
 #include <stdint.h>
+#include <string.h>
 
-/// A stand-in for a texture.
-typedef struct {
-    ID3D11Texture2D com; ///< First: the texture is this.
-    D3D11_TEXTURE2D_DESC desc;
-    ULONG references;
-} Texture;
+static const uint8_t* g_renderer; ///< What the image holds at PTR_140c65670.
+static bool g_has_image = true;
+static uint8_t g_renderer_memory[0x21e0];
+static uint8_t g_targets[2][0x40]; ///< The nodes of two depth targets.
+static int g_scene; ///< Stand-ins for the textures.
+static int g_portrait;
 
-static unsigned g_logged;
-
-/// Counts the lines.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-    g_logged++;
+/// The one place of the image that is asked for.
+void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
+    CHECK(rva == 0xc65670 && length == sizeof g_renderer);
+    return g_has_image ? (void*)&g_renderer : nullptr;
 }
-
-/// IUnknown's: takes a reference.
-///
-/// @param com  The texture.
-/// @return The count.
-static ULONG STDMETHODCALLTYPE add_reference(ID3D11Texture2D* com) {
-    return ++((Texture*)com)->references;
-}
-
-/// IUnknown's: gives one back.
-///
-/// @param com  The texture.
-/// @return The count.
-static ULONG STDMETHODCALLTYPE release(ID3D11Texture2D* com) {
-    CHECK(((Texture*)com)->references > 0);
-    return --((Texture*)com)->references;
-}
-
-static ID3D11Texture2DVtbl g_methods = {.AddRef = add_reference, .Release = release};
 
 /// A view here is the address of its texture.
-ID3D11Texture2D* wsmod_d3d11_view_texture(ID3D11View* view, D3D11_TEXTURE2D_DESC* desc) {
-    Texture* texture = (Texture*)view;
-    *desc = texture->desc;
-    add_reference(&texture->com);
-    return &texture->com;
+ID3D11Texture2D* wsmod_d3d11_view_texture(ID3D11View* view, [[maybe_unused]] D3D11_TEXTURE2D_DESC* desc) {
+    return (ID3D11Texture2D*)view;
 }
 
-/// Makes a texture.
+/// Stores a pointer.
 ///
-/// @param width   Its width.
-/// @param height  Its height.
-/// @param flags   What it can be bound as.
-/// @return It, with no references.
-static Texture texture(const UINT width, const UINT height, const UINT flags) {
-    const Texture made = {
-            .com = {.lpVtbl = &g_methods},
-            .desc = {.Width = width, .Height = height, .SampleDesc = {.Count = 1}, .BindFlags = flags},
-        };
-    return made;
-}
-
-/// The game binds a depth buffer with a target.
-///
-/// @param depth   The depth buffer.
-/// @param target  The target, or nullptr.
-static void game_binds(Texture* depth, Texture* target) {
-    wsmod_scene_depth_bound((ID3D11DepthStencilView*)depth, (ID3D11RenderTargetView*)target);
+/// @param at       Where.
+/// @param pointer  The pointer.
+static void put_pointer(uint8_t* at, const void* pointer) {
+    memcpy(at, &pointer, sizeof pointer);
 }
 
 /// Runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
-    constexpr UINT DEPTH = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
-    Texture target = texture(3440, 1440, D3D11_BIND_RENDER_TARGET);
-    Texture small_target = texture(860, 360, D3D11_BIND_RENDER_TARGET);
-    Texture scene = texture(3440, 1440, DEPTH);
-    Texture small = texture(860, 360, DEPTH);
-    Texture shadow_map = texture(4096, 4096, DEPTH);
-    Texture unreadable = texture(3440, 1440, D3D11_BIND_DEPTH_STENCIL);
-    Texture other = texture(3440, 1440, DEPTH);
-
-    // bound in time: the largest with a target of its own size
-    wsmod_scene_depth_frame_starts(1000);
-    CHECK(wsmod_scene_depth_texture() == nullptr);
-    game_binds(&shadow_map, nullptr);
-    game_binds(&shadow_map, &target);
-    game_binds(&unreadable, &target);
-    CHECK(wsmod_scene_depth_texture() == nullptr);
-    game_binds(&small, &small_target);
-    CHECK(wsmod_scene_depth_texture() == &small.com);
-    game_binds(&scene, &target);
-    game_binds(&scene, &target);
-    game_binds(&other, &target); // no larger: the first one stays
-    CHECK(wsmod_scene_depth_texture() == &scene.com);
-    wsmod_scene_depth_frame_ends();
-    CHECK(g_logged == 0);
-
-    // every draw recorded: bound only after it was wanted, frame after frame
-    for (uint64_t now_ms = 1007; now_ms < 1050; now_ms += 7) {
-        wsmod_scene_depth_frame_starts(now_ms);
-        CHECK(wsmod_scene_depth_texture() == &scene.com);
-        game_binds(&scene, &target);
-        wsmod_scene_depth_frame_ends();
-    }
-    CHECK(g_logged == 1);
-
-    // this frame's comes before the last one's
-    wsmod_scene_depth_frame_starts(1060);
-    game_binds(&other, &target);
-    CHECK(wsmod_scene_depth_texture() == &other.com);
-    wsmod_scene_depth_frame_ends();
-    CHECK(scene.references == 0);
-
-    // a render without any, then one after a loading screen: nothing old is taken
-    wsmod_scene_depth_frame_starts(1070);
-    wsmod_scene_depth_frame_ends();
-    wsmod_scene_depth_frame_starts(1080);
-    CHECK(wsmod_scene_depth_texture() == nullptr);
-    game_binds(&scene, &target);
-    wsmod_scene_depth_frame_ends();
-    wsmod_scene_depth_frame_starts(5000);
-    CHECK(wsmod_scene_depth_texture() == nullptr);
-    CHECK(scene.references == 0);
-
-    game_binds(&scene, &target);
-    wsmod_scene_depth_frame_ends();
-    wsmod_scene_depth_frame_starts(5010);
-    game_binds(&other, &target);
-    wsmod_scene_depth_forget(); // the device is lost
-    CHECK(wsmod_scene_depth_texture() == nullptr);
-    CHECK(scene.references == 0 && small.references == 0 && shadow_map.references == 0 &&
-        unreadable.references == 0 && other.references == 0 && target.references == 0 && small_target.references == 0);
+    put_pointer(g_targets[0] + 0x20, &g_scene);
+    put_pointer(g_targets[1] + 0x20, &g_portrait);
+    CHECK(!wsmod_scene_depth_now()); // no renderer yet
+    g_renderer = g_renderer_memory;
+    CHECK(!wsmod_scene_depth_now()); // nothing set
+    put_pointer(g_renderer_memory + 0x2198, g_targets[0]);
+    CHECK(wsmod_scene_depth_now() == (ID3D11Texture2D*)&g_scene);
+    put_pointer(g_renderer_memory + 0x2198, g_targets[1]); // the one set now, whatever was before
+    CHECK(wsmod_scene_depth_now() == (ID3D11Texture2D*)&g_portrait);
+    put_pointer(g_targets[1] + 0x20, nullptr); // drawing without depth
+    CHECK(!wsmod_scene_depth_now());
+    g_has_image = false;
+    CHECK(!wsmod_scene_depth_now());
     return check_report();
 }

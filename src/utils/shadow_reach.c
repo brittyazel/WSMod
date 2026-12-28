@@ -7,8 +7,6 @@
 
 #include <math.h>
 
-/// Added to an object's box on every side, in metres.
-static constexpr float BOX_MARGIN = 1.0f;
 /// Added to the distance shadows show to, in metres: it is the last frame's, and it changes with the camera.
 static constexpr float DISTANCE_MARGIN = 5.0f;
 /// A plane is a side of a view along the light if the light runs along it to within this (the sine of the angle).
@@ -72,8 +70,8 @@ bool wsmod_shadow_reach_may_show(const WSModShadowCamera* camera, const float mi
         if (!is_box) {
             return true;
         }
-        grown_min[axis] = min[axis] - BOX_MARGIN;
-        grown_max[axis] = max[axis] + BOX_MARGIN;
+        grown_min[axis] = min[axis] - WSMOD_SHADOW_REACH_MARGIN_M;
+        grown_max[axis] = max[axis] + WSMOD_SHADOW_REACH_MARGIN_M;
     }
     if (camera->distance_m > 0.0f && !comes_near(camera, grown_min, grown_max)) {
         return false;

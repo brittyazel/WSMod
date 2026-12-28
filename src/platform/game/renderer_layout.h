@@ -35,6 +35,11 @@ constexpr size_t WSMOD_RENDERER_LOCK = 0x18e0; ///< its lock: owner thread, coun
 constexpr size_t WSMOD_RENDERER_CBUFFER_OFFSETS = 0x1924; ///< int: constants are bound at offsets
 constexpr size_t WSMOD_RENDERER_CBUFFER_REBIND = 0x1940; ///< int: 0 = unbind a slot before binding it at an offset
 
+/// The depth target set now, whether or not a draw has bound it yet: a node of a list of them
+/// (parallel_draws/offscreen), and in that its ID3D11DepthStencilView*, nullptr for none.
+constexpr size_t WSMOD_RENDERER_DEPTH_TARGET = 0x2198;
+constexpr size_t WSMOD_DEPTH_TARGET_VIEW = 0x20;
+
 /// uint32_t: what has changed since the last draw. Bits 1, 2 and 4: the rasterizer, depth-stencil and blend states.
 constexpr size_t WSMOD_RENDERER_DIRTY = 0x1c08;
 /// The three maps of those states' D3D11 objects, in the order of the bits, each a header of

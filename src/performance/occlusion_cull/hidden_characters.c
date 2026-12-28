@@ -7,15 +7,14 @@
 
 #include "../../platform/files.h"
 #include "../../platform/game/character_list.h"
-#include "../../platform/game/world.h"
 #include "../../platform/log.h"
-#include "../../utils/shadow_reach.h"
+#include "../../utils/view_sides.h"
 
 #include <windows.h>
 
 #include <stdatomic.h>
-#include <string.h>
 
+static bool g_count_only;
 static WSModFileSwitch g_off_switch;
 /// Hidden characters are left out this frame (set before the render starts, read by its job).
 static atomic_bool g_leaving_out;
@@ -24,14 +23,10 @@ static uint64_t g_frames; ///< Since the last log (main thread).
 static atomic_ullong g_listed; ///< Characters in the camera's view...
 static atomic_ullong g_hidden; ///< ...of them, hidden.
 
-/// How much larger than its body a character is taken to be: for what it holds or rides, and for how far it moves
-/// before the depth map shows it.
-static constexpr float MARGIN_M = 2.5f;
-
 /// What the camera sees.
 typedef struct {
     const WSModOcclusionMap* map; ///< The depth map.
-    float planes[6][4]; ///< The whole view's planes. The game listed the characters by a box far too large for them.
+    WSModViewSides sides; ///< The whole view's. The game listed the characters by a box far too large for them.
 } View;
 
 /// Decides about one character, and counts it when hidden: behind things, or beside the view.
@@ -43,9 +38,8 @@ typedef struct {
 /// @return True to leave it out.
 static bool leave_out(void* context, [[maybe_unused]] uint8_t* character, const float min[3], const float max[3]) {
     const View* view = context;
-    constexpr float down[3] = {0.0f, -1.0f, 0.0f}; // (any way will do: the box is not moved)
-    const bool in_view = wsmod_shadow_reach_in_view(view->planes, min, max, down, 0.0f);
-    if (in_view && wsmod_occlusion_map_test(view->map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
+    const bool beside = wsmod_view_box_outside(&view->sides, min, max);
+    if (!beside && wsmod_occlusion_map_test(view->map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
         return false;
     }
     atomic_fetch_add_explicit(&g_hidden, 1, memory_order_relaxed);
@@ -53,25 +47,33 @@ static bool leave_out(void* context, [[maybe_unused]] uint8_t* character, const 
 }
 
 /// Its path and how often it is looked for.
-void wsmod_hidden_characters_init() {
+void wsmod_hidden_characters_init(const bool count_only) {
+    g_count_only = count_only;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\hide_characters_off");
 }
 
 /// The switch's change is logged.
-void wsmod_hidden_characters_frame(const bool culling) {
+void wsmod_hidden_characters_frame() {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         wsmod_log("occlusion_cull: hide_characters %s",
                   g_off_switch.on ? "off (characters behind things are drawn)" : "on again");
     }
     g_frames++;
-    atomic_store_explicit(&g_leaving_out, culling && !g_off_switch.on, memory_order_relaxed);
+    atomic_store_explicit(&g_leaving_out, !g_count_only && !g_off_switch.on, memory_order_relaxed);
 }
 
-/// Walks the list.
+/// Walks the list. The view is the map's camera's: the scene's own planes are narrowed to the doorway while the
+/// camera is in a room.
 void wsmod_hidden_characters_leave_out(uint8_t* scene, const WSModOcclusionMap* map) {
     View view = {.map = map};
-    memcpy(view.planes, scene + WSMOD_SCENE_WHOLE_PLANES, sizeof view.planes);
-    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, MARGIN_M, leave_out, &view);
+    float to_clip[4][4]; // a row for each of x, y, z and w, where the map's matrix has a column
+    for (int row = 0; row < 4; row++) {
+        for (int column = 0; column < 4; column++) {
+            to_clip[row][column] = map->view_projection.m[column][row];
+        }
+    }
+    wsmod_view_sides(to_clip, &view.sides);
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, WSMOD_CHARACTER_REACH_M, leave_out, &view);
     atomic_fetch_add_explicit(&g_listed, result.listed, memory_order_relaxed);
 }
 

@@ -569,6 +569,16 @@ static void test_reuse() {
     CHECK(frame(g_scene) && !g_kept); // no map
 }
 
+/// Sets the depth map's camera to see 2,000 m to the east from a place on, and as far up, down and ahead as there is.
+///
+/// @param west  The least x in view.
+static void see_from(const float west) {
+    memset(&g_map.view_projection, 0, sizeof g_map.view_projection);
+    g_map.view_projection.m[0][0] = 0.001f;
+    g_map.view_projection.m[3][0] = -1.0f - west * 0.001f;
+    g_map.view_projection.m[3][3] = 1.0f;
+}
+
 /// As occlusion_cull does for the camera's list of the world.
 ///
 /// @param scene  The scene.
@@ -600,15 +610,17 @@ static bool hidden_listed(uint8_t* scene) {
 /// The hidden character is left out of the world's list while culling, and not by the switch, when only counting, or of
 /// another scene's.
 static void test_characters() {
-    wsmod_hidden_characters_frame(true);
+    wsmod_hidden_characters_frame();
     CHECK(!hidden_listed(g_scene) && hidden_listed(g_other_scene));
     g_switch_on = true;
-    wsmod_hidden_characters_frame(true);
+    wsmod_hidden_characters_frame();
     CHECK(strstr(g_last_log, "hide_characters off") && hidden_listed(g_scene));
     g_switch_on = false;
-    wsmod_hidden_characters_frame(false);
+    wsmod_hidden_characters_init(true); // only counting
+    wsmod_hidden_characters_frame();
     CHECK(hidden_listed(g_scene));
-    wsmod_hidden_characters_frame(true);
+    wsmod_hidden_characters_init(false);
+    wsmod_hidden_characters_frame();
     CHECK(!hidden_listed(g_scene));
     wsmod_hidden_characters_log();
     CHECK(strstr(g_last_log, "(4 frames): 2.0 characters in view, 1.0 hidden, left out"));
@@ -616,22 +628,19 @@ static void test_characters() {
 
 /// One beside the camera's view is left out as well: the game listed it by a box larger than it is.
 static void test_beside() {
-    wsmod_hidden_characters_frame(true);
-    uint8_t planes[6 * 4 * sizeof(float)];
-    memcpy(planes, g_scene + WSMOD_SCENE_WHOLE_PLANES, sizeof planes);
-    const float past[4] = {-1.0f, 0.0f, 0.0f, 50.0f}; // in view: x of 50 or more
-    memcpy(g_scene + WSMOD_SCENE_WHOLE_PLANES, past, sizeof past);
+    wsmod_hidden_characters_frame();
+    see_from(50.0f);
     g_list_characters(g_scene, &g_map, 0x123456789u, g_image);
     const uint8_t* first;
     memcpy(&first, g_scene + 0x14a8, sizeof first);
     CHECK(!first); // the one in the open is beside the view, the other hidden
-    memcpy(g_scene + WSMOD_SCENE_WHOLE_PLANES, planes, sizeof planes);
+    see_from(-1000.0f);
 }
 
 /// From inside a room the scene's planes are narrowed to the doorway: one in the room, beside the doorway but in the
 /// view, stays (it vanished in full sight), and the hidden one is still left out.
 static void test_in_a_room() {
-    wsmod_hidden_characters_frame(true);
+    wsmod_hidden_characters_frame();
     uint8_t planes[6 * 4 * sizeof(float)];
     memcpy(planes, g_scene + WSMOD_SCENE_PLANES, sizeof planes);
     const float past_the_door[4] = {-1.0f, 0.0f, 0.0f, 50.0f}; // in the doorway: x of 50 or more
@@ -756,7 +765,8 @@ static void test_outdoor_light() {
     put_pointer(g_image + WORLD_RVA, g_world);
 }
 
-/// A room is left out only when its box and its building's prop's are both hidden, while culling and the switch is not on.
+/// A room is left out only when its box and its building's prop's are both hidden, and not when only counting or by the
+/// switch.
 static void test_rooms() {
     static uint8_t room[0x150];
     static uint8_t building[0x500];
@@ -767,8 +777,8 @@ static void test_rooms() {
     memcpy(box, behind, sizeof behind);
     memcpy(building + 0x270, behind, sizeof behind);
     CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box)); // before the first frame
-    wsmod_hidden_rooms_init();
-    wsmod_hidden_rooms_frame(true);
+    wsmod_hidden_rooms_init(false);
+    wsmod_hidden_rooms_frame();
     CHECK(wsmod_hidden_rooms_leave_out(&g_map, box));
     memcpy(building + 0x270, in_front, sizeof in_front);
     CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
@@ -779,13 +789,15 @@ static void test_rooms() {
     put_pointer(room + 0x08, nullptr);
     CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
     put_pointer(room + 0x08, building);
-    wsmod_hidden_rooms_frame(false);
+    wsmod_hidden_rooms_init(true); // only counting
+    wsmod_hidden_rooms_frame();
     CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
+    wsmod_hidden_rooms_init(false);
     g_switch_on = true;
-    wsmod_hidden_rooms_frame(true);
+    wsmod_hidden_rooms_frame();
     CHECK(strstr(g_last_log, "hide_rooms off") && !wsmod_hidden_rooms_leave_out(&g_map, box));
     g_switch_on = false;
-    wsmod_hidden_rooms_frame(true);
+    wsmod_hidden_rooms_frame();
     CHECK(wsmod_hidden_rooms_leave_out(&g_map, box));
 }
 
@@ -811,7 +823,8 @@ int main() {
     // as at start-up: pose_cull watches the shadow map before occlusion_cull checks the code and hooks
     CHECK(wsmod_unseen_props_start(false) && wsmod_scene_view_known());
     CHECK(wsmod_scene_view_handle_boxes(&handler) && wsmod_scene_view_known());
-    wsmod_hidden_characters_init();
+    wsmod_hidden_characters_init(false);
+    see_from(-1000.0f);
     CHECK(wsmod_scene_view_watch_characters(characters_listed) && wsmod_scene_view_known());
     if (!g_box_visible || !g_shadow_render || !g_list_characters) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);

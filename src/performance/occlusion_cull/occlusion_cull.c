@@ -26,11 +26,9 @@
 #include "scene_depth.h"
 #include "unseen_props.h"
 
-#include "../../core/job_system.h"
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
 #include "../../platform/d3d11/hooks.h"
-#include "../../platform/d3d11/textures.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/render_stage.h"
@@ -38,8 +36,6 @@
 #include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
-#include "../../platform/process.h"
-#include "../../platform/worker_pool.h"
 #include "../../utils/interval.h"
 
 #include <windows.h>
@@ -114,15 +110,8 @@ static SiteCounts g_sites[SITE_COUNT];
 static uintptr_t g_site_returns[GAME_SITES];
 
 static WSModOcclusionCullOptions g_options;
-/// The threads that land the map's rows with the main thread, and how many shares a build is split into (the pool's
-/// threads and the main thread; 1 without a pool).
-static WSModWorkerPool* g_pool;
-static size_t g_shares = 1;
 /// wsmod\occlusion_cull_off: nothing culled (and nothing built) while it is there.
 static WSModFileSwitch g_off_switch;
-/// Hidden boxes are answered "not in view" this frame (set before g_active_scene, read after it).
-static atomic_bool g_culling;
-
 /// The scene being tested: the world's, while its main camera renders and the map is up; 0 otherwise. The shadow map
 /// renders the same scene and its prop list returns to the same address, but never inside this window: its render
 /// (FUN_140361040) and the main camera's (FUN_14035fc90) are separate calls on the thread that renders, and each
@@ -133,7 +122,7 @@ static WSModOcclusionMap g_map;
 // the main thread's state (the thread that renders)
 static DWORD g_render_thread;
 static WSModGridWatch g_grid_watch;
-static bool g_in_view; ///< Inside a main-camera render of the world's scene (depth targets are noted).
+static bool g_in_view; ///< Inside a main-camera render of the world's scene (its depth is wanted).
 static ID3D11DeviceContext* g_immediate;
 static bool g_logged_other_thread;
 static WSModDepthReadbackTag g_tag; ///< This render's camera, for the capture.
@@ -194,14 +183,14 @@ static void stamp_kept(const uint8_t* scene, const float* bounds) {
 /// @param site  What is tested.
 /// @param min   The box's smallest corner.
 /// @param max   Its largest corner.
-/// @return True if it is hidden and culling is on.
+/// @return True if it is hidden, and to be left out for it.
 static bool is_hidden(const Site site, const float min[3], const float max[3]) {
     const WSModOcclusionResult result = wsmod_occlusion_map_test(&g_map, min, max);
     if (g_options.debug_log_counts) {
         atomic_fetch_add_explicit(&g_sites[site].in_view, 1, memory_order_relaxed);
         count_result(&g_sites[site], result);
     }
-    return result == WSMOD_OCCLUSION_HIDDEN && atomic_load_explicit(&g_culling, memory_order_relaxed);
+    return result == WSMOD_OCCLUSION_HIDDEN && !g_options.debug_count_only;
 }
 
 /// What other features ask (see WSModBoxHidden).
@@ -266,31 +255,6 @@ static bool leave_out_box([[maybe_unused]] void* context, const uint8_t* scene, 
     return false;
 }
 
-/// Considers the depth view and first render target bound on the immediate context now.
-static void consider_bound_depth() {
-    ID3D11RenderTargetView* target = nullptr;
-    ID3D11DepthStencilView* view = nullptr;
-    ID3D11DeviceContext_OMGetRenderTargets(g_immediate, 1, &target, &view);
-    wsmod_scene_depth_bound(view, target);
-    WSMOD_RELEASE(view);
-    WSMOD_RELEASE(target);
-}
-
-/// Listener: the game binds render targets on the immediate context. During the main camera's render, its depth view
-/// is considered for capture.
-///
-/// @param context  The immediate context.
-/// @param count    How many render targets (or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL).
-/// @param targets  The render targets.
-/// @param depth    The depth-stencil view.
-static void before_set_targets(ID3D11DeviceContext* context, const UINT count, ID3D11RenderTargetView* const* targets,
-                               ID3D11DepthStencilView* depth) {
-    (void)context;
-    if (g_in_view && count != D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL && count > 0 && targets) {
-        wsmod_scene_depth_bound(depth, targets[0]);
-    }
-}
-
 /// Listener: the game made its device. Makes the depth shader.
 ///
 /// @param device     The device.
@@ -305,20 +269,6 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 /// render is left to the game (main_view_detour) and nothing is culled.
 static void device_lost() {
     g_immediate = nullptr;
-    wsmod_scene_depth_forget();
-}
-
-/// One share of the map's rows: a band of about height / g_shares rows (the map is begun; the run waits for every
-/// share before the map is finished).
-///
-/// @param index    Which share, from 0 (the main thread's).
-/// @param context  The map.
-static void land_share(const size_t index, void* context) {
-    WSModOcclusionMap* map = context;
-    const uint32_t height = map->grid->height;
-    const uint32_t first = (uint32_t)((uint64_t)height * index / g_shares);
-    const uint32_t end = (uint32_t)((uint64_t)height * (index + 1) / g_shares);
-    wsmod_occlusion_map_land_rows(map, first, end);
 }
 
 /// Once a view's characters are listed: leaves the hidden ones out of the camera's, while the map is up.
@@ -349,18 +299,10 @@ static void build_map(const WSModOcclusionMatrix* camera) {
         return;
     }
     const int64_t start = wsmod_clock_ticks();
-    if (!wsmod_occlusion_map_begin(&g_map, &grid, camera)) {
+    if (!wsmod_occlusion_map_build(&g_map, &grid, camera)) {
         g_log_no_grid++;
         return;
     }
-    // the rows in bands, one a share: the main thread's and the pool's (each writes only its own rows' entries)
-    if (g_pool && g_shares > 1) {
-        wsmod_worker_pool_run(g_pool, g_shares, land_share, &g_map);
-    }
-    else {
-        wsmod_occlusion_map_land_rows(&g_map, 0, grid.height);
-    }
-    wsmod_occlusion_map_finish(&g_map);
     g_log_build_ticks += wsmod_clock_ticks() - start;
     g_log_mapped++;
     g_log_grid_age += now - tag.ms;
@@ -446,12 +388,11 @@ static void log_counts() {
     g_log_other_scenes = 0;
 }
 
-/// Captures this render's depth buffer (the largest bound so far with a render target of its own size) for a later
-/// frame, tagged with this render's camera, and counts how it went.
+/// Captures the depth buffer the game draws into for a later frame, tagged with this render's camera, and counts how it
+/// went.
 static void capture_depth() {
     g_captured = true;
-    consider_bound_depth();
-    ID3D11Texture2D* depth = wsmod_scene_depth_texture();
+    ID3D11Texture2D* depth = wsmod_scene_depth_now();
     if (!depth) {
         g_log_no_depth++;
         return;
@@ -459,6 +400,7 @@ static void capture_depth() {
     if (g_have_camera) {
         g_log_captures[wsmod_depth_readback_capture(depth, &g_tag)]++;
     }
+    WSMOD_RELEASE(depth);
 }
 
 /// The main pass has drawn the G-buffer, and nothing see-through yet: during the world's scene, on the thread that
@@ -533,20 +475,16 @@ static uint64_t main_view_detour(uint8_t* scene) {
         g_log_no_camera++;
     }
     watch_grid(now);
-    const bool culling = !g_options.debug_count_only;
-    atomic_store_explicit(&g_culling, culling, memory_order_relaxed);
-    wsmod_hidden_rooms_frame(culling);
+    wsmod_hidden_rooms_frame();
     if (g_options.hide_characters) {
-        wsmod_hidden_characters_frame(culling);
+        wsmod_hidden_characters_frame();
     }
     if (g_map.levels != 0) {
         atomic_store_explicit(&g_active_scene, (uintptr_t)scene, memory_order_release);
     }
-    // note the depth buffer: the one bound now, and those bound while the game renders; the stage-1 call captures it
+    // the stage-1 call captures the depth
     g_in_view = true;
     g_captured = false;
-    wsmod_scene_depth_frame_starts(now);
-    consider_bound_depth();
     const uint64_t result = g_real_main_view(scene);
     g_in_view = false;
     // the game has waited for its jobs: no test is under way any more
@@ -554,7 +492,6 @@ static uint64_t main_view_detour(uint8_t* scene) {
     if (!g_captured) {
         g_log_no_stage++; // nothing captured: later depth could hold see-through things
     }
-    wsmod_scene_depth_frame_ends();
     if (g_options.debug_log_counts) {
         log_counts();
     }
@@ -564,7 +501,6 @@ static uint64_t main_view_detour(uint8_t* scene) {
 static const WSModD3D11Listener LISTENER = {
         .device_made = device_made,
         .device_lost = device_lost,
-        .before_set_targets = before_set_targets,
     };
 
 /// Checks the game's code, listens to the device, then hooks the stage step, the main camera's render and the box
@@ -593,11 +529,6 @@ static void apply(const WSModIniSection* settings) {
     g_site_returns[SITE_FAR_LAND] = base + FAR_LAND_CALL_RVA + CALL_LENGTH;
     g_site_returns[SITE_ROOMS] = base + ROOMS_CALL_RVA + CALL_LENGTH;
     g_options = options;
-    // the main thread counted: it builds the first share of the map's rows
-    const uint32_t threads = wsmod_job_system_threads(options.threads_auto, options.threads,
-                                                      wsmod_process_logical_cpus()) - 1;
-    g_pool = threads > 0 ? wsmod_worker_pool_create(threads, "occlusion_cull map") : nullptr;
-    g_shares = g_pool ? wsmod_worker_pool_threads(g_pool) + 1 : 1;
     g_next_log = GetTickCount64() + WSMOD_LOG_INTERVAL_MS;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\occlusion_cull_off");
     if (!wsmod_d3d11_listen("occlusion_cull", &LISTENER)) {
@@ -616,14 +547,13 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("occlusion_cull: hook failed, nothing culled");
         return;
     }
-    wsmod_hidden_rooms_init(); // (nothing is left out before the first wsmod_hidden_rooms_frame)
+    wsmod_hidden_rooms_init(options.debug_count_only); // (nothing is left out before the first ..._frame)
     wsmod_scene_view_set_box_hidden(box_hidden);
-    wsmod_log("occlusion_cull: %s props, buildings, terrain tiles and far land an earlier frame's depth hides, the map "
-              "built by the main thread and %zu more%s",
-              options.debug_count_only ? "counting (not culling) the" : "culling the", g_shares - 1,
+    wsmod_log("occlusion_cull: %s props, buildings, terrain tiles and far land an earlier frame's depth hides%s",
+              options.debug_count_only ? "counting (not culling) the" : "culling the",
               options.debug_log_counts ? "; the counts are logged every 10 s" : "");
     if (options.hide_characters) {
-        wsmod_hidden_characters_init();
+        wsmod_hidden_characters_init(options.debug_count_only);
         if (wsmod_scene_view_watch_characters(characters_listed)) {
             wsmod_log("occlusion_cull: hide_characters: %s characters hidden behind things",
                       options.debug_count_only ? "counting (not leaving out)" : "leaving out");

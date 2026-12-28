@@ -18,10 +18,9 @@ constexpr size_t WSMOD_WORLD_CLOCK = 0x72c0;
 
 /// The scene's six frustum planes (normals outwards, distance), for the view it is set to. As the view is set they are
 /// the whole view's; while its lists are built from inside a room they are narrowed to the doorway or window that the
-/// outdoors is seen through, and stay so until the next view is set: what stands in the room is outside them.
+/// outdoors is seen through, and stay so until the next view is set: what stands in the room is outside them. (The
+/// scene keeps the whole view's at +0x6f0 then; WSMOD_SCENE_TO_CLIP is the whole view's always.)
 constexpr size_t WSMOD_SCENE_PLANES = 0x690;
-/// The whole view's again, kept as the building of its lists begins: before that they are the last view's.
-constexpr size_t WSMOD_SCENE_WHOLE_PLANES = 0x6f0;
 /// Where the scene's camera is (three floats): the last frame's until the next frame is rendered.
 constexpr size_t WSMOD_SCENE_EYE = 0x390;
 /// Where the scene measures distances from (three floats): the player. The middle of the world until that is known.

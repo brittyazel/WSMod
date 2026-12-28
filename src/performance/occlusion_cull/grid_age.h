@@ -13,8 +13,8 @@
 
 #include <stdint.h>
 
-/// What was seen longer ago than this, in milliseconds, is not gone by: things have moved, and across a loading screen
-/// it may be of another place, which the world's renders alone do not tell.
+/// Depth from longer ago than this, in milliseconds, is not gone by: things have moved, and across a loading screen it
+/// may be of another place, which the world's renders alone do not tell.
 constexpr uint64_t WSMOD_SEEN_LATELY_MS = 200;
 /// Without a good grid for this long, in milliseconds, culling counts as stopped.
 constexpr uint64_t WSMOD_GRID_MISSED_MS = 5000;

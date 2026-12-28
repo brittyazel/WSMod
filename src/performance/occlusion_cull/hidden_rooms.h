@@ -19,12 +19,12 @@
 #include "occlusion_map.h"
 
 /// Call once, from the feature's apply, to set up its off switch.
-void wsmod_hidden_rooms_init();
+///
+/// @param count_only  True to leave nothing out.
+void wsmod_hidden_rooms_init(bool count_only);
 
 /// Call on the main thread before each render of the world for the camera: looks at the switch.
-///
-/// @param culling  Whether what is hidden is left out this frame.
-void wsmod_hidden_rooms_frame(bool culling);
+void wsmod_hidden_rooms_frame();
 
 /// Call for a room's box that the game finds in the camera's view, on any thread.
 ///

@@ -1,9 +1,8 @@
 // job_system - how many worker threads the game's job system was given, and the thread counts that follow it
 //
-// job_workers decides the count at startup; the performance features with a `threads` setting (parallel_draws,
-// occlusion_cull, texture_jobs) size their own work by it when it is `auto`, and lod always. Features never include
-// each other, so the count is kept here: job_workers runs first (performance/registry.c), says it, and the others
-// read it.
+// job_workers decides the count at startup; the performance features with a `threads` setting (parallel_draws and
+// texture_jobs) size their own work by it when it is `auto`, and lod always. Features never include each other, so the
+// count is kept here: job_workers runs first (performance/registry.c), says it, and the others read it.
 //
 // One rule for every `threads` setting: it counts the main thread. `auto` is as many threads as the job system has
 // workers, so with 8 workers a feature's work runs on the main thread and 7 threads of WSMod's, and adds no thread

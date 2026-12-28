@@ -19,6 +19,10 @@ constexpr size_t WSMOD_CHARACTER_LIST = 0x14a8;
 constexpr size_t WSMOD_CHARACTER_MODEL = 0x20;
 constexpr size_t WSMOD_CHARACTER_NEXT = 0x448;
 
+/// What to allow round a character's body where it is a matter of leaving it out, in metres: for what it holds or
+/// rides, and for how far it moves before that is noticed.
+constexpr float WSMOD_CHARACTER_REACH_M = 2.5f;
+
 /// Call to learn how much room a character takes in the world: the one box every feature goes by.
 ///
 /// The box the scene keeps for it (+0x100) has room for all its animations, 20 m across for a man of 2 m, so it says

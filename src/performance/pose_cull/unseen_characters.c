@@ -37,8 +37,8 @@ typedef void QueuePose(uint8_t* model, int32_t on);
 static QueuePose queue_pose_detour;
 static QueuePose* g_real_queue_pose;
 
-/// How much larger than its body a character is taken to be (shadow_reach adds a metre).
-static constexpr float MARGIN_M = 1.5f;
+/// How much larger than its body a character is taken to be, but for what shadow_reach adds.
+static constexpr float MARGIN_M = WSMOD_CHARACTER_REACH_M - WSMOD_SHADOW_REACH_MARGIN_M;
 
 /// Where the queueing by distance's two calls return to.
 static uintptr_t g_distance_returns[DISTANCE_CALLS];

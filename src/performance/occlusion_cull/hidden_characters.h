@@ -25,12 +25,12 @@
 #include <stdint.h>
 
 /// Call once, from the feature's apply, to set up its off switch.
-void wsmod_hidden_characters_init();
+///
+/// @param count_only  True to only count them.
+void wsmod_hidden_characters_init(bool count_only);
 
 /// Call on the main thread before each render of the world for the camera: looks at the switch.
-///
-/// @param culling  Whether what is hidden is left out this frame (false: only counted).
-void wsmod_hidden_characters_frame(bool culling);
+void wsmod_hidden_characters_frame();
 
 /// Call once the camera's list of characters is built, on the thread that built it.
 ///

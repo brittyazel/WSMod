@@ -11,6 +11,9 @@
 #ifndef WSMOD_SHADOW_REACH_H
 #define WSMOD_SHADOW_REACH_H
 
+/// What wsmod_shadow_reach_may_show adds to an object's box on every side, in metres.
+constexpr float WSMOD_SHADOW_REACH_MARGIN_M = 1.0f;
+
 /// Call to test a box moved along a line against a frustum: the space it passes through is out of view if it is wholly
 /// outside one plane (so a space called in view may still be just outside a corner).
 ///
@@ -33,7 +36,7 @@ typedef struct {
 
 /// Call to learn whether an object matters to the shadows on screen: whether it, or the space its shadow falls through,
 /// may be both in view and near enough to the camera. The shadow is followed without end (how far below the object the
-/// ground is, is not known), and the box is taken a metre larger on every side: what a character holds or a moving part
+/// ground is, is not known), and the box is taken WSMOD_SHADOW_REACH_MARGIN_M larger on every side: what a character holds or a moving part
 /// can reach a little past it. A box that is not one (empty, or not numbers) counts as one that may.
 ///
 /// It says nothing about the object itself: one in plain view, but far off, casts no shadow that shows.

@@ -9,19 +9,15 @@
 #ifndef WSMOD_OCCLUSION_CULL_OPTIONS_H
 #define WSMOD_OCCLUSION_CULL_OPTIONS_H
 
-#include "../../core/job_system.h"
 #include "../../utils/ini.h"
 
 #include <stddef.h>
-#include <stdint.h>
 
 /// The keys of the [occlusion_cull] section, ending with a nullptr.
 extern const char* const WSMOD_OCCLUSION_CULL_KEYS[];
 
 /// The settings read from the [occlusion_cull] section.
 typedef struct {
-    bool threads_auto; ///< `threads = auto` (the default): as many as the game's job system has workers.
-    uint32_t threads; ///< Otherwise: how many threads build the map, the main thread counted (1: it alone).
     bool hide_characters; ///< Leave out characters hidden behind nearer things, as props and terrain tiles are.
     bool debug_log_counts; ///< Log every 10 seconds how many boxes were in view and hidden, and what it cost.
     bool debug_count_only; ///< Count what would be hidden, but cull nothing.
@@ -41,11 +37,6 @@ typedef struct {
 /// The text of the [occlusion_cull] section for a new settings.ini, without the [occlusion_cull] line. It reads back
 /// as the defaults; a test checks that.
 #define WSMOD_OCCLUSION_CULL_DEFAULT_SETTINGS \
-    "# how many threads turn the last frame's depth into this frame's map, the main thread counted (1 = the main\n" \
-    "# thread alone; auto = as many as the game's job system has workers: job_workers' workers, or one per\n" \
-    "# logical CPU when job_workers is off; with 8, the main thread and 7 more). A larger number is capped at\n" \
-    "# the logical CPUs, at most " WSMOD_INI_TEXT(WSMOD_JOB_SYSTEM_MAX_THREADS) "\n" \
-    "threads = auto\n" \
     "# yes = also leave out characters hidden behind something, with what they wear and their effects (their\n" \
     "# shadows stay); no = draw them. Creating the file wsmod\\hide_characters_off in the game folder turns it\n" \
     "# off while the game runs, to compare\n" \

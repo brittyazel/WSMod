@@ -47,6 +47,9 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   the poses the character update looks bones up in off the main thread, up to 340 a frame. They turned out to be worked
   out only to tell how far away a character is; not asking for them does better (`distance_poses`), and left the
   threads nothing to do. Find out what a result is used for before making it faster to get.
+- **Building `occlusion_cull`'s map on several threads** (2026-12-19 to 2026-12-28, its `threads`). It took 0.104 ms of
+  the main thread with eight threads, most of it waking them. The same map made in one pass over the grid, in floats
+  from one camera to the other and four cells at a time, takes 0.07 ms on the main thread alone.
 - **Skipping the poses of hidden models** (2026-12-19). Hidden models' poses cost about 0.19 ms of the main thread
   a frame in a crowd, out of about 2.5 ms for all poses. Not worth the risk of a model drawn with an old pose.
   (That counted only models neither the camera nor the shadow map drew. Characters the shadow map draws though their
