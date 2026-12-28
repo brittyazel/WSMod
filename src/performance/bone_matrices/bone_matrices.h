@@ -5,8 +5,8 @@
 // reads them back four at a time. A processor hands a number just written on to a read only if one write covers the
 // whole read, so it waits there, four times a bone: 81% of the function's time went to it, 2.1 ms a frame over all
 // threads in a city crowd (2026-12-25), 0.24 of it on the main thread. Here the function is replaced by one that keeps
-// them in registers (bone_matrix): 6 ns a bone against 24, timed outside the game, the results the same to the last
-// bit.
+// them in registers (bone_matrix): 4 ns a bone against 24, timed outside the game, the results the same to the last
+// bit. That is about 0.14 ms a frame of the main thread's by a profile, too little to show in frames a second.
 //
 // 229 of the game's functions do the same somewhere; no other costs anything to speak of in that crowd.
 //

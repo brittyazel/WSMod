@@ -7,9 +7,9 @@
 
 #include "bone_matrix.h"
 
+#include "../../platform/d3d11/hooks.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
-#include "../../platform/game/scene_view.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 
@@ -45,14 +45,16 @@ static void make_matrix_detour(uint8_t* bone) {
     wsmod_bone_matrix_make(bone);
 }
 
-/// Once a frame, as the world's shadow map is due: looks at the switch.
+/// Listener: a frame is finished. Looks at the switch.
 ///
-/// @param rendered  Whether the map is rendered in this frame (not used).
-static void frame_starts([[maybe_unused]] const bool rendered) {
+/// @param swap_chain  Not used.
+static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
         wsmod_log("bone_matrices: %s", g_off_switch.on ? "off: the game works them out" : "on again");
     }
 }
+
+static const WSModD3D11Listener LISTENER = {.before_present = before_present};
 
 /// Checks the function's start, then hooks it.
 ///
@@ -68,7 +70,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     }
     wsmod_log("bone_matrices: the bones' matrices are worked out by WSMod's own function");
     if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\bone_matrices_off") ||
-        !wsmod_scene_view_watch_shadows(frame_starts)) {
+        !wsmod_d3d11_listen("bone_matrices", &LISTENER)) {
         wsmod_log("bone_matrices: the frames cannot be watched: it cannot be turned off while the game runs");
     }
 }

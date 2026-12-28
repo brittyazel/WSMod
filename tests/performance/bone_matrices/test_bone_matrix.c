@@ -81,6 +81,16 @@ static void test_same_as_the_game() {
         };
     const Bone long_bone = made(long_turn, long_size, long_place);
     CHECK(is(&long_bone, long_expected));
+    // one for which each number on the diagonal comes out otherwise when its two sums change places
+    const float order_turn[4] = {-0.660f, 0.419f, 0.085f, 0.148f};
+    const float ones[3] = {1.0f, 1.0f, 1.0f};
+    const float order_expected[16] = {
+            0x1.44d3bep-1f, -0x1.0e4b88p-1f, -0x1.e3c96ap-3f, 0x0p+0f, -0x1.280f14p-1f, 0x1.d46094p-4f,
+            -0x1.fc6fbep-4f, 0x0p+0f, 0x1.8372ep-7f, 0x1.10fcf8p-2f, -0x1.c750ccp-3f, 0x0p+0f, 0x1p+0f, 0x1p+0f,
+            0x1p+0f, 0x1p+0f,
+        };
+    const Bone order_bone = made(order_turn, ones, ones);
+    CHECK(is(&order_bone, order_expected));
 }
 
 /// Nothing but the matrix and the mark that it is made is written.

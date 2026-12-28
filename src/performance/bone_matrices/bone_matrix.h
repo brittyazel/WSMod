@@ -11,14 +11,14 @@
 
 /// Where a bone keeps them, build 16042; a bone starts at a multiple of 16.
 constexpr size_t WSMOD_BONE_MADE = 0x18; ///< 1 (32 bits) once its matrix is worked out.
-constexpr size_t WSMOD_BONE_SIZE = 0x20; ///< How much larger along x, y and z.
+constexpr size_t WSMOD_BONE_SIZE = 0x20; ///< How much larger along x, y and z; a fourth number says nothing.
 constexpr size_t WSMOD_BONE_TURN = 0xa0; ///< Its turn, a quaternion: x, y, z, w.
-constexpr size_t WSMOD_BONE_PLACE = 0xe0; ///< Its place: x, y, z.
+constexpr size_t WSMOD_BONE_PLACE = 0xe0; ///< Its place: x, y, z; a fourth number says nothing.
 constexpr size_t WSMOD_BONE_MATRIX = 0x120; ///< The matrix: four rows of four floats, the place in the last.
 
 /// Call to work a bone's matrix out, as the game's FUN_1402f13d0 does: the same to the last bit.
 ///
-/// @param bone  The bone.
+/// @param bone  The bone, at a multiple of 16.
 void wsmod_bone_matrix_make(uint8_t* bone);
 
 #endif
