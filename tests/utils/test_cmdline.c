@@ -46,6 +46,15 @@ static void test_find_switch() {
     CHECK(!finds(L"/authNc b", L"b") && !finds(L"auth a", L"a") && !finds(L"", L"") && !finds(L"\"x /auth y\"", L"y"));
 }
 
+/// A word ends at the first whitespace outside quotes, and is known by its whole name.
+static void test_words_as_switches() {
+    const wchar_t* line = L"\"/au\"TH \"a \\\" b\"c d";
+    const wchar_t* end = wsmod_cmdline_word_end(line);
+    CHECK(end == line + 7 && wsmod_cmdline_is_switch_named(line, end, L"auth"));
+    CHECK(!wsmod_cmdline_is_switch_named(line, end, L"authnc") && !wsmod_cmdline_is_switch_named(line, end, L"aut"));
+    CHECK(!wcscmp(wsmod_cmdline_word_end(end + 1), L" d") && wsmod_cmdline_word_end(L"")[0] == L'\0');
+}
+
 /// Whether hiding the secrets of `line` gives `expected`.
 ///
 /// @param line      The command line.
@@ -85,6 +94,7 @@ static void test_hide_secrets() {
 int main() {
     test_cmdline_words();
     test_find_switch();
+    test_words_as_switches();
     test_hide_secrets();
     return check_report();
 }

@@ -235,19 +235,11 @@ bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCusto
     return true;
 }
 
-/// Returns `custom_args` verbatim if it is set; otherwise builds the standard /auth ... /realmDataCenterId form from
-/// the six settings.
+/// The standard /auth ... /realmDataCenterId form.
 bool wsmod_custom_server_args(const WSModCustomServerOptions* config, char* out, const size_t out_size) {
-    int n;
-    if (config->custom_args[0] != '\0') {
-        n = snprintf(out, out_size, "%s", config->custom_args);
-    }
-    else {
-        n = snprintf(out, out_size,
-                     "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey %s /realmDataCenterId %s",
-                     config->auth, config->auth_nc, config->language, config->patcher, config->settings_folder,
-                     config->realm_data_center_id
-        );
-    }
+    const int n = snprintf(out, out_size,
+                           "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey %s /realmDataCenterId %s",
+                           config->auth, config->auth_nc, config->language, config->patcher, config->settings_folder,
+                           config->realm_data_center_id);
     return n > 0 && (size_t)n < out_size;
 }

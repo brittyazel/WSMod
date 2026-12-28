@@ -377,7 +377,7 @@ expect_not "update with a mistake: the default server is not used" "$DIR/stdout1
 expect "update with a mistake: logged" "$DIR/wsmod.log" \
     "settings: wsmod\\settings.ini is from 0.0.1 and has a mistake, so it is not updated"
 expect "update with a mistake: rejected, naming the line" "$DIR/wsmod.log" "settings: wsmod\\settings.ini rejected"
-expect "update with a mistake: custom_server supplies nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, nothing will be supplied"
+expect "update with a mistake: custom_server takes no server from it" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, no server is taken from it"
 if cmp -s "$SETTINGS" "$DIR/with_mistake.ini" && ! ls "$SETTINGS".*.bak > /dev/null 2>&1; then
     echo "ok   update with a mistake: the file left as it was, no backup"
 else echo "FAIL update with a mistake: the file was changed or backed up"; fail=1; fi
@@ -419,23 +419,25 @@ printf '%s\n' '[custom_server]' 'auth = a.example' 'auth_nc = b.example' 'patche
 run_again stdout2b.txt
 expect "separate servers: the full argument list"     "$DIR/stdout2b.txt" "args=/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other /realmDataCenterId 9"
 
-# run 3: custom_args -> that text, and the addresses go by the server it names
-printf '%s\n' '[custom_server]' 'custom_args = /auth c.example /lang de' 'crash_reports = none' > "$SETTINGS"
+# run 3: custom_args -> it counts before the other keys, which fill in the rest; the addresses go by the server it names
+printf '%s\n' '[custom_server]' 'custom_args = /lang de /auth c.example /NoSound' 'auth = a.example' 'crash_reports = none' > "$SETTINGS"
 run_again stdout3.txt
-expect "custom_args: the game gets that text"         "$DIR/stdout3.txt" "args=/auth c.example /lang de"
-expect "custom_args: the addresses go by its server"  "$DIR/wsmod.log"   "custom_server: the server is c.example; banners from http://c.example/banners/, crash reports to http://127.0.0.1/errors.php"
+expect "custom_args: all the game needs"              "$DIR/stdout3.txt" "args=/auth c.example /authNc c.example /patcher c.example /SettingsKey WildStar /realmDataCenterId 9 /lang de /NoSound"
+expect "custom_args: the addresses go by its server"  "$DIR/wsmod.log"   "custom_server: the server is c.example; banners from http://c.example/banners/, crash reports to nowhere"
 
 # run 4: a bad value is refused and must not silently pick a server
 printf '%s\n' '[custom_server]' 'auth = bad host' > "$SETTINGS"
 run_again stdout4.txt || true # it ends before the program starts
 expect_not "bad value: nothing supplied" "$DIR/stdout4.txt" "bezgelor.com"
-expect "bad value: rejected in the log, with the line" "$DIR/wsmod.log"  "custom_server: [custom_server] rejected, nothing will be supplied (line 3:"
+expect "bad value: rejected in the log, with the line" "$DIR/wsmod.log"  "custom_server: [custom_server] rejected, no server is taken from it (line 3:"
 expect "bad value: the player is told, with the line"  "$DIR/wsmod.log"  "dialog: There is a mistake in wsmod\\settings.ini"
 expect "bad value: what is wrong is in it"            "$DIR/wsmod.log"  "line 3: bad auth"
 expect "bad value: the game does not start"           "$DIR/wsmod.log"  "process: ended before the game starts"
 expect_not "bad value: none of the program ran"       "$DIR/stdout4.txt" "argv0"
 run_again stdout4a.txt /auth own.example.org
 expect "bad value, but an /auth of the player's own: it is used" "$DIR/stdout4a.txt" "argv1=own.example.org"
+expect "bad value, but an /auth of the player's own: the rest is the defaults'" "$DIR/stdout4a.txt" "args=/auth own.example.org /authNc own.example.org /patcher own.example.org /lang en /SettingsKey WildStar /realmDataCenterId 9"
+expect "bad value, but an /auth of the player's own: no reports are sent" "$DIR/wsmod.log" "banners from http://own.example.org/banners/, crash reports to nowhere"
 expect_not "bad value, but an /auth of the player's own: no window" "$DIR/wsmod.log" "dialog:"
 
 # run 4b: a typo in a key name of this feature is refused too
@@ -451,7 +453,7 @@ printf '%s\n' 'auth = test.example.org' > "$SETTINGS"
 run_again stdout4c.txt || true # it ends before the program starts
 expect_not "syntax error: nothing supplied" "$DIR/stdout4c.txt" "bezgelor.com"
 expect "syntax error: file rejected, naming the line" "$DIR/wsmod.log"   "settings: wsmod\\settings.ini rejected"
-expect "syntax error: custom_server says why it did nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, nothing will be supplied"
+expect "syntax error: custom_server says why it did nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, no server is taken from it"
 expect "syntax error: the player is told"              "$DIR/wsmod.log"  "dialog: There is a mistake in wsmod\\settings.ini"
 run_again stdout4c2.txt /auth own.example.org
 expect "syntax error, but an /auth of the player's own: it is used" "$DIR/stdout4c2.txt" "argv1=own.example.org"
@@ -572,17 +574,22 @@ expect "typos: custom_server unaffected"              "$DIR/stdout4h.txt" "argv1
 # --- normal command-line arguments work, and settings.ini only fills in what is missing ------------
 cp "$DEFAULT_INI" "$SETTINGS"      # the default file (Bezgelor) for the next runs
 
-# run 5: arguments given normally (program name first) -> used as given, settings.ini ignored
+# run 5: a server given normally (program name first) -> it is used, and settings.ini fills in only what is not a server
 run_again stdout5.txt /auth custom.example.org /authNc custom.example.org
 expect "args given: argv[0] is /auth"                "$DIR/stdout5.txt" "argv0=/auth"
 expect "args given: their server is used"            "$DIR/stdout5.txt" "argv1=custom.example.org"
-if grep -qF "bezgelor.com" "$DIR/stdout5.txt"; then echo "FAIL args given but settings.ini was mixed in"; fail=1; else echo "ok   args given: settings.ini not mixed in"; fi
+if grep -qF "bezgelor.com" "$DIR/stdout5.txt"; then echo "FAIL args given but the server of settings.ini was mixed in"; fail=1; else echo "ok   args given: the server of settings.ini not mixed in"; fi
 
-# run 6: only an unrelated argument -> settings.ini supplies the server, the argument is kept
+# run 5b: a server alone, and not first -> it is first, and nothing the game needs is missing
+run_again stdout5b.txt /lang fr /auth custom.example.org
+expect "a server alone: all the game needs"          "$DIR/stdout5b.txt" "args=/auth custom.example.org /authNc custom.example.org /patcher custom.example.org /SettingsKey WildStar /realmDataCenterId 9 /lang fr"
+
+# run 6: only an unrelated argument -> settings.ini supplies the server, the argument takes the place of its own
 run_again stdout6.txt /lang fr
 expect "extra arg: settings.ini supplies /auth"      "$DIR/stdout6.txt" "argv0=/auth"
 expect "extra arg: Bezgelor from settings.ini"       "$DIR/stdout6.txt" "argv1=bezgelor.com"
 expect "extra arg: the caller's argument is kept"    "$DIR/stdout6.txt" "/lang fr"
+expect_not "extra arg: and not after the settings' own, which the game would take" "$DIR/stdout6.txt" "/lang en"
 
 # runs 6b to 6c: ssao and shadows hook the device (once when both are on) and report their settings; each setting is
 # read, a removed setting is warned about as an unknown key and not read, and a value out of range is rejected

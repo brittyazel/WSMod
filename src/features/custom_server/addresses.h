@@ -4,8 +4,8 @@
 // The command line names the login server, but the game takes four more addresses from its data and its program, all of
 // a service that no longer exists: the store's banners, the crash reports and, for a few buttons, a page of the
 // website. Each has a key in [custom_server]; left empty it is worked out from the server the game is started with.
-// None of them is ever left as it was: the game waits for the banners without a time limit, and hung for a minute or
-// two as it was closed, for as long as the old name could not be found.
+// None of them is ever left as it was (an empty one means none): the game waits for the banners without a time limit,
+// and hung for a minute or two as it was closed, for as long as the old name could not be found.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -25,7 +25,7 @@ typedef struct {
     char auth[WSMOD_SERVER_ADDRESS_SIZE]; ///< The login server's name, without a port; empty if there is none to tell.
     char auth_nc[WSMOD_SERVER_ADDRESS_SIZE]; ///< The NCSoft login server's; the same.
     char banners[WSMOD_SERVER_ADDRESS_SIZE]; ///< The folder of the banners, with its last /; empty: none are asked for.
-    char crash_reports[WSMOD_SERVER_ADDRESS_SIZE]; ///< Never empty: for none it is the player's own computer.
+    char crash_reports[WSMOD_SERVER_ADDRESS_SIZE]; ///< Where crash reports are sent; empty: nowhere.
     char website[WSMOD_SERVER_ADDRESS_SIZE]; ///< What the buttons open; empty: nothing.
 } WSModServerAddresses;
 

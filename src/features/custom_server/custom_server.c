@@ -1,7 +1,7 @@
 // custom_server.c - applying the Custom Server setting
 //
 // Reads the [custom_server] section of wsmod/settings.ini and does two things with it: adds a command-line step (rules
-// in cmdline_supply.h) that supplies the arguments for the configured server when none were given, and gives the game
+// in cmdline_supply.h) that supplies the arguments the typed line lacks, for the configured server, and gives the game
 // the web addresses that are not on its command line (addresses, game_addresses). Removing the program name is the
 // args_fixer feature's job, and must run before this one.
 //
@@ -17,16 +17,16 @@
 #include "../../platform/game/command_line.h"
 #include "../../platform/log.h"
 #include "../../platform/process.h"
-#include "../../utils/cmdline.h"
 #include "addresses.h"
 #include "cmdline_supply.h"
 #include "game_addresses.h"
 #include "options.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <wchar.h>
 
-static wchar_t g_wanted[WSMOD_CUSTOM_SERVER_MAX_ARGS]; // the arguments to supply, built once in apply
+static wchar_t g_wanted[WSMOD_GAME_COMMAND_LINE_MAX]; // the arguments to supply, built once in apply
 
 /// Tells the player that no server could be set, and why, and ends the game: without one it looks for its old launcher,
 /// says that WildStar.exe could not be started, which helps nobody, and closes. Does nothing if the game was started
@@ -34,7 +34,7 @@ static wchar_t g_wanted[WSMOD_CUSTOM_SERVER_MAX_ARGS]; // the arguments to suppl
 ///
 /// @param problem  What is wrong.
 static void tell_and_end(const char* problem) {
-    if (wsmod_cmdline_find_switch(wsmod_process_command_line(), L"auth", nullptr, nullptr)) {
+    if (wsmod_cmdline_names_server(wsmod_process_command_line())) {
         return;
     }
     char text[640];
@@ -47,43 +47,34 @@ static void tell_and_end(const char* problem) {
     wsmod_process_end();
 }
 
-/// Reads the settings, and the arguments to supply when the game is started without an /auth. Each failure is logged; a
-/// mistake ends the game once the player was told of it (tell_and_end).
+/// Reads the settings. A mistake is logged and ends the game once the player was told of it (tell_and_end), unless the
+/// player typed a server: then the defaults are used, which never name another one, but no crash report is sent, as the
+/// settings may have said so.
 ///
-/// @param settings    The feature's section of settings.ini.
-/// @param options     Receives the settings; the defaults if they cannot be used.
-/// @param wide_args   Receives the arguments as UTF-16.
-/// @param wide_count  Room in `wide_args`, in characters, including the terminator.
-/// @return False means "supply nothing": the settings are unusable or have a mistake.
-static bool read_settings(const WSModIniSection* settings, WSModCustomServerOptions* options, wchar_t* wide_args,
-                          const size_t wide_count) {
+/// @param settings  The feature's section of settings.ini.
+/// @param options   Receives the settings.
+static void read_settings(const WSModIniSection* settings, WSModCustomServerOptions* options) {
     char error[320];
-    char args[WSMOD_CUSTOM_SERVER_MAX_ARGS];
 
     // a settings file with a mistake is refused as a whole, so a typo never connects you to the wrong server
     if (!wsmod_ini_section_usable(settings)) {
         const char* problem = wsmod_settings_problem();
-        wsmod_log("custom_server: settings.ini is unusable, nothing will be supplied");
+        wsmod_log("custom_server: settings.ini is unusable, no server is taken from it");
         tell_and_end(problem ? problem : "the file cannot be used");
     }
     else if (!wsmod_custom_server_options_read(settings, options, error, sizeof error)) {
-        wsmod_log("custom_server: [custom_server] rejected, nothing will be supplied (%s)", error);
+        wsmod_log("custom_server: [custom_server] rejected, no server is taken from it (%s)", error);
         tell_and_end(error);
     }
-    else if (!wsmod_custom_server_args(options, args, sizeof args) ||
-        !wsmod_encoding_utf8_to_wide(args, wide_args, wide_count)) {
-        wsmod_log("custom_server: arguments too long, nothing will be supplied");
-        tell_and_end("[custom_server]: its settings are too long together");
-    }
     else {
-        return true;
+        return;
     }
     static const WSModIniSection none = {.name = "custom_server"};
     (void)wsmod_custom_server_options_read(&none, options, error, sizeof error);
-    return false;
+    strcpy(options->crash_reports, WSMOD_CUSTOM_SERVER_NONE);
 }
 
-/// The command-line step: supplies the wanted arguments to a line that has no /auth.
+/// The command-line step: supplies the wanted arguments that a line lacks.
 ///
 /// @param in         The line so far (the program name is already gone if args_fixer is on).
 /// @param out        Receives the new line.
@@ -91,6 +82,33 @@ static bool read_settings(const WSModIniSection* settings, WSModCustomServerOpti
 /// @return False if the result does not fit.
 static bool supply_step(const wchar_t* in, wchar_t* out, const size_t out_count) {
     return wsmod_cmdline_supply(in, g_wanted, out, out_count);
+}
+
+/// Makes the arguments to supply: custom_args, and what it lacks from the other keys, by the rule for a typed line.
+///
+/// @param options  The settings.
+/// @return False if they do not fit.
+static bool make_wanted(const WSModCustomServerOptions* options) {
+    char keys[WSMOD_CUSTOM_SERVER_MAX_ARGS];
+    wchar_t wide_keys[WSMOD_CUSTOM_SERVER_MAX_ARGS];
+    wchar_t wide_custom[WSMOD_CUSTOM_SERVER_MAX_ARGS];
+    return wsmod_custom_server_args(options, keys, sizeof keys) &&
+        wsmod_encoding_utf8_to_wide(keys, wide_keys, WSMOD_CUSTOM_SERVER_MAX_ARGS) &&
+        wsmod_encoding_utf8_to_wide(options->custom_args, wide_custom, WSMOD_CUSTOM_SERVER_MAX_ARGS) &&
+        wsmod_cmdline_supply(wide_custom, wide_keys, g_wanted, WSMOD_GAME_COMMAND_LINE_MAX);
+}
+
+/// Adds the step that supplies the arguments. Each failure is logged.
+///
+/// @param options  The settings.
+static void supply_arguments(const WSModCustomServerOptions* options) {
+    if (!make_wanted(options)) {
+        wsmod_log("custom_server: arguments too long, nothing will be supplied");
+        tell_and_end("[custom_server]: its settings are too long together");
+    }
+    else if (!wsmod_command_line_add_step(supply_step)) {
+        wsmod_log("custom_server: too many command-line steps, nothing will be supplied");
+    }
 }
 
 /// Gives the game the web addresses, for the server that the command line it will see names.
@@ -105,21 +123,18 @@ static void give_addresses(const WSModCustomServerOptions* options) {
     wsmod_server_addresses(options, line, &addresses);
     wsmod_log("custom_server: the server is %s; banners from %s, crash reports to %s, the website is %s",
               addresses.auth[0] ? addresses.auth : "not named", addresses.banners[0] ? addresses.banners : "nowhere",
-              addresses.crash_reports, addresses.website[0] ? addresses.website : "none");
+              addresses.crash_reports[0] ? addresses.crash_reports : "nowhere",
+              addresses.website[0] ? addresses.website : "none");
     wsmod_game_addresses_give(&addresses);
 }
 
-/// Reads the [custom_server] section, adds the step that supplies the arguments, and gives the game its addresses. With
-/// unusable or invalid settings the game starts as it was told if it was given an /auth, and does not start without
-/// one; its addresses are then the defaults for that server, as the ones it came with make it hang.
+/// Reads the [custom_server] section, adds the step that supplies the arguments, and gives the game its addresses.
 ///
 /// @param settings  The [custom_server] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
     static WSModCustomServerOptions options; // keep off the stack
-    if (read_settings(settings, &options, g_wanted, WSMOD_CUSTOM_SERVER_MAX_ARGS) &&
-        !wsmod_command_line_add_step(supply_step)) {
-        wsmod_log("custom_server: too many command-line steps, nothing will be supplied");
-    }
+    read_settings(settings, &options);
+    supply_arguments(&options);
     give_addresses(&options);
 }
 

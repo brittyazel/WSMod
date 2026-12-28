@@ -42,7 +42,7 @@ const wchar_t* wsmod_cmdline_first_word(const wchar_t* cursor, const wchar_t** b
     return end;
 }
 
-/// A switch starts with '/', '-', or an en or em dash (the game compares with 0x96 and 0x97).
+/// A switch starts with '/', '-', or an en or em dash, as Unicode or as Windows-1252.
 bool wsmod_cmdline_is_switch(const wchar_t* word, const size_t length) {
     if (length == 0) {
         return false;
@@ -55,12 +55,9 @@ bool wsmod_cmdline_is_switch(const wchar_t* word, const size_t length) {
 /// The switches whose next word is a secret (the game's parser, FUN_14000ac90), in lower case.
 static const wchar_t* const SECRET_SWITCHES[] = {L"password", L"authtoken"};
 
-/// Finds the end of the word at `cursor`, which may have quoted parts anywhere: whitespace inside quotes belongs to
-/// it, and a quote after an odd number of backslashes is an ordinary character.
-///
-/// @param cursor  The word's start.
-/// @return The first character after it.
-static const wchar_t* word_end(const wchar_t* cursor) {
+/// Goes on to the first whitespace outside quotes.
+const wchar_t* wsmod_cmdline_word_end(const wchar_t* word) {
+    const wchar_t* cursor = word;
     bool quoted = false;
     bool escaped = false;
     for (; *cursor && (quoted || !is_space(*cursor)); cursor++) {
@@ -72,13 +69,8 @@ static const wchar_t* word_end(const wchar_t* cursor) {
     return cursor;
 }
 
-/// Whether a word is a switch of the given name, without regard to letter case or to quotes around any of it.
-///
-/// @param word  The word's start.
-/// @param end   Its end.
-/// @param name  The name, in lower case.
-/// @return True if it is.
-static bool is_switch_named(const wchar_t* word, const wchar_t* end, const wchar_t* name) {
+/// Letter by letter, past the quotes.
+bool wsmod_cmdline_is_switch_named(const wchar_t* word, const wchar_t* end, const wchar_t* name) {
     bool in_name = false; // past the character that makes it a switch
     for (; word < end; word++) {
         if (*word == L'"') {
@@ -103,8 +95,8 @@ static bool is_switch_named(const wchar_t* word, const wchar_t* end, const wchar
 /// Word by word; the one after it as the first word of what is left.
 bool wsmod_cmdline_find_switch(const wchar_t* line, const wchar_t* name, const wchar_t** begin, size_t* length) {
     for (const wchar_t* word = wsmod_cmdline_skip_space(line); *word;) {
-        const wchar_t* end = word_end(word);
-        if (is_switch_named(word, end, name)) {
+        const wchar_t* end = wsmod_cmdline_word_end(word);
+        if (wsmod_cmdline_is_switch_named(word, end, name)) {
             const wchar_t* value;
             size_t value_length;
             (void)wsmod_cmdline_first_word(end, &value, &value_length);
@@ -128,7 +120,7 @@ void wsmod_cmdline_hide_secrets(const wchar_t* line, wchar_t* out, const size_t 
     bool secret = false; // the next word is one
     while (*line) {
         const wchar_t* word = wsmod_cmdline_skip_space(line);
-        const wchar_t* end = word_end(word);
+        const wchar_t* end = wsmod_cmdline_word_end(word);
         for (; line < word && used + 1 < out_size; line++) {
             out[used++] = *line;
         }
@@ -140,7 +132,7 @@ void wsmod_cmdline_hide_secrets(const wchar_t* line, wchar_t* out, const size_t 
         const bool hidden = secret;
         secret = false;
         for (size_t i = 0; !hidden && i < sizeof SECRET_SWITCHES / sizeof SECRET_SWITCHES[0]; i++) {
-            secret = secret || is_switch_named(word, end, SECRET_SWITCHES[i]);
+            secret = secret || wsmod_cmdline_is_switch_named(word, end, SECRET_SWITCHES[i]);
         }
         line = end;
     }

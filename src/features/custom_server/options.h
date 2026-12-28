@@ -58,13 +58,14 @@ typedef struct {
     char settings_folder[WSMOD_CUSTOM_SERVER_MAX_SETTINGS_FOLDER]; ///< The /SettingsKey value.
     char language[WSMOD_CUSTOM_SERVER_MAX_LANG]; ///< The client language code.
     char realm_data_center_id[WSMOD_CUSTOM_SERVER_MAX_DATA_CENTER_ID]; ///< The realm data center id.
-    char custom_args[WSMOD_CUSTOM_SERVER_MAX_ARGS]; ///< The whole argument string; empty: made from the fields above.
+    char custom_args[WSMOD_CUSTOM_SERVER_MAX_ARGS]; ///< Arguments that count before the fields above.
 } WSModCustomServerOptions;
 
 /// The comment written above the [custom_server] line in a new settings.ini.
 #define WSMOD_CUSTOM_SERVER_DESCRIPTION \
     "# The server you play on. To join another one it is enough to change auth: what is empty follows from it.\n" \
-    "# If you start the game with an /auth of your own, that one counts.\n"
+    "# What you give the game yourself as you start it counts before this: with /auth host you join that server, and\n" \
+    "# what that line lacks is still taken from here.\n"
 
 /// The text of the [custom_server] section for a new settings.ini, without the [custom_server] line. It reads back
 /// as the defaults above; a test checks that.
@@ -93,9 +94,8 @@ typedef struct {
     "# which row of the game's own table of servers it starts from (you hardly ever need another)\n" \
     "realm_data_center_id = " WSMOD_CUSTOM_SERVER_DEFAULT_REALM_DATA_CENTER_ID "\n" \
     "\n" \
-    "# for special cases: the game is started with this whole text, word for word, and not with what the keys above\n" \
-    "# make, e.g. /auth example.org /authNc example.org /lang en /patcher example.org /SettingsKey WildStar\n" \
-    "# /realmDataCenterId 9 (empty: made from the keys above)\n" \
+    "# for special cases: arguments for the game as you would type them, e.g. /NoSound. They count before the keys\n" \
+    "# above, and what they lack is still taken from there: with /auth example.org you join that server\n" \
     "custom_args =\n"
 
 /// Call with the feature's section to get the settings. Unset keys keep their defaults, so an empty section
@@ -109,8 +109,8 @@ typedef struct {
 [[nodiscard]] bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCustomServerOptions* out,
                                                     char* err, size_t err_size);
 
-/// Call to get the argument string to start the client with: `custom_args` if it is not empty, else the one made from
-/// the settings. It fails only if the result does not fit.
+/// Call to get the argument string made from the settings, without `custom_args`. It fails only if the result does not
+/// fit.
 ///
 /// @param config    The settings.
 /// @param out       Receives the argument string.

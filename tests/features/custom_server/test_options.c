@@ -89,9 +89,10 @@ static void test_custom_server_options() {
     CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args,
         "/auth a.example:6600 /authNc a.example:6600 /lang en /patcher a.example:6600 /SettingsKey WildStar "
         "/realmDataCenterId 9"));
-    CHECK(read_section("[custom_server]\ncustom_args = /auth x /authNc x\nauth = ignored.example\n", &c, err,
-        sizeof err));
-    CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
+    // custom_args is kept apart, for the rule of cmdline_supply
+    CHECK(read_section("[custom_server]\ncustom_args = /auth x /NoSound\nauth = a.example\n", &c, err, sizeof err));
+    CHECK(!strcmp(c.custom_args, "/auth x /NoSound") && wsmod_custom_server_args(&c, args, sizeof args) &&
+        strstr(args, "/auth a.example ") == args && !strstr(args, "NoSound"));
 
     // another feature's settings do not interfere
     CHECK(read_section("[stack_dump]\nenabled = no\n[custom_server]\nauth = a.example\n", &c, err, sizeof err) &&
@@ -115,7 +116,7 @@ static void test_custom_server_options() {
             "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n",
             "realm_data_center_id = 000000000000009\n",
             "realm_data_center_id = +5\n", "realm_data_center_id = -1\n", "bogus = 1\n",
-            "custom_args = caf\xc3\xa9\n", "args = /auth x\n", "supply_arguments = yes\n", "enabeld = no\n",
+            "custom_args = /auth caf\xc3\xa9\n","args = /auth x\n", "supply_arguments = yes\n", "enabeld = no\n",
             "banners = a.example/banners/\n", "banners = https://a.example/\n", "banners = http://\n",
             "banners = http://a b/\n", "banners = None\n", "crash_reports = https://a.example/\n",
             "crash_reports = http:///errors.php\n", "website = ftp://a.example/\n", "website = a.example\n",

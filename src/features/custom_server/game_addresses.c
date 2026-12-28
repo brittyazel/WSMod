@@ -6,12 +6,15 @@
 #include "game_addresses.h"
 
 #include "../../platform/clock.h"
+#include "../../platform/dialog.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../platform/memory.h"
+#include "../../platform/process.h"
 
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /// FUN_14022e1c0: looks a row of the RealmDataCenter table up.
@@ -64,6 +67,17 @@ static constexpr uint8_t CHOICE_BYTES[] = {
     };
 /// That place: UTF-16. The next thing the game keeps is 0x800 bytes on.
 static constexpr uint32_t CRASH_ADDRESS_RVA = 0xc886c0;
+
+/// In the same function: the look at the flag for sending no reports, which is before that.
+static constexpr uint32_t FLAG_TEST_RVA = 0x192b99;
+static constexpr uint8_t FLAG_TEST_BYTES[] = {
+        0x0f, 0xb6, 0x05, 0x84, 0x0b, 0xad, 0x00, // movzx eax, byte ptr [0xc63724]
+        0x48, 0x8b, 0x5d, 0xa8, // mov rbx, [rbp - 0x58]
+        0xf6, 0xd0, // not al
+    };
+/// The flags for crash reports, a byte of them. The game itself only ever adds the first (/fulldump).
+static constexpr uint32_t CRASH_FLAGS_RVA = 0xc63724;
+static constexpr uint8_t CRASH_FLAG_NOT_SENT = 2;
 
 /// A text as the game has it.
 typedef uint16_t GameText[WSMOD_SERVER_ADDRESS_SIZE];
@@ -136,13 +150,31 @@ static bool point_row(const uint64_t row) {
     return done;
 }
 
-/// Replacement for FUN_14022e1c0 (see RowById): the row has our addresses before the game sees it.
+/// Tells the player that the game's table has no such row, and ends the game, before its own error.
+///
+/// @param id  The row's id.
+static void tell_no_row(const uint64_t id) {
+    char text[320];
+    (void)snprintf(text, sizeof text,
+                   "The game has no row %llu in its own table of servers, so it cannot start.\n\nSet "
+                   "realm_data_center_id = 9 under [custom_server] in wsmod\\settings.ini. If you give the game a "
+                   "/realmDataCenterId yourself, in custom_args or as you start it, put it right there.",
+                   (unsigned long long)id);
+    wsmod_dialog_show(text);
+    wsmod_process_end();
+}
+
+/// Replacement for FUN_14022e1c0 (see RowById): the row has our addresses before the game sees it. Its one caller asks
+/// for the row of /realmDataCenterId, and ends the game by itself if the line has none.
 ///
 /// @param id  Passed on.
 /// @return The row.
 static uint64_t row_by_id_detour(const uint64_t id) {
     const uint64_t row = g_real_row_by_id(id);
-    if (row && row != g_row_done) {
+    if (!row) {
+        tell_no_row(id & UINT32_MAX);
+    }
+    if (row != g_row_done) {
         g_row_done = row;
         const bool done = point_row(row);
         wsmod_log("custom_server: %s of the server's addresses are in the game's table (row %llu)",
@@ -178,18 +210,36 @@ static bool open_pages_at_once() {
     return wsmod_hook_list_install(&hooks, "custom_server");
 }
 
-/// The crash reports' address, at once; the others as the game looks its row up.
+/// Has the game send its crash reports to an address, or nowhere.
+///
+/// @param address  The address; empty for nowhere.
+/// @return False if the game's code is not the build this knows: they go where they did.
+static bool send_crash_reports_to(const char* address) {
+    if (address[0] == '\0') {
+        void* at = wsmod_game_image_rva_to_ptr(CRASH_FLAGS_RVA, 1);
+        uint8_t flags;
+        if (!at || !wsmod_game_image_matches(FLAG_TEST_RVA, FLAG_TEST_BYTES, sizeof FLAG_TEST_BYTES) ||
+            !wsmod_memory_read((uint64_t)(uintptr_t)at, &flags, sizeof flags)) {
+            return false;
+        }
+        flags |= CRASH_FLAG_NOT_SENT;
+        return wsmod_memory_write_code(at, &flags, sizeof flags);
+    }
+    static GameText text;
+    widen(address, text);
+    void* at = wsmod_game_image_rva_to_ptr(CRASH_ADDRESS_RVA, sizeof text);
+    return at && wsmod_game_image_matches(CHOICE_RVA, CHOICE_BYTES, sizeof CHOICE_BYTES) &&
+        wsmod_memory_write_code(at, (const uint8_t*)text, sizeof text);
+}
+
+/// The crash reports, at once; the other addresses as the game looks its row up.
 void wsmod_game_addresses_give(const WSModServerAddresses* addresses) {
-    static GameText crash_reports;
     widen(addresses->auth, g_auth);
     widen(addresses->auth_nc, g_auth_nc);
     widen(addresses->banners, g_banners);
     widen(addresses->website, g_website);
-    widen(addresses->crash_reports, crash_reports);
 
-    void* crash_address = wsmod_game_image_rva_to_ptr(CRASH_ADDRESS_RVA, sizeof crash_reports);
-    if (!crash_address || !wsmod_game_image_matches(CHOICE_RVA, CHOICE_BYTES, sizeof CHOICE_BYTES) ||
-        !wsmod_memory_write_code(crash_address, (const uint8_t*)crash_reports, sizeof crash_reports)) {
+    if (!send_crash_reports_to(addresses->crash_reports)) {
         wsmod_log("custom_server: the code that sends crash reports is not the build this knows, they go "
                   "where they did");
     }

@@ -6,11 +6,15 @@
 // pointed at one of ours. An empty text is right for "none"; a pointer to nothing would crash the game.
 //
 // The address for crash reports is in the program. Before the game takes that it looks into a place of its own for
-// another one, which nothing in the game ever fills: ours is written there.
+// another one, which nothing in the game ever fills: ours is written there. For none it has a flag of its own, which
+// nothing in it sets either: the reports are then still written to the folder Errors, but not sent.
 //
 // The two buttons in the store do not simply open their page: they first ask the login server for a token that signs
 // the player in there, and without an answer they do nothing. A server has no such pages. So they open the page at
 // once.
+//
+// For a row that is not in the table the game has an error window of its own, "Invalid RealmDataCenterId", and sends a
+// crash report. The player is told which setting it is instead, and the game ended.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

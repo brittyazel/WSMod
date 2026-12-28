@@ -21,8 +21,9 @@
 /// @return The text after the word.
 const wchar_t* wsmod_cmdline_first_word(const wchar_t* cursor, const wchar_t** begin, size_t* length);
 
-/// Call to tell whether a word is a switch, meaning it starts with '/' or '-' (or an en or em dash, which the
-/// game also accepts, as Unicode or as the Windows-1252 bytes 0x96 and 0x97). A program name is not a switch.
+/// Call to tell whether a word is a switch, meaning it starts with '/' or '-', or with an en or em dash, as text copied
+/// from a web page may have. The game takes the dashes only as 0x96 and 0x97 (Windows-1252), not as the Unicode
+/// characters. A program name is not a switch.
 ///
 /// @param word    Start of the word.
 /// @param length  Length of the word.
@@ -34,6 +35,22 @@ const wchar_t* wsmod_cmdline_first_word(const wchar_t* cursor, const wchar_t** b
 /// @param text  The text to read from.
 /// @return The first character that is not whitespace.
 const wchar_t* wsmod_cmdline_skip_space(const wchar_t* text);
+
+/// Call to find the end of a word, which may have quoted parts anywhere: whitespace inside quotes belongs to it, and a
+/// quote after an odd number of backslashes is an ordinary character.
+///
+/// @param word  The word's start.
+/// @return The first character after it.
+const wchar_t* wsmod_cmdline_word_end(const wchar_t* word);
+
+/// Call to tell whether a word is a switch of the given name, without regard to letter case or to quotes around any of
+/// it.
+///
+/// @param word  The word's start.
+/// @param end   Its end.
+/// @param name  The name in lower case, without the character that makes it a switch.
+/// @return True if it is.
+[[nodiscard]] bool wsmod_cmdline_is_switch_named(const wchar_t* word, const wchar_t* end, const wchar_t* name);
 
 /// Call to find a switch by its name, without regard to letter case, and the word after it.
 ///
