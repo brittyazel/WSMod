@@ -33,14 +33,17 @@ bool wsmod_shadow_reach_in_view(const float planes[6][4], const float min[3], co
     return true;
 }
 
-/// Whether a box, moved along the light without end, comes near enough to the camera: the ball around the box, at the
-/// point of its way nearest the camera.
+/// Whether a box, moved along the light, comes near enough to the camera: the ball around the box, at the point of its
+/// way nearest the camera.
 ///
-/// @param camera  What the shadows are drawn for, with a distance.
-/// @param min     The box's smallest corner.
-/// @param max     Its largest corner.
-/// @return False if it stays farther than shadows show.
-static bool comes_near(const WSModShadowCamera* camera, const float min[3], const float max[3]) {
+/// @param camera    What the shadows are drawn for.
+/// @param min       The box's smallest corner.
+/// @param max       Its largest corner.
+/// @param distance  How near that is, in metres.
+/// @param length    How far the box moves; INFINITY for no end.
+/// @return False if it stays farther away.
+static bool comes_near(const WSModShadowCamera* camera, const float min[3], const float max[3], const float distance,
+                       const float length) {
     float to_eye[3];
     float along = 0.0f;
     float radius_squared = 0.0f;
@@ -51,17 +54,32 @@ static bool comes_near(const WSModShadowCamera* camera, const float min[3], cons
         along += to_eye[axis] * camera->from_sun[axis];
         radius_squared += half * half;
     }
-    along = fmaxf(along, 0.0f); // the light only goes on from it
+    along = fminf(fmaxf(along, 0.0f), length); // the light only goes on from it
     float squared = 0.0f;
     for (int axis = 0; axis < 3; axis++) {
         const float gap = to_eye[axis] - along * camera->from_sun[axis];
         squared += gap * gap;
     }
     const float nearest = sqrtf(squared) - sqrtf(radius_squared);
-    return !(nearest > camera->distance_m + DISTANCE_MARGIN); // (not a number: it may)
+    return !(nearest > distance + DISTANCE_MARGIN); // (not a number: it may)
 }
 
-/// Grows the box, then moves it along the light without end.
+/// Whether the shadow of a box may show in the air: its way ends where all of it is lower than that.
+///
+/// @param camera  What the shadows are drawn for.
+/// @param min     The box's smallest corner.
+/// @param max     Its largest corner.
+/// @return False only if it cannot.
+static bool shows_in_the_air(const WSModShadowCamera* camera, const float min[3], const float max[3]) {
+    if (!(camera->air_distance_m > 0.0f) || max[1] < camera->air_above) {
+        return false;
+    }
+    const float length = (max[1] - camera->air_above) / -camera->from_sun[1];
+    return comes_near(camera, min, max, camera->air_distance_m, length) &&
+        wsmod_shadow_reach_in_view(camera->planes, min, max, camera->from_sun, length);
+}
+
+/// Grows the box, then moves it along the light: without end for the ground, which can be any way down.
 bool wsmod_shadow_reach_may_show(const WSModShadowCamera* camera, const float min[3], const float max[3]) {
     float grown_min[3];
     float grown_max[3];
@@ -73,8 +91,8 @@ bool wsmod_shadow_reach_may_show(const WSModShadowCamera* camera, const float mi
         grown_min[axis] = min[axis] - WSMOD_SHADOW_REACH_MARGIN_M;
         grown_max[axis] = max[axis] + WSMOD_SHADOW_REACH_MARGIN_M;
     }
-    if (camera->distance_m > 0.0f && !comes_near(camera, grown_min, grown_max)) {
-        return false;
+    if (camera->distance_m > 0.0f && !comes_near(camera, grown_min, grown_max, camera->distance_m, INFINITY)) {
+        return shows_in_the_air(camera, grown_min, grown_max);
     }
     return wsmod_shadow_reach_in_view(camera->planes, grown_min, grown_max, camera->from_sun, INFINITY);
 }

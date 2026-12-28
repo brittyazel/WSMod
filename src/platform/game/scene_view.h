@@ -181,7 +181,8 @@ void wsmod_scene_view_set_shadow_distance(float metres);
 /// gaps between beams of light: what casts one there stays in the shadow map, though no shadow on the ground needs it.
 ///
 /// @param metres  The distance, or 0 when they do not show (the start).
-void wsmod_scene_view_set_air_distance(float metres);
+/// @param above   From what height of the world up they show.
+void wsmod_scene_view_set_air_distance(float metres, float above);
 
 /// Call, on the thread that renders, to learn it.
 ///

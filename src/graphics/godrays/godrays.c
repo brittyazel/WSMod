@@ -44,6 +44,7 @@ static WSModFileSwitch g_off_switch;
 static ID3D11DeviceContext* g_context; // the game's immediate context, which it keeps for as long as it runs
 static WSModD3D11MarkCache g_role_cache; // only touched on the thread that renders
 static float g_reach_m; // how far from the camera beams are looked for
+static float g_none_below_m; // up to this height above the player's feet there are none
 static bool g_in_world; // the player's character is in the world
 
 static float g_feet = INFINITY; // the height the player stands at, in the world, followed slowly
@@ -154,6 +155,7 @@ static void use_look(const WSModGodraysLook* look) {
             .none_below_m = (float)look->none_below_m, .full_above_m = (float)look->full_above_m,
         };
     g_reach_m = passes.reach_m;
+    g_none_below_m = passes.none_below_m;
     wsmod_beam_passes_set_look(&passes);
 }
 
@@ -188,7 +190,7 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     }
     wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, !g_off_switch.on);
     const bool shown = g_in_world && !g_off_switch.on && by_the_light() > 0.0f; // from a low sun there are none
-    wsmod_scene_view_set_air_distance(shown ? g_reach_m : 0.0f);
+    wsmod_scene_view_set_air_distance(shown ? g_reach_m : 0.0f, g_feet + g_none_below_m);
 }
 
 /// When the game makes its device: kept for the passes.
@@ -203,7 +205,7 @@ static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
 /// When the game replaces its device: the old context is not used again, and there are no more beams.
 static void device_lost() {
     g_context = nullptr;
-    wsmod_scene_view_set_air_distance(0.0f);
+    wsmod_scene_view_set_air_distance(0.0f, 0.0f);
     wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, false);
 }
 

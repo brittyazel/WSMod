@@ -3,7 +3,7 @@
 // While one shadow map is drawn the light has one direction, the game's own or a sky's (platform/game/sky_light): where
 // a shadow can land is the space the caster's box passes through along that direction. It shows only where that is in
 // the camera's view, and only near the camera: shadows fade out with the distance from it, and past some distance there
-// are none.
+// are none. In the air, as gaps between beams of light, they can show further off, but only from some height up.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -32,12 +32,16 @@ typedef struct {
     float eye[3]; ///< Where the camera is.
     float from_sun[3]; ///< The direction the light travels, a unit vector pointing down.
     float distance_m; ///< How far from the camera shadows have faded out, in metres; 0: not known, so no limit.
+    float air_distance_m; ///< How far from it they show in the air; 0: they do not.
+    float air_above; ///< And from what height of the world up.
 } WSModShadowCamera;
 
 /// Call to learn whether an object matters to the shadows on screen: whether it, or the space its shadow falls through,
 /// may be both in view and near enough to the camera. The shadow is followed without end (how far below the object the
 /// ground is, is not known), and the box is taken WSMOD_SHADOW_REACH_MARGIN_M larger on every side: what a character holds or a moving part
 /// can reach a little past it. A box that is not one (empty, or not numbers) counts as one that may.
+///
+/// Past the distance of the shadows on the ground, only the part of the way counts that is high enough for the air.
 ///
 /// It says nothing about the object itself: one in plain view, but far off, casts no shadow that shows.
 ///

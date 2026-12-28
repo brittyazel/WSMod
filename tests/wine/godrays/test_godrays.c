@@ -48,6 +48,7 @@ static unsigned g_worked_out;
 static unsigned g_added;
 static WSModBeamFrame g_frame;
 static float g_air_m;
+static float g_air_above;
 static bool g_follows;
 static bool g_off; ///< The off switch's file is there.
 
@@ -141,8 +142,9 @@ bool wsmod_scene_view_known() {
 }
 
 /// Keeps it.
-void wsmod_scene_view_set_air_distance(const float metres) {
+void wsmod_scene_view_set_air_distance(const float metres, const float above) {
     g_air_m = metres;
+    g_air_above = above;
 }
 
 /// Keeps it.
@@ -247,12 +249,13 @@ int main() {
 
     // the game's own light, 45 degrees up: in full
     CHECK(frame(1) && goes_by(1.0f, 1.0f) && g_frame.feet_m == -3.0f);
-    CHECK(g_air_m == 140.0f && g_follows);
+    CHECK(g_air_m == 140.0f && g_air_above == INFINITY && g_follows); // the player's height is not known yet
     // one that was put elsewhere: by how high it stands and how much light it gives, and how much it has kept is said
     g_moved = true;
     g_up = 0.9f;
     g_kept = 0.6f;
     CHECK(frame(1) && goes_by(1.0f, 0.6f));
+    CHECK(g_air_m == 140.0f && g_air_above == 18.0f); // 8 m over the feet, which are at 10
     g_share = 0.25f; // while it hands over
     CHECK(frame(1) && goes_by(0.25f, 0.6f));
     g_up = sinf(32.5f * 3.14159265f / 180.0f);

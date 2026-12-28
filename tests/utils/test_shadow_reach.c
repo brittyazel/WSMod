@@ -9,6 +9,7 @@
 #include "utils/shadow_reach.h"
 
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 
 /// A view that is a box: x and z from -10 to 10, y from -5 to 20.
@@ -92,6 +93,84 @@ static void test_distance() {
     CHECK(!near_enough(-100, 141.4f, 0, 60)); // comes down past the camera, 87 m from it
 }
 
+/// Whether the shadow of a 2 m cube may show, with shadows on the ground to 60 m and in the air to 140 m, there from 8 m
+/// up, to a camera at (0, 0, 0) that sees everything.
+///
+/// @param x  Its middle.
+/// @param y  Its middle.
+/// @param z  Its middle.
+/// @return What wsmod_shadow_reach_may_show says.
+static bool shows_with_air(const float x, const float y, const float z) {
+    WSModShadowCamera camera = {.distance_m = 60.0f, .air_distance_m = 140.0f, .air_above = 8.0f};
+    for (int i = 0; i < 6; i++) {
+        camera.planes[i][3] = -1.0f; // everything is inside
+    }
+    memcpy(camera.from_sun, FROM_SUN, sizeof camera.from_sun);
+    const float min[3] = {x - 1.0f, y - 1.0f, z - 1.0f};
+    const float max[3] = {x + 1.0f, y + 1.0f, z + 1.0f};
+    return wsmod_shadow_reach_may_show(&camera, min, max);
+}
+
+/// Past the shadows on the ground a low thing is not needed and a high one is, up to the distance of those in the air;
+/// one that is far off up the light only if its shadow comes near enough while it is still high.
+static void test_air() {
+    CHECK(shows_with_air(50, 0, 0) && !shows_with_air(100, 0, 0) && !shows_with_air(100, 5.9f, 0));
+    CHECK(shows_with_air(100, 6.1f, 0) && shows_with_air(100, 40, 0) && !shows_with_air(160, 20, 0));
+    CHECK(shows_with_air(-100, 60, 0) && !shows_with_air(-180, 20, 0)); // falls 12 m further on, then it is low
+    CHECK(near_enough(100, 0, 0, 0)); // no limit stays none
+}
+
+/// A number from a row that is the same at each run.
+///
+/// @param low   The least.
+/// @param high  The most.
+/// @return It.
+static float any(const float low, const float high) {
+    static uint32_t state = 12345;
+    state = state * 1664525u + 1013904223u;
+    return low + (high - low) * (float)(state >> 8) / 16777216.0f;
+}
+
+/// Nothing that shows is ever left out: for many boxes, wherever a point of the box's shadow is in view and near
+/// enough, on the ground's terms or the air's, the box is kept. And enough are left out for this to mean something.
+static void test_nothing_lost() {
+    int kept = 0;
+    int left_out = 0;
+    for (int i = 0; i < 20000; i++) {
+        WSModShadowCamera camera = {.distance_m = 60.0f, .air_distance_m = 140.0f, .air_above = any(-10, 30)};
+        memcpy(camera.from_sun, FROM_SUN, sizeof camera.from_sun);
+        for (int side = 0; side < 6; side++) { // a view of 160 m each way, part of it cut off
+            camera.planes[side][side / 2] = side % 2 == 0 ? 1.0f : -1.0f;
+            camera.planes[side][3] = -any(0, 160);
+        }
+        float min[3];
+        float max[3];
+        for (int axis = 0; axis < 3; axis++) {
+            min[axis] = axis == 1 ? any(-20, 60) : any(-250, 250);
+            max[axis] = min[axis] + any(0.5f, 20);
+        }
+        const bool keeps = wsmod_shadow_reach_may_show(&camera, min, max);
+        kept += keeps;
+        left_out += !keeps;
+        for (int at = 0; at < 60 && !keeps; at++) {
+            const float along = any(0, 300);
+            float squared = 0;
+            float point[3];
+            bool in_view = true;
+            for (int axis = 0; axis < 3; axis++) {
+                point[axis] = any(min[axis], max[axis]) + along * FROM_SUN[axis];
+                squared += point[axis] * point[axis];
+                in_view = in_view && point[axis] <= -camera.planes[2 * axis][3] &&
+                    -point[axis] <= -camera.planes[2 * axis + 1][3];
+            }
+            const bool on_the_ground = squared < 60.0f * 60.0f;
+            const bool in_the_air = squared < 140.0f * 140.0f && point[1] > camera.air_above;
+            CHECK(!(in_view && (on_the_ground || in_the_air)));
+        }
+    }
+    CHECK(kept > 1000 && left_out > 1000);
+}
+
 /// A view along the light narrowed around (100, 10, 50): a box up or down the light from there stays in it, one 20 m
 /// to any side does not; its ends stay where they were; and a side that was nearer already stays too.
 static void test_narrow() {
@@ -143,6 +222,8 @@ int main() {
     test_reach();
     test_view();
     test_distance();
+    test_air();
+    test_nothing_lost();
     test_narrow();
     return check_report();
 }

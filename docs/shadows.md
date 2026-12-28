@@ -63,8 +63,11 @@ the filter allows a map for as far as one that is in it has sunk since.
 ## Leaving out what does not show
 
 What casts a shadow only past where shadows show, or only out of view, is left out of the game's map: `shadows` says how
-far that is, and `pose_cull` leaves it out. While `godrays` is on, what flies more than 15 m above
-the player is left out too: a lone bird drew a streak of shade across the sky.
+far that is, and `pose_cull` leaves it out. While `godrays` is on, shadows show in the air up to 140 m away, but only from
+8 m above the player's feet: past where those on the ground end, what stays is what casts one through air that high, in
+view and near enough (`utils/shadow_reach`). With everything up to 140 m in the map, the crowd in Thayd cost 0.5 ms a
+frame more. And what flies more than 15 m above the player is left out: a lone bird drew a streak of shade across the
+sky.
 
 The blob shadows are left out while the game draws its shadow map (`blob_draws`). With shadows turned off in the game's
 options there is none, and they are drawn as ever.
