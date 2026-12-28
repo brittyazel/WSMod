@@ -196,7 +196,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("asset_names: hook failed, nothing changed");
         return;
     }
-    wsmod_log("asset_names: %zu files the game asks for by a wrong name are found by their right one%s",
+    wsmod_log("asset_names: %zu files the game asks for that are not there by that name are given by another%s",
               WSMOD_ASSET_NAME_COUNT, g_log_missing ? ", debug_log_missing" : "");
 }
 

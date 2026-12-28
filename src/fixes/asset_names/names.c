@@ -394,12 +394,68 @@ const WSModAssetName WSMOD_ASSET_NAMES[] = {
             "Art\\Prop\\Constructed\\BotReprogrammer\\PRP_BotReprogrammer_Protostar_BrownGrey_000.m3",
         },
         {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_DragonSkeleton_Large_Tan_000.m3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_DragonSkeleton_Large_Tan_000.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_GirokSkullClean_Tan_000.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_GirokSkullClean_Tan_000.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_Hand_Large_Tan_000.m3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_Hand_Large_Tan_000.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_LegAnimalClean_Tan_000.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_LegAnimalClean_Tan_000.m3",
+        },
+        {
             "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_LegwithMeat_Tan_000.M3",
             "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_LegwithMeat_Tan_000.m3",
         },
         {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_LongBone_Large_Tan_000.m3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_LongBone_Large_Tan_000.m3",
+        },
+        {
             "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_PumeraSkullClean_Tan_000.M3",
             "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_PumeraSkullClean_Tan_000.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RhinoSkull_SquareHorn_Tan_000.m3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RhinoSkull_SquareHorn_Tan_000.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RibsAnimalClean_Tan_000.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RibsAnimalClean_Tan_000.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RibsAnimalClean_Tan_003.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RibsAnimalClean_Tan_003.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RibsAnimalClean_Tan_005.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RibsAnimalClean_Tan_005.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RibsAnimalOld_Hide_Large_Tan_001.m3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RibsAnimalOld_Hide_Large_Tan_001.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RibwithMeat_Tan_000.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RibwithMeat_Tan_000.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RibwithMeat_Tan_002.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RibwithMeat_Tan_002.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RibwithMeat_Tan_004.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RibwithMeat_Tan_004.m3",
+        },
+        {
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\Prop_Bones_RoanSkullClean_Tan_000.M3",
+            "Art\\Prop\\Natural\\Bones\\AnimalBones\\PRP_Bones_RoanSkullClean_Tan_000.m3",
         },
         {
             "Art\\Prop\\Natural\\Bones\\HumanBones\\HumanSkeleton\\PRP_Bones_HumanSkeleton_Tan_000.m3",
@@ -412,6 +468,27 @@ const WSModAssetName WSMOD_ASSET_NAMES[] = {
         {
             "Art\\Prop\\Natural\\Bones\\HumanBones\\PRP_Bones_HumanSkeleton_Tan_005.m3",
             "Art\\Prop\\Natural\\Bones\\HumanBones\\HumanSkeleton\\PRP_Bones_HumanSkeleton_Tan_005.m3",
+        },
+        // what the sky mirrors in shiny things: these are nowhere, and get what other skies of the same place have
+        {
+            "EnvMap\\EnvMap.10542.D0BC0469.tex",
+            "EnvMap\\CENTRAL\\Malgrave_Main.tex",
+        },
+        {
+            "EnvMap\\WESTERN\\Auroria\\Auroria_Buzzbing.tex",
+            "EnvMap\\EnvMap.10552.CF7BCA26.tex",
+        },
+        {
+            "EnvMap\\WESTERN\\Auroria\\Auroria_Dominion.tex",
+            "EnvMap\\EnvMap.10552.CF7BCA26.tex",
+        },
+        {
+            "EnvMap\\WESTERN\\Auroria\\Auroria_Field.tex",
+            "EnvMap\\EnvMap.10552.CF7BCA26.tex",
+        },
+        {
+            "EnvMap\\WESTERN\\Auroria\\Auroria_Osun.tex",
+            "EnvMap\\EnvMap.10552.CF7BCA26.tex",
         },
         {
             "rt\\FX\\Model\\Missiles\\Fist_Missle_ORA\\Fist_Missle_ORA.m3",

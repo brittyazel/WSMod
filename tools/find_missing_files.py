@@ -1,7 +1,7 @@
 """find_missing_files.py - find the files the game's data and code name that are not in its archives
 Usage: python3 tools/find_missing_files.py GAME_DIR [--all]
        python3 tools/find_missing_files.py GAME_DIR --check
-GAME_DIR is the folder with Patch and Client64 in it; it is only read. Every table, model, prop, dungeon, sky and
+GAME_DIR is the folder with Patch and Client64 in it; it is only read. Every table, model, prop, dungeon, sky, map and
 interface file is searched for names of files, and so is the program (a few minutes, on several processes). Each name
 that is not in the archives is printed with the file that may have been meant:
   moved    the only file with the same name in another folder (or, with "one of", several)
@@ -27,7 +27,7 @@ import zlib
 
 ARCHIVES = ('ClientData', 'ClientDataEN')
 # the kinds of file that name others
-SEARCHED = {'xml', 'lua', 'tbl', 'sky', 'form', 'map', 'm3', 'i3', 'dgn'}
+SEARCHED = {'xml', 'lua', 'tbl', 'sky', 'form', 'map', 'm3', 'i3', 'dgn', 'area'}
 KINDS = 'tex|m3|sky|area|i3|dgn|bk2|xml|lua|tbl|form|map|ttf|tga|psd|dds|png|jpg|bmp'
 # the game looks for a picture that is not there as .tex
 PICTURES = {'tga', 'psd', 'dds', 'png', 'bmp'}
@@ -103,9 +103,10 @@ class Archive:
         return lzma.LZMADecompressor().decompress(packed[:5] + struct.pack('<Q', size) + packed[5:])
 
 
-def names_in(data):
-    """Returns the set of file names with a folder in `data` (bytes), as text of 8 or 16 bits a character."""
-    runs = [run.group().decode('latin1') for run in NARROW.finditer(data) if b'.' in run.group()]
+def names_in(data, wide_only=False):
+    """Returns the set of file names with a folder in `data` (bytes), as text of 8 or 16 bits a character, or only of
+    16."""
+    runs = [] if wide_only else [run.group().decode('latin1') for run in NARROW.finditer(data) if b'.' in run.group()]
     runs += [run.group()[::2].decode('latin1') for run in WIDE.finditer(data)]
     found = (match.group().strip() for run in runs for match in FILE_NAME.finditer(run))
     return {name for name in found if '\\' in name or '/' in name}
@@ -122,7 +123,8 @@ def search(job):
     """Searches one file: `job` is its archive's name and its path. Returns the path and the names in it."""
     archive, path = job
     data = g_archives[archive].read(path)
-    return path, names_in(data) if data else set()
+    # the land of a map is 14 GB, and has its names in 16 bits
+    return path, names_in(data, path.lower().endswith('.area')) if data else set()
 
 
 def folded(name):

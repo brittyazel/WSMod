@@ -5,6 +5,11 @@
 // list has those of which there is no doubt what was meant: tools/find_missing_files.py finds the candidates, and each
 // was looked at before it went in.
 //
+// Five more are nowhere, by any name: pictures of the surroundings that skies name (38 of them), for shiny things to
+// mirror. They matter as the game does not only go without: it goes on to make a picture of no size out of nothing, and
+// writes up to four error reports with a dump as the sky is loaded. They get the picture of another sky of the same
+// place.
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 

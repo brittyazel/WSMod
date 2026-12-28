@@ -53,11 +53,13 @@ static void test_list() {
     }
 }
 
-/// The picture for a lost connection is found; a name that only starts as one of the list's, or goes on after it, one
-/// before the first and one after the last, an empty one and none are not.
+/// The pictures for a lost connection and for Auroria's surroundings are found; a name that only starts as one of the
+/// list's, or goes on after it, one before the first and one after the last, an empty one and none are not.
 static void test_find() {
     const int icon = find("UI\\Icons\\UI_Disconnect_Icon.tex");
     CHECK(icon >= 0 && strcmp(WSMOD_ASSET_NAMES[icon].right, "UI\\Icon\\UI_Disconnect_Icon.tex") == 0);
+    const int surroundings = find("EnvMap\\WESTERN\\Auroria\\Auroria_Field.tex");
+    CHECK(surroundings >= 0 && strcmp(WSMOD_ASSET_NAMES[surroundings].right, "EnvMap\\EnvMap.10552.CF7BCA26.tex") == 0);
     CHECK(find("UI\\Icons\\UI_Disconnect_Icon.te") == -1 && find("UI\\Icons\\UI_Disconnect_Icon.tex2") == -1);
     CHECK(find("UI\\Icons\\UI_Disconnect_Icon.tga") == -1); // the game asks for the .tex next
     CHECK(find("!") == -1 && find("~") == -1 && find("") == -1);

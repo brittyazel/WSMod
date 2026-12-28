@@ -119,7 +119,7 @@ int main() {
     CHECK(!g_open && !g_exists && strstr(g_log, "not the build this knows"));
     g_known = true;
     apply("[asset_names]\n");
-    CHECK(g_open && g_exists && strstr(g_log, "by a wrong name"));
+    CHECK(g_open && g_exists && strstr(g_log, "are given by another"));
 
     uint64_t result;
     g_there = RIGHT;
