@@ -33,6 +33,9 @@ static constexpr size_t SQUARE_BYTES = 0x600;
 static constexpr size_t LISTS_BYTES = 0x100; ///< More than any of its lists begins at.
 static constexpr size_t WAVES_AND_PICTURES_SIZE = 7 * sizeof(void*);
 static constexpr size_t PICTURES = 3;
+/// A picture is a part of a larger one: where it has that (a pointer), and that where the part is (four floats).
+static constexpr size_t PICTURE_PART = 0x20;
+static constexpr size_t PART_PLACE = 0x20;
 /// Its kinds of wave, a bit for each, when it has all four.
 static constexpr uint32_t ALL_KINDS = (1 << WSMOD_CELL_WAVES) - 1;
 
@@ -88,6 +91,20 @@ static uint32_t kinds_of(const uint8_t* square) {
         }
     }
     return kinds;
+}
+
+/// Reads where on the game's pictures of how much of each kind of wave there is those of a square are. The game reads
+/// both by the place of the first.
+///
+/// @param square  The square; it has all its pictures.
+/// @param place   Receives it (WSModSeaWaves).
+static void read_place(const uint8_t* square, float place[4]) {
+    static constexpr float WHOLE[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+    const uint8_t* part = wsmod_pointer_at(wsmod_pointer_at(square + SQUARE_PICTURES) + PICTURE_PART);
+    memcpy(place, part ? (const void*)(part + PART_PLACE) : WHOLE, sizeof WHOLE);
+    if (!(place[0] > 0.0f) || !(place[1] > 0.0f)) {
+        memcpy(place, WHOLE, sizeof WHOLE);
+    }
 }
 
 /// Goes through the squares in view: finds the end of their list, and one to take the waves of, unless there is one
@@ -182,6 +199,7 @@ bool wsmod_sea_squares_choose(uint8_t* scene, const float middle[3]) {
         return false;
     }
     make_square(scene, middle);
+    read_place(g_from, g_waves.place);
     return true;
 }
 

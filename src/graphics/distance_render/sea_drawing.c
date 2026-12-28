@@ -36,6 +36,7 @@ static constexpr UINT8 BOTH_MARKS = WATER_MARK | FAR_MARK;
 /// sea.hlsl's cbuffer Sea.
 typedef struct {
     float first_cell[4];
+    float shares_place[4];
 } SeaConstants;
 
 static ID3D11DeviceContext* g_context; ///< The game's immediate context; nullptr: nothing can be drawn.
@@ -297,11 +298,12 @@ void wsmod_sea_drawing_set_shares(const WSModSeaShares shares) {
 }
 
 /// Into the targets that the game has just drawn its own sea into.
-bool wsmod_sea_drawing_put_distance(WSModFarConstants* camera, const float first_cell[2], const uint32_t kind) {
+bool wsmod_sea_drawing_put_distance(WSModFarConstants* camera, const WSModSeaPlace* place) {
     Targets targets = {};
     bool drawn = false;
     if (take_targets(&targets)) {
-        const SeaConstants sea = {.first_cell = {first_cell[0], first_cell[1], (float)kind}};
+        SeaConstants sea = {.first_cell = {place->first_cell[0], place->first_cell[1], (float)place->kind}};
+        memcpy(sea.shares_place, place->shares_place, sizeof sea.shares_place);
         camera->screen[0] = 1.0f / (float)targets.width;
         camera->screen[1] = 1.0f / (float)targets.height;
         if (wsmod_d3d11_constants_write(g_context, g_camera_buffer, camera, sizeof *camera) &&

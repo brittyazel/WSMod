@@ -24,6 +24,9 @@ typedef struct {
     uint32_t kinds; ///< Which of its four kinds of wave there are, a bit for each; up to WSMOD_NO_WAVES: it has none.
     int32_t column; ///< Which square it is, from the west,
     int32_t row; ///< and from the north.
+    /// Where on the game's picture of how much of each kind there is those of the square are: a place in the square,
+    /// 0 to 1, times the first two and the last two added. The game's shader does that to whatever place it is given.
+    float place[4];
 } WSModSeaWaves;
 
 /// Call before the game draws the sea, to choose whose waves ours has and to make it. Nothing of the game's changes.

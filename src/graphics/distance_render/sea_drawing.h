@@ -35,14 +35,20 @@ void wsmod_sea_drawing_set_cells(const WSModSeaMap* map);
 /// @param shares  That.
 void wsmod_sea_drawing_set_shares(const WSModSeaShares shares);
 
+/// Where the sea lies and what it is like.
+typedef struct {
+    float first_cell[2]; ///< The first cell of the map around the player, to the east and south of the player.
+    uint32_t kind; ///< Which of the kinds of water there are it is.
+    float shares_place[4]; ///< What the game's shader does to the place it reads the waves' shares at (WSModSeaWaves).
+} WSModSeaPlace;
+
 /// Call right after the game has put its own sea into its pictures, with those still bound: puts the far sea in, where
 /// the game's is not, and marks it.
 ///
-/// @param camera      How the scene is seen (far_camera); receives the size of the screen.
-/// @param first_cell  Where the first cell of the map around the player is, to the east and south of the player.
-/// @param kind        Which of the kinds of water there are it is.
+/// @param camera  How the scene is seen (far_camera); receives the size of the screen.
+/// @param place   Where the sea lies.
 /// @return False if what is bound is not what is expected there.
-[[nodiscard]] bool wsmod_sea_drawing_put_distance(WSModFarConstants* camera, const float first_cell[2], uint32_t kind);
+[[nodiscard]] bool wsmod_sea_drawing_put_distance(WSModFarConstants* camera, const WSModSeaPlace* place);
 
 /// Call right after the game has drawn the waves of its own, the last of them those of our square: draws them on all
 /// that has our marks, with what is bound but for the shader that makes the corners.

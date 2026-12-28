@@ -124,9 +124,12 @@ static bool put_distance(const uint8_t* scene, const WSModSeaMap* map, WSModFarC
     const uint8_t* look = wsmod_pointer_at(scene + SCENE_SEA_LOOK);
     const int32_t first_column = (map->middle.column - WSMOD_SEA_SQUARES - WSMOD_MIDDLE_SQUARE) * WSMOD_SQUARE_M;
     const int32_t first_row = (map->middle.row - WSMOD_SEA_SQUARES - WSMOD_MIDDLE_SQUARE) * WSMOD_SQUARE_M;
-    const float first_cell[2] = {(float)first_column - camera->middle[0], (float)first_row - camera->middle[2]};
-    return wsmod_sea_squares_ours_is_last(scene) &&
-        wsmod_sea_drawing_put_distance(camera, first_cell, look ? wsmod_number_at(look, LOOK_KIND) : 0);
+    WSModSeaPlace place = {
+            .first_cell = {(float)first_column - camera->middle[0], (float)first_row - camera->middle[2]},
+            .kind = look ? wsmod_number_at(look, LOOK_KIND) : 0,
+        };
+    memcpy(place.shares_place, wsmod_sea_squares_waves()->place, sizeof place.shares_place);
+    return wsmod_sea_squares_ours_is_last(scene) && wsmod_sea_drawing_put_distance(camera, &place);
 }
 
 /// Says once whether it worked.

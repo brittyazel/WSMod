@@ -101,6 +101,10 @@ each kind there is comes from the map files, for each square of ground. A square
 nearest with some. The game has such squares itself, far out, where its own haze hid them: it is made to leave their
 sea out, and ours takes its place. (`flat_water` alone makes them flat.)
 
+The game keeps the shares of many squares on one picture, and its shader goes from a place in a square to that square's
+part of it. It does the same to the place on our map of the shares, by the part of the square taken last. So that is
+undone beforehand (`sea.hlsl`, `shares_place`): without it the whole far sea has the waves of one spot kilometres away.
+
 Rivers and lakes are meshes of their own, and still end at the view distance.
 
 ## What it costs

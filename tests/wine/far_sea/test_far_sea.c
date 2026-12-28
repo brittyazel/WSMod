@@ -61,7 +61,11 @@ static size_t g_thing_count;
 static alignas(16) uint8_t g_scene[0x1900];
 static alignas(16) uint8_t g_squares[3][SQUARE_BYTES]; ///< Two with waves, and one without.
 static alignas(16) uint8_t g_lists[0x100]; ///< Those of what stands on each: empty.
-static const uint8_t g_wave[16]; ///< Stands for a kind of wave, or a picture of how much there is of each.
+/// Stands for a kind of wave, or a picture of how much there is of each; and what says where that is on a larger one.
+static alignas(16) uint8_t g_picture_of_shares[0x40];
+static alignas(16) uint8_t g_part[0x40];
+static constexpr float PART[4] = {0.0625f, 0.0625f, 0.53125f, 0.25f};
+static float g_written[8]; ///< The constants of sea.hlsl.
 static constexpr size_t MOST_LISTED = 8; ///< More than there are: a list that has no end is not followed for ever.
 static const uint8_t* g_drawn_squares[MOST_LISTED];
 static DrawWater* g_distance;
@@ -273,7 +277,10 @@ HRESULT wsmod_d3d11_constants_make([[maybe_unused]] ID3D11Device* device, [[mayb
 }
 
 bool wsmod_d3d11_constants_write([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Buffer* buffer,
-                                 [[maybe_unused]] const void* data, [[maybe_unused]] const size_t size) {
+                                 const void* data, const size_t size) {
+    if (size == sizeof g_written) {
+        memcpy(g_written, data, size);
+    }
     return true;
 }
 
@@ -418,6 +425,8 @@ static void set_camera() {
 /// Lists three squares with the sea: two with all kinds of wave, and between them one with the first kind alone, which
 /// is what the game gives a square that has none.
 static void set_squares() {
+    memcpy(g_part + 0x20, PART, sizeof PART);
+    wsmod_set_pointer_at(g_picture_of_shares + 0x20, g_part);
     for (size_t i = 0; i < 3; i++) {
         const int32_t at[2] = {WSMOD_GROUND_MIDDLE + 4 + (int32_t)i, WSMOD_GROUND_MIDDLE};
         memcpy(g_squares[i] + 0x08, at, sizeof at);
@@ -425,7 +434,7 @@ static void set_squares() {
         g_squares[i][0x460] = 1;
         for (size_t k = 0; k < 7; k++) {
             const bool there = i < 2 || k == 0 || k >= 4;
-            wsmod_set_pointer_at(g_squares[i] + 0x468 + k * sizeof(void*), there ? g_wave : nullptr);
+            wsmod_set_pointer_at(g_squares[i] + 0x468 + k * sizeof(void*), there ? g_picture_of_shares : nullptr);
         }
     }
     wsmod_set_pointer_at(g_scene + 0x920, g_squares[0]);
@@ -457,6 +466,8 @@ static void test_list() {
     CHECK(g_listed == 4 && g_without_lists == 0 && g_with_something == 0);
     CHECK(!g_bare_had_sea && g_squares[2][0x460] == 1); // the one without waves is left to ours, and put back
     CHECK(wsmod_pointer_at(g_squares[1] + 0x590) == nullptr);
+    // the shader is told where the shares of the square are read, which the game does to those of the far sea too
+    CHECK(memcmp(&g_written[4], PART, sizeof PART) == 0);
 }
 
 /// The marks the game has made stay as they are, and of all it can make none is taken for the far sea's.

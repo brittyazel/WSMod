@@ -16,6 +16,7 @@
 
 cbuffer Sea : register(b10) {
     float4 first_cell; // xy: the first cell's north-west corner, relative to the middle; z: what kind of water it is
+    float4 shares_place; // OceanPS reads the shares of the waves at the place it is given times xy, plus zw
 };
 
 cbuffer Game : register(b0) { // as OceanVS has it
@@ -109,8 +110,10 @@ SurfacePixel sea_surface_vs(uint corner : SV_VertexID) {
     SurfacePixel result;
     result.position = float4(dot(to_screen[0], seen), dot(to_screen[1], seen), dot(to_screen[2], seen),
                              dot(to_screen[3], seen));
-    // where on the map of how much there is of each kind of wave (sea_map), in place of where in a cell
-    result.at = float4((at - middle.xz - first_cell.xy) / (WSMOD_SEA_CELLS_ACROSS * WSMOD_GROUND_SQUARE_M), at);
+    // where on the map of how much there is of each kind of wave (sea_map), in place of where in a cell. The game has
+    // the shares of many cells on one picture, and OceanPS goes from the cell to its part of that: undone beforehand
+    const float2 on_map = (at - middle.xz - first_cell.xy) / (WSMOD_SEA_CELLS_ACROSS * WSMOD_GROUND_SQUARE_M);
+    result.at = float4((on_map - shares_place.zw) / shares_place.xy, at);
     result.up = float4(up, -seen.z);
     result.east = float4(normalize(cross(up, z)), 0);
     result.south = float4(normalize(cross(x, up)), 0);
