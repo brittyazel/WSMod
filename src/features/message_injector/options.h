@@ -18,7 +18,7 @@
 #include <stdint.h>
 
 /// The largest message number `id` accepts.
-#define WSMOD_MESSAGE_INJECTOR_MAX_ID 0xfffff
+#define WSMOD_MESSAGE_INJECTOR_MAX_ID 0xffff
 /// `size` when it is not set, in bytes.
 #define WSMOD_MESSAGE_INJECTOR_DEFAULT_SIZE 256
 /// The smallest `size` accepted.

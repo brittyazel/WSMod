@@ -29,6 +29,26 @@
 /// @return True if all `size` bytes were copied.
 [[nodiscard]] bool wsmod_memory_read(uint64_t address, void* out, size_t size);
 
+/// Call to copy as much as can be read, up to a size: a text of unknown length near the end of its memory, say.
+///
+/// @param address  Where to read from.
+/// @param out      Receives the bytes.
+/// @param size     How many bytes to copy at most.
+/// @return How many were copied, from the start on.
+[[nodiscard]] static inline size_t wsmod_memory_read_most(const uint64_t address, void* out, const size_t size) {
+    static constexpr size_t PAGE = 4096; // a page is there or is not: each piece stays within one
+    size_t have = 0;
+    while (have < size) {
+        const size_t in_page = PAGE - (size_t)((address + have) % PAGE);
+        const size_t piece = in_page < size - have ? in_page : size - have;
+        if (!wsmod_memory_read(address + have, (uint8_t*)out + have, piece)) {
+            break;
+        }
+        have += piece;
+    }
+    return have;
+}
+
 /// Call to follow a pointer the game keeps without faulting, one step after the other: any address does.
 ///
 /// @param address  Where the pointer is: the object and its offset in it.

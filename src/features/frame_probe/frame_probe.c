@@ -18,13 +18,11 @@
 #include <windows.h>
 #include <d3d11.h>
 
-#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 
 // creating this file (empty is fine) while the game runs logs the next frame
 #define TRIGGER_RELATIVE_PATH "wsmod\\capture_frame"
-#define POLL_MILLISECONDS 500
 
 // numbers for the game's textures and shaders; objects can be made on any thread, so the tables are behind a lock
 static SRWLOCK g_ids_lock = SRWLOCK_INIT;
@@ -32,10 +30,9 @@ static WSModObjectIds g_textures;
 static WSModObjectIds g_vertex_shaders;
 static WSModObjectIds g_pixel_shaders;
 
-static WSModFileSwitch g_trigger; // looked for each time the watcher wakes
+static WSModFileSwitch g_trigger; // looked for as each frame ends
 static uint32_t g_frames = WSMOD_FRAME_PROBE_DEFAULT_FRAMES;
 static bool g_detail; // also log each pass's pixel shader textures and samplers
-static atomic_bool g_armed; // set by the watcher thread, taken at the next Present
 
 // the capture, only touched by the thread that renders (the immediate context and Present)
 static bool g_capturing;
@@ -575,7 +572,7 @@ static void before_present(IDXGISwapChain* swap_chain) {
             wsmod_log("frame_probe: frame %u begins", g_frame_number);
         }
     }
-    if (!g_capturing && atomic_exchange(&g_armed, false)) {
+    if (!g_capturing && wsmod_file_switch_triggered(&g_trigger, GetTickCount64())) {
         log_back_buffer(swap_chain);
         g_capturing = true;
         g_frames_left = g_frames;
@@ -608,18 +605,7 @@ static const WSModD3D11Listener LISTENER = {
         .recording_allowed = recording_allowed,
     };
 
-// ---------------------------------------------------------------------------------------------------------------
-// the trigger
-
-/// Each time the trigger file appears (on the watcher's thread): arms a capture for the next Present.
-///
-/// @param unused  Not used.
-static void arm([[maybe_unused]] void* unused) {
-    atomic_store(&g_armed, true);
-    wsmod_log("frame_probe: capture asked for; it starts at the next frame");
-}
-
-/// Reads `frames`, listens to the shared D3D11 hooks and starts the watcher.
+/// Reads the settings and listens to the shared D3D11 hooks.
 ///
 /// @param settings  The [frame_probe] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {
@@ -638,10 +624,6 @@ static void apply(const WSModIniSection* settings) {
 
     if (!wsmod_d3d11_listen("frame_probe", &LISTENER)) {
         wsmod_log("frame_probe: not told about the game's device, nothing will be logged");
-        return;
-    }
-    if (!wsmod_file_switch_watch(&g_trigger, POLL_MILLISECONDS, arm, nullptr)) {
-        wsmod_log("frame_probe: watcher not started, frames cannot be captured");
         return;
     }
     wsmod_log("frame_probe: create %s to log the next %u frame(s)%s", g_trigger.path, options.frames,

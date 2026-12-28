@@ -26,6 +26,8 @@ meson test -C buildDir --suite wine        # integration test under Wine
 - `meson test --suite wine` rebuilds only the test DLL. Run `meson compile` before using `buildDir/version.dll`.
 - Show that a new test can fail: plant the bug it is meant to catch (undo the fix, flip the check), run the test
   and see it fail for that reason, then restore the fix. Say in the commit what was planted and what failed.
+- `scripts/check_limits.sh` (part of the host suite) counts who takes a place in the shared lists that have a fixed
+  number of them (the listeners of `d3d11/hooks`, say). Add a list like that to it.
 - `scripts/check_layering.sh` (part of the host suite) enforces the include rules between `utils`, `platform`,
   `core` and the features.
 

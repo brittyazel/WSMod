@@ -54,15 +54,8 @@ static bool g_used[WSMOD_URL_MAPPER_MAX_RULES]; ///< Of each rule: it found its 
 /// @param size     Size of `out`, in bytes (at most MAX_STRING_CHARS + 1 is used).
 /// @return True if it is at least 4 characters long and made of printable ASCII.
 static bool read_text(const uint64_t address, char* out, const size_t size) {
-    uint16_t chars[MAX_STRING_CHARS + 1];
-    size_t count = MAX_STRING_CHARS;
-    // a string near the end of readable memory: retry with less until a read works
-    while (count >= 4 && !wsmod_memory_read(address, chars, count * sizeof chars[0])) {
-        count /= 2;
-    }
-    if (count < 4) {
-        return false;
-    }
+    uint16_t chars[MAX_STRING_CHARS];
+    const size_t count = wsmod_memory_read_most(address, chars, sizeof chars) / sizeof chars[0];
     size_t length = 0;
     while (length < count && chars[length] != 0 && length + 1 < size) {
         if (chars[length] < 0x20 || chars[length] > 0x7e) {
@@ -179,10 +172,7 @@ static void replace_in_row(const uint64_t id, const uint64_t row) {
         base = 0; // as it is in practice
     }
     uint64_t words[ROW_BYTES / 8];
-    size_t bytes = ROW_BYTES;
-    while (bytes >= 8 && !wsmod_memory_read(row, words, bytes)) {
-        bytes /= 2;
-    }
+    const size_t bytes = wsmod_memory_read_most(row, words, sizeof words);
     int replaced = 0;
     for (size_t i = 0; i < bytes / 8; i++) {
         char text[MAX_STRING_CHARS + 1];

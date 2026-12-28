@@ -24,7 +24,6 @@
 #include <string.h>
 
 static constexpr size_t LINE_BYTES = 16; // bytes per log line
-static constexpr size_t PAGE_BYTES = 4096;
 
 static uint32_t g_id;
 static size_t g_size; // how many bytes to keep
@@ -38,27 +37,6 @@ static size_t g_copy_size; // bytes actually captured, 0 until then
 static uint64_t g_captured_at; // GetTickCount64 when the copy was made
 static uint32_t g_delivered; // copies handed to the game so far
 static bool g_delivering; // true while a delivered copy is being handled, so it is not captured again
-
-/// Copies bytes out of the game's memory in chunks that stay inside one page, as far as they read.
-///
-/// @param address  Where the message starts.
-/// @param out      Receives the bytes.
-/// @param size     How many bytes to try to copy.
-/// @return How many were copied.
-static size_t read_message(const uint64_t address, uint8_t* out, const size_t size) {
-    size_t have = 0;
-    while (have < size) {
-        size_t chunk = PAGE_BYTES - ((address + have) % PAGE_BYTES);
-        if (chunk > size - have) {
-            chunk = size - have;
-        }
-        if (!wsmod_memory_read(address + have, out + have, chunk)) {
-            break;
-        }
-        have += chunk;
-    }
-    return have;
-}
 
 /// Writes the captured bytes to the log as hex lines, and names each aligned word that points at readable memory.
 ///
@@ -97,7 +75,7 @@ static uint64_t message_started([[maybe_unused]] void* context, const uint32_t i
     if (id != g_id || g_copy_size != 0 || g_delivering) {
         return 0;
     }
-    g_copy_size = read_message((uint64_t)(uintptr_t)message, g_copy, g_size);
+    g_copy_size = wsmod_memory_read_most((uint64_t)(uintptr_t)message, g_copy, g_size);
     if (g_copy_size == 0) {
         wsmod_log("message_injector: message 0x%04x could not be read, nothing captured", (unsigned)id);
         return 0;

@@ -23,7 +23,10 @@ typedef uint64_t RowById(uint64_t id);
 
 static uint8_t g_data[1024]; ///< A section of the image: not code.
 static uint8_t g_code[1024]; ///< And one that is.
-static uint16_t g_banner[64]; ///< What the row's last word points at.
+/// What the row's last word points at: a text that ends where the memory that can be read does.
+alignas(4096) static uint16_t g_page[2048];
+static constexpr char BANNERS[] = "http://static.wildstar-online.com/banners/";
+static uint16_t* const g_banner = g_page + 2048 - sizeof BANNERS;
 static uint64_t g_row[12];
 static uint64_t g_string_base;
 static const wchar_t* g_line; ///< The command line; nullptr: it does not fit.
@@ -97,7 +100,7 @@ static bool in(const uint64_t address, const size_t size, const void* object, co
 
 /// Reads the stand-ins, and nothing else.
 bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
-    if (!in(address, size, g_row, sizeof g_row) && !in(address, size, g_banner, sizeof g_banner) &&
+    if (!in(address, size, g_row, sizeof g_row) && !in(address, size, g_page, sizeof g_page) &&
         !in(address, size, &g_string_base, sizeof g_string_base)) {
         return false;
     }
@@ -141,7 +144,6 @@ static bool has(const uint8_t* at, const char* text, const char* old, const bool
 
 static constexpr char CRASH[] = "http://crash.na.wildstar-online.com/errors.php";
 static constexpr char PATCHER[] = "wildstar.patcher.ncsoft.com";
-static constexpr char BANNERS[] = "http://static.wildstar-online.com/banners/";
 /// Where they are in the section: the crash address twice, once with something before it.
 enum { CRASH_AT = 101, PATCHER_AT = 300, PART_AT = 400 };
 

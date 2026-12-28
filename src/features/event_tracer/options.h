@@ -27,7 +27,8 @@ typedef struct {
 /// The comment written above the [event_tracer] line in a new diagnostics.ini.
 #define WSMOD_EVENT_TRACER_DESCRIPTION \
     "# Off by default. A diagnostic for mapping the protocol: every Lua event the game fires is written to\n" \
-    "# wsmod.log with the number of the server message being handled when it fired. Changes nothing about the game.\n"
+    "# wsmod.log with the number of the server message being handled when it fired. Changes nothing about the game.\n" \
+    "# What others write in the chat can be in it: think of that before you give the log to anybody.\n"
 
 /// The text of the [event_tracer] section for a new diagnostics.ini, without the [event_tracer] line. It reads back as
 /// the defaults; a test checks that.

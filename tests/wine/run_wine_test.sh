@@ -500,7 +500,7 @@ printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[ev
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
-expect "enabled = yes, no id: message_injector does nothing" "$DIR/wsmod.log" "message_injector: set id to a message number (1 to 0xfffff) to use it, nothing hooked"
+expect "enabled = yes, no id: message_injector does nothing" "$DIR/wsmod.log" "message_injector: set id to a message number (1 to 0xffff) to use it, nothing hooked"
 expect "enabled = yes: url_mapper refuses a different build" "$DIR/wsmod.log" "url_mapper: the row lookup is not where this build expects, nothing hooked"
 expect "enabled = yes: the shared hooks hooked D3D11CreateDevice" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 expect "enabled = yes: the shared hooks refuse a different build's frames" "$DIR/wsmod.log" "d3d11: the code that shows a frame is not the build this knows; no feature is told about frames"
@@ -544,11 +544,11 @@ expect_not "refused: message_injector watches nothing" "$DIR/wsmod.log"  "messag
 # run 4f2c: a bad value in each of those four sections is rejected with its diagnostics.ini line, and nothing is hooked
 printf '%s\n' '[event_tracer]' 'enabled = yes' 'log_messages = maybe' '[sender_tracer]' 'enabled = yes' 'stack = 2' '[message_injector]' 'enabled = yes' 'id = 0xc7' 'patch = 0x10=zz' '[packet_log]' 'enabled = yes' 'skip = 0x10000' > "$SETTINGS"
 run_again stdout4f2c.txt
-expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (diagnostics.ini line 25: log_messages: expected yes or no: maybe)"
-expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (diagnostics.ini line 75: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
+expect "bad log_messages: rejected, with the line"    "$DIR/wsmod.log"   "event_tracer: [event_tracer] rejected, nothing changed (diagnostics.ini line 26: log_messages: expected yes or no: maybe)"
+expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "message_injector: [message_injector] rejected, nothing changed (diagnostics.ini line 77: patch: bytes must be 1 to 16 whole bytes of hex digits: 0x10=zz)"
 expect_not "bad patch: nothing watched"               "$DIR/wsmod.log"   "message_injector: watching"
-expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 56: skip: not a message number from 0 to 0xffff: 0x10000)"
-expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 34: stack: expected yes or no: 2)"
+expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 58: skip: not a message number from 0 to 0xffff: 0x10000)"
+expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 35: stack: expected yes or no: 2)"
 
 # run 4f4: a url_mapper rule whose new text is longer than the old text is rejected (it would overwrite the next string)
 printf '%s\n' '[url_mapper]' 'enabled = yes' 'replace = abc -> abcdef' > "$SETTINGS"

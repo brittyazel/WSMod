@@ -29,8 +29,6 @@ static constexpr uint32_t FIRE_EVENT_RVA = 0xea400; // fires a Lua event: (conte
 #define FIRE_EVENT_PROLOGUE "4C 89 4C 24 20 4C 89 44 24 18 53 55 56 57 41 54"
 
 static constexpr size_t NAME_BYTES = 96; // longest event name or format string shown
-static constexpr size_t PAGE_BYTES = 4096;
-// reads stay inside one page, so a string near the end of the mapping still reads
 
 /// The game's function that fires a Lua event: `name` is the event, `format` one letter per argument, and
 /// `arguments` the 8-byte argument slots.
@@ -58,29 +56,13 @@ static bool read_memory(const uint64_t address, void* out, const size_t size, [[
     return wsmod_memory_read(address, out, size);
 }
 
-/// Copies a C string out of the game's memory, a chunk at a time so that a string at the end of a page reads.
+/// Copies a C string out of the game's memory.
 ///
 /// @param address  Where the string starts.
 /// @param out      Receives the text, always terminated.
 /// @param size     Size of `out`, in bytes. A longer string is cut.
 static void read_text(const uint64_t address, char* out, const size_t size) {
-    size_t length = 0;
-    while (length + 1 < size) {
-        size_t chunk = PAGE_BYTES - ((address + length) % PAGE_BYTES);
-        if (chunk > size - 1 - length) {
-            chunk = size - 1 - length;
-        }
-        if (!wsmod_memory_read(address + length, out + length, chunk)) {
-            break;
-        }
-        const char* end = memchr(out + length, '\0', chunk);
-        if (end) {
-            length = (size_t)(end - out);
-            break;
-        }
-        length += chunk;
-    }
-    out[length] = '\0';
+    out[wsmod_memory_read_most(address, out, size - 1)] = '\0'; // behind the string's own end, if that was reached
 }
 
 /// Runs before the game handles a message: notes which message is being handled for as long as the game handles it.

@@ -43,6 +43,7 @@ host_tests = [
     ['utils/shadow_reach', 'utils/test_shadow_reach.c', []],
     ['utils/text', 'utils/test_text.c', []],
     ['utils/version', 'utils/test_version.c', []],
+    ['platform/memory', 'platform/test_memory.c', []],
     ['core/job_system', 'core/test_job_system.c', files(src / 'core/job_system.c')],
     ['core/mod_names', 'core/test_mod_names.c', files(src / 'core/mod_names.c')],
     ['core/settings_update', 'core/test_settings_update.c', files(src / 'core/settings_update.c')],
@@ -348,6 +349,12 @@ test('include/wsmod_api', executable(
 # Windows headers or a feature; features stay separate from each other
 test('layering', find_program('bash'),
      args : [files(meson.project_source_root() / 'scripts/check_layering.sh')],
+     suite : 'host'
+)
+
+# no shared list with a fixed number of places has fewer than there are parts that take one
+test('limits', find_program('bash'),
+     args : [files(meson.project_source_root() / 'scripts/check_limits.sh')],
      suite : 'host'
 )
 
