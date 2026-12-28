@@ -17,6 +17,8 @@ to go back.
   is left with almost nothing. A driver that does not record them makes the main thread send every recorded draw to
   the driver again. Measured, for the same shadow pass of about 1,500 draws: about 0.02 ms of the main thread on DXVK,
   about 0.74 ms on a Windows driver that does not record command lists (AMD's).
+  In the game, on one Windows PC (8 cores, 3440x1440) in a crowded spot in Thayd: about 80 FPS with DXVK, as on Linux,
+  and about 60 with Windows' own Direct3D 11, whose driver there does not record them either (2026-12-28).
 - **One platform to tune for.** WSMod's performance features are developed, measured and tuned on DXVK. On DXVK
   every player runs the same Direct3D 11, whatever the graphics card and driver, so what WSMod gains is what you get.
 - **Smoother frames, especially on AMD.** With AMD's Direct3D 11 driver, many DX11 games get a general choppiness:
