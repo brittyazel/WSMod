@@ -29,33 +29,28 @@ static void make(const wchar_t* line, const char* banners, const char* crash_rep
     wsmod_server_addresses(&options, line, &g_out);
 }
 
-/// Whether the two servers are these.
+/// Whether the server is this.
 ///
-/// @param line     The command line.
-/// @param auth     The login server.
-/// @param auth_nc  The NCSoft login server.
+/// @param line  The command line.
+/// @param auth  The login server.
 /// @return True if so.
-static bool servers_are(const wchar_t* line, const char* auth, const char* auth_nc) {
+static bool server_is(const wchar_t* line, const char* auth) {
     make(line, "", "", "");
-    return !strcmp(g_out.auth, auth) && !strcmp(g_out.auth_nc, auth_nc);
+    return !strcmp(g_out.auth, auth);
 }
 
-/// The servers are those of the command line, without their ports; the second is the first if it is not named. What
-/// cannot stand in a web address is none.
-static void test_servers() {
-    CHECK(servers_are(L"/auth a-b_1.example /authNc b.example", "a-b_1.example", "b.example"));
-    CHECK(servers_are(L"/lang en /AUTH a.example:6600 /AUTHNC 10.0.0.7:1", "a.example", "10.0.0.7"));
-    CHECK(servers_are(L"/auth a.example", "a.example", "a.example"));
-    CHECK(servers_are(L"", "", "") && servers_are(L"/auth", "", ""));
-    CHECK(servers_are(L"/authNc b.example", "", "b.example"));
-    CHECK(servers_are(L"/auth ::1", "", "") && servers_are(L"/auth a.example:x", "", ""));
-    CHECK(servers_are(L"/auth a/b", "", "") && servers_are(L"/auth \x00e4.example", "", ""));
-    CHECK(servers_are(L"/auth \"a b\"", "", ""));
+/// The server is that of the command line, without its port. What cannot stand in a web address is none.
+static void test_server() {
+    CHECK(server_is(L"/auth a-b_1.example /authNc b.example", "a-b_1.example"));
+    CHECK(server_is(L"/lang en /AUTH a.example:6600", "a.example") && server_is(L"/auth 10.0.0.7:1", "10.0.0.7"));
+    CHECK(server_is(L"", "") && server_is(L"/auth", "") && server_is(L"/authNc b.example", ""));
+    CHECK(server_is(L"/auth ::1", "") && server_is(L"/auth a.example:x", ""));
+    CHECK(server_is(L"/auth a/b", "") && server_is(L"/auth \x00e4.example", "") && server_is(L"/auth \"a b\"", ""));
     wchar_t line[400] = L"/auth ";
     for (size_t i = 6; i < 399; i++) {
         line[i] = L'a'; // longer than any name
     }
-    CHECK(servers_are(line, "", ""));
+    CHECK(server_is(line, ""));
 }
 
 /// What is empty lies on the server, what is set is taken as it is, and none is an empty text.
@@ -80,7 +75,7 @@ static void test_addresses() {
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
-    test_servers();
+    test_server();
     test_addresses();
     return check_report();
 }

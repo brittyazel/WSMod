@@ -22,8 +22,7 @@ constexpr size_t WSMOD_SERVER_ADDRESS_SIZE = 512;
 
 /// The addresses the game is given.
 typedef struct {
-    char auth[WSMOD_SERVER_ADDRESS_SIZE]; ///< The login server's name, without a port; empty if there is none to tell.
-    char auth_nc[WSMOD_SERVER_ADDRESS_SIZE]; ///< The NCSoft login server's; the same.
+    char auth[WSMOD_SERVER_ADDRESS_SIZE]; ///< The login server's name, without a port, for the log; empty if there is none to tell.
     char banners[WSMOD_SERVER_ADDRESS_SIZE]; ///< The folder of the banners, with its last /; empty: none are asked for.
     char crash_reports[WSMOD_SERVER_ADDRESS_SIZE]; ///< Where crash reports are sent; empty: nowhere.
     char website[WSMOD_SERVER_ADDRESS_SIZE]; ///< What the buttons open; empty: nothing.
@@ -32,7 +31,7 @@ typedef struct {
 /// Call to work the addresses out.
 ///
 /// @param options  The settings.
-/// @param line     The command line the game will see: its /auth and /authNc are the servers it is started with.
+/// @param line     The command line the game will see: its /auth is the server it is started with.
 /// @param out      Receives the addresses.
 void wsmod_server_addresses(const WSModCustomServerOptions* options, const wchar_t* line, WSModServerAddresses* out);
 

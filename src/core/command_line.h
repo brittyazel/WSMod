@@ -23,19 +23,11 @@
 /// @return False if the result does not fit; the step is then skipped and the line stays as it was.
 typedef bool (*WSModCommandLineStep)(const wchar_t* in, wchar_t* out, size_t out_count);
 
-/// Call from a feature's apply to add a step. Steps run in the order they were added.
+/// Call from a feature's apply to add a step. Steps run in the order they were added, each once.
 ///
 /// @param step  The step.
 /// @return False if there is no room for another step.
 [[nodiscard]] bool wsmod_command_line_add_step(WSModCommandLineStep step);
-
-/// Call from a feature's apply to learn what line the game will see, by the steps added so far: those of args_fixer and
-/// custom_server for every feature listed after them.
-///
-/// @param out        Receives the line.
-/// @param out_count  Room in `out`, in characters, including the terminator.
-/// @return False if it does not fit.
-[[nodiscard]] bool wsmod_command_line_so_far(wchar_t* out, size_t out_count);
 
 /// Call once, after every feature has run, to run the steps and have the game shown the result. Does nothing
 /// if no step was added or the line did not change.

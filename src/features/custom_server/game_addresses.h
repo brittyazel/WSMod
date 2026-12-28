@@ -1,7 +1,7 @@
 // game_addresses - gives the game its web addresses in place of those it came with
 //
 // The game keeps most of them in a row of its RealmDataCenter table, which it looks up once as it starts and then
-// reads each time it needs an address (build 16042): the login servers, the page of three buttons in the store and at
+// reads each time it needs an address (build 16042): the page of three buttons in the store and at
 // the login, that page's twin for a game started by Steam, and the banners. Each is a pointer to a text, so it is
 // pointed at one of ours. An empty text is right for "none"; a pointer to nothing would crash the game.
 //

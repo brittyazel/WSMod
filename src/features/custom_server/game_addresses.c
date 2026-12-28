@@ -83,25 +83,21 @@ static constexpr uint8_t CRASH_FLAG_NOT_SENT = 2;
 typedef uint16_t GameText[WSMOD_SERVER_ADDRESS_SIZE];
 static_assert(sizeof(GameText) <= 0x800, "it has to fit where the game looks for a crash report's address");
 
-static GameText g_auth;
-static GameText g_auth_nc;
 static GameText g_banners;
 static GameText g_website;
 static GameText g_nothing; ///< Always empty.
 
-/// What the row has where.
+/// What the row has where. Its two login servers (+0x18, +0x20) are not here: nothing in the game reads them, it takes
+/// them from the command line only.
 static const struct {
     size_t offset;
     const uint16_t* text;
-    bool may_be_empty; ///< Else an empty text leaves the row's own.
 } PLACES[] = {
-        {.offset = 0x18, .text = g_auth},
-        {.offset = 0x20, .text = g_auth_nc},
-        {.offset = 0x28, .text = g_website, .may_be_empty = true}, // the account's page; the login's help
-        {.offset = 0x30, .text = g_website, .may_be_empty = true}, // the offer of the Signature membership
-        {.offset = 0x48, .text = g_nothing, .may_be_empty = true}, // the same two for Steam, which starts it no more
-        {.offset = 0x50, .text = g_nothing, .may_be_empty = true},
-        {.offset = 0x58, .text = g_banners, .may_be_empty = true},
+        {.offset = 0x28, .text = g_website}, // the account's page; the login's help
+        {.offset = 0x30, .text = g_website}, // the offer of the Signature membership
+        {.offset = 0x48, .text = g_nothing}, // the same two for Steam, which starts it no more
+        {.offset = 0x50, .text = g_nothing},
+        {.offset = 0x58, .text = g_banners},
     };
 
 static uint64_t g_row_done; ///< The row that has them.
@@ -139,9 +135,6 @@ static bool point_row(const uint64_t row) {
     }
     bool done = true;
     for (size_t i = 0; i < sizeof PLACES / sizeof PLACES[0]; i++) {
-        if (PLACES[i].text[0] == 0 && !PLACES[i].may_be_empty) {
-            continue;
-        }
         const uint64_t place = (uint64_t)(uintptr_t)PLACES[i].text - base;
         void* at = (void*)(uintptr_t)(row + PLACES[i].offset);
         const bool can_be_told = place != 0 && place <= limit;
@@ -234,8 +227,6 @@ static bool send_crash_reports_to(const char* address) {
 
 /// The crash reports, at once; the other addresses as the game looks its row up.
 void wsmod_game_addresses_give(const WSModServerAddresses* addresses) {
-    widen(addresses->auth, g_auth);
-    widen(addresses->auth_nc, g_auth_nc);
     widen(addresses->banners, g_banners);
     widen(addresses->website, g_website);
 

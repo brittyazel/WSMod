@@ -226,7 +226,7 @@ static bool crash_reports_go_to(const char* text) {
 /// Every address the game reads from its table is ours, whichever row it takes; nothing else in the row changes.
 static void test_given() {
     static WSModServerAddresses addresses = {
-            .auth = "a.example", .auth_nc = "b.example", .banners = "http://a.example/banners/",
+            .auth = "a.example", .banners = "http://a.example/banners/",
             .crash_reports = "http://a-server-with-quite-a-long-name.example.org/some/folder/errors.php",
             .website = "https://a.example/",
         };
@@ -234,12 +234,11 @@ static void test_given() {
     CHECK(crash_reports_go_to(addresses.crash_reports) && g_crash_flags == 1 && g_detour != nullptr);
     CHECK(g_detour(9) == (uint64_t)(uintptr_t)g_rows[0] && g_all_done);
     const uint64_t* row = g_rows[0];
-    CHECK(row_has(row, 0x18, "a.example") && row_has(row, 0x20, "b.example"));
     CHECK(row_has(row, 0x28, "https://a.example/") && row_has(row, 0x30, "https://a.example/"));
     CHECK(row_has(row, 0x48, "") && row_has(row, 0x50, "")); // Steam's
     CHECK(row_has(row, 0x58, "http://a.example/banners/"));
     for (size_t offset = 0; offset < sizeof g_rows[0]; offset += 8) {
-        if (offset < 0x18 || offset == 0x38 || offset == 0x40) {
+        if (offset < 0x28 || offset == 0x38 || offset == 0x40) {
             CHECK(row_has(row, offset, "o"));
         }
     }
@@ -253,13 +252,12 @@ static void test_given() {
     CHECK(strcmp(g_opened, NO_PAGE) == 0);
 }
 
-/// None is an empty text, never a pointer to nothing; servers that are not known stay the row's own.
+/// None is an empty text, never a pointer to nothing.
 static void test_none() {
     static WSModServerAddresses addresses = {};
     give(&addresses);
     CHECK(g_detour(9) != 0 && g_all_done);
     CHECK(row_has(g_rows[0], 0x58, "") && row_has(g_rows[0], 0x28, "") && row_has(g_rows[0], 0x30, ""));
-    CHECK(row_has(g_rows[0], 0x18, "o") && row_has(g_rows[0], 0x20, "o"));
     CHECK(crash_reports_go_to("") && g_crash_flags == 3 && buttons_open(NO_PAGE));
 }
 
@@ -287,7 +285,7 @@ static void test_base() {
     const uint64_t* row = g_rows[1]; // not the one that was done last
     const uint64_t place = row[0x58 / 8];
     CHECK(g_detour(6) != 0 && g_all_done && row[0x58 / 8] != place);
-    CHECK(row_has(row, 0x18, "a.example") && row_has(row, 0x58, "http://b/") && row_has(row, 0x28, "http://d/"));
+    CHECK(row_has(row, 0x58, "http://b/") && row_has(row, 0x28, "http://d/"));
     g_base = 0;
 }
 

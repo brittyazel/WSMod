@@ -11,17 +11,16 @@
 #include <stdio.h>
 #include <string.h>
 
-/// The server a switch of the command line names, without its port. An IPv6 address has more colons than one and cannot
+/// The server a command line names, without its port. An IPv6 address has more colons than one and cannot
 /// stand in a web address as it is: it is taken for none.
 ///
 /// @param line  The command line.
-/// @param name  The switch's name in lower case.
 /// @param out   Receives the server's name; empty for none. WSMOD_SERVER_ADDRESS_SIZE bytes.
-static void server_after(const wchar_t* line, const wchar_t* name, char* out) {
+static void server_of(const wchar_t* line, char* out) {
     out[0] = '\0';
     const wchar_t* word;
     size_t length;
-    if (!wsmod_cmdline_find_switch(line, name, &word, &length) || length >= WSMOD_CUSTOM_SERVER_MAX_SERVER) {
+    if (!wsmod_cmdline_find_switch(line, L"auth", &word, &length) || length >= WSMOD_CUSTOM_SERVER_MAX_SERVER) {
         return;
     }
     size_t used = 0;
@@ -61,13 +60,9 @@ static void choose(const char* set, const char* server, const char* path, char* 
     }
 }
 
-/// The servers first, then what is on them. The game puts "data.json" right behind the banners' address.
+/// The server first, then what is on it. The game puts "data.json" right behind the banners' address.
 void wsmod_server_addresses(const WSModCustomServerOptions* options, const wchar_t* line, WSModServerAddresses* out) {
-    server_after(line, L"auth", out->auth);
-    server_after(line, L"authnc", out->auth_nc);
-    if (out->auth_nc[0] == '\0') {
-        memcpy(out->auth_nc, out->auth, sizeof out->auth_nc);
-    }
+    server_of(line, out->auth);
     choose(options->banners, out->auth, "/banners/", out->banners);
     const size_t length = strlen(out->banners);
     if (length > 0 && out->banners[length - 1] != '/' && length + 1 < sizeof out->banners) {

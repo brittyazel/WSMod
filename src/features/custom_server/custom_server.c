@@ -26,7 +26,8 @@
 #include <string.h>
 #include <wchar.h>
 
-static wchar_t g_wanted[WSMOD_GAME_COMMAND_LINE_MAX]; // the arguments to supply, built once in apply
+static WSModCustomServerOptions g_options; ///< The settings.
+static wchar_t g_wanted[WSMOD_GAME_COMMAND_LINE_MAX]; ///< The arguments to supply.
 
 /// Tells the player that no server could be set, and why, and ends the game: without one it looks for its old launcher,
 /// says that WildStar.exe could not be started, which helps nobody, and closes. Does nothing if the game was started
@@ -74,16 +75,6 @@ static void read_settings(const WSModIniSection* settings, WSModCustomServerOpti
     strcpy(options->crash_reports, WSMOD_CUSTOM_SERVER_NONE);
 }
 
-/// The command-line step: supplies the wanted arguments that a line lacks.
-///
-/// @param in         The line so far (the program name is already gone if args_fixer is on).
-/// @param out        Receives the new line.
-/// @param out_count  Room in `out`, in characters, including the terminator.
-/// @return False if the result does not fit.
-static bool supply_step(const wchar_t* in, wchar_t* out, const size_t out_count) {
-    return wsmod_cmdline_supply(in, g_wanted, out, out_count);
-}
-
 /// Makes the arguments to supply: custom_args, and what it lacks from the other keys, by the rule for a typed line.
 ///
 /// @param options  The settings.
@@ -98,29 +89,12 @@ static bool make_wanted(const WSModCustomServerOptions* options) {
         wsmod_cmdline_supply(wide_custom, wide_keys, g_wanted, WSMOD_GAME_COMMAND_LINE_MAX);
 }
 
-/// Adds the step that supplies the arguments. Each failure is logged.
+/// Gives the game the web addresses, for the server that a command line names.
 ///
-/// @param options  The settings.
-static void supply_arguments(const WSModCustomServerOptions* options) {
-    if (!make_wanted(options)) {
-        wsmod_log("custom_server: arguments too long, nothing will be supplied");
-        tell_and_end("[custom_server]: its settings are too long together");
-    }
-    else if (!wsmod_command_line_add_step(supply_step)) {
-        wsmod_log("custom_server: too many command-line steps, nothing will be supplied");
-    }
-}
-
-/// Gives the game the web addresses, for the server that the command line it will see names.
-///
-/// @param options  The settings.
-static void give_addresses(const WSModCustomServerOptions* options) {
-    static wchar_t line[WSMOD_GAME_COMMAND_LINE_MAX];
+/// @param line  The line.
+static void give_addresses(const wchar_t* line) {
     static WSModServerAddresses addresses;
-    if (!wsmod_command_line_so_far(line, WSMOD_GAME_COMMAND_LINE_MAX)) {
-        line[0] = L'\0'; // names none
-    }
-    wsmod_server_addresses(options, line, &addresses);
+    wsmod_server_addresses(&g_options, line, &addresses);
     wsmod_log("custom_server: the server is %s; banners from %s, crash reports to %s, the website is %s",
               addresses.auth[0] ? addresses.auth : "not named", addresses.banners[0] ? addresses.banners : "nowhere",
               addresses.crash_reports[0] ? addresses.crash_reports : "nowhere",
@@ -128,14 +102,31 @@ static void give_addresses(const WSModCustomServerOptions* options) {
     wsmod_game_addresses_give(&addresses);
 }
 
-/// Reads the [custom_server] section, adds the step that supplies the arguments, and gives the game its addresses.
+/// The command-line step: supplies the wanted arguments that a line lacks, and gives the game the web addresses for the
+/// server of the line this makes. It is the last step and runs once, so that is the line the game will see.
+///
+/// @param in         The line so far (the program name is already gone if args_fixer is on).
+/// @param out        Receives the new line.
+/// @param out_count  Room in `out`, in characters, including the terminator.
+/// @return False if the result does not fit.
+static bool supply_step(const wchar_t* in, wchar_t* out, const size_t out_count) {
+    const bool fits = wsmod_cmdline_supply(in, g_wanted, out, out_count);
+    give_addresses(fits ? out : in);
+    return fits;
+}
+
+/// Reads the [custom_server] section and adds the step that does the rest. Each failure is logged.
 ///
 /// @param settings  The [custom_server] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
-    static WSModCustomServerOptions options; // keep off the stack
-    read_settings(settings, &options);
-    supply_arguments(&options);
-    give_addresses(&options);
+    read_settings(settings, &g_options);
+    if (!make_wanted(&g_options)) {
+        wsmod_log("custom_server: arguments too long, nothing will be supplied");
+        tell_and_end("[custom_server]: its settings are too long together");
+    }
+    if (!wsmod_command_line_add_step(supply_step)) {
+        wsmod_log("custom_server: too many command-line steps, nothing will be supplied");
+    }
 }
 
 /// The defaults it changed: before 0.3.3 the three servers were each written out. They are emptied, or auth alone would
