@@ -1,190 +1,160 @@
-// test_signal_gate.c - host unit tests of `job_signals`'s `signal_gate`
+// test_signal_gate.c - host unit tests of `job_signals`' `signal_gate`
 //
-// Built with AddressSanitizer and UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
-//
-// The gate stands in front of a system event; here a fake one (a mutex, a condition variable and a flag: a
-// manual-reset event) plays that part, and the helpers below do what job_signals' detours do with the game's.
+// The threads here really sleep: on a futex, which is what WaitOnAddress is under Wine. Built with AddressSanitizer and
+// UndefinedBehaviorSanitizer. Run: meson test -C buildDir --suite host
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#define _GNU_SOURCE // syscall, clock_gettime
+
 #include "support/check.h"
 #include "performance/job_signals/signal_gate.h"
 
+#include <linux/futex.h>
 #include <pthread.h>
-#include <stdatomic.h>
-#include <stdint.h>
+#include <stdlib.h>
+#include <sys/syscall.h>
 #include <time.h>
+#include <unistd.h>
 
-/// A manual-reset event, as the system keeps one.
-typedef struct {
-    pthread_mutex_t lock;
-    pthread_cond_t changed;
-    bool signaled;
-    atomic_uint sets; ///< how many times it was signalled (the system calls the gate did not save)
-} FakeEvent;
+static atomic_uint g_sleeps; ///< Threads that went to sleep.
 
-/// Makes a fake event, not signalled.
+/// Sleeps on the word.
 ///
-/// @param event  The event.
-static void fake_init(FakeEvent* event) {
-    pthread_mutex_init(&event->lock, nullptr);
-    pthread_cond_init(&event->changed, nullptr);
-    event->signaled = false;
-    atomic_store(&event->sets, 0);
+/// @param gate        It.
+/// @param seen        What it was.
+/// @param timeout_ms  The longest sleep; negative: no limit.
+static void futex_sleep(WSModSignalGate* gate, const uint32_t seen, const int32_t timeout_ms) {
+    const struct timespec limit = {.tv_sec = timeout_ms / 1000, .tv_nsec = timeout_ms % 1000 * 1000000L};
+    atomic_fetch_add(&g_sleeps, 1);
+    (void)syscall(SYS_futex, gate, FUTEX_WAIT_PRIVATE, seen, timeout_ms < 0 ? nullptr : &limit, nullptr, 0);
 }
 
-/// Frees a fake event's mutex and condition variable.
+/// Wakes all who sleep on a word.
 ///
-/// @param event  The event.
-static void fake_free(FakeEvent* event) {
-    pthread_cond_destroy(&event->changed);
-    pthread_mutex_destroy(&event->lock);
+/// @param gate  It.
+static void futex_wake(WSModSignalGate* gate) {
+    (void)syscall(SYS_futex, gate, FUTEX_WAKE_PRIVATE, 1 << 30, nullptr, nullptr, 0);
 }
 
-/// SetEvent: signals the event and wakes every waiter.
+/// A clock.
 ///
-/// @param event  The event.
-static void fake_set(FakeEvent* event) {
-    pthread_mutex_lock(&event->lock);
-    event->signaled = true;
-    atomic_fetch_add(&event->sets, 1);
-    pthread_cond_broadcast(&event->changed);
-    pthread_mutex_unlock(&event->lock);
+/// @return Milliseconds.
+static double now_ms() {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (double)now.tv_sec * 1000.0 + (double)now.tv_nsec / 1000000.0;
 }
 
-/// ResetEvent.
-///
-/// @param event  The event.
-static void fake_reset(FakeEvent* event) {
-    pthread_mutex_lock(&event->lock);
-    event->signaled = false;
-    pthread_mutex_unlock(&event->lock);
-}
+static const WSModSignalGateHost HOST = {.sleep = futex_sleep, .now_ms = now_ms};
 
-/// WaitForSingleObject: waits until the event is signalled or the timeout passes (0 = only look).
+/// What job_signals' set does.
 ///
-/// @param event       The event.
-/// @param timeout_ms  The longest wait, in milliseconds.
-/// @return True if the event was signalled.
-static bool fake_wait(FakeEvent* event, const uint32_t timeout_ms) {
-    struct timespec until;
-    timespec_get(&until, TIME_UTC); // the clock pthread_cond_timedwait counts on by default
-    until.tv_sec += timeout_ms / 1000;
-    until.tv_nsec += (long)(timeout_ms % 1000) * 1000000L;
-    if (until.tv_nsec >= 1000000000L) {
-        until.tv_sec++;
-        until.tv_nsec -= 1000000000L;
+/// @param gate  The gate.
+/// @return Whether anyone was woken.
+static bool set(WSModSignalGate* gate) {
+    const bool waited_for = wsmod_signal_gate_set(gate);
+    if (waited_for) {
+        futex_wake(gate);
     }
-    pthread_mutex_lock(&event->lock);
-    while (!event->signaled && timeout_ms != 0) {
-        if (pthread_cond_timedwait(&event->changed, &event->lock, &until) != 0) {
-            break;
-        }
-    }
-    const bool signaled = event->signaled;
-    pthread_mutex_unlock(&event->lock);
-    return signaled;
+    return waited_for;
 }
 
-/// What job_signals' set detour does.
+/// How many threads wait at a gate.
 ///
-/// @param gate   The gate.
-/// @param event  The event behind it.
-static void gated_set(WSModSignalGate* gate, FakeEvent* event) {
-    if (wsmod_signal_gate_set(gate)) {
-        fake_set(event);
-    }
+/// @param gate  The gate.
+/// @return It.
+static uint32_t waiters(const WSModSignalGate* gate) {
+    return (atomic_load(gate) & WSMOD_SIGNAL_GATE_WAITERS) / WSMOD_SIGNAL_GATE_ONE_WAITER;
 }
 
-/// What job_signals' reset detour does.
-///
-/// @param gate   The gate.
-/// @param event  The event behind it.
-static void gated_reset(WSModSignalGate* gate, FakeEvent* event) {
-    if (wsmod_signal_gate_reset(gate)) {
-        fake_reset(event);
-    }
-}
-
-/// What job_signals' wait detour does.
-///
-/// @param gate        The gate.
-/// @param event       The event behind it.
-/// @param timeout_ms  The timeout (0 = only look).
-/// @return True if the event is signalled.
-static bool gated_wait(WSModSignalGate* gate, FakeEvent* event, const uint32_t timeout_ms) {
-    if (timeout_ms == 0) {
-        const WSModSignalGateAnswer answer = wsmod_signal_gate_look(gate);
-        if (answer != WSMOD_SIGNAL_GATE_ASK_REAL) {
-            return answer == WSMOD_SIGNAL_GATE_IS_SET;
-        }
-        return fake_wait(event, 0);
-    }
-    if (wsmod_signal_gate_wait_begin(gate) == WSMOD_SIGNAL_GATE_IS_SET) {
-        return true;
-    }
-    const bool signaled = fake_wait(event, timeout_ms);
-    wsmod_signal_gate_wait_end(gate);
-    return signaled;
-}
-
-/// One thread at a time: a set with no waiter needs no system call, a set after a waiter registered does, a reset
-/// resets the system's event only once it has been signalled, and a look answers from the flag when it can.
+/// One thread: signalled, taken back, looked at, and waits that end at once or when their time is up.
 static void test_one_thread() {
     WSModSignalGate gate;
     wsmod_signal_gate_init_ungated(&gate);
     CHECK(!wsmod_signal_gate_active(&gate));
-    atomic_store(&gate, 0x12345678u);
-    CHECK(!wsmod_signal_gate_active(&gate));
-
-    wsmod_signal_gate_init(&gate, false);
-    CHECK(wsmod_signal_gate_active(&gate));
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_CLEAR);
-    CHECK(!wsmod_signal_gate_set(&gate));
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
-    CHECK(wsmod_signal_gate_wait_begin(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
-    CHECK(!wsmod_signal_gate_reset(&gate));
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_CLEAR);
-    CHECK((atomic_load(&gate) & WSMOD_SIGNAL_GATE_WAITERS) == 0);
-
-    // a waiter registers, then the set: the system's event is signalled and stays "used"
-    CHECK(wsmod_signal_gate_wait_begin(&gate) == WSMOD_SIGNAL_GATE_ASK_REAL);
-    CHECK(wsmod_signal_gate_set(&gate));
-    wsmod_signal_gate_wait_end(&gate);
-    CHECK(wsmod_signal_gate_reset(&gate));
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_ASK_REAL);
-    CHECK(!wsmod_signal_gate_set(&gate));
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
-    CHECK(wsmod_signal_gate_reset(&gate));
-    CHECK((atomic_load(&gate) & WSMOD_SIGNAL_GATE_MAGIC_MASK) == WSMOD_SIGNAL_GATE_MAGIC);
-
-    // signalled whatever the waiters (the off switch): the real event is used, so the next reset reaches it
-    wsmod_signal_gate_init(&gate, false);
-    wsmod_signal_gate_set_always(&gate);
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
-    CHECK(wsmod_signal_gate_wait_begin(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
-    CHECK(wsmod_signal_gate_reset(&gate));
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_ASK_REAL);
-
-    // made signalled: the system's event is signalled too, so a reset must reach it
-    wsmod_signal_gate_init(&gate, true);
-    CHECK(wsmod_signal_gate_look(&gate) == WSMOD_SIGNAL_GATE_IS_SET);
-    CHECK(wsmod_signal_gate_reset(&gate));
+    wsmod_signal_gate_init(&gate);
+    CHECK(wsmod_signal_gate_active(&gate) && !wsmod_signal_gate_look(&gate));
+    CHECK(!set(&gate)); // nobody to wake
+    CHECK(wsmod_signal_gate_look(&gate));
+    CHECK(!set(&gate)); // again: stays
+    CHECK(wsmod_signal_gate_wait(&gate, -1, &HOST) && wsmod_signal_gate_wait(&gate, 5, &HOST));
+    CHECK(atomic_load(&g_sleeps) == 0);
+    wsmod_signal_gate_reset(&gate);
+    CHECK(!wsmod_signal_gate_look(&gate));
+    const double start = now_ms();
+    CHECK(!wsmod_signal_gate_wait(&gate, 30, &HOST));
+    const double took = now_ms() - start;
+    CHECK(took >= 30.0 && took < 1000.0);
+    CHECK(waiters(&gate) == 0);
 }
 
-/// The reused-job pattern, many rounds: a worker marks round r done and signals; the waiter waits (blocking, or by
-/// looking again and again), checks the round it was woken for is done, resets and starts the next round.
-static constexpr uint32_t ROUNDS = 40000;
+/// The count of the sets starts again at 0 without touching the rest of the word.
+static void test_many_sets() {
+    WSModSignalGate gate;
+    wsmod_signal_gate_init(&gate);
+    atomic_fetch_add(&gate, 3 * WSMOD_SIGNAL_GATE_ONE_WAITER);
+    for (uint32_t i = 0; i < 70000; i++) {
+        CHECK(wsmod_signal_gate_set(&gate));
+        wsmod_signal_gate_reset(&gate);
+    }
+    CHECK(wsmod_signal_gate_active(&gate) && !wsmod_signal_gate_look(&gate) && waiters(&gate) == 3);
+    CHECK((atomic_load(&gate) & WSMOD_SIGNAL_GATE_SETS) / WSMOD_SIGNAL_GATE_ONE_SET == 70000 % 65536);
+}
+
+/// How many threads wait at once in test_set_and_reset, and how often it is done.
+enum { SLEEPERS = 4, PULSES = 3000 };
+
+/// What the threads of test_set_and_reset share.
+typedef struct {
+    WSModSignalGate gate;
+    atomic_uint released; ///< Waits that ended signalled.
+    atomic_uint lost; ///< Waits that ran out of time.
+} Pulse;
+
+/// Waits once.
+///
+/// @param argument  The Pulse.
+/// @return nullptr.
+static void* pulse_waiter(void* argument) {
+    Pulse* pulse = argument;
+    atomic_fetch_add(wsmod_signal_gate_wait(&pulse->gate, 3000, &HOST) ? &pulse->released : &pulse->lost, 1);
+    return nullptr;
+}
+
+/// An event that is set and reset at once lets everyone go who waited, as the system's does: a job that is used again
+/// is reset by the first who sees it done.
+static void test_set_and_reset() {
+    static Pulse pulse;
+    wsmod_signal_gate_init(&pulse.gate);
+    for (uint32_t round = 0; round < PULSES && atomic_load(&pulse.lost) == 0; round++) {
+        pthread_t threads[SLEEPERS];
+        for (size_t i = 0; i < SLEEPERS; i++) {
+            CHECK(pthread_create(&threads[i], nullptr, pulse_waiter, &pulse) == 0);
+        }
+        while (waiters(&pulse.gate) != SLEEPERS) {}
+        CHECK(wsmod_signal_gate_set(&pulse.gate));
+        wsmod_signal_gate_reset(&pulse.gate); // before anyone is woken
+        futex_wake(&pulse.gate);
+        for (size_t i = 0; i < SLEEPERS; i++) {
+            pthread_join(threads[i], nullptr);
+        }
+    }
+    CHECK(atomic_load(&pulse.lost) == 0);
+    CHECK(atomic_load(&pulse.released) == SLEEPERS * PULSES);
+    CHECK(waiters(&pulse.gate) == 0);
+}
+
+/// The rounds of test_reused_job.
+static constexpr uint32_t ROUNDS = 200000;
 
 /// What the two threads of test_reused_job share.
 typedef struct {
     WSModSignalGate gate;
-    FakeEvent event;
     atomic_uint started; ///< the round the waiter has started
     atomic_uint done; ///< the round the worker has finished
-    atomic_uint early; ///< waits that returned before their round was done
-    atomic_uint missed; ///< waits that timed out although their round was done (a lost signal)
+    uint32_t woken; ///< rounds in which the worker found someone waiting
 } ReusedJob;
 
 /// The worker: for each round, waits for the start, sometimes dawdles, marks the round done and signals.
@@ -201,111 +171,42 @@ static void* reused_job_worker(void* argument) {
             atomic_signal_fence(memory_order_seq_cst);
         }
         atomic_store(&job->done, round);
-        gated_set(&job->gate, &job->event);
+        job->woken += set(&job->gate);
     }
     return nullptr;
 }
 
-/// The waiter (the test's own thread): starts each round, waits for it, checks it, resets.
-///
-/// @param job  The shared state; the worker runs alongside.
-static void reused_job_waiter(ReusedJob* job) {
+/// A job that is used again and again: whoever waits checks that the round is done, takes the signal back and starts
+/// the next. No wait may end before its round is done, and none may sleep through its signal.
+static void test_reused_job() {
+    static ReusedJob job;
+    wsmod_signal_gate_init(&job.gate);
+    pthread_t worker;
+    CHECK(pthread_create(&worker, nullptr, reused_job_worker, &job) == 0);
+    uint32_t early = 0;
+    uint32_t missed = 0;
     for (uint32_t round = 1; round <= ROUNDS; round++) {
-        atomic_store(&job->started, round);
-        bool signaled;
+        atomic_store(&job.started, round);
+        bool signaled = false;
         if (round % 3 == 0) {
-            // looks only: the round is marked done just before its signal, so once it is done, give the signal up
-            // to 2 s to show
-            const time_t give_up_after = time(nullptr) + 2;
-            do {
-                signaled = gated_wait(&job->gate, &job->event, 0);
-            }
-            while (!signaled && (atomic_load(&job->done) != round || time(nullptr) <= give_up_after));
-            if (!signaled) {
-                atomic_fetch_add(&job->missed, 1);
+            const double give_up_at = now_ms() + 3000.0;
+            while (!signaled && now_ms() < give_up_at) {
+                signaled = wsmod_signal_gate_look(&job.gate);
             }
         }
         else {
-            signaled = gated_wait(&job->gate, &job->event, 2000);
-            if (!signaled) {
-                atomic_fetch_add(&job->missed, 1);
-            }
+            signaled = wsmod_signal_gate_wait(&job.gate, round % 3 == 1 ? 3000 : -1, &HOST);
         }
-        if (signaled && atomic_load(&job->done) != round) {
-            atomic_fetch_add(&job->early, 1);
-        }
-        while (atomic_load(&job->done) != round) {}
-        gated_reset(&job->gate, &job->event);
+        missed += !signaled;
+        early += signaled && atomic_load(&job.done) != round;
+        while (atomic_load(&job.done) != round) {}
+        wsmod_signal_gate_reset(&job.gate);
     }
-}
-
-/// Runs the reused-job pattern: no wait may end before its round is done, none may sleep through its signal, and
-/// both kinds of set (with and without a waiter) must have happened.
-static void test_reused_job() {
-    static ReusedJob job;
-    wsmod_signal_gate_init(&job.gate, false);
-    fake_init(&job.event);
-    atomic_store(&job.started, 0);
-    atomic_store(&job.done, 0);
-    atomic_store(&job.early, 0);
-    atomic_store(&job.missed, 0);
-
-    pthread_t worker;
-    CHECK(pthread_create(&worker, nullptr, reused_job_worker, &job) == 0);
-    reused_job_waiter(&job);
     pthread_join(worker, nullptr);
-
-    CHECK(atomic_load(&job.early) == 0);
-    CHECK(atomic_load(&job.missed) == 0);
-    const uint32_t real_sets = atomic_load(&job.event.sets);
-    CHECK(real_sets > 0 && real_sets < ROUNDS);
-    CHECK((atomic_load(&job.gate) & WSMOD_SIGNAL_GATE_WAITERS) == 0);
-    fake_free(&job.event);
-}
-
-/// What the threads of test_set_and_reset_race share.
-typedef struct {
-    WSModSignalGate gate;
-    FakeEvent event;
-    atomic_bool go;
-} Race;
-
-/// Sets the event once, as soon as `go` is raised.
-///
-/// @param argument  The Race.
-/// @return nullptr.
-static void* race_setter(void* argument) {
-    Race* race = argument;
-    while (!atomic_load(&race->go)) {}
-    gated_set(&race->gate, &race->event);
-    return nullptr;
-}
-
-/// A set and a reset at the same moment, with a waiter registered so the set reaches the system's event (the game
-/// never does this: both are under its lock; the gate must still end consistent). Whatever order they took, a reset
-/// once both are over must leave the event not signalled, by a look and by a wait.
-static void test_set_and_reset_race() {
-    static Race race;
-    uint32_t wrong = 0;
-    for (int attempt = 0; attempt < 3000; attempt++) {
-        wsmod_signal_gate_init(&race.gate, false);
-        fake_init(&race.event);
-        atomic_store(&race.go, false);
-        CHECK(wsmod_signal_gate_wait_begin(&race.gate) == WSMOD_SIGNAL_GATE_ASK_REAL); // a waiter, never woken here
-        pthread_t setter;
-        CHECK(pthread_create(&setter, nullptr, race_setter, &race) == 0);
-        atomic_store(&race.go, true);
-        gated_reset(&race.gate, &race.event);
-        pthread_join(setter, nullptr);
-        wsmod_signal_gate_wait_end(&race.gate);
-
-        gated_reset(&race.gate, &race.event);
-        if (gated_wait(&race.gate, &race.event, 0) || gated_wait(&race.gate, &race.event, 1)) {
-            wrong++;
-        }
-        fake_free(&race.event);
-    }
-    CHECK(wrong == 0);
+    CHECK(early == 0);
+    CHECK(missed == 0);
+    CHECK(job.woken > 0 && job.woken < ROUNDS); // both kinds of set happened
+    CHECK(waiters(&job.gate) == 0);
 }
 
 /// Runs the tests.
@@ -313,7 +214,8 @@ static void test_set_and_reset_race() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_one_thread();
+    test_many_sets();
+    test_set_and_reset();
     test_reused_job();
-    test_set_and_reset_race();
     return check_report();
 }

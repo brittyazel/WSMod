@@ -81,8 +81,6 @@ host_tests = [
      files(src / 'performance/occlusion_cull/options.c')],
     ['bone_matrices/bone_matrix', 'performance/bone_matrices/test_bone_matrix.c',
      files(src / 'performance/bone_matrices/bone_matrix.c')],
-    ['job_signals/options', 'performance/job_signals/test_options.c',
-     files(src / 'performance/job_signals/options.c')],
     ['job_signals/signal_gate', 'performance/job_signals/test_signal_gate.c',
      files(src / 'performance/job_signals/signal_gate.c')],
     ['texture_jobs/job_choice', 'performance/texture_jobs/test_job_choice.c',
@@ -574,14 +572,23 @@ test_job_workers = executable(
     build_by_default : false
 )
 
+# the test of job_signals as a whole, on stand-ins for the game's events and jobs
+test_job_signals = executable(
+    'test_job_signals', 'wine/job_signals/test_job_signals.c', 'support/check.c',
+    files(src / 'performance/job_signals/job_signals.c', src / 'performance/job_signals/signal_gate.c',
+          src / 'platform/address_wait.c', src / 'platform/clock.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of texture_jobs as a whole, on stand-ins for the game's texture loader and job system
 test_texture_jobs = executable(
     'test_texture_jobs', 'wine/texture_jobs/test_texture_jobs.c', 'support/check.c', 'support/options_check.c',
     files(src / 'performance/texture_jobs/job_choice.c', src / 'performance/texture_jobs/job_log.c',
           src / 'performance/texture_jobs/job_pool.c', src / 'performance/texture_jobs/light_job.c',
           src / 'performance/texture_jobs/loader_jobs.c', src / 'performance/texture_jobs/options.c',
-          src / 'performance/texture_jobs/texture_jobs.c', src / 'core/job_system.c', src / 'utils/ini.c',
-          src / 'utils/text.c'),
+          src / 'performance/texture_jobs/texture_jobs.c', src / 'core/job_system.c',
+          src / 'platform/address_wait.c', src / 'utils/ini.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -631,13 +638,15 @@ if wine.found()
                 test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs],
+                test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
+                test_job_signals],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
-                test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs],
+                test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
+                test_job_signals],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

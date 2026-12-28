@@ -99,6 +99,8 @@ logs any that is older than ten seconds: one that never ended would keep the gam
 - What it does for the frame rate on Windows. It has been played with there and ran without trouble, before the switch
   and the hooks as they are here (from 2026-12-27 on), but was not measured.
 - What it is worth in a burst of loads, and on a processor with fewer cores.
+- What it is worth since the game's own jobs have no system event any more ([job-signals.md](job-signals.md)): that came
+  after the measurement above, and makes the game's way cheaper. It is likely less.
 
 `WaitOnAddress` needs Windows 8. Without it the feature says so and does nothing.
 

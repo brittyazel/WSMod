@@ -1,22 +1,23 @@
-// job_signals.c - gating the job system's done events (see job_signals.h)
+// job_signals.c - jobs without a system event (see job_signals.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "job_signals.h"
 
-#include "options.h"
 #include "signal_gate.h"
 
+#include "../../platform/address_wait.h"
+#include "../../platform/clock.h"
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
-#include "../../utils/interval.h"
 
 #include <windows.h>
 
 #include <stdatomic.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // RVAs from the decompilation of build 16042, each with the bytes expected there
@@ -33,9 +34,21 @@ static constexpr uint32_t JOB_EVENT_CALL_RVA = 0x1c5d47;
 #define JOB_EVENT_CALL "E8 24 B3 FD FF"
 static constexpr uint32_t JOB_EVENT_CALL_LENGTH = 5;
 
-/// Where the gate lives in an event object (C_140b5e790: vtable, a 32-bit reference count at +0x08, 4 bytes of
-/// padding, the handle at +0x10).
-static constexpr size_t EVENT_GATE = 0x0c;
+/// The game's allocator, FUN_14018b280, which the event's release gives the object back to.
+static constexpr uint32_t ALLOCATE_RVA = 0x18b280;
+#define ALLOCATE_START "48 89 5C 24 10 48 89 74 24 18 48 89 4C 24 08 57 48 83 EC 20 8B F2"
+/// The methods of an event, C_140b5e790.
+static constexpr uint32_t EVENT_METHODS_RVA = 0xb5e790;
+
+/// An event object of the game's.
+typedef struct {
+    const void* methods;
+    uint32_t references;
+    WSModSignalGate gate; ///< Not used by the game: what its layout leaves free before the handle.
+    HANDLE handle; ///< The system event; nullptr for a gate. The release closes it only if there is one.
+} Event;
+static_assert(sizeof(Event) == 0x18 && offsetof(Event, gate) == 0x0c && offsetof(Event, handle) == 0x10,
+              "the game's event object");
 
 /// The event maker (FUN_1401a1070): allocates an event object and creates its system event.
 ///
@@ -52,14 +65,21 @@ typedef int32_t EventMake(void** out, int32_t manual_reset, int32_t initially_se
 /// register the game's function returned (the BOOL), or 1 when it answered itself.
 ///
 /// @param event  The event object.
-typedef uint64_t EventSignal(uint8_t* event);
+typedef uint64_t EventSignal(Event* event);
 
 /// The event's wait (slot 4): WaitForSingleObject on its handle.
 ///
 /// @param event       The event object.
 /// @param timeout_ms  The timeout: 0 = only look, INFINITE = no limit.
 /// @return Whether the wait ended with the event signalled (in the low byte).
-typedef uint64_t EventWait(uint8_t* event, uint32_t timeout_ms);
+typedef uint64_t EventWait(Event* event, uint32_t timeout_ms);
+
+/// The game's allocator.
+///
+/// @param size       Bytes.
+/// @param alignment  0: the usual one.
+/// @return The memory, or nullptr.
+typedef void* Allocate(size_t size, uint32_t alignment);
 
 static EventMake make_detour;
 static EventSignal set_detour;
@@ -71,155 +91,119 @@ static EventSignal* g_real_set;
 static EventSignal* g_real_reset;
 static EventWait* g_real_wait;
 
+static Allocate* g_allocate;
+static const void* g_event_methods;
 static uintptr_t g_job_event_return; ///< the return address of the job constructor's call
-static bool g_count; ///< debug_log_counts
-/// wsmod\job_signals_off is there: every set signals the system's event, as the game does (to compare). Gates stay
-/// gated (the flag and the waiters are still kept), so switching either way while the game runs is safe.
-static atomic_bool g_always_signal;
+
+/// While this file is there, new jobs get a system event. Only its own thread looks (watch_loop).
+#define OFF_SWITCH_PATH "wsmod\\job_signals_off"
 static WSModFileSwitch g_off_switch;
+static atomic_bool g_off;
 
-// debug_log_counts' counts since the last log
-static atomic_uint g_made;
-static atomic_uint g_sets_skipped, g_sets_real;
-static atomic_uint g_resets_skipped, g_resets_real;
-static atomic_uint g_waits_answered, g_waits_real;
-static atomic_uint g_looks_answered, g_looks_real;
-
-/// Finds an event object's gate.
+/// The time now, for a wait with a limit.
 ///
-/// @param event  The event object.
-/// @return Its gate.
-static WSModSignalGate* gate_of(uint8_t* event) {
-    return (WSModSignalGate*)(event + EVENT_GATE);
+/// @return Milliseconds.
+static double now_ms() {
+    return wsmod_clock_ms(wsmod_clock_ticks());
 }
 
-/// Adds one to a debug_log_counts count, when debug_log_counts is on.
+static const WSModSignalGateHost HOST = {.sleep = wsmod_address_wait, .now_ms = now_ms};
+
+/// Makes a job's event: as the game's maker does, but with a gate and without a system event.
 ///
-/// @param counter  The count.
-static void count(atomic_uint* counter) {
-    if (g_count) {
-        atomic_fetch_add_explicit(counter, 1, memory_order_relaxed);
+/// @return The event, with one reference, or nullptr if there is no memory.
+static Event* make_gated() {
+    Event* event = g_allocate(sizeof *event, 0);
+    if (event != nullptr) {
+        event->methods = g_event_methods;
+        event->references = 1;
+        event->handle = nullptr;
+        wsmod_signal_gate_init(&event->gate);
     }
+    return event;
 }
 
-/// Replacement for the event maker: makes the event, then gates it if the job constructor made it as a job's done
-/// event, and otherwise clears its word.
+/// Replacement for the event maker: a job's event, which the constructor asks for as manual reset, not signalled and
+/// without a name, is made here while the switch is not on. Any other is the game's, and its word is cleared.
 ///
-/// @param out            Receives the event object, passed through.
+/// @param out            Receives the event object.
 /// @param manual_reset   Passed through.
 /// @param initially_set  Passed through.
 /// @param name           Passed through.
 /// @param name_number    Passed through.
-/// @return What the game's maker returned.
+/// @return What the game's maker returned, or 0 for one made here.
 static int32_t make_detour(void** out, const int32_t manual_reset, const int32_t initially_set,
                            const int16_t* name, const int32_t name_number) {
     const uintptr_t caller = (uintptr_t)__builtin_return_address(0);
+    const bool for_job = caller == g_job_event_return && manual_reset != 0 && initially_set == 0 && name == nullptr;
+    if (for_job && !atomic_load_explicit(&g_off, memory_order_relaxed)) {
+        Event* event = make_gated();
+        if (event != nullptr) {
+            *out = event;
+            return 0;
+        }
+    }
     const int32_t result = g_real_make(out, manual_reset, initially_set, name, name_number);
-    if (result < 0 || *out == nullptr) {
-        return result;
-    }
-    WSModSignalGate* gate = gate_of(*out);
-    if (caller == g_job_event_return && manual_reset != 0 && name == nullptr) {
-        wsmod_signal_gate_init(gate, initially_set != 0);
-        count(&g_made);
-    }
-    else {
-        wsmod_signal_gate_init_ungated(gate);
+    if (result >= 0 && *out != nullptr) {
+        Event* event = *out;
+        wsmod_signal_gate_init_ungated(&event->gate);
     }
     return result;
 }
 
-/// Replacement for the event's set: a gated event's set signals the real event only if a thread waits on it.
+/// Replacement for the event's set: a gate wakes those who sleep on it, if there are any.
 ///
 /// @param event  The event object, passed through.
-/// @return What the game's set returned, or 1 (TRUE) when the gate answered.
-static uint64_t set_detour(uint8_t* event) {
-    WSModSignalGate* gate = gate_of(event);
-    if (!wsmod_signal_gate_active(gate)) {
+/// @return What the game's set returned, or 1 (TRUE) for a gate.
+static uint64_t set_detour(Event* event) {
+    if (!wsmod_signal_gate_active(&event->gate)) {
         return g_real_set(event);
     }
-    if (atomic_load_explicit(&g_always_signal, memory_order_relaxed)) {
-        wsmod_signal_gate_set_always(gate);
-        count(&g_sets_real);
-        return g_real_set(event);
+    if (wsmod_signal_gate_set(&event->gate)) {
+        wsmod_address_wake(&event->gate);
     }
-    if (!wsmod_signal_gate_set(gate)) {
-        count(&g_sets_skipped);
-        return 1;
-    }
-    count(&g_sets_real);
-    return g_real_set(event);
+    return 1;
 }
 
-/// Replacement for the event's reset: a gated event's reset resets the real event only if it was ever signalled.
+/// Replacement for the event's reset.
 ///
 /// @param event  The event object, passed through.
-/// @return What the game's reset returned, or 1 (TRUE) when the gate answered.
-static uint64_t reset_detour(uint8_t* event) {
-    WSModSignalGate* gate = gate_of(event);
-    if (!wsmod_signal_gate_active(gate)) {
+/// @return What the game's reset returned, or 1 (TRUE) for a gate.
+static uint64_t reset_detour(Event* event) {
+    if (!wsmod_signal_gate_active(&event->gate)) {
         return g_real_reset(event);
     }
-    if (!wsmod_signal_gate_reset(gate)) {
-        count(&g_resets_skipped);
-        return 1;
-    }
-    count(&g_resets_real);
-    return g_real_reset(event);
+    wsmod_signal_gate_reset(&event->gate);
+    return 1;
 }
 
-/// Replacement for the event's wait: a gated event answers from its flag when it can; a wait that may block
-/// registers as a waiter before it looks, then waits on the real event.
+/// Replacement for the event's wait.
 ///
 /// @param event       The event object, passed through.
-/// @param timeout_ms  The timeout, passed through.
-/// @return 1 when the event is signalled, 0 when not, or what the game's wait returned.
-static uint64_t wait_detour(uint8_t* event, const uint32_t timeout_ms) {
-    WSModSignalGate* gate = gate_of(event);
-    if (!wsmod_signal_gate_active(gate)) {
+/// @param timeout_ms  The timeout, passed through: 0 only looks; INFINITE is -1, no limit.
+/// @return What the game's wait returned, or for a gate 1 when it is signalled and 0 when not.
+static uint64_t wait_detour(Event* event, const uint32_t timeout_ms) {
+    if (!wsmod_signal_gate_active(&event->gate)) {
         return g_real_wait(event, timeout_ms);
     }
     if (timeout_ms == 0) {
-        const WSModSignalGateAnswer answer = wsmod_signal_gate_look(gate);
-        if (answer != WSMOD_SIGNAL_GATE_ASK_REAL) {
-            count(&g_looks_answered);
-            return answer == WSMOD_SIGNAL_GATE_IS_SET ? 1 : 0;
-        }
-        count(&g_looks_real);
-        return g_real_wait(event, timeout_ms);
+        return wsmod_signal_gate_look(&event->gate) ? 1 : 0;
     }
-    if (wsmod_signal_gate_wait_begin(gate) == WSMOD_SIGNAL_GATE_IS_SET) {
-        count(&g_waits_answered);
-        return 1;
-    }
-    count(&g_waits_real);
-    const uint64_t result = g_real_wait(event, timeout_ms);
-    wsmod_signal_gate_wait_end(gate);
-    return result;
+    return wsmod_signal_gate_wait(&event->gate, (int32_t)timeout_ms, &HOST) ? 1 : 0;
 }
 
-/// The debug_log_counts thread: logs the counts every 10 seconds, from its own thread so no log line is ever
-/// written while the game's lock is held.
+/// Looks for the off switch's file.
 ///
-/// @param unused  Nothing.
-/// @return Nothing: it runs until the game exits.
-static DWORD WINAPI log_loop(void* unused) {
-    (void)unused;
-    for (;;) {
-        Sleep(WSMOD_LOG_INTERVAL_MS);
-        wsmod_log("job_signals: in 10 s, %u job events made; signals: %u skipped, %u to the system (a thread "
-                  "waited); resets: %u skipped, %u to the system; waits: %u answered at once, %u on the system's "
-                  "event; looks: %u answered, %u to the system",
-                  atomic_exchange(&g_made, 0), atomic_exchange(&g_sets_skipped, 0),
-                  atomic_exchange(&g_sets_real, 0), atomic_exchange(&g_resets_skipped, 0),
-                  atomic_exchange(&g_resets_real, 0), atomic_exchange(&g_waits_answered, 0),
-                  atomic_exchange(&g_waits_real, 0), atomic_exchange(&g_looks_answered, 0),
-                  atomic_exchange(&g_looks_real, 0));
+/// @return Whether it came or went.
+static bool look_at_switch() {
+    const bool changed = wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
+    if (changed) {
+        atomic_store(&g_off, g_off_switch.on);
     }
-    return 0;
+    return changed;
 }
 
-/// The off switch's thread: looks for wsmod\job_signals_off.
+/// The off switch's thread.
 ///
 /// @param unused  Nothing.
 /// @return Nothing: it runs until the game exits.
@@ -227,72 +211,67 @@ static DWORD WINAPI watch_loop(void* unused) {
     (void)unused;
     for (;;) {
         Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
-        if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-            atomic_store(&g_always_signal, g_off_switch.on);
-            wsmod_log("job_signals: %s", g_off_switch.on
-                                             ? "off (wsmod\\job_signals_off is there): every signal "
-                                             "goes to the system's event, as the game does"
+        if (look_at_switch()) {
+            wsmod_log("job_signals: %s", atomic_load(&g_off)
+                                             ? "off (" OFF_SWITCH_PATH " is there): new jobs get a system event"
                                              : "on again");
         }
     }
     return 0;
 }
 
-/// Checks the game's code, then hooks the maker, set, reset and wait as one, so they take effect together or not at
-/// all: a set, reset or wait hooked without the maker would read the word beside events the maker never gated.
-///
-/// @param settings  The [job_signals] section.
-static void apply(const WSModIniSection* settings) {
-    WSModJobSignalsOptions options;
-    char error[160];
-    if (!wsmod_job_signals_options_read(settings, &options, error, sizeof error)) {
-        wsmod_log("job_signals: [job_signals] rejected, nothing changed (%s)", error);
+/// Sets the off switch up, looks at it for the first time and starts its thread.
+static void start_switch() {
+    if (!wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH)) {
+        wsmod_log("job_signals: no off switch (the path could not be made)");
         return;
     }
+    (void)look_at_switch();
+    const HANDLE watcher = CreateThread(nullptr, 0, watch_loop, nullptr, 0, nullptr);
+    if (watcher == nullptr) {
+        wsmod_log("job_signals: no thread for the off switch (error %lu)", GetLastError());
+        return;
+    }
+    CloseHandle(watcher);
+}
+
+/// Checks the game's code, then hooks the maker, set, reset and wait as one, so they take effect together or not at
+/// all: without the maker the others would read the word of events it never wrote.
+///
+/// @param settings  Not read: the feature has no settings of its own.
+static void apply([[maybe_unused]] const WSModIniSection* settings) {
     if (!wsmod_game_image_matches_pattern(EVENT_MAKE_RVA, EVENT_MAKE_START) ||
         !wsmod_game_image_matches_pattern(EVENT_SET_RVA, EVENT_SET_START) ||
         !wsmod_game_image_matches_pattern(EVENT_RESET_RVA, EVENT_RESET_START) ||
         !wsmod_game_image_matches_pattern(EVENT_WAIT_RVA, EVENT_WAIT_START) ||
+        !wsmod_game_image_matches_pattern(ALLOCATE_RVA, ALLOCATE_START) ||
         !wsmod_game_image_matches_pattern(JOB_EVENT_CALL_RVA, JOB_EVENT_CALL)) {
         wsmod_log("job_signals: the game's event code is not the build this knows, nothing changed");
         return;
     }
-    g_count = options.debug_log_counts;
+    if (!wsmod_address_wait_find()) {
+        wsmod_log("job_signals: WaitOnAddress is missing (Windows 7?), nothing changed");
+        return;
+    }
     g_job_event_return = wsmod_game_image_base() + JOB_EVENT_CALL_RVA + JOB_EVENT_CALL_LENGTH;
-
+    g_event_methods = wsmod_game_image_rva_to_ptr(EVENT_METHODS_RVA, sizeof(void*));
+    g_allocate = (Allocate*)wsmod_game_image_rva_to_ptr(ALLOCATE_RVA, 1);
+    if (g_event_methods == nullptr || g_allocate == nullptr) {
+        wsmod_log("job_signals: the game's events are not in its image, nothing changed");
+        return;
+    }
+    start_switch();
     WSModHookList hooks = {};
     wsmod_hook_list_add(&hooks, EVENT_MAKE_RVA, (void*)make_detour, (void**)&g_real_make);
     wsmod_hook_list_add(&hooks, EVENT_SET_RVA, (void*)set_detour, (void**)&g_real_set);
     wsmod_hook_list_add(&hooks, EVENT_RESET_RVA, (void*)reset_detour, (void**)&g_real_reset);
     wsmod_hook_list_add(&hooks, EVENT_WAIT_RVA, (void*)wait_detour, (void**)&g_real_wait);
     if (!wsmod_hook_list_install(&hooks, "job_signals")) {
-        wsmod_log("job_signals: hook failed, nothing gated");
+        wsmod_log("job_signals: hook failed, jobs keep their system events");
         return;
     }
-    if (g_count) {
-        const HANDLE logger = CreateThread(nullptr, 0, log_loop, nullptr, 0, nullptr);
-        if (logger == nullptr) {
-            wsmod_log("job_signals: no thread for debug_log_counts (error %lu)", GetLastError());
-        }
-        else {
-            CloseHandle(logger);
-        }
-    }
-    if (!wsmod_file_switch_init(&g_off_switch, "wsmod\\job_signals_off")) {
-        wsmod_log("job_signals: no off switch (the path could not be made)");
-    }
-    else {
-        atomic_store(&g_always_signal, wsmod_file_switch_changed(&g_off_switch, GetTickCount64()) && g_off_switch.on);
-        const HANDLE watcher = CreateThread(nullptr, 0, watch_loop, nullptr, 0, nullptr);
-        if (watcher == nullptr) {
-            wsmod_log("job_signals: no thread for the off switch (error %lu)", GetLastError());
-        }
-        else {
-            CloseHandle(watcher);
-        }
-    }
-    wsmod_log("job_signals: the job system's done signals are skipped when no thread waits%s",
-              atomic_load(&g_always_signal) ? "; off for now (wsmod\\job_signals_off is there)" : "");
+    wsmod_log("job_signals: the job system's jobs do without a system event each%s",
+              atomic_load(&g_off) ? "; off for now (" OFF_SWITCH_PATH " is there)" : "");
 }
 
 /// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
@@ -304,10 +283,15 @@ static const WSModDefaultChange CHANGED_DEFAULTS[] = {
 const WSModFeature wsmod_job_signals_feature = {
         .name = "job_signals",
         .enabled_by_default = true,
-        .description = WSMOD_JOB_SIGNALS_DESCRIPTION,
+        .description =
+        "# Experimental, on by default. The game makes a system event for every job of its job system, signals it\n"
+        "# when the job is done and closes it, though most jobs nobody waits for. Under Wine that costs some 30\n"
+        "# microseconds a job, thousands of times a second, part of it while all other threads are kept waiting.\n"
+        "# This has the jobs do without. Creating the file wsmod\\job_signals_off in the game folder gives new jobs\n"
+        "# their system events back while it exists.\n",
         .default_settings = nullptr,
-        .diagnostics_settings = WSMOD_JOB_SIGNALS_DIAGNOSTICS_SETTINGS,
-        .keys = WSMOD_JOB_SIGNALS_KEYS,
+        .diagnostics_settings = nullptr,
+        .keys = nullptr,
         .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

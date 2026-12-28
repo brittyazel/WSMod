@@ -43,6 +43,7 @@ add_project_arguments('-Wmissing-prototypes', language : 'c')
 # src/platform/: the dangerous base. Everything that touches Windows, the game's code or Direct3D 11 lives here,
 # as small checked APIs and the shared hooks features register with; general modules at the top, d3d11/ and game/.
 platform_sources = files(
+    'src/platform/address_wait.c',
     'src/platform/clock.c',
     'src/platform/com.c',
     'src/platform/dll.c',
@@ -306,7 +307,6 @@ graphics_sources = files(
 performance_sources = files(
     'src/performance/registry.c',
     'src/performance/job_signals/job_signals.c',
-    'src/performance/job_signals/options.c',
     'src/performance/job_signals/signal_gate.c',
     'src/performance/job_workers/job_workers.c',
     'src/performance/job_workers/level_dispatch.c',

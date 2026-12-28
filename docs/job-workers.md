@@ -109,7 +109,7 @@ them, and the waits it helped with.
 - What is best with more than 8 cores. `auto` has no limit but the game's own 32, and none was set, as 16 workers on 8
   cores say little about 16 workers on 16.
 - Whether the sorts are better whole at the longest view distances too, where the lists are longer. The game's way might
-  be quicker there.
+  be quicker there, the more so since its jobs have no system event any more ([job-signals.md](job-signals.md)).
 - It has been played with on Windows, but not with the hook and the way of setting the count that are described here
   (from 2026-12-27 on).
 

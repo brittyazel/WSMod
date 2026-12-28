@@ -35,8 +35,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   once. The other moved the "done" flag and its event outside the lock, but jobs are reused: the waiter restarts a
   job it sees done, and a late signal lands on the next run. Done and its signal must stay together under the lock,
   and a job's own fields (its work pointer, its state) must not be changed. `job_signals` takes another route: it
-  keeps both under the lock and skips `SetEvent` when no thread waits, with a gate kept in unused padding of the
-  job's event object.
+  keeps both under the lock and has the jobs do without a system event ([job-signals.md](job-signals.md)).
 - **The main thread helping with jobs that others held back** (2026-12-27, `job_workers`). About 3.5 of the main thread's
   job waits a frame in a city begin on a job that waits for others (the render queue's merges, `FUN_1407c2470`), 0.8 ms
   a frame, and `main_help` looked at a job only when the wait began. Helping from the workers' jobs' own wait

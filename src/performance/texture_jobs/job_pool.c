@@ -7,6 +7,7 @@
 
 #include "light_job.h"
 
+#include "../../platform/address_wait.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/job_layout.h"
 #include "../../platform/game/time_limit.h"
@@ -26,15 +27,7 @@ typedef struct {
     void* current_job; ///< 0x08 the job whose work is running (the texture work reads its +0x60)
 } ThreadRecord;
 
-/// WaitOnAddress, looked up at start-up.
-typedef BOOL WINAPI WaitOnAddressFunction(volatile void* address, void* compare, SIZE_T size, DWORD timeout_ms);
-
-/// WakeByAddressAll, looked up at start-up.
-typedef void WINAPI WakeByAddressAllFunction(void* address);
-
 static WSModGameTimeLeft* g_time_left;
-static WaitOnAddressFunction* g_wait_on_address;
-static WakeByAddressAllFunction* g_wake_by_address_all;
 static uint8_t* const* g_job_system;
 
 /// Whether the calling thread is one of the pool's.
@@ -116,22 +109,6 @@ static uint32_t host_call(WSModLightJob* job) {
     return hr;
 }
 
-/// Sleeps on a light job's state word.
-///
-/// @param address     The word.
-/// @param seen        Its value when the caller looked.
-/// @param timeout_ms  The longest sleep; -1 for no limit.
-static void host_wait(_Atomic uint32_t* address, uint32_t seen, const int32_t timeout_ms) {
-    (void)g_wait_on_address(address, &seen, sizeof seen, timeout_ms < 0 ? INFINITE : (DWORD)timeout_ms);
-}
-
-/// Wakes every thread sleeping on a light job's state word.
-///
-/// @param address  The word.
-static void host_wake(_Atomic uint32_t* address) {
-    g_wake_by_address_all((void*)address);
-}
-
 /// The calling thread's id.
 ///
 /// @return It.
@@ -177,8 +154,8 @@ static WSModLightJobHost g_host = {
         .free = host_free,
         .schedule = host_schedule,
         .call = host_call,
-        .wait = host_wait,
-        .wake = host_wake,
+        .wait = wsmod_address_wait,
+        .wake = wsmod_address_wake,
         .thread_id = host_thread_id,
         .remaining_ms = host_remaining_ms,
         .unexpected = host_unexpected,
@@ -211,36 +188,13 @@ static DWORD WINAPI pool_loop(void* unused) {
     return 0;
 }
 
-/// Looks up WaitOnAddress and WakeByAddressAll (Windows 8 and later; Wine has them).
-///
-/// @return False if either is missing.
-static bool find_address_waits() {
-    static const wchar_t* const MODULES[] = {L"kernelbase.dll", L"api-ms-win-core-synch-l1-2-0.dll"};
-    for (size_t index = 0; index < sizeof MODULES / sizeof MODULES[0]; index++) {
-        HMODULE module = GetModuleHandleW(MODULES[index]);
-        if (module == nullptr) {
-            module = LoadLibraryW(MODULES[index]);
-        }
-        if (module == nullptr) {
-            continue;
-        }
-        g_wait_on_address = (WaitOnAddressFunction*)(void*)GetProcAddress(module, "WaitOnAddress");
-        g_wake_by_address_all = (WakeByAddressAllFunction*)(void*)GetProcAddress(module, "WakeByAddressAll");
-        if (g_wait_on_address != nullptr && g_wake_by_address_all != nullptr) {
-            return true;
-        }
-    }
-    return false;
-}
-
-/// Checks the bytes of the function that tells the time left, then finds it, the job system and the two waiting
-/// functions.
+/// Checks the bytes of the function that tells the time left, then finds it, the job system and the waits.
 bool wsmod_job_pool_find() {
     if (!wsmod_game_image_matches_pattern(WSMOD_TIME_LEFT_RVA, WSMOD_TIME_LEFT_START)) {
         wsmod_log("texture_jobs: the game's job code is not the build this knows, nothing changed");
         return false;
     }
-    if (!find_address_waits()) {
+    if (!wsmod_address_wait_find()) {
         wsmod_log("texture_jobs: WaitOnAddress is missing (Windows 7?), nothing changed");
         return false;
     }

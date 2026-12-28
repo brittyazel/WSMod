@@ -308,20 +308,16 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   looked up yet, while a waiter's wait already did that. If so, native Windows gains little. The same probe found the
   texture upload `FUN_1402a0ca0` costs the main thread at most 0.5 ms a second (longest call 0.02 ms): not worth
   moving.
-- **`job_signals`** (on by default since 0.2.0): a gate beside each job's done event (32 bits in the event object's padding
-  at `+0x0c`: a flag, the number of threads waiting on the system's event, and whether that event was ever signalled).
-  A signal sets the flag and calls `SetEvent` only when a thread waits; a wait registers before it reads the flag. The
-  job is still marked done and signalled together under the lock, so this keeps the rule the two hangs broke; only
-  what a signal costs changes. See `src/performance/job_signals/`. Square run (fresh session, 2026-12-19): no hang,
-  nothing wrong on screen, about 78% of the done signals skipped (3,100-4,700 a second) and every wait on the system's
-  event matched by a signal to it; the lowest FPS was about 40, against 36-38 in every earlier run. One run, so a
-  likely gain of a few FPS, not a proven one; the dip is still there. What still keeps the lock busy: each job's event
-  is made and closed (`CreateEventW`, `CloseHandle`: 3,300-5,000 a second), and the allocator frees pages under its
-  lock. Next idea: make the system's event only when a thread first has to wait on it.
-  Checked again once the lock was quiet (late 2026-12-19, `texture_jobs` on, `parallel_sorts` off): an A/B with the
-  off switch `wsmod\job_signals_off` (every signal goes to the system's event again; the gates are kept), ten 30 s
-  windows standing in the busy city spot, frame rate from `parallel_draws`' main pass: 54.0 FPS on against 51.4 off
-  (+2.6, +5.1%), every on window above both off windows beside it. Kept.
+- **`job_signals`** (on by default since 0.2.0), as it was first built: a gate beside each job's done event, so that
+  `SetEvent` was called only when a thread waited. The job is still marked done and signalled together under the lock, so
+  this keeps the rule the two hangs broke. Square run (fresh session, 2026-12-19): no hang, about 78% of the done signals
+  skipped (3,100-4,700 a second); the lowest FPS was about 40, against 36-38 in every earlier run. One run, so a likely
+  gain of a few FPS, not a proven one. Checked again once the lock was quiet (late 2026-12-19, `texture_jobs` on,
+  `parallel_sorts` off), ten 30 s windows standing in the busy city spot: 54.0 FPS on against 51.4 off (+5.1%), every on
+  window above both off windows beside it.
+  Since 2026-12-27 the jobs have no system event at all, so that making and closing one is saved too: 85 against 76 FPS
+  in a city. How it works: [job-signals.md](job-signals.md). What still keeps the lock busy: the allocator frees pages
+  under its lock.
 - **The two scene-list sorts** (built 2026-12-19 in `parallel_sorts`). Their comparisons are a few fields, so each list
   is sorted whole on the calling thread, with no jobs. Standing in the busy city spot: ~280 sorts a second of 234 items
   on average (353 at most), 0.016 ms each on the thread that renders; ~650,000 neighbouring pairs a window checked, 0
