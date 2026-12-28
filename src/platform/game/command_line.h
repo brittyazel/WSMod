@@ -9,7 +9,12 @@
 #ifndef WSMOD_GAME_COMMAND_LINE_H
 #define WSMOD_GAME_COMMAND_LINE_H
 
+#include <stddef.h>
 #include <wchar.h>
+
+/// The longest line that can be shown, including the terminator. Windows' own limit is 32767; the game's arguments are
+/// far shorter.
+constexpr size_t WSMOD_GAME_COMMAND_LINE_MAX = 2048;
 
 /// Call once to have the game see `line` as its command line. The text is copied.
 ///

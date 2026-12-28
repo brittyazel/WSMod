@@ -369,7 +369,7 @@ rm -f "$DIR"/wsmod/*.bak
 # defaults must not take the place of the player's server
 printf '%s\n' '# WSMod 0.0.1 settings' '[custom_server]' 'auth = mine.example.org' 'not a setting' > "$SETTINGS"
 cp "$SETTINGS" "$DIR/with_mistake.ini"
-UNTAGGED=1 run_again stdout1h.txt
+UNTAGGED=1 run_again stdout1h.txt || true # it ends before the program starts
 expect_not "update with a mistake: the default server is not used" "$DIR/stdout1h.txt" "bezgelor.com"
 expect "update with a mistake: logged" "$DIR/wsmod.log" \
     "settings: wsmod\\settings.ini is from 0.0.1 and has a mistake, so it is not updated"
@@ -421,16 +421,24 @@ printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"
 run_again stdout3.txt
 expect_not "supply_arguments = no: nothing supplied" "$DIR/stdout3.txt" "bezgelor.com"
 expect "supply_arguments = no: logged"                "$DIR/wsmod.log"   "custom_server: supplying arguments disabled by supply_arguments = no"
+expect_not "supply_arguments = no: meant so, no window"  "$DIR/wsmod.log"  "dialog:"
 
 # run 4: a bad value is refused and must not silently pick a server
 printf '%s\n' '[custom_server]' 'auth = bad host' > "$SETTINGS"
-run_again stdout4.txt
+run_again stdout4.txt || true # it ends before the program starts
 expect_not "bad value: nothing supplied" "$DIR/stdout4.txt" "bezgelor.com"
 expect "bad value: rejected in the log, with the line" "$DIR/wsmod.log"  "custom_server: [custom_server] rejected, nothing will be supplied (line 3:"
+expect "bad value: the player is told, with the line"  "$DIR/wsmod.log"  "dialog: There is a mistake in wsmod\\settings.ini"
+expect "bad value: what is wrong is in it"            "$DIR/wsmod.log"  "line 3: bad auth"
+expect "bad value: the game does not start"           "$DIR/wsmod.log"  "process: ended before the game starts"
+expect_not "bad value: none of the program ran"       "$DIR/stdout4.txt" "argv0"
+run_again stdout4a.txt /auth own.example.org
+expect "bad value, but an /auth of the player's own: it is used" "$DIR/stdout4a.txt" "argv1=own.example.org"
+expect_not "bad value, but an /auth of the player's own: no window" "$DIR/wsmod.log" "dialog:"
 
 # run 4b: a typo in a key name of this feature is refused too
 printf '%s\n' '[custom_server]' 'sever = test.example.org' > "$SETTINGS"
-run_again stdout4b.txt
+run_again stdout4b.txt || true # it ends before the program starts
 expect_not "typo in key: nothing supplied" "$DIR/stdout4b.txt" "bezgelor.com"
 expect "typo in key: rejected, naming the key"        "$DIR/wsmod.log"   "unknown key: sever"
 
@@ -438,17 +446,21 @@ expect "typo in key: rejected, naming the key"        "$DIR/wsmod.log"   "unknow
 # unusable; custom_server then supplies nothing, and the other features are still set up (stack_dump from
 # diagnostics.ini)
 printf '%s\n' 'auth = test.example.org' > "$SETTINGS"
-run_again stdout4c.txt
+run_again stdout4c.txt || true # it ends before the program starts
 expect_not "syntax error: nothing supplied" "$DIR/stdout4c.txt" "bezgelor.com"
 expect "syntax error: file rejected, naming the line" "$DIR/wsmod.log"   "settings: wsmod\\settings.ini rejected"
 expect "syntax error: custom_server says why it did nothing" "$DIR/wsmod.log" "custom_server: settings.ini is unusable, nothing will be supplied"
+expect "syntax error: the player is told"              "$DIR/wsmod.log"  "dialog: There is a mistake in wsmod\\settings.ini"
+run_again stdout4c2.txt /auth own.example.org
+expect "syntax error, but an /auth of the player's own: it is used" "$DIR/stdout4c2.txt" "argv1=own.example.org"
 expect "syntax error: other features unaffected (still off by default)" "$DIR/wsmod.log" "feature: stack_dump disabled by diagnostics.ini"
 
 # run 4d: the settings file is a directory -> unreadable but present: refused, not replaced by defaults
 rm -f "$SETTINGS"; mkdir "$SETTINGS"
-run_again stdout4d.txt
+run_again stdout4d.txt || true # it ends before the program starts
 expect_not "unreadable file: nothing supplied" "$DIR/stdout4d.txt" "bezgelor.com"
 expect "unreadable file: logged"                      "$DIR/wsmod.log"   "settings: cannot read wsmod\\settings.ini"
+expect "unreadable file: the player is told"           "$DIR/wsmod.log"  "dialog: There is a mistake"
 rmdir "$SETTINGS"
 
 # --- every feature has `enabled`, handled by the core --------------------------------------------------------

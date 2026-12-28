@@ -1,11 +1,11 @@
 // url_mapper.c - replacing web addresses in the game's data and image
 //
-// Two places hold the addresses the client contacts. The first is the RealmDataCenter table row: the feature
-// hooks FUN_14022e1c0 (the function the game calls to fetch a row by id), reads the row it returns, logs every
-// 8-byte word in it that points at readable UTF-16 text, and applies the replace rules from settings.ini to
-// those strings. The second is the game's own image: at startup every read-only and data section is searched
-// for the exact "from" text of each rule, as UTF-16 and as ASCII, and matches are overwritten. A rule's "to" text
-// is written in place, padded with NULs, so it cannot be longer than the "from" text.
+// Two places hold the addresses the client contacts. The first is the RealmDataCenter table row: the feature hooks
+// FUN_14022e1c0 (the function the game calls to fetch a row by id), reads the row it returns, and applies the replace
+// rules from settings.ini to every string its 8-byte words point at. The second is the game's own image: at startup
+// every read-only and data section is searched for the exact "from" text of each rule, as UTF-16 and as ASCII, and
+// matches are overwritten. A rule's "to" text is written in place, padded with NULs, so it cannot be longer than the
+// "from" text.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -15,6 +15,7 @@
 #include "options.h"
 
 #include "../../core/command_line.h"
+#include "../../platform/game/command_line.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -24,18 +25,15 @@
 #include <stdio.h>
 #include <string.h>
 
-// RVAs from the decompilation of the 2018 client: the row lookup, and the two globals the game adds to a
-// row's string value to get an address (a base, 0 in practice, and a limit)
+// the row lookup, and the global the game adds to a row's string value to get an address (0 in practice)
 static constexpr uint32_t ROW_BY_ID_RVA = 0x22e1c0;
 static constexpr uint32_t STRING_BASE_RVA = 0xc3fe68;
-static constexpr uint32_t STRING_LIMIT_RVA = 0xc3fe70;
 // how the function starts, so another build is never hooked by mistake
 #define ROW_BY_ID_PROLOGUE "40 53 48 83 EC 20 48 8B 05 ?? ?? ?? ?? 8B D9 48 85 C0 74 18"
 
 static constexpr size_t ROW_BYTES = 0x60; // the row's size: the table's rows are 0x60 bytes apart
-static constexpr size_t MAX_STRING_CHARS = 200;
+static constexpr size_t MAX_STRING_CHARS = WSMOD_URL_MAPPER_MAX_RULE_TEXT - 1; // what a rule can name
 static constexpr size_t MAX_SECTIONS = 32; // the game's image has a handful
-static constexpr size_t MAX_COMMAND_LINE = 2048; // as the steps of core/command_line
 
 static WSModUrlMapperOptions g_options; // the rules
 
@@ -46,9 +44,10 @@ typedef uint64_t RowById(uint64_t id);
 static RowById row_by_id_detour;
 
 static RowById* g_real_row_by_id;
-static bool g_logged;
+static bool g_row_done;
+static bool g_used[WSMOD_URL_MAPPER_MAX_RULES]; ///< Of each rule: it found its text somewhere.
 
-/// Reads a NUL-terminated UTF-16 string made only of printable ASCII, for logging.
+/// Reads a NUL-terminated UTF-16 string made only of printable ASCII.
 ///
 /// @param address  Where the string starts.
 /// @param out      Receives it as plain ASCII, NUL-terminated.
@@ -133,98 +132,92 @@ static void replace_in_image() {
                   MAX_SECTIONS);
         count = MAX_SECTIONS;
     }
+    int replaced = 0;
     for (int r = 0; r < g_options.rule_count; r++) {
-        int replaced = 0;
         for (size_t i = 0; i < count; i++) {
             if (sections[i].executable) {
                 continue;
             }
-            replaced += replace_in_section(sections[i].start, sections[i].size, &g_options.rules[r], true);
-            replaced += replace_in_section(sections[i].start, sections[i].size, &g_options.rules[r], false);
-        }
-        if (replaced > 0) {
-            wsmod_log("url_mapper: replaced \"%s\" with \"%s\" in the game's image (%d place%s)",
-                      g_options.rules[r].from,
-                      g_options.rules[r].to, replaced, replaced == 1 ? "" : "s");
+            const int found = replace_in_section(sections[i].start, sections[i].size, &g_options.rules[r], true) +
+                replace_in_section(sections[i].start, sections[i].size, &g_options.rules[r], false);
+            g_used[r] = g_used[r] || found > 0;
+            replaced += found;
         }
     }
+    wsmod_log("url_mapper: addresses replaced in the game's image: %d", replaced);
 }
 
 /// Applies the first rule whose `from` equals `text`.
 ///
 /// @param address  Where the string starts.
 /// @param text     The string's current text.
-static void apply_rules(const uint64_t address, const char* text) {
+/// @return True if it was replaced.
+static bool apply_rules(const uint64_t address, const char* text) {
     for (int r = 0; r < g_options.rule_count; r++) {
-        if (!strcmp(text, g_options.rules[r].from)) {
-            if (overwrite_text((void*)(uintptr_t)address, strlen(text), g_options.rules[r].to, true)) {
-                wsmod_log("url_mapper: replaced \"%s\" with \"%s\" in the row", g_options.rules[r].from,
-                          g_options.rules[r].to);
-            }
-            else {
-                wsmod_log("url_mapper: could not write the replacement for \"%s\"", g_options.rules[r].from);
-            }
-            return;
+        if (strcmp(text, g_options.rules[r].from) != 0) {
+            continue;
         }
+        g_used[r] = true;
+        if (overwrite_text((void*)(uintptr_t)address, strlen(text), g_options.rules[r].to, true)) {
+            return true;
+        }
+        wsmod_log("url_mapper: could not write the replacement for \"%s\"", text);
+        return false;
     }
+    return false;
 }
 
-/// Logs the row's address and every string its words point at, and applies the replace rules to those strings.
+/// Applies the rules to every string the row's words point at, then logs which rules found nothing, here or in the
+/// image: a player's own with a mistake in its old text would do nothing without a word.
 ///
 /// @param id   The row id that was asked for.
 /// @param row  The row the game got back.
-static void log_row(const uint64_t id, const uint64_t row) {
+static void replace_in_row(const uint64_t id, const uint64_t row) {
     uint64_t base = 0;
-    uint64_t limit = 0;
     const void* base_at = wsmod_game_image_rva_to_ptr(STRING_BASE_RVA, sizeof base);
-    const void* limit_at = wsmod_game_image_rva_to_ptr(STRING_LIMIT_RVA, sizeof limit);
-    if (base_at && limit_at && wsmod_memory_read((uint64_t)(uintptr_t)base_at, &base, sizeof base) &&
-        wsmod_memory_read((uint64_t)(uintptr_t)limit_at, &limit, sizeof limit)) {
-        wsmod_log("url_mapper: row %llu at 0x%llx, string base 0x%llx, limit 0x%llx", (unsigned long long)id,
-                  (unsigned long long)row, (unsigned long long)base, (unsigned long long)limit);
+    if (!base_at || !wsmod_memory_read((uint64_t)(uintptr_t)base_at, &base, sizeof base)) {
+        base = 0; // as it is in practice
     }
-    else {
-        wsmod_log("url_mapper: row %llu at 0x%llx (string base and limit unreadable)", (unsigned long long)id,
-                  (unsigned long long)row);
-    }
-
     uint64_t words[ROW_BYTES / 8];
     size_t bytes = ROW_BYTES;
     while (bytes >= 8 && !wsmod_memory_read(row, words, bytes)) {
         bytes /= 2;
     }
-    int found = 0;
+    int replaced = 0;
     for (size_t i = 0; i < bytes / 8; i++) {
         char text[MAX_STRING_CHARS + 1];
-        if (words[i] && read_text(base + words[i], text, sizeof text)) {
-            wsmod_log("url_mapper: row+0x%zx -> 0x%llx \"%s\"", i * 8, (unsigned long long)(base + words[i]),
-                      text);
-            apply_rules(base + words[i], text);
-            found++;
+        if (words[i] && read_text(base + words[i], text, sizeof text) && apply_rules(base + words[i], text)) {
+            replaced++;
         }
     }
-    wsmod_log("url_mapper: %d strings found in the first %zu bytes of the row", found, bytes);
+    wsmod_log("url_mapper: addresses replaced in row %llu of the realm data center table: %d", (unsigned long long)id,
+              replaced);
+    for (int r = 0; r < g_options.rule_count; r++) {
+        if (!g_used[r]) {
+            wsmod_log("url_mapper: a rule found nothing to replace: \"%s\"", g_options.rules[r].from);
+        }
+    }
 }
 
-/// Replacement for the game's row lookup. Returns what the game would have got; the first time a row comes back it
-/// is logged.
+/// Replacement for the game's row lookup. Returns what the game would have got; the first time a row comes back the
+/// rules are applied to it.
 ///
 /// @param id  The row id.
 /// @return The row, or 0 if there is none (the real function's result).
 static uint64_t row_by_id_detour(const uint64_t id) {
     const uint64_t row = g_real_row_by_id(id);
-    if (row && !g_logged) {
-        g_logged = true;
-        log_row(id, row);
+    if (row && !g_row_done) {
+        g_row_done = true;
+        replace_in_row(id, row);
     }
     return row;
 }
 
 /// Puts the server the game is started with into the rules, and logs which one that is.
 static void find_server() {
-    static wchar_t line[MAX_COMMAND_LINE];
+    static wchar_t line[WSMOD_GAME_COMMAND_LINE_MAX];
     char server[WSMOD_URL_MAPPER_MAX_RULE_TEXT];
-    const bool found = wsmod_command_line_so_far(line, MAX_COMMAND_LINE) &&
+    const bool found = wsmod_command_line_so_far(line, WSMOD_GAME_COMMAND_LINE_MAX) &&
         wsmod_url_mapper_server(line, server, sizeof server);
     const int nowhere = wsmod_url_mapper_fill(&g_options, found ? server : "");
     if (!found) {
@@ -258,7 +251,6 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("url_mapper: hook failed, nothing changed");
         return;
     }
-    wsmod_log("url_mapper: watching the realm data center row (%d replace rules)", g_options.rule_count);
 }
 
 /// The defaults it changed: before 0.3.3 every rule named bezgelor.com, whatever server the game was started with.

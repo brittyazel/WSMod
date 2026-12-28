@@ -13,9 +13,7 @@
 
 #include <string.h>
 
-static constexpr int MAX_LINE = 2048;
-
-static wchar_t g_line[MAX_LINE]; // kept for the life of the process: the game holds the pointer we return
+static wchar_t g_line[WSMOD_GAME_COMMAND_LINE_MAX]; // kept for the life of the process: the game holds the pointer we return
 
 /// kernel32!GetCommandLineW: returns the process's command line.
 typedef LPWSTR WINAPI ProcessCommandLine();
@@ -35,7 +33,7 @@ static LPWSTR WINAPI get_command_line_detour() {
 /// Copies the line and installs the hook.
 bool wsmod_game_command_line_show(const wchar_t* line) {
     const size_t count = wcslen(line);
-    if (count + 1 > MAX_LINE) {
+    if (count + 1 > WSMOD_GAME_COMMAND_LINE_MAX) {
         return false;
     }
     memcpy(g_line, line, (count + 1) * sizeof(wchar_t));

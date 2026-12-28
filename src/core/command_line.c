@@ -14,7 +14,6 @@
 #include <wchar.h>
 
 static constexpr int MAX_STEPS = 8;
-static constexpr int MAX_COMMAND_LINE = 2048; // Windows' own limit is 32767; the game's arguments are far shorter
 
 static WSModCommandLineStep g_steps[MAX_STEPS];
 static int g_step_count;
@@ -30,19 +29,19 @@ bool wsmod_command_line_add_step(const WSModCommandLineStep step) {
 
 /// Runs the steps over the real command line.
 ///
-/// @param spare  Receives a second buffer of MAX_COMMAND_LINE characters, which is free to use.
+/// @param spare  Receives a second buffer of WSMOD_GAME_COMMAND_LINE_MAX characters, which is free to use.
 /// @return The line they make; nullptr if the real one is too long.
 static const wchar_t* run_steps(wchar_t** spare) {
-    static wchar_t buffers[2][MAX_COMMAND_LINE];
+    static wchar_t buffers[2][WSMOD_GAME_COMMAND_LINE_MAX];
     const wchar_t* real = wsmod_process_command_line();
-    if (wcslen(real) + 1 > MAX_COMMAND_LINE) {
+    if (wcslen(real) + 1 > WSMOD_GAME_COMMAND_LINE_MAX) {
         wsmod_log("command line: too long, left unchanged");
         return nullptr;
     }
     wcscpy(buffers[0], real);
     int current = 0;
     for (int i = 0; i < g_step_count; i++) {
-        if (g_steps[i](buffers[current], buffers[1 - current], MAX_COMMAND_LINE)) {
+        if (g_steps[i](buffers[current], buffers[1 - current], WSMOD_GAME_COMMAND_LINE_MAX)) {
             current = 1 - current;
         }
         else {
@@ -83,7 +82,7 @@ void wsmod_command_line_commit() {
         return;
     }
     if (wsmod_game_command_line_show(line)) {
-        wsmod_cmdline_hide_secrets(line, spare, MAX_COMMAND_LINE);
+        wsmod_cmdline_hide_secrets(line, spare, WSMOD_GAME_COMMAND_LINE_MAX);
         wsmod_log("command line: the game will see: %ls", spare);
     }
     else {

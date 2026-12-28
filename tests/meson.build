@@ -367,7 +367,7 @@ test_version = shared_library(
     include_directories : minhook_inc,
     link_with : minhook,
     vs_module_defs : src / 'proxy/version.def',
-    c_args : ['-DWSMOD_TARGET_EXE="probe.exe"'],
+    c_args : ['-DWSMOD_TARGET_EXE="probe.exe"', '-DWSMOD_NO_DIALOGS'],
     link_args : loader_args,
     build_by_default : false
 )

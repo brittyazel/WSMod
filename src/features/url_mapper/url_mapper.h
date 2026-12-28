@@ -2,7 +2,7 @@
 //
 // The client takes its web addresses from two places, neither of them the command line: the RealmDataCenter data
 // table (the banner host, the login hosts, the shop) and its own image (the crash report address, the default
-// patcher host). They belong to a service that no longer exists. This feature logs the table row's strings and
+// patcher host). They belong to a service that no longer exists. This feature
 // overwrites any string that matches a replace rule in settings.ini with a text of the same length or shorter,
 // in the row before the game uses it and in the image at startup.
 //

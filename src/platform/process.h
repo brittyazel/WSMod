@@ -1,6 +1,6 @@
 // process - facts about this process
 //
-// The command line it was started with, and the machine's physical and logical CPUs.
+// The command line it was started with, the machine's physical and logical CPUs, and ending it.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -26,5 +26,8 @@
 ///
 /// @return The number, at least 1.
 [[nodiscard]] uint32_t wsmod_process_logical_cpus();
+
+/// Call to end the process while the game has not started yet, once the player was told why.
+[[noreturn]] void wsmod_process_end();
 
 #endif

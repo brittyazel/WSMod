@@ -46,6 +46,7 @@ platform_sources = files(
     'src/platform/address_wait.c',
     'src/platform/clock.c',
     'src/platform/com.c',
+    'src/platform/dialog.c',
     'src/platform/dll.c',
     'src/platform/encoding.c',
     'src/platform/files.c',

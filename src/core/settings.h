@@ -53,6 +53,11 @@ typedef struct {
 ///                     keys of the features in `groups`.
 void wsmod_settings_load(const WSModSettingsGroup* groups, size_t count, const WSModSettingsGroup* diagnostics);
 
+/// Call to learn why settings.ini cannot be used, for telling the player.
+///
+/// @return One line, with the number of the line that is wrong if one is; nullptr if the file can be used.
+[[nodiscard]] const char* wsmod_settings_problem();
+
 /// Call to get one feature's section, after wsmod_settings_load.
 ///
 /// @param name  The feature's name.

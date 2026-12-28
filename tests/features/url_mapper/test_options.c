@@ -19,7 +19,8 @@ static void test_options() {
     check_options("url_mapper", WSMOD_URL_MAPPER_KEYS, WSMOD_URL_MAPPER_DEFAULT_SETTINGS, read_url_mapper,
                   sizeof(WSModUrlMapperOptions), true);
 
-    // url_mapper: the default text is the rules for the player's server; an empty section or an empty rule has none; malformed rules are refused
+    // url_mapper: the default text is the rules for the player's server; an empty section or an empty rule has none;
+    // malformed rules are refused
     static WSModUrlMapperOptions urls;
     CHECK(read_options("url_mapper", WSMOD_URL_MAPPER_DEFAULT_SETTINGS, read_url_mapper, &urls, err, sizeof err) &&
         urls.rule_count == 9 && !strcmp(urls.rules[0].from, "http://static.wildstar-online.com/banners/") &&

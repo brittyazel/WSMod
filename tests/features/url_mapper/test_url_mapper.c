@@ -25,7 +25,7 @@ static uint8_t g_data[1024]; ///< A section of the image: not code.
 static uint8_t g_code[1024]; ///< And one that is.
 static uint16_t g_banner[64]; ///< What the row's last word points at.
 static uint64_t g_row[12];
-static uint64_t g_globals[2] = {0, UINT64_MAX}; ///< The string base, and the limit.
+static uint64_t g_string_base;
 static const wchar_t* g_line; ///< The command line; nullptr: it does not fit.
 static bool g_known_build;
 static RowById* g_detour;
@@ -64,10 +64,10 @@ size_t wsmod_game_image_sections(WSModImageSection* out, const size_t max) {
     return 2;
 }
 
-/// The two globals.
+/// The string base.
 void* wsmod_game_image_rva_to_ptr(const uint32_t rva, [[maybe_unused]] const size_t length) {
-    CHECK(rva == 0xc3fe68 || rva == 0xc3fe70);
-    return &g_globals[rva == 0xc3fe70];
+    CHECK(rva == 0xc3fe68);
+    return &g_string_base;
 }
 
 /// As the test says.
@@ -98,7 +98,7 @@ static bool in(const uint64_t address, const size_t size, const void* object, co
 /// Reads the stand-ins, and nothing else.
 bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
     if (!in(address, size, g_row, sizeof g_row) && !in(address, size, g_banner, sizeof g_banner) &&
-        !in(address, size, g_globals, sizeof g_globals)) {
+        !in(address, size, &g_string_base, sizeof g_string_base)) {
         return false;
     }
     memcpy(out, (const void*)(uintptr_t)address, size);
@@ -190,6 +190,13 @@ static void test_row() {
     CHECK(g_detour(1) == 0 && has((const uint8_t*)g_banner, BANNERS, BANNERS, true));
     CHECK(g_detour(9) == (uint64_t)(uintptr_t)g_row);
     CHECK(has((const uint8_t*)g_banner, "http://my.example/banners/", BANNERS, true));
+    CHECK(strstr(g_log, "in the game's image: 2") && strstr(g_log, "in row 9 of the realm data center table: 1"));
+    // a rule whose text is nowhere is named, and only such a one
+    CHECK(strstr(g_log, "a rule found nothing to replace: \"cligate.ncsoft.com\""));
+    CHECK(!strstr(g_log, "a rule found nothing to replace: \"http://static") &&
+          !strstr(g_log, "a rule found nothing to replace: \"wildstar.patcher"));
+    g_log[0] = '\0';
+    CHECK(g_detour(9) != 0 && g_log[0] == '\0'); // once is enough
 }
 
 /// A name that does not fit, or none, sends the crash reports nowhere: not to where they were sent before.

@@ -34,6 +34,7 @@ typedef struct {
     const char* relative; ///< Its path in the game's folder.
     WSModIni ini;
     bool usable; ///< False: missing and not created, or there but unreadable or with a mistake.
+    char problem[256]; ///< Why it is not.
     // when another version's file was replaced at this start
     bool updated; ///< It was: `old` holds what it set.
     WSModIni old; ///< The replaced file, parsed.
@@ -372,8 +373,8 @@ static char* update_file(SettingsFile* file, const char* path, char* read, MakeT
 /// @param carry  Where a new file's values come from besides an older copy of itself; its first document only.
 static void load_file(SettingsFile* file, MakeText* make, Carry* carry) {
     char path[WSMOD_MAX_PATH];
-    char error[256];
     file->usable = false;
+    (void)snprintf(file->problem, sizeof file->problem, "the file could not be made or read");
     if (!wsmod_files_install_path(file->relative, path, sizeof path)) {
         wsmod_log("settings: path too long, %s is not read", file->relative);
         return;
@@ -405,11 +406,11 @@ static void load_file(SettingsFile* file, MakeText* make, Carry* carry) {
             wsmod_log("settings: could not create %s, using the default settings", file->relative);
         }
     }
-    file->usable = wsmod_ini_parse(read, &file->ini, error, sizeof error);
+    file->usable = wsmod_ini_parse(read, &file->ini, file->problem, sizeof file->problem);
     free(read);
     if (!file->usable) {
         wsmod_log("settings: %s rejected, features that need valid settings will do nothing (%s)", file->relative,
-                  error);
+                  file->problem);
         return;
     }
     file->ini.name = file->name;
@@ -456,6 +457,11 @@ void wsmod_settings_load(const WSModSettingsGroup* groups, const size_t count,
     if (g_settings.usable && g_diagnostics.usable) {
         warn_about_overrides();
     }
+}
+
+/// settings.ini's.
+const char* wsmod_settings_problem() {
+    return g_settings.usable ? nullptr : g_settings.problem;
 }
 
 /// Pairs the name with both documents: diagnostics.ini's looked in first.

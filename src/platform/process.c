@@ -1,4 +1,4 @@
-// process.c - the process's command line and the machine's CPUs
+// process.c - the process's command line, the machine's CPUs, and ending the process
 //
 // Plain facts about the process. Changing what the game sees is a feature's job, not done here.
 //
@@ -6,6 +6,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "process.h"
+
+#include "log.h"
 
 #include <windows.h>
 
@@ -44,4 +46,10 @@ uint32_t wsmod_process_logical_cpus() {
     SYSTEM_INFO system;
     GetSystemInfo(&system);
     return system.dwNumberOfProcessors != 0 ? (uint32_t)system.dwNumberOfProcessors : 1;
+}
+
+/// With an exit code that says it failed.
+void wsmod_process_end() {
+    wsmod_log("process: ended before the game starts");
+    ExitProcess(1);
 }
