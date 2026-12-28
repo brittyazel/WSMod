@@ -23,7 +23,7 @@
 /// @return The list; it has static lifetime.
 [[nodiscard]] const WSModFeature* const* wsmod_features_list(size_t* count);
 
-/// Call to get the settings group for playing on a community server (custom_server, url_mapper, args_fixer): the
+/// Call to get the settings group for playing on a community server (custom_server, args_fixer): the
 /// first group in a new settings.ini.
 ///
 /// @return The group; it has static lifetime.

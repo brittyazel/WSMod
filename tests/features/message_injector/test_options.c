@@ -16,7 +16,7 @@ OPTIONS_READER(read_message_injector, WSModMessageInjectorOptions, wsmod_message
 static void test_options() {
     char err[256];
     check_options("message_injector", WSMOD_MESSAGE_INJECTOR_KEYS, WSMOD_MESSAGE_INJECTOR_DEFAULT_SETTINGS,
-                  read_message_injector, sizeof(WSModMessageInjectorOptions), false);
+                  read_message_injector, sizeof(WSModMessageInjectorOptions));
 
     // message_injector: no id, or 0, means none (the feature then does nothing); a bad id or patch is named with its line
     static WSModMessageInjectorOptions injector;

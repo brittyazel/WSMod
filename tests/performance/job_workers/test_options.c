@@ -17,8 +17,7 @@ static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_JOB_WORKERS_DEFAULT_SETTINGS
         WSMOD_JOB_WORKERS_DIAGNOSTICS_SETTINGS;
-    check_options("job_workers", WSMOD_JOB_WORKERS_KEYS, texts, read_job_workers, sizeof(WSModJobWorkersOptions),
-                  false);
+    check_options("job_workers", WSMOD_JOB_WORKERS_KEYS, texts, read_job_workers, sizeof(WSModJobWorkersOptions));
     check_split("job_workers", WSMOD_JOB_WORKERS_DEFAULT_SETTINGS, WSMOD_JOB_WORKERS_DIAGNOSTICS_SETTINGS);
     WSModJobWorkersOptions options;
     CHECK(read_options("job_workers", "", read_job_workers, &options, err, sizeof err) && options.workers_auto &&

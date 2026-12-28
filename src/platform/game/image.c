@@ -1,7 +1,7 @@
 // image.c - facts about the running game exe
 //
-// Reads the PE header and process to report where the exe is loaded, its entry point and sections, whether an
-// address lies inside it, whether its code holds the expected bytes, and the exe's folder and file name.
+// Reads the PE header and process to report where the exe is loaded, its entry point, whether an address
+// lies inside it, whether its code holds the expected bytes, and the exe's folder and file name.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -57,19 +57,6 @@ bool wsmod_game_image_matches_pattern(const uint32_t rva, const char* pattern) {
     }
     const uint8_t* code = wsmod_game_image_rva_to_ptr(rva, expected.len);
     return code && wsmod_byte_pattern_match(&expected, code);
-}
-
-/// Reads the section table that follows the PE header.
-size_t wsmod_game_image_sections(WSModImageSection* out, const size_t max) {
-    const IMAGE_NT_HEADERS* nt = nt_headers();
-    const IMAGE_SECTION_HEADER* section = IMAGE_FIRST_SECTION(nt);
-    const size_t count = nt->FileHeader.NumberOfSections;
-    for (size_t i = 0; i < count && i < max; i++) {
-        out[i].start = (uint8_t*)(wsmod_game_image_base() + section[i].VirtualAddress);
-        out[i].size = section[i].Misc.VirtualSize;
-        out[i].executable = (section[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0;
-    }
-    return count;
 }
 
 /// The address less the image's base, when it is inside the image.

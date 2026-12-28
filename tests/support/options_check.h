@@ -31,19 +31,17 @@ typedef bool (*OptionsRead)(const WSModIniSection* section, void* out, char* err
 /// @return Whether the section parsed and was accepted.
 bool read_options(const char* name, const char* body, OptionsRead read, void* out, char* err, size_t err_size);
 
-/// The checks every feature's options get: each key is shown in the default text (unless `text_sets_values`), every
-/// "key =" line there is a key and none is commented out, an empty section is accepted, and the default text is
-/// accepted and reads back as the defaults (unless `text_sets_values`: url_mapper's rules). Each failure is printed
-/// and counted.
+/// The checks every feature's options get: each key is shown in the default text, every "key =" line there is a key and
+/// none is commented out, an empty section is accepted, and the default text is accepted and reads back as the
+/// defaults.
+/// Each failure is printed and counted.
 ///
 /// @param name              The section's name.
 /// @param keys              The feature's keys, ending with a nullptr.
 /// @param text              The default text: the settings.ini text, followed by the diagnostics.ini text if any.
 /// @param read              The feature's options reader.
 /// @param size              Size of the feature's options struct; at most 16384.
-/// @param text_sets_values  True if the default text sets values instead of showing the defaults.
-void check_options(const char* name, const char* const* keys, const char* text, OptionsRead read, size_t size,
-                   bool text_sets_values);
+void check_options(const char* name, const char* const* keys, const char* text, OptionsRead read, size_t size);
 
 /// The check a feature with debugging keys gets: its settings.ini text shows none of them (no `debug_*` key), and its
 /// diagnostics.ini text shows only those. Each key in the wrong text is printed and counted as a failure. Pass both

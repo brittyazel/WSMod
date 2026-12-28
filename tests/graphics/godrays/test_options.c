@@ -16,7 +16,7 @@ OPTIONS_READER(read_godrays, WSModGodraysOptions, wsmod_godrays_options_read)
 /// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini.
 static void test_options() {
     static const char texts[] = WSMOD_GODRAYS_DEFAULT_SETTINGS WSMOD_GODRAYS_DIAGNOSTICS_SETTINGS;
-    check_options("godrays", WSMOD_GODRAYS_KEYS, texts, read_godrays, sizeof(WSModGodraysOptions), false);
+    check_options("godrays", WSMOD_GODRAYS_KEYS, texts, read_godrays, sizeof(WSModGodraysOptions));
     check_split("godrays", WSMOD_GODRAYS_DEFAULT_SETTINGS, WSMOD_GODRAYS_DIAGNOSTICS_SETTINGS);
 
     char err[256];

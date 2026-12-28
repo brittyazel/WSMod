@@ -15,14 +15,12 @@
 #include "sender_tracer/sender_tracer.h"
 #include "stack_dump/stack_dump.h"
 #include "time_of_day/time_of_day.h"
-#include "url_mapper/url_mapper.h"
 
-// order matters: the command line is settled first (the program name goes before arguments are supplied), then the
-// other features (url_mapper reads the server from it), then diagnostics
+// order matters: the command line is settled first (the program name goes before arguments are supplied), then come the
+// diagnostics
 static const WSModFeature* const FEATURES[] = {
         &wsmod_args_fixer_feature,
         &wsmod_custom_server_feature,
-        &wsmod_url_mapper_feature,
         &wsmod_stack_dump_feature,
         &wsmod_event_tracer_feature,
         &wsmod_sender_tracer_feature,
@@ -39,7 +37,6 @@ static const WSModFeature* const FEATURES[] = {
 
 static const WSModFeature* const SERVER[] = {
         &wsmod_custom_server_feature,
-        &wsmod_url_mapper_feature,
         &wsmod_args_fixer_feature,
     };
 static const WSModFeature* const DIAGNOSTICS[] = {

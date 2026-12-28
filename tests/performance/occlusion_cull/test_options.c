@@ -17,7 +17,7 @@ static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_OCCLUSION_CULL_DEFAULT_SETTINGS WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS;
     check_options("occlusion_cull", WSMOD_OCCLUSION_CULL_KEYS, texts, read_occlusion_cull,
-                  sizeof(WSModOcclusionCullOptions), false);
+                  sizeof(WSModOcclusionCullOptions));
     check_split("occlusion_cull", WSMOD_OCCLUSION_CULL_DEFAULT_SETTINGS, WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS);
     WSModOcclusionCullOptions options;
     CHECK(read_options("occlusion_cull", "", read_occlusion_cull, &options, err, sizeof err) &&

@@ -219,30 +219,29 @@ expect "diagnostics.ini has an [event_tracer] section"    "$DIAGNOSTICS" "[event
 expect "diagnostics.ini has a [sender_tracer] section"    "$DIAGNOSTICS" "[sender_tracer]"
 expect "diagnostics.ini has a [message_injector] section" "$DIAGNOSTICS" "[message_injector]"
 expect "diagnostics.ini has a [packet_log] section"       "$DIAGNOSTICS" "[packet_log]"
-order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -13 | tr '\n' ' ')
-if [ "$order" = "custom_server url_mapper args_fixer shadows ssao cmaa2 terrain_detail foliage lighting distance_render lod godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
+order=$(grep -E '^\[' "$SETTINGS" | tr -d '[]' | head -12 | tr '\n' ' ')
+if [ "$order" = "custom_server args_fixer shadows ssao cmaa2 terrain_detail foliage lighting distance_render lod godrays skybox " ]; then echo "ok   settings.ini: the server's sections, then the graphics', come first"
 else echo "FAIL settings.ini: the first sections are $order"; fail=1; fi
 banners=$(grep -E '^# (SERVER|GRAPHICS|PERFORMANCE|FIXES|DIAGNOSTICS):' "$SETTINGS" | cut -d: -f1 | tr -d '# ' | tr '\n' ' ')
 if [ "$banners" = "SERVER GRAPHICS PERFORMANCE FIXES " ]; then echo "ok   settings.ini: a banner above each group, in order"
 else echo "FAIL settings.ini: the banners are $banners"; fail=1; fi
 before_graphics=$(sed -n '/^# GRAPHICS:/q;/^\[/p' "$SETTINGS" | tr -d '[]' | tr '\n' ' ')
-if [ "$before_graphics" = "custom_server url_mapper args_fixer " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
+if [ "$before_graphics" = "custom_server args_fixer " ]; then echo "ok   settings.ini: the graphics banner comes after the server's sections"
 else echo "FAIL settings.ini: before the graphics banner: $before_graphics"; fail=1; fi
 expect "settings.ini default: auth line"             "$SETTINGS" "auth = bezgelor.com"
-expect "settings.ini default: auth_nc line"          "$SETTINGS" "auth_nc = bezgelor.com"
-expect "settings.ini default: patcher line"          "$SETTINGS" "patcher = bezgelor.com"
-expect "settings.ini default: settings_key line"     "$SETTINGS" "settings_key = WildStar"
-expect_first_setting "settings.ini default: url_mapper starts with enabled = yes" "$SETTINGS" url_mapper "enabled = yes"
+expect "settings.ini default: auth_nc line"          "$SETTINGS" "auth_nc ="
+expect "settings.ini default: patcher line"          "$SETTINGS" "patcher ="
+expect "settings.ini default: settings_folder line"  "$SETTINGS" "settings_folder = WildStar"
+expect "settings.ini default: the banners follow auth" "$SETTINGS" "banners ="
+expect_not "settings.ini default: url_mapper is gone" "$SETTINGS" "url_mapper"
+expect "log: custom_server says where all leads"      "$DIR/wsmod.log" "custom_server: the server is bezgelor.com; banners from http://bezgelor.com/banners/, crash reports to http://bezgelor.com/errors.php, the website is http://bezgelor.com/"
+expect "custom_server refuses a different build's table" "$DIR/wsmod.log" "custom_server: the code that looks the servers up is not the build this knows"
+expect "custom_server refuses a different build's crash reports" "$DIR/wsmod.log" "custom_server: the code that sends crash reports is not the build this knows"
+expect "custom_server refuses a different build's buttons" "$DIR/wsmod.log" "custom_server: the code of the store's buttons is not the build this knows"
 expect_first_setting "settings.ini default: parallel_draws starts with enabled = yes" "$SETTINGS" parallel_draws "enabled = yes"
-expect "settings.ini default: banner rule"           "$SETTINGS" "replace = http://static.wildstar-online.com/banners/ -> http://{server}/banners/"
-expect "settings.ini default: crash rule"            "$SETTINGS" "replace_2 = http://crash.na.wildstar-online.com/errors.php -> http://{server}/errors.php"
-expect "settings.ini default: shop rule"             "$SETTINGS" "replace_7 = https://shop.wildstar-online.com/product/signatureMembership -> https://{server}/shop/membership"
-expect "settings.ini default: a long sign-in link rule" "$SETTINGS" "replace_8 = https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}"
-expect "settings.ini default: patcher rule"          "$SETTINGS" "replace_5 = wildstar.patcher.ncsoft.com -> {server}"
-expect "log: url_mapper is on by default"             "$DIR/wsmod.log"   "url_mapper: the row lookup is not where this build expects, nothing hooked"
 expect "settings.ini default: language line"         "$SETTINGS" "language = en"
 expect "settings.ini default: realm line"            "$SETTINGS" "realm_data_center_id = 9"
-expect "settings.ini default: supply_arguments shown with its value" "$SETTINGS" "supply_arguments = yes"
+expect "settings.ini default: custom_args shown, empty" "$SETTINGS" "custom_args ="
 expect_first_setting "settings.ini default: custom_server starts with enabled = yes" "$SETTINGS" custom_server "enabled = yes"
 expect_first_setting "settings.ini default: args_fixer starts with enabled = yes" "$SETTINGS" args_fixer "enabled = yes"
 expect "log: args_fixer ran"                          "$DIR/wsmod.log" "feature: args_fixer"
@@ -337,7 +336,8 @@ expect_not "diagnostics.ini wins: ssao does not log its cost" "$DIR/wsmod.log" "
 # by the player, parallel_draws at its old default (off), a section no feature has any more
 rm -f "$DIR"/wsmod/*.bak
 printf '%s\n' '# WSMod settings' '[ssao]' 'enabled = no' '[parallel_draws]' 'enabled = no' '[custom_server]' \
-    'auth = old.example.org' '[gone_feature]' 'x = 1' > "$SETTINGS"
+    'auth = old.example.org' 'auth_nc = bezgelor.com' 'settings_key = Mine' 'language = de' \
+    '[url_mapper]' 'enabled = yes' 'replace = a -> b' '[gone_feature]' 'x = 1' > "$SETTINGS"
 printf '%s\n' '# WSMod diagnostics' '[stack_dump]' 'enabled = yes' > "$DIAGNOSTICS"
 UNTAGGED=1 KEEP_DIAGNOSTICS=1 run_again stdout1e.txt
 expect "update: the old settings.ini kept as a backup"   "$SETTINGS.unversioned.bak"    "auth = old.example.org"
@@ -348,10 +348,13 @@ expect_first_setting "update: ssao stays off, the player's choice" "$SETTINGS" s
 expect_first_setting "update: parallel_draws takes its new default" "$SETTINGS" parallel_draws "enabled = yes"
 expect "update: the player's server kept"                "$SETTINGS"    "auth = old.example.org"
 expect "update: and used"                                "$DIR/stdout1e.txt" "argv1=old.example.org"
+expect "update: the second server follows the first now" "$DIR/stdout1e.txt" "/authNc old.example.org"
+expect "update: settings_key is gone, its default taken" "$SETTINGS"    "settings_folder = WildStar"
+expect_not "update: url_mapper is left out"              "$SETTINGS"    "replace ="
 expect_not "update: a section no feature has is left out" "$SETTINGS"   "gone_feature"
 expect_first_setting "update: stack_dump stays on" "$DIAGNOSTICS" stack_dump "enabled = yes"
 expect "update: settings.ini's logged, with what was kept" "$DIR/wsmod.log" \
-    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with your settings carried over (2 differ from the defaults; 1 old defaults replaced by new ones)"
+    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with your settings carried over (3 differ from the defaults; 2 old defaults replaced by new ones)"
 expect "update: diagnostics.ini's logged" "$DIR/wsmod.log" \
     "settings: wsmod\\diagnostics.ini was from an older version: kept as diagnostics.ini.unversioned.bak"
 # run 1f: started again, the files are this version's: nothing is updated
@@ -401,7 +404,7 @@ printf '%s\n' '[custom_server]' 'auth = test.example.org' 'language = en' > "$SE
 run_again stdout2.txt
 expect "edited: argv[0] is /auth"                     "$DIR/stdout2.txt" "argv0=/auth"
 expect "edited: argv[1] is the custom server"         "$DIR/stdout2.txt" "argv1=test.example.org"
-expect "edited: url_mapper follows the server"       "$DIR/wsmod.log"   "url_mapper: {server} is test.example.org"
+expect "edited: the addresses follow the server"      "$DIR/wsmod.log"   "custom_server: the server is test.example.org; banners from http://test.example.org/banners/"
 expect "edited: file was kept, not recreated"         "$SETTINGS" "test.example.org"
 expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini"
 
@@ -412,16 +415,15 @@ expect "byte order mark: the file is used"            "$DIR/stdout2a.txt" "argv1
 expect_not "byte order mark: not rejected"            "$DIR/wsmod.log"    "rejected"
 
 # run 2b: the six arguments are separate settings: the login, NCSoft login and patcher servers can all differ
-printf '%s\n' '[custom_server]' 'auth = a.example' 'auth_nc = b.example' 'patcher = c.example' 'settings_key = Other' > "$SETTINGS"
+printf '%s\n' '[custom_server]' 'auth = a.example' 'auth_nc = b.example' 'patcher = c.example' 'settings_folder = Other' > "$SETTINGS"
 run_again stdout2b.txt
 expect "separate servers: the full argument list"     "$DIR/stdout2b.txt" "args=/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other /realmDataCenterId 9"
 
-# run 3: supply_arguments = no -> the original command line
-printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"
+# run 3: custom_args -> that text, and the addresses go by the server it names
+printf '%s\n' '[custom_server]' 'custom_args = /auth c.example /lang de' 'crash_reports = none' > "$SETTINGS"
 run_again stdout3.txt
-expect_not "supply_arguments = no: nothing supplied" "$DIR/stdout3.txt" "bezgelor.com"
-expect "supply_arguments = no: logged"                "$DIR/wsmod.log"   "custom_server: supplying arguments disabled by supply_arguments = no"
-expect_not "supply_arguments = no: meant so, no window"  "$DIR/wsmod.log"  "dialog:"
+expect "custom_args: the game gets that text"         "$DIR/stdout3.txt" "args=/auth c.example /lang de"
+expect "custom_args: the addresses go by its server"  "$DIR/wsmod.log"   "custom_server: the server is c.example; banners from http://c.example/banners/, crash reports to http://127.0.0.1/errors.php"
 
 # run 4: a bad value is refused and must not silently pick a server
 printf '%s\n' '[custom_server]' 'auth = bad host' > "$SETTINGS"
@@ -487,21 +489,20 @@ expect "args_fixer disabled: the program name stays argv[0]" "$DIR/stdout4e3.txt
 expect_not "args_fixer disabled: no command line override" "$DIR/wsmod.log" "command line: the game will see"
 
 # run 4f: another feature switched off; custom_server (no section of its own) uses the defaults
-printf '%s\n' '[url_mapper]' 'enabled = no' '[stack_dump]' 'enabled = false' > "$SETTINGS"
+printf '%s\n' '[foliage]' 'enabled = no' '[stack_dump]' 'enabled = false' > "$SETTINGS"
 run_again stdout4f.txt
-expect "url_mapper off: logged"                      "$DIR/wsmod.log"   "feature: url_mapper disabled by settings.ini"
+expect "foliage off: logged"                         "$DIR/wsmod.log"   "feature: foliage disabled by settings.ini"
 expect "stack_dump off: logged"                       "$DIR/wsmod.log"   "feature: stack_dump disabled by diagnostics.ini"
 expect "missing [custom_server]: the defaults apply"  "$DIR/stdout4f.txt" "argv1=bezgelor.com"
-expect_not "disabled: url_mapper did nothing"         "$DIR/wsmod.log"   "url_mapper:"
+expect_not "disabled: foliage did nothing"            "$DIR/wsmod.log"   "foliage:"
 expect_not "disabled: no stack_dump watcher"          "$DIR/wsmod.log"   "stack_dump: watching"
 
 # run 4f2: the off-by-default features switched on
-printf '%s\n' '[stack_dump]' 'enabled = yes' '[url_mapper]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[lod]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[cmaa2]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' > "$SETTINGS"
+printf '%s\n' '[stack_dump]' 'enabled = yes' '[event_tracer]' 'enabled = yes' '[sender_tracer]' 'enabled = yes' '[message_injector]' 'enabled = yes' '[packet_log]' 'enabled = yes' '[frame_probe]' 'enabled = yes' 'frames = 2' '[light_probe]' 'enabled = yes' '[time_of_day]' 'enabled = yes' '[distance_render]' 'enabled = yes' '[lod]' 'enabled = yes' '[ssao]' 'enabled = yes' '[shadows]' 'enabled = yes' '[terrain_detail]' 'enabled = yes' '[foliage]' 'enabled = yes' '[lighting]' 'enabled = yes' '[godrays]' 'enabled = yes' '[skybox]' 'enabled = yes' '[cmaa2]' 'enabled = yes' '[asset_names]' 'enabled = yes' '[parallel_draws]' 'enabled = yes' '[pose_cull]' 'enabled = yes' '[occlusion_cull]' 'enabled = yes' '[job_signals]' 'enabled = yes' '[texture_jobs]' 'enabled = yes' '[script_checks]' 'enabled = yes' '[bone_matrices]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2.txt
 expect "enabled = yes: stack_dump runs"               "$DIR/wsmod.log"   "stack_dump: watching for"
 expect_not "enabled = yes: nothing reported as off"   "$DIR/wsmod.log"   "off by default"
 expect "enabled = yes, no id: message_injector does nothing" "$DIR/wsmod.log" "message_injector: set id to a message number (1 to 0xffff) to use it, nothing hooked"
-expect "enabled = yes: url_mapper refuses a different build" "$DIR/wsmod.log" "url_mapper: the row lookup is not where this build expects, nothing hooked"
 expect "enabled = yes: the shared hooks hooked D3D11CreateDevice" "$DIR/wsmod.log" "hook: D3D11CreateDevice"
 expect "enabled = yes: the shared hooks refuse a different build's frames" "$DIR/wsmod.log" "d3d11: the code that shows a frame is not the build this knows; no feature is told about frames"
 expect "enabled = yes: frame_probe watches for its file"  "$DIR/wsmod.log" "capture_frame to log the next 2 frame(s)"
@@ -549,11 +550,6 @@ expect "bad patch: rejected, with the line"           "$DIR/wsmod.log"   "messag
 expect_not "bad patch: nothing watched"               "$DIR/wsmod.log"   "message_injector: watching"
 expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 58: skip: not a message number from 0 to 0xffff: 0x10000)"
 expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 35: stack: expected yes or no: 2)"
-
-# run 4f4: a url_mapper rule whose new text is longer than the old text is rejected (it would overwrite the next string)
-printf '%s\n' '[url_mapper]' 'enabled = yes' 'replace = abc -> abcdef' > "$SETTINGS"
-run_again stdout4f4.txt
-expect "longer replacement: rejected, with the line" "$DIR/wsmod.log" "url_mapper: [url_mapper] rejected, nothing changed (line 4: replace: the new text is 6 characters, longer than the old text (3)"
 
 # run 4f3: a value out of its range is rejected with its file, line and range
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 500' > "$SETTINGS"
@@ -637,11 +633,12 @@ printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 401' > "$SETTINGS"
 run_again stdout6c.txt
 expect "ssao: a strength above 400% is rejected"      "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed"
 
-# run 7: supply_arguments = no must NOT break normal arguments (only the supplying is off)
-printf '%s\n' '[custom_server]' 'supply_arguments = no' > "$SETTINGS"
+# run 7: an /auth on the command line comes before everything in the settings, custom_args too, and the addresses follow
+printf '%s\n' '[custom_server]' 'custom_args = /auth not.this.example' > "$SETTINGS"
 run_again stdout7.txt /auth custom.example.org /authNc custom.example.org
-expect "supply_arguments = no + args: still works"   "$DIR/stdout7.txt" "argv1=custom.example.org"
-expect "supply_arguments = no + args: argv[0] is /auth" "$DIR/stdout7.txt" "argv0=/auth"
+expect "an /auth of the player's own is used"          "$DIR/stdout7.txt" "argv1=custom.example.org"
+expect "an /auth of the player's own: argv[0] is /auth" "$DIR/stdout7.txt" "argv0=/auth"
+expect "an /auth of the player's own: the addresses follow" "$DIR/wsmod.log" "custom_server: the server is custom.example.org"
 
 # --- DXVK's DLLs in wsmod/mods: never loaded as mods, and taken as DXVK's pair -------------------------------------
 # Copies of the example mod stand in for DXVK's two DLLs: 64-bit DLLs, so the pair is ready, and with a WSModInit, so

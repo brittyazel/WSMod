@@ -72,8 +72,7 @@ static void test_find() {
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_ASSET_NAMES_DEFAULT_SETTINGS WSMOD_ASSET_NAMES_DIAGNOSTICS_SETTINGS;
-    check_options("asset_names", WSMOD_ASSET_NAMES_KEYS, texts, read_asset_names, sizeof(WSModAssetNamesOptions),
-                  false);
+    check_options("asset_names", WSMOD_ASSET_NAMES_KEYS, texts, read_asset_names, sizeof(WSModAssetNamesOptions));
     check_split("asset_names", WSMOD_ASSET_NAMES_DEFAULT_SETTINGS, WSMOD_ASSET_NAMES_DIAGNOSTICS_SETTINGS);
     WSModAssetNamesOptions options;
     CHECK(read_options("asset_names", "", read_asset_names, &options, err, sizeof err) && !options.debug_log_missing);

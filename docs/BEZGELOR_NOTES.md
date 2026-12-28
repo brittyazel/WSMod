@@ -61,7 +61,7 @@ Contents
 | WinHTTP calls given a 10 second limit | 3 clean quits in a row |
 | Same limit set to 600 seconds | the hang came back |
 | Only the banner host rewritten to `bezgelor.com` | `HEAD /banners/data.json` reaches your server, and the game quits in about 6 seconds instead of 1 to 2 minutes. The remaining 6 second pause is a separate delay we have not explained |
-| Every URL rewritten to `bezgelor.com` (banner, crash, auth, gateway, patcher, shop and sign-in links; the `url_mapper` defaults) | the game closes instantly, with no delay |
+| Every URL rewritten to `bezgelor.com` (banner, crash, auth, gateway, patcher, shop and sign-in links; what `url_mapper` did then) | the game closes instantly, with no delay |
 | `/realmDataCenterId 6` (its row has no banner host) | no banner request at all |
 
 The two `bezgelor.com` rows together suggest the leftover 6 second pause comes from one of the other dead hosts, not from the banner request. We
@@ -346,31 +346,26 @@ Features involved, each a section in `wsmod\settings.ini` (`stack_dump` in `wsmo
 | Feature | Job |
 |---|---|
 | `args_fixer` | removes the program name from the front of the command line (section 3) |
-| `custom_server` | supplies `/auth`, `/authNc`, `/lang`, `/patcher`, `/SettingsKey`, `/realmDataCenterId` when the game was started without them. One setting per argument, so the login, NCSoft login and patcher servers may differ. Defaults: all `bezgelor.com`, `en`, `WildStar`, `9` |
-| `url_mapper` | overwrites addresses in memory, in the loaded table row and in the executable, using rules `old text -> new text`. The new text cannot be longer than the old one |
+| `custom_server` | supplies `/auth`, `/authNc`, `/lang`, `/patcher`, `/SettingsKey`, `/realmDataCenterId` when the game was started without them, and gives the game its web addresses in place of those in the table and the executable. A player sets `auth`; the rest follows from it, and each has a key of its own |
 | `stack_dump` | off by default. Diagnostic: logs every thread's call stack to `wsmod.log` |
 
-The default `url_mapper` rules, which are in a new `settings.ini`. Since 0.3.3 the new text says `{server}`, which is the
-host of `/auth`: `bezgelor.com` for your players, and another server's own for its players. Banners and crash reports are
-served; the rest are placeholders:
+The web addresses, with `auth = bezgelor.com` and nothing else set:
 
-| Rule | Old | New | Status |
+| Key | Old | New | Used for |
 |---|---|---|---|
-| banner | `http://static.wildstar-online.com/banners/` | `http://bezgelor.com/banners/` | served |
-| crash | `http://crash.na.wildstar-online.com/errors.php` | `http://bezgelor.com/errors.php` | served |
-| auth | `auth.na.wildstar-online.com` | `bezgelor.com` | real |
-| gateway | `cligate.ncsoft.com` | `bezgelor.com` | real |
-| patcher | `wildstar.patcher.ncsoft.com` | `bezgelor.com` | real |
-| shop (ProtoBucks) | the `login.wildstar-online.com/game/sso?...shop...protobucks` link | `https://bezgelor.com/shop/protobucks` | **placeholder** |
-| shop (membership) | `https://shop.wildstar-online.com/product/signatureMembership` | `https://bezgelor.com/shop/membership` | **placeholder** |
-| Steam subscription | the `login.wildstar-online.com/game/sso?...steam/subscription...` link | `https://bezgelor.com/shop/subscription` | **placeholder** |
-| Steam ProtoBucks | the `login.wildstar-online.com/game/sso?...steam/protobucks...` link | `https://bezgelor.com/shop/protobucks` | **placeholder** |
+| `banners` | `http://static.wildstar-online.com/banners/` | `http://bezgelor.com/banners/` | the login screen's request for `data.json`; served |
+| `crash_reports` | `http://crash.na.wildstar-online.com/errors.php` | `http://bezgelor.com/errors.php` | crash and error reports; served |
+| `website` | the shop, sign-in and membership links | `http://bezgelor.com/` | what a few buttons open in the browser: the account button of "Add funds", the website button of the login's security check, the offer of the Signature membership |
+| (none) | the two links for Steam | empty | nothing: the game cannot be started by Steam any more |
 
-All nine were applied in a real launch (**verified** from the loader's log): two in the executable, seven in the row. The
-placeholder shop pages drop the `{AUTHNTOKEN}` and `{STEAMID}` parts of the originals; if you want those passed, the new text
-has to fit within the old text's length, which is fine for any reasonable URL (the shortest of the four is 60 characters).
+The login servers in the table (`+0x18`, `+0x20`) are given `auth` and `auth_nc`, though the command line comes before
+them. `patcher` is only looked up and pinged, when the client's and the login server's versions do not match (from the
+code, **inferred**). Any address may be of any length up to 255 characters.
 
-Because everything is a rule in a text file, **changing any of these needs no rebuild**.
+By itself the client opens the store's two pages only after the login server has given it a token for the website
+(app `2B8B8FCF-FD82-FDDC-0094-39FB650090F0`), which it puts in place of `{AUTHNTOKEN}` in the address; your server
+answers `/Auth/RequestGameToken` but not that one (from both codes, **inferred**). So the loader opens the page at once,
+without a token.
 
 ---
 

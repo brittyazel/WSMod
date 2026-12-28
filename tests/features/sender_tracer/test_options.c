@@ -14,7 +14,7 @@ OPTIONS_READER(read_sender_tracer, WSModSenderTracerOptions, wsmod_sender_tracer
 /// Runs the checks every feature's options get, and a stack that is not yes or no is refused.
 static void test_options() {
     check_options("sender_tracer", WSMOD_SENDER_TRACER_KEYS, WSMOD_SENDER_TRACER_DEFAULT_SETTINGS, read_sender_tracer,
-                  sizeof(WSModSenderTracerOptions), false);
+                  sizeof(WSModSenderTracerOptions));
     CHECK(rejects("sender_tracer", read_sender_tracer, "stack = 2\n", "line 2: stack"));
 }
 

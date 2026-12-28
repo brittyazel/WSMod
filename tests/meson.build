@@ -53,6 +53,10 @@ host_tests = [
      files(src / 'features/custom_server/cmdline_supply.c')],
     ['custom_server/options', 'features/custom_server/test_options.c',
      files(src / 'features/custom_server/options.c')],
+    ['custom_server/addresses', 'features/custom_server/test_addresses.c',
+     files(src / 'features/custom_server/addresses.c')],
+    ['custom_server/game_addresses', 'features/custom_server/test_game_addresses.c',
+     files(src / 'features/custom_server/game_addresses.c')],
     ['event_tracer/event_format', 'features/event_tracer/test_event_format.c',
      files(src / 'features/event_tracer/event_format.c')],
     ['event_tracer/options', 'features/event_tracer/test_options.c',
@@ -264,11 +268,6 @@ host_tests = [
      files(src / 'graphics/terrain_detail/land_patch.c', src / 'utils/shader_rewrite.c')],
     ['terrain_detail/options', 'graphics/terrain_detail/test_options.c',
      files(src / 'graphics/terrain_detail/options.c')],
-    ['url_mapper/options', 'features/url_mapper/test_options.c',
-     files(src / 'features/url_mapper/options.c')],
-    ['url_mapper/url_mapper', 'features/url_mapper/test_url_mapper.c',
-     files(src / 'features/url_mapper/url_mapper.c', src / 'features/url_mapper/options.c',
-           src / 'core/settings_update.c')],
 ]
 foreach t : host_tests
     test(t[0], executable(

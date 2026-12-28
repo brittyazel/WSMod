@@ -18,7 +18,7 @@ static void test_options() {
     static const char texts[] = WSMOD_TERRAIN_DETAIL_DEFAULT_SETTINGS
         WSMOD_TERRAIN_DETAIL_DIAGNOSTICS_SETTINGS;
     check_options("terrain_detail", WSMOD_TERRAIN_DETAIL_KEYS, texts, read_terrain_detail,
-                  sizeof(WSModTerrainDetailOptions), false);
+                  sizeof(WSModTerrainDetailOptions));
     check_split("terrain_detail", WSMOD_TERRAIN_DETAIL_DEFAULT_SETTINGS,
                 WSMOD_TERRAIN_DETAIL_DIAGNOSTICS_SETTINGS);
 

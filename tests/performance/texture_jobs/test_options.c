@@ -18,7 +18,7 @@ static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_TEXTURE_JOBS_DEFAULT_SETTINGS WSMOD_TEXTURE_JOBS_DIAGNOSTICS_SETTINGS;
     check_options("texture_jobs", WSMOD_TEXTURE_JOBS_KEYS, texts, read_texture_jobs,
-                  sizeof(WSModTextureJobsOptions), false);
+                  sizeof(WSModTextureJobsOptions));
     check_split("texture_jobs", WSMOD_TEXTURE_JOBS_DEFAULT_SETTINGS, WSMOD_TEXTURE_JOBS_DIAGNOSTICS_SETTINGS);
     WSModTextureJobsOptions options;
     CHECK(read_options("texture_jobs", "", read_texture_jobs, &options, err, sizeof err) &&

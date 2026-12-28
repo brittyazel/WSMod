@@ -29,7 +29,7 @@ static bool tune_rejects(const char* line, const char* reason) {
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_LIGHTING_DEFAULT_SETTINGS WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS;
-    check_options("lighting", WSMOD_LIGHTING_KEYS, texts, read_lighting, sizeof(WSModLightingOptions), false);
+    check_options("lighting", WSMOD_LIGHTING_KEYS, texts, read_lighting, sizeof(WSModLightingOptions));
     check_split("lighting", WSMOD_LIGHTING_DEFAULT_SETTINGS, WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS);
 
     WSModLightingOptions options;

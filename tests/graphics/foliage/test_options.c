@@ -17,7 +17,7 @@ static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_FOLIAGE_DEFAULT_SETTINGS WSMOD_FOLIAGE_DIAGNOSTICS_SETTINGS;
     check_options("foliage", WSMOD_FOLIAGE_KEYS, texts, read_foliage,
-                  sizeof(WSModFoliageOptions), false);
+                  sizeof(WSModFoliageOptions));
     check_split("foliage", WSMOD_FOLIAGE_DEFAULT_SETTINGS, WSMOD_FOLIAGE_DIAGNOSTICS_SETTINGS);
     WSModFoliageOptions options;
     CHECK(read_options("foliage", "", read_foliage, &options, err, sizeof err) &&

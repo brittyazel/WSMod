@@ -18,7 +18,7 @@ static void test_options() {
     static const char texts[] = WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS
         WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS;
     check_options("parallel_draws", WSMOD_PARALLEL_DRAWS_KEYS, texts, read_parallel_draws,
-                  sizeof(WSModParallelDrawsOptions), false);
+                  sizeof(WSModParallelDrawsOptions));
     check_split("parallel_draws", WSMOD_PARALLEL_DRAWS_DEFAULT_SETTINGS, WSMOD_PARALLEL_DRAWS_DIAGNOSTICS_SETTINGS);
     WSModParallelDrawsOptions options;
     CHECK(read_options("parallel_draws", "", read_parallel_draws, &options, err, sizeof err) &&

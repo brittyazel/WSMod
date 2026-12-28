@@ -142,8 +142,10 @@ feature_sources = files(
     'src/features/registry.c',
     'src/features/args_fixer/args_fixer.c',
     'src/features/args_fixer/strip_program_name.c',
+    'src/features/custom_server/addresses.c',
     'src/features/custom_server/cmdline_supply.c',
     'src/features/custom_server/custom_server.c',
+    'src/features/custom_server/game_addresses.c',
     'src/features/custom_server/options.c',
     'src/features/event_tracer/event_format.c',
     'src/features/event_tracer/options.c',
@@ -168,8 +170,6 @@ feature_sources = files(
     'src/features/sender_tracer/sender_tracer.c',
     'src/features/stack_dump/object_dump.c',
     'src/features/stack_dump/stack_dump.c',
-    'src/features/url_mapper/options.c',
-    'src/features/url_mapper/url_mapper.c',
 )
 
 # src/fixes/: the features that mend mistakes of the game itself, each in its own folder, built like those in

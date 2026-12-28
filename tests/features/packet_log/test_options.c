@@ -16,7 +16,7 @@ OPTIONS_READER(read_packet_log, WSModPacketLogOptions, wsmod_packet_log_options_
 static void test_options() {
     char err[256];
     check_options("packet_log", WSMOD_PACKET_LOG_KEYS, WSMOD_PACKET_LOG_DEFAULT_SETTINGS, read_packet_log,
-                  sizeof(WSModPacketLogOptions), false);
+                  sizeof(WSModPacketLogOptions));
 
     // packet_log: on by default, its lists, and a bad list named with its line
     static WSModPacketLogOptions packet_log;

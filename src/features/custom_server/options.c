@@ -42,13 +42,60 @@ static bool valid_server(const char* value) {
     return true;
 }
 
-/// Checks a settings key: 1 to 31 letters, digits and underscores.
+/// Checks a server that may be left empty.
 ///
 /// @param value  The value to check.
 /// @return True if it is acceptable.
-static bool valid_settings_key(const char* value) {
+static bool valid_server_or_empty(const char* value) {
+    return value[0] == '\0' || valid_server(value);
+}
+
+/// Checks a web address: empty, WSMOD_CUSTOM_SERVER_NONE, or one that starts as it has to, names something behind that
+/// and has only what can stand in one.
+///
+/// @param value   The value to check.
+/// @param scheme  How it has to start, e.g. "http://".
+/// @return True if it is acceptable.
+static bool valid_address_with(const char* value, const char* scheme) {
+    if (value[0] == '\0' || strcmp(value, WSMOD_CUSTOM_SERVER_NONE) == 0) {
+        return true;
+    }
+    const size_t scheme_length = strlen(scheme);
+    if (strlen(value) >= WSMOD_CUSTOM_SERVER_MAX_ADDRESS || strncmp(value, scheme, scheme_length) != 0 ||
+        !isalnum((unsigned char)value[scheme_length])) {
+        return false;
+    }
+    for (; *value; value++) {
+        if ((unsigned char)*value <= 0x20 || (unsigned char)*value > 0x7E || *value == '"') {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Checks an address the game itself asks: it does so without encryption, whatever the address says.
+///
+/// @param value  The value to check.
+/// @return True if it is acceptable.
+static bool valid_game_address(const char* value) {
+    return valid_address_with(value, "http://");
+}
+
+/// Checks an address the browser opens.
+///
+/// @param value  The value to check.
+/// @return True if it is acceptable.
+static bool valid_browser_address(const char* value) {
+    return valid_address_with(value, "http://") || valid_address_with(value, "https://");
+}
+
+/// Checks a settings folder: 1 to 31 letters, digits and underscores.
+///
+/// @param value  The value to check.
+/// @return True if it is acceptable.
+static bool valid_settings_folder(const char* value) {
     const size_t n = strlen(value);
-    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_SETTINGS_KEY) {
+    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_SETTINGS_FOLDER) {
         return false;
     }
     for (; *value; value++) {
@@ -110,8 +157,8 @@ static bool valid_args(const char* text) {
 }
 
 const char* const WSMOD_CUSTOM_SERVER_KEYS[] = {
-        "auth", "auth_nc", "patcher", "language", "settings_key", "realm_data_center_id", "supply_arguments", "args",
-        nullptr
+        "auth", "auth_nc", "patcher", "banners", "crash_reports", "website", "language", "settings_folder",
+        "realm_data_center_id", "custom_args", nullptr
     };
 
 /// Reads one key, if set, into `dest` after checking it.
@@ -139,16 +186,13 @@ static bool read_checked(const WSModIniSection* section, const char* key, bool (
     return true;
 }
 
-/// Starts from the defaults (Bezgelor, en, 9, supplying) and applies each key that is set on top, validating as it
-/// goes. An unknown key is an error, which catches typos.
+/// Starts from the defaults (Bezgelor, en, 9) and applies each key that is set on top, validating as it
+/// goes; the two other servers are `auth` where they are left empty. An unknown key is an error, which catches typos.
 bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCustomServerOptions* out, char* err,
                                       const size_t err_size) {
     memset(out, 0, sizeof *out);
-    out->supply_arguments = true;
     strcpy(out->auth, WSMOD_CUSTOM_SERVER_DEFAULT_SERVER);
-    strcpy(out->auth_nc, WSMOD_CUSTOM_SERVER_DEFAULT_SERVER);
-    strcpy(out->patcher, WSMOD_CUSTOM_SERVER_DEFAULT_SERVER);
-    strcpy(out->settings_key, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS_KEY);
+    strcpy(out->settings_folder, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS_FOLDER);
     strcpy(out->language, WSMOD_CUSTOM_SERVER_DEFAULT_LANGUAGE);
     strcpy(out->realm_data_center_id, WSMOD_CUSTOM_SERVER_DEFAULT_REALM_DATA_CENTER_ID);
     err[0] = '\0';
@@ -162,33 +206,46 @@ bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCusto
 
     if (!read_checked(section, "auth", valid_server, "bad auth (letters, digits and . - : _ only)", out->auth, err,
                       err_size) ||
-        !read_checked(section, "auth_nc", valid_server, "bad auth_nc (letters, digits and . - : _ only)",
+        !read_checked(section, "auth_nc", valid_server_or_empty, "bad auth_nc (letters, digits and . - : _ only)",
                       out->auth_nc, err, err_size) ||
-        !read_checked(section, "patcher", valid_server, "bad patcher (letters, digits and . - : _ only)",
+        !read_checked(section, "patcher", valid_server_or_empty, "bad patcher (letters, digits and . - : _ only)",
                       out->patcher, err, err_size) ||
-        !read_checked(section, "settings_key", valid_settings_key, "bad settings_key (letters, digits, _)",
-                      out->settings_key, err, err_size) ||
+        !read_checked(section, "banners", valid_game_address, "bad banners (http://..., none, or empty)", out->banners,
+                      err, err_size) ||
+        !read_checked(section, "crash_reports", valid_game_address, "bad crash_reports (http://..., none, or empty)",
+                      out->crash_reports, err, err_size) ||
+        !read_checked(section, "website", valid_browser_address,
+                      "bad website (http://..., https://..., none, or empty)", out->website, err, err_size) ||
+        !read_checked(section, "settings_folder", valid_settings_folder, "bad settings_folder (letters, digits, _)",
+                      out->settings_folder, err, err_size) ||
         !read_checked(section, "language", valid_language, "bad language (2-8 letters)", out->language, err,
                       err_size) ||
         !read_checked(section, "realm_data_center_id", valid_data_center_id, "bad realm_data_center_id (1-4 digits)",
                       out->realm_data_center_id, err, err_size) ||
-        !read_checked(section, "args", valid_args, "bad args (printable ASCII only)", out->args, err, err_size)) {
+        !read_checked(section, "custom_args", valid_args, "bad custom_args (printable ASCII only)", out->custom_args,
+                      err, err_size)) {
         return false;
     }
-    return wsmod_ini_section_flag(section, "supply_arguments", &out->supply_arguments, err, err_size);
+    if (out->auth_nc[0] == '\0') {
+        strcpy(out->auth_nc, out->auth);
+    }
+    if (out->patcher[0] == '\0') {
+        strcpy(out->patcher, out->auth);
+    }
+    return true;
 }
 
-/// Returns `args` verbatim if it is set; otherwise builds the standard /auth ... /realmDataCenterId form from
+/// Returns `custom_args` verbatim if it is set; otherwise builds the standard /auth ... /realmDataCenterId form from
 /// the six settings.
 bool wsmod_custom_server_args(const WSModCustomServerOptions* config, char* out, const size_t out_size) {
     int n;
-    if (config->args[0] != '\0') {
-        n = snprintf(out, out_size, "%s", config->args);
+    if (config->custom_args[0] != '\0') {
+        n = snprintf(out, out_size, "%s", config->custom_args);
     }
     else {
         n = snprintf(out, out_size,
                      "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey %s /realmDataCenterId %s",
-                     config->auth, config->auth_nc, config->language, config->patcher, config->settings_key,
+                     config->auth, config->auth_nc, config->language, config->patcher, config->settings_folder,
                      config->realm_data_center_id
         );
     }

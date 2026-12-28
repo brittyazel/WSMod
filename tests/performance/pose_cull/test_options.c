@@ -16,7 +16,7 @@ OPTIONS_READER(read_pose_cull, WSModPoseCullOptions, wsmod_pose_cull_options_rea
 static void test_options() {
     char err[256];
     check_options("pose_cull", WSMOD_POSE_CULL_KEYS, WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS, read_pose_cull,
-                  sizeof(WSModPoseCullOptions), false);
+                  sizeof(WSModPoseCullOptions));
     check_split("pose_cull", "", WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS);
     WSModPoseCullOptions options;
     CHECK(read_options("pose_cull", "", read_pose_cull, &options, err, sizeof err) && !options.debug_log_cost);

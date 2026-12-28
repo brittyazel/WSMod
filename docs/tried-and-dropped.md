@@ -257,6 +257,10 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   WinHTTP request to a host whose DNS no longer answers, waited for without a limit and joined at shutdown. A 10 s
   limit fixed it (added in `55ee39d`), and so did `url_mapper` sending the request to a host that answers;
   `url_mapper` was kept and `winhttp_timeout` removed (`a769006`).
+- **Rules of the player's for the game's web addresses** (`url_mapper`: "old text -> new text", written over the old one
+  in the table and the image). The player had to know the old addresses, the server was set in two places, and a new
+  text could not be longer than the old. `custom_server` has a key for each address that is of use, and leads the game's
+  pointers to texts of its own (2026-12-28).
 - **Keeping the frame rate up when the game is not in focus on Windows.** One Windows player's frame rate halved
   (44 to 22) whenever another window had focus. Holding the timer at 1 ms with power throttling off, patching the
   game's check for an occluded window (RVA `0x29e44d`), and keeping the process's priority up each did nothing on

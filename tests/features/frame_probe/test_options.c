@@ -16,7 +16,7 @@ OPTIONS_READER(read_frame_probe, WSModFrameProbeOptions, wsmod_frame_probe_optio
 static void test_options() {
     char err[256];
     check_options("frame_probe", WSMOD_FRAME_PROBE_KEYS, WSMOD_FRAME_PROBE_DEFAULT_SETTINGS, read_frame_probe,
-                  sizeof(WSModFrameProbeOptions), false);
+                  sizeof(WSModFrameProbeOptions));
 
     WSModFrameProbeOptions frame_probe;
     CHECK(read_options("frame_probe", "", read_frame_probe, &frame_probe, err, sizeof err) && frame_probe.frames == 1 &&

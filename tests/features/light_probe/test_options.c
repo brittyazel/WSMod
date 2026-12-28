@@ -15,7 +15,7 @@ OPTIONS_READER(read_light_probe, WSModLightProbeOptions, wsmod_light_probe_optio
 static void test_options() {
     char err[256];
     check_options("light_probe", WSMOD_LIGHT_PROBE_KEYS, WSMOD_LIGHT_PROBE_DEFAULT_SETTINGS, read_light_probe,
-                  sizeof(WSModLightProbeOptions), false);
+                  sizeof(WSModLightProbeOptions));
     WSModLightProbeOptions options;
     CHECK(read_options("light_probe", "", read_light_probe, &options, err, sizeof err) && options.every_seconds == 10);
     CHECK(rejects("light_probe", read_light_probe, "every_seconds = 0\n",

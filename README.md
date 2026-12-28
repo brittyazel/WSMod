@@ -15,10 +15,9 @@ memory and never modifies a game file on disk. It is made of features, each swit
   [dxvk-gplasync](https://gitlab.com/Ph42oN/dxvk-gplasync) version, which compiles shaders without stopping the game,
   so there is no shader stutter. How to set it up: **[Running WildStar on DXVK under Windows](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md)**.
 - **Playing on a community server** (on by default). `custom_server` starts the game straight into
-  [Bezgelor](https://bezgelor.com), or another server you set, with no launcher script; `args_fixer` makes the
-  game accept a normal command line; `url_mapper` leads the game's dead web addresses (store banners,
-  crash reports, the login and patcher hosts) to the server you set. See
-  [WildStar Custom Server](#wildstar-custom-server-the-loaders-base-feature).
+  [Bezgelor](https://bezgelor.com), or another server you set, with no launcher script, and leads the game's own dead
+  web addresses (store banners, crash reports) to that server; `args_fixer` makes the game accept a normal command
+  line. See [WildStar Custom Server](#wildstar-custom-server-the-loaders-base-feature).
 - **Better graphics** (on by default). `ssao` adds ambient occlusion, which the game does not have; `shadows`
   makes the sun's shadows sharper and lets them darken the sky's light too; `terrain_detail` gives the ground fine
   grain up close, where its stretched textures look blurred; `foliage` grows more
@@ -64,51 +63,57 @@ settings of every feature you play with, one `[section]` each (the diagnostics a
 ```
 [custom_server]
 auth = bezgelor.com
-auth_nc = bezgelor.com
-patcher = bezgelor.com
+auth_nc =
+patcher =
+banners =
+crash_reports =
+website =
 language = en
-settings_key = WildStar
+settings_folder = WildStar
 realm_data_center_id = 9
 
-supply_arguments = yes   (no = stop supplying arguments)
-args =                   (the whole argument string instead, if you need one)
+custom_args =
 ```
 
-Each key sets one argument, so the login, NCSoft login and patcher servers can all be different. Edit them to use
-another server (host name or IP, optional port). The generated arguments are the ones the
-[Bezgelor Linux docs](https://bezgelor.com/community/docs/linux-client) give: `/auth A /authNc N /lang L /patcher P /SettingsKey K /realmDataCenterId I`.
+**To join another server it is enough to change `auth`:** what is empty follows from it.
 
 | Setting | Meaning |
 |---|---|
-| `auth` | `/auth`: the login server, host or IP with an optional `:port` (letters, digits, `. - : _` only). Default `bezgelor.com` |
-| `auth_nc` | `/authNc`: the NCSoft login server, same form. Needed to log in. Default `bezgelor.com` |
-| `patcher` | `/patcher`: the patcher host, same form. Default `bezgelor.com` |
-| `language` | `/lang`: 2 to 8 letters. Default `en` |
-| `settings_key` | `/SettingsKey`: letters, digits and `_`. Default `WildStar` |
-| `realm_data_center_id` | `/realmDataCenterId`: a number, 0 to 9999. Default `9` |
-| `supply_arguments = no` | do not supply arguments from this file (normal command-line arguments still work) |
-| `args = ...` | replace the generated arguments completely |
+| `auth` | the login server, host or IP with an optional `:port` (letters, digits, `. - : _` only). Default `bezgelor.com` |
+| `auth_nc` | the second login server (NCSoft's), if it is another one. Empty: the same as `auth` |
+| `patcher` | the patch server, if it is another one; the game only tests its connection. Empty: the same as `auth` |
+| `banners` | the folder with the store's banners (`data.json`), which the login screen asks for. Empty: `http://<auth>/banners/`; `none`: the game asks for none |
+| `crash_reports` | where the game sends its crash reports (see below). Empty: `http://<auth>/errors.php`; `none`: nowhere |
+| `website` | the page that a few buttons in the store and at the login open in your browser. Empty: `http://<auth>/`; `none`: they open nothing |
+| `language` | 2 to 8 letters: `en`, `de`, `fr`. Default `en` |
+| `settings_folder` | the folder for your own settings, key bindings, macros and addons, in `AppData\Roaming\NCSOFT`: letters, digits and `_`. Default `WildStar`. Another name gives you a second set of them, empty at first: `Test` is the folder `WildStar_Test` |
+| `realm_data_center_id` | the row of the game's own table of servers it starts from, 0 to 9999. Default `9`; you hardly ever need another |
+| `custom_args` | for special cases: the whole command line the game is started with, word for word, in place of what the settings above make. Empty: not used |
 
-This is the one place to set your server: the web addresses the game has of its own follow `auth` (`url_mapper`).
+`<auth>` is the name without the port. `banners` and `crash_reports` have to start with `http://`: the game asks them
+without encryption, whatever the address says. The game came with addresses of a service that no longer exists for all
+of these; while the banners' led nowhere it hung for a minute or two when it was closed.
 
-**Crash reports.** When the game crashes or finds an error it sends a report to `http://<your server>/errors.php`, as it
-sent them to its makers. A report holds your Windows user name, your computer's name, the command line (with a
-`/password` or `/authtoken` if you gave one there), a dump of the game's memory and its log, and is not encrypted. Up to
-WSMod 0.3.2 they went to bezgelor.com whatever server was set. To send none, set `replace_2` in `[url_mapper]` to
-`http://crash.na.wildstar-online.com/errors.php -> http://127.0.0.1/errors.php`.
+The arguments made from these are the ones the
+[Bezgelor Linux docs](https://bezgelor.com/community/docs/linux-client) give: `/auth A /authNc N /lang L /patcher P /SettingsKey K /realmDataCenterId I`.
+
+**Crash reports.** When the game crashes or finds an error it sends a report, as it sent them to its makers. A report
+holds your Windows user name, your computer's name, the command line (with a `/password` or `/authtoken` if you gave
+one there), a dump of the game's memory and its log, and is not encrypted. Up to WSMod 0.3.2 they went to bezgelor.com
+whatever server was set. `crash_reports = none` sends none.
 
 ### Two independent parts
 
 1. **The `args_fixer` feature removes the program name.** `WildStar64.exe /auth host /authNc host ...` has its
-   program name dropped, so the game accepts it. No `settings.ini` setting is involved, and this works even with
-   `supply_arguments = no`. Keep it on: the game does not start without it.
+   program name dropped, so the game accepts it. No `settings.ini` setting is involved. Keep it on: the game does not
+   start without it.
 2. **The `custom_server` feature supplies the arguments when none were given.** It needs `args_fixer`, which runs
    first. A game started with `/auth` has exactly the arguments it was given.
 
 | Started with | The game sees |
 |---|---|
 | nothing (just the program) | the arguments built from `settings.ini` (Bezgelor by default) |
-| `/auth host /authNc host ...`, or any line with `/auth` in it | exactly those arguments; `settings.ini` is ignored |
+| `/auth host /authNc host ...`, or any line with `/auth` in it | exactly those arguments; the web addresses follow that `/auth` where `settings.ini` leaves them empty |
 | `/lang fr` (no `/auth`) | the `settings.ini` arguments, then `/lang fr` |
 | `/auth ...` with no program name (an old starter script) | unchanged, no hook installed |
 
@@ -132,9 +137,6 @@ setting saying what it does; stripped of those, the banners and the other settin
 [custom_server]
 enabled = yes
 auth = bezgelor.com
-
-[url_mapper]
-enabled = yes
 
 [args_fixer]
 enabled = yes
@@ -186,7 +188,7 @@ enabled = yes
 | Feature | On by default? | What it does |
 |---|---|---|
 | `args_fixer` | yes | removes the program name from the front of the command line, which the game needs to start. It has no settings |
-| `custom_server` | yes | supplies the client arguments for the configured server (see above) |
+| `custom_server` | yes | says where the game finds all that a server provides: supplies its command-line arguments, and leads the web addresses the game has of its own to the server (see above) |
 | `job_workers` | yes | four changes to how the game spreads its work over threads. The game starts one worker thread per logical CPU, and they all take turns at one lock: this starts fewer, by default one per physical core (`workers`: `auto`, the default, or a number from 1, capped at the logical CPUs and at 32, the game's own limit). The main thread helps with the update of the scene's objects instead of waiting for the workers, and runs jobs it waits for that no worker has picked up yet (an empty file `wsmod\main_helps_off` in the game folder turns that off while it is there). And the land's squares, which it sorts from near to far for each view as a dozen tiny jobs, are sorted whole on the thread that asks. On an 8-core, 16-thread CPU under Wine, a busy city spot ran at 75 FPS with 8 workers and at 70 with 16 or 4. `parallel_draws` and `texture_jobs` follow `workers`: their `threads` count the main thread, `auto` is as many as there are workers (with `job_workers` off, one per logical CPU), and 0 is refused. `debug_log_levels = yes` logs every 10 seconds what the main thread did of this work. How it works, with the measurements: [docs/job-workers.md](docs/job-workers.md) |
 | `parallel_draws` | yes | experimental. The game sends every draw to the graphics card from its main thread, which is what limits the frame rate. This records the draws of the terrain, of the main scene's models and buildings and of the shadow map on several threads at once (`threads`, the main thread counted: `auto`, the default, as many as the game's job system has workers, or a number from 1, where 1 records nothing, capped at the logical CPUs and 32) into Direct3D 11 command lists, which the main thread then only plays back. Each thread draws through its own copy of the game's renderer onto its own deferred context. In one spot at a 600 m view distance it took about 2 ms a frame off the main thread, about 13 FPS (84 to 97). Where the graphics driver cannot record command lists itself (AMD's on Windows), playing them back costs the main thread about what recording them saves; there the main thread records none and plays each piece back as soon as another thread has recorded it, so the two overlap (an empty file `wsmod\parallel_draws_other_playback` in the game folder plays them back the other way while it is there, to compare; DXVK records command lists itself, and runs WildStar on Windows too: see Install). Creating an empty file `wsmod\parallel_draws_off` in the game folder turns it off while the game runs, to compare; deleting it turns it back on. `wsmod\parallel_buildings_off` does so for the buildings alone. `debug_log_cost = yes` logs every 10 seconds how long recording and playing back took, how each thread's share went and what the locks cost; `debug_log_passes = yes` logs the game's render passes, how long each takes and what it draws |
 | `pose_cull` | yes | experimental. The game works out the poses of many characters that nothing on screen will show, and this leaves them out. Some it works out only to tell how far away a character is, which is how it picks the detail of its textures: one that nothing drew is measured to its middle instead, as the game does for others (68.7 to 84.4 FPS facing a city crowd, 99.7 to 143.8 with the crowd behind the camera; an empty file `wsmod\skip_distance_poses_off` in the game folder turns that off while the game runs, to compare). It also leaves out the poses and the shadows of characters when neither they nor their shadows can show: 77.9 to 84.4 FPS facing the crowd, 122.5 to 143.7 with it behind the camera; an empty file `wsmod\skip_unseen_off` turns that off while the game runs. Props whose shadows cannot show are left out of the sun's shadow map too: about 0.1 ms a frame in three city views, 2 FPS at 136; an empty file `wsmod\skip_unseen_shadows_off` turns that off. And it works the faces (their shape, eyes and blinks) of characters more than 40 m from the camera out about twice a second instead of every frame, 80.1 to 84.4 FPS facing the crowd; an empty file `wsmod\skip_far_faces_off` turns that off while the game runs. And it does not look for the ground under a character again while it hardly moves: the game looks for it in every frame for a bone of most characters, about 265 times a frame facing a city crowd, and this keeps each answer for about a second (81.8 to 84.4 FPS there); an empty file `wsmod\reuse_ground_off` turns that off while the game runs. How it works is in [docs/pose-cull.md](https://github.com/brittyazel/WSMod/blob/main/docs/pose-cull.md). `debug_log_cost = yes` logs every 10 seconds how many were left out. (Up to 0.2.0 this was `parallel_poses`, which worked those first poses out ahead on other threads; a settings file's `[parallel_poses]` section does nothing now, so if you had turned that off, turn `pose_cull` off instead) |
@@ -195,7 +197,6 @@ enabled = yes
 | `texture_jobs` | yes | experimental. Every texture the game loads is a chain of five small jobs on its job system (reading the file's header, checking it, reading the rest, decoding it, making the texture), and each job takes the job system's one lock, which all of the game's threads share; running into a new place starts up to about 1,400 loads a second and crowds that lock. This hands the texture loader jobs of WSMod's own that answer the same calls and are kept without that lock: the header and decode work runs on threads of WSMod's, one less than `threads` and at least one (`threads` counts the main thread as the other features do, though it runs none of this work: `auto`, the default, as many as the game's job system has workers, or a number from 1, capped at the logical CPUs and 32), the file reads and the texture's making still run where the game runs them. The loading is the game's own code. On an 8-core CPU under Wine, a ride and a run through Thayd averaged 127 FPS with it (and with the loads' starts off the main thread too, which has been taken out since) and 124 without, close to what chance can do; starting a texture takes the main thread about 25 µs instead of 61. While the file `wsmod\texture_jobs_off` is in the game folder, new loads run on the game's own jobs again. In `diagnostics.ini`, `debug_log_counts = yes` logs every 10 seconds how many texture jobs ran this way, and `debug_check = yes` logs any texture job older than 10 seconds (a call the game makes that these jobs do not expect is always logged, once for each kind). How it works, with the measurements: [docs/texture-jobs.md](docs/texture-jobs.md) |
 | `script_checks` | yes | experimental. The interface and the addons are scripts, and the game stops one that hangs (after 15 seconds; some after 2.5). By a mistake in the game it looks for that at every single line of every script, about 1,450 times a frame in a city, and runs all scripts as if they were being debugged. This has it look after every 10,000 instructions, as was probably meant: a script that hangs is still stopped, and the scripts take less time (about 0.1 ms a frame in a city, too little to see in the frame rate). It has no settings |
 | `bone_matrices` | yes | experimental. For every bone of every character that moves the game works out a matrix, and does so in a way that makes the processor wait for its own memory four times a bone: about 2.1 ms a frame over all threads facing a city crowd. This works out the same numbers, to the last bit, without the wait, in about a fifth of the time. That spares all threads some work, but is too little to see in the frame rate (82.5 FPS with and without it facing a city crowd). It has no settings; an empty file `wsmod\bone_matrices_off` in the game folder turns it off while the game runs, to compare |
-| `url_mapper` | yes | leads the web addresses the game has of its own, of a service that no longer exists, to your server; while they led nowhere the game hung for a minute or two when it was closed. You need not set anything: `{server}` in its rules is the server the game is started with (`auth` in `[custom_server]`, or `/auth`), without its port, and `127.0.0.1`, your own computer, where the name is too long to fit. Two addresses are in use: the store's banners and the crash reports (see above); the others are placeholders. They are in the game's `RealmDataCenter` table row and in its image. Up to twelve rules, `replace` to `replace_12`, each `old text -> new text`; the old text has to match a whole string, and the new text cannot be longer than it. The defaults use nine and leave three for your own |
 | `stack_dump` | **no** | a diagnostic: while the game is hung, create an empty file `wsmod\dump_stacks` in the game folder and every thread's call stack is written to `wsmod.log` |
 | `event_tracer` | **no** | a diagnostic for mapping the protocol: every Lua event the game fires is written to `wsmod.log` with its arguments and the number of the server message being handled when it fired. `log_messages = yes` also logs every server message; `messages_only = yes` leaves out events that come from the interface or timers. The log can hold what others write in the chat |
 | `sender_tracer` | **no** | a diagnostic for mapping the protocol: every message the game sends to the server is written to `wsmod.log` with its number and the address in the game's code it was sent from. `stack = yes` adds the whole call stack |
@@ -241,7 +242,7 @@ enabled = yes
 | `src/platform/` | everything that touches Windows, the game's code or Direct3D 11: memory writes, hooks, files, DLL loading, process facts, threads, stack traces, log, and the shared hooks features register with instead of hooking the same function each; the Direct3D 11 modules in `d3d11/`, those about the game's own code in `game/` |
 | `src/startup.c` | the startup order (features, then mods) and the entry-point hook |
 | `src/core/` | WSMod's own rules, with no Windows calls of its own: what a feature is and its settings files, the command-line step chain, the mod loader. It never names a feature |
-| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `url_mapper`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_log`, `message_injector`, `frame_probe`, `light_probe`, `time_of_day`), built on core and platform; `registry.c` lists them |
+| `src/features/` | one folder per feature, meaning a fix or an enhancement (`args_fixer`, `custom_server`, `stack_dump`, `event_tracer`, `sender_tracer`, `packet_log`, `message_injector`, `frame_probe`, `light_probe`, `time_of_day`), built on core and platform; `registry.c` lists them |
 | `src/fixes/` | the features that mend mistakes of the game itself (`asset_names`, `sky_seams`, `flat_water`), each a feature like those in `src/features/` |
 | `src/performance/` | the features that make the game run faster (`job_workers`, `parallel_draws`, `pose_cull`, `occlusion_cull`, `job_signals`, `texture_jobs`, `script_checks`, `bone_matrices`), each a feature like those in `src/features/` and held to the same rules |
 | `src/graphics/` | the features that change how the game renders (`ssao`, `cmaa2`, `shadows`, `terrain_detail`, `foliage`, `lighting`, `distance_render`, `lod`, `godrays`, `skybox`), each a feature like those in `src/features/` and held to the same rules; those that change how things are drawn share the Direct3D 11 hooks in `src/platform/d3d11/` |
@@ -297,7 +298,7 @@ Delete `Client64/version.dll`. The game is back to stock; nothing else was modif
 - **No `wsmod.log` appears:** the DLL did not load. Check it is in `Client64/` beside the exe, is named
   `version.dll` in lower case, and (Wine) that the `version` override above is set.
 - **The old launcher opens instead of the game:** the loader did not supply arguments. The log says why
-  (`settings.ini` rejected, or `supply_arguments = no`, or the feature switched off with `enabled = no`).
+  (`settings.ini` rejected, or the feature switched off with `enabled = no`).
 - **The game does not start, or stutters, on DXVK:** see the troubleshooting in [docs/DXVK.md](https://github.com/brittyazel/WSMod/blob/main/docs/DXVK.md#troubleshooting).
   Deleting `d3d11.dll` and `dxgi.dll` from `Client64/` (or `Client64/wsmod/mods/`) puts the game back on Windows' own Direct3D.
 - **Antivirus flags `version.dll`:** proxy-DLL loaders look like injectors to heuristic scanners (see [docs/RELEASING.md](https://github.com/brittyazel/WSMod/blob/main/docs/RELEASING.md)), so a

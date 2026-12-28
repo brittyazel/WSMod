@@ -71,9 +71,9 @@ static size_t key_line(const char* line, const char** key) {
 /// Checks every key against the default text's "key =" lines, then reads an empty section and the default text and
 /// compares the two results byte for byte.
 void check_options(const char* name, const char* const* keys, const char* text, const OptionsRead read,
-                   const size_t size, const bool text_sets_values) {
+                   const size_t size) {
     char err[256];
-    for (const char* const* key = keys; *key && !text_sets_values; key++) {
+    for (const char* const* key = keys; *key; key++) {
         bool shown = false;
         for (const char* line = text; *line; line = strchr(line, '\n') + 1) {
             const char* found = nullptr;
@@ -108,7 +108,7 @@ void check_options(const char* name, const char* const* keys, const char* text, 
         printf("FAIL %s: the default text was rejected: %s\n", name, err);
         failures++;
     }
-    else if (!text_sets_values && memcmp(g_options_a, g_options_b, size) != 0) {
+    else if (memcmp(g_options_a, g_options_b, size) != 0) {
         printf("FAIL %s: the default text does not read back as the defaults\n", name);
         failures++;
     }

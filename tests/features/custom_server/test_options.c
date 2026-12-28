@@ -39,11 +39,11 @@ static bool read_section(const char* text, WSModCustomServerOptions* c, char* er
 /// Runs the checks every feature's options get.
 static void test_options() {
     check_options("custom_server", WSMOD_CUSTOM_SERVER_KEYS, WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS, read_custom_server,
-                  sizeof(WSModCustomServerOptions), false);
+                  sizeof(WSModCustomServerOptions));
 }
 
-/// The default section text reads back as the Bezgelor defaults, overrides and `supply_arguments` work, and every bad
-/// value (including argument injection) is refused.
+/// The default section text reads back as the Bezgelor defaults, overrides work, and every bad value (including
+/// argument injection) is refused.
 static void test_custom_server_options() {
     WSModCustomServerOptions c;
     char err[160];
@@ -53,23 +53,24 @@ static void test_custom_server_options() {
 
     // the section the loader creates: reads cleanly, means Bezgelor, and shows every key with its default
     const char* created = WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS;
-    char file[2048];
+    char file[4096];
     snprintf(file, sizeof file, "[custom_server]\n%s", created);
     CHECK(read_section(file, &c, err, sizeof err));
-    CHECK(c.supply_arguments && !strcmp(c.auth, "bezgelor.com") && !strcmp(c.auth_nc, "bezgelor.com") &&
-        !strcmp(c.patcher, "bezgelor.com") && !strcmp(c.language, "en") && !strcmp(c.settings_key, "WildStar") &&
-        !strcmp(c.realm_data_center_id, "9"));
+    CHECK(!strcmp(c.auth, "bezgelor.com") && !strcmp(c.auth_nc, "bezgelor.com") && !strcmp(c.patcher, "bezgelor.com") &&
+        !strcmp(c.language, "en") && !strcmp(c.settings_folder, "WildStar") && !strcmp(c.realm_data_center_id, "9") &&
+        !c.banners[0] && !c.crash_reports[0] && !c.website[0] && !c.custom_args[0]);
     CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
-    CHECK(strstr(created, "auth = bezgelor.com\n") && strstr(created, "auth_nc = bezgelor.com\n"));
-    CHECK(strstr(created, "patcher = bezgelor.com\n") && strstr(created, "settings_key = WildStar\n"));
-    CHECK(strstr(created, "language = en\n"));
-    CHECK(strstr(created, "realm_data_center_id = 9\n"));
-    CHECK(strstr(created, "\nsupply_arguments = yes\n") && strstr(created, "\nargs =\n")); // shown with their defaults
+    CHECK(strstr(created, "\nauth = bezgelor.com\n") && strstr(created, "\nauth_nc =\n") &&
+        strstr(created, "\npatcher =\n") && strstr(created, "\nbanners =\n") &&
+        strstr(created, "\ncrash_reports =\n") && strstr(created, "\nwebsite =\n"));
+    CHECK(strstr(created, "\nlanguage = en\n") && strstr(created, "\nsettings_folder = WildStar\n") &&
+        strstr(created, "\nrealm_data_center_id = 9\n\n# for special cases")); // set apart from the last
+    CHECK(strstr(created, "\ncustom_args =\n") && !strstr(created, "supply_arguments"));
     CHECK(!strstr(created, "enabled")); // the core writes that line, not the feature
 
     // unset keys keep the defaults: an empty section, or no section at all, also means Bezgelor
     CHECK(read_section("[custom_server]\n", &c, err, sizeof err));
-    CHECK(c.supply_arguments && wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
+    CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, bezgelor_args));
     CHECK(read_section("", &c, err, sizeof err) && !strcmp(c.auth, "bezgelor.com"));
     CHECK(read_section("[other]\nauth = elsewhere.example\n", &c, err, sizeof err) && !strcmp(c.auth, "bezgelor.com"));
 
@@ -80,31 +81,45 @@ static void test_custom_server_options() {
         "/lang de ") && strstr(args, "Id 12"));
     // the hosts are independent: a different login server than the NCSoft login and patcher servers
     CHECK(read_section("[custom_server]\nauth = a.example\nauth_nc = b.example\npatcher = c.example\n"
-        "settings_key = Other_1\n", &c, err, sizeof err));
+        "settings_folder = Other_1\n", &c, err, sizeof err));
     CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args,
         "/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other_1 /realmDataCenterId 9"));
-    CHECK(read_section("[custom_server]\nargs = /auth x /authNc x\nauth = ignored.example\n", &c, err, sizeof err));
+    // auth alone is enough: what is not set, or empty, follows from it
+    CHECK(read_section("[custom_server]\nauth = a.example:6600\npatcher =\n", &c, err, sizeof err));
+    CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args,
+        "/auth a.example:6600 /authNc a.example:6600 /lang en /patcher a.example:6600 /SettingsKey WildStar "
+        "/realmDataCenterId 9"));
+    CHECK(read_section("[custom_server]\ncustom_args = /auth x /authNc x\nauth = ignored.example\n", &c, err,
+        sizeof err));
     CHECK(wsmod_custom_server_args(&c, args, sizeof args) && !strcmp(args, "/auth x /authNc x"));
 
     // another feature's settings do not interfere
     CHECK(read_section("[stack_dump]\nenabled = no\n[custom_server]\nauth = a.example\n", &c, err, sizeof err) &&
         !strcmp(c.auth, "a.example"));
 
-    // supply_arguments, and the uniform `enabled` (which the core handles) is accepted but not a setting of ours
-    CHECK(read_section("[custom_server]\nsupply_arguments = no\n", &c, err, sizeof err) && !c.supply_arguments);
-    CHECK(read_section("[custom_server]\nsupply_arguments = yes\n", &c, err, sizeof err) && c.supply_arguments);
-    CHECK(read_section("[custom_server]\nenabled = no\n", &c, err, sizeof err) && c.supply_arguments);
+    // the uniform `enabled` (which the core handles) is accepted but not a setting of ours
+    CHECK(read_section("[custom_server]\nenabled = no\n", &c, err, sizeof err));
+
+    // the web addresses: what the game asks itself is never encrypted, what the browser opens may be
+    CHECK(read_section("[custom_server]\nbanners = http://cdn.example:8080/b\ncrash_reports = none\n"
+        "website = https://a.example/play?x=1&y=2\n", &c, err, sizeof err));
+    CHECK(!strcmp(c.banners, "http://cdn.example:8080/b") && !strcmp(c.crash_reports, "none") &&
+        !strcmp(c.website, "https://a.example/play?x=1&y=2"));
 
     // too small an output buffer
     CHECK(read_section("", &c, err, sizeof err) && !wsmod_custom_server_args(&c, args, 4));
 
     const char* bad[] = {
             "auth = bad host\n", "auth = x\" /evil\n", "auth = \n", "auth_nc = bad host\n", "patcher = x /evil\n",
-            "settings_key = bad key\n", "settings_key = \n", "server = x\n", "language = e\n", "language = e1\n",
+            "settings_folder = bad key\n", "settings_folder = \n", "server = x\n", "language = e\n", "language = e1\n",
             "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n",
             "realm_data_center_id = 000000000000009\n",
             "realm_data_center_id = +5\n", "realm_data_center_id = -1\n", "bogus = 1\n",
-            "args = caf\xc3\xa9\n", "supply_arguments = maybe\n", "enabeld = no\n",
+            "custom_args = caf\xc3\xa9\n", "args = /auth x\n", "supply_arguments = yes\n", "enabeld = no\n",
+            "banners = a.example/banners/\n", "banners = https://a.example/\n", "banners = http://\n",
+            "banners = http://a b/\n", "banners = None\n", "crash_reports = https://a.example/\n",
+            "crash_reports = http:///errors.php\n", "website = ftp://a.example/\n", "website = a.example\n",
+            "website = http://a.example/\"\n", "website = http://caf\xc3\xa9.example/\n",
         };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
         char text[256];

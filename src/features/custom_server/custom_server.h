@@ -1,7 +1,8 @@
 // custom_server - the Custom Server feature
 //
-// Applies the "WildStar Custom Server" setting: normal command-line arguments always work, and the
-// [custom_server] section of wsmod/settings.ini (Bezgelor by default) supplies them when none were given.
+// Applies the "WildStar Custom Server" setting: the [custom_server] section of wsmod/settings.ini (Bezgelor by default)
+// says where the game finds all that a server provides. It supplies the command-line arguments when none were given
+// (normal ones always work), and leads the web addresses the game has of its own to that server.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
