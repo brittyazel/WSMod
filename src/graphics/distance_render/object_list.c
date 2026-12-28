@@ -310,7 +310,10 @@ static float solidity(const uint8_t* scene, const uint8_t* thing) {
     if (wsmod_reach_is_near(&g_reach, &g_views, &body)) {
         return 1.0f;
     }
-    return wsmod_reach_solid(&g_reach, &g_views, find_whole(scene, thing, &body));
+    if (wsmod_reach_is_too_small(&g_reach, &g_views, &body)) {
+        return 0.0f; // most of what is not near: what it is part of need not be looked up
+    }
+    return wsmod_reach_solid(&g_reach, &g_views, &body, find_whole(scene, thing, &body));
 }
 
 /// Whether what is listed now is the camera's view of the world, and this is on.

@@ -43,7 +43,8 @@ Turning the camera changes nothing, whoever stops has everything whole, and afte
 - **In reach** is what the game draws within the view distance (`object_reach`).
 - **Things of several parts.** What looks like one thing is often several objects that the map files do not link: a
   windmill's tower and its sails. An object that touches a larger one, up to three times its size, comes and goes with
-  that. It is looked up once for each object near its limit, 24 a frame at most.
+  that at the view distance. It is looked up once for each object near that limit, 24 a frame at most. What gets too
+  small on the screen goes by itself, as in the game: a cup need not be drawn for as long as the table it stands on is.
 - **Squares that are not loaded yet.** The game lists a square only once all that stands on it is loaded.
   `late_squares` keeps those that are not, so that `game/object_solid` does not say an object is there before it is.
 

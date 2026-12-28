@@ -64,8 +64,22 @@ static void test_reach() {
     };
     for (size_t i = 0; i < sizeof things / sizeof things[0]; i++) {
         const WSModBody body = body_at(things[i].x, 0.0f, things[i].radius);
-        CHECK(wsmod_reach_solid(&reach, &views, &body) == things[i].solid);
+        CHECK(wsmod_reach_solid(&reach, &views, &body, &body) == things[i].solid);
+        CHECK(!wsmod_reach_is_too_small(&reach, &views, &body) || things[i].solid == 0.0f);
     }
+    // a part goes by the edge of what it is part of...
+    const WSModBody sails = body_at(620.0f, 0.0f, 25.0f);
+    const WSModBody tower = body_at(625.0f, 0.0f, 20.0f);
+    CHECK(wsmod_reach_is_part(&tower, &sails));
+    CHECK(wsmod_reach_solid(&reach, &views, &tower, &tower) == 0.0f);
+    CHECK(wsmod_reach_solid(&reach, &views, &tower, &sails) == 1.0f);
+    CHECK(!wsmod_reach_is_too_small(&reach, &views, &tower));
+    // ...and by its own size
+    const WSModBody table = body_at(200.0f, 0.0f, 2.5f);
+    const WSModBody plate = body_at(201.0f, 0.0f, 1.0f);
+    CHECK(wsmod_reach_is_part(&plate, &table) && wsmod_reach_solid(&reach, &views, &table, &table) == 1.0f);
+    CHECK(wsmod_reach_solid(&reach, &views, &plate, &table) == 0.0f);
+    CHECK(wsmod_reach_is_too_small(&reach, &views, &plate));
 }
 
 /// What is near is whole, whatever it is part of.
@@ -80,18 +94,19 @@ static void test_near() {
                 continue;
             }
             near++;
-            CHECK(wsmod_reach_solid(&reach, &views, &body) == 1.0f);
+            CHECK(wsmod_reach_solid(&reach, &views, &body, &body) == 1.0f);
             for (float larger = 1.01f; larger < 3.0f; larger += 0.2f) {
                 const WSModBody whole = body_at(x + radius * (0.99f + larger), 0.0f, radius * larger);
-                CHECK(!wsmod_reach_is_part(&body, &whole) || wsmod_reach_solid(&reach, &views, &whole) == 1.0f);
+                CHECK(!wsmod_reach_is_part(&body, &whole) || wsmod_reach_solid(&reach, &views, &body, &whole) == 1.0f);
             }
         }
     }
     CHECK(near > 100);
-    // one next to it that is hardly larger is as good as the furthest it can be part of
-    const WSModBody body = body_at(494.0f, 0.0f, 5.0f);
-    const WSModBody whole = body_at(503.9f, 0.0f, 5.001f);
-    CHECK(wsmod_reach_is_part(&body, &whole) && wsmod_reach_solid(&reach, &views, &whole) == 0.0f);
+    // in reach by itself, but part of what begins behind the view distance
+    const WSModBody body = body_at(596.0f, 0.0f, 10.0f);
+    const WSModBody whole = body_at(614.0f, 0.0f, 12.0f);
+    CHECK(wsmod_reach_solid(&reach, &views, &body, &body) == 1.0f);
+    CHECK(wsmod_reach_is_part(&body, &whole) && wsmod_reach_solid(&reach, &views, &body, &whole) == 0.0f);
     CHECK(!wsmod_reach_is_near(&reach, &views, &body));
 }
 
@@ -111,12 +126,14 @@ static void test_surely() {
             const WSModBody body = body_at(x, 0.0f, radius);
             const float surely = wsmod_reach_surely(&reach, &views, &body);
             partly += surely > 0.0f && surely < 1.0f;
-            CHECK(surely <= wsmod_reach_solid(&reach, &views, &body));
+            const float alone = wsmod_reach_solid(&reach, &views, &body, &body);
+            CHECK(surely <= alone);
+            CHECK(!wsmod_reach_is_too_small(&reach, &views, &body) || alone == 0.0f);
             for (float larger = 1.01f; larger < 3.0f; larger += 0.2f) {
                 const WSModBody whole = body_at(x + radius * (0.99f + larger), 0.0f, radius * larger);
-                const float solid = wsmod_reach_solid(&reach, &views, &whole);
+                const float solid = wsmod_reach_solid(&reach, &views, &body, &whole);
                 CHECK(!wsmod_reach_is_part(&body, &whole) || surely <= solid);
-                later += solid < wsmod_reach_solid(&reach, &views, &body);
+                later += solid < alone;
             }
         }
     }
@@ -137,7 +154,8 @@ static void test_coming() {
     }
     const WSModReach reach = {.view_m = 600.0f, .per_radius = 100.0f};
     const WSModBody body = body_at(views.now.eye[0] + 490.0f, 0.0f, 5.0f); // 20 m in that time, 10 of them in reach
-    CHECK(fabsf(wsmod_reach_solid(&reach, &views, &body) - 0.5f) < 0.01f);
+    CHECK(fabsf(wsmod_reach_solid(&reach, &views, &body, &body) - 0.5f) < 0.01f);
+    CHECK(!wsmod_reach_is_too_small(&reach, &views, &body));
 }
 
 int main() {
