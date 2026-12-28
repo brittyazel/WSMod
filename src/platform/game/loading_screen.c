@@ -6,6 +6,7 @@
 #include "loading_screen.h"
 
 #include "image.h"
+#include "time_limit.h"
 
 #include "../clock.h"
 #include "../hook.h"
@@ -26,27 +27,12 @@ typedef uint64_t StepScreen(uint8_t* screen, float first, float second);
 static constexpr uint32_t STEP_SCREEN_RVA = 0x344d0;
 #define STEP_SCREEN_START "48 8B C4 53 55 41 54 48 83 EC 60 0F 29 70 C8 0F 29 78 B8 48 8B E9"
 
-/// FUN_14001c520: tells how much is left of a time, which is what the screen asks of its least one.
-static constexpr uint32_t TIME_LEFT_RVA = 0x1c520;
-#define TIME_LEFT_START "40 53 48 83 EC 20 83 39 00 48 8B D9 7D 09 83 C8 FF"
-
-/// What the times of the game's are counted from, in ticks.
-static constexpr uint32_t FIRST_TICK_RVA = 0xc87988;
-
 /// Whether a screen has gone over into the world (not 0), and its least time.
 static constexpr size_t SCREEN_DONE = 0x50;
 static constexpr size_t SCREEN_LEAST_TIME = 0x68;
 
-/// A time of the game's.
-typedef struct {
-    uint32_t ms; ///< How long; 0: it is over.
-    uint32_t unused;
-    int64_t from; ///< In ticks.
-} GameTime;
-static_assert(sizeof(GameTime) == 16 && offsetof(GameTime, from) == 8);
-
 /// How much longer the screen's time is made each frame.
-static constexpr uint32_t MORE_MS = 1000;
+static constexpr int32_t MORE_MS = 1000;
 /// A step that comes this long after the last is another screen's: it can have the same place in memory. While the
 /// screen is kept only one that comes later than it could be kept for: a frame of a loading screen can take seconds.
 static constexpr double SAME_SCREEN_MS = 2000.0;
@@ -69,7 +55,7 @@ static double g_last_ms;
 static bool g_waiting;
 static bool g_over; ///< This one is not kept again.
 static double g_since_ms; ///< When it was first kept.
-static GameTime g_own; ///< The time it had.
+static WSModGameTimeLimit g_own; ///< The time it had.
 
 /// Asks every feature: each may go on by being asked.
 ///
@@ -135,7 +121,7 @@ static uint64_t step_screen_detour(uint8_t* screen, const float first, const flo
             g_since_ms = now_ms;
             memcpy(&g_own, screen + SCREEN_LEAST_TIME, sizeof g_own);
         }
-        const GameTime longer = {.ms = MORE_MS, .from = ticks - *g_first_tick};
+        const WSModGameTimeLimit longer = {.ms = MORE_MS, .from = ticks - *g_first_tick};
         memcpy(screen + SCREEN_LEAST_TIME, &longer, sizeof longer);
     }
     else if (g_waiting) {
@@ -154,9 +140,9 @@ static bool install_hook() {
     if (g_real_step_screen) {
         return true;
     }
-    g_first_tick = wsmod_game_image_rva_to_ptr(FIRST_TICK_RVA, sizeof *g_first_tick);
+    g_first_tick = wsmod_game_image_rva_to_ptr(WSMOD_FIRST_TICK_RVA, sizeof *g_first_tick);
     if (!g_first_tick || !wsmod_game_image_matches_pattern(STEP_SCREEN_RVA, STEP_SCREEN_START) ||
-        !wsmod_game_image_matches_pattern(TIME_LEFT_RVA, TIME_LEFT_START)) {
+        !wsmod_game_image_matches_pattern(WSMOD_TIME_LEFT_RVA, WSMOD_TIME_LEFT_START)) {
         wsmod_log("game/loading_screen: the loading screen is not the build this knows: it does not wait");
         return false;
     }

@@ -14,6 +14,7 @@
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/game/job_layout.h"
+#include "platform/game/time_limit.h"
 #include "platform/hook.h"
 #include "platform/log.h"
 #include "platform/process.h"
@@ -31,7 +32,6 @@ static constexpr uint32_t MAKE_FUNCTION_JOB_RVA = 0x19dca0;
 static constexpr uint32_t MAKE_OBJECT_JOB_RVA = 0x19e010;
 static constexpr uint32_t REPORT_RESULT_RVA = 0x19e200;
 static constexpr uint32_t LOADER_READ_HEADER_RVA = 0x2aee80;
-static constexpr uint32_t BUDGET_LEFT_RVA = 0x01c520;
 static constexpr uint32_t HEADER_JOB_RVA = 0x2af030;
 static constexpr uint32_t DECODE_JOB_RVA = 0x2affc0;
 static constexpr uint32_t OTHER_JOB_RVA = 0x300000; ///< not a texture load's
@@ -128,13 +128,13 @@ static void game_report(void* job, [[maybe_unused]] const uint32_t hr, [[maybe_u
     atomic_fetch_add(&g_game_reports, 1);
 }
 
-/// FUN_14001c520: this budget is only its count: no limit when negative, else used up by the first wait.
-static int32_t budget_left(int32_t* budget) {
-    const int32_t left = *budget;
+/// FUN_14001c520: this limit is only its count: no limit when negative, else used up by the first wait.
+static int32_t time_left(WSModGameTimeLimit* limit) {
+    const int32_t left = limit->ms;
     if (left < 0) {
         return -1;
     }
-    *budget = 0;
+    limit->ms = 0;
     return left;
 }
 
@@ -331,7 +331,7 @@ static void put_function(const uint32_t rva, const void* function) {
 static void make_image() {
     g_image = VirtualAlloc(nullptr, IMAGE_SIZE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     CHECK(g_image != nullptr);
-    put_function(BUDGET_LEFT_RVA, (const void*)budget_left);
+    put_function(WSMOD_TIME_LEFT_RVA, (const void*)time_left);
     put_function(HEADER_JOB_RVA, (const void*)header_work);
     put_function(DECODE_JOB_RVA, (const void*)decode_work);
     memcpy(g_image + MAKE_TEXTURE_WORK_VTABLE_RVA, WORK_METHODS, sizeof WORK_METHODS);
@@ -368,10 +368,11 @@ static void loader_init(Loader* loader) {
 /// @param job  A light job.
 /// @param ms   The budget: 0 only looks, negative has no limit.
 /// @return Whether it is done.
-static bool wait_for(void* job, int32_t ms) {
+static bool wait_for(void* job, const int32_t ms) {
+    WSModGameTimeLimit limit = {.ms = ms};
     WSModLightJob* light = job;
     CHECK(wsmod_light_job_is(light));
-    return ((uint32_t (*)(WSModLightJob*, int32_t*))light->vtable[4])(light, &ms) != 0;
+    return ((uint32_t (*)(WSModLightJob*, WSModGameTimeLimit*))light->vtable[4])(light, &limit) != 0;
 }
 
 /// Lets go of a light job: its slot 1.

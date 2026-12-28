@@ -9,6 +9,7 @@
 
 #include "../../platform/game/image.h"
 #include "../../platform/game/job_layout.h"
+#include "../../platform/game/time_limit.h"
 #include "../../platform/log.h"
 
 #include <windows.h>
@@ -18,10 +19,6 @@
 #include <stdint.h>
 #include <string.h>
 
-/// FUN_14001c520, the game's budget helper (build 16042).
-static constexpr uint32_t BUDGET_LEFT_RVA = 0x01c520;
-#define BUDGET_LEFT_START "40 53 48 83 EC 20 83 39 00 48 8B D9 7D 09 83 C8 FF"
-
 /// A thread's record in the job system's thread-local slot, as the game's workers keep it.
 typedef struct {
     uint32_t helps; ///< 0x00 1 = a worker that helps run jobs while it waits (never, here)
@@ -29,20 +26,13 @@ typedef struct {
     void* current_job; ///< 0x08 the job whose work is running (the texture work reads its +0x60)
 } ThreadRecord;
 
-/// The game's budget helper (FUN_14001c520): how long a wait with a game budget (milliseconds at +0, the start's
-/// performance-counter time at +8) may still last. It marks a used-up budget used up (0 at +0).
-///
-/// @param budget  The budget.
-/// @return -1 for no limit, 0 when used up, else the milliseconds left.
-typedef int32_t BudgetLeft(void* budget);
-
 /// WaitOnAddress, looked up at start-up.
 typedef BOOL WINAPI WaitOnAddressFunction(volatile void* address, void* compare, SIZE_T size, DWORD timeout_ms);
 
 /// WakeByAddressAll, looked up at start-up.
 typedef void WINAPI WakeByAddressAllFunction(void* address);
 
-static BudgetLeft* g_budget_left;
+static WSModGameTimeLeft* g_time_left;
 static WaitOnAddressFunction* g_wait_on_address;
 static WakeByAddressAllFunction* g_wake_by_address_all;
 static uint8_t* const* g_job_system;
@@ -149,12 +139,12 @@ static uint32_t host_thread_id() {
     return GetCurrentThreadId();
 }
 
-/// The time left of a game wait budget, by the game's own helper.
+/// What is left of a time limit, by the game's own function.
 ///
-/// @param budget  The budget.
+/// @param limit  The limit.
 /// @return -1 for no limit, 0 when used up, else milliseconds.
-static int32_t host_remaining_ms(void* budget) {
-    return g_budget_left(budget);
+static int32_t host_remaining_ms(WSModGameTimeLimit* limit) {
+    return g_time_left(limit);
 }
 
 /// Logs, once per slot, that the game called a light job's slot it was not expected to.
@@ -243,9 +233,10 @@ static bool find_address_waits() {
     return false;
 }
 
-/// Checks the budget helper's bytes and finds it, the job system and the two waiting functions.
+/// Checks the bytes of the function that tells the time left, then finds it, the job system and the two waiting
+/// functions.
 bool wsmod_job_pool_find() {
-    if (!wsmod_game_image_matches_pattern(BUDGET_LEFT_RVA, BUDGET_LEFT_START)) {
+    if (!wsmod_game_image_matches_pattern(WSMOD_TIME_LEFT_RVA, WSMOD_TIME_LEFT_START)) {
         wsmod_log("texture_jobs: the game's job code is not the build this knows, nothing changed");
         return false;
     }
@@ -254,8 +245,8 @@ bool wsmod_job_pool_find() {
         return false;
     }
     g_job_system = wsmod_game_image_rva_to_ptr(WSMOD_JOB_SYSTEM_POINTER_RVA, sizeof(void*));
-    g_budget_left = wsmod_game_image_rva_to_ptr(BUDGET_LEFT_RVA, 1);
-    if (g_job_system == nullptr || g_budget_left == nullptr) {
+    g_time_left = wsmod_game_image_rva_to_ptr(WSMOD_TIME_LEFT_RVA, 1);
+    if (g_job_system == nullptr || g_time_left == nullptr) {
         wsmod_log("texture_jobs: the job system is not in the game's image, nothing changed");
         return false;
     }

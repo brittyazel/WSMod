@@ -5,7 +5,7 @@
 // making), each through the job system's one global lock (docs/texture-jobs.md). A light job stands in for one:
 // it has the game job's layout where the game's code reads a field directly (the results at +0x10/+0x14/+0x18, the
 // state at +0x28, the job it depends on at +0x60) and a vtable of its own whose slots answer the calls the game's
-// code makes (0 add a reference, 1 release, 2 results count, 3 state, 4 wait with a budget, 5 a result's hr, 13
+// code makes (0 add a reference, 1 release, 2 results count, 3 state, 4 wait within a time limit, 5 a result's hr, 13
 // cancel). Every other slot tells the host (it should never be called) and does nothing.
 //
 // Two kinds, as the game's: a function job runs `hr = function(context)` (the game's call type 2) on a host thread
@@ -26,6 +26,7 @@
 #define WSMOD_LIGHT_JOB_H
 
 #include "../../platform/game/job_layout.h"
+#include "../../platform/game/time_limit.h"
 
 #include <stdatomic.h>
 #include <stddef.h>
@@ -123,8 +124,8 @@ typedef struct {
     void (*wake)(_Atomic uint32_t* address);
     /// The calling thread's id.
     uint32_t (*thread_id)();
-    /// The milliseconds left of a game wait budget: -1 no limit, 0 used up.
-    int32_t (*remaining_ms)(void* budget);
+    /// The milliseconds left of a time limit: -1 no limit, 0 used up.
+    int32_t (*remaining_ms)(WSModGameTimeLimit* limit);
     /// A slot the game was not expected to call was called on a light job (slot number, the caller's address).
     void (*unexpected)(int slot, void* caller);
     /// The host's clock in milliseconds (for made_ms), or nullptr when the host does not track live jobs.

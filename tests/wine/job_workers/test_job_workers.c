@@ -14,6 +14,7 @@
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/game/job_layout.h"
+#include "platform/game/time_limit.h"
 #include "platform/hook.h"
 #include "platform/log.h"
 #include "platform/memory.h"
@@ -69,7 +70,7 @@ static constexpr size_t HANDOFF_AT = 16;
 
 typedef uint32_t SizePool(uint32_t logical_cpus);
 typedef uint8_t* HandOff(uint8_t* traversal);
-typedef uint64_t WorkerJobWait(uint8_t* job, uint32_t* budget);
+typedef uint64_t WorkerJobWait(uint8_t* job, WSModGameTimeLimit* limit);
 
 static uint8_t* g_code; ///< A page that can run: LIMIT_CODE, and HANDOFF_CODE at 0x100.
 static WorkerJobWait* g_detour; ///< What the feature hooked the wait with.
@@ -191,7 +192,7 @@ static void run([[maybe_unused]] const uint32_t unused, void* record, uint8_t* j
     if (g_waits_inside > 0) {
         g_waits_inside--;
         set_number(g_job + WSMOD_JOB_STATE, WSMOD_JOB_QUEUED);
-        uint32_t no_limit = UINT32_MAX;
+        WSModGameTimeLimit no_limit = {.ms = -1};
         (void)g_detour(g_job, &no_limit);
     }
     const uint32_t left = number_at(job + 0x14) - 1;
@@ -202,7 +203,7 @@ static void run([[maybe_unused]] const uint32_t unused, void* record, uint8_t* j
 }
 
 /// FUN_1401c7b70: only noted.
-static uint64_t real_wait([[maybe_unused]] uint8_t* job, [[maybe_unused]] uint32_t* budget) {
+static uint64_t real_wait([[maybe_unused]] uint8_t* job, [[maybe_unused]] WSModGameTimeLimit* limit) {
     note('w');
     return 7;
 }
@@ -406,12 +407,11 @@ static const uint8_t* current_job() {
 
 /// Waits for g_job through the hook.
 ///
-/// @param milliseconds  The budget; negative: no limit.
+/// @param milliseconds  The limit; negative: no limit.
 /// @return What happened, in order.
 static const char* wait_for_job(const int32_t milliseconds) {
-    uint32_t budget;
-    memcpy(&budget, &milliseconds, sizeof budget);
-    CHECK(g_detour(g_job, &budget) == 7); // the game's own answer
+    WSModGameTimeLimit limit = {.ms = milliseconds};
+    CHECK(g_detour(g_job, &limit) == 7); // the game's own answer
     CHECK(g_lock_depth == 0);
     return g_order;
 }

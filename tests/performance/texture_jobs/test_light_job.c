@@ -146,10 +146,10 @@ static uint32_t fake_thread_id() {
 /// The test's budget is just the 32-bit count: negative = no limit (-1); else the count the first time, then 0 (used
 /// up), as the game's helper zeroes a budget that has run out.
 ///
-/// @param budget  The count.
+/// @param limit  The limit: only its count.
 /// @return The milliseconds left.
-static int32_t fake_remaining_ms(void* budget) {
-    int32_t* ms = budget;
+static int32_t fake_remaining_ms(WSModGameTimeLimit* limit) {
+    int32_t* ms = &limit->ms;
     if (*ms < 0) {
         return -1;
     }
@@ -296,7 +296,7 @@ static void work_init(FakeWork* work, const WorkMode mode) {
 // ---- calling a light job's slots as the game does ---------------------------------------------------------------
 
 typedef uint32_t SlotNoArgument(WSModLightJob* job);
-typedef uint32_t SlotWait(WSModLightJob* job, void* budget);
+typedef uint32_t SlotWait(WSModLightJob* job, WSModGameTimeLimit* limit);
 typedef uint32_t SlotResult(WSModLightJob* job, uint32_t index);
 typedef void SlotCancel(WSModLightJob* job);
 
@@ -313,8 +313,9 @@ static uint32_t state_of(WSModLightJob* job) {
 /// @param job  The job.
 /// @param ms   The budget: 0 only looks, negative has no limit.
 /// @return 1 when done.
-static uint32_t wait_for(WSModLightJob* job, int32_t ms) {
-    return ((SlotWait*)job->vtable[4])(job, &ms);
+static uint32_t wait_for(WSModLightJob* job, const int32_t ms) {
+    WSModGameTimeLimit limit = {.ms = ms};
+    return ((SlotWait*)job->vtable[4])(job, &limit);
 }
 
 /// Calls slot 5.

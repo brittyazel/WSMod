@@ -11,6 +11,7 @@
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/job_layout.h"
+#include "../../platform/game/time_limit.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 #include "../../utils/fields.h"
@@ -21,7 +22,7 @@
 #include <string.h>
 
 /// The game's functions this uses (build 16042), each checked by its first bytes.
-static constexpr uint32_t WORKER_JOB_WAIT_RVA = 0x1c7b70; ///< FUN_1401c7b70(job, budget): a workers' job's wait
+static constexpr uint32_t WORKER_JOB_WAIT_RVA = 0x1c7b70; ///< FUN_1401c7b70(job, limit): a workers' job's wait
 static constexpr uint8_t WORKER_JOB_WAIT_BYTES[] = {
         0x40, 0x53, 0x55, 0x56, 0x41, 0x54, 0x41, 0x56, 0x48, 0x83, 0xec, 0x60, 0x48, 0x8b, 0x05, 0xd5,
     };
@@ -48,13 +49,12 @@ static constexpr size_t JOB_TAKEN = 0x9c; ///< uint32: instances taken so far
 /// How deep the main thread may help: a job it runs may itself wait for another.
 static constexpr int MAX_DEPTH = 4;
 
-/// FUN_1401c7b70: waits for `job`, one that the workers run, within `budget` (a game budget; its milliseconds negative:
-/// no limit).
+/// FUN_1401c7b70: waits for `job`, one that the workers run, within a time limit.
 ///
-/// @param job     The job.
-/// @param budget  The budget.
+/// @param job    The job.
+/// @param limit  The limit.
 /// @return Nonzero when the job is done.
-typedef uint64_t WorkerJobWait(uint8_t* job, uint32_t* budget);
+typedef uint64_t WorkerJobWait(uint8_t* job, WSModGameTimeLimit* limit);
 /// FUN_1401d76e0: the job whose next instance is to be taken: the current one, or the first of the highest queue, which
 /// it takes off the queue and makes current, and running.
 ///
@@ -191,12 +191,12 @@ static void help(uint8_t* job) {
 /// Replacement for the workers' jobs' wait FUN_1401c7b70 (see WorkerJobWait): on the main thread, for a wait with
 /// no time limit on a job still queued, helps first (help); then the game's wait.
 ///
-/// @param job     The job.
-/// @param budget  The game budget.
+/// @param job    The job.
+/// @param limit  How long it may take.
 /// @return What the game's wait returns.
-static uint64_t worker_job_wait_detour(uint8_t* job, uint32_t* budget) {
+static uint64_t worker_job_wait_detour(uint8_t* job, WSModGameTimeLimit* limit) {
     if (GetCurrentThreadId() != g_main_thread) {
-        return g_real_wait(job, budget);
+        return g_real_wait(job, limit);
     }
     const uint64_t now = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now)) {
@@ -205,14 +205,12 @@ static uint64_t worker_job_wait_detour(uint8_t* job, uint32_t* budget) {
                                          : "the main thread runs the jobs it waits for again");
     }
     wsmod_work_log_tick();
-    int32_t milliseconds;
-    memcpy(&milliseconds, budget, sizeof milliseconds);
-    if (!g_off_switch.on && milliseconds < 0 && g_depth < MAX_DEPTH && job_state(job) == WSMOD_JOB_QUEUED) {
+    if (!g_off_switch.on && limit->ms < 0 && g_depth < MAX_DEPTH && job_state(job) == WSMOD_JOB_QUEUED) {
         g_depth++;
         help(job);
         g_depth--;
     }
-    return g_real_wait(job, budget);
+    return g_real_wait(job, limit);
 }
 
 /// Checks the bytes of every function used, finds them and the job system, notes the main thread and hooks the wait.

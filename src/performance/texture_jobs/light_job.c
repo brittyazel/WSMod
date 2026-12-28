@@ -238,13 +238,13 @@ static uint32_t slot_state(WSModLightJob* job) {
     return atomic_load(&job->state);
 }
 
-/// Slot 4: waits for the job within a game budget (FUN_1401c6420's contract): 1 once done, or when the calling
-/// thread is the one running it; 0 if the budget is 0 or runs out first.
+/// Slot 4: waits for the job within a time limit (FUN_1401c6420's contract): 1 once done, or when the calling
+/// thread is the one running it; 0 if the limit is 0 or runs out first.
 ///
-/// @param job     The job.
-/// @param budget  The game's budget: a 32-bit millisecond count (0 = only look, negative = no limit) and a start time.
+/// @param job    The job.
+/// @param limit  The game's limit.
 /// @return 1 or 0.
-static uint32_t slot_wait(WSModLightJob* job, void* budget) {
+static uint32_t slot_wait(WSModLightJob* job, WSModGameTimeLimit* limit) {
     if (atomic_load(&job->state) == WSMOD_LIGHT_JOB_DONE) {
         return 1;
     }
@@ -252,11 +252,11 @@ static uint32_t slot_wait(WSModLightJob* job, void* budget) {
     if (atomic_load(&job->running_thread) == thread) {
         return 1;
     }
-    if (budget == nullptr || *(const int32_t*)budget == 0) {
+    if (limit == nullptr || limit->ms == 0) {
         return 0;
     }
     for (;;) {
-        const int32_t remaining = g_host->remaining_ms(budget);
+        const int32_t remaining = g_host->remaining_ms(limit);
         const uint32_t seen = atomic_load(&job->state);
         if (seen == WSMOD_LIGHT_JOB_DONE) {
             return 1;

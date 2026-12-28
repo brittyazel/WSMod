@@ -99,8 +99,6 @@ logs any that is older than ten seconds: one that never ended would keep the gam
 - What it does for the frame rate on Windows. It has been played with there and ran without trouble, before the switch
   and the hooks as they are here (from 2026-12-27 on), but was not measured.
 - What it is worth in a burst of loads, and on a processor with fewer cores.
-- How often a second loader runs. `C_140b61b40` (its start `FUN_140298b30`, its readiness check `FUN_14029b430`) is
-  built like the texture loader and shares its limit of loads under way, but its jobs are still the game's.
 
 `WaitOnAddress` needs Windows 8. Without it the feature says so and does nothing.
 
@@ -147,6 +145,17 @@ Other formats (`.dds`, `.tga`, ...) go straight to step 5 with `FUN_1402b0970`. 
 `*DAT_140c63750`). A load over the limit is parked (loader `+0x0c`), and only its readiness check begins it, when it
 asks and there is room again, on the thread that asks and under the loader lock `DAT_140c79b50` (loader `+0x10` is 1
 meanwhile). What begins there is the header read; the file is open already.
+
+### What is like it, and is left alone
+
+- `C_140b61b40` (its start `FUN_140298b30`, its readiness check `FUN_14029b430`) is the texture loader of the game's
+  Direct3D 9 renderer. Every way to it from a renderer begins in that one's method table (`0x140b60e70`), and the game
+  runs on the Direct3D 11 one (`0x140b61270`). So it never runs.
+- `FUN_14029b9f0` reads only a texture's header, for its size and how many levels it has. Both renderers ask for that
+  when they first meet a file (the Direct3D 11 one in `FUN_14027af80`), and keep the answer for as long as something
+  uses it. It is one read and one function job (`FUN_14029bf30`), and these are the game's. How many there are was not
+  counted. In four minutes in and out of a city (2026-12-22) 40,348 loads were of 6,243 files, so if each file was asked
+  for once that is about 54 jobs a second, against some 870 that `texture_jobs` keeps off the lock.
 
 ### Who calls what on the texture jobs
 

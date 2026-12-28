@@ -10,6 +10,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/game/image.h"
+#include "../../platform/game/time_limit.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
 
@@ -113,13 +114,13 @@ typedef void* TextureSampler(void* texture);
 typedef void* ShaderLayout(void* shaders, uint32_t variant, int32_t format);
 /// A shader set's shader `variant`.
 typedef void* ShaderVariant(void* shaders, uint32_t variant);
-/// A resource's resolve (slot 4). `context` is the budget the game's getters pass (ResolveBudget), which
+/// A resource's resolve (slot 4). `context` is the time limit the game's getters pass, which
 /// each resolve hands to the resource's loader.
 typedef uint64_t Resolve(void* resource, void* context);
 /// A texture handle's texture getter (slot 7).
 typedef void* HandleTexture(void* handle);
-/// A shader set's resolve (slot 4). `budget` is what the game's binds pass: how long the job may be waited for.
-typedef uint64_t ShaderResolve(void* set, void* budget);
+/// A shader set's resolve (slot 4). `limit` is what the game's binds pass: how long the job may be waited for.
+typedef uint64_t ShaderResolve(void* set, WSModGameTimeLimit* limit);
 
 // declared through the types, so the compiler checks that the detours match the functions they replace
 static TextureView view_0_detour;
@@ -265,27 +266,16 @@ static atomic_ullong g_left_no_room;
 static uint64_t g_left_resources; ///< This and the next: the thread that renders only.
 static uint64_t g_left_finished;
 
-/// The resolves' time budget (the game passes one along): milliseconds to wait at most, then the counter's ticks
-/// when it was given. 0 ms: do what can be done now, then answer.
-typedef struct {
-    uint32_t wait_ms;
-    uint32_t unused;
-    int64_t since;
-} ResolveBudget;
-
 /// Leaves a resolve to the thread that renders, and counts it.
 ///
 /// @param index     Which resolve (an index into RESOLVE_RVAS).
 /// @param resource  The resource it was called on: its load is waiting.
-/// @param context   What the game's getter passed: its budget, which the loader reads while the load is unfinished.
+/// @param context   What the game's getter passed: its time limit.
 static void leave_to_renderer(const size_t index, void* resource, const void* context) {
     atomic_fetch_add_explicit(&g_left_asked, 1, memory_order_relaxed);
-    if (context) {
-        int32_t wait_ms;
-        memcpy(&wait_ms, context, sizeof wait_ms);
-        if (wait_ms < 0) {
-            atomic_fetch_add_explicit(&g_left_no_limit, 1, memory_order_relaxed);
-        }
+    const WSModGameTimeLimit* limit = context;
+    if (limit && limit->ms < 0) {
+        atomic_fetch_add_explicit(&g_left_no_limit, 1, memory_order_relaxed);
     }
     if (wsmod_left_loads_add(&g_left, resource, index) != WSMOD_LEFT_LOAD_NO_ROOM) {
         return;
@@ -583,7 +573,7 @@ static void* handle_texture_detour(void* handle) {
 typedef struct {
     size_t index; ///< Which one (an index into SHADER_RESOLVE_RVAS).
     void* set;
-    void* budget;
+    WSModGameTimeLimit* limit;
     uint64_t result;
 } ShaderHandoff;
 
@@ -593,7 +583,7 @@ typedef struct {
 /// @param context  The ShaderHandoff: receives the result.
 static void run_shader_resolve(void* context) {
     ShaderHandoff* handoff = context;
-    handoff->result = g_real_shader_resolves[handoff->index](handoff->set, handoff->budget);
+    handoff->result = g_real_shader_resolves[handoff->index](handoff->set, handoff->limit);
 }
 
 /// A shader set's resolve: when its file is still loading and this is a recording thread, handed to the thread that
@@ -601,19 +591,19 @@ static void run_shader_resolve(void* context) {
 ///
 /// @param index   Which shader resolve (an index into SHADER_RESOLVE_RVAS).
 /// @param set     The shader set.
-/// @param budget  What the game's bind passed: how long the load job may be waited for.
+/// @param limit  What the game's bind passed: how long the load job may be waited for.
 /// @return The game's resolve's result.
-static uint64_t shader_resolve(const size_t index, void* set, void* budget) {
+static uint64_t shader_resolve(const size_t index, void* set, WSModGameTimeLimit* limit) {
     const bool loading = read_pointer(set, SHADER_RESOLVE_PENDING[index]) != nullptr;
     const bool holding = atomic_load_explicit(&g_owner, memory_order_relaxed) == GetCurrentThreadId();
     if (!loading || !g_pool || holding || !on_recording_thread()) {
-        return g_real_shader_resolves[index](set, budget);
+        return g_real_shader_resolves[index](set, limit);
     }
     if (!atomic_exchange(&g_said_handed, true)) {
         wsmod_log("parallel_draws: a shader still loading was bound on a recording thread; the thread that renders "
             "waits for it (logged once)");
     }
-    ShaderHandoff handoff = {.index = index, .set = set, .budget = budget, .result = 0};
+    ShaderHandoff handoff = {.index = index, .set = set, .limit = limit, .result = 0};
     wsmod_worker_pool_hand_to_caller(g_pool, run_shader_resolve, &handoff);
     return handoff.result;
 }
@@ -621,30 +611,30 @@ static uint64_t shader_resolve(const size_t index, void* set, void* budget) {
 /// Replacement for the shader set resolve FUN_1402962d0: shader_resolve.
 ///
 /// @param set     The shader set.
-/// @param budget  What the game's bind passed.
+/// @param limit  What the game's bind passed.
 /// @return The resolve's result.
-static uint64_t shader_resolve_0_detour(void* set, void* budget) {
-    return shader_resolve(0, set, budget);
+static uint64_t shader_resolve_0_detour(void* set, WSModGameTimeLimit* limit) {
+    return shader_resolve(0, set, limit);
 }
 
 /// Replacement for the shader set resolve FUN_1402ab7c0: shader_resolve.
 ///
 /// @param set     The shader set.
-/// @param budget  What the game's bind passed.
+/// @param limit  What the game's bind passed.
 /// @return The resolve's result.
-static uint64_t shader_resolve_1_detour(void* set, void* budget) {
-    return shader_resolve(1, set, budget);
+static uint64_t shader_resolve_1_detour(void* set, WSModGameTimeLimit* limit) {
+    return shader_resolve(1, set, limit);
 }
 
-/// Runs the game's resolve with a 0 ms budget on a resource that was left, if its load is still waiting.
+/// Runs the game's resolve with a time limit of 0 ms on a resource that was left, if its load is still waiting.
 ///
 /// @param resource  The resource.
 /// @param index     Its resolve (an index into RESOLVE_RVAS).
 static void finish_left(void* resource, const size_t index) {
     g_left_resources++;
     if (read_pointer(resource, RESOLVE_PENDING[index]) != nullptr) {
-        ResolveBudget budget = {.wait_ms = 0, .since = wsmod_clock_ticks()};
-        (void)g_real_resolves[index](resource, &budget);
+        WSModGameTimeLimit only_look = {.ms = 0};
+        (void)g_real_resolves[index](resource, &only_look);
     }
     if (read_pointer(resource, RESOLVE_PENDING[index]) == nullptr) {
         g_left_finished++;
