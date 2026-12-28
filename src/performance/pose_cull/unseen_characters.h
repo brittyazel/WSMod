@@ -1,4 +1,4 @@
-// unseen_characters - leaves out the poses of characters that are out of view and whose shadows cannot show
+// unseen_characters - leaves out characters that are out of view, and whose shadows cannot show
 //
 // The game works out the pose of every character within a distance, in view or not, and of every one the shadow map
 // draws, which covers far more ground than the camera sees. The light has one direction for a map, so where a shadow
@@ -6,6 +6,10 @@
 // stay farther from it than shadows show, is taken off the shadow map's list and, from the next frame on, left out of
 // the early queue by distance. (One in view but far off is among them: only its shadow is left out, for the reason
 // below.)
+//
+// For the camera the game lists characters by a box with room for all their animations, 20 m across for a man. One
+// whose own box (wsmod_character_box) is beside the camera's view is taken off that list too, and is then as one the
+// game itself found out of view.
 //
 // Nothing is ever drawn with an old pose: the game queues every character it lists for a view again, after the camera
 // is set, so one that comes into view (or whose shadow does) has its pose worked out in that frame whatever was left

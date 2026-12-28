@@ -111,6 +111,12 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 8;
 ///         reason is in the log; the game is untouched.
 [[nodiscard]] bool wsmod_scene_view_handle_boxes(const WSModBoxHandler* handler);
 
+/// Call from a feature's apply to tell the box test of the scenery (FUN_1403640d0's: buildings' props, trees, all that
+/// stands about) from the others: for WSModBoxHandler's `returns_to`.
+///
+/// @return Where the game's call returns to; 0 if its code is not known.
+[[nodiscard]] uintptr_t wsmod_scene_view_props_test();
+
 /// Call from a feature's apply to answer wsmod_scene_view_box_hidden for all. One feature can.
 ///
 /// @param hidden  The function to ask.
@@ -193,5 +199,12 @@ void wsmod_scene_view_set_to_sun(const float* to_sun);
 /// @param scene  The scene.
 /// @return What it is drawn for (valid while the thread works for the view), or nullptr if it is not.
 [[nodiscard]] const WSModShadowCamera* wsmod_scene_view_shadow_camera(const uint8_t* scene);
+
+/// Call, on any thread working for a scene's view, to learn whether that view is what the player's camera sees of the
+/// world. The scene's matrix to clip space is the camera's then.
+///
+/// @param scene  The scene.
+/// @return True if it is.
+[[nodiscard]] bool wsmod_scene_view_is_camera(const uint8_t* scene);
 
 #endif

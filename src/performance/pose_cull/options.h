@@ -25,11 +25,12 @@ typedef struct {
 #define WSMOD_POSE_CULL_DESCRIPTION \
     "# Experimental, on by default. The game works out the poses of many characters that nothing on screen will\n" \
     "# show: some only to tell how far away they are, others out of view with their shadows. This leaves those\n" \
-    "# out, and the shadows with them, works the faces of characters far off out only now and then, and does not\n" \
-    "# look for the ground under a character again while it hardly moves. While the game runs, creating the file\n" \
-    "# wsmod\\skip_distance_poses_off, wsmod\\skip_unseen_off, wsmod\\skip_far_faces_off or\n" \
-    "# wsmod\\reuse_ground_off in the game folder turns the first, the second, the third or the fourth off, to\n" \
-    "# compare (deleting it turns it back on).\n"
+    "# out, and out of the sun's shadow map the characters and things whose shadows cannot be seen. It works the\n" \
+    "# faces of characters far off out only now and then, and does not look for the ground under a character\n" \
+    "# again while it hardly moves. While the game runs, creating a file in the game folder turns a part off, to\n" \
+    "# compare (deleting it turns it back on): wsmod\\skip_distance_poses_off the poses for distances,\n" \
+    "# wsmod\\skip_unseen_off the characters out of view, wsmod\\skip_unseen_shadows_off the shadows of things,\n" \
+    "# wsmod\\skip_far_faces_off the faces and wsmod\\reuse_ground_off the ground.\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS \

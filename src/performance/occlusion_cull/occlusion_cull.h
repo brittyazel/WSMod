@@ -18,9 +18,8 @@
 //   against the map, and a hidden one answered 0. Meanwhile distance_render and lod ask the same of what they draw
 //   (wsmod_scene_view_box_hidden). The shadow map (the same scene, from the light: FUN_140361040) is never tested
 //   against it, so what is culled still casts its shadow.
-// Characters are listed apart from props, and hide_characters leaves the hidden ones, and those beside the view, off
-// their list (hidden_characters). Out of the shadow map it leaves the props that are out of the camera's view with
-// their shadows (unseen_props).
+// Characters are listed apart from props, and hide_characters leaves the hidden ones off their list
+// (hidden_characters). What is out of view, and what casts no shadow that shows, is pose_cull's.
 // Every doubt counts as seen: no perspective camera, no depth grid or one more than 200 ms old (grid_age, which has it
 // logged when that goes on), a box reaching the camera, part of a box over the sky or over a cell nothing landed in.
 // Something that comes out from behind a moving thing (a character walking past) can show a few frames late: as many

@@ -24,7 +24,6 @@
 #include "occlusion_map.h"
 #include "options.h"
 #include "scene_depth.h"
-#include "unseen_props.h"
 
 #include "../../platform/clock.h"
 #include "../../platform/com.h"
@@ -49,9 +48,6 @@ static constexpr uint32_t MAIN_VIEW_RVA = 0x35fc90;
 static constexpr uint8_t MAIN_VIEW_BYTES[] = {
         0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x20, 0xc7, 0x81, 0x18, 0x18, 0x00, 0x00,
     };
-/// The prop list's call of the box test (FUN_1403640d0): `call FUN_14035bdf0; test eax, eax`.
-static constexpr uint32_t PROPS_CALL_RVA = 0x3642b7;
-static constexpr uint8_t PROPS_CALL_BYTES[] = {0xe8, 0x34, 0x7b, 0xff, 0xff, 0x85, 0xc0};
 /// The terrain tiles' call of it (FUN_1403613f0), just before each tile is drawn.
 static constexpr uint32_t TERRAIN_CALL_RVA = 0x36173b;
 static constexpr uint8_t TERRAIN_CALL_BYTES[] = {0xe8, 0xb0, 0xa6, 0xff, 0xff, 0x85, 0xc0};
@@ -205,8 +201,7 @@ static bool box_hidden(const uint8_t* scene, const float min[3], const float max
 }
 
 /// The box test's handler (game/scene_view): leaves out a box the game keeps, from an allowed call while the map is
-/// up, that the map says is hidden, while culling is on; and in the shadow map's view, a prop that cannot show
-/// (unseen_props). Counted for the log with debug_log_counts.
+/// up, that the map says is hidden, while culling is on. Counted for the log with debug_log_counts.
 ///
 /// @param context     Unused.
 /// @param scene       The scene.
@@ -216,12 +211,6 @@ static bool box_hidden(const uint8_t* scene, const float min[3], const float max
 /// @return True for a box to leave out.
 static bool leave_out_box([[maybe_unused]] void* context, const uint8_t* scene, const float* bounds,
                           const uintptr_t returns_to, const bool in_view) {
-    if (in_view && returns_to == g_site_returns[SITE_PROPS]) {
-        const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
-        if (camera) {
-            return wsmod_unseen_props_leave_out(camera, bounds);
-        }
-    }
     if ((uintptr_t)scene != atomic_load_explicit(&g_active_scene, memory_order_acquire)) {
         return false;
     }
@@ -339,7 +328,6 @@ static void log_counts() {
         return;
     }
     g_next_log = now + WSMOD_LOG_INTERVAL_MS;
-    wsmod_unseen_props_log();
     wsmod_hidden_characters_log();
     if (g_log_frames == 0) {
         return;
@@ -451,7 +439,6 @@ static uint64_t main_view_detour(uint8_t* scene) {
     const ULONGLONG now = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now)) {
         wsmod_log("occlusion_cull: %s", g_off_switch.on ? "off (wsmod\\occlusion_cull_off is there)" : "on again");
-        wsmod_unseen_props_pause(g_off_switch.on);
     }
     // off by the switch: no map and no capture, so the comparison is with the game as it is
     if (g_off_switch.on) {
@@ -516,7 +503,7 @@ static void apply(const WSModIniSection* settings) {
     }
     if (!wsmod_scene_view_known() ||
         !wsmod_game_image_matches(MAIN_VIEW_RVA, MAIN_VIEW_BYTES, sizeof MAIN_VIEW_BYTES) ||
-        !wsmod_game_image_matches(PROPS_CALL_RVA, PROPS_CALL_BYTES, sizeof PROPS_CALL_BYTES) ||
+        wsmod_scene_view_props_test() == 0 ||
         !wsmod_game_image_matches(TERRAIN_CALL_RVA, TERRAIN_CALL_BYTES, sizeof TERRAIN_CALL_BYTES) ||
         !wsmod_game_image_matches(FAR_LAND_CALL_RVA, FAR_LAND_CALL_BYTES, sizeof FAR_LAND_CALL_BYTES) ||
         !wsmod_game_image_matches(ROOMS_CALL_RVA, ROOMS_CALL_BYTES, sizeof ROOMS_CALL_BYTES)) {
@@ -524,7 +511,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     const uintptr_t base = wsmod_game_image_base();
-    g_site_returns[SITE_PROPS] = base + PROPS_CALL_RVA + CALL_LENGTH;
+    g_site_returns[SITE_PROPS] = wsmod_scene_view_props_test();
     g_site_returns[SITE_TERRAIN] = base + TERRAIN_CALL_RVA + CALL_LENGTH;
     g_site_returns[SITE_FAR_LAND] = base + FAR_LAND_CALL_RVA + CALL_LENGTH;
     g_site_returns[SITE_ROOMS] = base + ROOMS_CALL_RVA + CALL_LENGTH;
@@ -561,10 +548,6 @@ static void apply(const WSModIniSection* settings) {
         else {
             wsmod_log("occlusion_cull: hide_characters: the characters' list cannot be watched, all are drawn");
         }
-    }
-    if (wsmod_unseen_props_start(options.debug_count_only)) {
-        wsmod_log("occlusion_cull: skip_unseen_shadows: %s the shadow map the props out of view whose shadows are too",
-                  options.debug_count_only ? "counting (not leaving out of)" : "leaving out of");
     }
 }
 

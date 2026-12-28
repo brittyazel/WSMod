@@ -8,7 +8,6 @@
 #include "../../platform/files.h"
 #include "../../platform/game/character_list.h"
 #include "../../platform/log.h"
-#include "../../utils/view_sides.h"
 
 #include <windows.h>
 
@@ -23,23 +22,16 @@ static uint64_t g_frames; ///< Since the last log (main thread).
 static atomic_ullong g_listed; ///< Characters in the camera's view...
 static atomic_ullong g_hidden; ///< ...of them, hidden.
 
-/// What the camera sees.
-typedef struct {
-    const WSModOcclusionMap* map; ///< The depth map.
-    WSModViewSides sides; ///< The whole view's. The game listed the characters by a box far too large for them.
-} View;
-
-/// Decides about one character, and counts it when hidden: behind things, or beside the view.
+/// Decides about one character, and counts it when hidden.
 ///
-/// @param context    What the camera sees (a View).
+/// @param context    The depth map (a WSModOcclusionMap).
 /// @param character  Unused.
 /// @param min        Its box: the smallest corner.
 /// @param max        The largest.
 /// @return True to leave it out.
 static bool leave_out(void* context, [[maybe_unused]] uint8_t* character, const float min[3], const float max[3]) {
-    const View* view = context;
-    const bool beside = wsmod_view_box_outside(&view->sides, min, max);
-    if (!beside && wsmod_occlusion_map_test(view->map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
+    const WSModOcclusionMap* map = context;
+    if (wsmod_occlusion_map_test(map, min, max) != WSMOD_OCCLUSION_HIDDEN) {
         return false;
     }
     atomic_fetch_add_explicit(&g_hidden, 1, memory_order_relaxed);
@@ -62,18 +54,9 @@ void wsmod_hidden_characters_frame() {
     atomic_store_explicit(&g_leaving_out, !g_count_only && !g_off_switch.on, memory_order_relaxed);
 }
 
-/// Walks the list. The view is the map's camera's: the scene's own planes are narrowed to the doorway while the
-/// camera is in a room.
-void wsmod_hidden_characters_leave_out(uint8_t* scene, const WSModOcclusionMap* map) {
-    View view = {.map = map};
-    float to_clip[4][4]; // a row for each of x, y, z and w, where the map's matrix has a column
-    for (int row = 0; row < 4; row++) {
-        for (int column = 0; column < 4; column++) {
-            to_clip[row][column] = map->view_projection.m[column][row];
-        }
-    }
-    wsmod_view_sides(to_clip, &view.sides);
-    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, WSMOD_CHARACTER_REACH_M, leave_out, &view);
+/// Walks the list.
+void wsmod_hidden_characters_leave_out(uint8_t* scene, WSModOcclusionMap* map) {
+    const WSModCharactersLeftOut result = wsmod_character_list_filter(scene, WSMOD_CHARACTER_REACH_M, leave_out, map);
     atomic_fetch_add_explicit(&g_listed, result.listed, memory_order_relaxed);
 }
 

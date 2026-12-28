@@ -2,10 +2,9 @@
 //
 // The game lists characters apart from props and asks only whether they are in the camera's view, so everyone behind
 // a wall is drawn, with what they wear and hold and their effects. Once the camera's list is built (game/scene_view),
-// each character whose box (wsmod_character_box) the depth map (occlusion_map) says is hidden, or which is beside the
-// view after all, is taken off it, as one outside the view. The
-// shadow map keeps its own list, so its shadow stays. The file wsmod\hide_characters_off turns it off while the game
-// runs.
+// each character whose box (wsmod_character_box) the depth map (occlusion_map) says is hidden is taken off it, as one
+// outside the view. The shadow map keeps its own list, so its shadow stays. The file wsmod\hide_characters_off turns it
+// off while the game runs.
 //
 // Unlike a hidden prop, a hidden character is not marked as drawn in the frame. The game asks that before it works out
 // a character's face and before the interface looks up the place above its head for a name plate or an icon, which
@@ -35,8 +34,8 @@ void wsmod_hidden_characters_frame();
 /// Call once the camera's list of characters is built, on the thread that built it.
 ///
 /// @param scene  The scene.
-/// @param map    The depth map for this frame's camera.
-void wsmod_hidden_characters_leave_out(uint8_t* scene, const WSModOcclusionMap* map);
+/// @param map    The depth map for this frame's camera; only read.
+void wsmod_hidden_characters_leave_out(uint8_t* scene, WSModOcclusionMap* map);
 
 /// Call on the main thread to log the counts since the last call, and start again.
 void wsmod_hidden_characters_log();

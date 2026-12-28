@@ -28,11 +28,9 @@ typedef struct {
     "# Experimental, on by default. The game draws every prop, building, character and piece of ground in the\n" \
     "# camera's view, even what is hidden behind a building or a wall. This skips those, judged from a recent\n" \
     "# frame's depth, so the game has less to draw in crowded places. Something hidden can show up a frame or\n" \
-    "# two late when it comes into view. Out of the sun's shadow map it leaves the props whose shadows cannot be\n" \
-    "# seen.\n" \
+    "# two late when it comes into view.\n" \
     "# Creating the file wsmod\\occlusion_cull_off in the game folder turns it all off while the game runs\n" \
-    "# (deleting it turns it back on), to compare; wsmod\\hide_rooms_off, only the buildings' part, and\n" \
-    "# wsmod\\skip_unseen_shadows_off, only the part about shadows.\n"
+    "# (deleting it turns it back on), to compare; wsmod\\hide_rooms_off, only the buildings' part.\n"
 
 /// The text of the [occlusion_cull] section for a new settings.ini, without the [occlusion_cull] line. It reads back
 /// as the defaults; a test checks that.
@@ -45,7 +43,7 @@ typedef struct {
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_OCCLUSION_CULL_DIAGNOSTICS_SETTINGS \
     "# yes = log every 10 seconds how many props and pieces of ground were in view, how many were hidden, how old\n" \
-    "# the depth was and what it cost, and how many characters were hidden and props' shadows left out\n" \
+    "# the depth was and what it cost, and how many characters were hidden\n" \
     "debug_log_counts = no\n" \
     "# yes = only count what would be left out (with debug_log_counts), and draw everything as the game would\n" \
     "debug_count_only = no\n"

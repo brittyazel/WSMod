@@ -1,4 +1,4 @@
-// unseen_characters.c - the hooks that leave out unseen characters' poses (see unseen_characters.h)
+// unseen_characters.c - the hooks that leave out unseen characters (see unseen_characters.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -11,8 +11,10 @@
 #include "../../platform/game/character_list.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/scene_view.h"
+#include "../../platform/game/world.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
+#include "../../utils/view_sides.h"
 
 #include <windows.h>
 
@@ -43,6 +45,7 @@ static constexpr float MARGIN_M = WSMOD_CHARACTER_REACH_M - WSMOD_SHADOW_REACH_M
 /// Where the queueing by distance's two calls return to.
 static uintptr_t g_distance_returns[DISTANCE_CALLS];
 static WSModFileSwitch g_off_switch;
+static atomic_bool g_on; ///< Installed, and not switched off: read by the camera's list job, which needs no shadow map.
 /// Characters are left out of the shadow map being drawn, and of the queueing by distance after it: set as the render
 /// starts, cleared by the off switch; read by the render's job and the queueing.
 static atomic_bool g_leaving_out;
@@ -54,12 +57,16 @@ static uint64_t g_renders; ///< Shadow renders since the last log (main thread).
 static atomic_ullong g_listed; ///< Characters the shadow map's list had...
 static atomic_ullong g_dropped; ///< ...of them, taken off.
 static atomic_ullong g_not_queued; ///< Queueings by distance left out.
+static uint64_t g_frames; ///< Frames since the last log (main thread).
+static atomic_ullong g_camera_listed; ///< Characters the camera's list had...
+static atomic_ullong g_beside; ///< ...of them, taken off for being beside the view.
 
 /// As the world's shadow map is about to be rendered: forgets the models left out before, and decides whether the list
 /// job leaves characters out. In a frame that uses the last map again they stay remembered: none is listed for it.
 ///
 /// @param rendered  Whether the map is rendered in this frame.
 static void shadow_render_starts(const bool rendered) {
+    g_frames++;
     if (!rendered) {
         return;
     }
@@ -89,10 +96,49 @@ static bool leave_out(void* context, uint8_t* character, const float min[3], con
     return wsmod_model_set_add(&g_unseen, model);
 }
 
-/// Once a view's characters are listed: takes the unseen ones off the shadow map's list.
+/// Decides about one character on the camera's list: left out when it is beside the view.
+///
+/// @param context    The view's sides (a WSModViewSides).
+/// @param character  Unused.
+/// @param min        Its box: the smallest corner.
+/// @param max        The largest.
+/// @return True to leave it out.
+static bool is_beside(void* context, [[maybe_unused]] uint8_t* character, const float min[3], const float max[3]) {
+    const WSModViewSides* sides = context;
+    return wsmod_view_box_outside(sides, min, max);
+}
+
+/// Takes the characters beside the camera's view off its list. The view is told by the scene's matrix to clip space:
+/// its planes are narrowed to the doorway while the camera is in a room.
+///
+/// @param scene  The world's scene, drawing for the camera.
+static void leave_out_beside(uint8_t* scene) {
+    float place_to_clip[4][4]; // a column for each of x, y, z and w; the sides want a row
+    float to_clip[4][4];
+    memcpy(place_to_clip, scene + WSMOD_SCENE_TO_CLIP, sizeof place_to_clip);
+    for (int row = 0; row < 4; row++) {
+        for (int column = 0; column < 4; column++) {
+            to_clip[row][column] = place_to_clip[column][row];
+        }
+    }
+    WSModViewSides sides;
+    wsmod_view_sides(to_clip, &sides);
+    const WSModCharactersLeftOut result =
+            wsmod_character_list_filter(scene, WSMOD_CHARACTER_REACH_M, is_beside, &sides);
+    atomic_fetch_add_explicit(&g_camera_listed, result.listed, memory_order_relaxed);
+    atomic_fetch_add_explicit(&g_beside, result.left_out, memory_order_relaxed);
+}
+
+/// Once a view's characters are listed: takes the unseen ones off the camera's list, or the shadow map's.
 ///
 /// @param scene  The scene.
 static void characters_listed(uint8_t* scene) {
+    if (wsmod_scene_view_is_camera(scene)) {
+        if (atomic_load_explicit(&g_on, memory_order_relaxed)) {
+            leave_out_beside(scene);
+        }
+        return;
+    }
     const WSModShadowCamera* shadow_camera = wsmod_scene_view_shadow_camera(scene);
     if (!shadow_camera || !atomic_load_explicit(&g_leaving_out, memory_order_relaxed)) {
         return;
@@ -143,8 +189,9 @@ void wsmod_unseen_characters_install() {
         wsmod_log("pose_cull: skip_unseen: the shadow map cannot be watched, no pose left out");
         return;
     }
+    atomic_store_explicit(&g_on, true, memory_order_relaxed);
     wsmod_log("pose_cull: skip_unseen: characters out of view whose shadows are too are left out of the shadow "
-              "map and of the poses");
+              "map and of the poses, and those beside the camera's view out of what it draws");
 }
 
 /// Turned off, no pose is left out from now on, whether or not another shadow map is rendered.
@@ -153,6 +200,7 @@ void wsmod_unseen_characters_look_at_switch(const uint64_t now_ms) {
         return;
     }
     wsmod_log("pose_cull: skip_unseen %s", g_off_switch.on ? "off (every character's pose worked out)" : "on again");
+    atomic_store_explicit(&g_on, !g_off_switch.on, memory_order_relaxed);
     if (g_off_switch.on) {
         atomic_store_explicit(&g_leaving_out, false, memory_order_relaxed);
     }
@@ -170,4 +218,13 @@ void wsmod_unseen_characters_log() {
                   (double)listed / renders, (double)dropped / renders, (double)not_queued / renders);
     }
     g_renders = 0;
+    const uint64_t camera_listed = atomic_exchange_explicit(&g_camera_listed, 0, memory_order_relaxed);
+    const uint64_t beside = atomic_exchange_explicit(&g_beside, 0, memory_order_relaxed);
+    if (g_frames > 0) {
+        const double frames = (double)g_frames;
+        wsmod_log("pose_cull: skip_unseen: per frame (%llu): %.1f characters listed for the camera, %.1f left out as "
+                  "they are beside its view", (unsigned long long)g_frames, (double)camera_listed / frames,
+                  (double)beside / frames);
+    }
+    g_frames = 0;
 }

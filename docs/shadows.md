@@ -63,7 +63,7 @@ the filter allows a map for as far as one that is in it has sunk since.
 ## Leaving out what does not show
 
 What casts a shadow only past where shadows show, or only out of view, is left out of the game's map: `shadows` says how
-far that is, and `pose_cull` and `occlusion_cull` leave it out. While `godrays` is on, what flies more than 15 m above
+far that is, and `pose_cull` leaves it out. While `godrays` is on, what flies more than 15 m above
 the player is left out too: a lone bird drew a streak of shade across the sky.
 
 The blob shadows are left out while the game draws its shadow map (`blob_draws`). With shadows turned off in the game's

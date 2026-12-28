@@ -1,5 +1,5 @@
 // test_scene_view.c - tests of `game/scene_view` (its shadow map used again too), and of `occlusion_cull`'s
-// `unseen_props`, `hidden_characters` and `hidden_rooms`
+// `hidden_characters` and `hidden_rooms`
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours scene_view
 // asks to install and calls them as the game would, on a scene that is plain memory. The box test's detour is the
@@ -11,7 +11,6 @@
 #include "support/check.h"
 #include "performance/occlusion_cull/hidden_characters.h"
 #include "performance/occlusion_cull/hidden_rooms.h"
-#include "performance/occlusion_cull/unseen_props.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/game/outdoor_light.h"
@@ -19,6 +18,7 @@
 #include "platform/game/world.h"
 #include "platform/hook.h"
 #include "platform/log.h"
+#include "utils/shadow_reach.h"
 
 #include <windows.h>
 
@@ -303,7 +303,7 @@ bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] co
     return changed;
 }
 
-/// As occlusion_cull's handler does for props.
+/// As pose_cull's handler does for props.
 ///
 /// @param context     Unused.
 /// @param scene       The scene.
@@ -315,7 +315,7 @@ static bool leave_out([[maybe_unused]] void* context, const uint8_t* scene, cons
                       const uintptr_t returns_to, const bool in_view) {
     CHECK(returns_to > (uintptr_t)box_visible && returns_to < (uintptr_t)box_visible + 0x400);
     const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
-    return in_view && camera && wsmod_unseen_props_leave_out(camera, bounds);
+    return in_view && camera && !wsmod_shadow_reach_may_show(camera, bounds, bounds + 4);
 }
 
 /// Renders a scene's shadow map, with the camera seeing x and z from -10 to 10.
@@ -362,19 +362,18 @@ static void test_box_hidden() {
     wsmod_scene_view_set_box_hidden(nullptr);
 }
 
-/// Only the prop that cannot show is left out, only of the world's shadow map, and none while the switch or the
-/// feature is off or before the sun is set; outside the render the camera's view keeps every box.
+/// Nothing to do as the world's shadow map is about to be rendered.
+///
+/// @param rendered  Unused.
+static void shadows_watched([[maybe_unused]] const bool rendered) {
+}
+
+/// A handler leaves a prop out of the world's shadow map by what the map is drawn for, and of nothing else; there is no
+/// such camera before the sun is set. Outside the render the camera's view keeps every box.
 static void test_props() {
     CHECK(render(g_scene) == 0b011 && g_had_camera && g_camera_right);
     CHECK(render(g_other_scene) == 0b111 && !g_had_camera);
     CHECK(box_visible(g_scene, UNSEEN) && !box_visible(g_scene, GAME_LEAVES_OUT));
-    g_switch_on = true;
-    CHECK(render(g_scene) == 0b111 && strstr(g_last_log, "skip_unseen_shadows off") != nullptr);
-    g_switch_on = false;
-    CHECK(render(g_scene) == 0b011);
-    wsmod_unseen_props_pause(true);
-    CHECK(render(g_scene) == 0b111);
-    wsmod_unseen_props_pause(false);
     float to_sun[3];
     memcpy(to_sun, g_image + TO_SUN_RVA, sizeof to_sun);
     memset(g_image + TO_SUN_RVA, 0, sizeof to_sun);
@@ -391,10 +390,6 @@ static void test_props() {
     CHECK(render(g_scene) == 0b001);
     wsmod_scene_view_set_shadow_distance(0.0f);
     CHECK(render(g_scene) == 0b011);
-    // the world's renders, three boxes the game keeps in each, but in the one with no sun set
-    wsmod_unseen_props_log();
-    CHECK(strstr(g_last_log, "per map drawn (9): 2.7 props in the shadow map's reach, 1.0 whose shadows cannot show, "
-        "left out"));
     wsmod_scene_view_set_shadow_distance(1.0f);
     // and in the air further off (beams): it is needed for that, and no limit stays none
     wsmod_scene_view_set_air_distance(100.0f);
@@ -408,6 +403,22 @@ static void test_props() {
     wsmod_scene_view_set_shadow_distance(1.0f);
     CHECK(render(g_scene) == 0b001);
     wsmod_scene_view_set_shadow_distance(0.0f);
+}
+
+/// The camera's view is the world's scene's while it draws that kind; and the scenery's test is where its call returns
+/// to, if that is the call this build has.
+static void test_which_view() {
+    int32_t kind = 1;
+    memcpy(g_scene + 0x1818, &kind, sizeof kind);
+    memcpy(g_other_scene + 0x1818, &kind, sizeof kind);
+    CHECK(wsmod_scene_view_is_camera(g_scene) && !wsmod_scene_view_is_camera(g_other_scene));
+    kind = 2;
+    memcpy(g_scene + 0x1818, &kind, sizeof kind);
+    CHECK(!wsmod_scene_view_is_camera(g_scene));
+    CHECK(wsmod_scene_view_props_test() == (uintptr_t)g_image + 0x3642bc);
+    g_known = false;
+    CHECK(wsmod_scene_view_props_test() == 0);
+    g_known = true;
 }
 
 static bool g_use_again; ///< What use_again answers.
@@ -569,16 +580,6 @@ static void test_reuse() {
     CHECK(frame(g_scene) && !g_kept); // no map
 }
 
-/// Sets the depth map's camera to see 2,000 m to the east from a place on, and as far up, down and ahead as there is.
-///
-/// @param west  The least x in view.
-static void see_from(const float west) {
-    memset(&g_map.view_projection, 0, sizeof g_map.view_projection);
-    g_map.view_projection.m[0][0] = 0.001f;
-    g_map.view_projection.m[3][0] = -1.0f - west * 0.001f;
-    g_map.view_projection.m[3][3] = 1.0f;
-}
-
 /// As occlusion_cull does for the camera's list of the world.
 ///
 /// @param scene  The scene.
@@ -624,29 +625,6 @@ static void test_characters() {
     CHECK(!hidden_listed(g_scene));
     wsmod_hidden_characters_log();
     CHECK(strstr(g_last_log, "(4 frames): 2.0 characters in view, 1.0 hidden, left out"));
-}
-
-/// One beside the camera's view is left out as well: the game listed it by a box larger than it is.
-static void test_beside() {
-    wsmod_hidden_characters_frame();
-    see_from(50.0f);
-    g_list_characters(g_scene, &g_map, 0x123456789u, g_image);
-    const uint8_t* first;
-    memcpy(&first, g_scene + 0x14a8, sizeof first);
-    CHECK(!first); // the one in the open is beside the view, the other hidden
-    see_from(-1000.0f);
-}
-
-/// From inside a room the scene's planes are narrowed to the doorway: one in the room, beside the doorway but in the
-/// view, stays (it vanished in full sight), and the hidden one is still left out.
-static void test_in_a_room() {
-    wsmod_hidden_characters_frame();
-    uint8_t planes[6 * 4 * sizeof(float)];
-    memcpy(planes, g_scene + WSMOD_SCENE_PLANES, sizeof planes);
-    const float past_the_door[4] = {-1.0f, 0.0f, 0.0f, 50.0f}; // in the doorway: x of 50 or more
-    memcpy(g_scene + WSMOD_SCENE_PLANES, past_the_door, sizeof past_the_door);
-    CHECK(!hidden_listed(g_scene));
-    memcpy(g_scene + WSMOD_SCENE_PLANES, planes, sizeof planes);
 }
 
 static bool g_begins; ///< What around_begins answers.
@@ -816,15 +794,14 @@ int main() {
     put_pointer(g_world + 0x7248, g_scene);
     const WSModBoxHandler handler = {.leave_out = leave_out};
     g_known = false;
-    CHECK(!wsmod_scene_view_handle_boxes(&handler) && !wsmod_unseen_props_start(false));
+    CHECK(!wsmod_scene_view_handle_boxes(&handler) && !wsmod_scene_view_watch_shadows(shadows_watched));
     CHECK(!wsmod_scene_view_watch_characters(characters_listed));
     CHECK(!g_box_visible && !g_shadow_render && !g_list_characters);
     g_known = true;
     // as at start-up: pose_cull watches the shadow map before occlusion_cull checks the code and hooks
-    CHECK(wsmod_unseen_props_start(false) && wsmod_scene_view_known());
+    CHECK(wsmod_scene_view_watch_shadows(shadows_watched) && wsmod_scene_view_known());
     CHECK(wsmod_scene_view_handle_boxes(&handler) && wsmod_scene_view_known());
     wsmod_hidden_characters_init(false);
-    see_from(-1000.0f);
     CHECK(wsmod_scene_view_watch_characters(characters_listed) && wsmod_scene_view_known());
     if (!g_box_visible || !g_shadow_render || !g_list_characters) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
@@ -832,9 +809,8 @@ int main() {
     }
     test_box_hidden();
     test_props();
+    test_which_view();
     test_characters();
-    test_beside();
-    test_in_a_room();
     test_rooms();
     test_reuse();
     test_around();

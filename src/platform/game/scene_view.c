@@ -45,6 +45,10 @@ static constexpr uint32_t LIST_PROPS_RVA = 0x3640d0;
 static constexpr uint8_t LIST_PROPS_BYTES[] = {
         0x48, 0x8b, 0xc4, 0x48, 0x89, 0x58, 0x18, 0x55, 0x56, 0x57, 0x48, 0x81, 0xec, 0xc0, 0x00, 0x00, 0x00,
     };
+/// Its call of the box test: `call FUN_14035bdf0; test eax, eax`.
+static constexpr uint32_t PROPS_CALL_RVA = 0x3642b7;
+static constexpr uint8_t PROPS_CALL_BYTES[] = {0xe8, 0x34, 0x7b, 0xff, 0xff, 0x85, 0xc0};
+static constexpr uint32_t CALL_LENGTH = 5;
 static constexpr size_t PROP_SHADOW = 0x80; ///< How strong a prop's shadow is (a float).
 static constexpr size_t PROP_RADIUS = 0x2a0; ///< Of the sphere around it (a float).
 /// Where the scene keeps its first room in view, and a room the next one and its first link to a prop (square_layout.h
@@ -57,8 +61,9 @@ static constexpr float SHADED_PROP_RADIUS_M = 30.0f;
 /// The most props given a shadow in one listing; the rest have none.
 static constexpr size_t MAX_SHADED_PROPS = 4096;
 
-/// The kind of view the scene is drawing (2: the shadow map's).
+/// The kind of view the scene is drawing: the camera's, or the shadow map's.
 static constexpr size_t SCENE_VIEW = 0x1818;
+static constexpr int32_t CAMERA_VIEW = 1;
 static constexpr int32_t SHADOW_VIEW = 2;
 /// What a shadow render leaves in the scene for the lighting: the map's view (a pointer), and the matrix from the world
 /// to the map; and the scene's own map, which it renders into.
@@ -532,6 +537,14 @@ bool wsmod_scene_view_known() {
     return known;
 }
 
+/// The call, checked.
+uintptr_t wsmod_scene_view_props_test() {
+    if (!wsmod_game_image_matches(PROPS_CALL_RVA, PROPS_CALL_BYTES, sizeof PROPS_CALL_BYTES)) {
+        return 0;
+    }
+    return wsmod_game_image_base() + PROPS_CALL_RVA + CALL_LENGTH;
+}
+
 /// Checks the game's code and hooks a function, unless it is hooked already.
 ///
 /// @param rva       The function.
@@ -677,4 +690,11 @@ const WSModShadowCamera* wsmod_scene_view_shadow_camera(const uint8_t* scene) {
     int32_t view;
     memcpy(&view, scene + SCENE_VIEW, sizeof view);
     return view == SHADOW_VIEW ? &g_shadow_camera : nullptr;
+}
+
+/// The world's scene, while it draws that kind of view.
+bool wsmod_scene_view_is_camera(const uint8_t* scene) {
+    int32_t view;
+    memcpy(&view, scene + SCENE_VIEW, sizeof view);
+    return view == CAMERA_VIEW && scene == wsmod_world_scene();
 }

@@ -1,4 +1,4 @@
-// pose_cull.c - reading the settings, installing the four parts, and their log (see pose_cull.h)
+// pose_cull.c - reading the settings, installing the five parts, and their log (see pose_cull.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -10,6 +10,7 @@
 #include "ground_heights.h"
 #include "options.h"
 #include "unseen_characters.h"
+#include "unseen_props.h"
 
 #include "../../platform/game/scene_view.h"
 #include "../../platform/log.h"
@@ -20,12 +21,13 @@
 static bool g_log_counts; ///< debug_log_cost
 static WSModInterval g_log_interval;
 
-/// Looks at the other three parts' off switches: called from the characters' update, which runs with the game's shadows
+/// Looks at the other four parts' off switches: called from the characters' update, which runs with the game's shadows
 /// turned off too.
 ///
 /// @param now_ms  GetTickCount64 now.
 static void look_at_switches(const uint64_t now_ms) {
     wsmod_unseen_characters_look_at_switch(now_ms);
+    wsmod_unseen_props_look_at_switch(now_ms);
     wsmod_far_faces_look_at_switch(now_ms);
     wsmod_ground_heights_look_at_switch(now_ms);
 }
@@ -42,6 +44,7 @@ static void frame_starts([[maybe_unused]] const bool rendered) {
     if (g_log_counts && wsmod_interval_due(&g_log_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         wsmod_distance_poses_log();
         wsmod_unseen_characters_log();
+        wsmod_unseen_props_log();
         wsmod_far_faces_log();
         wsmod_ground_heights_log();
     }
@@ -62,6 +65,7 @@ static void apply(const WSModIniSection* settings) {
         return;
     }
     wsmod_unseen_characters_install();
+    wsmod_unseen_props_install();
     wsmod_far_faces_install();
     wsmod_ground_heights_install();
     g_log_counts = options.debug_log_cost;

@@ -322,7 +322,6 @@ performance_sources = files(
     'src/performance/occlusion_cull/occlusion_map.c',
     'src/performance/occlusion_cull/options.c',
     'src/performance/occlusion_cull/scene_depth.c',
-    'src/performance/occlusion_cull/unseen_props.c',
     'src/performance/script_checks/script_checks.c',
     'src/performance/bone_matrices/bone_matrices.c',
     'src/performance/bone_matrices/bone_matrix.c',
@@ -366,6 +365,7 @@ performance_sources = files(
     'src/performance/pose_cull/options.c',
     'src/performance/pose_cull/pose_cull.c',
     'src/performance/pose_cull/unseen_characters.c',
+    'src/performance/pose_cull/unseen_props.c',
 )
 
 # src/startup.c: the startup order: DXVK, the shipped features, then mods. The one file that uses both

@@ -1,4 +1,4 @@
-// test_pose_cull.c - tests of `pose_cull`: which characters' poses and shadows it leaves out
+// test_pose_cull.c - tests of `pose_cull`: which characters, poses and shadows it leaves out
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours the feature
 // asks to install and calls them as the game would, on models and scenes that are plain memory with the few fields
@@ -24,6 +24,10 @@ static constexpr size_t MODELS = 20;
 static constexpr uint32_t SHADOW_RENDER_RVA = 0x36f190;
 static constexpr uint32_t LIST_CHARACTERS_RVA = 0x35b0e0;
 static constexpr uint32_t QUEUE_POSE_RVA = 0x2f64d0;
+static constexpr uint32_t BOX_VISIBLE_RVA = 0x35bdf0;
+/// The scenery's list's call of the box test (five bytes), and a place in the image to jump on from.
+static constexpr uint32_t PROPS_CALL_RVA = 0x3642b7;
+static constexpr uint32_t JUMP_RVA = 0x1000;
 /// The queueing by distance's two calls (seven bytes each), and the direction to the sun.
 static constexpr uint32_t DISTANCE_CALL_RVAS[] = {0x356b15, 0x356e29};
 static constexpr uint32_t HAS_BONE_RVA = 0x2fb070;
@@ -43,6 +47,7 @@ static constexpr size_t IMAGE_SIZE = 0xc80000;
 typedef uint64_t ShadowRender(uint8_t* scene, const float* view, const float* inverse, const float* projection);
 typedef void ListCharacters(uint8_t* scene, void* parameters, uint64_t index, void* passed_on);
 typedef void QueuePose(uint8_t* model, int32_t on);
+typedef uint64_t BoxVisible(const uint8_t* scene, const float* bounds);
 /// The code put at a distance call: `methods` holds the function called at +0x128.
 typedef void WorkOutFace(uint8_t* body, float weight);
 /// The code put at the world's face call: `methods` holds the function called at +0x158.
@@ -85,6 +90,7 @@ static QueuePose* g_queue_pose;
 static HasBone* g_has_bone;
 static WorkOutFace* g_work_out_face;
 static AskGround* g_ask_ground;
+static void* g_box_visible;
 
 // the stand-ins for the characters out of view: the game's image (only the two calls and the sun are in it), the
 // world's drawing scene and one character prop a model, the first half of them out of view
@@ -94,6 +100,7 @@ static uint8_t g_world_object[0x7250];
 static uint8_t g_props[MODELS][0x4b0];
 static int32_t g_view; ///< The kind of view the next shadow render draws: 2, or another to see it left alone.
 static size_t g_listed; ///< Characters on the list when the render read it.
+static unsigned g_props_kept; ///< Of the props listed for it (list_boxes), which it kept, the first the lowest bit.
 static size_t g_queued; ///< Models the game's own queueing was asked to queue.
 
 /// Keeps the last line logged.
@@ -141,6 +148,40 @@ static void game_list_characters(uint8_t* scene, [[maybe_unused]] void* paramete
     put_pointer(link, nullptr);
 }
 
+/// The game's test of a box: all are in view.
+///
+/// @param scene   Unused.
+/// @param bounds  Unused.
+/// @return 1.
+static uint64_t game_box_visible([[maybe_unused]] const uint8_t* scene, [[maybe_unused]] const float* bounds) {
+    return 1;
+}
+
+/// Tests three boxes: one in the camera's view, one out of it whose shadow falls in, and one out of it for good.
+///
+/// @param scene  The scene.
+/// @param test   What tests them.
+/// @return Which were kept, the first the lowest bit.
+static unsigned list_boxes(const uint8_t* scene, BoxVisible* test) {
+    static const float BOXES[3][8] = {
+            {0, 0, 0, 0, 1, 2, 1, 0}, {-20, 0, 0, 0, -19, 2, 1, 0}, {50, 0, 0, 0, 51, 2, 1, 0},
+        };
+    unsigned kept = 0;
+    for (unsigned i = 0; i < 3; i++) {
+        kept |= (uint32_t)test(scene, BOXES[i]) != 0 ? 1u << i : 0;
+    }
+    return kept;
+}
+
+/// The scenery's test of a box, through the game's own call.
+///
+/// @param scene  The scene.
+/// @return As list_boxes.
+static unsigned list_props(const uint8_t* scene) {
+    uint8_t* code = g_image + PROPS_CALL_RVA - 4;
+    return list_boxes(scene, (BoxVisible*)code);
+}
+
 /// The shadow map's render: replaces the scene's planes with the light's (which see everything), has the characters
 /// listed and counts them.
 ///
@@ -154,6 +195,8 @@ static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float*
     memset(scene + 0x690, 0, 6 * 4 * sizeof(float));
     memcpy(scene + 0x1818, &g_view, sizeof g_view);
     g_list_characters(scene, nullptr, 0, nullptr);
+    g_props_kept = list_props(scene);
+    CHECK(list_boxes(scene, (BoxVisible*)g_box_visible) == 0b111); // another call than the scenery's
     g_listed = 0;
     for (const uint8_t* prop = get_pointer(scene + 0x14a8); prop; prop = get_pointer(prop + 0x448)) {
         g_listed++;
@@ -254,6 +297,10 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
         g_has_bone = (HasBone*)detour;
         *original = (void*)game_has_bone;
         return true;
+    case BOX_VISIBLE_RVA:
+        g_box_visible = detour;
+        *original = (void*)game_box_visible;
+        return true;
     case QUEUE_POSE_RVA:
         g_queue_pose = (QueuePose*)detour;
         *original = (void*)game_queue_pose;
@@ -330,6 +377,14 @@ static bool make_image() {
             0x68, 0xff, 0x90, 0xb8, 0x01, 0x00, 0x00, 0x48, 0x83, 0xc4, 0x38, 0xc3,
         };
     memcpy(g_image + GROUND_CALL_RVA - 19, GROUND_CODE, sizeof GROUND_CODE);
+    // sub rsp, 40; call JUMP_RVA; add rsp, 40; ret; and there: jmp [rip], with the box test's address after it (set
+    // once it is known)
+    uint8_t props_code[] = {0x48, 0x83, 0xec, 0x28, 0xe8, 0, 0, 0, 0, 0x48, 0x83, 0xc4, 0x28, 0xc3};
+    const int32_t to_jump = (int32_t)JUMP_RVA - (int32_t)(PROPS_CALL_RVA + 5);
+    memcpy(props_code + 5, &to_jump, sizeof to_jump);
+    memcpy(g_image + PROPS_CALL_RVA - 4, props_code, sizeof props_code);
+    static constexpr uint8_t JUMP[] = {0xff, 0x25, 0x00, 0x00, 0x00, 0x00};
+    memcpy(g_image + JUMP_RVA, JUMP, sizeof JUMP);
     const float to_sun[3] = {-0.5f, 0.70710677f, -0.5f};
     memcpy(g_image + TO_SUN_RVA, to_sun, sizeof to_sun);
     put_pointer(g_image + WORLD_RVA, g_world_object);
@@ -337,15 +392,8 @@ static bool make_image() {
     return true;
 }
 
-/// Renders the world's shadow map with the camera seeing x and z from -10 to 10: the first half of the characters
-/// stand at x = 50, their shadows falling away from the view, the rest in the middle of it.
-///
-/// @return How many characters the render drew.
-static size_t render_shadows() {
-    static const float VIEW[6][4] = {
-            {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
-        };
-    memcpy(g_drawing_scene + 0x690, VIEW, sizeof VIEW);
+/// Puts the first half of the characters at x = 50 and the rest in the middle.
+static void place_characters() {
     for (size_t i = 0; i < MODELS; i++) {
         const float x = i < MODELS / 2 ? 50.0f : 0.0f;
         const float min[3] = {x, 0.0f, 0.0f};
@@ -354,6 +402,18 @@ static size_t render_shadows() {
         memcpy(g_props[i] + 0x110, max, sizeof max);
         put_pointer(g_props[i] + 0x20, &g_models[i]);
     }
+}
+
+/// Renders the world's shadow map with the camera seeing x and z from -10 to 10: the shadows of the first half of the
+/// characters fall away from the view.
+///
+/// @return How many characters the render drew.
+static size_t render_shadows() {
+    static const float VIEW[6][4] = {
+            {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
+        };
+    memcpy(g_drawing_scene + 0x690, VIEW, sizeof VIEW);
+    place_characters();
     CHECK(g_shadow_render(g_drawing_scene, nullptr, nullptr, nullptr) == 7);
     return g_listed;
 }
@@ -419,7 +479,7 @@ static void test_unseen() {
     CHECK(render_shadows() == MODELS / 2);
     CHECK(queue_by_distance(0) == MODELS / 2 && queue_by_distance(1) == MODELS / 2);
     CHECK(queue_for_view() == MODELS);
-    g_view = 1;
+    g_view = 3; // neither the shadow map's nor the camera's
     CHECK(render_shadows() == MODELS);
     CHECK(queue_by_distance(0) == MODELS); // the last render left none out
     g_view = 2;
@@ -435,6 +495,76 @@ static void test_unseen() {
     put_pointer(g_world_object + 0x7248, g_drawing_scene);
     g_list_characters(g_drawing_scene, nullptr, 0, nullptr);
     CHECK(get_pointer(g_drawing_scene + 0x14a8) == g_props[0]);
+}
+
+/// Lists a scene's characters for the camera, which sees x from -13 to 7: half of them stand at x = 50.
+///
+/// @param scene  The scene.
+/// @return How many are left on the list.
+static size_t list_for_camera(uint8_t* scene) {
+    // from inside a room the planes are narrowed to the doorway: nobody is in these
+    static const float DOORWAY[4] = {1.0f, 0.0f, 0.0f, 1000.0f};
+    memcpy(scene + 0x690, DOORWAY, sizeof DOORWAY);
+    float to_clip[4][4] = {};
+    to_clip[0][0] = 0.1f;
+    to_clip[3][0] = 0.3f;
+    to_clip[1][1] = 0.001f;
+    to_clip[3][3] = 1.0f;
+    memcpy(scene + 0x5c0, to_clip, sizeof to_clip);
+    g_list_characters(scene, nullptr, 0, nullptr);
+    size_t listed = 0;
+    for (const uint8_t* prop = get_pointer(scene + 0x14a8); prop; prop = get_pointer(prop + 0x448)) {
+        listed++;
+    }
+    return listed;
+}
+
+/// Characters beside the camera's view are taken off its list, also before any shadow map is drawn (the game's shadows
+/// may be off) and from inside a room; not off another scene's, or another view's.
+static void test_beside() {
+    place_characters();
+    const int32_t camera = 1;
+    const int32_t other = 3;
+    memcpy(g_drawing_scene + 0x1818, &camera, sizeof camera);
+    CHECK(list_for_camera(g_drawing_scene) == MODELS / 2);
+    CHECK(get_pointer(g_drawing_scene + 0x14a8) == g_props[MODELS / 2]);
+    memcpy(g_drawing_scene + 0x1818, &other, sizeof other);
+    CHECK(list_for_camera(g_drawing_scene) == MODELS);
+    memcpy(g_drawing_scene + 0x1818, &camera, sizeof camera);
+    put_pointer(g_world_object + 0x7248, &g_world);
+    CHECK(list_for_camera(g_drawing_scene) == MODELS);
+    put_pointer(g_world_object + 0x7248, g_drawing_scene);
+    g_switch_file = "wsmod\\skip_unseen_off";
+    (void)ask(0, &g_models[0], 46);
+    CHECK(list_for_camera(g_drawing_scene) == MODELS);
+    g_switch_file = nullptr;
+    (void)ask(0, &g_models[0], 46);
+    CHECK(list_for_camera(g_drawing_scene) == MODELS / 2);
+}
+
+/// Of the scenery the prop whose shadow cannot show is left out of the world's shadow map, and nothing while the switch
+/// is on, of another view or another scene, or outside a shadow map.
+static void test_props() {
+    g_view = 2;
+    (void)render_shadows();
+    CHECK(g_props_kept == 0b011);
+    CHECK(list_props(g_drawing_scene) == 0b111);
+    g_view = 3;
+    (void)render_shadows();
+    CHECK(g_props_kept == 0b111);
+    g_view = 2;
+    put_pointer(g_world_object + 0x7248, &g_world);
+    (void)render_shadows();
+    CHECK(g_props_kept == 0b111);
+    put_pointer(g_world_object + 0x7248, g_drawing_scene);
+    g_switch_file = "wsmod\\skip_unseen_shadows_off";
+    (void)ask(0, &g_models[0], 46);
+    CHECK(strstr(g_last_log, "skip_unseen_shadows off") != nullptr);
+    CHECK(render_shadows() == MODELS / 2 && g_props_kept == 0b111); // the characters are not its business
+    g_switch_file = nullptr;
+    (void)ask(0, &g_models[0], 46);
+    (void)render_shadows();
+    CHECK(g_props_kept == 0b011);
 }
 
 /// Asks 100 times in a row for the face of a character `metres` along x from the camera, which is at (5, 0, 0).
@@ -566,11 +696,14 @@ int main() {
     const WSModIniSection section = {.ini = &ini, .name = "pose_cull"};
     wsmod_pose_cull_feature.apply(&section);
     if (!g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone ||
-        !g_work_out_face || !g_ask_ground) {
+        !g_work_out_face || !g_ask_ground || !g_box_visible) {
         printf("FAIL not every function was hooked (%s)\n", g_last_log);
         return 1;
     }
+    put_pointer(g_image + JUMP_RVA + 6, g_box_visible);
+    test_beside();
     test_unseen();
+    test_props();
     test_distances();
     test_faces();
     test_ground();

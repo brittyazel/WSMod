@@ -401,21 +401,21 @@ test_pose_cull = executable(
           src / 'performance/pose_cull/ground_heights.c', src / 'performance/pose_cull/ground_memory.c',
           src / 'performance/pose_cull/model_set.c', src / 'performance/pose_cull/options.c',
           src / 'performance/pose_cull/pose_cull.c', src / 'performance/pose_cull/unseen_characters.c',
-          src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
+          src / 'performance/pose_cull/unseen_props.c', src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
           src / 'platform/game/scene_view.c', src / 'platform/game/world.c', src / 'utils/ini.c',
-          src / 'utils/interval.c', src / 'utils/body_box.c', src / 'utils/shadow_reach.c', src / 'utils/text.c'),
+          src / 'utils/interval.c', src / 'utils/body_box.c', src / 'utils/shadow_reach.c', src / 'utils/text.c',
+          src / 'utils/view_sides.c'),
     include_directories : test_inc,
     build_by_default : false
 )
 
-# the test of the shared say over what is in the scene's view, and of occlusion_cull's props left out of the shadow map
+# the test of the shared say over what is in the scene's view, and of the characters and rooms occlusion_cull leaves out of it
 test_scene_view = executable(
     'test_scene_view', 'wine/scene_view/test_scene_view.c', 'support/check.c',
     files(src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/hidden_rooms.c',
-          src / 'performance/occlusion_cull/unseen_props.c',
           src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
           src / 'platform/game/scene_view.c', src / 'platform/game/world.c',
-          src / 'utils/body_box.c', src / 'utils/shadow_reach.c', src / 'utils/view_sides.c'),
+          src / 'utils/body_box.c', src / 'utils/shadow_reach.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -477,6 +477,20 @@ test_square_limits = executable(
 test_scene_depth = executable(
     'test_scene_depth', 'wine/scene_depth/test_scene_depth.c', 'support/check.c',
     files(src / 'performance/occlusion_cull/scene_depth.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
+# the test of occlusion_cull as a whole, from the depth captured to what is left out, on stand-ins for the game and
+# Direct3D
+test_occlusion_cull = executable(
+    'test_occlusion_cull', 'wine/occlusion_cull/test_occlusion_cull.c', 'support/check.c',
+    files(src / 'performance/occlusion_cull/depth_readback.c', src / 'performance/occlusion_cull/grid_age.c',
+          src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/hidden_rooms.c',
+          src / 'performance/occlusion_cull/occlusion_cull.c', src / 'performance/occlusion_cull/occlusion_map.c',
+          src / 'performance/occlusion_cull/options.c', src / 'platform/clock.c',
+          src / 'platform/game/character_list.c', src / 'utils/body_box.c', src / 'utils/ini.c',
+          src / 'utils/interval.c', src / 'utils/text.c'),
     include_directories : test_inc,
     build_by_default : false
 )
@@ -642,14 +656,14 @@ if wine.found()
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals],
+                test_job_signals, test_occlusion_cull],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals],
+                test_job_signals, test_occlusion_cull],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif
