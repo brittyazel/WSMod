@@ -252,7 +252,8 @@ enabled = yes
 Needs [Meson](https://mesonbuild.com) and Ninja, `x86_64-w64-mingw32-gcc` (MinGW-w64), a native `gcc`, and (for the integration test) Wine.
 `x86_64-w64-mingw32-g++` is optional: without it the C++ example mod is skipped. The shaders are compiled ahead
 into headers that are checked in, so building needs no shader compiler; `tools/build_shaders.py` remakes them
-after a change to a `.hlsl` file (it runs Microsoft's `fxc.exe`, under Wine on Linux).
+after a change to a `.hlsl` file. That needs Wine and Microsoft's own 64-bit `d3dcompiler_47.dll` (from `System32` of
+any Windows since 8.1; Wine's will not do) in `dependencies/`, which git ignores, or at the path in `D3DCOMPILER`.
 
 ```
 meson setup buildDir --cross-file cross/mingw64.txt

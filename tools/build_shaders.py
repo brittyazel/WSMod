@@ -1,14 +1,15 @@
-"""build_shaders.py - compile a feature's HLSL into a C header of bytecode arrays, with Microsoft fxc under Wine.
-Usage: FXC=/path/to/fxc.exe python3 tools/build_shaders.py [--check]
+"""build_shaders.py - compile the features' HLSL into C headers of bytecode arrays, with Microsoft's compiler.
+Usage: python3 tools/build_shaders.py [--check]
 The loader carries compiled bytecode so the game never compiles a shader. Run this after changing a .hlsl file and
 commit the header with it. With --check it compiles nothing: it says whether each header was made from its .hlsl file
-and what that includes as they are now, but for comments (run by `meson test --suite host`). FXC is the path of Windows Kit 8.0's fxc.exe (the game's own compiler); Wine must use the
-native d3dcompiler_46 next to it, not its own (WINEDLLOVERRIDES below)."""
+and what that includes as they are now, but for comments (run by `meson test --suite host`).
+It needs Wine, MinGW-w64 (for compile_shaders.c, which calls the compiler) and a 64-bit d3dcompiler_47.dll of
+Microsoft's: every Windows since 8.1 has one in System32. Put it into dependencies/, which git ignores, or give its path
+in D3DCOMPILER. Wine's own DLL of that name will not do."""
 
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
-import concurrent.futures
 import hashlib
 import os
 import re
@@ -16,10 +17,11 @@ import subprocess
 import sys
 import tempfile
 
-# the shader compiler: Windows Kit 8.0's fxc.exe, as the game was built with
-FXC = os.environ.get('FXC')
 # the repository, which the paths in SHADERS start from
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# the shader compiler, and the program that calls it
+D3DCOMPILER = os.path.abspath(os.environ.get('D3DCOMPILER') or os.path.join(ROOT, 'dependencies', 'd3dcompiler_47.dll'))
+CALLER = os.path.join(ROOT, 'tools', 'compile_shaders.c')
 
 # every feature's shaders: (source, header, [(entry point, profile, C array name)])
 SHADERS = [
@@ -104,23 +106,36 @@ SHADERS = [
 
 
 def windows_path(path):
-    """Takes an absolute Unix `path` and returns it as fxc under Wine takes it: fxc reads an argument starting with /
-    as an option, and Wine maps Z: to the Unix root."""
+    """Takes an absolute Unix `path` and returns it as a program under Wine takes it: Wine maps Z: to the Unix root."""
     return 'Z:' + path.replace('/', '\\')
 
 
-def compile_one(source, entry, profile, folder):
-    """Compiles the shader `entry` (an entry point name) of `source` (the .hlsl's path) for `profile` (such as
-    'ps_4_0'), stripped of reflection and debug data, into a file in `folder`, and returns its bytecode as bytes.
-    Exits with fxc's output if it fails."""
-    out = os.path.join(folder, entry + '.dxbc')
-    env = dict(os.environ, WINEDLLOVERRIDES='d3dcompiler_46=n', WINEDEBUG='-all')
-    result = subprocess.run(['wine', FXC, '/nologo', '/O3', '/Qstrip_reflect', '/Qstrip_debug', '/T', profile,
-                             '/E', entry, '/Fo', windows_path(out), windows_path(source)], env=env, capture_output=True,
-                            text=True)
-    if result.returncode != 0 or not os.path.exists(out):
-        sys.exit(f'{source} {entry}: fxc failed\n{result.stdout}{result.stderr}')
-    return open(out, 'rb').read()
+def compile_all(folder):
+    """Compiles every shader of SHADERS with files in `folder`, and returns their bytecode as a dict from the C array's
+    name to bytes. Exits with what the compiler said if one fails, or if a tool or the DLL is missing."""
+    if not os.path.exists(D3DCOMPILER):
+        sys.exit(f'{D3DCOMPILER} is not there\n\n{__doc__}')
+    caller = os.path.join(folder, 'compile_shaders.exe')
+    subprocess.run(['x86_64-w64-mingw32-gcc', '-std=c23', '-Wall', '-Wextra', '-Werror', '-O1', '-municode',
+                    '-o', caller, CALLER], check=True)
+    outputs = {}
+    shaders = os.path.join(folder, 'shaders.txt')
+    with open(shaders, 'w', encoding='utf-8') as lines:
+        for source, _, entries in SHADERS:
+            for entry, profile, name in entries:
+                outputs[name] = os.path.join(folder, name + '.dxbc')
+                line = [windows_path(os.path.join(ROOT, source)), entry, profile, windows_path(outputs[name])]
+                lines.write('|'.join(line) + '\n')
+    env = dict(os.environ, WINEDLLOVERRIDES='d3dcompiler_47=n', WINEDEBUG='-all')
+    result = subprocess.run(['wine', caller, windows_path(D3DCOMPILER), windows_path(shaders)], env=env,
+                            capture_output=True, text=True, errors='replace')
+    if result.returncode != 0:
+        sys.exit(f'the shaders were not compiled, no header is changed\n{result.stdout}{result.stderr}')
+    codes = {}
+    for name, output in outputs.items():
+        with open(output, 'rb') as file:
+            codes[name] = file.read()
+    return codes
 
 
 def whole_text(path):
@@ -155,31 +170,28 @@ def check():
 
 def main():
     """Writes each header in SHADERS: a C array of bytecode for each of its shaders, laid out as the IDE formats it.
-    With the argument --check only compares them. Returns nothing; exits with the usage text if FXC is not set, or if fxc
-    fails."""
+    With the argument --check only compares them. Returns nothing; exits before any header is written if a shader cannot
+    be compiled."""
     if sys.argv[1:] == ['--check']:
         check()
         return
-    if not FXC:
-        sys.exit(__doc__)
+    with tempfile.TemporaryDirectory() as folder:
+        codes = compile_all(folder)
     for source, header, entries in SHADERS:
         lines = [f'// {os.path.basename(header)} - compiled from {os.path.basename(source)} by tools/build_shaders.py. '
                  'Do not edit; run the script.', made_from(source, entries), '//', '// SPDX-License-Identifier: MIT',
                  '// Part of WSMod. See the LICENSE file in the repository root.', '',
                  f'#ifndef WSMOD_{os.path.basename(header)[:-2].upper()}_H',
                  f'#define WSMOD_{os.path.basename(header)[:-2].upper()}_H', '']
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(ROOT, source)
-            with concurrent.futures.ThreadPoolExecutor(4) as pool:
-                codes = list(pool.map(lambda shader: compile_one(path, shader[0], shader[1], folder), entries))
-            for (entry, profile, name), code in zip(entries, codes):
-                lines.append(f'// {entry}, {profile}, {len(code)} bytes')
-                lines.append(f'static const unsigned char {name}[] = {{')
-                for at in range(0, len(code), 16):
-                    # laid out as the IDE formats it (8-space continuation, closing brace at 4)
-                    lines.append(' ' * 8 + ', '.join(f'0x{b:02x}' for b in code[at:at + 16]) + ',')
-                lines.append('    };')
-                lines.append('')
+        for entry, profile, name in entries:
+            code = codes[name]
+            lines.append(f'// {entry}, {profile}, {len(code)} bytes')
+            lines.append(f'static const unsigned char {name}[] = {{')
+            for at in range(0, len(code), 16):
+                # laid out as the IDE formats it (8-space continuation, closing brace at 4)
+                lines.append(' ' * 8 + ', '.join(f'0x{b:02x}' for b in code[at:at + 16]) + ',')
+            lines.append('    };')
+            lines.append('')
         lines.append('#endif')
         open(os.path.join(ROOT, header), 'w').write('\n'.join(lines) + '\n')
         print(f'{header}: {len(entries)} shaders')

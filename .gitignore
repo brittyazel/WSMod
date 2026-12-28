@@ -1,4 +1,5 @@
 .idea/
+dependencies/
 
 buildDir/
 __pycache__/
