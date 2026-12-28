@@ -123,11 +123,11 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
 
 const WSModFeature wsmod_skybox_feature = {
         .name = "skybox",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description =
-        "# Off by default: an experiment. A sky that goes round: the sun from the west to the east by day, the moon\n"
-        "# from the south to the north by night, each half of the day, with a planet, the stars and Nexus's rings.\n"
-        "# The shadows and godrays features follow the sun and moon while this is on. So far looked at in Algoroc\n",
+        "# A sky that goes round: the sun from the west to the east by day, the moon from the south to the north by\n"
+        "# night, each half of the day, with a planet, the stars and Nexus's rings. The shadows and godrays features\n"
+        "# follow the sun and moon while this is on\n",
         .keys = nullptr,
         .apply = apply,
     };

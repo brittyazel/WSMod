@@ -281,7 +281,7 @@ expect_not "settings.ini default: how the light looks is not a setting" "$SETTIN
 expect_first_setting "settings.ini default: godrays starts with enabled = yes" "$SETTINGS" godrays "enabled = yes"
 expect_first_setting "settings.ini default: distance_render starts with enabled = yes" "$SETTINGS" distance_render "enabled = yes"
 expect_first_setting "settings.ini default: lod starts with enabled = yes" "$SETTINGS" lod "enabled = yes"
-expect_first_setting "settings.ini default: skybox starts with enabled = no" "$SETTINGS" skybox "enabled = no"
+expect_first_setting "settings.ini default: skybox starts with enabled = yes" "$SETTINGS" skybox "enabled = yes"
 expect "diagnostics.ini has lighting's debugging key" "$DIAGNOSTICS" "debug_tune = no"
 expect_not "diagnostics.ini default: a key that lighting has no more is not in it" "$DIAGNOSTICS" "debug_show_clipped"
 expect_not "diagnostics.ini default: lighting's settings are not in it" "$DIAGNOSTICS" "bloom_limit_percent"
