@@ -5,7 +5,7 @@
 
 #include "../../support/check.h"
 
-#include "../../../src/graphics/skybox/galaxy.h"
+#include "../../../src/graphics/skybox/nebula.h"
 #include "../../../src/graphics/skybox/orbit.h"
 #include "../../../src/graphics/skybox/ring_shape.h"
 #include "../../../src/graphics/skybox/sky_orbits.h"
@@ -26,7 +26,7 @@ static WSModSkyWatcher g_watcher;
 const float WSMOD_INNER_RING_AXIS[3] = {-0.0740f, 0.9973f, 0.0039f};
 
 /// Hooks nothing.
-bool wsmod_galaxy_install() {
+bool wsmod_nebula_install() {
     return true;
 }
 

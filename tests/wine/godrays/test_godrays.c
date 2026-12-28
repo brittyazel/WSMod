@@ -49,6 +49,7 @@ static unsigned g_added;
 static WSModBeamFrame g_frame;
 static float g_air_m;
 static float g_air_above;
+static bool g_map = true; ///< The light is drawn by the sun's shadow map.
 static bool g_follows;
 static bool g_off; ///< The off switch's file is there.
 
@@ -180,6 +181,11 @@ void wsmod_beam_passes_set_look(const WSModBeamLook* look) {
     CHECK(look->strength == 1.0f && look->reach_m == 140.0f && look->none_below_m == 8.0f && look->full_above_m == 26.0f);
 }
 
+/// As the test says.
+bool wsmod_beam_passes_sees_map([[maybe_unused]] ID3D11DeviceContext* c) {
+    return g_map;
+}
+
 /// Notes it.
 void wsmod_beam_passes_work_out([[maybe_unused]] ID3D11DeviceContext* c, const WSModBeamFrame* frame) {
     g_worked_out++;
@@ -249,12 +255,13 @@ int main() {
 
     // the game's own light, 45 degrees up: in full
     CHECK(frame(1) && goes_by(1.0f, 1.0f) && g_frame.feet_m == -3.0f);
-    CHECK(g_air_m == 140.0f && g_air_above == INFINITY && g_follows); // the player's height is not known yet
+    CHECK(g_air_m == 140.0f && g_air_above == INFINITY); // the player's height is not known yet
+    CHECK(!g_follows); // nor that there is a shadow map
     // one that was put elsewhere: by how high it stands and how much light it gives, and how much it has kept is said
     g_moved = true;
     g_up = 0.9f;
     g_kept = 0.6f;
-    CHECK(frame(1) && goes_by(1.0f, 0.6f));
+    CHECK(frame(1) && goes_by(1.0f, 0.6f) && g_follows);
     CHECK(g_air_m == 140.0f && g_air_above == 18.0f); // 8 m over the feet, which are at 10
     g_share = 0.25f; // while it hands over
     CHECK(frame(1) && goes_by(0.25f, 0.6f));
@@ -268,7 +275,10 @@ int main() {
     // under water the game has its own
     g_light[WSMOD_SUN_BLOCK_UNDER_WATER] = 0.5f;
     (void)frame(0);
-    CHECK(g_worked_out == 0);
+    Sleep(1100);
+    (void)frame(0);
+    (void)frame(0);
+    CHECK(g_worked_out == 0 && g_follows); // the light on things still comes from the sun
     g_light[WSMOD_SUN_BLOCK_UNDER_WATER] = -2.0f;
     CHECK(frame(1));
 
@@ -281,6 +291,19 @@ int main() {
     CHECK(frame(0) && g_air_m == 0.0f);
     g_player = g_scene;
     CHECK(frame(1));
+
+    // the light is followed only while the game draws shadows, and not let go for a frame without them
+    g_map = false;
+    (void)frame(1);
+    (void)frame(1);
+    CHECK(g_follows);
+    Sleep(1100);
+    (void)frame(1);
+    CHECK(!g_follows);
+    g_map = true;
+    (void)frame(1);
+    (void)frame(1);
+    CHECK(g_follows);
 
     g_listener.device_lost();
     CHECK(g_air_m == 0.0f && !g_follows);

@@ -222,6 +222,13 @@ static bool lights_the_picture(ID3D11DeviceContext* c, UINT* width, UINT* height
     return whole;
 }
 
+/// By the first of its kind; how large the picture is does not matter here.
+bool wsmod_beam_passes_sees_map(ID3D11DeviceContext* c) {
+    UINT width;
+    UINT height;
+    return lights_the_picture(c, &width, &height);
+}
+
 /// Draws one pass over all of a texture.
 ///
 /// @param c       The immediate context, with the full-screen triangle bound.

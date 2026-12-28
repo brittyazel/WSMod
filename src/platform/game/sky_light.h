@@ -36,7 +36,8 @@ void wsmod_sky_light_say(const float* to_light, float seconds);
 /// at once. (Handed over to, the light went out and came up again under a sky that was there already.)
 void wsmod_sky_light_leap();
 
-/// Call whenever it changes, from a feature that draws the light. None does at the start.
+/// Call whenever it changes, from a feature that draws the light. None does at the start. Only while the game draws
+/// shadows: without them nothing hides the leap from the sun to the moon.
 ///
 /// @param follower  Which it is.
 /// @param follows   Whether it follows what is said.

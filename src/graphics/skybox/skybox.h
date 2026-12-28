@@ -2,7 +2,7 @@
 //
 // The game's sun comes up, stops and goes down again on one side, and its moon is up by day; its stars stand still.
 // Here each goes round on a circle of its own (orbit.h), with an even day and night, and Algoroc's nebulas are smoothed
-// (galaxy.h) and Nexus's rings made whole (ring_shape.h). Which way the light comes from is said to
+// (nebula.h) and Nexus's rings made whole (ring_shape.h). Which way the light comes from is said to
 // platform/game/sky_light: shadows and godrays follow it if they are on.
 //
 // SPDX-License-Identifier: MIT

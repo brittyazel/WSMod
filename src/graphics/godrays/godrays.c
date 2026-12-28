@@ -50,6 +50,11 @@ static bool g_in_world; // the player's character is in the world
 static float g_feet = INFINITY; // the height the player stands at, in the world, followed slowly
 static uint64_t g_followed_ms;
 
+static bool g_map_seen; ///< In this frame the light was drawn by the sun's shadow map,
+static uint64_t g_map_ms; ///< and in the last that it was; 0: never.
+/// For so long after that beams count as there: a frame can come without the world.
+static constexpr uint64_t MAP_LASTS_MS = 1000;
+
 static WSModFileText g_tune; // debug_tune's file
 
 /// When the game makes a pixel shader: notes on it what it is to us.
@@ -135,6 +140,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         return nullptr;
     }
     if (role == ROLE_LIGHTS) {
+        g_map_seen = g_map_seen || wsmod_beam_passes_sees_map(c);
         work_out(c);
         return nullptr;
     }
@@ -188,7 +194,14 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (g_options.debug_tune && wsmod_file_text_changed(&g_tune, now_ms)) {
         read_tune_file();
     }
-    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, !g_off_switch.on);
+    if (g_map_seen) {
+        g_map_seen = false;
+        g_map_ms = now_ms;
+    }
+    // not while the game draws no shadows: the light on things would turn with the sun for beams that cannot be, and
+    // leap from it to the moon, as it is `shadows` that lets the light go out meanwhile
+    const bool has_map = g_map_ms != 0 && now_ms - g_map_ms < MAP_LASTS_MS;
+    wsmod_sky_light_follow(WSMOD_SKY_LIGHT_BEAMS, !g_off_switch.on && has_map);
     const bool shown = g_in_world && !g_off_switch.on && by_the_light() > 0.0f; // from a low sun there are none
     wsmod_scene_view_set_air_distance(shown ? g_reach_m : 0.0f, g_feet + g_none_below_m);
 }

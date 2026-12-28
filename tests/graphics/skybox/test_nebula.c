@@ -1,11 +1,11 @@
-// test_galaxy.c - the nebulas' pictures smoothed (src/graphics/skybox/galaxy.c)
+// test_nebula.c - the nebulas' pictures smoothed (src/graphics/skybox/nebula.c)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "../../support/check.h"
 
-#include "../../../src/graphics/skybox/galaxy.h"
+#include "../../../src/graphics/skybox/nebula.h"
 #include "../../../src/platform/game/image.h"
 #include "../../../src/platform/hook.h"
 #include "../../../src/platform/log.h"
@@ -17,6 +17,9 @@
 
 typedef void MakeTexture(uint8_t* loader, void* job);
 static MakeTexture* g_make;
+typedef uint32_t Unpack(uint8_t* loader);
+static Unpack* g_unpack;
+static uint32_t g_unpacked_to; ///< What the loader asked for as the game unpacked its picture.
 static void* g_made_with;
 
 /// The game's.
@@ -24,11 +27,25 @@ static void real_make([[maybe_unused]] uint8_t* loader, void* job) {
     g_made_with = job;
 }
 
-/// Hands out the stand-in.
-bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
-    CHECK(rva == 0x2b08b0);
-    g_make = (MakeTexture*)detour;
-    *original = (void*)real_make;
+/// The game's.
+static uint32_t real_unpack(uint8_t* loader) {
+    memcpy(&g_unpacked_to, loader + 0x5c, sizeof g_unpacked_to);
+    return 77;
+}
+
+/// Adds to the list.
+void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
+    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
+    list->targets[list->count++] = target;
+}
+
+/// Hands out the stand-ins.
+bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const char* owner) {
+    CHECK(list->count == 2 && list->targets[0].rva == 0x2b08b0 && list->targets[1].rva == 0x2affc0);
+    g_make = (MakeTexture*)list->targets[0].detour;
+    g_unpack = (Unpack*)list->targets[1].detour;
+    *list->targets[0].original = (void*)real_make;
+    *list->targets[1].original = (void*)real_unpack;
     return true;
 }
 
@@ -121,7 +138,7 @@ static void test_smooth() {
     fill(pixels);
     const float light[2] = {steps(pixels, false, false), steps(pixels, false, true)};
     const float colour[2] = {steps(pixels, true, false), steps(pixels, true, true)};
-    CHECK(wsmod_galaxy_smooth(pixels, W, H, PITCH));
+    CHECK(wsmod_nebula_smooth(pixels, W, H, PITCH));
     for (int down = 0; down < 2; down++) {
         CHECK(steps(pixels, false, down == 1) < 0.2f * light[down]);
         CHECK(steps(pixels, true, down == 1) < 0.2f * colour[down]);
@@ -153,7 +170,7 @@ static void test_fade() {
             pixels[y * PITCH + x * 4 + 3] = 240;
         }
     }
-    CHECK(wsmod_galaxy_fade(pixels, W, H, PITCH));
+    CHECK(wsmod_nebula_fade(pixels, W, H, PITCH));
     const uint8_t* middle = pixels + 128 * PITCH;
     CHECK(middle[256 * 4 + 3] == 240 && middle[410 * 4 + 3] > 235); // the middle, and the cloud
     CHECK(middle[100 * 4 + 3] < 170 && middle[20 * 4 + 3] < 5 && middle[3] == 0 && middle[(W - 1) * 4 + 3] == 0);
@@ -171,10 +188,10 @@ static void test_halve() {
     static const uint8_t from[2][16] = {{10, 0, 0, 4, 20, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3},
                                         {30, 0, 0, 4, 40, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3}};
     uint8_t to[8];
-    wsmod_galaxy_halve(from[0], 16, to, 8, 4, 2);
+    wsmod_nebula_halve(from[0], 16, to, 8, 4, 2);
     CHECK(to[0] == 25 && to[3] == 4 && to[4] == 2 && to[7] == 2);
     uint8_t one[4];
-    wsmod_galaxy_halve(to, 8, one, 4, 2, 1);
+    wsmod_nebula_halve(to, 8, one, 4, 2, 1);
     CHECK(one[0] == 14 && one[3] == 3);
 }
 
@@ -206,12 +223,16 @@ static void test_loader() {
     int job;
     uint32_t sizes[10] = {16, 16, 48, 48, 48, 96, 432, 1840, 7040, 27184}; // the ring's
     memcpy(g_file + 0x38, sizes, sizeof sizes);
+    CHECK(g_unpack(loader) == 77 && g_unpacked_to == 0); // as the game has it
     g_make(loader, &job);
     CHECK(g_made_with == &job && memcmp(before, pictures[0], PITCH * H) == 0);
     sizes[7] = 2144;
     sizes[8] = 5936;
     sizes[9] = 16896;
     memcpy(g_file + 0x38, sizes, sizeof sizes);
+    CHECK(g_unpack(loader) == 77 && g_unpacked_to == 1); // four bytes a pixel, whatever the setting
+    alignas(8) static uint8_t failed[0x1a8]; // its file could not be read
+    CHECK(g_unpack(failed) == 77 && g_unpacked_to == 0);
     const uint32_t packed = 77;
     memcpy(loader + 0x7c, &packed, sizeof packed);
     g_make(loader, nullptr);
@@ -235,7 +256,7 @@ static void test_loader() {
 }
 
 int main() {
-    CHECK(wsmod_galaxy_install());
+    CHECK(wsmod_nebula_install());
     test_smooth();
     test_fade();
     test_halve();

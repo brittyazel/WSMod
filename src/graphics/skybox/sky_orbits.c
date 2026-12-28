@@ -5,7 +5,7 @@
 
 #include "sky_orbits.h"
 
-#include "galaxy.h"
+#include "nebula.h"
 #include "model_matrices.h"
 #include "orbit.h"
 #include "ring_shape.h"
@@ -108,7 +108,7 @@ bool wsmod_sky_orbits_install() {
         wsmod_log("skybox: the code that draws the sky's models is not the build this knows");
         return false;
     }
-    if (!wsmod_galaxy_install()) {
+    if (!wsmod_nebula_install()) {
         wsmod_log("skybox: the nebulas' pictures stay as they are");
     }
     if (!wsmod_ring_shape_install()) {

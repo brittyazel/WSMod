@@ -8,6 +8,7 @@
 #include "cmaa2_passes.h"
 #include "fxaa_shaders.h"
 #include "last_frame.h"
+#include "picture_size.h"
 #include "view_motion.h"
 
 #include "../../platform/com.h"
@@ -35,7 +36,8 @@ static ID3D11DeviceContext* g_context; ///< The game's immediate context; nullpt
 static WSModD3D11MarkCache g_fxaa_cache; // only touched on the thread that renders
 static UINT g_screen_width; ///< Of the last frame shown.
 static UINT g_screen_height;
-static ID3D11ShaderResourceView* g_depth; ///< The world's.
+static ID3D11ShaderResourceView* g_depth; ///< The world's,
+static UINT g_depth_size[2]; ///< and how large it is.
 static WSModSeen g_seen; ///< How this frame sees the world,
 static bool g_seen_now; ///< once that is known;
 static bool g_kept_now; ///< and it was mixed, and is kept for the next.
@@ -57,24 +59,23 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
     }
 }
 
-/// The picture the game's FXAA draw reads, if it is the screen's: as large as the screen and as what is drawn into.
+/// The picture the game's FXAA draw reads, if it is the screen's (picture_size) and as large as what is drawn into.
 ///
-/// @param c  The immediate context.
+/// @param c     The immediate context.
+/// @param size  Receives its width and height.
 /// @return The picture, with a reference for the caller; nullptr if the draw is left alone.
-static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* c) {
+static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* c, UINT size[2]) {
     ID3D11ShaderResourceView* picture = nullptr;
     ID3D11RenderTargetView* target = nullptr;
     ID3D11DeviceContext_PSGetShaderResources(c, 0, 1, &picture);
     ID3D11DeviceContext_OMGetRenderTargets(c, 1, &target, nullptr);
-    UINT width;
-    UINT height;
     UINT target_width;
     UINT target_height;
-    wsmod_d3d11_view_size((ID3D11View*)picture, &width, &height);
+    wsmod_d3d11_view_size((ID3D11View*)picture, &size[0], &size[1]);
     wsmod_d3d11_view_size((ID3D11View*)target, &target_width, &target_height);
     WSMOD_RELEASE(target);
-    if (width == 0 || width != g_screen_width || height != g_screen_height || width != target_width ||
-        height != target_height) {
+    if (!wsmod_cmaa2_is_screens(size[0], size[1], g_screen_width, g_screen_height) || size[0] != target_width ||
+        size[1] != target_height) {
         WSMOD_RELEASE_CLEAR(picture);
     }
     return picture;
@@ -90,7 +91,7 @@ static void world_lit() {
     ID3D11DeviceContext_OMGetRenderTargets(g_context, 0, nullptr, &target);
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* depth = wsmod_d3d11_view_texture((ID3D11View*)target, &desc);
-    if (depth && desc.Width == g_screen_width && desc.Height == g_screen_height) {
+    if (depth && wsmod_cmaa2_is_screens(desc.Width, desc.Height, g_screen_width, g_screen_height)) {
         if (!wsmod_d3d11_view_is_of((ID3D11View*)g_depth, depth)) {
             WSMOD_RELEASE_CLEAR(g_depth);
             const D3D11_SHADER_RESOURCE_VIEW_DESC view = {
@@ -107,6 +108,8 @@ static void world_lit() {
         }
         g_seen = wsmod_seen_from(scene);
         g_seen_now = true;
+        g_depth_size[0] = desc.Width;
+        g_depth_size[1] = desc.Height;
     }
     WSMOD_RELEASE(depth);
     WSMOD_RELEASE(target);
@@ -114,15 +117,16 @@ static void world_lit() {
 
 /// Mixes the smoothed picture with the last frame.
 ///
-/// @param c  The immediate context.
+/// @param c     The immediate context.
+/// @param size  The picture's width and height.
 /// @return What came of it; nullptr if the depth is not known, or something could not be made.
-static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* c) {
-    if (!g_seen_now || !g_depth) {
+static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* c, const UINT size[2]) {
+    if (!g_seen_now || !g_depth || g_depth_size[0] != size[0] || g_depth_size[1] != size[1]) {
         return nullptr;
     }
     WSModFrameMix mix = {
             .picture = wsmod_cmaa2_passes_result(), .depth = g_depth, .depth_of = {g_seen.depth[0], g_seen.depth[1]},
-            .width = g_screen_width, .height = g_screen_height,
+            .width = size[0], .height = size[1],
         };
     mix.follows = g_kept_last && wsmod_view_motion(&g_seen, &g_seen_last, mix.rows);
     ID3D11ShaderResourceView* mixed = wsmod_last_frame_mix(c, &mix);
@@ -142,16 +146,17 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
         !wsmod_d3d11_mark_drawn(&g_fxaa_cache, c, &FXAA_GUID, &is_fxaa, sizeof is_fxaa)) {
         return nullptr;
     }
-    ID3D11ShaderResourceView* picture = screens_picture(c);
+    UINT size[2];
+    ID3D11ShaderResourceView* picture = screens_picture(c, size);
     if (!picture) {
         return nullptr;
     }
-    const bool worked_out = wsmod_cmaa2_passes_work_out(c, picture, g_screen_width, g_screen_height);
+    const bool worked_out = wsmod_cmaa2_passes_work_out(c, picture, size[0], size[1]);
     WSMOD_RELEASE(picture);
     if (!worked_out) {
         return nullptr;
     }
-    ID3D11ShaderResourceView* mixed = mixed_with_last(c);
+    ID3D11ShaderResourceView* mixed = mixed_with_last(c, size);
     g_bound = true;
     // by itself a frame flickers less if what stands out is softened, as FXAA does
     return wsmod_cmaa2_passes_bind(c, mixed ? mixed : wsmod_cmaa2_passes_result(), !mixed);

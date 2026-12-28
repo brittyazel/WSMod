@@ -1,9 +1,9 @@
-// galaxy.c - see galaxy.h
+// nebula.c - see nebula.h
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
-#include "galaxy.h"
+#include "nebula.h"
 
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
@@ -23,6 +23,20 @@ static constexpr uint32_t MAKE_TEXTURE_RVA = 0x2b08b0;
 #define MAKE_TEXTURE_START "48 89 5C 24 08 57 48 83 EC 20 4C 8B C2 48 8B D9 48 85 D2 74 46 48 8B 02 49 8B C8"
 static MakeTexture make_texture_detour;
 static MakeTexture* g_real_make_texture;
+
+/// FUN_1402affc0: unpacks a texture's picture (a job of the loader's).
+///
+/// @param loader  The loader.
+/// @return An HRESULT.
+typedef uint32_t Unpack(uint8_t* loader);
+static constexpr uint32_t UNPACK_RVA = 0x2affc0;
+#define UNPACK_START "40 55 53 57 41 55 48 8D AC 24 28 FC FF FF 48 81 EC D8 04 00 00"
+static Unpack unpack_detour;
+static Unpack* g_real_unpack;
+/// What it is unpacked to, if the loader is to say; 0: as the game's setting for textures has it, packed anew for the
+/// graphics card with all but "Ultra". 1 is four bytes a pixel.
+static constexpr size_t LOADER_FORMAT = 0x5c;
+static constexpr uint32_t FORMAT_FOUR_BYTES = 1;
 
 // the loader: the file as it was read (an object, whose fifth function gives the bytes), what Direct3D is told of the
 // texture (width, height, mips, array size, format, ...), and where the picture and its smaller versions are
@@ -134,7 +148,7 @@ static uint8_t byte_of(const float value) {
 }
 
 /// The brightness and what each colour has over it, apart; the colours at half the size, as they were packed.
-bool wsmod_galaxy_smooth(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
+bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
     const size_t count = width * height;
     const size_t half_width = width / 2;
     const size_t half_height = height / 2;
@@ -239,7 +253,7 @@ static float rise(const float from, const float to, const float value) {
 }
 
 /// How bright it is around each pixel decides; softened over and over, that is about as wide as a cloud's edge.
-bool wsmod_galaxy_fade(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
+bool wsmod_nebula_fade(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
     static constexpr int ROUNDS = 24;
     float* bright = malloc(2 * width * height * sizeof *bright);
     if (!bright) {
@@ -274,7 +288,7 @@ bool wsmod_galaxy_fade(uint8_t* pixels, const size_t width, const size_t height,
 }
 
 /// The mean of four, or of two where there is only a row or a column left.
-void wsmod_galaxy_halve(const uint8_t* from, const size_t from_pitch, uint8_t* to, const size_t to_pitch,
+void wsmod_nebula_halve(const uint8_t* from, const size_t from_pitch, uint8_t* to, const size_t to_pitch,
                         const size_t width, const size_t height) {
     const size_t to_width = width > 1 ? width / 2 : 1;
     const size_t to_height = height > 1 ? height / 2 : 1;
@@ -292,20 +306,11 @@ void wsmod_galaxy_halve(const uint8_t* from, const size_t from_pitch, uint8_t* t
     }
 }
 
-/// Which of the two pictures a loader has.
+/// Which of the two pictures a loader's file is.
 ///
 /// @param loader  The loader.
-/// @return Its place in KNOWN, or -1 for another.
-static int which_nebula(const uint8_t* loader) {
-    uint32_t desc[5]; // width, height, mips, array size, format
-    memcpy(desc, loader + LOADER_DESC, sizeof desc);
-    bool four_bytes = false;
-    for (size_t i = 0; i < sizeof FOUR_BYTES / sizeof FOUR_BYTES[0]; i++) {
-        four_bytes = four_bytes || desc[4] == FOUR_BYTES[i];
-    }
-    if (desc[0] != WIDTH || desc[1] != HEIGHT || desc[2] != MIPS || desc[3] != 1 || !four_bytes) {
-        return -1;
-    }
+/// @return Its place in KNOWN, or -1 for another, or none.
+static int which_file(const uint8_t* loader) {
     /// Gives a file's bytes.
     ///
     /// @param file  The file.
@@ -321,9 +326,8 @@ static int which_nebula(const uint8_t* loader) {
     const uint8_t* bytes = functions[FILE_BYTES_SLOT](file);
     uint32_t size[2];
     uint32_t sizes[MIPS];
-    if (!wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_WIDTH, size, sizeof size) ||
-        !wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_SIZES, sizes, sizeof sizes) ||
-        size[0] != WIDTH || size[1] != HEIGHT) {
+    if (!wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_WIDTH, size, sizeof size) || size[0] != WIDTH ||
+        size[1] != HEIGHT || !wsmod_memory_read((uint64_t)(uintptr_t)bytes + FILE_SIZES, sizes, sizeof sizes)) {
         return -1;
     }
     for (size_t i = 0; i < sizeof KNOWN / sizeof KNOWN[0]; i++) {
@@ -332,6 +336,33 @@ static int which_nebula(const uint8_t* loader) {
         }
     }
     return -1;
+}
+
+/// Which of the two pictures a loader has, unpacked to four bytes a pixel.
+///
+/// @param loader  The loader.
+/// @return Its place in KNOWN, or -1 for another.
+static int which_nebula(const uint8_t* loader) {
+    uint32_t desc[5]; // width, height, mips, array size, format
+    memcpy(desc, loader + LOADER_DESC, sizeof desc);
+    bool four_bytes = false;
+    for (size_t i = 0; i < sizeof FOUR_BYTES / sizeof FOUR_BYTES[0]; i++) {
+        four_bytes = four_bytes || desc[4] == FOUR_BYTES[i];
+    }
+    const bool as_large = desc[0] == WIDTH && desc[1] == HEIGHT && desc[2] == MIPS && desc[3] == 1;
+    return as_large && four_bytes ? which_file(loader) : -1;
+}
+
+/// Replacement for FUN_1402affc0 (see Unpack): a nebula's picture is unpacked to what can be smoothed, whatever the
+/// game's setting.
+///
+/// @param loader  Passed on.
+/// @return Passed on.
+static uint32_t unpack_detour(uint8_t* loader) {
+    if (which_file(loader) >= 0) {
+        memcpy(loader + LOADER_FORMAT, &FORMAT_FOUR_BYTES, sizeof FORMAT_FOUR_BYTES);
+    }
+    return g_real_unpack(loader);
 }
 
 /// Replacement for FUN_1402b08b0 (see MakeTexture): a nebula's picture smoothed first.
@@ -350,12 +381,12 @@ static void make_texture_detour(uint8_t* loader, void* job) {
             there = there && pictures[i].pitch >= across * 4 &&
                 wsmod_memory_readable(pictures[i].pixels, pictures[i].pitch * rows);
         }
-        if (there && wsmod_galaxy_smooth(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch) &&
-            (which != COLOURFUL || wsmod_galaxy_fade(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch))) {
+        if (there && wsmod_nebula_smooth(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch) &&
+            (which != COLOURFUL || wsmod_nebula_fade(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch))) {
             for (size_t i = 1; i < MIPS; i++) {
                 const size_t across = WIDTH >> (i - 1) > 0 ? WIDTH >> (i - 1) : 1;
                 const size_t rows = HEIGHT >> (i - 1) > 0 ? HEIGHT >> (i - 1) : 1;
-                wsmod_galaxy_halve(pictures[i - 1].pixels, pictures[i - 1].pitch, pictures[i].pixels,
+                wsmod_nebula_halve(pictures[i - 1].pixels, pictures[i - 1].pitch, pictures[i].pixels,
                                    pictures[i].pitch, across, rows);
             }
             wsmod_log("skybox: a nebula's picture smoothed");
@@ -367,8 +398,14 @@ static void make_texture_detour(uint8_t* loader, void* job) {
     g_real_make_texture(loader, job);
 }
 
-/// Checks the bytes, then hooks it.
-bool wsmod_galaxy_install() {
-    return wsmod_game_image_matches_pattern(MAKE_TEXTURE_RVA, MAKE_TEXTURE_START) &&
-        wsmod_hook_install(MAKE_TEXTURE_RVA, (void*)make_texture_detour, (void**)&g_real_make_texture);
+/// Checks the bytes, then hooks both.
+bool wsmod_nebula_install() {
+    if (!wsmod_game_image_matches_pattern(MAKE_TEXTURE_RVA, MAKE_TEXTURE_START) ||
+        !wsmod_game_image_matches_pattern(UNPACK_RVA, UNPACK_START)) {
+        return false;
+    }
+    WSModHookList hooks = {};
+    wsmod_hook_list_add(&hooks, MAKE_TEXTURE_RVA, (void*)make_texture_detour, (void**)&g_real_make_texture);
+    wsmod_hook_list_add(&hooks, UNPACK_RVA, (void*)unpack_detour, (void**)&g_real_unpack);
+    return wsmod_hook_list_install(&hooks, "skybox");
 }

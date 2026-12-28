@@ -378,6 +378,8 @@ static const char* frame(const Thing* depth, const Thing* map, const UINT width,
     const D3D11_VIEWPORT lit = {.Width = (float)width, .Height = HEIGHT};
     const WSModBeamFrame by = {.feet_m = feet_m, .light_share = g_light_share, .light_kept = 0.75f};
     g_viewport = lit;
+    // whatever the light's strength
+    CHECK(wsmod_beam_passes_sees_map(c) == (depth == &g_depth && map != nullptr && width == WIDTH));
     wsmod_beam_passes_work_out(c, &by);
     CHECK(g_saved == 0);
     g_viewport = lit;

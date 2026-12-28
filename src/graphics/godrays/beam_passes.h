@@ -50,6 +50,13 @@ void wsmod_beam_passes_set_look(const WSModBeamLook* look);
 /// @param frame  What they go by.
 void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const WSModBeamFrame* frame);
 
+/// Call before a lighting draw to learn whether it lights the whole picture by the sun's shadow map: if none does, the
+/// game draws no shadows, and there can be no beams.
+///
+/// @param c  The immediate context, at the draw.
+/// @return True if so.
+[[nodiscard]] bool wsmod_beam_passes_sees_map(ID3D11DeviceContext* c);
+
 /// Call before a draw that reads the finished light: adds the frame's beams to it, once.
 ///
 /// @param c      The immediate context, at the draw.
