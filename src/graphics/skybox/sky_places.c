@@ -27,6 +27,9 @@ static constexpr size_t FILE_SUN = 0xc;
 static constexpr size_t FILE_MODEL_COUNT = 0x2e8;
 static constexpr size_t FILE_MODELS = 0x2f0;
 static constexpr size_t FILE_MODEL_BYTES = 0x30;
+// then how many keys it has over the day, and where they are: each begins with its two angles (FUN_1407d3560)
+static constexpr size_t FILE_MODEL_KEY_COUNT = 0x18;
+static constexpr size_t FILE_MODEL_KEYS = 0x28;
 // a model: its layer. What is seen through is drawn from the lowest up, and only in one layer the farthest first. The
 // game sets it from the file as it loads the sky (FUN_1407d24d0), and reads it for each frame.
 static constexpr size_t MODEL_LAYER = 0x130;
@@ -194,6 +197,27 @@ void wsmod_sky_places_give_back(const uint8_t* sky) {
     }
 }
 
+/// Puts stars back to where the sky's file has them first in its day. In 19 skies the game swings a dome of them to and
+/// fro over the day; on top of the turn they get here that had two domes of one sky go different ways (Whitevale's).
+///
+/// @param sky    The sky.
+/// @param at     Which of its models they are.
+/// @param place  Their place in the array.
+static void hold_stars(const uint8_t* sky, const uint64_t at, uint8_t* place) {
+    const uint8_t* file = wsmod_sky_file(sky);
+    uint32_t in_file;
+    memcpy(&in_file, file + FILE_MODEL_COUNT, sizeof in_file);
+    if (at >= in_file) {
+        return;
+    }
+    const uint8_t* listed = (const uint8_t*)wsmod_pointer_at(file + FILE_MODELS) + at * FILE_MODEL_BYTES;
+    uint32_t keys;
+    memcpy(&keys, listed + FILE_MODEL_KEY_COUNT, sizeof keys);
+    if (keys > 0) {
+        memcpy(place + WSMOD_SKY_MODEL_ANGLES, wsmod_pointer_at(listed + FILE_MODEL_KEYS), 2 * sizeof(float));
+    }
+}
+
 /// The sun that goes first in a sky: the one its file marks, or else a big one if there is one.
 ///
 /// @param sky     The sky.
@@ -352,8 +376,12 @@ void wsmod_sky_places_put(uint8_t* sky, const float hour, const float inner_hour
     Taken taken = {.suns = {true}, .planet = first_planet(models, count)};
     for (uint64_t i = 0; i < count; i++) {
         WSModSkyThing* thing = thing_at(models, i);
+        uint8_t* place = models + i * WSMOD_SKY_MODEL_BYTES;
+        if (thing && thing->kind == WSMOD_SKY_THING_STARS) {
+            hold_stars(sky, i, place);
+        }
         if (thing) {
-            put_thing(thing, models + i * WSMOD_SKY_MODEL_BYTES, hour, inner_hour, i == first, &taken);
+            put_thing(thing, place, hour, inner_hour, i == first, &taken);
         }
     }
 }

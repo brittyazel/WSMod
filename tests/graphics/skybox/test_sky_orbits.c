@@ -161,6 +161,9 @@ static const uint16_t FILE_LAYERS[MODELS] = {
 // its sunlight: dark at midnight, bright at noon
 static const uint32_t g_times[2] = {0, 12 * 3600};
 static float g_sunlight[2][4] = {{0.1f, 0.1f, 0.1f, 1.0f}, {0.4f, 0.4f, 0.4f, 1.0f}};
+// the stars' keys over the day: the game swings them to and fro
+alignas(8) static float g_star_keys[2][8] = {{0.0f, 67.0f}, {45.0f, 30.0f}};
+static bool g_swung; ///< The game has them at the second now.
 alignas(8) static uint8_t g_places[MODELS][0x20];
 alignas(8) static uint8_t g_models[MODELS][0x400];
 alignas(8) static uint8_t g_resources[MODELS][0x20];
@@ -216,6 +219,9 @@ static void work_out() {
     g_watcher.before(g_sky);
     for (int i = 0; i < MODELS; i++) {
         memcpy(g_places[i] + 8, games[i], sizeof games[i]);
+        if (i == STARS && g_swung) {
+            memcpy(g_places[i] + 8, g_star_keys[1], sizeof games[i]);
+        }
         const float faint = i == INNER ? 0.15f : 0.32f;
         memcpy(g_places[i] + 0x1c, &faint, sizeof faint);
     }
@@ -267,6 +273,9 @@ int main() {
     const uint32_t listed = MODELS;
     memcpy(g_file + 0x2e8, &listed, sizeof listed);
     point(g_file + 0x2f0, g_listed);
+    const uint32_t star_keys = 2;
+    memcpy(g_listed[STARS] + 0x18, &star_keys, sizeof star_keys);
+    point(g_listed[STARS] + 0x28, g_star_keys);
     const uint32_t keys = 2;
     memcpy(g_file + 0x288, &keys, sizeof keys);
     point(g_file + 0x290, g_times);
@@ -351,6 +360,11 @@ int main() {
         }
         static const float stars[2] = {0.0f, 67.0f};
         wsmod_orbit_dome(stars, 0.25f * stars_on, wanted);
+        g_set_matrix(g_models[STARS], games_matrix);
+        CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
+        g_swung = true; // where the game has them now does not count
+        work_out();
+        g_swung = false;
         g_set_matrix(g_models[STARS], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         float alpha;

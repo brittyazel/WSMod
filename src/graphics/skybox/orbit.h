@@ -74,7 +74,7 @@ void wsmod_orbit_on_suns_circle(float past_top, float to[3]);
 
 /// Call to turn a dome of stars as the sun goes round.
 ///
-/// @param angles   The game's two for it.
+/// @param angles   Its two in the sky's file, where the turn starts from.
 /// @param degrees  How far, from the west to the east.
 /// @param matrix   Receives its matrix.
 void wsmod_orbit_dome(const float angles[2], float degrees, float matrix[16]);
