@@ -598,6 +598,14 @@ test_job_signals = executable(
     build_by_default : false
 )
 
+# the test of script_checks as a whole, on stand-ins for the game's script states and its check
+test_script_checks = executable(
+    'test_script_checks', 'wine/script_checks/test_script_checks.c', 'support/check.c',
+    files(src / 'performance/script_checks/script_checks.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of texture_jobs as a whole, on stand-ins for the game's texture loader and job system
 test_texture_jobs = executable(
     'test_texture_jobs', 'wine/texture_jobs/test_texture_jobs.c', 'support/check.c', 'support/options_check.c',
@@ -656,14 +664,14 @@ if wine.found()
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals, test_occlusion_cull],
+                test_job_signals, test_occlusion_cull, test_script_checks],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals, test_occlusion_cull],
+                test_job_signals, test_occlusion_cull, test_script_checks],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

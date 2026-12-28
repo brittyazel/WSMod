@@ -7,9 +7,10 @@
 // nothing, not the one after so many instructions (LUA_MASKCOUNT, 8). So the clock was read about 1,450 times a frame
 // in a city, and Lua's interpreter went through its debug step (traceexec) at every single instruction. Here it is
 // switched to what was meant, and to every 10,000 instructions: scripts run some hundred million in 15 seconds, so one
-// that hangs is stopped as before. By the profile of 2026-12-25 the calls took 0.10 to 0.11 ms of the main thread in
-// every frame, a fifth to a quarter of all the time the scripts took (under Wine, where a look at the clock costs about
-// 69 ns; less on Windows).
+// that hangs is stopped as before. One that catches the error (pcall) and goes on gets it again at its next
+// instruction, until its handler has ended: the game's way raises it again at the next line. By the profile of
+// 2026-12-25 the calls took 0.10 to 0.11 ms of the main thread in every frame, a fifth to a quarter of all the time the
+// scripts took (under Wine, where a look at the clock costs about 69 ns; less on Windows).
 //
 // Experimental, on by default.
 //
