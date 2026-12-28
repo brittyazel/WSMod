@@ -100,6 +100,27 @@ static bool is_switch_named(const wchar_t* word, const wchar_t* end, const wchar
     return in_name && *name == L'\0';
 }
 
+/// Word by word; the one after it as the first word of what is left.
+bool wsmod_cmdline_find_switch(const wchar_t* line, const wchar_t* name, const wchar_t** begin, size_t* length) {
+    for (const wchar_t* word = wsmod_cmdline_skip_space(line); *word;) {
+        const wchar_t* end = word_end(word);
+        if (is_switch_named(word, end, name)) {
+            const wchar_t* value;
+            size_t value_length;
+            (void)wsmod_cmdline_first_word(end, &value, &value_length);
+            if (begin) {
+                *begin = value;
+            }
+            if (length) {
+                *length = value_length;
+            }
+            return true;
+        }
+        word = wsmod_cmdline_skip_space(end);
+    }
+    return false;
+}
+
 /// Copies word by word with the whitespace between, or *** for a word that follows a secret's switch.
 void wsmod_cmdline_hide_secrets(const wchar_t* line, wchar_t* out, const size_t out_size) {
     static const wchar_t HIDDEN[] = L"***";

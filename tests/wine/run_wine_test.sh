@@ -234,11 +234,11 @@ expect "settings.ini default: patcher line"          "$SETTINGS" "patcher = bezg
 expect "settings.ini default: settings_key line"     "$SETTINGS" "settings_key = WildStar"
 expect_first_setting "settings.ini default: url_mapper starts with enabled = yes" "$SETTINGS" url_mapper "enabled = yes"
 expect_first_setting "settings.ini default: parallel_draws starts with enabled = yes" "$SETTINGS" parallel_draws "enabled = yes"
-expect "settings.ini default: banner rule"           "$SETTINGS" "replace = http://static.wildstar-online.com/banners/ -> http://bezgelor.com/banners/"
-expect "settings.ini default: crash rule"            "$SETTINGS" "replace_2 = http://crash.na.wildstar-online.com/errors.php -> http://bezgelor.com/errors.php"
-expect "settings.ini default: shop rule"             "$SETTINGS" "replace_7 = https://shop.wildstar-online.com/product/signatureMembership -> https://bezgelor.com/shop/membership"
+expect "settings.ini default: banner rule"           "$SETTINGS" "replace = http://static.wildstar-online.com/banners/ -> http://{server}/banners/"
+expect "settings.ini default: crash rule"            "$SETTINGS" "replace_2 = http://crash.na.wildstar-online.com/errors.php -> http://{server}/errors.php"
+expect "settings.ini default: shop rule"             "$SETTINGS" "replace_7 = https://shop.wildstar-online.com/product/signatureMembership -> https://{server}/shop/membership"
 expect "settings.ini default: a long sign-in link rule" "$SETTINGS" "replace_8 = https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}"
-expect "settings.ini default: patcher rule"          "$SETTINGS" "replace_5 = wildstar.patcher.ncsoft.com -> bezgelor.com"
+expect "settings.ini default: patcher rule"          "$SETTINGS" "replace_5 = wildstar.patcher.ncsoft.com -> {server}"
 expect "log: url_mapper is on by default"             "$DIR/wsmod.log"   "url_mapper: the row lookup is not where this build expects, nothing hooked"
 expect "settings.ini default: language line"         "$SETTINGS" "language = en"
 expect "settings.ini default: realm line"            "$SETTINGS" "realm_data_center_id = 9"
@@ -401,6 +401,7 @@ printf '%s\n' '[custom_server]' 'auth = test.example.org' 'language = en' > "$SE
 run_again stdout2.txt
 expect "edited: argv[0] is /auth"                     "$DIR/stdout2.txt" "argv0=/auth"
 expect "edited: argv[1] is the custom server"         "$DIR/stdout2.txt" "argv1=test.example.org"
+expect "edited: url_mapper follows the server"       "$DIR/wsmod.log"   "url_mapper: {server} is test.example.org"
 expect "edited: file was kept, not recreated"         "$SETTINGS" "test.example.org"
 expect_not "edited: file not recreated (log)"         "$DIR/wsmod.log"   "settings: created wsmod\\settings.ini"
 

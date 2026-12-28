@@ -265,6 +265,9 @@ host_tests = [
      files(src / 'graphics/terrain_detail/options.c')],
     ['url_mapper/options', 'features/url_mapper/test_options.c',
      files(src / 'features/url_mapper/options.c')],
+    ['url_mapper/url_mapper', 'features/url_mapper/test_url_mapper.c',
+     files(src / 'features/url_mapper/url_mapper.c', src / 'features/url_mapper/options.c',
+           src / 'core/settings_update.c')],
 ]
 foreach t : host_tests
     test(t[0], executable(

@@ -6,6 +6,11 @@
 // overwrites any string that matches a replace rule in settings.ini with a text of the same length or shorter,
 // in the row before the game uses it and in the image at startup.
 //
+// The rules' {server} is the server the game is started with, so that it is said in one place: args_fixer and
+// custom_server come before this feature in the list, and settle the command line. That matters most for the crash
+// reports, which hold the player's Windows name, the command line and a dump: they went to Bezgelor from players of any
+// other server.
+//
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 

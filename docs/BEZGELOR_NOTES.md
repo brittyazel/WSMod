@@ -350,12 +350,14 @@ Features involved, each a section in `wsmod\settings.ini` (`stack_dump` in `wsmo
 | `url_mapper` | overwrites addresses in memory, in the loaded table row and in the executable, using rules `old text -> new text`. The new text cannot be longer than the old one |
 | `stack_dump` | off by default. Diagnostic: logs every thread's call stack to `wsmod.log` |
 
-The default `url_mapper` rules, which are in a new `settings.ini`:
+The default `url_mapper` rules, which are in a new `settings.ini`. Since 0.3.3 the new text says `{server}`, which is the
+host of `/auth`: `bezgelor.com` for your players, and another server's own for its players. Banners and crash reports are
+served; the rest are placeholders:
 
 | Rule | Old | New | Status |
 |---|---|---|---|
-| banner | `http://static.wildstar-online.com/banners/` | `http://bezgelor.com/banners/` | real: **please serve this** |
-| crash | `http://crash.na.wildstar-online.com/errors.php` | `http://bezgelor.com/errors.php` | **placeholder** |
+| banner | `http://static.wildstar-online.com/banners/` | `http://bezgelor.com/banners/` | served |
+| crash | `http://crash.na.wildstar-online.com/errors.php` | `http://bezgelor.com/errors.php` | served |
 | auth | `auth.na.wildstar-online.com` | `bezgelor.com` | real |
 | gateway | `cligate.ncsoft.com` | `bezgelor.com` | real |
 | patcher | `wildstar.patcher.ncsoft.com` | `bezgelor.com` | real |

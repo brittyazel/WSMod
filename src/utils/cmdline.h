@@ -35,6 +35,15 @@ const wchar_t* wsmod_cmdline_first_word(const wchar_t* cursor, const wchar_t** b
 /// @return The first character that is not whitespace.
 const wchar_t* wsmod_cmdline_skip_space(const wchar_t* text);
 
+/// Call to find a switch by its name, without regard to letter case, and the word after it.
+///
+/// @param line    The command line.
+/// @param name    The switch's name in lower case, without the character that makes it a switch.
+/// @param begin   Receives the start of the word after it (without quotes round it). May be nullptr.
+/// @param length  Receives that word's length; 0 if there is none. May be nullptr.
+/// @return True if the switch is there.
+bool wsmod_cmdline_find_switch(const wchar_t* line, const wchar_t* name, const wchar_t** begin, size_t* length);
+
 /// Call before a command line is logged: copies it with the word after each switch that carries a secret (/password
 /// and /authtoken, in any letter case) replaced by ***. That word is hidden whatever it is, as the game takes it.
 ///

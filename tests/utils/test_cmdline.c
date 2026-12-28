@@ -25,6 +25,27 @@ static void test_cmdline_words() {
     CHECK(!wcscmp(wsmod_cmdline_skip_space(L" \t x"), L"x"));
 }
 
+/// Whether a line has the switch /auth with a word after it.
+///
+/// @param line      The command line.
+/// @param expected  The word; empty for none after it.
+/// @return True if so.
+static bool finds(const wchar_t* line, const wchar_t* expected) {
+    const wchar_t* word;
+    size_t length;
+    return wsmod_cmdline_find_switch(line, L"auth", &word, &length) && length == wcslen(expected) &&
+        !wcsncmp(word, expected, length);
+}
+
+/// A switch is found by its whole name, however it is written, with the word after it.
+static void test_find_switch() {
+    CHECK(finds(L"/auth a.example /authNc b", L"a.example"));
+    CHECK(finds(L"/lang en  -AUTH  \"a.example\" x", L"a.example"));
+    CHECK(finds(L"/lang en /auth", L"") && finds(L"\"/auth\" a", L"a") && finds(L"\x2013" L"auth a", L"a"));
+    CHECK(wsmod_cmdline_find_switch(L"/auth a", L"auth", nullptr, nullptr));
+    CHECK(!finds(L"/authNc b", L"b") && !finds(L"auth a", L"a") && !finds(L"", L"") && !finds(L"\"x /auth y\"", L"y"));
+}
+
 /// Whether hiding the secrets of `line` gives `expected`.
 ///
 /// @param line      The command line.
@@ -63,6 +84,7 @@ static void test_hide_secrets() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     test_cmdline_words();
+    test_find_switch();
     test_hide_secrets();
     return check_report();
 }

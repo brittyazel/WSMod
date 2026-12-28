@@ -18,7 +18,7 @@
 #include "url_mapper/url_mapper.h"
 
 // order matters: the command line is settled first (the program name goes before arguments are supplied), then the
-// other features, then diagnostics
+// other features (url_mapper reads the server from it), then diagnostics
 static const WSModFeature* const FEATURES[] = {
         &wsmod_args_fixer_feature,
         &wsmod_custom_server_feature,

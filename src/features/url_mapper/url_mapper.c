@@ -14,6 +14,7 @@
 
 #include "options.h"
 
+#include "../../core/command_line.h"
 #include "../../platform/game/image.h"
 #include "../../platform/hook.h"
 #include "../../platform/log.h"
@@ -34,6 +35,7 @@ static constexpr uint32_t STRING_LIMIT_RVA = 0xc3fe70;
 static constexpr size_t ROW_BYTES = 0x60; // the row's size: the table's rows are 0x60 bytes apart
 static constexpr size_t MAX_STRING_CHARS = 200;
 static constexpr size_t MAX_SECTIONS = 32; // the game's image has a handful
+static constexpr size_t MAX_COMMAND_LINE = 2048; // as the steps of core/command_line
 
 static WSModUrlMapperOptions g_options; // the rules
 
@@ -74,45 +76,20 @@ static bool read_text(const uint64_t address, char* out, const size_t size) {
     return length >= 4;
 }
 
-/// Overwrites the string at `address` with `to`, keeping the old length by padding with NULs. The caller has
-/// already checked that the text there equals `from` and that `to` is not longer.
+/// Overwrites the text at `address` with `to`, keeping the old length by padding with NULs. The page may be read-only.
 ///
-/// @param address  Where the UTF-16 string starts.
-/// @param from     The text that is there now.
-/// @param to       The new text.
-/// @return True if the memory was changed.
-static bool overwrite_text(const uint64_t address, const char* from, const char* to) {
-    const size_t old_length = strlen(from);
-    uint16_t chars[WSMOD_URL_MAPPER_MAX_RULE_TEXT];
-    const size_t new_length = strlen(to);
-    for (size_t i = 0; i < old_length; i++) {
-        chars[i] = i < new_length ? (uint16_t)(unsigned char)to[i] : 0; // NULs pad the unused rest
-    }
-    return wsmod_memory_write_code((void*)(uintptr_t)address, (const uint8_t*)chars, old_length * sizeof chars[0]);
-}
-
-/// Overwrites the text at `address` in the game's image, whose pages may be read-only, with `to`, keeping the old
-/// length by padding with NULs. Works for both UTF-16 and ASCII text.
-///
-/// @param address     Where the string starts.
-/// @param old_length  The old text's length in characters.
+/// @param address     Where the text starts.
+/// @param old_length  Its length in characters.
 /// @param to          The new text (ASCII), not longer than the old.
 /// @param wide        True for UTF-16 text, false for ASCII.
 /// @return True if the memory was changed.
-static bool overwrite_image_text(uint8_t* address, const size_t old_length, const char* to, const bool wide) {
-    const size_t new_length = strlen(to);
-    uint8_t bytes[WSMOD_URL_MAPPER_MAX_RULE_TEXT * 2];
-    for (size_t i = 0; i < old_length; i++) {
-        const uint8_t c = i < new_length ? (uint8_t)to[i] : 0;
-        if (wide) {
-            bytes[i * 2] = c;
-            bytes[i * 2 + 1] = 0;
-        }
-        else {
-            bytes[i] = c;
-        }
+static bool overwrite_text(void* address, const size_t old_length, const char* to, const bool wide) {
+    const size_t unit = wide ? 2 : 1;
+    uint8_t bytes[WSMOD_URL_MAPPER_MAX_RULE_TEXT * 2] = {};
+    for (size_t i = 0; to[i] != '\0' && i < old_length; i++) {
+        bytes[i * unit] = (uint8_t)to[i];
     }
-    return wsmod_memory_write_code(address, bytes, old_length * (wide ? 2 : 1));
+    return wsmod_memory_write_code(address, bytes, old_length * unit);
 }
 
 /// Searches one section for the exact text, as a whole NUL-terminated string that is also preceded by a NUL, and
@@ -140,7 +117,7 @@ static int replace_in_section(uint8_t* section, const size_t size, const WSModUr
         for (size_t k = 1; k <= unit; k++) {
             preceded_by_nul = preceded_by_nul && section[at - k] == 0;
         }
-        if (preceded_by_nul && overwrite_image_text(section + at, length, rule->to, wide)) {
+        if (preceded_by_nul && overwrite_text(section + at, length, rule->to, wide)) {
             replaced++;
         }
     }
@@ -180,7 +157,7 @@ static void replace_in_image() {
 static void apply_rules(const uint64_t address, const char* text) {
     for (int r = 0; r < g_options.rule_count; r++) {
         if (!strcmp(text, g_options.rules[r].from)) {
-            if (overwrite_text(address, g_options.rules[r].from, g_options.rules[r].to)) {
+            if (overwrite_text((void*)(uintptr_t)address, strlen(text), g_options.rules[r].to, true)) {
                 wsmod_log("url_mapper: replaced \"%s\" with \"%s\" in the row", g_options.rules[r].from,
                           g_options.rules[r].to);
             }
@@ -243,7 +220,26 @@ static uint64_t row_by_id_detour(const uint64_t id) {
     return row;
 }
 
-/// Reads the settings, checks the function's first bytes, then hooks it.
+/// Puts the server the game is started with into the rules, and logs which one that is.
+static void find_server() {
+    static wchar_t line[MAX_COMMAND_LINE];
+    char server[WSMOD_URL_MAPPER_MAX_RULE_TEXT];
+    const bool found = wsmod_command_line_so_far(line, MAX_COMMAND_LINE) &&
+        wsmod_url_mapper_server(line, server, sizeof server);
+    const int nowhere = wsmod_url_mapper_fill(&g_options, found ? server : "");
+    if (!found) {
+        wsmod_log("url_mapper: the command line names no server that " WSMOD_URL_MAPPER_SERVER " could stand for");
+    }
+    if (nowhere > 0) {
+        wsmod_log("url_mapper: %d rules lead to " WSMOD_URL_MAPPER_NOWHERE ": %s", nowhere,
+                  found ? "the server's name does not fit there" : "there is no server for them");
+    }
+    if (found) {
+        wsmod_log("url_mapper: " WSMOD_URL_MAPPER_SERVER " is %s", server);
+    }
+}
+
+/// Reads the settings, finds the server, checks the function's first bytes, then hooks it.
 ///
 /// @param settings  The [url_mapper] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
@@ -252,6 +248,7 @@ static void apply(const WSModIniSection* settings) {
         wsmod_log("url_mapper: [url_mapper] rejected, nothing changed (%s)", error);
         return;
     }
+    find_server();
     replace_in_image();
     if (!wsmod_game_image_matches_pattern(ROW_BY_ID_RVA, ROW_BY_ID_PROLOGUE)) {
         wsmod_log("url_mapper: the row lookup is not where this build expects, nothing hooked");
@@ -264,11 +261,59 @@ static void apply(const WSModIniSection* settings) {
     wsmod_log("url_mapper: watching the realm data center row (%d replace rules)", g_options.rule_count);
 }
 
+/// The defaults it changed: before 0.3.3 every rule named bezgelor.com, whatever server the game was started with.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {
+            .version = "0.3.3", .key = "replace",
+            .value = "http://static.wildstar-online.com/banners/ -> http://bezgelor.com/banners/",
+        },
+        {
+            .version = "0.3.3", .key = "replace_2",
+            .value = "http://crash.na.wildstar-online.com/errors.php -> http://bezgelor.com/errors.php",
+        },
+        {
+            .version = "0.3.3", .key = "replace_3",
+            .value = "auth.na.wildstar-online.com -> bezgelor.com",
+        },
+        {
+            .version = "0.3.3", .key = "replace_4",
+            .value = "cligate.ncsoft.com -> bezgelor.com",
+        },
+        {
+            .version = "0.3.3", .key = "replace_5",
+            .value = "wildstar.patcher.ncsoft.com -> bezgelor.com",
+        },
+        {
+            .version = "0.3.3", .key = "replace_6",
+            .value = "https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}&return_url=https%3A%2F%2"
+            "Fshop.wildstar-online.com%2Fproduct%2Fprotobucks -> https://bezgelor.com/shop/protobucks",
+        },
+        {
+            .version = "0.3.3", .key = "replace_7",
+            .value = "https://shop.wildstar-online.com/product/signatureMembership -> https://bezgelor.com/shop/me"
+            "mbership",
+        },
+        {
+            .version = "0.3.3", .key = "replace_8",
+            .value = "https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}&return_url=https%3A%2F%2"
+            "Fpurchase.ncsoft.com%2Fsteam%2Fsubscription%3FsteamId%3D{STEAMID}%26game%3Dwildstar -> https"
+            "://bezgelor.com/shop/subscription",
+        },
+        {
+            .version = "0.3.3", .key = "replace_9",
+            .value = "https://login.wildstar-online.com/game/sso?authn_token={AUTHNTOKEN}&return_url=https%3A%2F%2"
+            "Fpurchase.ncsoft.com%2Fsteam%2Fprotobucks%3FsteamId%3D{STEAMID}%26game%3Dwildstar -> https:/"
+            "/bezgelor.com/shop/protobucks",
+        },
+        {},
+    };
+
 const WSModFeature wsmod_url_mapper_feature = {
         .name = "url_mapper",
         .enabled_by_default = true,
         .description = WSMOD_URL_MAPPER_DESCRIPTION,
         .default_settings = WSMOD_URL_MAPPER_DEFAULT_SETTINGS,
         .keys = WSMOD_URL_MAPPER_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

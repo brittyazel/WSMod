@@ -28,16 +28,16 @@ bool wsmod_command_line_add_step(const WSModCommandLineStep step) {
     return true;
 }
 
-/// Runs the steps over the real command line and shows the game the result if it changed.
-void wsmod_command_line_commit() {
-    if (g_step_count == 0) {
-        return;
-    }
+/// Runs the steps over the real command line.
+///
+/// @param spare  Receives a second buffer of MAX_COMMAND_LINE characters, which is free to use.
+/// @return The line they make; nullptr if the real one is too long.
+static const wchar_t* run_steps(wchar_t** spare) {
     static wchar_t buffers[2][MAX_COMMAND_LINE];
     const wchar_t* real = wsmod_process_command_line();
     if (wcslen(real) + 1 > MAX_COMMAND_LINE) {
         wsmod_log("command line: too long, left unchanged");
-        return;
+        return nullptr;
     }
     wcscpy(buffers[0], real);
     int current = 0;
@@ -49,14 +49,42 @@ void wsmod_command_line_commit() {
             wsmod_log("command line: a step's result is too long, that step skipped");
         }
     }
-    if (wcscmp(real, buffers[current]) == 0) {
+    *spare = buffers[1 - current];
+    return buffers[current];
+}
+
+/// The steps' line, or the real one if that is too long for them.
+bool wsmod_command_line_so_far(wchar_t* out, const size_t out_count) {
+    wchar_t* spare;
+    const wchar_t* line = run_steps(&spare);
+    if (!line) {
+        line = wsmod_process_command_line();
+    }
+    const size_t count = wcslen(line) + 1;
+    if (count > out_count) {
+        return false;
+    }
+    memcpy(out, line, count * sizeof line[0]);
+    return true;
+}
+
+/// Runs the steps over the real command line and shows the game the result if it changed.
+void wsmod_command_line_commit() {
+    if (g_step_count == 0) {
+        return;
+    }
+    wchar_t* spare; // the steps are done with it
+    const wchar_t* line = run_steps(&spare);
+    if (!line) {
+        return;
+    }
+    if (wcscmp(wsmod_process_command_line(), line) == 0) {
         wsmod_log("command line: already in the form the game expects, left as is");
         return;
     }
-    if (wsmod_game_command_line_show(buffers[current])) {
-        wchar_t* shown = buffers[1 - current]; // the steps are done with it
-        wsmod_cmdline_hide_secrets(buffers[current], shown, MAX_COMMAND_LINE);
-        wsmod_log("command line: the game will see: %ls", shown);
+    if (wsmod_game_command_line_show(line)) {
+        wsmod_cmdline_hide_secrets(line, spare, MAX_COMMAND_LINE);
+        wsmod_log("command line: the game will see: %ls", spare);
     }
     else {
         wsmod_log("command line: could not be overridden, left unchanged");
