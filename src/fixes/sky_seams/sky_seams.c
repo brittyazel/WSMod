@@ -34,9 +34,12 @@ static constexpr size_t LOADER_FILE = 0x160;
 static constexpr size_t FILE_SIZE_SLOT = 2;
 static constexpr size_t FILE_BYTES_SLOT = 4;
 
-/// The two boxes, by how many points they have.
+/// The boxes: a part of their files' names, and by how many points they are known.
+static constexpr char EVERSTAR_BOXES[] = "sky_skybox_everstargrove_";
 static constexpr uint32_t GROVE_POINTS = 3993;
 static constexpr uint32_t FIRE_POINTS = 2608;
+static constexpr char CRYOPLEX_BOX[] = "sky_skybox_cryoplex_";
+static constexpr uint32_t CRYOPLEX_POINTS = 1304;
 
 /// Replacement for FUN_1402af660 (see MakePlainTexture): the largest size of a picture this knows is mended first.
 /// The smaller ones are left alone: the sky is only drawn larger than its pictures are.
@@ -73,13 +76,14 @@ static uint32_t make_plain_texture_detour(uint8_t* loader, void* job) {
 ///
 /// @param points  Its points.
 static void change_box(const WSModModelPoints* points) {
-    const bool known = points->count == GROVE_POINTS || points->count == FIRE_POINTS;
+    const bool known =
+            points->count == GROVE_POINTS || points->count == FIRE_POINTS || points->count == CRYOPLEX_POINTS;
     if (!known || points->size != WSMOD_BOX_POINT_BYTES) {
-        wsmod_log("sky_seams: a sky of Everstar Grove is not the model this knows, it stays as it is");
+        wsmod_log("sky_seams: a painted sky is not the model this knows, it stays as it is");
         return;
     }
     const size_t changed = wsmod_box_edges_points(points->bytes, points->count);
-    wsmod_log("sky_seams: a sky of Everstar Grove uses its pictures out to their edges (%zu of %u points)", changed,
+    wsmod_log("sky_seams: a painted sky uses its pictures out to their edges (%zu of %u points)", changed,
               points->count);
 }
 
@@ -96,19 +100,22 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         wsmod_log("sky_seams: hook failed, nothing changed");
         return;
     }
-    if (!wsmod_model_points_change("sky_skybox_everstargrove_", change_box)) {
-        wsmod_log("sky_seams: only the pictures of Everstar Grove's skies are mended, not where they meet");
+    if (!wsmod_model_points_change(EVERSTAR_BOXES, change_box) ||
+        !wsmod_model_points_change(CRYOPLEX_BOX, change_box)) {
+        wsmod_log("sky_seams: not all of the painted skies are mended where their pictures meet");
         return;
     }
-    wsmod_log("sky_seams: Everstar Grove's painted skies are mended where their pictures meet");
+    wsmod_log(
+            "sky_seams: the painted skies of Everstar Grove and the Cryo-Plex are whole where their pictures meet");
 }
 
 const WSModFeature wsmod_sky_seams_feature = {
         .name = "sky_seams",
         .enabled_by_default = true,
         .description =
-        "# On by default. The skies of Everstar Grove and its burned area are painted on a box round you, and lines\n"
-        "# showed where its sides meet: a cloud was cut and shifted along one. This has the sides meet as painted.\n",
+        "# On by default. The skies of Everstar Grove, its burned area and the Cryo-Plex are painted on a box\n"
+        "# round you, and lines showed where its sides meet: clouds were cut and shifted along them. This has the\n"
+        "# sides meet as painted.\n",
         .default_settings = nullptr,
         .diagnostics_settings = nullptr,
         .keys = nullptr,

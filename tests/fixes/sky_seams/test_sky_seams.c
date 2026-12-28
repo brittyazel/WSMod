@@ -142,7 +142,7 @@ static void point(uint8_t* at, const void* to) {
     memcpy(at, &to, sizeof to);
 }
 
-/// The two boxes are changed, and no other model.
+/// The three boxes are changed, and no other model.
 static void test_models() {
     point(g_resource + 0x18, g_name);
     point(g_resource + 0x38, g_data);
@@ -150,6 +150,8 @@ static void test_models() {
     point(g_geometry + 0x40, g_points);
     CHECK(changes("Art\\Sky\\SkyBox\\EverstarGrove\\Sky_Skybox_EverstarGrove_Main_000.m3", POINTS, 16));
     CHECK(changes("Art\\Sky\\SkyBox\\EverstarGrove\\Sky_Skybox_EverstarGrove_FireArea_000.m3", 2608, 16));
+    CHECK(changes("Art\\Sky\\SkyBox\\CryoplexArena\\Sky_Skybox_Cryoplex_000.m3", 1304, 16));
+    CHECK(!changes("Art\\Sky\\SkyBox\\Winterfest\\Sky_Skybox_Winterfest_Supermall_000.m3", 1304, 16));
     CHECK(!changes("Art\\Sky\\SkyBox\\EverstarGrove\\Sky_Skybox_EverstarGrove_Main_000.m3", 3992, 16));
     CHECK(!changes("Art\\Sky\\SkyBox\\EverstarGrove\\Sky_Skybox_EverstarGrove_Main_000.m3", 2608, 24));
     CHECK(!changes("Art\\Sky\\SkyBox\\EverstarGrove\\Sky_EverstarGrove_Fire_000.m3", POINTS, 16));

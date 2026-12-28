@@ -1,10 +1,11 @@
 // box_edges - the pictures of a painted sky's box, right out to their edges. Pure C (host-testable).
 //
-// The sky is a box round the viewer with a picture of 512 by 512 pixels on each side, each pixel several of the
-// screen's wide. Two things show where two sides meet. The points of one box use a picture only to within 1.0 to 1.8
-// pixels of its edge: a strip of the painting is missing, and a cloud's outline steps aside there. And the outermost
-// pixels of every picture are a little off in colour, some by much: a thin line. So the points are given the middle
-// of the outermost pixels, and those pixels the colours that the ones inside them lead to.
+// The sky is a box round the viewer with a picture on each side, each pixel several of the screen's wide: 512 by 512 in
+// Everstar Grove, 1024 by 1024 in the Cryo-Plex. Two things show where two sides meet. The points of a box may use a
+// picture only to within some pixels of its edge (1.0 to 1.8 in the grove, 4.5 to 6 in the Cryo-Plex): a strip of the
+// painting is missing, and a cloud's outline steps aside there. And the outermost pixels of Everstar Grove's pictures
+// are a little off in colour, some by much: a thin line. So the points are given the middle of the outermost pixels (of
+// 512), and those pixels the colours that the ones inside them lead to.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -15,7 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// How wide and high a picture is, in pixels of four bytes.
+/// How wide and high a picture that is mended is, in pixels of four bytes.
 constexpr size_t WSMOD_BOX_SIDE = 512;
 /// How many bytes one of the box's points has.
 constexpr size_t WSMOD_BOX_POINT_BYTES = 16;

@@ -43,7 +43,9 @@ static const WSModD3D11Listener LISTENER = {.change_pixel_shader = change_pixel_
 ///
 /// @param settings  Not read: the feature has no settings of its own.
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
-    (void)wsmod_d3d11_listen("flat_water", &LISTENER); // else it says why
+    if (wsmod_d3d11_listen("flat_water", &LISTENER)) { // else it says why
+        wsmod_log("flat_water: the game's water shaders are mended as it has them made");
+    }
 }
 
 const WSModFeature wsmod_flat_water_feature = {

@@ -9,9 +9,10 @@
 #include <string.h>
 
 static constexpr size_t POINT_PICTURE = 12;
-/// 16-bit floats, which between 0 and 1 are in the order of their bits: 2 pixels from each edge, and half a pixel.
-static constexpr uint16_t NEAR_START = 0x1c00;
-static constexpr uint16_t NEAR_END = 0x3bf8;
+/// 16-bit floats, which between 0 and 1 are in the order of their bits: 3.25 pixels of 512 from each edge, and half a
+/// pixel. The points of all the boxes that belong at an edge are nearer than the first, and all others further away.
+static constexpr uint16_t NEAR_START = 0x1e80;
+static constexpr uint16_t NEAR_END = 0x3bf3;
 static constexpr uint16_t START = 0x1400;
 static constexpr uint16_t END = 0x3bfe;
 static constexpr uint16_t ONE = 0x3c00;

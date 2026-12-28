@@ -35,12 +35,14 @@ static bool outermost(const int x, const int y) {
 
 /// The points at a picture's edges go to the middle of its outermost pixels, no others move, and nothing else changes.
 static void test_points() {
-    // where they are, in 16-bit floats, and where they should be: pixels from the start 1.03, 1.375, 0.4, 2, 16.4;
-    // from the end 1.5, 1.75, 0.25, 0, 4; and what no picture's place is: past the end, and less than nothing
+    // where they are, in 16-bit floats, and where they should be: pixels from the start 1.03, 1.375, 0.4, 0, 3.25,
+    // 16.4, 2.86; from the end 1.5, 1.75, 0.25, 0, 3.25, 3; and what no picture's place is: past the end, and less than
+    // nothing
     static const uint16_t PLACES[][2] = {
-            {0x1822, 0x1400}, {0x1980, 0x1400}, {0x1266, 0x1400}, {0x0000, 0x1400}, {0x1c00, 0x1c00}, {0x2833, 0x2833},
-            {0x3bfa, 0x3bfe}, {0x3bf9, 0x3bfe}, {0x3bff, 0x3bfe}, {0x3c00, 0x3bfe}, {0x3bf8, 0x3bf8}, {0x3c01, 0x3c01},
-            {0x9400, 0x9400},
+            {0x1822, 0x1400}, {0x1980, 0x1400}, {0x1266, 0x1400}, {0x0000, 0x1400}, {0x1e80, 0x1e80}, {0x2833, 0x2833},
+            {0x1dbb, 0x1400},
+            {0x3bfa, 0x3bfe}, {0x3bf9, 0x3bfe}, {0x3bff, 0x3bfe}, {0x3c00, 0x3bfe}, {0x3bf3, 0x3bf3}, {0x3bf4, 0x3bfe},
+            {0x3c01, 0x3c01}, {0x9400, 0x9400},
         };
     enum { COUNT = sizeof PLACES / sizeof PLACES[0] };
     for (size_t k = 0; k < 2; k++) { // across, then down
@@ -49,7 +51,7 @@ static void test_points() {
         for (size_t i = 0; i < COUNT; i++) {
             memcpy(points[i] + 12 + 2 * k, &PLACES[i][0], sizeof PLACES[i][0]);
         }
-        CHECK(wsmod_box_edges_points(points[0], COUNT) == 8);
+        CHECK(wsmod_box_edges_points(points[0], COUNT) == 10);
         for (size_t i = 0; i < COUNT; i++) {
             uint8_t wanted[WSMOD_BOX_POINT_BYTES];
             memset(wanted, 0x31, sizeof wanted);
