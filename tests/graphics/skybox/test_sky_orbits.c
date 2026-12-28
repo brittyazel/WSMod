@@ -164,6 +164,7 @@ static float g_sunlight[2][4] = {{0.1f, 0.1f, 0.1f, 1.0f}, {0.4f, 0.4f, 0.4f, 1.
 // the stars' keys over the day: the game swings them to and fro
 alignas(8) static float g_star_keys[2][8] = {{0.0f, 67.0f}, {45.0f, 30.0f}};
 static bool g_swung; ///< The game has them at the second now.
+alignas(8) static float g_moon_keys[2][8] = {{[7] = 0.0f}, {[7] = 0.32f}}; ///< The moon's: shown at some hour.
 alignas(8) static uint8_t g_places[MODELS][0x20];
 alignas(8) static uint8_t g_models[MODELS][0x400];
 alignas(8) static uint8_t g_resources[MODELS][0x20];
@@ -276,6 +277,8 @@ int main() {
     const uint32_t star_keys = 2;
     memcpy(g_listed[STARS] + 0x18, &star_keys, sizeof star_keys);
     point(g_listed[STARS] + 0x28, g_star_keys);
+    memcpy(g_listed[MOON] + 0x18, &star_keys, sizeof star_keys);
+    point(g_listed[MOON] + 0x28, g_moon_keys);
     const uint32_t keys = 2;
     memcpy(g_file + 0x288, &keys, sizeof keys);
     point(g_file + 0x290, g_times);
@@ -374,6 +377,11 @@ int main() {
         CHECK(near(alpha, hour >= 20 || hour <= 6 ? 0.45f : hour >= 8 && hour <= 18 ? 0.15f : 0.30f, 1e-3f));
         memcpy(&alpha, g_places[MOON] + 0x1c, sizeof alpha);
         CHECK(alpha == 0.32f); // the moon is as the game paints it
+        g_moon_keys[1][7] = 0.0f; // but one that is never shown is there by night
+        work_out();
+        g_moon_keys[1][7] = 0.32f;
+        memcpy(&alpha, g_places[MOON] + 0x1c, sizeof alpha);
+        CHECK(near(alpha, hour >= 20 || hour <= 6 ? 1.0f : hour >= 8 && hour <= 18 ? 0.32f : 0.66f, 1e-3f));
         g_set_matrix(g_models[MOON], games_matrix);
         CHECK(memcmp(g_given, games_matrix, sizeof wanted) == 0);
     }
