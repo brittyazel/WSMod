@@ -98,7 +98,7 @@ command line).
 | `game/world` | the world object (at `0xc65898`), its scene (`+0x7248`) and clock (`+0x72c0`), the player's character and place (its mount's when it rides: a rider's own is counted from there); and the places in a scene that more than one feature reads |
 | `game/render_stage` | the main pass's steps (`FUN_14035ff70`): the one hook on `FUN_14025a310` (slot 6 of the renderer's helper `PTR_140c65688`), told apart by where the call returns to: `0x3603cb`, the opaque world is in the G-buffer (`occlusion_cull`), and `0x360748`, it is lit and all its haze is laid (`distance_render`) (host-tested) |
 | `game/ground_squares` | finds one of the squares of ground of 32 m the game has loaded, by its column and row (`distance_render`; host-tested). `square_layout` has where a scene lists them, and what stands on one |
-| `game/map_squares` | the map files of the 10 x 10 squares of 512 m around the player, opened once, the nearest first, for every feature that wants something of them (`distance_render` the ground, `lod` what stands on it). Each of these has a thread of its own that goes through one square after the other; what they make of a square is handed back on the thread that renders, a square a frame. Two helper threads open the next files meanwhile (at most 8 are open) and do what a reader leaves for later; a feature can have more of them help while a loading screen is up. `land_squares` has their numbers, places and names (both host-tested, the first with ThreadSanitizer) |
+| `game/map_squares` | the map files of the 10 x 10 squares of 512 m around the player, opened once, the nearest first, for every feature that wants something of them (`distance_render` the ground, `lod` what stands on it). Each of these has a thread of its own that goes through one square after the other; what they make of a square is handed back on the thread that renders, a square a frame, or up to 8 while a loading screen is up. Two helper threads open the next files meanwhile (at most 8 are open) and do what a reader leaves for later; a feature can have more of them help while a loading screen is up. `land_squares` has their numbers, places and names (both host-tested, the first with ThreadSanitizer) |
 | `game/far_view` | lets features draw on the land that `distance_render` draws behind the view distance, right after it: how it is seen and lit, and `far_view.hlsl` with the light and the haze for their shaders |
 | `game/object_solid` | how solid the game draws an object: `distance_render` says it, `lod` asks |
 | `game/picture_file` | a small copy of a picture from a `.tex` file: BC1 or BC3 blocks, or unpacked by the game's own `FUN_1402bdc20` (host-tested) |
@@ -149,7 +149,7 @@ command line).
 | `stack_trace` | log call stacks: this thread's, one that starts at saved registers (an exception's), or every thread's, with an optional per-frame callback; an address as module+offset, and whether it is inside a module's image; an access violation as where it happened, whether it read or wrote, and the address it touched; and a watch for access violations, where each feature's filter claims its own and the first it claims is logged with its registers and stack (diagnostic tool; changes nothing) |
 | `worker_pool` | fork-join threads: a run gives share 0 to the calling thread and share i to pool thread i, and returns once all are done (what the threads wrote then visible to the caller); a pool thread can hand work to the calling thread, which does it while it waits (`parallel_draws`' shader loads); a run can also be started without the calling thread taking part or waiting, and waited for later (`parallel_draws`) |
 | `encoding` | UTF-8 to UTF-16 conversion |
-| `log` | append-only `wsmod.log` |
+| `log` | append-only `wsmod.log`; once over 5 MB it is renamed to `wsmod.old.log` at the next start |
 
 **Core** (`src/core/`)
 
@@ -230,6 +230,7 @@ server, every graphics feature, and every performance feature, the experimental 
   tested). A new diagnostics.ini also takes the debugging keys an older settings.ini set, from the replaced copy when
   settings.ini was just updated. Otherwise a file is never written: a feature missing from it keeps its defaults,
   including on or off.
+- **Renaming a feature:** put the old name into its `former_name`: an update then carries over what the old section set.
 - **Changing a default:** add a `WSModDefaultChange` to the feature's `changed_defaults` with the release that ships
   it and the old value (five performance features' `enabled = no`, changed in 0.2.0, are the example). Without it,
   an older file's old default would be carried over as if the player had chosen it.

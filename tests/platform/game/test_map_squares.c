@@ -339,6 +339,34 @@ static void test_again(const WSModSquareReader* second) {
     g_again = false;
 }
 
+/// Counts the frames until all squares around another place are there, once all have been read.
+static int frames_for_all(const float east) {
+    go_to(east, 5000.0f);
+    wsmod_map_squares_update(nullptr, g_scene);
+    int still = 0;
+    for (int before = -1; still < 100;) { // nothing was read for a tenth of a second
+        const int now = atomic_load(&g_seen[0].made) + atomic_load(&g_seen[1].made);
+        still = now == before ? still + 1 : 0;
+        before = now;
+        rest(1);
+    }
+    int frames = 0;
+    do {
+        wsmod_map_squares_update(nullptr, g_scene);
+        frames++;
+    } while (!wsmod_map_squares_there().all && frames < 1000);
+    check_all();
+    return frames;
+}
+
+/// A square a frame is handed out while the game is played, several while a loading screen is up.
+static void test_hurried() {
+    const int played = frames_for_all(-6000.0f);
+    wsmod_map_squares_hurry();
+    const int loading = frames_for_all(6000.0f);
+    CHECK(played > 70 && played <= 101 && loading > 8 && loading <= 14);
+}
+
 /// Can always start.
 static bool start([[maybe_unused]] ID3D11DeviceContext* context) {
     return true;
@@ -435,6 +463,7 @@ int main() {
     test_squares();
     test_far_away();
     test_again(&second);
+    test_hurried();
     atomic_fetch_add(&g_now_ms, 10000);
     test_threads();
     test_closing(); // last: nothing is read after it

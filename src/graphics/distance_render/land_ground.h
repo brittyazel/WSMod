@@ -2,7 +2,8 @@
 //
 // What the game mixes the ground from close by, read from the same files (land_file, ground_layer) at the size it is
 // seen at from far away. The thread that reads the map's squares (game/map_squares) makes them ready (land_pictures);
-// the thread that renders puts them into the textures (land_textures), a square a frame.
+// the thread that renders puts them into the textures (land_textures), a square a frame, or several while a
+// loading screen is up.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

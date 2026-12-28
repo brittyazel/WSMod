@@ -76,12 +76,16 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     set(on, wsmod_land_ground_ready());
 }
 
-/// Whether the loading screen is to wait for the far land.
+/// Whether the loading screen is to wait for the far land. While it does the land is read, and put in, faster.
 ///
 /// @return True if some of it is still to come.
 static bool still_loading() {
     const WSModSquaresThere there = wsmod_map_squares_there();
-    return there.known && !there.all;
+    const bool loading = there.known && !there.all;
+    if (loading) {
+        wsmod_map_squares_hurry();
+    }
+    return loading;
 }
 
 /// Whether the graphics card has the memory for the far land and for what `lod` puts on it: those belong together, as

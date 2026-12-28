@@ -3,7 +3,8 @@
 // A map is made of squares of 512 m, each with a file of its own of some megabytes: the ground, and what stands on it.
 // Those around the player are read, the nearest first. Each reader has a thread of its own that hands it one square
 // after the other, helpers open the next files meanwhile, and what the readers make of a square is handed back to them
-// on the thread that renders, a square a frame. Features do not know of each other's.
+// on the thread that renders, a square a frame, or several while a loading screen is up. Features do not
+// know of each other's.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -83,7 +84,7 @@ void wsmod_map_squares_read_again(const WSModSquareReader* reader);
 /// @param threads  How many there are to be, the readers' own counted; not fewer than without this.
 void wsmod_map_squares_threads(uint32_t threads);
 
-/// Call in each frame in which all are to help, from a loading screen.
+/// Call in each frame in which all are to help, from a loading screen. Several squares a frame are handed out then.
 void wsmod_map_squares_hurry();
 
 /// Which squares are there.
@@ -96,8 +97,8 @@ typedef struct {
 } WSModSquaresThere;
 
 /// Call at the end of each frame, on the thread that renders, while the player's character is in the world: has the
-/// squares around where the scene is seen from read, and hands out one that was. At the first call it starts the
-/// readers, and the threads.
+/// squares around where the scene is seen from read, and hands out one that was, or several
+/// (wsmod_map_squares_hurry). At the first call it starts the readers, and the threads.
 ///
 /// @param context  The game's immediate context.
 /// @param scene    The world's scene; nullptr while there is none.

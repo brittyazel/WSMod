@@ -25,6 +25,8 @@ static constexpr size_t MAP_NAME = 0x218;
 
 /// The world reaches no further than this from its middle, in metres.
 static constexpr float MOST_M = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
+/// How many squares are handed out in a frame of a loading screen, where nobody sees that it takes longer.
+static constexpr int HURRIED_PUTS = 8;
 /// How often it is looked whether the map is another, in milliseconds.
 static constexpr uint64_t MAP_INTERVAL_MS = 100;
 
@@ -398,7 +400,9 @@ static DWORD WINAPI read_loop(void* number) {
 }
 
 /// Hands out a square that was read. The lock is not held: only this thread takes a place on from PLACE_READ.
-static void put_square() {
+///
+/// @return False if none was.
+static bool put_square() {
     void* made[WSMOD_MOST_SQUARE_READERS] = {};
     bool again[WSMOD_MOST_SQUARE_READERS] = {};
     size_t number = 0;
@@ -414,6 +418,9 @@ static void put_square() {
         g_places[number].state = PLACE_THERE;
     }
     ReleaseSRWLockExclusive(&g_lock);
+    if (number == WSMOD_SQUARES) {
+        return false;
+    }
     for (size_t i = 0; i < g_reader_count; i++) {
         if (made[i]) {
             g_readers[i]->put(number, g_places[number].square, made[i]);
@@ -422,6 +429,7 @@ static void put_square() {
             g_readers[i]->clear(number);
         }
     }
+    return true;
 }
 
 /// Starts a thread, behind the game's in priority.
@@ -602,7 +610,7 @@ static void look_there(const float camera[3]) {
 }
 
 /// Hands out the places anew when the camera is in another square or the map is another, and hands out what was read, a
-/// square a frame. That one counts as there from the next frame on.
+/// square a frame, or more while a loading screen is up. They count as there from the next frame on.
 void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene) {
     static bool usable;
     if (!g_started) {
@@ -642,7 +650,9 @@ void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene
     if (more) {
         wsmod_map_squares_more();
     }
-    put_square();
+    const int most = is_hurried() ? HURRIED_PUTS : 1;
+    for (int i = 0; i < most && put_square(); i++) {
+    }
 }
 
 /// Each thread finishes what it is at, then waits.

@@ -93,17 +93,22 @@ static void put(Writer* w, const char* piece) {
     w->used += length;
 }
 
-/// Finds the value the older documents of `carry` give a key: the first that sets it.
+/// Finds the value the older documents of `carry` give a key: the first that sets it, under the feature's name or the
+/// one it had before.
 ///
 /// @param carry    Where to look.
-/// @param name     The section.
+/// @param f        The feature whose section it is.
 /// @param key      The key.
 /// @param version  Receives the version of the document it came from.
 /// @return The value, or nullptr if none sets it.
-static const char* carried_value(const Carry* carry, const char* name, const char* key, const char** version) {
+static const char* carried_value(const Carry* carry, const WSModFeature* f, const char* key, const char** version) {
     for (size_t i = 0; i < 2; i++) {
-        const WSModIniSection section = {.ini = carry->ini[i], .name = name};
+        const WSModIniSection section = {.ini = carry->ini[i], .name = f->name};
         const char* value = wsmod_ini_section_get(&section, key, nullptr);
+        if (!value && f->former_name) {
+            const WSModIniSection former = {.ini = carry->ini[i], .name = f->former_name};
+            value = wsmod_ini_section_get(&former, key, nullptr);
+        }
         if (value) {
             *version = carry->version[i];
             return value;
@@ -138,7 +143,7 @@ static void put_settings(Writer* w, const WSModFeature* f, const char* text, Car
         if (carry && line[0] != '#' && setting) {
             *equals = '\0'; // the key alone, to look it up
             const char* version = "";
-            carried = carried_value(carry, f->name, line, &version);
+            carried = carried_value(carry, f, line, &version);
             const char* fallback = equals[2] == ' ' ? equals + 3 : "";
             if (carried && !wsmod_settings_update_keeps(f, line, carried, version)) {
                 carry->reset += strcmp(carried, fallback) != 0;

@@ -24,6 +24,7 @@
 static const uint8_t WORLD = 0; ///< Stands for the scene, the player and the device.
 static const WSModD3D11Listener* g_listener;
 static WSModStillLoading* g_still_loading;
+static unsigned g_hurries; ///< How often the squares were to be read faster.
 static uint64_t g_memory;
 static bool g_off;
 static bool g_in_world = true;
@@ -86,6 +87,11 @@ void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene
 
 void wsmod_map_squares_pause() {
     g_paused = true;
+}
+
+/// Counts it.
+void wsmod_map_squares_hurry() {
+    g_hurries++;
 }
 
 /// Known once they are read, and there when the test says so.
@@ -157,7 +163,7 @@ static void start(const uint64_t memory) {
 static void test_no_room() {
     start(4095ull << 20); // a card with 4 GB
     CHECK(g_inits == 0 && g_reads == 0 && g_haze_set == 0 && !g_objects && !g_far_land);
-    CHECK(!g_still_loading());
+    CHECK(!g_still_loading() && g_hurries == 0);
     g_listener->before_present(nullptr);
     CHECK(g_reads == 0 && g_haze_set == 0);
 }
@@ -167,12 +173,14 @@ static void test_no_room() {
 /// @param memory  What the card has.
 static void test_room(const uint64_t memory) {
     g_land_there = false;
+    g_hurries = 0;
     start(memory);
     CHECK(g_inits == 1 && g_reads == 1 && g_thin && !g_land && !g_far_land && !g_objects);
-    CHECK(g_still_loading());
+    CHECK(g_still_loading() && g_hurries == 1); // while it is waited for
     g_land_there = true;
     g_listener->before_present(nullptr);
-    CHECK(g_thin && g_land && g_far_land && g_objects == &WORLD && !g_still_loading());
+    CHECK(g_thin && g_land && g_far_land && g_objects == &WORLD);
+    CHECK(!g_still_loading() && g_hurries == 1);
     g_off = true;
     g_listener->before_present(nullptr);
     CHECK(!g_thin && !g_land && !g_far_land && !g_objects && g_paused);

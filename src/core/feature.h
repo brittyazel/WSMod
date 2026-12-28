@@ -61,6 +61,10 @@ typedef struct WSModFeature {
     /// nullptr if none. Add one whenever a release changes a default, so an updated settings file takes the new one.
     const WSModDefaultChange* changed_defaults;
 
+    /// The name the feature had in an earlier release, so that an updated settings file keeps what its section set;
+    /// nullptr if it had no other.
+    const char* former_name;
+
     /// Called once, on the game's main thread, just before the game's own entry point runs, with the feature's
     /// section of settings.ini. It must never fail the caller: log the problem, leave the game as it was and
     /// return. Check wsmod_ini_section_usable if running with default settings would be unsafe when the file

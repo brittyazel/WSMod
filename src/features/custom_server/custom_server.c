@@ -131,11 +131,11 @@ static void apply(const WSModIniSection* settings) {
     }
 }
 
-/// The defaults it changed: before 0.3.3 the three servers were each written out. They are emptied, or auth alone would
+/// The defaults it changed: before 0.4.0 the three servers were each written out. They are emptied, or auth alone would
 /// not be enough to join another one.
 static const WSModDefaultChange CHANGED_DEFAULTS[] = {
-        {.version = "0.3.3", .key = "auth_nc", .value = WSMOD_CUSTOM_SERVER_DEFAULT_SERVER},
-        {.version = "0.3.3", .key = "patcher", .value = WSMOD_CUSTOM_SERVER_DEFAULT_SERVER},
+        {.version = "0.4.0", .key = "auth_nc", .value = WSMOD_CUSTOM_SERVER_DEFAULT_SERVER},
+        {.version = "0.4.0", .key = "patcher", .value = WSMOD_CUSTOM_SERVER_DEFAULT_SERVER},
         {},
     };
 

@@ -345,9 +345,10 @@ expect_not "diagnostics.ini wins: ssao does not log its cost" "$DIR/wsmod.log" "
 
 # --- an update: files another WSMod made are kept as backups and made anew, with the player's values -------------
 # run 1e: a settings.ini and a diagnostics.ini from before versions were written: ssao switched off and a server set
-# by the player, parallel_draws at its old default (off), a section no feature has any more
+# by the player, parallel_draws at its old default (off), a feature that has another name now switched off, a section no
+# feature has any more
 rm -f "$DIR"/wsmod/*.bak
-printf '%s\n' '# WSMod settings' '[ssao]' 'enabled = no' '[parallel_draws]' 'enabled = no' '[lighting]' 'enabled = no' '[custom_server]' \
+printf '%s\n' '# WSMod settings' '[ssao]' 'enabled = no' '[parallel_draws]' 'enabled = no' '[lighting]' 'enabled = no' '[terrain_fine_detail]' 'enabled = no' '[custom_server]' \
     'auth = old.example.org' 'auth_nc = bezgelor.com' 'settings_key = Mine' 'language = de' \
     '[url_mapper]' 'enabled = yes' 'replace = a -> b' '[gone_feature]' 'x = 1' > "$SETTINGS"
 printf '%s\n' '# WSMod diagnostics' '[stack_dump]' 'enabled = yes' > "$DIAGNOSTICS"
@@ -359,6 +360,8 @@ expect "update: the new diagnostics.ini says its version" "$DIAGNOSTICS" "# WSMo
 expect_first_setting "update: ssao stays off, the player's choice" "$SETTINGS" ssao "enabled = no"
 expect_first_setting "update: parallel_draws takes its new default" "$SETTINGS" parallel_draws "enabled = yes"
 expect_first_setting "update: lighting takes its new default" "$SETTINGS" lighting "enabled = yes"
+expect_first_setting "update: terrain_detail stays off, by its old name" "$SETTINGS" terrain_detail "enabled = no"
+expect_not "update: the old name is gone"                "$SETTINGS" "terrain_fine_detail"
 expect "update: the player's server kept"                "$SETTINGS"    "auth = old.example.org"
 expect "update: and used"                                "$DIR/stdout1e.txt" "argv1=old.example.org"
 expect "update: the second server follows the first now" "$DIR/stdout1e.txt" "/authNc old.example.org"
@@ -367,7 +370,7 @@ expect_not "update: url_mapper is left out"              "$SETTINGS"    "replace
 expect_not "update: a section no feature has is left out" "$SETTINGS"   "gone_feature"
 expect_first_setting "update: stack_dump stays on" "$DIAGNOSTICS" stack_dump "enabled = yes"
 expect "update: settings.ini's logged, with what was kept" "$DIR/wsmod.log" \
-    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with your settings carried over (3 differ from the defaults; 3 old defaults replaced by new ones)"
+    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with your settings carried over (4 differ from the defaults; 3 old defaults replaced by new ones)"
 expect "update: diagnostics.ini's logged" "$DIR/wsmod.log" \
     "settings: wsmod\\diagnostics.ini was from an older version: kept as diagnostics.ini.unversioned.bak"
 # run 1f: started again, the files are this version's: nothing is updated
@@ -416,6 +419,20 @@ UNTAGGED=1 run_again stdout1i.txt
 expect "update once put right: the player's server used" "$DIR/stdout1i.txt" "argv1=mine.example.org"
 expect "update once put right: the new file says its version" "$SETTINGS" "# WSMod $VERSION settings"
 rm -f "$DIR"/wsmod/*.bak
+
+# runs 1i2 and 1i3: a log that has grown large is put away, in place of the one put away before; a small one goes on
+echo "older" > "$DIR/wsmod.old.log"
+head -c 5300000 /dev/zero | tr '\0' 'x' > "$DIR/wsmod.log"
+(cd "$DIR" && wine probe.exe > /dev/null)
+if [ "$(wc -c < "$DIR/wsmod.old.log")" -eq 5300000 ]; then echo "ok   log: a large one is put away"
+else echo "FAIL log: a large one is not wsmod.old.log"; fail=1; fi
+if head -1 "$DIR/wsmod.log" | grep -qF "log: the one before had grown large and is wsmod.old.log now"; then echo "ok   log: a new one is begun, and says so"
+else echo "FAIL log: no new one that says so"; fail=1; fi
+(cd "$DIR" && wine probe.exe > /dev/null)
+if [ "$(grep -c "proxy attached" "$DIR/wsmod.log")" -eq 2 ] && [ "$(wc -c < "$DIR/wsmod.old.log")" -eq 5300000 ]; then
+    echo "ok   log: a small one goes on"
+else echo "FAIL log: a small one was put away, or lost"; fail=1; fi
+rm -f "$DIR/wsmod.old.log"
 
 # run 1j: a password and a token on the command line reach the game but not the log
 rm -f "$SETTINGS"

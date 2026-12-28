@@ -1,4 +1,5 @@
-// log - append-only text log, wsmod.log next to the game executable.
+// log - append-only text log, wsmod.log next to the game executable. Once over 5 MB it is wsmod.old.log at the next
+// start, and a new one is begun.
 // Each line: local time with milliseconds, thread id, message:
 //   2026-12-12 16:20:31.123 [432] startup: image base 0000000140000000
 //

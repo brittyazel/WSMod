@@ -57,7 +57,7 @@ distance; and `FUN_1403640d0` at `0x36462f`, in the middle, where it begins to w
 **Its ground** is read from the game's own map files, the 10 x 10 squares of 512 m around the player
 (`game/map_squares`), in the background and already while a world loads. `land_file` reads a square, `land_pictures`
 makes its pictures ready in all their sizes, `ground_layer` gets the ground's textures through the game's own
-functions, and `land_textures` puts one square a frame into textures that wrap round. `land_ground` is the thread
+functions, and `land_textures` puts one square a frame (up to 8 while a loading screen is up) into textures that wrap round. `land_ground` is the thread
 between them. Until all within 2,048 m is there the far land is the game's.
 
 **Its shape** is patches on a grid fixed in the world, with a step of 4 m up to 1 km and 8 m further on

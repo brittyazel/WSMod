@@ -157,6 +157,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_terrain_detail_feature = {
         .name = "terrain_detail",
+        .former_name = "terrain_fine_detail", // up to 0.3.2
         .enabled_by_default = true,
         .description = WSMOD_TERRAIN_DETAIL_DESCRIPTION,
         .default_settings = WSMOD_TERRAIN_DETAIL_DEFAULT_SETTINGS,
