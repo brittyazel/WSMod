@@ -26,8 +26,8 @@
 
 /// The comment written above the [distance_render] line in a new settings.ini.
 #define DESCRIPTION \
-    "# Off by default: an experiment. No wall of haze: the land goes on behind the view distance, roughly but\n" \
-    "# in its colours, and the view distance is how far trees, buildings and details are drawn\n"
+    "# Off by default: an experiment. No wall of haze: the land and the sea go on behind the view distance, roughly\n" \
+    "# but in their colours, and the view distance is how far trees, buildings and details are drawn\n"
 
 #define OFF_SWITCH_PATH "wsmod\\distance_render_off"
 

@@ -2,8 +2,8 @@
 //
 // In the game the world fades into the colour of the sky up to the view distance, under a haze that is complete soon
 // after, and behind it there are only the land's shapes, filled with the sky's colours. This takes the haze and the
-// fade away (haze, haze_hook), and draws the land behind the view distance in its own colours (far_land). What stands
-// on the land still ends at the view distance.
+// fade away (haze, haze_hook), and draws the land and the sea behind the view distance in their own colours (far_land,
+// far_sea). What stands on that land is for others to draw (game/far_view). docs/distance-render.md says how it works.
 //
 // While wsmod\distance_render_off is there, all of it is the game's.
 //
