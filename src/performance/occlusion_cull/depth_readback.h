@@ -26,7 +26,6 @@
 typedef struct {
     WSModOcclusionMatrix view_projection;
     WSModOcclusionDepthScale scale;
-    uint64_t frame; ///< The caller's frame count.
     const void* scene; ///< The scene it was rendered for.
     uint64_t ms; ///< When it was captured (GetTickCount64).
 } WSModDepthReadbackTag;
@@ -51,7 +50,7 @@ typedef enum {
 /// it into the next staging texture, tagged with `tag`. Objects are (re)made to the depth buffer's size and format.
 ///
 /// @param depth  The game's depth buffer.
-/// @param tag    The camera that drew it, and the frame.
+/// @param tag    The camera that drew it, and when.
 /// @return What happened.
 WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, const WSModDepthReadbackTag* tag);
 

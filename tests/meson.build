@@ -75,6 +75,8 @@ host_tests = [
      files(src / 'features/packet_log/packed_world.c')],
     ['packet_log/options', 'features/packet_log/test_options.c',
      files(src / 'features/packet_log/options.c', src / 'features/packet_log/number_list.c')],
+    ['occlusion_cull/grid_age', 'performance/occlusion_cull/test_grid_age.c',
+     files(src / 'performance/occlusion_cull/grid_age.c')],
     ['occlusion_cull/occlusion_map', 'performance/occlusion_cull/test_occlusion_map.c',
      files(src / 'performance/occlusion_cull/occlusion_map.c')],
     ['occlusion_cull/options', 'performance/occlusion_cull/test_options.c',
@@ -409,7 +411,8 @@ test_pose_cull = executable(
 # the test of the shared say over what is in the scene's view, and of occlusion_cull's props left out of the shadow map
 test_scene_view = executable(
     'test_scene_view', 'wine/scene_view/test_scene_view.c', 'support/check.c',
-    files(src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/unseen_props.c',
+    files(src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/hidden_rooms.c',
+          src / 'performance/occlusion_cull/unseen_props.c',
           src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
           src / 'platform/game/scene_view.c', src / 'platform/game/world.c',
           src / 'utils/body_box.c', src / 'utils/shadow_reach.c'),
@@ -473,7 +476,7 @@ test_square_limits = executable(
 # the test of how occlusion_cull finds the scene's depth buffer, on stand-in textures
 test_scene_depth = executable(
     'test_scene_depth', 'wine/scene_depth/test_scene_depth.c', 'support/check.c',
-    files(src / 'performance/occlusion_cull/scene_depth.c'),
+    files(src / 'performance/occlusion_cull/grid_age.c', src / 'performance/occlusion_cull/scene_depth.c'),
     include_directories : test_inc,
     build_by_default : false
 )

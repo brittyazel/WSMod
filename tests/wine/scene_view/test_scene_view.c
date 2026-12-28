@@ -1,5 +1,5 @@
 // test_scene_view.c - tests of `game/scene_view` (its shadow map used again too), and of `occlusion_cull`'s
-// `unseen_props` and `hidden_characters` through it
+// `unseen_props`, `hidden_characters` and `hidden_rooms`
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours scene_view
 // asks to install and calls them as the game would, on a scene that is plain memory. The box test's detour is the
@@ -10,6 +10,7 @@
 
 #include "support/check.h"
 #include "performance/occlusion_cull/hidden_characters.h"
+#include "performance/occlusion_cull/hidden_rooms.h"
 #include "performance/occlusion_cull/unseen_props.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
@@ -755,6 +756,39 @@ static void test_outdoor_light() {
     put_pointer(g_image + WORLD_RVA, g_world);
 }
 
+/// A room is left out only when its box and its building's prop's are both hidden, while culling and the switch is not on.
+static void test_rooms() {
+    static uint8_t room[0x150];
+    static uint8_t building[0x500];
+    const float behind[8] = {150, 0, 0, 0, 160, 5, 10, 0}; // past x = 100 (see wsmod_occlusion_map_test here)
+    const float in_front[8] = {50, 0, 0, 0, 160, 5, 10, 0};
+    float* box = (float*)(room + 0x20);
+    put_pointer(room + 0x08, building);
+    memcpy(box, behind, sizeof behind);
+    memcpy(building + 0x270, behind, sizeof behind);
+    CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box)); // before the first frame
+    wsmod_hidden_rooms_init();
+    wsmod_hidden_rooms_frame(true);
+    CHECK(wsmod_hidden_rooms_leave_out(&g_map, box));
+    memcpy(building + 0x270, in_front, sizeof in_front);
+    CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
+    memcpy(building + 0x270, behind, sizeof behind);
+    memcpy(box, in_front, sizeof in_front);
+    CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
+    memcpy(box, behind, sizeof behind);
+    put_pointer(room + 0x08, nullptr);
+    CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
+    put_pointer(room + 0x08, building);
+    wsmod_hidden_rooms_frame(false);
+    CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
+    g_switch_on = true;
+    wsmod_hidden_rooms_frame(true);
+    CHECK(strstr(g_last_log, "hide_rooms off") && !wsmod_hidden_rooms_leave_out(&g_map, box));
+    g_switch_on = false;
+    wsmod_hidden_rooms_frame(true);
+    CHECK(wsmod_hidden_rooms_leave_out(&g_map, box));
+}
+
 /// Checks a build it does not know is left alone, then registers as occlusion_cull does and runs the test.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -788,6 +822,7 @@ int main() {
     test_characters();
     test_beside();
     test_in_a_room();
+    test_rooms();
     test_reuse();
     test_around();
     test_stop_reusing();

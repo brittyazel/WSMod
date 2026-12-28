@@ -5,6 +5,8 @@
 
 #include "scene_depth.h"
 
+#include "grid_age.h"
+
 #include "../../platform/com.h"
 #include "../../platform/d3d11/textures.h"
 #include "../../platform/log.h"
@@ -23,7 +25,7 @@ static bool g_logged_late;
 
 /// Starts looking afresh.
 void wsmod_scene_depth_frame_starts(const uint64_t now_ms) {
-    if (now_ms - g_started_ms > WSMOD_SEEN_LATELY_MS) {
+    if (!wsmod_seen_lately(now_ms, g_started_ms)) {
         WSMOD_RELEASE_CLEAR(g_previous);
     }
     g_started_ms = now_ms;
