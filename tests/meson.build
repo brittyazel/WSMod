@@ -513,6 +513,14 @@ test_pass_run = executable(
     build_by_default : false
 )
 
+# the test of what a graphics card says of its memory, on a stand-in Direct3D
+test_video_memory = executable(
+    'test_video_memory', 'wine/video_memory/test_video_memory.c', 'support/check.c',
+    files(src / 'platform/d3d11/video_memory.c', src / 'platform/com.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of the copy of the lighting's G-buffer texture, on a stand-in Direct3D
 test_lighting_gbuffer = executable(
     'test_lighting_gbuffer', 'wine/lighting_gbuffer/test_lighting_gbuffer.c', 'support/check.c',
@@ -674,14 +682,14 @@ if wine.found()
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals, test_occlusion_cull, test_script_checks],
+                test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals, test_occlusion_cull, test_script_checks],
+                test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

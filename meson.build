@@ -71,6 +71,7 @@ platform_sources = files(
     'src/platform/d3d11/state.c',
     'src/platform/d3d11/textures.c',
     'src/platform/d3d11/timer.c',
+    'src/platform/d3d11/video_memory.c',
     'src/platform/game/character_list.c',
     'src/platform/game/command_line.c',
     'src/platform/game/day_clock.c',

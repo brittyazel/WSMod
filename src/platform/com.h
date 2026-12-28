@@ -30,5 +30,7 @@
 extern const GUID WSMOD_IID_ID3D11_DEVICE_CONTEXT1;
 /// IID_ID3D11Texture2D, written out the same way.
 extern const GUID WSMOD_IID_ID3D11_TEXTURE2D;
+/// IID_IDXGIDevice.
+extern const GUID WSMOD_IID_DXGI_DEVICE;
 
 #endif

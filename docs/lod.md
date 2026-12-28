@@ -2,8 +2,8 @@
 
 `lod` draws cheap stand-ins for the game's objects behind the view distance. The game has no simpler versions of its
 models: one costs the same however far away it is, so the game draws none there. The stand-ins are made on the player's
-computer, from the player's own game files, while a world loads. They are kept in video memory only (about 350 MB):
-nothing of the game's is shipped, and nothing is written to the disk.
+computer, from the player's own game files, while a world loads. They are kept in video memory only (about 350 MB; a card
+with less than 5 GB of its own gets none): nothing of the game's is shipped, and nothing is written to the disk.
 
 It is off by default (an experiment), and works only where `distance_render` draws the land. `wsmod\lod_off` turns it
 off while the game runs. Ideas that were measured and dropped are in [tried-and-dropped.md](tried-and-dropped.md).
