@@ -10,6 +10,7 @@
 #include "land_textures.h"
 
 #include "../../platform/com.h"
+#include "../../platform/d3d11/constants.h"
 #include "../../platform/d3d11/fullscreen.h"
 #include "../../platform/d3d11/hooks.h"
 #include "../../platform/d3d11/pass_state.h"
@@ -55,20 +56,6 @@ static ID3D11ShaderResourceView* g_world_depth;
 static UINT g_width;
 static UINT g_height;
 static bool g_failed; ///< They cannot be made for that size.
-
-/// Makes a buffer of constants that is written anew each frame.
-///
-/// @param device  The device.
-/// @param size    Its size in bytes.
-/// @param buffer  Receives it.
-/// @return What Direct3D returned.
-static HRESULT make_buffer(ID3D11Device* device, const size_t size, ID3D11Buffer** buffer) {
-    const D3D11_BUFFER_DESC desc = {
-            .ByteWidth = (UINT)size, .Usage = D3D11_USAGE_DYNAMIC, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
-            .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE,
-        };
-    return ID3D11Device_CreateBuffer(device, &desc, nullptr, buffer);
-}
 
 /// Makes the buffer of a patch's triangles: for each step, from the north-west, the half with that corner and the
 /// other.
@@ -156,10 +143,10 @@ bool wsmod_land_drawing_init(ID3D11Device* device, ID3D11DeviceContext* immediat
                                              &g_land_pixel);
     }
     if (SUCCEEDED(hr)) {
-        hr = make_buffer(device, sizeof(WSModFarConstants), &g_constants);
+        hr = wsmod_d3d11_constants_make(device, sizeof(WSModFarConstants), &g_constants);
     }
     if (SUCCEEDED(hr)) {
-        hr = make_buffer(device, sizeof(WSModPatches), &g_patches);
+        hr = wsmod_d3d11_constants_make(device, sizeof(WSModPatches), &g_patches);
     }
     if (SUCCEEDED(hr)) {
         hr = make_corners(device);
@@ -250,22 +237,6 @@ static bool fit_depths(ID3D11Texture2D* depth, const D3D11_TEXTURE2D_DESC* desc)
     return !g_failed;
 }
 
-/// Writes a buffer anew.
-///
-/// @param buffer   The buffer.
-/// @param data     What to write.
-/// @param size     How many bytes.
-/// @return False if it cannot be written.
-static bool write_buffer(ID3D11Buffer* buffer, const void* data, const size_t size) {
-    D3D11_MAPPED_SUBRESOURCE mapped;
-    if (FAILED(ID3D11DeviceContext_Map(g_context, (ID3D11Resource*)buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
-        return false;
-    }
-    memcpy(mapped.pData, data, size);
-    ID3D11DeviceContext_Unmap(g_context, (ID3D11Resource*)buffer, 0);
-    return true;
-}
-
 /// Binds what the land's shaders read. Nothing else has those registers.
 ///
 /// @param drawing  What the land is drawn with.
@@ -341,8 +312,8 @@ bool wsmod_land_draw(WSModLandDrawing* drawing) {
     drawing->constants.screen[1] = 1.0f / (float)g_height;
     const size_t patches_size = offsetof(WSModPatches, patches) +
         drawing->patch_count * sizeof drawing->patches.patches[0];
-    if (!write_buffer(g_constants, &drawing->constants, sizeof drawing->constants) ||
-        !write_buffer(g_patches, &drawing->patches, patches_size)) {
+    if (!wsmod_d3d11_constants_write(g_context, g_constants, &drawing->constants, sizeof drawing->constants) ||
+        !wsmod_d3d11_constants_write(g_context, g_patches, &drawing->patches, patches_size)) {
         return false;
     }
     constexpr WSModD3D11PassSlots no_slots = {};

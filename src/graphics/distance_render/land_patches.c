@@ -69,7 +69,7 @@ static bool can_be_seen(const WSModPatchView* view, const WSModViewSides* sides,
     }
     const float world_min[3] = {at_x, low, at_z};
     const float world_max[3] = {at_x + side, high, at_z + side};
-    return !view->hidden(view->hidden_context, world_min, world_max);
+    return !view->hidden(view->scene, world_min, world_max);
 }
 
 /// How far apart, in metres, two patches have to be for their order to matter, and how many such steps there are to the

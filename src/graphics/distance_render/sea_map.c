@@ -10,8 +10,8 @@
 
 #include <string.h>
 
-static_assert(WSMOD_SEA_CELL_M * WSMOD_LAND_CELLS == WSMOD_SQUARE_M, "a cell of the sea is one of the land's");
-static_assert(WSMOD_SEA_MIDDLE_CELL == WSMOD_MIDDLE_SQUARE * WSMOD_LAND_CELLS);
+static_assert(WSMOD_GROUND_SQUARE_M * WSMOD_LAND_CELLS == WSMOD_SQUARE_M, "a cell is a square of ground");
+static_assert(WSMOD_GROUND_MIDDLE == WSMOD_MIDDLE_SQUARE * WSMOD_LAND_CELLS);
 static_assert(WSMOD_LAND_CELLS == 16, "a row of cells has 16 bits");
 static_assert(WSMOD_SEA_SQUARES * WSMOD_SQUARE_M > WSMOD_SEA_END_M, "else the sea ends before that");
 
@@ -127,7 +127,7 @@ static void settle(WSModSeaMap* map, const WSModSquare middle) {
 /// Only when a square came or went, or the player is in another.
 bool wsmod_sea_map_settle(WSModSeaMap* map, const float x, const float z) {
     const WSModSquare middle = wsmod_square_at(x, z);
-    if (map->settled && map->middle.column == middle.column && map->middle.row == middle.row) {
+    if (map->settled && wsmod_square_same(map->middle, middle)) {
         return false;
     }
     settle(map, middle);
@@ -141,8 +141,7 @@ const WSModCellWaves* wsmod_sea_waves_at(const WSModSeaMap* map, const int32_t c
     }
     const WSModSquare square = {.column = column / WSMOD_LAND_CELLS, .row = row / WSMOD_LAND_CELLS};
     const size_t place = wsmod_square_place(square);
-    if (!map->places[place].there || map->places[place].square.column != square.column ||
-        map->places[place].square.row != square.row) {
+    if (!map->places[place].there || !wsmod_square_same(map->places[place].square, square)) {
         return nullptr;
     }
     const size_t cell = (size_t)(row % WSMOD_LAND_CELLS * WSMOD_LAND_CELLS + column % WSMOD_LAND_CELLS);
@@ -229,7 +228,7 @@ bool wsmod_sea_shows(const WSModSeaMap* map, const WSModSeaView* view) {
         const float world_min[3] = {at_x, WSMOD_SEA_LEVEL_M, at_z};
         const float world_max[3] = {at_x + WSMOD_SQUARE_M, WSMOD_SEA_LEVEL_M, at_z + WSMOD_SQUARE_M};
         if (x * x + z * z < WSMOD_SEA_END_M * WSMOD_SEA_END_M && !wsmod_view_box_outside(&sides, min, max) &&
-            !view->hidden(view->hidden_context, world_min, world_max)) {
+            !view->hidden(view->scene, world_min, world_max)) {
             return true;
         }
     }

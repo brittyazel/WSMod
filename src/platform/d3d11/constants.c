@@ -94,3 +94,23 @@ UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1
     ID3D11Buffer_Release(buffer);
     return size;
 }
+
+/// A dynamic one.
+HRESULT wsmod_d3d11_constants_make(ID3D11Device* device, const size_t size, ID3D11Buffer** buffer) {
+    const D3D11_BUFFER_DESC desc = {
+            .ByteWidth = (UINT)size, .Usage = D3D11_USAGE_DYNAMIC, .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
+            .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE,
+        };
+    return ID3D11Device_CreateBuffer(device, &desc, nullptr, buffer);
+}
+
+/// By a map that throws away what was there.
+bool wsmod_d3d11_constants_write(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const void* data, const size_t size) {
+    D3D11_MAPPED_SUBRESOURCE mapped;
+    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        return false;
+    }
+    memcpy(mapped.pData, data, size);
+    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)buffer, 0);
+    return true;
+}

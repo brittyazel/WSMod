@@ -10,15 +10,12 @@
 #ifndef WSMOD_DISTANCE_RENDER_LATE_SQUARES_H
 #define WSMOD_DISTANCE_RENDER_LATE_SQUARES_H
 
+#include "../../platform/game/map_sizes.h"
 #include "../../platform/game/object_arrival.h"
 
 #include <stddef.h>
 #include <stdint.h>
 
-/// How long a square's side is, in metres.
-#define WSMOD_GROUND_SQUARE_M 32.0f
-/// The column, and the row, that begins in the middle of the world.
-#define WSMOD_GROUND_MIDDLE 1024
 /// More columns, and rows, than are ever loaded at once: the largest view distance is 920 m.
 #define WSMOD_LATE_ACROSS 64
 

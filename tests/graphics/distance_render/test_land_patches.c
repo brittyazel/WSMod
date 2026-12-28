@@ -32,15 +32,15 @@ static bool range([[maybe_unused]] const float west, [[maybe_unused]] const floa
 }
 
 /// Nothing is hidden.
-static bool nothing_hidden([[maybe_unused]] const void* context, [[maybe_unused]] const float min[3],
+static bool nothing_hidden([[maybe_unused]] const uint8_t* scene, [[maybe_unused]] const float min[3],
                            [[maybe_unused]] const float max[3]) {
     return false;
 }
 
-/// What begins further east than its context, a float, is hidden.
-static bool hidden_in_the_east(const void* context, const float min[3], const float max[3]) {
+/// What begins further east than its scene, here a float, is hidden.
+static bool hidden_in_the_east(const uint8_t* scene, const float min[3], const float max[3]) {
     CHECK(max[0] - min[0] == max[2] - min[2] && min[1] == g_low && max[1] == g_high);
-    return min[0] >= *(const float*)context;
+    return min[0] >= *(const float*)scene;
 }
 
 /// Makes a camera with flat ground 100 m below it.
@@ -171,12 +171,12 @@ static void test_hidden() {
     const size_t all = wsmod_choose_patches(&view, &g_patches);
     const float from = AT[0] + 256.0f;
     view.hidden = hidden_in_the_east;
-    view.hidden_context = &from;
+    view.scene = (const uint8_t*)&from;
     const size_t rest = wsmod_choose_patches(&view, &g_patches);
     CHECK(rest > 0 && rest < all);
     CHECK(patches_at(rest, 500.0f, 1000.0f) == 0 && patches_at(rest, 200.0f, 1000.0f) == 1);
     const float everywhere = -100000.0f;
-    view.hidden_context = &everywhere;
+    view.scene = (const uint8_t*)&everywhere;
     CHECK(wsmod_choose_patches(&view, &g_patches) == 0);
 }
 

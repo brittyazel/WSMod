@@ -41,6 +41,15 @@ typedef struct {
 /// @param first  Receives the one furthest to the north and west; WSMOD_SQUARES_ACROSS columns and rows from it are.
 void wsmod_squares_around(float x, float z, WSModSquare* first);
 
+/// Call to learn whether two are the same square.
+///
+/// @param a  One.
+/// @param b  The other.
+/// @return True if so.
+[[nodiscard]] static inline bool wsmod_square_same(const WSModSquare a, const WSModSquare b) {
+    return a.column == b.column && a.row == b.row;
+}
+
 /// Call to learn a square's place in the textures.
 ///
 /// @param square  The square.

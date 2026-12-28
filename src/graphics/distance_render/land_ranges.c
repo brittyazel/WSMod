@@ -72,8 +72,7 @@ bool wsmod_range_map_find(const WSModRangeMap* map, const float west, const floa
         for (int32_t column = first_column; column <= last_column; column++) {
             const WSModSquare square = {.column = column / WSMOD_RANGES, .row = row / WSMOD_RANGES};
             const size_t place = wsmod_square_place(square);
-            if (!map->places[place].there || map->places[place].square.column != square.column ||
-                map->places[place].square.row != square.row) {
+            if (!map->places[place].there || !wsmod_square_same(map->places[place].square, square)) {
                 return false;
             }
             const WSModLandRanges* ranges = &map->places[place].ranges;

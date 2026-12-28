@@ -1,4 +1,4 @@
-// sea.hlsl - the sea behind the view distance (see far_sea.h)
+// sea.hlsl - the sea behind the view distance (see far_sea.h and sea_drawing.h)
 //
 // It is a plane, so where the way through a pixel meets it is worked out, and looked up whether there is sea. Drawn
 // cell by cell it was wrong: seen from far away a cell is less than a pixel high, and the depth of so flat a triangle
@@ -26,7 +26,6 @@ cbuffer Game : register(b0) { // as OceanVS has it
 Texture2D<uint> cells : register(t17); // sea_map's
 Texture2D<float> land_depth : register(t18); // of all that is drawn behind the view distance, the sea too
 
-static const float NO_LIMIT_M = 65504; // the most the game's pictures of distances hold
 static const float DEEP_M = 3000;
 static const float SAME_DEPTH = 4e-7; // some steps of a depth: so far apart two of the same place can be
 
@@ -39,7 +38,7 @@ float sea_along(float4 position) {
     const float down = eye.y + middle.y - WSMOD_SEA_LEVEL_M;
     const float along = down / max(-way.y, 1e-6);
     const float2 at = eye.xz + along * way.xz;
-    const float2 cell = floor((at - first_cell.xy) / WSMOD_SEA_CELL_M);
+    const float2 cell = floor((at - first_cell.xy) / WSMOD_GROUND_SQUARE_M);
     if (way.y >= 0 || along > WSMOD_SEA_END_M || any(cell < 0) || any(cell >= WSMOD_SEA_CELLS_ACROSS)) {
         return 0;
     }
@@ -51,11 +50,10 @@ float depth_of(float along) {
     return view.z + view.w / along;
 }
 
-// What OceanDepthPS gives, and what tells the game's fog how far it may reach.
+// What OceanDepthPS gives.
 struct Distances {
     float4 water : SV_Target0; // x: how much there is behind the surface, in metres; y: which way the shore is
     float4 surface : SV_Target1; // x: how far along the view it is, in metres; y: what kind of water
-    float4 reach : SV_Target2; // x: how far along the view the first solid thing is, in metres
     float depth : SV_Depth;
 };
 
@@ -67,7 +65,6 @@ Distances sea_distance_ps(float4 position : SV_Position) {
     Distances result;
     result.water = float4(DEEP_M, 0, 0, 0);
     result.surface = float4(along, first_cell.z, 0, 0);
-    result.reach = NO_LIMIT_M;
     result.depth = depth_of(max(along, 0.001));
     return result;
 }
@@ -113,7 +110,7 @@ SurfacePixel sea_surface_vs(uint corner : SV_VertexID) {
     result.position = float4(dot(to_screen[0], seen), dot(to_screen[1], seen), dot(to_screen[2], seen),
                              dot(to_screen[3], seen));
     // where on the map of how much there is of each kind of wave (sea_map), in place of where in a cell
-    result.at = float4((at - middle.xz - first_cell.xy) / (WSMOD_SEA_CELLS_ACROSS * WSMOD_SEA_CELL_M), at);
+    result.at = float4((at - middle.xz - first_cell.xy) / (WSMOD_SEA_CELLS_ACROSS * WSMOD_GROUND_SQUARE_M), at);
     result.up = float4(up, -seen.z);
     result.east = float4(normalize(cross(up, z)), 0);
     result.south = float4(normalize(cross(x, up)), 0);

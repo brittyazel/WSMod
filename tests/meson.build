@@ -204,6 +204,8 @@ host_tests = [
     ['lod/forms', 'graphics/lod/test_forms.c', files(src / 'graphics/lod/forms.c')],
     ['lod/kind_list', 'graphics/lod/test_kind_list.c',
      files(src / 'graphics/lod/kind_list.c', src / 'graphics/lod/forms.c')],
+    ['game/ground_squares', 'platform/game/test_ground_squares.c',
+     files(src / 'platform/game/ground_squares.c')],
     ['game/land_squares', 'platform/game/test_land_squares.c',
      files(src / 'platform/game/land_squares.c')],
     ['lighting/light_balance', 'graphics/lighting/test_light_balance.c',
@@ -543,7 +545,8 @@ test_last_frame = executable(
 test_object_list = executable(
     'test_object_list', 'wine/object_list/test_object_list.c', 'support/check.c',
     files(src / 'graphics/distance_render/object_list.c', src / 'graphics/distance_render/object_reach.c',
-          src / 'graphics/distance_render/late_squares.c', src / 'platform/game/object_arrival.c',
+          src / 'graphics/distance_render/late_squares.c', src / 'platform/game/ground_squares.c',
+          src / 'platform/game/object_arrival.c',
           src / 'platform/clock.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -553,8 +556,9 @@ test_object_list = executable(
 test_far_sea = executable(
     'test_far_sea', 'wine/far_sea/test_far_sea.c', 'support/check.c',
     files(src / 'graphics/distance_render/far_sea.c', src / 'graphics/distance_render/far_camera.c',
-          src / 'graphics/distance_render/sea_map.c', src / 'platform/game/land_squares.c',
-          src / 'utils/view_sides.c'),
+          src / 'graphics/distance_render/sea_drawing.c', src / 'graphics/distance_render/sea_map.c',
+          src / 'graphics/distance_render/sea_squares.c', src / 'platform/game/ground_squares.c',
+          src / 'platform/game/land_squares.c', src / 'utils/view_sides.c'),
     include_directories : test_inc,
     build_by_default : false
 )

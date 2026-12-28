@@ -5,7 +5,6 @@
 
 #include "land_ground.h"
 
-#include "far_sea.h"
 #include "ground_layer.h"
 #include "land_file.h"
 #include "land_pictures.h"
@@ -41,6 +40,7 @@ static WSModLayerPictures* g_fresh[WSMOD_LAYER_SLOTS]; ///< Those to be put into
 // only the thread that renders uses these
 static bool g_made; ///< There are textures to put it into.
 static WSModRangeMap g_ranges; ///< Of the squares in the textures.
+static WSModSeaMap g_sea; ///< The same.
 static Used* g_shown[WSMOD_SQUARES]; ///< What each of them has.
 
 /// Asks the modules that read the game's files.
@@ -212,7 +212,7 @@ static void put_square(const size_t place, const WSModSquare number, void* made)
     put_layers();
     wsmod_land_textures_put_square(place, &square->pictures, &square->used->cells);
     wsmod_range_map_put(&g_ranges, number, &square->ranges);
-    wsmod_sea_map_put(wsmod_far_sea_map(), number, &square->sea);
+    wsmod_sea_map_put(&g_sea, number, &square->sea);
     g_shown[place] = square->used;
     free(square);
 }
@@ -227,7 +227,7 @@ static void clear_square(const size_t place) {
         g_shown[place] = nullptr;
     }
     wsmod_range_map_clear(&g_ranges, place);
-    wsmod_sea_map_clear(wsmod_far_sea_map(), place);
+    wsmod_sea_map_clear(&g_sea, place);
 }
 
 /// Makes the textures, without ground.
@@ -279,4 +279,9 @@ void wsmod_land_ground_say() {
 /// Of the squares that are in the textures.
 bool wsmod_land_ground_range(const float west, const float north, const float side, float* low, float* high) {
     return wsmod_range_map_find(&g_ranges, west, north, side, low, high);
+}
+
+/// Of the squares that are in the textures.
+WSModSeaMap* wsmod_land_ground_sea() {
+    return &g_sea;
 }

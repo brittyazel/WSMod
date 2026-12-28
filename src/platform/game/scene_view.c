@@ -47,10 +47,8 @@ static constexpr uint8_t LIST_PROPS_BYTES[] = {
     };
 static constexpr size_t PROP_SHADOW = 0x80; ///< How strong a prop's shadow is (a float).
 static constexpr size_t PROP_RADIUS = 0x2a0; ///< Of the sphere around it (a float).
-/// Where the scene keeps its first ground tile and a tile the next one (square_layout.h goes on to its props); and its
-/// first room in view, and a room the next one and its first link to a prop.
-static constexpr size_t SCENE_TILES = 0x920;
-static constexpr size_t TILE_NEXT = 0x590;
+/// Where the scene keeps its first room in view, and a room the next one and its first link to a prop (square_layout.h
+/// has the same of the squares of ground).
 static constexpr size_t SCENE_ROOMS = 0x1558;
 static constexpr size_t ROOM_NEXT = 0x148;
 static constexpr size_t ROOM_PROPS = 0x78;
@@ -426,7 +424,8 @@ static uint64_t list_props_detour(uint8_t* scene) {
         return g_real_list_props(scene);
     }
     g_shaded_count = 0;
-    for (const uint8_t* tile = wsmod_pointer_at(scene + SCENE_TILES); tile; tile = wsmod_pointer_at(tile + TILE_NEXT)) {
+    const uint8_t* tile = wsmod_pointer_at(scene + WSMOD_SCENE_SQUARES);
+    for (; tile; tile = wsmod_pointer_at(tile + WSMOD_SQUARE_NEXT)) {
         give_shadows(wsmod_pointer_at(wsmod_pointer_at(tile + WSMOD_SQUARE_LISTS) + WSMOD_LISTS_PROPS));
     }
     for (const uint8_t* room = wsmod_pointer_at(scene + SCENE_ROOMS); room; room = wsmod_pointer_at(room + ROOM_NEXT)) {

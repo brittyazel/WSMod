@@ -13,6 +13,7 @@
 #include "land_sizes.h"
 
 #include <stddef.h>
+#include <stdint.h>
 
 /// Tells how low and how high the ground of a piece of land lies.
 ///
@@ -26,11 +27,11 @@ typedef bool WSModLandRange(float west, float north, float side, float* low, flo
 
 /// Tells whether a box is hidden behind something.
 ///
-/// @param context  What came with the function.
-/// @param min      The box's smallest corner, in the world.
-/// @param max      Its largest.
+/// @param scene  The scene it is asked for.
+/// @param min    The box's smallest corner, in the world.
+/// @param max    Its largest.
 /// @return True if nothing of it can show.
-typedef bool WSModLandHidden(const void* context, const float min[3], const float max[3]);
+typedef bool WSModLandHidden(const uint8_t* scene, const float min[3], const float max[3]);
 
 /// What the patches are chosen by. Distances are in metres.
 typedef struct {
@@ -40,7 +41,7 @@ typedef struct {
     float start; ///< Nearer to the middle than this no land is needed.
     WSModLandRange* range;
     WSModLandHidden* hidden;
-    const void* hidden_context;
+    const uint8_t* scene; ///< For that.
 } WSModPatchView;
 
 /// The patches, as distance_render.hlsl reads them.

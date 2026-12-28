@@ -10,6 +10,8 @@
 
 #include "support/check.h"
 #include "graphics/distance_render/far_sea.h"
+#include "graphics/distance_render/land_ground.h"
+#include "platform/d3d11/constants.h"
 #include "platform/d3d11/fullscreen.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/pass_state.h"
@@ -155,26 +157,10 @@ static ULONG STDMETHODCALLTYPE release([[maybe_unused]] ID3D11ShaderResourceView
     return 1;
 }
 
-static HRESULT STDMETHODCALLTYPE create_buffer([[maybe_unused]] ID3D11Device* device,
-                                               [[maybe_unused]] const D3D11_BUFFER_DESC* desc,
-                                               [[maybe_unused]] const D3D11_SUBRESOURCE_DATA* initial,
-                                               ID3D11Buffer** buffer) {
-    make(buffer);
-    return S_OK;
-}
-
 static HRESULT STDMETHODCALLTYPE create_view([[maybe_unused]] ID3D11Device* device,
                                              [[maybe_unused]] ID3D11Resource* resource,
                                              [[maybe_unused]] const D3D11_SHADER_RESOURCE_VIEW_DESC* desc,
                                              ID3D11ShaderResourceView** view) {
-    make(view);
-    return S_OK;
-}
-
-static HRESULT STDMETHODCALLTYPE create_target([[maybe_unused]] ID3D11Device* device,
-                                               [[maybe_unused]] ID3D11Resource* resource,
-                                               [[maybe_unused]] const D3D11_RENDER_TARGET_VIEW_DESC* desc,
-                                               ID3D11RenderTargetView** view) {
     make(view);
     return S_OK;
 }
@@ -199,18 +185,6 @@ static void STDMETHODCALLTYPE get_device([[maybe_unused]] ID3D11DeviceContext* c
     *device = (ID3D11Device*)&g_device;
 }
 
-static HRESULT STDMETHODCALLTYPE map([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Resource* resource,
-                                     [[maybe_unused]] UINT part, [[maybe_unused]] D3D11_MAP kind,
-                                     [[maybe_unused]] UINT flags, D3D11_MAPPED_SUBRESOURCE* mapped) {
-    static uint8_t written[4096];
-    mapped->pData = written;
-    return S_OK;
-}
-
-static void STDMETHODCALLTYPE unmap([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Resource* resource,
-                                    [[maybe_unused]] UINT part) {
-}
-
 static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Resource* resource,
                                      [[maybe_unused]] UINT part, [[maybe_unused]] const D3D11_BOX* box,
                                      [[maybe_unused]] const void* data, [[maybe_unused]] UINT row,
@@ -224,11 +198,6 @@ static void STDMETHODCALLTYPE get_targets([[maybe_unused]] ID3D11DeviceContext* 
         targets[i] = (ID3D11RenderTargetView*)&g_picture;
     }
     *depth = (ID3D11DepthStencilView*)&g_picture;
-}
-
-static void STDMETHODCALLTYPE get_textures([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
-                                           [[maybe_unused]] UINT count, ID3D11ShaderResourceView** views) {
-    *views = (ID3D11ShaderResourceView*)&g_picture;
 }
 
 static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
@@ -280,6 +249,23 @@ static void STDMETHODCALLTYPE set_depth_state([[maybe_unused]] ID3D11DeviceConte
 }
 
 // what far_sea has of WSMod's own
+
+/// The sea of the squares around.
+WSModSeaMap* wsmod_land_ground_sea() {
+    static WSModSeaMap map;
+    return &map;
+}
+
+HRESULT wsmod_d3d11_constants_make([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] const size_t size,
+                                   ID3D11Buffer** buffer) {
+    make(buffer);
+    return S_OK;
+}
+
+bool wsmod_d3d11_constants_write([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Buffer* buffer,
+                                 [[maybe_unused]] const void* data, [[maybe_unused]] const size_t size) {
+    return true;
+}
 
 void wsmod_log([[maybe_unused]] const char* format, ...) {
 }
@@ -423,7 +409,7 @@ static void set_camera() {
 /// is what the game gives a square that has none.
 static void set_squares() {
     for (size_t i = 0; i < 3; i++) {
-        const int32_t at[2] = {WSMOD_SEA_MIDDLE_CELL + 4 + (int32_t)i, WSMOD_SEA_MIDDLE_CELL};
+        const int32_t at[2] = {WSMOD_GROUND_MIDDLE + 4 + (int32_t)i, WSMOD_GROUND_MIDDLE};
         memcpy(g_squares[i] + 0x08, at, sizeof at);
         wsmod_set_pointer_at(g_squares[i] + 0x18, g_lists);
         g_squares[i][0x460] = 1;
@@ -448,7 +434,7 @@ static void set_sea() {
                 .column = WSMOD_MIDDLE_SQUARE - 5 + i % WSMOD_SQUARES_ACROSS,
                 .row = WSMOD_MIDDLE_SQUARE - 5 + i / WSMOD_SQUARES_ACROSS,
             };
-        wsmod_sea_map_put(wsmod_far_sea_map(), square, &cells);
+        wsmod_sea_map_put(wsmod_land_ground_sea(), square, &cells);
     }
 }
 
@@ -498,19 +484,14 @@ static void test_marks() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     g_thing_methods.Release = release;
-    g_device_methods.CreateBuffer = create_buffer;
     g_device_methods.CreateShaderResourceView = create_view;
-    g_device_methods.CreateRenderTargetView = create_target;
     g_device_methods.CreateSamplerState = create_sampler;
     g_device_methods.CreateDepthStencilState = create_depth_state;
     g_context_methods.GetDevice = get_device;
-    g_context_methods.Map = map;
-    g_context_methods.Unmap = unmap;
     g_context_methods.UpdateSubresource = update;
     g_context_methods.OMGetRenderTargets = get_targets;
     g_context_methods.OMSetBlendState = set_blend;
     g_context_methods.OMSetDepthStencilState = set_depth_state;
-    g_context_methods.PSGetShaderResources = get_textures;
     g_context_methods.PSSetShaderResources = set_textures;
     g_context_methods.PSSetConstantBuffers = set_constants;
     g_context_methods.PSSetSamplers = set_samplers;
@@ -527,7 +508,6 @@ int main() {
     CHECK(wsmod_far_sea_install());
     CHECK(wsmod_far_sea_init((ID3D11Device*)&g_device, (ID3D11DeviceContext*)&g_context));
     wsmod_far_sea_set(true);
-    wsmod_far_sea_find_reach();
     test_list();
     test_marks();
     return check_report();

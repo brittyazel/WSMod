@@ -10,6 +10,8 @@
 #ifndef WSMOD_DISTANCE_RENDER_LAND_GROUND_H
 #define WSMOD_DISTANCE_RENDER_LAND_GROUND_H
 
+#include "sea_map.h"
+
 /// Call once, when the feature starts: checks the code that reads the game's files.
 ///
 /// @return False if it is not the build this knows (logged).
@@ -24,6 +26,11 @@
 ///
 /// @return True if, as of the last update of the squares, all its ground within WSMOD_LAND_END_M is there.
 [[nodiscard]] bool wsmod_land_ground_ready();
+
+/// Call on the thread that renders to get at the sea of the squares that are there.
+///
+/// @return Where it is; wsmod_sea_map_settle is for who draws it.
+[[nodiscard]] WSModSeaMap* wsmod_land_ground_sea();
 
 /// Call once a frame on the thread that renders: logs, once a map, that all the land around is there.
 void wsmod_land_ground_say();

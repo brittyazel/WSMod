@@ -122,7 +122,6 @@ static void fill_light(const WSModOutdoorLight* light, WSModFarConstants* out) {
 static void find_sky(const uint8_t* scene) {
     uint64_t room;
     memcpy(&room, scene + SCENE_CAMERA_ROOM, sizeof room);
-    wsmod_far_sea_find_reach();
     if (room != 0) {
         return;
     }
@@ -148,16 +147,6 @@ static bool are_the_worlds(ID3D11RenderTargetView* light, ID3D11DepthStencilView
     return light_width == depth_width && light_height == depth_height;
 }
 
-/// Asks whether a box is hidden (see WSModLandHidden).
-///
-/// @param scene  The scene.
-/// @param min    The box's smallest corner.
-/// @param max    Its largest.
-/// @return True if so.
-static bool box_hidden(const void* scene, const float min[3], const float max[3]) {
-    return wsmod_scene_view_box_hidden(scene, min, max);
-}
-
 /// Draws the land.
 ///
 /// @param scene  The world's scene.
@@ -179,8 +168,8 @@ static bool draw_land(const uint8_t* scene, ID3D11RenderTargetView* light, ID3D1
     memcpy(constants->to_picture, to_picture, sizeof to_picture);
 
     WSModPatchView view = {
-            .start = constants->screen[2], .range = wsmod_land_ground_range, .hidden = box_hidden,
-            .hidden_context = scene,
+            .start = constants->screen[2], .range = wsmod_land_ground_range,
+            .hidden = wsmod_scene_view_box_hidden, .scene = scene,
         };
     memcpy(view.middle, constants->middle, sizeof view.middle);
     memcpy(view.eye, constants->eye, sizeof view.eye);

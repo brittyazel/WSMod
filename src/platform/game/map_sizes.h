@@ -13,6 +13,9 @@
 /// middle of the world.
 #define WSMOD_SQUARE_M 512
 #define WSMOD_MIDDLE_SQUARE 64
+/// The game loads and draws a square as 16 by 16 squares of ground. The same of those.
+#define WSMOD_GROUND_SQUARE_M 32
+#define WSMOD_GROUND_MIDDLE 1024
 /// How many squares around the player are read in each direction: what is far is drawn up to WSMOD_LAND_END_M away,
 /// four squares.
 #define WSMOD_SQUARES_ACROSS 10

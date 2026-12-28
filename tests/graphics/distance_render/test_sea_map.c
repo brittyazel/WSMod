@@ -165,11 +165,11 @@ static bool g_all_hidden;
 
 /// What is hidden: nothing, or everything.
 ///
-/// @param context  Unused.
+/// @param scene    Unused.
 /// @param min      The box; it has to be a square's, at the sea's level.
 /// @param max      The same.
 /// @return g_all_hidden.
-static bool hidden([[maybe_unused]] const void* context, const float min[3], const float max[3]) {
+static bool hidden([[maybe_unused]] const uint8_t* scene, const float min[3], const float max[3]) {
     CHECK(min[1] == -1000.0f && max[1] == -1000.0f && max[0] - min[0] == 512.0f && max[2] - min[2] == 512.0f);
     return g_all_hidden;
 }

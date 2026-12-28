@@ -1,7 +1,8 @@
 // constants - the constant buffers the game has bound, with the offsets it binds them with
 //
 // The game keeps many draws' constants in one buffer and binds a part of it, through ID3D11DeviceContext1. This reads
-// such a binding, binds it again, and copies rows of what it shows into a buffer of WSMod's.
+// such a binding, binds it again, and copies rows of what it shows into a buffer of WSMod's. And WSMod's own buffers of
+// constants that are written anew each frame.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -63,5 +64,23 @@ void wsmod_d3d11_constants_set(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
 UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
                                 WSModD3D11ConstantsStage stage, UINT slot, UINT row, ID3D11Buffer* to, UINT at,
                                 UINT bytes);
+
+/// Call to make a buffer of constants of WSMod's own that is written anew each frame.
+///
+/// @param device  The device.
+/// @param size    Its size in bytes: whole rows of four floats.
+/// @param buffer  Receives it.
+/// @return What Direct3D returned.
+[[nodiscard]] HRESULT wsmod_d3d11_constants_make(ID3D11Device* device, size_t size, ID3D11Buffer** buffer);
+
+/// Call to write such a buffer. What it had is lost, all of it.
+///
+/// @param c       The immediate context.
+/// @param buffer  The buffer.
+/// @param data    What to write from its start on.
+/// @param size    How many bytes.
+/// @return False if it cannot be written.
+[[nodiscard]] bool wsmod_d3d11_constants_write(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const void* data,
+                                               size_t size);
 
 #endif

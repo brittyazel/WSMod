@@ -95,9 +95,9 @@ void wsmod_sea_shares(const WSModSeaMap* map, const uint32_t kinds[WSMOD_CELL_WA
 typedef struct {
     float middle[3]; ///< What distances are measured from, in the world: the player.
     float to_clip[4][4]; ///< From a place relative to it to the screen (far_camera).
-    /// Tells whether a box is hidden behind something (as WSModLandHidden in land_patches.h).
-    bool (*hidden)(const void* context, const float min[3], const float max[3]);
-    const void* hidden_context;
+    /// Tells whether a box is hidden behind something (wsmod_scene_view_box_hidden).
+    bool (*hidden)(const uint8_t* scene, const float min[3], const float max[3]);
+    const uint8_t* scene; ///< For that.
 } WSModSeaView;
 
 /// Call after wsmod_sea_map_settle to learn whether any of the sea can be in the picture, near or far.

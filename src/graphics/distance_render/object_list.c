@@ -10,6 +10,7 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/game/game_setting.h"
+#include "../../platform/game/ground_squares.h"
 #include "../../platform/game/image.h"
 #include "../../platform/game/object_solid.h"
 #include "../../platform/game/scene_view.h"
@@ -45,30 +46,21 @@ static constexpr size_t SCENE_VIEW = 0x1818;
 static constexpr int32_t CAMERA_VIEW = 1;
 static constexpr size_t SCENE_SCALE = 0x514;
 static constexpr size_t SCENE_BY_SIZE = 0x52c;
-/// Its first listed square; its first listed thing; and whether squares hide things that stand low behind them (0: no).
-static constexpr size_t SCENE_SQUARES = 0x920;
+/// Its first listed thing; and whether squares hide things that stand low behind them (0: no).
 static constexpr size_t SCENE_THINGS = 0x13c0;
 static constexpr size_t SCENE_HIDDEN_BY_GROUND = 0x354;
-/// Its loaded squares: the first column and row and those after the last (four int32_t), how many columns and rows the
-/// table has (two), and the table: a pointer for each square, that of a column and row at their remainders.
-static constexpr size_t SCENE_LOADED = 0x88c;
-static constexpr size_t SCENE_TABLE_SIZE = 0x89c;
-static constexpr size_t SCENE_TABLE = 0x8e0;
 /// Its first square that is not finished: not all that stands on it is loaded.
 static constexpr size_t SCENE_LATE_SQUARES = 0x8f8;
 
 /// A square: its box; what a thing's top must reach to be seen over the ground (the least, and how much a metre above
-/// and below the camera counts); where the list has the link to it, and its link to the next; its column and row; and
-/// where the list of those not finished has the link to it (nullptr: it is finished), and its link to the next.
+/// and below the camera counts); where the list has the link to it; and where the list of those not finished has the
+/// link to it (nullptr: it is finished), and its link to the next.
 static constexpr size_t SQUARE_MIN = 0x100;
 static constexpr size_t SQUARE_MAX = 0x110;
 static constexpr size_t SQUARE_SEEN_FROM = 0x510;
 static constexpr size_t SQUARE_ABOVE = 0x514;
 static constexpr size_t SQUARE_BELOW = 0x518;
 static constexpr size_t SQUARE_LISTED_BY = 0x588;
-static constexpr size_t SQUARE_NEXT = 0x590;
-static constexpr size_t SQUARE_COLUMN = 0x08;
-static constexpr size_t SQUARE_ROW = 0x0c;
 static constexpr size_t SQUARE_LATE_BY = 0x5b8;
 static constexpr size_t SQUARE_NEXT_LATE = 0x5c0;
 
@@ -202,24 +194,14 @@ static void read_body(const uint8_t* thing, WSModBody* body) {
     body->radius = number_at(thing, THING_RADIUS);
 }
 
-/// Finds a loaded square.
+/// Finds a loaded square that is finished.
 ///
 /// @param scene   The scene.
 /// @param column  Its column.
 /// @param row     And row.
 /// @return It, or nullptr if it is not loaded, or not ready.
 static const uint8_t* find_square(const uint8_t* scene, const int32_t column, const int32_t row) {
-    int32_t loaded[4];
-    int32_t size[2];
-    memcpy(loaded, scene + SCENE_LOADED, sizeof loaded);
-    memcpy(size, scene + SCENE_TABLE_SIZE, sizeof size);
-    const uint8_t* table = wsmod_pointer_at(scene + SCENE_TABLE);
-    if (!table || size[0] <= 0 || size[1] <= 0 || column < 0 || row < 0 || column < loaded[0] || row < loaded[1] ||
-        column >= loaded[2] || row >= loaded[3]) {
-        return nullptr;
-    }
-    const size_t index = (size_t)(row % size[1]) * (size_t)size[0] + (size_t)(column % size[0]);
-    const uint8_t* square = wsmod_pointer_at(table + index * sizeof(void*));
+    const uint8_t* square = wsmod_ground_square(scene, column, row);
     return square && !wsmod_pointer_at(square + SQUARE_LATE_BY) ? square : nullptr;
 }
 
@@ -295,7 +277,7 @@ static KnownThing* find_known(const uint8_t* thing) {
 /// @return The room of what it is part of, or its own.
 static const WSModBody* find_whole(const uint8_t* scene, const uint8_t* thing, const WSModBody* body) {
     uint64_t loaded;
-    memcpy(&loaded, scene + SCENE_LOADED, sizeof loaded);
+    memcpy(&loaded, scene + WSMOD_SCENE_LOADED, sizeof loaded);
     KnownThing* known = find_known(thing);
     const float x = known->centre[0] - body->centre[0];
     const float y = known->centre[1] - body->centre[1];
@@ -417,7 +399,7 @@ static void put_first(uint8_t* head, uint8_t* item, const size_t by, const size_
 /// @param square  The square.
 static void take_off(uint8_t* square) {
     uint8_t* link = wsmod_pointer_at(square + SQUARE_LISTED_BY);
-    uint8_t* next = wsmod_pointer_at(square + SQUARE_NEXT);
+    uint8_t* next = wsmod_pointer_at(square + WSMOD_SQUARE_NEXT);
     if (link) {
         wsmod_set_pointer_at(link, next);
     }
@@ -425,7 +407,7 @@ static void take_off(uint8_t* square) {
         wsmod_set_pointer_at(next + SQUARE_LISTED_BY, link);
     }
     wsmod_set_pointer_at(square + SQUARE_LISTED_BY, nullptr);
-    wsmod_set_pointer_at(square + SQUARE_NEXT, nullptr);
+    wsmod_set_pointer_at(square + WSMOD_SQUARE_NEXT, nullptr);
 }
 
 /// Before the game lists the things in a view: adds, from the squares just behind the view distance, the parts of what
@@ -462,7 +444,7 @@ static void note_late(const uint8_t* scene) {
     wsmod_late_squares_clear(&g_late);
     const uint8_t* square = wsmod_pointer_at(scene + SCENE_LATE_SQUARES);
     for (; square; square = wsmod_pointer_at(square + SQUARE_NEXT_LATE)) {
-        wsmod_late_squares_add(&g_late, count_at(square, SQUARE_COLUMN), count_at(square, SQUARE_ROW));
+        wsmod_late_squares_add(&g_late, count_at(square, WSMOD_SQUARE_COLUMN), count_at(square, WSMOD_SQUARE_ROW));
     }
 }
 
@@ -486,8 +468,8 @@ static void list_squares_detour(uint8_t* scene) {
     WSModViewpoint from = {};
     memcpy(from.middle, scene + WSMOD_SCENE_MIDDLE, sizeof from.middle);
     uint8_t* next;
-    for (uint8_t* square = wsmod_pointer_at(scene + SCENE_SQUARES); square; square = next) {
-        next = wsmod_pointer_at(square + SQUARE_NEXT);
+    for (uint8_t* square = wsmod_pointer_at(scene + WSMOD_SCENE_SQUARES); square; square = next) {
+        next = wsmod_pointer_at(square + WSMOD_SQUARE_NEXT);
         WSModBody ground = {};
         memcpy(ground.min, square + SQUARE_MIN, sizeof ground.min);
         memcpy(ground.max, square + SQUARE_MAX, sizeof ground.max);

@@ -11,13 +11,10 @@
 
 /// How high the sea lies, in metres: the same on every map (FUN_14037c910 writes it, build 16042).
 #define WSMOD_SEA_LEVEL_M (-1000.0f)
-/// The game draws it cell by cell. How long a cell's side is, in metres, and which one, counted from the west and from
-/// the north, starts at the middle of the world.
-#define WSMOD_SEA_CELL_M 32
-#define WSMOD_SEA_MIDDLE_CELL 1024
 /// How far from the player the sea is drawn, in metres: the game's camera sees up to 3,081 m along the view.
 #define WSMOD_SEA_END_M 3070.0f
-/// How many cells around the player's square it is known of, in each direction: 15 squares.
+/// The game draws it by its squares of ground (map_sizes.h). Of how many of these around the player's square of the map
+/// it is known, in each direction: 15 squares of the map.
 #define WSMOD_SEA_CELLS_ACROSS 240
 
 #endif
