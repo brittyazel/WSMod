@@ -3,10 +3,10 @@
 In the game the world fades into the colour of the sky up to the view distance, under a haze that is complete soon
 after. Behind it there are only the shapes of the land, filled with the sky's colours. `distance_render` takes the wall
 of haze away and draws the land and the sea behind the view distance in their own colours. What stands on that land is
-drawn by [`lod`](lod.md).
+drawn by [`lod`](lod.md): the two look best together.
 
-It is off by default (an experiment). `wsmod\distance_render_off` brings the game's own distance back while the game
-runs. Ideas that were measured and dropped are in [tried-and-dropped.md](tried-and-dropped.md).
+It is on by default. `wsmod\distance_render_off` brings the game's own distance back while the game runs. Ideas that
+were measured and dropped are in [tried-and-dropped.md](tried-and-dropped.md).
 
 ## A frame
 
@@ -115,13 +115,17 @@ card's time a frame (2026-12-27); the passes of the sea are about 0.1 ms of that
 be measured before there was a far sea, as the game no longer draws a far land of its own. A square of the map that
 comes in takes up to a millisecond of the thread that renders, once for all that come together.
 
-It uses about 75 MB of video memory for the land and 20 MB more at 3440x1440.
+It uses about 75 MB of video memory for the land and 20 MB more at 3440x1440, and `lod` 350 MB. A card with less than
+5 GB of its own gets neither (`has_room` in `distance_render.c`): the game takes 4 GB in a city as it is, and the land
+is bare without what stands on it. The haze and the distance are the game's then, and no map is read, so `lod` makes
+nothing.
 
 ## Tests
 
 On the host: `haze`, `object_reach`, `late_squares`, `land_file`, `ground_layer`, `land_pictures`, `land_patches`,
-`land_ranges`, `sea_map`, and `game/ground_squares`. Under Wine: `tests/wine/object_list` (how solid things are) and
-`tests/wine/far_sea` (what is on the game's list, which pixels the marks take, and when the sea is worked out anew).
+`land_ranges`, `sea_map`, and `game/ground_squares`. Under Wine: `tests/wine/distance_render` (when the distance is
+changed, and on which cards), `tests/wine/object_list` (how solid things are) and `tests/wine/far_sea` (what is on the
+game's list, which pixels the marks take, and when the sea is worked out anew).
 What the passes draw is in no test.
 
 It has not been tried on Windows yet.

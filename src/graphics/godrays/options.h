@@ -35,8 +35,8 @@ typedef struct {
 
 /// The comment written above the [godrays] line in a new settings.ini.
 #define WSMOD_GODRAYS_DESCRIPTION \
-    "# Off by default: an experiment. Beams of sunlight in the air where the sun comes through trees or past\n" \
-    "# buildings, brightest when you look towards it. They need the game's own shadows turned on\n"
+    "# Beams of sunlight in the air where the sun comes through trees or past buildings,\n" \
+    "# brightest when you look towards it. They need the game's own shadows turned on\n"
 
 /// The text of the [godrays] section for a new settings.ini, without the [godrays] line.
 #define WSMOD_GODRAYS_DEFAULT_SETTINGS ""

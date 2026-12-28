@@ -49,7 +49,7 @@ typedef struct {
 
 /// The comment written above the [lighting] line in a new settings.ini.
 #define WSMOD_LIGHTING_DESCRIPTION \
-    "# Off by default: an experiment. In the game most light comes from the whole sky, even most of the sun's, so\n" \
+    "# Light that comes from somewhere. In the game most of it comes from the whole sky, even most of the sun's, so\n" \
     "# shadows are faint and nothing says where the sun is. This gives the sun its light back: what it shines on\n" \
     "# stays as bright, what it does not gets darker. Lamps are stronger in the dark and weaker on bright ground. Light\n" \
     "# brighter than white is kept, so that bright things glow and hold some of their colour.\n" \

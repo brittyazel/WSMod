@@ -636,6 +636,14 @@ test_texture_jobs = executable(
     build_by_default : false
 )
 
+# the test of when distance_render changes the distance, on stand-ins for its parts and the game
+test_distance_render = executable(
+    'test_distance_render', 'wine/distance_render/test_distance_render.c', 'support/check.c',
+    files(src / 'graphics/distance_render/distance_render.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of when godrays has beams, on stand-ins for its passes and the game
 test_godrays = executable(
     'test_godrays', 'wine/godrays/test_godrays.c', 'support/check.c',
@@ -682,14 +690,16 @@ if wine.found()
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory],
+                test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
+                test_distance_render],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
                    test_asset_names, test_game_lights, test_beam_passes, test_file_switches,
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
-                test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory],
+                test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
+                test_distance_render],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

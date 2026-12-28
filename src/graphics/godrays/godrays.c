@@ -239,7 +239,7 @@ static void apply(const WSModIniSection* settings) {
 
 const WSModFeature wsmod_godrays_feature = {
         .name = "godrays",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_GODRAYS_DESCRIPTION,
         .default_settings = WSMOD_GODRAYS_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_GODRAYS_DIAGNOSTICS_SETTINGS,

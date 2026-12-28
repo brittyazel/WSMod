@@ -28,9 +28,9 @@
 #include <string.h>
 
 #define DESCRIPTION \
-    "# Off by default: an experiment, and only with distance_render on. Trees, plants, rocks, buildings and large\n" \
-    "# props stand on the land behind the view distance too, as simple stand-ins that are made from the game's own\n" \
-    "# files while a world loads\n"
+    "# Trees, plants, rocks, buildings and large props stand on the land behind the view distance too, as simple\n" \
+    "# stand-ins that are made from the game's own files while a world loads. Only with distance_render on: the two\n" \
+    "# look best together\n"
 
 #define OFF_SWITCH_PATH "wsmod\\lod_off"
 
@@ -206,7 +206,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
 
 const WSModFeature wsmod_lod_feature = {
         .name = "lod",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = DESCRIPTION,
         .default_settings = "",
         .apply = apply,

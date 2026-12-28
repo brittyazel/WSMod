@@ -1,4 +1,4 @@
-// distance_render - distant mountains instead of a wall of haze (an experiment)
+// distance_render - distant mountains instead of a wall of haze
 //
 // In the game the world fades into the colour of the sky up to the view distance, under a haze that is complete soon
 // after, and behind it there are only the land's shapes, filled with the sky's colours. This takes the haze and the

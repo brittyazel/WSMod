@@ -11,16 +11,10 @@
 #include "placed_models.h"
 #include "simple_shapes.h"
 
-#include "../../platform/d3d11/video_memory.h"
 #include "../../platform/game/map_squares.h"
 #include "../../platform/game/picture_file.h"
-#include "../../platform/log.h"
 
 #include <stdlib.h>
-
-/// The least memory of its own that a graphics card needs, in bytes: between a card sold with 4 GB and one with 6. In
-/// Thayd at 3440x1440 the game takes 4.0 GB with all of WSMod on, the 350 MB of the stand-ins among them.
-static constexpr uint64_t LEAST_VIDEO_MEMORY = 5ull << 30;
 
 /// The stand-ins of a square.
 typedef struct {
@@ -158,27 +152,11 @@ static void take_next() {
     }
 }
 
-/// Whether the graphics card has the memory for the stand-ins; logged. If it cannot be told, it has.
+/// Makes what the stand-ins are kept in.
 ///
 /// @param context  The game's immediate context.
-/// @return True if so.
-static bool has_room(ID3D11DeviceContext* context) {
-    constexpr double a_gb = 1024.0 * 1024.0 * 1024.0;
-    const uint64_t memory = wsmod_d3d11_video_memory(context);
-    const bool room = memory == 0 || memory >= LEAST_VIDEO_MEMORY;
-    wsmod_log("lod: the graphics card has %.1f GB of memory of its own%s", (double)memory / a_gb,
-              memory == 0 ? " (it does not say)" : room ? "" : ", too little for stand-ins: there are none");
-    return room;
-}
-
-/// Makes what the stand-ins are kept in, if there is room for it.
-///
-/// @param context  The game's immediate context.
-/// @return False if there is none, or it cannot be made (logged): then nothing is read for them either.
+/// @return False if it cannot be made (logged).
 static bool start(ID3D11DeviceContext* context) {
-    if (!has_room(context)) {
-        return false;
-    }
     return wsmod_model_pictures_make(context) && wsmod_simple_shapes_make(context);
 }
 

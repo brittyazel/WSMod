@@ -1,4 +1,4 @@
-// godrays - beams of sunlight in the air (an experiment)
+// godrays - beams of sunlight in the air
 //
 // The game's air is empty: the sun comes through a canopy without a trace but on the ground. This adds up how much of
 // the air in front of each pixel the sun shines on, by the game's own shadow map (beam_passes), and adds that to the

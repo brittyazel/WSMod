@@ -191,12 +191,19 @@ static void apply(const WSModIniSection* settings) {
               g_options.debug_tune ? ", debug_tune (wsmod\\lighting_tune.txt)" : "");
 }
 
+/// The defaults it changed: off until 0.3.3, so an older settings.ini's "enabled = no" is that old default.
+static const WSModDefaultChange CHANGED_DEFAULTS[] = {
+        {.version = "0.3.3", .key = "enabled", .value = "no"},
+        {},
+    };
+
 const WSModFeature wsmod_lighting_feature = {
         .name = "lighting",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = WSMOD_LIGHTING_DESCRIPTION,
         .default_settings = WSMOD_LIGHTING_DEFAULT_SETTINGS,
         .diagnostics_settings = WSMOD_LIGHTING_DIAGNOSTICS_SETTINGS,
         .keys = WSMOD_LIGHTING_KEYS,
+        .changed_defaults = CHANGED_DEFAULTS,
         .apply = apply,
     };

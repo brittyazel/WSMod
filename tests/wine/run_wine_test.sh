@@ -6,14 +6,14 @@
 # and what each feature does at start-up.
 # Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
-# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE
+# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE DISTANCE_TEST_EXE
 # (Meson passes the built files: meson test -C buildDir --suite wine)
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
 set -euo pipefail
-[ $# -eq 33 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE" >&2; exit 2; }
+[ $# -eq 34 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE DISTANCE_TEST_EXE" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
 ROUTER_TEST=$(realpath "$5"); HOOKS_TEST=$(realpath "$6"); POSES_TEST=$(realpath "$7"); VIEW_TEST=$(realpath "$8"); BLOBS_TEST=$(realpath "$9")
 PREDICATION_TEST=$(realpath "${10}"); PASS_RUN_TEST=$(realpath "${11}")
@@ -39,6 +39,7 @@ JOB_SIGNALS_TEST=$(realpath "${30}")
 OCCLUSION_TEST=$(realpath "${31}")
 SCRIPTS_TEST=$(realpath "${32}")
 MEMORY_TEST=$(realpath "${33}")
+DISTANCE_TEST=$(realpath "${34}")
 mkdir -p "$4"; DIR=$(realpath "$4")
 
 NM=x86_64-w64-mingw32-nm
@@ -150,6 +151,9 @@ expect "d3d11/lighting_gbuffer: its own tests pass"       "$DIR/lighting_gbuffer
 (wine "$MEMORY_TEST" || true) | tr -d '\r' > "$DIR/video_memory.txt"
 cat "$DIR/video_memory.txt"
 expect "d3d11/video_memory: its own tests pass"           "$DIR/video_memory.txt" "all tests passed"
+(wine "$DISTANCE_TEST" || true) | tr -d '\r' > "$DIR/distance_render.txt"
+cat "$DIR/distance_render.txt"
+expect "distance_render: its own tests pass"              "$DIR/distance_render.txt" "all tests passed"
 (wine "$CMAA2_TEST" || true) | tr -d '\r' > "$DIR/cmaa2_passes.txt"
 cat "$DIR/cmaa2_passes.txt"
 expect "cmaa2/cmaa2_passes: its own tests pass"      "$DIR/cmaa2_passes.txt" "all tests passed"
@@ -272,11 +276,11 @@ expect_first_setting "settings.ini default: asset_names starts with enabled = ye
 expect_first_setting "settings.ini default: sky_seams starts with enabled = yes" "$SETTINGS" sky_seams "enabled = yes"
 expect_first_setting "settings.ini default: flat_water starts with enabled = yes" "$SETTINGS" flat_water "enabled = yes"
 expect "diagnostics.ini has asset_names' debugging key" "$DIAGNOSTICS" "debug_log_missing = no"
-expect_first_setting "settings.ini default: lighting starts with enabled = no" "$SETTINGS" lighting "enabled = no"
+expect_first_setting "settings.ini default: lighting starts with enabled = yes" "$SETTINGS" lighting "enabled = yes"
 expect_not "settings.ini default: how the light looks is not a setting" "$SETTINGS" "sun_from_sky_percent"
-expect_first_setting "settings.ini default: godrays starts with enabled = no" "$SETTINGS" godrays "enabled = no"
-expect_first_setting "settings.ini default: distance_render starts with enabled = no" "$SETTINGS" distance_render "enabled = no"
-expect_first_setting "settings.ini default: lod starts with enabled = no" "$SETTINGS" lod "enabled = no"
+expect_first_setting "settings.ini default: godrays starts with enabled = yes" "$SETTINGS" godrays "enabled = yes"
+expect_first_setting "settings.ini default: distance_render starts with enabled = yes" "$SETTINGS" distance_render "enabled = yes"
+expect_first_setting "settings.ini default: lod starts with enabled = yes" "$SETTINGS" lod "enabled = yes"
 expect_first_setting "settings.ini default: skybox starts with enabled = no" "$SETTINGS" skybox "enabled = no"
 expect "diagnostics.ini has lighting's debugging key" "$DIAGNOSTICS" "debug_tune = no"
 expect_not "diagnostics.ini default: a key that lighting has no more is not in it" "$DIAGNOSTICS" "debug_show_clipped"
@@ -339,7 +343,7 @@ expect_not "diagnostics.ini wins: ssao does not log its cost" "$DIR/wsmod.log" "
 # run 1e: a settings.ini and a diagnostics.ini from before versions were written: ssao switched off and a server set
 # by the player, parallel_draws at its old default (off), a section no feature has any more
 rm -f "$DIR"/wsmod/*.bak
-printf '%s\n' '# WSMod settings' '[ssao]' 'enabled = no' '[parallel_draws]' 'enabled = no' '[custom_server]' \
+printf '%s\n' '# WSMod settings' '[ssao]' 'enabled = no' '[parallel_draws]' 'enabled = no' '[lighting]' 'enabled = no' '[custom_server]' \
     'auth = old.example.org' 'auth_nc = bezgelor.com' 'settings_key = Mine' 'language = de' \
     '[url_mapper]' 'enabled = yes' 'replace = a -> b' '[gone_feature]' 'x = 1' > "$SETTINGS"
 printf '%s\n' '# WSMod diagnostics' '[stack_dump]' 'enabled = yes' > "$DIAGNOSTICS"
@@ -350,6 +354,7 @@ expect "update: the new settings.ini says its version"   "$SETTINGS"    "# WSMod
 expect "update: the new diagnostics.ini says its version" "$DIAGNOSTICS" "# WSMod $VERSION diagnostics"
 expect_first_setting "update: ssao stays off, the player's choice" "$SETTINGS" ssao "enabled = no"
 expect_first_setting "update: parallel_draws takes its new default" "$SETTINGS" parallel_draws "enabled = yes"
+expect_first_setting "update: lighting takes its new default" "$SETTINGS" lighting "enabled = yes"
 expect "update: the player's server kept"                "$SETTINGS"    "auth = old.example.org"
 expect "update: and used"                                "$DIR/stdout1e.txt" "argv1=old.example.org"
 expect "update: the second server follows the first now" "$DIR/stdout1e.txt" "/authNc old.example.org"
@@ -358,7 +363,7 @@ expect_not "update: url_mapper is left out"              "$SETTINGS"    "replace
 expect_not "update: a section no feature has is left out" "$SETTINGS"   "gone_feature"
 expect_first_setting "update: stack_dump stays on" "$DIAGNOSTICS" stack_dump "enabled = yes"
 expect "update: settings.ini's logged, with what was kept" "$DIR/wsmod.log" \
-    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with your settings carried over (3 differ from the defaults; 2 old defaults replaced by new ones)"
+    "settings: wsmod\\settings.ini was from an older version: kept as settings.ini.unversioned.bak, and a new one made for $VERSION with your settings carried over (3 differ from the defaults; 3 old defaults replaced by new ones)"
 expect "update: diagnostics.ini's logged" "$DIR/wsmod.log" \
     "settings: wsmod\\diagnostics.ini was from an older version: kept as diagnostics.ini.unversioned.bak"
 # run 1f: started again, the files are this version's: nothing is updated

@@ -11,6 +11,7 @@
 #include "object_list.h"
 
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/d3d11/video_memory.h"
 #include "../../platform/files.h"
 #include "../../platform/game/loading_screen.h"
 #include "../../platform/game/map_squares.h"
@@ -26,13 +27,20 @@
 
 /// The comment written above the [distance_render] line in a new settings.ini.
 #define DESCRIPTION \
-    "# Off by default: an experiment. No wall of haze: the land and the sea go on behind the view distance, roughly\n" \
-    "# but in their colours, and the view distance is how far trees, buildings and details are drawn\n"
+    "# No wall of haze: the land and the sea go on behind the view distance, roughly\n" \
+    "# but in their colours, and the view distance is how far trees, buildings and details are drawn. It looks best\n" \
+    "# together with lod: without it that land is bare. Both need a graphics card with 5 GB of memory or more, and\n" \
+    "# take about 450 MB of it\n"
 
 #define OFF_SWITCH_PATH "wsmod\\distance_render_off"
 
+/// The least memory of its own that a graphics card needs, in bytes: between a card sold with 4 GB and one with 6. In
+/// Thayd at 3440x1440 the game takes 4.0 GB with all of WSMod on, the 450 MB of this and `lod` among them.
+static constexpr uint64_t LEAST_VIDEO_MEMORY = 5ull << 30;
+
 static WSModFileSwitch g_off_switch;
-static ID3D11DeviceContext* g_context; ///< The first device's; nullptr before, and once the game has made another.
+static ID3D11DeviceContext* g_context; ///< The first device's; nullptr before, once the game has made another, and
+                                       ///< on a card without the memory: then all is the game's.
 static bool g_land_known; ///< The far land's code is the build this knows, and all is there to draw it with.
 
 /// Has the haze, the far land and what stands on it as they are to be from the next frame on.
@@ -76,11 +84,31 @@ static bool still_loading() {
     return there.known && !there.all;
 }
 
-/// When the game makes its device: what the far land is drawn with.
+/// Whether the graphics card has the memory for the far land and for what `lod` puts on it: those belong together, as
+/// the land is bare without. Logged. If it cannot be told, it has.
+///
+/// @param context  The game's immediate context.
+/// @return True if so.
+static bool has_room(ID3D11DeviceContext* context) {
+    constexpr double a_gb = 1024.0 * 1024.0 * 1024.0;
+    const uint64_t memory = wsmod_d3d11_video_memory(context);
+    const bool room = memory == 0 || memory >= LEAST_VIDEO_MEMORY;
+    wsmod_log("distance_render: the graphics card has %.1f GB of memory of its own%s", (double)memory / a_gb,
+              memory == 0 ? " (it does not say)"
+              : room      ? ""
+                          : ", too little: the distance stays the game's, and lod has nothing to draw on");
+    return room;
+}
+
+/// When the game makes its device: what the far land is drawn with, if there is room. Without, the map is not read
+/// either, which is all that `lod` goes by.
 ///
 /// @param device     The game's device.
 /// @param immediate  Its immediate context.
 static void device_made(ID3D11Device* device, ID3D11DeviceContext* immediate) {
+    if (!has_room(immediate)) {
+        return;
+    }
     g_land_known = g_land_known && wsmod_far_land_init(device, immediate);
     g_context = immediate;
 }
@@ -121,7 +149,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
 
 const WSModFeature wsmod_distance_render_feature = {
         .name = "distance_render",
-        .enabled_by_default = false,
+        .enabled_by_default = true,
         .description = DESCRIPTION,
         .default_settings = "",
         .apply = apply,

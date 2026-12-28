@@ -1,4 +1,4 @@
-// lighting - light that comes from somewhere, and is kept above white (an experiment)
+// lighting - light that comes from somewhere, and is kept above white
 //
 // Two things. The game's sky holds most of the sun's light, so a shadow is hardly darker than what is around it:
 // light_balance moves that light to the sun and has lamps and rooms go by the light outdoors, as game_lights hands the

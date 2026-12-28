@@ -15,10 +15,8 @@
 #include "graphics/lod/models_ahead.h"
 #include "graphics/lod/simple_shapes.h"
 #include "graphics/lod/stand_ins.h"
-#include "platform/d3d11/video_memory.h"
 #include "platform/game/map_squares.h"
 #include "platform/game/picture_file.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -39,8 +37,6 @@ static int g_forgotten;
 static int g_anew; ///< How often the squares were to be read again.
 static bool g_known; ///< The game's code for pictures is.
 static bool g_pictures; ///< Room for pictures can be made.
-static uint64_t g_memory; ///< What the graphics card has.
-static int g_asked; ///< How often room for pictures was asked for.
 
 bool wsmod_map_squares_read_for(const WSModSquareReader* reader) {
     g_reader = reader;
@@ -61,19 +57,11 @@ bool wsmod_kinds_finished(const WSModStandIn* objects, const size_t count) {
     return finished;
 }
 
-uint64_t wsmod_d3d11_video_memory([[maybe_unused]] ID3D11DeviceContext* context) {
-    return g_memory;
-}
-
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
-
 bool wsmod_picture_file_known() {
     return g_known;
 }
 
 bool wsmod_model_pictures_make([[maybe_unused]] ID3D11DeviceContext* context) {
-    g_asked++;
     return g_pictures;
 }
 
@@ -181,19 +169,14 @@ static size_t choose() {
     return drawn.simple_count;
 }
 
-/// It reads only if the game's pictures can be, and starts only on a card with room for what is made.
+/// It reads only if the game's pictures can be, and starts only with room for what is made.
 static void test_start() {
     CHECK(!wsmod_stand_ins_read() && !g_reader);
     g_known = true;
     CHECK(wsmod_stand_ins_read() && g_reader);
     CHECK(!g_reader->start(nullptr));
     g_pictures = true;
-    CHECK(g_reader->start(nullptr)); // how much the card has cannot be told
-    g_asked = 0;
-    g_memory = 4095ull << 20;
-    CHECK(!g_reader->start(nullptr) && g_asked == 0); // a card with 4 GB: nothing is made
-    g_memory = 5900ull << 20;
-    CHECK(g_reader->start(nullptr) && g_asked == 1); // one with 6
+    CHECK(g_reader->start(nullptr));
 }
 
 /// Reads a square of so many objects.
