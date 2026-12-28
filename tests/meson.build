@@ -234,6 +234,7 @@ host_tests = [
            src / 'platform/game/sky_things.c')],
     ['skybox/model_matrices', 'graphics/skybox/test_model_matrices.c',
      files(src / 'graphics/skybox/model_matrices.c')],
+    ['game/closing', 'platform/game/test_closing.c', files(src / 'platform/game/closing.c')],
     ['game/sky_things', 'platform/game/test_sky_things.c',
      files(src / 'platform/game/sky_models.c', src / 'platform/game/sky_things.c')],
     ['game/render_stage', 'platform/game/test_render_stage.c',
@@ -636,6 +637,14 @@ test_texture_jobs = executable(
     build_by_default : false
 )
 
+# the test of the limits that the game's web requests get, on a stand-in for winhttp
+test_request_limit = executable(
+    'test_request_limit', 'wine/request_limit/test_request_limit.c', 'support/check.c',
+    files(src / 'features/custom_server/request_limit.c'),
+    include_directories : test_inc,
+    build_by_default : false
+)
+
 # the test of when distance_render changes the distance, on stand-ins for its parts and the game
 test_distance_render = executable(
     'test_distance_render', 'wine/distance_render/test_distance_render.c', 'support/check.c',
@@ -691,7 +700,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render],
+                test_distance_render, test_request_limit],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
@@ -699,7 +708,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render],
+                test_distance_render, test_request_limit],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

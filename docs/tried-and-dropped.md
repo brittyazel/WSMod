@@ -256,7 +256,9 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
 - **A time limit on the game's banner download** (`winhttp_timeout`). The exit hang came from the login screen's
   WinHTTP request to a host whose DNS no longer answers, waited for without a limit and joined at shutdown. A 10 s
   limit fixed it (added in `55ee39d`), and so did `url_mapper` sending the request to a host that answers;
-  `url_mapper` was kept and `winhttp_timeout` removed (`a769006`).
+  `url_mapper` was kept and `winhttp_timeout` removed (`a769006`). The limit is back in `custom_server` (`request_limit`,
+  2026-12-28), as the banners follow the player's server now, which may not answer. The old one did not cover the wait
+  for the answer to begin, which has a limit of its own (90 s).
 - **Rules of the player's for the game's web addresses** (`url_mapper`: "old text -> new text", written over the old one
   in the table and the image). The player had to know the old addresses, the server was set in two places, and a new
   text could not be longer than the old. `custom_server` has a key for each address that is of use, and leads the game's

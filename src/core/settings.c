@@ -327,7 +327,8 @@ static bool back_up(const char* path, const char* version, char* out, const size
 /// @param read     Its text; freed here, or returned when the file is kept as it was.
 /// @param make     Builds the new text.
 /// @param carry    Further documents to take values from, after the old file.
-/// @return The text to use: the new file's, or `read` itself when the old file has a mistake or could not be renamed.
+/// @return The text to use: the new file's, which is not written when the old one could not be renamed; or `read` itself
+///         when that has a mistake.
 static char* update_file(SettingsFile* file, const char* path, char* read, MakeText* make, Carry* carry) {
     char error[256];
     const char* made_by = file->old_version[0] ? file->old_version : "an older version";
@@ -338,12 +339,7 @@ static char* update_file(SettingsFile* file, const char* path, char* read, MakeT
         return read;
     }
     char backup[WSMOD_MAX_PATH + 48];
-    if (!back_up(path, file->old_version, backup, sizeof backup)) {
-        wsmod_log("settings: %s is from %s, but it could not be kept as a backup, so it is used as it is",
-                  file->relative, made_by);
-        wsmod_ini_free(&file->old);
-        return read;
-    }
+    const bool kept = back_up(path, file->old_version, backup, sizeof backup);
     free(read);
     file->updated = true;
     // the old file first, then what the caller adds (a settings.ini's values for a new diagnostics.ini)
@@ -355,6 +351,12 @@ static char* update_file(SettingsFile* file, const char* path, char* read, MakeT
     if (!text) {
         wsmod_log("settings: out of memory, the new %s is not made and the defaults are used", file->relative);
         return nullptr;
+    }
+    if (!kept) {
+        // used as it is, what is no setting any more could keep the game from starting
+        wsmod_log("settings: %s is from %s and could not be kept as a backup, so it stays; what it sets is used as if it "
+                  "were from %s", file->relative, made_by, WSMOD_VERSION);
+        return text;
     }
     if (!wsmod_files_create_text(path, text)) {
         wsmod_log("settings: could not write the new %s, using it without saving", file->relative);

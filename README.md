@@ -96,7 +96,7 @@ custom_args =
 
 `<auth>` is the name without the port. `banners` and `crash_reports` have to start with `http://`: the game asks them
 without encryption, whatever the address says. The game came with addresses of a service that no longer exists for all
-of these; while the banners' led nowhere it hung for a minute or two when it was closed.
+of these; while the banners' led nowhere it hung for a minute or two when it was closed. A server that does not answer now holds it up for 10 seconds at most.
 
 The arguments made from these are the ones the
 [Bezgelor Linux docs](https://bezgelor.com/community/docs/linux-client) give: `/auth A /authNc N /lang L /patcher P /SettingsKey K /realmDataCenterId I`.

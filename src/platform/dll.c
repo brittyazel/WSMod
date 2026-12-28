@@ -27,6 +27,12 @@ void* wsmod_dll_export(WSModDll* dll, const char* name) {
     return (void*)GetProcAddress((HMODULE)dll, name);
 }
 
+/// Loads the DLL by name (from the system's search path, as the game does), then looks the export up.
+void* wsmod_dll_system_export(const wchar_t* module, const char* name) {
+    const HMODULE loaded = LoadLibraryW(module);
+    return loaded ? (void*)GetProcAddress(loaded, name) : nullptr;
+}
+
 /// Reads `size` bytes at `offset` of an open file.
 ///
 /// @param file    The file.

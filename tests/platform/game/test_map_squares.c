@@ -11,6 +11,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "platform/game/closing.h"
 #include "platform/game/game_file.h"
 #include "platform/game/image.h"
 #include "platform/game/map_squares.h"
@@ -34,6 +35,21 @@ static atomic_int g_at_it; ///< How many threads are.
 
 uint64_t GetTickCount64() {
     return atomic_load(&g_now_ms);
+}
+
+/// The time goes on by it, and really passes too, but less.
+void Sleep(const DWORD ms) {
+    atomic_fetch_add(&g_now_ms, ms);
+    const struct timespec time = {.tv_nsec = 100000};
+    (void)thrd_sleep(&time, nullptr);
+}
+
+static WSModClosing* g_closing; ///< What is told that the game closes.
+
+bool wsmod_closing_tell(WSModClosing* closing) {
+    CHECK(!g_closing);
+    g_closing = closing;
+    return true;
 }
 
 // the game's: a scene, which has a map, which has a class; and where the scene is seen from
@@ -373,6 +389,35 @@ static void test_threads() {
     CHECK(most_at_it() == 0);
 }
 
+/// The game closes while files are opened, squares read and other work goes on: a file that takes too long is not waited
+/// for without end, and once it is told so nothing is at work any more, and nothing is begun.
+static void test_closing() {
+    atomic_store(&g_any_work, true);
+    atomic_store(&g_held, true);
+    go_to(-9000.0f, 9000.0f);
+    for (int frame = 0; frame < 500 && atomic_load(&g_holding) < 2; frame++) {
+        wsmod_map_squares_update(nullptr, g_scene);
+        rest(1);
+    }
+    CHECK(atomic_load(&g_holding) >= 2);
+    const unsigned long long before_ms = atomic_load(&g_now_ms);
+    g_closing();
+    CHECK(atomic_load(&g_now_ms) - before_ms > 1000 && atomic_load(&g_now_ms) - before_ms < 1100);
+    atomic_store(&g_held, false);
+    g_closing(); // the game says it twice
+    CHECK(atomic_load(&g_holding) == 0 && atomic_load(&g_at_it) == 0);
+    CHECK(atomic_load(&g_seen[0].at_once) == 0 && atomic_load(&g_seen[1].at_once) == 0);
+    const int opened = atomic_load(&g_opened);
+    for (int frame = 0; frame < 30; frame++) {
+        wsmod_map_squares_update(nullptr, g_scene);
+        wsmod_map_squares_hurry();
+        wsmod_map_squares_more();
+        rest(1);
+        CHECK(atomic_load(&g_at_it) == 0);
+    }
+    CHECK(atomic_load(&g_opened) == opened);
+}
+
 /// Runs the tests.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
@@ -392,5 +437,6 @@ int main() {
     test_again(&second);
     atomic_fetch_add(&g_now_ms, 10000);
     test_threads();
+    test_closing(); // last: nothing is read after it
     return check_report();
 }

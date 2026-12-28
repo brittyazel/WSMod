@@ -5,6 +5,7 @@
 
 #include "map_squares.h"
 
+#include "closing.h"
 #include "game_file.h"
 #include "image.h"
 #include "world.h"
@@ -87,11 +88,60 @@ static uint64_t g_next_map_ms; ///< When the map is looked at again.
 static WSModSquaresThere g_there;
 static bool g_started;
 
+/// As the game closes: nothing more is begun, and how many threads are still at something is waited for so long.
+static volatile LONG g_closing;
+static volatile LONG g_at_work;
+static constexpr uint32_t MOST_CLOSING_MS = 1000;
+
+/// Whether the game is closing.
+///
+/// @return True once it is.
+static bool is_closing() {
+    return InterlockedCompareExchange(&g_closing, 0, 0) != 0;
+}
+
+/// Before a thread uses anything of the game's. Counted before it is asked, so that whoever closes sees the one or the
+/// thread the other.
+///
+/// @return False if the game is closing: nothing may be used, and end_work is not to be called.
+static bool begin_work() {
+    InterlockedIncrement(&g_at_work);
+    if (is_closing()) {
+        InterlockedDecrement(&g_at_work);
+        return false;
+    }
+    return true;
+}
+
+/// After it.
+static void end_work() {
+    InterlockedDecrement(&g_at_work);
+}
+
+/// As the game closes: has the threads begin nothing more, and waits for those that are at something, but not for long.
+static void stop_all() {
+    InterlockedExchange(&g_closing, 1);
+    AcquireSRWLockExclusive(&g_lock);
+    WakeAllConditionVariable(&g_opened);
+    ReleaseSRWLockExclusive(&g_lock);
+    const uint64_t begun_ms = GetTickCount64();
+    while (InterlockedCompareExchange(&g_at_work, 0, 0) != 0) {
+        if (GetTickCount64() - begun_ms > MOST_CLOSING_MS) {
+            wsmod_log("game/map_squares: the land is still being read as the game closes");
+            return;
+        }
+        Sleep(1);
+    }
+}
+
 /// Keeps it, during startup.
 bool wsmod_map_squares_read_for(const WSModSquareReader* reader) {
     if (g_reader_count == WSMOD_MOST_SQUARE_READERS) {
         wsmod_log("game/map_squares: too many read the squares of land");
         return false;
+    }
+    if (g_reader_count == 0) {
+        (void)wsmod_closing_tell(stop_all); // else (logged): closing while the land is read can crash, as it is
     }
     g_readers[g_reader_count] = reader;
     g_reader_count++;
@@ -264,7 +314,12 @@ static DWORD WINAPI help_loop(void* number) {
     const bool always = (uintptr_t)number < USUAL_HELPERS;
     uint32_t seen = 0;
     for (;;) {
-        while ((always || is_hurried()) && (open_ahead() || read_more())) {
+        while ((always || is_hurried()) && begin_work()) {
+            const bool any = open_ahead() || read_more();
+            end_work();
+            if (!any) {
+                break;
+            }
         }
         wait_for_more(&seen);
     }
@@ -283,12 +338,12 @@ static bool read_square(const size_t reader) {
     if (place && !place->opening) {
         open_file(place);
     }
-    while (place && place->turn == turn && place->state == PLACE_WANTED && !place->file) {
+    while (place && place->turn == turn && place->state == PLACE_WANTED && !place->file && !is_closing()) {
         SleepConditionVariableSRW(&g_opened, &g_lock, INFINITE, 0);
     }
-    if (!place || place->turn != turn || place->state != PLACE_WANTED) {
+    if (!place || place->turn != turn || place->state != PLACE_WANTED || !place->file) {
         ReleaseSRWLockExclusive(&g_lock);
-        return place != nullptr; // there is no such file, or the place has gone to another square
+        return place != nullptr; // there is no such file, the place has gone to another square, or the game closes
     }
     SquareFile* file = place->file;
     InterlockedIncrement(&file->users);
@@ -329,10 +384,13 @@ static DWORD WINAPI read_loop(void* number) {
     const size_t reader = (uintptr_t)number;
     uint32_t seen = 0;
     for (;;) {
-        while (read_square(reader) || read_more()) {
-        }
-        if (g_readers[reader]->rest) {
-            g_readers[reader]->rest();
+        bool any = true;
+        while (any && begin_work()) {
+            any = read_square(reader) || read_more();
+            if (!any && g_readers[reader]->rest) {
+                g_readers[reader]->rest();
+            }
+            end_work();
         }
         wait_for_more(&seen);
     }

@@ -6,14 +6,14 @@
 # and what each feature does at start-up.
 # Uses a Wine prefix kept between runs (WSMOD_WINEPREFIX, else ~/.cache/wsmod-wine-prefix) and a fresh WORKDIR.
 #
-# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE DISTANCE_TEST_EXE
+# Usage: run_wine_test.sh PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE DISTANCE_TEST_EXE LIMIT_TEST_EXE
 # (Meson passes the built files: meson test -C buildDir --suite wine)
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
 
 set -euo pipefail
-[ $# -eq 34 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE DISTANCE_TEST_EXE" >&2; exit 2; }
+[ $# -eq 35 ] || { echo "usage: $0 PROBE_EXE TEST_VERSION_DLL EXAMPLE_MOD_DLL WORKDIR ROUTER_TEST_EXE D3D11_HOOKS_TEST_EXE POSES_TEST_EXE VIEW_TEST_EXE BLOBS_TEST_EXE PREDICATION_TEST_EXE PASS_RUN_TEST_EXE GBUFFER_TEST_EXE FILTER_TEST_EXE LIMITS_TEST_EXE DEPTH_TEST_EXE NAMES_TEST_EXE LIGHTS_TEST_EXE BEAMS_TEST_EXE FILES_TEST_EXE CMAA2_TEST_EXE SHADOW_PASS_TEST_EXE LAST_FRAME_TEST_EXE OBJECT_LIST_TEST_EXE GODRAYS_TEST_EXE SSAO_TEST_EXE TERRAIN_TEST_EXE JOBS_TEST_EXE FAR_SEA_TEST_EXE TEXTURE_JOBS_TEST_EXE JOB_SIGNALS_TEST_EXE OCCLUSION_TEST_EXE SCRIPTS_TEST_EXE MEMORY_TEST_EXE DISTANCE_TEST_EXE LIMIT_TEST_EXE" >&2; exit 2; }
 PROBE=$(realpath "$1"); TEST_DLL=$(realpath "$2"); MOD_DLL=$(realpath "$3")
 ROUTER_TEST=$(realpath "$5"); HOOKS_TEST=$(realpath "$6"); POSES_TEST=$(realpath "$7"); VIEW_TEST=$(realpath "$8"); BLOBS_TEST=$(realpath "$9")
 PREDICATION_TEST=$(realpath "${10}"); PASS_RUN_TEST=$(realpath "${11}")
@@ -40,6 +40,7 @@ OCCLUSION_TEST=$(realpath "${31}")
 SCRIPTS_TEST=$(realpath "${32}")
 MEMORY_TEST=$(realpath "${33}")
 DISTANCE_TEST=$(realpath "${34}")
+LIMIT_TEST=$(realpath "${35}")
 mkdir -p "$4"; DIR=$(realpath "$4")
 
 NM=x86_64-w64-mingw32-nm
@@ -154,6 +155,9 @@ expect "d3d11/video_memory: its own tests pass"           "$DIR/video_memory.txt
 (wine "$DISTANCE_TEST" || true) | tr -d '\r' > "$DIR/distance_render.txt"
 cat "$DIR/distance_render.txt"
 expect "distance_render: its own tests pass"              "$DIR/distance_render.txt" "all tests passed"
+(wine "$LIMIT_TEST" || true) | tr -d '\r' > "$DIR/request_limit.txt"
+cat "$DIR/request_limit.txt"
+expect "custom_server/request_limit: its own tests pass"  "$DIR/request_limit.txt" "all tests passed"
 (wine "$CMAA2_TEST" || true) | tr -d '\r' > "$DIR/cmaa2_passes.txt"
 cat "$DIR/cmaa2_passes.txt"
 expect "cmaa2/cmaa2_passes: its own tests pass"      "$DIR/cmaa2_passes.txt" "all tests passed"
@@ -390,6 +394,22 @@ expect "update with a mistake: custom_server takes no server from it" "$DIR/wsmo
 if cmp -s "$SETTINGS" "$DIR/with_mistake.ini" && ! ls "$SETTINGS".*.bak > /dev/null 2>&1; then
     echo "ok   update with a mistake: the file left as it was, no backup"
 else echo "FAIL update with a mistake: the file was changed or backed up"; fail=1; fi
+# run 1h2: an older settings.ini that cannot be renamed (every name for a backup is taken) stays, and what it sets is used
+# all the same: with settings that there are no more in it, as every file of 0.3.2 has, the game must still start
+printf '%s\n' '# WSMod 0.0.1 settings' '[custom_server]' 'auth = mine.example.org' 'settings_key = WildStar' \
+    'supply_arguments = yes' 'args =' '[ssao]' 'enabled = no' > "$SETTINGS"
+cp "$SETTINGS" "$DIR/not_renamed.ini"
+for n in "" .2 .3 .4 .5 .6 .7 .8 .9; do : > "$SETTINGS.0.0.1$n.bak"; done
+UNTAGGED=1 run_again stdout1h2.txt || true # a fault ends it before the program starts
+expect "update without a backup: the game starts, with the player's server" "$DIR/stdout1h2.txt" "argv1=mine.example.org"
+expect "update without a backup: said"                   "$DIR/wsmod.log" "could not be kept as a backup, so it stays"
+expect "update without a backup: the other settings too" "$DIR/wsmod.log" "feature: ssao disabled by settings.ini"
+expect_not "update without a backup: no window"          "$DIR/wsmod.log" "dialog:"
+if cmp -s "$SETTINGS" "$DIR/not_renamed.ini"; then echo "ok   update without a backup: the file is as it was"
+else echo "FAIL update without a backup: the file was changed"; fail=1; fi
+rm -f "$DIR"/wsmod/*.bak
+cp "$DIR/with_mistake.ini" "$SETTINGS"
+
 # run 1i: put right, it is updated and the server kept
 sed -i '/^not a setting$/d' "$SETTINGS"
 UNTAGGED=1 run_again stdout1i.txt

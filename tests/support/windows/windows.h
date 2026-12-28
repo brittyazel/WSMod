@@ -75,6 +75,7 @@ static inline LONG64 InterlockedCompareExchange64(volatile LONG64* number, const
 
 /// The time in milliseconds: a test that needs it says what it is.
 uint64_t GetTickCount64();
+void Sleep(DWORD ms); // by the test, as the clock is
 
 /// An event that lets one thread through each time it is set.
 typedef struct {

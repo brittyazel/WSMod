@@ -21,6 +21,7 @@
 #include "cmdline_supply.h"
 #include "game_addresses.h"
 #include "options.h"
+#include "request_limit.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -119,6 +120,7 @@ static bool supply_step(const wchar_t* in, wchar_t* out, const size_t out_count)
 ///
 /// @param settings  The [custom_server] section of settings.ini.
 static void apply(const WSModIniSection* settings) {
+    wsmod_request_limit_install();
     read_settings(settings, &g_options);
     if (!make_wanted(&g_options)) {
         wsmod_log("custom_server: arguments too long, nothing will be supplied");
