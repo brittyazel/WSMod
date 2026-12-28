@@ -103,7 +103,6 @@ static _Thread_local uint32_t t_in_header_read;
 /// While this file is there, no load begins on light jobs. Only its own thread looks (watch_loop).
 #define OFF_SWITCH_PATH "wsmod\\texture_jobs_off"
 static WSModFileSwitch g_off_switch;
-static atomic_bool g_off;
 
 // debug_log_counts' counts since the last look
 static bool g_counting;
@@ -125,7 +124,7 @@ static void refuse(const char* what) {
 
 /// Reads what the switch's thread last saw.
 bool wsmod_loader_jobs_off() {
-    return atomic_load_explicit(&g_off, memory_order_relaxed);
+    return g_off_switch.on;
 }
 
 /// What a job the game asks for is to depend on.
@@ -253,11 +252,7 @@ static uint32_t loader_read_header_detour(void* loader) {
 ///
 /// @return Whether it came or went.
 static bool look_at_switch() {
-    const bool changed = wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
-    if (changed) {
-        atomic_store(&g_off, g_off_switch.on);
-    }
-    return changed;
+    return wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
 }
 
 /// The off switch's thread.

@@ -48,11 +48,10 @@ static WorkOutFace work_out_face_detour;
 static WorkOutFace* g_real_work_out_face;
 static uintptr_t g_world_return; ///< Where the world's call returns to.
 static WSModFileSwitch g_off_switch;
-static atomic_bool g_off; ///< The switch, for the job system's threads (main thread writes).
+static bool g_counting;
 static WSModFaceTurns g_turns;
 
-static uint64_t g_frames; ///< Since the last log (main thread).
-static atomic_ullong g_asked;
+static atomic_ullong g_asked; ///< Since the last log.
 static atomic_ullong g_left_out;
 
 /// Whether a body in the world is far from the camera. In doubt (no model or no world yet, or a place
@@ -89,56 +88,53 @@ static void work_out_face_detour(uint8_t* body, const float weight) {
         g_real_work_out_face(body, weight);
         return;
     }
-    atomic_fetch_add_explicit(&g_asked, 1, memory_order_relaxed);
+    if (g_counting) {
+        atomic_fetch_add_explicit(&g_asked, 1, memory_order_relaxed);
+    }
     float last_weight;
     memcpy(&last_weight, body + BODY_FACE_WEIGHT, sizeof last_weight);
-    if (!atomic_load_explicit(&g_off, memory_order_relaxed) && weight == last_weight && is_far(body) &&
+    if (!g_off_switch.on && weight == last_weight && is_far(body) &&
         !wsmod_face_turns_due(&g_turns, body, GetTickCount(), PERIOD_MS)) {
-        atomic_fetch_add_explicit(&g_left_out, 1, memory_order_relaxed);
+        if (g_counting) {
+            atomic_fetch_add_explicit(&g_left_out, 1, memory_order_relaxed);
+        }
         return;
     }
     g_real_work_out_face(body, weight);
 }
 
 /// Checks the bytes, then hooks it.
-void wsmod_far_faces_install() {
+bool wsmod_far_faces_install(const bool counting) {
+    g_counting = counting;
     if (!wsmod_game_image_matches(WORK_OUT_FACE_RVA, WORK_OUT_FACE_BYTES, sizeof WORK_OUT_FACE_BYTES) ||
         !wsmod_game_image_matches(WORLD_CALL_RVA, WORLD_CALL_BYTES, sizeof WORLD_CALL_BYTES)) {
         wsmod_log("pose_cull: the characters' face code is not the build this knows; every face is worked out");
-        return;
+        return false;
     }
     g_world_return = wsmod_game_image_base() + WORLD_CALL_RVA + sizeof WORLD_CALL_BYTES;
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_far_faces_off");
     if (!wsmod_hook_install(WORK_OUT_FACE_RVA, (void*)work_out_face_detour, (void**)&g_real_work_out_face)) {
         wsmod_log("pose_cull: hooking the characters' face code failed; every face is worked out");
-        return;
+        return false;
     }
     wsmod_log("pose_cull: the faces of characters over %.0f m away are worked out every %u ms", (double)FAR_METRES,
               PERIOD_MS);
+    return true;
 }
 
-/// Logs the switch's change and passes it on.
+/// Logs its change.
 void wsmod_far_faces_look_at_switch(const uint64_t now_ms) {
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("pose_cull: far faces: %s", g_off_switch.on ? "worked out every frame" : "in turns again");
-        atomic_store_explicit(&g_off, g_off_switch.on, memory_order_relaxed);
     }
 }
 
-/// Counts it.
-void wsmod_far_faces_frame() {
-    g_frames++;
-}
-
-/// Per frame; nothing before the first.
-void wsmod_far_faces_log() {
+/// Per frame.
+void wsmod_far_faces_log(const uint64_t frames) {
     const uint64_t asked = atomic_exchange_explicit(&g_asked, 0, memory_order_relaxed);
     const uint64_t left_out = atomic_exchange_explicit(&g_left_out, 0, memory_order_relaxed);
-    if (g_frames > 0) {
-        const double frames = (double)g_frames;
-        wsmod_log("pose_cull: faces: per frame (%llu frames): %.1f of characters drawn, %.1f left for a later frame "
-                  "(%s)", (unsigned long long)g_frames, (double)asked / frames, (double)left_out / frames,
-                  g_off_switch.on ? "off" : "on");
-    }
-    g_frames = 0;
+    const double per_frame = 1.0 / (double)frames;
+    wsmod_log("pose_cull: faces: per frame (%llu frames): %.1f of characters drawn, %.1f left for a later frame (%s)",
+              (unsigned long long)frames, (double)asked * per_frame, (double)left_out * per_frame,
+              g_off_switch.on ? "off" : "on");
 }

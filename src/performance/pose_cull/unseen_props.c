@@ -10,30 +10,22 @@
 #include "../../platform/log.h"
 #include "../../utils/shadow_reach.h"
 
-#include <windows.h>
-
 #include <stdatomic.h>
 
 /// Where the game's test of a prop returns to.
 static uintptr_t g_props_test;
 static WSModFileSwitch g_off_switch;
-/// Props are left out of the shadow map being drawn (set as its render starts, read by its jobs).
-static atomic_bool g_leaving_out;
+static bool g_counting;
 
 static uint64_t g_renders; ///< Shadow renders since the last log (main thread).
 static atomic_ullong g_listed; ///< Props in the shadow map's view...
 static atomic_ullong g_unseen; ///< ...of them, those left out.
 
-/// As the world's shadow map is about to be rendered: whether props are left out of it. Nothing in a frame that uses
-/// the last map again: no props are listed for it.
+/// As the world's shadow map is about to be rendered: counts it.
 ///
 /// @param rendered  Whether the map is rendered in this frame.
 static void shadow_render_starts(const bool rendered) {
-    if (!rendered) {
-        return;
-    }
-    g_renders++;
-    atomic_store_explicit(&g_leaving_out, !g_off_switch.on, memory_order_relaxed); // the jobs start after it
+    g_renders += rendered ? 1 : 0;
 }
 
 /// The box test's handler (game/scene_view): the box of a prop the game keeps for the shadow map, and its shadow,
@@ -47,35 +39,37 @@ static void shadow_render_starts(const bool rendered) {
 /// @return True to leave the prop out.
 static bool leave_out([[maybe_unused]] void* context, const uint8_t* scene, const float* bounds,
                       const uintptr_t returns_to, const bool in_view) {
-    if (!in_view || returns_to != g_props_test || !atomic_load_explicit(&g_leaving_out, memory_order_relaxed)) {
+    if (!in_view || returns_to != g_props_test || g_off_switch.on) {
         return false;
     }
     const WSModShadowCamera* camera = wsmod_scene_view_shadow_camera(scene);
     if (!camera) {
         return false;
     }
-    atomic_fetch_add_explicit(&g_listed, 1, memory_order_relaxed);
-    if (wsmod_shadow_reach_may_show(camera, bounds, bounds + 4)) {
-        return false;
+    const bool unseen = !wsmod_shadow_reach_may_show(camera, bounds, bounds + 4);
+    if (g_counting) {
+        atomic_fetch_add_explicit(&g_listed, 1, memory_order_relaxed);
+        atomic_fetch_add_explicit(&g_unseen, unseen ? 1 : 0, memory_order_relaxed);
     }
-    atomic_fetch_add_explicit(&g_unseen, 1, memory_order_relaxed);
-    return true;
+    return unseen;
 }
 
-/// Watches the shadow map's render, then has a say over the box test: nothing is left out before a render.
-void wsmod_unseen_props_install() {
+/// Watches the shadow map's render, without which there is no camera to go by, then has a say over the box test.
+bool wsmod_unseen_props_install(const bool counting) {
+    g_counting = counting;
     g_props_test = wsmod_scene_view_props_test();
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_unseen_shadows_off");
     const WSModBoxHandler handler = {.leave_out = leave_out};
     if (g_props_test == 0 || !wsmod_scene_view_watch_shadows(shadow_render_starts) ||
         !wsmod_scene_view_handle_boxes(&handler)) {
         wsmod_log("pose_cull: skip_unseen_shadows: the shadow map cannot be watched, every prop is drawn into it");
-        return;
+        return false;
     }
     wsmod_log("pose_cull: skip_unseen_shadows: props whose shadows cannot show are left out of the shadow map");
+    return true;
 }
 
-/// The change holds from the next map drawn on.
+/// Logs its change.
 void wsmod_unseen_props_look_at_switch(const uint64_t now_ms) {
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("pose_cull: skip_unseen_shadows %s",
@@ -83,8 +77,8 @@ void wsmod_unseen_props_look_at_switch(const uint64_t now_ms) {
     }
 }
 
-/// Per shadow render; nothing before the first.
-void wsmod_unseen_props_log() {
+/// Per shadow render: nothing with the game's shadows turned off.
+void wsmod_unseen_props_log([[maybe_unused]] const uint64_t frames) {
     const uint64_t listed = atomic_exchange_explicit(&g_listed, 0, memory_order_relaxed);
     const uint64_t unseen = atomic_exchange_explicit(&g_unseen, 0, memory_order_relaxed);
     if (g_renders > 0) {

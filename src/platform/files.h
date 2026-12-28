@@ -9,6 +9,7 @@
 #ifndef WSMOD_FILES_H
 #define WSMOD_FILES_H
 
+#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -72,7 +73,7 @@ constexpr uint32_t WSMOD_FILE_LOOK_INTERVAL_MS = 250;
 typedef struct {
     char path[WSMOD_MAX_PATH]; ///< Empty if the path could not be made: then it is never there.
     uint32_t listing; ///< The listing it was last looked up in; 0: none yet.
-    bool on; ///< It was there when last looked for (wsmod_file_switch_changed).
+    atomic_bool on; ///< It was there when last looked for (wsmod_file_switch_changed). Any thread may read it.
 } WSModFileSwitch;
 
 /// Call once to set a switch up.

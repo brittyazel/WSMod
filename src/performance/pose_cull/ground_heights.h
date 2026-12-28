@@ -22,17 +22,19 @@
 
 /// Call once, from pose_cull's apply, to check the game's code and hook it. Logs what happened; if it cannot, the
 /// ground is looked for every time, as before.
-void wsmod_ground_heights_install();
+///
+/// @param counting  Whether to count for the log.
+/// @return Whether it is in.
+[[nodiscard]] bool wsmod_ground_heights_install(bool counting);
 
-/// Call on the main thread, as often as wanted: looks at the switch.
+/// Call on the main thread once a frame: looks at the switch.
 ///
 /// @param now_ms  GetTickCount64 now.
 void wsmod_ground_heights_look_at_switch(uint64_t now_ms);
 
-/// Call on the main thread once a frame: counts the frame for the log.
-void wsmod_ground_heights_frame();
-
 /// Call on the main thread to log the counts since the last call, and start again.
-void wsmod_ground_heights_log();
+///
+/// @param frames  How many frames that was.
+void wsmod_ground_heights_log(uint64_t frames);
 
 #endif

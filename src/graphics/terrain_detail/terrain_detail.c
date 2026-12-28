@@ -30,8 +30,7 @@ static constexpr GUID DETAIL_GUID = {
 
 static bool g_show_detail; ///< debug_show_detail. Set before the game makes its device.
 
-static WSModFileSwitch g_off_switch; ///< Looked for on the thread that renders...
-static atomic_bool g_off; ///< ...and as it was then, for the threads that record draws too.
+static WSModFileSwitch g_off_switch; ///< Looked for on the thread that renders; read by those that record draws too.
 
 static atomic_bool g_said_patched;
 static atomic_bool g_said_failed;
@@ -89,7 +88,7 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 ///               any other.
 /// @return The patched shader, without a reference of its own, or nullptr to draw with the game's.
 static ID3D11PixelShader* detail_for_draw(ID3D11DeviceContext* c, WSModD3D11MarkCache* cache) {
-    if (atomic_load_explicit(&g_off, memory_order_relaxed)) {
+    if (g_off_switch.on) {
         return nullptr;
     }
     ID3D11PixelShader* bound = nullptr;
@@ -128,7 +127,6 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, [[maybe_u
 /// @param swap_chain  Not used.
 static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        atomic_store(&g_off, g_off_switch.on);
         wsmod_log("terrain_detail: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
 }

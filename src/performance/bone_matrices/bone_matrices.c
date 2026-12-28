@@ -15,7 +15,6 @@
 
 #include <windows.h>
 
-#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -34,13 +33,12 @@ typedef void MakeMatrix(uint8_t* bone);
 static MakeMatrix make_matrix_detour;
 static MakeMatrix* g_real_make_matrix;
 static WSModFileSwitch g_off_switch;
-static atomic_bool g_off; ///< The switch, for the job system's threads (main thread writes).
 
 /// Replacement for FUN_1402f13d0 (see MakeMatrix), on any thread: ours, or the game's while switched off.
 ///
 /// @param bone  The bone.
 static void make_matrix_detour(uint8_t* bone) {
-    if (atomic_load_explicit(&g_off, memory_order_relaxed)) {
+    if (g_off_switch.on) {
         g_real_make_matrix(bone);
         return;
     }
@@ -52,7 +50,6 @@ static void make_matrix_detour(uint8_t* bone) {
 /// @param rendered  Whether the map is rendered in this frame (not used).
 static void frame_starts([[maybe_unused]] const bool rendered) {
     if (wsmod_file_switch_changed(&g_off_switch, GetTickCount64())) {
-        atomic_store_explicit(&g_off, g_off_switch.on, memory_order_relaxed);
         wsmod_log("bone_matrices: %s", g_off_switch.on ? "off: the game works them out" : "on again");
     }
 }

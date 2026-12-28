@@ -20,17 +20,19 @@
 
 /// Call once, from pose_cull's apply, to check the game's code and hook it. Logs what happened; if it cannot, every
 /// face is worked out every frame, as before.
-void wsmod_far_faces_install();
+///
+/// @param counting  Whether to count for the log.
+/// @return Whether it is in.
+[[nodiscard]] bool wsmod_far_faces_install(bool counting);
 
-/// Call on the main thread, as often as wanted: looks at the switch when a second has passed.
+/// Call on the main thread once a frame: looks at the switch.
 ///
 /// @param now_ms  GetTickCount64 now.
 void wsmod_far_faces_look_at_switch(uint64_t now_ms);
 
-/// Call on the main thread once a frame: counts the frame for the log.
-void wsmod_far_faces_frame();
-
 /// Call on the main thread to log the counts since the last call, and start again.
-void wsmod_far_faces_log();
+///
+/// @param frames  How many frames that was.
+void wsmod_far_faces_log(uint64_t frames);
 
 #endif

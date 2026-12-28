@@ -18,14 +18,19 @@
 
 /// Call once, from pose_cull's apply, to start leaving props out. Logs what happened; if it cannot, every prop is drawn
 /// into the shadow map as before.
-void wsmod_unseen_props_install();
+///
+/// @param counting  Whether to count for the log.
+/// @return Whether it is in.
+[[nodiscard]] bool wsmod_unseen_props_install(bool counting);
 
-/// Call on the main thread, as often as wanted: looks at the switch when a second has passed.
+/// Call on the main thread once a frame: looks at the switch.
 ///
 /// @param now_ms  GetTickCount64 now.
 void wsmod_unseen_props_look_at_switch(uint64_t now_ms);
 
 /// Call on the main thread to log the counts since the last call, and start again.
-void wsmod_unseen_props_log();
+///
+/// @param frames  How many frames that was.
+void wsmod_unseen_props_log(uint64_t frames);
 
 #endif

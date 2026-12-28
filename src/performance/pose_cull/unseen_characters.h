@@ -30,14 +30,19 @@
 
 /// Call once, from pose_cull's apply after distance_poses is in, to check the game's code and hook it. Logs what
 /// happened; if it cannot, the game (and the rest of pose_cull) runs as before.
-void wsmod_unseen_characters_install();
+///
+/// @param counting  Whether to count for the log.
+/// @return Whether it is in.
+[[nodiscard]] bool wsmod_unseen_characters_install(bool counting);
 
-/// Call on the main thread, as often as wanted: looks at the switch when a second has passed.
+/// Call on the main thread once a frame: looks at the switch.
 ///
 /// @param now_ms  GetTickCount64 now.
 void wsmod_unseen_characters_look_at_switch(uint64_t now_ms);
 
 /// Call on the main thread to log what was left out since the last call, and start counting again.
-void wsmod_unseen_characters_log();
+///
+/// @param frames  How many frames that was.
+void wsmod_unseen_characters_log(uint64_t frames);
 
 #endif

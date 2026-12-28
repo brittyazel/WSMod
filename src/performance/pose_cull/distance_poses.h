@@ -18,22 +18,20 @@
 
 #include <stdint.h>
 
-/// Looks at the other parts' off switches. Called on the main thread, once for each character the game updates: that
-/// goes on whatever the game's settings, where the shadow map's render stops with its shadows turned off.
-///
-/// @param now_ms  GetTickCount64 now.
-typedef void WSModPoseCullSwitches(uint64_t now_ms);
-
 /// Call once, from pose_cull's apply, to check the game's code and hook it. Logs what happened.
 ///
-/// @param look_at_switches  Called from the characters' update.
+/// @param counting  Whether to count for the log.
 /// @return False if it cannot: the game works those poses out as before.
-[[nodiscard]] bool wsmod_distance_poses_install(WSModPoseCullSwitches* look_at_switches);
+[[nodiscard]] bool wsmod_distance_poses_install(bool counting);
 
-/// Call on the main thread once a frame, to count it for the log.
-void wsmod_distance_poses_frame();
+/// Call on the main thread once a frame: looks at the switch.
+///
+/// @param now_ms  GetTickCount64 now.
+void wsmod_distance_poses_look_at_switch(uint64_t now_ms);
 
 /// Call on the main thread to log the counts since the last call, and start again.
-void wsmod_distance_poses_log();
+///
+/// @param frames  How many frames that was.
+void wsmod_distance_poses_log(uint64_t frames);
 
 #endif

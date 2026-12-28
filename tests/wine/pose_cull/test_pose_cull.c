@@ -9,6 +9,7 @@
 
 #include "support/check.h"
 #include "performance/pose_cull/pose_cull.h"
+#include "platform/d3d11/hooks.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
@@ -268,10 +269,25 @@ void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
     return rva + length <= IMAGE_SIZE ? g_image + rva : nullptr;
 }
 
-/// Every check of the game's bytes passes.
-bool wsmod_game_image_matches([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const void* bytes,
+static uint32_t g_unknown; ///< The one place whose bytes are not what is expected; 0: none.
+
+/// Every check of the game's bytes passes, but for that place.
+bool wsmod_game_image_matches(const uint32_t rva, [[maybe_unused]] const void* bytes,
                               [[maybe_unused]] const size_t size) {
+    return rva != g_unknown;
+}
+
+static WSModD3D11Listener g_listener;
+
+/// Keeps the listener.
+bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
+    g_listener = *listener;
     return true;
+}
+
+/// The game shows a finished frame.
+static void end_frame() {
+    g_listener.before_present(nullptr);
 }
 
 /// Keeps the detour and hands out the stand-in for the function at that RVA.
@@ -535,10 +551,10 @@ static void test_beside() {
     CHECK(list_for_camera(g_drawing_scene) == MODELS);
     put_pointer(g_world_object + 0x7248, g_drawing_scene);
     g_switch_file = "wsmod\\skip_unseen_off";
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
     CHECK(list_for_camera(g_drawing_scene) == MODELS);
     g_switch_file = nullptr;
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
     CHECK(list_for_camera(g_drawing_scene) == MODELS / 2);
 }
 
@@ -558,11 +574,11 @@ static void test_props() {
     CHECK(g_props_kept == 0b111);
     put_pointer(g_world_object + 0x7248, g_drawing_scene);
     g_switch_file = "wsmod\\skip_unseen_shadows_off";
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
     CHECK(strstr(g_last_log, "skip_unseen_shadows off") != nullptr);
     CHECK(render_shadows() == MODELS / 2 && g_props_kept == 0b111); // the characters are not its business
     g_switch_file = nullptr;
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
     (void)render_shadows();
     CHECK(g_props_kept == 0b011);
 }
@@ -655,24 +671,31 @@ static void test_ground() {
     g_ground_there = true;
 }
 
-/// The off switches work from the characters' update alone, as when the game's shadows are off and no map is rendered.
+/// The off switches are looked at as each frame ends, whether or not a shadow map is rendered.
 static void test_switches() {
     g_view = 2;
     CHECK(render_shadows() == MODELS / 2 && queue_by_distance(0) == MODELS / 2);
     g_switch_file = "wsmod\\skip_unseen_off";
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
     CHECK(queue_by_distance(0) == MODELS);
     CHECK(render_shadows() == MODELS);
     g_switch_file = "wsmod\\skip_far_faces_off";
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
     CHECK(render_shadows() == MODELS / 2 && queue_by_distance(0) == MODELS / 2);
     CHECK(faces_at(41.0f, true, true) == 100);
     CHECK(ground_looks(1, nullptr, true) == 1);
     g_switch_file = "wsmod\\reuse_ground_off";
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
     CHECK(ground_looks(1, nullptr, true) == 10);
+    g_world.lookup_frame = 700;
+    g_models[0].lookup_stamp = 699; // out of date
+    CHECK(ask(0, &g_models[0], 46) == 0);
+    g_switch_file = "wsmod\\skip_distance_poses_off";
+    end_frame();
+    CHECK(ask(0, &g_models[0], 46) == 1);
     g_switch_file = nullptr;
-    (void)ask(0, &g_models[0], 46);
+    end_frame();
+    CHECK(ask(0, &g_models[0], 46) == 0);
     CHECK(faces_at(41.0f, true, true) <= 4 && ground_looks(1, nullptr, true) == 1);
 }
 
@@ -694,6 +717,17 @@ int main() {
         g_models[i].scene = &g_world;
     }
     const WSModIniSection section = {.ini = &ini, .name = "pose_cull"};
+    // without the first part the characters' stays out too, and the others do not mind
+    g_unknown = HAS_BONE_RVA;
+    wsmod_pose_cull_feature.apply(&section);
+    CHECK(!g_has_bone && !g_queue_pose && g_work_out_face && g_ask_ground && g_box_visible);
+    end_frame();
+    // without another one, all the rest are in
+    g_work_out_face = nullptr;
+    g_unknown = WORK_OUT_FACE_RVA;
+    wsmod_pose_cull_feature.apply(&section);
+    CHECK(g_has_bone && g_queue_pose && !g_work_out_face);
+    g_unknown = 0;
     wsmod_pose_cull_feature.apply(&section);
     if (!g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone ||
         !g_work_out_face || !g_ask_ground || !g_box_visible) {

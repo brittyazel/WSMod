@@ -16,7 +16,6 @@
 
 #include <windows.h>
 
-#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -98,7 +97,6 @@ static uintptr_t g_job_event_return; ///< the return address of the job construc
 /// While this file is there, new jobs get a system event. Only its own thread looks (watch_loop).
 #define OFF_SWITCH_PATH "wsmod\\job_signals_off"
 static WSModFileSwitch g_off_switch;
-static atomic_bool g_off;
 
 /// The time now, for a wait with a limit.
 ///
@@ -136,7 +134,7 @@ static int32_t make_detour(void** out, const int32_t manual_reset, const int32_t
                            const int16_t* name, const int32_t name_number) {
     const uintptr_t caller = (uintptr_t)__builtin_return_address(0);
     const bool for_job = caller == g_job_event_return && manual_reset != 0 && initially_set == 0 && name == nullptr;
-    if (for_job && !atomic_load_explicit(&g_off, memory_order_relaxed)) {
+    if (for_job && !g_off_switch.on) {
         Event* event = make_gated();
         if (event != nullptr) {
             *out = event;
@@ -196,11 +194,7 @@ static uint64_t wait_detour(Event* event, const uint32_t timeout_ms) {
 ///
 /// @return Whether it came or went.
 static bool look_at_switch() {
-    const bool changed = wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
-    if (changed) {
-        atomic_store(&g_off, g_off_switch.on);
-    }
-    return changed;
+    return wsmod_file_switch_changed(&g_off_switch, GetTickCount64());
 }
 
 /// The off switch's thread.
@@ -212,7 +206,7 @@ static DWORD WINAPI watch_loop(void* unused) {
     for (;;) {
         Sleep(WSMOD_FILE_LOOK_INTERVAL_MS);
         if (look_at_switch()) {
-            wsmod_log("job_signals: %s", atomic_load(&g_off)
+            wsmod_log("job_signals: %s", g_off_switch.on
                                              ? "off (" OFF_SWITCH_PATH " is there): new jobs get a system event"
                                              : "on again");
         }
@@ -271,7 +265,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         return;
     }
     wsmod_log("job_signals: the job system's jobs do without a system event each%s",
-              atomic_load(&g_off) ? "; off for now (" OFF_SWITCH_PATH " is there)" : "");
+              g_off_switch.on ? "; off for now (" OFF_SWITCH_PATH " is there)" : "");
 }
 
 /// The defaults it changed: off until 0.2.0, so an older settings.ini's "enabled = no" is that old default.
