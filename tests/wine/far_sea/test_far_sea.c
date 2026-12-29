@@ -219,8 +219,7 @@ static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext
 
 static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
                                            [[maybe_unused]] UINT count,
-                                           [[maybe_unused]] ID3D11SamplerState* const* samplers) {
-}
+                                           [[maybe_unused]] ID3D11SamplerState* const* samplers) {}
 
 static void STDMETHODCALLTYPE set_pixel_shader([[maybe_unused]] ID3D11DeviceContext* context,
                                                [[maybe_unused]] ID3D11PixelShader* shader,

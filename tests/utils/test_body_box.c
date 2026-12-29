@@ -38,8 +38,10 @@ static void test_aslant() {
     constexpr float min[3] = {-1.0f, 0.0f, -1.0f};
     constexpr float max[3] = {1.0f, 2.0f, 1.0f};
     const float half_root = sqrtf(0.5f);
-    const float matrix[4][4] = {{half_root, 0, -half_root, 0}, {0, 1, 0, 0}, {half_root, 0, half_root, 0},
-        {0, 0, 0, 1}};
+    const float matrix[4][4] = {
+            {half_root, 0, -half_root, 0}, {0, 1, 0, 0}, {half_root, 0, half_root, 0},
+            {0, 0, 0, 1}
+        };
     float low[3];
     float high[3];
     CHECK(wsmod_body_box(min, max, matrix, 0.0f, low, high));

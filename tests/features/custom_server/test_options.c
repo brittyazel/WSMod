@@ -85,16 +85,17 @@ static void test_custom_server_options() {
     // the hosts are independent: a different login server than the NCSoft login and patcher servers
     CHECK(read_section("[custom_server]\nauth = a.example\nauth_nc = b.example\npatcher = c.example\n"
         "settings_folder = Other_1\n", &options, err, sizeof err));
-    CHECK(wsmod_custom_server_args(&options, args, sizeof args) && strcmp(args,
-        "/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other_1 /realmDataCenterId 9") == 0);
+    static const char three_hosts[] = "/auth a.example /authNc b.example /lang en /patcher c.example "
+        "/SettingsKey Other_1 /realmDataCenterId 9";
+    CHECK(wsmod_custom_server_args(&options, args, sizeof args) && strcmp(args, three_hosts) == 0);
     // auth alone is enough: what is not set, or empty, follows from it
     CHECK(read_section("[custom_server]\nauth = a.example:6600\npatcher =\n", &options, err, sizeof err));
-    CHECK(wsmod_custom_server_args(&options, args, sizeof args) && strcmp(args,
-        "/auth a.example:6600 /authNc a.example:6600 /lang en /patcher a.example:6600 /SettingsKey WildStar "
-        "/realmDataCenterId 9") == 0);
+    static const char one_host[] = "/auth a.example:6600 /authNc a.example:6600 /lang en /patcher a.example:6600 "
+        "/SettingsKey WildStar /realmDataCenterId 9";
+    CHECK(wsmod_custom_server_args(&options, args, sizeof args) && strcmp(args, one_host) == 0);
     // custom_args is kept apart, for the rule of cmdline_supply
     CHECK(read_section("[custom_server]\ncustom_args = /auth x /NoSound\nauth = a.example\n", &options, err,
-                       sizeof err));
+        sizeof err));
     CHECK(strcmp(options.custom_args, "/auth x /NoSound") == 0 &&
         wsmod_custom_server_args(&options, args, sizeof args) &&
         strstr(args, "/auth a.example ") == args && !strstr(args, "NoSound"));

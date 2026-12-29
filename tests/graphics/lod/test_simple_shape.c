@@ -128,7 +128,7 @@ static void test_ball(const bool facing_in) {
             const float* first = g_simple.corners[i - 2].place;
             const float* second = g_simple.corners[i - 1].place;
             inside += (double)(first[0] * (second[1] * place[2] - second[2] * place[1]) +
-                               first[1] * (second[2] * place[0] - second[0] * place[2]) +
+                first[1] * (second[2] * place[0] - second[0] * place[2]) +
                 first[2] * (second[0] * place[1] - second[1] * place[0])) / 6.0;
         }
     }
@@ -224,7 +224,7 @@ static void test_outline() {
         const float* second = g_simple.corners[i * 3 + 1].place;
         const float* third = g_simple.corners[i * 3 + 2].place;
         const float surface = ((second[0] - first[0]) * (third[2] - first[2]) -
-                               (second[2] - first[2]) * (third[0] - first[0])) / 2.0f;
+            (second[2] - first[2]) * (third[0] - first[0])) / 2.0f;
         if (surface < 0.0f) {
             over++;
         }
@@ -241,8 +241,10 @@ static void test_refused() {
             const float out = 1.0f + (float)i * 0.1f;
             const float size = 0.1f - (float)i * 0.0003f; // the outer ones are smaller, and go first
             const WSModModelPoint point = {
-                    .place = {out * cosf(round) + (corner == 1 ? size : 0.0f), corner == 2 ? size : 0.0f,
-                        out * sinf(round)},
+                    .place = {
+                        out * cosf(round) + (corner == 1 ? size : 0.0f), corner == 2 ? size : 0.0f,
+                        out * sinf(round)
+                    },
                     .color = {0.5f, 0.5f, 0.5f}, .shares = {1.0f},
                 };
             g_points[i * 3 + corner] = point;

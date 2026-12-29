@@ -145,7 +145,7 @@ static double distance_to(const Planes* planes, const float place[3]) {
     const double z = (double)place[2];
     return numbers[0] * x * x + numbers[4] * y * y + numbers[7] * z * z + numbers[9] +
         2.0 * (numbers[1] * x * y + numbers[2] * x * z + numbers[3] * x + numbers[5] * y * z + numbers[6] * y +
-               numbers[8] * z);
+            numbers[8] * z);
 }
 
 /// Finds the place that is nearest to planes.

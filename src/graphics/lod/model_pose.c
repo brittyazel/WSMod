@@ -196,9 +196,9 @@ static void move_point(const WSModModelFile* file, const WSModFastened* fastened
         }
         const Way* way = &moves[bone < bones ? bone : 0];
         for (size_t axis = 0; axis < 3 && shares[i] > 0; axis++) {
-            moved[axis] += (float)shares[i] / all *
-                (place[0] * way->rows[0][axis] + place[1] * way->rows[1][axis] + place[2] * way->rows[2][axis] +
-                 way->rows[3][axis]);
+            const float there = place[0] * way->rows[0][axis] + place[1] * way->rows[1][axis] +
+                place[2] * way->rows[2][axis] + way->rows[3][axis];
+            moved[axis] += (float)shares[i] / all * there;
         }
     }
     if (all > 0.0f) {

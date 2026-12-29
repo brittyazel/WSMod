@@ -100,8 +100,7 @@ static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext
 /// Not looked at.
 static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
                                            [[maybe_unused]] UINT count,
-                                           [[maybe_unused]] ID3D11SamplerState* const* samplers) {
-}
+                                           [[maybe_unused]] ID3D11SamplerState* const* samplers) {}
 
 /// Not looked at.
 static void STDMETHODCALLTYPE set_shader([[maybe_unused]] ID3D11DeviceContext* context,
