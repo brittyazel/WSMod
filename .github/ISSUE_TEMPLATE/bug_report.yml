@@ -1,0 +1,113 @@
+# bug_report.yml - the form for a bug report. What wsmod.log says by itself (cores, features, settings with a mistake) is
+# not asked for. settings.ini is pasted, as GitHub does not take .ini files.
+#
+# SPDX-License-Identifier: MIT
+name: Bug report
+description: Something looks wrong, runs badly, or crashes with WSMod
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! This takes a few minutes. Reports are for the **[latest release](https://github.com/brittyazel/WSMod/releases/latest)** only: if yours is older, please update first, as it may be fixed already.
+
+  - type: input
+    id: version
+    attributes:
+      label: WSMod version
+      description: The first line of `Client64/wsmod/settings.ini` says it.
+      placeholder: "0.4.0"
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: latest
+    attributes:
+      label: Is it the latest?
+      options:
+        - label: This is the [latest release](https://github.com/brittyazel/WSMod/releases/latest) of WSMod
+          required: true
+
+  - type: dropdown
+    id: system
+    attributes:
+      label: Operating system
+      options:
+        - Windows 11
+        - Windows 10
+        - Linux (Wine, Proton, or Bottles)
+        - macOS (Wine or CrossOver)
+        - Other (say which below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: renderer
+    attributes:
+      label: DXVK or DirectX?
+      description: On Windows you use DXVK only if you copied its `d3d11.dll` and `dxgi.dll` into the game's folder.
+      options:
+        - DXVK
+        - Windows' own DirectX
+        - I don't know
+    validations:
+      required: true
+
+  - type: input
+    id: graphics_card
+    attributes:
+      label: Graphics card
+      description: For a low frame rate, please add your processor too.
+      placeholder: Radeon RX 7900 XT, Ryzen 7 5800X3D
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens?
+      description: And what did you expect instead? For anything you can see, a screenshot helps a lot; drag it in here.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Say where in the game you were, and whether it happens every time.
+      placeholder: |
+        1. Go to ...
+        2. Look at ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: without
+    attributes:
+      label: Does it happen without WSMod too?
+      description: To try, close the game and rename `version.dll`. If one feature is to blame (`enabled = no` in `settings.ini` turns one off), please say which above.
+      options:
+        - No, only with WSMod
+        - Yes, without it too
+        - I haven't tried
+    validations:
+      required: true
+
+  - type: upload
+    id: log
+    attributes:
+      label: wsmod.log
+      description: From the game's `Client64` folder, copied **after** the problem happened and before you start the game again. Issues are public, so please don't send one made with `packet_log` or `event_tracer` on, which can hold your chat. No `wsmod.log` there? Then WSMod did not load; [Troubleshooting](https://github.com/brittyazel/WSMod#troubleshooting) says why. If that does not help, attach a text file that says so.
+    validations:
+      required: true
+      accept: ".log,.txt,.zip"
+
+  - type: textarea
+    id: settings
+    attributes:
+      label: settings.ini
+      description: Open `Client64/wsmod/settings.ini` in a text editor and paste all of it here. Take out any password you put into `custom_args`.
+      render: ini
+    validations:
+      required: true

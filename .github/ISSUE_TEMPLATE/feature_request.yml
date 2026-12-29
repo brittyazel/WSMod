@@ -1,0 +1,36 @@
+# feature_request.yml - the form for an idea
+#
+# SPDX-License-Identifier: MIT
+name: Feature request
+description: An idea for something new, or for making a feature better
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - Graphics
+        - Frame rate
+        - A mistake of the game itself
+        - Servers and settings
+        - Mods
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: What would you like WSMod to do, and what would that make better? Pictures are welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else?
+      description: Where in the game it matters most, or how another game or mod does it. Some ideas have [been tried already](https://github.com/brittyazel/WSMod/blob/main/docs/research/tried-and-dropped.md).
+    validations:
+      required: false

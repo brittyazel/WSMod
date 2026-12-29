@@ -1,0 +1,11 @@
+# config.yml - the page where one chooses a form for a new issue
+#
+# SPDX-License-Identifier: MIT
+blank_issues_enabled: false
+contact_links:
+  - name: WSMod does not load, or the game does not start
+    url: https://github.com/brittyazel/WSMod#troubleshooting
+    about: The usual causes, and what to do about them
+  - name: Quests, characters, accounts, and other server problems
+    url: https://bezgelor.com/community
+    about: These belong to the server, not to WSMod. On Bezgelor you can also type /c bug in the game's chat

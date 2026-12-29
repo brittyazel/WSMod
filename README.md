@@ -145,8 +145,9 @@ an Intel card. `lighting`, `distance_render`, `lod`, `godrays` and `skybox`, on 
 on AMD cards only, and on Windows only in a short test. Mod hooks have been tested only against a stand-in program, not
 in the game.
 
-Reports of problems are [welcome](https://github.com/brittyazel/WSMod/issues): please add your `wsmod.log`,
-but not one made with `packet_log` or `event_tracer` on, which can hold your chat and more.
+[Bug reports and ideas](https://github.com/brittyazel/WSMod/issues/new/choose) are welcome. A bug report needs the latest
+release, your `settings.ini`, and your `wsmod.log`, but not one made with `packet_log` or `event_tracer` on, which can
+hold your chat and more.
 
 ## Development
 

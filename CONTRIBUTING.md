@@ -30,6 +30,11 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 - **Naming and casing.** Files and functions are `snake_case` with the `wsmod_` prefix. Types and the mod
   entry point use `WSMod` (`WSModApi`, `WSModInit`). Macros and constants are `WSMOD_UPPER_CASE`.
   Choose names a stranger would understand: say what the thing is, not how it works.
+- **American English, and the Oxford comma.** Everything we write is in American spelling (`color`, `center`, `meter`,
+  `gray`, `behavior`, `canceled`, `initialize`, `toward`), and a list of three or more has a comma before its "and" or
+  "or" (`the sun, the moon, and lamps`). That goes for names in the code, comments, log messages, settings, docs, issue
+  templates, and commit messages. What others wrote stays as it is: the game's own names and texts, `libs/`, license
+  texts, and quotations.
 - **Comment everything.** Every file starts with a header block saying what it is for, plus
   `SPDX-License-Identifier: MIT`. Every function has a description comment directly above it.
   Add inline comments where the *why* is not obvious.
