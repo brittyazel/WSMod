@@ -153,32 +153,46 @@ static uint8_t byte_of(const float value) {
     return (uint8_t)lroundf(fmaxf(fminf(value, 255.0f), 0.0f));
 }
 
-/// The brightness and what each color has over it, apart; the colors at half the size, as they were packed.
-bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
-    const size_t count = width * height;
-    const size_t half_width = width / 2;
-    const size_t half_height = height / 2;
-    const size_t half_count = half_width * half_height;
-    float* memory = malloc((3 * count + 7 * half_count) * sizeof *memory);
-    if (!memory) {
-        return false;
-    }
-    float* bright = memory;
-    float* solid = bright + count;
-    float* scratch = solid + count;
-    float* half_bright = scratch + count;
-    float* half_color = half_bright + half_count; // three pictures, one after another
-    float* wide_color = half_color + 3 * half_count;
-    for (size_t y = 0; y < height; y++) {
+/// A picture that is being smoothed. The half ones are of half its size each way.
+typedef struct {
+    size_t width;
+    size_t height;
+    size_t half_width;
+    size_t half_height;
+    size_t half_count; ///< How many pixels a half one has.
+    float* bright; ///< How bright each pixel is.
+    float* solid; ///< Its last channel.
+    float* scratch; ///< Room for one more.
+    float* half_bright;
+    float* half_color; ///< What each color is above the brightness: three pictures, one after another.
+    float* wide_color; ///< The same, over a wide area.
+} Smoothing;
+
+/// Takes the brightness and the last channel out of the pixels.
+///
+/// @param pixels  The pixels.
+/// @param pitch   How many bytes a row has.
+/// @param work    Receives them.
+static void take_apart(const uint8_t* pixels, const size_t pitch, const Smoothing* work) {
+    for (size_t y = 0; y < work->height; y++) {
         const uint8_t* row = pixels + y * pitch;
-        for (size_t x = 0; x < width; x++) {
+        for (size_t x = 0; x < work->width; x++) {
             const uint8_t* pixel = row + x * 4;
-            bright[y * width + x] = 0.25f * (float)pixel[0] + 0.5f * (float)pixel[1] + 0.25f * (float)pixel[2];
-            solid[y * width + x] = (float)pixel[3];
+            work->bright[y * work->width + x] = 0.25f * (float)pixel[0] + 0.5f * (float)pixel[1] +
+                0.25f * (float)pixel[2];
+            work->solid[y * work->width + x] = (float)pixel[3];
         }
     }
-    for (size_t y = 0; y < half_height; y++) {
-        for (size_t x = 0; x < half_width; x++) {
+}
+
+/// Makes the half pictures.
+///
+/// @param pixels  The pixels.
+/// @param pitch   How many bytes a row has.
+/// @param work    Has the brightness; receives them.
+static void halve(const uint8_t* pixels, const size_t pitch, const Smoothing* work) {
+    for (size_t y = 0; y < work->half_height; y++) {
+        for (size_t x = 0; x < work->half_width; x++) {
             float sums[3] = {};
             float light = 0.0f;
             for (size_t i = 0; i < 4; i++) {
@@ -186,63 +200,108 @@ bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t heigh
                 for (size_t k = 0; k < 3; k++) {
                     sums[k] += (float)pixel[k] / 4.0f;
                 }
-                light += bright[(y * 2 + i / 2) * width + x * 2 + i % 2] / 4.0f;
+                light += work->bright[(y * 2 + i / 2) * work->width + x * 2 + i % 2] / 4.0f;
             }
-            half_bright[y * half_width + x] = light;
+            work->half_bright[y * work->half_width + x] = light;
             for (size_t k = 0; k < 3; k++) {
-                half_color[k * half_count + y * half_width + x] = sums[k] - light;
+                work->half_color[k * work->half_count + y * work->half_width + x] = sums[k] - light;
             }
         }
     }
+}
+
+/// Takes each color as the mean over a wide area, among pixels about as bright.
+///
+/// @param work  Has the half pictures; receives the wide ones.
+static void widen_colors(const Smoothing* work) {
     float near[COLOR_REACH + 1];
     for (int i = 0; i <= COLOR_REACH; i++) {
         near[i] = expf(-0.5f * (float)(i * i) / (COLOR_SPREAD * COLOR_SPREAD));
     }
-    for (size_t y = 0; y < half_height; y++) {
-        for (size_t x = 0; x < half_width; x++) {
-            const float light = half_bright[y * half_width + x];
+    for (size_t y = 0; y < work->half_height; y++) {
+        for (size_t x = 0; x < work->half_width; x++) {
+            const float light = work->half_bright[y * work->half_width + x];
             float sums[3] = {};
             float weights = 0.0f;
             for (int down = -COLOR_REACH; down <= COLOR_REACH; down++) {
-                const size_t row = inside((ptrdiff_t)y + down, half_height) * half_width;
+                const size_t row = inside((ptrdiff_t)y + down, work->half_height) * work->half_width;
                 for (int across = -COLOR_REACH; across <= COLOR_REACH; across++) {
-                    const size_t at = row + inside((ptrdiff_t)x + across, half_width);
-                    const float other = (half_bright[at] - light) / AS_BRIGHT;
+                    const size_t at = row + inside((ptrdiff_t)x + across, work->half_width);
+                    const float other = (work->half_bright[at] - light) / AS_BRIGHT;
                     // 1 / (1 + d^2)^2: about a bell, without its cost
                     const float alike = 1.0f / ((1.0f + other * other) * (1.0f + other * other));
                     const float weight = near[abs(down)] * near[abs(across)] * alike;
                     weights += weight;
                     for (size_t k = 0; k < 3; k++) {
-                        sums[k] += weight * half_color[k * half_count + at];
+                        sums[k] += weight * work->half_color[k * work->half_count + at];
                     }
                 }
             }
             for (size_t k = 0; k < 3; k++) {
-                wide_color[k * half_count + y * half_width + x] = sums[k] / weights;
+                work->wide_color[k * work->half_count + y * work->half_width + x] = sums[k] / weights;
             }
         }
     }
-    float* const both[2] = {bright, solid};
+}
+
+/// Smooths the brightness and the last channel at the squares' edges, and a little all over.
+///
+/// @param work  Has them; they are changed.
+static void smooth_both(const Smoothing* work) {
+    float* const both[2] = {work->bright, work->solid};
     for (size_t i = 0; i < 2; i++) {
-        for (size_t y = 0; y < height; y++) {
-            smooth_edges(both[i] + y * width, 1, width);
+        for (size_t y = 0; y < work->height; y++) {
+            smooth_edges(both[i] + y * work->width, 1, work->width);
         }
-        for (size_t x = 0; x < width; x++) {
-            smooth_edges(both[i] + x, width, height);
+        for (size_t x = 0; x < work->width; x++) {
+            smooth_edges(both[i] + x, work->width, work->height);
         }
-        soften(both[i], scratch, width, height);
+        soften(both[i], work->scratch, work->width, work->height);
     }
-    for (size_t y = 0; y < height; y++) {
+}
+
+/// Makes the pixels of what was smoothed.
+///
+/// @param work    What was smoothed.
+/// @param pixels  Receives them.
+/// @param pitch   How many bytes a row has.
+static void put_together(const Smoothing* work, uint8_t* pixels, const size_t pitch) {
+    for (size_t y = 0; y < work->height; y++) {
         uint8_t* row = pixels + y * pitch;
-        for (size_t x = 0; x < width; x++) {
+        for (size_t x = 0; x < work->width; x++) {
             uint8_t* pixel = row + x * 4;
             for (size_t k = 0; k < 3; k++) {
-                pixel[k] = byte_of(bright[y * width + x] +
-                    between(wide_color + k * half_count, x, y, half_width, half_height));
+                pixel[k] = byte_of(work->bright[y * work->width + x] +
+                    between(work->wide_color + k * work->half_count, x, y, work->half_width, work->half_height));
             }
-            pixel[3] = byte_of(solid[y * width + x]);
+            pixel[3] = byte_of(work->solid[y * work->width + x]);
         }
     }
+}
+
+/// The brightness and what each color has over it, apart; the colors at half the size, as they were packed.
+bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
+    const size_t count = width * height;
+    const size_t half_count = (width / 2) * (height / 2);
+    float* memory = malloc((3 * count + 7 * half_count) * sizeof *memory);
+    if (!memory) {
+        return false;
+    }
+    const Smoothing work = {
+            .width = width, .height = height,
+            .half_width = width / 2, .half_height = height / 2, .half_count = half_count,
+            .bright = memory,
+            .solid = memory + count,
+            .scratch = memory + 2 * count,
+            .half_bright = memory + 3 * count,
+            .half_color = memory + 3 * count + half_count,
+            .wide_color = memory + 3 * count + 4 * half_count,
+        };
+    take_apart(pixels, pitch, &work);
+    halve(pixels, pitch, &work);
+    widen_colors(&work);
+    smooth_both(&work);
+    put_together(&work, pixels, pitch);
     free(memory);
     return true;
 }

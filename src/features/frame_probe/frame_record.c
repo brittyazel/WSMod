@@ -11,12 +11,15 @@
 
 /// Compares every field but the counts.
 bool wsmod_frame_draw_same_pass(const WSModFrameDraw* earlier, const WSModFrameDraw* later) {
-    return strcmp(earlier->call, later->call) == 0 && earlier->vs == later->vs && earlier->ps == later->ps &&
-        earlier->ds == later->ds && memcmp(earlier->rt, later->rt, sizeof earlier->rt) == 0 &&
-        memcmp(earlier->srv, later->srv, sizeof earlier->srv) == 0 &&
-        earlier->viewport_width == later->viewport_width && earlier->viewport_height == later->viewport_height &&
-        earlier->blend == later->blend && earlier->depth_test == later->depth_test &&
+    const bool same_shaders = earlier->vs == later->vs && earlier->ps == later->ps;
+    const bool same_targets = earlier->ds == later->ds && memcmp(earlier->rt, later->rt, sizeof earlier->rt) == 0;
+    const bool same_textures = memcmp(earlier->srv, later->srv, sizeof earlier->srv) == 0;
+    const bool same_viewport = earlier->viewport_width == later->viewport_width &&
+        earlier->viewport_height == later->viewport_height;
+    const bool same_state = earlier->blend == later->blend && earlier->depth_test == later->depth_test &&
         earlier->depth_write == later->depth_write;
+    return strcmp(earlier->call, later->call) == 0 && same_shaders && same_targets && same_textures && same_viewport &&
+        same_state;
 }
 
 /// A line being built: appends stop quietly when `out` is full.

@@ -265,8 +265,10 @@ void wsmod_beam_passes_work_out(ID3D11DeviceContext* context, const WSModBeamFra
     UINT width = 0;
     UINT height = 0;
     const float strength = g_look.strength * frame->light_share;
-    if (!(strength > 0.0f) || g_worked_out || !lights_the_picture(context, &width, &height) || !make_objects() ||
-        !have_textures(width, height)) {
+    if (!(strength > 0.0f) || g_worked_out || !lights_the_picture(context, &width, &height)) {
+        return;
+    }
+    if (!make_objects() || !have_textures(width, height)) {
         return;
     }
     const int timing = wsmod_gpu_timer_begin(g_timer, context);
@@ -323,8 +325,8 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* context, ID3D11ShaderResourceVie
     }
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)light, &desc);
-    const bool fits = texture && desc.Width == g_res.width && desc.Height == g_res.height &&
-        desc.SampleDesc.Count == 1 && (desc.BindFlags & D3D11_BIND_RENDER_TARGET) != 0;
+    const bool same_size = texture && desc.Width == g_res.width && desc.Height == g_res.height;
+    const bool fits = same_size && desc.SampleDesc.Count == 1 && (desc.BindFlags & D3D11_BIND_RENDER_TARGET) != 0;
     ID3D11RenderTargetView* target = fits ? make_light_target(light, texture) : nullptr;
     WSMOD_RELEASE(texture);
     if (!target) {

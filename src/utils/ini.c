@@ -243,7 +243,9 @@ bool wsmod_ini_section_uint(const WSModIniSection* section, const char* key, con
     char* end = nullptr;
     errno = 0;
     const unsigned long long parsed = strtoull(text, &end, 10);
-    if (*text >= '0' && *text <= '9' && *end == '\0' && errno == 0 && parsed >= minimum && parsed <= maximum) {
+    const bool only_digits = *text >= '0' && *text <= '9' && *end == '\0';
+    const bool in_range = errno == 0 && parsed >= minimum && parsed <= maximum;
+    if (only_digits && in_range) {
         *value = (uint32_t)parsed;
         return true;
     }

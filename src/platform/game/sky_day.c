@@ -51,8 +51,13 @@ bool wsmod_sky_has_day(const uint8_t* file) {
     } list;
     uint32_t times[MOST_KEYS];
     float colors[MOST_KEYS][4];
-    if (!wsmod_memory_read((uint64_t)(uintptr_t)file + FILE_SUNLIGHT, &list, sizeof list) || list.count < 2 ||
-        list.count > MOST_KEYS || !wsmod_memory_read(list.times, times, list.count * sizeof times[0]) ||
+    if (!wsmod_memory_read((uint64_t)(uintptr_t)file + FILE_SUNLIGHT, &list, sizeof list)) {
+        return false;
+    }
+    if (list.count < 2 || list.count > MOST_KEYS) {
+        return false;
+    }
+    if (!wsmod_memory_read(list.times, times, list.count * sizeof times[0]) ||
         !wsmod_memory_read(list.colors, colors, list.count * sizeof colors[0])) {
         return false;
     }

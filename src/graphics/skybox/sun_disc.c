@@ -31,11 +31,15 @@ bool wsmod_sun_disc(const uint8_t* scene, const uint64_t model, float to_disc[3]
     uint16_t bone = 0;
     if (!data || !wsmod_memory_read(data + DATA_NUMBER_COUNT, &number_count, sizeof number_count) ||
         !wsmod_memory_read(data + DATA_PLACE_COUNT, &place_count, sizeof place_count) ||
-        number_count <= DISC_NUMBER ||
-        !wsmod_memory_read(wsmod_memory_pointer(data + DATA_NUMBERS) + DISC_NUMBER * sizeof place, &place,
-                           sizeof place) ||
-        place >= place_count ||
-        !wsmod_memory_read(wsmod_memory_pointer(data + DATA_PLACES) + place * 4u + sizeof bone, &bone, sizeof bone)) {
+        number_count <= DISC_NUMBER) {
+        return false;
+    }
+    const uint64_t numbers = wsmod_memory_pointer(data + DATA_NUMBERS);
+    if (!wsmod_memory_read(numbers + DISC_NUMBER * sizeof place, &place, sizeof place) || place >= place_count) {
+        return false;
+    }
+    const uint64_t places = wsmod_memory_pointer(data + DATA_PLACES);
+    if (!wsmod_memory_read(places + place * 4u + sizeof bone, &bone, sizeof bone)) {
         return false;
     }
     float matrix[4][4];

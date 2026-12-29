@@ -304,7 +304,8 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* context, const WSModShadowFil
     ID3D11DeviceContext_PSGetShaderResources(context, 9, 1, &map);
     ID3D11DeviceContext_PSGetSamplers(context, 9, 1, &sampler);
     WSModLightingGbuffer gbuffer;
-    const bool filtered = depth && map && sampler && wsmod_lighting_gbuffer_open(context, &gbuffer) &&
+    const bool all_bound = depth && map && sampler;
+    const bool filtered = all_bound && wsmod_lighting_gbuffer_open(context, &gbuffer) &&
         wsmod_lighting_draw_covers(context, gbuffer.width, gbuffer.height) &&
         have_textures(gbuffer.width, gbuffer.height) && sampler_fits(sampler);
     if (filtered) {

@@ -26,7 +26,9 @@ static void server_of(const wchar_t* line, char* out) {
     size_t used = 0;
     while (used < length && word[used] != L':') {
         const wchar_t letter = word[used];
-        if (letter > 0x7e || (!isalnum((int)letter) && letter != L'.' && letter != L'-' && letter != L'_')) {
+        const bool in_ascii = letter <= 0x7e; // isalnum is for no others
+        const bool in_names = letter == L'.' || letter == L'-' || letter == L'_';
+        if (!in_ascii || (!isalnum((int)letter) && !in_names)) {
             out[0] = '\0';
             return;
         }

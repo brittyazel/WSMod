@@ -98,8 +98,15 @@ bool wsmod_land_patch_is_land(const void* bytecode, const size_t size) {
     WSModDxbcChunk inputs;
     WSModDxbcChunk outputs;
     if (!wsmod_dxbc_valid(bytecode, size) || !wsmod_dxbc_find(bytecode, size, "ISGN", &inputs) ||
-        !wsmod_dxbc_find(bytecode, size, "OSGN", &outputs) || inputs.size < 8 || outputs.size < 8 ||
-        wsmod_shader_word(outputs.data) != 4 || wsmod_shader_word(inputs.data) < 4) {
+        !wsmod_dxbc_find(bytecode, size, "OSGN", &outputs)) {
+        return false;
+    }
+    if (inputs.size < 8 || outputs.size < 8) {
+        return false;
+    }
+    const uint32_t input_count = wsmod_shader_word(inputs.data);
+    const uint32_t output_count = wsmod_shader_word(outputs.data);
+    if (input_count < 4 || output_count != 4) {
         return false;
     }
     static const struct {
@@ -115,8 +122,11 @@ bool wsmod_land_patch_is_land(const void* bytecode, const size_t size) {
         uint32_t index;
         uint32_t reg;
         uint32_t mask;
-        if (!signature_element(&inputs, i, &name, &index, &reg, &mask) || strcmp(name, EXPECTED[i].name) != 0 ||
-            index != EXPECTED[i].index || reg != i || mask != EXPECTED[i].mask) {
+        if (!signature_element(&inputs, i, &name, &index, &reg, &mask)) {
+            return false;
+        }
+        const bool same_name = strcmp(name, EXPECTED[i].name) == 0 && index == EXPECTED[i].index;
+        if (!same_name || reg != i || mask != EXPECTED[i].mask) {
             return false;
         }
     }
@@ -160,24 +170,14 @@ static bool plain_read(const uint32_t tokens[9], Read* out) {
     return true;
 }
 
-/// Writes what goes before a read, from its coordinates (which the read may overwrite), into the added temporaries:
-///   t0.xy  the detail's coordinates: the layer's, turned and times SCALE
-///   t0.zw  (g, 0): the detail read's gradient length in both directions (the same, so the hardware filters it
-///          trilinearly, not with the sampler's 16x anisotropy: one lookup instead of up to sixteen); at least a texel
-///   t2.zw  (g * SCALE, 0): the blurred read's, log2(SCALE) mips coarser
-///   t2.x   the fade; t2.y not 0 where it is above 0
-///   t4, t5 the same as t0 and t2, for the second detail
-/// The color and normal reads of a layer share their coordinates, so the second of a pair reuses all this.
-/// At most SETUP_TOKENS tokens.
+/// Writes how far apart the coordinates of neighboring pixels are.
 ///
 /// @param writer  The writer.
 /// @param read    The read.
-/// @param t0      The first of the ADDED_TEMPS temporaries after the shader's own (t0 above).
-static void write_setup(WSModShaderWriter* writer, const Read* read, const uint32_t t0) {
+/// @param t0      The first of the added temporaries.
+static void write_footprint(WSModShaderWriter* writer, const Read* read, const uint32_t t0) {
     const uint32_t t1 = t0 + 1;
     const uint32_t t2 = t0 + 2;
-    const uint32_t t4 = t0 + 4;
-    const uint32_t t5 = t0 + 5;
     const uint32_t coord = wsmod_shader_swizzle(read->coord_x, read->coord_y, read->coord_x, read->coord_y);
 
     // the layer's footprint: the longer of the coordinates' screen derivatives, squared, in t2.x
@@ -199,6 +199,15 @@ static void write_setup(WSModShaderWriter* writer, const Read* read, const uint3
     wsmod_shader_dst(writer, t2, 0x1);
     wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
     wsmod_shader_src(writer, t2, wsmod_shader_swizzle(Y, Y, Y, Y));
+}
+
+/// Writes how large the texture is, and a texel of it.
+///
+/// @param writer  The writer.
+/// @param read    The read.
+/// @param t0      The first of the added temporaries.
+static void write_texel_size(WSModShaderWriter* writer, const Read* read, const uint32_t t0) {
+    const uint32_t t1 = t0 + 1;
 
     // the texture's width in t1.x and one texel, 1 / width, in t1.y. The width stands for the height too: nearly
     // all of the game's ground textures are square
@@ -210,6 +219,17 @@ static void write_setup(WSModShaderWriter* writer, const Read* read, const uint3
     wsmod_shader_dst(writer, t1, 0x2);
     wsmod_shader_imm1(writer, wsmod_shader_float_bits(1.0f));
     wsmod_shader_src(writer, t1, wsmod_shader_swizzle(X, X, X, X));
+}
+
+/// Writes how blurred each of the added reads is.
+///
+/// @param writer  The writer.
+/// @param t0      The first of the added temporaries.
+static void write_gradients(WSModShaderWriter* writer, const uint32_t t0) {
+    const uint32_t t1 = t0 + 1;
+    const uint32_t t2 = t0 + 2;
+    const uint32_t t4 = t0 + 4;
+    const uint32_t t5 = t0 + 5;
 
     // the gradients the detail reads are made with. The fine read's is never under a texel: closer than that
     // both reads would come from the top mip, be the same, and the grain would vanish where the ground is most
@@ -253,6 +273,16 @@ static void write_setup(WSModShaderWriter* writer, const Read* read, const uint3
     wsmod_shader_op(writer, WSMOD_SHADER_MOV, 5, 0); // mov t2.w, l(0)
     wsmod_shader_dst(writer, t2, 0x8);
     wsmod_shader_imm1(writer, 0);
+}
+
+/// Writes how much of the detail shows, and of the second one.
+///
+/// @param writer  The writer.
+/// @param t0      The first of the added temporaries.
+static void write_fade(WSModShaderWriter* writer, const uint32_t t0) {
+    const uint32_t t1 = t0 + 1;
+    const uint32_t t2 = t0 + 2;
+    const uint32_t t5 = t0 + 5;
 
     // the fade: 0 where a texel is half a pixel or smaller, 1 where it is SCALE / 2 pixels or larger (log of 0 is
     // -inf: 1)
@@ -285,6 +315,16 @@ static void write_setup(WSModShaderWriter* writer, const Read* read, const uint3
     wsmod_shader_dst(writer, t2, 0x2);
     wsmod_shader_imm1(writer, 0);
     wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+}
+
+/// Writes where the added reads are.
+///
+/// @param writer  The writer.
+/// @param read    The read.
+/// @param t0      The first of the added temporaries.
+static void write_coordinates(WSModShaderWriter* writer, const Read* read, const uint32_t t0) {
+    const uint32_t t4 = t0 + 4;
+    const uint32_t coord = wsmod_shader_swizzle(read->coord_x, read->coord_y, read->coord_x, read->coord_y);
 
     // the detail's coordinates
     wsmod_shader_op(writer, WSMOD_SHADER_DP2, 10, 0); // dp2 t0.x, coord, l(a, -b, 0, 0)
@@ -303,6 +343,27 @@ static void write_setup(WSModShaderWriter* writer, const Read* read, const uint3
     wsmod_shader_dst(writer, t4, 0x2);
     wsmod_shader_src(writer, t0, wsmod_shader_swizzle(X, Y, X, X));
     wsmod_shader_imm4(writer, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
+}
+
+/// Writes what goes before a read, from its coordinates (which the read may overwrite), into the added temporaries:
+///   t0.xy  the detail's coordinates: the layer's, turned and times SCALE
+///   t0.zw  (g, 0): the detail read's gradient length in both directions (the same, so the hardware filters it
+///          trilinearly, not with the sampler's 16x anisotropy: one lookup instead of up to sixteen); at least a texel
+///   t2.zw  (g * SCALE, 0): the blurred read's, log2(SCALE) mips coarser
+///   t2.x   the fade; t2.y not 0 where it is above 0
+///   t4, t5 the same as t0 and t2, for the second detail
+/// The color and normal reads of a layer share their coordinates, so the second of a pair reuses all this.
+/// At most SETUP_TOKENS tokens.
+///
+/// @param writer  The writer.
+/// @param read    The read.
+/// @param t0      The first of the ADDED_TEMPS temporaries after the shader's own (t0 above).
+static void write_setup(WSModShaderWriter* writer, const Read* read, const uint32_t t0) {
+    write_footprint(writer, read, t0);
+    write_texel_size(writer, read, t0);
+    write_gradients(writer, t0);
+    write_fade(writer, t0);
+    write_coordinates(writer, read, t0);
 }
 
 /// For `show`: after a color read, adds green everywhere, the fade as red, and the second detail's as blue. SHOW_TOKENS

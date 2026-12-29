@@ -98,9 +98,9 @@ static bool keep_above_zero(void* context, const uint8_t* code, const size_t cou
         }
         WSModShaderInstruction after;
         const size_t end = at + next.length;
-        if (next.opcode == WSMOD_SHADER_DP3 && next.length == DP3_TOKENS && end < count &&
-            wsmod_shader_instruction(code, count, end, &after) && after.opcode == WSMOD_SHADER_RSQ &&
-            after.length == RSQ_TOKENS) {
+        const bool is_product = next.opcode == WSMOD_SHADER_DP3 && next.length == DP3_TOKENS;
+        const bool has_after = is_product && end < count && wsmod_shader_instruction(code, count, end, &after);
+        if (has_after && after.opcode == WSMOD_SHADER_RSQ && after.length == RSQ_TOKENS) {
             uint32_t tokens[DP3_TOKENS + RSQ_TOKENS];
             for (size_t i = 0; i < DP3_TOKENS + RSQ_TOKENS; i++) {
                 tokens[i] = wsmod_shader_word(code + 4 * (at + i));

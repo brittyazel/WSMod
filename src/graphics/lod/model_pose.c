@@ -212,9 +212,11 @@ static void move_point(const WSModModelFile* file, const WSModFastened* fastened
 /// @param box   Receives its smallest corner and its largest.
 /// @return False if there is none.
 static bool read_box(const WSModModelFile* file, float box[2][3]) {
-    return wsmod_file_copy(file, BOX_MIN, box[0], sizeof box[0]) &&
-        wsmod_file_copy(file, BOX_MAX, box[1], sizeof box[1]) &&
-        (box[1][0] > box[0][0] || box[1][1] > box[0][1] || box[1][2] > box[0][2]);
+    if (!wsmod_file_copy(file, BOX_MIN, box[0], sizeof box[0]) ||
+        !wsmod_file_copy(file, BOX_MAX, box[1], sizeof box[1])) {
+        return false;
+    }
+    return box[1][0] > box[0][0] || box[1][1] > box[0][1] || box[1][2] > box[0][2];
 }
 
 /// How far points are from filling a box.
@@ -248,8 +250,14 @@ void wsmod_model_pose(const WSModModelFile* file, const WSModFastened* fastened,
         return;
     }
     const float off = off_box(box, shape->points, shape->point_count);
-    if (off <= FILLS || !wsmod_file_list(file, BONES_AT, HEAD_BYTES, BONE_BYTES, &bones) || bones.count == 0 ||
-        bones.count > MOST_BONES || !wsmod_file_list(file, NUMBERS_AT, HEAD_BYTES, sizeof(uint16_t), &numbers)) {
+    if (off <= FILLS) {
+        return;
+    }
+    if (!wsmod_file_list(file, BONES_AT, HEAD_BYTES, BONE_BYTES, &bones) || bones.count == 0 ||
+        bones.count > MOST_BONES) {
+        return;
+    }
+    if (!wsmod_file_list(file, NUMBERS_AT, HEAD_BYTES, sizeof(uint16_t), &numbers)) {
         return;
     }
     Way* moves = calloc(bones.count, sizeof *moves);

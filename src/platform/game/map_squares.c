@@ -330,6 +330,15 @@ static DWORD WINAPI help_loop(void* number) {
     return 0;
 }
 
+/// Whether a place still has the square a reader took it for, to be read. The lock is held.
+///
+/// @param place  The place, or nullptr.
+/// @param turn   Which of the squares that had it this is.
+/// @return True if so.
+static bool still_wanted(const Place* place, const uint32_t turn) {
+    return place && place->turn == turn && place->state == PLACE_WANTED;
+}
+
 /// Reads the nearest square that a reader has not read yet; of those whose file is open if no more can be opened. If it
 /// has read all these there is another reader that has not, so one of them always goes on.
 ///
@@ -342,10 +351,10 @@ static bool read_square(const size_t reader) {
     if (place && !place->opening) {
         open_file(place);
     }
-    while (place && place->turn == turn && place->state == PLACE_WANTED && !place->file && !is_closing()) {
+    while (still_wanted(place, turn) && !place->file && !is_closing()) {
         SleepConditionVariableSRW(&g_opened, &g_lock, INFINITE, 0);
     }
-    if (!place || place->turn != turn || place->state != PLACE_WANTED || !place->file) {
+    if (!still_wanted(place, turn) || !place->file) {
         ReleaseSRWLockExclusive(&g_lock);
         return place != nullptr; // there is no such file, the place has gone to another square, or the game closes
     }
@@ -624,8 +633,12 @@ void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene
     g_there.in_reach = false;
     g_there.all = false;
     // while a world loads the scene need not be there yet, nor known where it is seen from: the middle of the world
-    if (!usable || !scene || !wsmod_memory_read((uintptr_t)scene + WSMOD_SCENE_MIDDLE, camera, sizeof camera) ||
-        (camera[0] == 0.0f && camera[2] == 0.0f) || !(fabsf(camera[0]) < MOST_M) || !(fabsf(camera[2]) < MOST_M)) {
+    if (!usable || !scene || !wsmod_memory_read((uintptr_t)scene + WSMOD_SCENE_MIDDLE, camera, sizeof camera)) {
+        return;
+    }
+    const bool in_the_middle = camera[0] == 0.0f && camera[2] == 0.0f;
+    const bool on_map = fabsf(camera[0]) < MOST_M && fabsf(camera[2]) < MOST_M; // not if it is not a number
+    if (in_the_middle || !on_map) {
         return;
     }
     WSModSquare first;

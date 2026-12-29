@@ -107,7 +107,9 @@ static void sweep_triangle(const WSModSolidShape* shape, const uint32_t numbers[
         const float third = corners[2][axis];
         const float least = box->least[axis];
         const float most = box->most[axis];
-        if ((first < least && second < least && third < least) || (first > most && second > most && third > most)) {
+        const bool all_below = first < least && second < least && third < least;
+        const bool all_above = first > most && second > most && third > most;
+        if (all_below || all_above) {
             return;
         }
     }

@@ -192,9 +192,11 @@ bool wsmod_picture_file_read(const WSModGameFile* file, const uint32_t side, uin
     memcpy(&head, bytes, sizeof head);
     const bool packed = head.format == PACKED_FORMAT && head.kind == HALF_COLOR_KIND;
     const bool plain = head.format == PLAIN_FORMAT && (head.blocks == BC1_BLOCKS || head.blocks == BC3_BLOCKS);
-    if (head.mark != MARK || (!packed && !plain) || head.sizes == 0 || head.sizes > MOST_SIZES ||
-        file->size < sizeof head + head.sizes * sizeof head.lengths[0] || head.width == 0 || head.height == 0 ||
-        head.width > MOST_SIDE || head.height > MOST_SIDE) {
+    const bool kind_known = head.mark == MARK && (packed || plain);
+    const bool sizes_there = head.sizes > 0 && head.sizes <= MOST_SIZES &&
+        file->size >= sizeof head + head.sizes * sizeof head.lengths[0];
+    const bool sides_right = head.width > 0 && head.height > 0 && head.width <= MOST_SIDE && head.height <= MOST_SIDE;
+    if (!kind_known || !sizes_there || !sides_right) {
         return false;
     }
     uint32_t smaller = 0;

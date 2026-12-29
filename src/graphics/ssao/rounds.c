@@ -75,6 +75,7 @@ void wsmod_round_applied(WSModRound* round) {
 
 /// An even LightSunSkyPS variant (the ones that leave t2.w out) in a round whose occlusion is in the alpha.
 bool wsmod_round_swaps(const WSModRound* round, const WSModLightingShader shader) {
-    return round->applied && (shader.role == WSMOD_LIGHTING_SUN || shader.role == WSMOD_LIGHTING_SUN_DEPTH) &&
-        shader.variant >= 0 && shader.variant < WSMOD_SUN_VARIANTS && shader.variant % 2 == 0;
+    const bool lights_the_sun = shader.role == WSMOD_LIGHTING_SUN || shader.role == WSMOD_LIGHTING_SUN_DEPTH;
+    const bool known_variant = shader.variant >= 0 && shader.variant < WSMOD_SUN_VARIANTS;
+    return round->applied && lights_the_sun && known_variant && shader.variant % 2 == 0;
 }

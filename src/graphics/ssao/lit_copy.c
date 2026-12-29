@@ -45,8 +45,10 @@ ID3D11ShaderResourceView* wsmod_lit_copy_take(ID3D11DeviceContext* context, ID3D
                 .Format = target_desc.Format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
                 .Texture2D = {.MostDetailedMip = 0, .MipLevels = 1},
             };
-        const bool made = desc.SampleDesc.Count == 1 && desc.ArraySize == 1 &&
-            target_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D && target_desc.Texture2D.MipSlice == 0 &&
+        const bool plain_texture = desc.SampleDesc.Count == 1 && desc.ArraySize == 1;
+        const bool plain_view = target_desc.ViewDimension == D3D11_RTV_DIMENSION_TEXTURE2D &&
+            target_desc.Texture2D.MipSlice == 0;
+        const bool made = plain_texture && plain_view &&
             SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &copy, nullptr, &g_copy)) &&
             SUCCEEDED(ID3D11Device_CreateShaderResourceView(g_device, (ID3D11Resource*)g_copy,
                 &view_desc, &g_view));

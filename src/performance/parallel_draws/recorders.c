@@ -345,24 +345,17 @@ static size_t pieces_for(const size_t count, const size_t most) {
     return whole < most ? whole : most;
 }
 
-/// Reads the immediate context's state under the renderer's lock, cuts the pieces (or sets up the shared count of
-/// runs), records on the pool (record_job), and plays the successful lists back in order, all recorded first or each
-/// piece as soon as it is (stream_pieces), then under the lock adds the copies' count growth.
-bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
-                          WSModWorkWeight* weight, const void* context, const WSModForkWay way,
-                          WSModForkReport* report) {
-    uint8_t* renderer = wsmod_game_renderer_object();
-    ID3D11DeviceContext1* immediate;
-    memcpy(&immediate, renderer + WSMOD_RENDERER_CONTEXT1, sizeof immediate);
-    g_record = record;
-
-    report->start = wsmod_clock_ticks();
-    void* holder = nullptr;
-    wsmod_game_renderer_lock(&holder);
-    wsmod_d3d11_state_read(g_state, immediate);
-    wsmod_game_renderer_unlock(&holder);
-    g_fork_renderer = renderer;
-    // written before the pool's threads are woken, which makes them visible to them
+/// Cuts the calls into pieces, or sets up the shared count of runs, and says what the recorders are to do. Before the
+/// pool's threads are woken, which makes it visible to them.
+///
+/// @param count      How many calls.
+/// @param recorders  How many recorders, with the thread that renders.
+/// @param weight     How much a call weighs.
+/// @param context    For `weight`.
+/// @param way        How the calls may be cut.
+/// @return True if each piece is played back as soon as it is recorded; the thread that renders then records none.
+static bool share_out(const size_t count, const size_t recorders, WSModWorkWeight* weight, const void* context,
+                      const WSModForkWay way) {
     g_way = way;
     const size_t threads = recorders - 1;
     const size_t streamed_pieces = pieces_for(count, threads * STREAMED_PIECES_PER_THREAD);
@@ -392,6 +385,59 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     atomic_store_explicit(&g_next, 0, memory_order_relaxed);
     g_weight = weight;
     g_weight_context = context;
+    return streamed;
+}
+
+/// Adds what the copies counted to the game's counts, which so include the recorded draws.
+///
+/// @param renderer   The game's renderer.
+/// @param recorders  How many recorders there were.
+static void add_growth(uint8_t* renderer, const size_t recorders) {
+    uint32_t growth[WSMOD_RENDERER_COUNTS] = {};
+    for (size_t i = 0; i < recorders; i++) {
+        for (size_t counter = 0; counter < WSMOD_RENDERER_COUNTS; counter++) {
+            growth[counter] += g_recorders[i].growth[counter];
+        }
+    }
+    void* holder = nullptr;
+    wsmod_game_renderer_lock(&holder);
+    wsmod_renderer_copy_add_counts(renderer, growth);
+    wsmod_game_renderer_unlock(&holder);
+}
+
+/// Adds up what the recorders say of themselves.
+///
+/// @param recorders  How many there were.
+/// @param report     Receives it.
+static void add_up_recorders(const size_t recorders, WSModForkReport* report) {
+    report->failures = 0;
+    for (size_t i = 0; i < recorders; i++) {
+        const Recorder* recorder = &g_recorders[i];
+        report->failures += recorder->failures;
+        report->shares[i] = recorder->share;
+        report->began[i] = recorder->began;
+        report->ended[i] = recorder->ended;
+    }
+}
+
+/// Reads the immediate context's state under the renderer's lock, cuts the pieces (or sets up the shared count of
+/// runs), records on the pool (record_job), and plays the successful lists back in order, all recorded first or each
+/// piece as soon as it is (stream_pieces), then under the lock adds the copies' count growth.
+bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
+                          WSModWorkWeight* weight, const void* context, const WSModForkWay way,
+                          WSModForkReport* report) {
+    uint8_t* renderer = wsmod_game_renderer_object();
+    ID3D11DeviceContext1* immediate;
+    memcpy(&immediate, renderer + WSMOD_RENDERER_CONTEXT1, sizeof immediate);
+    g_record = record;
+
+    report->start = wsmod_clock_ticks();
+    void* holder = nullptr;
+    wsmod_game_renderer_lock(&holder);
+    wsmod_d3d11_state_read(g_state, immediate);
+    wsmod_game_renderer_unlock(&holder);
+    g_fork_renderer = renderer;
+    const bool streamed = share_out(count, recorders, weight, context, way);
     for (size_t i = 0; i < recorders; i++) {
         ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);
         wsmod_d3d11_recording_begin((ID3D11DeviceContext*)immediate, deferred);
@@ -403,15 +449,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
                                   : record_then_play_back(immediate, recorders, report);
     wsmod_d3d11_state_clear(g_state); // each deferred context holds its own references now
 
-    uint32_t growth[WSMOD_RENDERER_COUNTS] = {};
-    for (size_t i = 0; i < recorders; i++) {
-        for (size_t counter = 0; counter < WSMOD_RENDERER_COUNTS; counter++) {
-            growth[counter] += g_recorders[i].growth[counter];
-        }
-    }
-    wsmod_game_renderer_lock(&holder);
-    wsmod_renderer_copy_add_counts(renderer, growth); // the game's counts include the recorded draws
-    wsmod_game_renderer_unlock(&holder);
+    add_growth(renderer, recorders);
     for (size_t i = 0; i < recorders; i++) {
         ID3D11DeviceContext* deferred = (ID3D11DeviceContext*)wsmod_renderer_copy_context(g_recorders[i].copy);
         wsmod_d3d11_recording_end((ID3D11DeviceContext*)immediate, deferred);
@@ -424,14 +462,7 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     report->calls = count;
     report->recorders = recorders;
     report->streamed = streamed;
-    report->failures = 0;
-    for (size_t i = 0; i < recorders; i++) {
-        const Recorder* recorder = &g_recorders[i];
-        report->failures += recorder->failures;
-        report->shares[i] = recorder->share;
-        report->began[i] = recorder->began;
-        report->ended[i] = recorder->ended;
-    }
+    add_up_recorders(recorders, report);
     report->end = wsmod_clock_ticks();
     if (report->failures > 0 && !g_said_failures) {
         g_said_failures = true;

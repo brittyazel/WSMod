@@ -74,9 +74,15 @@ bool wsmod_ring_stop_picture(const uint64_t model) {
         !wsmod_memory_read(data + DATA_MOVEMENTS, movements, sizeof movements)) {
         return false;
     }
-    if (movements[0] != 1 || !wsmod_memory_read(movements[1] + MOVEMENT_KEYS, keys, sizeof keys) || keys[0] != 2 ||
-        !wsmod_memory_read(keys[2], values, sizeof values) || values[0][0] != 0.0f || values[0][1] != 0.0f ||
-        values[1][0] != 0.0f || fabsf(values[1][1]) != 1.0f) {
+    if (movements[0] != 1 || !wsmod_memory_read(movements[1] + MOVEMENT_KEYS, keys, sizeof keys)) {
+        return true; // not what is known
+    }
+    if (keys[0] != 2 || !wsmod_memory_read(keys[2], values, sizeof values)) {
+        return true;
+    }
+    const bool starts_at_0 = values[0][0] == 0.0f && values[0][1] == 0.0f;
+    const bool goes_around = values[1][0] == 0.0f && fabsf(values[1][1]) == 1.0f;
+    if (!starts_at_0 || !goes_around) {
         return true; // done, or not what is known
     }
     memset((uint8_t*)(uintptr_t)keys[2] + sizeof values[0], 0, sizeof values[1]);

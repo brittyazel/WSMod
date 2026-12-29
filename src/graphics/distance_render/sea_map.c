@@ -75,7 +75,9 @@ static inline void cells_beside(const size_t cell, size_t beside[4]) {
 static bool find_around(const WSModSeaMap* map, const WSModSquare middle, const size_t place, size_t* first) {
     const int32_t row = map->places[place].square.row - middle.row + WSMOD_SEA_SQUARES;
     const int32_t column = map->places[place].square.column - middle.column + WSMOD_SEA_SQUARES;
-    if (!map->places[place].there || row < 0 || row >= WSMOD_SEA_ACROSS || column < 0 || column >= WSMOD_SEA_ACROSS) {
+    const bool row_near = row >= 0 && row < WSMOD_SEA_ACROSS;
+    const bool column_near = column >= 0 && column < WSMOD_SEA_ACROSS;
+    if (!map->places[place].there || !row_near || !column_near) {
         return false;
     }
     *first = ((size_t)row * WSMOD_SEA_CELLS_ACROSS + (size_t)column) * WSMOD_LAND_CELLS;
@@ -266,8 +268,9 @@ void wsmod_sea_shares(const WSModSeaMap* map, const uint32_t kinds[WSMOD_CELL_WA
     for (size_t i = 0; i < ALL_CELLS; i++) {
         size_t beside[4];
         cells_beside(i, beside);
-        if (cells[i][3] != 0 && (cells[beside[0]][3] == 0 || cells[beside[1]][3] == 0 || cells[beside[2]][3] == 0 ||
-            cells[beside[3]][3] == 0)) {
+        const bool at_edge = cells[beside[0]][3] == 0 || cells[beside[1]][3] == 0 || cells[beside[2]][3] == 0 ||
+            cells[beside[3]][3] == 0;
+        if (cells[i][3] != 0 && at_edge) {
             reached[count] = (uint16_t)i;
             count++;
         }

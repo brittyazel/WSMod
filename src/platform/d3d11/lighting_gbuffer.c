@@ -57,8 +57,9 @@ static void make_for(ID3D11Resource* game, ID3D11ShaderResourceView* view) {
     const D3D11_RENDER_TARGET_VIEW_DESC target = {
             .Format = view_desc.Format, .ViewDimension = D3D11_RTV_DIMENSION_TEXTURE2D,
         };
-    const bool made = desc.SampleDesc.Count == 1 && desc.ArraySize == 1 &&
-        view_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D &&
+    const bool plain = desc.SampleDesc.Count == 1 && desc.ArraySize == 1 &&
+        view_desc.ViewDimension == D3D11_SRV_DIMENSION_TEXTURE2D;
+    const bool made = plain &&
         SUCCEEDED(wsmod_d3d11_create_texture_2d(g_device, &copy, nullptr, &g_gbuffer.copy)) &&
         SUCCEEDED(ID3D11Device_CreateRenderTargetView(g_device, (ID3D11Resource*)g_gbuffer.copy, &target,
             &g_gbuffer.target)) &&

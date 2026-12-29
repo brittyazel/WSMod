@@ -163,10 +163,14 @@ static bool read_points(const WSModModelFile* file, const uint64_t at, const uin
     if (!wsmod_file_copy(file, at + GEOMETRY_POINTS, &count, sizeof count) ||
         !wsmod_file_copy(file, at + GEOMETRY_STRIDE, &stride, sizeof stride) ||
         !wsmod_file_copy(file, at + GEOMETRY_KINDS, kinds, sizeof kinds) ||
-        !wsmod_file_copy(file, at + GEOMETRY_PLACES, places, sizeof places) || count == 0 || count > UINT16_MAX ||
-        base > file->size || (uint64_t)count * stride > file->size - base ||
-        (kinds[FIELD_PLACE] != KIND_FLOATS && kinds[FIELD_PLACE] != KIND_SHORTS) ||
-        kinds[FIELD_PICTURE] != KIND_HALVES) {
+        !wsmod_file_copy(file, at + GEOMETRY_PLACES, places, sizeof places)) {
+        return false;
+    }
+    const bool count_right = count > 0 && count <= UINT16_MAX;
+    const bool all_there = base <= file->size && (uint64_t)count * stride <= file->size - base;
+    const bool place_known = kinds[FIELD_PLACE] == KIND_FLOATS || kinds[FIELD_PLACE] == KIND_SHORTS;
+    const bool picture_known = kinds[FIELD_PICTURE] == KIND_HALVES;
+    if (!count_right || !all_there || !place_known || !picture_known) {
         return false;
     }
     constexpr size_t used[] = {FIELD_PLACE, FIELD_COLOR, FIELD_SHARES, FIELD_PICTURE};
@@ -217,9 +221,11 @@ static bool read_part(const WSModModelFile* file, const uint64_t record, const u
     uint8_t flags;
     if (!wsmod_file_copy(file, record, numbers, sizeof numbers) ||
         !wsmod_file_copy(file, record + PART_MATERIAL, &material, sizeof material) ||
-        !wsmod_file_copy(file, record + PART_FLAGS, &flags, sizeof flags) || numbers[0] > all ||
-        numbers[2] > all - numbers[0]) {
+        !wsmod_file_copy(file, record + PART_FLAGS, &flags, sizeof flags)) {
         return false;
+    }
+    if (numbers[0] > all || numbers[2] > all - numbers[0]) {
+        return false; // it goes on past the last index
     }
     if (flags & NOT_DRAWN || numbers[2] == 0) {
         return true;
@@ -308,10 +314,15 @@ static bool read_shape(const WSModModelFile* file, WSModModelShape* out, bool** 
         !wsmod_file_copy(file, at + GEOMETRY_INDICES, &indices, sizeof indices) ||
         !wsmod_file_copy(file, at + GEOMETRY_INDEX_BYTES, &index_bytes, sizeof index_bytes) ||
         !wsmod_file_copy(file, at + GEOMETRY_INDICES_AT, &indices_at, sizeof indices_at) ||
-        !wsmod_file_copy(file, at + GEOMETRY_PARTS, parts, sizeof parts) || index_bytes != sizeof(uint16_t) ||
-        indices == 0 || indices_at > file->size - base ||
-        indices > (file->size - base - indices_at) / sizeof(uint16_t) ||
-        parts[1] > file->size || parts[0] > file->size / PART_BYTES) {
+        !wsmod_file_copy(file, at + GEOMETRY_PARTS, parts, sizeof parts)) {
+        return false;
+    }
+    // read_points has seen that `base` is in the file
+    const uint64_t after_base = file->size - base;
+    const bool indices_there = indices > 0 && indices_at <= after_base &&
+        indices <= (after_base - indices_at) / sizeof(uint16_t);
+    const bool parts_there = parts[1] <= file->size && parts[0] <= file->size / PART_BYTES;
+    if (index_bytes != sizeof(uint16_t) || !indices_there || !parts_there) {
         return false;
     }
     out->indices = calloc(indices, sizeof *out->indices);

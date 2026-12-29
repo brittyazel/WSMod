@@ -49,8 +49,9 @@ bool wsmod_cmdline_is_switch(const wchar_t* word, const size_t length) {
         return false;
     }
     const wchar_t first = word[0];
-    return first == L'/' || first == L'-' || first == 0x2013 || first == 0x2014 || first == 0x96 ||
-        first == 0x97;
+    const bool long_dash = first == 0x2013 || first == 0x2014; // in Unicode
+    const bool long_dash_1252 = first == 0x96 || first == 0x97; // in Windows-1252
+    return first == L'/' || first == L'-' || long_dash || long_dash_1252;
 }
 
 /// The switches whose next word is a secret (the game's parser, FUN_14000ac90), in lower case.

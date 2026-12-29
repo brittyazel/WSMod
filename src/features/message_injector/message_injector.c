@@ -94,8 +94,8 @@ static uint64_t message_started([[maybe_unused]] void* context, const uint32_t i
 /// @param message  Not used.
 static void message_done([[maybe_unused]] void* context, [[maybe_unused]] const uint64_t token,
                          [[maybe_unused]] const uint32_t id, [[maybe_unused]] void* message) {
-    if (!g_deliver || g_delivering || g_copy_size == 0 || g_delivered >= g_count ||
-        GetTickCount64() - g_captured_at < g_delay_ms) {
+    const bool has_more = g_deliver && g_copy_size > 0 && g_delivered < g_count;
+    if (!has_more || g_delivering || GetTickCount64() - g_captured_at < g_delay_ms) {
         return;
     }
     alignas(16) uint8_t copy[WSMOD_MESSAGE_INJECTOR_MAX_SIZE];

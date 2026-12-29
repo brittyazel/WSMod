@@ -254,8 +254,12 @@ static WSModModelKind* take_read(uint32_t* kind, uint32_t* turn) {
     AcquireSRWLockExclusive(&g_lock);
     const bool pictures = g_waiting < MOST_WAITING;
     for (uint32_t i = 0; i < WSMOD_ALL_KINDS; i++) {
-        if (g_kinds[i].read && (*kind == WSMOD_NO_KIND || g_kinds[i].order < g_kinds[*kind].order) &&
-            (pictures || !has_pictures(i)) && is_used(i)) {
+        if (!g_kinds[i].read) {
+            continue;
+        }
+        const bool waited_longer = *kind == WSMOD_NO_KIND || g_kinds[i].order < g_kinds[*kind].order;
+        const bool can_go_on = pictures || !has_pictures(i);
+        if (waited_longer && can_go_on && is_used(i)) {
             *kind = i;
         }
     }

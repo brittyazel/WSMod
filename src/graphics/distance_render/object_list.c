@@ -235,8 +235,12 @@ static void look_up(const uint8_t* scene, const uint8_t* thing, const WSModBody*
             const uint8_t* link = square ? first_link(square) : nullptr;
             for (; link; link = wsmod_pointer_at(link + WSMOD_LINK_NEXT)) {
                 const uint8_t* other = wsmod_pointer_at(link + WSMOD_LINK_PROP);
-                if (!other || other == thing || number_at(other, THING_RADIUS) <= whole->radius ||
-                    (number_at(other, THING_SOLID) == 0.0f && number_at(other, THING_SOLID_TOO) == 0.0f)) {
+                if (!other || other == thing || number_at(other, THING_RADIUS) <= whole->radius) {
+                    continue;
+                }
+                const bool shows_nothing = number_at(other, THING_SOLID) == 0.0f &&
+                    number_at(other, THING_SOLID_TOO) == 0.0f;
+                if (shows_nothing) {
                     continue;
                 }
                 WSModBody others;
@@ -430,9 +434,14 @@ static void add_parts_behind(uint8_t* scene) {
         }
         for (const uint8_t* link = first_link(square); link; link = wsmod_pointer_at(link + WSMOD_LINK_NEXT)) {
             uint8_t* thing = wsmod_pointer_at(link + WSMOD_LINK_PROP);
-            if (thing && number_at(thing, THING_RADIUS) >= LEAST_PART_RADIUS_M &&
-                !wsmod_pointer_at(thing + THING_LISTED_BY) && count_at(thing, THING_OUT_OF_DOORS) != 0 &&
-                !behind_ground(scene, square, thing) && solidity(scene, thing) > 0.0f) {
+            if (!thing) {
+                continue;
+            }
+            const bool large = number_at(thing, THING_RADIUS) >= LEAST_PART_RADIUS_M;
+            const bool listed = wsmod_pointer_at(thing + THING_LISTED_BY) != nullptr;
+            const bool out_of_doors = count_at(thing, THING_OUT_OF_DOORS) != 0;
+            if (large && !listed && out_of_doors && !behind_ground(scene, square, thing) &&
+                solidity(scene, thing) > 0.0f) {
                 put_first(scene + SCENE_THINGS, thing, THING_LISTED_BY, THING_NEXT);
             }
         }

@@ -125,8 +125,9 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
     }
     release_sized();
     const DXGI_FORMAT view_format = wsmod_d3d11_depth_view_format(desc->Format);
-    if (view_format == DXGI_FORMAT_UNKNOWN || desc->SampleDesc.Count != 1 || desc->ArraySize != 1 ||
-        desc->Width == 0 || desc->Height == 0) {
+    const bool plain = desc->SampleDesc.Count == 1 && desc->ArraySize == 1;
+    const bool empty = desc->Width == 0 || desc->Height == 0;
+    if (view_format == DXGI_FORMAT_UNKNOWN || !plain || empty) {
         return WSMOD_DEPTH_READBACK_UNSUPPORTED;
     }
     uint32_t cell = MIN_CELL;

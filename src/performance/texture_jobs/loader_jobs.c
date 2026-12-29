@@ -162,8 +162,9 @@ static uint64_t make_function_detour(const JobDescription* description, const ui
         return g_real_make_function(description, options, dependency, out);
     }
     const uintptr_t function = (uintptr_t)description->function;
-    const bool known = (function == g_header_job || function == g_decode_job) &&
-        description->call_type == CALL_TYPE_CONTEXT && description->result_count == 1 && options == 0 && out != nullptr;
+    const bool loaders_job = function == g_header_job || function == g_decode_job;
+    const bool usual_description = description->call_type == CALL_TYPE_CONTEXT && description->result_count == 1;
+    const bool known = loaders_job && usual_description && options == 0 && out != nullptr;
     if (wsmod_job_choice(depends, known, wsmod_loader_jobs_off()) == WSMOD_JOB_LIGHT) {
         WSModLightJob* job = wsmod_light_job_function(description->flags,
                                                       (WSModLightJobFunction*)description->function,

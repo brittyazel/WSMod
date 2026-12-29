@@ -86,8 +86,10 @@ static void read_record(const uint8_t* part, const size_t size, const uint8_t* r
     memcpy(place.at, record + RECORD_PLACE, sizeof place.at);
     memcpy(tint, record + RECORD_TINT, sizeof tint);
     constexpr float most = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
-    if (!(fabsf(place.at[0]) < most) || !(fabsf(place.at[1]) < most) || !(fabsf(place.at[2]) < most) ||
-        !(place.scale > 0.0f && place.scale < 100.0f)) {
+    // what is not a number is neither: no comparison with it is true
+    const bool on_map = fabsf(place.at[0]) < most && fabsf(place.at[1]) < most && fabsf(place.at[2]) < most;
+    const bool scale_right = place.scale > 0.0f && place.scale < 100.0f;
+    if (!on_map || !scale_right) {
         return;
     }
     const WSModSquare in = wsmod_square_at(place.at[0], place.at[2]);

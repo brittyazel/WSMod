@@ -352,9 +352,14 @@ static bool read_shape(const Look* look, Outside* outside, WSModModelShape* out)
         !wsmod_file_list(file, PLACES_AT, PIECE_HEAD, PLACE_BYTES, &outside->places) ||
         !wsmod_file_list(file, POINTS_AT, PIECE_HEAD, POINT_BYTES, &outside->points) ||
         !wsmod_file_list(file, INDICES_AT, PIECE_HEAD, sizeof(uint32_t), &outside->indices) ||
-        !wsmod_file_list(file, GROUPS_AT, PIECE_HEAD, GROUP_BYTES, &outside->groups) || outside->places.count == 0 ||
-        outside->places.count > UINT16_MAX + 1 || outside->points.count != outside->places.count ||
-        outside->indices.count == 0 || outside->indices.count > UINT32_MAX) {
+        !wsmod_file_list(file, GROUPS_AT, PIECE_HEAD, GROUP_BYTES, &outside->groups)) {
+        return false;
+    }
+    const uint64_t place_count = outside->places.count;
+    const uint64_t index_count = outside->indices.count;
+    const bool places_right = place_count > 0 && place_count <= UINT16_MAX + 1 && outside->points.count == place_count;
+    const bool indices_right = index_count > 0 && index_count <= UINT32_MAX;
+    if (!places_right || !indices_right) {
         return false;
     }
     out->indices = calloc(outside->indices.count, sizeof *out->indices);

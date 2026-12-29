@@ -168,7 +168,8 @@ static void device_lost() {
 /// @return True if some are still to come.
 static bool still_loading() {
     const WSModSquaresThere there = wsmod_map_squares_there();
-    const bool loading = g_can_draw && !g_off_switch.on && there.known && (!there.all || wsmod_kinds_loading());
+    const bool drawing = g_can_draw && !g_off_switch.on;
+    const bool loading = drawing && there.known && (!there.all || wsmod_kinds_loading());
     if (loading) {
         wsmod_map_squares_hurry();
     }
