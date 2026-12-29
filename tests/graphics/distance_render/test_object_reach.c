@@ -17,8 +17,10 @@
 /// @param radius  Its radius.
 /// @return It.
 static WSModBody body_at(const float x, const float y, const float radius) {
-    const WSModBody body = {.min = {x - radius, y - radius, -radius}, .max = {x + radius, y + radius, radius},
-                            .center = {x, y, 0.0f}, .radius = radius};
+    const WSModBody body = {
+            .min = {x - radius, y - radius, -radius}, .max = {x + radius, y + radius, radius},
+            .center = {x, y, 0.0f}, .radius = radius
+        };
     return body;
 }
 
@@ -59,9 +61,9 @@ static void test_reach() {
         float radius;
         float solid;
     } things[] = {
-        {500.0f, 5.1f, 1.0f}, {500.0f, 4.9f, 0.0f}, // by size
-        {605.0f, 6.5f, 1.0f}, {615.0f, 7.0f, 0.0f}, {700.0f, 50.0f, 0.0f}, // by the view distance
-    };
+            {500.0f, 5.1f, 1.0f}, {500.0f, 4.9f, 0.0f}, // by size
+            {605.0f, 6.5f, 1.0f}, {615.0f, 7.0f, 0.0f}, {700.0f, 50.0f, 0.0f}, // by the view distance
+        };
     for (size_t i = 0; i < sizeof things / sizeof things[0]; i++) {
         const WSModBody body = body_at(things[i].x, 0.0f, things[i].radius);
         CHECK(wsmod_reach_solid(&reach, &views, &body, &body) == things[i].solid);

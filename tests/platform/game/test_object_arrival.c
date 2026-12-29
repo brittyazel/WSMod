@@ -49,8 +49,10 @@ static void start_over() {
 /// @param size_distance  And by its size, from the camera to its center.
 /// @return It.
 static float solid(const float edge, const float view_distance, const float size_distance) {
-    const WSModBody body = {.min = {edge, -5.0f, -10.0f}, .max = {edge + 20.0f, 5.0f, 10.0f},
-                            .center = {edge + 10.0f, 5.0f, 0.0f}, .radius = 10.0f};
+    const WSModBody body = {
+            .min = {edge, -5.0f, -10.0f}, .max = {edge + 20.0f, 5.0f, 10.0f},
+            .center = {edge + 10.0f, 5.0f, 0.0f}, .radius = 10.0f
+        };
     return wsmod_arrival(&g_views, &body, view_distance, size_distance);
 }
 

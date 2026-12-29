@@ -83,6 +83,7 @@ typedef struct {
     float unused[3];
     float turns[TURNS][4];
 } PictureConstants;
+
 static_assert(sizeof(PictureConstants) == 176, "assao.hlsl's Picture");
 
 static struct {
@@ -363,8 +364,9 @@ void wsmod_assao_run(ID3D11DeviceContext* c, const WSModD3D11Fullscreen* fullscr
 
     ID3D11DeviceContext_PSSetShader(c, g_assao.blur, nullptr, 0);
     for (UINT blur = 0; blur < BLURS; blur++) {
-        ID3D11RenderTargetView* const* targets = blur == BLURS - 1 ? g_assao.finished_target
-                                                                   : g_assao.looked_target[blur + 1];
+        ID3D11RenderTargetView* const* targets = blur == BLURS - 1
+                                                     ? g_assao.finished_target
+                                                     : g_assao.looked_target[blur + 1];
         for (UINT picture = 0; picture < PICTURES; picture++) {
             wsmod_d3d11_set_targets(c, 1, &targets[picture], nullptr);
             ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_assao.looked_view[blur][picture]);

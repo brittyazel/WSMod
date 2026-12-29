@@ -32,8 +32,7 @@ static alignas(16) uint8_t g_far[0x500];
 static const uint8_t* g_shadow_scene; ///< The scene whose shadow map is drawn; nullptr: none is.
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// It is the build the hooks know.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const char* pattern) {
@@ -63,8 +62,7 @@ const WSModShadowCamera* wsmod_scene_view_shadow_camera(const uint8_t* scene) {
 }
 
 /// Asks nothing.
-void wsmod_object_solid_tell([[maybe_unused]] WSModObjectSolid* solid) {
-}
+void wsmod_object_solid_tell([[maybe_unused]] WSModObjectSolid* solid) {}
 
 /// There is one.
 const WSModGameSetting* wsmod_game_setting([[maybe_unused]] const uint32_t rva,

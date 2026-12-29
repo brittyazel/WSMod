@@ -232,12 +232,12 @@ void wsmod_game_addresses_give(const WSModServerAddresses* addresses) {
 
     if (!send_crash_reports_to(addresses->crash_reports)) {
         wsmod_log("custom_server: the code that sends crash reports is not the build this knows, they go "
-                  "where they did");
+            "where they did");
     }
     if (!wsmod_game_image_matches_pattern(ROW_BY_ID_RVA, ROW_BY_ID_START) ||
         !wsmod_hook_install(ROW_BY_ID_RVA, (void*)row_by_id_detour, (void**)&g_real_row_by_id)) {
         wsmod_log("custom_server: the code that looks the servers up is not the build this knows, the game keeps its "
-                  "own addresses for banners and pages");
+            "own addresses for banners and pages");
     }
     if (!open_pages_at_once()) {
         wsmod_log("custom_server: the code of the store's buttons is not the build this knows, they open nothing");

@@ -47,7 +47,7 @@ static Used* g_shown[WSMOD_SQUARES]; ///< What each of them has.
 bool wsmod_land_ground_known() {
     if (!wsmod_game_file_known() || !wsmod_ground_layer_known()) {
         wsmod_log("distance_render: the code that reads the ground is not the build this knows: the far land stays the "
-                  "game's");
+            "game's");
         return false;
     }
     return true;
@@ -105,7 +105,8 @@ static uint8_t slot_of(const uint32_t number, bool ours[WSMOD_LAYER_SLOTS]) {
         return 0;
     }
     for (size_t slot = 1; slot < WSMOD_LAYER_SLOTS; slot++) {
-        if (g_slot_layers[slot] == number) { // only this thread changes them
+        if (g_slot_layers[slot] == number) {
+            // only this thread changes them
             ours[slot] = true;
             return (uint8_t)slot;
         }

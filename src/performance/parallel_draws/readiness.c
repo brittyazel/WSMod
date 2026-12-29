@@ -117,7 +117,7 @@ static bool get_ready() {
     const char* how = driver_lists
                           ? "the main thread records too, then plays them all back"
                           : "the main thread plays each piece back as soon as it is recorded, as the driver does not "
-                            "record command lists and playing them back costs what recording does";
+                          "record command lists and playing them back costs what recording does";
     wsmod_log("parallel_draws: the draws of the terrain, of the scene's models and buildings, and of the shadow map are"
               " recorded on %zu other threads; %s", others, how);
     g_broken = false;

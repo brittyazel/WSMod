@@ -315,8 +315,10 @@ static void test_night() {
 
 /// As dim a sun that is not blue keeps its color: orange, golden, green, and white; one a little blue loses a little.
 static void test_dim_sun() {
-    static const float suns[][3] = {{0.62f, 0.34f, 0.13f}, {0.35f, 0.27f, 0.08f}, {0.12f, 0.21f, 0.03f},
-                                    {0.2f, 0.2f, 0.2f}, {0.0f, 0.0f, 0.0f}};
+    static const float suns[][3] = {
+            {0.62f, 0.34f, 0.13f}, {0.35f, 0.27f, 0.08f}, {0.12f, 0.21f, 0.03f},
+            {0.2f, 0.2f, 0.2f}, {0.0f, 0.0f, 0.0f}
+        };
     const WSModLightBalance gray = {.moon_saturation = 0};
     float block[WSMOD_SUN_BLOCK_FLOATS];
     for (size_t i = 0; i < sizeof suns / sizeof suns[0]; i++) {

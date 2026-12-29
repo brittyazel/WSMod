@@ -61,6 +61,7 @@ static const Thing* g_target;
 static const Thing* g_shader;
 static const Thing* g_blend;
 static D3D11_VIEWPORT g_viewport = {.Width = WIDTH, .Height = HEIGHT};
+
 /// godrays.hlsl's cbuffer Beams, as last sent.
 static struct {
     float strength;
@@ -72,6 +73,7 @@ static struct {
     float light_kept;
     float noise;
 } g_sent;
+
 static unsigned g_sends; ///< How often.
 static float g_light_share = 1.0f; ///< What the next frame goes by.
 static char g_ran[128]; ///< The passes run, by name.
@@ -93,8 +95,7 @@ static Thing* make() {
 // what the passes use of the rest of WSMod
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Times nothing.
 WSModGpuTimer* wsmod_gpu_timer_create([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] size_t slots,
@@ -109,13 +110,11 @@ int wsmod_gpu_timer_begin([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]
 
 /// Times nothing.
 void wsmod_gpu_timer_end([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]] ID3D11DeviceContext* context,
-                         [[maybe_unused]] int slot) {
-}
+                         [[maybe_unused]] int slot) {}
 
 /// Times nothing.
 void wsmod_gpu_timer_collect([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]] ID3D11DeviceContext* context,
-                             [[maybe_unused]] WSModGpuTimed* timed, [[maybe_unused]] void* user) {
-}
+                             [[maybe_unused]] WSModGpuTimed* timed, [[maybe_unused]] void* user) {}
 
 /// Counts it.
 void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,
@@ -142,8 +141,7 @@ bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
 }
 
 /// Releases nothing.
-void wsmod_d3d11_fullscreen_release([[maybe_unused]] WSModD3D11Fullscreen* fullscreen) {
-}
+void wsmod_d3d11_fullscreen_release([[maybe_unused]] WSModD3D11Fullscreen* fullscreen) {}
 
 /// Sets the viewport.
 void wsmod_d3d11_fullscreen_size([[maybe_unused]] ID3D11DeviceContext* context, const UINT width, const UINT height) {

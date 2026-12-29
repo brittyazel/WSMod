@@ -281,7 +281,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Dr
     if (wsmod_d3d11_predication_lift(c, &held) && !g_said_predicate) {
         g_said_predicate = true;
         wsmod_log("d3d11: the game draws under a predicate (the GPU may skip the draw); it is taken off while WSMod's "
-                  "own passes run");
+            "own passes run");
     }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_draw) {
@@ -1012,7 +1012,7 @@ static void device_replaced() {
         }
     }
     wsmod_log("d3d11: the game made a new Direct3D device (after a display error, or its window moved to a monitor of "
-              "another graphics card): WSMod's graphics features are off until the game is started again");
+        "another graphics card): WSMod's graphics features are off until the game is started again");
 }
 
 /// Replacement for D3D11CreateDevice: makes the device, and for the game's first one (called from the game's image),

@@ -71,7 +71,8 @@ static void test_camera() {
 static void test_turning() {
     WSModShadowReuse reuse = {};
     unsigned reused = 0;
-    for (int i = 0; i < 100; i++) { // 1 degree a frame: every second one
+    for (int i = 0; i < 100; i++) {
+        // 1 degree a frame: every second one
         const WSModShadowReuseCamera camera = camera_at((float)i, 0.0f);
         reused += wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED;
     }
@@ -97,7 +98,8 @@ static void test_long_turn() {
     unsigned drawn = 0;
     unsigned most = 0;
     unsigned reused = 0;
-    for (int i = 0; i < 240; i++) { // 25 degrees a frame
+    for (int i = 0; i < 240; i++) {
+        // 25 degrees a frame
         turned += 25.0f;
         const WSModShadowReuseCamera camera = camera_at(turned, 0.0f);
         if (wsmod_reuse_rule_step(&reuse, &camera, true) == WSMOD_SHADOW_REUSED) {

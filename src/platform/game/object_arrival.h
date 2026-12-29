@@ -30,6 +30,7 @@ typedef struct {
 
 /// The last viewpoints, for as long as a thing takes to come up. Zero-initialized it has none.
 #define WSMOD_VIEWPOINTS 256
+
 typedef struct {
     WSModViewpoint last[WSMOD_VIEWPOINTS]; ///< In a ring, a few milliseconds apart at least.
     size_t newest;

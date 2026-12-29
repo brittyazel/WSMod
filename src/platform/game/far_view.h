@@ -42,8 +42,9 @@ constexpr UINT WSMOD_FAR_FREE_TEXTURES = 27;
 
 /// What there is to draw on.
 typedef struct {
-    ID3D11DeviceContext* context; ///< Bound on it: what far_view.hlsl reads, the light as the target, blended by the
-                                  ///< alpha, the land's depth, the viewport, and a triangle list without a layout.
+    /// Bound on it: what far_view.hlsl reads, the light as the target, blended by the alpha, the land's depth, the
+    /// viewport, and a triangle list without a layout.
+    ID3D11DeviceContext* context;
     const uint8_t* scene; ///< The world's scene, for wsmod_scene_view_box_hidden.
     const WSModFarConstants* constants;
     ID3D11DepthStencilState* nearest; ///< Draws what is nearer than that depth, and writes its own; not bound yet.

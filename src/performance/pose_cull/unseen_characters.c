@@ -114,7 +114,7 @@ static void leave_out_beside(uint8_t* scene) {
     WSModViewSides sides;
     wsmod_view_sides(to_clip, &sides);
     const WSModCharactersLeftOut result =
-            wsmod_character_list_filter(scene, WSMOD_CHARACTER_REACH_M, is_beside, &sides);
+        wsmod_character_list_filter(scene, WSMOD_CHARACTER_REACH_M, is_beside, &sides);
     if (g_counting) {
         atomic_fetch_add_explicit(&g_camera_listed, result.listed, memory_order_relaxed);
         atomic_fetch_add_explicit(&g_beside, result.left_out, memory_order_relaxed);
@@ -187,7 +187,7 @@ bool wsmod_unseen_characters_install(const bool counting) {
         return false;
     }
     wsmod_log("pose_cull: skip_unseen: characters out of view whose shadows are too are left out of the shadow "
-              "map and of the poses, and those beside the camera's view out of what it draws");
+        "map and of the poses, and those beside the camera's view out of what it draws");
     return true;
 }
 

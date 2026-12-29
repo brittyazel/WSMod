@@ -72,8 +72,7 @@ static size_t g_view_count;
 // what is used of the rest of WSMod
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// The scene.
 const uint8_t* wsmod_world_scene() {
@@ -270,8 +269,7 @@ static void STDMETHODCALLTYPE get_raster([[maybe_unused]] ID3D11DeviceContext* c
 }
 
 static void STDMETHODCALLTYPE set_raster([[maybe_unused]] ID3D11DeviceContext* context,
-                                         [[maybe_unused]] ID3D11RasterizerState* state) {
-}
+                                         [[maybe_unused]] ID3D11RasterizerState* state) {}
 
 static void STDMETHODCALLTYPE clear_depth([[maybe_unused]] ID3D11DeviceContext* context,
                                           [[maybe_unused]] ID3D11DepthStencilView* view, [[maybe_unused]] UINT flags,

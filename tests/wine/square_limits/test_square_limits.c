@@ -83,12 +83,9 @@ static uint64_t set_area(uint8_t* scene, const int32_t* area) {
 }
 
 /// Stand for the line tests of props, models, and buildings, which are only compared.
-static void prop_test() {
-}
-static void model_test() {
-}
-static void building_test() {
-}
+static void prop_test() {}
+static void model_test() {}
+static void building_test() {}
 
 /// The copy of the compares, set_area, and the line tests.
 void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
@@ -406,7 +403,8 @@ static void check_standing(const bool ours, const uint64_t count) {
     // two of a kind do not turn alike
     CHECK(!changed || placed_number(0, 0x68) != placed_number(1, 0x68));
     CHECK(!changed || placed_number(2, 0x68) != placed_number(3, 0x68));
-    if (changed) { // the grass is tipped the way it leans after it was turned: 0.375 along x and -0.927 along z
+    if (changed) {
+        // the grass is tipped the way it leans after it was turned: 0.375 along x and -0.927 along z
         const float turn = placed_number(4, 0x68);
         const float leans_x = 0.375f * cosf(turn) - 0.927f * sinf(turn);
         const float leans_z = -0.375f * sinf(turn) - 0.927f * cosf(turn);
@@ -703,7 +701,7 @@ static void check_log(const bool raised) {
     grow(20000, 50000);
     grow(20000, 65300);
     CHECK(logged(raised ? "4 squares grown, 2 of them beyond the game's limits, and 0 stopped by the limit"
-                        : "4 squares grown, 2 of them beyond the game's limits, and 3 stopped by the limit"));
+        : "4 squares grown, 2 of them beyond the game's limits, and 3 stopped by the limit"));
     grow(65400, 50000);
     grow(65436, 50000);
     grow(20000, 393000);

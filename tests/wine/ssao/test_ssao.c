@@ -80,8 +80,7 @@ static void did(const char step) {
 }
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Keeps it.
 bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
@@ -95,8 +94,7 @@ ID3D11DeviceContext1* wsmod_d3d11_context1([[maybe_unused]] ID3D11DeviceContext*
 }
 
 /// Logs nothing.
-void wsmod_d3d11_log_cost() {
-}
+void wsmod_d3d11_log_cost() {}
 
 /// Notes nothing: which shader a draw is made with is in g_drawn.
 bool wsmod_d3d11_mark_set([[maybe_unused]] ID3D11DeviceChild* object, [[maybe_unused]] const GUID* guid,
@@ -172,8 +170,7 @@ void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* c) {
 /// Makes nothing.
 void wsmod_occlusion_passes_device_made([[maybe_unused]] ID3D11Device* device,
                                         [[maybe_unused]] ID3D11DeviceContext1* context1,
-                                        [[maybe_unused]] const WSModOcclusionSettings* settings) {
-}
+                                        [[maybe_unused]] const WSModOcclusionSettings* settings) {}
 
 /// As the test says.
 bool wsmod_occlusion_passes_ready(const UINT width, const UINT height, bool* remade) {
@@ -209,8 +206,7 @@ void wsmod_occlusion_passes_run([[maybe_unused]] ID3D11DeviceContext* c, const W
 }
 
 /// Makes nothing.
-void wsmod_lit_copy_device_made([[maybe_unused]] ID3D11Device* device) {
-}
+void wsmod_lit_copy_device_made([[maybe_unused]] ID3D11Device* device) {}
 
 /// Notes it.
 ID3D11ShaderResourceView* wsmod_lit_copy_take([[maybe_unused]] ID3D11DeviceContext* c, ID3D11RenderTargetView* lit) {
@@ -225,8 +221,7 @@ ID3D11ShaderResourceView* wsmod_lit_copy_take([[maybe_unused]] ID3D11DeviceConte
 /// Keeps nothing.
 void wsmod_sky_variants_made([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] const void* bytecode,
                              [[maybe_unused]] SIZE_T size, [[maybe_unused]] int variant,
-                             [[maybe_unused]] ID3D11PixelShader* shader) {
-}
+                             [[maybe_unused]] ID3D11PixelShader* shader) {}
 
 /// There always is one.
 ID3D11PixelShader* wsmod_sky_variants_partner(const int variant) {
@@ -265,13 +260,11 @@ int wsmod_gpu_timer_begin([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]
 
 /// Times nothing.
 void wsmod_gpu_timer_end([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]] ID3D11DeviceContext* context,
-                         [[maybe_unused]] int slot) {
-}
+                         [[maybe_unused]] int slot) {}
 
 /// Times nothing.
 void wsmod_gpu_timer_collect([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]] ID3D11DeviceContext* context,
-                             [[maybe_unused]] WSModGpuTimed* timed, [[maybe_unused]] void* user) {
-}
+                             [[maybe_unused]] WSModGpuTimed* timed, [[maybe_unused]] void* user) {}
 
 static ULONG STDMETHODCALLTYPE release(ID3D11RenderTargetView* view) {
     Thing* thing = (Thing*)view;

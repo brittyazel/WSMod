@@ -194,33 +194,29 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* conte
 
 /// Does nothing.
 static void STDMETHODCALLTYPE copy([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] ID3D11Resource* to,
-                                   [[maybe_unused]] ID3D11Resource* from) {
-}
+                                   [[maybe_unused]] ID3D11Resource* from) {}
 
 /// Does nothing.
 static void STDMETHODCALLTYPE set_shader([[maybe_unused]] ID3D11DeviceContext* context,
                                          [[maybe_unused]] ID3D11ComputeShader* shader,
                                          [[maybe_unused]] ID3D11ClassInstance* const* instances,
-                                         [[maybe_unused]] UINT count) {
-}
+                                         [[maybe_unused]] UINT count) {}
 
 /// Does nothing.
 static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
-                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11Buffer* const* buffers) {
-}
+                                            [[maybe_unused]] UINT count,
+                                            [[maybe_unused]] ID3D11Buffer* const* buffers) {}
 
 /// Does nothing.
 static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
                                            [[maybe_unused]] UINT count,
-                                           [[maybe_unused]] ID3D11ShaderResourceView* const* views) {
-}
+                                           [[maybe_unused]] ID3D11ShaderResourceView* const* views) {}
 
 /// Does nothing.
 static void STDMETHODCALLTYPE set_write_views([[maybe_unused]] ID3D11DeviceContext* context,
                                               [[maybe_unused]] UINT first, [[maybe_unused]] UINT count,
                                               [[maybe_unused]] ID3D11UnorderedAccessView* const* views,
-                                              [[maybe_unused]] const UINT* counts) {
-}
+                                              [[maybe_unused]] const UINT* counts) {}
 
 /// The shrinking: groups enough for every cell.
 static void STDMETHODCALLTYPE dispatch([[maybe_unused]] ID3D11DeviceContext* context, const UINT across,
@@ -259,14 +255,12 @@ D3D11_TEXTURE2D_DESC wsmod_d3d11_texture_like(const D3D11_TEXTURE2D_DESC* desc, 
 void wsmod_d3d11_compute_state_save([[maybe_unused]] ID3D11DeviceContext* context,
                                     [[maybe_unused]] ID3D11DeviceContext1* context1,
                                     [[maybe_unused]] const WSModD3D11ComputeSlots* slots,
-                                    [[maybe_unused]] WSModD3D11ComputeState* state) {
-}
+                                    [[maybe_unused]] WSModD3D11ComputeState* state) {}
 
 /// Does nothing.
 void wsmod_d3d11_compute_state_restore([[maybe_unused]] ID3D11DeviceContext* context,
                                        [[maybe_unused]] ID3D11DeviceContext1* context1,
-                                       [[maybe_unused]] WSModD3D11ComputeState* state) {
-}
+                                       [[maybe_unused]] WSModD3D11ComputeState* state) {}
 
 /// No timing.
 WSModGpuTimer* wsmod_gpu_timer_create([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] size_t slots,
@@ -281,13 +275,11 @@ int wsmod_gpu_timer_begin([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]
 
 /// No timing.
 void wsmod_gpu_timer_end([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]] ID3D11DeviceContext* context,
-                         [[maybe_unused]] int slot) {
-}
+                         [[maybe_unused]] int slot) {}
 
 /// No timing.
 void wsmod_gpu_timer_collect([[maybe_unused]] WSModGpuTimer* timer, [[maybe_unused]] ID3D11DeviceContext* context,
-                             [[maybe_unused]] WSModGpuTimed* timed, [[maybe_unused]] void* user) {
-}
+                             [[maybe_unused]] WSModGpuTimed* timed, [[maybe_unused]] void* user) {}
 
 /// The one ring; what was on its way is dropped.
 WSModD3D11Readback* wsmod_d3d11_readback_create_textures([[maybe_unused]] ID3D11Device* device,

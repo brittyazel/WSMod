@@ -102,7 +102,7 @@ static void read_record(const uint8_t* part, const size_t size, const uint8_t* r
 
 /// Finds the part, then goes through its records.
 void wsmod_placed_models_read(const void* file, const size_t size, const WSModSquare square, WSModModelFound* found,
-                            void* context) {
+                              void* context) {
     const uint8_t* bytes = file;
     if (size < PARTS_AT || memcmp(bytes, FILE_NAME, 4) != 0) {
         return;

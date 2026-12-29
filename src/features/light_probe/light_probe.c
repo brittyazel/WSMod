@@ -368,7 +368,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     g_frames++;
     g_first_target = 0;
     if (g_taking != WSMOD_D3D11_READBACK_NONE) {
-        if (g_snapshots[g_taking].count > 0) { // else a frame without a scene: the next one is taken
+        if (g_snapshots[g_taking].count > 0) {
+            // else a frame without a scene: the next one is taken
             wsmod_d3d11_readback_end(g_readback, g_context, g_taking);
             g_due = false;
         }

@@ -28,6 +28,7 @@ typedef struct {
     float light_kept;
     float noise;
 } Constants;
+
 static_assert(sizeof(Constants) == 32, "it is two rows");
 
 /// The passes, in the order they are drawn in.
@@ -74,6 +75,7 @@ typedef struct {
 
 static ID3D11Device* g_device;
 static ID3D11DeviceContext1* g_context1;
+
 static struct {
     bool made;
     bool broken;
@@ -115,7 +117,7 @@ static void release_drawn(Drawn* drawn) {
 static bool make_shaders() {
     for (size_t pass = 0; pass < PASSES; pass++) {
         if (FAILED(wsmod_d3d11_create_pixel_shader(g_device, SHADERS[pass].bytecode, SHADERS[pass].size,
-                &g_res.shaders[pass]))) {
+            &g_res.shaders[pass]))) {
             return false;
         }
     }
@@ -140,7 +142,7 @@ static bool make_objects() {
                 .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO,
                 .DestBlendAlpha = D3D11_BLEND_ONE, .BlendOpAlpha = D3D11_BLEND_OP_ADD,
                 .RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_RED | D3D11_COLOR_WRITE_ENABLE_GREEN |
-                    D3D11_COLOR_WRITE_ENABLE_BLUE,
+                D3D11_COLOR_WRITE_ENABLE_BLUE,
             },
         };
     const D3D11_SAMPLER_DESC smooth = {

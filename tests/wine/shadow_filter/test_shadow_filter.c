@@ -73,8 +73,7 @@ static Thing* make() {
 // what the filter uses of the rest of WSMod
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Does nothing.
 int wsmod_shadow_cost_begin([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] WSModShadowCostKind kind) {
@@ -82,8 +81,7 @@ int wsmod_shadow_cost_begin([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unu
 }
 
 /// Does nothing.
-void wsmod_shadow_cost_end([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] int slot) {
-}
+void wsmod_shadow_cost_end([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] int slot) {}
 
 /// Hands out the stand-in G-buffer.
 bool wsmod_lighting_gbuffer_open([[maybe_unused]] ID3D11DeviceContext* c, WSModLightingGbuffer* gbuffer) {
@@ -103,15 +101,13 @@ void wsmod_lighting_gbuffer_renew([[maybe_unused]] ID3D11DeviceContext* c, [[may
 }
 
 /// Does nothing.
-void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* c) {
-}
+void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* c) {}
 
 /// Does nothing: the test looks only at what the passes themselves bind.
 void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,
                                  [[maybe_unused]] ID3D11DeviceContext1* context1,
                                  [[maybe_unused]] const WSModD3D11PassSlots* slots,
-                                 [[maybe_unused]] WSModD3D11PassState* state) {
-}
+                                 [[maybe_unused]] WSModD3D11PassState* state) {}
 
 /// Takes the last pass's target and textures away, as putting the game's back does.
 void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* context,
@@ -128,19 +124,16 @@ bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
 }
 
 /// Releases nothing.
-void wsmod_d3d11_fullscreen_release([[maybe_unused]] WSModD3D11Fullscreen* fullscreen) {
-}
+void wsmod_d3d11_fullscreen_release([[maybe_unused]] WSModD3D11Fullscreen* fullscreen) {}
 
 /// Binds nothing.
 void wsmod_d3d11_fullscreen_size([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] const UINT width,
-                                 [[maybe_unused]] const UINT height) {
-}
+                                 [[maybe_unused]] const UINT height) {}
 
 /// Binds nothing.
 void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* context,
                                  [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen,
-                                 [[maybe_unused]] const UINT width, [[maybe_unused]] const UINT height) {
-}
+                                 [[maybe_unused]] const UINT width, [[maybe_unused]] const UINT height) {}
 
 /// A pass: checks what its shader reads.
 void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* context) {
@@ -297,17 +290,14 @@ static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext*
 
 static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
                                             [[maybe_unused]] UINT count,
-                                            [[maybe_unused]] ID3D11Buffer* const* buffers) {
-}
+                                            [[maybe_unused]] ID3D11Buffer* const* buffers) {}
 
 static void STDMETHODCALLTYPE set_viewports([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT count,
-                                            [[maybe_unused]] const D3D11_VIEWPORT* viewports) {
-}
+                                            [[maybe_unused]] const D3D11_VIEWPORT* viewports) {}
 
 static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* context,
                                         [[maybe_unused]] ID3D11BlendState* blend,
-                                        [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {
-}
+                                        [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {}
 
 static float g_sent_sunlight = -1.0f; // the sunlight in the filter's settings as they were last sent
 

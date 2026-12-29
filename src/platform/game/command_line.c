@@ -13,7 +13,8 @@
 
 #include <string.h>
 
-static wchar_t g_line[WSMOD_GAME_COMMAND_LINE_MAX]; // kept for the life of the process: the game holds the pointer we return
+// kept for the life of the process: the game holds the pointer we return
+static wchar_t g_line[WSMOD_GAME_COMMAND_LINE_MAX];
 
 /// kernel32!GetCommandLineW: returns the process's command line.
 typedef LPWSTR WINAPI ProcessCommandLine();

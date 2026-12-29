@@ -11,7 +11,8 @@
 bool wsmod_body_box(const float min[3], const float max[3], const float matrix[4][4], const float margin_m,
                     float world_min[3], float world_max[3]) {
     for (int i = 0; i < 3; i++) {
-        if (!(min[i] < max[i])) { // (not a number either; without end is found out below)
+        if (!(min[i] < max[i])) {
+            // (not a number either; without end is found out below)
             return false;
         }
     }

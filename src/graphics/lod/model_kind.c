@@ -57,8 +57,8 @@ WSModModelKind* wsmod_model_kind_read(const uint16_t* name, const uint32_t look)
     WSModModelKind* kind = calloc(1, sizeof *kind);
     const WSModGameFile file = wsmod_game_file_open(name);
     const bool read = kind && file.bytes &&
-        (wsmod_model_shape_read(file.bytes, file.size, &kind->shape) ||
-         read_building(&file, name, look, &kind->shape) || read_furnished(&file, look, &kind->shape));
+    (wsmod_model_shape_read(file.bytes, file.size, &kind->shape) ||
+        read_building(&file, name, look, &kind->shape) || read_furnished(&file, look, &kind->shape));
     wsmod_game_file_close(&file);
     if (!read) {
         free(kind);

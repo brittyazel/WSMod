@@ -252,7 +252,7 @@ static bool add_prop(WSModSolidThings* things, uint8_t* prop) {
     uint8_t* object = model != nullptr ? model : ((GetContent*)function_of(content, CONTENT_BUILDING))(content);
     if (object == nullptr ||
         function_of(object, model != nullptr ? MODEL_TEST : BUILDING_TEST) !=
-            (model != nullptr ? g_model_test : g_building_test)) {
+        (model != nullptr ? g_model_test : g_building_test)) {
         return true;
     }
     void* held = things->held;

@@ -92,7 +92,7 @@ static bool take_targets(Targets* targets) {
         ID3D11Device* device = nullptr;
         ID3D11DeviceContext_GetDevice(g_context, &device);
         there = SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)texture, nullptr,
-                                                                &g_distance));
+            &g_distance));
         WSMOD_RELEASE(device);
     }
     WSMOD_RELEASE(texture);
@@ -268,7 +268,8 @@ bool wsmod_sea_drawing_init(ID3D11Device* device, ID3D11DeviceContext* immediate
         hr = make_state(device, BOTH_MARKS, D3D11_COMPARISON_EQUAL, D3D11_STENCIL_OP_ZERO,
                         D3D11_COMPARISON_LESS_EQUAL, &g_unmark); // the triangle over the screen is nearest of all
     }
-    if (SUCCEEDED(hr)) { // the depth as well: the game's waves write theirs
+    if (SUCCEEDED(hr)) {
+        // the depth as well: the game's waves write theirs
         hr = make_state(device, BOTH_MARKS, D3D11_COMPARISON_EQUAL, D3D11_STENCIL_OP_KEEP, D3D11_COMPARISON_ALWAYS,
                         &g_marked);
     }

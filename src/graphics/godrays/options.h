@@ -57,7 +57,7 @@ typedef struct {
 /// @param err_size  Size of `err`, in bytes.
 /// @return False if a value is wrong: log `err` and leave the game as it was.
 [[nodiscard]] bool wsmod_godrays_options_read(const WSModIniSection* section, WSModGodraysOptions* out, char* err,
-                                               size_t err_size);
+                                              size_t err_size);
 
 /// Call with the text of debug_tune's file, `key = value` lines, to get the look it asks for.
 ///

@@ -316,6 +316,7 @@ static size_t block_of(const WSModStandIn* object) {
     // the world's middle is a corner of a square, so these count on from there
     return (size_t)((row & (WSMOD_BLOCKS_ACROSS - 1)) * WSMOD_BLOCKS_ACROSS + (column & (WSMOD_BLOCKS_ACROSS - 1)));
 }
+
 static_assert((WSMOD_BLOCKS_ACROSS & (WSMOD_BLOCKS_ACROSS - 1)) == 0, "the numbers above wrap around by bits");
 
 /// Compares two objects for qsort by their blocks.
@@ -357,7 +358,8 @@ static void find_wholes(WSModStandIn* objects, const size_t count) {
     }
     for (size_t i = 0; i < found; i++) {
         size_t whole = i;
-        while (part_of[whole] != whole) { // each is larger than the last
+        while (part_of[whole] != whole) {
+            // each is larger than the last
             whole = part_of[whole];
         }
         memcpy(objects[large[i]].whole, objects[large[whole]].body.center, sizeof objects[0].whole);

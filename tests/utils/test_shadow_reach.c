@@ -139,7 +139,8 @@ static void test_nothing_lost() {
     for (int i = 0; i < 20000; i++) {
         WSModShadowCamera camera = {.distance_m = 60.0f, .air_distance_m = 140.0f, .air_above = any(-10, 30)};
         memcpy(camera.from_sun, FROM_SUN, sizeof camera.from_sun);
-        for (int side = 0; side < 6; side++) { // a view of 160 m each way, part of it cut off
+        for (int side = 0; side < 6; side++) {
+            // a view of 160 m each way, part of it cut off
             camera.planes[side][side / 2] = side % 2 == 0 ? 1.0f : -1.0f;
             camera.planes[side][3] = -any(0, 160);
         }
@@ -197,7 +198,8 @@ static void test_narrow() {
     for (int side = -1; side <= 1; side += 2) {
         float min[3];
         float max[3];
-        for (int axis = 0; axis < 3; axis++) { // 60 m up and down the light
+        for (int axis = 0; axis < 3; axis++) {
+            // 60 m up and down the light
             min[axis] = at[axis] + (float)side * 60.0f * FROM_SUN[axis] - 0.5f;
             max[axis] = min[axis] + 1.0f;
         }

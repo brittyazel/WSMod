@@ -86,7 +86,9 @@ static const uint8_t SORT_CODE[] = {
         0xc3, // ret
     };
 static constexpr size_t SORT_AT = 4;
+
 enum { WHOLE = 1, IN_JOBS = 2 };
+
 /// Where the two sorts are in g_code.
 static constexpr size_t FAR_LAND_SORT = 0x200;
 static constexpr size_t SQUARES_SORT = 0x280;
@@ -250,38 +252,37 @@ static void update_job_wait([[maybe_unused]] void* job) {
 // the platform
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Where the stand-ins are.
 void* wsmod_game_image_rva_to_ptr(const uint32_t rva, [[maybe_unused]] const size_t length) {
     switch (rva) {
-        case LIMIT_RVA:
-            return g_code + LIMIT_AT;
-        case HANDOFF_RVA:
-            return g_code + 0x100 + HANDOFF_AT;
-        case FAR_LAND_SORT_RVA:
-            return g_code + FAR_LAND_SORT + SORT_AT;
-        case SQUARES_SORT_RVA:
-            return g_code + SQUARES_SORT + SORT_AT;
-        case UPDATE_LOOP_RVA:
-            return (void*)update_loop;
-        case PICK_RVA:
-            return (void*)pick;
-        case RUN_RVA:
-            return (void*)run;
-        case SEMAPHORE_RELEASE_RVA:
-            return (void*)semaphore_release;
-        case SEMAPHORE_WAIT_RVA:
-            return (void*)semaphore_wait;
-        case WSMOD_GAME_LOCK_RVA:
-            return (void*)lock;
-        case WSMOD_GAME_UNLOCK_RVA:
-            return (void*)unlock;
-        case WSMOD_JOB_SYSTEM_POINTER_RVA:
-            return &g_system_pointer;
-        default:
-            return nullptr;
+    case LIMIT_RVA:
+        return g_code + LIMIT_AT;
+    case HANDOFF_RVA:
+        return g_code + 0x100 + HANDOFF_AT;
+    case FAR_LAND_SORT_RVA:
+        return g_code + FAR_LAND_SORT + SORT_AT;
+    case SQUARES_SORT_RVA:
+        return g_code + SQUARES_SORT + SORT_AT;
+    case UPDATE_LOOP_RVA:
+        return (void*)update_loop;
+    case PICK_RVA:
+        return (void*)pick;
+    case RUN_RVA:
+        return (void*)run;
+    case SEMAPHORE_RELEASE_RVA:
+        return (void*)semaphore_release;
+    case SEMAPHORE_WAIT_RVA:
+        return (void*)semaphore_wait;
+    case WSMOD_GAME_LOCK_RVA:
+        return (void*)lock;
+    case WSMOD_GAME_UNLOCK_RVA:
+        return (void*)unlock;
+    case WSMOD_JOB_SYSTEM_POINTER_RVA:
+        return &g_system_pointer;
+    default:
+        return nullptr;
     }
 }
 

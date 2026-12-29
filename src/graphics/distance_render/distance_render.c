@@ -39,8 +39,9 @@
 static constexpr uint64_t LEAST_VIDEO_MEMORY = 5ull << 30;
 
 static WSModFileSwitch g_off_switch;
-static ID3D11DeviceContext* g_context; ///< The first device's; nullptr before, once the game has made another, and
-                                       ///< on a card without the memory: then all is the game's.
+/// The first device's; nullptr before, once the game has made another, and on a card without the memory: then all is
+/// the game's.
+static ID3D11DeviceContext* g_context;
 static bool g_land_known; ///< The far land's code is the build this knows, and all is there to draw it with.
 
 /// Has the haze, the far land, and what stands on it as they are to be from the next frame on.
@@ -98,9 +99,11 @@ static bool has_room(ID3D11DeviceContext* context) {
     const uint64_t memory = wsmod_d3d11_video_memory(context);
     const bool room = memory == 0 || memory >= LEAST_VIDEO_MEMORY;
     wsmod_log("distance_render: the graphics card has %.1f GB of memory of its own%s", (double)memory / a_gb,
-              memory == 0 ? " (it does not say)"
-              : room      ? ""
-                          : ", too little: the distance stays the game's, and lod has nothing to draw on");
+              memory == 0
+                  ? " (it does not say)"
+                  : room
+                  ? ""
+                  : ", too little: the distance stays the game's, and lod has nothing to draw on");
     return room;
 }
 

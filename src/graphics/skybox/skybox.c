@@ -78,7 +78,8 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
         return;
     }
     float hour;
-    if (!world_hour(&hour)) { // the character screen's skies are its own
+    if (!world_hour(&hour)) {
+        // the character screen's skies are its own
         give_back();
         return;
     }

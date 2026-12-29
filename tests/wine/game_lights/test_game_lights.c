@@ -54,8 +54,7 @@ static const float* g_lit; ///< What real_light_scene lights with.
 static const void* const* g_lamp_entry; ///< A lamp it draws before that; nullptr: none.
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// It is the build the hooks know.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unused]] const char* pattern) {
@@ -342,7 +341,8 @@ static float glows_from(const Place to, const Place from, const float in) {
     put(g_worlds[0] + 0x120, skies);
     const float rooms = (to != OUTDOORS ? in : 0.0f) + (from != OUTDOORS ? 1.0f - in : 0.0f);
     float glow = 0.0f;
-    for (size_t place = 3; place-- > 0;) { // the rooms' before the outdoors'
+    for (size_t place = 3; place-- > 0;) {
+        // the rooms' before the outdoors'
         const float here = (place == to ? in : 0.0f) + (place == from ? 1.0f - in : 0.0f);
         const bool outdoors = place == OUTDOORS;
         const float half = 0.5f;

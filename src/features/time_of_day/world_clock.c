@@ -34,8 +34,9 @@ bool wsmod_time_read(const char* text, float* seconds) {
     unsigned hour = 0;
     unsigned minute = 0;
     const bool with_minutes = strchr(word, ':') != nullptr;
-    const int read = with_minutes ? sscanf(word, "%2u:%2u%c", &hour, &minute, &rest)
-                                  : sscanf(word, "%2u%c", &hour, &rest);
+    const int read = with_minutes
+                         ? sscanf(word, "%2u:%2u%c", &hour, &minute, &rest)
+                         : sscanf(word, "%2u%c", &hour, &rest);
     if (read != (with_minutes ? 2 : 1) || hour > 23 || minute > 59) {
         return false;
     }

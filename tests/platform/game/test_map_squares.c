@@ -90,14 +90,14 @@ WSModGameFile wsmod_game_file_open(const uint16_t* name) {
     }
     const int open = atomic_fetch_add(&g_open, 1) + 1;
     int most = atomic_load(&g_most_open);
-    while (open > most && !atomic_compare_exchange_weak(&g_most_open, &most, open)) {
-    }
+    while (open > most && !atomic_compare_exchange_weak(&g_most_open, &most, open)) {}
     atomic_fetch_add(&g_opened, 1);
     const struct timespec time = {.tv_nsec = 300000};
     atomic_fetch_add(&g_holding, 1);
     do {
         (void)thrd_sleep(&time, nullptr);
-    } while (atomic_load(&g_held));
+    }
+    while (atomic_load(&g_held));
     atomic_fetch_sub(&g_holding, 1);
     uint32_t* bytes = malloc(sizeof *bytes);
     *bytes = number;
@@ -112,8 +112,7 @@ void wsmod_game_file_close(const WSModGameFile* file) {
     }
 }
 
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// What a reader makes of a square.
 typedef struct {
@@ -177,7 +176,8 @@ static void put_for(Reader* reader, const size_t place, const WSModSquare square
     uint16_t name[WSMOD_SQUARE_NAME_MAX];
     CHECK(wsmod_square_file_name((const uint16_t*)(g_map + 0x10), (const uint16_t*)(g_map + 0x218), square, name));
     CHECK(made->number == number_of(name));
-    if (reader->there[place]) { // read again
+    if (reader->there[place]) {
+        // read again
         CHECK(g_again && reader == &g_seen[1]);
         atomic_fetch_sub(&reader->made, 1);
         free(reader->there[place]);
@@ -222,7 +222,8 @@ static void wait_for_all() {
         wsmod_map_squares_update(nullptr, g_scene);
         rest(1);
         frames++;
-    } while (!wsmod_map_squares_there().all && frames < 5000);
+    }
+    while (!wsmod_map_squares_there().all && frames < 5000);
     CHECK(frames < 5000);
 }
 
@@ -255,14 +256,16 @@ static void test_squares() {
     wait_for_all();
     check_all();
     CHECK(atomic_load(&g_opened) <= 100);
-    for (int i = 0; i < 40; i++) { // on before all is there
+    for (int i = 0; i < 40; i++) {
+        // on before all is there
         go_to(4000.0f - 700.0f * (float)i, -4000.0f + 300.0f * (float)(i % 5));
         for (int frame = 0; frame < i % 7; frame++) {
             wsmod_map_squares_update(nullptr, g_scene);
             rest(1);
         }
     }
-    for (int i = 0; i < 60; i++) { // another map, while the last one's are read
+    for (int i = 0; i < 60; i++) {
+        // another map, while the last one's are read
         g_map[0x218] ^= 1;
         atomic_fetch_add(&g_now_ms, 200);
         wsmod_map_squares_update(nullptr, g_scene);
@@ -309,7 +312,8 @@ static void test_again(const WSModSquareReader* second) {
     memcpy(first, g_seen[0].there, sizeof first);
     memcpy(old, g_seen[1].there, sizeof old);
     g_again = true;
-    for (int i = 0; i < 12; i++) { // also while it is at it
+    for (int i = 0; i < 12; i++) {
+        // also while it is at it
         wsmod_map_squares_read_again(second);
         wsmod_map_squares_update(nullptr, g_scene);
         CHECK(wsmod_map_squares_there().all && count_second() == before);
@@ -344,7 +348,8 @@ static int frames_for_all(const float east) {
     go_to(east, 5000.0f);
     wsmod_map_squares_update(nullptr, g_scene);
     int still = 0;
-    for (int before = -1; still < 100;) { // nothing was read for a tenth of a second
+    for (int before = -1; still < 100;) {
+        // nothing was read for a tenth of a second
         const int now = atomic_load(&g_seen[0].made) + atomic_load(&g_seen[1].made);
         still = now == before ? still + 1 : 0;
         before = now;
@@ -354,7 +359,8 @@ static int frames_for_all(const float east) {
     do {
         wsmod_map_squares_update(nullptr, g_scene);
         frames++;
-    } while (!wsmod_map_squares_there().all && frames < 1000);
+    }
+    while (!wsmod_map_squares_there().all && frames < 1000);
     check_all();
     return frames;
 }

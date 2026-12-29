@@ -57,8 +57,7 @@ static double replacement_method(void* self, const int a, const double b, void* 
 }
 
 /// The router logs through this; the test needs no log.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Calls a method of the object through its vtable.
 ///

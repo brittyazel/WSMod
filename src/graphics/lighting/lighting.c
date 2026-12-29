@@ -64,21 +64,22 @@ static void frame_lit(ID3D11DeviceContext* c) {
     const uint64_t now_ms = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("lighting: %s", g_off_switch.on
-                      ? "off, the light is the game's (" OFF_SWITCH_PATH " is there)"
-                      : "back on");
+                                      ? "off, the light is the game's (" OFF_SWITCH_PATH " is there)"
+                                      : "back on");
         set_lights();
     }
     if (wsmod_file_switch_changed(&g_room_glow_switch, now_ms)) {
         wsmod_log("lighting: %s", g_room_glow_switch.on
-                      ? "rooms glow as in the game (" ROOM_GLOW_SWITCH_PATH " is there)"
-                      : "less light glows in rooms again");
+                                      ? "rooms glow as in the game (" ROOM_GLOW_SWITCH_PATH " is there)"
+                                      : "less light glows in rooms again");
         set_lights();
     }
     const bool in_world = wsmod_world_player() != nullptr;
     if (in_world != g_in_world) {
         g_in_world = in_world;
-        wsmod_log("lighting: %s", in_world ? "in the world, the lights are shared out anew"
-                                           : "outside the world, the lights are the game's");
+        wsmod_log("lighting: %s", in_world
+                                      ? "in the world, the lights are shared out anew"
+                                      : "outside the world, the lights are the game's");
         set_lights();
     }
     if (g_options.debug_tune && wsmod_lighting_tune(now_ms, &g_options, &g_in_use)) {

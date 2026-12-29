@@ -27,6 +27,7 @@ struct WSModGameSetting {
     int32_t unknown[3];
     float values[LEVELS]; ///< For each level.
 };
+
 static_assert(offsetof(WSModGameSetting, name) == 0x08 && offsetof(WSModGameSetting, highest) == 0x10 &&
     offsetof(WSModGameSetting, values) == 0x20);
 

@@ -33,8 +33,7 @@ static struct {
 /// Needs to be told nothing of the shadow maps, only that the hook is there that turns them.
 ///
 /// @param rendered  Not used.
-static void shadows_start([[maybe_unused]] const bool rendered) {
-}
+static void shadows_start([[maybe_unused]] const bool rendered) {}
 
 /// Has the shadow map's render hooked.
 bool wsmod_sky_light_start() {
@@ -73,7 +72,8 @@ static void raise(const float to_light[3], float raised[3]) {
 
 /// With nothing said it hands over to the game's own, and lets go once that is in full light.
 void wsmod_sky_light_say(const float* to_light, const float seconds) {
-    if (g_games.ended) { // and no sky was moved in the frame after it
+    if (g_games.ended) {
+        // and no sky was moved in the frame after it
         memset(&g_games, 0, sizeof g_games);
     }
     g_games.ended = true;

@@ -210,12 +210,10 @@ static void STDMETHODCALLTYPE get_targets([[maybe_unused]] ID3D11DeviceContext* 
 
 static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
                                            [[maybe_unused]] UINT count,
-                                           [[maybe_unused]] ID3D11ShaderResourceView* const* views) {
-}
+                                           [[maybe_unused]] ID3D11ShaderResourceView* const* views) {}
 
 static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
-                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11Buffer* const* b) {
-}
+                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11Buffer* const* b) {}
 
 static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11SamplerState* const* s) {
@@ -224,31 +222,25 @@ static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext*
 static void STDMETHODCALLTYPE set_pixel_shader([[maybe_unused]] ID3D11DeviceContext* c,
                                                [[maybe_unused]] ID3D11PixelShader* shader,
                                                [[maybe_unused]] ID3D11ClassInstance* const* classes,
-                                               [[maybe_unused]] UINT count) {
-}
+                                               [[maybe_unused]] UINT count) {}
 
 static void STDMETHODCALLTYPE set_vertex_shader([[maybe_unused]] ID3D11DeviceContext* c,
                                                 [[maybe_unused]] ID3D11VertexShader* shader,
                                                 [[maybe_unused]] ID3D11ClassInstance* const* classes,
-                                                [[maybe_unused]] UINT count) {
-}
+                                                [[maybe_unused]] UINT count) {}
 
 static void STDMETHODCALLTYPE set_layout([[maybe_unused]] ID3D11DeviceContext* c,
-                                         [[maybe_unused]] ID3D11InputLayout* layout) {
-}
+                                         [[maybe_unused]] ID3D11InputLayout* layout) {}
 
 static void STDMETHODCALLTYPE set_topology([[maybe_unused]] ID3D11DeviceContext* c,
-                                           [[maybe_unused]] D3D11_PRIMITIVE_TOPOLOGY topology) {
-}
+                                           [[maybe_unused]] D3D11_PRIMITIVE_TOPOLOGY topology) {}
 
 static void STDMETHODCALLTYPE set_raster([[maybe_unused]] ID3D11DeviceContext* c,
-                                         [[maybe_unused]] ID3D11RasterizerState* state) {
-}
+                                         [[maybe_unused]] ID3D11RasterizerState* state) {}
 
 static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* c,
                                         [[maybe_unused]] ID3D11BlendState* state,
-                                        [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {
-}
+                                        [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {}
 
 static void STDMETHODCALLTYPE set_depth_state([[maybe_unused]] ID3D11DeviceContext* c, ID3D11DepthStencilState* state,
                                               const UINT reference) {
@@ -284,8 +276,7 @@ bool wsmod_d3d11_constants_write([[maybe_unused]] ID3D11DeviceContext* c, [[mayb
     return true;
 }
 
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const char* pattern) {
     return true;
@@ -315,8 +306,7 @@ bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
 
 void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* c,
                                  [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen, [[maybe_unused]] UINT width,
-                                 [[maybe_unused]] UINT height) {
-}
+                                 [[maybe_unused]] UINT height) {}
 
 void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* c) {
     draw();
@@ -329,8 +319,7 @@ void wsmod_d3d11_draw([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] 
 
 void wsmod_d3d11_set_targets([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT count,
                              [[maybe_unused]] ID3D11RenderTargetView* const* targets,
-                             [[maybe_unused]] ID3D11DepthStencilView* depth) {
-}
+                             [[maybe_unused]] ID3D11DepthStencilView* depth) {}
 
 HRESULT wsmod_d3d11_create_pixel_shader([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] const void* bytecode,
                                         [[maybe_unused]] SIZE_T size, ID3D11PixelShader** shader) {
@@ -380,12 +369,10 @@ bool wsmod_d3d11_view_is_of(ID3D11View* view, const void* resource) {
 
 void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11DeviceContext1* c1,
                                  [[maybe_unused]] const WSModD3D11PassSlots* slots,
-                                 [[maybe_unused]] WSModD3D11PassState* state) {
-}
+                                 [[maybe_unused]] WSModD3D11PassState* state) {}
 
 void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11DeviceContext1* c1,
-                                    [[maybe_unused]] WSModD3D11PassState* state) {
-}
+                                    [[maybe_unused]] WSModD3D11PassState* state) {}
 
 bool wsmod_d3d11_predication_lift([[maybe_unused]] ID3D11DeviceContext* c,
                                   [[maybe_unused]] WSModD3D11Predication* held) {
@@ -393,15 +380,15 @@ bool wsmod_d3d11_predication_lift([[maybe_unused]] ID3D11DeviceContext* c,
 }
 
 void wsmod_d3d11_predication_restore([[maybe_unused]] ID3D11DeviceContext* c,
-                                     [[maybe_unused]] WSModD3D11Predication* held) {
-}
+                                     [[maybe_unused]] WSModD3D11Predication* held) {}
 
 /// Gives the scene a camera 12 m over the sea that looks east, along it.
 static void set_camera() {
     static constexpr float MIDDLE[3] = {10.0f, WSMOD_SEA_LEVEL_M + 10.0f, 20.0f};
     static constexpr float UP = 2.0f; // the camera over the player
     static constexpr float NEAR_M = 0.1f;
-    const float to_clip[4][4] = { // column by column, as the game has it
+    const float to_clip[4][4] = {
+            // column by column, as the game has it
             {0.0f, 0.0f, 1.0f, 1.0f},
             {0.0f, 2.0f, 0.0f, 0.0f},
             {1.0f, 0.0f, 0.0f, 0.0f},

@@ -83,6 +83,6 @@ void wsmod_request_limit_install() {
         !wsmod_hook_install_api(L"winhttp.dll", "WinHttpOpenRequest", (void*)open_request_detour,
                                 (void**)&g_real_open_request)) {
         wsmod_log("custom_server: the game's web requests have no limit: it may hang as it closes if the server does "
-                  "not answer");
+            "not answer");
     }
 }

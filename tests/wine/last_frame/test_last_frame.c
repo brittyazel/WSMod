@@ -93,8 +93,7 @@ static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext*
 
 /// Not looked at.
 static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
-                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11Buffer* const* b) {
-}
+                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11Buffer* const* b) {}
 
 /// Not looked at.
 static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
@@ -105,8 +104,7 @@ static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext*
 static void STDMETHODCALLTYPE set_shader([[maybe_unused]] ID3D11DeviceContext* c,
                                          [[maybe_unused]] ID3D11PixelShader* shader,
                                          [[maybe_unused]] ID3D11ClassInstance* const* classes,
-                                         [[maybe_unused]] UINT count) {
-}
+                                         [[maybe_unused]] UINT count) {}
 
 /// The light is written whole, not over what is there.
 static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* c, ID3D11BlendState* state,
@@ -127,8 +125,7 @@ bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
 
 void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* c,
                                  [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen, [[maybe_unused]] UINT width,
-                                 [[maybe_unused]] UINT height) {
-}
+                                 [[maybe_unused]] UINT height) {}
 
 void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* c) {
     CHECK(g_saved == 1);

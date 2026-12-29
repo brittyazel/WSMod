@@ -58,6 +58,6 @@ typedef struct {
 /// @param kept    Whether the last map is still there to use.
 /// @return What to do.
 [[nodiscard]] WSModShadowReuseAnswer wsmod_reuse_rule_step(WSModShadowReuse* reuse,
-                                                             const WSModShadowReuseCamera* camera, bool kept);
+                                                           const WSModShadowReuseCamera* camera, bool kept);
 
 #endif

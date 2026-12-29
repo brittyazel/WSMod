@@ -32,8 +32,9 @@ size_t wsmod_kept_sets_lower(const uint8_t* square, const uint32_t sixteenths,
             if (set == nullptr) {
                 continue;
             }
-            const uint32_t most = road ? WSMOD_SQUARE_GAME_SIXTEENTHS
-                                       : wsmod_kept_set_most(*(const uint32_t*)(set + SET_ID));
+            const uint32_t most = road
+                                      ? WSMOD_SQUARE_GAME_SIXTEENTHS
+                                      : wsmod_kept_set_most(*(const uint32_t*)(set + SET_ID));
             if (most >= sixteenths) {
                 continue;
             }

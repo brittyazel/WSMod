@@ -140,11 +140,9 @@ static inline HANDLE CreateThread([[maybe_unused]] const void* security, [[maybe
     return started; // only whether there is one matters
 }
 
-static inline void SetThreadPriority([[maybe_unused]] const HANDLE thread, [[maybe_unused]] const int priority) {
-}
+static inline void SetThreadPriority([[maybe_unused]] const HANDLE thread, [[maybe_unused]] const int priority) {}
 
-static inline void CloseHandle([[maybe_unused]] const HANDLE handle) {
-}
+static inline void CloseHandle([[maybe_unused]] const HANDLE handle) {}
 
 /// Compares two names.
 static inline int wsmod_test_compare_names(const wchar_t* a, const wchar_t* b) {
@@ -154,6 +152,7 @@ static inline int wsmod_test_compare_names(const wchar_t* a, const wchar_t* b) {
     }
     return *a - *b;
 }
+
 #define wcscmp wsmod_test_compare_names // the build machine's has other characters
 
 /// Compares two names whatever the size of their letters.
@@ -177,6 +176,7 @@ static inline void wsmod_test_copy_name(wchar_t* to, const wchar_t* from, const 
         to[i] = 0;
     }
 }
+
 #define wcsncpy wsmod_test_copy_name // the build machine's has other characters
 
 #endif

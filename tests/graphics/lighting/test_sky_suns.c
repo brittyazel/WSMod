@@ -50,6 +50,7 @@ static bool has(const size_t model, const float red) {
 /// Reads memory, but for what is at BAD: as an address that is none does, or one that is not a number a machine takes.
 static constexpr uint64_t BAD = 0xffffffffffffff00;
 static unsigned g_reads;
+
 bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
     g_reads++;
     if (address >= BAD || address < 0x10000) {
@@ -60,8 +61,7 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
 }
 
 /// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// The suns alone get brighter, each time the game has set their colors. One that is not loaded is passed over,
 /// and so is one whose file is not there yet, wherever its pointers lead; it is asked again. Names are not read each

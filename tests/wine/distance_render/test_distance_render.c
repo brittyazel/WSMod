@@ -39,8 +39,7 @@ static bool g_far_land;
 static const uint8_t* g_objects;
 static int g_haze_set; ///< How often the haze was said to be anything.
 
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
     g_listener = listener;
@@ -135,8 +134,7 @@ bool wsmod_land_ground_ready() {
     return g_land_there && !g_paused;
 }
 
-void wsmod_land_ground_say() {
-}
+void wsmod_land_ground_say() {}
 
 bool wsmod_object_list_install() {
     return true;

@@ -92,7 +92,8 @@ static void pack_block(const uint8_t pixels[16][3], uint8_t* block) {
         const uint32_t blue = (p[2] * 31u + 127) / 255;
         ends[i] = (uint16_t)(red << 11 | green << 5 | blue);
     }
-    if (ends[0] < ends[1]) { // the larger first: four colors
+    if (ends[0] < ends[1]) {
+        // the larger first: four colors
         const uint16_t larger = ends[1];
         ends[1] = ends[0];
         ends[0] = larger;

@@ -203,7 +203,8 @@ static void test_broken() {
     const unsigned before = g_unpacked;
     make_file(1024, 1024, 11);
     const size_t whole = g_file_size;
-    for (size_t size = 1; size < 100; size += 3) { // cut in its head
+    for (size_t size = 1; size < 100; size += 3) {
+        // cut in its head
         g_file_size = size;
         CHECK(wsmod_ground_layer_read(7, g_pixels) && pixel_is(5, 5, 10, 20, 30, 8));
     }

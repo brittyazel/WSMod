@@ -38,12 +38,16 @@ static const WSModObjectType TYPES[] = {
         // what else there is of nature: strain, roots, logs, coral, bones, ice. Of cobwebs only the threads would be
         // left. What cannot be made simple has nothing: as pictures some 30 kinds would take the places of plants. Here
         // and below only what is seen from afar, with a view distance of 600 m what is 24 m high: most is small
-        {.ending = MODEL, .folder = u"\\prop\\natural\\", .not_with = u"cobweb", .solid = true, .no_pictures = true,
-         .least_pixels = 60.0f},
+        {
+            .ending = MODEL, .folder = u"\\prop\\natural\\", .not_with = u"cobweb", .solid = true, .no_pictures = true,
+            .least_pixels = 60.0f
+        },
         // what else was built: signs, ships, tents, bridges, water towers. Wind that blows around a tower is there as a
         // model of its own
-        {.ending = MODEL, .folder = u"\\prop\\constructed\\", .not_with = u"effects", .solid = true,
-         .least_pixels = 60.0f},
+        {
+            .ending = MODEL, .folder = u"\\prop\\constructed\\", .not_with = u"effects", .solid = true,
+            .least_pixels = 60.0f
+        },
     };
 
 /// Whether a name has some text in it, small or large letters.

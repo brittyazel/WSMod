@@ -24,7 +24,8 @@ static void add(const void* bytes, const size_t count) {
     CHECK(g_size + count <= sizeof g_file);
     if (bytes) {
         memcpy(g_file + g_size, bytes, count);
-    } else {
+    }
+    else {
         memset(g_file + g_size, 0, count);
     }
     g_size += count;
@@ -74,17 +75,20 @@ static void add_cell(const uint32_t skipped, const uint32_t flags, const uint16_
     add(layers, sizeof layers);
     add(nullptr, flags & 1u << 2 ? 8450 : 0);
     add(nullptr, 64 + 16);
-    for (size_t i = 0; i < 17 * 17; i++) { // BC3: white in the first block of a row, black in the others
+    for (size_t i = 0; i < 17 * 17; i++) {
+        // BC3: white in the first block of a row, black in the others
         const uint8_t block[16] = {[8] = i % 17 == 0 ? 0xff : 0, [9] = i % 17 == 0 ? 0xff : 0};
         add(block, sizeof block);
     }
     add(nullptr, flags & 1u << 16 ? 4096 : 0);
-    for (size_t i = 0; i < 17 * 17; i++) { // BC1: red in the first row, blue below
+    for (size_t i = 0; i < 17 * 17; i++) {
+        // BC1: red in the first row, blue below
         const uint8_t block[8] = {i < 17 ? 0x00 : 0x1f, i < 17 ? 0xf8 : 0x00};
         add(block, sizeof block);
     }
     add(nullptr, flags & 1u << 18 ? 2312 : 0);
-    for (size_t i = 0; i < 17 * 17 && flags & 1u << 19; i++) { // BC1: all of one color
+    for (size_t i = 0; i < 17 * 17 && flags & 1u << 19; i++) {
+        // BC1: all of one color
         const uint8_t block[8] = {0x00, 0x55, 0x40, 0x05};
         add(block, sizeof block);
     }

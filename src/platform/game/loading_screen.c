@@ -46,6 +46,7 @@ typedef struct {
     WSModStillLoading* still;
     bool loading; ///< As of the last frame.
 } Waited;
+
 static Waited g_waited[WSMOD_MOST_WAITED_FOR];
 static size_t g_count;
 static const int64_t* g_first_tick;

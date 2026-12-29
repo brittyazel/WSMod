@@ -58,8 +58,8 @@ bool wsmod_recordable_models_ready() {
 static bool buildings_recordable() {
     if (wsmod_file_switch_changed(&g_buildings_switch, GetTickCount64())) {
         wsmod_log("parallel_draws: the buildings are drawn %s", g_buildings_switch.on
-                                                                        ? "on the main thread"
-                                                                        : "on several threads again");
+                                                                    ? "on the main thread"
+                                                                    : "on several threads again");
     }
     return !g_buildings_switch.on && set_up(BUILDING_GUARD_RVA);
 }
@@ -86,7 +86,7 @@ static bool can_record(const WSModBatch* batch, const bool buildings) {
     if (!g_said_offscreen) {
         g_said_offscreen = true;
         wsmod_log("parallel_draws: a model batch draws into targets of its own (the model draw's offscreen branch): "
-                  "the game draws such a batch on the thread that renders, the others are recorded (logged once)");
+            "the game draws such a batch on the thread that renders, the others are recorded (logged once)");
     }
     return false;
 }

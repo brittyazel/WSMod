@@ -11,6 +11,7 @@
 #include <string.h>
 
 enum { SIDE = WSMOD_BOX_SIDE, BYTES = SIDE * SIDE * 4 };
+
 static uint8_t g_painting[BYTES]; ///< As it was painted.
 static uint8_t g_pixels[BYTES];
 
@@ -45,7 +46,8 @@ static void test_points() {
             {0x3c01, 0x3c01}, {0x9400, 0x9400},
         };
     enum { COUNT = sizeof PLACES / sizeof PLACES[0] };
-    for (size_t k = 0; k < 2; k++) { // across, then down
+    for (size_t k = 0; k < 2; k++) {
+        // across, then down
         uint8_t points[COUNT][WSMOD_BOX_POINT_BYTES];
         memset(points, 0x31, sizeof points); // 0x3131 is well inside
         for (size_t i = 0; i < COUNT; i++) {

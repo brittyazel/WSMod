@@ -18,8 +18,7 @@ static bool g_turned; ///< The map is turned, to g_to_sun.
 static float g_to_sun[3];
 
 /// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// It is the build it knows.
 bool wsmod_scene_view_known() {

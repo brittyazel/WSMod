@@ -356,7 +356,8 @@ static void test_room_for() {
 /// A square's objects are sorted into blocks, each with the room of all that is in it.
 static void test_blocks() {
     WSModStandIn objects[40];
-    for (size_t i = 0; i < 40; i++) { // over the square west and north of the world's middle
+    for (size_t i = 0; i < 40; i++) {
+        // over the square west and north of the world's middle
         const float x = -500.0f + (float)(i * 197 % 490);
         const float z = -500.0f + (float)(i * 311 % 490);
         objects[i] = object_at(x, z, (float)i, i % 2 == 0 ? PICTURE : SIMPLE);

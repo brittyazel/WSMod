@@ -137,6 +137,7 @@ static WSModCharactersListed* g_listed[WSMOD_MAX_SCENE_VIEW_HANDLERS];
 static size_t g_listed_count;
 
 static WSModShadowReuseDecision* g_reuse;
+
 /// What the world's last shadow render left, to put back in a frame that uses its map again (main thread).
 static struct {
     const uint8_t* scene; ///< nullptr: there is none.
@@ -146,6 +147,7 @@ static struct {
 
 static WSModShadowAroundRender g_around;
 static bool g_has_around;
+
 /// While what is around a point is rendered (main thread): what the light's view is narrowed to.
 static struct {
     bool on;
@@ -615,7 +617,7 @@ bool wsmod_scene_view_reuse_shadows(WSModShadowReuseDecision* decision) {
 /// @return True if the hook is in place.
 static bool hook_list_props() {
     return g_real_list_props || (wsmod_game_image_matches(LIST_PROPS_RVA, LIST_PROPS_BYTES, sizeof LIST_PROPS_BYTES) &&
-                                 hook_once(LIST_PROPS_RVA, (void*)list_props_detour, (void**)&g_real_list_props));
+        hook_once(LIST_PROPS_RVA, (void*)list_props_detour, (void**)&g_real_list_props));
 }
 
 /// Hooks the listing, then keeps the function.

@@ -116,7 +116,7 @@ static void test_custom_server_options() {
             "realm_data_center_id = abc\n", "realm_data_center_id = 99999\n",
             "realm_data_center_id = 000000000000009\n",
             "realm_data_center_id = +5\n", "realm_data_center_id = -1\n", "bogus = 1\n",
-            "custom_args = /auth caf\xc3\xa9\n","args = /auth x\n", "supply_arguments = yes\n", "enabeld = no\n",
+            "custom_args = /auth caf\xc3\xa9\n", "args = /auth x\n", "supply_arguments = yes\n", "enabeld = no\n",
             "banners = a.example/banners/\n", "banners = https://a.example/\n", "banners = http://\n",
             "banners = http://a b/\n", "banners = None\n", "crash_reports = https://a.example/\n",
             "crash_reports = http:///errors.php\n", "website = ftp://a.example/\n", "website = a.example\n",

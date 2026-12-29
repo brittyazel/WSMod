@@ -28,6 +28,7 @@ static const uint32_t CODE[] = {
     };
 static constexpr size_t SQUARE = 7; ///< Where the square is.
 static constexpr size_t ROOT = 14;
+
 enum { TOKENS = sizeof CODE / sizeof CODE[0], HEAD = 32 + 2 * 4, SIZE = HEAD + 8 + TOKENS * 4 + 8 + 12 };
 
 static uint8_t g_shader[SIZE];

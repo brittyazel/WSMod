@@ -73,7 +73,7 @@ bool wsmod_distance_poses_install(const bool counting) {
     }
     if (!known) {
         wsmod_log("pose_cull: the character update's code is not the build this knows; poses are still worked out "
-                  "to tell how far characters are");
+            "to tell how far characters are");
         return false;
     }
     (void)wsmod_file_switch_init(&g_off_switch, "wsmod\\skip_distance_poses_off");

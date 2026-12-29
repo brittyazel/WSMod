@@ -32,15 +32,16 @@ typedef enum {
 
 /// One run of the passes.
 typedef struct {
-    ID3D11ShaderResourceView* depth; ///< The scene's depth, to work the occlusion out from; nullptr: what was worked
-                                     ///< out last is used. With it, only at a lighting draw that reads the hardware
-                                     ///< depth: the camera is in the b0 it has bound.
+    /// The scene's depth, to work the occlusion out from; nullptr: what was worked out last is used. With it, only at a
+    /// lighting draw that reads the hardware depth: the camera is in the b0 it has bound.
+    ID3D11ShaderResourceView* depth;
     ID3D11ShaderResourceView* normals; ///< With `depth`: the G-buffer's normals.
     WSModOcclusionUse use;
     ID3D11RenderTargetView* out; ///< The last pass's target.
     ID3D11ShaderResourceView* before; ///< With WSMOD_OCCLUSION_OVER_ADDED_LIGHT: the target from before the light.
-    bool plants; ///< Only the grass and shrubs of this round show: they are darkened less, and the alpha, which
-                 ///< holds how far each has faded out, is not to darken them.
+    /// Only the grass and shrubs of this round show: they are darkened less, and the alpha, which holds how far each
+    /// has faded out, is not to darken them.
+    bool plants;
 } WSModOcclusionRun;
 
 /// Call once the game has its device; nothing is made yet.

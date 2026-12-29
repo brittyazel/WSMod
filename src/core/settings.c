@@ -359,8 +359,9 @@ static char* update_file(SettingsFile* file, const char* path, char* read, MakeT
     }
     if (!kept) {
         // used as it is, what is no setting any more could keep the game from starting
-        wsmod_log("settings: %s is from %s and could not be kept as a backup, so it stays; what it sets is used as if it "
-                  "were from %s", file->relative, made_by, WSMOD_VERSION);
+        wsmod_log(
+            "settings: %s is from %s and could not be kept as a backup, so it stays; what it sets is used as if it "
+            "were from %s", file->relative, made_by, WSMOD_VERSION);
         return text;
     }
     if (!wsmod_files_create_text(path, text)) {

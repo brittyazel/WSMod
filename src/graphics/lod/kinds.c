@@ -415,7 +415,8 @@ void wsmod_kinds_frame(const float pixels_a_meter) {
         any = true;
         set_finished(kind, turn, finish(kind, made));
         wsmod_model_kind_free(made);
-    } while (wsmod_clock_ms(wsmod_clock_ticks() - begun) < share_ms);
+    }
+    while (wsmod_clock_ms(wsmod_clock_ticks() - begun) < share_ms);
     if (any) {
         wsmod_map_squares_more(); // there is room for more
     }

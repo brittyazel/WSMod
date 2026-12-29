@@ -91,8 +91,10 @@ int main() {
     CHECK(given(0, 20.0f) != 20.0f && wsmod_day_clock_day() == 0.0f);
     wsmod_day_clock_stretch(false);
     CHECK(given(0, 20.0f) == 20.0f && wsmod_day_clock_day() == 1.0f);
-    static const float games_days[10][2] = {{0, 0}, {2, 0}, {2.5f, 0.5f}, {3, 1}, {5, 1}, {12, 1}, {18, 1}, {21, 1},
-                                            {21.5f, 0.5f}, {22, 0}};
+    static const float games_days[10][2] = {
+            {0, 0}, {2, 0}, {2.5f, 0.5f}, {3, 1}, {5, 1}, {12, 1}, {18, 1}, {21, 1},
+            {21.5f, 0.5f}, {22, 0}
+        };
     for (size_t i = 0; i < 10; i++) {
         CHECK(given(0, games_days[i][0]) == games_days[i][0]);
         CHECK(near(wsmod_day_clock_day(), games_days[i][1], 0.01f));

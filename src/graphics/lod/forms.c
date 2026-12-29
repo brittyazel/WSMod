@@ -28,37 +28,37 @@ static_assert(FINEST_SHAPES + WSMOD_FINEST_KINDS * WSMOD_FINEST_PARTS == WSMOD_S
 
 const WSModFormRoom WSMOD_FORM_ROOMS[WSMOD_FORMS] = {
         [WSMOD_FORM_SIMPLE] = {
-                .name = "simple shapes", .solid = true, .kinds = WSMOD_SIMPLE_KINDS, .slots = 1,
-                .first_kind = FIRST_SIMPLE, .first_slot = 0, .coarser = WSMOD_FORMS,
-            },
+            .name = "simple shapes", .solid = true, .kinds = WSMOD_SIMPLE_KINDS, .slots = 1,
+            .first_kind = FIRST_SIMPLE, .first_slot = 0, .coarser = WSMOD_FORMS,
+        },
         [WSMOD_FORM_FINE] = {
-                .name = "fine shapes", .solid = true, .kinds = WSMOD_FINE_KINDS, .slots = WSMOD_FINE_PARTS,
-                .kept = 200, .first_kind = FIRST_FINE, .first_slot = FINE_SHAPES, .coarser = WSMOD_FORM_SIMPLE,
-            },
+            .name = "fine shapes", .solid = true, .kinds = WSMOD_FINE_KINDS, .slots = WSMOD_FINE_PARTS,
+            .kept = 200, .first_kind = FIRST_FINE, .first_slot = FINE_SHAPES, .coarser = WSMOD_FORM_SIMPLE,
+        },
         [WSMOD_FORM_FINEST] = {
-                .name = "finest shapes", .solid = true, .kinds = WSMOD_FINEST_KINDS, .slots = WSMOD_FINEST_PARTS,
-                .kept = 8, .first_kind = FIRST_FINEST, .first_slot = FINEST_SHAPES, .coarser = WSMOD_FORM_FINE,
-            },
+            .name = "finest shapes", .solid = true, .kinds = WSMOD_FINEST_KINDS, .slots = WSMOD_FINEST_PARTS,
+            .kept = 8, .first_kind = FIRST_FINEST, .first_slot = FINEST_SHAPES, .coarser = WSMOD_FORM_FINE,
+        },
         [WSMOD_FORM_SMALL] = {
-                .name = "small pictures", .kinds = WSMOD_SMALL_KINDS, .across = 1, .slots = 1,
-                .first_kind = FIRST_SMALL, .first_slot = WSMOD_PICTURES, .coarser = WSMOD_FORMS,
-            },
+            .name = "small pictures", .kinds = WSMOD_SMALL_KINDS, .across = 1, .slots = 1,
+            .first_kind = FIRST_SMALL, .first_slot = WSMOD_PICTURES, .coarser = WSMOD_FORMS,
+        },
         [WSMOD_FORM_PICTURE] = {
-                .name = "pictures", .kinds = WSMOD_PICTURE_KINDS, .across = 1, .slots = 1, .first_kind = 0,
-                .first_slot = 0, .coarser = WSMOD_FORM_SMALL,
-            },
+            .name = "pictures", .kinds = WSMOD_PICTURE_KINDS, .across = 1, .slots = 1, .first_kind = 0,
+            .first_slot = 0, .coarser = WSMOD_FORM_SMALL,
+        },
         [WSMOD_FORM_LARGE] = {
-                .name = "large pictures", .kinds = WSMOD_LARGE_KINDS, .across = WSMOD_FINE_ACROSS,
-                .slots = LARGE_SLOTS, .first_kind = FIRST_LARGE, .first_slot = WSMOD_PICTURE_KINDS,
-                .coarser = WSMOD_FORM_PICTURE,
-            },
+            .name = "large pictures", .kinds = WSMOD_LARGE_KINDS, .across = WSMOD_FINE_ACROSS,
+            .slots = LARGE_SLOTS, .first_kind = FIRST_LARGE, .first_slot = WSMOD_PICTURE_KINDS,
+            .coarser = WSMOD_FORM_PICTURE,
+        },
     };
 
 /// By the ranges.
 WSModForm wsmod_form_of_kind(const uint32_t kind) {
     WSModForm form = 0;
     while (form + 1 < WSMOD_FORMS && !(kind >= WSMOD_FORM_ROOMS[form].first_kind &&
-                                       kind < WSMOD_FORM_ROOMS[form].first_kind + WSMOD_FORM_ROOMS[form].kinds)) {
+        kind < WSMOD_FORM_ROOMS[form].first_kind + WSMOD_FORM_ROOMS[form].kinds)) {
         form++;
     }
     return form;

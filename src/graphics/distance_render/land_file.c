@@ -70,7 +70,8 @@ static void read_picture(const uint8_t* blocks, const size_t stride, const size_
         for (size_t x = 0; x < CELL_PIXELS / 2; x++) {
             uint8_t rgb[16][3];
             wsmod_bc1_unpack(blocks + (y * BLOCKS_ACROSS + x) * stride, four, rgb);
-            for (size_t i = 0; i < 4; i++) { // each 2 x 2 of the block's 4 x 4 become one
+            for (size_t i = 0; i < 4; i++) {
+                // each 2 x 2 of the block's 4 x 4 become one
                 const size_t corner = i / 2 * 8 + i % 2 * 2;
                 uint8_t* pixel = out[top + y * 2 + i / 2][left + x * 2 + i % 2];
                 for (size_t c = 0; c < 3; c++) {
@@ -143,7 +144,8 @@ static void read_cell(const uint8_t* record, const size_t size, const size_t cel
     if (!parts[LAYERS_PART]) {
         return;
     }
-    if (parts[HEIGHTS_PART]) { // else it stays flat
+    if (parts[HEIGHTS_PART]) {
+        // else it stays flat
         read_heights(parts[HEIGHTS_PART], cell, out);
     }
     memcpy(out->layers[cell], parts[LAYERS_PART], sizeof out->layers[cell]);

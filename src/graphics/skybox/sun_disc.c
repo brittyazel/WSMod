@@ -75,7 +75,8 @@ void wsmod_sun_discs_measure(const uint8_t* scene) {
             own[axis] = to_disc[0] * axes[axis][0] + to_disc[1] * axes[axis][1] + to_disc[2] * axes[axis][2];
         }
         const float squared = own[0] * own[0] + own[1] * own[1] + own[2] * own[2];
-        if (squared > 0.98f && squared < 1.02f) { // its axes are unit vectors: it has been placed
+        if (squared > 0.98f && squared < 1.02f) {
+            // its axes are unit vectors: it has been placed
             memcpy(sun->own, own, sizeof own);
             sun->measured = true;
         }

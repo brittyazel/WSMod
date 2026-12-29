@@ -20,6 +20,7 @@ typedef struct {
     uint32_t unused;
     int64_t from; ///< When it began: the performance counter's ticks since WSMOD_FIRST_TICK_RVA's.
 } WSModGameTimeLimit;
+
 static_assert(sizeof(WSModGameTimeLimit) == 16 && offsetof(WSModGameTimeLimit, from) == 8, "the game's time limit");
 
 /// FUN_14001c520: tells how much is left of a time limit. One that has run out it sets to 0 ms.

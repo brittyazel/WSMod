@@ -28,8 +28,7 @@ static unsigned g_drawn; ///< Calls of the game's own function.
 static uint8_t g_scene[16];
 
 /// Logs nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// As g_known says.
 bool wsmod_game_image_matches([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const void* bytes,

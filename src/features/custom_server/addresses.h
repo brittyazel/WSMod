@@ -22,7 +22,8 @@ constexpr size_t WSMOD_SERVER_ADDRESS_SIZE = 512;
 
 /// The addresses the game is given.
 typedef struct {
-    char auth[WSMOD_SERVER_ADDRESS_SIZE]; ///< The login server's name, without a port, for the log; empty if there is none to tell.
+    /// The login server's name, without a port, for the log; empty if there is none to tell.
+    char auth[WSMOD_SERVER_ADDRESS_SIZE];
     char banners[WSMOD_SERVER_ADDRESS_SIZE]; ///< The folder of the banners, with its last /; empty: none are asked for.
     char crash_reports[WSMOD_SERVER_ADDRESS_SIZE]; ///< Where crash reports are sent; empty: nowhere.
     char website[WSMOD_SERVER_ADDRESS_SIZE]; ///< What the buttons open; empty: nothing.

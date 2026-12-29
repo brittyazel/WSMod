@@ -97,8 +97,9 @@ static ID3D11PixelShader* detail_for_draw(ID3D11DeviceContext* c, WSModD3D11Mark
         return nullptr;
     }
     ID3D11DeviceChild* shader = (ID3D11DeviceChild*)bound;
-    IUnknown* detail = cache != nullptr ? wsmod_d3d11_mark_interface_cached(cache, shader, &DETAIL_GUID)
-                                        : wsmod_d3d11_mark_interface(shader, &DETAIL_GUID);
+    IUnknown* detail = cache != nullptr
+                           ? wsmod_d3d11_mark_interface_cached(cache, shader, &DETAIL_GUID)
+                           : wsmod_d3d11_mark_interface(shader, &DETAIL_GUID);
     WSMOD_RELEASE(bound); // the context keeps it
     return (ID3D11PixelShader*)detail;
 }

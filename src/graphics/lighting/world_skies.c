@@ -37,6 +37,7 @@ static struct {
     float glow_from; ///< From what light on things glow outdoors.
     float painted; ///< How much of what is seen of the sky are those with a painting.
 } g_frame;
+
 /// From what light on things glowed outdoors in the last frame; 0: not known yet.
 static float g_outdoors_glow;
 
@@ -93,8 +94,9 @@ static void dim_glow(uint8_t* sky) {
     static bool said;
     if (!said) {
         said = true;
-        wsmod_log("lighting: the camera is in a room where more light glows than outdoors, where it does from %.0f%% of "
-                  "white on: here too now", (double)g_outdoors_glow * 100.0);
+        wsmod_log(
+            "lighting: the camera is in a room where more light glows than outdoors, where it does from %.0f%% of "
+            "white on: here too now", (double)g_outdoors_glow * 100.0);
     }
 }
 

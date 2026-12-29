@@ -72,7 +72,8 @@ void wsmod_hook_list_add([[maybe_unused]] WSModHookList* list, const uint32_t rv
     if (rva == 0x1b5b50) {
         g_open = (OpenGameFile*)detour;
         *original = (void*)real_open;
-    } else {
+    }
+    else {
         CHECK(rva == 0x1b58d0);
         g_exists = (GameFileExists*)detour;
         *original = (void*)real_exists;

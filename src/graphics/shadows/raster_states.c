@@ -15,6 +15,7 @@ static struct {
     WSModRasterChange change;
     ID3D11RasterizerState* ours;
 } g_states[STATES];
+
 static size_t g_next; ///< The entry the next one made takes.
 static SRWLOCK g_lock = SRWLOCK_INIT;
 

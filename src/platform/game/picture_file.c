@@ -59,6 +59,7 @@ typedef struct {
     uint8_t rest[4];
     uint32_t lengths[]; ///< How many bytes each size is, the smallest first.
 } PictureHead;
+
 static_assert(offsetof(PictureHead, planes) == 40 && offsetof(PictureHead, lengths) == 56);
 static constexpr uint32_t MARK = 0x00474658; // "XFG", backward
 static constexpr uint32_t PLAIN_FORMAT = 0;

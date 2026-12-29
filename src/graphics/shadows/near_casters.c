@@ -128,7 +128,8 @@ static void note_flyers() {
 /// The characters' first: those wholly in their map are out of the pass then, and are not noted as flying.
 void wsmod_near_casters_take(uint8_t* const* head, const uint32_t mask, const bool around) {
     const void* draw = wsmod_game_image_rva_to_ptr(WSMOD_MODEL_DRAW_RVA, 1);
-    if (around || g_items.model_count > 0) { // (around the player, for the renderer the scenery is drawn by too)
+    if (around || g_items.model_count > 0) {
+        // (around the player, for the renderer the scenery is drawn by too)
         wsmod_pass_items_take(&g_items, head, mask, draw);
     }
     if (g_flyers.model_count > 0) {

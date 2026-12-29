@@ -44,8 +44,8 @@ bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const fl
     const double across = fmax(hypot((double)to_clip[0][0], (double)to_clip[2][0]),
                                hypot((double)to_clip[0][1], (double)to_clip[2][1]));
     const double deep = sqrt((double)to_clip[0][2] * (double)to_clip[0][2] +
-                             (double)to_clip[1][2] * (double)to_clip[1][2] +
-                             (double)to_clip[2][2] * (double)to_clip[2][2]);
+        (double)to_clip[1][2] * (double)to_clip[1][2] +
+        (double)to_clip[2][2] * (double)to_clip[2][2]);
     const bool usable = size_m > 0.0f && above_m > 0.0f && below_m > 0.0f && texels > 0;
     if (!no_perspective || !(across > 0.0) || !(deep > 0.0) || !usable) {
         return false;

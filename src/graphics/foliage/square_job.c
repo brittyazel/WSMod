@@ -145,7 +145,7 @@ bool wsmod_square_job_start() {
         !wsmod_hook_install(RESIZE_POINTS_RVA, (void*)resize_points_detour, (void**)&g_real_resize_points) ||
         !wsmod_hook_install(START_SQUARE_RVA, (void*)start_square_detour, (void**)&g_real_start_square)) {
         wsmod_log("foliage: the job that grows a square's plants cannot be hooked: the density stays the game's, and "
-                  "so does how the plants stand");
+            "so does how the plants stand");
         return false;
     }
     return true;

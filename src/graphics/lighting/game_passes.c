@@ -24,8 +24,9 @@ static constexpr GUID PASS_GUID = {
     };
 
 static_assert(WSMOD_PASS_WORLD == (int)WSMOD_PICTURE_WORLD &&
-    WSMOD_PASS_WORLD_GRADED == (int)WSMOD_PICTURE_WORLD_GRADED && WSMOD_PASS_BLOOM == (int)WSMOD_PICTURE_BLOOM,
-    "the first three are game/picture_shaders' own");
+              WSMOD_PASS_WORLD_GRADED == (int)WSMOD_PICTURE_WORLD_GRADED &&
+              WSMOD_PASS_BLOOM == (int)WSMOD_PICTURE_BLOOM,
+              "the first three are game/picture_shaders' own");
 
 /// The game's shader of a pass, and ours.
 typedef struct {
@@ -33,6 +34,7 @@ typedef struct {
     const void* bytecode;
     SIZE_T size;
 } PassShader;
+
 static const PassShader SHADERS[WSMOD_PASSES] = {
         [WSMOD_PASS_WORLD] = {"WorldPS#0", lighting_world_ps, sizeof lighting_world_ps},
         [WSMOD_PASS_WORLD_GRADED] = {"WorldPS#1", lighting_world_graded_ps, sizeof lighting_world_graded_ps},

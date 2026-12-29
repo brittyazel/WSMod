@@ -11,6 +11,7 @@
 #include <string.h>
 
 enum { PAGE = 4096, PAGES = 3 };
+
 alignas(PAGE) static uint8_t g_memory[PAGES * PAGE];
 static int g_there; ///< How many of the pages, from the first on, can be read.
 static int g_reads;

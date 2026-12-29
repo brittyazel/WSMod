@@ -72,7 +72,8 @@ static void test_sun_facts() {
     static constexpr unsigned STEPS = 20000;
     for (unsigned color = 0; color < 3; color++) {
         double sum = 0.0;
-        for (unsigned i = 0; i < STEPS; i++) { // evenly over the sphere: a golden-angle spiral
+        for (unsigned i = 0; i < STEPS; i++) {
+            // evenly over the sphere: a golden-angle spiral
             const double z = 1.0 - (2.0 * i + 1.0) / STEPS;
             const double around = sqrt(1.0 - z * z);
             const double angle = 2.399963229728653 * i;

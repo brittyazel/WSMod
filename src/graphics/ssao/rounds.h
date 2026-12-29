@@ -35,8 +35,8 @@
 
 /// What ssao.c knows about one of the game's draws.
 typedef struct {
-    WSModLightingShader shader; // role WSMOD_LIGHTING_NONE for a draw that is not lighting; only the next two are read
-                                // then
+    // role WSMOD_LIGHTING_NONE for a draw that is not lighting; only the next two are read then
+    WSModLightingShader shader;
     bool leaves_target; // it cannot change its render target's color (no pixel shader, or the color not written)
     uintptr_t target; // the first render target, as an identity only (0: none)
     unsigned target_width; // its size

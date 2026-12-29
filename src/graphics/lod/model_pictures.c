@@ -274,8 +274,10 @@ static void draw_side(const Part* part, const size_t side, const WSModModelShape
         PictureConstants constants = {
                 .toward = {cosf(angle), 0.0f, sinf(angle)},
                 .reach = {shape->low, shape->high - shape->low, shape->wide},
-                .part = {(float)part->across, (float)part->across - 1.0f - 2.0f * (float)part->column,
-                         2.0f * (float)part->row - (float)part->across + 1.0f},
+                .part = {
+                    (float)part->across, (float)part->across - 1.0f - 2.0f * (float)part->column,
+                    2.0f * (float)part->row - (float)part->across + 1.0f
+                },
             };
         for (size_t i = 0; i < WSMOD_MODEL_LAYERS; i++) {
             constants.holes[i] = shape->parts[k].layers[i].holes ? 1.0f : 0.0f;

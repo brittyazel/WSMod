@@ -398,8 +398,9 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     }
     report->forked = wsmod_clock_ticks();
 
-    const bool all_finished = streamed ? play_back_as_recorded(immediate, recorders, report)
-                                       : record_then_play_back(immediate, recorders, report);
+    const bool all_finished = streamed
+                                  ? play_back_as_recorded(immediate, recorders, report)
+                                  : record_then_play_back(immediate, recorders, report);
     wsmod_d3d11_state_clear(g_state); // each deferred context holds its own references now
 
     uint32_t growth[WSMOD_RENDERER_COUNTS] = {};

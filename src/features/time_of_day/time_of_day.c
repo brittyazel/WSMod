@@ -47,9 +47,11 @@ static void use_file() {
     if (g_wanted) {
         const unsigned minutes = (unsigned)g_seconds / 60;
         wsmod_log("time_of_day: the world's clock stands at %02u:%02u", minutes / 60, minutes % 60);
-    } else {
-        wsmod_log("time_of_day: %s", text[0] ? FILE_PATH " not understood (day, night, 22, or 22:30): the clock runs"
-                                             : "the clock runs");
+    }
+    else {
+        wsmod_log("time_of_day: %s", text[0]
+                                         ? FILE_PATH " not understood (day, night, 22, or 22:30): the clock runs"
+                                         : "the clock runs");
     }
 }
 
@@ -72,10 +74,12 @@ static void before_present([[maybe_unused]] IDXGISwapChain* swap_chain) {
     uint8_t* clock = world + WSMOD_WORLD_CLOCK;
     if (g_wanted) {
         const float passed = (float)(now_ms - g_started_ms) / 1000.0f;
-        const float seconds = g_day_seconds > 0.0f ? wsmod_running_day_time(g_seconds, g_day_seconds, passed)
-                                                   : g_seconds;
+        const float seconds = g_day_seconds > 0.0f
+                                  ? wsmod_running_day_time(g_seconds, g_day_seconds, passed)
+                                  : g_seconds;
         wsmod_world_clock_hold(&g_clock, clock, seconds);
-    } else {
+    }
+    else {
         wsmod_world_clock_release(&g_clock, clock);
     }
 }

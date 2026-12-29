@@ -121,7 +121,7 @@ static UINT put(ID3D11DeviceContext* context, const Form* form, const void* draw
                 const size_t count) {
     D3D11_MAPPED_SUBRESOURCE mapped;
     if (count == 0 || FAILED(ID3D11DeviceContext_Map(context, (ID3D11Resource*)form->drawn, 0,
-                                                     D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+        D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
         return 0;
     }
     memcpy(mapped.pData, drawn, count * size);

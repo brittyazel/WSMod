@@ -41,8 +41,9 @@ static WSModFoliageOptions g_options;
 /// @return What the game's returned.
 static uint64_t update_area_detour(uint8_t* scene) {
     const uint64_t now_ms = GetTickCount64();
-    const uint32_t density_percent = g_options.debug_tune ? wsmod_density_tune(now_ms, g_options.density_percent)
-                                                          : g_options.density_percent;
+    const uint32_t density_percent = g_options.debug_tune
+                                         ? wsmod_density_tune(now_ms, g_options.density_percent)
+                                         : g_options.density_percent;
     wsmod_square_limits_frame(scene, now_ms, density_percent);
     wsmod_placed_plants_frame();
     wsmod_wall_guard_frame(now_ms, g_options.debug_log_squares);

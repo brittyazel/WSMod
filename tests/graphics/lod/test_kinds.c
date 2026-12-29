@@ -191,8 +191,7 @@ void wsmod_simple_shapes_put(const size_t first, const WSModSimpleShape* shapes,
     if (g_comes_now) {
         g_comes_now = false;
         take(&g_came, TREES + 1);
-        while (wsmod_kinds_go_on()) {
-        }
+        while (wsmod_kinds_go_on()) {}
     }
     float high = 0.0f;
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES * 3; i++) {
@@ -204,8 +203,7 @@ void wsmod_simple_shapes_put(const size_t first, const WSModSimpleShape* shapes,
 }
 
 /// The helpers do not wait for it here: they look for something to do every now and then.
-void wsmod_map_squares_more() {
-}
+void wsmod_map_squares_more() {}
 
 int64_t wsmod_clock_ticks() {
     struct timespec now;
@@ -217,8 +215,7 @@ double wsmod_clock_ms(const int64_t ticks) {
     return (double)ticks / 1e6;
 }
 
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Makes a model's name.
 static void make_name(const uint32_t model, uint16_t name[8]) {
@@ -262,7 +259,8 @@ static void pass_number_on() {
         leave(last);
         take(last, WSMOD_SMALL_KINDS + i % (TREES - WSMOD_SMALL_KINDS));
         CHECK(last->kind == kind);
-        for (uint32_t k = 0; k < i % 11; k++) { // from none to longer than it takes to be drawn
+        for (uint32_t k = 0; k < i % 11; k++) {
+            // from none to longer than it takes to be drawn
             rest();
         }
         if (i % 5 == 4) {
@@ -362,8 +360,7 @@ static void draw_frame() {
 static void test_comes_while_drawn() {
     Object first;
     take(&first, TREES);
-    while (wsmod_kinds_go_on()) {
-    }
+    while (wsmod_kinds_go_on()) {}
     const struct timespec time = {.tv_nsec = 200000000}; // a frame that took long has time for more than one
     (void)thrd_sleep(&time, nullptr);
     g_comes_now = true;

@@ -35,7 +35,8 @@ static void server_of(const wchar_t* line, char* out) {
     }
     out[used] = '\0';
     for (size_t i = used + 1; i < length; i++) {
-        if (word[i] < L'0' || word[i] > L'9') { // not a port
+        if (word[i] < L'0' || word[i] > L'9') {
+            // not a port
             out[0] = '\0';
             return;
         }

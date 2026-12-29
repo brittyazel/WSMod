@@ -192,7 +192,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     g_field_of_view = wsmod_game_setting(FIELD_OF_VIEW_RVA, u"camera.fovY");
     if (!g_view_distance || !g_field_of_view) {
         wsmod_log("lod: the game's settings are not where this knows them: stand-ins are made for a view distance of "
-                  "600 m");
+            "600 m");
     }
     // as many of WSMod's threads as the other features have: one less than counted, for the main thread
     const uint32_t threads = wsmod_job_system_threads(true, 0, wsmod_process_logical_cpus());

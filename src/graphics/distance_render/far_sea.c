@@ -89,7 +89,8 @@ static void update_shares(const WSModSeaMap* map, const bool settled) {
     if (!pending && (!waves || memcmp(kinds, waves->kinds, sizeof kinds) == 0)) {
         return;
     }
-    if (waves) { // else those of before, or by their places alone
+    if (waves) {
+        // else those of before, or by their places alone
         memcpy(kinds, waves->kinds, sizeof kinds);
     }
     pending = false;
@@ -139,8 +140,9 @@ static void say(const bool drawn) {
     static bool said[2];
     if (!said[drawn]) {
         said[drawn] = true;
-        wsmod_log("distance_render: %s", drawn ? "the sea goes on behind the view distance"
-                                               : "the sea could not be drawn behind the view distance in a picture");
+        wsmod_log("distance_render: %s", drawn
+                                             ? "the sea goes on behind the view distance"
+                                             : "the sea could not be drawn behind the view distance in a picture");
     }
 }
 

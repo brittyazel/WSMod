@@ -21,8 +21,7 @@ static int g_step; ///< Counts what happens, to see the order.
 static int g_told_at;
 static int g_done_at;
 
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 bool wsmod_game_image_matches_pattern(const uint32_t rva, [[maybe_unused]] const char* pattern) {
     CHECK(rva == 0x12c10 || rva == 0x8490);

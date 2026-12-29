@@ -25,6 +25,7 @@ typedef struct {
     float color[3]; ///< Red, green, and blue; 0.5 leaves the texture as it is.
     float shares[WSMOD_MODEL_LAYERS]; ///< How much there is of each layer; together 1.
 } WSModModelPoint;
+
 static_assert(sizeof(WSModModelPoint) == WSMOD_MODEL_POINT_ROWS * 4 * sizeof(float));
 
 /// A layer of a material.

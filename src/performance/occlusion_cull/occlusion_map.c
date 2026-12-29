@@ -208,8 +208,9 @@ static void land_row(const WSModOcclusionGrid* grid, const Move* move, const flo
         const uint32_t column = next + 4 <= width ? next : width - 4; // (one landed twice changes nothing)
         const __m128 first_two = _mm_loadu_ps(pairs + (size_t)column * 2);
         const __m128 last_two = _mm_loadu_ps(pairs + (size_t)column * 2 + 4);
-        const __m128 depth = farther_is_larger ? _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(3, 1, 3, 1))
-                                               : _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(2, 0, 2, 0));
+        const __m128 depth = farther_is_larger
+                                 ? _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(3, 1, 3, 1))
+                                 : _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(2, 0, 2, 0));
         const __m128 meters = _mm_div_ps(scale, _mm_sub_ps(_mm_sub_ps(depth, camera), camera_rest));
         const __m128 screen_x = _mm_loadu_ps(middles + column);
         __m128 clip[3]; // x, y, w
@@ -395,7 +396,7 @@ bool wsmod_occlusion_map_build(WSModOcclusionMap* map, const WSModOcclusionGrid*
     }
     // the picture ends in the last column and row
     if (!(grid->picture_width > (float)(width - 1) && grid->picture_width <= (float)width &&
-          grid->picture_height > (float)(height - 1) && grid->picture_height <= (float)height)) {
+        grid->picture_height > (float)(height - 1) && grid->picture_height <= (float)height)) {
         return false;
     }
     Move move;

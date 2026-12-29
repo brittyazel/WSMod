@@ -102,8 +102,9 @@ static void world_lit() {
             ID3D11DeviceContext_GetDevice(g_context, &device);
             const bool made = view.Format != DXGI_FORMAT_UNKNOWN &&
                 SUCCEEDED(ID3D11Device_CreateShaderResourceView(device, (ID3D11Resource*)depth, &view, &g_depth));
-            wsmod_log("cmaa2: %s", made ? "the last frame is followed by the world's depth"
-                                        : "the world's depth cannot be read: each frame stays by itself");
+            wsmod_log("cmaa2: %s", made
+                                       ? "the last frame is followed by the world's depth"
+                                       : "the world's depth cannot be read: each frame stays by itself");
             WSMOD_RELEASE(device);
         }
         g_seen = wsmod_seen_from(scene);

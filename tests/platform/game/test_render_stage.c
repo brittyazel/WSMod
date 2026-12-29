@@ -71,8 +71,7 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 }
 
 /// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Makes a call of the game's.
 ///

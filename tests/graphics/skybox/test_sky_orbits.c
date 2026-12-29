@@ -126,8 +126,7 @@ bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unu
 }
 
 /// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Reads this program's own memory, but for the first page.
 bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
@@ -143,6 +142,7 @@ bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) 
 enum {
     SMALL, MAIN, GLARE, MOON, RING, PLANET, AROUND, INNER, NEBULA, GREEN, STARS, SUN_GLARE, GLOW, FLAMES, MODELS
 };
+
 static const char* const NAMES[MODELS] = {
         "Sky_Celestial_Sun_Tiny_000.m3", "Sky_Celestial_StandardSun_White.m3", "Sky_Glare_AdvancedSunGlare_White.m3",
         "SKY_Algoroc_Moon_000.m3", "Sky_Algoroc_Ring_000.m3", "Sky_NorthernWilds_Planet_001.m3",
@@ -246,7 +246,8 @@ static bool stands(const int model, const float to[3]) {
 ///
 /// @param to_light  Where the light comes from.
 static void look_anew(const float to_light[3]) {
-    for (int round = 0; round < 9; round++) { // no sky had them for so long
+    for (int round = 0; round < 9; round++) {
+        // no sky had them for so long
         wsmod_sky_things_age();
     }
     wsmod_sky_orbits_set(nullptr, 9.0f, to_light, FRAME);

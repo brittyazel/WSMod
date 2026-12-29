@@ -55,8 +55,7 @@ bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unu
 }
 
 /// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Reads this program's own memory, but for the first page.
 bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
@@ -122,8 +121,9 @@ static float steps(const uint8_t* pixels, const bool color, const bool down) {
         for (size_t x = 32; x < W - 32; x += down ? 1 : 16) {
             const uint8_t* after = pixels + y * PITCH + x * 4;
             const uint8_t* before = after - (down ? PITCH : 4);
-            const float step = color ? (float)(after[0] - after[2]) - (float)(before[0] - before[2])
-                                      : light_of(after) - light_of(before);
+            const float step = color
+                                   ? (float)(after[0] - after[2]) - (float)(before[0] - before[2])
+                                   : light_of(after) - light_of(before);
             sum += fabsf(step);
             count++;
         }
@@ -185,8 +185,10 @@ static void test_fade() {
 
 /// Half the size, down to one pixel.
 static void test_halve() {
-    static const uint8_t from[2][16] = {{10, 0, 0, 4, 20, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3},
-                                        {30, 0, 0, 4, 40, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3}};
+    static const uint8_t from[2][16] = {
+            {10, 0, 0, 4, 20, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3},
+            {30, 0, 0, 4, 40, 0, 0, 4, 1, 1, 1, 1, 3, 3, 3, 3}
+        };
     uint8_t to[8];
     wsmod_nebula_halve(from[0], 16, to, 8, 4, 2);
     CHECK(to[0] == 25 && to[3] == 4 && to[4] == 2 && to[7] == 2);

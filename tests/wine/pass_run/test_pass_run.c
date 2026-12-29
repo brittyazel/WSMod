@@ -29,8 +29,7 @@ static unsigned g_drawn; ///< and calls of the feature that draws the passes.
 static uint32_t g_site; ///< What that was told.
 
 /// Logs nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// The build this knows.
 bool wsmod_game_image_matches([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const void* bytes,
@@ -108,8 +107,7 @@ static bool before([[maybe_unused]] void* queue, [[maybe_unused]] const int32_t 
 /// @param pass   Unused.
 /// @param mask   Unused.
 static void after([[maybe_unused]] void* queue, [[maybe_unused]] const int32_t pass,
-                  [[maybe_unused]] const uint32_t mask) {
-}
+                  [[maybe_unused]] const uint32_t mask) {}
 
 /// A shortened list is never sorted, and the queue's marks are what they were after; it is drawn by the game's runner,
 /// or by the feature that draws the passes once there is one.

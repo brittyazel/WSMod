@@ -47,7 +47,7 @@ static bool day(const uint32_t count, const float hours[], const float bright[])
 int main() {
     // Algoroc's: its night from 22 to 2, with a key at 24
     CHECK(day(9, (const float[]){2, 3, 8, 9, 15, 16, 21, 22, 24},
-              (const float[]){0.15f, 0.38f, 0.38f, 0.32f, 0.32f, 0.25f, 0.25f, 0.15f, 0.15f}));
+        (const float[]){0.15f, 0.38f, 0.38f, 0.32f, 0.32f, 0.25f, 0.25f, 0.15f, 0.15f}));
     // midnight is the first key's, though that is later; noon the last one's, though that is earlier
     CHECK(!day(3, (const float[]){2, 12, 22}, (const float[]){0.3f, 0.29f, 0.1f}));
     CHECK(day(3, (const float[]){2, 12, 22}, (const float[]){0.3f, 0.21f, 0.3f}));

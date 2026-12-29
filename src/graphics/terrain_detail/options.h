@@ -18,8 +18,9 @@ extern const char* const WSMOD_TERRAIN_DETAIL_KEYS[];
 
 /// The settings read from the [terrain_detail] section.
 typedef struct {
-    bool debug_show_detail; ///< Tint the ground green where it is drawn with detail, red by how much is added, and blue
-                            ///< by how much of the second detail.
+    /// Tint the ground green where it is drawn with detail, red by how much is added, and blue by how much of the
+    /// second detail.
+    bool debug_show_detail;
 } WSModTerrainDetailOptions;
 
 /// The comment written above the [terrain_detail] line in a new settings.ini.

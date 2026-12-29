@@ -25,8 +25,9 @@
 /// One of the maps of what is around the player, for the filter.
 typedef struct {
     ID3D11ShaderResourceView* view; ///< The map; nullptr: none for this draw.
-    float window[4]; ///< Its uv from the game's map's: uv * [0] + ([1], [2]) (a window around the player); and how much
-                     ///< of it fades in over each unit of that uv from its sides.
+    /// Its uv from the game's map's: uv * [0] + ([1], [2]) (a window around the player); and how much of it fades in
+    /// over each unit of that uv from its sides.
+    float window[4];
     float depth[2]; ///< Its depth from the game's map's: depth * [0] + [1].
     float sunk_m; ///< How far something has sunk since it was drawn (sinking).
 } WSModShadowFilterMap;

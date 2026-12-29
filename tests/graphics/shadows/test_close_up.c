@@ -202,7 +202,8 @@ static void test_rebase() {
 
     const WSModCloseUp before = looked_up;
     memcpy(last, GAME, sizeof last);
-    for (int row = 0; row < 3; row++) { // another scale, the same for x and y
+    for (int row = 0; row < 3; row++) {
+        // another scale, the same for x and y
         last[row][0] *= 1.1f;
         last[row][1] *= 1.1f;
     }
@@ -224,7 +225,8 @@ static void test_hold() {
         float held = wsmod_close_up_hold(ground, INFINITY);
         CHECK(fabsf(held - ground) <= WSMOD_CLOSE_UP_HOLD_STEP_M / 2);
         int changes = 0;
-        for (int i = 0; i < 60; i++) { // jumps of 6 m
+        for (int i = 0; i < 60; i++) {
+            // jumps of 6 m
             const float before = held;
             held = wsmod_close_up_hold(ground + 3.0f - 3.0f * cosf((float)i), held);
             changes += held != before;

@@ -78,6 +78,7 @@ typedef uint64_t MainView(uint8_t* scene);
 
 static MainView main_view_detour;
 static MainView* g_real_main_view;
+
 /// The calls of the box test that are counted.
 typedef enum {
     SITE_PROPS,
@@ -89,8 +90,10 @@ typedef enum {
     SITE_COUNT,
 } Site;
 
-static const char* const SITE_NAMES[SITE_COUNT] = {"props", "terrain tiles", "far land", "rooms of buildings",
-                                                   "distance_render's and lod's"};
+static const char* const SITE_NAMES[SITE_COUNT] = {
+        "props", "terrain tiles", "far land", "rooms of buildings",
+        "distance_render's and lod's"
+    };
 
 /// Each site's counts, from any thread.
 typedef struct {

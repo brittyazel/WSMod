@@ -77,7 +77,7 @@ static uint32_t make_plain_texture_detour(uint8_t* loader, void* job) {
 /// @param points  Its points.
 static void change_box(const WSModModelPoints* points) {
     const bool known =
-            points->count == GROVE_POINTS || points->count == FIRE_POINTS || points->count == CRYOPLEX_POINTS;
+        points->count == GROVE_POINTS || points->count == FIRE_POINTS || points->count == CRYOPLEX_POINTS;
     if (!known || points->size != WSMOD_BOX_POINT_BYTES) {
         wsmod_log("sky_seams: a painted sky is not the model this knows, it stays as it is");
         return;
@@ -106,7 +106,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
         return;
     }
     wsmod_log(
-            "sky_seams: the painted skies of Everstar Grove and the Cryo-Plex are whole where their pictures meet");
+        "sky_seams: the painted skies of Everstar Grove and the Cryo-Plex are whole where their pictures meet");
 }
 
 const WSModFeature wsmod_sky_seams_feature = {

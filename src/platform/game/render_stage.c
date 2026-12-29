@@ -20,6 +20,7 @@ static constexpr uint8_t STAGE_BYTES[] = {
 
 /// A call of it in the main pass: `mov edx, <stage>; mov rax, [rcx]; call [rax+0x30]`.
 #define CALL_LENGTH 11
+
 typedef struct {
     uint32_t rva;
     uint8_t bytes[CALL_LENGTH];

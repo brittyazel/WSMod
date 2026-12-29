@@ -36,8 +36,8 @@ typedef struct {
     uint8_t* links[WSMOD_PASS_ITEMS_MAX]; ///< Where the pointer to each was kept, as they were.
     size_t item_count;
     bool full; ///< The last walk had no room for an item of a wanted model.
-    uint8_t* renderer; ///< The model renderer the noted items are drawn by; with none, that of the pass's first model;
-                       ///< nullptr without one.
+    /// The model renderer the noted items are drawn by; with none, that of the pass's first model; nullptr without one.
+    uint8_t* renderer;
     uint8_t* first; ///< The chain's first item as it was, between _only and _put_back.
 } WSModPassItems;
 

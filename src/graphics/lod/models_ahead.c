@@ -158,8 +158,7 @@ void wsmod_models_read_wanted() {
     if (several) {
         wsmod_map_squares_more();
     }
-    while (wsmod_models_read_one()) {
-    }
+    while (wsmod_models_read_one()) {}
     AcquireSRWLockExclusive(&g_lock);
     for (size_t i = 0; i < g_count; i++) {
         while (!g_wanted[i].done) {

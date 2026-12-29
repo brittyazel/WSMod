@@ -37,8 +37,7 @@ bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unu
 }
 
 /// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Reads this program's own memory, but for the first page.
 bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
@@ -55,6 +54,7 @@ bool wsmod_memory_readable([[maybe_unused]] const void* start, [[maybe_unused]] 
 }
 
 enum { COLUMNS = 97, ROWS = 3, POINTS = COLUMNS * ROWS };
+
 alignas(8) static uint8_t g_points[POINTS][24];
 alignas(8) static uint8_t g_geometry[0x100];
 alignas(8) static uint8_t g_data[0x300];

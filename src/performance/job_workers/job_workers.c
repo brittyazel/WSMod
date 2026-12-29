@@ -43,7 +43,7 @@ static void limit_workers(const WSModJobWorkersOptions* options) {
     uint8_t* const code = wsmod_game_image_rva_to_ptr(LIMIT_RVA, sizeof LIMIT_BYTES);
     if (!code || !wsmod_game_image_matches(LIMIT_RVA, LIMIT_BYTES, sizeof LIMIT_BYTES)) {
         wsmod_log("job_workers: the job system's code is not the build this knows; it starts its usual "
-                  "worker threads");
+            "worker threads");
         return;
     }
     const uint32_t logical_cpus = wsmod_process_logical_cpus();

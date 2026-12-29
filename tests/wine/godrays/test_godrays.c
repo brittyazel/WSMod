@@ -54,8 +54,7 @@ static bool g_follows;
 static bool g_off; ///< The off switch's file is there.
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Keeps it.
 bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
@@ -173,12 +172,12 @@ bool wsmod_sky_light_games([[maybe_unused]] float to_light[3], float* strength) 
 
 /// Makes nothing.
 void wsmod_beam_passes_device_made([[maybe_unused]] ID3D11Device* device,
-                                   [[maybe_unused]] ID3D11DeviceContext1* context1, [[maybe_unused]] bool log_cost) {
-}
+                                   [[maybe_unused]] ID3D11DeviceContext1* context1, [[maybe_unused]] bool log_cost) {}
 
 /// Beams reach 140 m.
 void wsmod_beam_passes_set_look(const WSModBeamLook* look) {
-    CHECK(look->strength == 1.0f && look->reach_m == 140.0f && look->none_below_m == 8.0f && look->full_above_m == 26.0f);
+    CHECK(look->strength == 1.0f && look->reach_m == 140.0f && look->none_below_m == 8.0f &&
+        look->full_above_m == 26.0f);
 }
 
 /// As the test says.
@@ -198,8 +197,7 @@ void wsmod_beam_passes_add([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unus
 }
 
 /// Nothing is left to do.
-void wsmod_beam_passes_frame_end([[maybe_unused]] ID3D11DeviceContext* c) {
-}
+void wsmod_beam_passes_frame_end([[maybe_unused]] ID3D11DeviceContext* c) {}
 
 /// Binds no light.
 static void STDMETHODCALLTYPE get_textures([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,

@@ -21,6 +21,7 @@ typedef struct {
     float color[3]; ///< Red, green, and blue.
     float unused_as_well;
 } WSModSimpleCorner;
+
 static_assert(sizeof(WSModSimpleCorner) == WSMOD_SIMPLE_ROWS * 4 * sizeof(float));
 
 /// The shape. From where a triangle faces its corners go around against the clock. Those that are left over have all

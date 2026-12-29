@@ -57,7 +57,8 @@ static bool can_be_seen(const WSModPatchView* view, const WSModViewSides* sides,
         return false;
     }
     const float up = view->middle[1];
-    if (out_of_view(sides, west, north, side, LOWEST_M - up, HIGHEST_M - up)) { // whatever its ground is like
+    if (out_of_view(sides, west, north, side, LOWEST_M - up, HIGHEST_M - up)) {
+        // whatever its ground is like
         return false;
     }
     const float at_x = view->middle[0] + west;

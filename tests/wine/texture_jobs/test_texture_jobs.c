@@ -42,6 +42,7 @@ static constexpr size_t IMAGE_SIZE = 0xc64000;
 
 static constexpr uint32_t LOGICAL_CPUS = 8;
 static constexpr uint32_t FAILED_HR = 0x80004005;
+
 /// How many loads are under way at once in test_many.
 enum { MANY = 500 };
 
@@ -263,24 +264,24 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
     for (size_t index = 0; index < list->count; index++) {
         const WSModHookTarget* target = &list->targets[index];
         switch (target->rva) {
-            case MAKE_FUNCTION_JOB_RVA:
-                g_make_function = (MakeFunctionJob*)target->detour;
-                *target->original = (void*)game_make_function;
-                break;
-            case MAKE_OBJECT_JOB_RVA:
-                g_make_object = (MakeObjectJob*)target->detour;
-                *target->original = (void*)game_make_object;
-                break;
-            case REPORT_RESULT_RVA:
-                g_report = (ReportResult*)target->detour;
-                *target->original = (void*)game_report;
-                break;
-            case LOADER_READ_HEADER_RVA:
-                g_read_header = (LoaderReadHeader*)target->detour;
-                *target->original = (void*)game_read_header;
-                break;
-            default:
-                CHECK(false);
+        case MAKE_FUNCTION_JOB_RVA:
+            g_make_function = (MakeFunctionJob*)target->detour;
+            *target->original = (void*)game_make_function;
+            break;
+        case MAKE_OBJECT_JOB_RVA:
+            g_make_object = (MakeObjectJob*)target->detour;
+            *target->original = (void*)game_make_object;
+            break;
+        case REPORT_RESULT_RVA:
+            g_report = (ReportResult*)target->detour;
+            *target->original = (void*)game_report;
+            break;
+        case LOADER_READ_HEADER_RVA:
+            g_read_header = (LoaderReadHeader*)target->detour;
+            *target->original = (void*)game_read_header;
+            break;
+        default:
+            CHECK(false);
         }
     }
     return true;

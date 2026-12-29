@@ -30,6 +30,7 @@ static constexpr uint64_t RESOURCE_DATA = 0x38;
 static constexpr uint64_t GEOMETRY_POINTS = 0x40;
 
 static constexpr size_t MOST_CHANGES = 4;
+
 static struct {
     const char* name;
     WSModModelPointsChange* change;

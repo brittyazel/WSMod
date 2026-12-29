@@ -50,8 +50,9 @@ static void free_all_detour(void* unused, const uint64_t flags) {
 bool wsmod_closing_tell(WSModClosing* closing) {
     if (g_closing || !wsmod_game_image_matches_pattern(TAKE_DOWN_RVA, TAKE_DOWN_START) ||
         !wsmod_game_image_matches_pattern(FREE_ALL_RVA, FREE_ALL_START)) {
-        wsmod_log("game/closing: %s", g_closing ? "only one can be told"
-                                                : "the code that closes the game is not the build this knows");
+        wsmod_log("game/closing: %s", g_closing
+                                          ? "only one can be told"
+                                          : "the code that closes the game is not the build this knows");
         return false;
     }
     g_closing = closing;

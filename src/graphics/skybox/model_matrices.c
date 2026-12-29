@@ -24,11 +24,13 @@ static SetMatrix* g_real_set_matrix;
 
 /// Those that have one of ours. A sky of the game's has up to 8 of them, and a few skies are there at once.
 static constexpr size_t MOST_TURNED = 32;
+
 static struct {
     uint64_t model; ///< 0: none.
     unsigned frames; ///< For how many more it counts.
     alignas(16) float matrix[16];
 } g_turned[MOST_TURNED];
+
 static size_t g_turned_end; ///< Past the last that is used: this is looked through for every model the game places.
 
 /// Replacement for FUN_1402f5fc0 (see SetMatrix): one of these gets ours.

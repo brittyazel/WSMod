@@ -283,7 +283,7 @@ static const WSModBody* find_whole(const uint8_t* scene, const uint8_t* thing, c
     const float y = known->center[1] - body->center[1];
     const float z = known->center[2] - body->center[2];
     const bool same = known->thing == thing && known->radius == body->radius &&
-                      x * x + y * y + z * z < SAME_PLACE_M * SAME_PLACE_M;
+        x * x + y * y + z * z < SAME_PLACE_M * SAME_PLACE_M;
     if ((!same || known->loaded != loaded) && g_looked_up < MOST_LOOKED_UP) {
         g_looked_up++;
         look_up(scene, thing, body, &known->whole);

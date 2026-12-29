@@ -24,6 +24,7 @@ typedef uint64_t RowById(uint64_t id);
 typedef void AskForPage();
 
 enum { ROW_WORDS = 12 };
+
 static uint64_t g_rows[2][ROW_WORDS]; ///< Two rows, 9 and 6, as the game has them.
 static uint16_t g_old[2] = {'o', 0}; ///< What each of their words points at.
 static uint8_t g_crash_address[0x800]; ///< Where the game looks for another address for crash reports.

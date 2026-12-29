@@ -107,7 +107,8 @@ static bool make_buffer(const UINT stride, const UINT count, const bool raw, con
                         ID3D11UnorderedAccessView** uav, ID3D11Buffer** buffer) {
     const D3D11_BUFFER_DESC desc = {
             .ByteWidth = stride * count, .Usage = D3D11_USAGE_DEFAULT, .BindFlags = D3D11_BIND_UNORDERED_ACCESS,
-            .MiscFlags = more | (raw ? D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS
+            .MiscFlags = more | (raw
+                                     ? D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS
                                      : D3D11_RESOURCE_MISC_BUFFER_STRUCTURED),
             .StructureByteStride = raw ? 0 : stride,
         };

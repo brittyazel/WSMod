@@ -112,11 +112,11 @@ static void test_kept() {
     const WSModKindsFound none = wsmod_kind_list_find(&g_list, name_of(3000), 0);
     for (uint32_t i = 0; i <= room->kept; i++) {
         CHECK(wsmod_form_of_kind(wsmod_kind_list_choose(&g_list, &none, WSMOD_FORM_FINE, WSMOD_FORM_SIMPLE, used,
-                                                        &is_new)) == WSMOD_FORM_SIMPLE);
+            &is_new)) == WSMOD_FORM_SIMPLE);
         g_used[room->first_kind + i] = false;
     }
     CHECK(wsmod_form_of_kind(wsmod_kind_list_choose(&g_list, &none, WSMOD_FORM_FINE, WSMOD_FORM_SIMPLE, used,
-                                                    &is_new)) == WSMOD_FORM_FINE);
+        &is_new)) == WSMOD_FORM_FINE);
 }
 
 /// The number that goes to another kind is of the one that has no object and has not come up for longest.

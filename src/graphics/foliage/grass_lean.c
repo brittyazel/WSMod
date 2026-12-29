@@ -40,10 +40,14 @@ static const WSModGrassLean LEANS[] = {
         {"clutter_golden_grass_000.m3", 1.058f, 0.570f, -0.822f, -0.036f, true},
         {"clutter_golden_grass_001.m3", 1.169f, 0.410f, -0.912f, -0.037f, true},
         {"clutter_golden_grass_dead_001.m3", 1.139f, 0.431f, -0.903f, -0.038f, true},
-        {"clutter_grass_crispsnowdirectional_greendarkdesaturated_000.m3",
-                1.150f, 0.396f, -0.918f, 0.030f, true},
-        {"clutter_grass_crispsnowdirectional_greendarkdesaturated_001.m3",
-                1.077f, 0.373f, -0.928f, -0.151f, true},
+        {
+            "clutter_grass_crispsnowdirectional_greendarkdesaturated_000.m3",
+            1.150f, 0.396f, -0.918f, 0.030f, true
+        },
+        {
+            "clutter_grass_crispsnowdirectional_greendarkdesaturated_001.m3",
+            1.077f, 0.373f, -0.928f, -0.151f, true
+        },
         {"clutter_grass_nastymossy_greenolive_000.m3", 1.072f, 0.706f, -0.708f, -0.139f, true},
         {"clutter_grass_nastymossy_greenolive_001.m3", 1.137f, 0.301f, -0.954f, -0.277f, true},
         {"clutter_grass_nastymossy_greenolive_002.m3", 1.013f, 0.919f, -0.395f, -0.241f, true},
@@ -62,10 +66,14 @@ static const WSModGrassLean LEANS[] = {
         {"clutter_grass_short_deradune_002.m3", 0.997f, 0.862f, -0.507f, -0.055f, true},
         {"clutter_grass_softshortdirectional_frosty_nwilds_001.m3", 1.083f, -0.146f, -0.989f, -0.176f, true},
         {"clutter_grass_softshortdirectional_snowy_nwilds_001.m3", 1.032f, 0.180f, -0.984f, -0.108f, true},
-        {"clutter_levianbaygrass_crisplongdirectional_greendarkdesaturated_000.m3",
-                1.143f, 0.391f, -0.920f, 0.030f, true},
-        {"clutter_levianbaygrass_crisplongdirectional_greendarkdesaturated_001.m3",
-                1.069f, 0.382f, -0.924f, -0.147f, true},
+        {
+            "clutter_levianbaygrass_crisplongdirectional_greendarkdesaturated_000.m3",
+            1.143f, 0.391f, -0.920f, 0.030f, true
+        },
+        {
+            "clutter_levianbaygrass_crisplongdirectional_greendarkdesaturated_001.m3",
+            1.069f, 0.382f, -0.924f, -0.147f, true
+        },
         {"whitevale_grassyfield_grass_001.m3", 1.146f, 0.350f, -0.937f, -0.073f, true},
     };
 

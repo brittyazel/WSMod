@@ -36,8 +36,10 @@ static void test_read() {
     CHECK(reads("22\n", 79200.0f));
     CHECK(reads("6:05", 21900.0f));
     CHECK(reads("23:59", 86340.0f));
-    static const char* const wrong[] = {"", " ", "24", "12:60", "-1", "+1", "12:", ":30", "123", "nights", "day 2",
-                                        "12:3:4", "noon"};
+    static const char* const wrong[] = {
+            "", " ", "24", "12:60", "-1", "+1", "12:", ":30", "123", "nights", "day 2",
+            "12:3:4", "noon"
+        };
     for (size_t i = 0; i < sizeof wrong / sizeof wrong[0]; i++) {
         float read = 0.0f;
         CHECK(!wsmod_time_read(wrong[i], &read));

@@ -651,8 +651,7 @@ void wsmod_map_squares_update(ID3D11DeviceContext* context, const uint8_t* scene
         wsmod_map_squares_more();
     }
     const int most = is_hurried() ? HURRIED_PUTS : 1;
-    for (int i = 0; i < most && put_square(); i++) {
-    }
+    for (int i = 0; i < most && put_square(); i++) {}
 }
 
 /// Each thread finishes what it is at, then waits.

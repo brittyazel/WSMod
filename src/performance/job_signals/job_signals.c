@@ -46,6 +46,7 @@ typedef struct {
     WSModSignalGate gate; ///< Not used by the game: what its layout leaves free before the handle.
     HANDLE handle; ///< The system event; nullptr for a gate. The release closes it only if there is one.
 } Event;
+
 static_assert(sizeof(Event) == 0x18 && offsetof(Event, gate) == 0x0c && offsetof(Event, handle) == 0x10,
               "the game's event object");
 

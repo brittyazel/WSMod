@@ -20,6 +20,7 @@
 
 /// The longest path and the longest line of the list, in characters.
 enum { PATH_SIZE = 1024, LINE_SIZE = 4096 };
+
 /// The most files one shader may include, each time counted.
 enum { INCLUDES = 64 };
 

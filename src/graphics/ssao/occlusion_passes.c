@@ -149,14 +149,14 @@ static const WSModD3D11PassSlots PASS_SLOTS = {
 /// @return It.
 static ID3D11BlendState* blend_for(const WSModOcclusionRun* run) {
     switch (run->use) {
-        case WSMOD_OCCLUSION_INTO_ALPHA:
-            // the game lights its plants with a shader that does not read the alpha, their fading out; ours does
-            // (sky_variants), and with it in there what had almost faded out was left as a dark shape
-            return run->plants ? g_res.replace_alpha : g_res.multiply_alpha;
-        case WSMOD_OCCLUSION_OVER_ADDED_LIGHT:
-            return g_res.darken;
-        default:
-            return g_res.opaque;
+    case WSMOD_OCCLUSION_INTO_ALPHA:
+        // the game lights its plants with a shader that does not read the alpha, their fading out; ours does
+        // (sky_variants), and with it in there what had almost faded out was left as a dark shape
+        return run->plants ? g_res.replace_alpha : g_res.multiply_alpha;
+    case WSMOD_OCCLUSION_OVER_ADDED_LIGHT:
+        return g_res.darken;
+    default:
+        return g_res.opaque;
     }
 }
 

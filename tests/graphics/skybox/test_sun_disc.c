@@ -24,8 +24,7 @@ bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) 
 }
 
 /// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 // a scene; a model, its data, that's numbers and places, and its bones
 alignas(8) static uint8_t g_scene[0x600];

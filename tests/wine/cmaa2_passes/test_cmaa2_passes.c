@@ -230,8 +230,7 @@ static void STDMETHODCALLTYPE set_pixel_shader([[maybe_unused]] ID3D11DeviceCont
 /// Not looked at.
 static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* context,
                                         [[maybe_unused]] ID3D11BlendState* state,
-                                        [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {
-}
+                                        [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {}
 
 /// Binds the compute shader.
 static void STDMETHODCALLTYPE set_compute_shader([[maybe_unused]] ID3D11DeviceContext* context,
@@ -317,15 +316,13 @@ static void STDMETHODCALLTYPE dispatch_indirect([[maybe_unused]] ID3D11DeviceCon
 // what the passes use of the rest of WSMod
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Not looked at.
 void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,
                                  [[maybe_unused]] ID3D11DeviceContext1* context1,
                                  [[maybe_unused]] const WSModD3D11PassSlots* slots,
-                                 [[maybe_unused]] WSModD3D11PassState* state) {
-}
+                                 [[maybe_unused]] WSModD3D11PassState* state) {}
 
 /// Takes our target away, as putting the game's back does.
 void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* context,

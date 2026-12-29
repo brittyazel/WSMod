@@ -42,7 +42,8 @@ static void test_settings_server() {
     expect_supplied(L"   ", SETTINGS);
     expect_supplied(L"/lang fr", L"/auth S /authNc N /patcher P /SettingsKey K /realmDataCenterId 9 /lang fr");
     expect_supplied(L"-LANG fr", L"/auth S /authNc N /patcher P /SettingsKey K /realmDataCenterId 9 -LANG fr");
-    expect_supplied(L"/realmDataCenterId 7", L"/auth S /authNc N /lang en /patcher P /SettingsKey K /realmDataCenterId 7");
+    expect_supplied(L"/realmDataCenterId 7",
+                    L"/auth S /authNc N /lang en /patcher P /SettingsKey K /realmDataCenterId 7");
     expect_supplied(L"/authNc x", L"/auth S /lang en /patcher P /SettingsKey K /realmDataCenterId 9 /authNc x");
     expect_supplied(L"/lang fr x/auth", // not a switch: inside a word
                     L"/auth S /authNc N /patcher P /SettingsKey K /realmDataCenterId 9 /lang fr x/auth");
@@ -77,7 +78,8 @@ static void test_typed_server() {
 /// The game takes no Unicode dash for a switch, as a line copied from a web page has them.
 static void test_dashes() {
     expect_supplied(L"\x2013" L"auth h \x2014" L"lang fr \"\x2013" L"NoSound\" a\x2013" L"b",
-                    L"/auth h /authNc h /patcher h /SettingsKey K /realmDataCenterId 9 -lang fr \"-NoSound\" a\x2013" L"b");
+                    L"/auth h /authNc h /patcher h /SettingsKey K /realmDataCenterId 9 -lang fr \"-NoSound\" a\x2013"
+                    L"b");
 }
 
 /// The settings' line may have more than the six switches, by custom_args: they fill in like the others.

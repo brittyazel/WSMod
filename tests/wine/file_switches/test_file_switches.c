@@ -23,8 +23,7 @@ bool wsmod_game_image_directory(char* out, const size_t size) {
 }
 
 /// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-}
+void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Puts a file into the folder `wsmod`, or takes it away.
 ///

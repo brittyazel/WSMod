@@ -57,12 +57,12 @@ static void test_server() {
 static void test_addresses() {
     make(L"/auth a.example:6600", "", "", "");
     CHECK(!strcmp(g_out.banners, "http://a.example/banners/") &&
-          !strcmp(g_out.crash_reports, "http://a.example/errors.php") && !strcmp(g_out.website, "http://a.example/"));
+        !strcmp(g_out.crash_reports, "http://a.example/errors.php") && !strcmp(g_out.website, "http://a.example/"));
     make(L"/auth a.example", "none", "none", "none");
     CHECK(!g_out.banners[0] && !g_out.crash_reports[0] && !g_out.website[0]);
     make(L"/auth a.example", "http://b.example/x/", "http://c.example/r", "https://d.example");
     CHECK(!strcmp(g_out.banners, "http://b.example/x/") && !strcmp(g_out.crash_reports, "http://c.example/r") &&
-          !strcmp(g_out.website, "https://d.example"));
+        !strcmp(g_out.website, "https://d.example"));
     make(L"/auth a.example", "http://b.example/x", "", ""); // the game puts data.json right behind it
     CHECK(!strcmp(g_out.banners, "http://b.example/x/"));
     make(L"/lang en", "", "", ""); // no server

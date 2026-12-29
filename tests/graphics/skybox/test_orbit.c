@@ -213,7 +213,7 @@ static void test_dome() {
     way_to(matrix, star, back);
     static const float pole[3] = {0.0f, 0.4226f, 0.9063f};
     CHECK(near(back[0] * pole[0] + back[1] * pole[1] + back[2] * pole[2],
-               game[0] * pole[0] + game[1] * pole[1] + game[2] * pole[2], 1e-3f) && !same(back, game));
+        game[0] * pole[0] + game[1] * pole[1] + game[2] * pole[2], 1e-3f) && !same(back, game));
     CHECK(wsmod_orbit_from_midnight(0.0f) == 0.0f && wsmod_orbit_from_midnight(18.0f) == -6.0f &&
         wsmod_orbit_from_midnight(6.0f) == 6.0f && wsmod_orbit_from_midnight(12.0f) == -12.0f);
 }

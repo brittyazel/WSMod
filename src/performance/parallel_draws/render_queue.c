@@ -131,8 +131,9 @@ static bool fork_listed(RecordedPass* recorded, const size_t recorders) {
                                                recorded->in_order ? WSMOD_FORK_ORDERED_PIECES : WSMOD_FORK_ANY_ORDER,
                                                &report);
     if (!finished) {
-        wsmod_readiness_give_up(recorded->in_order ? "a command list of the scene could not be finished"
-                                                   : "a command list of the shadow map could not be finished");
+        wsmod_readiness_give_up(recorded->in_order
+                                    ? "a command list of the scene could not be finished"
+                                    : "a command list of the shadow map could not be finished");
     }
     if (g_pieces) {
         g_pieces->fork_ticks += wsmod_clock_ticks() - start;
@@ -167,7 +168,8 @@ static void draw_in_order(RecordedPass* recorded) {
                 drawn_before = g_listed[i];
             }
         }
-        if (next < count) { // the one the run ended at
+        if (next < count) {
+            // the one the run ended at
             draw_here(next, drawn_before);
             drawn_before = next++;
         }
@@ -245,8 +247,9 @@ static uint64_t note_and_draw(RecordedPass* recorded, void* queue, const uint32_
     const int64_t start = g_pieces ? wsmod_clock_ticks() : 0;
     const WSModRenderSortTally sorts_before = wsmod_render_sort_tally();
     wsmod_batches_note_begin();
-    const uint64_t result = recorded->in_order ? wsmod_pass_run_game(queue, recorded->pass, mask)
-                                               : wsmod_pass_run_game_unsorted(queue, recorded->pass, mask);
+    const uint64_t result = recorded->in_order
+                                ? wsmod_pass_run_game(queue, recorded->pass, mask)
+                                : wsmod_pass_run_game_unsorted(queue, recorded->pass, mask);
     wsmod_batches_note_end();
     if (g_pieces) {
         const WSModRenderSortTally sorts_after = wsmod_render_sort_tally();

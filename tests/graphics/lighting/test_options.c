@@ -118,7 +118,8 @@ static void test_tune() {
     CHECK(wsmod_lighting_options_tune("sky_haze_percent = 60\r\n", &options, err, sizeof err) &&
         options.sky_haze_percent == 60 && options.lamp_least_percent == 200 && options.debug_tune);
     CHECK(wsmod_lighting_options_tune("", &options, err, sizeof err) && options.sky_haze_percent == 60);
-    CHECK(!wsmod_lighting_options_tune("sky_haze_percent = 70\nlamp_least_percent = 900\n", &options, err, sizeof err) &&
+    CHECK(!wsmod_lighting_options_tune("sky_haze_percent = 70\nlamp_least_percent = 900\n",
+                                       &options, err, sizeof err) &&
         options.sky_haze_percent == 60 && strstr(err, "lamp_least_percent"));
     CHECK(!wsmod_lighting_options_tune("lamps = 300\n", &options, err, sizeof err) && strstr(err, "lamps"));
     CHECK(!wsmod_lighting_options_tune("brighter\n", &options, err, sizeof err));

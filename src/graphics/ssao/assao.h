@@ -35,8 +35,9 @@ constexpr float WSMOD_ASSAO_FADE_TO_M = 300.0f;
 typedef struct {
     ID3D11ShaderResourceView* depth; ///< The scene's depth.
     ID3D11ShaderResourceView* normals; ///< The G-buffer's normals.
-    bool plants; ///< Only grass and shrubs show, what the run before, without this, did not have: the rest is not
-                 ///< worked out, and they are darkened less.
+    /// Only grass and shrubs show, what the run before, without this, did not have: the rest is not worked out, and
+    /// they are darkened less.
+    bool plants;
     ID3D11RenderTargetView* out; ///< Receives the occlusion, at the screen's size.
 } WSModAssaoRun;
 

@@ -62,6 +62,7 @@ typedef struct {
     float tint[3];
     float part; ///< 0: it is all of it; else 1 and so many more: a part of a large one, row by row from above.
 } WSModStandInDrawn;
+
 static_assert(sizeof(WSModStandInDrawn) == WSMOD_STAND_IN_ROWS * 4 * sizeof(float));
 
 /// A simple shape that is drawn, as lod.hlsl reads it.
@@ -76,6 +77,7 @@ typedef struct {
     float most_haze; ///< How much of it the haze hides at most, 0 to 1.
     float unused;
 } WSModSimpleDrawn;
+
 static_assert(sizeof(WSModSimpleDrawn) == WSMOD_SIMPLE_DRAWN_ROWS * 4 * sizeof(float));
 
 /// How many pictures and how many simple shapes are drawn at most. In the most crowded places there are 4,600 and

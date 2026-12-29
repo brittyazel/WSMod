@@ -132,7 +132,8 @@ static void settle(WSModSeaMap* map, const WSModSquare middle) {
             reached[count++] = (uint16_t)cell;
         }
     }
-    for (size_t i = 0; i < count; i++) { // each cell gets here once at most: when it is the sea's
+    for (size_t i = 0; i < count; i++) {
+        // each cell gets here once at most: when it is the sea's
         const size_t cell = reached[i];
         const size_t across = cell % WSMOD_SEA_CELLS_ACROSS;
         map->any[cell / WSMOD_SEA_CELLS_ACROSS / WSMOD_LAND_CELLS][across / WSMOD_LAND_CELLS] = true;
@@ -258,7 +259,7 @@ void wsmod_sea_shares(const WSModSeaMap* map, const uint32_t kinds[WSMOD_CELL_WA
         size_t beside[4];
         cells_beside(i, beside);
         if (cells[i][3] != 0 && (cells[beside[0]][3] == 0 || cells[beside[1]][3] == 0 || cells[beside[2]][3] == 0 ||
-                                 cells[beside[3]][3] == 0)) {
+            cells[beside[3]][3] == 0)) {
             reached[count++] = (uint16_t)i;
         }
     }

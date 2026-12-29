@@ -118,6 +118,7 @@ bool wsmod_files_rename(const char* from, const char* to) {
 /// The files in the folder `wsmod`, as they were last listed.
 static constexpr char FOLDER[] = "wsmod";
 static constexpr size_t MOST_LISTED = 256;
+
 static struct {
     SRWLOCK lock; ///< Of the names; taken only for as long as they are read or listed.
     char names[MOST_LISTED][WSMOD_MAX_PATH];

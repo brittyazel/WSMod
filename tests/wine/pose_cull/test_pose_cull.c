@@ -375,7 +375,8 @@ static bool make_image() {
     for (size_t i = 0; i < 2; i++) {
         memcpy(g_image + DISTANCE_CALL_RVAS[i] - 4, CODE, sizeof CODE);
     }
-    for (size_t i = 0; i < 2; i++) { // call [r8 + 0x350] at each question
+    for (size_t i = 0; i < 2; i++) {
+        // call [r8 + 0x350] at each question
         uint8_t question[sizeof CODE];
         memcpy(question, CODE, sizeof CODE);
         question[7] = 0x50;
@@ -611,7 +612,8 @@ static size_t faces_of(const float meters, const bool model, const bool world, c
     for (int i = 0; i < 100; i++) {
         if (world) {
             call(body, 1.0f, methods);
-        } else {
+        }
+        else {
             g_work_out_face(body, 1.0f);
         }
     }
@@ -665,8 +667,9 @@ static size_t ground_looks(const uint32_t wants, void* object, const bool pose) 
     g_ground_looks = 0;
     for (int i = 0; i < 10; i++) {
         uint8_t answer[0x30] = {};
-        const uint64_t found = pose ? call(g_drawing_scene, at, answer, wants, object, methods)
-                                    : g_ask_ground(g_drawing_scene, at, answer, wants, object);
+        const uint64_t found = pose
+                                   ? call(g_drawing_scene, at, answer, wants, object, methods)
+                                   : g_ask_ground(g_drawing_scene, at, answer, wants, object);
         float height;
         memcpy(&height, answer + 0x20, sizeof height);
         CHECK((found != 0) == g_ground_there && height == (g_ground_there ? g_ground : 0.0f));

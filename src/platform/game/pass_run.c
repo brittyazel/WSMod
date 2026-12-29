@@ -127,8 +127,9 @@ static uint64_t draw_unsorted(WSModPassDrawer* drawer, void* queue, const int32_
     memcpy(&sorted, at, sizeof sorted);
     const uint64_t marked = sorted | (uint64_t)1 << pass;
     memcpy(at, &marked, sizeof marked);
-    const uint64_t result = drawer ? drawer(queue, pass, mask, WSMOD_SHADOW_PASS_SITE)
-                                   : g_real_pass_run(queue, pass, mask);
+    const uint64_t result = drawer
+                                ? drawer(queue, pass, mask, WSMOD_SHADOW_PASS_SITE)
+                                : g_real_pass_run(queue, pass, mask);
     memcpy(at, &sorted, sizeof sorted);
     return result;
 }

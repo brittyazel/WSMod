@@ -26,7 +26,7 @@ static constexpr size_t MAX_TEXT = 1100;
 
 /// Starts from the defaults and reads each key that is set over them, stopping at the first bad value.
 bool wsmod_godrays_options_read(const WSModIniSection* section, WSModGodraysOptions* out, char* err,
-                                 const size_t err_size) {
+                                const size_t err_size) {
     memset(out, 0, sizeof *out);
     out->look = FIXED_LOOK;
     return wsmod_ini_section_flag(section, "debug_tune", &out->debug_tune, err, err_size) &&

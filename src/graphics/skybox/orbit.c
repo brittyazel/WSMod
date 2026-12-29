@@ -15,6 +15,7 @@ static constexpr float RADIANS = 3.14159265f / 180.0f;
 static constexpr float TOP = 65.0f;
 /// How much lower the circle is for each hour that one is behind.
 static constexpr float LOWER_AN_HOUR = 6.0f;
+
 /// A circle: when it rises, the way to where it does and to where it leans, level, and how high it gets in degrees.
 typedef struct {
     float rises;
@@ -22,6 +23,7 @@ typedef struct {
     float leans[3];
     float top;
 } Circle;
+
 static const Circle CIRCLES[] = {
         [WSMOD_ORBIT_SUN] = {
             .rises = WSMOD_SUNRISE, .from = {-1.0f, 0.0f, 0.0f}, .leans = {0.0f, 0.0f, -1.0f}, .top = TOP,

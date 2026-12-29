@@ -142,7 +142,7 @@ static bool box_visible(const uint8_t* scene, const float* bounds) {
         "movq %%r11, %[r11]\n"
         "movq %%xmm5, %[xmm]\n"
         : "+a"(answer), [r9] "=&r"(kept_9), [r10] "=&r"(kept_10), [r11] "=&r"(kept_11), [xmm] "=&r"(kept_xmm),
-          "+c"(scene), "+d"(bounds)
+        "+c"(scene), "+d"(bounds)
         :
         : "r8", "r9", "r10", "r11", "xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "memory", "cc");
     CHECK(kept_9 == 0x1909 && kept_10 == 0x1910 && kept_11 == 0x1911 && kept_xmm == 0x1911);
@@ -365,8 +365,7 @@ static void test_box_hidden() {
 /// Nothing to do as the world's shadow map is about to be rendered.
 ///
 /// @param rendered  Unused.
-static void shadows_watched([[maybe_unused]] const bool rendered) {
-}
+static void shadows_watched([[maybe_unused]] const bool rendered) {}
 
 /// A handler leaves a prop out of the world's shadow map by what the map is drawn for, and of nothing else; there is no
 /// such camera before the sun is set. Outside the render the camera's view keeps every box.

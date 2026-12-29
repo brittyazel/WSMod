@@ -73,8 +73,7 @@ bool wsmod_kinds_go_on() {
     return false;
 }
 
-void wsmod_kinds_rest() {
-}
+void wsmod_kinds_rest() {}
 
 const bool* wsmod_kinds_ready() {
     return g_ready;

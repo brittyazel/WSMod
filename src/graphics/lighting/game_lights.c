@@ -159,7 +159,8 @@ static uint64_t light_scene_detour(const uint8_t* scene, const uint32_t pass, vo
 static void write_sun_detour(void* helper, const float* block) {
     const bool outdoors = g_changing && wsmod_outdoor_light_is(block);
     const bool room = g_changing && !outdoors && g_lighting_world;
-    if (!outdoors && !room) { // or a character in a window of the interface, which has a light of its own
+    if (!outdoors && !room) {
+        // or a character in a window of the interface, which has a light of its own
         g_real_write_sun(helper, block);
         return;
     }
@@ -173,14 +174,16 @@ static void write_sun_detour(void* helper, const float* block) {
         read_up(g_daylight_world);
         g_ground = wsmod_ground_light(changed, g_up);
         wsmod_outdoor_light_say(changed);
-    } else if (daylight_known()) {
+    }
+    else if (daylight_known()) {
         read_up(g_daylight_world);
         const float strength = wsmod_balance_room(changed, &g_balance, g_up, &g_ground);
         static bool said;
         if (!said) {
             said = true;
-            wsmod_log("lighting: rooms brighter than the shade outdoors come nearer to that: the first at %.0f%% of the "
-                      "game's light", (double)strength * 100.0);
+            wsmod_log(
+                "lighting: rooms brighter than the shade outdoors come nearer to that: the first at %.0f%% of the "
+                "game's light", (double)strength * 100.0);
         }
     }
     g_real_write_sun(helper, changed);
@@ -204,7 +207,8 @@ static void draw_lamp_detour(void* helper, const uint8_t* block, void* const* ma
     alignas(16) uint8_t changed[WSMOD_LAMP_BLOCK_BYTES];
     memcpy(changed, block, sizeof changed);
     WSModLightBalance balance = g_balance;
-    if (g_lamp_inside) { // a room keeps its mood: its lamps are never stronger than the game's
+    if (g_lamp_inside) {
+        // a room keeps its mood: its lamps are never stronger than the game's
         balance.lamp_most = fminf(balance.lamp_most, 1.0f);
         balance.lamp_reach = 1.0f;
     }
@@ -281,7 +285,7 @@ bool wsmod_game_lights_install() {
         !wsmod_game_image_matches_pattern(DRAW_AREA_LAMP_RVA, DRAW_AREA_LAMP_START) ||
         !wsmod_game_image_matches_pattern(DRAW_SKY_HAZE_RVA, DRAW_SKY_HAZE_START)) {
         wsmod_log("lighting: the lights' code is not the build this knows: the sun, sky, haze, and lamps stay "
-                  "the game's");
+            "the game's");
         return false;
     }
     WSModHookList hooks = {};
@@ -302,7 +306,8 @@ void wsmod_game_lights_set(const WSModLightBalance* balance) {
     g_changing = balance != nullptr;
     if (balance) {
         g_balance = *balance;
-    } else {
+    }
+    else {
         g_daylight_world = nullptr; // it may be another world next
         wsmod_outdoor_light_say(nullptr);
     }

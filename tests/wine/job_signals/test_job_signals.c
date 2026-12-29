@@ -179,25 +179,25 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
     for (size_t index = 0; index < list->count; index++) {
         const WSModHookTarget* target = &list->targets[index];
         switch (target->rva) {
-            case EVENT_MAKE_RVA:
-                g_make = (EventMake*)target->detour;
-                put_function(EVENT_MAKE_RVA, target->detour);
-                *target->original = (void*)game_make;
-                break;
-            case EVENT_SET_RVA:
-                g_set = (EventSignal*)target->detour;
-                *target->original = (void*)game_set;
-                break;
-            case EVENT_RESET_RVA:
-                g_reset = (EventSignal*)target->detour;
-                *target->original = (void*)game_reset;
-                break;
-            case EVENT_WAIT_RVA:
-                g_wait = (EventWait*)target->detour;
-                *target->original = (void*)game_wait;
-                break;
-            default:
-                CHECK(false);
+        case EVENT_MAKE_RVA:
+            g_make = (EventMake*)target->detour;
+            put_function(EVENT_MAKE_RVA, target->detour);
+            *target->original = (void*)game_make;
+            break;
+        case EVENT_SET_RVA:
+            g_set = (EventSignal*)target->detour;
+            *target->original = (void*)game_set;
+            break;
+        case EVENT_RESET_RVA:
+            g_reset = (EventSignal*)target->detour;
+            *target->original = (void*)game_reset;
+            break;
+        case EVENT_WAIT_RVA:
+            g_wait = (EventWait*)target->detour;
+            *target->original = (void*)game_wait;
+            break;
+        default:
+            CHECK(false);
         }
     }
     return true;

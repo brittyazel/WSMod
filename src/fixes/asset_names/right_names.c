@@ -46,7 +46,8 @@ int wsmod_asset_names_find(const uint16_t* name) {
         }
         if (order < 0) {
             end = middle;
-        } else {
+        }
+        else {
             first = middle + 1;
         }
     }
