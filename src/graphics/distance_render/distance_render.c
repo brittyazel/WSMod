@@ -98,12 +98,14 @@ static bool has_room(ID3D11DeviceContext* context) {
     constexpr double a_gb = 1024.0 * 1024.0 * 1024.0;
     const uint64_t memory = wsmod_d3d11_video_memory(context);
     const bool room = memory == 0 || memory >= LEAST_VIDEO_MEMORY;
-    wsmod_log("distance_render: the graphics card has %.1f GB of memory of its own%s", (double)memory / a_gb,
-              memory == 0
-                  ? " (it does not say)"
-                  : room
-                  ? ""
-                  : ", too little: the distance stays the game's, and lod has nothing to draw on");
+    const char* remark = "";
+    if (memory == 0) {
+        remark = " (it does not say)";
+    }
+    else if (!room) {
+        remark = ", too little: the distance stays the game's, and lod has nothing to draw on";
+    }
+    wsmod_log("distance_render: the graphics card has %.1f GB of memory of its own%s", (double)memory / a_gb, remark);
     return room;
 }
 

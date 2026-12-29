@@ -262,14 +262,14 @@ static void told_shader([[maybe_unused]] ID3D11Device* device, const void* bytec
 
 /// Gives "other" for "one", and what Direct3D refuses for "two".
 static void* change_shader(const void* bytecode, const SIZE_T size, SIZE_T* changed) {
-    const char* other = size != 3
-                            ? nullptr
-                            : memcmp(bytecode, "one", 3) == 0
-                            ? "other"
-                            : memcmp(bytecode, "two", 3) == 0
-                            ? "refused"
-                            : nullptr;
-    if (!other) {
+    const char* other;
+    if (size == 3 && memcmp(bytecode, "one", 3) == 0) {
+        other = "other";
+    }
+    else if (size == 3 && memcmp(bytecode, "two", 3) == 0) {
+        other = "refused";
+    }
+    else {
         return nullptr;
     }
     *changed = strlen(other);
