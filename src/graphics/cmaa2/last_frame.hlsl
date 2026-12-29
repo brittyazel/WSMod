@@ -36,11 +36,11 @@ static const float LEAST_MOVED = 0.5; // pixels: below that both places are as g
 // at  The place, in pixels.
 float3 last_at(float2 at) {
     const float2 middle = floor(at - 0.5) + 0.5;
-    const float2 f = at - middle;
-    const float2 w0 = f * (-0.5 + f * (1 - 0.5 * f));
-    const float2 w1 = 1 + f * f * (-2.5 + 1.5 * f);
-    const float2 w2 = f * (0.5 + f * (2 - 1.5 * f));
-    const float2 w3 = f * f * (-0.5 + 0.5 * f);
+    const float2 offset = at - middle;
+    const float2 w0 = offset * (-0.5 + offset * (1 - 0.5 * offset));
+    const float2 w1 = 1 + offset * offset * (-2.5 + 1.5 * offset);
+    const float2 w2 = offset * (0.5 + offset * (2 - 1.5 * offset));
+    const float2 w3 = offset * offset * (-0.5 + 0.5 * offset);
     const float2 w12 = w1 + w2;
     const float2 p0 = (middle - 1) / size;
     const float2 p12 = (middle + w2 / w12) / size;
@@ -59,8 +59,8 @@ float3 last_at(float2 at) {
 }
 
 // How much two colors differ.
-float apart(float3 a, float3 b) {
-    const float3 off = abs(a - b);
+float apart(float3 first, float3 second) {
+    const float3 off = abs(first - second);
     return off.r + off.g + off.b;
 }
 

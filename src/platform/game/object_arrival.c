@@ -15,25 +15,25 @@ static constexpr float JUMP_M = 150.0f;
 
 /// How far two places are apart.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return The distance.
-static float apart(const float a[3], const float b[3]) {
-    const float x = a[0] - b[0];
-    const float y = a[1] - b[1];
-    const float z = a[2] - b[2];
+static float apart(const float first[3], const float second[3]) {
+    const float x = first[0] - second[0];
+    const float y = first[1] - second[1];
+    const float z = first[2] - second[2];
     return sqrtf(x * x + y * y + z * z);
 }
 
 /// The place between two.
 ///
-/// @param a      One.
-/// @param b      The other.
-/// @param share  How far toward the other, 0 to 1.
-/// @param out    Receives it.
-static void between(const float a[3], const float b[3], const float share, float out[3]) {
+/// @param first   One.
+/// @param second  The other.
+/// @param share   How far toward the other, 0 to 1.
+/// @param out     Receives it.
+static void between(const float first[3], const float second[3], const float share, float out[3]) {
     for (size_t i = 0; i < 3; i++) {
-        out[i] = a[i] + (b[i] - a[i]) * share;
+        out[i] = first[i] + (second[i] - first[i]) * share;
     }
 }
 

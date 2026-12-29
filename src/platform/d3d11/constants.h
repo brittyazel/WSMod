@@ -30,38 +30,38 @@ typedef struct {
 
 /// Call to read a constant-buffer slot's binding, with its offsets when the context has an ID3D11DeviceContext1.
 ///
-/// @param c        The context.
+/// @param context  The context.
 /// @param c1       Its ID3D11DeviceContext1, or nullptr (the binding then reads as the whole buffer).
 /// @param stage    The stage.
 /// @param slot     The slot.
 /// @param binding  Receives the binding, its buffer with a reference for the caller.
-void wsmod_d3d11_constants_get(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, WSModD3D11ConstantsStage stage,
+void wsmod_d3d11_constants_get(ID3D11DeviceContext* context, ID3D11DeviceContext1* c1, WSModD3D11ConstantsStage stage,
                                UINT slot, WSModD3D11ConstantBinding* binding);
 
 /// Call to bind a constant-buffer slot as `binding` says: with its offsets if it has a count and the context has an
 /// ID3D11DeviceContext1, otherwise the whole buffer (as wsmod_d3d11_constants_get read it without one).
 ///
-/// @param c        The context.
+/// @param context  The context.
 /// @param c1       Its ID3D11DeviceContext1, or nullptr.
 /// @param stage    The stage.
 /// @param slot     The slot.
 /// @param binding  The binding (its buffer may be nullptr: the slot is emptied). The context takes its own reference.
-void wsmod_d3d11_constants_set(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, WSModD3D11ConstantsStage stage,
+void wsmod_d3d11_constants_set(ID3D11DeviceContext* context, ID3D11DeviceContext1* c1, WSModD3D11ConstantsStage stage,
                                UINT slot, const WSModD3D11ConstantBinding* binding);
 
 /// Call at a draw to copy up to `bytes` of the constant buffer in a slot, from its row `row` (counted from the
 /// binding's first constant), into `to` at `at`; no more than the binding holds.
 ///
-/// @param c          The immediate context.
-/// @param c1         Its ID3D11DeviceContext1, for the bindings' offsets, or nullptr without one.
-/// @param stage      The stage whose slot is copied.
-/// @param slot       The constant-buffer slot.
-/// @param row        The first row copied.
-/// @param to         The buffer copied into (a staging buffer, or one of ours on the GPU).
-/// @param at         Where in `to` the copy goes, in bytes.
-/// @param bytes      The most bytes copied: a multiple of 16.
+/// @param context  The immediate context.
+/// @param c1       Its ID3D11DeviceContext1, for the bindings' offsets, or nullptr without one.
+/// @param stage    The stage whose slot is copied.
+/// @param slot     The constant-buffer slot.
+/// @param row      The first row copied.
+/// @param to       The buffer copied into (a staging buffer, or one of ours on the GPU).
+/// @param at       Where in `to` the copy goes, in bytes.
+/// @param bytes    The most bytes copied: a multiple of 16.
 /// @return The bytes copied, 0 if nothing is bound or the binding holds nothing from `row`.
-UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
+UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* context, ID3D11DeviceContext1* c1,
                                 WSModD3D11ConstantsStage stage, UINT slot, UINT row, ID3D11Buffer* to, UINT at,
                                 UINT bytes);
 
@@ -75,12 +75,12 @@ UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1
 
 /// Call to write such a buffer. What it had is lost, all of it.
 ///
-/// @param c       The immediate context.
-/// @param buffer  The buffer.
-/// @param data    What to write from its start on.
-/// @param size    How many bytes.
+/// @param context  The immediate context.
+/// @param buffer   The buffer.
+/// @param data     What to write from its start on.
+/// @param size     How many bytes.
 /// @return False if it cannot be written.
-[[nodiscard]] bool wsmod_d3d11_constants_write(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const void* data,
+[[nodiscard]] bool wsmod_d3d11_constants_write(ID3D11DeviceContext* context, ID3D11Buffer* buffer, const void* data,
                                                size_t size);
 
 #endif

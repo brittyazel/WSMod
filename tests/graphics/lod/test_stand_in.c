@@ -214,8 +214,8 @@ static void test_small() {
     const WSModStandInView view = ahead();
     WSModStandIn object = object_at(0.0f, 900.0f, 0.0f, PICTURE);
     float away = 0.0f;
-    for (size_t c = 0; c < 3; c++) {
-        away += object.body.center[c] * object.body.center[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        away += object.body.center[axis] * object.body.center[axis];
     }
     away = sqrtf(away);
     object.body.radius = away / 274.0f;
@@ -261,8 +261,8 @@ static void test_end() {
     WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
     wsmod_stand_ins_sort(&one, 1, blocks);
     bool shows = false;
-    for (size_t b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
-        shows = shows || wsmod_stand_in_block_shows(&view, &blocks[b]);
+    for (size_t block = 0; block < sizeof blocks / sizeof blocks[0]; block++) {
+        shows = shows || wsmod_stand_in_block_shows(&view, &blocks[block]);
     }
     CHECK(shows);
     g_views = (WSModViewpoints){};
@@ -365,17 +365,20 @@ static void test_blocks() {
     WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
     wsmod_stand_ins_sort(objects, 40, blocks);
     size_t seen = 0;
-    for (size_t b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
-        CHECK(blocks[b].count == 0 || blocks[b].first == seen);
-        seen += blocks[b].count;
-        for (size_t i = blocks[b].first; i < blocks[b].first + blocks[b].count; i++) {
+    for (size_t block = 0; block < sizeof blocks / sizeof blocks[0]; block++) {
+        CHECK(blocks[block].count == 0 || blocks[block].first == seen);
+        seen += blocks[block].count;
+        for (size_t i = blocks[block].first; i < blocks[block].first + blocks[block].count; i++) {
             const WSModStandIn* object = &objects[i];
             const size_t column = (size_t)((object->at[0] + 512.0f) / 128.0f);
             const size_t row = (size_t)((object->at[2] + 512.0f) / 128.0f);
-            CHECK(b == row * WSMOD_BLOCKS_ACROSS + column);
-            CHECK(blocks[b].min[0] <= object->body.min[0] && blocks[b].min[0] <= object->foot[0] - object->half);
-            CHECK(blocks[b].max[1] >= object->body.max[1] && blocks[b].max[1] >= object->foot[1] + object->height);
-            CHECK(blocks[b].max[2] >= object->body.max[2] && blocks[b].max[2] >= object->foot[2] + object->half);
+            CHECK(block == row * WSMOD_BLOCKS_ACROSS + column);
+            CHECK(blocks[block].min[0] <= object->body.min[0] &&
+                blocks[block].min[0] <= object->foot[0] - object->half);
+            CHECK(blocks[block].max[1] >= object->body.max[1] &&
+                blocks[block].max[1] >= object->foot[1] + object->height);
+            CHECK(blocks[block].max[2] >= object->body.max[2] &&
+                blocks[block].max[2] >= object->foot[2] + object->half);
         }
     }
     CHECK(seen == 40);
@@ -395,8 +398,8 @@ static void test_block_shows() {
             WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
             wsmod_stand_ins_sort(&object, 1, blocks);
             bool shows = false;
-            for (size_t b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
-                shows = shows || wsmod_stand_in_block_shows(&view, &blocks[b]);
+            for (size_t block = 0; block < sizeof blocks / sizeof blocks[0]; block++) {
+                shows = shows || wsmod_stand_in_block_shows(&view, &blocks[block]);
             }
             left_out += !shows;
             // one whose picture is all outside can still have its sphere reach in

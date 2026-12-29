@@ -46,26 +46,26 @@ void wsmod_beam_passes_set_look(const WSModBeamLook* look);
 /// Call before a lighting draw that reads the shadow map: works the frame's beams out, if they are not yet and the
 /// draw lights the whole picture by the hardware depth (not the water, nor a character's portrait).
 ///
-/// @param c      The immediate context, at the draw.
-/// @param frame  What they go by.
-void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const WSModBeamFrame* frame);
+/// @param context  The immediate context, at the draw.
+/// @param frame    What they go by.
+void wsmod_beam_passes_work_out(ID3D11DeviceContext* context, const WSModBeamFrame* frame);
 
 /// Call before a lighting draw to learn whether it lights the whole picture by the sun's shadow map: if none does, the
 /// game draws no shadows, and there can be no beams.
 ///
-/// @param c  The immediate context, at the draw.
+/// @param context  The immediate context, at the draw.
 /// @return True if so.
-[[nodiscard]] bool wsmod_beam_passes_sees_map(ID3D11DeviceContext* c);
+[[nodiscard]] bool wsmod_beam_passes_sees_map(ID3D11DeviceContext* context);
 
 /// Call before a draw that reads the finished light: adds the frame's beams to it, once.
 ///
-/// @param c      The immediate context, at the draw.
-/// @param light  The draw's view of the light. May be nullptr.
-void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light);
+/// @param context  The immediate context, at the draw.
+/// @param light    The draw's view of the light. May be nullptr.
+void wsmod_beam_passes_add(ID3D11DeviceContext* context, ID3D11ShaderResourceView* light);
 
 /// Call at the end of each frame: the beams are worked out anew in the next.
 ///
-/// @param c  The immediate context.
-void wsmod_beam_passes_frame_end(ID3D11DeviceContext* c);
+/// @param context  The immediate context.
+void wsmod_beam_passes_frame_end(ID3D11DeviceContext* context);
 
 #endif

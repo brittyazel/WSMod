@@ -519,7 +519,7 @@ static void make_walls() {
     static const float TIP[3] = {-1, 1, 0};
     static const float UP[3] = {0, 1, 0};
     // behind the model's wall, in front of it, behind the part that is not shown, behind the building's wall, far off
-    static const float X[5] = {10.5f, 9.5f, 20.5f, 30.5f, 25};
+    static const float PLACES_X[5] = {10.5f, 9.5f, 20.5f, 30.5f, 25};
     const float scale = 1;
 
     prop_table[14] = (void*)prop_test;
@@ -583,7 +583,7 @@ static void make_walls() {
     put(plant, 0x50, plant_file);
     put(plant, 0x138, points);
     for (size_t i = 0; i < WALL_PLANTS; i++) {
-        memcpy(g_wall_placed[i] + 0x10, &X[i], sizeof X[i]);
+        memcpy(g_wall_placed[i] + 0x10, &PLACES_X[i], sizeof PLACES_X[i]);
         memcpy(g_wall_placed[i] + 0x20, UP, sizeof UP);
         memcpy(g_wall_placed[i] + 0x64, &scale, sizeof scale);
         put(g_wall_placed[i], 0x70, plant);

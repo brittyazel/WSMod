@@ -80,20 +80,20 @@ static void make_for(ID3D11Resource* game, ID3D11ShaderResourceView* view) {
 
 /// Copies the game's texture.
 ///
-/// @param c        The immediate context.
+/// @param context  The immediate context.
 /// @param gbuffer  Its version and changes are set.
-static void copy_again(ID3D11DeviceContext* c, WSModLightingGbuffer* gbuffer) {
-    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_gbuffer.copy, g_gbuffer.game);
+static void copy_again(ID3D11DeviceContext* context, WSModLightingGbuffer* gbuffer) {
+    ID3D11DeviceContext_CopyResource(context, (ID3D11Resource*)g_gbuffer.copy, g_gbuffer.game);
     wsmod_copy_age_made(&g_gbuffer.age);
     gbuffer->version = g_gbuffer.age.version;
     gbuffer->changes = g_gbuffer.age.changes;
 }
 
 /// The game's t2, or what it was before the copy took its place at this draw.
-bool wsmod_lighting_gbuffer_open(ID3D11DeviceContext* c, WSModLightingGbuffer* gbuffer) {
+bool wsmod_lighting_gbuffer_open(ID3D11DeviceContext* context, WSModLightingGbuffer* gbuffer) {
     ID3D11ShaderResourceView* view = g_swapped;
     if (!view) {
-        ID3D11DeviceContext_PSGetShaderResources(c, SLOT, 1, &view);
+        ID3D11DeviceContext_PSGetShaderResources(context, SLOT, 1, &view);
         if (!view) {
             return false;
         }
@@ -113,25 +113,25 @@ bool wsmod_lighting_gbuffer_open(ID3D11DeviceContext* c, WSModLightingGbuffer* g
         };
     *gbuffer = now;
     if (!wsmod_copy_age_holds(&g_gbuffer.age)) {
-        copy_again(c, gbuffer);
+        copy_again(context, gbuffer);
     }
     return true;
 }
 
 /// The copy, then the first feature's part.
-void wsmod_lighting_gbuffer_renew(ID3D11DeviceContext* c, const bool put_again, WSModLightingGbuffer* gbuffer) {
-    copy_again(c, gbuffer);
+void wsmod_lighting_gbuffer_renew(ID3D11DeviceContext* context, const bool put_again, WSModLightingGbuffer* gbuffer) {
+    copy_again(context, gbuffer);
     if (put_again && g_put_again) {
-        g_put_again(c, gbuffer);
+        g_put_again(context, gbuffer);
     }
 }
 
 /// Keeps the game's view the first time at a draw.
-void wsmod_lighting_gbuffer_bind(ID3D11DeviceContext* c) {
+void wsmod_lighting_gbuffer_bind(ID3D11DeviceContext* context) {
     if (!g_swapped) {
-        ID3D11DeviceContext_PSGetShaderResources(c, SLOT, 1, &g_swapped); // with a reference
+        ID3D11DeviceContext_PSGetShaderResources(context, SLOT, 1, &g_swapped); // with a reference
     }
-    ID3D11DeviceContext_PSSetShaderResources(c, SLOT, 1, &g_gbuffer.view);
+    ID3D11DeviceContext_PSSetShaderResources(context, SLOT, 1, &g_gbuffer.view);
 }
 
 /// Keeps the device.
@@ -144,11 +144,11 @@ static void device_made(ID3D11Device* device, [[maybe_unused]] ID3D11DeviceConte
 
 /// When the game sets render targets: whether its texture is one of them.
 ///
-/// @param c        Unused.
+/// @param context  Unused.
 /// @param count    How many, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (nothing changes).
 /// @param targets  The targets.
 /// @param depth    Unused.
-static void before_set_targets([[maybe_unused]] ID3D11DeviceContext* c, const UINT count,
+static void before_set_targets([[maybe_unused]] ID3D11DeviceContext* context, const UINT count,
                                ID3D11RenderTargetView* const* targets,
                                [[maybe_unused]] ID3D11DepthStencilView* depth) {
     if (count != D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL) {
@@ -158,27 +158,27 @@ static void before_set_targets([[maybe_unused]] ID3D11DeviceContext* c, const UI
 
 /// Before each of the game's draws: it changes the texture if that is bound.
 ///
-/// @param c  Unused.
+/// @param context  Unused.
 /// @return nullptr: the game's pixel shader is kept.
-static ID3D11PixelShader* before_draw([[maybe_unused]] ID3D11DeviceContext* c) {
+static ID3D11PixelShader* before_draw([[maybe_unused]] ID3D11DeviceContext* context) {
     wsmod_copy_age_drawn(&g_gbuffer.age);
     return nullptr;
 }
 
 /// After each: the game's t2 back, if the draw had the copy.
 ///
-/// @param c  The immediate context.
-static void after_draw(ID3D11DeviceContext* c) {
+/// @param context  The immediate context.
+static void after_draw(ID3D11DeviceContext* context) {
     if (g_swapped) {
-        ID3D11DeviceContext_PSSetShaderResources(c, SLOT, 1, &g_swapped);
+        ID3D11DeviceContext_PSSetShaderResources(context, SLOT, 1, &g_swapped);
         WSMOD_RELEASE_CLEAR(g_swapped);
     }
 }
 
 /// After the game's draws recorded on other threads were played back (parallel_draws): as a draw.
 ///
-/// @param c  Unused.
-static void after_played_back([[maybe_unused]] ID3D11DeviceContext* c) {
+/// @param context  Unused.
+static void after_played_back([[maybe_unused]] ID3D11DeviceContext* context) {
     wsmod_copy_age_drawn(&g_gbuffer.age);
 }
 

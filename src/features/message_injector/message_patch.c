@@ -12,17 +12,17 @@
 
 /// Value of one hex digit, or -1.
 ///
-/// @param c  The character.
-/// @return 0 to 15, or -1 if `c` is not a hex digit.
-static int hex_value(const char c) {
-    if (c >= '0' && c <= '9') {
-        return c - '0';
+/// @param letter  The character.
+/// @return 0 to 15, or -1 if `letter` is not a hex digit.
+static int hex_value(const char letter) {
+    if (letter >= '0' && letter <= '9') {
+        return letter - '0';
     }
-    if (c >= 'a' && c <= 'f') {
-        return c - 'a' + 10;
+    if (letter >= 'a' && letter <= 'f') {
+        return letter - 'a' + 10;
     }
-    if (c >= 'A' && c <= 'F') {
-        return c - 'A' + 10;
+    if (letter >= 'A' && letter <= 'F') {
+        return letter - 'A' + 10;
     }
     return -1;
 }
@@ -43,9 +43,9 @@ static bool parse_edit(const char* text, WSModPatchEdit* edit, char* err, const 
     }
     edit->offset = (uint32_t)offset;
     edit->length = 0;
-    for (const char* p = end + 1; *p; p += 2) {
-        const int high = hex_value(p[0]);
-        const int low = high < 0 ? -1 : hex_value(p[1]);
+    for (const char* digits = end + 1; *digits; digits += 2) {
+        const int high = hex_value(digits[0]);
+        const int low = high < 0 ? -1 : hex_value(digits[1]);
         if (low < 0 || edit->length >= WSMOD_PATCH_MAX_EDIT_BYTES) {
             snprintf(err, err_size, "bytes must be 1 to %llu whole bytes of hex digits: %s",
                      (unsigned long long)WSMOD_PATCH_MAX_EDIT_BYTES, text);
@@ -63,24 +63,24 @@ static bool parse_edit(const char* text, WSModPatchEdit* edit, char* err, const 
 /// Splits the text at commas, trims each piece, and parses it.
 bool wsmod_message_patch_parse(const char* text, WSModMessagePatch* out, char* err, const size_t err_size) {
     out->count = 0;
-    const char* p = text;
+    const char* cursor = text;
     while (true) {
-        while (isspace((unsigned char)*p)) {
-            p++;
+        while (isspace((unsigned char)*cursor)) {
+            cursor++;
         }
-        const char* stop = strchr(p, ',');
-        const char* end = stop ? stop : p + strlen(p);
-        while (end > p && isspace((unsigned char)end[-1])) {
+        const char* stop = strchr(cursor, ',');
+        const char* end = stop ? stop : cursor + strlen(cursor);
+        while (end > cursor && isspace((unsigned char)end[-1])) {
             end--;
         }
-        if (end > p) {
+        if (end > cursor) {
             char piece[64];
-            if ((size_t)(end - p) >= sizeof piece) {
+            if ((size_t)(end - cursor) >= sizeof piece) {
                 snprintf(err, err_size, "an edit is too long");
                 return false;
             }
-            memcpy(piece, p, (size_t)(end - p));
-            piece[end - p] = '\0';
+            memcpy(piece, cursor, (size_t)(end - cursor));
+            piece[end - cursor] = '\0';
             if (out->count >= WSMOD_PATCH_MAX_EDITS) {
                 snprintf(err, err_size, "more than %llu edits", (unsigned long long)WSMOD_PATCH_MAX_EDITS);
                 return false;
@@ -97,7 +97,7 @@ bool wsmod_message_patch_parse(const char* text, WSModMessagePatch* out, char* e
         if (!stop) {
             return true;
         }
-        p = stop + 1;
+        cursor = stop + 1;
     }
 }
 

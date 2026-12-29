@@ -68,45 +68,46 @@ typedef struct {
 /// Appends `piece` to the text, doubling the buffer until it fits; when memory runs out the text is freed and set to
 /// nullptr, and every later append does nothing.
 ///
-/// @param w      The text being written.
-/// @param piece  The text to append, or nullptr for nothing.
-static void put(Writer* w, const char* piece) {
-    if (!w->text || !piece) {
+/// @param writer  The text being written.
+/// @param piece   The text to append, or nullptr for nothing.
+static void put(Writer* writer, const char* piece) {
+    if (!writer->text || !piece) {
         return;
     }
     const size_t length = strlen(piece);
-    if (w->used + length + 1 > w->size) {
-        size_t size = w->size * 2;
-        while (w->used + length + 1 > size) {
+    if (writer->used + length + 1 > writer->size) {
+        size_t size = writer->size * 2;
+        while (writer->used + length + 1 > size) {
             size *= 2;
         }
-        char* grown = realloc(w->text, size);
+        char* grown = realloc(writer->text, size);
         if (!grown) {
-            free(w->text);
-            w->text = nullptr;
+            free(writer->text);
+            writer->text = nullptr;
             return;
         }
-        w->text = grown;
-        w->size = size;
+        writer->text = grown;
+        writer->size = size;
     }
-    memcpy(w->text + w->used, piece, length + 1);
-    w->used += length;
+    memcpy(writer->text + writer->used, piece, length + 1);
+    writer->used += length;
 }
 
 /// Finds the value the older documents of `carry` give a key: the first that sets it, under the feature's name or the
 /// one it had before.
 ///
 /// @param carry    Where to look.
-/// @param f        The feature whose section it is.
+/// @param feature  The feature whose section it is.
 /// @param key      The key.
 /// @param version  Receives the version of the document it came from.
 /// @return The value, or nullptr if none sets it.
-static const char* carried_value(const Carry* carry, const WSModFeature* f, const char* key, const char** version) {
+static const char* carried_value(const Carry* carry, const WSModFeature* feature, const char* key,
+                                 const char** version) {
     for (size_t i = 0; i < 2; i++) {
-        const WSModIniSection section = {.ini = carry->ini[i], .name = f->name};
+        const WSModIniSection section = {.ini = carry->ini[i], .name = feature->name};
         const char* value = wsmod_ini_section_get(&section, key, nullptr);
-        if (!value && f->former_name) {
-            const WSModIniSection former = {.ini = carry->ini[i], .name = f->former_name};
+        if (!value && feature->former_name) {
+            const WSModIniSection former = {.ini = carry->ini[i], .name = feature->former_name};
             value = wsmod_ini_section_get(&former, key, nullptr);
         }
         if (value) {
@@ -120,11 +121,11 @@ static const char* carried_value(const Carry* carry, const WSModFeature* f, cons
 /// Appends default text for a feature's section, line by line. With `carry`, each "key = value" line takes the value
 /// an older document gives the key instead, when it gives one and it is the player's (wsmod_settings_update_keeps).
 ///
-/// @param w      The text being written.
-/// @param f      The feature whose section it is.
-/// @param text   The default lines, each ending with a newline; nullptr for none.
-/// @param carry  Where values replacing the defaults come from, counted there; nullptr for the defaults alone.
-static void put_settings(Writer* w, const WSModFeature* f, const char* text, Carry* carry) {
+/// @param writer   The text being written.
+/// @param feature  The feature whose section it is.
+/// @param text     The default lines, each ending with a newline; nullptr for none.
+/// @param carry    Where values replacing the defaults come from, counted there; nullptr for the defaults alone.
+static void put_settings(Writer* writer, const WSModFeature* feature, const char* text, Carry* carry) {
     if (!text) {
         return;
     }
@@ -132,9 +133,9 @@ static void put_settings(Writer* w, const WSModFeature* f, const char* text, Car
     while (*text) {
         const char* end = strchr(text, '\n');
         const size_t length = end ? (size_t)(end - text) : strlen(text);
-        const size_t n = length < sizeof line - 1 ? length : sizeof line - 1;
-        memcpy(line, text, n);
-        line[n] = '\0';
+        const size_t kept = length < sizeof line - 1 ? length : sizeof line - 1;
+        memcpy(line, text, kept);
+        line[kept] = '\0';
         text += length + (end ? 1 : 0);
         // "key = value", or "key =" for an empty default
         char* equals = strstr(line, " =");
@@ -143,9 +144,9 @@ static void put_settings(Writer* w, const WSModFeature* f, const char* text, Car
         if (carry && line[0] != '#' && setting) {
             *equals = '\0'; // the key alone, to look it up
             const char* version = "";
-            carried = carried_value(carry, f, line, &version);
+            carried = carried_value(carry, feature, line, &version);
             const char* fallback = equals[2] == ' ' ? equals + 3 : "";
-            if (carried && !wsmod_settings_update_keeps(f, line, carried, version)) {
+            if (carried && !wsmod_settings_update_keeps(feature, line, carried, version)) {
                 carry->reset += strcmp(carried, fallback) != 0;
                 carried = nullptr;
             }
@@ -156,28 +157,28 @@ static void put_settings(Writer* w, const WSModFeature* f, const char* text, Car
                 *equals = ' ';
             }
         }
-        put(w, line);
+        put(writer, line);
         if (carried) {
-            put(w, " = ");
-            put(w, carried);
+            put(writer, " = ");
+            put(writer, carried);
         }
-        put(w, "\n");
+        put(writer, "\n");
     }
 }
 
 /// Appends a feature's whole section: its description, [name], `enabled`, and its default settings.
 ///
-/// @param w      The text being written.
-/// @param f      The feature.
-/// @param carry  Where values replacing the defaults come from (see put_settings); nullptr for none.
-static void put_feature(Writer* w, const WSModFeature* f, Carry* carry) {
-    put(w, "\n");
-    put(w, f->description);
-    put(w, "[");
-    put(w, f->name);
-    put(w, "]\n");
-    put_settings(w, f, f->enabled_by_default ? "enabled = yes\n" : "enabled = no\n", carry);
-    put_settings(w, f, f->default_settings, carry);
+/// @param writer   The text being written.
+/// @param feature  The feature.
+/// @param carry    Where values replacing the defaults come from (see put_settings); nullptr for none.
+static void put_feature(Writer* writer, const WSModFeature* feature, Carry* carry) {
+    put(writer, "\n");
+    put(writer, feature->description);
+    put(writer, "[");
+    put(writer, feature->name);
+    put(writer, "]\n");
+    put_settings(writer, feature, feature->enabled_by_default ? "enabled = yes\n" : "enabled = no\n", carry);
+    put_settings(writer, feature, feature->default_settings, carry);
 }
 
 /// Builds the text of a new settings.ini: the version that made it, an explanation, then each group's banner and its
@@ -186,11 +187,11 @@ static void put_feature(Writer* w, const WSModFeature* f, Carry* carry) {
 /// @param carry  Where values replacing the defaults come from; nullptr for none.
 /// @return The text (the caller frees it with free()), or nullptr if memory ran out.
 static char* settings_text(Carry* carry) {
-    Writer w = {.text = malloc(4096), .size = 4096};
-    if (w.text) {
-        w.text[0] = '\0';
+    Writer writer = {.text = malloc(4096), .size = 4096};
+    if (writer.text) {
+        writer.text[0] = '\0';
     }
-    put(&w,
+    put(&writer,
         "# WSMod " WSMOD_VERSION " settings\n"
         "#\n"
         "# One [section] per feature. Every feature starts with \"enabled = yes\" or \"enabled = no\"; change it to\n"
@@ -200,14 +201,14 @@ static char* settings_text(Carry* carry) {
         "# and makes a new one with the values you changed (keep the first line, which says the version). What is\n"
         "# only for finding out how the game works, or for debugging, is in " DIAGNOSTICS_FILE " next to it: nothing\n"
         "# there is needed to play.\n");
-    for (size_t g = 0; g < g_group_count; g++) {
-        put(&w, "\n");
-        put(&w, g_groups[g].banner);
-        for (size_t i = 0; i < g_groups[g].count; i++) {
-            put_feature(&w, g_groups[g].features[i], carry);
+    for (size_t group_index = 0; group_index < g_group_count; group_index++) {
+        put(&writer, "\n");
+        put(&writer, g_groups[group_index].banner);
+        for (size_t i = 0; i < g_groups[group_index].count; i++) {
+            put_feature(&writer, g_groups[group_index].features[i], carry);
         }
     }
-    return w.text;
+    return writer.text;
 }
 
 /// Builds the text of a new diagnostics.ini: the version that made it, an explanation, the diagnostic features'
@@ -218,11 +219,11 @@ static char* settings_text(Carry* carry) {
 /// @return The text (the caller frees it with free()), or nullptr if memory ran out.
 static char* diagnostics_text(Carry* carry) {
     const WSModSettingsGroup* diagnostics = g_diagnostic_group;
-    Writer w = {.text = malloc(4096), .size = 4096};
-    if (w.text) {
-        w.text[0] = '\0';
+    Writer writer = {.text = malloc(4096), .size = 4096};
+    if (writer.text) {
+        writer.text[0] = '\0';
     }
-    put(&w,
+    put(&writer,
         "# WSMod " WSMOD_VERSION " diagnostics\n"
         "#\n"
         "# For finding out how the game works, and for debugging WSMod: nothing here is needed to play, and much of\n"
@@ -232,25 +233,25 @@ static char* diagnostics_text(Carry* carry) {
         "# creates this file the first time the game starts; delete it to get a fresh one. When another version of\n"
         "# WSMod starts, it keeps this file as " DIAGNOSTICS_FILE ".<version>.bak and makes a new one with the values\n"
         "# you changed (keep the first line, which says the version).\n");
-    put(&w, "\n");
-    put(&w, diagnostics->banner);
+    put(&writer, "\n");
+    put(&writer, diagnostics->banner);
     for (size_t i = 0; i < diagnostics->count; i++) {
-        put_feature(&w, diagnostics->features[i], carry);
+        put_feature(&writer, diagnostics->features[i], carry);
     }
-    put(&w, "\n" WSMOD_SETTINGS_RULE "# DEBUGGING: the features in " SETTINGS_FILE ", logging what they do or showing "
-        "their work.\n" WSMOD_SETTINGS_RULE);
-    for (size_t g = 0; g < g_group_count; g++) {
-        for (size_t i = 0; i < g_groups[g].count; i++) {
-            const WSModFeature* f = g_groups[g].features[i];
-            if (f->diagnostics_settings) {
-                put(&w, "\n[");
-                put(&w, f->name);
-                put(&w, "]\n");
-                put_settings(&w, f, f->diagnostics_settings, carry);
+    put(&writer, "\n" WSMOD_SETTINGS_RULE "# DEBUGGING: the features in " SETTINGS_FILE ", logging what they do or "
+        "showing their work.\n" WSMOD_SETTINGS_RULE);
+    for (size_t group_index = 0; group_index < g_group_count; group_index++) {
+        for (size_t i = 0; i < g_groups[group_index].count; i++) {
+            const WSModFeature* feature = g_groups[group_index].features[i];
+            if (feature->diagnostics_settings) {
+                put(&writer, "\n[");
+                put(&writer, feature->name);
+                put(&writer, "]\n");
+                put_settings(&writer, feature, feature->diagnostics_settings, carry);
             }
         }
     }
-    return w.text;
+    return writer.text;
 }
 
 /// Logs a warning for the first unknown section of `file`, and for the first unknown key in each feature's section.
@@ -309,10 +310,10 @@ typedef char* MakeText(Carry* carry);
 /// @return False if no free name worked, or the rename failed.
 static bool back_up(const char* path, const char* version, char* out, const size_t size) {
     const char* label = version[0] ? version : "unversioned";
-    for (int n = 1; n <= MAX_BACKUPS; n++) {
-        const int written = n == 1
+    for (int number = 1; number <= MAX_BACKUPS; number++) {
+        const int written = number == 1
                                 ? snprintf(out, size, "%s.%s.bak", path, label)
-                                : snprintf(out, size, "%s.%s.%d.bak", path, label, n);
+                                : snprintf(out, size, "%s.%s.%d.bak", path, label, number);
         if (written < 0 || (size_t)written >= size) {
             return false;
         }
@@ -449,17 +450,17 @@ void wsmod_settings_load(const WSModSettingsGroup* groups, const size_t count,
     wsmod_ini_free(&g_diagnostics.old);
 
     const WSModFeature* features[MAX_FEATURES];
-    size_t n = 0;
-    for (size_t g = 0; g <= count; g++) {
-        const WSModSettingsGroup* group = g < count ? &groups[g] : diagnostics;
-        for (size_t i = 0; i < group->count && n < MAX_FEATURES; i++) {
-            features[n++] = group->features[i];
+    size_t feature_count = 0;
+    for (size_t group_index = 0; group_index <= count; group_index++) {
+        const WSModSettingsGroup* group = group_index < count ? &groups[group_index] : diagnostics;
+        for (size_t i = 0; i < group->count && feature_count < MAX_FEATURES; i++) {
+            features[feature_count++] = group->features[i];
         }
     }
     const SettingsFile* files[] = {&g_settings, &g_diagnostics};
     for (size_t i = 0; i < 2; i++) {
         if (files[i]->usable) {
-            warn_about_typos(files[i], features, n);
+            warn_about_typos(files[i], features, feature_count);
         }
     }
     if (g_settings.usable && g_diagnostics.usable) {

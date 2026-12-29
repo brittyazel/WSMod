@@ -42,10 +42,10 @@ typedef struct {
 
 /// Call to learn whether two draws belong on one line: everything but the call's counts is the same.
 ///
-/// @param a  A draw.
-/// @param b  The draw after it.
+/// @param earlier  A draw.
+/// @param later    The draw after it.
 /// @return True if they are the same pass.
-[[nodiscard]] bool wsmod_frame_draw_same_pass(const WSModFrameDraw* a, const WSModFrameDraw* b);
+[[nodiscard]] bool wsmod_frame_draw_same_pass(const WSModFrameDraw* earlier, const WSModFrameDraw* later);
 
 /// Call to write a pass as one line, without the "frame_probe: " prefix, e.g.
 ///   "draw x12 DrawIndexed 4320 | vs 3 ps 45 | rt 7 ds 2 | t 7 x - 12 | vp 3440x1440 | depth test+write"

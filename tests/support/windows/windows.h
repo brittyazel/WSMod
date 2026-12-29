@@ -145,21 +145,21 @@ static inline void SetThreadPriority([[maybe_unused]] const HANDLE thread, [[may
 static inline void CloseHandle([[maybe_unused]] const HANDLE handle) {}
 
 /// Compares two names.
-static inline int wsmod_test_compare_names(const wchar_t* a, const wchar_t* b) {
-    while (*a != 0 && *a == *b) {
-        a++;
-        b++;
+static inline int wsmod_test_compare_names(const wchar_t* left, const wchar_t* right) {
+    while (*left != 0 && *left == *right) {
+        left++;
+        right++;
     }
-    return *a - *b;
+    return *left - *right;
 }
 
 #define wcscmp wsmod_test_compare_names // the build machine's has other characters
 
 /// Compares two names whatever the size of their letters.
-static inline int _wcsicmp(const wchar_t* a, const wchar_t* b) {
-    for (;; a++, b++) {
-        const int first = *a >= 'A' && *a <= 'Z' ? *a + ('a' - 'A') : *a;
-        const int second = *b >= 'A' && *b <= 'Z' ? *b + ('a' - 'A') : *b;
+static inline int _wcsicmp(const wchar_t* left, const wchar_t* right) {
+    for (;; left++, right++) {
+        const int first = *left >= 'A' && *left <= 'Z' ? *left + ('a' - 'A') : *left;
+        const int second = *right >= 'A' && *right <= 'Z' ? *right + ('a' - 'A') : *right;
         if (first != second || first == 0) {
             return first - second;
         }

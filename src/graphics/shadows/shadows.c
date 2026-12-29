@@ -116,11 +116,11 @@ static void tell_shadow_distance() {
 /// format and size). When it is, a new shadow is worked out from it, and unless only what is around the player is
 /// rendered, the character map is no longer used until its characters are drawn.
 ///
-/// @param c        The immediate context.
+/// @param context  The immediate context.
 /// @param count    How many render targets, or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL (nothing done).
 /// @param targets  Unused.
 /// @param depth    The depth target. May be nullptr.
-static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
+static void before_set_targets(ID3D11DeviceContext* context, const UINT count,
                                [[maybe_unused]] ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
     if (count == D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL) {
@@ -157,7 +157,7 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
     ID3D11Resource_Release(resource);
     if (g_into_map) {
         wsmod_blob_draws_map_bound(GetTickCount64());
-        wsmod_shadow_cost_map_bound(c);
+        wsmod_shadow_cost_map_bound(context);
         wsmod_shadow_filter_map_new();
         if (wsmod_shadow_pass_around()) {
             return; // the map stays as it was drawn
@@ -168,10 +168,10 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count,
 
 /// Before a depth target is cleared: the map keeps what it holds while only what is around the player is rendered.
 ///
-/// @param c       Unused.
-/// @param target  The depth target.
+/// @param context  Unused.
+/// @param target   The depth target.
 /// @return True to leave the clear out.
-static bool leave_out_clear_depth([[maybe_unused]] ID3D11DeviceContext* c, ID3D11DepthStencilView* target) {
+static bool leave_out_clear_depth([[maybe_unused]] ID3D11DeviceContext* context, ID3D11DepthStencilView* target) {
     return wsmod_shadow_pass_around() && wsmod_d3d11_view_is_of((ID3D11View*)target, g_shadow_texture);
 }
 
@@ -181,44 +181,44 @@ static WSModD3D11MarkCache g_reads_shadow_cache;
 /// Whether the draw's pixel shader reads a shadow map (marked by pixel_shader_made when the game made it), through
 /// g_reads_shadow_cache: draws in a row mostly share a shader.
 ///
-/// @param c  The immediate context.
+/// @param context  The immediate context.
 /// @return True if it is marked.
-static bool reads_shadow(ID3D11DeviceContext* c) {
+static bool reads_shadow(ID3D11DeviceContext* context) {
     BYTE mark;
-    return wsmod_d3d11_mark_drawn(&g_reads_shadow_cache, c, &READS_SHADOW_GUID, &mark, sizeof mark);
+    return wsmod_d3d11_mark_drawn(&g_reads_shadow_cache, context, &READS_SHADOW_GUID, &mark, sizeof mark);
 }
 
 /// Before each of the game's draws on the immediate context: into one of our maps, the map's own state; at a lighting
 /// draw that reads the game's map, the filter's shadow.
 ///
-/// @param c  The immediate context.
+/// @param context  The immediate context.
 /// @return nullptr: the game's pixel shader is kept.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    wsmod_shadow_cost_draw_seen(c, g_into_map);
-    wsmod_shadow_filter_draw_seen(c);
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
+    wsmod_shadow_cost_draw_seen(context, g_into_map);
+    wsmod_shadow_filter_draw_seen(context);
     if (wsmod_near_draws_drawing()) {
-        wsmod_near_draws_before_draw(c);
+        wsmod_near_draws_before_draw(context);
         return nullptr;
     }
-    if (g_into_map || !reads_shadow(c)) {
+    if (g_into_map || !reads_shadow(context)) {
         return nullptr;
     }
     wsmod_shadow_cost_lit();
-    if (wsmod_shadow_switch_off() || !wsmod_shadow_lighting_make(c)) {
+    if (wsmod_shadow_switch_off() || !wsmod_shadow_lighting_make(context)) {
         return nullptr;
     }
     const WSModShadowFilterMaps maps = wsmod_shadow_pass_maps();
-    if (wsmod_shadow_filter_draw(c, &maps)) {
-        wsmod_shadow_lighting_bind(c);
+    if (wsmod_shadow_filter_draw(context, &maps)) {
+        wsmod_shadow_lighting_bind(context);
     }
     return nullptr;
 }
 
 /// After a draw: the game's cb1 put back, if before_draw changed it.
 ///
-/// @param c  The immediate context.
-static void after_draw(ID3D11DeviceContext* c) {
-    wsmod_shadow_lighting_after_draw(c);
+/// @param context  The immediate context.
+static void after_draw(ID3D11DeviceContext* context) {
+    wsmod_shadow_lighting_after_draw(context);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -252,10 +252,10 @@ static void device_lost() {
 /// before_draw. With the map bound, the
 /// filter's shadow and the shadow pass's timing are left as they are.
 ///
-/// @param c  The immediate context.
-static void after_played_back(ID3D11DeviceContext* c) {
-    wsmod_shadow_cost_draw_seen(c, g_into_map);
-    wsmod_shadow_filter_draw_seen(c);
+/// @param context  The immediate context.
+static void after_played_back(ID3D11DeviceContext* context) {
+    wsmod_shadow_cost_draw_seen(context, g_into_map);
+    wsmod_shadow_filter_draw_seen(context);
 }
 
 /// When draws are recorded on another thread: into one of our maps, the recording needs room for the rasterizer state
@@ -279,14 +279,14 @@ static void recording_end([[maybe_unused]] ID3D11DeviceContext* immediate, void*
 
 /// Before a recorded draw: into one of our maps, the map's own state.
 ///
-/// @param c        The deferred context.
+/// @param context  The deferred context.
 /// @param session  What recording_begin returned. May be nullptr.
 /// @param draw     Unused.
 /// @return nullptr: the game's pixel shader is kept.
-static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, void* session,
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* context, void* session,
                                                [[maybe_unused]] const WSModD3D11Draw* draw) {
     if (wsmod_near_draws_drawing()) {
-        wsmod_near_draws_before_recorded_draw(c, session);
+        wsmod_near_draws_before_recorded_draw(context, session);
     }
     return nullptr;
 }

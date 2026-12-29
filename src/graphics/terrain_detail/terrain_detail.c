@@ -83,16 +83,16 @@ static void pixel_shader_made(ID3D11Device* device, const void* bytecode, const 
 /// The shader to draw with in place of the one bound, from what pixel_shader_made kept on that. The game's shader keeps
 /// the reference, so the one returned lives as long as that does.
 ///
-/// @param c      The context.
-/// @param cache  The last shader's answer, as draws in a row mostly share one: on the thread that renders. nullptr on
-///               any other.
+/// @param context  The context.
+/// @param cache    The last shader's answer, as draws in a row mostly share one: on the thread that renders. nullptr on
+///                 any other.
 /// @return The patched shader, without a reference of its own, or nullptr to draw with the game's.
-static ID3D11PixelShader* detail_for_draw(ID3D11DeviceContext* c, WSModD3D11MarkCache* cache) {
+static ID3D11PixelShader* detail_for_draw(ID3D11DeviceContext* context, WSModD3D11MarkCache* cache) {
     if (g_off_switch.on) {
         return nullptr;
     }
     ID3D11PixelShader* bound = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &bound, nullptr, nullptr);
+    ID3D11DeviceContext_PSGetShader(context, &bound, nullptr, nullptr);
     if (bound == nullptr) {
         return nullptr;
     }
@@ -106,21 +106,21 @@ static ID3D11PixelShader* detail_for_draw(ID3D11DeviceContext* c, WSModD3D11Mark
 
 /// Before each of the game's draws: a terrain draw is made with the shader that has detail.
 ///
-/// @param c  The game's immediate context (d3d11/hooks passes no other).
+/// @param context  The game's immediate context (d3d11/hooks passes no other).
 /// @return The patched shader, or nullptr to draw with the game's.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    return detail_for_draw(c, &g_detail_cache);
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
+    return detail_for_draw(context, &g_detail_cache);
 }
 
 /// Before each of the game's draws recorded on another thread (parallel_draws), as before_draw.
 ///
-/// @param c        The deferred context the draw is recorded on.
+/// @param context  The deferred context the draw is recorded on.
 /// @param session  Not used.
 /// @param draw     Not used.
 /// @return The patched shader, or nullptr to draw with the game's.
-static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, [[maybe_unused]] void* session,
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* context, [[maybe_unused]] void* session,
                                                [[maybe_unused]] const WSModD3D11Draw* draw) {
-    return detail_for_draw(c, nullptr);
+    return detail_for_draw(context, nullptr);
 }
 
 /// At the end of each frame: the off switch.

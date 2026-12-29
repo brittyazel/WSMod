@@ -142,11 +142,19 @@ static void note_seen(Picture* picture, const Look* look, const WSModModelShape*
 /// @param corners  The triangle's.
 /// @return It, in square meters.
 static float surface_of(const WSModModelShape* shape, const uint16_t corners[3]) {
-    const float* a = shape->points[corners[0]].place;
-    const float* b = shape->points[corners[1]].place;
-    const float* c = shape->points[corners[2]].place;
-    const float first[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
-    const float second[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    const float* corner_one = shape->points[corners[0]].place;
+    const float* corner_two = shape->points[corners[1]].place;
+    const float* corner_three = shape->points[corners[2]].place;
+    const float first[3] = {
+            corner_two[0] - corner_one[0],
+            corner_two[1] - corner_one[1],
+            corner_two[2] - corner_one[2],
+        };
+    const float second[3] = {
+            corner_three[0] - corner_one[0],
+            corner_three[1] - corner_one[1],
+            corner_three[2] - corner_one[2],
+        };
     const float x = first[1] * second[2] - first[2] * second[1];
     const float y = first[2] * second[0] - first[0] * second[2];
     const float z = first[0] * second[1] - first[1] * second[0];
@@ -181,8 +189,8 @@ static void take_out(WSModModelShape* shape, const bool* seen, const float least
 void wsmod_outside_only(WSModModelShape* shape) {
     Look look;
     float radius = 0.0f;
-    for (size_t c = 0; c < 3; c++) {
-        look.middle[c] = (shape->min[c] + shape->max[c]) / 2.0f;
+    for (size_t axis = 0; axis < 3; axis++) {
+        look.middle[axis] = (shape->min[axis] + shape->max[axis]) / 2.0f;
     }
     for (uint32_t i = 0; i < shape->point_count; i++) {
         const float* place = shape->points[i].place;

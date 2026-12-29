@@ -62,10 +62,10 @@ static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
         if (i > 0 && cost->share_calls[i] == 0 && cost->share_ticks[i] == 0) {
             continue; // not used this time (the main thread's is always shown: 0 when it played back as recorded)
         }
-        const int n = snprintf(shares + used, sizeof shares - used, "%s%.1f/%.0f/%.3f", used ? ", " : "",
-                               (double)cost->share_calls[i] / loops, (double)cost->share_weight[i] / loops,
-                               (double)cost->share_ticks[i] * ms);
-        used += n > 0 ? (size_t)n : sizeof shares;
+        const int written = snprintf(shares + used, sizeof shares - used, "%s%.1f/%.0f/%.3f", used ? ", " : "",
+                                     (double)cost->share_calls[i] / loops, (double)cost->share_weight[i] / loops,
+                                     (double)cost->share_ticks[i] * ms);
+        used += written > 0 ? (size_t)written : sizeof shares;
     }
     wsmod_log("parallel_draws: %s, each thread's share (calls/weight/ms, the main thread's first): %s", cost->forks,
               shares);

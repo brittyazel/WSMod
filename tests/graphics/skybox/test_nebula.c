@@ -71,9 +71,9 @@ bool wsmod_memory_readable([[maybe_unused]] const void* start, [[maybe_unused]] 
     return true;
 }
 
-static constexpr size_t W = 512;
-static constexpr size_t H = 256;
-static constexpr size_t PITCH = W * 4 + 64; // more than the row is
+static constexpr size_t WIDTH = 512;
+static constexpr size_t HEIGHT = 256;
+static constexpr size_t PITCH = WIDTH * 4 + 64; // more than the row is
 static uint8_t g_file[0x70];
 
 /// The file's bytes.
@@ -85,9 +85,9 @@ static const uint8_t* file_bytes([[maybe_unused]] void* file) {
 ///
 /// @param pixels  Receives it.
 static void fill(uint8_t* pixels) {
-    memset(pixels, 0xcd, PITCH * H);
-    for (size_t y = 0; y < H; y++) {
-        for (size_t x = 0; x < W; x++) {
+    memset(pixels, 0xcd, PITCH * HEIGHT);
+    for (size_t y = 0; y < HEIGHT; y++) {
+        for (size_t x = 0; x < WIDTH; x++) {
             uint8_t* pixel = pixels + y * PITCH + x * 4;
             const int light = 60 + (int)(x / 8) + ((x / 8 + y / 8) % 2 == 0 ? 3 : -3);
             const int color = (x / 16 + y / 16) % 2 == 0 ? 12 : -12;
@@ -117,8 +117,8 @@ static float light_of(const uint8_t* pixel) {
 static float steps(const uint8_t* pixels, const bool color, const bool down) {
     float sum = 0.0f;
     unsigned count = 0;
-    for (size_t y = 32; y < H - 32; y += down ? 16 : 1) {
-        for (size_t x = 32; x < W - 32; x += down ? 1 : 16) {
+    for (size_t y = 32; y < HEIGHT - 32; y += down ? 16 : 1) {
+        for (size_t x = 32; x < WIDTH - 32; x += down ? 1 : 16) {
             const uint8_t* after = pixels + y * PITCH + x * 4;
             const uint8_t* before = after - (down ? PITCH : 4);
             const float step = color
@@ -133,25 +133,25 @@ static float steps(const uint8_t* pixels, const bool color, const bool down) {
 
 /// The squares go, the light and the star stay, and nothing beside the rows is touched.
 static void test_smooth() {
-    uint8_t* pixels = malloc(PITCH * H);
+    uint8_t* pixels = malloc(PITCH * HEIGHT);
     CHECK(pixels != nullptr);
     fill(pixels);
     const float light[2] = {steps(pixels, false, false), steps(pixels, false, true)};
     const float color[2] = {steps(pixels, true, false), steps(pixels, true, true)};
-    CHECK(wsmod_nebula_smooth(pixels, W, H, PITCH));
+    CHECK(wsmod_nebula_smooth(pixels, WIDTH, HEIGHT, PITCH));
     for (int down = 0; down < 2; down++) {
         CHECK(steps(pixels, false, down == 1) < 0.2f * light[down]);
         CHECK(steps(pixels, true, down == 1) < 0.2f * color[down]);
     }
     float most = 0.0f;
-    for (size_t y = 8; y < H - 8; y++) {
-        for (size_t x = 8; x < W - 8; x++) {
+    for (size_t y = 8; y < HEIGHT - 8; y++) {
+        for (size_t x = 8; x < WIDTH - 8; x++) {
             const uint8_t* pixel = pixels + y * PITCH + x * 4;
             const bool star = x >= 200 && x < 210 && y >= 96 && y < 106;
             most = star ? most : fmaxf(most, fabsf(light_of(pixel) - (60.0f + (float)x / 8.0f)));
             CHECK(pixel[3] == 200);
         }
-        CHECK(pixels[y * PITCH + W * 4] == 0xcd && pixels[y * PITCH + PITCH - 1] == 0xcd);
+        CHECK(pixels[y * PITCH + WIDTH * 4] == 0xcd && pixels[y * PITCH + PITCH - 1] == 0xcd);
     }
     CHECK(most < 6.0f);
     CHECK(light_of(pixels + 100 * PITCH + 204 * 4) > 130.0f); // it was 250 in 85
@@ -160,26 +160,26 @@ static void test_smooth() {
 
 /// A dim haze is out well before the sides, with no step; a bright cloud stays; the middle and the colors do too.
 static void test_fade() {
-    uint8_t* pixels = malloc(PITCH * H);
+    uint8_t* pixels = malloc(PITCH * HEIGHT);
     CHECK(pixels != nullptr);
-    memset(pixels, 0xcd, PITCH * H);
-    for (size_t y = 0; y < H; y++) {
-        for (size_t x = 0; x < W; x++) {
+    memset(pixels, 0xcd, PITCH * HEIGHT);
+    for (size_t y = 0; y < HEIGHT; y++) {
+        for (size_t x = 0; x < WIDTH; x++) {
             const bool cloud = x >= 380 && x < 440 && y >= 100 && y < 160;
             memset(pixels + y * PITCH + x * 4, cloud ? 180 : 40, 3);
             pixels[y * PITCH + x * 4 + 3] = 240;
         }
     }
-    CHECK(wsmod_nebula_fade(pixels, W, H, PITCH));
+    CHECK(wsmod_nebula_fade(pixels, WIDTH, HEIGHT, PITCH));
     const uint8_t* middle = pixels + 128 * PITCH;
     CHECK(middle[256 * 4 + 3] == 240 && middle[410 * 4 + 3] > 235); // the middle, and the cloud
-    CHECK(middle[100 * 4 + 3] < 170 && middle[20 * 4 + 3] < 5 && middle[3] == 0 && middle[(W - 1) * 4 + 3] == 0);
-    CHECK(pixels[256 * 4 + 3] == 0 && pixels[(H - 1) * PITCH + 256 * 4 + 3] == 0);
+    CHECK(middle[100 * 4 + 3] < 170 && middle[20 * 4 + 3] < 5 && middle[3] == 0 && middle[(WIDTH - 1) * 4 + 3] == 0);
+    CHECK(pixels[256 * 4 + 3] == 0 && pixels[(HEIGHT - 1) * PITCH + 256 * 4 + 3] == 0);
     for (size_t x = 1; x < 256; x++) {
         CHECK(abs(middle[x * 4 + 3] - middle[x * 4 - 1]) <= 4);
         CHECK(middle[x * 4] == 40);
     }
-    CHECK(middle[W * 4] == 0xcd);
+    CHECK(middle[WIDTH * 4] == 0xcd);
     free(pixels);
 }
 
@@ -211,23 +211,23 @@ static void test_loader() {
     memcpy(g_file + 8, header, sizeof header);
     uint8_t* pictures[10];
     for (size_t i = 0; i < 10; i++) {
-        const size_t rows = H >> i > 0 ? H >> i : 1;
-        const uint32_t pitch = i == 0 ? (uint32_t)PITCH : (uint32_t)((W >> i) * 4);
+        const size_t rows = HEIGHT >> i > 0 ? HEIGHT >> i : 1;
+        const uint32_t pitch = i == 0 ? (uint32_t)PITCH : (uint32_t)((WIDTH >> i) * 4);
         pictures[i] = calloc(rows, pitch);
         CHECK(pictures[i] != nullptr);
         memcpy(loader + 0x98 + i * 16, &pictures[i], sizeof pictures[i]);
         memcpy(loader + 0x98 + i * 16 + 8, &pitch, sizeof pitch);
     }
     fill(pictures[0]);
-    uint8_t* before = malloc(PITCH * H);
+    uint8_t* before = malloc(PITCH * HEIGHT);
     CHECK(before != nullptr);
-    memcpy(before, pictures[0], PITCH * H);
+    memcpy(before, pictures[0], PITCH * HEIGHT);
     int job;
     uint32_t sizes[10] = {16, 16, 48, 48, 48, 96, 432, 1840, 7040, 27184}; // the ring's
     memcpy(g_file + 0x38, sizes, sizeof sizes);
     CHECK(g_unpack(loader) == 77 && g_unpacked_to == 0); // as the game has it
     g_make(loader, &job);
-    CHECK(g_made_with == &job && memcmp(before, pictures[0], PITCH * H) == 0);
+    CHECK(g_made_with == &job && memcmp(before, pictures[0], PITCH * HEIGHT) == 0);
     sizes[7] = 2144;
     sizes[8] = 5936;
     sizes[9] = 16896;
@@ -238,10 +238,10 @@ static void test_loader() {
     const uint32_t packed = 77;
     memcpy(loader + 0x7c, &packed, sizeof packed);
     g_make(loader, nullptr);
-    CHECK(g_made_with == nullptr && memcmp(before, pictures[0], PITCH * H) == 0); // in another format
+    CHECK(g_made_with == nullptr && memcmp(before, pictures[0], PITCH * HEIGHT) == 0); // in another format
     memcpy(loader + 0x7c, &desc[4], sizeof desc[4]);
     g_make(loader, nullptr);
-    CHECK(memcmp(before, pictures[0], PITCH * H) != 0);
+    CHECK(memcmp(before, pictures[0], PITCH * HEIGHT) != 0);
     CHECK(near(light_of(pictures[1] + 64 * 1024 + 128 * 4), 92.0f, 6.0f));
     CHECK(pictures[0][3] == 0 && pictures[9][3] < 190 && pictures[9][3] > 60); // the colorful one fades out
     fill(pictures[0]);

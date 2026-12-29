@@ -74,9 +74,9 @@ static void draw(const WSModFarView* land) {
     memcpy(view.to_clip, land->constants->to_clip, sizeof view.to_clip);
     wsmod_view_sides(view.to_clip, &view.sides);
     WSModViewpoint now = {.at_ms = wsmod_clock_ms(wsmod_clock_ticks())};
-    for (size_t c = 0; c < 3; c++) {
-        now.middle[c] = view.middle[c];
-        now.eye[c] = view.middle[c] + view.eye[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        now.middle[axis] = view.middle[axis];
+        now.eye[axis] = view.middle[axis] + view.eye[axis];
     }
     wsmod_viewpoints_note(&views, &now);
     wsmod_stand_ins_choose(&view, &drawn);

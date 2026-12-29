@@ -364,8 +364,8 @@ static float glows_from(const Place to, const Place from, const float in) {
 }
 
 /// Whether two numbers are the same but for rounding.
-static bool same(const float a, const float b) {
-    return fabsf(a - b) < 1e-5f;
+static bool same(const float first, const float second) {
+    return fabsf(first - second) < 1e-5f;
 }
 
 /// From what light on things glow in a sky.

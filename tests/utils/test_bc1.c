@@ -44,8 +44,8 @@ static void test_pack() {
         wsmod_bc1_unpack(blocks + block * WSMOD_BC1_BLOCK_BYTES, false, rgb);
         for (size_t i = 0; i < 16; i++) {
             const uint8_t* was = picture[block / 2 * 4 + i / 4][block % 2 * 4 + i % 4];
-            for (size_t c = 0; c < 3; c++) {
-                CHECK(abs(rgb[i][c] - was[c]) <= 8);
+            for (size_t channel = 0; channel < 3; channel++) {
+                CHECK(abs(rgb[i][channel] - was[channel]) <= 8);
             }
         }
     }

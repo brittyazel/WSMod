@@ -260,9 +260,9 @@ static bool read_points(const Outside* outside, WSModModelShape* out) {
         (void)wsmod_file_copy(&outside->file, outside->points.at + i * POINT_BYTES, bytes, sizeof bytes);
         memcpy(picture, bytes + POINT_PICTURE, sizeof picture);
         const uint32_t shares = (uint32_t)bytes[POINT_SHARES_HIGH] << 8 | bytes[POINT_SHARES_LOW];
-        for (size_t c = 0; c < 3; c++) {
-            point->color[c] = 0.5f;
-            point->shares[c] = (float)(shares >> (10 - 5 * c) & 31) / 31.0f;
+        for (size_t channel = 0; channel < 3; channel++) {
+            point->color[channel] = 0.5f;
+            point->shares[channel] = (float)(shares >> (10 - 5 * channel) & 31) / 31.0f;
         }
         point->shares[3] = (float)bytes[POINT_FOURTH] / 255.0f;
         point->picture[0] = wsmod_whole_float(picture[0]);
@@ -298,8 +298,8 @@ static bool add_group(const Outside* outside, const uint64_t group, WSModModelPa
             return false;
         }
         out->indices[out->index_count + i] = (uint16_t)index;
-        for (size_t c = 0; c < WSMOD_MODEL_LAYERS && layer >= 1 && layer <= WSMOD_MODEL_LAYERS; c++) {
-            out->points[index].shares[c] = c + 1 == layer ? 1.0f : 0.0f;
+        for (size_t place = 0; place < WSMOD_MODEL_LAYERS && layer >= 1 && layer <= WSMOD_MODEL_LAYERS; place++) {
+            out->points[index].shares[place] = place + 1 == layer ? 1.0f : 0.0f;
         }
     }
     part->count += count;

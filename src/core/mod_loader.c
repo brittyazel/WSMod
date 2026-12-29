@@ -143,8 +143,8 @@ size_t wsmod_mod_loader_load_all() {
             never_loaded++;
             continue;
         }
-        const int n = snprintf(path, sizeof path, "%s\\%s", folder, names[i]);
-        if (n < 0 || (size_t)n >= sizeof path) {
+        const int written = snprintf(path, sizeof path, "%s\\%s", folder, names[i]);
+        if (written < 0 || (size_t)written >= sizeof path) {
             wsmod_log("mod '%s': path too long, skipped", names[i]);
             continue;
         }

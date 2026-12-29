@@ -22,11 +22,11 @@ static void make_palette(const uint16_t ends[2], const bool four, int32_t palett
         palette[i][2] = blue << 3 | blue >> 2;
     }
     const bool thirds = four || ends[0] > ends[1];
-    for (size_t c = 0; c < 3; c++) {
-        const int32_t a = palette[0][c];
-        const int32_t b = palette[1][c];
-        palette[2][c] = thirds ? (2 * a + b) / 3 : (a + b) / 2;
-        palette[3][c] = thirds ? (a + 2 * b) / 3 : 0;
+    for (size_t channel = 0; channel < 3; channel++) {
+        const int32_t first = palette[0][channel];
+        const int32_t second = palette[1][channel];
+        palette[2][channel] = thirds ? (2 * first + second) / 3 : (first + second) / 2;
+        palette[3][channel] = thirds ? (first + 2 * second) / 3 : 0;
     }
 }
 
@@ -39,8 +39,8 @@ void wsmod_bc1_unpack(const uint8_t* block, const bool four, uint8_t rgb[16][3])
     int32_t palette[4][3];
     make_palette(ends, four, palette);
     for (size_t i = 0; i < 16; i++) {
-        for (size_t c = 0; c < 3; c++) {
-            rgb[i][c] = (uint8_t)palette[which >> 2 * i & 3][c];
+        for (size_t channel = 0; channel < 3; channel++) {
+            rgb[i][channel] = (uint8_t)palette[which >> 2 * i & 3][channel];
         }
     }
 }
@@ -72,8 +72,8 @@ static void pack_block(const uint8_t pixels[16][3], uint8_t* block) {
     for (size_t i = 0; i < 16; i++) {
         for (size_t k = i + 1; k < 16; k++) {
             int32_t distance = 0;
-            for (size_t c = 0; c < 3; c++) {
-                const int32_t apart = pixels[i][c] - pixels[k][c];
+            for (size_t channel = 0; channel < 3; channel++) {
+                const int32_t apart = pixels[i][channel] - pixels[k][channel];
                 distance += apart * apart;
             }
             if (distance > furthest) {
@@ -86,10 +86,10 @@ static void pack_block(const uint8_t pixels[16][3], uint8_t* block) {
     uint16_t ends[2];
     const size_t of[2] = {first, second};
     for (size_t i = 0; i < 2; i++) {
-        const uint8_t* p = pixels[of[i]];
-        const uint32_t red = (p[0] * 31u + 127) / 255;
-        const uint32_t green = (p[1] * 63u + 127) / 255;
-        const uint32_t blue = (p[2] * 31u + 127) / 255;
+        const uint8_t* pixel = pixels[of[i]];
+        const uint32_t red = (pixel[0] * 31u + 127) / 255;
+        const uint32_t green = (pixel[1] * 63u + 127) / 255;
+        const uint32_t blue = (pixel[2] * 31u + 127) / 255;
         ends[i] = (uint16_t)(red << 11 | green << 5 | blue);
     }
     if (ends[0] < ends[1]) {
@@ -105,15 +105,15 @@ static void pack_block(const uint8_t pixels[16][3], uint8_t* block) {
         for (size_t i = 0; i < 16; i++) {
             uint32_t best = 0;
             int32_t least = INT32_MAX;
-            for (uint32_t p = 0; p < 4; p++) {
+            for (uint32_t choice = 0; choice < 4; choice++) {
                 int32_t distance = 0;
-                for (size_t c = 0; c < 3; c++) {
-                    const int32_t apart = pixels[i][c] - palette[p][c];
+                for (size_t channel = 0; channel < 3; channel++) {
+                    const int32_t apart = pixels[i][channel] - palette[choice][channel];
                     distance += apart * apart;
                 }
                 if (distance < least) {
                     least = distance;
-                    best = p;
+                    best = choice;
                 }
             }
             which |= best << 2 * i;

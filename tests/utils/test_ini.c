@@ -88,10 +88,11 @@ static void test_ini() {
     wsmod_ini_free(&ini); // freeing twice is harmless
 
     CHECK(wsmod_ini_parse("[a]\nenabled = no\nx = 1\n", &ini, err, sizeof err));
-    const WSModIniSection a = {.ini = &ini, .name = "a"};
+    const WSModIniSection section = {.ini = &ini, .name = "a"};
     const char* only_x[] = {"x", nullptr};
-    CHECK(!wsmod_ini_section_unknown_key(&a, only_x, nullptr)); // `enabled` is not a typo
-    CHECK(!strcmp(wsmod_ini_section_unknown_key(&a, nullptr, &line), "x") && line == 3); // no keys known: x is unknown
+    CHECK(!wsmod_ini_section_unknown_key(&section, only_x, nullptr)); // `enabled` is not a typo
+    // no keys known: x is unknown
+    CHECK(!strcmp(wsmod_ini_section_unknown_key(&section, nullptr, &line), "x") && line == 3);
     wsmod_ini_free(&ini);
 
     // an empty document and one with only comments are fine

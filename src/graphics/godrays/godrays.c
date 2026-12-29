@@ -108,8 +108,8 @@ static float kept_of_the_light() {
 
 /// Works the beams out, unless the camera is under water, where the game draws light shafts of its own.
 ///
-/// @param c  The immediate context, at a lighting draw.
-static void work_out(ID3D11DeviceContext* c) {
+/// @param context  The immediate context, at a lighting draw.
+static void work_out(ID3D11DeviceContext* context) {
     follow_player();
     const uint8_t* scene = wsmod_world_scene();
     if (!scene || !isfinite(g_feet)) {
@@ -124,29 +124,29 @@ static void work_out(ID3D11DeviceContext* c) {
     const WSModBeamFrame frame = {
             .feet_m = g_feet - eye[1], .light_share = by_the_light(), .light_kept = kept_of_the_light(),
         };
-    wsmod_beam_passes_work_out(c, &frame);
+    wsmod_beam_passes_work_out(context, &frame);
 }
 
 /// Before each of the game's draws: works the beams out at the lighting, and adds them before the light is first read.
 ///
-/// @param c  The immediate context.
+/// @param context  The immediate context.
 /// @return nullptr: the game's pixel shader is kept.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     if (!g_in_world || g_off_switch.on) {
         return nullptr;
     }
     uint32_t role;
-    if (!wsmod_d3d11_mark_drawn(&g_role_cache, c, &ROLE_GUID, &role, sizeof role)) {
+    if (!wsmod_d3d11_mark_drawn(&g_role_cache, context, &ROLE_GUID, &role, sizeof role)) {
         return nullptr;
     }
     if (role == ROLE_LIGHTS) {
-        g_map_seen = g_map_seen || wsmod_beam_passes_sees_map(c);
-        work_out(c);
+        g_map_seen = g_map_seen || wsmod_beam_passes_sees_map(context);
+        work_out(context);
         return nullptr;
     }
     ID3D11ShaderResourceView* light = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, 1, &light);
-    wsmod_beam_passes_add(c, light);
+    ID3D11DeviceContext_PSGetShaderResources(context, 0, 1, &light);
+    wsmod_beam_passes_add(context, light);
     WSMOD_RELEASE(light);
     return nullptr;
 }

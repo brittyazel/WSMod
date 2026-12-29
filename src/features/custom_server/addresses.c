@@ -25,12 +25,12 @@ static void server_of(const wchar_t* line, char* out) {
     }
     size_t used = 0;
     while (used < length && word[used] != L':') {
-        const wchar_t c = word[used];
-        if (c > 0x7e || (!isalnum((int)c) && c != L'.' && c != L'-' && c != L'_')) {
+        const wchar_t letter = word[used];
+        if (letter > 0x7e || (!isalnum((int)letter) && letter != L'.' && letter != L'-' && letter != L'_')) {
             out[0] = '\0';
             return;
         }
-        out[used] = (char)c;
+        out[used] = (char)letter;
         used++;
     }
     out[used] = '\0';

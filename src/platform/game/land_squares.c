@@ -29,10 +29,10 @@ void wsmod_squares_around(const float x, const float z, WSModSquare* first) {
 
 /// The rest of a division that is never below 0.
 ///
-/// @param n  The number.
+/// @param number  The number.
 /// @return Its rest by WSMOD_SQUARES_ACROSS.
-static int32_t wrapped(const int32_t n) {
-    const int32_t rest = n % WSMOD_SQUARES_ACROSS;
+static int32_t wrapped(const int32_t number) {
+    const int32_t rest = number % WSMOD_SQUARES_ACROSS;
     return rest < 0 ? rest + WSMOD_SQUARES_ACROSS : rest;
 }
 

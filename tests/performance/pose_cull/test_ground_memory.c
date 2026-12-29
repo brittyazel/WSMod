@@ -75,12 +75,12 @@ static void test_no_place() {
 
 /// For qsort: marks by their value.
 ///
-/// @param a  A mark.
-/// @param b  Another.
-/// @return Below, at, or above 0 as `a` is below, at, or above `b`.
-static int by_value(const void* a, const void* b) {
-    const uint64_t x = *(const uint64_t*)a;
-    const uint64_t y = *(const uint64_t*)b;
+/// @param first   A mark.
+/// @param second  Another.
+/// @return Below, at, or above 0 as `first` is below, at, or above `second`.
+static int by_value(const void* first, const void* second) {
+    const uint64_t x = *(const uint64_t*)first;
+    const uint64_t y = *(const uint64_t*)second;
     return x < y ? -1 : x > y;
 }
 

@@ -108,10 +108,10 @@ static bool in_picture(const WSModPatchView* view, const float x, const float z)
 static void test_covered() {
     static const float middles[][3] = {{4073.2f, -1042.0f, -4051.9f}, {0.0f, 0.0f, 0.0f}, {-64.0f, 5.0f, 63.9f}};
     static const float eye[3] = {-6.0f, 3.0f, 8.0f};
-    for (size_t m = 0; m < 3; m++) {
+    for (size_t middle = 0; middle < 3; middle++) {
         for (int turn = 0; turn < 16; turn++) {
             const float down = (float)(turn % 4) * 0.2f;
-            const WSModPatchView view = look((float)turn * 0.3926991f, down, middles[m], eye);
+            const WSModPatchView view = look((float)turn * 0.3926991f, down, middles[middle], eye);
             const size_t count = wsmod_choose_patches(&view, &g_patches);
             size_t seen = 0;
             for (float x = -2040.0f; x < 2048.0f; x += 23.7f) {

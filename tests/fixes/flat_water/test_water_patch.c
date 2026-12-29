@@ -79,16 +79,16 @@ static void test_patched() {
     CHECK(memcmp(sum, g_out + 4, sizeof sum) == 0);
     WSModDxbcChunk code;
     CHECK(wsmod_dxbc_find(g_out, SIZE + 28, "SHDR", &code) && code.size == (TOKENS + 7) * 4);
-    uint32_t t[TOKENS + 7];
-    memcpy(t, code.data, sizeof t);
-    CHECK(t[1] == TOKENS + 7);
-    CHECK(memcmp(&t[2], &CODE[2], (ROOT - 2) * 4) == 0);
+    uint32_t tokens[TOKENS + 7];
+    memcpy(tokens, code.data, sizeof tokens);
+    CHECK(tokens[1] == TOKENS + 7);
+    CHECK(memcmp(&tokens[2], &CODE[2], (ROOT - 2) * 4) == 0);
     const uint32_t largest[6] = {0x07000034, 0x00100022, 6, 0x0010001a, 6, 0x00004001}; // max r6.y, r6.y, a number
-    CHECK(memcmp(&t[ROOT], largest, sizeof largest) == 0);
+    CHECK(memcmp(&tokens[ROOT], largest, sizeof largest) == 0);
     float least;
-    memcpy(&least, &t[ROOT + 6], sizeof least);
+    memcpy(&least, &tokens[ROOT + 6], sizeof least);
     CHECK(least > 0.0f && least < 1e-9f);
-    CHECK(memcmp(&t[ROOT + 7], &CODE[ROOT], (TOKENS - ROOT) * 4) == 0);
+    CHECK(memcmp(&tokens[ROOT + 7], &CODE[ROOT], (TOKENS - ROOT) * 4) == 0);
     WSModDxbcChunk last;
     CHECK(wsmod_dxbc_find(g_out, SIZE + 28, "STAT", &last) && memcmp(last.data, "twelve bytes", 12) == 0);
 }

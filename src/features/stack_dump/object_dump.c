@@ -99,24 +99,25 @@ void wsmod_object_dump_frame(const int frame, const WSModFrameRegisters* registe
     if (frame == 0) {
         seen_count = 0;
     }
-    for (size_t r = 0; r < sizeof values / sizeof values[0]; r++) {
+    for (size_t value_index = 0; value_index < sizeof values / sizeof values[0]; value_index++) {
         bool known = false;
         for (int i = 0; i < seen_count; i++) {
-            known = known || seen[i] == values[r];
+            known = known || seen[i] == values[value_index];
         }
         uint64_t probe;
-        if (known || !wsmod_memory_read(values[r], &probe, sizeof probe) || seen_count >= MAX_OBJECTS) {
+        if (known || !wsmod_memory_read(values[value_index], &probe, sizeof probe) || seen_count >= MAX_OBJECTS) {
             continue;
         }
-        seen[seen_count++] = values[r];
+        seen[seen_count++] = values[value_index];
 
         uint64_t members[MAX_OBJECTS];
         int member_count = 0;
-        wsmod_log("stack_dump:   frame %d %s = object at 0x%llx", frame, names[r], (unsigned long long)values[r]);
-        log_object_words("    obj", values[r], OBJECT_QWORDS, members, &member_count);
-        for (int m = 0; m < member_count; m++) {
-            wsmod_log("stack_dump:     member object at 0x%llx", (unsigned long long)members[m]);
-            log_object_words("      mem", members[m], MEMBER_QWORDS, nullptr, nullptr);
+        wsmod_log("stack_dump:   frame %d %s = object at 0x%llx", frame, names[value_index],
+                  (unsigned long long)values[value_index]);
+        log_object_words("    obj", values[value_index], OBJECT_QWORDS, members, &member_count);
+        for (int member = 0; member < member_count; member++) {
+            wsmod_log("stack_dump:     member object at 0x%llx", (unsigned long long)members[member]);
+            log_object_words("      mem", members[member], MEMBER_QWORDS, nullptr, nullptr);
         }
     }
 }

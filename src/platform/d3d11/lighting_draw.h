@@ -17,17 +17,18 @@
 /// Call at a lighting draw to get its t3, if that is the hardware depth: a single-sample texture made to be a depth
 /// target.
 ///
-/// @param c     The immediate context.
-/// @param desc  Receives what the depth's texture is like. May be nullptr.
+/// @param context  The immediate context.
+/// @param desc     Receives what the depth's texture is like. May be nullptr.
 /// @return Its view, with a reference; nullptr if t3 is empty or something else.
-[[nodiscard]] ID3D11ShaderResourceView* wsmod_lighting_draw_depth(ID3D11DeviceContext* c, D3D11_TEXTURE2D_DESC* desc);
+[[nodiscard]] ID3D11ShaderResourceView* wsmod_lighting_draw_depth(ID3D11DeviceContext* context,
+                                                                  D3D11_TEXTURE2D_DESC* desc);
 
 /// Call to know whether the draw covers a picture: whether its first viewport does (the game's are half a pixel off).
 ///
-/// @param c       The immediate context.
-/// @param width   The picture's width, in pixels.
-/// @param height  Its height.
+/// @param context  The immediate context.
+/// @param width    The picture's width, in pixels.
+/// @param height   Its height.
 /// @return True if it does, to within a pixel.
-[[nodiscard]] bool wsmod_lighting_draw_covers(ID3D11DeviceContext* c, UINT width, UINT height);
+[[nodiscard]] bool wsmod_lighting_draw_covers(ID3D11DeviceContext* context, UINT width, UINT height);
 
 #endif

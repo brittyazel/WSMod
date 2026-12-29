@@ -84,18 +84,19 @@ static bool read_code(const uint8_t* bytecode, const size_t size, Code* out) {
 
 /// Whether the chunk `name` is byte for byte the same in both containers.
 ///
-/// @param a       One container.
-/// @param a_size  Its size in bytes.
-/// @param b       The other.
-/// @param b_size  Its size in bytes.
+/// @param first   One container.
+/// @param first_size  Its size in bytes.
+/// @param second  The other.
+/// @param second_size  Its size in bytes.
 /// @param name    The chunk's four-character name.
 /// @return True if both have the chunk and it is the same.
-static bool same_chunk(const uint8_t* a, const size_t a_size, const uint8_t* b, const size_t b_size,
+static bool same_chunk(const uint8_t* first, const size_t first_size, const uint8_t* second, const size_t second_size,
                        const char name[4]) {
-    WSModDxbcChunk x;
-    WSModDxbcChunk y;
-    return wsmod_dxbc_find(a, a_size, name, &x) && wsmod_dxbc_find(b, b_size, name, &y) && x.size == y.size &&
-        memcmp(x.data, y.data, x.size) == 0;
+    WSModDxbcChunk first_chunk;
+    WSModDxbcChunk second_chunk;
+    return wsmod_dxbc_find(first, first_size, name, &first_chunk) &&
+        wsmod_dxbc_find(second, second_size, name, &second_chunk) && first_chunk.size == second_chunk.size &&
+        memcmp(first_chunk.data, second_chunk.data, first_chunk.size) == 0;
 }
 
 /// The terrain's signature is recognized; another shader, a cut-short one, and nothing are not.

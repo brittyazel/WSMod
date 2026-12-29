@@ -187,12 +187,13 @@ static HRESULT STDMETHODCALLTYPE create_depth_state([[maybe_unused]] ID3D11Devic
     return S_OK;
 }
 
-static void STDMETHODCALLTYPE get_device([[maybe_unused]] ID3D11DeviceContext* c, ID3D11Device** device) {
+static void STDMETHODCALLTYPE get_device([[maybe_unused]] ID3D11DeviceContext* context, ID3D11Device** device) {
     g_device_methods.Release = (void*)release;
     *device = (ID3D11Device*)&g_device;
 }
 
-static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Resource* resource,
+static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* context,
+                                     [[maybe_unused]] ID3D11Resource* resource,
                                      [[maybe_unused]] UINT part, [[maybe_unused]] const D3D11_BOX* box,
                                      [[maybe_unused]] const void* data, [[maybe_unused]] UINT row,
                                      [[maybe_unused]] UINT slice) {
@@ -200,7 +201,7 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* c, [[
 }
 
 /// The game's pictures of the water and its depth, all one here.
-static void STDMETHODCALLTYPE get_targets([[maybe_unused]] ID3D11DeviceContext* c, const UINT count,
+static void STDMETHODCALLTYPE get_targets([[maybe_unused]] ID3D11DeviceContext* context, const UINT count,
                                           ID3D11RenderTargetView** targets, ID3D11DepthStencilView** depth) {
     for (UINT i = 0; i < count; i++) {
         targets[i] = (ID3D11RenderTargetView*)&g_picture;
@@ -208,42 +209,44 @@ static void STDMETHODCALLTYPE get_targets([[maybe_unused]] ID3D11DeviceContext* 
     *depth = (ID3D11DepthStencilView*)&g_picture;
 }
 
-static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
+static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
                                            [[maybe_unused]] UINT count,
                                            [[maybe_unused]] ID3D11ShaderResourceView* const* views) {}
 
-static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
-                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11Buffer* const* b) {}
+static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
+                                            [[maybe_unused]] UINT count,
+                                            [[maybe_unused]] ID3D11Buffer* const* buffers) {}
 
-static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
-                                           [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11SamplerState* const* s) {
+static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
+                                           [[maybe_unused]] UINT count,
+                                           [[maybe_unused]] ID3D11SamplerState* const* samplers) {
 }
 
-static void STDMETHODCALLTYPE set_pixel_shader([[maybe_unused]] ID3D11DeviceContext* c,
+static void STDMETHODCALLTYPE set_pixel_shader([[maybe_unused]] ID3D11DeviceContext* context,
                                                [[maybe_unused]] ID3D11PixelShader* shader,
                                                [[maybe_unused]] ID3D11ClassInstance* const* classes,
                                                [[maybe_unused]] UINT count) {}
 
-static void STDMETHODCALLTYPE set_vertex_shader([[maybe_unused]] ID3D11DeviceContext* c,
+static void STDMETHODCALLTYPE set_vertex_shader([[maybe_unused]] ID3D11DeviceContext* context,
                                                 [[maybe_unused]] ID3D11VertexShader* shader,
                                                 [[maybe_unused]] ID3D11ClassInstance* const* classes,
                                                 [[maybe_unused]] UINT count) {}
 
-static void STDMETHODCALLTYPE set_layout([[maybe_unused]] ID3D11DeviceContext* c,
+static void STDMETHODCALLTYPE set_layout([[maybe_unused]] ID3D11DeviceContext* context,
                                          [[maybe_unused]] ID3D11InputLayout* layout) {}
 
-static void STDMETHODCALLTYPE set_topology([[maybe_unused]] ID3D11DeviceContext* c,
+static void STDMETHODCALLTYPE set_topology([[maybe_unused]] ID3D11DeviceContext* context,
                                            [[maybe_unused]] D3D11_PRIMITIVE_TOPOLOGY topology) {}
 
-static void STDMETHODCALLTYPE set_raster([[maybe_unused]] ID3D11DeviceContext* c,
+static void STDMETHODCALLTYPE set_raster([[maybe_unused]] ID3D11DeviceContext* context,
                                          [[maybe_unused]] ID3D11RasterizerState* state) {}
 
-static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* c,
+static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* context,
                                         [[maybe_unused]] ID3D11BlendState* state,
                                         [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {}
 
-static void STDMETHODCALLTYPE set_depth_state([[maybe_unused]] ID3D11DeviceContext* c, ID3D11DepthStencilState* state,
-                                              const UINT reference) {
+static void STDMETHODCALLTYPE set_depth_state([[maybe_unused]] ID3D11DeviceContext* context,
+                                              ID3D11DepthStencilState* state, const UINT reference) {
     g_state = (const Thing*)state;
     g_reference = (uint8_t)reference;
 }
@@ -268,7 +271,7 @@ HRESULT wsmod_d3d11_constants_make([[maybe_unused]] ID3D11Device* device, [[mayb
     return S_OK;
 }
 
-bool wsmod_d3d11_constants_write([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Buffer* buffer,
+bool wsmod_d3d11_constants_write([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] ID3D11Buffer* buffer,
                                  const void* data, const size_t size) {
     if (size == sizeof g_written) {
         memcpy(g_written, data, size);
@@ -304,20 +307,20 @@ bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
     return true;
 }
 
-void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* c,
+void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* context,
                                  [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen, [[maybe_unused]] UINT width,
                                  [[maybe_unused]] UINT height) {}
 
-void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* c) {
+void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* context) {
     draw();
 }
 
-void wsmod_d3d11_draw([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT count,
+void wsmod_d3d11_draw([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT count,
                       [[maybe_unused]] UINT first) {
     draw();
 }
 
-void wsmod_d3d11_set_targets([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT count,
+void wsmod_d3d11_set_targets([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT count,
                              [[maybe_unused]] ID3D11RenderTargetView* const* targets,
                              [[maybe_unused]] ID3D11DepthStencilView* depth) {}
 
@@ -367,19 +370,21 @@ bool wsmod_d3d11_view_is_of(ID3D11View* view, const void* resource) {
     return view && (const void*)view == resource;
 }
 
-void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11DeviceContext1* c1,
+void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,
+                                 [[maybe_unused]] ID3D11DeviceContext1* c1,
                                  [[maybe_unused]] const WSModD3D11PassSlots* slots,
                                  [[maybe_unused]] WSModD3D11PassState* state) {}
 
-void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11DeviceContext1* c1,
+void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* context,
+                                    [[maybe_unused]] ID3D11DeviceContext1* c1,
                                     [[maybe_unused]] WSModD3D11PassState* state) {}
 
-bool wsmod_d3d11_predication_lift([[maybe_unused]] ID3D11DeviceContext* c,
+bool wsmod_d3d11_predication_lift([[maybe_unused]] ID3D11DeviceContext* context,
                                   [[maybe_unused]] WSModD3D11Predication* held) {
     return false;
 }
 
-void wsmod_d3d11_predication_restore([[maybe_unused]] ID3D11DeviceContext* c,
+void wsmod_d3d11_predication_restore([[maybe_unused]] ID3D11DeviceContext* context,
                                      [[maybe_unused]] WSModD3D11Predication* held) {}
 
 /// Gives the scene a camera 12 m over the sea that looks east, along it.

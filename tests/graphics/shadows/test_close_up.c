@@ -108,10 +108,10 @@ static void test_lookup() {
         float ours[3];
         through(GAME, points[i], game);
         through(matrix, points[i], ours);
-        const float u = 0.5f + game[0] * 0.5f + drawn_at[0];
-        const float v = 0.5f - game[1] * 0.5f + drawn_at[1];
-        CHECK(near(u * window[0] + window[1], 0.5f + ours[0] * 0.5f, 0.2f / (float)TEXELS));
-        CHECK(near(v * window[0] + window[2], 0.5f - ours[1] * 0.5f, 0.2f / (float)TEXELS));
+        const float at_u = 0.5f + game[0] * 0.5f + drawn_at[0];
+        const float at_v = 0.5f - game[1] * 0.5f + drawn_at[1];
+        CHECK(near(at_u * window[0] + window[1], 0.5f + ours[0] * 0.5f, 0.2f / (float)TEXELS));
+        CHECK(near(at_v * window[0] + window[2], 0.5f - ours[1] * 0.5f, 0.2f / (float)TEXELS));
         CHECK(near(game[2] * depth[0] + depth[1], ours[2], 0.001f));
     }
 }

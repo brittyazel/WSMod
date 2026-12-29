@@ -6,7 +6,12 @@ Texture2D blend : register(t8);
 SamplerState s0 : register(s0); SamplerState s1 : register(s1);
 SamplerState s4 : register(s4); SamplerState s5 : register(s5); SamplerState s8 : register(s8);
 cbuffer layers : register(b1) { float4 layer[2]; };
-struct Out { float4 a : SV_Target0; float4 b : SV_Target1; float4 c : SV_Target2; float4 d : SV_Target3; };
+struct Out {
+    float4 first : SV_Target0;
+    float4 second : SV_Target1;
+    float4 third : SV_Target2;
+    float4 fourth : SV_Target3;
+};
 /// Blends the two layers' color reads and their normal reads by the blend map, and passes the normal, fog, and world
 /// position through.
 ///
@@ -20,10 +25,10 @@ Out ps(float4 pos : SV_Position, float3 normal : TEXCOORD0, float2 fog : TEXCOOR
     float2 uv0 = world.xy * layer[0].z + layer[0].xy;
     float2 uv1 = world.wz * layer[1].z + layer[1].xy;
     float2 w = blend.Sample(s8, world.xy).xy;
-    Out o;
-    o.a = c0.Sample(s0, uv0) * w.x + c1.Sample(s1, uv1) * w.y;
-    o.b = n0.Sample(s4, uv0) * w.x + n1.Sample(s5, uv1) * w.y;
-    o.c = float4(normal, fog.x);
-    o.d = world;
-    return o;
+    Out result;
+    result.first = c0.Sample(s0, uv0) * w.x + c1.Sample(s1, uv1) * w.y;
+    result.second = n0.Sample(s4, uv0) * w.x + n1.Sample(s5, uv1) * w.y;
+    result.third = float4(normal, fog.x);
+    result.fourth = world;
+    return result;
 }

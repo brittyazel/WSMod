@@ -22,13 +22,13 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 
 /// Call to work out the smoothed picture. What the game has bound is put back.
 ///
-/// @param c        The immediate context.
+/// @param context  The immediate context.
 /// @param picture  The picture.
 /// @param width    Its width, in pixels.
 /// @param height   Its height.
 /// @return False if something could not be made (logged once).
-[[nodiscard]] bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* c, ID3D11ShaderResourceView* picture, UINT width,
-                                               UINT height);
+[[nodiscard]] bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture,
+                                               UINT width, UINT height);
 
 /// Call after that to get at it.
 ///
@@ -38,16 +38,16 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 /// Call after wsmod_cmaa2_passes_work_out, before a draw of the game's that covers its target pixel for pixel with the
 /// picture bound at t0: binds what it is to show.
 ///
-/// @param c       The immediate context.
-/// @param result  What that is: wsmod_cmaa2_passes_result, or what became of it.
-/// @param soft    Whether small things that stand out are softened.
+/// @param context  The immediate context.
+/// @param result   What that is: wsmod_cmaa2_passes_result, or what became of it.
+/// @param soft     Whether small things that stand out are softened.
 /// @return The pixel shader to make the draw with. wsmod_cmaa2_passes_unbind is due after it.
-[[nodiscard]] ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* c,
+[[nodiscard]] ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* context,
                                                          ID3D11ShaderResourceView* result, bool soft);
 
 /// Call after that draw: puts back what was bound.
 ///
-/// @param c  The immediate context.
-void wsmod_cmaa2_passes_unbind(ID3D11DeviceContext* c);
+/// @param context  The immediate context.
+void wsmod_cmaa2_passes_unbind(ID3D11DeviceContext* context);
 
 #endif

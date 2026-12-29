@@ -29,44 +29,45 @@ static constexpr double SIDEWAYS_TOLERANCE = 1e-4;
 /// @param out     Receives the inverse, row by row (16 numbers).
 /// @return False if it has none (or nearly none).
 static bool invert_double(const WSModOcclusionMatrix* matrix, double out[16]) {
-    double a[16];
+    double from[16];
     for (int i = 0; i < 16; i++) {
-        a[i] = matrix->m[i / 4][i % 4];
+        from[i] = matrix->rows[i / 4][i % 4];
     }
     double inverse[16];
-    inverse[0] = a[5] * a[10] * a[15] - a[5] * a[11] * a[14] - a[9] * a[6] * a[15] + a[9] * a[7] * a[14] +
-        a[13] * a[6] * a[11] - a[13] * a[7] * a[10];
-    inverse[4] = -a[4] * a[10] * a[15] + a[4] * a[11] * a[14] + a[8] * a[6] * a[15] - a[8] * a[7] * a[14] -
-        a[12] * a[6] * a[11] + a[12] * a[7] * a[10];
-    inverse[8] = a[4] * a[9] * a[15] - a[4] * a[11] * a[13] - a[8] * a[5] * a[15] + a[8] * a[7] * a[13] +
-        a[12] * a[5] * a[11] - a[12] * a[7] * a[9];
-    inverse[12] = -a[4] * a[9] * a[14] + a[4] * a[10] * a[13] + a[8] * a[5] * a[14] - a[8] * a[6] * a[13] -
-        a[12] * a[5] * a[10] + a[12] * a[6] * a[9];
-    inverse[1] = -a[1] * a[10] * a[15] + a[1] * a[11] * a[14] + a[9] * a[2] * a[15] - a[9] * a[3] * a[14] -
-        a[13] * a[2] * a[11] + a[13] * a[3] * a[10];
-    inverse[5] = a[0] * a[10] * a[15] - a[0] * a[11] * a[14] - a[8] * a[2] * a[15] + a[8] * a[3] * a[14] +
-        a[12] * a[2] * a[11] - a[12] * a[3] * a[10];
-    inverse[9] = -a[0] * a[9] * a[15] + a[0] * a[11] * a[13] + a[8] * a[1] * a[15] - a[8] * a[3] * a[13] -
-        a[12] * a[1] * a[11] + a[12] * a[3] * a[9];
-    inverse[13] = a[0] * a[9] * a[14] - a[0] * a[10] * a[13] - a[8] * a[1] * a[14] + a[8] * a[2] * a[13] +
-        a[12] * a[1] * a[10] - a[12] * a[2] * a[9];
-    inverse[2] = a[1] * a[6] * a[15] - a[1] * a[7] * a[14] - a[5] * a[2] * a[15] + a[5] * a[3] * a[14] +
-        a[13] * a[2] * a[7] - a[13] * a[3] * a[6];
-    inverse[6] = -a[0] * a[6] * a[15] + a[0] * a[7] * a[14] + a[4] * a[2] * a[15] - a[4] * a[3] * a[14] -
-        a[12] * a[2] * a[7] + a[12] * a[3] * a[6];
-    inverse[10] = a[0] * a[5] * a[15] - a[0] * a[7] * a[13] - a[4] * a[1] * a[15] + a[4] * a[3] * a[13] +
-        a[12] * a[1] * a[7] - a[12] * a[3] * a[5];
-    inverse[14] = -a[0] * a[5] * a[14] + a[0] * a[6] * a[13] + a[4] * a[1] * a[14] - a[4] * a[2] * a[13] -
-        a[12] * a[1] * a[6] + a[12] * a[2] * a[5];
-    inverse[3] = -a[1] * a[6] * a[11] + a[1] * a[7] * a[10] + a[5] * a[2] * a[11] - a[5] * a[3] * a[10] -
-        a[9] * a[2] * a[7] + a[9] * a[3] * a[6];
-    inverse[7] = a[0] * a[6] * a[11] - a[0] * a[7] * a[10] - a[4] * a[2] * a[11] + a[4] * a[3] * a[10] +
-        a[8] * a[2] * a[7] - a[8] * a[3] * a[6];
-    inverse[11] = -a[0] * a[5] * a[11] + a[0] * a[7] * a[9] + a[4] * a[1] * a[11] - a[4] * a[3] * a[9] -
-        a[8] * a[1] * a[7] + a[8] * a[3] * a[5];
-    inverse[15] = a[0] * a[5] * a[10] - a[0] * a[6] * a[9] - a[4] * a[1] * a[10] + a[4] * a[2] * a[9] +
-        a[8] * a[1] * a[6] - a[8] * a[2] * a[5];
-    const double determinant = a[0] * inverse[0] + a[1] * inverse[4] + a[2] * inverse[8] + a[3] * inverse[12];
+    inverse[0] = from[5] * from[10] * from[15] - from[5] * from[11] * from[14] - from[9] * from[6] * from[15] +
+        from[9] * from[7] * from[14] + from[13] * from[6] * from[11] - from[13] * from[7] * from[10];
+    inverse[4] = -from[4] * from[10] * from[15] + from[4] * from[11] * from[14] + from[8] * from[6] * from[15] -
+        from[8] * from[7] * from[14] - from[12] * from[6] * from[11] + from[12] * from[7] * from[10];
+    inverse[8] = from[4] * from[9] * from[15] - from[4] * from[11] * from[13] - from[8] * from[5] * from[15] +
+        from[8] * from[7] * from[13] + from[12] * from[5] * from[11] - from[12] * from[7] * from[9];
+    inverse[12] = -from[4] * from[9] * from[14] + from[4] * from[10] * from[13] + from[8] * from[5] * from[14] -
+        from[8] * from[6] * from[13] - from[12] * from[5] * from[10] + from[12] * from[6] * from[9];
+    inverse[1] = -from[1] * from[10] * from[15] + from[1] * from[11] * from[14] + from[9] * from[2] * from[15] -
+        from[9] * from[3] * from[14] - from[13] * from[2] * from[11] + from[13] * from[3] * from[10];
+    inverse[5] = from[0] * from[10] * from[15] - from[0] * from[11] * from[14] - from[8] * from[2] * from[15] +
+        from[8] * from[3] * from[14] + from[12] * from[2] * from[11] - from[12] * from[3] * from[10];
+    inverse[9] = -from[0] * from[9] * from[15] + from[0] * from[11] * from[13] + from[8] * from[1] * from[15] -
+        from[8] * from[3] * from[13] - from[12] * from[1] * from[11] + from[12] * from[3] * from[9];
+    inverse[13] = from[0] * from[9] * from[14] - from[0] * from[10] * from[13] - from[8] * from[1] * from[14] +
+        from[8] * from[2] * from[13] + from[12] * from[1] * from[10] - from[12] * from[2] * from[9];
+    inverse[2] = from[1] * from[6] * from[15] - from[1] * from[7] * from[14] - from[5] * from[2] * from[15] +
+        from[5] * from[3] * from[14] + from[13] * from[2] * from[7] - from[13] * from[3] * from[6];
+    inverse[6] = -from[0] * from[6] * from[15] + from[0] * from[7] * from[14] + from[4] * from[2] * from[15] -
+        from[4] * from[3] * from[14] - from[12] * from[2] * from[7] + from[12] * from[3] * from[6];
+    inverse[10] = from[0] * from[5] * from[15] - from[0] * from[7] * from[13] - from[4] * from[1] * from[15] +
+        from[4] * from[3] * from[13] + from[12] * from[1] * from[7] - from[12] * from[3] * from[5];
+    inverse[14] = -from[0] * from[5] * from[14] + from[0] * from[6] * from[13] + from[4] * from[1] * from[14] -
+        from[4] * from[2] * from[13] - from[12] * from[1] * from[6] + from[12] * from[2] * from[5];
+    inverse[3] = -from[1] * from[6] * from[11] + from[1] * from[7] * from[10] + from[5] * from[2] * from[11] -
+        from[5] * from[3] * from[10] - from[9] * from[2] * from[7] + from[9] * from[3] * from[6];
+    inverse[7] = from[0] * from[6] * from[11] - from[0] * from[7] * from[10] - from[4] * from[2] * from[11] +
+        from[4] * from[3] * from[10] + from[8] * from[2] * from[7] - from[8] * from[3] * from[6];
+    inverse[11] = -from[0] * from[5] * from[11] + from[0] * from[7] * from[9] + from[4] * from[1] * from[11] -
+        from[4] * from[3] * from[9] - from[8] * from[1] * from[7] + from[8] * from[3] * from[5];
+    inverse[15] = from[0] * from[5] * from[10] - from[0] * from[6] * from[9] - from[4] * from[1] * from[10] +
+        from[4] * from[2] * from[9] + from[8] * from[1] * from[6] - from[8] * from[2] * from[5];
+    const double determinant = from[0] * inverse[0] + from[1] * inverse[4] + from[2] * inverse[8] +
+        from[3] * inverse[12];
     if (!isfinite(determinant) || fabs(determinant) < 1e-30) {
         return false;
     }
@@ -77,35 +78,36 @@ static bool invert_double(const WSModOcclusionMatrix* matrix, double out[16]) {
 }
 
 /// A point's depth is z / w, both sums over the point's coordinates. In a perspective camera w is the distance ahead,
-/// and z is that times a, plus b: so z's column of the matrix is w's times a, but for b in its last number.
+/// and z is that times `at_infinity`, plus `per_meter`: so z's column of the matrix is w's times the first, but for the
+/// second in its last number.
 bool wsmod_occlusion_depth_scale(const WSModOcclusionMatrix* view_projection, WSModOcclusionDepthScale* out) {
-    const float (*m)[4] = view_projection->m;
+    const float (*matrix)[4] = view_projection->rows;
     double ahead_squared = 0.0; // of w's column: how much w grows for a meter ahead
     double shared = 0.0;
     for (int axis = 0; axis < 3; axis++) {
-        const double z = m[axis][2];
-        const double w = m[axis][3];
+        const double z = matrix[axis][2];
+        const double w = matrix[axis][3];
         ahead_squared += w * w;
         shared += z * w;
     }
     if (!(fabs(sqrt(ahead_squared) - 1.0) < PERSPECTIVE_TOLERANCE)) {
         return false;
     }
-    const double a = shared / ahead_squared;
-    const double b = (double)m[3][2] - a * (double)m[3][3];
+    const double at_infinity = shared / ahead_squared;
+    const double per_meter = (double)matrix[3][2] - at_infinity * (double)matrix[3][3];
     for (int axis = 0; axis < 3; axis++) {
-        if (!(fabs((double)m[axis][2] - a * (double)m[axis][3]) < SIDEWAYS_TOLERANCE)) {
+        if (!(fabs((double)matrix[axis][2] - at_infinity * (double)matrix[axis][3]) < SIDEWAYS_TOLERANCE)) {
             return false;
         }
     }
-    if (!isfinite(b) || fabs(b) < 1e-12) {
+    if (!isfinite(per_meter) || fabs(per_meter) < 1e-12) {
         return false;
     }
-    out->a = a;
-    out->b = b;
+    out->at_infinity = at_infinity;
+    out->per_meter = per_meter;
     // the far plane: the farther of the two ends of the buffer's range (with an infinite far plane, one end is
     // infinitely far)
-    const double far_meters = fmax(b / (0.0 - a), b / (1.0 - a));
+    const double far_meters = fmax(per_meter / (0.0 - at_infinity), per_meter / (1.0 - at_infinity));
     out->far_meters = isfinite(far_meters) && far_meters < FLT_MAX ? (float)far_meters : FLT_MAX;
     return far_meters > 0.0;
 }
@@ -145,14 +147,14 @@ static bool work_out_move(const WSModOcclusionGrid* grid, const WSModOcclusionMa
         for (int row = 0; row < 4; row++) {
             column[row] = 0.0;
             for (int k = 0; k < 4; k++) {
-                column[row] += inverse[row * 4 + k] * now->m[k][COMPONENTS[i]];
+                column[row] += inverse[row * 4 + k] * now->rows[k][COMPONENTS[i]];
             }
         }
         // the depth is a + b / t, and the whole is to be multiplied by t
         out->across[i] = (float)column[0];
         out->up[i] = (float)column[1];
-        out->ahead[i] = (float)(column[3] + grid->scale.a * column[2]);
-        out->moved[i] = (float)(grid->scale.b * column[2]);
+        out->ahead[i] = (float)(column[3] + grid->scale.at_infinity * column[2]);
+        out->moved[i] = (float)(grid->scale.per_meter * column[2]);
     }
     return true;
 }
@@ -183,12 +185,12 @@ static void land_row(const WSModOcclusionGrid* grid, const Move* move, const flo
     const uint32_t width = grid->width;
     const float* pairs = grid->cells + (size_t)row * width * 2;
     // meters = b / (depth - a); a is taken off in two parts, as far away the depth is close to it
-    const float camera_depth = (float)grid->scale.a;
+    const float camera_depth = (float)grid->scale.at_infinity;
     const __m128 camera = _mm_set1_ps(camera_depth);
-    const __m128 camera_rest = _mm_set1_ps((float)(grid->scale.a - (double)camera_depth));
-    const __m128 scale = _mm_set1_ps((float)grid->scale.b);
+    const __m128 camera_rest = _mm_set1_ps((float)(grid->scale.at_infinity - (double)camera_depth));
+    const __m128 scale = _mm_set1_ps((float)grid->scale.per_meter);
     const __m128 sky = _mm_set1_ps(grid->scale.far_meters * 0.999f);
-    const bool farther_is_larger = grid->scale.b < 0.0;
+    const bool farther_is_larger = grid->scale.per_meter < 0.0;
     // the parts of x, y, and w that are the same along the row
     const float screen_y = 1.0f - middle_of(row, grid->picture_height) / grid->picture_height * 2.0f;
     __m128 across[3];
@@ -281,19 +283,20 @@ static uint32_t open_empty(float* placed, const size_t cells) {
 
 /// Each number the largest of three, place by place.
 ///
-/// @param a      The first numbers.
-/// @param b      The second...
-/// @param c      ...and third.
-/// @param count  How many of each.
-/// @param out    Receives them; none of the three.
-static void largest_of_three(const float* a, const float* b, const float* c, const uint32_t count, float* out) {
+/// @param first   The first numbers.
+/// @param second  The second...
+/// @param third   ...and third.
+/// @param count   How many of each.
+/// @param out     Receives them; none of the three.
+static void largest_of_three(const float* first, const float* second, const float* third, const uint32_t count,
+                             float* out) {
     uint32_t i = 0;
     for (; i + 4 <= count; i += 4) {
-        const __m128 two = _mm_max_ps(_mm_loadu_ps(a + i), _mm_loadu_ps(b + i));
-        _mm_storeu_ps(out + i, _mm_max_ps(two, _mm_loadu_ps(c + i)));
+        const __m128 two = _mm_max_ps(_mm_loadu_ps(first + i), _mm_loadu_ps(second + i));
+        _mm_storeu_ps(out + i, _mm_max_ps(two, _mm_loadu_ps(third + i)));
     }
     for (; i < count; i++) {
-        out[i] = wsmod_larger(wsmod_larger(a[i], b[i]), c[i]);
+        out[i] = wsmod_larger(wsmod_larger(first[i], second[i]), third[i]);
     }
 }
 
@@ -466,19 +469,19 @@ static WSModOcclusionResult judge(const WSModOcclusionMap* map, const float near
 
 /// The smallest of four lanes.
 ///
-/// @param v  The lanes.
+/// @param lanes  The lanes.
 /// @return The smallest.
-static float smallest_lane(const __m128 v) {
-    const __m128 pairs = _mm_min_ps(v, _mm_movehl_ps(v, v));
+static float smallest_lane(const __m128 lanes) {
+    const __m128 pairs = _mm_min_ps(lanes, _mm_movehl_ps(lanes, lanes));
     return _mm_cvtss_f32(_mm_min_ss(pairs, _mm_shuffle_ps(pairs, pairs, 1)));
 }
 
 /// The largest of four lanes.
 ///
-/// @param v  The lanes.
+/// @param lanes  The lanes.
 /// @return The largest.
-static float largest_lane(const __m128 v) {
-    const __m128 pairs = _mm_max_ps(v, _mm_movehl_ps(v, v));
+static float largest_lane(const __m128 lanes) {
+    const __m128 pairs = _mm_max_ps(lanes, _mm_movehl_ps(lanes, lanes));
     return _mm_cvtss_f32(_mm_max_ss(pairs, _mm_shuffle_ps(pairs, pairs, 1)));
 }
 
@@ -488,7 +491,7 @@ WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, cons
     if (map->levels == 0) {
         return WSMOD_OCCLUSION_SEEN;
     }
-    const float (*m)[4] = map->view_projection.m;
+    const float (*matrix)[4] = map->view_projection.rows;
     const float extent_x = max[0] - min[0];
     const float extent_y = max[1] - min[1];
     const float extent_z = max[2] - min[2];
@@ -498,10 +501,10 @@ WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, cons
     float along_y[4];
     float along_z[4];
     for (int j = 0; j < 4; j++) {
-        base[j] = min[0] * m[0][j] + min[1] * m[1][j] + min[2] * m[2][j] + m[3][j];
-        along_x[j] = extent_x * m[0][j];
-        along_y[j] = extent_y * m[1][j];
-        along_z[j] = extent_z * m[2][j];
+        base[j] = min[0] * matrix[0][j] + min[1] * matrix[1][j] + min[2] * matrix[2][j] + matrix[3][j];
+        along_x[j] = extent_x * matrix[0][j];
+        along_y[j] = extent_y * matrix[1][j];
+        along_z[j] = extent_z * matrix[2][j];
     }
     // the four lanes: the min corner, +x, +y, +x+y
     const __m128 lane_x = _mm_setr_ps(0.0f, 1.0f, 0.0f, 1.0f);

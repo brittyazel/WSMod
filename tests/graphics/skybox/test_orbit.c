@@ -11,11 +11,11 @@
 
 /// Whether two directions are the same.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return True if so.
-static bool same(const float a[3], const float b[3]) {
-    return near(a[0], b[0], 2e-3f) && near(a[1], b[1], 2e-3f) && near(a[2], b[2], 2e-3f);
+static bool same(const float first[3], const float second[3]) {
+    return near(first[0], second[0], 2e-3f) && near(first[1], second[1], 2e-3f) && near(first[2], second[2], 2e-3f);
 }
 
 /// Where a disc on a model ends up, as the game turns it: tipped, then turned around.
@@ -24,12 +24,12 @@ static bool same(const float a[3], const float b[3]) {
 /// @param angles  The model's angles.
 /// @param to      Receives the direction.
 static void turn(const float own[3], const float angles[2], float to[3]) {
-    const float p = angles[0] * 3.14159265f / 180.0f;
-    const float r = angles[1] * 3.14159265f / 180.0f;
+    const float tilt = angles[0] * 3.14159265f / 180.0f;
+    const float turn = angles[1] * 3.14159265f / 180.0f;
     // the model's axes in the world, as they are in the game at 20 and 53 degrees
-    const float side[3] = {cosf(r), 0.0f, -sinf(r)};
-    const float up[3] = {sinf(p) * sinf(r), cosf(p), sinf(p) * cosf(r)};
-    const float back[3] = {cosf(p) * sinf(r), -sinf(p), cosf(p) * cosf(r)};
+    const float side[3] = {cosf(turn), 0.0f, -sinf(turn)};
+    const float up[3] = {sinf(tilt) * sinf(turn), cosf(tilt), sinf(tilt) * cosf(turn)};
+    const float back[3] = {cosf(tilt) * sinf(turn), -sinf(tilt), cosf(tilt) * cosf(turn)};
     for (int axis = 0; axis < 3; axis++) {
         to[axis] = own[0] * side[axis] + own[1] * up[axis] + own[2] * back[axis];
     }

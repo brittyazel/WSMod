@@ -329,15 +329,15 @@ WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const*
 /// @param clear  Whether to empty each field after.
 static void count_cached(WSModRendererCopy* copy, const size_t slot, const bool clear) {
     void* fields[2 * VIEW_AND_SAMPLER_COUNT + sizeof SHADERS / sizeof SHADERS[0]];
-    size_t n = 0;
+    size_t field_count = 0;
     for (size_t i = 0; i < VIEW_AND_SAMPLER_COUNT; i++) {
-        fields[n++] = copy->object + TEXTURE_VIEWS + i * sizeof(void*);
-        fields[n++] = copy->object + SAMPLERS + i * sizeof(void*);
+        fields[field_count++] = copy->object + TEXTURE_VIEWS + i * sizeof(void*);
+        fields[field_count++] = copy->object + SAMPLERS + i * sizeof(void*);
     }
     for (size_t i = 0; i < sizeof SHADERS / sizeof SHADERS[0]; i++) {
-        fields[n++] = copy->object + SHADERS[i];
+        fields[field_count++] = copy->object + SHADERS[i];
     }
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < field_count; i++) {
         void* object;
         memcpy(&object, fields[i], sizeof object);
         if (!object) {

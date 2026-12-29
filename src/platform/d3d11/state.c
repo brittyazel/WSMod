@@ -136,42 +136,47 @@ void wsmod_d3d11_state_clear(WSModD3D11State* state) {
 /// offsets), the input assembler, rasterizer, output merger, and predicate, and notes each array's used slots.
 void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) {
     wsmod_d3d11_state_clear(state);
-    StageState* s = state->stages;
+    StageState* stages = state->stages;
 
-    s[VS].instance_count = 256;
-    ID3D11DeviceContext1_VSGetShader(from, (ID3D11VertexShader**)&s[VS].shader, s[VS].instances,
-                                     &s[VS].instance_count);
-    ID3D11DeviceContext1_VSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, s[VS].constants, s[VS].first, s[VS].count);
-    ID3D11DeviceContext1_VSGetShaderResources(from, 0, RESOURCE_SLOTS, s[VS].resources);
-    ID3D11DeviceContext1_VSGetSamplers(from, 0, SAMPLER_SLOTS, s[VS].samplers);
+    stages[VS].instance_count = 256;
+    ID3D11DeviceContext1_VSGetShader(from, (ID3D11VertexShader**)&stages[VS].shader, stages[VS].instances,
+                                     &stages[VS].instance_count);
+    ID3D11DeviceContext1_VSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, stages[VS].constants, stages[VS].first,
+                                               stages[VS].count);
+    ID3D11DeviceContext1_VSGetShaderResources(from, 0, RESOURCE_SLOTS, stages[VS].resources);
+    ID3D11DeviceContext1_VSGetSamplers(from, 0, SAMPLER_SLOTS, stages[VS].samplers);
 
-    s[HS].instance_count = 256;
-    ID3D11DeviceContext1_HSGetShader(from, (ID3D11HullShader**)&s[HS].shader, s[HS].instances,
-                                     &s[HS].instance_count);
-    ID3D11DeviceContext1_HSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, s[HS].constants, s[HS].first, s[HS].count);
-    ID3D11DeviceContext1_HSGetShaderResources(from, 0, RESOURCE_SLOTS, s[HS].resources);
-    ID3D11DeviceContext1_HSGetSamplers(from, 0, SAMPLER_SLOTS, s[HS].samplers);
+    stages[HS].instance_count = 256;
+    ID3D11DeviceContext1_HSGetShader(from, (ID3D11HullShader**)&stages[HS].shader, stages[HS].instances,
+                                     &stages[HS].instance_count);
+    ID3D11DeviceContext1_HSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, stages[HS].constants, stages[HS].first,
+                                               stages[HS].count);
+    ID3D11DeviceContext1_HSGetShaderResources(from, 0, RESOURCE_SLOTS, stages[HS].resources);
+    ID3D11DeviceContext1_HSGetSamplers(from, 0, SAMPLER_SLOTS, stages[HS].samplers);
 
-    s[DS].instance_count = 256;
-    ID3D11DeviceContext1_DSGetShader(from, (ID3D11DomainShader**)&s[DS].shader, s[DS].instances,
-                                     &s[DS].instance_count);
-    ID3D11DeviceContext1_DSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, s[DS].constants, s[DS].first, s[DS].count);
-    ID3D11DeviceContext1_DSGetShaderResources(from, 0, RESOURCE_SLOTS, s[DS].resources);
-    ID3D11DeviceContext1_DSGetSamplers(from, 0, SAMPLER_SLOTS, s[DS].samplers);
+    stages[DS].instance_count = 256;
+    ID3D11DeviceContext1_DSGetShader(from, (ID3D11DomainShader**)&stages[DS].shader, stages[DS].instances,
+                                     &stages[DS].instance_count);
+    ID3D11DeviceContext1_DSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, stages[DS].constants, stages[DS].first,
+                                               stages[DS].count);
+    ID3D11DeviceContext1_DSGetShaderResources(from, 0, RESOURCE_SLOTS, stages[DS].resources);
+    ID3D11DeviceContext1_DSGetSamplers(from, 0, SAMPLER_SLOTS, stages[DS].samplers);
 
-    s[GS].instance_count = 256;
-    ID3D11DeviceContext1_GSGetShader(from, (ID3D11GeometryShader**)&s[GS].shader, s[GS].instances,
-                                     &s[GS].instance_count);
-    ID3D11DeviceContext1_GSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, s[GS].constants, s[GS].first, s[GS].count);
-    ID3D11DeviceContext1_GSGetShaderResources(from, 0, RESOURCE_SLOTS, s[GS].resources);
-    ID3D11DeviceContext1_GSGetSamplers(from, 0, SAMPLER_SLOTS, s[GS].samplers);
+    stages[GS].instance_count = 256;
+    ID3D11DeviceContext1_GSGetShader(from, (ID3D11GeometryShader**)&stages[GS].shader, stages[GS].instances,
+                                     &stages[GS].instance_count);
+    ID3D11DeviceContext1_GSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, stages[GS].constants, stages[GS].first,
+                                               stages[GS].count);
+    ID3D11DeviceContext1_GSGetShaderResources(from, 0, RESOURCE_SLOTS, stages[GS].resources);
+    ID3D11DeviceContext1_GSGetSamplers(from, 0, SAMPLER_SLOTS, stages[GS].samplers);
 
-    s[PS].instance_count = 256;
-    ID3D11DeviceContext1_PSGetShader(from, (ID3D11PixelShader**)&s[PS].shader, s[PS].instances,
-                                     &s[PS].instance_count);
-    ID3D11DeviceContext1_PSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, s[PS].constants, s[PS].first, s[PS].count);
-    ID3D11DeviceContext1_PSGetShaderResources(from, 0, RESOURCE_SLOTS, s[PS].resources);
-    ID3D11DeviceContext1_PSGetSamplers(from, 0, SAMPLER_SLOTS, s[PS].samplers);
+    stages[PS].instance_count = 256;
+    ID3D11DeviceContext1_PSGetShader(from, (ID3D11PixelShader**)&stages[PS].shader, stages[PS].instances,
+                                     &stages[PS].instance_count);
+    ID3D11DeviceContext1_PSGetConstantBuffers1(from, 0, CONSTANT_SLOTS, stages[PS].constants, stages[PS].first,
+                                               stages[PS].count);
+    ID3D11DeviceContext1_PSGetShaderResources(from, 0, RESOURCE_SLOTS, stages[PS].resources);
+    ID3D11DeviceContext1_PSGetSamplers(from, 0, SAMPLER_SLOTS, stages[PS].samplers);
 
     ID3D11DeviceContext1_IAGetInputLayout(from, &state->layout);
     ID3D11DeviceContext1_IAGetVertexBuffers(from, 0, VERTEX_SLOTS, state->vertices, state->strides, state->offsets);
@@ -191,7 +196,7 @@ void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) 
     ID3D11DeviceContext1_GetPredication(from, &state->predicate, &state->predicate_value);
 
     for (int i = 0; i < STAGES; i++) {
-        count_stage(&s[i]);
+        count_stage(&stages[i]);
     }
     state->vertices_used = used_slots((void* const*)state->vertices, VERTEX_SLOTS);
     state->targets_used = used_slots((void* const*)state->targets, TARGET_SLOTS);
@@ -199,20 +204,20 @@ void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) 
 
 /// Binds one stage's constant buffers, resources, and samplers: with `all`, every slot read; otherwise those up to the
 /// last one in use in each.
-#define WRITE_STAGE(to, st, Stage, all) \
+#define WRITE_STAGE(to, stages, Stage, all) \
     do { \
-        const UINT constants = (all) ? CONSTANT_SLOTS : (st).constants_used; \
-        const UINT resources = (all) ? RESOURCE_SLOTS : (st).resources_used; \
-        const UINT samplers = (all) ? SAMPLER_SLOTS : (st).samplers_used; \
+        const UINT constants = (all) ? CONSTANT_SLOTS : (stages).constants_used; \
+        const UINT resources = (all) ? RESOURCE_SLOTS : (stages).resources_used; \
+        const UINT samplers = (all) ? SAMPLER_SLOTS : (stages).samplers_used; \
         if (constants > 0) { \
-            ID3D11DeviceContext1_##Stage##SetConstantBuffers1(to, 0, constants, (st).constants, (st).first, \
-                                                              (st).count); \
+            ID3D11DeviceContext1_##Stage##SetConstantBuffers1(to, 0, constants, (stages).constants, (stages).first, \
+                                                              (stages).count); \
         } \
         if (resources > 0) { \
-            ID3D11DeviceContext1_##Stage##SetShaderResources(to, 0, resources, (st).resources); \
+            ID3D11DeviceContext1_##Stage##SetShaderResources(to, 0, resources, (stages).resources); \
         } \
         if (samplers > 0) { \
-            ID3D11DeviceContext1_##Stage##SetSamplers(to, 0, samplers, (st).samplers); \
+            ID3D11DeviceContext1_##Stage##SetSamplers(to, 0, samplers, (stages).samplers); \
         } \
     } while (0)
 
@@ -220,43 +225,45 @@ void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) 
 /// read, so none keeps what `to` had bound there.
 void wsmod_d3d11_state_write(const WSModD3D11State* state, ID3D11DeviceContext1* to, const WSModD3D11StateOnto onto) {
     // the cast drops const for D3D11's arrays, which it only reads
-    WSModD3D11State* s = (WSModD3D11State*)state;
-    StageState* st = s->stages;
+    WSModD3D11State* kept = (WSModD3D11State*)state;
+    StageState* stages = kept->stages;
     const bool all = onto != WSMOD_D3D11_STATE_ONTO_EMPTY;
 
     // the targets before the textures: D3D11 unbinds a texture that is bound as a target (a pass of ours may have
     // drawn into one the state has as a texture), so a texture bound first could be undone by the targets
-    ID3D11DeviceContext1_OMSetRenderTargets(to, all ? TARGET_SLOTS : s->targets_used, s->targets, s->depth_target);
+    ID3D11DeviceContext1_OMSetRenderTargets(to, all ? TARGET_SLOTS : kept->targets_used, kept->targets,
+                                            kept->depth_target);
 
-    ID3D11DeviceContext1_VSSetShader(to, (ID3D11VertexShader*)st[VS].shader, st[VS].instances,
-                                     st[VS].instance_count);
-    WRITE_STAGE(to, st[VS], VS, all);
-    ID3D11DeviceContext1_HSSetShader(to, (ID3D11HullShader*)st[HS].shader, st[HS].instances, st[HS].instance_count);
-    WRITE_STAGE(to, st[HS], HS, all);
-    ID3D11DeviceContext1_DSSetShader(to, (ID3D11DomainShader*)st[DS].shader, st[DS].instances,
-                                     st[DS].instance_count);
-    WRITE_STAGE(to, st[DS], DS, all);
-    ID3D11DeviceContext1_GSSetShader(to, (ID3D11GeometryShader*)st[GS].shader, st[GS].instances,
-                                     st[GS].instance_count);
-    WRITE_STAGE(to, st[GS], GS, all);
-    ID3D11DeviceContext1_PSSetShader(to, (ID3D11PixelShader*)st[PS].shader, st[PS].instances,
-                                     st[PS].instance_count);
-    WRITE_STAGE(to, st[PS], PS, all);
+    ID3D11DeviceContext1_VSSetShader(to, (ID3D11VertexShader*)stages[VS].shader, stages[VS].instances,
+                                     stages[VS].instance_count);
+    WRITE_STAGE(to, stages[VS], VS, all);
+    ID3D11DeviceContext1_HSSetShader(to, (ID3D11HullShader*)stages[HS].shader, stages[HS].instances,
+                                     stages[HS].instance_count);
+    WRITE_STAGE(to, stages[HS], HS, all);
+    ID3D11DeviceContext1_DSSetShader(to, (ID3D11DomainShader*)stages[DS].shader, stages[DS].instances,
+                                     stages[DS].instance_count);
+    WRITE_STAGE(to, stages[DS], DS, all);
+    ID3D11DeviceContext1_GSSetShader(to, (ID3D11GeometryShader*)stages[GS].shader, stages[GS].instances,
+                                     stages[GS].instance_count);
+    WRITE_STAGE(to, stages[GS], GS, all);
+    ID3D11DeviceContext1_PSSetShader(to, (ID3D11PixelShader*)stages[PS].shader, stages[PS].instances,
+                                     stages[PS].instance_count);
+    WRITE_STAGE(to, stages[PS], PS, all);
 
-    const UINT vertices = all ? VERTEX_SLOTS : s->vertices_used;
-    ID3D11DeviceContext1_IASetInputLayout(to, s->layout);
+    const UINT vertices = all ? VERTEX_SLOTS : kept->vertices_used;
+    ID3D11DeviceContext1_IASetInputLayout(to, kept->layout);
     if (vertices > 0) {
-        ID3D11DeviceContext1_IASetVertexBuffers(to, 0, vertices, s->vertices, s->strides, s->offsets);
+        ID3D11DeviceContext1_IASetVertexBuffers(to, 0, vertices, kept->vertices, kept->strides, kept->offsets);
     }
-    ID3D11DeviceContext1_IASetIndexBuffer(to, s->indices, s->index_format, s->index_offset);
-    ID3D11DeviceContext1_IASetPrimitiveTopology(to, s->topology);
+    ID3D11DeviceContext1_IASetIndexBuffer(to, kept->indices, kept->index_format, kept->index_offset);
+    ID3D11DeviceContext1_IASetPrimitiveTopology(to, kept->topology);
 
-    ID3D11DeviceContext1_RSSetState(to, s->rasterizer);
-    ID3D11DeviceContext1_RSSetViewports(to, s->viewport_count, s->viewports);
-    ID3D11DeviceContext1_RSSetScissorRects(to, s->scissor_count, s->scissors);
+    ID3D11DeviceContext1_RSSetState(to, kept->rasterizer);
+    ID3D11DeviceContext1_RSSetViewports(to, kept->viewport_count, kept->viewports);
+    ID3D11DeviceContext1_RSSetScissorRects(to, kept->scissor_count, kept->scissors);
 
-    ID3D11DeviceContext1_OMSetBlendState(to, s->blend, s->blend_factor, s->sample_mask);
-    ID3D11DeviceContext1_OMSetDepthStencilState(to, s->depth, s->stencil_ref);
+    ID3D11DeviceContext1_OMSetBlendState(to, kept->blend, kept->blend_factor, kept->sample_mask);
+    ID3D11DeviceContext1_OMSetDepthStencilState(to, kept->depth, kept->stencil_ref);
 
-    ID3D11DeviceContext1_SetPredication(to, s->predicate, s->predicate_value);
+    ID3D11DeviceContext1_SetPredication(to, kept->predicate, kept->predicate_value);
 }

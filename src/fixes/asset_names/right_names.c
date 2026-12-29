@@ -7,13 +7,13 @@
 
 /// A character as names are compared: a small letter, and a backslash for a slash.
 ///
-/// @param c  The character.
+/// @param letter  The character.
 /// @return It.
-static uint32_t folded(const uint32_t c) {
-    if (c >= 'A' && c <= 'Z') {
-        return c - 'A' + 'a';
+static uint32_t folded(const uint32_t letter) {
+    if (letter >= 'A' && letter <= 'Z') {
+        return letter - 'A' + 'a';
     }
-    return c == '/' ? '\\' : c;
+    return letter == '/' ? '\\' : letter;
 }
 
 /// Compares a name with one of the list's.
@@ -26,9 +26,9 @@ static int compare(const uint16_t* name, const char* known) {
     while (name[i] != 0 && folded(name[i]) == folded((unsigned char)known[i])) {
         i++;
     }
-    const uint32_t a = folded(name[i]);
-    const uint32_t b = folded((unsigned char)known[i]);
-    return a < b ? -1 : a > b;
+    const uint32_t asked = folded(name[i]);
+    const uint32_t listed = folded((unsigned char)known[i]);
+    return asked < listed ? -1 : asked > listed;
 }
 
 /// Halves the list until the name is found.

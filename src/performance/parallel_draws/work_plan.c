@@ -20,10 +20,10 @@ size_t wsmod_work_recorders(const size_t count, const size_t per_recorder, const
 void wsmod_work_share(const size_t count, const size_t recorders, WSModWorkWeight* weight, const void* context,
                       WSModWorkRange* out) {
     if (!weight) {
-        for (size_t r = 0; r < recorders; r++) {
-            out[r].first = count * r / recorders;
-            out[r].end = count * (r + 1) / recorders;
-            out[r].weight = out[r].end - out[r].first;
+        for (size_t recorder = 0; recorder < recorders; recorder++) {
+            out[recorder].first = count * recorder / recorders;
+            out[recorder].end = count * (recorder + 1) / recorders;
+            out[recorder].weight = out[recorder].end - out[recorder].first;
         }
         return;
     }
@@ -33,18 +33,18 @@ void wsmod_work_share(const size_t count, const size_t recorders, WSModWorkWeigh
     }
     size_t call = 0;
     uint64_t so_far = 0;
-    for (size_t r = 0; r < recorders; r++) {
-        out[r].first = call;
-        out[r].weight = 0;
-        const uint64_t until = total * (r + 1) / recorders;
-        const size_t last_allowed = count - (recorders - 1 - r); // one call left for each run after this one
-        while (call < last_allowed && (call == out[r].first || so_far < until || r + 1 == recorders)) {
-            const uint64_t w = weight(call, context);
-            so_far += w;
-            out[r].weight += w;
+    for (size_t recorder = 0; recorder < recorders; recorder++) {
+        out[recorder].first = call;
+        out[recorder].weight = 0;
+        const uint64_t until = total * (recorder + 1) / recorders;
+        const size_t last_allowed = count - (recorders - 1 - recorder); // one call left for each run after this one
+        while (call < last_allowed && (call == out[recorder].first || so_far < until || recorder + 1 == recorders)) {
+            const uint64_t call_weight = weight(call, context);
+            so_far += call_weight;
+            out[recorder].weight += call_weight;
             call++;
         }
-        out[r].end = call;
+        out[recorder].end = call;
     }
 }
 

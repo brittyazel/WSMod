@@ -13,10 +13,10 @@
 
 /// The length of three floats.
 ///
-/// @param v  The three.
+/// @param vector  The three.
 /// @return Their length.
-static float length_of(const float v[3]) {
-    return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+static float length_of(const float vector[3]) {
+    return sqrtf(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
 }
 
 /// The game's matrix goes column by column.
@@ -30,21 +30,21 @@ void wsmod_far_camera(const uint8_t* scene, WSModFarConstants* out) {
     memcpy(out->middle, middle, sizeof middle);
     for (size_t row = 0; row < 4; row++) {
         double moved = columns[3][row]; // a place relative to the middle needs less exact numbers than one in the world
-        for (size_t c = 0; c < 3; c++) {
-            out->to_clip[row][c] = columns[c][row];
-            moved += (double)columns[c][row] * (double)middle[c];
+        for (size_t column = 0; column < 3; column++) {
+            out->to_clip[row][column] = columns[column][row];
+            moved += (double)columns[column][row] * (double)middle[column];
         }
         out->to_clip[row][3] = (float)moved;
     }
-    for (size_t c = 0; c < 3; c++) {
-        out->eye[c] = axes[3][c] - middle[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        out->eye[axis] = axes[3][axis] - middle[axis];
     }
     // the first two rows are the view's axes, stretched; the last is where it looks
     for (size_t axis = 0; axis < 2; axis++) {
         const float stretched = length_of(out->to_clip[axis]);
         out->view[axis] = 1.0f / stretched;
-        for (size_t c = 0; c < 3; c++) {
-            out->axes[axis][c] = out->to_clip[axis][c] / stretched;
+        for (size_t column = 0; column < 3; column++) {
+            out->axes[axis][column] = out->to_clip[axis][column] / stretched;
         }
     }
     memcpy(out->axes[2], out->to_clip[3], 3 * sizeof(float));

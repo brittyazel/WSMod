@@ -12,9 +12,9 @@
 /// "0.1.0" are the same, and "" comes before "0.0.1"), and whatever follows a part's digits up to the next dot is
 /// ignored ("0.1.10-dev" is "0.1.10").
 ///
-/// @param a  One version.
-/// @param b  The other.
-/// @return Below 0 if `a` comes before `b`, 0 if they are the same, above 0 if `a` comes after `b`.
-[[nodiscard]] int wsmod_version_compare(const char* a, const char* b);
+/// @param first   One version.
+/// @param second  The other.
+/// @return Below 0 if `first` comes before `second`, 0 if they are the same, above 0 if `first` comes after `second`.
+[[nodiscard]] int wsmod_version_compare(const char* first, const char* second);
 
 #endif

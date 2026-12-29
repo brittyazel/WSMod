@@ -38,13 +38,16 @@ size_t wsmod_shader_rewrite(const void* bytecode, const size_t size, WSModShader
             if (chunk_size % 4 != 0 || (at + 8) % 4 != 0) {
                 return 0;
             }
-            WSModShaderWriter w = {.tokens = (uint32_t*)(void*)(out + at + 8), .capacity = (out_size - at - 8) / 4};
-            if (!rewrite(context, in + offset + 8, chunk_size / 4, &w) || w.full ||
-                w.count < WSMOD_SHADER_FIRST_INSTRUCTION) {
+            WSModShaderWriter writer = {
+                    .tokens = (uint32_t*)(void*)(out + at + 8),
+                    .capacity = (out_size - at - 8) / 4
+                };
+            if (!rewrite(context, in + offset + 8, chunk_size / 4, &writer) || writer.full ||
+                writer.count < WSMOD_SHADER_FIRST_INSTRUCTION) {
                 return 0;
             }
-            w.tokens[1] = (uint32_t)w.count;
-            const uint32_t new_size = (uint32_t)(w.count * 4);
+            writer.tokens[1] = (uint32_t)writer.count;
+            const uint32_t new_size = (uint32_t)(writer.count * 4);
             memcpy(out + at + 4, &new_size, 4);
             at += 8 + new_size;
             rewritten = true;

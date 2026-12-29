@@ -84,8 +84,8 @@ static void test_holes() {
 static void test_small_stays() {
     WSModModelShape shape = make_house();
     for (size_t i = 0; i < 8; i++) {
-        for (size_t c = 0; c < 3; c++) {
-            g_points[i].place[c] *= 0.02f;
+        for (size_t axis = 0; axis < 3; axis++) {
+            g_points[i].place[axis] *= 0.02f;
         }
     }
     wsmod_outside_only(&shape);

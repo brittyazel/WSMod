@@ -152,8 +152,8 @@ static const struct {
 /// this proxy, then looks up every export in the `real` table.
 bool wsmod_version_proxy_init() {
     char path[MAX_PATH];
-    const UINT n = GetSystemDirectoryA(path, sizeof path);
-    if (n == 0 || n + sizeof "\\version.dll" > sizeof path) {
+    const UINT length = GetSystemDirectoryA(path, sizeof path);
+    if (length == 0 || length + sizeof "\\version.dll" > sizeof path) {
         return false;
     }
     lstrcatA(path, "\\version.dll"); // full path: never resolves to this proxy

@@ -220,14 +220,14 @@ static DrawIndexedInstanced* g_real_deferred_draw_indexed_instanced;
 // g_deferred: written on the thread that renders before the recording thread starts, read by that thread
 static void* g_sessions[MAX_DEFERRED][MAX_LISTENERS];
 
-/// Finds which watched deferred context `c` is.
+/// Finds which watched deferred context `context` is.
 ///
-/// @param c  The context.
+/// @param context  The context.
 /// @return Its index in g_deferred, or -1 if it is not watched.
-static int watched_index(const ID3D11DeviceContext* c) {
+static int watched_index(const ID3D11DeviceContext* context) {
     const size_t count = atomic_load_explicit(&g_deferred_count, memory_order_acquire);
     for (size_t i = 0; i < count; i++) {
-        if (atomic_load_explicit(&g_deferred[i], memory_order_relaxed) == c) {
+        if (atomic_load_explicit(&g_deferred[i], memory_order_relaxed) == context) {
             return (int)i;
         }
     }
@@ -236,18 +236,19 @@ static int watched_index(const ID3D11DeviceContext* c) {
 
 /// Tells each listener about a draw recorded on a watched deferred context. Runs on the recording thread.
 ///
-/// @param c      The deferred context.
-/// @param index  Its index in g_deferred, or -1 for one that is not watched: then nothing.
-/// @param draw   The draw's call and arguments.
+/// @param context  The deferred context.
+/// @param index    Its index in g_deferred, or -1 for one that is not watched: then nothing.
+/// @param draw     The draw's call and arguments.
 /// @return The pixel shader the first listener that returned one asked for, or nullptr.
-static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, const int index, const WSModD3D11Draw* draw) {
+static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* context, const int index,
+                                               const WSModD3D11Draw* draw) {
     if (index < 0) {
         return nullptr;
     }
     ID3D11PixelShader* instead = nullptr;
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_recorded_draw) {
-            ID3D11PixelShader* shader = g_listeners[i]->before_recorded_draw(c, g_sessions[index][i], draw);
+            ID3D11PixelShader* shader = g_listeners[i]->before_recorded_draw(context, g_sessions[index][i], draw);
             if (!instead) {
                 instead = shader;
             }
@@ -260,13 +261,13 @@ static ID3D11PixelShader* before_recorded_draw(ID3D11DeviceContext* c, const int
 /// listeners for wsmod_d3d11_log_cost); a draw on another context goes to before_recorded_draw, and one played back
 /// to no one. The game's predicate is off the context meanwhile (see predication.h), and back for its draw.
 ///
-/// @param c     The context the draw is on.
-/// @param draw  The draw's call and arguments.
+/// @param context  The context the draw is on.
+/// @param draw     The draw's call and arguments.
 /// @return The pixel shader the first listener that returned one asked for, or nullptr.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Draw* draw) {
-    if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context, const WSModD3D11Draw* draw) {
+    if (context != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         // a deferred context that shares the immediate context's draw calls comes through here too
-        return before_recorded_draw(c, watched_index(c), draw);
+        return before_recorded_draw(context, watched_index(context), draw);
     }
     if (g_playing_back) {
         return nullptr; // a recorded draw played back: the listeners had it when it was recorded
@@ -278,7 +279,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Dr
         cost_log();
     }
     WSModD3D11Predication held;
-    if (wsmod_d3d11_predication_lift(c, &held) && !g_said_predicate) {
+    if (wsmod_d3d11_predication_lift(context, &held) && !g_said_predicate) {
         g_said_predicate = true;
         wsmod_log("d3d11: the game draws under a predicate (the GPU may skip the draw); it is taken off while WSMod's "
             "own passes run");
@@ -286,7 +287,7 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Dr
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_draw) {
             const unsigned long long start = g_cost_on ? __rdtsc() : 0;
-            ID3D11PixelShader* shader = g_listeners[i]->before_draw(c);
+            ID3D11PixelShader* shader = g_listeners[i]->before_draw(context);
             if (g_cost_on) {
                 g_cost_ticks[i] += __rdtsc() - start;
             }
@@ -295,16 +296,16 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c, const WSModD3D11Dr
             }
         }
     }
-    wsmod_d3d11_predication_restore(c, &held);
+    wsmod_d3d11_predication_restore(context, &held);
     return instead;
 }
 
 /// Tells each listener's after_draw that a draw on the immediate context is done; a draw on another context, or one
 /// played back, goes to no one.
 ///
-/// @param c  The context the draw was on.
-static void after_draw(ID3D11DeviceContext* c) {
-    if (c != atomic_load_explicit(&g_context, memory_order_relaxed)) {
+/// @param context  The context the draw was on.
+static void after_draw(ID3D11DeviceContext* context) {
+    if (context != atomic_load_explicit(&g_context, memory_order_relaxed)) {
         return; // a deferred context that shares the immediate context's draw calls
     }
     if (g_playing_back) {
@@ -313,7 +314,7 @@ static void after_draw(ID3D11DeviceContext* c) {
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->after_draw) {
             const unsigned long long start = g_cost_on ? __rdtsc() : 0;
-            g_listeners[i]->after_draw(c);
+            g_listeners[i]->after_draw(context);
             if (g_cost_on) {
                 g_cost_ticks[i] += __rdtsc() - start;
             }
@@ -323,22 +324,22 @@ static void after_draw(ID3D11DeviceContext* c) {
 
 /// Binds `shader` in place of the game's pixel shader for one draw of the game's.
 ///
-/// @param c       The context the draw is on.
-/// @param shader  The shader to draw with.
+/// @param context  The context the draw is on.
+/// @param shader   The shader to draw with.
 /// @return The game's pixel shader, with a reference, for swap_out; nullptr if none was bound.
-static ID3D11PixelShader* swap_in(ID3D11DeviceContext* c, ID3D11PixelShader* shader) {
+static ID3D11PixelShader* swap_in(ID3D11DeviceContext* context, ID3D11PixelShader* shader) {
     ID3D11PixelShader* game = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &game, nullptr, nullptr);
-    ID3D11DeviceContext_PSSetShader(c, shader, nullptr, 0);
+    ID3D11DeviceContext_PSGetShader(context, &game, nullptr, nullptr);
+    ID3D11DeviceContext_PSSetShader(context, shader, nullptr, 0);
     return game;
 }
 
 /// Binds the game's pixel shader that swap_in returned again and gives back swap_in's reference to it.
 ///
-/// @param c     The context the draw was on.
-/// @param game  What swap_in returned; may be nullptr.
-static void swap_out(ID3D11DeviceContext* c, ID3D11PixelShader* game) {
-    ID3D11DeviceContext_PSSetShader(c, game, nullptr, 0);
+/// @param context  The context the draw was on.
+/// @param game     What swap_in returned; may be nullptr.
+static void swap_out(ID3D11DeviceContext* context, ID3D11PixelShader* game) {
+    ID3D11DeviceContext_PSSetShader(context, game, nullptr, 0);
     if (game) {
         ID3D11PixelShader_Release(game);
     }
@@ -347,114 +348,114 @@ static void swap_out(ID3D11DeviceContext* c, ID3D11PixelShader* game) {
 /// Replacement for the immediate context's Draw (and a deferred context's that shares it): tells the listeners before
 /// and after the draw, with the pixel shader one of them returned bound for this draw alone.
 ///
-/// @param c      The context.
-/// @param count  Vertices to draw.
-/// @param first  The first vertex.
-static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* c, const UINT count, const UINT first) {
+/// @param context  The context.
+/// @param count    Vertices to draw.
+/// @param first    The first vertex.
+static void STDMETHODCALLTYPE draw_detour(ID3D11DeviceContext* context, const UINT count, const UINT first) {
     const WSModD3D11Draw draw = {.kind = WSMOD_D3D11_DRAW, .count = count, .instances = 1, .first = first};
-    ID3D11PixelShader* instead = before_draw(c, &draw);
+    ID3D11PixelShader* instead = before_draw(context, &draw);
     if (!instead) {
-        g_real_draw(c, count, first);
-        after_draw(c);
+        g_real_draw(context, count, first);
+        after_draw(context);
         return;
     }
-    ID3D11PixelShader* game = swap_in(c, instead);
-    g_real_draw(c, count, first);
-    after_draw(c);
-    swap_out(c, game);
+    ID3D11PixelShader* game = swap_in(context, instead);
+    g_real_draw(context, count, first);
+    after_draw(context);
+    swap_out(context, game);
 }
 
 /// Replacement for DrawIndexed, as draw_detour.
 ///
-/// @param c      The context.
-/// @param count  Indices to draw.
-/// @param first  The first index.
-/// @param base   Added to each index.
-static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* c, const UINT count, const UINT first,
+/// @param context  The context.
+/// @param count    Indices to draw.
+/// @param first    The first index.
+/// @param base     Added to each index.
+static void STDMETHODCALLTYPE draw_indexed_detour(ID3D11DeviceContext* context, const UINT count, const UINT first,
                                                   const INT base) {
     const WSModD3D11Draw draw = {
             .kind = WSMOD_D3D11_DRAW_INDEXED, .count = count, .instances = 1, .first = first, .base = base,
         };
-    ID3D11PixelShader* instead = before_draw(c, &draw);
+    ID3D11PixelShader* instead = before_draw(context, &draw);
     if (!instead) {
-        g_real_draw_indexed(c, count, first, base);
-        after_draw(c);
+        g_real_draw_indexed(context, count, first, base);
+        after_draw(context);
         return;
     }
-    ID3D11PixelShader* game = swap_in(c, instead);
-    g_real_draw_indexed(c, count, first, base);
-    after_draw(c);
-    swap_out(c, game);
+    ID3D11PixelShader* game = swap_in(context, instead);
+    g_real_draw_indexed(context, count, first, base);
+    after_draw(context);
+    swap_out(context, game);
 }
 
 /// Replacement for DrawInstanced, as draw_detour.
 ///
-/// @param c               The context.
+/// @param context         The context.
 /// @param count           Vertices to draw, per instance.
 /// @param instances       How many instances.
 /// @param first           The first vertex.
 /// @param first_instance  The first instance.
-static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* c, const UINT count, const UINT instances,
-                                                    const UINT first, const UINT first_instance) {
+static void STDMETHODCALLTYPE draw_instanced_detour(ID3D11DeviceContext* context, const UINT count,
+                                                    const UINT instances, const UINT first, const UINT first_instance) {
     const WSModD3D11Draw draw = {
             .kind = WSMOD_D3D11_DRAW_INSTANCED, .count = count, .instances = instances, .first = first,
             .first_instance = first_instance,
         };
-    ID3D11PixelShader* instead = before_draw(c, &draw);
+    ID3D11PixelShader* instead = before_draw(context, &draw);
     if (!instead) {
-        g_real_draw_instanced(c, count, instances, first, first_instance);
-        after_draw(c);
+        g_real_draw_instanced(context, count, instances, first, first_instance);
+        after_draw(context);
         return;
     }
-    ID3D11PixelShader* game = swap_in(c, instead);
-    g_real_draw_instanced(c, count, instances, first, first_instance);
-    after_draw(c);
-    swap_out(c, game);
+    ID3D11PixelShader* game = swap_in(context, instead);
+    g_real_draw_instanced(context, count, instances, first, first_instance);
+    after_draw(context);
+    swap_out(context, game);
 }
 
 /// Replacement for DrawIndexedInstanced, as draw_detour.
 ///
-/// @param c               The context.
+/// @param context         The context.
 /// @param count           Indices to draw, per instance.
 /// @param instances       How many instances.
 /// @param first           The first index.
 /// @param base            Added to each index.
 /// @param first_instance  The first instance.
-static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext* c, const UINT count,
+static void STDMETHODCALLTYPE draw_indexed_instanced_detour(ID3D11DeviceContext* context, const UINT count,
                                                             const UINT instances, const UINT first, const INT base,
                                                             const UINT first_instance) {
     const WSModD3D11Draw draw = {
             .kind = WSMOD_D3D11_DRAW_INDEXED_INSTANCED, .count = count, .instances = instances, .first = first,
             .base = base, .first_instance = first_instance,
         };
-    ID3D11PixelShader* instead = before_draw(c, &draw);
+    ID3D11PixelShader* instead = before_draw(context, &draw);
     if (!instead) {
-        g_real_draw_indexed_instanced(c, count, instances, first, base, first_instance);
-        after_draw(c);
+        g_real_draw_indexed_instanced(context, count, instances, first, base, first_instance);
+        after_draw(context);
         return;
     }
-    ID3D11PixelShader* game = swap_in(c, instead);
-    g_real_draw_indexed_instanced(c, count, instances, first, base, first_instance);
-    after_draw(c);
-    swap_out(c, game);
+    ID3D11PixelShader* game = swap_in(context, instead);
+    g_real_draw_indexed_instanced(context, count, instances, first, base, first_instance);
+    after_draw(context);
+    swap_out(context, game);
 }
 
 /// Tells each listener the game is setting render targets on the immediate context; not for another context, nor
 /// while command lists are played back.
 ///
-/// @param c        The context.
+/// @param context  The context.
 /// @param count    How many render targets (or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL).
 /// @param targets  The render targets.
 /// @param depth    The depth target, or nullptr.
-static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11RenderTargetView* const* targets,
+static void before_set_targets(ID3D11DeviceContext* context, const UINT count, ID3D11RenderTargetView* const* targets,
                                ID3D11DepthStencilView* depth) {
-    if (c != atomic_load_explicit(&g_context, memory_order_relaxed) || g_playing_back) {
+    if (context != atomic_load_explicit(&g_context, memory_order_relaxed) || g_playing_back) {
         return; // a deferred context's, or a recorded bind played back
     }
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_set_targets) {
             const unsigned long long start = g_cost_on ? __rdtsc() : 0;
-            g_listeners[i]->before_set_targets(c, count, targets, depth);
+            g_listeners[i]->before_set_targets(context, count, targets, depth);
             if (g_cost_on) {
                 g_cost_ticks[i] += __rdtsc() - start;
             }
@@ -464,21 +465,21 @@ static void before_set_targets(ID3D11DeviceContext* c, const UINT count, ID3D11R
 
 /// Replacement for OMSetRenderTargets: tells the listeners, then binds the targets.
 ///
-/// @param c        The context.
+/// @param context  The context.
 /// @param count    How many render targets (or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL).
 /// @param targets  The render targets.
 /// @param depth    The depth target, or nullptr.
-static void STDMETHODCALLTYPE set_targets_detour(ID3D11DeviceContext* c, const UINT count,
+static void STDMETHODCALLTYPE set_targets_detour(ID3D11DeviceContext* context, const UINT count,
                                                  ID3D11RenderTargetView* const* targets,
                                                  ID3D11DepthStencilView* depth) {
-    before_set_targets(c, count, targets, depth);
-    g_real_set_targets(c, count, targets, depth);
+    before_set_targets(context, count, targets, depth);
+    g_real_set_targets(context, count, targets, depth);
 }
 
 /// Replacement for OMSetRenderTargetsAndUnorderedAccessViews: tells the listeners about the targets, then binds them
 /// and the views.
 ///
-/// @param c           The context.
+/// @param context     The context.
 /// @param count       How many render targets (or D3D11_KEEP_RENDER_TARGETS_AND_DEPTH_STENCIL).
 /// @param targets     The render targets.
 /// @param depth       The depth target, or nullptr.
@@ -486,14 +487,14 @@ static void STDMETHODCALLTYPE set_targets_detour(ID3D11DeviceContext* c, const U
 /// @param view_count  How many unordered-access views.
 /// @param views       The unordered-access views.
 /// @param counts      Their initial counts, passed through.
-static void STDMETHODCALLTYPE set_targets_and_views_detour(ID3D11DeviceContext* c, const UINT count,
+static void STDMETHODCALLTYPE set_targets_and_views_detour(ID3D11DeviceContext* context, const UINT count,
                                                            ID3D11RenderTargetView* const* targets,
                                                            ID3D11DepthStencilView* depth, const UINT first_view,
                                                            const UINT view_count,
                                                            ID3D11UnorderedAccessView* const* views,
                                                            const UINT* counts) {
-    before_set_targets(c, count, targets, depth);
-    g_real_set_targets_and_views(c, count, targets, depth, first_view, view_count, views, counts);
+    before_set_targets(context, count, targets, depth);
+    g_real_set_targets_and_views(context, count, targets, depth, first_view, view_count, views, counts);
 }
 
 // the deferred contexts' draw calls, when they are not the immediate context's: only the watched contexts' draws are
@@ -502,80 +503,80 @@ static void STDMETHODCALLTYPE set_targets_and_views_detour(ID3D11DeviceContext* 
 /// Replacement for a deferred context's own Draw: a watched context's draw goes to before_recorded_draw, and
 /// the pixel shader it returned is bound for this draw alone.
 ///
-/// @param c      The context.
-/// @param count  Vertices to draw.
-/// @param first  The first vertex.
-static void STDMETHODCALLTYPE deferred_draw_detour(ID3D11DeviceContext* c, const UINT count, const UINT first) {
+/// @param context  The context.
+/// @param count    Vertices to draw.
+/// @param first    The first vertex.
+static void STDMETHODCALLTYPE deferred_draw_detour(ID3D11DeviceContext* context, const UINT count, const UINT first) {
     const WSModD3D11Draw draw = {.kind = WSMOD_D3D11_DRAW, .count = count, .instances = 1, .first = first};
-    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c), &draw);
-    ID3D11PixelShader* game = instead ? swap_in(c, instead) : nullptr;
-    g_real_deferred_draw(c, count, first);
+    ID3D11PixelShader* instead = before_recorded_draw(context, watched_index(context), &draw);
+    ID3D11PixelShader* game = instead ? swap_in(context, instead) : nullptr;
+    g_real_deferred_draw(context, count, first);
     if (instead) {
-        swap_out(c, game);
+        swap_out(context, game);
     }
 }
 
 /// Replacement for a deferred context's own DrawIndexed, as deferred_draw_detour.
 ///
-/// @param c      The context.
-/// @param count  Indices to draw.
-/// @param first  The first index.
-/// @param base   Added to each index.
-static void STDMETHODCALLTYPE deferred_draw_indexed_detour(ID3D11DeviceContext* c, const UINT count,
+/// @param context  The context.
+/// @param count    Indices to draw.
+/// @param first    The first index.
+/// @param base     Added to each index.
+static void STDMETHODCALLTYPE deferred_draw_indexed_detour(ID3D11DeviceContext* context, const UINT count,
                                                            const UINT first, const INT base) {
     const WSModD3D11Draw draw = {
             .kind = WSMOD_D3D11_DRAW_INDEXED, .count = count, .instances = 1, .first = first, .base = base,
         };
-    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c), &draw);
-    ID3D11PixelShader* game = instead ? swap_in(c, instead) : nullptr;
-    g_real_deferred_draw_indexed(c, count, first, base);
+    ID3D11PixelShader* instead = before_recorded_draw(context, watched_index(context), &draw);
+    ID3D11PixelShader* game = instead ? swap_in(context, instead) : nullptr;
+    g_real_deferred_draw_indexed(context, count, first, base);
     if (instead) {
-        swap_out(c, game);
+        swap_out(context, game);
     }
 }
 
 /// Replacement for a deferred context's own DrawInstanced, as deferred_draw_detour.
 ///
-/// @param c               The context.
+/// @param context         The context.
 /// @param count           Vertices to draw, per instance.
 /// @param instances       How many instances.
 /// @param first           The first vertex.
 /// @param first_instance  The first instance.
-static void STDMETHODCALLTYPE deferred_draw_instanced_detour(ID3D11DeviceContext* c, const UINT count,
+static void STDMETHODCALLTYPE deferred_draw_instanced_detour(ID3D11DeviceContext* context, const UINT count,
                                                              const UINT instances, const UINT first,
                                                              const UINT first_instance) {
     const WSModD3D11Draw draw = {
             .kind = WSMOD_D3D11_DRAW_INSTANCED, .count = count, .instances = instances, .first = first,
             .first_instance = first_instance,
         };
-    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c), &draw);
-    ID3D11PixelShader* game = instead ? swap_in(c, instead) : nullptr;
-    g_real_deferred_draw_instanced(c, count, instances, first, first_instance);
+    ID3D11PixelShader* instead = before_recorded_draw(context, watched_index(context), &draw);
+    ID3D11PixelShader* game = instead ? swap_in(context, instead) : nullptr;
+    g_real_deferred_draw_instanced(context, count, instances, first, first_instance);
     if (instead) {
-        swap_out(c, game);
+        swap_out(context, game);
     }
 }
 
 /// Replacement for a deferred context's own DrawIndexedInstanced, as deferred_draw_detour.
 ///
-/// @param c               The context.
+/// @param context         The context.
 /// @param count           Indices to draw, per instance.
 /// @param instances       How many instances.
 /// @param first           The first index.
 /// @param base            Added to each index.
 /// @param first_instance  The first instance.
-static void STDMETHODCALLTYPE deferred_draw_indexed_instanced_detour(ID3D11DeviceContext* c, const UINT count,
+static void STDMETHODCALLTYPE deferred_draw_indexed_instanced_detour(ID3D11DeviceContext* context, const UINT count,
                                                                      const UINT instances, const UINT first,
                                                                      const INT base, const UINT first_instance) {
     const WSModD3D11Draw draw = {
             .kind = WSMOD_D3D11_DRAW_INDEXED_INSTANCED, .count = count, .instances = instances, .first = first,
             .base = base, .first_instance = first_instance,
         };
-    ID3D11PixelShader* instead = before_recorded_draw(c, watched_index(c), &draw);
-    ID3D11PixelShader* game = instead ? swap_in(c, instead) : nullptr;
-    g_real_deferred_draw_indexed_instanced(c, count, instances, first, base, first_instance);
+    ID3D11PixelShader* instead = before_recorded_draw(context, watched_index(context), &draw);
+    ID3D11PixelShader* game = instead ? swap_in(context, instead) : nullptr;
+    g_real_deferred_draw_indexed_instanced(context, count, instances, first, base, first_instance);
     if (instead) {
-        swap_out(c, game);
+        swap_out(context, game);
     }
 }
 
@@ -688,9 +689,9 @@ static HRESULT STDMETHODCALLTYPE create_texture_2d_detour(ID3D11Device* device, 
 ///         leave_out_clear_depth.
 static bool wants_calls() {
     for (size_t i = 0; i < g_listener_count; i++) {
-        const WSModD3D11Listener* l = g_listeners[i];
-        if (l->before_dispatch || l->before_clear_target || l->before_clear_depth || l->before_copy ||
-            l->leave_out_clear_depth) {
+        const WSModD3D11Listener* listener = g_listeners[i];
+        if (listener->before_dispatch || listener->before_clear_target || listener->before_clear_depth ||
+            listener->before_copy || listener->leave_out_clear_depth) {
             return true;
         }
     }
@@ -701,106 +702,107 @@ static bool wants_calls() {
 /// dispatch on the same context), on the immediate context, and not while command lists are played back (Windows'
 /// runtime plays them back through these methods on AMD's driver).
 ///
-/// @param c       The context the call is on.
-/// @param caller  The call's return address.
+/// @param context  The context the call is on.
+/// @param caller   The call's return address.
 /// @return True if the listeners are told.
-static bool game_call(const ID3D11DeviceContext* c, const void* caller) {
-    return c == atomic_load_explicit(&g_context, memory_order_relaxed) && !g_playing_back &&
+static bool game_call(const ID3D11DeviceContext* context, const void* caller) {
+    return context == atomic_load_explicit(&g_context, memory_order_relaxed) && !g_playing_back &&
         wsmod_game_image_contains(caller);
 }
 
 /// Replacement for the immediate context's Dispatch: tells the listeners' before_dispatch about the game's, then
 /// dispatches.
 ///
-/// @param c  The context.
-/// @param x  Thread groups in x.
-/// @param y  Thread groups in y.
-/// @param z  Thread groups in z.
-static void STDMETHODCALLTYPE dispatch_detour(ID3D11DeviceContext* c, const UINT x, const UINT y, const UINT z) {
-    if (game_call(c, __builtin_return_address(0))) {
+/// @param context  The context.
+/// @param x        Thread groups in x.
+/// @param y        Thread groups in y.
+/// @param z        Thread groups in z.
+static void STDMETHODCALLTYPE dispatch_detour(ID3D11DeviceContext* context, const UINT x, const UINT y, const UINT z) {
+    if (game_call(context, __builtin_return_address(0))) {
         for (size_t i = 0; i < g_listener_count; i++) {
             if (g_listeners[i]->before_dispatch) {
-                g_listeners[i]->before_dispatch(c, x, y, z);
+                g_listeners[i]->before_dispatch(context, x, y, z);
             }
         }
     }
-    g_real_dispatch(c, x, y, z);
+    g_real_dispatch(context, x, y, z);
 }
 
 /// Replacement for ClearRenderTargetView: tells the listeners' before_clear_target about the game's, then clears.
 ///
-/// @param c       The context.
-/// @param target  The render target.
-/// @param color   The color.
-static void STDMETHODCALLTYPE clear_target_detour(ID3D11DeviceContext* c, ID3D11RenderTargetView* target,
+/// @param context  The context.
+/// @param target   The render target.
+/// @param color    The color.
+static void STDMETHODCALLTYPE clear_target_detour(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                                                   const FLOAT color[4]) {
-    if (game_call(c, __builtin_return_address(0))) {
+    if (game_call(context, __builtin_return_address(0))) {
         for (size_t i = 0; i < g_listener_count; i++) {
             if (g_listeners[i]->before_clear_target) {
-                g_listeners[i]->before_clear_target(c, target, color);
+                g_listeners[i]->before_clear_target(context, target, color);
             }
         }
     }
-    g_real_clear_target(c, target, color);
+    g_real_clear_target(context, target, color);
 }
 
 /// Replacement for ClearDepthStencilView: unless a listener leaves it out, tells the listeners' before_clear_depth
 /// about the game's, then clears.
 ///
-/// @param c        The context.
+/// @param context  The context.
 /// @param target   The depth-stencil target.
 /// @param flags    D3D11_CLEAR_DEPTH and/or D3D11_CLEAR_STENCIL.
 /// @param depth    The depth value.
 /// @param stencil  The stencil value.
-static void STDMETHODCALLTYPE clear_depth_detour(ID3D11DeviceContext* c, ID3D11DepthStencilView* target,
+static void STDMETHODCALLTYPE clear_depth_detour(ID3D11DeviceContext* context, ID3D11DepthStencilView* target,
                                                  const UINT flags, const FLOAT depth, const UINT8 stencil) {
-    if (c == atomic_load_explicit(&g_context, memory_order_relaxed) && !g_playing_back) {
+    if (context == atomic_load_explicit(&g_context, memory_order_relaxed) && !g_playing_back) {
         for (size_t i = 0; i < g_listener_count; i++) {
-            if (g_listeners[i]->leave_out_clear_depth && g_listeners[i]->leave_out_clear_depth(c, target)) {
+            if (g_listeners[i]->leave_out_clear_depth && g_listeners[i]->leave_out_clear_depth(context, target)) {
                 return;
             }
         }
     }
-    if (game_call(c, __builtin_return_address(0))) {
+    if (game_call(context, __builtin_return_address(0))) {
         for (size_t i = 0; i < g_listener_count; i++) {
             if (g_listeners[i]->before_clear_depth) {
-                g_listeners[i]->before_clear_depth(c, target, flags, depth, stencil);
+                g_listeners[i]->before_clear_depth(context, target, flags, depth, stencil);
             }
         }
     }
-    g_real_clear_depth(c, target, flags, depth, stencil);
+    g_real_clear_depth(context, target, flags, depth, stencil);
 }
 
 /// Tells the listeners' before_copy about one of the game's copies.
 ///
-/// @param c     The context.
-/// @param kind  Which copy call it is.
-/// @param to    The destination.
-/// @param from  The source.
-static void tell_copy(ID3D11DeviceContext* c, const WSModD3D11CopyKind kind, ID3D11Resource* to,
+/// @param context  The context.
+/// @param kind     Which copy call it is.
+/// @param to       The destination.
+/// @param from     The source.
+static void tell_copy(ID3D11DeviceContext* context, const WSModD3D11CopyKind kind, ID3D11Resource* to,
                       ID3D11Resource* from) {
     for (size_t i = 0; i < g_listener_count; i++) {
         if (g_listeners[i]->before_copy) {
-            g_listeners[i]->before_copy(c, kind, to, from);
+            g_listeners[i]->before_copy(context, kind, to, from);
         }
     }
 }
 
 /// Replacement for CopyResource: tells the listeners' before_copy about the game's, then copies.
 ///
-/// @param c     The context.
-/// @param to    The destination.
-/// @param from  The source.
-static void STDMETHODCALLTYPE copy_resource_detour(ID3D11DeviceContext* c, ID3D11Resource* to, ID3D11Resource* from) {
-    if (game_call(c, __builtin_return_address(0))) {
-        tell_copy(c, WSMOD_D3D11_COPY_RESOURCE, to, from);
+/// @param context  The context.
+/// @param to       The destination.
+/// @param from     The source.
+static void STDMETHODCALLTYPE copy_resource_detour(ID3D11DeviceContext* context, ID3D11Resource* to,
+                                                   ID3D11Resource* from) {
+    if (game_call(context, __builtin_return_address(0))) {
+        tell_copy(context, WSMOD_D3D11_COPY_RESOURCE, to, from);
     }
-    g_real_copy_resource(c, to, from);
+    g_real_copy_resource(context, to, from);
 }
 
 /// Replacement for CopySubresourceRegion: tells the listeners' before_copy about the game's, then copies.
 ///
-/// @param c         The context.
+/// @param context   The context.
 /// @param to        The destination resource.
 /// @param to_sub    The destination subresource.
 /// @param x         Destination x.
@@ -809,29 +811,29 @@ static void STDMETHODCALLTYPE copy_resource_detour(ID3D11DeviceContext* c, ID3D1
 /// @param from      The source resource.
 /// @param from_sub  The source subresource.
 /// @param box       The source region, or nullptr for all of it.
-static void STDMETHODCALLTYPE copy_region_detour(ID3D11DeviceContext* c, ID3D11Resource* to, const UINT to_sub,
+static void STDMETHODCALLTYPE copy_region_detour(ID3D11DeviceContext* context, ID3D11Resource* to, const UINT to_sub,
                                                  const UINT x, const UINT y, const UINT z, ID3D11Resource* from,
                                                  const UINT from_sub, const D3D11_BOX* box) {
-    if (game_call(c, __builtin_return_address(0))) {
-        tell_copy(c, WSMOD_D3D11_COPY_REGION, to, from);
+    if (game_call(context, __builtin_return_address(0))) {
+        tell_copy(context, WSMOD_D3D11_COPY_REGION, to, from);
     }
-    g_real_copy_region(c, to, to_sub, x, y, z, from, from_sub, box);
+    g_real_copy_region(context, to, to_sub, x, y, z, from, from_sub, box);
 }
 
 /// Replacement for ResolveSubresource: tells the listeners' before_copy about the game's, then resolves.
 ///
-/// @param c         The context.
+/// @param context   The context.
 /// @param to        The single-sampled destination.
 /// @param to_sub    The destination subresource.
 /// @param from      The multisampled source.
 /// @param from_sub  The source subresource.
 /// @param format    The format to resolve as.
-static void STDMETHODCALLTYPE resolve_detour(ID3D11DeviceContext* c, ID3D11Resource* to, const UINT to_sub,
+static void STDMETHODCALLTYPE resolve_detour(ID3D11DeviceContext* context, ID3D11Resource* to, const UINT to_sub,
                                              ID3D11Resource* from, const UINT from_sub, const DXGI_FORMAT format) {
-    if (game_call(c, __builtin_return_address(0))) {
-        tell_copy(c, WSMOD_D3D11_RESOLVE, to, from);
+    if (game_call(context, __builtin_return_address(0))) {
+        tell_copy(context, WSMOD_D3D11_RESOLVE, to, from);
     }
-    g_real_resolve(c, to, to_sub, from, from_sub, format);
+    g_real_resolve(context, to, to_sub, from, from_sub, format);
 }
 
 // ---------------------------------------------------------------------------------------------------------------

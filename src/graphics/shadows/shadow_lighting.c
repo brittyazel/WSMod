@@ -77,39 +77,39 @@ void wsmod_shadow_lighting_device_made(ID3D11Device* device, ID3D11DeviceContext
 }
 
 /// The compute pass, with the compute stage's state put back after it, then the copy.
-bool wsmod_shadow_lighting_make(ID3D11DeviceContext* c) {
+bool wsmod_shadow_lighting_make(ID3D11DeviceContext* context) {
     if (!make_objects()) {
         return false;
     }
     WSModD3D11ConstantBinding game;
-    wsmod_d3d11_constants_get(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, SLOT, &game);
+    wsmod_d3d11_constants_get(context, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, SLOT, &game);
     if (!game.buffer) {
         return false;
     }
     constexpr WSModD3D11ComputeSlots slots = {.constants = 1, .views = 1};
     WSModD3D11ComputeState saved;
-    wsmod_d3d11_compute_state_save(c, g_context1, &slots, &saved);
-    ID3D11DeviceContext_CSSetShader(c, g_res.shader, nullptr, 0);
-    wsmod_d3d11_constants_set(c, g_context1, WSMOD_D3D11_CONSTANTS_COMPUTE, 0, &game);
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, 1, &g_res.raw_view, nullptr);
-    ID3D11DeviceContext_Dispatch(c, 1, 1, 1);
-    wsmod_d3d11_compute_state_restore(c, g_context1, &saved);
+    wsmod_d3d11_compute_state_save(context, g_context1, &slots, &saved);
+    ID3D11DeviceContext_CSSetShader(context, g_res.shader, nullptr, 0);
+    wsmod_d3d11_constants_set(context, g_context1, WSMOD_D3D11_CONSTANTS_COMPUTE, 0, &game);
+    ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0, 1, &g_res.raw_view, nullptr);
+    ID3D11DeviceContext_Dispatch(context, 1, 1, 1);
+    wsmod_d3d11_compute_state_restore(context, g_context1, &saved);
     ID3D11Buffer_Release(game.buffer);
-    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_res.unshadowed, (ID3D11Resource*)g_res.raw);
+    ID3D11DeviceContext_CopyResource(context, (ID3D11Resource*)g_res.unshadowed, (ID3D11Resource*)g_res.raw);
     return true;
 }
 
 /// Swaps the slot's binding.
-void wsmod_shadow_lighting_bind(ID3D11DeviceContext* c) {
-    wsmod_d3d11_constants_get(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, SLOT, &g_saved);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, SLOT, 1, &g_res.unshadowed);
+void wsmod_shadow_lighting_bind(ID3D11DeviceContext* context) {
+    wsmod_d3d11_constants_get(context, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, SLOT, &g_saved);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, SLOT, 1, &g_res.unshadowed);
     g_swapped = true;
 }
 
 /// Swaps it back.
-void wsmod_shadow_lighting_after_draw(ID3D11DeviceContext* c) {
+void wsmod_shadow_lighting_after_draw(ID3D11DeviceContext* context) {
     if (g_swapped) {
-        wsmod_d3d11_constants_set(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, SLOT, &g_saved);
+        wsmod_d3d11_constants_set(context, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, SLOT, &g_saved);
         WSMOD_RELEASE_CLEAR(g_saved.buffer);
         g_swapped = false;
     }

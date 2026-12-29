@@ -53,11 +53,11 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
 /// At a lighting draw that reads the map: if it reads the hardware depth and lights the whole target, works the shadow
 /// out (as needed), puts it into the G-buffer's copy, and gives the draw that (d3d11/lighting_gbuffer).
 ///
-/// @param c     The immediate context, at the lighting draw.
-/// @param maps  The maps of what is around the player.
+/// @param context  The immediate context, at the lighting draw.
+/// @param maps     The maps of what is around the player.
 /// @return True if the draw now reads our shadow: it must be given constants without the game's own lookup
 ///         (shadow_lighting).
-[[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps);
+[[nodiscard]] bool wsmod_shadow_filter_draw(ID3D11DeviceContext* context, const WSModShadowFilterMaps* maps);
 
 /// Call at the end of a frame to say how much of its light the sun or moon gives from the next on.
 ///
@@ -78,8 +78,8 @@ void wsmod_shadow_filter_targets_set(ID3D11DepthStencilView* depth);
 /// Before each of the game's draws (and after recorded ones are played back): the shadow is stale if the draw may
 /// change the scene.
 ///
-/// @param c  The immediate context.
-void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* c);
+/// @param context  The immediate context.
+void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* context);
 
 /// When the game binds the shadow map to render it: the shadow is worked out again.
 void wsmod_shadow_filter_map_new();

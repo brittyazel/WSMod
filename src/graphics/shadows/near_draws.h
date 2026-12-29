@@ -46,15 +46,15 @@ void wsmod_near_draws_run(WSModNearMap map, const WSModCloseUp* close_up, uint8_
 
 /// Call before each such draw: our targets, viewport, and rasterizer state bound, unless they still are.
 ///
-/// @param c  The immediate context.
-void wsmod_near_draws_before_draw(ID3D11DeviceContext* c);
+/// @param context  The immediate context.
+void wsmod_near_draws_before_draw(ID3D11DeviceContext* context);
 
 /// Call before each such draw that is recorded on another context, on the thread recording it: the same bound there.
 /// Nothing is put back, since the state ends with the recording.
 ///
-/// @param c     The deferred context.
-/// @param ours  The recording's: the rasterizer state of ours it has bound, identity only; nullptr to start. nullptr
-///              itself if there is no room to keep it: the state is then worked out at each draw.
-void wsmod_near_draws_before_recorded_draw(ID3D11DeviceContext* c, ID3D11RasterizerState** ours);
+/// @param context  The deferred context.
+/// @param ours     The recording's: the rasterizer state of ours it has bound, identity only; nullptr to start. nullptr
+///                 itself if there is no room to keep it: the state is then worked out at each draw.
+void wsmod_near_draws_before_recorded_draw(ID3D11DeviceContext* context, ID3D11RasterizerState** ours);
 
 #endif

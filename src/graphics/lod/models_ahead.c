@@ -55,9 +55,9 @@ static WSModKindFacts facts_of(const WSModModelKind* kind, const WSModObjectType
         (type->no_pictures || !(shape->wide < MOST_TIMES_WIDER * (shape->high - shape->low)))) {
         return facts;
     }
-    for (size_t c = 0; c < 3; c++) {
-        facts.reach.min[c] = shape->min[c];
-        facts.reach.max[c] = shape->max[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        facts.reach.min[axis] = shape->min[axis];
+        facts.reach.max[axis] = shape->max[axis];
     }
     facts.reach.low = shape->low;
     facts.reach.high = shape->high;

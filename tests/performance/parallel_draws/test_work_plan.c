@@ -26,18 +26,18 @@ static uint64_t from_array(const size_t index, const void* context) {
 /// @return True if they do.
 static bool covers(const WSModWorkRange* ranges, const size_t recorders, const size_t count, const uint64_t* weights) {
     size_t next = 0;
-    for (size_t r = 0; r < recorders; r++) {
-        if (ranges[r].first != next || ranges[r].end <= ranges[r].first) {
+    for (size_t recorder = 0; recorder < recorders; recorder++) {
+        if (ranges[recorder].first != next || ranges[recorder].end <= ranges[recorder].first) {
             return false;
         }
         uint64_t sum = 0;
-        for (size_t i = ranges[r].first; i < ranges[r].end; i++) {
+        for (size_t i = ranges[recorder].first; i < ranges[recorder].end; i++) {
             sum += weights ? weights[i] : 1;
         }
-        if (sum != ranges[r].weight) {
+        if (sum != ranges[recorder].weight) {
             return false;
         }
-        next = ranges[r].end;
+        next = ranges[recorder].end;
     }
     return next == count;
 }
@@ -75,9 +75,9 @@ static void test_weighted() {
     CHECK(covers(ranges, 4, 40, weights));
     uint64_t lightest = UINT64_MAX;
     uint64_t heaviest = 0;
-    for (size_t r = 0; r < 4; r++) {
-        lightest = ranges[r].weight < lightest ? ranges[r].weight : lightest;
-        heaviest = ranges[r].weight > heaviest ? ranges[r].weight : heaviest;
+    for (size_t recorder = 0; recorder < 4; recorder++) {
+        lightest = ranges[recorder].weight < lightest ? ranges[recorder].weight : lightest;
+        heaviest = ranges[recorder].weight > heaviest ? ranges[recorder].weight : heaviest;
     }
     CHECK(heaviest - lightest <= 50); // within one heavy call of each other
     CHECK(ranges[0].end - ranges[0].first > ranges[3].end - ranges[3].first); // more light calls than heavy

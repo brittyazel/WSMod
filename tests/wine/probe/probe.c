@@ -12,12 +12,12 @@
 /// The target of the example mod's hook. The volatile local keeps the body longer than 5 bytes, which an inline hook
 /// needs.
 ///
-/// @param a  The first number.
-/// @param b  The second number.
+/// @param first   The first number.
+/// @param second  The second number.
 /// @return Their sum.
-[[gnu::noinline, gnu::used]] static int probe_add(const int a, const int b) {
-    volatile int sum = a;
-    sum += b;
+[[gnu::noinline, gnu::used]] static int probe_add(const int first, const int second) {
+    volatile int sum = first;
+    sum += second;
     return sum;
 }
 

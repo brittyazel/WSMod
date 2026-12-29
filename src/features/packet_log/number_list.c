@@ -18,24 +18,24 @@ bool wsmod_number_list_parse(const char* text, WSModNumberList* out, char* err, 
     if (!text) {
         return true;
     }
-    const char* p = text;
+    const char* cursor = text;
     while (true) {
-        while (isspace((unsigned char)*p)) {
-            p++;
+        while (isspace((unsigned char)*cursor)) {
+            cursor++;
         }
-        const char* stop = strchr(p, ',');
-        const char* end = stop ? stop : p + strlen(p);
-        while (end > p && isspace((unsigned char)end[-1])) {
+        const char* stop = strchr(cursor, ',');
+        const char* end = stop ? stop : cursor + strlen(cursor);
+        while (end > cursor && isspace((unsigned char)end[-1])) {
             end--;
         }
-        if (end > p) {
+        if (end > cursor) {
             char piece[16];
-            if ((size_t)(end - p) >= sizeof piece) {
-                snprintf(err, err_size, "not a message number: %.*s", (int)(end - p), p);
+            if ((size_t)(end - cursor) >= sizeof piece) {
+                snprintf(err, err_size, "not a message number: %.*s", (int)(end - cursor), cursor);
                 return false;
             }
-            memcpy(piece, p, (size_t)(end - p));
-            piece[end - p] = '\0';
+            memcpy(piece, cursor, (size_t)(end - cursor));
+            piece[end - cursor] = '\0';
             uint64_t value = 0;
             if (!wsmod_text_to_number(piece, &value) || value > 0xffff) {
                 snprintf(err, err_size, "not a message number from 0 to 0xffff: %s", piece);
@@ -54,7 +54,7 @@ bool wsmod_number_list_parse(const char* text, WSModNumberList* out, char* err, 
         if (!stop) {
             return true;
         }
-        p = stop + 1;
+        cursor = stop + 1;
     }
 }
 

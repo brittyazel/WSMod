@@ -65,34 +65,38 @@ static void test_wall() {
 /// Tells, by where a line meets a triangle's plane, whether it leaves through its front: worked out in another way
 /// than wall_sweep does.
 ///
-/// @param line  The line.
-/// @param t     The triangle.
-/// @param edge  Set if it is so near an edge or its end that rounding decides.
+/// @param line      The line.
+/// @param triangle  The triangle.
+/// @param edge      Set if it is so near an edge or its end that rounding decides.
 /// @return True if so.
-static bool leaves_front(const WSModPlantLine* line, const float t[3][3], bool* edge) {
+static bool leaves_front(const WSModPlantLine* line, const float triangle[3][3], bool* edge) {
     double sides[3][3];
     double from[3][3];
     double along[3];
     for (size_t axis = 0; axis < 3; axis++) {
         along[axis] = (double)line->tip[axis] - line->root[axis];
         for (size_t i = 0; i < 3; i++) {
-            sides[i][axis] = (double)t[(i + 1) % 3][axis] - t[i][axis];
-            from[i][axis] = (double)t[i][axis] - line->root[axis];
+            sides[i][axis] = (double)triangle[(i + 1) % 3][axis] - triangle[i][axis];
+            from[i][axis] = (double)triangle[i][axis] - line->root[axis];
         }
     }
     // the six-fold volumes the line spans with each side: all of one sign if it passes inside
     bool inside = true;
     for (size_t i = 0; i < 3; i++) {
-        const double* s = sides[i];
-        const double* f = from[i];
-        const double volume = along[0] * (s[1] * f[2] - s[2] * f[1]) + along[1] * (s[2] * f[0] - s[0] * f[2]) +
-            along[2] * (s[0] * f[1] - s[1] * f[0]);
+        const double* side = sides[i];
+        const double* start = from[i];
+        const double volume = along[0] * (side[1] * start[2] - side[2] * start[1]) +
+            along[1] * (side[2] * start[0] - side[0] * start[2]) + along[2] * (side[0] * start[1] - side[1] * start[0]);
         *edge = *edge || fabs(volume) < 1e-3;
         inside = inside && volume < 0;
     }
-    const double* a = sides[0];
-    const double* b = sides[1];
-    const double front[3] = {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    const double* first_side = sides[0];
+    const double* second_side = sides[1];
+    const double front[3] = {
+            first_side[1] * second_side[2] - first_side[2] * second_side[1],
+            first_side[2] * second_side[0] - first_side[0] * second_side[2],
+            first_side[0] * second_side[1] - first_side[1] * second_side[0],
+        };
     double out = 0;
     double where = 0;
     for (size_t axis = 0; axis < 3; axis++) {

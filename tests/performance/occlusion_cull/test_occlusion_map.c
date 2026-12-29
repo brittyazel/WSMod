@@ -26,13 +26,13 @@ static float g_cells[GRID_WIDTH * GRID_HEIGHT * 2];
 /// @param out  Receives the view matrix.
 static void view_from(const float eye[3], WSModOcclusionMatrix* out) {
     memset(out, 0, sizeof *out);
-    out->m[0][0] = 1.0f;
-    out->m[1][1] = 1.0f;
-    out->m[2][2] = 1.0f;
-    out->m[3][0] = -eye[0];
-    out->m[3][1] = -eye[1];
-    out->m[3][2] = -eye[2];
-    out->m[3][3] = 1.0f;
+    out->rows[0][0] = 1.0f;
+    out->rows[1][1] = 1.0f;
+    out->rows[2][2] = 1.0f;
+    out->rows[3][0] = -eye[0];
+    out->rows[3][1] = -eye[1];
+    out->rows[3][2] = -eye[2];
+    out->rows[3][3] = 1.0f;
 }
 
 /// A perspective projection as Direct3D's PerspectiveFovLH makes it (90 degrees up and down, 2:1 wide), or with its
@@ -42,17 +42,17 @@ static void view_from(const float eye[3], WSModOcclusionMatrix* out) {
 /// @param out       Receives the matrix.
 static void projection(const bool reversed, WSModOcclusionMatrix* out) {
     memset(out, 0, sizeof *out);
-    out->m[0][0] = 0.5f;
-    out->m[1][1] = 1.0f;
+    out->rows[0][0] = 0.5f;
+    out->rows[1][1] = 1.0f;
     if (reversed) {
-        out->m[2][2] = NEAR_PLANE / (NEAR_PLANE - FAR_PLANE);
-        out->m[3][2] = -FAR_PLANE * NEAR_PLANE / (NEAR_PLANE - FAR_PLANE);
+        out->rows[2][2] = NEAR_PLANE / (NEAR_PLANE - FAR_PLANE);
+        out->rows[3][2] = -FAR_PLANE * NEAR_PLANE / (NEAR_PLANE - FAR_PLANE);
     }
     else {
-        out->m[2][2] = FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
-        out->m[3][2] = -NEAR_PLANE * FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+        out->rows[2][2] = FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
+        out->rows[3][2] = -NEAR_PLANE * FAR_PLANE / (FAR_PLANE - NEAR_PLANE);
     }
-    out->m[2][3] = 1.0f;
+    out->rows[2][3] = 1.0f;
 }
 
 /// A point taken through `first`, then `second`.
@@ -66,9 +66,9 @@ static void multiply(const WSModOcclusionMatrix* first, const WSModOcclusionMatr
         for (int column = 0; column < 4; column++) {
             float sum = 0.0f;
             for (int k = 0; k < 4; k++) {
-                sum += first->m[row][k] * second->m[k][column];
+                sum += first->rows[row][k] * second->rows[k][column];
             }
-            out->m[row][column] = sum;
+            out->rows[row][column] = sum;
         }
     }
 }
@@ -94,7 +94,7 @@ static void camera_at(const float eye[3], const bool reversed, WSModOcclusionMat
 static float depth_at(const bool reversed, const float meters) {
     WSModOcclusionMatrix project;
     projection(reversed, &project);
-    return (meters * project.m[2][2] + project.m[3][2]) / meters;
+    return (meters * project.rows[2][2] + project.rows[3][2]) / meters;
 }
 
 /// A grid seen from `eye`: a wall `meters` ahead over the columns from `first_column` on, the sky elsewhere.
@@ -136,13 +136,13 @@ static void turned_camera(const float eye[3], const float yaw, WSModOcclusionMat
     const float ahead[3] = {sinf(yaw), 0.0f, cosf(yaw)};
     WSModOcclusionMatrix view;
     view_from(eye, &view);
-    view.m[3][0] = 0.0f;
-    view.m[3][2] = 0.0f;
+    view.rows[3][0] = 0.0f;
+    view.rows[3][2] = 0.0f;
     for (int axis = 0; axis < 3; axis++) {
-        view.m[axis][0] = right[axis];
-        view.m[axis][2] = ahead[axis];
-        view.m[3][0] -= eye[axis] * right[axis];
-        view.m[3][2] -= eye[axis] * ahead[axis];
+        view.rows[axis][0] = right[axis];
+        view.rows[axis][2] = ahead[axis];
+        view.rows[3][0] -= eye[axis] * right[axis];
+        view.rows[3][2] -= eye[axis] * ahead[axis];
     }
     WSModOcclusionMatrix project;
     projection(false, &project);
@@ -155,7 +155,7 @@ static void turned_camera(const float eye[3], const float yaw, WSModOcclusionMat
 /// @param depth  The value.
 /// @return The meters.
 static float meters_of(const WSModOcclusionDepthScale* scale, const float depth) {
-    return (float)(scale->b / ((double)depth - scale->a));
+    return (float)(scale->per_meter / ((double)depth - scale->at_infinity));
 }
 
 /// The depth scale turns depth-buffer values back into meters, either way around.
@@ -178,12 +178,12 @@ static void test_depth_scale() {
     CHECK(wsmod_occlusion_depth_scale(&turned, &scale));
     CHECK(near(meters_of(&scale, depth_at(false, 50.0f)), 50.0f, 0.5f));
     WSModOcclusionMatrix skewed = turned; // depth that changes to the side is no perspective's
-    skewed.m[1][2] += 0.01f;
+    skewed.rows[1][2] += 0.01f;
     CHECK(!wsmod_occlusion_depth_scale(&skewed, &scale));
     WSModOcclusionMatrix view; // nor has a view without a projection a scale
     view_from(eye, &view);
     CHECK(!wsmod_occlusion_depth_scale(&view, &scale));
-    turned.m[3][2] = NAN;
+    turned.rows[3][2] = NAN;
     CHECK(!wsmod_occlusion_depth_scale(&turned, &scale));
 }
 
@@ -290,7 +290,7 @@ static float random_share(uint32_t* state) {
 /// @param max  Its largest corner.
 /// @return The answer.
 static WSModOcclusionResult plain_answer(const WSModOcclusionMap* map, const float min[3], const float max[3]) {
-    const float (*m)[4] = map->view_projection.m;
+    const float (*matrix)[4] = map->view_projection.rows;
     float nearest = INFINITY;
     float left = INFINITY;
     float right = -INFINITY;
@@ -300,12 +300,12 @@ static WSModOcclusionResult plain_answer(const WSModOcclusionMap* map, const flo
         const float x = (corner & 1) ? max[0] : min[0];
         const float y = (corner & 2) ? max[1] : min[1];
         const float z = (corner & 4) ? max[2] : min[2];
-        const float w = x * m[0][3] + y * m[1][3] + z * m[2][3] + m[3][3];
+        const float w = x * matrix[0][3] + y * matrix[1][3] + z * matrix[2][3] + matrix[3][3];
         if (!(w > 0.1f)) {
             return WSMOD_OCCLUSION_NEAR;
         }
-        const float screen_x = (x * m[0][0] + y * m[1][0] + z * m[2][0] + m[3][0]) / w;
-        const float screen_y = (x * m[0][1] + y * m[1][1] + z * m[2][1] + m[3][1]) / w;
+        const float screen_x = (x * matrix[0][0] + y * matrix[1][0] + z * matrix[2][0] + matrix[3][0]) / w;
+        const float screen_y = (x * matrix[0][1] + y * matrix[1][1] + z * matrix[2][1] + matrix[3][1]) / w;
         nearest = fminf(nearest, w);
         left = fminf(left, screen_x);
         right = fmaxf(right, screen_x);
@@ -385,14 +385,14 @@ static void wide_camera(const float yaw, WSModOcclusionMatrix* out) {
     const float origin[3] = {0.0f, 0.0f, 0.0f};
     WSModOcclusionMatrix view;
     view_from(origin, &view);
-    view.m[0][0] = cosf(yaw);
-    view.m[2][0] = -sinf(yaw);
-    view.m[0][2] = sinf(yaw);
-    view.m[2][2] = cosf(yaw);
+    view.rows[0][0] = cosf(yaw);
+    view.rows[2][0] = -sinf(yaw);
+    view.rows[0][2] = sinf(yaw);
+    view.rows[2][2] = cosf(yaw);
     WSModOcclusionMatrix project;
     projection(false, &project);
-    project.m[1][1] = 1.5f;
-    project.m[0][0] = 1.5f * 1440.0f / 3440.0f;
+    project.rows[1][1] = 1.5f;
+    project.rows[0][0] = 1.5f * 1440.0f / 3440.0f;
     multiply(&view, &project, out);
 }
 
@@ -409,8 +409,8 @@ static void test_partial_cells() {
         };
     wide_camera(0.0f, &grid.view_projection);
     CHECK(wsmod_occlusion_depth_scale(&grid.view_projection, &grid.scale));
-    const float wall = (float)(grid.scale.a + grid.scale.b / 5.0);
-    const float beyond = (float)(grid.scale.a + grid.scale.b / 100.0);
+    const float wall = (float)(grid.scale.at_infinity + grid.scale.per_meter / 5.0);
+    const float beyond = (float)(grid.scale.at_infinity + grid.scale.per_meter / 100.0);
     uint32_t hidden = 0;
     uint32_t wall_open = 0;
     for (uint32_t gap = PICTURE * 3 / 4; gap < PICTURE - 60; gap += 7) {
@@ -458,8 +458,8 @@ static void test_partial_cells() {
 /// @return False if it lands nowhere.
 static bool plain_landing(const WSModOcclusionGrid* grid, const uint32_t column, const uint32_t row,
                           const double meters, const double moved[3], uint32_t* cell, double* ahead) {
-    const double across = grid->view_projection.m[0][0];
-    const double up = grid->view_projection.m[1][1];
+    const double across = grid->view_projection.rows[0][0];
+    const double up = grid->view_projection.rows[1][1];
     const double width = grid->picture_width;
     const double height = grid->picture_height;
     const double x = (column + fmin(column + 1.0, width)) / width - 1.0;

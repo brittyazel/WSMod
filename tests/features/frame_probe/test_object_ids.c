@@ -13,18 +13,18 @@
 static void test_object_ids() {
     static WSModObjectIds table; // large: static, and so already zeroed
     // only their addresses are used
-    constexpr int a = 0;
-    constexpr int b = 0;
-    constexpr int c = 0;
-    CHECK(wsmod_object_ids_add(&table, &a) == 1);
-    CHECK(wsmod_object_ids_add(&table, &b) == 2);
-    CHECK(wsmod_object_ids_find(&table, &a) == 1);
-    CHECK(wsmod_object_ids_find(&table, &b) == 2);
-    CHECK(wsmod_object_ids_find(&table, &c) == 0);
+    constexpr int first = 0;
+    constexpr int second = 0;
+    constexpr int third = 0;
+    CHECK(wsmod_object_ids_add(&table, &first) == 1);
+    CHECK(wsmod_object_ids_add(&table, &second) == 2);
+    CHECK(wsmod_object_ids_find(&table, &first) == 1);
+    CHECK(wsmod_object_ids_find(&table, &second) == 2);
+    CHECK(wsmod_object_ids_find(&table, &third) == 0);
     CHECK(wsmod_object_ids_find(&table, nullptr) == 0);
     CHECK(wsmod_object_ids_add(&table, nullptr) == 0);
-    CHECK(wsmod_object_ids_add(&table, &a) == 3); // the address was reused: it gets a new number
-    CHECK(wsmod_object_ids_find(&table, &a) == 3);
+    CHECK(wsmod_object_ids_add(&table, &first) == 3); // the address was reused: it gets a new number
+    CHECK(wsmod_object_ids_find(&table, &first) == 3);
     CHECK(table.count == 2);
 
     // fill to the limit (three quarters), then a new address is refused and old ones are still found
@@ -35,7 +35,7 @@ static void test_object_ids() {
     }
     CHECK(table.count == WSMOD_OBJECT_IDS_CAPACITY / 4 * 3);
     CHECK(added == WSMOD_OBJECT_IDS_CAPACITY / 4 * 3 - 2);
-    CHECK(wsmod_object_ids_find(&table, &b) == 2);
+    CHECK(wsmod_object_ids_find(&table, &second) == 2);
     CHECK(wsmod_object_ids_find(&table, &many[0]) != 0);
     CHECK(wsmod_object_ids_find(&table, &many[WSMOD_OBJECT_IDS_CAPACITY - 1]) == 0);
 }

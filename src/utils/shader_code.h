@@ -88,14 +88,14 @@ typedef struct {
 /// Call to make a swizzle as an operand token holds it: two bits a component (0 x to 3 w), the one read into x
 /// first.
 ///
-/// @param a  The component read into x.
-/// @param b  The one read into y.
-/// @param c  The one read into z.
-/// @param d  The one read into w.
+/// @param into_x  The component read into x.
+/// @param into_y  The one read into y.
+/// @param into_z  The one read into z.
+/// @param into_w  The one read into w.
 /// @return The 8 bits.
-[[nodiscard]] static inline uint32_t wsmod_shader_swizzle(const uint32_t a, const uint32_t b, const uint32_t c,
-                                                          const uint32_t d) {
-    return a | b << 2 | c << 4 | d << 6;
+[[nodiscard]] static inline uint32_t wsmod_shader_swizzle(const uint32_t into_x, const uint32_t into_y,
+                                                          const uint32_t into_z, const uint32_t into_w) {
+    return into_x | into_y << 2 | into_z << 4 | into_w << 6;
 }
 
 /// Call to look at an instruction.
@@ -128,66 +128,66 @@ typedef struct {
 
 /// Call to append one token; past the capacity it is dropped, and the writer marked full.
 ///
-/// @param w      The writer.
-/// @param token  The token.
-void wsmod_shader_put(WSModShaderWriter* w, uint32_t token);
+/// @param writer  The writer.
+/// @param token   The token.
+void wsmod_shader_put(WSModShaderWriter* writer, uint32_t token);
 
 /// Call to append tokens unchanged.
 ///
-/// @param w       The writer.
+/// @param writer  The writer.
 /// @param tokens  The tokens.
 /// @param count   How many.
-void wsmod_shader_put_all(WSModShaderWriter* w, const uint32_t* tokens, size_t count);
+void wsmod_shader_put_all(WSModShaderWriter* writer, const uint32_t* tokens, size_t count);
 
 /// Call to write an instruction's first token.
 ///
-/// @param w       The writer.
+/// @param writer  The writer.
 /// @param opcode  One of the WSMOD_SHADER_ values.
 /// @param length  How many tokens the instruction has, this one included.
 /// @param flags   WSMOD_SHADER_SATURATE, WSMOD_SHADER_IF_NONZERO, or 0.
-void wsmod_shader_op(WSModShaderWriter* w, uint32_t opcode, uint32_t length, uint32_t flags);
+void wsmod_shader_op(WSModShaderWriter* writer, uint32_t opcode, uint32_t length, uint32_t flags);
 
 /// Call to write a destination operand: temporary register `reg` with write mask `mask`.
 ///
-/// @param w     The writer.
-/// @param reg   The temporary's number.
-/// @param mask  The write mask: bit 0 x to bit 3 w.
-void wsmod_shader_dst(WSModShaderWriter* w, uint32_t reg, uint32_t mask);
+/// @param writer  The writer.
+/// @param reg     The temporary's number.
+/// @param mask    The write mask: bit 0 x to bit 3 w.
+void wsmod_shader_dst(WSModShaderWriter* writer, uint32_t reg, uint32_t mask);
 
 /// Call to write a source operand: temporary register `reg` with the swizzle `swz`.
 ///
-/// @param w    The writer.
-/// @param reg  The temporary's number.
-/// @param swz  The swizzle, from wsmod_shader_swizzle.
-void wsmod_shader_src(WSModShaderWriter* w, uint32_t reg, uint32_t swz);
+/// @param writer  The writer.
+/// @param reg     The temporary's number.
+/// @param swz     The swizzle, from wsmod_shader_swizzle.
+void wsmod_shader_src(WSModShaderWriter* writer, uint32_t reg, uint32_t swz);
 
 /// Call to write a source operand negated: temporary register `reg` with the swizzle `swz`.
 ///
-/// @param w    The writer.
-/// @param reg  The temporary's number.
-/// @param swz  The swizzle, from wsmod_shader_swizzle.
-void wsmod_shader_src_negated(WSModShaderWriter* w, uint32_t reg, uint32_t swz);
+/// @param writer  The writer.
+/// @param reg     The temporary's number.
+/// @param swz     The swizzle, from wsmod_shader_swizzle.
+void wsmod_shader_src_negated(WSModShaderWriter* writer, uint32_t reg, uint32_t swz);
 
 /// Call to write a one-component immediate operand (32 bits).
 ///
-/// @param w     The writer.
-/// @param bits  The value's bits (a float's from wsmod_shader_float_bits).
-void wsmod_shader_imm1(WSModShaderWriter* w, uint32_t bits);
+/// @param writer  The writer.
+/// @param bits    The value's bits (a float's from wsmod_shader_float_bits).
+void wsmod_shader_imm1(WSModShaderWriter* writer, uint32_t bits);
 
 /// Call to write a four-component immediate operand of floats.
 ///
-/// @param w  The writer.
-/// @param a  x.
-/// @param b  y.
-/// @param c  z.
-/// @param d  w.
-void wsmod_shader_imm4(WSModShaderWriter* w, float a, float b, float c, float d);
+/// @param writer  The writer.
+/// @param x       The first component.
+/// @param y       The second.
+/// @param z       The third.
+/// @param w       The fourth.
+void wsmod_shader_imm4(WSModShaderWriter* writer, float x, float y, float z, float w);
 
 /// Call to write a source operand selecting one component of temporary register `reg`.
 ///
-/// @param w          The writer.
+/// @param writer     The writer.
 /// @param reg        The temporary's number.
 /// @param component  The component, 0 (x) to 3 (w).
-void wsmod_shader_src_scalar(WSModShaderWriter* w, uint32_t reg, uint32_t component);
+void wsmod_shader_src_scalar(WSModShaderWriter* writer, uint32_t reg, uint32_t component);
 
 #endif

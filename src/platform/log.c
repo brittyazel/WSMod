@@ -75,9 +75,9 @@ void wsmod_log(const char* format, ...) {
     char line[1024]; // one log line is built here, then written in a single call
     SYSTEMTIME now;
     GetLocalTime(&now);
-    int n = snprintf(line, sizeof line, "%04u-%02u-%02u %02u:%02u:%02u.%03u [%lu] ",
-                     now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond,
-                     now.wMilliseconds, GetCurrentThreadId());
+    int used = snprintf(line, sizeof line, "%04u-%02u-%02u %02u:%02u:%02u.%03u [%lu] ",
+                        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond,
+                        now.wMilliseconds, GetCurrentThreadId());
     va_list args;
 
     if (g_log_file == INVALID_HANDLE_VALUE) {
@@ -87,21 +87,21 @@ void wsmod_log(const char* format, ...) {
     // append the caller's message after the timestamp, leaving room for the newline: a message cut short ends at
     // sizeof line - 2, where its terminator goes, and the newline takes that place
     va_start(args, format);
-    const int message = vsnprintf(line + n, sizeof line - 1 - (size_t)n, format, args);
+    const int message = vsnprintf(line + used, sizeof line - 1 - (size_t)used, format, args);
     va_end(args);
     if (message < 0) {
-        n += snprintf(line + n, sizeof line - 1 - (size_t)n, "(log: bad format \"%s\")", format);
+        used += snprintf(line + used, sizeof line - 1 - (size_t)used, "(log: bad format \"%s\")", format);
     }
     else {
-        n += message;
+        used += message;
     }
-    if (n > (int)sizeof line - 2) {
-        n = (int)sizeof line - 2; // message was too long: keep the cut-off text
+    if (used > (int)sizeof line - 2) {
+        used = (int)sizeof line - 2; // message was too long: keep the cut-off text
     }
-    line[n++] = '\n';
+    line[used++] = '\n';
 
     DWORD written;
     AcquireSRWLockExclusive(&g_write_lock);
-    WriteFile(g_log_file, line, (DWORD)n, &written, nullptr);
+    WriteFile(g_log_file, line, (DWORD)used, &written, nullptr);
     ReleaseSRWLockExclusive(&g_write_lock);
 }

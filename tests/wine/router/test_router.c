@@ -16,7 +16,7 @@
 #include <string.h>
 
 /// A method with arguments in registers of both kinds and on the stack.
-typedef double Method(void* self, int a, double b, void* c, int64_t d, double e);
+typedef double Method(void* self, int small, double real, void* pointer, int64_t wide, double last);
 
 /// The stand-in for the renderer and its copies: only a vtable pointer.
 typedef struct {
@@ -29,30 +29,33 @@ static bool g_arguments_right;
 
 /// Notes the object and whether the arguments are the ones `call` passes.
 ///
-/// @param self  The object the method ran on.
-/// @param a     1.
-/// @param b     2.5.
-/// @param c     The address of g_self.
-/// @param d     A value wider than 32 bits.
-/// @param e     5.25.
-static void note(void* self, const int a, const double b, const void* c, const int64_t d, const double e) {
+/// @param self     The object the method ran on.
+/// @param small    1.
+/// @param real     2.5.
+/// @param pointer  The address of g_self.
+/// @param wide     A value wider than 32 bits.
+/// @param last     5.25.
+static void note(void* self, const int small, const double real, const void* pointer, const int64_t wide,
+                 const double last) {
     g_self = self;
-    g_arguments_right = a == 1 && b == 2.5 && c == &g_self && d == 0x123456789abc && e == 5.25;
+    g_arguments_right = small == 1 && real == 2.5 && pointer == &g_self && wide == 0x123456789abc && last == 5.25;
 }
 
 /// The object's own method.
 ///
 /// @return 10.
-static double original_method(void* self, const int a, const double b, void* c, const int64_t d, const double e) {
-    note(self, a, b, c, d, e);
+static double original_method(void* self, const int small, const double real, void* pointer, const int64_t wide,
+                              const double last) {
+    note(self, small, real, pointer, wide, last);
     return 10;
 }
 
 /// The method copies get in slot 0.
 ///
 /// @return 20.
-static double replacement_method(void* self, const int a, const double b, void* c, const int64_t d, const double e) {
-    note(self, a, b, c, d, e);
+static double replacement_method(void* self, const int small, const double real, void* pointer, const int64_t wide,
+                                 const double last) {
+    note(self, small, real, pointer, wide, last);
     return 20;
 }
 

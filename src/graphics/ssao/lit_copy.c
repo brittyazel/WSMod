@@ -21,7 +21,7 @@ void wsmod_lit_copy_device_made(ID3D11Device* device) {
 }
 
 /// Into the copy, made again if it is unlike the image.
-ID3D11ShaderResourceView* wsmod_lit_copy_take(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit) {
+ID3D11ShaderResourceView* wsmod_lit_copy_take(ID3D11DeviceContext* context, ID3D11RenderTargetView* lit) {
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)lit, &desc);
     if (!texture) {
@@ -62,7 +62,7 @@ ID3D11ShaderResourceView* wsmod_lit_copy_take(ID3D11DeviceContext* c, ID3D11Rend
             return nullptr;
         }
     }
-    ID3D11DeviceContext_CopyResource(c, (ID3D11Resource*)g_copy, (ID3D11Resource*)texture);
+    ID3D11DeviceContext_CopyResource(context, (ID3D11Resource*)g_copy, (ID3D11Resource*)texture);
     ID3D11Texture2D_Release(texture);
     return g_view;
 }

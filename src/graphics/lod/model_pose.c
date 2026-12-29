@@ -43,7 +43,7 @@ static constexpr float MOST_TIMES_LARGER = 1.5f;
 
 /// A way from one place to another: a row for each axis and one for the middle; a place is a row before it.
 typedef struct {
-    float m[4][3];
+    float rows[4][3];
 } Way;
 
 /// Puts one way after another.
@@ -54,10 +54,10 @@ typedef struct {
 static Way way_after(const Way* first, const Way* then) {
     Way both;
     for (size_t row = 0; row < 4; row++) {
-        for (size_t c = 0; c < 3; c++) {
-            both.m[row][c] = row == 3 ? then->m[3][c] : 0.0f;
+        for (size_t column = 0; column < 3; column++) {
+            both.rows[row][column] = row == 3 ? then->rows[3][column] : 0.0f;
             for (size_t i = 0; i < 3; i++) {
-                both.m[row][c] += first->m[row][i] * then->m[i][c];
+                both.rows[row][column] += first->rows[row][i] * then->rows[i][column];
             }
         }
     }
@@ -66,24 +66,26 @@ static Way way_after(const Way* first, const Way* then) {
 
 /// The way of a turn.
 ///
-/// @param q  It, a quaternion.
+/// @param turn  It, a quaternion.
 /// @return It.
-static Way way_of_turn(const float q[4]) {
-    const float length = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
-    const float s = length > 1e-6f ? 2.0f / length : 0.0f;
+static Way way_of_turn(const float turn[4]) {
+    const float length = turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2] + turn[3] * turn[3];
+    const float scale = length > 1e-6f ? 2.0f / length : 0.0f;
     const Way way = {
-            .m = {
+            .rows = {
                 {
-                    1.0f - s * (q[1] * q[1] + q[2] * q[2]), s * (q[0] * q[1] + q[2] * q[3]),
-                    s * (q[0] * q[2] - q[1] * q[3])
+                    1.0f - scale * (turn[1] * turn[1] + turn[2] * turn[2]),
+                    scale * (turn[0] * turn[1] + turn[2] * turn[3]),
+                    scale * (turn[0] * turn[2] - turn[1] * turn[3])
                 },
                 {
-                    s * (q[0] * q[1] - q[2] * q[3]), 1.0f - s * (q[0] * q[0] + q[2] * q[2]),
-                    s * (q[1] * q[2] + q[0] * q[3])
+                    scale * (turn[0] * turn[1] - turn[2] * turn[3]),
+                    1.0f - scale * (turn[0] * turn[0] + turn[2] * turn[2]),
+                    scale * (turn[1] * turn[2] + turn[0] * turn[3])
                 },
                 {
-                    s * (q[0] * q[2] + q[1] * q[3]), s * (q[1] * q[2] - q[0] * q[3]),
-                    1.0f - s * (q[0] * q[0] + q[1] * q[1])
+                    scale * (turn[0] * turn[2] + turn[1] * turn[3]), scale * (turn[1] * turn[2] - turn[0] * turn[3]),
+                    1.0f - scale * (turn[0] * turn[0] + turn[1] * turn[1])
                 },
             },
         };
@@ -116,26 +118,26 @@ static bool first_value(const WSModModelFile* file, const uint64_t bone, const s
 /// @param values  What its values' places are counted from.
 /// @return The way from it to that.
 static Way way_of_bone(const WSModModelFile* file, const uint64_t bone, const uint64_t values) {
-    Way way = {.m = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}};
+    Way way = {.rows = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}};
     for (size_t track = 0; track < TRACK_PLACE; track++) {
-        Way step = {.m = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}};
+        Way step = {.rows = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}};
         uint16_t sizes[3];
         int16_t turn[4];
         if (track < TRACK_TURN && first_value(file, bone, track, values, sizes, sizeof sizes)) {
             for (size_t i = 0; i < 3; i++) {
-                step.m[i][i] = wsmod_whole_float(sizes[i]);
+                step.rows[i][i] = wsmod_whole_float(sizes[i]);
             }
         }
         if (track >= TRACK_TURN && first_value(file, bone, track, values, turn, sizeof turn)) {
-            float q[4];
+            float quaternion[4];
             for (size_t i = 0; i < 4; i++) {
-                q[i] = (float)turn[i] / TURN_UNITS;
+                quaternion[i] = (float)turn[i] / TURN_UNITS;
             }
-            step = way_of_turn(q);
+            step = way_of_turn(quaternion);
         }
         way = way_after(&way, &step);
     }
-    (void)first_value(file, bone, TRACK_PLACE, values, way.m[3], sizeof way.m[3]);
+    (void)first_value(file, bone, TRACK_PLACE, values, way.rows[3], sizeof way.rows[3]);
     return way;
 }
 
@@ -159,7 +161,7 @@ static void read_bones(const WSModModelFile* file, const WSModFileList* bones, W
         }
         Way way;
         for (size_t row = 0; row < 4; row++) {
-            memcpy(way.m[row], to_it[row], sizeof way.m[row]);
+            memcpy(way.rows[row], to_it[row], sizeof way.rows[row]);
         }
         moves[i] = way_after(&way, &stand[i]);
     }
@@ -193,9 +195,10 @@ static void move_point(const WSModModelFile* file, const WSModFastened* fastened
             (void)wsmod_file_copy(file, numbers->at + (first + of[i]) * sizeof bone, &bone, sizeof bone);
         }
         const Way* way = &moves[bone < bones ? bone : 0];
-        for (size_t c = 0; c < 3 && shares[i] > 0; c++) {
-            moved[c] += (float)shares[i] / all *
-                (place[0] * way->m[0][c] + place[1] * way->m[1][c] + place[2] * way->m[2][c] + way->m[3][c]);
+        for (size_t axis = 0; axis < 3 && shares[i] > 0; axis++) {
+            moved[axis] += (float)shares[i] / all *
+                (place[0] * way->rows[0][axis] + place[1] * way->rows[1][axis] + place[2] * way->rows[2][axis] +
+                 way->rows[3][axis]);
         }
     }
     if (all > 0.0f) {
@@ -223,15 +226,15 @@ static bool read_box(const WSModModelFile* file, float box[2][3]) {
 static float off_box(const float box[2][3], const WSModModelPoint* points, const uint32_t count) {
     float off = 0.0f;
     float largest = 0.0f;
-    for (size_t c = 0; c < 3; c++) {
+    for (size_t axis = 0; axis < 3; axis++) {
         float min = INFINITY;
         float max = -INFINITY;
         for (uint32_t i = 0; i < count; i++) {
-            min = points[i].place[c] < min ? points[i].place[c] : min;
-            max = points[i].place[c] > max ? points[i].place[c] : max;
+            min = points[i].place[axis] < min ? points[i].place[axis] : min;
+            max = points[i].place[axis] > max ? points[i].place[axis] : max;
         }
-        off += fabsf(min - box[0][c]) + fabsf(max - box[1][c]);
-        largest = fmaxf(largest, box[1][c] - box[0][c]);
+        off += fabsf(min - box[0][axis]) + fabsf(max - box[1][axis]);
+        largest = fmaxf(largest, box[1][axis] - box[0][axis]);
     }
     return off / largest;
 }
@@ -285,9 +288,9 @@ bool wsmod_model_in_box(const WSModModelFile* file, const WSModModelShape* shape
     }
     float across = 0.0f;
     float allowed = 0.0f;
-    for (size_t c = 0; c < 3; c++) {
-        across += (shape->max[c] - shape->min[c]) * (shape->max[c] - shape->min[c]);
-        allowed += (box[1][c] - box[0][c]) * (box[1][c] - box[0][c]);
+    for (size_t axis = 0; axis < 3; axis++) {
+        across += (shape->max[axis] - shape->min[axis]) * (shape->max[axis] - shape->min[axis]);
+        allowed += (box[1][axis] - box[0][axis]) * (box[1][axis] - box[0][axis]);
     }
     return across <= allowed * MOST_TIMES_LARGER * MOST_TIMES_LARGER;
 }

@@ -82,8 +82,8 @@ static void record_listed(const size_t first, const size_t end) {
 /// @param context  Unused (nullptr).
 /// @return It, in items.
 static uint64_t listed_weight(const size_t index, [[maybe_unused]] const void* context) {
-    const WSModBatch* b = wsmod_batches_get(g_listed[index]);
-    return b->count + (b->kind == WSMOD_BATCH_BUILDING ? BUILDING_COST_IN_ITEMS : BATCH_COST_IN_ITEMS);
+    const WSModBatch* batch = wsmod_batches_get(g_listed[index]);
+    return batch->count + (batch->kind == WSMOD_BATCH_BUILDING ? BUILDING_COST_IN_ITEMS : BATCH_COST_IN_ITEMS);
 }
 
 /// Draws noted batch `index` here, on the thread that renders, timing it for debug_log_passes.

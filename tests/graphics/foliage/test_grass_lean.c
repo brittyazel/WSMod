@@ -19,16 +19,20 @@ static constexpr float DEGREES = 57.29578f;
 /// @param point  The point, in the model's coordinates.
 /// @param world  Receives it.
 static void put_point(const WSModPlacedPlant* plant, const float point[3], float world[3]) {
-    const float* n = plant->up;
+    const float* up = plant->up;
     const float x[3] = {cosf(plant->turn), 0.0f, -sinf(plant->turn)};
-    float c[3] = {x[1] * n[2] - x[2] * n[1], x[2] * n[0] - x[0] * n[2], x[0] * n[1] - x[1] * n[0]};
-    const float length = sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+    float side[3] = {x[1] * up[2] - x[2] * up[1], x[2] * up[0] - x[0] * up[2], x[0] * up[1] - x[1] * up[0]};
+    const float length = sqrtf(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
     for (size_t i = 0; i < 3; i++) {
-        c[i] /= length;
+        side[i] /= length;
     }
-    const float a[3] = {n[1] * c[2] - n[2] * c[1], n[2] * c[0] - n[0] * c[2], n[0] * c[1] - n[1] * c[0]};
+    const float ahead[3] = {
+            up[1] * side[2] - up[2] * side[1],
+            up[2] * side[0] - up[0] * side[2],
+            up[0] * side[1] - up[1] * side[0],
+        };
     for (size_t i = 0; i < 3; i++) {
-        world[i] = plant->position[i] + plant->scale * (point[0] * a[i] + point[1] * n[i] + point[2] * c[i]);
+        world[i] = plant->position[i] + plant->scale * (point[0] * ahead[i] + point[1] * up[i] + point[2] * side[i]);
     }
 }
 

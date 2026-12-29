@@ -163,8 +163,8 @@ static ID3D11DeviceContext* const IMMEDIATE = (ID3D11DeviceContext*)&g_context;
 static int g_put_again; ///< How often the first feature's part was asked for again.
 
 /// As ssao's.
-static void put_again(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffer) {
-    CHECK(c == IMMEDIATE && gbuffer->copy);
+static void put_again(ID3D11DeviceContext* context, const WSModLightingGbuffer* gbuffer) {
+    CHECK(context == IMMEDIATE && gbuffer->copy);
     g_put_again++;
 }
 

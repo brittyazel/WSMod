@@ -35,12 +35,13 @@ static const float END_FADE_M = 1800; // from here on the land fades into the sk
 static const float END_M = WSMOD_LAND_END_M; // ... to be gone where the game's ends
 
 // The sky's light on a surface, as the game's shaders add the nine numbers up.
-float3 sky_light(float3 n) {
+float3 sky_light(float3 normal) {
     const float3 even = WSMOD_SKY_EVEN * sky[0].rgb;
-    const float3 across = WSMOD_SKY_ACROSS * (sky[2].rgb * n.z - sky[1].rgb * n.y - sky[3].rgb * n.x);
-    const float3 pairs = WSMOD_SKY_PAIR * (sky[4].rgb * n.x * n.y - sky[5].rgb * n.y * n.z - sky[7].rgb * n.z * n.x);
-    const float3 squares = WSMOD_SKY_DEPTH_SQUARED * sky[6].rgb * (n.z * n.z - 1.0 / 3.0) +
-        WSMOD_SKY_DIFFERENCE * sky[8].rgb * (n.x * n.x - n.y * n.y);
+    const float3 across = WSMOD_SKY_ACROSS * (sky[2].rgb * normal.z - sky[1].rgb * normal.y - sky[3].rgb * normal.x);
+    const float3 pairs = WSMOD_SKY_PAIR *
+        (sky[4].rgb * normal.x * normal.y - sky[5].rgb * normal.y * normal.z - sky[7].rgb * normal.z * normal.x);
+    const float3 squares = WSMOD_SKY_DEPTH_SQUARED * sky[6].rgb * (normal.z * normal.z - 1.0 / 3.0) +
+        WSMOD_SKY_DIFFERENCE * sky[8].rgb * (normal.x * normal.x - normal.y * normal.y);
     return max(even + across + pairs + squares, 0);
 }
 

@@ -32,18 +32,18 @@ static constexpr float OFF_RADII = 0.1f;
 
 /// Turns a direction as an object is turned.
 ///
-/// @param q    How: a quaternion.
-/// @param v    The direction.
-/// @param out  Receives it.
-static void turn(const float q[4], const float v[3], float out[3]) {
-    const float t[3] = {
-            2.0f * (q[1] * v[2] - q[2] * v[1]),
-            2.0f * (q[2] * v[0] - q[0] * v[2]),
-            2.0f * (q[0] * v[1] - q[1] * v[0]),
+/// @param quaternion  How: a quaternion.
+/// @param vector      The direction.
+/// @param out         Receives it.
+static void turn(const float quaternion[4], const float vector[3], float out[3]) {
+    const float crossed[3] = {
+            2.0f * (quaternion[1] * vector[2] - quaternion[2] * vector[1]),
+            2.0f * (quaternion[2] * vector[0] - quaternion[0] * vector[2]),
+            2.0f * (quaternion[0] * vector[1] - quaternion[1] * vector[0]),
         };
-    out[0] = v[0] + q[3] * t[0] + q[1] * t[2] - q[2] * t[1];
-    out[1] = v[1] + q[3] * t[1] + q[2] * t[0] - q[0] * t[2];
-    out[2] = v[2] + q[3] * t[2] + q[0] * t[1] - q[1] * t[0];
+    out[0] = vector[0] + quaternion[3] * crossed[0] + quaternion[1] * crossed[2] - quaternion[2] * crossed[1];
+    out[1] = vector[1] + quaternion[3] * crossed[1] + quaternion[2] * crossed[0] - quaternion[0] * crossed[2];
+    out[2] = vector[2] + quaternion[3] * crossed[2] + quaternion[0] * crossed[1] - quaternion[1] * crossed[0];
 }
 
 /// As the game has it.
@@ -69,17 +69,17 @@ WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelRea
     const float half_height = (reach->high - reach->low) / 2.0f;
     const float up = (reach->high + reach->low) / 2.0f;
     float middle[3]; // of the upright cylinder around the model
-    for (size_t c = 0; c < 3; c++) {
-        middle[c] = place->at[c] + place->scale * up * turned[1][c];
-        float center = place->at[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        middle[axis] = place->at[axis] + place->scale * up * turned[1][axis];
+        float center = place->at[axis];
         float reaches = 0.0f;
         for (size_t i = 0; i < 3; i++) {
-            center += place->scale * (reach->max[i] + reach->min[i]) / 2.0f * turned[i][c];
-            reaches += place->scale * (reach->max[i] - reach->min[i]) / 2.0f * fabsf(turned[i][c]);
+            center += place->scale * (reach->max[i] + reach->min[i]) / 2.0f * turned[i][axis];
+            reaches += place->scale * (reach->max[i] - reach->min[i]) / 2.0f * fabsf(turned[i][axis]);
         }
-        object.body.center[c] = center;
-        object.body.min[c] = center - reaches;
-        object.body.max[c] = center + reaches;
+        object.body.center[axis] = center;
+        object.body.min[axis] = center - reaches;
+        object.body.max[axis] = center + reaches;
     }
     memcpy(object.whole, object.body.center, sizeof object.whole);
     object.body.radius = wsmod_stand_in_radius(reach, place->scale);
@@ -128,9 +128,9 @@ static uint32_t side_of(const WSModStandIn* object, const float toward[2]) {
 /// @param max     And its largest.
 static void picture_room(const WSModStandIn* object, float min[3], float max[3]) {
     const float reaches[3] = {object->half, 0.0f, object->half};
-    for (size_t c = 0; c < 3; c++) {
-        min[c] = object->foot[c] - reaches[c];
-        max[c] = object->foot[c] + reaches[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        min[axis] = object->foot[axis] - reaches[axis];
+        max[axis] = object->foot[axis] + reaches[axis];
     }
     max[1] += object->height;
 }
@@ -148,9 +148,9 @@ static float share_by(const float at[3], const float from[3], const float before
                       const float reach) {
     float now = 0.0f;
     float then = 0.0f;
-    for (size_t c = 0; c < 3; c++) {
-        now += (at[c] - from[c]) * (at[c] - from[c]);
-        then += (at[c] - before[c]) * (at[c] - before[c]);
+    for (size_t axis = 0; axis < 3; axis++) {
+        now += (at[axis] - from[axis]) * (at[axis] - from[axis]);
+        then += (at[axis] - before[axis]) * (at[axis] - before[axis]);
     }
     if (reach > moved && now <= (reach - moved) * (reach - moved)) {
         return 1.0f;
@@ -262,8 +262,8 @@ static void add_simple(const WSModStandInView* view, const WSModStandIn* object,
     }
     WSModSimpleDrawn* one = &drawn->simple[first];
     memset(one, 0, sizeof *one);
-    for (size_t c = 0; c < 3; c++) {
-        one->at[c] = object->at[c] - view->middle[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        one->at[axis] = object->at[axis] - view->middle[axis];
     }
     one->scale = object->scale;
     memcpy(one->turn, object->turn, sizeof one->turn);
@@ -321,11 +321,11 @@ static_assert((WSMOD_BLOCKS_ACROSS & (WSMOD_BLOCKS_ACROSS - 1)) == 0, "the numbe
 
 /// Compares two objects for qsort by their blocks.
 ///
-/// @param a  A WSModStandIn.
-/// @param b  Another.
+/// @param first   A WSModStandIn.
+/// @param second  Another.
 /// @return Below 0 if the first comes first.
-static int compare_blocks(const void* a, const void* b) {
-    return (int)block_of(a) - (int)block_of(b);
+static int compare_blocks(const void* first, const void* second) {
+    return (int)block_of(first) - (int)block_of(second);
 }
 
 /// Finds what each object is part of: the largest it touches that is not too large for it, and what that is part of in
@@ -383,16 +383,16 @@ void wsmod_stand_ins_sort(WSModStandIn* objects, const size_t count,
         float min[3];
         float max[3];
         picture_room(object, min, max);
-        for (size_t c = 0; c < 3; c++) {
-            min[c] = fminf(min[c], object->body.min[c]);
-            max[c] = fmaxf(max[c], object->body.max[c]);
-            block->min[c] = block->count == 0 ? min[c] : fminf(block->min[c], min[c]);
-            block->max[c] = block->count == 0 ? max[c] : fmaxf(block->max[c], max[c]);
+        for (size_t axis = 0; axis < 3; axis++) {
+            min[axis] = fminf(min[axis], object->body.min[axis]);
+            max[axis] = fmaxf(max[axis], object->body.max[axis]);
+            block->min[axis] = block->count == 0 ? min[axis] : fminf(block->min[axis], min[axis]);
+            block->max[axis] = block->count == 0 ? max[axis] : fmaxf(block->max[axis], max[axis]);
         }
-        for (size_t c = 0; c < 2; c++) {
-            const float at = object->whole[c * 2];
-            block->whole_min[c] = block->count == 0 ? at : fminf(block->whole_min[c], at);
-            block->whole_max[c] = block->count == 0 ? at : fmaxf(block->whole_max[c], at);
+        for (size_t axis = 0; axis < 2; axis++) {
+            const float at = object->whole[axis * 2];
+            block->whole_min[axis] = block->count == 0 ? at : fminf(block->whole_min[axis], at);
+            block->whole_max[axis] = block->count == 0 ? at : fmaxf(block->whole_max[axis], at);
         }
         block->landmark = block->landmark || object->landmark;
         block->first = block->count == 0 ? i : block->first;
@@ -404,9 +404,9 @@ void wsmod_stand_ins_sort(WSModStandIn* objects, const size_t count,
 bool wsmod_stand_in_block_shows(const WSModStandInView* view, const WSModStandInBlock* block) {
     float min[3]; // relative to the middle
     float max[3];
-    for (size_t c = 0; c < 3; c++) {
-        min[c] = block->min[c] - view->middle[c];
-        max[c] = block->max[c] - view->middle[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        min[axis] = block->min[axis] - view->middle[axis];
+        max[axis] = block->max[axis] - view->middle[axis];
     }
     const float west = block->whole_min[0] - view->middle[0];
     const float east = view->middle[0] - block->whole_max[0];

@@ -25,11 +25,11 @@ typedef struct {
 /// @return False if it flattens things, so that nothing undoes it.
 static bool turn_around(const float matrix[3][3], float around[3][3]) {
     for (size_t i = 0; i < 3; i++) {
-        const float* b = matrix[(i + 1) % 3];
-        const float* c = matrix[(i + 2) % 3];
-        around[i][0] = b[1] * c[2] - b[2] * c[1];
-        around[i][1] = b[2] * c[0] - b[0] * c[2];
-        around[i][2] = b[0] * c[1] - b[1] * c[0];
+        const float* second = matrix[(i + 1) % 3];
+        const float* third = matrix[(i + 2) % 3];
+        around[i][0] = second[1] * third[2] - second[2] * third[1];
+        around[i][1] = second[2] * third[0] - second[0] * third[2];
+        around[i][2] = second[0] * third[1] - second[1] * third[0];
     }
     const float determinant = matrix[0][0] * around[0][0] + matrix[0][1] * around[0][1] + matrix[0][2] * around[0][2];
     if (!(fabsf(determinant) > FLT_MIN)) {
@@ -102,12 +102,12 @@ static void sweep_triangle(const WSModSolidShape* shape, const uint32_t numbers[
         corners[i] = shape->corners + (size_t)numbers[i] * 3;
     }
     for (size_t axis = 0; axis < 3; axis++) {
-        const float a = corners[0][axis];
-        const float b = corners[1][axis];
-        const float c = corners[2][axis];
+        const float first = corners[0][axis];
+        const float second = corners[1][axis];
+        const float third = corners[2][axis];
         const float least = box->least[axis];
         const float most = box->most[axis];
-        if ((a < least && b < least && c < least) || (a > most && b > most && c > most)) {
+        if ((first < least && second < least && third < least) || (first > most && second > most && third > most)) {
             return;
         }
     }

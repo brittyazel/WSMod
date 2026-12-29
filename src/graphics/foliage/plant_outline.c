@@ -35,13 +35,13 @@ static void read_point(const ModelPoints* model, const size_t i, float point[3])
 
 /// The distance between two points.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return It.
-static float distance(const float a[3], const float b[3]) {
-    const float x = a[0] - b[0];
-    const float y = a[1] - b[1];
-    const float z = a[2] - b[2];
+static float distance(const float first[3], const float second[3]) {
+    const float x = first[0] - second[0];
+    const float y = first[1] - second[1];
+    const float z = first[2] - second[2];
     return sqrtf(x * x + y * y + z * z);
 }
 

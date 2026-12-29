@@ -30,8 +30,8 @@ static void fail(char* err, const size_t size, const unsigned line, const char* 
 /// @param value  The value to check.
 /// @return True if it is acceptable.
 static bool valid_server(const char* value) {
-    const size_t n = strlen(value);
-    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_SERVER) {
+    const size_t length = strlen(value);
+    if (length == 0 || length >= WSMOD_CUSTOM_SERVER_MAX_SERVER) {
         return false;
     }
     for (; *value; value++) {
@@ -94,8 +94,8 @@ static bool valid_browser_address(const char* value) {
 /// @param value  The value to check.
 /// @return True if it is acceptable.
 static bool valid_settings_folder(const char* value) {
-    const size_t n = strlen(value);
-    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_SETTINGS_FOLDER) {
+    const size_t length = strlen(value);
+    if (length == 0 || length >= WSMOD_CUSTOM_SERVER_MAX_SETTINGS_FOLDER) {
         return false;
     }
     for (; *value; value++) {
@@ -111,8 +111,8 @@ static bool valid_settings_folder(const char* value) {
 /// @param value  The value to check.
 /// @return True if it is acceptable.
 static bool valid_language(const char* value) {
-    const size_t n = strlen(value);
-    if (n < 2 || n >= WSMOD_CUSTOM_SERVER_MAX_LANG) {
+    const size_t length = strlen(value);
+    if (length < 2 || length >= WSMOD_CUSTOM_SERVER_MAX_LANG) {
         return false;
     }
     for (; *value; value++) {
@@ -128,8 +128,8 @@ static bool valid_language(const char* value) {
 /// @param value  The value to check.
 /// @return True if it is acceptable.
 static bool valid_data_center_id(const char* value) {
-    const size_t n = strlen(value);
-    if (n == 0 || n >= WSMOD_CUSTOM_SERVER_MAX_DATA_CENTER_ID) {
+    const size_t length = strlen(value);
+    if (length == 0 || length >= WSMOD_CUSTOM_SERVER_MAX_DATA_CENTER_ID) {
         return false;
     }
     for (; *value; value++) {
@@ -237,9 +237,9 @@ bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCusto
 
 /// The standard /auth ... /realmDataCenterId form.
 bool wsmod_custom_server_args(const WSModCustomServerOptions* config, char* out, const size_t out_size) {
-    const int n = snprintf(out, out_size,
-                           "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey %s /realmDataCenterId %s",
-                           config->auth, config->auth_nc, config->language, config->patcher, config->settings_folder,
-                           config->realm_data_center_id);
-    return n > 0 && (size_t)n < out_size;
+    const int written = snprintf(out, out_size,
+                                 "/auth %s /authNc %s /lang %s /patcher %s /SettingsKey %s /realmDataCenterId %s",
+                                 config->auth, config->auth_nc, config->language, config->patcher,
+                                 config->settings_folder, config->realm_data_center_id);
+    return written > 0 && (size_t)written < out_size;
 }

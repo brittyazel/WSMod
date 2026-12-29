@@ -69,30 +69,30 @@ bool wsmod_ini_parse(const char* text, WSModIni* out, char* err, const size_t er
 
     const char* section = nullptr;
     unsigned line_no = 0;
-    char* p = out->text;
+    char* cursor = out->text;
 
-    while (*p) {
-        char* line = p;
-        const size_t n = strcspn(p, "\n");
-        const bool last = p[n] == '\0';
-        p[n] = '\0';
-        p += last ? n : n + 1;
+    while (*cursor) {
+        char* line = cursor;
+        const size_t length = strcspn(cursor, "\n");
+        const bool last = cursor[length] == '\0';
+        cursor[length] = '\0';
+        cursor += last ? length : length + 1;
         line_no++;
 
         wsmod_text_strip_comment(line);
-        char* s = wsmod_text_trim(line);
-        if (*s == '\0') {
+        char* trimmed = wsmod_text_trim(line);
+        if (*trimmed == '\0') {
             continue;
         }
 
-        if (*s == '[') {
-            char* close = strchr(s, ']');
+        if (*trimmed == '[') {
+            char* close = strchr(trimmed, ']');
             if (!close || close[1] != '\0') {
-                fail(err, err_size, line_no, "bad section header", s);
+                fail(err, err_size, line_no, "bad section header", trimmed);
                 goto reject;
             }
             *close = '\0';
-            char* name = wsmod_text_trim(s + 1);
+            char* name = wsmod_text_trim(trimmed + 1);
             if (!valid_section_name(name)) {
                 fail(err, err_size, line_no, "bad section name (letters, digits, and _ only)", name);
                 goto reject;
@@ -102,16 +102,16 @@ bool wsmod_ini_parse(const char* text, WSModIni* out, char* err, const size_t er
         }
 
         if (!section) {
-            fail(err, err_size, line_no, "setting outside any [section]", s);
+            fail(err, err_size, line_no, "setting outside any [section]", trimmed);
             goto reject;
         }
-        char* eq = strchr(s, '=');
+        char* eq = strchr(trimmed, '=');
         if (!eq) {
-            fail(err, err_size, line_no, "expected key = value", s);
+            fail(err, err_size, line_no, "expected key = value", trimmed);
             goto reject;
         }
         *eq = '\0';
-        char* key = wsmod_text_trim(s);
+        char* key = wsmod_text_trim(trimmed);
         char* value = wsmod_text_trim(eq + 1);
         if (*key == '\0') {
             fail(err, err_size, line_no, "missing key", nullptr);
@@ -146,8 +146,8 @@ void wsmod_ini_free(WSModIni* ini) {
 const char* wsmod_ini_unknown_section(const WSModIni* ini, const char* const* names, unsigned* line) {
     for (size_t i = 0; i < ini->count; i++) {
         bool known = false;
-        for (size_t n = 0; names[n] && !known; n++) {
-            known = !strcmp(ini->entries[i].section, names[n]);
+        for (size_t k = 0; names[k] && !known; k++) {
+            known = !strcmp(ini->entries[i].section, names[k]);
         }
         if (!known) {
             if (line) {

@@ -8,7 +8,8 @@
 #include "../com.h"
 
 /// Reads the binding through the stage's GetConstantBuffers1, or its GetConstantBuffers without `c1`.
-void wsmod_d3d11_constants_get(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, const WSModD3D11ConstantsStage stage,
+void wsmod_d3d11_constants_get(ID3D11DeviceContext* context, ID3D11DeviceContext1* c1,
+                               const WSModD3D11ConstantsStage stage,
                                const UINT slot, WSModD3D11ConstantBinding* binding) {
     binding->buffer = nullptr;
     binding->first = 0;
@@ -28,17 +29,18 @@ void wsmod_d3d11_constants_get(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
     }
     switch (stage) {
     case WSMOD_D3D11_CONSTANTS_PIXEL:
-        ID3D11DeviceContext_PSGetConstantBuffers(c, slot, 1, &binding->buffer);
+        ID3D11DeviceContext_PSGetConstantBuffers(context, slot, 1, &binding->buffer);
         break;
     case WSMOD_D3D11_CONSTANTS_COMPUTE:
-        ID3D11DeviceContext_CSGetConstantBuffers(c, slot, 1, &binding->buffer);
+        ID3D11DeviceContext_CSGetConstantBuffers(context, slot, 1, &binding->buffer);
         break;
     }
 }
 
 /// Binds through the stage's SetConstantBuffers1 when there is a count and `c1`; otherwise its SetConstantBuffers
 /// (SetConstantBuffers1 with a count of 0 is not the whole buffer).
-void wsmod_d3d11_constants_set(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1, const WSModD3D11ConstantsStage stage,
+void wsmod_d3d11_constants_set(ID3D11DeviceContext* context, ID3D11DeviceContext1* c1,
+                               const WSModD3D11ConstantsStage stage,
                                const UINT slot, const WSModD3D11ConstantBinding* binding) {
     ID3D11Buffer* const buffer = binding->buffer;
     if (c1 && binding->count) {
@@ -54,21 +56,21 @@ void wsmod_d3d11_constants_set(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
     }
     switch (stage) {
     case WSMOD_D3D11_CONSTANTS_PIXEL:
-        ID3D11DeviceContext_PSSetConstantBuffers(c, slot, 1, &buffer);
+        ID3D11DeviceContext_PSSetConstantBuffers(context, slot, 1, &buffer);
         break;
     case WSMOD_D3D11_CONSTANTS_COMPUTE:
-        ID3D11DeviceContext_CSSetConstantBuffers(c, slot, 1, &buffer);
+        ID3D11DeviceContext_CSSetConstantBuffers(context, slot, 1, &buffer);
         break;
     }
 }
 
 /// Reads the slot's binding (with its offsets through `c1`), works out how much of it there is from `row`, and copies
 /// that.
-UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1,
+UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* context, ID3D11DeviceContext1* c1,
                                 const WSModD3D11ConstantsStage stage, const UINT slot, const UINT row,
                                 ID3D11Buffer* to, const UINT at, const UINT bytes) {
     WSModD3D11ConstantBinding binding;
-    wsmod_d3d11_constants_get(c, c1, stage, slot, &binding);
+    wsmod_d3d11_constants_get(context, c1, stage, slot, &binding);
     ID3D11Buffer* buffer = binding.buffer;
     const UINT first = binding.first;
     const UINT count = binding.count;
@@ -88,7 +90,7 @@ UINT wsmod_d3d11_constants_copy(ID3D11DeviceContext* c, ID3D11DeviceContext1* c1
     size -= size % 16;
     if (size) {
         const D3D11_BOX box = {.left = offset, .right = offset + size, .bottom = 1, .back = 1};
-        ID3D11DeviceContext_CopySubresourceRegion(c, (ID3D11Resource*)to, 0, at, 0, 0, (ID3D11Resource*)buffer, 0,
+        ID3D11DeviceContext_CopySubresourceRegion(context, (ID3D11Resource*)to, 0, at, 0, 0, (ID3D11Resource*)buffer, 0,
                                                   &box);
     }
     ID3D11Buffer_Release(buffer);
@@ -105,12 +107,13 @@ HRESULT wsmod_d3d11_constants_make(ID3D11Device* device, const size_t size, ID3D
 }
 
 /// By a map that throws away what was there.
-bool wsmod_d3d11_constants_write(ID3D11DeviceContext* c, ID3D11Buffer* buffer, const void* data, const size_t size) {
+bool wsmod_d3d11_constants_write(ID3D11DeviceContext* context, ID3D11Buffer* buffer, const void* data,
+                                 const size_t size) {
     D3D11_MAPPED_SUBRESOURCE mapped;
-    if (FAILED(ID3D11DeviceContext_Map(c, (ID3D11Resource*)buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
+    if (FAILED(ID3D11DeviceContext_Map(context, (ID3D11Resource*)buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) {
         return false;
     }
     memcpy(mapped.pData, data, size);
-    ID3D11DeviceContext_Unmap(c, (ID3D11Resource*)buffer, 0);
+    ID3D11DeviceContext_Unmap(context, (ID3D11Resource*)buffer, 0);
     return true;
 }

@@ -24,19 +24,19 @@ void wsmod_shadow_lighting_device_made(ID3D11Device* device, ID3D11DeviceContext
 
 /// At a lighting draw that reads the map: makes the copy of its cb1.
 ///
-/// @param c  The immediate context, at the lighting draw.
+/// @param context  The immediate context, at the lighting draw.
 /// @return False if the draw has no cb1, or our objects could not be made (logged once): it keeps the game's shadow.
-[[nodiscard]] bool wsmod_shadow_lighting_make(ID3D11DeviceContext* c);
+[[nodiscard]] bool wsmod_shadow_lighting_make(ID3D11DeviceContext* context);
 
 /// After that, once the draw has the filter's shadow: gives it the copy, keeping the game's for
 /// wsmod_shadow_lighting_after_draw.
 ///
-/// @param c  The immediate context, at the lighting draw.
-void wsmod_shadow_lighting_bind(ID3D11DeviceContext* c);
+/// @param context  The immediate context, at the lighting draw.
+void wsmod_shadow_lighting_bind(ID3D11DeviceContext* context);
 
 /// After each of the game's draws: puts the game's cb1 back, if wsmod_shadow_lighting_bind changed it.
 ///
-/// @param c  The immediate context.
-void wsmod_shadow_lighting_after_draw(ID3D11DeviceContext* c);
+/// @param context  The immediate context.
+void wsmod_shadow_lighting_after_draw(ID3D11DeviceContext* context);
 
 #endif

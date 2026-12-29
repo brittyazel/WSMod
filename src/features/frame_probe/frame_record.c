@@ -10,11 +10,13 @@
 #include <string.h>
 
 /// Compares every field but the counts.
-bool wsmod_frame_draw_same_pass(const WSModFrameDraw* a, const WSModFrameDraw* b) {
-    return strcmp(a->call, b->call) == 0 && a->vs == b->vs && a->ps == b->ps && a->ds == b->ds &&
-        memcmp(a->rt, b->rt, sizeof a->rt) == 0 && memcmp(a->srv, b->srv, sizeof a->srv) == 0 &&
-        a->viewport_width == b->viewport_width && a->viewport_height == b->viewport_height &&
-        a->blend == b->blend && a->depth_test == b->depth_test && a->depth_write == b->depth_write;
+bool wsmod_frame_draw_same_pass(const WSModFrameDraw* earlier, const WSModFrameDraw* later) {
+    return strcmp(earlier->call, later->call) == 0 && earlier->vs == later->vs && earlier->ps == later->ps &&
+        earlier->ds == later->ds && memcmp(earlier->rt, later->rt, sizeof earlier->rt) == 0 &&
+        memcmp(earlier->srv, later->srv, sizeof earlier->srv) == 0 &&
+        earlier->viewport_width == later->viewport_width && earlier->viewport_height == later->viewport_height &&
+        earlier->blend == later->blend && earlier->depth_test == later->depth_test &&
+        earlier->depth_write == later->depth_write;
 }
 
 /// A line being built: appends stop quietly when `out` is full.
@@ -34,10 +36,10 @@ static void append(Line* line, const char* format, ...) {
     }
     va_list args;
     va_start(args, format);
-    const int n = vsnprintf(line->out + line->used, line->size - line->used, format, args);
+    const int written = vsnprintf(line->out + line->used, line->size - line->used, format, args);
     va_end(args);
-    if (n > 0) {
-        line->used += (size_t)n;
+    if (written > 0) {
+        line->used += (size_t)written;
     }
 }
 

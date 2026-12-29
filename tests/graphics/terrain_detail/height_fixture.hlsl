@@ -6,7 +6,12 @@ Texture2D n0 : register(t4); Texture2D n1 : register(t5);
 SamplerState s0 : register(s0); SamplerState s1 : register(s1);
 SamplerState s4 : register(s4); SamplerState s5 : register(s5);
 cbuffer layers : register(b1) { float4 layer[2]; };
-struct Out { float4 a : SV_Target0; float4 b : SV_Target1; float4 c : SV_Target2; float4 d : SV_Target3; };
+struct Out {
+    float4 first : SV_Target0;
+    float4 second : SV_Target1;
+    float4 third : SV_Target2;
+    float4 fourth : SV_Target3;
+};
 /// Moves both layers' coordinates by the sum of their heights, then blends their color reads and their normal reads.
 ///
 /// @param pos     The pixel's position (unused).
@@ -20,10 +25,10 @@ Out ps(float4 pos : SV_Position, float3 normal : TEXCOORD0, float2 fog : TEXCOOR
     float height = (n0.Sample(s4, uv0).x + n1.Sample(s5, uv1).x) * fog.x;
     uv0 += height * layer[0].zw;
     uv1 += height * layer[1].zw;
-    Out o;
-    o.a = c0.Sample(s0, uv0) * 0.5 + c1.Sample(s1, uv1) * 0.5;
-    o.b = n0.Sample(s4, uv0) * 0.5 + n1.Sample(s5, uv1) * 0.5;
-    o.c = float4(normal, fog.x);
-    o.d = world;
-    return o;
+    Out result;
+    result.first = c0.Sample(s0, uv0) * 0.5 + c1.Sample(s1, uv1) * 0.5;
+    result.second = n0.Sample(s4, uv0) * 0.5 + n1.Sample(s5, uv1) * 0.5;
+    result.third = float4(normal, fog.x);
+    result.fourth = world;
+    return result;
 }

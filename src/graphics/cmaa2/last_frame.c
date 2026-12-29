@@ -114,7 +114,7 @@ static bool make_frames(const UINT width, const UINT height) {
 }
 
 /// Into the older of the two, from the newer.
-ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* c, const WSModFrameMix* mix) {
+ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* context, const WSModFrameMix* mix) {
     if (!g_device || !make_objects() || !make_frames(mix->width, mix->height)) {
         return nullptr;
     }
@@ -127,17 +127,17 @@ ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* c, const WSM
     ID3D11ShaderResourceView* const textures[3] = {mix->picture, g_frames.views[g_frames.newest], mix->depth};
 
     WSModD3D11PassState state;
-    wsmod_d3d11_pass_state_save(c, g_context1, &SLOTS, &state);
-    ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_constants, 0, nullptr, &constants, 0, 0);
-    wsmod_d3d11_fullscreen_bind(c, &g_fullscreen, mix->width, mix->height);
-    ID3D11DeviceContext_OMSetBlendState(c, nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
-    wsmod_d3d11_set_targets(c, 1, &g_frames.targets[next], nullptr); // the world's depth is no target any more
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 3, textures);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 1, &g_constants);
-    ID3D11DeviceContext_PSSetSamplers(c, 0, 1, &g_sampler);
-    ID3D11DeviceContext_PSSetShader(c, g_shader, nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(c);
-    wsmod_d3d11_pass_state_restore(c, g_context1, &state);
+    wsmod_d3d11_pass_state_save(context, g_context1, &SLOTS, &state);
+    ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_constants, 0, nullptr, &constants, 0, 0);
+    wsmod_d3d11_fullscreen_bind(context, &g_fullscreen, mix->width, mix->height);
+    ID3D11DeviceContext_OMSetBlendState(context, nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
+    wsmod_d3d11_set_targets(context, 1, &g_frames.targets[next], nullptr); // the world's depth is no target any more
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 3, textures);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &g_constants);
+    ID3D11DeviceContext_PSSetSamplers(context, 0, 1, &g_sampler);
+    ID3D11DeviceContext_PSSetShader(context, g_shader, nullptr, 0);
+    wsmod_d3d11_fullscreen_draw(context);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &state);
 
     g_frames.newest = next;
     g_frames.filled = true;

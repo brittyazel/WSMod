@@ -11,28 +11,28 @@
 
 /// Draws of one pass merge, the line names every part, empty slots are left off.
 static void test_frame_record() {
-    WSModFrameDraw a = {
+    WSModFrameDraw draw = {
             .call = "DrawIndexed", .count = 36, .instances = 1, .vs = 3, .ps = 45, .ds = 2,
             .viewport_width = 3440, .viewport_height = 1440, .depth_test = true, .depth_write = true
         };
-    a.rt[0] = 7;
-    a.srv[0] = 7;
-    a.srv[1] = WSMOD_FRAME_UNTRACKED;
-    a.srv[3] = 12;
-    WSModFrameDraw b = a;
-    b.count = 900;
-    CHECK(wsmod_frame_draw_same_pass(&a, &b));
-    b.srv[3] = 13;
-    CHECK(!wsmod_frame_draw_same_pass(&a, &b));
-    b = a;
-    b.call = "Draw";
-    CHECK(!wsmod_frame_draw_same_pass(&a, &b));
-    b = a;
-    b.blend = true;
-    CHECK(!wsmod_frame_draw_same_pass(&a, &b));
+    draw.rt[0] = 7;
+    draw.srv[0] = 7;
+    draw.srv[1] = WSMOD_FRAME_UNTRACKED;
+    draw.srv[3] = 12;
+    WSModFrameDraw next = draw;
+    next.count = 900;
+    CHECK(wsmod_frame_draw_same_pass(&draw, &next));
+    next.srv[3] = 13;
+    CHECK(!wsmod_frame_draw_same_pass(&draw, &next));
+    next = draw;
+    next.call = "Draw";
+    CHECK(!wsmod_frame_draw_same_pass(&draw, &next));
+    next = draw;
+    next.blend = true;
+    CHECK(!wsmod_frame_draw_same_pass(&draw, &next));
 
     char line[256];
-    wsmod_frame_draw_format(&a, 12, 4320, line, sizeof line);
+    wsmod_frame_draw_format(&draw, 12, 4320, line, sizeof line);
     CHECK(strcmp(line, "draw x12 DrawIndexed 4320 | vs 3 ps 45 | rt 7 ds 2 | t 7 x - 12 | vp 3440x1440 | "
         "depth test+write") == 0);
 
@@ -45,7 +45,7 @@ static void test_frame_record() {
     CHECK(strcmp(line, "draw x1 DrawInstanced 4 (2 instances) | vs 1 ps 9 | rt x | | vp 52x52 | blend") == 0);
 
     char tiny[8];
-    wsmod_frame_draw_format(&a, 1, 36, tiny, sizeof tiny);
+    wsmod_frame_draw_format(&draw, 1, 36, tiny, sizeof tiny);
     CHECK(strlen(tiny) == sizeof tiny - 1); // cut off, still terminated
 
     CHECK(strcmp(wsmod_dxgi_format_name(10), "R16G16B16A16_FLOAT") == 0);

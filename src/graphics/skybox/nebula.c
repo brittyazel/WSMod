@@ -133,10 +133,10 @@ static float between(const float* color, const size_t x, const size_t y, const s
     const float low = down - (float)top;
     const float* upper = color + inside(top, height) * width;
     const float* lower = color + inside(top + 1, height) * width;
-    const size_t a = inside(left, width);
-    const size_t b = inside(left + 1, width);
-    return (upper[a] * (1.0f - right) + upper[b] * right) * (1.0f - low) +
-        (lower[a] * (1.0f - right) + lower[b] * right) * low;
+    const size_t left_pixel = inside(left, width);
+    const size_t right_pixel = inside(left + 1, width);
+    return (upper[left_pixel] * (1.0f - right) + upper[right_pixel] * right) * (1.0f - low) +
+        (lower[left_pixel] * (1.0f - right) + lower[right_pixel] * right) * low;
 }
 
 /// A byte from a value.

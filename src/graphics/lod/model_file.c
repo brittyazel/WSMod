@@ -124,9 +124,9 @@ bool wsmod_shape_measure(WSModModelShape* shape) {
         shape->low = fminf(shape->low, place[1]);
         shape->high = fmaxf(shape->high, place[1]);
         shape->wide = fmaxf(shape->wide, hypotf(place[0], place[2]));
-        for (size_t c = 0; c < 3; c++) {
-            shape->min[c] = i == 0 ? place[c] : fminf(shape->min[c], place[c]);
-            shape->max[c] = i == 0 ? place[c] : fmaxf(shape->max[c], place[c]);
+        for (size_t axis = 0; axis < 3; axis++) {
+            shape->min[axis] = i == 0 ? place[axis] : fminf(shape->min[axis], place[axis]);
+            shape->max[axis] = i == 0 ? place[axis] : fmaxf(shape->max[axis], place[axis]);
         }
     }
     return shape->high > shape->low && shape->wide > 0.0f;

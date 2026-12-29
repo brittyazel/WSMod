@@ -9,27 +9,27 @@
 
 /// Reads a little-endian 32-bit value.
 ///
-/// @param p  The first of its four bytes.
+/// @param bytes  The first of its four bytes.
 /// @return The value.
-static uint32_t read32(const uint8_t* p) {
-    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+static uint32_t read32(const uint8_t* bytes) {
+    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 | (uint32_t)bytes[3] << 24;
 }
 
 /// Checks the magic, that the size field is within `size`, and the chunk table fits, and that each chunk's 8-byte
 /// header and its data end inside the size field's length.
 bool wsmod_dxbc_valid(const void* bytecode, const size_t size) {
-    const uint8_t* b = bytecode;
-    if (!b || size < WSMOD_DXBC_HEADER_SIZE || memcmp(b, "DXBC", 4) != 0) {
+    const uint8_t* bytes = bytecode;
+    if (!bytes || size < WSMOD_DXBC_HEADER_SIZE || memcmp(bytes, "DXBC", 4) != 0) {
         return false;
     }
-    const uint32_t total = read32(b + 24);
-    const uint32_t count = read32(b + 28);
+    const uint32_t total = read32(bytes + 24);
+    const uint32_t count = read32(bytes + 28);
     if (total < WSMOD_DXBC_HEADER_SIZE || total > size || count > (total - WSMOD_DXBC_HEADER_SIZE) / 4) {
         return false;
     }
     for (uint32_t i = 0; i < count; i++) {
-        const uint32_t offset = read32(b + WSMOD_DXBC_HEADER_SIZE + 4 * i);
-        if (offset > total - 8 || read32(b + offset + 4) > total - 8 - offset) {
+        const uint32_t offset = read32(bytes + WSMOD_DXBC_HEADER_SIZE + 4 * i);
+        if (offset > total - 8 || read32(bytes + offset + 4) > total - 8 - offset) {
             return false;
         }
     }
@@ -38,14 +38,14 @@ bool wsmod_dxbc_valid(const void* bytecode, const size_t size) {
 
 /// Walks the chunk table and compares each chunk's four-letter name.
 bool wsmod_dxbc_find(const void* bytecode, const size_t size, const char name[4], WSModDxbcChunk* out) {
-    const uint8_t* b = bytecode;
+    const uint8_t* bytes = bytecode;
     (void)size; // the table was checked against it by wsmod_dxbc_valid
-    const uint32_t count = read32(b + 28);
+    const uint32_t count = read32(bytes + 28);
     for (uint32_t i = 0; i < count; i++) {
-        const uint32_t offset = read32(b + WSMOD_DXBC_HEADER_SIZE + 4 * i);
-        if (memcmp(b + offset, name, 4) == 0) {
-            out->data = b + offset + 8;
-            out->size = read32(b + offset + 4);
+        const uint32_t offset = read32(bytes + WSMOD_DXBC_HEADER_SIZE + 4 * i);
+        if (memcmp(bytes + offset, name, 4) == 0) {
+            out->data = bytes + offset + 8;
+            out->size = read32(bytes + offset + 4);
             return true;
         }
     }
@@ -55,21 +55,21 @@ bool wsmod_dxbc_find(const void* bytecode, const size_t size, const char name[4]
 // ---------------------------------------------------------------------------------------------------------------
 // MD5's block function (RFC 1321)
 
-/// Rotates `x` left by `n` bits.
+/// Rotates `x` left by `bits` bits.
 ///
-/// @param x  The value.
-/// @param n  How many bits, 1 to 31.
+/// @param x     The value.
+/// @param bits  How many bits, 1 to 31.
 /// @return The rotated value.
-static uint32_t rotate_left(const uint32_t x, const int n) {
-    return x << n | x >> (32 - n);
+static uint32_t rotate_left(const uint32_t x, const int bits) {
+    return x << bits | x >> (32 - bits);
 }
 
 /// Mixes one 64-byte block (sixteen little-endian words) into the state.
 ///
 /// @param state  MD5's four state words; updated.
-/// @param m      The block's sixteen words.
-static void md5_block(uint32_t state[4], const uint32_t m[16]) {
-    static constexpr uint32_t K[64] = {
+/// @param words  The block's sixteen words.
+static void md5_block(uint32_t state[4], const uint32_t words[16]) {
+    static constexpr uint32_t SINES[64] = {
             0xd76aa478, 0xe8c7b756, 0x242070db, 0xc1bdceee, 0xf57c0faf, 0x4787c62a, 0xa8304613, 0xfd469501,
             0x698098d8, 0x8b44f7af, 0xffff5bb1, 0x895cd7be, 0x6b901122, 0xfd987193, 0xa679438e, 0x49b40821,
             0xf61e2562, 0xc040b340, 0x265e5a51, 0xe9b6c7aa, 0xd62f105d, 0x02441453, 0xd8a1e681, 0xe7d3fbc8,
@@ -79,36 +79,37 @@ static void md5_block(uint32_t state[4], const uint32_t m[16]) {
             0xf4292244, 0x432aff97, 0xab9423a7, 0xfc93a039, 0x655b59c3, 0x8f0ccc92, 0xffeff47d, 0x85845dd1,
             0x6fa87e4f, 0xfe2ce6e0, 0xa3014314, 0x4e0811a1, 0xf7537e82, 0xbd3af235, 0x2ad7d2bb, 0xeb86d391,
         };
-    static constexpr int S[64] = {
+    static constexpr int TURNS[64] = {
             7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
             5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
             4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
             6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
         };
+    // the names that the description of MD5 gives them (RFC 1321)
     uint32_t a = state[0];
     uint32_t b = state[1];
     uint32_t c = state[2];
     uint32_t d = state[3];
     for (int i = 0; i < 64; i++) {
-        uint32_t f;
-        int g;
+        uint32_t mixed;
+        int word;
         if (i < 16) {
-            f = (b & c) | (~b & d);
-            g = i;
+            mixed = (b & c) | (~b & d);
+            word = i;
         }
         else if (i < 32) {
-            f = (d & b) | (~d & c);
-            g = (5 * i + 1) % 16;
+            mixed = (d & b) | (~d & c);
+            word = (5 * i + 1) % 16;
         }
         else if (i < 48) {
-            f = b ^ c ^ d;
-            g = (3 * i + 5) % 16;
+            mixed = b ^ c ^ d;
+            word = (3 * i + 5) % 16;
         }
         else {
-            f = c ^ (b | ~d);
-            g = (7 * i) % 16;
+            mixed = c ^ (b | ~d);
+            word = (7 * i) % 16;
         }
-        const uint32_t next = b + rotate_left(a + f + K[i] + m[g], S[i]);
+        const uint32_t next = b + rotate_left(a + mixed + SINES[i] + words[word], TURNS[i]);
         a = d;
         d = c;
         c = b;
@@ -125,11 +126,11 @@ static void md5_block(uint32_t state[4], const uint32_t m[16]) {
 /// @param state  MD5's four state words; updated.
 /// @param block  The block's 64 bytes.
 static void md5_bytes(uint32_t state[4], const uint8_t block[64]) {
-    uint32_t m[16];
+    uint32_t words[16];
     for (int i = 0; i < 16; i++) {
-        m[i] = read32(block + 4 * i);
+        words[i] = read32(block + 4 * i);
     }
-    md5_block(state, m);
+    md5_block(state, words);
 }
 
 // DXBC's variant: the whole 64-byte blocks of the data as MD5 has them, then a last block (or two) that puts the

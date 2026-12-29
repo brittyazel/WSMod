@@ -46,8 +46,8 @@ float sky_part(float ao) {
 // @param ao     The occlusion there, 1 = open.
 // @return before * (1 - m) in rgb (t1, the lit image before the round), m in alpha.
 float4 darken(int2 pixel, float ao) {
-    const float m = direct_part(ao);
-    return float4(before_texture.Load(int3(pixel, 0)).rgb * (1 - m), m);
+    const float direct = direct_part(ao);
+    return float4(before_texture.Load(int3(pixel, 0)).rgb * (1 - direct), direct);
 }
 
 // the finished occlusion out to the game: the blend state decides where it goes (the alpha, the sky's share, multiplied

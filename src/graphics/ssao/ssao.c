@@ -157,12 +157,12 @@ static void say_running(const UINT width, const UINT height) {
 /// What rounds.c needs to know about a lighting draw: its target and the target's size, the viewport, and whether t3
 /// holds a depth buffer.
 ///
-/// @param c     The game's immediate context.
-/// @param draw  Receives the facts; what is not there is left as it was.
-/// @param lit   Receives the first render target, with a reference, or nullptr.
-static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11RenderTargetView** lit) {
+/// @param context  The game's immediate context.
+/// @param draw     Receives the facts; what is not there is left as it was.
+/// @param lit      Receives the first render target, with a reference, or nullptr.
+static void describe_draw(ID3D11DeviceContext* context, WSModRoundDraw* draw, ID3D11RenderTargetView** lit) {
     ID3D11RenderTargetView* view = nullptr;
-    ID3D11DeviceContext_OMGetRenderTargets(c, 1, &view, nullptr);
+    ID3D11DeviceContext_OMGetRenderTargets(context, 1, &view, nullptr);
     *lit = view;
     draw->target = (uintptr_t)view;
     if (view) {
@@ -174,14 +174,14 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
     }
     D3D11_VIEWPORT viewport = {};
     UINT viewports = 1;
-    ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
+    ID3D11DeviceContext_RSGetViewports(context, &viewports, &viewport);
     if (viewports >= 1) {
         draw->viewport_x = viewport.TopLeftX;
         draw->viewport_y = viewport.TopLeftY;
         draw->viewport_width = viewport.Width;
         draw->viewport_height = viewport.Height;
     }
-    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(c, nullptr);
+    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(context, nullptr);
     draw->reads_depth_buffer = depth != nullptr;
     WSMOD_RELEASE(depth);
 }
@@ -189,11 +189,11 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
 /// Whether the draw about to be made leaves the color of its render target as it is: it has no pixel shader, or its
 /// blend state does not write the first target.
 ///
-/// @param c  The game's immediate context.
+/// @param context  The game's immediate context.
 /// @return True if so.
-static bool leaves_target(ID3D11DeviceContext* c) {
+static bool leaves_target(ID3D11DeviceContext* context) {
     ID3D11PixelShader* shader = nullptr;
-    ID3D11DeviceContext_PSGetShader(c, &shader, nullptr, nullptr);
+    ID3D11DeviceContext_PSGetShader(context, &shader, nullptr, nullptr);
     if (!shader) {
         return true;
     }
@@ -201,7 +201,7 @@ static bool leaves_target(ID3D11DeviceContext* c) {
     ID3D11BlendState* blend = nullptr;
     FLOAT factor[4];
     UINT samples = 0;
-    ID3D11DeviceContext_OMGetBlendState(c, &blend, factor, &samples);
+    ID3D11DeviceContext_OMGetBlendState(context, &blend, factor, &samples);
     if (!blend) {
         return false; // the default state writes everything
     }
@@ -214,11 +214,11 @@ static bool leaves_target(ID3D11DeviceContext* c) {
 /// Puts the finished occlusion into a copy of the lighting's G-buffer texture, working it out first if g_put_in says
 /// so.
 ///
-/// @param c        The game's immediate context.
+/// @param context  The game's immediate context.
 /// @param gbuffer  The copy, without it.
-static void put_in(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffer) {
+static void put_in(ID3D11DeviceContext* context, const WSModLightingGbuffer* gbuffer) {
     g_put_in.out = gbuffer->copy;
-    wsmod_occlusion_passes_run(c, &g_put_in);
+    wsmod_occlusion_passes_run(context, &g_put_in);
     g_put_in.depth = nullptr; // worked out now: from here on it is only put in
     g_in_version = gbuffer->version;
 }
@@ -226,30 +226,30 @@ static void put_in(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffer) 
 /// The copy was made again for the shadows' part (WSModLightingGbufferPutAgain): the occlusion is put in first, if this
 /// round has any.
 ///
-/// @param c        The game's immediate context.
+/// @param context  The game's immediate context.
 /// @param gbuffer  The copy.
-static void put_again(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffer) {
+static void put_again(ID3D11DeviceContext* context, const WSModLightingGbuffer* gbuffer) {
     if (g_round.open && g_round.applied) {
-        put_in(c, gbuffer);
+        put_in(context, gbuffer);
     }
 }
 
 /// With the depth the draw reads: puts the occlusion into the copy of the G-buffer texture its
 /// sky light reads (d3d11/lighting_gbuffer), unless it is in there from the round before.
 ///
-/// @param c             The game's immediate context, at the draw that decides a round that lights the scene.
+/// @param context       The game's immediate context, at the draw that decides a round that lights the scene.
 /// @param depth         The view the draw has in t3.
 /// @param depth_width   Its size.
 /// @param depth_height  The same.
 /// @return true if it is in; false if the depth or normals do not fit the lit image, our objects could not be made or
 ///         the texture cannot be copied.
-static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, const UINT depth_width,
+static bool apply_with_depth(ID3D11DeviceContext* context, ID3D11ShaderResourceView* depth, const UINT depth_width,
                              const UINT depth_height) {
     UINT width = 0;
     UINT height = 0;
     wsmod_d3d11_view_size((ID3D11View*)g_lit, &width, &height);
     WSModLightingGbuffer gbuffer;
-    if (!wsmod_lighting_gbuffer_open(c, &gbuffer)) {
+    if (!wsmod_lighting_gbuffer_open(context, &gbuffer)) {
         return false;
     }
     // checked first: a round of another size that cannot be lit anyway must not remake our textures
@@ -274,39 +274,39 @@ static bool apply_with_depth(ID3D11DeviceContext* c, ID3D11ShaderResourceView* d
         g_worked_out_depth = (uintptr_t)depth;
         g_occlusion_fresh = false; // the game has drawn into the normals since, or reads another depth
     }
-    const int timing = wsmod_gpu_timer_begin(g_timer, c);
+    const int timing = wsmod_gpu_timer_begin(g_timer, context);
     const bool fresh = g_occlusion_fresh;
     *(fresh ? &g_reused : &g_computed) += 1;
-    g_lit_before = g_settings.direct > 0 ? wsmod_lit_copy_take(c, g_lit) : nullptr;
+    g_lit_before = g_settings.direct > 0 ? wsmod_lit_copy_take(context, g_lit) : nullptr;
     if (!g_first_lit) {
         g_first_lit = (uintptr_t)g_lit; // only its identity is kept
     }
     const bool in = gbuffer.version == g_in_version;
     if (!in || !fresh) {
         if (in) {
-            wsmod_lighting_gbuffer_renew(c, false, &gbuffer); // what is in there is another
+            wsmod_lighting_gbuffer_renew(context, false, &gbuffer); // what is in there is another
         }
         const WSModOcclusionRun run = {
                 .depth = fresh ? nullptr : depth, .normals = gbuffer.game,
                 .use = WSMOD_OCCLUSION_INTO_ALPHA, .plants = (uintptr_t)g_lit != g_first_lit,
             };
         g_put_in = run;
-        put_in(c, &gbuffer);
+        put_in(context, &gbuffer);
     }
     g_occlusion_fresh = true;
-    wsmod_gpu_timer_end(g_timer, c, timing);
+    wsmod_gpu_timer_end(g_timer, context, timing);
     say_running(width, height);
     return true;
 }
 
 /// apply_with_depth with what the draw has in t3.
 ///
-/// @param c  The game's immediate context, at the draw that decides a round that lights the scene.
+/// @param context  The game's immediate context, at the draw that decides a round that lights the scene.
 /// @return true if the occlusion is in.
-static bool apply_occlusion(ID3D11DeviceContext* c) {
+static bool apply_occlusion(ID3D11DeviceContext* context) {
     D3D11_TEXTURE2D_DESC desc;
-    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(c, &desc);
-    const bool applied = depth && apply_with_depth(c, depth, desc.Width, desc.Height);
+    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(context, &desc);
+    const bool applied = depth && apply_with_depth(context, depth, desc.Width, desc.Height);
     WSMOD_RELEASE(depth);
     return applied;
 }
@@ -315,22 +315,22 @@ static bool apply_occlusion(ID3D11DeviceContext* c) {
 /// occlusion, and with debug_show_ao the occlusion is drawn over the lit image instead. Gives back the reference to the
 /// round's target.
 ///
-/// @param c      The game's immediate context.
-/// @param ended  The round that ended.
-static void end_round(ID3D11DeviceContext* c, const WSModRound* ended) {
+/// @param context  The game's immediate context.
+/// @param ended    The round that ended.
+static void end_round(ID3D11DeviceContext* context, const WSModRound* ended) {
     if (ended->applied && !wsmod_occlusion_passes_broken()) {
         WSModOcclusionRun run = {.out = g_lit};
-        const int timing = wsmod_gpu_timer_begin(g_timer, c);
+        const int timing = wsmod_gpu_timer_begin(g_timer, context);
         if (g_lit_before) {
             run.use = WSMOD_OCCLUSION_OVER_ADDED_LIGHT;
             run.before = g_lit_before;
-            wsmod_occlusion_passes_run(c, &run);
+            wsmod_occlusion_passes_run(context, &run);
         }
         if (g_show_ao) {
             run.use = WSMOD_OCCLUSION_SHOWN;
-            wsmod_occlusion_passes_run(c, &run);
+            wsmod_occlusion_passes_run(context, &run);
         }
-        wsmod_gpu_timer_end(g_timer, c, timing);
+        wsmod_gpu_timer_end(g_timer, context, timing);
     }
     g_lit_before = nullptr;
     WSMOD_RELEASE(g_lit);
@@ -343,42 +343,42 @@ static WSModD3D11MarkCache g_role_cache;
 /// Which lighting shader the draw binds, from the mark pixel_shader_made left on it (through g_role_cache: draws in
 /// a row mostly share a shader).
 ///
-/// @param c  The game's immediate context.
+/// @param context  The game's immediate context.
 /// @return Its role and variant; role WSMOD_LIGHTING_NONE (variant -1) for any other shader, or none.
-static WSModLightingShader current_shader(ID3D11DeviceContext* c) {
+static WSModLightingShader current_shader(ID3D11DeviceContext* context) {
     WSModLightingShader shader = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
-    (void)wsmod_d3d11_mark_drawn(&g_role_cache, c, &ROLE_GUID, &shader, sizeof shader);
+    (void)wsmod_d3d11_mark_drawn(&g_role_cache, context, &ROLE_GUID, &shader, sizeof shader);
     return shader;
 }
 
 /// Before each of the game's draws: follows the lighting rounds (rounds.c decides, this does the work).
 ///
-/// @param c  The game's immediate context (d3d11/hooks passes no other).
+/// @param context  The game's immediate context (d3d11/hooks passes no other).
 /// @return the shader to draw with in place of the game's (sky_variants), or nullptr.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     if (g_off_switch.on || wsmod_occlusion_passes_broken()) {
         if (g_round.open) {
             const WSModRound ended = g_round;
             memset(&g_round, 0, sizeof g_round);
-            end_round(c, &ended); // gives back the round's reference
+            end_round(context, &ended); // gives back the round's reference
         }
         return nullptr;
     }
-    WSModRoundDraw draw = {.shader = current_shader(c)};
+    WSModRoundDraw draw = {.shader = current_shader(context)};
     ID3D11RenderTargetView* lit = nullptr;
     if (draw.shader.role != WSMOD_LIGHTING_NONE) {
-        describe_draw(c, &draw, &lit);
+        describe_draw(context, &draw, &lit);
     }
-    else if (g_round.open && leaves_target(c)) {
+    else if (g_round.open && leaves_target(context)) {
         ID3D11RenderTargetView* target = nullptr;
-        ID3D11DeviceContext_OMGetRenderTargets(c, 1, &target, nullptr);
+        ID3D11DeviceContext_OMGetRenderTargets(context, 1, &target, nullptr);
         draw.leaves_target = true;
         draw.target = (uintptr_t)target;
         WSMOD_RELEASE(target); // only its identity is needed
     }
     const WSModRoundSteps steps = wsmod_round_step(&g_round, &draw);
     if (steps.end) {
-        end_round(c, &steps.ended);
+        end_round(context, &steps.ended);
     }
     if (draw.shader.role == WSMOD_LIGHTING_NONE) {
         return nullptr;
@@ -389,12 +389,12 @@ static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
     else {
         WSMOD_RELEASE(lit);
     }
-    if (steps.decide && steps.scene && apply_occlusion(c)) {
+    if (steps.decide && steps.scene && apply_occlusion(context)) {
         wsmod_round_applied(&g_round);
     }
     const bool sky = draw.shader.role == WSMOD_LIGHTING_SUN || draw.shader.role == WSMOD_LIGHTING_SUN_DEPTH;
     if (g_round.applied && sky) {
-        wsmod_lighting_gbuffer_bind(c);
+        wsmod_lighting_gbuffer_bind(context);
     }
     return wsmod_round_swaps(&g_round, draw.shader) ? wsmod_sky_variants_partner(draw.shader.variant) : nullptr;
 }

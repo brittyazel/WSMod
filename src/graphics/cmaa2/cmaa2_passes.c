@@ -253,51 +253,51 @@ void wsmod_cmaa2_passes_device_made(ID3D11Device* device, ID3D11DeviceContext1* 
 
 /// Runs a compute shader.
 ///
-/// @param c       The immediate context.
-/// @param shader  The shader.
-/// @param x       Groups across; 0: as many as the arguments buffer says.
-/// @param y       Groups down.
-static void run(ID3D11DeviceContext* c, ID3D11ComputeShader* shader, const UINT x, const UINT y) {
-    ID3D11DeviceContext_CSSetShader(c, shader, nullptr, 0);
+/// @param context  The immediate context.
+/// @param shader   The shader.
+/// @param x        Groups across; 0: as many as the arguments buffer says.
+/// @param y        Groups down.
+static void run(ID3D11DeviceContext* context, ID3D11ComputeShader* shader, const UINT x, const UINT y) {
+    ID3D11DeviceContext_CSSetShader(context, shader, nullptr, 0);
     if (x == 0) {
-        ID3D11DeviceContext_DispatchIndirect(c, g_sized.arguments, 0);
+        ID3D11DeviceContext_DispatchIndirect(context, g_sized.arguments, 0);
     }
     else {
-        ID3D11DeviceContext_Dispatch(c, x, y, 1);
+        ID3D11DeviceContext_Dispatch(context, x, y, 1);
     }
 }
 
 /// CMAA2's four steps on the copy. The game's compute bindings are taken and put back.
 ///
-/// @param c  The immediate context.
-static void run_all(ID3D11DeviceContext* c) {
+/// @param context  The immediate context.
+static void run_all(ID3D11DeviceContext* context) {
     ID3D11ComputeShader* shader = nullptr;
     ID3D11ShaderResourceView* texture = nullptr;
     ID3D11UnorderedAccessView* uavs[UAV_COUNT] = {};
-    ID3D11DeviceContext_CSGetShader(c, &shader, nullptr, nullptr);
-    ID3D11DeviceContext_CSGetShaderResources(c, 0, 1, &texture);
-    ID3D11DeviceContext_CSGetUnorderedAccessViews(c, 0, UAV_COUNT, uavs);
+    ID3D11DeviceContext_CSGetShader(context, &shader, nullptr, nullptr);
+    ID3D11DeviceContext_CSGetShaderResources(context, 0, 1, &texture);
+    ID3D11DeviceContext_CSGetUnorderedAccessViews(context, 0, UAV_COUNT, uavs);
 
     // the copy is read by the first steps and written by the last: never both at once
     ID3D11UnorderedAccessView* ours[UAV_COUNT];
     for (UINT i = 0; i < UAV_COUNT; i++) {
         ours[i] = i == UAV_COLOR ? nullptr : g_sized.uavs[i];
     }
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, UAV_COUNT, ours, nullptr);
-    ID3D11DeviceContext_CSSetShaderResources(c, 0, 1, &g_sized.as_light);
-    run(c, g_objects.edges, (g_sized.width + EDGES_GROUP_PIXELS - 1) / EDGES_GROUP_PIXELS,
+    ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0, UAV_COUNT, ours, nullptr);
+    ID3D11DeviceContext_CSSetShaderResources(context, 0, 1, &g_sized.as_light);
+    run(context, g_objects.edges, (g_sized.width + EDGES_GROUP_PIXELS - 1) / EDGES_GROUP_PIXELS,
         (g_sized.height + EDGES_GROUP_PIXELS - 1) / EDGES_GROUP_PIXELS);
-    run(c, g_objects.arguments, 2, 1); // 2 by 1 is for the candidates, 1 by 2 for the pixels to write
-    run(c, g_objects.candidates, 0, 0);
-    run(c, g_objects.arguments, 1, 2);
+    run(context, g_objects.arguments, 2, 1); // 2 by 1 is for the candidates, 1 by 2 for the pixels to write
+    run(context, g_objects.candidates, 0, 0);
+    run(context, g_objects.arguments, 1, 2);
     ID3D11ShaderResourceView* const none = nullptr;
-    ID3D11DeviceContext_CSSetShaderResources(c, 0, 1, &none);
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, UAV_COLOR, 1, &g_sized.uavs[UAV_COLOR], nullptr);
-    run(c, g_objects.apply, 0, 0);
+    ID3D11DeviceContext_CSSetShaderResources(context, 0, 1, &none);
+    ID3D11DeviceContext_CSSetUnorderedAccessViews(context, UAV_COLOR, 1, &g_sized.uavs[UAV_COLOR], nullptr);
+    run(context, g_objects.apply, 0, 0);
 
-    ID3D11DeviceContext_CSSetUnorderedAccessViews(c, 0, UAV_COUNT, uavs, nullptr);
-    ID3D11DeviceContext_CSSetShaderResources(c, 0, 1, &texture);
-    ID3D11DeviceContext_CSSetShader(c, shader, nullptr, 0);
+    ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0, UAV_COUNT, uavs, nullptr);
+    ID3D11DeviceContext_CSSetShaderResources(context, 0, 1, &texture);
+    ID3D11DeviceContext_CSSetShader(context, shader, nullptr, 0);
     WSMOD_RELEASE(shader);
     WSMOD_RELEASE(texture);
     for (UINT i = 0; i < UAV_COUNT; i++) {
@@ -306,21 +306,21 @@ static void run_all(ID3D11DeviceContext* c) {
 }
 
 /// The picture into the copy, then CMAA2 on that.
-bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* c, ID3D11ShaderResourceView* picture, const UINT width,
+bool wsmod_cmaa2_passes_work_out(ID3D11DeviceContext* context, ID3D11ShaderResourceView* picture, const UINT width,
                                  const UINT height) {
     if (!g_device || !make_objects() || !make_sized(width, height)) {
         return false;
     }
     WSModD3D11PassState state;
-    wsmod_d3d11_pass_state_save(c, g_context1, &TAKE_SLOTS, &state);
-    wsmod_d3d11_fullscreen_bind(c, &g_objects.fullscreen, width, height);
-    ID3D11DeviceContext_OMSetBlendState(c, nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
-    wsmod_d3d11_set_targets(c, 1, &g_sized.target, nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 1, &picture);
-    ID3D11DeviceContext_PSSetShader(c, g_objects.take, nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(c);
-    wsmod_d3d11_pass_state_restore(c, g_context1, &state);
-    run_all(c);
+    wsmod_d3d11_pass_state_save(context, g_context1, &TAKE_SLOTS, &state);
+    wsmod_d3d11_fullscreen_bind(context, &g_objects.fullscreen, width, height);
+    ID3D11DeviceContext_OMSetBlendState(context, nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
+    wsmod_d3d11_set_targets(context, 1, &g_sized.target, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 1, &picture);
+    ID3D11DeviceContext_PSSetShader(context, g_objects.take, nullptr, 0);
+    wsmod_d3d11_fullscreen_draw(context);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &state);
+    run_all(context);
     return true;
 }
 
@@ -330,15 +330,15 @@ ID3D11ShaderResourceView* wsmod_cmaa2_passes_result() {
 }
 
 /// The result at RESULT_SLOT; the game's own at t0.
-ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* c, ID3D11ShaderResourceView* result,
+ID3D11PixelShader* wsmod_cmaa2_passes_bind(ID3D11DeviceContext* context, ID3D11ShaderResourceView* result,
                                            const bool soft) {
-    ID3D11DeviceContext_PSGetShaderResources(c, RESULT_SLOT, 1, &g_was_bound);
-    ID3D11DeviceContext_PSSetShaderResources(c, RESULT_SLOT, 1, &result);
+    ID3D11DeviceContext_PSGetShaderResources(context, RESULT_SLOT, 1, &g_was_bound);
+    ID3D11DeviceContext_PSSetShaderResources(context, RESULT_SLOT, 1, &result);
     return soft ? g_objects.give_soft : g_objects.give;
 }
 
 /// What bind took. The copy is bound nowhere then, as the next frame draws into it.
-void wsmod_cmaa2_passes_unbind(ID3D11DeviceContext* c) {
-    ID3D11DeviceContext_PSSetShaderResources(c, RESULT_SLOT, 1, &g_was_bound);
+void wsmod_cmaa2_passes_unbind(ID3D11DeviceContext* context) {
+    ID3D11DeviceContext_PSSetShaderResources(context, RESULT_SLOT, 1, &g_was_bound);
     WSMOD_RELEASE_CLEAR(g_was_bound);
 }

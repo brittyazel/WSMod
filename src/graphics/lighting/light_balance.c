@@ -50,37 +50,38 @@ static constexpr int32_t LAST_POINT_KIND = 2;
 
 /// Adds the nine numbers up as the shaders do.
 float wsmod_sky_light(const float block[WSMOD_SUN_BLOCK_FLOATS], const unsigned color, const float normal[3]) {
-    const float* n = &block[WSMOD_SUN_BLOCK_SKY + color * WSMOD_SUN_BLOCK_SKY_STRIDE];
+    const float* numbers = &block[WSMOD_SUN_BLOCK_SKY + color * WSMOD_SUN_BLOCK_SKY_STRIDE];
     const float x = normal[0];
     const float y = normal[1];
     const float z = normal[2];
-    const float linear = ACROSS * (n[2] * z - n[1] * y - n[3] * x);
-    const float pairs = PAIR * (n[4] * x * y - n[5] * y * z - n[7] * z * x);
-    const float squares = DEPTH_SQUARED * n[6] * (z * z - 1.0f / 3.0f) + DIFFERENCE * n[8] * (x * x - y * y);
-    return EVEN * n[0] + linear + pairs + squares;
+    const float linear = ACROSS * (numbers[2] * z - numbers[1] * y - numbers[3] * x);
+    const float pairs = PAIR * (numbers[4] * x * y - numbers[5] * y * z - numbers[7] * z * x);
+    const float squares = DEPTH_SQUARED * numbers[6] * (z * z - 1.0f / 3.0f) +
+        DIFFERENCE * numbers[8] * (x * x - y * y);
+    return EVEN * numbers[0] + linear + pairs + squares;
 }
 
 /// Takes the light of a source in one direction out of a color of the sky: what max(0, cosine) is in nine numbers, a
 /// quarter evenly, half the cosine, and 5/16 of (its square - 1/3). What faces away from the source keeps its light.
 ///
-/// @param n          The color's nine numbers; changed.
+/// @param numbers    The color's nine numbers; changed.
 /// @param to_source  The way to the source, of length 1.
 /// @param light      The light it gives a surface facing it.
-static void take_source_out(float n[WSMOD_SUN_BLOCK_SKY_NUMBERS], const float to_source[3], const float light) {
+static void take_source_out(float numbers[WSMOD_SUN_BLOCK_SKY_NUMBERS], const float to_source[3], const float light) {
     const float x = to_source[0];
     const float y = to_source[1];
     const float z = to_source[2];
     const float linear = light * 0.5f;
     const float square = light * 0.3125f;
-    n[0] -= light * 0.25f / EVEN;
-    n[1] += linear * y / ACROSS;
-    n[2] -= linear * z / ACROSS;
-    n[3] += linear * x / ACROSS;
-    n[4] -= square * 2.0f * x * y / PAIR;
-    n[5] += square * 2.0f * y * z / PAIR;
-    n[6] -= square * 1.5f * (z * z - 1.0f / 3.0f) / DEPTH_SQUARED;
-    n[7] += square * 2.0f * z * x / PAIR;
-    n[8] -= square * 0.5f * (x * x - y * y) / DIFFERENCE;
+    numbers[0] -= light * 0.25f / EVEN;
+    numbers[1] += linear * y / ACROSS;
+    numbers[2] -= linear * z / ACROSS;
+    numbers[3] += linear * x / ACROSS;
+    numbers[4] -= square * 2.0f * x * y / PAIR;
+    numbers[5] += square * 2.0f * y * z / PAIR;
+    numbers[6] -= square * 1.5f * (z * z - 1.0f / 3.0f) / DEPTH_SQUARED;
+    numbers[7] += square * 2.0f * z * x / PAIR;
+    numbers[8] -= square * 0.5f * (x * x - y * y) / DIFFERENCE;
 }
 
 /// Takes the light on a surface facing the sun: moving light from the sky to the sun leaves that as it is.
@@ -135,13 +136,13 @@ void wsmod_balance_sun(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLightBala
     const float* to_sun = games ? games->to_sun : &block[WSMOD_SUN_BLOCK_TO_SUN];
     const float for_the_sun = SUN_FOR_SKY * (games ? games->strength : 1.0f);
     for (unsigned color = 0; color < 3; color++) {
-        float* n = &block[WSMOD_SUN_BLOCK_SKY + color * WSMOD_SUN_BLOCK_SKY_STRIDE];
+        float* numbers = &block[WSMOD_SUN_BLOCK_SKY + color * WSMOD_SUN_BLOCK_SKY_STRIDE];
         const float facing_before = wsmod_sky_light(block, color, to_sun);
-        const float slope = ACROSS * (n[2] * to_sun[2] - n[1] * to_sun[1] - n[3] * to_sun[0]);
-        const float all_there_is = 4.0f * EVEN * n[0]; // a source this strong is the whole sky
+        const float slope = ACROSS * (numbers[2] * to_sun[2] - numbers[1] * to_sun[1] - numbers[3] * to_sun[0]);
+        const float all_there_is = 4.0f * EVEN * numbers[0]; // a source this strong is the whole sky
         const float source = fminf(2.0f * slope, all_there_is);
         if (source > 0.0f) {
-            take_source_out(n, to_sun, source * balance->sun_from_sky * day);
+            take_source_out(numbers, to_sun, source * balance->sun_from_sky * day);
         }
         const float lost = facing_before - wsmod_sky_light(block, color, to_sun);
         if (lost > 0.0f) {

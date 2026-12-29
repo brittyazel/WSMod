@@ -14,11 +14,11 @@
 
 /// Whether two lights are the same but for rounding.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return True if so.
-static bool same(const float a, const float b) {
-    return fabsf(a - b) < 0.0005f;
+static bool same(const float first, const float second) {
+    return fabsf(first - second) < 0.0005f;
 }
 
 /// Fills a block: an even sky of 0.5, a source in it of 0.8, 0.6, and 0.0 where the sun is, and a sun of 0.25.
@@ -34,17 +34,17 @@ static void fill(float block[WSMOD_SUN_BLOCK_FLOATS]) {
     const float z = 0.64f;
     const float sources[3] = {0.8f, 0.6f, 0.0f};
     for (size_t color = 0; color < 3; color++) {
-        float* n = &block[color * 12];
+        float* numbers = &block[color * 12];
         const float source = sources[color];
-        n[0] = (0.5f + source / 4) / 0.282095f;
-        n[1] = -source * y / 2 / 0.325735f;
-        n[2] = source * z / 2 / 0.325735f;
-        n[3] = -source * x / 2 / 0.325735f;
-        n[4] = source * 0.625f * x * y / 0.273137f;
-        n[5] = -source * 0.625f * y * z / 0.273137f;
-        n[6] = source * 0.46875f * (z * z - 1.0f / 3) / 0.236544f;
-        n[7] = -source * 0.625f * z * x / 0.273137f;
-        n[8] = source * 0.15625f * (x * x - y * y) / 0.136569f;
+        numbers[0] = (0.5f + source / 4) / 0.282095f;
+        numbers[1] = -source * y / 2 / 0.325735f;
+        numbers[2] = source * z / 2 / 0.325735f;
+        numbers[3] = -source * x / 2 / 0.325735f;
+        numbers[4] = source * 0.625f * x * y / 0.273137f;
+        numbers[5] = -source * 0.625f * y * z / 0.273137f;
+        numbers[6] = source * 0.46875f * (z * z - 1.0f / 3) / 0.236544f;
+        numbers[7] = -source * 0.625f * z * x / 0.273137f;
+        numbers[8] = source * 0.15625f * (x * x - y * y) / 0.136569f;
         block[0x24 + color] = 0.25f;
     }
     block[0x2c] = x;
@@ -70,12 +70,12 @@ static void test_sky_light() {
     fill(block);
     static const float normals[][3] = {{0.48f, 0.6f, 0.64f}, {-0.48f, -0.6f, -0.64f}, {0, 1, 0}, {1, 0, 0}, {0, 0, -1}};
     for (size_t i = 0; i < sizeof normals / sizeof normals[0]; i++) {
-        const float* n = normals[i];
-        const float cosine = n[0] * 0.48f + n[1] * 0.6f + n[2] * 0.64f;
+        const float* normal = normals[i];
+        const float cosine = normal[0] * 0.48f + normal[1] * 0.6f + normal[2] * 0.64f;
         const float share = 0.25f + 0.5f * cosine + 0.3125f * (cosine * cosine - 1.0f / 3);
-        CHECK(same(wsmod_sky_light(block, 0, n), 0.5f + 0.8f * share));
-        CHECK(same(wsmod_sky_light(block, 1, n), 0.5f + 0.6f * share));
-        CHECK(same(wsmod_sky_light(block, 2, n), 0.5f));
+        CHECK(same(wsmod_sky_light(block, 0, normal), 0.5f + 0.8f * share));
+        CHECK(same(wsmod_sky_light(block, 1, normal), 0.5f + 0.6f * share));
+        CHECK(same(wsmod_sky_light(block, 2, normal), 0.5f));
     }
 }
 
@@ -382,11 +382,11 @@ static void test_room() {
     }
     const WSModLightBalance balance = {.room_to_shade = 0.5f};
     static const float shades[4] = {0.64f, 0.28f, 0.73f, 1.1f}; // there at noon, at midnight; as bright, and brighter
-    for (size_t s = 0; s < 4; s++) {
+    for (size_t which = 0; which < 4; which++) {
         const WSModGroundLight outdoors = {
-                .open = {2.0f, 2.0f, 2.0f}, .shade = {shades[s], shades[s], shades[s]},
+                .open = {2.0f, 2.0f, 2.0f}, .shade = {shades[which], shades[which], shades[which]},
             };
-        const float wanted = s < 2 ? (0.73f + shades[s]) / 2.0f / 0.73f : 1.0f;
+        const float wanted = which < 2 ? (0.73f + shades[which]) / 2.0f / 0.73f : 1.0f;
         float block[WSMOD_SUN_BLOCK_FLOATS];
         memcpy(block, room, sizeof block);
         CHECK(fabsf(wsmod_balance_room(block, &balance, up, &outdoors) - wanted) < 1e-3f);

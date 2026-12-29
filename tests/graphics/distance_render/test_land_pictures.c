@@ -64,9 +64,9 @@ static void test_packed() {
     wsmod_square_pictures(&g_ground, &g_square);
     const uint8_t* const pictures[2] = {g_square.shares, g_square.tint};
     const size_t sizes[2] = {WSMOD_SHARE_SIZES, WSMOD_TINT_SIZES};
-    for (size_t p = 0; p < 2; p++) {
-        const uint8_t* size = pictures[p];
-        for (size_t i = 0; i < sizes[p]; i++) {
+    for (size_t picture = 0; picture < 2; picture++) {
+        const uint8_t* size = pictures[picture];
+        for (size_t i = 0; i < sizes[picture]; i++) {
             const size_t blocks = ((size_t)WSMOD_LAND_PIXELS >> i) / 4;
             uint8_t north[3];
             first_pixel(size, 0, north);

@@ -117,22 +117,22 @@ const WSModGrassLean* wsmod_grass_lean_of(const uint16_t* path) {
 
 /// The cross product.
 ///
-/// @param a       One direction.
-/// @param b       The other.
+/// @param first   One direction.
+/// @param second  The other.
 /// @param result  Receives it.
-static void cross(const float a[3], const float b[3], float result[3]) {
-    result[0] = a[1] * b[2] - a[2] * b[1];
-    result[1] = a[2] * b[0] - a[0] * b[2];
-    result[2] = a[0] * b[1] - a[1] * b[0];
+static void cross(const float first[3], const float second[3], float result[3]) {
+    result[0] = first[1] * second[2] - first[2] * second[1];
+    result[1] = first[2] * second[0] - first[0] * second[2];
+    result[2] = first[0] * second[1] - first[1] * second[0];
 }
 
 /// Makes a direction 1 long.
 ///
-/// @param v  The direction.
-static void normalize(float v[3]) {
-    const float length = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+/// @param vector  The direction.
+static void normalize(float vector[3]) {
+    const float length = sqrtf(vector[0] * vector[0] + vector[1] * vector[1] + vector[2] * vector[2]);
     for (size_t i = 0; i < 3; i++) {
-        v[i] /= length;
+        vector[i] /= length;
     }
 }
 

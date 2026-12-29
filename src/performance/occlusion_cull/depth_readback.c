@@ -257,7 +257,7 @@ bool wsmod_depth_readback_latest(WSModOcclusionGrid* grid, WSModDepthReadbackTag
     if (g_context) {
         wsmod_gpu_timer_collect(g_timer, g_context, timed, nullptr);
     }
-    for (unsigned n = 0; n < READBACK_SLOTS && g_context; n++) {
+    for (unsigned tries = 0; tries < READBACK_SLOTS && g_context; tries++) {
         D3D11_MAPPED_SUBRESOURCE mapped;
         const int slot = wsmod_d3d11_readback_map(g_readback, g_context, &mapped); // the oldest first
         if (slot == WSMOD_D3D11_READBACK_NONE) {

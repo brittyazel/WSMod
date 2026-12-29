@@ -29,21 +29,21 @@ static int hex_digit(char character) {
 
 /// Parses pattern text into bytes plus a wildcard mask, one two-character token at a time.
 bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
-    const char* p = text;
+    const char* cursor = text;
     out->len = 0;
 
     for (;;) {
-        while (isspace((unsigned char)*p)) {
-            p++;
+        while (isspace((unsigned char)*cursor)) {
+            cursor++;
         }
-        if (*p == '\0') {
+        if (*cursor == '\0') {
             break;
         }
 
         // every token is exactly two characters ("5C" or "??") followed by whitespace or the end
-        char hi = p[0];
-        char lo = hi ? p[1] : '\0';
-        if (lo == '\0' || (p[2] != '\0' && !isspace((unsigned char)p[2]))) {
+        char hi = cursor[0];
+        char lo = hi ? cursor[1] : '\0';
+        if (lo == '\0' || (cursor[2] != '\0' && !isspace((unsigned char)cursor[2]))) {
             return false;
         }
         if (out->len == WSMOD_MAX_PATTERN_BYTES) {
@@ -55,16 +55,16 @@ bool wsmod_byte_pattern_parse(const char* text, WSModBytePattern* out) {
             out->mask[out->len] = 0x00;
         }
         else {
-            int h = hex_digit(hi);
-            int l = hex_digit(lo);
-            if (h < 0 || l < 0) {
+            int high = hex_digit(hi);
+            int low = hex_digit(lo);
+            if (high < 0 || low < 0) {
                 return false;
             }
-            out->bytes[out->len] = (uint8_t)(h << 4 | l);
+            out->bytes[out->len] = (uint8_t)(high << 4 | low);
             out->mask[out->len] = 0xFF;
         }
         out->len++;
-        p += 2;
+        cursor += 2;
     }
     return out->len > 0;
 }

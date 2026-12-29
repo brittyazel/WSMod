@@ -318,10 +318,10 @@ static constexpr ID3D11ShaderResourceView* const NO_VIEWS[5] = {};
 
 /// Draws the four pictures' distances, in all their sizes.
 ///
-/// @param c       The context.
-/// @param depth   The scene's depth.
-/// @param plants  Whether it has the grass and shrubs.
-static void draw_distances(ID3D11DeviceContext* c, ID3D11ShaderResourceView* depth, const bool plants) {
+/// @param context  The context.
+/// @param depth    The scene's depth.
+/// @param plants   Whether it has the grass and shrubs.
+static void draw_distances(ID3D11DeviceContext* context, ID3D11ShaderResourceView* depth, const bool plants) {
     for (UINT size = 0; size < SIZES; size++) {
         ID3D11RenderTargetView* targets[PICTURES];
         ID3D11ShaderResourceView* from[PICTURES] = {depth};
@@ -331,54 +331,54 @@ static void draw_distances(ID3D11DeviceContext* c, ID3D11ShaderResourceView* dep
                 from[i] = g_assao.distances_of[plants][i][size - 1];
             }
         }
-        ID3D11DeviceContext_PSSetShaderResources(c, 0, PICTURES, NO_VIEWS);
-        wsmod_d3d11_set_targets(c, PICTURES, targets, nullptr);
-        ID3D11DeviceContext_PSSetShaderResources(c, 0, size > 0 ? PICTURES : 1, from);
-        ID3D11DeviceContext_PSSetShader(c, size > 0 ? g_assao.smaller : g_assao.split, nullptr, 0);
-        wsmod_d3d11_fullscreen_size(c, texels(g_assao.width, size), texels(g_assao.height, size));
-        wsmod_d3d11_fullscreen_draw(c);
+        ID3D11DeviceContext_PSSetShaderResources(context, 0, PICTURES, NO_VIEWS);
+        wsmod_d3d11_set_targets(context, PICTURES, targets, nullptr);
+        ID3D11DeviceContext_PSSetShaderResources(context, 0, size > 0 ? PICTURES : 1, from);
+        ID3D11DeviceContext_PSSetShader(context, size > 0 ? g_assao.smaller : g_assao.split, nullptr, 0);
+        wsmod_d3d11_fullscreen_size(context, texels(g_assao.width, size), texels(g_assao.height, size));
+        wsmod_d3d11_fullscreen_draw(context);
     }
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, PICTURES, NO_VIEWS);
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, PICTURES, NO_VIEWS);
 }
 
 /// The distances, then each picture looked at and averaged, then the four laid together.
-void wsmod_assao_run(ID3D11DeviceContext* c, const WSModD3D11Fullscreen* fullscreen, const WSModAssaoRun* run) {
-    wsmod_d3d11_fullscreen_bind(c, fullscreen, texels(g_assao.width, 0), texels(g_assao.height, 0));
-    ID3D11DeviceContext_PSSetSamplers(c, 0, 3, g_assao.samplers);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 1, &g_assao.constants[run->plants][0]);
-    draw_distances(c, run->depth, run->plants);
+void wsmod_assao_run(ID3D11DeviceContext* context, const WSModD3D11Fullscreen* fullscreen, const WSModAssaoRun* run) {
+    wsmod_d3d11_fullscreen_bind(context, fullscreen, texels(g_assao.width, 0), texels(g_assao.height, 0));
+    ID3D11DeviceContext_PSSetSamplers(context, 0, 3, g_assao.samplers);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 1, 1, &g_assao.constants[run->plants][0]);
+    draw_distances(context, run->depth, run->plants);
 
-    wsmod_d3d11_fullscreen_size(c, texels(g_assao.width, 0), texels(g_assao.height, 0));
-    ID3D11DeviceContext_PSSetShader(c, g_assao.look, nullptr, 0);
+    wsmod_d3d11_fullscreen_size(context, texels(g_assao.width, 0), texels(g_assao.height, 0));
+    ID3D11DeviceContext_PSSetShader(context, g_assao.look, nullptr, 0);
     for (UINT picture = 0; picture < PICTURES; picture++) {
         ID3D11ShaderResourceView* const from[4] = {
                 g_assao.distances[run->plants][picture], run->normals, nullptr,
                 run->plants ? g_assao.distances_of[0][picture][0] : nullptr,
             };
-        ID3D11DeviceContext_PSSetConstantBuffers(c, 1, 1, &g_assao.constants[run->plants][picture]);
-        wsmod_d3d11_set_targets(c, 1, &g_assao.looked_target[0][picture], nullptr);
-        ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, from);
-        wsmod_d3d11_fullscreen_draw(c);
+        ID3D11DeviceContext_PSSetConstantBuffers(context, 1, 1, &g_assao.constants[run->plants][picture]);
+        wsmod_d3d11_set_targets(context, 1, &g_assao.looked_target[0][picture], nullptr);
+        ID3D11DeviceContext_PSSetShaderResources(context, 0, 4, from);
+        wsmod_d3d11_fullscreen_draw(context);
     }
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, NO_VIEWS);
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 4, NO_VIEWS);
 
-    ID3D11DeviceContext_PSSetShader(c, g_assao.blur, nullptr, 0);
+    ID3D11DeviceContext_PSSetShader(context, g_assao.blur, nullptr, 0);
     for (UINT blur = 0; blur < BLURS; blur++) {
         ID3D11RenderTargetView* const* targets = blur == BLURS - 1
                                                      ? g_assao.finished_target
                                                      : g_assao.looked_target[blur + 1];
         for (UINT picture = 0; picture < PICTURES; picture++) {
-            wsmod_d3d11_set_targets(c, 1, &targets[picture], nullptr);
-            ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_assao.looked_view[blur][picture]);
-            wsmod_d3d11_fullscreen_draw(c);
+            wsmod_d3d11_set_targets(context, 1, &targets[picture], nullptr);
+            ID3D11DeviceContext_PSSetShaderResources(context, 2, 1, &g_assao.looked_view[blur][picture]);
+            wsmod_d3d11_fullscreen_draw(context);
         }
-        ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, NO_VIEWS);
+        ID3D11DeviceContext_PSSetShaderResources(context, 2, 1, NO_VIEWS);
     }
 
-    wsmod_d3d11_set_targets(c, 1, &run->out, nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(c, 4, 1, &g_assao.finished_view);
-    ID3D11DeviceContext_PSSetShader(c, g_assao.apply, nullptr, 0);
-    wsmod_d3d11_fullscreen_size(c, g_assao.width, g_assao.height);
-    wsmod_d3d11_fullscreen_draw(c);
-    ID3D11DeviceContext_PSSetShaderResources(c, 4, 1, NO_VIEWS);
+    wsmod_d3d11_set_targets(context, 1, &run->out, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(context, 4, 1, &g_assao.finished_view);
+    ID3D11DeviceContext_PSSetShader(context, g_assao.apply, nullptr, 0);
+    wsmod_d3d11_fullscreen_size(context, g_assao.width, g_assao.height);
+    wsmod_d3d11_fullscreen_draw(context);
+    ID3D11DeviceContext_PSSetShaderResources(context, 4, 1, NO_VIEWS);
 }

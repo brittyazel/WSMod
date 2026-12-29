@@ -61,13 +61,13 @@ void wsmod_orbit_stand(const WSModOrbit orbit, const float hour, const float beh
 
 /// The cross product.
 ///
-/// @param a    One vector.
-/// @param b    The other.
-/// @param out  Receives a x b.
-static void cross(const float a[3], const float b[3], float out[3]) {
-    out[0] = a[1] * b[2] - a[2] * b[1];
-    out[1] = a[2] * b[0] - a[0] * b[2];
-    out[2] = a[0] * b[1] - a[1] * b[0];
+/// @param first   One vector.
+/// @param second  The other.
+/// @param out     Receives `first` x `second`.
+static void cross(const float first[3], const float second[3], float out[3]) {
+    out[0] = first[1] * second[2] - first[2] * second[1];
+    out[1] = first[2] * second[0] - first[0] * second[2];
+    out[2] = first[0] * second[1] - first[1] * second[0];
 }
 
 /// Its straight ahead goes where the moon is, and its axis where the circle's is: across what is on it and what will be

@@ -114,20 +114,20 @@ float3 view_position(float2 uv, float distance) {
 }
 
 struct Four {
-    float a : SV_Target0;
-    float b : SV_Target1;
-    float c : SV_Target2;
-    float d : SV_Target3;
+    float first : SV_Target0;
+    float second : SV_Target1;
+    float third : SV_Target2;
+    float fourth : SV_Target3;
 };
 
 // the screen's distances dealt into the four pictures
 Four split_ps(float4 position : SV_Position) {
     const int3 at = int3(int2(position.xy) * 2, 0);
     Four four;
-    four.a = distance_from(depth_texture.Load(at, int2(0, 0)));
-    four.b = distance_from(depth_texture.Load(at, int2(1, 0)));
-    four.c = distance_from(depth_texture.Load(at, int2(0, 1)));
-    four.d = distance_from(depth_texture.Load(at, int2(1, 1)));
+    four.first = distance_from(depth_texture.Load(at, int2(0, 0)));
+    four.second = distance_from(depth_texture.Load(at, int2(1, 0)));
+    four.third = distance_from(depth_texture.Load(at, int2(0, 1)));
+    four.fourth = distance_from(depth_texture.Load(at, int2(1, 1)));
     return four;
 }
 
@@ -157,10 +157,10 @@ float4 four_of(Texture2D<float> from, int2 at) {
 Four smaller_ps(float4 position : SV_Position) {
     const int2 at = int2(position.xy) * 2;
     Four four;
-    four.a = smaller(four_of(distances_0, at));
-    four.b = smaller(four_of(distances_1, at));
-    four.c = smaller(four_of(distances_2, at));
-    four.d = smaller(four_of(distances_3, at));
+    four.first = smaller(four_of(distances_0, at));
+    four.second = smaller(four_of(distances_1, at));
+    four.third = smaller(four_of(distances_2, at));
+    four.fourth = smaller(four_of(distances_3, at));
     return four;
 }
 
@@ -205,8 +205,8 @@ void tap(float2 uv, float size, float weight, float3 here, float3 smoothed, floa
 
 // How far off a straight line three distances in a row are, for four such rows, in meters: 0 on any flat surface,
 // however it lies, as 1 / distance runs straight over it. A step to something far behind counts as half a meter.
-float4 off_line(float4 a, float4 b, float4 c, float square) {
-    return min(abs(a + c - 2 * b) * square, 0.5);
+float4 off_line(float4 before, float4 here, float4 after, float square) {
+    return min(abs(before + after - 2 * here) * square, 0.5);
 }
 
 // How much of a point's surroundings is loose leaves or blades, seen from too far to tell them apart. Their distances
@@ -217,12 +217,12 @@ float loose_part(float2 at, float center) {
         return 0;
     }
     // 4x4 texels, as each row's distances from left to right
-    const float4 a = distances_0.GatherRed(point_mirror, at * half_pixel);
-    const float4 b = distances_0.GatherRed(point_mirror, at * half_pixel, int2(2, 0));
-    const float4 c = distances_0.GatherRed(point_mirror, at * half_pixel, int2(0, 2));
-    const float4 d = distances_0.GatherRed(point_mirror, at * half_pixel, int2(2, 2));
-    const float4 rows[4] = {1 / float4(a.wz, b.wz), 1 / float4(a.xy, b.xy), 1 / float4(c.wz, d.wz),
-                            1 / float4(c.xy, d.xy)};
+    const float4 upper_left = distances_0.GatherRed(point_mirror, at * half_pixel);
+    const float4 upper_right = distances_0.GatherRed(point_mirror, at * half_pixel, int2(2, 0));
+    const float4 lower_left = distances_0.GatherRed(point_mirror, at * half_pixel, int2(0, 2));
+    const float4 lower_right = distances_0.GatherRed(point_mirror, at * half_pixel, int2(2, 2));
+    const float4 rows[4] = {1 / float4(upper_left.wz, upper_right.wz), 1 / float4(upper_left.xy, upper_right.xy),
+                            1 / float4(lower_left.wz, lower_right.wz), 1 / float4(lower_left.xy, lower_right.xy)};
     const float square = center * center;
     const float up = dot(off_line(rows[0], rows[1], rows[2], square) + off_line(rows[1], rows[2], rows[3], square),
                          0.125);

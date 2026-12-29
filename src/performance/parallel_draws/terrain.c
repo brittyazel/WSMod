@@ -93,8 +93,9 @@ static bool note_call(const TileCall* call) {
 /// @param end    The one after the last.
 static void record_tiles(const size_t first, const size_t end) {
     for (size_t i = first; i < end; i++) {
-        const TileCall* c = &g_calls[i];
-        (void)g_real_tile_draw(c->tile, c->textures, c->first_layer, c->last_layer, c->detail, c->variant, 0);
+        const TileCall* call = &g_calls[i];
+        (void)g_real_tile_draw(call->tile, call->textures, call->first_layer, call->last_layer, call->detail,
+                               call->variant, 0);
     }
 }
 

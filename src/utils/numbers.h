@@ -12,20 +12,20 @@
 
 /// The smaller of two numbers.
 ///
-/// @param a  The one.
-/// @param b  The other; it is what comes out if either is not a number.
+/// @param first   The one.
+/// @param second  The other; it is what comes out if either is not a number.
 /// @return It.
-static inline float wsmod_smaller(const float a, const float b) {
-    return a < b ? a : b;
+static inline float wsmod_smaller(const float first, const float second) {
+    return first < second ? first : second;
 }
 
 /// The larger of two numbers.
 ///
-/// @param a  The one.
-/// @param b  The other; it is what comes out if either is not a number.
+/// @param first   The one.
+/// @param second  The other; it is what comes out if either is not a number.
 /// @return It.
-static inline float wsmod_larger(const float a, const float b) {
-    return a > b ? a : b;
+static inline float wsmod_larger(const float first, const float second) {
+    return first > second ? first : second;
 }
 
 #endif

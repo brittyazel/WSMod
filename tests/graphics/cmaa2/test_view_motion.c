@@ -47,17 +47,17 @@ static void put(Camera* camera, const double x, const double y, const double z, 
     float projection[4][4];
     float to_clip[4][4] = {};
     for (size_t row = 0; row < 4; row++) {
-        for (size_t c = 0; c < 4; c++) {
-            projection[row][c] = (float)stretch[row][c];
-            double sum = row == 3 ? stretch[3][c] : 0.0;
+        for (size_t column = 0; column < 4; column++) {
+            projection[row][column] = (float)stretch[row][column];
+            double sum = row == 3 ? stretch[3][column] : 0.0;
             for (size_t k = 0; k < 3; k++) {
                 double seen = 0.0; // a place, or for the last row the middle of the world, along an axis
                 for (size_t j = 0; j < 3; j++) {
                     seen += row < 3 ? (j == row ? axes[k][j] : 0.0) : -eye[j] * axes[k][j];
                 }
-                sum += seen * stretch[k][c];
+                sum += seen * stretch[k][column];
             }
-            to_clip[row][c] = (float)sum;
+            to_clip[row][column] = (float)sum;
         }
     }
     for (size_t i = 0; i < 3; i++) {
@@ -118,8 +118,8 @@ static void test_moved() {
         const float place[4] = {(float)here[0], (float)here[1], 1.0f, (float)(1.0 / along)};
         float was[3] = {};
         for (size_t row = 0; row < 3; row++) {
-            for (size_t c = 0; c < 4; c++) {
-                was[row] += rows[row][c] * place[c];
+            for (size_t column = 0; column < 4; column++) {
+                was[row] += rows[row][column] * place[column];
             }
         }
         const double most = 0.1 + 0.0005 / along * 2.1445 * 720.0;
@@ -139,8 +139,8 @@ static void test_useless() {
     float rows[3][4];
     CHECK(wsmod_view_motion(&seen, &seen, rows));
     for (size_t row = 0; row < 3; row++) {
-        for (size_t c = 0; c < 4; c++) {
-            CHECK(near(rows[row][c], row == c ? 1.0f : 0.0f, 1e-5f));
+        for (size_t column = 0; column < 4; column++) {
+            CHECK(near(rows[row][column], row == column ? 1.0f : 0.0f, 1e-5f));
         }
     }
     CHECK(!wsmod_view_motion(&seen, &far, rows) && !wsmod_view_motion(&none, &seen, rows));

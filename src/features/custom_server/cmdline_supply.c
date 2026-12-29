@@ -96,8 +96,8 @@ static bool has_switch_of(const wchar_t* line, const wchar_t* word, const wchar_
         return false; // none that the game has is as long
     }
     for (size_t i = 1; i < length; i++) {
-        const wchar_t c = word[i];
-        name[i - 1] = c >= L'A' && c <= L'Z' ? (wchar_t)(c - L'A' + L'a') : c;
+        const wchar_t letter = word[i];
+        name[i - 1] = letter >= L'A' && letter <= L'Z' ? (wchar_t)(letter - L'A' + L'a') : letter;
     }
     return wsmod_cmdline_find_switch(line, name, nullptr, nullptr);
 }
@@ -132,14 +132,14 @@ static void add_missing(Line* line, const wchar_t* typed, const wchar_t* wanted,
 ///
 /// @param line  The line.
 static void make_dashes_plain(wchar_t* line) {
-    for (wchar_t* c = line; *c;) {
-        c += wsmod_cmdline_skip_space(c) - c;
-        const size_t length = (size_t)(wsmod_cmdline_word_end(c) - c);
-        wchar_t* first = *c == L'"' ? c + 1 : c;
+    for (wchar_t* cursor = line; *cursor;) {
+        cursor += wsmod_cmdline_skip_space(cursor) - cursor;
+        const size_t length = (size_t)(wsmod_cmdline_word_end(cursor) - cursor);
+        wchar_t* first = *cursor == L'"' ? cursor + 1 : cursor;
         if (*first == 0x2013 || *first == 0x2014) {
             *first = L'-';
         }
-        c += length;
+        cursor += length;
     }
 }
 

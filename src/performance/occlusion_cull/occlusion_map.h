@@ -33,14 +33,14 @@
 
 /// A 4x4 matrix, row by row; a point is a row vector multiplied from the left.
 typedef struct {
-    float m[4][4];
+    float rows[4][4];
 } WSModOcclusionMatrix;
 
-/// How a camera's depth-buffer values turn into meters in front of it: meters = b / (depth - a). True of every
-/// perspective projection, whichever way around its depth goes.
+/// How a camera's depth-buffer values turn into meters in front of it: meters = per_meter /
+/// (depth - at_infinity). True of every perspective projection, whichever way around its depth goes.
 typedef struct {
-    double a;
-    double b;
+    double at_infinity; ///< The depth of what is infinitely far away.
+    double per_meter; ///< What is above it, times how many meters away that is.
     float far_meters; ///< The farthest the buffer holds (the far plane): a depth there is the sky, not something.
 } WSModOcclusionDepthScale;
 

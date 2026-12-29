@@ -24,15 +24,15 @@ static uint32_t mark_of(const uint16_t* name, const uint32_t look) {
 
 /// Whether two names are the same but for the size of their letters.
 ///
-/// @param a  One, with an end.
-/// @param b  The other.
+/// @param first   One, with an end.
+/// @param second  The other.
 /// @return True if so.
-static bool same_name(const uint16_t* a, const uint16_t* b) {
-    while (*a != 0 && wsmod_small_letter(*a) == wsmod_small_letter(*b)) {
-        a++;
-        b++;
+static bool same_name(const uint16_t* first, const uint16_t* second) {
+    while (*first != 0 && wsmod_small_letter(*first) == wsmod_small_letter(*second)) {
+        first++;
+        second++;
     }
-    return wsmod_small_letter(*a) == wsmod_small_letter(*b);
+    return wsmod_small_letter(*first) == wsmod_small_letter(*second);
 }
 
 /// Through all numbers that were given out. Those found count as asked for now.

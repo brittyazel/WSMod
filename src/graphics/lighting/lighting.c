@@ -59,8 +59,8 @@ static void set_lights() {
 /// Once a frame, at the last color pass: looks for the off switches' files and debug_tune's, and whether the player is
 /// in the world.
 ///
-/// @param c  The game's immediate context.
-static void frame_lit(ID3D11DeviceContext* c) {
+/// @param context  The game's immediate context.
+static void frame_lit(ID3D11DeviceContext* context) {
     const uint64_t now_ms = GetTickCount64();
     if (wsmod_file_switch_changed(&g_off_switch, now_ms)) {
         wsmod_log("lighting: %s", g_off_switch.on
@@ -86,7 +86,7 @@ static void frame_lit(ID3D11DeviceContext* c) {
         set_lights();
     }
     wsmod_world_skies_frame_end();
-    wsmod_game_passes_set(c, &g_in_use, wsmod_game_lights_day());
+    wsmod_game_passes_set(context, &g_in_use, wsmod_game_lights_day());
 }
 
 /// When the game makes a pixel shader.
@@ -104,20 +104,20 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 /// ours; what reads the light always, as the game's own shaders are made for light that is cut off at white: with the
 /// off switch ours gives the game's own picture.
 ///
-/// @param c  The game's immediate context (d3d11/hooks passes no other).
+/// @param context  The game's immediate context (d3d11/hooks passes no other).
 /// @return Our shader, or nullptr to draw with the game's.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
-    const WSModGamePass pass = wsmod_game_passes_drawn(c);
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
+    const WSModGamePass pass = wsmod_game_passes_drawn(context);
     switch (pass) {
     case WSMOD_PASS_WORLD:
     case WSMOD_PASS_WORLD_GRADED:
-        frame_lit(c);
-        return wsmod_game_passes_shader(c, pass, g_off_switch.on);
+        frame_lit(context);
+        return wsmod_game_passes_shader(context, pass, g_off_switch.on);
     case WSMOD_PASS_BLOOM:
-        return wsmod_game_passes_shader(c, pass, g_off_switch.on);
+        return wsmod_game_passes_shader(context, pass, g_off_switch.on);
     case WSMOD_PASS_SKY:
     case WSMOD_PASS_SKY_HAZE:
-        return light_is_ours() ? wsmod_game_passes_shader(c, pass, false) : nullptr;
+        return light_is_ours() ? wsmod_game_passes_shader(context, pass, false) : nullptr;
     case WSMOD_PASSES:
         break;
     }

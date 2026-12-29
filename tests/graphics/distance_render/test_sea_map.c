@@ -121,13 +121,13 @@ static WSModSeaShares g_shares;
 ///
 /// @param row     The cell's row, among those around.
 /// @param column  Its column.
-/// @param a       How much of the first.
-/// @param b       Of the second.
-/// @param c       Of the third.
+/// @param first   How much of the first.
+/// @param second  Of the second.
+/// @param third   Of the third.
 /// @return True if so.
-static bool has(const size_t row, const size_t column, const uint8_t a, const uint8_t b, const uint8_t c) {
+static bool has(const size_t row, const size_t column, const uint8_t first, const uint8_t second, const uint8_t third) {
     const uint8_t* cell = g_shares[row][column];
-    return cell[0] == a && cell[1] == b && cell[2] == c && cell[3] == 255;
+    return cell[0] == first && cell[1] == second && cell[2] == third && cell[3] == 255;
 }
 
 /// How much there is of each kind: by its number, whatever place that has in the cell; of one that is not drawn by its

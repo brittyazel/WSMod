@@ -115,62 +115,62 @@ bool wsmod_shader_used_later(const uint8_t* code, const size_t count, size_t at,
 }
 
 /// Past the capacity nothing is written.
-void wsmod_shader_put(WSModShaderWriter* w, const uint32_t token) {
-    if (w->count >= w->capacity) {
-        w->full = true;
+void wsmod_shader_put(WSModShaderWriter* writer, const uint32_t token) {
+    if (writer->count >= writer->capacity) {
+        writer->full = true;
         return;
     }
-    w->tokens[w->count++] = token;
+    writer->tokens[writer->count++] = token;
 }
 
 /// One after the other.
-void wsmod_shader_put_all(WSModShaderWriter* w, const uint32_t* tokens, const size_t count) {
+void wsmod_shader_put_all(WSModShaderWriter* writer, const uint32_t* tokens, const size_t count) {
     for (size_t i = 0; i < count; i++) {
-        wsmod_shader_put(w, tokens[i]);
+        wsmod_shader_put(writer, tokens[i]);
     }
 }
 
 /// The length goes into bits 24-30.
-void wsmod_shader_op(WSModShaderWriter* w, const uint32_t opcode, const uint32_t length, const uint32_t flags) {
-    wsmod_shader_put(w, opcode | flags | length << 24);
+void wsmod_shader_op(WSModShaderWriter* writer, const uint32_t opcode, const uint32_t length, const uint32_t flags) {
+    wsmod_shader_put(writer, opcode | flags | length << 24);
 }
 
 /// Two tokens.
-void wsmod_shader_dst(WSModShaderWriter* w, const uint32_t reg, const uint32_t mask) {
-    wsmod_shader_put(w, WSMOD_SHADER_TEMP_MASK | mask << 4);
-    wsmod_shader_put(w, reg);
+void wsmod_shader_dst(WSModShaderWriter* writer, const uint32_t reg, const uint32_t mask) {
+    wsmod_shader_put(writer, WSMOD_SHADER_TEMP_MASK | mask << 4);
+    wsmod_shader_put(writer, reg);
 }
 
 /// Two tokens.
-void wsmod_shader_src(WSModShaderWriter* w, const uint32_t reg, const uint32_t swz) {
-    wsmod_shader_put(w, WSMOD_SHADER_TEMP_SWIZZLE | swz << 4);
-    wsmod_shader_put(w, reg);
+void wsmod_shader_src(WSModShaderWriter* writer, const uint32_t reg, const uint32_t swz) {
+    wsmod_shader_put(writer, WSMOD_SHADER_TEMP_SWIZZLE | swz << 4);
+    wsmod_shader_put(writer, reg);
 }
 
 /// Three tokens: the second negates it.
-void wsmod_shader_src_negated(WSModShaderWriter* w, const uint32_t reg, const uint32_t swz) {
-    wsmod_shader_put(w, WSMOD_SHADER_TEMP_SWIZZLE | swz << 4 | NEGATE);
-    wsmod_shader_put(w, NEGATE_TOKEN);
-    wsmod_shader_put(w, reg);
+void wsmod_shader_src_negated(WSModShaderWriter* writer, const uint32_t reg, const uint32_t swz) {
+    wsmod_shader_put(writer, WSMOD_SHADER_TEMP_SWIZZLE | swz << 4 | NEGATE);
+    wsmod_shader_put(writer, NEGATE_TOKEN);
+    wsmod_shader_put(writer, reg);
 }
 
 /// Two tokens.
-void wsmod_shader_imm1(WSModShaderWriter* w, const uint32_t bits) {
-    wsmod_shader_put(w, IMMEDIATE_1);
-    wsmod_shader_put(w, bits);
+void wsmod_shader_imm1(WSModShaderWriter* writer, const uint32_t bits) {
+    wsmod_shader_put(writer, IMMEDIATE_1);
+    wsmod_shader_put(writer, bits);
 }
 
 /// Five tokens.
-void wsmod_shader_imm4(WSModShaderWriter* w, const float a, const float b, const float c, const float d) {
-    wsmod_shader_put(w, IMMEDIATE_4);
-    wsmod_shader_put(w, wsmod_shader_float_bits(a));
-    wsmod_shader_put(w, wsmod_shader_float_bits(b));
-    wsmod_shader_put(w, wsmod_shader_float_bits(c));
-    wsmod_shader_put(w, wsmod_shader_float_bits(d));
+void wsmod_shader_imm4(WSModShaderWriter* writer, const float x, const float y, const float z, const float w) {
+    wsmod_shader_put(writer, IMMEDIATE_4);
+    wsmod_shader_put(writer, wsmod_shader_float_bits(x));
+    wsmod_shader_put(writer, wsmod_shader_float_bits(y));
+    wsmod_shader_put(writer, wsmod_shader_float_bits(z));
+    wsmod_shader_put(writer, wsmod_shader_float_bits(w));
 }
 
 /// Two tokens.
-void wsmod_shader_src_scalar(WSModShaderWriter* w, const uint32_t reg, const uint32_t component) {
-    wsmod_shader_put(w, TEMP_SCALAR | component << 4);
-    wsmod_shader_put(w, reg);
+void wsmod_shader_src_scalar(WSModShaderWriter* writer, const uint32_t reg, const uint32_t component) {
+    wsmod_shader_put(writer, TEMP_SCALAR | component << 4);
+    wsmod_shader_put(writer, reg);
 }

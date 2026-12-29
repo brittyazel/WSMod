@@ -14,13 +14,13 @@
 
 /// Compares two strings, ASCII letters without regard to case.
 ///
-/// @param a  One string.
-/// @param b  The other.
+/// @param first   One string.
+/// @param second  The other.
 /// @return True if they are the same.
-static bool same_text(const char* a, const char* b) {
-    for (;; a++, b++) {
-        const char ca = *a >= 'A' && *a <= 'Z' ? (char)(*a - 'A' + 'a') : *a;
-        const char cb = *b >= 'A' && *b <= 'Z' ? (char)(*b - 'A' + 'a') : *b;
+static bool same_text(const char* first, const char* second) {
+    for (;; first++, second++) {
+        const char ca = *first >= 'A' && *first <= 'Z' ? (char)(*first - 'A' + 'a') : *first;
+        const char cb = *second >= 'A' && *second <= 'Z' ? (char)(*second - 'A' + 'a') : *second;
         if (ca != cb) {
             return false;
         }

@@ -76,15 +76,15 @@ static Thing* make() {
 void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Does nothing.
-int wsmod_shadow_cost_begin([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] WSModShadowCostKind kind) {
+int wsmod_shadow_cost_begin([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] WSModShadowCostKind kind) {
     return -1;
 }
 
 /// Does nothing.
-void wsmod_shadow_cost_end([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] int slot) {}
+void wsmod_shadow_cost_end([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] int slot) {}
 
 /// Hands out the stand-in G-buffer.
-bool wsmod_lighting_gbuffer_open([[maybe_unused]] ID3D11DeviceContext* c, WSModLightingGbuffer* gbuffer) {
+bool wsmod_lighting_gbuffer_open([[maybe_unused]] ID3D11DeviceContext* context, WSModLightingGbuffer* gbuffer) {
     const WSModLightingGbuffer opened = {
             .game = (ID3D11ShaderResourceView*)&g_gbuffer, .copy = (ID3D11RenderTargetView*)&g_gbuffer_copy,
             .width = 64, .height = 32, .version = g_version, .changes = 1,
@@ -94,14 +94,14 @@ bool wsmod_lighting_gbuffer_open([[maybe_unused]] ID3D11DeviceContext* c, WSModL
 }
 
 /// Another version.
-void wsmod_lighting_gbuffer_renew([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] bool put_again,
+void wsmod_lighting_gbuffer_renew([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] bool put_again,
                                   WSModLightingGbuffer* gbuffer) {
     g_version++;
     gbuffer->version = g_version;
 }
 
 /// Does nothing.
-void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* c) {}
+void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* context) {}
 
 /// Does nothing: the test looks only at what the passes themselves bind.
 void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,

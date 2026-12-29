@@ -58,11 +58,11 @@ static float solid(const float edge, const float view_distance, const float size
 
 /// Whether two numbers are the same but for rounding.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return True if they are.
-static bool about(const float a, const float b) {
-    return fabsf(a - b) < 0.01f;
+static bool about(const float first, const float second) {
+    return fabsf(first - second) < 0.01f;
 }
 
 /// By the view distance: 40 m/s are 20 m in the time a thing takes to come up.

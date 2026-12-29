@@ -116,22 +116,22 @@ void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOpti
 }
 
 /// Written only when they are others than before.
-void wsmod_game_passes_set(ID3D11DeviceContext* c, const WSModLightingOptions* options, const float day) {
+void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, const float day) {
     const WSModLightingConstants constants = wsmod_lighting_constants(options, false, day);
     if (!g_settings || memcmp(&constants, &g_constants, sizeof constants) == 0) {
         return;
     }
     g_constants = constants;
-    ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_settings, 0, nullptr, &constants, 0, 0);
+    ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_settings, 0, nullptr, &constants, 0, 0);
 }
 
 /// Whether the light a draw reads is in a 16-bit float target.
 ///
-/// @param c  The game's immediate context.
+/// @param context  The game's immediate context.
 /// @return True if so.
-static bool reads_float_light(ID3D11DeviceContext* c) {
+static bool reads_float_light(ID3D11DeviceContext* context) {
     ID3D11ShaderResourceView* light = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, 1, &light);
+    ID3D11DeviceContext_PSGetShaderResources(context, 0, 1, &light);
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)light, &desc);
     const bool is_float = texture && desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT;
@@ -141,23 +141,24 @@ static bool reads_float_light(ID3D11DeviceContext* c) {
 }
 
 /// By the note on its shader; the sky's read no light.
-WSModGamePass wsmod_game_passes_drawn(ID3D11DeviceContext* c) {
+WSModGamePass wsmod_game_passes_drawn(ID3D11DeviceContext* context) {
     uint32_t noted = 0;
-    if (!wsmod_d3d11_mark_drawn(&g_shader_cache, c, &PASS_GUID, &noted, sizeof noted)) {
+    if (!wsmod_d3d11_mark_drawn(&g_shader_cache, context, &PASS_GUID, &noted, sizeof noted)) {
         return WSMOD_PASSES;
     }
     const WSModGamePass pass = (WSModGamePass)noted;
     const bool paints_sky = pass == WSMOD_PASS_SKY || pass == WSMOD_PASS_SKY_HAZE;
-    return paints_sky || reads_float_light(c) ? pass : WSMOD_PASSES;
+    return paints_sky || reads_float_light(context) ? pass : WSMOD_PASSES;
 }
 
 /// Logs each the first time.
-ID3D11PixelShader* wsmod_game_passes_shader(ID3D11DeviceContext* c, const WSModGamePass pass, const bool original) {
+ID3D11PixelShader* wsmod_game_passes_shader(ID3D11DeviceContext* context, const WSModGamePass pass,
+                                            const bool original) {
     if (!g_shaders[pass]) {
         return nullptr;
     }
     ID3D11Buffer* settings = original ? g_original : g_settings;
-    ID3D11DeviceContext_PSSetConstantBuffers(c, SETTINGS_SLOT, 1, &settings);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, SETTINGS_SLOT, 1, &settings);
     if (!g_said_drawn[pass]) {
         g_said_drawn[pass] = true;
         wsmod_log("lighting: drawing our copy of %s", SHADERS[pass].name);

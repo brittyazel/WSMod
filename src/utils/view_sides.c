@@ -15,12 +15,12 @@ void wsmod_view_sides(const float to_clip[4][4], WSModViewSides* out) {
     float* const parts[4] = {out->x, out->y, out->z, out->start};
     for (size_t i = 0; i < WSMOD_VIEW_SIDES; i++) {
         float side[4];
-        for (size_t c = 0; c < 4; c++) {
-            side[c] = to_clip[3][c] + SIGNS[i] * to_clip[ACROSS[i]][c];
+        for (size_t part = 0; part < 4; part++) {
+            side[part] = to_clip[3][part] + SIGNS[i] * to_clip[ACROSS[i]][part];
         }
         const float length = sqrtf(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
-        for (size_t c = 0; c < 4; c++) {
-            parts[c][i] = side[c] / length;
+        for (size_t part = 0; part < 4; part++) {
+            parts[part][i] = side[part] / length;
         }
     }
 }

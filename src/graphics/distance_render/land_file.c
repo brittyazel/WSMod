@@ -74,9 +74,10 @@ static void read_picture(const uint8_t* blocks, const size_t stride, const size_
                 // each 2 x 2 of the block's 4 x 4 become one
                 const size_t corner = i / 2 * 8 + i % 2 * 2;
                 uint8_t* pixel = out[top + y * 2 + i / 2][left + x * 2 + i % 2];
-                for (size_t c = 0; c < 3; c++) {
-                    pixel[c] = (uint8_t)((rgb[corner][c] + rgb[corner + 1][c] + rgb[corner + 4][c] +
-                        rgb[corner + 5][c] + 2) / 4);
+                for (size_t channel = 0; channel < 3; channel++) {
+                    pixel[channel] = (uint8_t)((rgb[corner][channel] + rgb[corner + 1][channel] +
+                                                rgb[corner + 4][channel] +
+                        rgb[corner + 5][channel] + 2) / 4);
                 }
             }
         }
@@ -98,17 +99,17 @@ static void read_waves(const uint8_t* kinds, const uint8_t* blocks, WSModCellWav
             uint8_t rgb[16][3];
             wsmod_bc1_unpack(blocks + (y * BLOCKS_ACROSS + x) * WSMOD_BC1_BLOCK_BYTES, false, rgb);
             for (size_t i = 0; i < 16; i++) {
-                for (size_t c = 0; c < 3; c++) {
-                    sums[c] += rgb[i][c];
+                for (size_t channel = 0; channel < 3; channel++) {
+                    sums[channel] += rgb[i][channel];
                 }
             }
             pixels += 16;
         }
     }
     uint32_t left = 255;
-    for (size_t c = 0; c < 3; c++) {
-        out->shares[c] = (uint8_t)((sums[c] + pixels / 2) / pixels);
-        left -= out->shares[c] < left ? out->shares[c] : left;
+    for (size_t channel = 0; channel < 3; channel++) {
+        out->shares[channel] = (uint8_t)((sums[channel] + pixels / 2) / pixels);
+        left -= out->shares[channel] < left ? out->shares[channel] : left;
     }
     out->shares[3] = (uint8_t)left;
 }

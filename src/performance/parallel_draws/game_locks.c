@@ -673,18 +673,19 @@ static Target target(const uint32_t rva, const uint8_t* bytes, void* detour, voi
 bool wsmod_game_locks_install(WSModHookList* hooks) {
     uint8_t resolve_bytes[RESOLVES][16];
     Target targets[2 * TEXTURE_KINDS + 3 + RESOLVES + 2 + SHADER_RESOLVES];
-    size_t n = 0;
+    size_t target_count = 0;
     TextureView* const views[TEXTURE_KINDS] = {view_0_detour, view_1_detour, view_2_detour};
     TextureSampler* const samplers[TEXTURE_KINDS] = {sampler_0_detour, sampler_1_detour, sampler_2_detour};
     for (size_t i = 0; i < TEXTURE_KINDS; i++) {
-        targets[n++] = target(VIEW_RVAS[i], VIEW_BYTES[i], (void*)views[i], (void**)&g_real_views[i]);
-        targets[n++] = target(SAMPLER_RVAS[i], SAMPLER_BYTES[i], (void*)samplers[i], (void**)&g_real_samplers[i]);
+        targets[target_count++] = target(VIEW_RVAS[i], VIEW_BYTES[i], (void*)views[i], (void**)&g_real_views[i]);
+        targets[target_count++] = target(SAMPLER_RVAS[i], SAMPLER_BYTES[i], (void*)samplers[i],
+                                         (void**)&g_real_samplers[i]);
     }
-    targets[n++] = target(LAYOUT_RVA, SHADER_GETTER_BYTES, (void*)layout_detour, (void**)&g_real_layout);
-    targets[n++] = target(VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, (void*)vertex_shader_detour,
-                          (void**)&g_real_vertex_shader);
-    targets[n++] = target(PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, (void*)pixel_shader_detour,
-                          (void**)&g_real_pixel_shader);
+    targets[target_count++] = target(LAYOUT_RVA, SHADER_GETTER_BYTES, (void*)layout_detour, (void**)&g_real_layout);
+    targets[target_count++] = target(VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, (void*)vertex_shader_detour,
+                                     (void**)&g_real_vertex_shader);
+    targets[target_count++] = target(PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, (void*)pixel_shader_detour,
+                                     (void**)&g_real_pixel_shader);
     Resolve* const resolves[RESOLVES] = {
             resolve_0_detour, resolve_1_detour, resolve_2_detour, resolve_3_detour, resolve_4_detour,
             resolve_5_detour, resolve_6_detour,
@@ -692,21 +693,22 @@ bool wsmod_game_locks_install(WSModHookList* hooks) {
     for (size_t i = 0; i < RESOLVES; i++) {
         memcpy(resolve_bytes[i], RESOLVE_BYTES, sizeof RESOLVE_BYTES);
         resolve_bytes[i][RESOLVE_PENDING_AT] = RESOLVE_PENDING[i];
-        targets[n++] = target(RESOLVE_RVAS[i], resolve_bytes[i], (void*)resolves[i], (void**)&g_real_resolves[i]);
+        targets[target_count++] = target(RESOLVE_RVAS[i], resolve_bytes[i], (void*)resolves[i],
+                                         (void**)&g_real_resolves[i]);
     }
-    targets[n++] = target(HANDLE_RESOLVE_RVA, HANDLE_RESOLVE_BYTES, (void*)handle_resolve_detour,
-                          (void**)&g_real_handle_resolve);
-    targets[n++] = target(HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour,
-                          (void**)&g_real_handle_texture);
+    targets[target_count++] = target(HANDLE_RESOLVE_RVA, HANDLE_RESOLVE_BYTES, (void*)handle_resolve_detour,
+                                     (void**)&g_real_handle_resolve);
+    targets[target_count++] = target(HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour,
+                                     (void**)&g_real_handle_texture);
     ShaderResolve* const shader_resolves[SHADER_RESOLVES] = {shader_resolve_0_detour, shader_resolve_1_detour};
     for (size_t i = 0; i < SHADER_RESOLVES; i++) {
-        targets[n++] = target(SHADER_RESOLVE_RVAS[i], SHADER_RESOLVE_BYTES[i], (void*)shader_resolves[i],
-                              (void**)&g_real_shader_resolves[i]);
+        targets[target_count++] = target(SHADER_RESOLVE_RVAS[i], SHADER_RESOLVE_BYTES[i], (void*)shader_resolves[i],
+                                         (void**)&g_real_shader_resolves[i]);
     }
     static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2 + SHADER_RESOLVES,
                   "every target listed");
 
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < target_count; i++) {
         if (!wsmod_game_image_matches(targets[i].rva, targets[i].bytes, 16)) {
             wsmod_log("parallel_draws: the game's code at RVA 0x%x is not the build this knows", targets[i].rva);
             return false;
@@ -717,7 +719,7 @@ bool wsmod_game_locks_install(WSModHookList* hooks) {
         return false;
     }
     g_view_grow = (WSModViewArrayGrow*)wsmod_game_image_rva_to_ptr(VIEW_GROW_RVA, sizeof VIEW_GROW_BYTES);
-    for (size_t i = 0; i < n; i++) {
+    for (size_t i = 0; i < target_count; i++) {
         wsmod_hook_list_add(hooks, targets[i].rva, targets[i].detour, targets[i].original);
     }
     return true;

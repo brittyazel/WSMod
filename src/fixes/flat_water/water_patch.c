@@ -62,12 +62,13 @@ static constexpr uint32_t MAX_TOKENS = 7;
 
 /// Whether an instruction and the next are the square of a direction's length and one over its root.
 ///
-/// @param t  Their tokens: a dot product into a component of a register, and one over a root into one.
+/// @param tokens  Their tokens: a dot product into a component of a register, and one over a root into one.
 /// @return True if so.
-static bool is_the_place(const uint32_t t[DP3_TOKENS + RSQ_TOKENS]) {
-    const uint32_t* rsq = t + DP3_TOKENS;
-    const bool with_itself = t[3] == t[5] && t[4] == t[6];
-    const bool same = rsq[1] == t[1] && rsq[2] == t[2] && rsq[4] == t[2]; // the root is of that, and takes its place
+static bool is_the_place(const uint32_t tokens[DP3_TOKENS + RSQ_TOKENS]) {
+    const uint32_t* rsq = tokens + DP3_TOKENS;
+    const bool with_itself = tokens[3] == tokens[5] && tokens[4] == tokens[6];
+    // the root is of that, and takes its place
+    const bool same = rsq[1] == tokens[1] && rsq[2] == tokens[2] && rsq[4] == tokens[2];
     return with_itself && same;
 }
 
@@ -76,15 +77,15 @@ static bool is_the_place(const uint32_t t[DP3_TOKENS + RSQ_TOKENS]) {
 /// @param context  A size_t: receives how many places there were.
 /// @param code     The code.
 /// @param count    Its length in tokens.
-/// @param w        Receives the new one.
+/// @param writer   Receives the new one.
 /// @return False if it is broken, or there is no place.
-static bool keep_above_zero(void* context, const uint8_t* code, const size_t count, WSModShaderWriter* w) {
+static bool keep_above_zero(void* context, const uint8_t* code, const size_t count, WSModShaderWriter* writer) {
     size_t* places = context;
     if (count < WSMOD_SHADER_FIRST_INSTRUCTION) {
         return false;
     }
     for (size_t i = 0; i < WSMOD_SHADER_FIRST_INSTRUCTION; i++) {
-        wsmod_shader_put(w, wsmod_shader_word(code + 4 * i));
+        wsmod_shader_put(writer, wsmod_shader_word(code + 4 * i));
     }
     size_t at = WSMOD_SHADER_FIRST_INSTRUCTION;
     while (at < count) {
@@ -93,22 +94,22 @@ static bool keep_above_zero(void* context, const uint8_t* code, const size_t cou
             return false;
         }
         for (size_t i = 0; i < next.length; i++) {
-            wsmod_shader_put(w, wsmod_shader_word(code + 4 * (at + i)));
+            wsmod_shader_put(writer, wsmod_shader_word(code + 4 * (at + i)));
         }
         WSModShaderInstruction after;
         const size_t end = at + next.length;
         if (next.opcode == WSMOD_SHADER_DP3 && next.length == DP3_TOKENS && end < count &&
             wsmod_shader_instruction(code, count, end, &after) && after.opcode == WSMOD_SHADER_RSQ &&
             after.length == RSQ_TOKENS) {
-            uint32_t t[DP3_TOKENS + RSQ_TOKENS];
+            uint32_t tokens[DP3_TOKENS + RSQ_TOKENS];
             for (size_t i = 0; i < DP3_TOKENS + RSQ_TOKENS; i++) {
-                t[i] = wsmod_shader_word(code + 4 * (at + i));
+                tokens[i] = wsmod_shader_word(code + 4 * (at + i));
             }
-            if (is_the_place(t)) {
-                wsmod_shader_op(w, WSMOD_SHADER_MAX, MAX_TOKENS, 0);
-                wsmod_shader_put_all(w, &t[1], 2); // into the square itself...
-                wsmod_shader_put_all(w, &t[DP3_TOKENS + 3], 2); // ...the larger of it...
-                wsmod_shader_imm1(w, wsmod_shader_float_bits(LEAST_SQUARE)); // ...and this
+            if (is_the_place(tokens)) {
+                wsmod_shader_op(writer, WSMOD_SHADER_MAX, MAX_TOKENS, 0);
+                wsmod_shader_put_all(writer, &tokens[1], 2); // into the square itself...
+                wsmod_shader_put_all(writer, &tokens[DP3_TOKENS + 3], 2); // ...the larger of it...
+                wsmod_shader_imm1(writer, wsmod_shader_float_bits(LEAST_SQUARE)); // ...and this
                 (*places)++;
             }
         }

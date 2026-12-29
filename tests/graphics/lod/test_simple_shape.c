@@ -79,9 +79,9 @@ static WSModModelShape make_ball() {
 static uint32_t triangles_left() {
     uint32_t count = 0;
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES; i++) {
-        const float* a = g_simple.corners[i * 3].place;
-        const float* b = g_simple.corners[i * 3 + 1].place;
-        count += memcmp(a, b, 3 * sizeof *a) != 0;
+        const float* first = g_simple.corners[i * 3].place;
+        const float* second = g_simple.corners[i * 3 + 1].place;
+        count += memcmp(first, second, 3 * sizeof *first) != 0;
     }
     return count;
 }
@@ -113,19 +113,21 @@ static void test_ball(const bool facing_in) {
     double inside = 0.0;
     for (size_t i = 0; i < left * 3; i++) {
         const WSModSimpleCorner* corner = &g_simple.corners[i];
-        const float* p = corner->place;
-        const float* n = corner->normal;
-        const float away = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        const float* place = corner->place;
+        const float* normal = corner->normal;
+        const float away = sqrtf(place[0] * place[0] + place[1] * place[1] + place[2] * place[2]);
         CHECK(away > 9.0f && away < 11.5f);
-        CHECK(near(n[0] * n[0] + n[1] * n[1] + n[2] * n[2], 1.0f, 0.001f));
-        CHECK(out * (p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / away > 0.9f && corner->two_sided == 0.0f);
-        CHECK(p[1] < 5.0f || (corner->color[0] > 0.9f && corner->color[2] < 0.1f));
-        CHECK(p[1] > -5.0f || (corner->color[2] > 0.9f && corner->color[0] < 0.1f));
+        CHECK(near(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2], 1.0f, 0.001f));
+        CHECK(out * (place[0] * normal[0] + place[1] * normal[1] + place[2] * normal[2]) / away > 0.9f &&
+            corner->two_sided == 0.0f);
+        CHECK(place[1] < 5.0f || (corner->color[0] > 0.9f && corner->color[2] < 0.1f));
+        CHECK(place[1] > -5.0f || (corner->color[2] > 0.9f && corner->color[0] < 0.1f));
         if (i % 3 == 2) {
-            const float* a = g_simple.corners[i - 2].place;
-            const float* b = g_simple.corners[i - 1].place;
-            inside += (double)(a[0] * (b[1] * p[2] - b[2] * p[1]) + a[1] * (b[2] * p[0] - b[0] * p[2]) +
-                a[2] * (b[0] * p[1] - b[1] * p[0])) / 6.0;
+            const float* first = g_simple.corners[i - 2].place;
+            const float* second = g_simple.corners[i - 1].place;
+            inside += (double)(first[0] * (second[1] * place[2] - second[2] * place[1]) +
+                               first[1] * (second[2] * place[0] - second[0] * place[2]) +
+                first[2] * (second[0] * place[1] - second[1] * place[0])) / 6.0;
         }
     }
     inside *= (double)out;
@@ -139,8 +141,8 @@ static void test_fine() {
     CHECK(wsmod_simple_shape_make(&ball, g_textures, SIDE, 4, fine));
     size_t left = 0;
     for (size_t i = 0; i < 4 * WSMOD_SIMPLE_TRIANGLES * 3; i++) {
-        const float* p = fine[i / (WSMOD_SIMPLE_TRIANGLES * 3)].corners[i % (WSMOD_SIMPLE_TRIANGLES * 3)].place;
-        const float away = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        const float* place = fine[i / (WSMOD_SIMPLE_TRIANGLES * 3)].corners[i % (WSMOD_SIMPLE_TRIANGLES * 3)].place;
+        const float away = sqrtf(place[0] * place[0] + place[1] * place[1] + place[2] * place[2]);
         left += away > 0.0f;
         CHECK(away == 0.0f || (away > 9.7f && away < 10.4f));
     }
@@ -214,10 +216,11 @@ static void test_outline() {
     uint32_t over = 0;
     float covered = 0.0f;
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES; i++) {
-        const float* p = g_simple.corners[i * 3].place;
-        const float* q = g_simple.corners[i * 3 + 1].place;
-        const float* r = g_simple.corners[i * 3 + 2].place;
-        const float surface = ((q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0])) / 2.0f;
+        const float* first = g_simple.corners[i * 3].place;
+        const float* second = g_simple.corners[i * 3 + 1].place;
+        const float* third = g_simple.corners[i * 3 + 2].place;
+        const float surface = ((second[0] - first[0]) * (third[2] - first[2]) -
+                               (second[2] - first[2]) * (third[0] - first[0])) / 2.0f;
         over += surface < 0.0f;
         covered += surface;
     }
@@ -227,16 +230,17 @@ static void test_outline() {
 /// What cannot be made simple without losing its size is refused: many thin pieces. So is what is all holes.
 static void test_refused() {
     for (uint32_t i = 0; i < 250; i++) {
-        for (uint32_t c = 0; c < 3; c++) {
+        for (uint32_t corner = 0; corner < 3; corner++) {
             const float round = (float)i * 2.4f;
             const float out = 1.0f + (float)i * 0.1f;
             const float size = 0.1f - (float)i * 0.0003f; // the outer ones are smaller, and go first
             const WSModModelPoint point = {
-                    .place = {out * cosf(round) + (c == 1 ? size : 0.0f), c == 2 ? size : 0.0f, out * sinf(round)},
+                    .place = {out * cosf(round) + (corner == 1 ? size : 0.0f), corner == 2 ? size : 0.0f,
+                        out * sinf(round)},
                     .color = {0.5f, 0.5f, 0.5f}, .shares = {1.0f},
                 };
-            g_points[i * 3 + c] = point;
-            g_indices[i * 3 + c] = (uint16_t)(i * 3 + c);
+            g_points[i * 3 + corner] = point;
+            g_indices[i * 3 + corner] = (uint16_t)(i * 3 + corner);
         }
     }
     const WSModModelShape thin = {
@@ -259,13 +263,13 @@ static void test_refused() {
 /// @param blue    Its color: blue, else red.
 /// @param at      Its corners, east and south.
 static void put_triangle(const uint32_t number, const bool blue, const float at[3][2]) {
-    for (uint32_t c = 0; c < 3; c++) {
+    for (uint32_t corner = 0; corner < 3; corner++) {
         const WSModModelPoint point = {
-                .place = {at[c][0], 0.0f, at[c][1]}, .color = {blue ? 0.0f : 1.0f, 0.0f, blue ? 1.0f : 0.0f},
+                .place = {at[corner][0], 0.0f, at[corner][1]}, .color = {blue ? 0.0f : 1.0f, 0.0f, blue ? 1.0f : 0.0f},
                 .shares = {1.0f},
             };
-        g_points[number * 3 + c] = point;
-        g_indices[number * 3 + c] = (uint16_t)(number * 3 + c);
+        g_points[number * 3 + corner] = point;
+        g_indices[number * 3 + corner] = (uint16_t)(number * 3 + corner);
     }
 }
 
@@ -289,20 +293,22 @@ static void test_some_two_sides() {
     size_t shows = 0;
     for (size_t i = 0; i < WSMOD_FINE_PARTS * WSMOD_SIMPLE_TRIANGLES; i++) {
         const WSModSimpleCorner* corners = &g_fine[i / WSMOD_SIMPLE_TRIANGLES].corners[i % WSMOD_SIMPLE_TRIANGLES * 3];
-        const float* a = corners[0].place;
-        const float* b = corners[1].place;
-        const float* c = corners[2].place;
-        const float volume = a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) +
-            a[2] * (b[0] * c[1] - b[1] * c[0]);
+        const float* first = corners[0].place;
+        const float* second = corners[1].place;
+        const float* third = corners[2].place;
+        const float volume = first[0] * (second[1] * third[2] - second[2] * third[1]) +
+            first[1] * (second[2] * third[0] - second[0] * third[2]) +
+            first[2] * (second[0] * third[1] - second[1] * third[0]);
         if (volume == 0.0f) {
             continue; // left over
         }
-        const float height = a[1] + b[1] + c[1];
+        const float height = first[1] + second[1] + third[1];
         CHECK(volume > 0.0f || corners[0].two_sided == 1.0f); // else there is a hole
         CHECK(height > -3.0f || corners[0].two_sided == 0.0f);
         // seen from outside it is lit by the way it faces there
         const float* normal = corners[0].normal;
-        const float out = (normal[0] * a[0] + normal[1] * a[1] + normal[2] * a[2]) * (volume > 0.0f ? 1.0f : -1.0f);
+        const float out = (normal[0] * first[0] + normal[1] * first[1] + normal[2] * first[2]) *
+            (volume > 0.0f ? 1.0f : -1.0f);
         CHECK(out > 0.0f);
         shows++;
     }
@@ -346,13 +352,13 @@ static void test_small_triangles() {
 static void test_boards() {
     constexpr uint32_t boards = 200;
     for (uint32_t i = 0; i < boards; i++) {
-        for (uint32_t c = 0; c < 4; c++) {
-            const float along = (float)i + (c < 2 ? 0.0f : 0.8f);
-            const float across = c % 2 == 0 ? 0.0f : 2.0f;
+        for (uint32_t corner = 0; corner < 4; corner++) {
+            const float along = (float)i + (corner < 2 ? 0.0f : 0.8f);
+            const float across = corner % 2 == 0 ? 0.0f : 2.0f;
             const WSModModelPoint point = {
                     .place = {along, i % 2 == 0 ? 0.0f : 0.5f, across}, .color = {0.5f, 0.5f, 0.5f}, .shares = {1.0f},
                 };
-            g_points[i * 4 + c] = point;
+            g_points[i * 4 + corner] = point;
         }
         const uint16_t first = (uint16_t)(i * 4);
         const uint16_t corners[6] = {

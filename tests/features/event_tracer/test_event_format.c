@@ -37,9 +37,9 @@ static bool fake_read(const uint64_t address, void* out, const size_t size, void
         const uint64_t page_end = (block->address + block->size + 4095) & ~(uint64_t)4095;
         if (address >= block->address && address + size <= page_end) {
             memset(out, 0, size);
-            for (size_t b = 0; b < size; b++) {
-                if (address + b < block->address + block->size) {
-                    ((uint8_t*)out)[b] = ((const uint8_t*)block->bytes)[address + b - block->address];
+            for (size_t byte = 0; byte < size; byte++) {
+                if (address + byte < block->address + block->size) {
+                    ((uint8_t*)out)[byte] = ((const uint8_t*)block->bytes)[address + byte - block->address];
                 }
             }
             return true;

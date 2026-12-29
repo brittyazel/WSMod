@@ -161,11 +161,11 @@ static void timed(const int slot, const double ms, [[maybe_unused]] void* unused
 
 /// Notes the formats of the views the draw reads in t0-t3.
 ///
-/// @param c     The immediate context.
-/// @param draw  Receives them.
-static void note_textures(ID3D11DeviceContext* c, SnapshotDraw* draw) {
+/// @param context  The immediate context.
+/// @param draw     Receives them.
+static void note_textures(ID3D11DeviceContext* context, SnapshotDraw* draw) {
     ID3D11ShaderResourceView* views[TEXTURES] = {};
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, TEXTURES, views);
+    ID3D11DeviceContext_PSGetShaderResources(context, 0, TEXTURES, views);
     for (UINT i = 0; i < TEXTURES; i++) {
         if (views[i]) {
             D3D11_SHADER_RESOURCE_VIEW_DESC desc;
@@ -179,9 +179,9 @@ static void note_textures(ID3D11DeviceContext* c, SnapshotDraw* draw) {
 /// Takes a draw into the snapshot: what it is and, on the GPU, its two constant buffers. A sun and sky draw like one
 /// taken already (the same variant on the same target) is left out, and lamps after the first few.
 ///
-/// @param c     The immediate context, at the draw.
-/// @param seen  What the draw is.
-static void take_draw(ID3D11DeviceContext* c, const SnapshotDraw* seen) {
+/// @param context  The immediate context, at the draw.
+/// @param seen     What the draw is.
+static void take_draw(ID3D11DeviceContext* context, const SnapshotDraw* seen) {
     Snapshot* snapshot = &g_snapshots[g_taking];
     const bool lamp = seen->mark.lighting.role == WSMOD_LIGHTING_POINT;
     if (lamp) {
@@ -201,26 +201,26 @@ static void take_draw(ID3D11DeviceContext* c, const SnapshotDraw* seen) {
     }
     SnapshotDraw* draw = &snapshot->draws[snapshot->count];
     *draw = *seen;
-    note_textures(c, draw);
+    note_textures(context, draw);
     ID3D11Buffer* to = (ID3D11Buffer*)wsmod_d3d11_readback_resource(g_readback, g_taking);
     const UINT at = (UINT)snapshot->count * DRAW_BYTES;
-    draw->first_bytes = wsmod_d3d11_constants_copy(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, 0, to,
+    draw->first_bytes = wsmod_d3d11_constants_copy(context, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 0, 0, to,
                                                    at, FIRST_ROWS * ROW_BYTES);
-    draw->second_bytes = wsmod_d3d11_constants_copy(c, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 1, 0, to,
+    draw->second_bytes = wsmod_d3d11_constants_copy(context, g_context1, WSMOD_D3D11_CONSTANTS_PIXEL, 1, 0, to,
                                                     at + FIRST_ROWS * ROW_BYTES, SECOND_ROWS * ROW_BYTES);
     snapshot->count++;
 }
 
 /// Works out what a marked draw is made into, and which part of the lighting it is.
 ///
-/// @param c     The immediate context, at the draw.
-/// @param mark  Its shader's mark.
-/// @param seen  Receives it.
-static void look_at_draw(ID3D11DeviceContext* c, const Mark* mark, SnapshotDraw* seen) {
+/// @param context  The immediate context, at the draw.
+/// @param mark     Its shader's mark.
+/// @param seen     Receives it.
+static void look_at_draw(ID3D11DeviceContext* context, const Mark* mark, SnapshotDraw* seen) {
     memset(seen, 0, sizeof *seen);
     seen->mark = *mark;
     ID3D11RenderTargetView* target = nullptr;
-    ID3D11DeviceContext_OMGetRenderTargets(c, 1, &target, nullptr);
+    ID3D11DeviceContext_OMGetRenderTargets(context, 1, &target, nullptr);
     D3D11_TEXTURE2D_DESC desc;
     ID3D11Texture2D* texture = wsmod_d3d11_view_texture((ID3D11View*)target, &desc);
     if (texture) {
@@ -235,7 +235,7 @@ static void look_at_draw(ID3D11DeviceContext* c, const Mark* mark, SnapshotDraw*
     WSMOD_RELEASE(target);
     D3D11_VIEWPORT viewport = {};
     UINT viewports = 1;
-    ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
+    ID3D11DeviceContext_RSGetViewports(context, &viewports, &viewport);
     WSModLightDraw draw = {
             .shader = mark->lighting, .viewport_width = viewport.Width, .viewport_height = viewport.Height,
             .target_width = seen->width, .target_height = seen->height, .first_target = true,
@@ -252,19 +252,19 @@ static void look_at_draw(ID3D11DeviceContext* c, const Mark* mark, SnapshotDraw*
 
 /// Before each of the game's draws: follows the timing, and takes the draw into a snapshot being taken.
 ///
-/// @param c  The immediate context.
+/// @param context  The immediate context.
 /// @return nullptr: the game's shader is drawn.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     Mark mark;
-    if (!wsmod_d3d11_mark_drawn(&g_cache, c, &SHADER_GUID, &mark, sizeof mark)) {
+    if (!wsmod_d3d11_mark_drawn(&g_cache, context, &SHADER_GUID, &mark, sizeof mark)) {
         time_kind(WSMOD_LIGHT_NONE);
         return nullptr;
     }
     SnapshotDraw seen;
-    look_at_draw(c, &mark, &seen);
+    look_at_draw(context, &mark, &seen);
     time_kind(seen.kind);
     if (g_taking != WSMOD_D3D11_READBACK_NONE && (seen.kind != WSMOD_LIGHT_NONE || mark.world >= 0)) {
-        take_draw(c, &seen);
+        take_draw(context, &seen);
     }
     return nullptr;
 }

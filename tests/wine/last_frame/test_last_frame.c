@@ -77,7 +77,8 @@ static HRESULT STDMETHODCALLTYPE create_buffer([[maybe_unused]] ID3D11Device* de
 }
 
 /// Keeps the constants.
-static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11Resource* resource,
+static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* context,
+                                     [[maybe_unused]] ID3D11Resource* resource,
                                      [[maybe_unused]] UINT part, [[maybe_unused]] const D3D11_BOX* box,
                                      const void* data, [[maybe_unused]] UINT row, [[maybe_unused]] UINT slice) {
     CHECK(g_saved == 1);
@@ -85,29 +86,31 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* c, [[
 }
 
 /// Notes the textures.
-static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* c, const UINT first, const UINT count,
-                                           ID3D11ShaderResourceView* const* views) {
+static void STDMETHODCALLTYPE set_textures([[maybe_unused]] ID3D11DeviceContext* context, const UINT first,
+                                           const UINT count, ID3D11ShaderResourceView* const* views) {
     CHECK(first == 0 && count == 3);
     memcpy(g_read, views, sizeof g_read);
 }
 
 /// Not looked at.
-static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
-                                            [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11Buffer* const* b) {}
+static void STDMETHODCALLTYPE set_constants([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
+                                            [[maybe_unused]] UINT count,
+                                            [[maybe_unused]] ID3D11Buffer* const* buffers) {}
 
 /// Not looked at.
-static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] UINT first,
-                                           [[maybe_unused]] UINT count, [[maybe_unused]] ID3D11SamplerState* const* s) {
+static void STDMETHODCALLTYPE set_samplers([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,
+                                           [[maybe_unused]] UINT count,
+                                           [[maybe_unused]] ID3D11SamplerState* const* samplers) {
 }
 
 /// Not looked at.
-static void STDMETHODCALLTYPE set_shader([[maybe_unused]] ID3D11DeviceContext* c,
+static void STDMETHODCALLTYPE set_shader([[maybe_unused]] ID3D11DeviceContext* context,
                                          [[maybe_unused]] ID3D11PixelShader* shader,
                                          [[maybe_unused]] ID3D11ClassInstance* const* classes,
                                          [[maybe_unused]] UINT count) {}
 
 /// The light is written whole, not over what is there.
-static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* c, ID3D11BlendState* state,
+static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* context, ID3D11BlendState* state,
                                         [[maybe_unused]] const FLOAT factor[4], [[maybe_unused]] UINT mask) {
     CHECK(state == nullptr);
 }
@@ -123,11 +126,11 @@ bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
     return true;
 }
 
-void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* c,
+void wsmod_d3d11_fullscreen_bind([[maybe_unused]] ID3D11DeviceContext* context,
                                  [[maybe_unused]] const WSModD3D11Fullscreen* fullscreen, [[maybe_unused]] UINT width,
                                  [[maybe_unused]] UINT height) {}
 
-void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* c) {
+void wsmod_d3d11_fullscreen_draw([[maybe_unused]] ID3D11DeviceContext* context) {
     CHECK(g_saved == 1);
     g_drawn++;
 }
@@ -138,7 +141,7 @@ HRESULT wsmod_d3d11_create_pixel_shader([[maybe_unused]] ID3D11Device* device, [
     return S_OK;
 }
 
-void wsmod_d3d11_set_targets([[maybe_unused]] ID3D11DeviceContext* c, const UINT count,
+void wsmod_d3d11_set_targets([[maybe_unused]] ID3D11DeviceContext* context, const UINT count,
                              ID3D11RenderTargetView* const* targets, ID3D11DepthStencilView* depth) {
     CHECK(count == 1 && !depth);
     g_target = (Thing*)targets[0];
@@ -158,13 +161,15 @@ bool wsmod_d3d11_make_drawn([[maybe_unused]] ID3D11Device* device, [[maybe_unuse
     return true;
 }
 
-void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11DeviceContext1* c1,
+void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,
+                                 [[maybe_unused]] ID3D11DeviceContext1* c1,
                                  const WSModD3D11PassSlots* slots, [[maybe_unused]] WSModD3D11PassState* state) {
     CHECK(slots->textures.count == 3 && slots->constants.count == 1 && slots->samplers.count == 1);
     g_saved++;
 }
 
-void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11DeviceContext1* c1,
+void wsmod_d3d11_pass_state_restore([[maybe_unused]] ID3D11DeviceContext* context,
+                                    [[maybe_unused]] ID3D11DeviceContext1* c1,
                                     [[maybe_unused]] WSModD3D11PassState* state) {
     g_saved--;
 }

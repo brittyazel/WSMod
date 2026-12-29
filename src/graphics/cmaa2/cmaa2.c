@@ -61,14 +61,14 @@ static void pixel_shader_made([[maybe_unused]] ID3D11Device* device, const void*
 
 /// The picture the game's FXAA draw reads, if it is the screen's (picture_size) and as large as what is drawn into.
 ///
-/// @param c     The immediate context.
-/// @param size  Receives its width and height.
+/// @param context  The immediate context.
+/// @param size     Receives its width and height.
 /// @return The picture, with a reference for the caller; nullptr if the draw is left alone.
-static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* c, UINT size[2]) {
+static ID3D11ShaderResourceView* screens_picture(ID3D11DeviceContext* context, UINT size[2]) {
     ID3D11ShaderResourceView* picture = nullptr;
     ID3D11RenderTargetView* target = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 0, 1, &picture);
-    ID3D11DeviceContext_OMGetRenderTargets(c, 1, &target, nullptr);
+    ID3D11DeviceContext_PSGetShaderResources(context, 0, 1, &picture);
+    ID3D11DeviceContext_OMGetRenderTargets(context, 1, &target, nullptr);
     UINT target_width;
     UINT target_height;
     wsmod_d3d11_view_size((ID3D11View*)picture, &size[0], &size[1]);
@@ -118,10 +118,10 @@ static void world_lit() {
 
 /// Mixes the smoothed picture with the last frame.
 ///
-/// @param c     The immediate context.
-/// @param size  The picture's width and height.
+/// @param context  The immediate context.
+/// @param size     The picture's width and height.
 /// @return What came of it; nullptr if the depth is not known, or something could not be made.
-static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* c, const UINT size[2]) {
+static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* context, const UINT size[2]) {
     if (!g_seen_now || !g_depth || g_depth_size[0] != size[0] || g_depth_size[1] != size[1]) {
         return nullptr;
     }
@@ -130,7 +130,7 @@ static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* c, const U
             .width = size[0], .height = size[1],
         };
     mix.follows = g_kept_last && wsmod_view_motion(&g_seen, &g_seen_last, mix.rows);
-    ID3D11ShaderResourceView* mixed = wsmod_last_frame_mix(c, &mix);
+    ID3D11ShaderResourceView* mixed = wsmod_last_frame_mix(context, &mix);
     g_seen_last = g_seen;
     g_kept_now = mixed != nullptr;
     return mixed;
@@ -138,38 +138,38 @@ static ID3D11ShaderResourceView* mixed_with_last(ID3D11DeviceContext* c, const U
 
 /// Before each of the game's draws: at the FXAA of the screen, CMAA2, and the shader that shows its result.
 ///
-/// @param c  The immediate context.
+/// @param context  The immediate context.
 /// @return That shader for that draw; nullptr to keep the game's.
-static ID3D11PixelShader* before_draw(ID3D11DeviceContext* c) {
+static ID3D11PixelShader* before_draw(ID3D11DeviceContext* context) {
     const WSModD3D11Draw* draw = wsmod_d3d11_current_draw();
     uint32_t is_fxaa;
     if (g_off_switch.on || draw->kind != WSMOD_D3D11_DRAW_INSTANCED || draw->count != PICTURE_VERTICES ||
-        !wsmod_d3d11_mark_drawn(&g_fxaa_cache, c, &FXAA_GUID, &is_fxaa, sizeof is_fxaa)) {
+        !wsmod_d3d11_mark_drawn(&g_fxaa_cache, context, &FXAA_GUID, &is_fxaa, sizeof is_fxaa)) {
         return nullptr;
     }
     UINT size[2];
-    ID3D11ShaderResourceView* picture = screens_picture(c, size);
+    ID3D11ShaderResourceView* picture = screens_picture(context, size);
     if (!picture) {
         return nullptr;
     }
-    const bool worked_out = wsmod_cmaa2_passes_work_out(c, picture, size[0], size[1]);
+    const bool worked_out = wsmod_cmaa2_passes_work_out(context, picture, size[0], size[1]);
     WSMOD_RELEASE(picture);
     if (!worked_out) {
         return nullptr;
     }
-    ID3D11ShaderResourceView* mixed = mixed_with_last(c, size);
+    ID3D11ShaderResourceView* mixed = mixed_with_last(context, size);
     g_bound = true;
     // by itself a frame flickers less if what stands out is softened, as FXAA does
-    return wsmod_cmaa2_passes_bind(c, mixed ? mixed : wsmod_cmaa2_passes_result(), !mixed);
+    return wsmod_cmaa2_passes_bind(context, mixed ? mixed : wsmod_cmaa2_passes_result(), !mixed);
 }
 
 /// After that draw: puts back what before_draw bound.
 ///
-/// @param c  The immediate context.
-static void after_draw(ID3D11DeviceContext* c) {
+/// @param context  The immediate context.
+static void after_draw(ID3D11DeviceContext* context) {
     if (g_bound) {
         g_bound = false;
-        wsmod_cmaa2_passes_unbind(c);
+        wsmod_cmaa2_passes_unbind(context);
     }
 }
 

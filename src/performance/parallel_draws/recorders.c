@@ -304,29 +304,29 @@ static bool record_then_play_back(ID3D11DeviceContext1* immediate, const size_t 
 static bool play_back_as_recorded(ID3D11DeviceContext1* immediate, const size_t recorders, WSModForkReport* report) {
     // a recorder whose thread is not woken (and the thread that renders') keeps nothing from an earlier fork
     for (size_t i = 0; i < recorders; i++) {
-        Recorder* r = &g_recorders[i];
-        r->began = report->forked;
-        r->ended = report->forked;
-        r->failures = 0;
-        memset(r->growth, 0, sizeof r->growth);
-        r->share = (WSModWorkRange){};
+        Recorder* recorder = &g_recorders[i];
+        recorder->began = report->forked;
+        recorder->ended = report->forked;
+        recorder->failures = 0;
+        memset(recorder->growth, 0, sizeof recorder->growth);
+        recorder->share = (WSModWorkRange){};
     }
     wsmod_game_locks_set_recording(true);
     if (wsmod_worker_pool_start(g_pool, recorders - 1, record_job, nullptr) == 0) {
         record_part(0); // no thread: the pieces are all recorded here first
     }
     bool all_finished = true;
-    for (size_t p = 0; p < g_list_count; p++) {
-        wait_for_piece(p);
-        if (p + 1 == g_list_count) {
+    for (size_t piece = 0; piece < g_list_count; piece++) {
+        wait_for_piece(piece);
+        if (piece + 1 == g_list_count) {
             report->recorded = wsmod_clock_ticks();
         }
         void* holder = nullptr;
         wsmod_game_renderer_lock(&holder);
-        if (p == 0) {
+        if (piece == 0) {
             wsmod_d3d11_playing_back((ID3D11DeviceContext*)immediate);
         }
-        all_finished &= play_back(immediate, p);
+        all_finished &= play_back(immediate, piece);
         wsmod_game_renderer_unlock(&holder);
     }
     wsmod_worker_pool_finish(g_pool); // every piece is done: the threads are only reporting themselves done
@@ -405,8 +405,8 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
 
     uint32_t growth[WSMOD_RENDERER_COUNTS] = {};
     for (size_t i = 0; i < recorders; i++) {
-        for (size_t c = 0; c < WSMOD_RENDERER_COUNTS; c++) {
-            growth[c] += g_recorders[i].growth[c];
+        for (size_t counter = 0; counter < WSMOD_RENDERER_COUNTS; counter++) {
+            growth[counter] += g_recorders[i].growth[counter];
         }
     }
     wsmod_game_renderer_lock(&holder);
@@ -426,11 +426,11 @@ bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecor
     report->streamed = streamed;
     report->failures = 0;
     for (size_t i = 0; i < recorders; i++) {
-        const Recorder* r = &g_recorders[i];
-        report->failures += r->failures;
-        report->shares[i] = r->share;
-        report->began[i] = r->began;
-        report->ended[i] = r->ended;
+        const Recorder* recorder = &g_recorders[i];
+        report->failures += recorder->failures;
+        report->shares[i] = recorder->share;
+        report->began[i] = recorder->began;
+        report->ended[i] = recorder->ended;
     }
     report->end = wsmod_clock_ticks();
     if (report->failures > 0 && !g_said_failures) {

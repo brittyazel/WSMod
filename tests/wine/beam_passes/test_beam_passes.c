@@ -369,7 +369,7 @@ static void STDMETHODCALLTYPE update([[maybe_unused]] ID3D11DeviceContext* conte
 /// @param feet_m  How high the player stands.
 /// @return The passes that ran.
 static const char* frame(const Thing* depth, const Thing* map, const UINT width, const float feet_m) {
-    ID3D11DeviceContext* c = (ID3D11DeviceContext*)&g_context;
+    ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_context;
     g_ran[0] = '\0';
     g_slots[DEPTH_SLOT] = depth;
     g_slots[MAP_SLOT] = map;
@@ -377,17 +377,17 @@ static const char* frame(const Thing* depth, const Thing* map, const UINT width,
     const WSModBeamFrame by = {.feet_m = feet_m, .light_share = g_light_share, .light_kept = 0.75f};
     g_viewport = lit;
     // whatever the light's strength
-    CHECK(wsmod_beam_passes_sees_map(c) == (depth == &g_depth && map != nullptr && width == WIDTH));
-    wsmod_beam_passes_work_out(c, &by);
+    CHECK(wsmod_beam_passes_sees_map(context) == (depth == &g_depth && map != nullptr && width == WIDTH));
+    wsmod_beam_passes_work_out(context, &by);
     CHECK(g_saved == 0);
     g_viewport = lit;
-    wsmod_beam_passes_work_out(c, &by); // the frame's second lighting draw: nothing more
+    wsmod_beam_passes_work_out(context, &by); // the frame's second lighting draw: nothing more
     g_slots[0] = &g_light;
-    wsmod_beam_passes_add(c, (ID3D11ShaderResourceView*)&g_light);
+    wsmod_beam_passes_add(context, (ID3D11ShaderResourceView*)&g_light);
     g_slots[0] = &g_light;
-    wsmod_beam_passes_add(c, (ID3D11ShaderResourceView*)&g_light); // nor at the second that reads the light
+    wsmod_beam_passes_add(context, (ID3D11ShaderResourceView*)&g_light); // nor at the second that reads the light
     CHECK(g_saved == 0 && g_light_targets == 0); // no hold on the game's texture
-    wsmod_beam_passes_frame_end(c);
+    wsmod_beam_passes_frame_end(context);
     return g_ran;
 }
 

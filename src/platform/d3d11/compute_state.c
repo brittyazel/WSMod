@@ -25,23 +25,23 @@ void wsmod_d3d11_compute_state_save(ID3D11DeviceContext* context, ID3D11DeviceCo
     state->slots.constants = fitted(slots->constants);
     state->slots.textures = fitted(slots->textures);
     state->slots.views = fitted(slots->views);
-    const WSModD3D11ComputeSlots* s = &state->slots;
+    const WSModD3D11ComputeSlots* fitted_slots = &state->slots;
 
     ID3D11DeviceContext_CSGetShader(context, &state->shader, nullptr, nullptr);
-    if (s->constants > 0) {
+    if (fitted_slots->constants > 0) {
         if (context1) {
-            ID3D11DeviceContext1_CSGetConstantBuffers1(context1, 0, s->constants, state->constants,
+            ID3D11DeviceContext1_CSGetConstantBuffers1(context1, 0, fitted_slots->constants, state->constants,
                                                        state->constants_first, state->constants_count);
         }
         else {
-            ID3D11DeviceContext_CSGetConstantBuffers(context, 0, s->constants, state->constants);
+            ID3D11DeviceContext_CSGetConstantBuffers(context, 0, fitted_slots->constants, state->constants);
         }
     }
-    if (s->textures > 0) {
-        ID3D11DeviceContext_CSGetShaderResources(context, 0, s->textures, state->textures);
+    if (fitted_slots->textures > 0) {
+        ID3D11DeviceContext_CSGetShaderResources(context, 0, fitted_slots->textures, state->textures);
     }
-    if (s->views > 0) {
-        ID3D11DeviceContext_CSGetUnorderedAccessViews(context, 0, s->views, state->views);
+    if (fitted_slots->views > 0) {
+        ID3D11DeviceContext_CSGetUnorderedAccessViews(context, 0, fitted_slots->views, state->views);
     }
 }
 
@@ -63,26 +63,26 @@ static bool with_offsets(const WSModD3D11ComputeState* state) {
 /// if one was read with a size, then releases every reference and sets it to nullptr.
 void wsmod_d3d11_compute_state_restore(ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
                                        WSModD3D11ComputeState* state) {
-    const WSModD3D11ComputeSlots* s = &state->slots;
-    if (s->views > 0) {
+    const WSModD3D11ComputeSlots* slots = &state->slots;
+    if (slots->views > 0) {
         ID3D11UnorderedAccessView* const none[WSMOD_D3D11_COMPUTE_SLOTS] = {};
-        ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0, s->views, none, nullptr);
+        ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0, slots->views, none, nullptr);
     }
     ID3D11DeviceContext_CSSetShader(context, state->shader, nullptr, 0);
-    if (s->constants > 0) {
+    if (slots->constants > 0) {
         if (context1 && with_offsets(state)) {
-            ID3D11DeviceContext1_CSSetConstantBuffers1(context1, 0, s->constants, state->constants,
+            ID3D11DeviceContext1_CSSetConstantBuffers1(context1, 0, slots->constants, state->constants,
                                                        state->constants_first, state->constants_count);
         }
         else {
-            ID3D11DeviceContext_CSSetConstantBuffers(context, 0, s->constants, state->constants);
+            ID3D11DeviceContext_CSSetConstantBuffers(context, 0, slots->constants, state->constants);
         }
     }
-    if (s->textures > 0) {
-        ID3D11DeviceContext_CSSetShaderResources(context, 0, s->textures, state->textures);
+    if (slots->textures > 0) {
+        ID3D11DeviceContext_CSSetShaderResources(context, 0, slots->textures, state->textures);
     }
-    if (s->views > 0) {
-        ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0, s->views, state->views, nullptr);
+    if (slots->views > 0) {
+        ID3D11DeviceContext_CSSetUnorderedAccessViews(context, 0, slots->views, state->views, nullptr);
     }
 
     WSMOD_RELEASE_CLEAR(state->shader);

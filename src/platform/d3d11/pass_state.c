@@ -31,7 +31,7 @@ void wsmod_d3d11_pass_state_save(ID3D11DeviceContext* context, ID3D11DeviceConte
     state->slots.constants = fitted(slots->constants);
     state->slots.textures = fitted(slots->textures);
     state->slots.samplers = fitted(slots->samplers);
-    const WSModD3D11PassSlots* s = &state->slots;
+    const WSModD3D11PassSlots* fitted_slots = &state->slots;
 
     ID3D11DeviceContext_IAGetInputLayout(context, &state->layout);
     ID3D11DeviceContext_IAGetPrimitiveTopology(context, &state->topology);
@@ -40,22 +40,25 @@ void wsmod_d3d11_pass_state_save(ID3D11DeviceContext* context, ID3D11DeviceConte
     ID3D11DeviceContext_DSGetShader(context, &state->domain, nullptr, nullptr);
     ID3D11DeviceContext_GSGetShader(context, &state->geometry, nullptr, nullptr);
     ID3D11DeviceContext_PSGetShader(context, &state->pixel, nullptr, nullptr);
-    if (s->constants.count > 0) {
+    if (fitted_slots->constants.count > 0) {
         if (context1) {
-            ID3D11DeviceContext1_PSGetConstantBuffers1(context1, s->constants.first, s->constants.count,
+            ID3D11DeviceContext1_PSGetConstantBuffers1(context1, fitted_slots->constants.first,
+                                                       fitted_slots->constants.count,
                                                        state->constants, state->constants_first,
                                                        state->constants_count);
         }
         else {
-            ID3D11DeviceContext_PSGetConstantBuffers(context, s->constants.first, s->constants.count,
-                                                     state->constants);
+            ID3D11DeviceContext_PSGetConstantBuffers(context, fitted_slots->constants.first,
+                                                     fitted_slots->constants.count, state->constants);
         }
     }
-    if (s->textures.count > 0) {
-        ID3D11DeviceContext_PSGetShaderResources(context, s->textures.first, s->textures.count, state->textures);
+    if (fitted_slots->textures.count > 0) {
+        ID3D11DeviceContext_PSGetShaderResources(context, fitted_slots->textures.first, fitted_slots->textures.count,
+                                                 state->textures);
     }
-    if (s->samplers.count > 0) {
-        ID3D11DeviceContext_PSGetSamplers(context, s->samplers.first, s->samplers.count, state->samplers);
+    if (fitted_slots->samplers.count > 0) {
+        ID3D11DeviceContext_PSGetSamplers(context, fitted_slots->samplers.first, fitted_slots->samplers.count,
+                                          state->samplers);
     }
     ID3D11DeviceContext_OMGetRenderTargets(context, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, state->targets,
                                            &state->depth_target);
@@ -84,7 +87,7 @@ static bool with_offsets(const WSModD3D11PassState* state) {
 /// was read with a size, then releases every reference and sets it to nullptr.
 void wsmod_d3d11_pass_state_restore(ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
                                     WSModD3D11PassState* state) {
-    const WSModD3D11PassSlots* s = &state->slots;
+    const WSModD3D11PassSlots* slots = &state->slots;
     ID3D11DeviceContext_IASetInputLayout(context, state->layout);
     ID3D11DeviceContext_IASetPrimitiveTopology(context, state->topology);
     ID3D11DeviceContext_VSSetShader(context, state->vertex, nullptr, 0);
@@ -94,20 +97,21 @@ void wsmod_d3d11_pass_state_restore(ID3D11DeviceContext* context, ID3D11DeviceCo
     ID3D11DeviceContext_PSSetShader(context, state->pixel, nullptr, 0);
     // the targets before the textures (see the header)
     wsmod_d3d11_set_targets(context, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, state->targets, state->depth_target);
-    if (s->textures.count > 0) {
-        ID3D11DeviceContext_PSSetShaderResources(context, s->textures.first, s->textures.count, state->textures);
+    if (slots->textures.count > 0) {
+        ID3D11DeviceContext_PSSetShaderResources(context, slots->textures.first, slots->textures.count,
+                                                 state->textures);
     }
-    if (s->samplers.count > 0) {
-        ID3D11DeviceContext_PSSetSamplers(context, s->samplers.first, s->samplers.count, state->samplers);
+    if (slots->samplers.count > 0) {
+        ID3D11DeviceContext_PSSetSamplers(context, slots->samplers.first, slots->samplers.count, state->samplers);
     }
-    if (s->constants.count > 0) {
+    if (slots->constants.count > 0) {
         if (context1 && with_offsets(state)) {
-            ID3D11DeviceContext1_PSSetConstantBuffers1(context1, s->constants.first, s->constants.count,
+            ID3D11DeviceContext1_PSSetConstantBuffers1(context1, slots->constants.first, slots->constants.count,
                                                        state->constants, state->constants_first,
                                                        state->constants_count);
         }
         else {
-            ID3D11DeviceContext_PSSetConstantBuffers(context, s->constants.first, s->constants.count,
+            ID3D11DeviceContext_PSSetConstantBuffers(context, slots->constants.first, slots->constants.count,
                                                      state->constants);
         }
     }

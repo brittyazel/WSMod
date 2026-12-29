@@ -20,9 +20,9 @@
 /// @param context  What came with the function.
 /// @param code     The code as it is, from its version token on; it need not be aligned.
 /// @param count    How many tokens it has.
-/// @param w        Receives the new code, all of it; the length in its second token is filled in afterward.
+/// @param writer   Receives the new code, all of it; the length in its second token is filled in afterward.
 /// @return False to leave the shader as it is.
-typedef bool WSModShaderRewrite(void* context, const uint8_t* code, size_t count, WSModShaderWriter* w);
+typedef bool WSModShaderRewrite(void* context, const uint8_t* code, size_t count, WSModShaderWriter* writer);
 
 /// Call to make a shader like another with its code (the SHDR chunk) written anew.
 ///

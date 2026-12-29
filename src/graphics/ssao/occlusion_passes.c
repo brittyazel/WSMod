@@ -161,38 +161,38 @@ static ID3D11BlendState* blend_for(const WSModOcclusionRun* run) {
 }
 
 /// ASSAO, if asked to work it out (the game's b0 is still bound then), then the last pass, with constants of its own.
-void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun* run) {
+void wsmod_occlusion_passes_run(ID3D11DeviceContext* context, const WSModOcclusionRun* run) {
     WSModD3D11PassState saved;
-    wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
+    wsmod_d3d11_pass_state_save(context, g_context1, &PASS_SLOTS, &saved);
 
     constexpr ID3D11ShaderResourceView* const none[4] = {nullptr, nullptr, nullptr, nullptr};
     const bool over_added_light = run->use == WSMOD_OCCLUSION_OVER_ADDED_LIGHT;
     constexpr FLOAT no_factor[4] = {};
     // the game's views in t0-t3 are unbound first; each pass then binds its target without a depth target (which
     // unbinds the game's, so its depth can be read) before its inputs
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 4, none);
     if (run->depth) {
         const WSModAssaoRun assao = {
                 .depth = run->depth, .normals = run->normals, .plants = run->plants, .out = g_res.finished_target,
             };
-        ID3D11DeviceContext_OMSetBlendState(c, g_res.opaque, no_factor, 0xffffffff);
-        wsmod_assao_run(c, &g_res.fullscreen, &assao);
+        ID3D11DeviceContext_OMSetBlendState(context, g_res.opaque, no_factor, 0xffffffff);
+        wsmod_assao_run(context, &g_res.fullscreen, &assao);
     }
 
     // the finished occlusion (t2) into its target, whose texture may be the normals'
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 0, 1, &g_res.settings);
-    wsmod_d3d11_set_targets(c, 1, &run->out, nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &g_res.finished_view);
+    wsmod_d3d11_fullscreen_bind(context, &g_res.fullscreen, g_res.width, g_res.height);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 0, 1, &g_res.settings);
+    wsmod_d3d11_set_targets(context, 1, &run->out, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(context, 2, 1, &g_res.finished_view);
     if (over_added_light) {
-        ID3D11DeviceContext_PSSetShaderResources(c, 1, 1, &run->before);
+        ID3D11DeviceContext_PSSetShaderResources(context, 1, 1, &run->before);
     }
-    ID3D11DeviceContext_OMSetBlendState(c, blend_for(run), no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetShader(c, over_added_light ? g_res.direct : g_res.apply, nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(c);
+    ID3D11DeviceContext_OMSetBlendState(context, blend_for(run), no_factor, 0xffffffff);
+    ID3D11DeviceContext_PSSetShader(context, over_added_light ? g_res.direct : g_res.apply, nullptr, 0);
+    wsmod_d3d11_fullscreen_draw(context);
 
-    ID3D11DeviceContext_PSSetShaderResources(c, 0, 4, none);
-    wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
+    ID3D11DeviceContext_PSSetShaderResources(context, 0, 4, none);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &saved);
 }
 
 /// Keeps what it is given.

@@ -20,11 +20,11 @@ static void halve(const uint8_t* from, const size_t side, const size_t channels,
     const size_t half = side / 2;
     for (size_t y = 0; y < half; y++) {
         for (size_t x = 0; x < half; x++) {
-            for (size_t c = 0; c < channels; c++) {
-                const uint8_t* corner = from + (2 * y * side + 2 * x) * channels + c;
+            for (size_t channel = 0; channel < channels; channel++) {
+                const uint8_t* corner = from + (2 * y * side + 2 * x) * channels + channel;
                 const uint32_t sum = corner[0] + corner[channels] + corner[side * channels] +
                     corner[(side + 1) * channels];
-                to[(y * half + x) * channels + c] = (uint8_t)((sum + 2) / 4);
+                to[(y * half + x) * channels + channel] = (uint8_t)((sum + 2) / 4);
             }
         }
     }

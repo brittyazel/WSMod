@@ -181,23 +181,24 @@ void wsmod_beam_passes_set_look(const WSModBeamLook* look) {
 }
 
 /// As the test says.
-bool wsmod_beam_passes_sees_map([[maybe_unused]] ID3D11DeviceContext* c) {
+bool wsmod_beam_passes_sees_map([[maybe_unused]] ID3D11DeviceContext* context) {
     return g_map;
 }
 
 /// Notes it.
-void wsmod_beam_passes_work_out([[maybe_unused]] ID3D11DeviceContext* c, const WSModBeamFrame* frame) {
+void wsmod_beam_passes_work_out([[maybe_unused]] ID3D11DeviceContext* context, const WSModBeamFrame* frame) {
     g_worked_out++;
     g_frame = *frame;
 }
 
 /// Notes it.
-void wsmod_beam_passes_add([[maybe_unused]] ID3D11DeviceContext* c, [[maybe_unused]] ID3D11ShaderResourceView* light) {
+void wsmod_beam_passes_add([[maybe_unused]] ID3D11DeviceContext* context,
+                           [[maybe_unused]] ID3D11ShaderResourceView* light) {
     g_added++;
 }
 
 /// Nothing is left to do.
-void wsmod_beam_passes_frame_end([[maybe_unused]] ID3D11DeviceContext* c) {}
+void wsmod_beam_passes_frame_end([[maybe_unused]] ID3D11DeviceContext* context) {}
 
 /// Binds no light.
 static void STDMETHODCALLTYPE get_textures([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] UINT first,

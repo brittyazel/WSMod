@@ -23,8 +23,8 @@ WSModSeen wsmod_seen_from(const uint8_t* scene) {
     memcpy(seen.eye, scene + WSMOD_SCENE_VIEW_AXES + 3 * sizeof columns[0], sizeof seen.eye);
     static const size_t ROWS[3] = {0, 1, 3};
     for (size_t i = 0; i < 3; i++) {
-        for (size_t c = 0; c < 3; c++) {
-            seen.to_clip[i][c] = columns[c][ROWS[i]];
+        for (size_t axis = 0; axis < 3; axis++) {
+            seen.to_clip[i][axis] = columns[axis][ROWS[i]];
         }
     }
     seen.depth[0] = projection[2][2] * projection[2][3];
@@ -34,11 +34,11 @@ WSModSeen wsmod_seen_from(const uint8_t* scene) {
 
 /// Two directions along each other.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return Their product.
-static float dot(const float a[3], const float b[3]) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+static float dot(const float first[3], const float second[3]) {
+    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
 }
 
 /// What is seen at x, y is, for each meter along the view, forward, x across, and y up from the camera; then on by how
@@ -50,13 +50,13 @@ bool wsmod_view_motion(const WSModSeen* now, const WSModSeen* before, float rows
         if (!(squared > 1e-6f) || !isfinite(squared)) {
             return false;
         }
-        for (size_t c = 0; c < 3; c++) {
-            ways[i][c] = now->to_clip[i][c] / squared; // the three stand at right angles to each other
+        for (size_t axis = 0; axis < 3; axis++) {
+            ways[i][axis] = now->to_clip[i][axis] / squared; // the three stand at right angles to each other
         }
     }
     float moved[3];
-    for (size_t c = 0; c < 3; c++) {
-        moved[c] = now->eye[c] - before->eye[c];
+    for (size_t axis = 0; axis < 3; axis++) {
+        moved[axis] = now->eye[axis] - before->eye[axis];
     }
     if (!(dot(moved, moved) < JUMP_M * JUMP_M)) {
         return false;

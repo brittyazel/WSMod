@@ -130,8 +130,8 @@ int wsmod_d3d11_readback_map(WSModD3D11Readback* readback, ID3D11DeviceContext* 
     if (!readback) {
         return WSMOD_D3D11_READBACK_NONE;
     }
-    for (size_t n = 0; n < readback->count; n++) {
-        const size_t index = (readback->next + n) % readback->count;
+    for (size_t tries = 0; tries < readback->count; tries++) {
+        const size_t index = (readback->next + tries) % readback->count;
         Slot* slot = &readback->slots[index];
         if (!slot->pending) {
             continue;

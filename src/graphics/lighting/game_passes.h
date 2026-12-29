@@ -42,23 +42,24 @@ void wsmod_game_passes_device_made(ID3D11Device* device, const WSModLightingOpti
 
 /// Call once a frame, at the last color pass: has the shaders go by these from there on.
 ///
-/// @param c        The game's immediate context.
+/// @param context  The game's immediate context.
 /// @param options  The settings.
 /// @param day      How much of a day it is, 0 to 1.
-void wsmod_game_passes_set(ID3D11DeviceContext* c, const WSModLightingOptions* options, float day);
+void wsmod_game_passes_set(ID3D11DeviceContext* context, const WSModLightingOptions* options, float day);
 
 /// Call before a draw to learn which of the passes it is.
 ///
-/// @param c  The game's immediate context.
+/// @param context  The game's immediate context.
 /// @return It; WSMOD_PASSES for another, and for one that reads a light that is not 16-bit float (a portrait's).
-[[nodiscard]] WSModGamePass wsmod_game_passes_drawn(ID3D11DeviceContext* c);
+[[nodiscard]] WSModGamePass wsmod_game_passes_drawn(ID3D11DeviceContext* context);
 
 /// Call to draw it with our shader: binds its constants.
 ///
-/// @param c         The game's immediate context.
+/// @param context   The game's immediate context.
 /// @param pass      Which it is, not WSMOD_PASSES.
 /// @param original  Have it give the game's own picture: light, bloom, and colors cut off at white.
 /// @return Our shader, or nullptr for the game's: ours could not be made.
-[[nodiscard]] ID3D11PixelShader* wsmod_game_passes_shader(ID3D11DeviceContext* c, WSModGamePass pass, bool original);
+[[nodiscard]] ID3D11PixelShader* wsmod_game_passes_shader(ID3D11DeviceContext* context, WSModGamePass pass,
+                                                          bool original);
 
 #endif

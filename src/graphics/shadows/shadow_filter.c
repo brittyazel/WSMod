@@ -202,10 +202,11 @@ static bool sampler_fits(ID3D11SamplerState* game) {
     g_res.game_sampler = game;
     D3D11_SAMPLER_DESC desc;
     ID3D11SamplerState_GetDesc(game, &desc);
-    const D3D11_COMPARISON_FUNC f = desc.ComparisonFunc;
-    g_res.sampler_fits = f == D3D11_COMPARISON_LESS || f == D3D11_COMPARISON_LESS_EQUAL;
+    const D3D11_COMPARISON_FUNC comparison = desc.ComparisonFunc;
+    g_res.sampler_fits = comparison == D3D11_COMPARISON_LESS || comparison == D3D11_COMPARISON_LESS_EQUAL;
     wsmod_log("shadows: the game's shadow sampler: filter 0x%x, comparison %d, address %d/%d, border %.2f%s",
-              (unsigned)desc.Filter, (int)f, (int)desc.AddressU, (int)desc.AddressV, (double)desc.BorderColor[0],
+              (unsigned)desc.Filter, (int)comparison, (int)desc.AddressU, (int)desc.AddressV,
+              (double)desc.BorderColor[0],
               g_res.sampler_fits ? "" : "; that is not the way this knows, and the game's filter stays");
     return g_res.sampler_fits;
 }
@@ -225,17 +226,17 @@ static const WSModD3D11PassSlots PASS_SLOTS = {
 /// The filter's passes, as needed: the shadow (from the lighting's own cb0, cb1, t2, t3, and t9, still bound), then
 /// that put into the G-buffer's copy. The pipeline's state is put back, but for t2, which is the game's.
 ///
-/// @param c        The immediate context.
+/// @param context  The immediate context.
 /// @param maps     The maps of what is around the player.
 /// @param gbuffer  The G-buffer, its copy without a shadow if one has to be put in.
-static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps,
+static void run_passes(ID3D11DeviceContext* context, const WSModShadowFilterMaps* maps,
                        const WSModLightingGbuffer* gbuffer) {
     WSModD3D11PassState saved;
-    wsmod_d3d11_pass_state_save(c, g_context1, &PASS_SLOTS, &saved);
+    wsmod_d3d11_pass_state_save(context, g_context1, &PASS_SLOTS, &saved);
     constexpr FLOAT no_factor[4] = {};
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
-    ID3D11DeviceContext_PSSetShaderResources(c, 2, 1, &gbuffer->game); // ssao may have given the draw the copy
-    ID3D11DeviceContext_PSSetConstantBuffers(c, 2, 1, &g_res.settings);
+    wsmod_d3d11_fullscreen_bind(context, &g_res.fullscreen, g_res.width, g_res.height);
+    ID3D11DeviceContext_PSSetShaderResources(context, 2, 1, &gbuffer->game); // ssao may have given the draw the copy
+    ID3D11DeviceContext_PSSetConstantBuffers(context, 2, 1, &g_res.settings);
     FilterSettings values = g_res.values;
     values.characters = maps->characters.view ? 1.0f : 0.0f;
     values.scenery = maps->scenery.view ? 1.0f : 0.0f;
@@ -248,16 +249,17 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
     values.scenery_sunk_m = maps->scenery.sunk_m;
     if (!g_res.values_set || memcmp(&values, &g_res.values, sizeof values) != 0) {
         g_res.values = values;
-        ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.settings, 0, nullptr, &g_res.values, 0, 0);
+        ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_res.settings, 0, nullptr, &g_res.values, 0,
+                                              0);
         g_res.values_set = true;
     }
     if (!g_res.shadow_fresh) {
-        const int timing = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_FILTER);
-        ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
+        const int timing = wsmod_shadow_cost_begin(context, WSMOD_SHADOW_COST_FILTER);
+        ID3D11DeviceContext_OMSetBlendState(context, nullptr, no_factor, 0xffffffff);
         ID3D11ShaderResourceView* const none = nullptr;
-        ID3D11DeviceContext_PSSetSamplers(c, 10, 1, &g_res.plain);
+        ID3D11DeviceContext_PSSetSamplers(context, 10, 1, &g_res.plain);
         ID3D11ShaderResourceView* const views[2] = {maps->characters.view, maps->scenery.view};
-        ID3D11DeviceContext_PSSetShaderResources(c, 11, 2, views);
+        ID3D11DeviceContext_PSSetShaderResources(context, 11, 2, views);
         // which blocks are wholly lit or shaded, then that carried on where a penumbra is wide, then the filter for the
         // rest: each reads the one before as t13
         const UINT blocks_wide = (g_res.width + WSMOD_SHADOW_BLOCK - 1) / WSMOD_SHADOW_BLOCK;
@@ -268,43 +270,43 @@ static void run_passes(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps
         ID3D11ShaderResourceView* const before[3] = {nullptr, g_res.block_view[0], g_res.block_view[1]};
         ID3D11PixelShader* const shaders[3] = {g_res.blocks, g_res.settle, g_res.filter};
         for (int i = 0; i < 3; i++) {
-            ID3D11DeviceContext_PSSetShaderResources(c, 13, 1, &none);
-            wsmod_d3d11_set_targets(c, 1, &targets[i], nullptr);
-            wsmod_d3d11_fullscreen_size(c, i < 2 ? blocks_wide : g_res.width, i < 2 ? blocks_high : g_res.height);
-            ID3D11DeviceContext_PSSetShaderResources(c, 13, 1, &before[i]);
-            ID3D11DeviceContext_PSSetShader(c, shaders[i], nullptr, 0);
-            wsmod_d3d11_fullscreen_draw(c);
+            ID3D11DeviceContext_PSSetShaderResources(context, 13, 1, &none);
+            wsmod_d3d11_set_targets(context, 1, &targets[i], nullptr);
+            wsmod_d3d11_fullscreen_size(context, i < 2 ? blocks_wide : g_res.width, i < 2 ? blocks_high : g_res.height);
+            ID3D11DeviceContext_PSSetShaderResources(context, 13, 1, &before[i]);
+            ID3D11DeviceContext_PSSetShader(context, shaders[i], nullptr, 0);
+            wsmod_d3d11_fullscreen_draw(context);
         }
         g_res.shadow_fresh = true;
-        wsmod_shadow_cost_end(c, timing);
+        wsmod_shadow_cost_end(context, timing);
     }
     if (g_res.in_version != gbuffer->version) {
-        const int timing = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_COPY);
-        wsmod_d3d11_set_targets(c, 1, &gbuffer->copy, nullptr);
-        ID3D11DeviceContext_OMSetBlendState(c, g_res.put_in, no_factor, 0xffffffff);
-        ID3D11DeviceContext_PSSetShaderResources(c, 10, 1, &g_res.shadow_view);
-        ID3D11DeviceContext_PSSetShader(c, g_res.compose, nullptr, 0);
-        wsmod_d3d11_fullscreen_draw(c);
+        const int timing = wsmod_shadow_cost_begin(context, WSMOD_SHADOW_COST_COPY);
+        wsmod_d3d11_set_targets(context, 1, &gbuffer->copy, nullptr);
+        ID3D11DeviceContext_OMSetBlendState(context, g_res.put_in, no_factor, 0xffffffff);
+        ID3D11DeviceContext_PSSetShaderResources(context, 10, 1, &g_res.shadow_view);
+        ID3D11DeviceContext_PSSetShader(context, g_res.compose, nullptr, 0);
+        wsmod_d3d11_fullscreen_draw(context);
         g_res.in_version = gbuffer->version;
-        wsmod_shadow_cost_end(c, timing);
+        wsmod_shadow_cost_end(context, timing);
     }
-    wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &saved);
 }
 
 /// Works the shadow out if it is not fresh, puts it into the G-buffer's copy if it is not in there, and binds that.
-bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMaps* maps) {
+bool wsmod_shadow_filter_draw(ID3D11DeviceContext* context, const WSModShadowFilterMaps* maps) {
     if (!make_objects()) {
         return false;
     }
-    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(c, nullptr);
+    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(context, nullptr);
     ID3D11ShaderResourceView* map = nullptr;
     ID3D11SamplerState* sampler = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 9, 1, &map);
-    ID3D11DeviceContext_PSGetSamplers(c, 9, 1, &sampler);
+    ID3D11DeviceContext_PSGetShaderResources(context, 9, 1, &map);
+    ID3D11DeviceContext_PSGetSamplers(context, 9, 1, &sampler);
     WSModLightingGbuffer gbuffer;
-    const bool filtered = depth && map && sampler && wsmod_lighting_gbuffer_open(c, &gbuffer) &&
-        wsmod_lighting_draw_covers(c, gbuffer.width, gbuffer.height) && have_textures(gbuffer.width, gbuffer.height) &&
-        sampler_fits(sampler);
+    const bool filtered = depth && map && sampler && wsmod_lighting_gbuffer_open(context, &gbuffer) &&
+        wsmod_lighting_draw_covers(context, gbuffer.width, gbuffer.height) &&
+        have_textures(gbuffer.width, gbuffer.height) && sampler_fits(sampler);
     if (filtered) {
         if (!wsmod_d3d11_view_is_of((ID3D11View*)depth, g_res.depth) || gbuffer.changes != g_res.worked_out_from) {
             ID3D11Resource* resource = nullptr;
@@ -315,10 +317,10 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMap
             g_res.shadow_fresh = false;
         }
         if (!g_res.shadow_fresh && g_res.in_version == gbuffer.version) {
-            wsmod_lighting_gbuffer_renew(c, true, &gbuffer); // the shadow in there is the one to be replaced
+            wsmod_lighting_gbuffer_renew(context, true, &gbuffer); // the shadow in there is the one to be replaced
         }
-        run_passes(c, maps, &gbuffer);
-        wsmod_lighting_gbuffer_bind(c);
+        run_passes(context, maps, &gbuffer);
+        wsmod_lighting_gbuffer_bind(context);
         g_worked_ms = GetTickCount64();
         if (!g_said_filter) {
             g_said_filter = true;
@@ -353,14 +355,14 @@ static ID3D11DepthStencilState* g_last_depth_state; // the last state looked at,
 static bool g_last_depth_writes;
 
 /// The shadow is lost if the draw writes the scene's depth. (One into the G-buffer: WSModLightingGbuffer's changes.)
-void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* c) {
+void wsmod_shadow_filter_draw_seen(ID3D11DeviceContext* context) {
     if (!g_res.shadow_fresh || !g_res.depth_target) {
         return;
     }
     bool writes = true; // the default state writes depth
     ID3D11DepthStencilState* state = nullptr;
     UINT stencil_ref = 0;
-    ID3D11DeviceContext_OMGetDepthStencilState(c, &state, &stencil_ref);
+    ID3D11DeviceContext_OMGetDepthStencilState(context, &state, &stencil_ref);
     if (state && state == g_last_depth_state) {
         writes = g_last_depth_writes;
         ID3D11DepthStencilState_Release(state);

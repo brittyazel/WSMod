@@ -277,8 +277,8 @@ static void test_bones() {
     CHECK(read(g_size, &shape));
     static const float at[4][3] = {{11.0f, -0.5f, 0.0f}, {9.0f, 0.0f, 0.0f}, {10.0f, 9.0f, -2.0f}, {5.5f, 12.5f, 5.0f}};
     for (size_t i = 0; i < 4; i++) {
-        for (size_t c = 0; c < 3; c++) {
-            CHECK(near(shape.points[i].place[c], at[i][c], 0.001f));
+        for (size_t axis = 0; axis < 3; axis++) {
+            CHECK(near(shape.points[i].place[axis], at[i][axis], 0.001f));
         }
     }
     CHECK(near(shape.high, 12.5f, 0.001f));

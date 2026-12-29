@@ -54,18 +54,18 @@ static bool is_key(const char* const* keys, const char* text, const size_t lengt
 /// @return The key's length, or 0 if the line shows no key.
 static size_t key_line(const char* line, const char** key) {
     const char* at = !strncmp(line, "# ", 2) ? line + 2 : line;
-    size_t n = 0;
-    while ((at[n] >= 'a' && at[n] <= 'z') || (at[n] >= '0' && at[n] <= '9') || at[n] == '_') {
-        n++;
+    size_t length = 0;
+    while ((at[length] >= 'a' && at[length] <= 'z') || (at[length] >= '0' && at[length] <= '9') || at[length] == '_') {
+        length++;
     }
-    if (n == 0 || strncmp(at + n, " =", 2) != 0) {
+    if (length == 0 || strncmp(at + length, " =", 2) != 0) {
         return 0;
     }
-    if ((n == 3 && !strncmp(at, "yes", 3)) || (n == 2 && !strncmp(at, "no", 2))) {
+    if ((length == 3 && !strncmp(at, "yes", 3)) || (length == 2 && !strncmp(at, "no", 2))) {
         return 0; // help text such as "# yes = log ...", not a key
     }
     *key = at;
-    return n;
+    return length;
 }
 
 /// Checks every key against the default text's "key =" lines, then reads an empty section and the default text and
@@ -77,8 +77,8 @@ void check_options(const char* name, const char* const* keys, const char* text, 
         bool shown = false;
         for (const char* line = text; *line; line = strchr(line, '\n') + 1) {
             const char* found = nullptr;
-            const size_t n = key_line(line, &found);
-            shown |= n == strlen(*key) && !strncmp(found, *key, n);
+            const size_t length = key_line(line, &found);
+            shown |= length == strlen(*key) && !strncmp(found, *key, length);
         }
         if (!shown) {
             printf("FAIL %s: key %s is not shown in the default text\n", name, *key);
@@ -87,13 +87,13 @@ void check_options(const char* name, const char* const* keys, const char* text, 
     }
     for (const char* line = text; *line; line = strchr(line, '\n') + 1) {
         const char* found = nullptr;
-        const size_t n = key_line(line, &found);
-        if (n && !is_key(keys, found, n)) {
-            printf("FAIL %s: the default text shows \"%.*s\", which is not a key\n", name, (int)n, found);
+        const size_t length = key_line(line, &found);
+        if (length && !is_key(keys, found, length)) {
+            printf("FAIL %s: the default text shows \"%.*s\", which is not a key\n", name, (int)length, found);
             failures++;
         }
-        if (n && line[0] == '#') {
-            printf("FAIL %s: the default text has %.*s commented out\n", name, (int)n, found);
+        if (length && line[0] == '#') {
+            printf("FAIL %s: the default text has %.*s commented out\n", name, (int)length, found);
             failures++;
         }
     }
@@ -118,13 +118,13 @@ void check_options(const char* name, const char* const* keys, const char* text, 
 /// settings.ini text.
 void check_split(const char* name, const char* settings_text, const char* diagnostics_text) {
     const char* const texts[2] = {settings_text, diagnostics_text};
-    for (int t = 0; t < 2; t++) {
-        for (const char* line = texts[t]; *line; line = strchr(line, '\n') + 1) {
+    for (int text_index = 0; text_index < 2; text_index++) {
+        for (const char* line = texts[text_index]; *line; line = strchr(line, '\n') + 1) {
             const char* found = nullptr;
-            const size_t n = key_line(line, &found);
-            const bool debug = n > 6 && !strncmp(found, "debug_", 6);
-            if (n && debug != (t == 1)) {
-                printf("FAIL %s: %.*s belongs in %s\n", name, (int)n, found,
+            const size_t length = key_line(line, &found);
+            const bool debug = length > 6 && !strncmp(found, "debug_", 6);
+            if (length && debug != (text_index == 1)) {
+                printf("FAIL %s: %.*s belongs in %s\n", name, (int)length, found,
                        debug ? "diagnostics.ini" : "settings.ini");
                 failures++;
             }

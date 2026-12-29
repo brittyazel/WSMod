@@ -27,8 +27,8 @@ bool wsmod_files_install_path(const char* relative, char* out, const size_t out_
     if (!wsmod_game_image_directory(folder, sizeof folder)) {
         return false;
     }
-    const int n = snprintf(out, out_size, "%s\\%s", folder, relative);
-    return n > 0 && (size_t)n < out_size;
+    const int written = snprintf(out, out_size, "%s\\%s", folder, relative);
+    return written > 0 && (size_t)written < out_size;
 }
 
 /// Enumerates the folder with FindFirstFile and copies the names of the plain files, skipping folders.
@@ -37,8 +37,8 @@ size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[W
     WIN32_FIND_DATAA found;
     size_t count = 0;
 
-    const int n = snprintf(search, sizeof search, "%s\\%s", folder, pattern);
-    if (n < 0 || (size_t)n >= sizeof search) {
+    const int written = snprintf(search, sizeof search, "%s\\%s", folder, pattern);
+    if (written < 0 || (size_t)written >= sizeof search) {
         return 0;
     }
     HANDLE find = FindFirstFileA(search, &found);

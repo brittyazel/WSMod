@@ -38,9 +38,9 @@ void wsmod_last_frame_device_made(ID3D11Device* device, ID3D11DeviceContext1* co
 
 /// Call once a frame to mix it with the one that was mixed last. What the game has bound is put back.
 ///
-/// @param c    The immediate context.
-/// @param mix  With what.
+/// @param context  The immediate context.
+/// @param mix      With what.
 /// @return The picture, which is kept for the next frame; nullptr if something could not be made (logged once).
-[[nodiscard]] ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* c, const WSModFrameMix* mix);
+[[nodiscard]] ID3D11ShaderResourceView* wsmod_last_frame_mix(ID3D11DeviceContext* context, const WSModFrameMix* mix);
 
 #endif

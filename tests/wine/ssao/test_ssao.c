@@ -117,7 +117,7 @@ void wsmod_d3d11_view_size(ID3D11View* view, UINT* width, UINT* height) {
 }
 
 /// What the draw reads, with a reference.
-ID3D11ShaderResourceView* wsmod_lighting_draw_depth([[maybe_unused]] ID3D11DeviceContext* c,
+ID3D11ShaderResourceView* wsmod_lighting_draw_depth([[maybe_unused]] ID3D11DeviceContext* context,
                                                     D3D11_TEXTURE2D_DESC* desc) {
     if (g_read_depth) {
         g_read_depth->references++;
@@ -140,7 +140,7 @@ void wsmod_lighting_gbuffer_first(WSModLightingGbufferPutAgain* put_again) {
 }
 
 /// The copy, made if the game has drawn into its normals since, or in another frame.
-bool wsmod_lighting_gbuffer_open([[maybe_unused]] ID3D11DeviceContext* c, WSModLightingGbuffer* gbuffer) {
+bool wsmod_lighting_gbuffer_open([[maybe_unused]] ID3D11DeviceContext* context, WSModLightingGbuffer* gbuffer) {
     if (g_copied != g_changes) {
         g_copied = g_changes;
         g_version++;
@@ -154,7 +154,7 @@ bool wsmod_lighting_gbuffer_open([[maybe_unused]] ID3D11DeviceContext* c, WSModL
 }
 
 /// Made again.
-void wsmod_lighting_gbuffer_renew([[maybe_unused]] ID3D11DeviceContext* c, const bool put_again,
+void wsmod_lighting_gbuffer_renew([[maybe_unused]] ID3D11DeviceContext* context, const bool put_again,
                                   WSModLightingGbuffer* gbuffer) {
     CHECK(!put_again); // it is the one that is put in again itself
     did('R');
@@ -163,7 +163,7 @@ void wsmod_lighting_gbuffer_renew([[maybe_unused]] ID3D11DeviceContext* c, const
 }
 
 /// Notes it.
-void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* c) {
+void wsmod_lighting_gbuffer_bind([[maybe_unused]] ID3D11DeviceContext* context) {
     did('b');
 }
 
@@ -186,7 +186,7 @@ bool wsmod_occlusion_passes_broken() {
 }
 
 /// Notes which.
-void wsmod_occlusion_passes_run([[maybe_unused]] ID3D11DeviceContext* c, const WSModOcclusionRun* run) {
+void wsmod_occlusion_passes_run([[maybe_unused]] ID3D11DeviceContext* context, const WSModOcclusionRun* run) {
     switch (run->use) {
     case WSMOD_OCCLUSION_INTO_ALPHA:
         CHECK(run->out == (ID3D11RenderTargetView*)&g_copy);
@@ -209,7 +209,8 @@ void wsmod_occlusion_passes_run([[maybe_unused]] ID3D11DeviceContext* c, const W
 void wsmod_lit_copy_device_made([[maybe_unused]] ID3D11Device* device) {}
 
 /// Notes it.
-ID3D11ShaderResourceView* wsmod_lit_copy_take([[maybe_unused]] ID3D11DeviceContext* c, ID3D11RenderTargetView* lit) {
+ID3D11ShaderResourceView* wsmod_lit_copy_take([[maybe_unused]] ID3D11DeviceContext* context,
+                                              ID3D11RenderTargetView* lit) {
     CHECK(lit == (ID3D11RenderTargetView*)g_target);
     if (g_no_copy) {
         return nullptr;

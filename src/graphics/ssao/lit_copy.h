@@ -22,10 +22,10 @@ void wsmod_lit_copy_device_made(ID3D11Device* device);
 /// Call before a round's light to copy its lit image as it is now. The copy's texture is made again only when the
 /// image's size or format changes (the scene's and the clutter's are alike, so they share it).
 ///
-/// @param c    The game's immediate context.
-/// @param lit  The lit image's target.
+/// @param context  The game's immediate context.
+/// @param lit      The lit image's target.
 /// @return A view on the copy, this module's and good until the next call; nullptr if it cannot be copied (logged
 ///         once).
-[[nodiscard]] ID3D11ShaderResourceView* wsmod_lit_copy_take(ID3D11DeviceContext* c, ID3D11RenderTargetView* lit);
+[[nodiscard]] ID3D11ShaderResourceView* wsmod_lit_copy_take(ID3D11DeviceContext* context, ID3D11RenderTargetView* lit);
 
 #endif

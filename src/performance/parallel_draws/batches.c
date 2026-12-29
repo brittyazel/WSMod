@@ -131,9 +131,10 @@ void* const* wsmod_batches_items(const WSModBatch* batch) {
 
 /// With the game's own draw.
 void wsmod_batches_draw(const size_t index, const size_t drawn_before) {
-    const WSModBatch* b = &g_batches[index];
-    void* previous = index > 0 && drawn_before == index - 1 ? b->previous : nullptr;
-    (void)g_real_batch_draws[b->kind](b->handler, b->pass, b->mask, &g_items[b->first_item], b->count, previous);
+    const WSModBatch* batch = &g_batches[index];
+    void* previous = index > 0 && drawn_before == index - 1 ? batch->previous : nullptr;
+    (void)g_real_batch_draws[batch->kind](batch->handler, batch->pass, batch->mask, &g_items[batch->first_item],
+                                          batch->count, previous);
 }
 
 /// A handler's draw while a pass is noted on this thread: notes the batch (copying its items, as the runner reuses

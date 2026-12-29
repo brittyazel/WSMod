@@ -69,8 +69,8 @@ void wsmod_occlusion_passes_device_made(ID3D11Device* device, ID3D11DeviceContex
 
 /// Call, once ready, to run them.
 ///
-/// @param c    The game's immediate context.
-/// @param run  What to do.
-void wsmod_occlusion_passes_run(ID3D11DeviceContext* c, const WSModOcclusionRun* run);
+/// @param context  The game's immediate context.
+/// @param run      What to do.
+void wsmod_occlusion_passes_run(ID3D11DeviceContext* context, const WSModOcclusionRun* run);
 
 #endif

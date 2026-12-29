@@ -33,9 +33,9 @@ typedef struct {
 
 /// Puts a feature's part into the copy again.
 ///
-/// @param c        The immediate context.
+/// @param context  The immediate context.
 /// @param gbuffer  The copy, just made again.
-typedef void WSModLightingGbufferPutAgain(ID3D11DeviceContext* c, const WSModLightingGbuffer* gbuffer);
+typedef void WSModLightingGbufferPutAgain(ID3D11DeviceContext* context, const WSModLightingGbuffer* gbuffer);
 
 /// Call from a feature's apply, before it listens itself. The first call has the module listen.
 ///
@@ -50,22 +50,22 @@ void wsmod_lighting_gbuffer_first(WSModLightingGbufferPutAgain* put_again);
 
 /// Call at a lighting draw, before anything is put in: the copy is made if it does not hold the game's texture as it is.
 ///
-/// @param c        The immediate context, at that draw.
+/// @param context  The immediate context, at that draw.
 /// @param gbuffer  Receives the two.
 /// @return False if the draw has no t2, or it cannot be copied (logged once).
-[[nodiscard]] bool wsmod_lighting_gbuffer_open(ID3D11DeviceContext* c, WSModLightingGbuffer* gbuffer);
+[[nodiscard]] bool wsmod_lighting_gbuffer_open(ID3D11DeviceContext* context, WSModLightingGbuffer* gbuffer);
 
 /// Call after that to have the copy made again though the game's texture is as it was: what is in there cannot be
 /// changed, only put into a new one.
 ///
-/// @param c          The immediate context.
+/// @param context    The immediate context.
 /// @param put_again  Whether the first feature's part is put in too.
 /// @param gbuffer    What wsmod_lighting_gbuffer_open gave; its version changes.
-void wsmod_lighting_gbuffer_renew(ID3D11DeviceContext* c, bool put_again, WSModLightingGbuffer* gbuffer);
+void wsmod_lighting_gbuffer_renew(ID3D11DeviceContext* context, bool put_again, WSModLightingGbuffer* gbuffer);
 
 /// Call, once everything of the feature's is in, to give the draw the copy as its t2. The game's goes back after it.
 ///
-/// @param c  The immediate context, at that draw.
-void wsmod_lighting_gbuffer_bind(ID3D11DeviceContext* c);
+/// @param context  The immediate context, at that draw.
+void wsmod_lighting_gbuffer_bind(ID3D11DeviceContext* context);
 
 #endif

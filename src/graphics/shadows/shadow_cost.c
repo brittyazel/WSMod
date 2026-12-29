@@ -45,8 +45,8 @@ void wsmod_shadow_cost_device_made(ID3D11Device* device) {
 }
 
 /// Notes the slot's kind.
-int wsmod_shadow_cost_begin(ID3D11DeviceContext* c, const WSModShadowCostKind kind) {
-    const int slot = wsmod_gpu_timer_begin(g_timer, c);
+int wsmod_shadow_cost_begin(ID3D11DeviceContext* context, const WSModShadowCostKind kind) {
+    const int slot = wsmod_gpu_timer_begin(g_timer, context);
     if (slot != WSMOD_GPU_TIMER_NONE) {
         g_kinds[slot] = kind;
     }
@@ -54,8 +54,8 @@ int wsmod_shadow_cost_begin(ID3D11DeviceContext* c, const WSModShadowCostKind ki
 }
 
 /// Ends the timer's slot.
-void wsmod_shadow_cost_end(ID3D11DeviceContext* c, const int slot) {
-    wsmod_gpu_timer_end(g_timer, c, slot);
+void wsmod_shadow_cost_end(ID3D11DeviceContext* context, const int slot) {
+    wsmod_gpu_timer_end(g_timer, context, slot);
 }
 
 /// wsmod_gpu_timer_collect's callback for a timing the GPU has finished: added to its kind's total, longest, and count.
@@ -72,9 +72,9 @@ static void timed(const int slot, const double ms, [[maybe_unused]] void* user) 
 
 /// Takes the timings that have reached the CPU, and every WSMOD_LOG_INTERVAL_MS logs them per frame.
 ///
-/// @param c  The immediate context.
-static void collect(ID3D11DeviceContext* c) {
-    wsmod_gpu_timer_collect(g_timer, c, timed, nullptr);
+/// @param context  The immediate context.
+static void collect(ID3D11DeviceContext* context) {
+    wsmod_gpu_timer_collect(g_timer, context, timed, nullptr);
     uint64_t elapsed_ms = 0;
     if (!wsmod_interval_due(&g_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {
         return;
@@ -84,14 +84,14 @@ static void collect(ID3D11DeviceContext* c) {
         int used = snprintf(line, sizeof line, "shadows: GPU time per frame over %u frames (%.0f a second):",
                             g_frames, g_frames * 1000.0 / (double)elapsed_ms);
         for (int k = 0; k < WSMOD_SHADOW_COST_KINDS && used > 0 && (size_t)used < sizeof line; k++) {
-            const unsigned n = g_count[k];
+            const unsigned count = g_count[k];
             // the frame's own: its average; the rest may run several times a frame (or not at all): their total over
             // the frames
             const double per_frame = k == WSMOD_SHADOW_COST_FRAME
-                                         ? (n ? g_total_ms[k] / n : 0.0)
+                                         ? (count ? g_total_ms[k] / count : 0.0)
                                          : g_total_ms[k] / g_frames;
             used += snprintf(line + used, sizeof line - (size_t)used, "%s %s %.3f ms (%u timed, longest %.3f)",
-                             k ? ";" : "", COST_NAMES[k], per_frame, n, g_max_ms[k]);
+                             k ? ";" : "", COST_NAMES[k], per_frame, count, g_max_ms[k]);
         }
         wsmod_log("%s", line);
     }
@@ -102,13 +102,13 @@ static void collect(ID3D11DeviceContext* c) {
 }
 
 /// The first binding since a lighting draw: a new shadow pass.
-void wsmod_shadow_cost_map_bound(ID3D11DeviceContext* c) {
+void wsmod_shadow_cost_map_bound(ID3D11DeviceContext* context) {
     if (!g_on || !g_lit) {
         return;
     }
     g_lit = false;
     if (g_map_slot == WSMOD_GPU_TIMER_NONE) {
-        g_map_slot = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_MAP);
+        g_map_slot = wsmod_shadow_cost_begin(context, WSMOD_SHADOW_COST_MAP);
     }
 }
 
@@ -125,16 +125,16 @@ void wsmod_shadow_cost_frame_end() {
 /// At each frame's first draw: collects (in every frame, or the frames without a shadow map, as at the login screen,
 /// would leave every slot waiting and nothing would be timed again), then times the frame from there to the next one's.
 /// Ends the shadow pass's timing at the first draw not into the map.
-void wsmod_shadow_cost_draw_seen(ID3D11DeviceContext* c, const bool into_map) {
+void wsmod_shadow_cost_draw_seen(ID3D11DeviceContext* context, const bool into_map) {
     if (g_on && g_new_frame) {
         g_new_frame = false;
-        wsmod_shadow_cost_end(c, g_frame_slot);
-        collect(c);
+        wsmod_shadow_cost_end(context, g_frame_slot);
+        collect(context);
         g_frames++;
-        g_frame_slot = wsmod_shadow_cost_begin(c, WSMOD_SHADOW_COST_FRAME);
+        g_frame_slot = wsmod_shadow_cost_begin(context, WSMOD_SHADOW_COST_FRAME);
     }
     if (g_on && g_map_slot != WSMOD_GPU_TIMER_NONE && !into_map) {
-        wsmod_shadow_cost_end(c, g_map_slot);
+        wsmod_shadow_cost_end(context, g_map_slot);
         g_map_slot = WSMOD_GPU_TIMER_NONE;
     }
 }

@@ -182,13 +182,13 @@ void wsmod_near_maps_games_viewport(const D3D11_VIEWPORT* game) {
     if (!of_the_map) {
         return;
     }
-    const float u = game->TopLeftX / game->Width;
-    const float v = game->TopLeftY / game->Height;
-    if (u == g_drawn_at[0] && v == g_drawn_at[1]) {
+    const float at_u = game->TopLeftX / game->Width;
+    const float at_v = game->TopLeftY / game->Height;
+    if (at_u == g_drawn_at[0] && at_v == g_drawn_at[1]) {
         return;
     }
-    g_drawn_at[0] = u;
-    g_drawn_at[1] = v;
+    g_drawn_at[0] = at_u;
+    g_drawn_at[1] = at_v;
     wsmod_log("shadows: the game draws its shadow map %.2f, %.2f texels in, of %.0f; our maps' lookups allow "
               "for it", (double)game->TopLeftX, (double)game->TopLeftY, (double)game->Width);
 }

@@ -38,21 +38,22 @@ void wsmod_near_draws_device_made(ID3D11Device* device, ID3D11DeviceContext* imm
 /// Remembers the targets bound now as the game's, in place of those remembered before, and binds the map being
 /// drawn.
 ///
-/// @param c  The immediate context.
-static void take_targets(ID3D11DeviceContext* c) {
+/// @param context  The immediate context.
+static void take_targets(ID3D11DeviceContext* context) {
     for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
         WSMOD_RELEASE_CLEAR(g_game_targets[i]);
     }
     WSMOD_RELEASE_CLEAR(g_game_depth);
-    ID3D11DeviceContext_OMGetRenderTargets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, g_game_targets, &g_game_depth);
-    wsmod_d3d11_set_targets(c, 0, nullptr, g_target);
+    ID3D11DeviceContext_OMGetRenderTargets(context, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, g_game_targets,
+                                           &g_game_depth);
+    wsmod_d3d11_set_targets(context, 0, nullptr, g_target);
 }
 
 /// Binds the targets the game bound last, and forgets them.
 ///
-/// @param c  The immediate context.
-static void give_targets_back(ID3D11DeviceContext* c) {
-    wsmod_d3d11_set_targets(c, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, g_game_targets, g_game_depth);
+/// @param context  The immediate context.
+static void give_targets_back(ID3D11DeviceContext* context) {
+    wsmod_d3d11_set_targets(context, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, g_game_targets, g_game_depth);
     for (int i = 0; i < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT; i++) {
         WSMOD_RELEASE_CLEAR(g_game_targets[i]);
     }
@@ -62,16 +63,16 @@ static void give_targets_back(ID3D11DeviceContext* c) {
 /// With the matrix changed and the map bound; both put back after.
 void wsmod_near_draws_run(const WSModNearMap map, const WSModCloseUp* close_up, uint8_t* renderer, void* queue,
                           const int32_t pass, const uint32_t mask) {
-    ID3D11DeviceContext* c = g_immediate;
+    ID3D11DeviceContext* context = g_immediate;
     UINT viewports = 1;
-    ID3D11DeviceContext_RSGetViewports(c, &viewports, &g_game_viewport);
-    ID3D11DeviceContext_RSGetState(c, &g_game_raster);
+    ID3D11DeviceContext_RSGetViewports(context, &viewports, &g_game_viewport);
+    ID3D11DeviceContext_RSGetState(context, &g_game_raster);
     g_our_raster = nullptr;
 
     g_kind = wsmod_near_maps_kind(map);
     g_target = wsmod_near_maps_target(map);
-    take_targets(c);
-    ID3D11DeviceContext_ClearDepthStencilView(c, g_target, D3D11_CLEAR_DEPTH, 1.0f, 0);
+    take_targets(context);
+    ID3D11DeviceContext_ClearDepthStencilView(context, g_target, D3D11_CLEAR_DEPTH, 1.0f, 0);
     float game_matrix[4][4];
     float matrix[4][4];
     memcpy(game_matrix, renderer + RENDERER_TO_CLIP, sizeof game_matrix);
@@ -90,9 +91,9 @@ void wsmod_near_draws_run(const WSModNearMap map, const WSModCloseUp* close_up, 
     memcpy(renderer + RENDERER_TO_CLIP, game_matrix, sizeof game_matrix);
 
     // what the game bound last, since it keeps track of that and binds nothing twice
-    give_targets_back(c);
-    ID3D11DeviceContext_RSSetViewports(c, 1, &g_game_viewport);
-    ID3D11DeviceContext_RSSetState(c, g_game_raster);
+    give_targets_back(context);
+    ID3D11DeviceContext_RSSetViewports(context, 1, &g_game_viewport);
+    ID3D11DeviceContext_RSSetState(context, g_game_raster);
     WSMOD_RELEASE_CLEAR(g_game_raster);
 }
 
@@ -108,11 +109,11 @@ static constexpr D3D11_VIEWPORT MAP_VIEWPORT = {
 
 /// Whether the map being drawn is a context's depth target.
 ///
-/// @param c  The context.
+/// @param context  The context.
 /// @return True if it is.
-static bool map_bound(ID3D11DeviceContext* c) {
+static bool map_bound(ID3D11DeviceContext* context) {
     ID3D11DepthStencilView* depth = nullptr;
-    ID3D11DeviceContext_OMGetRenderTargets(c, 0, nullptr, &depth);
+    ID3D11DeviceContext_OMGetRenderTargets(context, 0, nullptr, &depth);
     const bool bound = depth == g_target;
     WSMOD_RELEASE(depth);
     return bound;
@@ -121,11 +122,11 @@ static bool map_bound(ID3D11DeviceContext* c) {
 /// Binds the map's own state in place of one of the game's: with its depth bias, no scissor, and casters flattened as
 /// the map wants them.
 ///
-/// @param c     The context.
-/// @param game  The game's state.
+/// @param context  The context.
+/// @param game     The game's state.
 /// @return Ours, identity only (the context keeps it while it is bound); nullptr if it could not be made: the game's
 ///         stays.
-static ID3D11RasterizerState* bind_our_raster(ID3D11DeviceContext* c, ID3D11RasterizerState* game) {
+static ID3D11RasterizerState* bind_our_raster(ID3D11DeviceContext* context, ID3D11RasterizerState* game) {
     D3D11_RASTERIZER_DESC desc;
     ID3D11RasterizerState_GetDesc(game, &desc);
     const WSModRasterChange change = {
@@ -133,7 +134,7 @@ static ID3D11RasterizerState* bind_our_raster(ID3D11DeviceContext* c, ID3D11Rast
         };
     ID3D11RasterizerState* ours = wsmod_raster_states_get(g_device, game, change);
     if (ours) {
-        ID3D11DeviceContext_RSSetState(c, ours);
+        ID3D11DeviceContext_RSSetState(context, ours);
         ID3D11RasterizerState_Release(ours);
     }
     return ours;
@@ -142,19 +143,19 @@ static ID3D11RasterizerState* bind_our_raster(ID3D11DeviceContext* c, ID3D11Rast
 /// Whatever is bound that is not ours, the game bound since: remembered, then ours bound over it. The targets too: the
 /// game keeps a change of targets until its next draw (FUN_140279560), and with the characters alone rendered that is
 /// the first of theirs, which would draw them into the game's map.
-void wsmod_near_draws_before_draw(ID3D11DeviceContext* c) {
-    if (!map_bound(c)) {
-        take_targets(c);
+void wsmod_near_draws_before_draw(ID3D11DeviceContext* context) {
+    if (!map_bound(context)) {
+        take_targets(context);
     }
     D3D11_VIEWPORT viewport = {};
     UINT viewports = 1;
-    ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
+    ID3D11DeviceContext_RSGetViewports(context, &viewports, &viewport);
     if (memcmp(&viewport, &MAP_VIEWPORT, sizeof viewport) != 0) {
         g_game_viewport = viewport;
-        ID3D11DeviceContext_RSSetViewports(c, 1, &MAP_VIEWPORT);
+        ID3D11DeviceContext_RSSetViewports(context, 1, &MAP_VIEWPORT);
     }
     ID3D11RasterizerState* raster = nullptr;
-    ID3D11DeviceContext_RSGetState(c, &raster);
+    ID3D11DeviceContext_RSGetState(context, &raster);
     if (raster && raster == g_our_raster) {
         ID3D11RasterizerState_Release(raster);
         return;
@@ -165,25 +166,25 @@ void wsmod_near_draws_before_draw(ID3D11DeviceContext* c) {
     if (!raster) {
         return; // the default state: no bias, no scissor
     }
-    g_our_raster = bind_our_raster(c, raster);
+    g_our_raster = bind_our_raster(context, raster);
 }
 
 /// As before_draw, with nothing remembered. The copies of the renderer that draw here start with the change of targets
 /// the game's still keeps for its next draw, so each binds the game's map at its first.
-void wsmod_near_draws_before_recorded_draw(ID3D11DeviceContext* c, ID3D11RasterizerState** ours) {
-    if (!map_bound(c)) {
-        wsmod_d3d11_set_targets(c, 0, nullptr, g_target);
+void wsmod_near_draws_before_recorded_draw(ID3D11DeviceContext* context, ID3D11RasterizerState** ours) {
+    if (!map_bound(context)) {
+        wsmod_d3d11_set_targets(context, 0, nullptr, g_target);
     }
     D3D11_VIEWPORT viewport = {};
     UINT viewports = 1;
-    ID3D11DeviceContext_RSGetViewports(c, &viewports, &viewport);
+    ID3D11DeviceContext_RSGetViewports(context, &viewports, &viewport);
     if (memcmp(&viewport, &MAP_VIEWPORT, sizeof viewport) != 0) {
-        ID3D11DeviceContext_RSSetViewports(c, 1, &MAP_VIEWPORT);
+        ID3D11DeviceContext_RSSetViewports(context, 1, &MAP_VIEWPORT);
     }
     ID3D11RasterizerState* raster = nullptr;
-    ID3D11DeviceContext_RSGetState(c, &raster);
+    ID3D11DeviceContext_RSGetState(context, &raster);
     if (raster && !(ours && raster == *ours)) {
-        ID3D11RasterizerState* bound = bind_our_raster(c, raster);
+        ID3D11RasterizerState* bound = bind_our_raster(context, raster);
         if (ours) {
             *ours = bound;
         }

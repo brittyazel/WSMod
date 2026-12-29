@@ -65,7 +65,7 @@ float3 layer(uint slot, float2 at, float2 across, float2 down) {
 // across, down  How far apart in the world two pixels are, side by side and one below the other.
 //
 // Returns no opacity where there is no ground.
-float4 ground(float2 at, float up, float3 n, float wide, float3 across, float3 down) {
+float4 ground(float2 at, float up, float3 normal, float wide, float3 across, float3 down) {
     const float2 place = (at / SQUARE_M + WSMOD_MIDDLE_SQUARE) / SQUARES;
     const float4 tint = ground_tint.SampleGrad(wrapped, place, across.xz / (SQUARES * SQUARE_M),
                                                down.xz / (SQUARES * SQUARE_M));
@@ -90,7 +90,7 @@ float4 ground(float2 at, float up, float3 n, float wide, float3 across, float3 d
         share = slots.x != 0 ? float4(1, 0, 0, 0) : share;
     }
 
-    float3 side = pow(abs(n), 6);
+    float3 side = pow(abs(normal), 6);
     side /= side.x + side.y + side.z;
     float3 color = 0;
     float all = 0;

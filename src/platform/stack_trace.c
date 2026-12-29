@@ -43,12 +43,12 @@ void wsmod_stack_describe_address(const uint64_t address, char* out, const size_
 /// Describes the faulting instruction's address, then adds what ExceptionInformation says: [0] is non-zero for a write,
 /// [1] the address touched.
 void wsmod_stack_describe_access_violation(const void* record, char* out, const size_t out_size) {
-    const EXCEPTION_RECORD* r = record;
+    const EXCEPTION_RECORD* exception = record;
     char where[WSMOD_MAX_PATH + 32];
-    wsmod_stack_describe_address((uint64_t)(uintptr_t)r->ExceptionAddress, where, sizeof where);
+    wsmod_stack_describe_address((uint64_t)(uintptr_t)exception->ExceptionAddress, where, sizeof where);
     snprintf(out, out_size, "%s (%s 0x%llx)", where,
-             r->NumberParameters > 0 && r->ExceptionInformation[0] ? "writing" : "reading",
-             r->NumberParameters > 1 ? (unsigned long long)r->ExceptionInformation[1] : 0ull);
+             exception->NumberParameters > 0 && exception->ExceptionInformation[0] ? "writing" : "reading",
+             exception->NumberParameters > 1 ? (unsigned long long)exception->ExceptionInformation[1] : 0ull);
 }
 
 /// Finds the module the address would belong to, then checks it against the module's SizeOfImage.
@@ -224,13 +224,14 @@ static LONG WINAPI watch_access_violation(EXCEPTION_POINTERS* exception) {
         }
         char where[WSMOD_MAX_PATH + 64];
         wsmod_stack_describe_access_violation(record, where, sizeof where);
-        const CONTEXT* c = exception->ContextRecord;
+        const CONTEXT* registers = exception->ContextRecord;
         wsmod_log("%s: access violation at %s on thread %lu%s%s%s; rax %llx rbx %llx rcx %llx rdx %llx rsi %llx "
                   "rdi %llx r8 %llx r9 %llx", watcher->owner, where, GetCurrentThreadId(), detail[0] ? " (" : "",
-                  detail, detail[0] ? ")" : "", c->Rax, c->Rbx, c->Rcx, c->Rdx, c->Rsi, c->Rdi, c->R8, c->R9);
+                  detail, detail[0] ? ")" : "", registers->Rax, registers->Rbx, registers->Rcx, registers->Rdx,
+                  registers->Rsi, registers->Rdi, registers->R8, registers->R9);
         char reason[96];
         snprintf(reason, sizeof reason, "%s: the stack at the access violation", watcher->owner);
-        wsmod_stack_log_context(reason, c);
+        wsmod_stack_log_context(reason, registers);
         break; // one log for one exception
     }
     return EXCEPTION_CONTINUE_SEARCH;

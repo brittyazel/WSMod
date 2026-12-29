@@ -139,23 +139,24 @@ typedef struct {
 
 /// Reads an instruction (its nine tokens) as a plain `sample` from a temporary into a temporary.
 ///
-/// @param t    The instruction's tokens.
-/// @param out  Receives the read's registers, mask, coordinate components, and its texture and
-///             sampler operands (pointers into `t`).
+/// @param tokens  The instruction's tokens.
+/// @param out     Receives the read's registers, mask, coordinate components, and its texture and
+///                sampler operands (pointers into `tokens`).
 /// @return false if it is not that form.
-static bool plain_read(const uint32_t t[9], Read* out) {
-    if ((t[1] & ~(0xfu << 4)) != WSMOD_SHADER_TEMP_MASK || (t[3] & ~(0xffu << 4)) != WSMOD_SHADER_TEMP_SWIZZLE ||
-        t[5] != TEXTURE_OPERAND || t[7] != SAMPLER_OPERAND) {
+static bool plain_read(const uint32_t tokens[9], Read* out) {
+    if ((tokens[1] & ~(0xfu << 4)) != WSMOD_SHADER_TEMP_MASK ||
+        (tokens[3] & ~(0xffu << 4)) != WSMOD_SHADER_TEMP_SWIZZLE ||
+        tokens[5] != TEXTURE_OPERAND || tokens[7] != SAMPLER_OPERAND) {
         return false;
     }
-    out->dest = t[2];
-    out->mask = t[1] >> 4 & 0xf;
-    out->coord = t[4];
-    const uint32_t swz = t[3] >> 4 & 0xff;
+    out->dest = tokens[2];
+    out->mask = tokens[1] >> 4 & 0xf;
+    out->coord = tokens[4];
+    const uint32_t swz = tokens[3] >> 4 & 0xff;
     out->coord_x = swz & 3;
     out->coord_y = swz >> 2 & 3;
-    out->texture = t + 5;
-    out->sampler = t + 7;
+    out->texture = tokens + 5;
+    out->sampler = tokens + 7;
     return true;
 }
 
@@ -169,161 +170,161 @@ static bool plain_read(const uint32_t t[9], Read* out) {
 /// The color and normal reads of a layer share their coordinates, so the second of a pair reuses all this.
 /// At most SETUP_TOKENS tokens.
 ///
-/// @param w   The writer.
-/// @param r   The read.
-/// @param t0  The first of the ADDED_TEMPS temporaries after the shader's own (t0 above).
-static void write_setup(WSModShaderWriter* w, const Read* r, const uint32_t t0) {
+/// @param writer  The writer.
+/// @param read    The read.
+/// @param t0      The first of the ADDED_TEMPS temporaries after the shader's own (t0 above).
+static void write_setup(WSModShaderWriter* writer, const Read* read, const uint32_t t0) {
     const uint32_t t1 = t0 + 1;
     const uint32_t t2 = t0 + 2;
     const uint32_t t4 = t0 + 4;
     const uint32_t t5 = t0 + 5;
-    const uint32_t coord = wsmod_shader_swizzle(r->coord_x, r->coord_y, r->coord_x, r->coord_y);
+    const uint32_t coord = wsmod_shader_swizzle(read->coord_x, read->coord_y, read->coord_x, read->coord_y);
 
     // the layer's footprint: the longer of the coordinates' screen derivatives, squared, in t2.x
-    wsmod_shader_op(w, WSMOD_SHADER_DERIV_RTX, 5, 0); // deriv_rtx t1.xy, coord
-    wsmod_shader_dst(w, t1, 0x3);
-    wsmod_shader_src(w, r->coord, coord);
-    wsmod_shader_op(w, WSMOD_SHADER_DERIV_RTY, 5, 0); // deriv_rty t1.zw, coord
-    wsmod_shader_dst(w, t1, 0xc);
-    wsmod_shader_src(w, r->coord, coord);
-    wsmod_shader_op(w, WSMOD_SHADER_DP2, 7, 0); // dp2 t2.x, t1.xy, t1.xy
-    wsmod_shader_dst(w, t2, 0x1);
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(X, Y, X, X));
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(X, Y, X, X));
-    wsmod_shader_op(w, WSMOD_SHADER_DP2, 7, 0); // dp2 t2.y, t1.zw, t1.zw
-    wsmod_shader_dst(w, t2, 0x2);
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(Z, W, Z, Z));
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(Z, W, Z, Z));
-    wsmod_shader_op(w, WSMOD_SHADER_MAX, 7, 0); // max t2.x, t2.x, t2.y
-    wsmod_shader_dst(w, t2, 0x1);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(Y, Y, Y, Y));
+    wsmod_shader_op(writer, WSMOD_SHADER_DERIV_RTX, 5, 0); // deriv_rtx t1.xy, coord
+    wsmod_shader_dst(writer, t1, 0x3);
+    wsmod_shader_src(writer, read->coord, coord);
+    wsmod_shader_op(writer, WSMOD_SHADER_DERIV_RTY, 5, 0); // deriv_rty t1.zw, coord
+    wsmod_shader_dst(writer, t1, 0xc);
+    wsmod_shader_src(writer, read->coord, coord);
+    wsmod_shader_op(writer, WSMOD_SHADER_DP2, 7, 0); // dp2 t2.x, t1.xy, t1.xy
+    wsmod_shader_dst(writer, t2, 0x1);
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_DP2, 7, 0); // dp2 t2.y, t1.zw, t1.zw
+    wsmod_shader_dst(writer, t2, 0x2);
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(Z, W, Z, Z));
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(Z, W, Z, Z));
+    wsmod_shader_op(writer, WSMOD_SHADER_MAX, 7, 0); // max t2.x, t2.x, t2.y
+    wsmod_shader_dst(writer, t2, 0x1);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(Y, Y, Y, Y));
 
     // the texture's width in t1.x and one texel, 1 / width, in t1.y. The width stands for the height too: nearly
     // all of the game's ground textures are square
-    wsmod_shader_op(w, WSMOD_SHADER_RESINFO, 7, 0); // resinfo t1.x, l(0), t[n]
-    wsmod_shader_dst(w, t1, 0x1);
-    wsmod_shader_imm1(w, 0);
-    wsmod_shader_put_all(w, r->texture, 2);
-    wsmod_shader_op(w, WSMOD_SHADER_DIV, 7, 0); // div t1.y, l(1), t1.x
-    wsmod_shader_dst(w, t1, 0x2);
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(1.0f));
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_RESINFO, 7, 0); // resinfo t1.x, l(0), t[n]
+    wsmod_shader_dst(writer, t1, 0x1);
+    wsmod_shader_imm1(writer, 0);
+    wsmod_shader_put_all(writer, read->texture, 2);
+    wsmod_shader_op(writer, WSMOD_SHADER_DIV, 7, 0); // div t1.y, l(1), t1.x
+    wsmod_shader_dst(writer, t1, 0x2);
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(1.0f));
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(X, X, X, X));
 
     // the gradients the detail reads are made with. The fine read's is never under a texel: closer than that
     // both reads would come from the top mip, be the same, and the grain would vanish where the ground is most
     // magnified (the layers with the largest tiles, close up)
-    wsmod_shader_op(w, WSMOD_SHADER_SQRT, 5, 0); // sqrt t2.y, t2.x
-    wsmod_shader_dst(w, t2, 0x2);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t0.z, t2.y, l(scale)
-    wsmod_shader_dst(w, t0, 0x4);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(Y, Y, Y, Y));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(SCALE));
-    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t4.z, t0.z, l(scale)
-    wsmod_shader_dst(w, t4, 0x4);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(SCALE));
-    wsmod_shader_op(w, WSMOD_SHADER_MAX, 7, 0); // max t4.z, t4.z, t1.y
-    wsmod_shader_dst(w, t4, 0x4);
-    wsmod_shader_src(w, t4, wsmod_shader_swizzle(Z, Z, Z, Z));
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(Y, Y, Y, Y));
-    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t5.z, t4.z, l(scale)
-    wsmod_shader_dst(w, t5, 0x4);
-    wsmod_shader_src(w, t4, wsmod_shader_swizzle(Z, Z, Z, Z));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(SCALE));
-    wsmod_shader_op(w, WSMOD_SHADER_MOV, 5, 0); // mov t4.w, l(0)
-    wsmod_shader_dst(w, t4, 0x8);
-    wsmod_shader_imm1(w, 0);
-    wsmod_shader_op(w, WSMOD_SHADER_MOV, 5, 0); // mov t5.w, l(0)
-    wsmod_shader_dst(w, t5, 0x8);
-    wsmod_shader_imm1(w, 0);
-    wsmod_shader_op(w, WSMOD_SHADER_MAX, 7, 0); // max t0.z, t0.z, t1.y
-    wsmod_shader_dst(w, t0, 0x4);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(Y, Y, Y, Y));
-    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t2.z, t0.z, l(scale)
-    wsmod_shader_dst(w, t2, 0x4);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(SCALE));
-    wsmod_shader_op(w, WSMOD_SHADER_MOV, 5, 0); // mov t0.w, l(0)
-    wsmod_shader_dst(w, t0, 0x8);
-    wsmod_shader_imm1(w, 0);
-    wsmod_shader_op(w, WSMOD_SHADER_MOV, 5, 0); // mov t2.w, l(0)
-    wsmod_shader_dst(w, t2, 0x8);
-    wsmod_shader_imm1(w, 0);
+    wsmod_shader_op(writer, WSMOD_SHADER_SQRT, 5, 0); // sqrt t2.y, t2.x
+    wsmod_shader_dst(writer, t2, 0x2);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_MUL, 7, 0); // mul t0.z, t2.y, l(scale)
+    wsmod_shader_dst(writer, t0, 0x4);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(Y, Y, Y, Y));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(SCALE));
+    wsmod_shader_op(writer, WSMOD_SHADER_MUL, 7, 0); // mul t4.z, t0.z, l(scale)
+    wsmod_shader_dst(writer, t4, 0x4);
+    wsmod_shader_src(writer, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(SCALE));
+    wsmod_shader_op(writer, WSMOD_SHADER_MAX, 7, 0); // max t4.z, t4.z, t1.y
+    wsmod_shader_dst(writer, t4, 0x4);
+    wsmod_shader_src(writer, t4, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(Y, Y, Y, Y));
+    wsmod_shader_op(writer, WSMOD_SHADER_MUL, 7, 0); // mul t5.z, t4.z, l(scale)
+    wsmod_shader_dst(writer, t5, 0x4);
+    wsmod_shader_src(writer, t4, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(SCALE));
+    wsmod_shader_op(writer, WSMOD_SHADER_MOV, 5, 0); // mov t4.w, l(0)
+    wsmod_shader_dst(writer, t4, 0x8);
+    wsmod_shader_imm1(writer, 0);
+    wsmod_shader_op(writer, WSMOD_SHADER_MOV, 5, 0); // mov t5.w, l(0)
+    wsmod_shader_dst(writer, t5, 0x8);
+    wsmod_shader_imm1(writer, 0);
+    wsmod_shader_op(writer, WSMOD_SHADER_MAX, 7, 0); // max t0.z, t0.z, t1.y
+    wsmod_shader_dst(writer, t0, 0x4);
+    wsmod_shader_src(writer, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(Y, Y, Y, Y));
+    wsmod_shader_op(writer, WSMOD_SHADER_MUL, 7, 0); // mul t2.z, t0.z, l(scale)
+    wsmod_shader_dst(writer, t2, 0x4);
+    wsmod_shader_src(writer, t0, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(SCALE));
+    wsmod_shader_op(writer, WSMOD_SHADER_MOV, 5, 0); // mov t0.w, l(0)
+    wsmod_shader_dst(writer, t0, 0x8);
+    wsmod_shader_imm1(writer, 0);
+    wsmod_shader_op(writer, WSMOD_SHADER_MOV, 5, 0); // mov t2.w, l(0)
+    wsmod_shader_dst(writer, t2, 0x8);
+    wsmod_shader_imm1(writer, 0);
 
     // the fade: 0 where a texel is half a pixel or smaller, 1 where it is SCALE / 2 pixels or larger (log of 0 is
     // -inf: 1)
-    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t2.x, t2.x, t1.x
-    wsmod_shader_dst(w, t2, 0x1);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_op(w, WSMOD_SHADER_MUL, 7, 0); // mul t2.x, t2.x, t1.x
-    wsmod_shader_dst(w, t2, 0x1);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_src(w, t1, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_op(w, WSMOD_SHADER_LOG, 5, 0); // log t2.x, t2.x
-    wsmod_shader_dst(w, t2, 0x1);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_op(w, WSMOD_SHADER_MAD, 9, WSMOD_SHADER_SATURATE); // mad_sat t5.x, t2.x, l(fade), l(fade_start_2)
-    wsmod_shader_dst(w, t5, 0x1);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(FADE));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(FADE_START_2));
-    wsmod_shader_op(w, WSMOD_SHADER_LT, 7, 0); // lt t5.y, l(0), t5.x
-    wsmod_shader_dst(w, t5, 0x2);
-    wsmod_shader_imm1(w, 0);
-    wsmod_shader_src(w, t5, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_op(w, WSMOD_SHADER_MAD, 9, WSMOD_SHADER_SATURATE); // mad_sat t2.x, t2.x, l(fade), l(fade_start)
-    wsmod_shader_dst(w, t2, 0x1);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(FADE));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(FADE_START));
-    wsmod_shader_op(w, WSMOD_SHADER_LT, 7, 0); // lt t2.y, l(0), t2.x
-    wsmod_shader_dst(w, t2, 0x2);
-    wsmod_shader_imm1(w, 0);
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_MUL, 7, 0); // mul t2.x, t2.x, t1.x
+    wsmod_shader_dst(writer, t2, 0x1);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_MUL, 7, 0); // mul t2.x, t2.x, t1.x
+    wsmod_shader_dst(writer, t2, 0x1);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_src(writer, t1, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_LOG, 5, 0); // log t2.x, t2.x
+    wsmod_shader_dst(writer, t2, 0x1);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_MAD, 9, WSMOD_SHADER_SATURATE); // mad_sat t5.x, t2.x, l(fade), l(fade_start_2)
+    wsmod_shader_dst(writer, t5, 0x1);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(FADE));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(FADE_START_2));
+    wsmod_shader_op(writer, WSMOD_SHADER_LT, 7, 0); // lt t5.y, l(0), t5.x
+    wsmod_shader_dst(writer, t5, 0x2);
+    wsmod_shader_imm1(writer, 0);
+    wsmod_shader_src(writer, t5, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_MAD, 9, WSMOD_SHADER_SATURATE); // mad_sat t2.x, t2.x, l(fade), l(fade_start)
+    wsmod_shader_dst(writer, t2, 0x1);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(FADE));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(FADE_START));
+    wsmod_shader_op(writer, WSMOD_SHADER_LT, 7, 0); // lt t2.y, l(0), t2.x
+    wsmod_shader_dst(writer, t2, 0x2);
+    wsmod_shader_imm1(writer, 0);
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
 
     // the detail's coordinates
-    wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t0.x, coord, l(a, -b, 0, 0)
-    wsmod_shader_dst(w, t0, 0x1);
-    wsmod_shader_src(w, r->coord, coord);
-    wsmod_shader_imm4(w, MATRIX_A, -MATRIX_B, 0.0f, 0.0f);
-    wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t0.y, coord, l(b, a, 0, 0)
-    wsmod_shader_dst(w, t0, 0x2);
-    wsmod_shader_src(w, r->coord, coord);
-    wsmod_shader_imm4(w, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
-    wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t4.x, t0.xy, l(a, -b, 0, 0)
-    wsmod_shader_dst(w, t4, 0x1);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(X, Y, X, X));
-    wsmod_shader_imm4(w, MATRIX_A, -MATRIX_B, 0.0f, 0.0f);
-    wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t4.y, t0.xy, l(b, a, 0, 0)
-    wsmod_shader_dst(w, t4, 0x2);
-    wsmod_shader_src(w, t0, wsmod_shader_swizzle(X, Y, X, X));
-    wsmod_shader_imm4(w, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
+    wsmod_shader_op(writer, WSMOD_SHADER_DP2, 10, 0); // dp2 t0.x, coord, l(a, -b, 0, 0)
+    wsmod_shader_dst(writer, t0, 0x1);
+    wsmod_shader_src(writer, read->coord, coord);
+    wsmod_shader_imm4(writer, MATRIX_A, -MATRIX_B, 0.0f, 0.0f);
+    wsmod_shader_op(writer, WSMOD_SHADER_DP2, 10, 0); // dp2 t0.y, coord, l(b, a, 0, 0)
+    wsmod_shader_dst(writer, t0, 0x2);
+    wsmod_shader_src(writer, read->coord, coord);
+    wsmod_shader_imm4(writer, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
+    wsmod_shader_op(writer, WSMOD_SHADER_DP2, 10, 0); // dp2 t4.x, t0.xy, l(a, -b, 0, 0)
+    wsmod_shader_dst(writer, t4, 0x1);
+    wsmod_shader_src(writer, t0, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_imm4(writer, MATRIX_A, -MATRIX_B, 0.0f, 0.0f);
+    wsmod_shader_op(writer, WSMOD_SHADER_DP2, 10, 0); // dp2 t4.y, t0.xy, l(b, a, 0, 0)
+    wsmod_shader_dst(writer, t4, 0x2);
+    wsmod_shader_src(writer, t0, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_imm4(writer, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
 }
 
 /// For `show`: after a color read, adds green everywhere, the fade as red, and the second detail's as blue. SHOW_TOKENS
 /// tokens.
 ///
-/// @param w   The writer.
-/// @param r   The color read.
-/// @param t0  The first added temporary, as for write_setup.
-static void write_show(WSModShaderWriter* w, const Read* r, const uint32_t t0) {
+/// @param writer  The writer.
+/// @param read    The color read.
+/// @param t0      The first added temporary, as for write_setup.
+static void write_show(WSModShaderWriter* writer, const Read* read, const uint32_t t0) {
     const uint32_t t2 = t0 + 2;
-    wsmod_shader_op(w, WSMOD_SHADER_ADD, 7, 0); // add r[dest].x, r[dest].x, t2.x
-    wsmod_shader_dst(w, r->dest, 0x1);
-    wsmod_shader_src(w, r->dest, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_src(w, t2, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_op(w, WSMOD_SHADER_ADD, 7, 0); // add r[dest].y, r[dest].y, l(0.25)
-    wsmod_shader_dst(w, r->dest, 0x2);
-    wsmod_shader_src(w, r->dest, wsmod_shader_swizzle(Y, Y, Y, Y));
-    wsmod_shader_imm1(w, wsmod_shader_float_bits(0.25f));
-    wsmod_shader_op(w, WSMOD_SHADER_ADD, 7, 0); // add r[dest].z, r[dest].z, t5.x
-    wsmod_shader_dst(w, r->dest, 0x4);
-    wsmod_shader_src(w, r->dest, wsmod_shader_swizzle(Z, Z, Z, Z));
-    wsmod_shader_src(w, t0 + 5, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_ADD, 7, 0); // add r[dest].x, r[dest].x, t2.x
+    wsmod_shader_dst(writer, read->dest, 0x1);
+    wsmod_shader_src(writer, read->dest, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_src(writer, t2, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_op(writer, WSMOD_SHADER_ADD, 7, 0); // add r[dest].y, r[dest].y, l(0.25)
+    wsmod_shader_dst(writer, read->dest, 0x2);
+    wsmod_shader_src(writer, read->dest, wsmod_shader_swizzle(Y, Y, Y, Y));
+    wsmod_shader_imm1(writer, wsmod_shader_float_bits(0.25f));
+    wsmod_shader_op(writer, WSMOD_SHADER_ADD, 7, 0); // add r[dest].z, r[dest].z, t5.x
+    wsmod_shader_dst(writer, read->dest, 0x4);
+    wsmod_shader_src(writer, read->dest, wsmod_shader_swizzle(Z, Z, Z, Z));
+    wsmod_shader_src(writer, t0 + 5, wsmod_shader_swizzle(X, X, X, X));
 }
 
 /// One of the two details: its registers, filled by write_setup, and the angle its coordinates are turned by.
@@ -337,72 +338,72 @@ typedef struct {
 /// Writes the two reads of a detail and adds the fine one less the blurred one, times the fade, to what the game's read
 /// got; a normal's y and w turned back first, as the detail's coordinates are turned.
 ///
-/// @param w           The writer.
-/// @param r           The read.
+/// @param writer      The writer.
+/// @param read        The read.
 /// @param detail      Which detail.
 /// @param t1          A register to work in.
 /// @param t3          Another.
 /// @param added_mask  The components of the read's destination the detail is added to: rgb, or a normal's y and w.
 /// @param normal      Whether it is a normal map's read.
-static void write_added(WSModShaderWriter* w, const Read* r, const Detail* detail, const uint32_t t1, const uint32_t t3,
-                        const uint32_t added_mask, const bool normal) {
-    wsmod_shader_op(w, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t1, coords.xy, t[n], s[n], coords.zw, coords.wz
-    wsmod_shader_dst(w, t1, 0xf);
-    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(X, Y, X, X));
-    wsmod_shader_put_all(w, r->texture, 2);
-    wsmod_shader_put_all(w, r->sampler, 2);
-    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(Z, W, Z, Z));
-    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(W, Z, W, W));
-    wsmod_shader_op(w, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t3, coords.xy, t[n], s[n], fade.zw, fade.wz
-    wsmod_shader_dst(w, t3, 0xf);
-    wsmod_shader_src(w, detail->coords, wsmod_shader_swizzle(X, Y, X, X));
-    wsmod_shader_put_all(w, r->texture, 2);
-    wsmod_shader_put_all(w, r->sampler, 2);
-    wsmod_shader_src(w, detail->fade, wsmod_shader_swizzle(Z, W, Z, Z));
-    wsmod_shader_src(w, detail->fade, wsmod_shader_swizzle(W, Z, W, W));
-    wsmod_shader_op(w, WSMOD_SHADER_ADD, 8, 0); // add t1, t1, -t3
-    wsmod_shader_dst(w, t1, 0xf);
-    wsmod_shader_src(w, t1, XYZW);
-    wsmod_shader_src_negated(w, t3, XYZW);
+static void write_added(WSModShaderWriter* writer, const Read* read, const Detail* detail, const uint32_t t1,
+                        const uint32_t t3, const uint32_t added_mask, const bool normal) {
+    wsmod_shader_op(writer, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t1, coords.xy, t[n], s[n], coords.zw, coords.wz
+    wsmod_shader_dst(writer, t1, 0xf);
+    wsmod_shader_src(writer, detail->coords, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_put_all(writer, read->texture, 2);
+    wsmod_shader_put_all(writer, read->sampler, 2);
+    wsmod_shader_src(writer, detail->coords, wsmod_shader_swizzle(Z, W, Z, Z));
+    wsmod_shader_src(writer, detail->coords, wsmod_shader_swizzle(W, Z, W, W));
+    wsmod_shader_op(writer, WSMOD_SHADER_SAMPLE_D, 13, 0); // sample_d t3, coords.xy, t[n], s[n], fade.zw, fade.wz
+    wsmod_shader_dst(writer, t3, 0xf);
+    wsmod_shader_src(writer, detail->coords, wsmod_shader_swizzle(X, Y, X, X));
+    wsmod_shader_put_all(writer, read->texture, 2);
+    wsmod_shader_put_all(writer, read->sampler, 2);
+    wsmod_shader_src(writer, detail->fade, wsmod_shader_swizzle(Z, W, Z, Z));
+    wsmod_shader_src(writer, detail->fade, wsmod_shader_swizzle(W, Z, W, W));
+    wsmod_shader_op(writer, WSMOD_SHADER_ADD, 8, 0); // add t1, t1, -t3
+    wsmod_shader_dst(writer, t1, 0xf);
+    wsmod_shader_src(writer, t1, XYZW);
+    wsmod_shader_src_negated(writer, t3, XYZW);
     uint32_t added = t1;
     if (normal) {
-        wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t3.y, t1.yw, l(cos, sin, 0, 0)
-        wsmod_shader_dst(w, t3, 0x2);
-        wsmod_shader_src(w, t1, wsmod_shader_swizzle(Y, W, Y, Y));
-        wsmod_shader_imm4(w, detail->turn_cos, detail->turn_sin, 0.0f, 0.0f);
-        wsmod_shader_op(w, WSMOD_SHADER_DP2, 10, 0); // dp2 t3.w, t1.wy, l(cos, -sin, 0, 0)
-        wsmod_shader_dst(w, t3, 0x8);
-        wsmod_shader_src(w, t1, wsmod_shader_swizzle(W, Y, W, W));
-        wsmod_shader_imm4(w, detail->turn_cos, -detail->turn_sin, 0.0f, 0.0f);
+        wsmod_shader_op(writer, WSMOD_SHADER_DP2, 10, 0); // dp2 t3.y, t1.yw, l(cos, sin, 0, 0)
+        wsmod_shader_dst(writer, t3, 0x2);
+        wsmod_shader_src(writer, t1, wsmod_shader_swizzle(Y, W, Y, Y));
+        wsmod_shader_imm4(writer, detail->turn_cos, detail->turn_sin, 0.0f, 0.0f);
+        wsmod_shader_op(writer, WSMOD_SHADER_DP2, 10, 0); // dp2 t3.w, t1.wy, l(cos, -sin, 0, 0)
+        wsmod_shader_dst(writer, t3, 0x8);
+        wsmod_shader_src(writer, t1, wsmod_shader_swizzle(W, Y, W, W));
+        wsmod_shader_imm4(writer, detail->turn_cos, -detail->turn_sin, 0.0f, 0.0f);
         added = t3;
     }
-    wsmod_shader_op(w, WSMOD_SHADER_MAD, 9, 0); // mad r[dest].mask, added, fade.x, r[dest]
-    wsmod_shader_dst(w, r->dest, added_mask);
-    wsmod_shader_src(w, added, XYZW);
-    wsmod_shader_src(w, detail->fade, wsmod_shader_swizzle(X, X, X, X));
-    wsmod_shader_src(w, r->dest, XYZW);
+    wsmod_shader_op(writer, WSMOD_SHADER_MAD, 9, 0); // mad r[dest].mask, added, fade.x, r[dest]
+    wsmod_shader_dst(writer, read->dest, added_mask);
+    wsmod_shader_src(writer, added, XYZW);
+    wsmod_shader_src(writer, detail->fade, wsmod_shader_swizzle(X, X, X, X));
+    wsmod_shader_src(writer, read->dest, XYZW);
 }
 
 /// Writes what goes after a read: where the first fade is above 0 its detail, and there, where the second one is, that
 /// one's. Elsewhere, most of the screen, nothing more is read. At most DETAIL_TOKENS tokens.
 ///
-/// @param w           The writer.
-/// @param r           The read.
+/// @param writer      The writer.
+/// @param read        The read.
 /// @param t0          The first added temporary, as for write_setup.
 /// @param added_mask  The components of the read's destination the detail is added to: rgb, or a normal's y and w.
 /// @param normal      Whether it is a normal map's read.
-static void write_detail(WSModShaderWriter* w, const Read* r, const uint32_t t0, const uint32_t added_mask,
+static void write_detail(WSModShaderWriter* writer, const Read* read, const uint32_t t0, const uint32_t added_mask,
                          const bool normal) {
     const Detail first = {.coords = t0, .fade = t0 + 2, .turn_cos = TURN_COS, .turn_sin = TURN_SIN};
     const Detail finer = {.coords = t0 + 4, .fade = t0 + 5, .turn_cos = TURN_COS_2, .turn_sin = TURN_SIN_2};
-    wsmod_shader_op(w, WSMOD_SHADER_IF, 3, WSMOD_SHADER_IF_NONZERO); // if_nz t2.y
-    wsmod_shader_src_scalar(w, first.fade, Y);
-    write_added(w, r, &first, t0 + 1, t0 + 3, added_mask, normal);
-    wsmod_shader_op(w, WSMOD_SHADER_IF, 3, WSMOD_SHADER_IF_NONZERO); // if_nz t5.y
-    wsmod_shader_src_scalar(w, finer.fade, Y);
-    write_added(w, r, &finer, t0 + 1, t0 + 3, added_mask, normal);
-    wsmod_shader_op(w, WSMOD_SHADER_ENDIF, 1, 0);
-    wsmod_shader_op(w, WSMOD_SHADER_ENDIF, 1, 0);
+    wsmod_shader_op(writer, WSMOD_SHADER_IF, 3, WSMOD_SHADER_IF_NONZERO); // if_nz t2.y
+    wsmod_shader_src_scalar(writer, first.fade, Y);
+    write_added(writer, read, &first, t0 + 1, t0 + 3, added_mask, normal);
+    wsmod_shader_op(writer, WSMOD_SHADER_IF, 3, WSMOD_SHADER_IF_NONZERO); // if_nz t5.y
+    wsmod_shader_src_scalar(writer, finer.fade, Y);
+    write_added(writer, read, &finer, t0 + 1, t0 + 3, added_mask, normal);
+    wsmod_shader_op(writer, WSMOD_SHADER_ENDIF, 1, 0);
+    wsmod_shader_op(writer, WSMOD_SHADER_ENDIF, 1, 0);
 }
 
 /// The input's size plus room for the instructions added around every texture read it could hold.
@@ -411,23 +412,23 @@ size_t wsmod_land_patch_max_size(const size_t size) {
     return size + (size / 36 + 1) * TOKENS_PER_READ * 4;
 }
 
-/// Rewrites the code of the SHDR chunk into `w`: the version, the length (written last), dcl_temps raised by
+/// Rewrites the code of the SHDR chunk into `writer`: the version, the length (written last), dcl_temps raised by
 /// ADDED_TEMPS, and each layer read of t0-t7 with the setup before it (unless the last instruction was a read that
 /// set it up for the same coordinates) and the detail after it; every other instruction as it was.
 ///
 /// @param code    The chunk's code, which need not be aligned.
 /// @param count   How many tokens it has; its own length token must agree.
 /// @param show    Tint the colors (write_show).
-/// @param w       The writer.
+/// @param writer  The writer.
 /// @param reads   Receives how many reads got detail.
-/// @return false if the code is not as expected, `w` is too small, or no read got detail.
-static bool patch_code(const uint8_t* code, const size_t count, const bool show, WSModShaderWriter* w,
+/// @return false if the code is not as expected, `writer` is too small, or no read got detail.
+static bool patch_code(const uint8_t* code, const size_t count, const bool show, WSModShaderWriter* writer,
                        uint32_t* reads) {
     if (count < WSMOD_SHADER_FIRST_INSTRUCTION || wsmod_shader_word(code + 4) != count) {
         return false;
     }
-    wsmod_shader_put(w, wsmod_shader_word(code)); // the version
-    wsmod_shader_put(w, 0); // the length, written at the end
+    wsmod_shader_put(writer, wsmod_shader_word(code)); // the version
+    wsmod_shader_put(writer, 0); // the length, written at the end
     uint32_t first_added = UINT32_MAX;
     *reads = 0;
     // the setup in the added temporaries is for these coordinates while set: the last instruction was a read with
@@ -440,44 +441,44 @@ static bool patch_code(const uint8_t* code, const size_t count, const bool show,
             return false;
         }
         const size_t length = next.length;
-        uint32_t t[9]; // the instruction's first tokens
+        uint32_t tokens[9]; // the instruction's first tokens
         const size_t known = length < 9 ? length : 9;
         for (size_t j = 0; j < known; j++) {
-            t[j] = wsmod_shader_word(code + 4 * (i + j));
+            tokens[j] = wsmod_shader_word(code + 4 * (i + j));
         }
         if (next.opcode == WSMOD_SHADER_DCL_TEMPS && length == 2) {
-            first_added = t[1];
-            wsmod_shader_put(w, next.token);
-            wsmod_shader_put(w, t[1] + ADDED_TEMPS);
+            first_added = tokens[1];
+            wsmod_shader_put(writer, next.token);
+            wsmod_shader_put(writer, tokens[1] + ADDED_TEMPS);
             i += length;
             continue;
         }
         // every read in LandPS is nine tokens with no extended opcode; a layer's (t0-t7) is from a temporary into a
         // temporary. Anything else is a variant this does not know.
-        if (next.opcode == WSMOD_SHADER_SAMPLE && (length != 9 || next.token >> 31 || t[5] != TEXTURE_OPERAND)) {
+        if (next.opcode == WSMOD_SHADER_SAMPLE && (length != 9 || next.token >> 31 || tokens[5] != TEXTURE_OPERAND)) {
             return false;
         }
-        if (next.opcode == WSMOD_SHADER_SAMPLE && t[6] < 8) {
-            Read r;
-            if (first_added == UINT32_MAX || !plain_read(t, &r)) {
+        if (next.opcode == WSMOD_SHADER_SAMPLE && tokens[6] < 8) {
+            Read read;
+            if (first_added == UINT32_MAX || !plain_read(tokens, &read)) {
                 return false;
             }
-            const bool color = t[6] < 4;
-            const uint32_t added_mask = (color ? 0x7u : 0xau) & r.mask; // rgb; or the normal's y and w
+            const bool color = tokens[6] < 4;
+            const uint32_t added_mask = (color ? 0x7u : 0xau) & read.mask; // rgb; or the normal's y and w
             // some variants read a layer's normal map first for its height alone, to move the ground's coordinates by:
             // detail in its other components would show nowhere
-            if (wsmod_shader_used_later(code, count, i + length, r.dest, added_mask)) {
-                if (!setup_valid || setup_coord[0] != t[3] || setup_coord[1] != t[4]) {
-                    write_setup(w, &r, first_added);
+            if (wsmod_shader_used_later(code, count, i + length, read.dest, added_mask)) {
+                if (!setup_valid || setup_coord[0] != tokens[3] || setup_coord[1] != tokens[4]) {
+                    write_setup(writer, &read, first_added);
                 }
-                wsmod_shader_put_all(w, t, 9); // the game's read, as it was
-                write_detail(w, &r, first_added, added_mask, !color);
+                wsmod_shader_put_all(writer, tokens, 9); // the game's read, as it was
+                write_detail(writer, &read, first_added, added_mask, !color);
                 if (show && color) {
-                    write_show(w, &r, first_added);
+                    write_show(writer, &read, first_added);
                 }
-                setup_valid = r.dest != r.coord;
-                setup_coord[0] = t[3];
-                setup_coord[1] = t[4];
+                setup_valid = read.dest != read.coord;
+                setup_coord[0] = tokens[3];
+                setup_coord[1] = tokens[4];
                 (*reads)++;
                 i += length;
                 continue;
@@ -485,7 +486,7 @@ static bool patch_code(const uint8_t* code, const size_t count, const bool show,
         }
         setup_valid = false;
         for (size_t j = 0; j < length; j++) {
-            wsmod_shader_put(w, wsmod_shader_word(code + 4 * (i + j)));
+            wsmod_shader_put(writer, wsmod_shader_word(code + 4 * (i + j)));
         }
         i += length;
     }
@@ -503,11 +504,11 @@ typedef struct {
 /// @param context  A Patch.
 /// @param code     The code.
 /// @param count    Its length in tokens.
-/// @param w        Receives the new one.
+/// @param writer   Receives the new one.
 /// @return What patch_code returns.
-static bool rewrite(void* context, const uint8_t* code, const size_t count, WSModShaderWriter* w) {
+static bool rewrite(void* context, const uint8_t* code, const size_t count, WSModShaderWriter* writer) {
     Patch* patch = context;
-    return patch_code(code, count, patch->show, w, &patch->reads);
+    return patch_code(code, count, patch->show, writer, &patch->reads);
 }
 
 /// The container with the reads patched.

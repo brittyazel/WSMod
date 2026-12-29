@@ -17,20 +17,20 @@ static constexpr float SQUARE_HALF_DIAGONAL = 0.70710678f * SQUARE_SIZE + 0.001f
 
 /// The lesser of two numbers. (fminf is a call, which this cannot afford.)
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return It.
-static inline float lesser(const float a, const float b) {
-    return a < b ? a : b;
+static inline float lesser(const float first, const float second) {
+    return first < second ? first : second;
 }
 
 /// The greater of two numbers.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return It.
-static inline float greater(const float a, const float b) {
-    return a > b ? a : b;
+static inline float greater(const float first, const float second) {
+    return first > second ? first : second;
 }
 
 /// How long something is, seen from above. (hypotf is slow with MinGW.)
@@ -183,30 +183,30 @@ void wsmod_wall_sweep_free(WSModWallSweep* sweep) {
 
 /// A triangle, ready to be tested.
 typedef struct {
-    float a[3]; ///< A corner.
-    float ab[3]; ///< From it to the others.
-    float ac[3];
+    float corner[3]; ///< A corner.
+    float to_second[3]; ///< From it to the others.
+    float to_third[3];
     float front[3]; ///< Points out of its front; as long as twice its area.
 } SweptTriangle;
 
 /// The cross product.
 ///
-/// @param a       One direction.
-/// @param b       The other.
+/// @param first   One direction.
+/// @param second  The other.
 /// @param result  Receives it.
-static void cross(const float a[3], const float b[3], float result[3]) {
-    result[0] = a[1] * b[2] - a[2] * b[1];
-    result[1] = a[2] * b[0] - a[0] * b[2];
-    result[2] = a[0] * b[1] - a[1] * b[0];
+static void cross(const float first[3], const float second[3], float result[3]) {
+    result[0] = first[1] * second[2] - first[2] * second[1];
+    result[1] = first[2] * second[0] - first[0] * second[2];
+    result[2] = first[0] * second[1] - first[1] * second[0];
 }
 
 /// The dot product.
 ///
-/// @param a  One direction.
-/// @param b  The other.
+/// @param first   One direction.
+/// @param second  The other.
 /// @return It.
-static float dot(const float a[3], const float b[3]) {
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+static float dot(const float first[3], const float second[3]) {
+    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
 }
 
 /// Tells whether a plant's line goes through a triangle and leaves through its front (Moeller and Trumbore's test).
@@ -221,7 +221,7 @@ static bool leaves(const SweptTriangle* triangle, const WSModNotedPlant* plant) 
     }
     float from[3];
     for (size_t axis = 0; axis < 3; axis++) {
-        from[axis] = plant->root[axis] - triangle->a[axis];
+        from[axis] = plant->root[axis] - triangle->corner[axis];
     }
     const float where = -dot(from, triangle->front); // of `outward`: 0 at the root, all of it at the tip
     if (where < 0.0f || where > outward) {
@@ -229,8 +229,8 @@ static bool leaves(const SweptTriangle* triangle, const WSModNotedPlant* plant) 
     }
     float across[3];
     cross(from, plant->along, across);
-    const float share_b = -dot(triangle->ac, across);
-    const float share_c = dot(triangle->ab, across);
+    const float share_b = -dot(triangle->to_third, across);
+    const float share_c = dot(triangle->to_second, across);
     return share_b >= 0.0f && share_c >= 0.0f && share_b + share_c <= outward;
 }
 
@@ -261,12 +261,12 @@ void wsmod_wall_sweep_triangle(const WSModWallSweep* sweep, const float points[3
         }
     }
     SweptTriangle triangle;
-    memcpy(triangle.a, points[0], sizeof triangle.a);
+    memcpy(triangle.corner, points[0], sizeof triangle.corner);
     for (size_t axis = 0; axis < 3; axis++) {
-        triangle.ab[axis] = points[1][axis] - points[0][axis];
-        triangle.ac[axis] = points[2][axis] - points[0][axis];
+        triangle.to_second[axis] = points[1][axis] - points[0][axis];
+        triangle.to_third[axis] = points[2][axis] - points[0][axis];
     }
-    cross(triangle.ab, triangle.ac, triangle.front);
+    cross(triangle.to_second, triangle.to_third, triangle.front);
 
     const SquareRange range = squares_of(sweep, least[0], most[0], least[2], most[2]);
     if (range.x_first == range.x_last && range.z_first == range.z_last) {
@@ -275,14 +275,14 @@ void wsmod_wall_sweep_triangle(const WSModWallSweep* sweep, const float points[3
     }
     const float low = greater(least[1], sweep->least[1]);
     const float high = lesser(most[1], sweep->most[1]);
-    const float to_middle_height = (low + high) / 2.0f - triangle.a[1];
+    const float to_middle_height = (low + high) / 2.0f - triangle.corner[1];
     const float level = length_above(triangle.front[0], triangle.front[2]);
     const float room = SQUARE_HALF_DIAGONAL * level + fabsf(triangle.front[1]) * ((high - low) / 2.0f + 0.001f);
     for (size_t z = range.z_first; z <= range.z_last; z++) {
         for (size_t x = range.x_first; x <= range.x_last; x++) {
             const float to_middle[3] = {
-                    middle_of(sweep->least[0], x) - triangle.a[0], to_middle_height,
-                    middle_of(sweep->least[2], z) - triangle.a[2],
+                    middle_of(sweep->least[0], x) - triangle.corner[0], to_middle_height,
+                    middle_of(sweep->least[2], z) - triangle.corner[2],
                 };
             if (sweep->cut_off || fabsf(dot(to_middle, triangle.front)) <= room) {
                 sweep_square(sweep, z * sweep->wide + x, &triangle);

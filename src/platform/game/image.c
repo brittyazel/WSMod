@@ -66,9 +66,9 @@ uint32_t wsmod_game_image_rva_of(const void* address) {
 
 /// Compares the address with the image's base and size.
 bool wsmod_game_image_contains(const void* address) {
-    const uintptr_t a = (uintptr_t)address;
+    const uintptr_t place = (uintptr_t)address;
     const uintptr_t base = wsmod_game_image_base();
-    return a >= base && a - base < nt_headers()->OptionalHeader.SizeOfImage;
+    return place >= base && place - base < nt_headers()->OptionalHeader.SizeOfImage;
 }
 
 /// Gets the full path of the running exe.
@@ -77,8 +77,8 @@ bool wsmod_game_image_contains(const void* address) {
 /// @param size    Size of `buffer`, in bytes.
 /// @return False if it does not fit.
 static bool host_path(char* buffer, size_t size) {
-    const DWORD n = GetModuleFileNameA(nullptr, buffer, (DWORD)size);
-    return n > 0 && n < size;
+    const DWORD length = GetModuleFileNameA(nullptr, buffer, (DWORD)size);
+    return length > 0 && length < size;
 }
 
 /// Takes the exe's full path and cuts it at the last backslash.

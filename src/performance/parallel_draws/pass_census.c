@@ -52,20 +52,20 @@ static Site* site_for(const uint32_t site, const int32_t pass) {
     if (g_site_count == MAX_SITES) {
         return nullptr;
     }
-    Site* s = &g_sites[g_site_count++];
-    memset(s, 0, sizeof *s);
-    s->site = site;
-    s->pass = pass;
-    return s;
+    Site* entry = &g_sites[g_site_count++];
+    memset(entry, 0, sizeof *entry);
+    entry->site = site;
+    entry->pass = pass;
+    return entry;
 }
 
 /// Counts the items of the pass that `mask` selects, and its runs, by handler.
 ///
-/// @param s      The site's counts, added to.
+/// @param entry  The site's counts, added to.
 /// @param queue  The render queue.
 /// @param pass   The pass.
 /// @param mask   The runner's mask.
-static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const uint32_t mask) {
+static void count_items(Site* entry, const uint8_t* queue, const int32_t pass, const uint32_t mask) {
     const uint8_t* item;
     memcpy(&item, queue + (size_t)pass * 8, sizeof item);
     const void* last_handler = nullptr;
@@ -77,17 +77,17 @@ static void count_items(Site* s, const uint8_t* queue, const int32_t pass, const
         }
         const void* const* const* handler;
         memcpy(&handler, item + WSMOD_RENDER_ITEM_HANDLER, sizeof handler);
-        s->items++;
+        entry->items++;
         if (handler != last_handler) {
-            s->runs++;
+            entry->runs++;
             last_handler = handler;
         }
         const void* draw_address = handler && *handler ? (*handler)[WSMOD_RENDER_HANDLER_DRAW_SLOT] : nullptr;
         const uint32_t draw = wsmod_game_image_rva_of(draw_address); // 0 for none
         for (size_t i = 0; i < MAX_HANDLERS; i++) {
-            if (s->handler_draw[i] == draw || s->handler_items[i] == 0) {
-                s->handler_draw[i] = draw;
-                s->handler_items[i]++;
+            if (entry->handler_draw[i] == draw || entry->handler_items[i] == 0) {
+                entry->handler_draw[i] = draw;
+                entry->handler_items[i]++;
                 break;
             }
         }
@@ -109,19 +109,19 @@ static void log_sites(const uint64_t elapsed_ms) {
         const Site swap = g_sites[done];
         g_sites[done] = g_sites[slowest];
         g_sites[slowest] = swap;
-        const Site* s = &g_sites[done];
+        const Site* entry = &g_sites[done];
         char handlers[256];
         int used = 0;
-        for (size_t i = 0; i < MAX_HANDLERS && s->handler_items[i] != 0 && used >= 0 &&
+        for (size_t i = 0; i < MAX_HANDLERS && entry->handler_items[i] != 0 && used >= 0 &&
              (size_t)used < sizeof handlers; i++) {
             used += snprintf(handlers + used, sizeof handlers - (size_t)used, "%s0x%x: %.0f", i ? ", " : "",
-                             s->handler_draw[i], (double)s->handler_items[i] / (double)s->calls);
+                             entry->handler_draw[i], (double)entry->handler_items[i] / (double)entry->calls);
         }
         wsmod_log("parallel_draws: pass %d from 0x%x: %.0f calls/s, %.3f ms a call (%.2f ms/s), %.0f items and "
                   "%.0f runs a call; items by handler draw: %s",
-                  s->pass, s->site, (double)s->calls / seconds,
-                  wsmod_clock_ms(s->ticks) / (double)s->calls, wsmod_clock_ms(s->ticks) / seconds,
-                  (double)s->items / (double)s->calls, (double)s->runs / (double)s->calls,
+                  entry->pass, entry->site, (double)entry->calls / seconds,
+                  wsmod_clock_ms(entry->ticks) / (double)entry->calls, wsmod_clock_ms(entry->ticks) / seconds,
+                  (double)entry->items / (double)entry->calls, (double)entry->runs / (double)entry->calls,
                   used > 0 ? handlers : "none");
     }
     g_site_count = 0;
@@ -132,11 +132,11 @@ static void log_sites(const uint64_t elapsed_ms) {
 void wsmod_pass_census_add(const uint32_t site, const void* queue, const int32_t pass, const uint32_t mask,
                            const int64_t ticks) {
     AcquireSRWLockExclusive(&g_lock);
-    Site* s = pass >= 0 && pass < WSMOD_RENDER_QUEUE_PASSES ? site_for(site, pass) : nullptr;
-    if (s) {
-        s->calls++;
-        s->ticks += ticks;
-        count_items(s, queue, pass, mask);
+    Site* entry = pass >= 0 && pass < WSMOD_RENDER_QUEUE_PASSES ? site_for(site, pass) : nullptr;
+    if (entry) {
+        entry->calls++;
+        entry->ticks += ticks;
+        count_items(entry, queue, pass, mask);
     }
     uint64_t elapsed_ms;
     if (wsmod_interval_due(&g_interval, GetTickCount64(), WSMOD_LOG_INTERVAL_MS, &elapsed_ms)) {

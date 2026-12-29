@@ -48,10 +48,10 @@ WSModGpuTimer* wsmod_gpu_timer_create(ID3D11Device* device, const size_t slots, 
     const D3D11_QUERY_DESC disjoint = {.Query = D3D11_QUERY_TIMESTAMP_DISJOINT};
     const D3D11_QUERY_DESC stamp = {.Query = D3D11_QUERY_TIMESTAMP};
     for (size_t i = 0; i < slots; i++) {
-        Slot* s = &timer->slots[i];
-        if (FAILED(ID3D11Device_CreateQuery(device, &disjoint, &s->disjoint)) ||
-            FAILED(ID3D11Device_CreateQuery(device, &stamp, &s->start)) ||
-            FAILED(ID3D11Device_CreateQuery(device, &stamp, &s->end))) {
+        Slot* timing = &timer->slots[i];
+        if (FAILED(ID3D11Device_CreateQuery(device, &disjoint, &timing->disjoint)) ||
+            FAILED(ID3D11Device_CreateQuery(device, &stamp, &timing->start)) ||
+            FAILED(ID3D11Device_CreateQuery(device, &stamp, &timing->end))) {
             wsmod_log("%s: could not make timing queries; debug_log_cost is off", name);
             destroy(timer);
             return nullptr;
@@ -66,12 +66,12 @@ int wsmod_gpu_timer_begin(WSModGpuTimer* timer, ID3D11DeviceContext* context) {
     if (!timer) {
         return WSMOD_GPU_TIMER_NONE;
     }
-    Slot* s = &timer->slots[timer->next];
-    if (s->pending) {
+    Slot* timing = &timer->slots[timer->next];
+    if (timing->pending) {
         return WSMOD_GPU_TIMER_NONE; // the GPU is that far behind: this stretch is not timed
     }
-    ID3D11DeviceContext_Begin(context, (ID3D11Asynchronous*)s->disjoint);
-    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)s->start);
+    ID3D11DeviceContext_Begin(context, (ID3D11Asynchronous*)timing->disjoint);
+    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)timing->start);
     const int slot = (int)timer->next;
     timer->next = (timer->next + 1) % timer->count;
     return slot;
@@ -82,10 +82,10 @@ void wsmod_gpu_timer_end(WSModGpuTimer* timer, ID3D11DeviceContext* context, con
     if (!timer || slot < 0 || (size_t)slot >= timer->count) {
         return;
     }
-    Slot* s = &timer->slots[slot];
-    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)s->end);
-    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)s->disjoint);
-    s->pending = true;
+    Slot* timing = &timer->slots[slot];
+    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)timing->end);
+    ID3D11DeviceContext_End(context, (ID3D11Asynchronous*)timing->disjoint);
+    timing->pending = true;
 }
 
 /// Asks each pending slot's queries for their data with D3D11_ASYNC_GETDATA_DONOTFLUSH; once all three have it, frees
@@ -95,21 +95,21 @@ void wsmod_gpu_timer_collect(WSModGpuTimer* timer, ID3D11DeviceContext* context,
         return;
     }
     for (size_t i = 0; i < timer->count; i++) {
-        Slot* s = &timer->slots[i];
+        Slot* timing = &timer->slots[i];
         D3D11_QUERY_DATA_TIMESTAMP_DISJOINT disjoint;
-        if (!s->pending || ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)s->disjoint, &disjoint,
-                                                       sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
+        if (!timing->pending || ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)timing->disjoint, &disjoint,
+                                                            sizeof disjoint, D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
             continue;
         }
         UINT64 start = 0;
         UINT64 end = 0;
-        if (ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)s->start, &start, sizeof start,
+        if (ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)timing->start, &start, sizeof start,
                                         D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK ||
-            ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)s->end, &end, sizeof end,
+            ID3D11DeviceContext_GetData(context, (ID3D11Asynchronous*)timing->end, &end, sizeof end,
                                         D3D11_ASYNC_GETDATA_DONOTFLUSH) != S_OK) {
             continue; // the disjoint query ends last, so this should not happen; try again later
         }
-        s->pending = false;
+        timing->pending = false;
         if (disjoint.Disjoint || disjoint.Frequency == 0 || end < start) {
             continue;
         }

@@ -207,16 +207,16 @@ static bool have_textures(const UINT width, const UINT height) {
 
 /// The size of the picture a lighting draw lights, if it lights all of it by the game's hardware depth.
 ///
-/// @param c       The immediate context, at the draw.
-/// @param width   Receives the width.
-/// @param height  Receives the height.
+/// @param context  The immediate context, at the draw.
+/// @param width    Receives the width.
+/// @param height   Receives the height.
 /// @return False for any other draw: the water's (its depth is another texture), a portrait's (a corner of it).
-static bool lights_the_picture(ID3D11DeviceContext* c, UINT* width, UINT* height) {
+static bool lights_the_picture(ID3D11DeviceContext* context, UINT* width, UINT* height) {
     D3D11_TEXTURE2D_DESC desc = {};
-    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(c, &desc);
+    ID3D11ShaderResourceView* depth = wsmod_lighting_draw_depth(context, &desc);
     ID3D11ShaderResourceView* map = nullptr;
-    ID3D11DeviceContext_PSGetShaderResources(c, 9, 1, &map);
-    const bool whole = depth && map && wsmod_lighting_draw_covers(c, desc.Width, desc.Height);
+    ID3D11DeviceContext_PSGetShaderResources(context, 9, 1, &map);
+    const bool whole = depth && map && wsmod_lighting_draw_covers(context, desc.Width, desc.Height);
     WSMOD_RELEASE(depth);
     WSMOD_RELEASE(map);
     *width = desc.Width;
@@ -225,74 +225,75 @@ static bool lights_the_picture(ID3D11DeviceContext* c, UINT* width, UINT* height
 }
 
 /// By the first of its kind; how large the picture is does not matter here.
-bool wsmod_beam_passes_sees_map(ID3D11DeviceContext* c) {
+bool wsmod_beam_passes_sees_map(ID3D11DeviceContext* context) {
     UINT width;
     UINT height;
-    return lights_the_picture(c, &width, &height);
+    return lights_the_picture(context, &width, &height);
 }
 
 /// Draws one pass over all of a texture.
 ///
-/// @param c       The immediate context, with the full-screen triangle bound.
-/// @param pass    Which.
-/// @param before  What it reads as t10. May be nullptr.
-/// @param into    What it draws into.
-static void draw_pass(ID3D11DeviceContext* c, const Pass pass, ID3D11ShaderResourceView* before,
+/// @param context  The immediate context, with the full-screen triangle bound.
+/// @param pass     Which.
+/// @param before   What it reads as t10. May be nullptr.
+/// @param into     What it draws into.
+static void draw_pass(ID3D11DeviceContext* context, const Pass pass, ID3D11ShaderResourceView* before,
                       const Drawn* into) {
     UINT width = 0;
     UINT height = 0;
     wsmod_d3d11_view_size((ID3D11View*)into->view, &width, &height);
-    wsmod_d3d11_fullscreen_size(c, width, height);
-    wsmod_d3d11_set_targets(c, 1, &into->target, nullptr); // first: what it reads was the last pass's target
-    ID3D11DeviceContext_PSSetShaderResources(c, BEFORE_SLOT, 1, &before);
-    ID3D11DeviceContext_PSSetShader(c, g_res.shaders[pass], nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(c);
+    wsmod_d3d11_fullscreen_size(context, width, height);
+    wsmod_d3d11_set_targets(context, 1, &into->target, nullptr); // first: what it reads was the last pass's target
+    ID3D11DeviceContext_PSSetShaderResources(context, BEFORE_SLOT, 1, &before);
+    ID3D11DeviceContext_PSSetShader(context, g_res.shaders[pass], nullptr, 0);
+    wsmod_d3d11_fullscreen_draw(context);
 }
 
 /// Sends the constants to the GPU if they have changed.
 ///
-/// @param c  The immediate context.
-static void send_constants(ID3D11DeviceContext* c) {
+/// @param context  The immediate context.
+static void send_constants(ID3D11DeviceContext* context) {
     if (memcmp(&g_constants, &g_sent, sizeof g_sent) != 0) {
-        ID3D11DeviceContext_UpdateSubresource(c, (ID3D11Resource*)g_res.constants, 0, nullptr, &g_constants, 0, 0);
+        ID3D11DeviceContext_UpdateSubresource(context, (ID3D11Resource*)g_res.constants, 0, nullptr, &g_constants, 0,
+                                              0);
         g_sent = g_constants;
     }
 }
 
 /// Along the lines of sight, the pattern averaged out, the soft copy, and the light at full size.
-void wsmod_beam_passes_work_out(ID3D11DeviceContext* c, const WSModBeamFrame* frame) {
+void wsmod_beam_passes_work_out(ID3D11DeviceContext* context, const WSModBeamFrame* frame) {
     UINT width = 0;
     UINT height = 0;
     const float strength = g_look.strength * frame->light_share;
-    if (!(strength > 0.0f) || g_worked_out || !lights_the_picture(c, &width, &height) || !make_objects() ||
+    if (!(strength > 0.0f) || g_worked_out || !lights_the_picture(context, &width, &height) || !make_objects() ||
         !have_textures(width, height)) {
         return;
     }
-    const int timing = wsmod_gpu_timer_begin(g_timer, c);
+    const int timing = wsmod_gpu_timer_begin(g_timer, context);
     g_constants.look = g_look;
     g_constants.look.strength = strength;
     g_constants.feet_m = frame->feet_m;
     g_constants.light_kept = frame->light_kept;
-    send_constants(c);
+    send_constants(context);
     WSModD3D11PassState saved;
-    wsmod_d3d11_pass_state_save(c, g_context1, &WORK_SLOTS, &saved);
+    wsmod_d3d11_pass_state_save(context, g_context1, &WORK_SLOTS, &saved);
     constexpr FLOAT no_factor[4] = {};
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, width, height);
-    ID3D11DeviceContext_OMSetBlendState(c, nullptr, no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, CONSTANTS_SLOT, 1, &g_res.constants);
-    ID3D11DeviceContext_PSSetSamplers(c, SMOOTH_SLOT, 1, &g_res.smooth);
-    draw_pass(c, MARCH, nullptr, &g_res.marched);
-    draw_pass(c, BLUR, g_res.marched.view, &g_res.blurred);
-    draw_pass(c, SHRINK, g_res.marched.view, &g_res.soft[0]);
-    draw_pass(c, ALONG, g_res.blurred.view, &g_res.marched); // what was in there has been read
-    draw_pass(c, ACROSS, g_res.soft[0].view, &g_res.soft[1]);
-    draw_pass(c, DOWN, g_res.soft[1].view, &g_res.soft[0]);
+    wsmod_d3d11_fullscreen_bind(context, &g_res.fullscreen, width, height);
+    ID3D11DeviceContext_OMSetBlendState(context, nullptr, no_factor, 0xffffffff);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_res.constants);
+    ID3D11DeviceContext_PSSetSamplers(context, SMOOTH_SLOT, 1, &g_res.smooth);
+    draw_pass(context, MARCH, nullptr, &g_res.marched);
+    draw_pass(context, BLUR, g_res.marched.view, &g_res.blurred);
+    draw_pass(context, SHRINK, g_res.marched.view, &g_res.soft[0]);
+    draw_pass(context, ALONG, g_res.blurred.view, &g_res.marched); // what was in there has been read
+    draw_pass(context, ACROSS, g_res.soft[0].view, &g_res.soft[1]);
+    draw_pass(context, DOWN, g_res.soft[1].view, &g_res.soft[0]);
     // the target first: Direct3D leaves a slot empty while its texture is one
-    wsmod_d3d11_set_targets(c, 1, &g_res.beams.target, nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(c, AROUND_SLOT, 1, &g_res.soft[0].view);
-    draw_pass(c, COLOR, g_res.marched.view, &g_res.beams);
-    wsmod_d3d11_pass_state_restore(c, g_context1, &saved);
-    wsmod_gpu_timer_end(g_timer, c, timing);
+    wsmod_d3d11_set_targets(context, 1, &g_res.beams.target, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(context, AROUND_SLOT, 1, &g_res.soft[0].view);
+    draw_pass(context, COLOR, g_res.marched.view, &g_res.beams);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &saved);
+    wsmod_gpu_timer_end(g_timer, context, timing);
     g_worked_out = true;
 }
 
@@ -316,7 +317,7 @@ static ID3D11RenderTargetView* make_light_target(ID3D11ShaderResourceView* light
 }
 
 /// One pass into the light, the size of the beams.
-void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* light) {
+void wsmod_beam_passes_add(ID3D11DeviceContext* context, ID3D11ShaderResourceView* light) {
     if (!g_worked_out || !light) {
         return;
     }
@@ -331,24 +332,24 @@ void wsmod_beam_passes_add(ID3D11DeviceContext* c, ID3D11ShaderResourceView* lig
     }
     g_worked_out = false; // once a frame
     g_constants.noise = desc.Format == DXGI_FORMAT_R16G16B16A16_FLOAT ? 0.0f : 1.0f / 255.0f;
-    send_constants(c);
-    const int timing = wsmod_gpu_timer_begin(g_timer, c);
+    send_constants(context);
+    const int timing = wsmod_gpu_timer_begin(g_timer, context);
     WSModD3D11PassState saved;
     WSModD3D11PassState saved_before;
-    wsmod_d3d11_pass_state_save(c, g_context1, &ADD_SLOTS, &saved);
-    wsmod_d3d11_pass_state_save(c, g_context1, &ADD_BEFORE_SLOTS, &saved_before);
+    wsmod_d3d11_pass_state_save(context, g_context1, &ADD_SLOTS, &saved);
+    wsmod_d3d11_pass_state_save(context, g_context1, &ADD_BEFORE_SLOTS, &saved_before);
     constexpr FLOAT no_factor[4] = {};
-    wsmod_d3d11_fullscreen_bind(c, &g_res.fullscreen, g_res.width, g_res.height);
-    ID3D11DeviceContext_OMSetBlendState(c, g_res.adding, no_factor, 0xffffffff);
-    ID3D11DeviceContext_PSSetConstantBuffers(c, CONSTANTS_SLOT, 1, &g_res.constants);
-    wsmod_d3d11_set_targets(c, 1, &target, nullptr);
-    ID3D11DeviceContext_PSSetShaderResources(c, BEFORE_SLOT, 1, &g_res.beams.view);
-    ID3D11DeviceContext_PSSetShader(c, g_res.shaders[ADD], nullptr, 0);
-    wsmod_d3d11_fullscreen_draw(c);
-    wsmod_d3d11_pass_state_restore(c, g_context1, &saved_before);
-    wsmod_d3d11_pass_state_restore(c, g_context1, &saved); // last: the light can be read once it is no target
+    wsmod_d3d11_fullscreen_bind(context, &g_res.fullscreen, g_res.width, g_res.height);
+    ID3D11DeviceContext_OMSetBlendState(context, g_res.adding, no_factor, 0xffffffff);
+    ID3D11DeviceContext_PSSetConstantBuffers(context, CONSTANTS_SLOT, 1, &g_res.constants);
+    wsmod_d3d11_set_targets(context, 1, &target, nullptr);
+    ID3D11DeviceContext_PSSetShaderResources(context, BEFORE_SLOT, 1, &g_res.beams.view);
+    ID3D11DeviceContext_PSSetShader(context, g_res.shaders[ADD], nullptr, 0);
+    wsmod_d3d11_fullscreen_draw(context);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &saved_before);
+    wsmod_d3d11_pass_state_restore(context, g_context1, &saved); // last: the light can be read once it is no target
     WSMOD_RELEASE(target);
-    wsmod_gpu_timer_end(g_timer, c, timing);
+    wsmod_gpu_timer_end(g_timer, context, timing);
     if (!g_said) {
         g_said = true;
         wsmod_log("godrays: drawing beams into the light, %ux%u (format %d)", g_res.width, g_res.height,
@@ -366,12 +367,12 @@ static void timed([[maybe_unused]] const int slot, const double ms, [[maybe_unus
 }
 
 /// Also takes the timings that are ready, and logs them now and then.
-void wsmod_beam_passes_frame_end(ID3D11DeviceContext* c) {
+void wsmod_beam_passes_frame_end(ID3D11DeviceContext* context) {
     g_worked_out = false;
     if (!g_timer) {
         return;
     }
-    wsmod_gpu_timer_collect(g_timer, c, timed, nullptr);
+    wsmod_gpu_timer_collect(g_timer, context, timed, nullptr);
     g_frames++;
     const uint64_t now_ms = GetTickCount64();
     if (now_ms >= g_next_log_ms) {

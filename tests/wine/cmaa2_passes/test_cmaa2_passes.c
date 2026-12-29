@@ -399,18 +399,18 @@ static const char* frame(const UINT height) {
     g_uavs[2] = &games[3];
     g_ran[0] = '\0';
 
-    ID3D11DeviceContext* c = (ID3D11DeviceContext*)&g_context;
-    const bool worked_out = wsmod_cmaa2_passes_work_out(c, (ID3D11ShaderResourceView*)picture, WIDTH, height);
+    ID3D11DeviceContext* context = (ID3D11DeviceContext*)&g_context;
+    const bool worked_out = wsmod_cmaa2_passes_work_out(context, (ID3D11ShaderResourceView*)picture, WIDTH, height);
     CHECK(g_compute_shader == &games[2] && g_compute_texture == &games[3]);
     for (UINT i = 0; i < UAV_COUNT; i++) {
         CHECK(g_uavs[i] == (i == 2 ? &games[3] : nullptr));
     }
     if (worked_out) {
-        const Thing* shader = (Thing*)wsmod_cmaa2_passes_bind(c, wsmod_cmaa2_passes_result(), false);
+        const Thing* shader = (Thing*)wsmod_cmaa2_passes_bind(context, wsmod_cmaa2_passes_result(), false);
         const Thing* result = g_pixel_textures[RESULT_SLOT];
         CHECK(strcmp(shader->shader, "give") == 0 && g_pixel_textures[0] == picture);
         CHECK(result != &games[1] && result->format == DXGI_FORMAT_R8G8B8A8_UNORM);
-        wsmod_cmaa2_passes_unbind(c);
+        wsmod_cmaa2_passes_unbind(context);
     }
     CHECK(g_pixel_textures[RESULT_SLOT] == &games[1]);
     for (size_t i = 0; i < 4; i++) {

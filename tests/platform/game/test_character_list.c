@@ -36,13 +36,13 @@ static const void* get(const uint8_t* at) {
 
 /// Builds the scene's list: a prop standing at each x, in order.
 ///
-/// @param x  Their places.
-static void build(const float x[PROPS]) {
+/// @param places  How far along x each stands.
+static void build(const float places[PROPS]) {
     uint8_t* link = g_scene + WSMOD_CHARACTER_LIST;
     for (size_t i = 0; i < PROPS; i++) {
         uint8_t* prop = g_props[i];
-        const float min[3] = {x[i] - 0.5f, 0.0f, -0.5f};
-        const float max[3] = {x[i] + 0.5f, 2.0f, 0.5f};
+        const float min[3] = {places[i] - 0.5f, 0.0f, -0.5f};
+        const float max[3] = {places[i] + 0.5f, 2.0f, 0.5f};
         memcpy(prop + 0x100, min, sizeof min);
         memcpy(prop + 0x110, max, sizeof max);
         memset(g_models[i], 0, sizeof g_models[i]);
@@ -95,9 +95,9 @@ static bool past_ten(void* context, uint8_t* character, const float min[3], cons
 
 /// The first, a middle, and the last character come off, and the rest stay linked.
 static void test_filter() {
-    const float x[PROPS] = {20, 0, 30, -20, 40};
+    const float places[PROPS] = {20, 0, 30, -20, 40};
     const bool kept[PROPS] = {false, true, false, true, false};
-    build(x);
+    build(places);
     const WSModCharactersLeftOut result = wsmod_character_list_filter(g_scene, 1.0f, past_ten, &g_asked);
     CHECK(result.listed == PROPS && result.left_out == 3 && g_asked == PROPS);
     CHECK(list_is(kept));
@@ -176,8 +176,8 @@ static void start_animations(const float tall, const float wide) {
 /// is left as it is; one that plays nothing has its data's; one that is not loaded, or whose list has no end, the
 /// scene's.
 static void test_started_animation() {
-    const float x[PROPS] = {};
-    build(x);
+    const float places[PROPS] = {};
+    build(places);
     const float scene_min[3] = {-10.0f, 0.0f, -10.0f};
     const float scene_max[3] = {10.0f, 12.0f, 10.0f};
     memcpy(g_props[0] + 0x100, scene_min, sizeof scene_min);
@@ -210,8 +210,8 @@ static void test_started_animation() {
 /// The box is the body's with its margin, cut to the scene's; the scene's without a body, or with one that lies
 /// elsewhere; and none without a model.
 static void test_box() {
-    const float x[PROPS] = {};
-    build(x);
+    const float places[PROPS] = {};
+    build(places);
     const float scene_min[3] = {-10.0f, 0.0f, -10.0f};
     const float scene_max[3] = {10.0f, 12.0f, 10.0f};
     memcpy(g_props[0] + 0x100, scene_min, sizeof scene_min);

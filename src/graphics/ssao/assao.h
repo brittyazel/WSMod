@@ -45,9 +45,9 @@ typedef struct {
 /// that reads the hardware depth: the camera is read from the game's b0. It leaves its own constants (b1),
 /// samplers (s0-s2), viewport, and target bound, and no textures.
 ///
-/// @param c           The game's immediate context.
+/// @param context     The game's immediate context.
 /// @param fullscreen  What full-screen passes draw with.
 /// @param run         What to work from.
-void wsmod_assao_run(ID3D11DeviceContext* c, const WSModD3D11Fullscreen* fullscreen, const WSModAssaoRun* run);
+void wsmod_assao_run(ID3D11DeviceContext* context, const WSModD3D11Fullscreen* fullscreen, const WSModAssaoRun* run);
 
 #endif

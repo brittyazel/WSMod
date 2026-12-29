@@ -33,10 +33,10 @@ static uint64_t next_part(const char** text) {
 }
 
 /// Compares part by part until both run out.
-int wsmod_version_compare(const char* a, const char* b) {
-    while (*a || *b) {
-        const uint64_t part_a = next_part(&a);
-        const uint64_t part_b = next_part(&b);
+int wsmod_version_compare(const char* first, const char* second) {
+    while (*first || *second) {
+        const uint64_t part_a = next_part(&first);
+        const uint64_t part_b = next_part(&second);
         if (part_a != part_b) {
             return part_a < part_b ? -1 : 1;
         }

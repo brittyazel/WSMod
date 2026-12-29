@@ -43,11 +43,11 @@ void wsmod_squares_around(float x, float z, WSModSquare* first);
 
 /// Call to learn whether two are the same square.
 ///
-/// @param a  One.
-/// @param b  The other.
+/// @param first   One.
+/// @param second  The other.
 /// @return True if so.
-[[nodiscard]] static inline bool wsmod_square_same(const WSModSquare a, const WSModSquare b) {
-    return a.column == b.column && a.row == b.row;
+[[nodiscard]] static inline bool wsmod_square_same(const WSModSquare first, const WSModSquare second) {
+    return first.column == second.column && first.row == second.row;
 }
 
 /// Call to learn a square's place in the textures.

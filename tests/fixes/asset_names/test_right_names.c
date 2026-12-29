@@ -42,8 +42,8 @@ static void test_list() {
         char other[MOST_CHARACTERS];
         const size_t length = strlen(entry->wrong);
         CHECK(length < MOST_CHARACTERS && strlen(entry->right) < MOST_CHARACTERS);
-        for (size_t c = 0; c <= length && c < MOST_CHARACTERS; c++) {
-            other[c] = entry->wrong[c] == '\\' ? '/' : (char)toupper((unsigned char)entry->wrong[c]);
+        for (size_t letter = 0; letter <= length && letter < MOST_CHARACTERS; letter++) {
+            other[letter] = entry->wrong[letter] == '\\' ? '/' : (char)toupper((unsigned char)entry->wrong[letter]);
         }
         CHECK(find(other) == (int)i);
         CHECK(find(entry->right) == -1);

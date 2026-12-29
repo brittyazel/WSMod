@@ -128,10 +128,10 @@ float faded_by() {
 /// @param turn  The cosine and sine of the angle to turn the disk by.
 /// @return The tap's offset from the disk's center.
 float2 disk(const uint i, const float2 turn) {
-    const float r = sqrt((i + 0.5) / TAPS);
-    const float a = i * GOLDEN_ANGLE;
-    const float2 d = float2(cos(a), sin(a)) * r;
-    return float2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x);
+    const float radius = sqrt((i + 0.5) / TAPS);
+    const float angle = i * GOLDEN_ANGLE;
+    const float2 offset = float2(cos(angle), sin(angle)) * radius;
+    return float2(offset.x * turn.x - offset.y * turn.y, offset.x * turn.y + offset.y * turn.x);
 }
 
 /// How far along the view the scene is at a pixel, in meters (the sky: very far).
@@ -166,8 +166,8 @@ float3 geometry_normal(const int2 pixel, const float3 here) {
     const float3 down = view_position(pixel + int2(0, 1)) - here;
     const float3 across = abs(left.z) < abs(right.z) ? left : right;
     const float3 along = abs(up.z) < abs(down.z) ? up : down;
-    float3 n = normalize(cross(across, along));
-    return dot(n, here) > 0 ? -n : n; // toward the camera
+    float3 normal = normalize(cross(across, along));
+    return dot(normal, here) > 0 ? -normal : normal; // toward the camera
 }
 
 /// A point of the scene in one of the maps, and how that map is read there. A greater depth is further from the light.
@@ -213,18 +213,18 @@ Ground ground_at(const int2 pixel, const float3 view) {
     ground.at = float3(dot(point_at, light[11]), dot(point_at, light[12]), dot(point_at, light[13]));
     // the map's scale: uv a meter on the ground (the map rows less their part along the depth row, which points up),
     // and depth a meter
-    const float3 a = light[11].xyz;
-    const float3 b = light[12].xyz;
-    const float3 c = light[13].xyz;
-    const float3 up = normalize(c);
-    ground.uv_per_m = 0.5 * (length(a - dot(a, up) * up) + length(b - dot(b, up) * up));
-    ground.depth_per_m = length(c);
+    const float3 light_x = light[11].xyz;
+    const float3 light_y = light[12].xyz;
+    const float3 light_z = light[13].xyz;
+    const float3 up = normalize(light_z);
+    ground.uv_per_m = 0.5 * (length(light_x - dot(light_x, up) * up) + length(light_y - dot(light_y, up) * up));
+    ground.depth_per_m = length(light_z);
     // how the plane's depth changes with uv: the normal through the inverse transpose of the rows, whose determinant
     // cancels out
     ground.normal = geometry_normal(pixel, view);
-    const float nx = dot(ground.normal, cross(b, c));
-    const float ny = dot(ground.normal, cross(c, a));
-    const float nz = dot(ground.normal, cross(a, b));
+    const float nx = dot(ground.normal, cross(light_y, light_z));
+    const float ny = dot(ground.normal, cross(light_z, light_x));
+    const float nz = dot(ground.normal, cross(light_x, light_y));
     ground.slope = abs(nz) > 1e-20 ? -float2(nx, ny) / nz : 0;
     return ground;
 }

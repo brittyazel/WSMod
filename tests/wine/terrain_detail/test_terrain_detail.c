@@ -62,7 +62,7 @@ static ULONG STDMETHODCALLTYPE release(ID3D11PixelShader* shader) {
 }
 
 /// Gives the bound shader, with a reference.
-static void STDMETHODCALLTYPE get_shader([[maybe_unused]] ID3D11DeviceContext* c, ID3D11PixelShader** shader,
+static void STDMETHODCALLTYPE get_shader([[maybe_unused]] ID3D11DeviceContext* context, ID3D11PixelShader** shader,
                                          [[maybe_unused]] ID3D11ClassInstance** instances,
                                          [[maybe_unused]] UINT* count) {
     *shader = g_bound != nullptr ? &g_bound->shader : nullptr;
@@ -126,16 +126,16 @@ bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] co
 
 /// Draws with a shader on both ways, and checks which one is used.
 ///
-/// @param c       The context.
-/// @param shader  The game's, or nullptr for none.
-/// @param detail  It must be drawn with the one with detail.
-static void check_draws(ID3D11DeviceContext* c, FakeShader* shader, const bool detail) {
+/// @param context  The context.
+/// @param shader   The game's, or nullptr for none.
+/// @param detail   It must be drawn with the one with detail.
+static void check_draws(ID3D11DeviceContext* context, FakeShader* shader, const bool detail) {
     g_bound = shader;
     const long references = shader != nullptr ? shader->references : 0;
     ID3D11PixelShader* expected = detail ? &g_detail.shader : nullptr;
-    CHECK(g_listener->before_draw(c) == expected);
+    CHECK(g_listener->before_draw(context) == expected);
     const unsigned cached = g_cached;
-    CHECK(g_listener->before_recorded_draw(c, nullptr, nullptr) == expected);
+    CHECK(g_listener->before_recorded_draw(context, nullptr, nullptr) == expected);
     CHECK(g_cached == cached); // the cache is for one thread
     CHECK(shader == nullptr || shader->references == references);
 }

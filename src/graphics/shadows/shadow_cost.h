@@ -34,22 +34,22 @@ void wsmod_shadow_cost_device_made(ID3D11Device* device);
 
 /// Starts timing `kind`.
 ///
-/// @param c     The immediate context.
-/// @param kind  What is timed.
+/// @param context  The immediate context.
+/// @param kind     What is timed.
 /// @return The slot to pass to wsmod_shadow_cost_end, or WSMOD_GPU_TIMER_NONE (off, or the GPU is that far behind).
-[[nodiscard]] int wsmod_shadow_cost_begin(ID3D11DeviceContext* c, WSModShadowCostKind kind);
+[[nodiscard]] int wsmod_shadow_cost_begin(ID3D11DeviceContext* context, WSModShadowCostKind kind);
 
 /// Ends a timing.
 ///
-/// @param c     The immediate context.
-/// @param slot  What wsmod_shadow_cost_begin returned; WSMOD_GPU_TIMER_NONE does nothing.
-void wsmod_shadow_cost_end(ID3D11DeviceContext* c, int slot);
+/// @param context  The immediate context.
+/// @param slot     What wsmod_shadow_cost_begin returned; WSMOD_GPU_TIMER_NONE does nothing.
+void wsmod_shadow_cost_end(ID3D11DeviceContext* context, int slot);
 
 /// Call when the game binds the map to render it: the first time since a lighting draw read it (wsmod_shadow_cost_lit),
 /// a new shadow pass, whose timing starts.
 ///
-/// @param c  The immediate context.
-void wsmod_shadow_cost_map_bound(ID3D11DeviceContext* c);
+/// @param context  The immediate context.
+void wsmod_shadow_cost_map_bound(ID3D11DeviceContext* context);
 
 /// Call at each lighting draw that reads the map: the next binding of the map begins a new shadow pass.
 void wsmod_shadow_cost_lit();
@@ -61,8 +61,8 @@ void wsmod_shadow_cost_frame_end();
 /// timing ends, the timings the GPU has finished are taken (and logged every 10 seconds), and the frame's own begins;
 /// the shadow pass's ends at the first draw that is not into the map.
 ///
-/// @param c         The immediate context.
+/// @param context   The immediate context.
 /// @param into_map  Whether the game's depth target now is the map.
-void wsmod_shadow_cost_draw_seen(ID3D11DeviceContext* c, bool into_map);
+void wsmod_shadow_cost_draw_seen(ID3D11DeviceContext* context, bool into_map);
 
 #endif

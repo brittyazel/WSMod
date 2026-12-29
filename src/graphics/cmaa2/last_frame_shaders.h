@@ -1,5 +1,5 @@
 // last_frame_shaders.h - compiled from last_frame.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: 0ef2973ec20e4b3b2d9ddc5f6f0ffef5b4bdb010d172d43ce33b8efb43221cd8
+// Made from: dd2c4754e9618ee8be6ce337da24d3a3b76ae7405e0a73e54cbdb347205e95e5
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
