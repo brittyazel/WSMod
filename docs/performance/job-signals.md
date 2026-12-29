@@ -60,7 +60,7 @@ These three are the only code that uses an event's handle.
 
 - **Done and signalled stay together, under the lock.** Jobs are used again: who waits sees the job done, resets the
   event and starts the job anew. A signal that comes after the lock lands on the next run. Two attempts at that hung
-  the game ([tried-and-dropped.md](tried-and-dropped.md)). Here only what a signal costs is changed, not when it
+  the game ([tried-and-dropped.md](../research/tried-and-dropped.md)). Here only what a signal costs is changed, not when it
   comes.
 - **A signal lets everyone go who waits at that moment,** even if the event is reset at once. The system's events do
   that by themselves. A thread that sleeps on a value looks again when it wakes, could find the flag gone, and would

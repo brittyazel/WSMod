@@ -5,7 +5,7 @@ frame rate. `parallel_draws` has several threads record the draws of the terrain
 and of the shadow map into Direct3D 11 command lists, which the main thread then plays back.
 
 It is on by default. `wsmod\parallel_draws_off` turns it off while the game runs. Ideas that were measured and dropped
-are in [tried-and-dropped.md](tried-and-dropped.md).
+are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## What the game does
 

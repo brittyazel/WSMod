@@ -3,7 +3,8 @@
 // Every texture the game loads is a chain of five small jobs: the header's read, the header job (FUN_1402af030), the
 // data's read, the decode job (FUN_1402affc0), and the making of the D3D texture on the renderer's loading thread. Each
 // takes the job system's one global lock several times, which every thread of the game shares, so the burst of loads
-// when the player first runs into a place crowds it (docs/first-visit-stutter.md, docs/texture-jobs.md).
+// when the player first runs into a place crowds it (docs/research/first-visit-stutter.md,
+// docs/performance/texture-jobs.md).
 //
 // This hands the texture loader light jobs (light_job) instead of the game's: they answer the calls the game's code
 // makes on its jobs, and are tracked with atomics. The hooks are loader_jobs', the threads job_pool's.

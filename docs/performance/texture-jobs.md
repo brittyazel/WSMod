@@ -5,8 +5,8 @@ one lock several times, and every thread of the game waits in that queue. `textu
 of WSMod's own instead, which do without that lock. The loading itself is the game's code, run in the same order.
 
 It is on by default. It checks the game's code first (build 16042) and does nothing if it is another. Why that lock
-holds the frame rate back is in [first-visit-stutter.md](first-visit-stutter.md); ideas that were measured and dropped
-are in [tried-and-dropped.md](tried-and-dropped.md).
+holds the frame rate back is in [first-visit-stutter.md](../research/first-visit-stutter.md); ideas that were measured and dropped
+are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 Addresses are RVAs (address minus `0x140000000`); `FUN_14xxxxxxx` names are the decompiler's. What is said of the game
 was read in its decompiled code, and measured only where that is said.

@@ -74,7 +74,7 @@ grain it gets and blue by how much of the second.
 ## What it does not do
 
 - Rocks that stand on the ground, trees and buildings are drawn by other shaders and get no grain. For models see
-  [tried-and-dropped.md](tried-and-dropped.md); how much buildings and caves would need it is not known.
+  [tried-and-dropped.md](../research/tried-and-dropped.md); how much buildings and caves would need it is not known.
 - About ten layers in use have a normal map of another size than their colour, and seven a texture that is not square.
   Their grain is a little weaker or softer than it could be.
 - The second grain has not been tested on Windows.

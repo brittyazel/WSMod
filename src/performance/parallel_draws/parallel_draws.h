@@ -4,8 +4,8 @@
 // The game issues every draw on its main thread, through one renderer object, onto the immediate context, and that
 // thread is what limits the frame rate. D3D11 lets draws be recorded on other threads into deferred contexts and
 // played back on the immediate one. How it works, which draws are recorded and what each file does:
-// docs/parallel-draws.md. On by default (experimental); the file wsmod\parallel_draws_off turns it off while the game
-// runs.
+// docs/performance/parallel-draws.md. On by default (experimental); the file wsmod\parallel_draws_off turns it off
+// while the game runs.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

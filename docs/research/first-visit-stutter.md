@@ -35,7 +35,7 @@ The main thread never waits for a texture to finish loading. Its cost is startin
 **Status (2026-12-19): not solved.** Moving the load starts off the main thread and taking the render queue's sort off
 the job system both work as designed, but neither raised the first-visit low (see "Results and what is left").
 `job_signals` (skipping the done signals nobody waits for) raised the low from 36-38 to about 40 in one run;
-`texture_jobs` (the texture loader's jobs kept off the job lock, `docs/texture-jobs.md`) to about 46.
+`texture_jobs` (the texture loader's jobs kept off the job lock, `docs/performance/texture-jobs.md`) to about 46.
 
 ## How the game streams textures
 
@@ -316,14 +316,14 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   `parallel_sorts` off), ten 30 s windows standing in the busy city spot: 54.0 FPS on against 51.4 off (+5.1%), every on
   window above both off windows beside it.
   Since 2026-12-27 the jobs have no system event at all, so that making and closing one is saved too: 85 against 76 FPS
-  in a city. How it works: [job-signals.md](job-signals.md). What still keeps the lock busy: the allocator frees pages
+  in a city. How it works: [job-signals.md](../performance/job-signals.md). What still keeps the lock busy: the allocator frees pages
   under its lock.
 - **The two scene-list sorts** (built 2026-12-19 in `parallel_sorts`). Their comparisons are a few fields, so each list
   is sorted whole on the calling thread, with no jobs. Standing in the busy city spot: ~280 sorts a second of 234 items
   on average (353 at most), 0.016 ms each on the thread that renders; ~650,000 neighbouring pairs a window checked, 0
   out of order. The game made ~2,200 jobs a second against ~5,300 without it (58% fewer). An on/off comparison of the
   frame rate (five 30 s windows) leaned ~5% towards on but drifted as much as that within the run, so what they are
-  worth in frames is not known. How it is done now: [job-workers.md](job-workers.md).
+  worth in frames is not known. How it is done now: [job-workers.md](../performance/job-workers.md).
 - The allocator freeing pages under its lock (`FUN_14018b710`) is a second, smaller lock problem.
 
 ## How the probes were made

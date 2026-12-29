@@ -5,7 +5,7 @@ leaves as bright as open surfaces. The feature works out for every pixel how hid
 has the game's own lighting take it into account.
 
 It is on by default. `wsmod\ssao_off` turns it off while the game runs. Ideas that were measured and dropped are in
-[tried-and-dropped.md](tried-and-dropped.md).
+[tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## What the game does
 

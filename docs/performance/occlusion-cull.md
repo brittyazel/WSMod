@@ -4,7 +4,7 @@ The game leaves out what is outside the camera's view, and what is small on the 
 thing is behind another: a city behind a wall is drawn. `occlusion_cull` has it leave out what is hidden too.
 
 It is on by default. `wsmod\occlusion_cull_off` turns it off while the game runs. Ideas that were measured and dropped
-are in [tried-and-dropped.md](tried-and-dropped.md).
+are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## The idea
 

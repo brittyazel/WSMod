@@ -93,8 +93,8 @@ Each of these has hung the game or cost a day once:
   that the game sorts short lists that way itself and one jump in each function keeps it from doing so with long ones.
 - Ask the question from the side that has less to go through. Grass coming out of walls was first looked for tuft by
   tuft; going by the walls, and which grass each has in it, took a fraction of the time.
-- Before proposing an optimisation or a graphics change, read [docs/tried-and-dropped.md](docs/tried-and-dropped.md),
-  and `git log` for the area: many ideas were measured and dropped, and the list says when one is worth retrying.
+- Before proposing an optimisation or a graphics change, read
+  [docs/research/tried-and-dropped.md](docs/research/tried-and-dropped.md), and `git log` for the area: many ideas were measured and dropped, and the list says when one is worth retrying.
 
 ## Cohesion review of a feature
 
@@ -105,8 +105,8 @@ would it be built this way if all that is known now had been known from the star
 First the review, and no changes:
 
 - Read all of the feature, its shaders and tests, what it shares in `platform/` and `utils/`, its `git log` and
-  [docs/tried-and-dropped.md](docs/tried-and-dropped.md). For each piece ask what it is for, whether that is still
-  needed, and whether it is the best way to the result. Look for:
+  [docs/research/tried-and-dropped.md](docs/research/tried-and-dropped.md). For each piece ask what it is for,
+  whether that is still needed, and whether it is the best way to the result. Look for:
   - **Faults**: bugs, races, what happens at a change of world, on a lost device, at a low frame rate, with other
     settings (view distance, resolution), and when something is full or a file is broken. Limits that are reached
     without a word in the log.

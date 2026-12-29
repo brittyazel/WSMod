@@ -63,7 +63,22 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 meson setup buildDir --cross-file cross/mingw64.txt
 meson compile -C buildDir
 meson test -C buildDir            # host unit tests + Wine integration test
+meson test -C buildDir --suite host        # only the unit tests, with ASan/UBSan
+meson test -C buildDir ssao/rounds         # one module's tests
+meson test -C buildDir --suite wine        # only the integration test: proxy, entry hook, mod hook and settings
 ```
+Needs [Meson](https://mesonbuild.com) and Ninja, `x86_64-w64-mingw32-gcc` (MinGW-w64), a native `gcc`, and (for the
+integration test) Wine. `x86_64-w64-mingw32-g++` is optional: without it the C++ example mod is skipped.
+
+The shaders are compiled ahead into headers that are checked in, so building needs no shader compiler;
+`tools/build_shaders.py` remakes them after a change to a `.hlsl` file. That needs Wine and Microsoft's own 64-bit
+`d3dcompiler_47.dll` (from `System32` of any Windows since 8.1; Wine's will not do) in `dependencies/`, which git
+ignores, or at the path in `D3DCOMPILER`.
+
+The Wine test uses a throwaway Wine prefix (`WSMOD_WINEPREFIX`, default `~/.cache/wsmod-wine-prefix`) and a small
+stand-in program, **not the game**. The example mod hooks the function whose RVA is in the environment variable
+`WSMOD_TRACE_RVA`.
+
 Add a unit test for any new module in `src/utils/` or any core or feature module that does not call into `src/platform/`, and a check to
 `tests/wine/run_wine_test.sh` for any behaviour that needs a running process. `tests/` mirrors `src/`: the tests of
 `src/<path>/<module>.c` go in `tests/<path>/test_<module>.c` (a feature's are under `tests/features/<name>/`), and

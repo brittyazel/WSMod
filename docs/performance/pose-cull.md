@@ -6,7 +6,7 @@ out.
 
 It is on by default. It has five parts, each with an off switch and each installed by itself: where the game's code is
 not the build this knows (16042), that part is left out. Ideas that were measured and dropped are in
-[tried-and-dropped.md](tried-and-dropped.md).
+[tried-and-dropped.md](../research/tried-and-dropped.md).
 
 **No pose is ever shown out of date.** The game works out the pose of every character it lists for a view, after the
 camera is set. What is left out here is left out until then.

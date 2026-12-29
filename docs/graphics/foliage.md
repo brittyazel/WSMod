@@ -4,7 +4,7 @@
 the game grows more of its own plants, by its own rules.
 
 It is on by default. `wsmod\foliage_off` brings the game's own plants back while the game runs. Ideas that were measured
-and dropped are in [tried-and-dropped.md](tried-and-dropped.md).
+and dropped are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## What the game does
 

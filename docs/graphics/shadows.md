@@ -5,7 +5,7 @@ goes on drawing its own shadow map. The feature adds two finer maps of what is a
 out from all three with a filter of its own.
 
 It is on by default. `wsmod\shadows_off` turns it off while the game runs. Ideas that were measured and dropped are in
-[tried-and-dropped.md](tried-and-dropped.md).
+[tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## What the game does
 

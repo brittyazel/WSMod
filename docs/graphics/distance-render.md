@@ -6,7 +6,7 @@ of haze away and draws the land and the sea behind the view distance in their ow
 drawn by [`lod`](lod.md): the two look best together.
 
 It is on by default. `wsmod\distance_render_off` brings the game's own distance back while the game runs. Ideas that
-were measured and dropped are in [tried-and-dropped.md](tried-and-dropped.md).
+were measured and dropped are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## A frame
 

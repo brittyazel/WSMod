@@ -5,7 +5,7 @@ The game hands much of its work to a job system: a queue of jobs and a pool of w
 which holds the frame rate back in busy places, waits less.
 
 It is on by default. Each part checks the game's code first (build 16042) and is left out by itself if it is another.
-Ideas that were measured and dropped are in [tried-and-dropped.md](tried-and-dropped.md).
+Ideas that were measured and dropped are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## What the game does
 
@@ -99,7 +99,7 @@ Earlier, each in another spot:
 - 2026-12-20, `main_help`, by its off switch: about 56 to about 57.5.
 - 2026-12-19, the sorts: about 2,800 jobs a second fewer. What that is worth in frames was only measured together with
   the render queue's sort, which WSMod did as well then: 55.1 to 56.9. That sort was taken out later
-  ([tried-and-dropped.md](tried-and-dropped.md)), so the number is not that of `square_sorts`.
+  ([tried-and-dropped.md](../research/tried-and-dropped.md)), so the number is not that of `square_sorts`.
 
 `debug_log_levels` in `diagnostics.ini` logs every ten seconds the levels and their sizes, the main thread's time on
 them, and the waits it helped with.

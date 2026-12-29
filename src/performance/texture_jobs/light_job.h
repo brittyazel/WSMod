@@ -2,9 +2,9 @@
 // job-system lock. Pure C (host-testable).
 //
 // The game's texture loader makes five jobs a texture (two file reads, a header job, a decode job, the texture's
-// making), each through the job system's one global lock (docs/texture-jobs.md). A light job stands in for one:
-// it has the game job's layout where the game's code reads a field directly (the results at +0x10/+0x14/+0x18, the
-// state at +0x28, the job it depends on at +0x60) and a vtable of its own whose slots answer the calls the game's
+// making), each through the job system's one global lock (docs/performance/texture-jobs.md). A light job stands in for
+// one: it has the game job's layout where the game's code reads a field directly (the results at +0x10/+0x14/+0x18,
+// the state at +0x28, the job it depends on at +0x60) and a vtable of its own whose slots answer the calls the game's
 // code makes (0 add a reference, 1 release, 2 results count, 3 state, 4 wait within a time limit, 5 a result's hr, 13
 // cancel). Every other slot tells the host (it should never be called) and does nothing.
 //

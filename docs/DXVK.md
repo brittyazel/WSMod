@@ -93,7 +93,7 @@ threads. It is on by default, like WSMod's other performance features (`pose_cul
 enabled = no
 ```
 
-The README's [settings table](../README.md#settings-wsmodsettingsini) says what each one does.
+[settings.md](settings.md#performance) says what each one does.
 
 ## Check that it works
 

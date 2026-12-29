@@ -7,7 +7,7 @@ nothing of the game's is shipped, and nothing is written to the disk.
 
 It is on by default, and works only where `distance_render` draws the land: the two look best together, and that one
 sees to it that the graphics card has the memory for both. `wsmod\lod_off` turns it off while the game runs. Ideas that
-were measured and dropped are in [tried-and-dropped.md](tried-and-dropped.md).
+were measured and dropped are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## One way for every type
 
