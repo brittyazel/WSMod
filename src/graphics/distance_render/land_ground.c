@@ -265,12 +265,16 @@ void wsmod_land_ground_say() {
     said_map = there.map;
     size_t shown = 0;
     for (size_t i = 0; i < WSMOD_SQUARES; i++) {
-        shown += g_shown[i] != nullptr;
+        if (g_shown[i] != nullptr) {
+            shown++;
+        }
     }
     size_t layers = 0;
     AcquireSRWLockExclusive(&g_lock);
     for (size_t slot = 1; slot < WSMOD_LAYER_SLOTS; slot++) {
-        layers += g_slot_layers[slot] != 0;
+        if (g_slot_layers[slot] != 0) {
+            layers++;
+        }
     }
     ReleaseSRWLockExclusive(&g_lock);
     wsmod_log("distance_render: %zu of the %d squares of land around are there, of %zu kinds of ground (%ls)", shown,

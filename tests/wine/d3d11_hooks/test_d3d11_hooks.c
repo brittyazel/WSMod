@@ -117,7 +117,8 @@ __declspec(dllexport) HRESULT WINAPI D3D11CreateDevice([[maybe_unused]] IDXGIAda
                                                        [[maybe_unused]] D3D_FEATURE_LEVEL* level,
                                                        ID3D11DeviceContext** context) {
     if (SUCCEEDED(g_create_result) && device) {
-        *device = (ID3D11Device*)&g_devices[g_next_device++];
+        *device = (ID3D11Device*)&g_devices[g_next_device];
+        g_next_device++;
         *context = (ID3D11DeviceContext*)&g_the_context;
     }
     return g_create_result;
@@ -189,7 +190,9 @@ static void STDMETHODCALLTYPE set_predication([[maybe_unused]] ID3D11DeviceConte
 static void STDMETHODCALLTYPE draw([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] const UINT count,
                                    [[maybe_unused]] const UINT first) {
     g_drawn += 1;
-    g_drawn_under_it += g_predicate && g_predicate_value;
+    if (g_predicate && g_predicate_value) {
+        g_drawn_under_it++;
+    }
 }
 
 static void STDMETHODCALLTYPE draw_indexed([[maybe_unused]] ID3D11DeviceContext* context,
@@ -244,7 +247,9 @@ static void told_lost() {
 
 static ID3D11PixelShader* told_draw([[maybe_unused]] ID3D11DeviceContext* context) {
     g_told_draws++;
-    g_told_under_it += g_predicate != nullptr;
+    if (g_predicate != nullptr) {
+        g_told_under_it++;
+    }
     return nullptr;
 }
 

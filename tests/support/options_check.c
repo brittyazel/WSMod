@@ -39,7 +39,7 @@ bool read_options(const char* name, const char* body, const OptionsRead read, vo
 /// @return True if they are a key.
 static bool is_key(const char* const* keys, const char* text, const size_t length) {
     for (; *keys; keys++) {
-        if (strlen(*keys) == length && !strncmp(*keys, text, length)) {
+        if (strlen(*keys) == length && strncmp(*keys, text, length) == 0) {
             return true;
         }
     }
@@ -53,7 +53,7 @@ static bool is_key(const char* const* keys, const char* text, const size_t lengt
 /// @param key   Receives where the key starts, when there is one.
 /// @return The key's length, or 0 if the line shows no key.
 static size_t key_line(const char* line, const char** key) {
-    const char* at = !strncmp(line, "# ", 2) ? line + 2 : line;
+    const char* at = strncmp(line, "# ", 2) == 0 ? line + 2 : line;
     size_t length = 0;
     while ((at[length] >= 'a' && at[length] <= 'z') || (at[length] >= '0' && at[length] <= '9') || at[length] == '_') {
         length++;
@@ -61,7 +61,7 @@ static size_t key_line(const char* line, const char** key) {
     if (length == 0 || strncmp(at + length, " =", 2) != 0) {
         return 0;
     }
-    if ((length == 3 && !strncmp(at, "yes", 3)) || (length == 2 && !strncmp(at, "no", 2))) {
+    if ((length == 3 && strncmp(at, "yes", 3) == 0) || (length == 2 && strncmp(at, "no", 2) == 0)) {
         return 0; // help text such as "# yes = log ...", not a key
     }
     *key = at;
@@ -78,7 +78,9 @@ void check_options(const char* name, const char* const* keys, const char* text, 
         for (const char* line = text; *line; line = strchr(line, '\n') + 1) {
             const char* found = nullptr;
             const size_t length = key_line(line, &found);
-            shown |= length == strlen(*key) && !strncmp(found, *key, length);
+            if (length == strlen(*key) && strncmp(found, *key, length) == 0) {
+                shown = true;
+            }
         }
         if (!shown) {
             printf("FAIL %s: key %s is not shown in the default text\n", name, *key);
@@ -122,7 +124,7 @@ void check_split(const char* name, const char* settings_text, const char* diagno
         for (const char* line = texts[text_index]; *line; line = strchr(line, '\n') + 1) {
             const char* found = nullptr;
             const size_t length = key_line(line, &found);
-            const bool debug = length > 6 && !strncmp(found, "debug_", 6);
+            const bool debug = length > 6 && strncmp(found, "debug_", 6) == 0;
             if (length && debug != (text_index == 1)) {
                 printf("FAIL %s: %.*s belongs in %s\n", name, (int)length, found,
                        debug ? "diagnostics.ini" : "settings.ini");

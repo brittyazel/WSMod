@@ -46,7 +46,8 @@ uint32_t wsmod_object_ids_add(WSModObjectIds* table, const void* object) {
         table->keys[slot] = object;
         table->count++;
     }
-    table->ids[slot] = ++table->next_id;
+    table->next_id++;
+    table->ids[slot] = table->next_id;
     return table->ids[slot];
 }
 

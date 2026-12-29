@@ -182,7 +182,11 @@ float4 unpack_edges(float packed) {
 float3 smooth_normal(int2 at, float3 flat) {
     const float2 folded = normals.Load(int3(at, 0)).xy * 2 - 1;
     const float up = 1 - abs(folded.x) - abs(folded.y);
-    const float2 across = up < 0 ? (folded >= 0 ? 1 : -1) * (1 - abs(folded.yx)) : folded;
+    float2 across = folded;
+    [flatten]
+    if (up < 0) {
+        across = (folded >= 0 ? 1 : -1) * (1 - abs(folded.yx));
+    }
     const float3 smoothed = normalize(float3(across, -up)); // z away from the camera here
     return normalize(lerp(flat, smoothed, smoothstep(0.5, 0.8, dot(flat, smoothed))));
 }

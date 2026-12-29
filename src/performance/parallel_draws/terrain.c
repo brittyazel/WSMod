@@ -82,7 +82,8 @@ static bool note_call(const TileCall* call) {
     if (!wsmod_array_reserve((void**)&g_calls, &g_call_capacity, g_call_count + 1, sizeof *g_calls, 2048)) {
         return false;
     }
-    g_calls[g_call_count++] = *call;
+    g_calls[g_call_count] = *call;
+    g_call_count++;
     return true;
 }
 

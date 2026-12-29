@@ -130,9 +130,11 @@ static const WSModPlantOutline* outline_of(PlantKinds* kinds, const uint8_t* pla
     if (mesh != nullptr && points != nullptr) {
         outline = wsmod_plant_outline(points, POINT_SIZE, wsmod_number_at(mesh, WSMOD_MODEL_POINT_COUNT));
     }
+    WSModPlantOutline* added = &kinds->outlines[kinds->count];
+    *added = outline;
     kinds->plants[kinds->count] = plant;
-    kinds->outlines[kinds->count] = outline;
-    return &kinds->outlines[kinds->count++];
+    kinds->count++;
+    return added;
 }
 
 /// Reads where the game placed a plant.
@@ -162,19 +164,21 @@ static size_t lines_of(const uint8_t* placed, const uint64_t count, WSModPlantLi
     PlantKinds kinds;
     kinds.count = 0;
     size_t line_count = 0;
-    for (uint64_t i = 0; i < count; i++, placed += WSMOD_PLACED_SIZE) {
-        const uint8_t* plant = wsmod_pointer_at(placed + WSMOD_PLACED_PLANT);
+    for (uint64_t i = 0; i < count; i++) {
+        const uint8_t* one = placed + i * WSMOD_PLACED_SIZE;
+        const uint8_t* plant = wsmod_pointer_at(one + WSMOD_PLACED_PLANT);
         const WSModPlantOutline* outline = outline_of(&kinds, plant);
         if (outline == nullptr || outline->count == 0) {
             continue;
         }
-        const WSModPlacedPlant at = read_placed(placed, plant);
+        const WSModPlacedPlant at = read_placed(one, plant);
         for (size_t k = 0; k < outline->count; k++) {
             WSModPlantLine* line = &lines[line_count];
             wsmod_grass_lean_place(&at, outline->roots[k], line->root);
             wsmod_grass_lean_place(&at, outline->tips[k], line->tip);
             line->comes_out = false;
-            owners[line_count++] = (uint32_t)i;
+            owners[line_count] = (uint32_t)i;
+            line_count++;
         }
     }
     return line_count;

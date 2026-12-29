@@ -110,7 +110,9 @@ static void test_threads() {
         pthread_barrier_wait(&g_round_ends);
         const size_t added = atomic_load(&g_added);
         take();
-        wrong_rounds += added != SHARED || g_taken_count != SHARED || !g_kinds_right;
+        if (added != SHARED || g_taken_count != SHARED || !g_kinds_right) {
+            wrong_rounds++;
+        }
     }
     CHECK(wrong_rounds == 0);
     for (size_t i = 0; i < THREADS; i++) {

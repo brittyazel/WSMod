@@ -127,7 +127,9 @@ static void test_surely() {
         for (float radius = 1.0f; radius < 60.0f; radius *= 1.3f) {
             const WSModBody body = body_at(x, 0.0f, radius);
             const float surely = wsmod_reach_surely(&reach, &views, &body);
-            partly += surely > 0.0f && surely < 1.0f;
+            if (surely > 0.0f && surely < 1.0f) {
+                partly++;
+            }
             const float alone = wsmod_reach_solid(&reach, &views, &body, &body);
             CHECK(surely <= alone);
             CHECK(!wsmod_reach_is_too_small(&reach, &views, &body) || alone == 0.0f);
@@ -135,7 +137,9 @@ static void test_surely() {
                 const WSModBody whole = body_at(x + radius * (0.99f + larger), 0.0f, radius * larger);
                 const float solid = wsmod_reach_solid(&reach, &views, &body, &whole);
                 CHECK(!wsmod_reach_is_part(&body, &whole) || surely <= solid);
-                later += solid < alone;
+                if (solid < alone) {
+                    later++;
+                }
             }
         }
     }

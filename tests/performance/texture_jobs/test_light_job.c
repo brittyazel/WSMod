@@ -228,7 +228,9 @@ static int g_watched_seen; ///< Live jobs found with it then.
 /// @param context  Unused.
 static void find_watched(const WSModLightJob* job, void* context) {
     (void)context;
-    g_watched_seen += job->work == g_watched;
+    if (job->work == g_watched) {
+        g_watched_seen++;
+    }
 }
 
 /// Slot 1.

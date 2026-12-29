@@ -250,7 +250,9 @@ static void consider(Work* work, const int32_t from, const int32_t into) {
         double off[3];
         way(places[3], places[2], off);
         // on nearly flat ground it can be far away
-        count += off[0] * off[0] + off[1] * off[1] + off[2] * off[2] < 4.0 * apart;
+        if (off[0] * off[0] + off[1] * off[1] + off[2] * off[2] < 4.0 * apart) {
+            count++;
+        }
     }
     Pair pair = {
             .cost = INFINITY, .from = from, .into = into, .from_changes = removed->changes,
@@ -479,7 +481,9 @@ static uint32_t edge_users(const Work* work, const int32_t first, const int32_t 
     uint32_t users = 0;
     for (int32_t corner = work->points[first].first; corner != NONE; corner = work->next[corner]) {
         const int32_t* corners = work->triangles[corner / 3];
-        users += corners[0] == second || corners[1] == second || corners[2] == second;
+        if (corners[0] == second || corners[1] == second || corners[2] == second) {
+            users++;
+        }
     }
     return users;
 }
@@ -604,8 +608,15 @@ static void faces_at(const Work* work, const int32_t triangle, const Point* poin
         }
     }
     const double length = sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+    if (!(length > 0.0)) {
+        // no way at all: up
+        out[0] = 0.0f;
+        out[1] = 1.0f;
+        out[2] = 0.0f;
+        return;
+    }
     for (size_t axis = 0; axis < 3; axis++) {
-        out[axis] = length > 0.0 ? (float)(sum[axis] / length) : axis == 1 ? 1.0f : 0.0f;
+        out[axis] = (float)(sum[axis] / length);
     }
 }
 

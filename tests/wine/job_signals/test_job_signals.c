@@ -170,7 +170,8 @@ static void put_function(const uint32_t rva, const void* function) {
 /// Adds to the list.
 void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
     const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count++] = target;
+    list->targets[list->count] = target;
+    list->count++;
 }
 
 /// Keeps each detour, has the maker's address lead to its detour, and gives the stand-in for what each replaces.
@@ -313,7 +314,8 @@ static void let_go(Job* job) {
 static void start(Job* job) {
     atomic_fetch_add(&job->references, 1);
     AcquireSRWLockExclusive(&g_lock);
-    g_queue[g_last++ % QUEUE] = job;
+    g_queue[g_last % QUEUE] = job;
+    g_last++;
     ReleaseSRWLockExclusive(&g_lock);
     WakeConditionVariable(&g_more);
 }
@@ -333,7 +335,8 @@ static DWORD WINAPI worker(void* unused) {
             ReleaseSRWLockExclusive(&g_lock);
             return 0;
         }
-        Job* job = g_queue[g_first++ % QUEUE];
+        Job* job = g_queue[g_first % QUEUE];
+        g_first++;
         ReleaseSRWLockExclusive(&g_lock);
         job->result = job->round;
         AcquireSRWLockExclusive(&g_lock);

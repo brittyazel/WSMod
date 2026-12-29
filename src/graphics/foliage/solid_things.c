@@ -141,7 +141,8 @@ static bool add_shape(WSModSolidThings* things, const WSModSolidShape* shape) {
     const bool fits = make_room(&shapes, things->shape_count, &things->shape_room, sizeof *shape);
     things->shapes = shapes;
     if (fits) {
-        things->shapes[things->shape_count++] = *shape;
+        things->shapes[things->shape_count] = *shape;
+        things->shape_count++;
     }
     return fits;
 }
@@ -194,8 +195,9 @@ static bool add_model(WSModSolidThings* things, const uint8_t* model) {
     }
     memcpy(shape.position, model + WSMOD_MODEL_MATRIX + 12 * sizeof(float), sizeof shape.position);
     const uint32_t count = wsmod_number_at(solid, SOLID_TREE_COUNT);
-    const uint8_t* tree = wsmod_pointer_at(solid + SOLID_TREES);
-    for (uint32_t i = 0; i < count; i++, tree += TREE_SIZE) {
+    const uint8_t* trees = wsmod_pointer_at(solid + SOLID_TREES);
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t* tree = trees + (size_t)i * TREE_SIZE;
         shape.root = wsmod_number_at(tree, 0);
         if (part_is_shown(model, file, *(const uint16_t*)(tree + TREE_PART)) && !add_shape(things, &shape)) {
             return false;
@@ -213,9 +215,10 @@ static bool add_building(WSModSolidThings* things, const uint8_t* building) {
     if (*(const int32_t*)(building + BUILDING_STATE) != BUILDING_LOADED) {
         return true;
     }
-    const uint8_t* section = wsmod_pointer_at(building + BUILDING_SECTIONS);
+    const uint8_t* sections = wsmod_pointer_at(building + BUILDING_SECTIONS);
     const uint64_t count = *(const uint64_t*)(building + BUILDING_SECTION_COUNT);
-    for (uint64_t i = 0; i < count; i++, section += SECTION_SIZE) {
+    for (uint64_t i = 0; i < count; i++) {
+        const uint8_t* section = sections + i * SECTION_SIZE;
         const uint8_t* file = wsmod_pointer_at(section + SECTION_FILE);
         if (file == nullptr || wsmod_pointer_at(file + SECTION_FILE_LOADER) != nullptr) {
             continue;
@@ -262,7 +265,8 @@ static bool add_prop(WSModSolidThings* things, uint8_t* prop) {
         return false;
     }
     (void)((HoldObject*)function_of(object, FUNCTION_HOLD))(object);
-    things->held[things->held_count++] = object;
+    things->held[things->held_count] = object;
+    things->held_count++;
     return model != nullptr ? add_model(things, object) : add_building(things, object);
 }
 

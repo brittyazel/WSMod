@@ -105,12 +105,11 @@ void wsmod_level_dispatch_install() {
     memcpy(code, head, sizeof head);
     const uint64_t target = (uint64_t)(uintptr_t)run_level;
     memcpy(code + sizeof head, &target, sizeof target);
-    size_t at = sizeof head + sizeof target;
-    code[at++] = 0xff; // call rax
-    code[at++] = 0xd0;
-    code[at++] = 0xeb; // jmp short to the byte after the hand-off
-    code[at] = (uint8_t)(sizeof HANDOFF_BYTES - (at + 1));
-    at++;
+    constexpr size_t after_head = sizeof head + sizeof target;
+    code[after_head] = 0xff; // call rax
+    code[after_head + 1] = 0xd0;
+    code[after_head + 2] = 0xeb; // jmp short to the byte after the hand-off
+    code[after_head + 3] = (uint8_t)(sizeof HANDOFF_BYTES - (after_head + 4));
     static_assert(sizeof HANDOFF_BYTES - 17 <= 127, "the jump over the rest must be short");
     if (!wsmod_memory_write_code(handoff, code, sizeof code)) {
         wsmod_log("job_workers: could not write the object update's hand-off, its levels are left alone");

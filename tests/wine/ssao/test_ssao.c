@@ -193,7 +193,12 @@ void wsmod_occlusion_passes_run([[maybe_unused]] ID3D11DeviceContext* context, c
         CHECK(!run->depth || (run->depth == (ID3D11ShaderResourceView*)g_read_depth &&
             run->normals == (ID3D11ShaderResourceView*)&g_normals));
         CHECK(run->plants == (g_target == &g_clutter));
-        did(!run->depth ? 'A' : run->plants ? 'w' : 'W');
+        if (!run->depth) {
+            did('A');
+        }
+        else {
+            did(run->plants ? 'w' : 'W');
+        }
         break;
     case WSMOD_OCCLUSION_OVER_ADDED_LIGHT:
         CHECK(run->before != nullptr);
@@ -410,7 +415,8 @@ static void test_used_again() {
     // shadows has the copy made again in the middle of a round: put in, not worked out again
     light(&g_scene, 55);
     CHECK(steps_were("cWb"));
-    WSModLightingGbuffer gbuffer = {.copy = (ID3D11RenderTargetView*)&g_copy, .version = ++g_version};
+    g_version++;
+    WSModLightingGbuffer gbuffer = {.copy = (ID3D11RenderTargetView*)&g_copy, .version = g_version};
     g_put_again((ID3D11DeviceContext*)&g_context, &gbuffer);
     CHECK(steps_were("A"));
     other_draw();
@@ -419,7 +425,8 @@ static void test_used_again() {
     other_draw();
     CHECK(steps_were("O"));
     // between rounds nothing is put in; the next round does it
-    gbuffer.version = ++g_version;
+    g_version++;
+    gbuffer.version = g_version;
     g_put_again((ID3D11DeviceContext*)&g_context, &gbuffer);
     CHECK(steps_were(""));
     light(&g_scene, 55);

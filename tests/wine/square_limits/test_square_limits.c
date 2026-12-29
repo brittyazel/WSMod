@@ -113,7 +113,9 @@ bool wsmod_memory_write_code(void* destination, const uint8_t* source, const siz
     if (!g_writable) {
         return false;
     }
-    g_writes_while_growing += !g_stopped;
+    if (!g_stopped) {
+        g_writes_while_growing++;
+    }
     memcpy(destination, source, length);
     return true;
 }

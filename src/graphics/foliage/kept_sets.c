@@ -45,7 +45,8 @@ size_t wsmod_kept_sets_lower(const uint8_t* square, const uint32_t sixteenths,
             }
             if (known == count) {
                 const WSModLoweredDensity one = {.density = density, .was = *density};
-                lowered[count++] = one;
+                lowered[count] = one;
+                count++;
             }
             const float kept = lowered[known].was * (float)most / (float)sixteenths;
             if (kept < *density) {

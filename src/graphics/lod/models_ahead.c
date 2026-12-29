@@ -137,7 +137,9 @@ void wsmod_models_want(const uint16_t* name, const WSModModelPlace* place, const
 bool wsmod_models_read_one() {
     AcquireSRWLockExclusive(&g_lock);
     Wanted* wanted = g_begun < g_count ? &g_wanted[g_begun] : nullptr;
-    g_begun += wanted != nullptr;
+    if (wanted != nullptr) {
+        g_begun++;
+    }
     ReleaseSRWLockExclusive(&g_lock);
     if (!wanted) {
         return false;

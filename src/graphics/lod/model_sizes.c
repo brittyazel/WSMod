@@ -61,7 +61,9 @@ void wsmod_model_radius_note(const uint64_t mark, const float radius) {
         g_count = 0;
         known = find(mark);
     }
-    g_count += known->mark == 0;
+    if (known->mark == 0) {
+        g_count++;
+    }
     known->mark = mark;
     known->radius = radius;
 }

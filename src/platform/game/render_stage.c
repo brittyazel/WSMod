@@ -100,6 +100,7 @@ bool wsmod_render_stage_watch(const WSModStageStep step, WSModStageReached* reac
     if (!install_hook()) {
         return false;
     }
-    g_watchers[step][g_counts[step]++] = reached;
+    g_watchers[step][g_counts[step]] = reached;
+    g_counts[step]++;
     return true;
 }

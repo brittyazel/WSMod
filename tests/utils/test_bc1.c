@@ -32,7 +32,10 @@ static void test_pack() {
         for (size_t x = 0; x < 8; x++) {
             const bool right = x >= 4;
             const bool low = y >= 4;
-            picture[y][x][0] = low ? (uint8_t)(x % 4 * 60) : right && x % 2 ? 255 : 40;
+            picture[y][x][0] = right && x % 2 ? 255 : 40;
+            if (low) {
+                picture[y][x][0] = (uint8_t)(x % 4 * 60);
+            }
             picture[y][x][1] = right && !low ? 200 : 90;
             picture[y][x][2] = low && right ? 250 : 10;
         }

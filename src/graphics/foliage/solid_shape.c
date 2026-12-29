@@ -129,15 +129,18 @@ static void sweep_triangle(const WSModSolidShape* shape, const uint32_t numbers[
 static void sweep_tree(const WSModSolidShape* shape, const ShapeBox* box, const WSModWallSweep* sweep) {
     uint32_t waiting[MOST_WAITING];
     size_t count = 0;
-    waiting[count++] = shape->root;
+    waiting[count] = shape->root;
+    count++;
     while (count > 0) {
-        const WSModSolidNode* node = &shape->nodes[waiting[--count]];
+        count--;
+        const WSModSolidNode* node = &shape->nodes[waiting[count]];
         for (uint32_t i = 0; i + 3 <= node->index_count; i += 3) {
             sweep_triangle(shape, shape->indices + node->first_index + i, box, sweep);
         }
         for (size_t i = 0; i < 2; i++) {
             if (node->children[i] != 0 && count < MOST_WAITING) {
-                waiting[count++] = node->children[i];
+                waiting[count] = node->children[i];
+                count++;
             }
         }
     }

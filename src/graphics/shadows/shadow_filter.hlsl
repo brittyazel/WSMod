@@ -543,7 +543,8 @@ float4 settle_ps(const float4 position : SV_Position) : SV_Target {
             const bool beside = abs(x) + abs(y) <= 1;
             const float3 mixed = said > MIXED_ABOVE ? 1 : 0;
             const float3 radius = mixed > 0 ? (said * 255 - MIXED_FROM) / MIXED_STEPS : -1;
-            widest = max(widest, beside ? radius : (radius >= WIDE ? radius : -1));
+            const float3 wide_radius = radius >= WIDE ? radius : -1; // from further off only what is wide counts
+            widest = max(widest, beside ? radius : wide_radius);
             if (beside) {
                 lit = max(lit, said < LIT_BELOW ? 1 : 0);
                 shaded = max(shaded, (1 - mixed) * (said < LIT_BELOW ? 0 : 1));

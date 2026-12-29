@@ -92,29 +92,29 @@ static void test_event_format() {
     const FakeMemory memory = {.blocks = blocks, .count = sizeof blocks / sizeof blocks[0]};
 
     constexpr uint64_t numbers[] = {0xfffffffb, 0x100000001, 0x7b};
-    CHECK(!strcmp(format_event("ibU", numbers, 3, &memory), "i=-5 b=true U=0x7b"));
+    CHECK(strcmp(format_event("ibU", numbers, 3, &memory), "i=-5 b=true U=0x7b") == 0);
     constexpr uint64_t zero_bool[] = {0x100};
-    CHECK(!strcmp(format_event("b", zero_bool, 1, &memory), "b=false")); // only the low byte counts
+    CHECK(strcmp(format_event("b", zero_bool, 1, &memory), "b=false") == 0); // only the low byte counts
 
     constexpr double half = 0.5;
     uint64_t as_bits;
     memcpy(&as_bits, &half, sizeof as_bits);
-    CHECK(!strcmp(format_event("f", &as_bits, 1, &memory), "f=0.5"));
+    CHECK(strcmp(format_event("f", &as_bits, 1, &memory), "f=0.5") == 0);
 
     constexpr uint64_t strings[] = {0x1000, 0x2000, 0x3000};
-    CHECK(!strcmp(format_event("SSS", strings, 3, &memory), "S=\"Hi\" S=\"Mail no.9\" S=\"a\\u0022\\u263az\""));
+    CHECK(strcmp(format_event("SSS", strings, 3, &memory), "S=\"Hi\" S=\"Mail no.9\" S=\"a\\u0022\\u263az\"") == 0);
     constexpr uint64_t bad[] = {0xdead0000, 0};
-    CHECK(!strcmp(format_event("SS", bad, 2, &memory), "S=0xdead0000 S=0x0")); // unreadable and null: raw value
+    CHECK(strcmp(format_event("SS", bad, 2, &memory), "S=0xdead0000 S=0x0") == 0); // unreadable and null: raw value
 
     // letters without a slot are left out, and so are slots without a letter
-    CHECK(!strcmp(format_event("iii", numbers, 2, &memory), "i=-5 i=1"));
-    CHECK(!strcmp(format_event("i", numbers, 3, &memory), "i=-5"));
-    CHECK(!strcmp(format_event("", numbers, 3, &memory), ""));
+    CHECK(strcmp(format_event("iii", numbers, 2, &memory), "i=-5 i=1") == 0);
+    CHECK(strcmp(format_event("i", numbers, 3, &memory), "i=-5") == 0);
+    CHECK(strcmp(format_event("", numbers, 3, &memory), "") == 0);
 
     // a buffer too small cuts the text but stays terminated, and a zero-size buffer is left alone
     char small[8];
     const size_t written = wsmod_event_format_args("iii", numbers, 3, fake_read, (void*)&memory, small, sizeof small);
-    CHECK(written == strlen(small) && written < sizeof small && !strncmp(small, "i=-5 i=", 6));
+    CHECK(written == strlen(small) && written < sizeof small && strncmp(small, "i=-5 i=", 6) == 0);
     CHECK(wsmod_event_format_args("i", numbers, 1, fake_read, (void*)&memory, small, 0) == 0);
 
     // a long string is cut with "..."
@@ -127,7 +127,7 @@ static void test_event_format() {
     const FakeMemory long_memory = {.blocks = long_block, .count = 1};
     constexpr uint64_t long_pointer[] = {0x4000};
     const char* cut = format_event("S", long_pointer, 1, &long_memory);
-    CHECK(strlen(cut) == strlen("S=\"") + 64 + strlen("...\"") && !strcmp(cut + strlen(cut) - 4, "...\""));
+    CHECK(strlen(cut) == strlen("S=\"") + 64 + strlen("...\"") && strcmp(cut + strlen(cut) - 4, "...\"") == 0);
 }
 
 /// Runs test_event_format.

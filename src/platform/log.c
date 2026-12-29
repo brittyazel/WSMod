@@ -98,7 +98,8 @@ void wsmod_log(const char* format, ...) {
     if (used > (int)sizeof line - 2) {
         used = (int)sizeof line - 2; // message was too long: keep the cut-off text
     }
-    line[used++] = '\n';
+    line[used] = '\n';
+    used++;
 
     DWORD written;
     AcquireSRWLockExclusive(&g_write_lock);

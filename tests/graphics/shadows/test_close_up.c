@@ -229,7 +229,9 @@ static void test_hold() {
             // jumps of 6 m
             const float before = held;
             held = wsmod_close_up_hold(ground + 3.0f - 3.0f * cosf((float)i), held);
-            changes += held != before;
+            if (held != before) {
+                changes++;
+            }
         }
         CHECK(changes <= 1);
         CHECK(fabsf(held - ground) <= WSMOD_CLOSE_UP_HOLD_M);

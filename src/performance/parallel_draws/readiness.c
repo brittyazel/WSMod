@@ -57,10 +57,14 @@ static bool constants_supported(ID3D11Device* device, bool* driver_lists) {
     D3D11_FEATURE_DATA_THREADING threading = {};
     const bool threading_known = SUCCEEDED(ID3D11Device_CheckFeatureSupport(device, D3D11_FEATURE_THREADING,
         &threading, sizeof threading));
+    const char* driver_records = "unknown";
+    if (threading_known) {
+        driver_records = threading.DriverCommandLists ? "yes" : "no (the runtime does)";
+    }
     wsmod_log("parallel_draws: the device binds constants at offsets: %s; maps them with NO_OVERWRITE: %s; records "
               "command lists in its driver: %s", SUCCEEDED(got) && options.ConstantBufferOffsetting ? "yes" : "no",
               SUCCEEDED(got) && options.MapNoOverwriteOnDynamicConstantBuffer ? "yes" : "no",
-              threading_known ? (threading.DriverCommandLists ? "yes" : "no (the runtime does)") : "unknown");
+              driver_records);
     *driver_lists = !threading_known || threading.DriverCommandLists;
     if (FAILED(got) || !options.ConstantBufferOffsetting || !options.MapNoOverwriteOnDynamicConstantBuffer) {
         wsmod_log("parallel_draws: the device cannot give recorded draws their constants as the copies do, the game "

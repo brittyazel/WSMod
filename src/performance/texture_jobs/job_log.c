@@ -61,7 +61,8 @@ static void visit_job(const WSModLightJob* job, void* context) {
                 .state = atomic_load(&job->state),
                 .references = atomic_load(&job->references),
             };
-        old->jobs[old->described++] = described;
+        old->jobs[old->described] = described;
+        old->described++;
     }
 }
 

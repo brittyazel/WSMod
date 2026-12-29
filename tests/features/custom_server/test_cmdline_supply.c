@@ -21,7 +21,7 @@ static constexpr wchar_t SETTINGS[] = L"/auth S /authNc N /lang en /patcher P /S
 static void expect_from(const wchar_t* in, const wchar_t* wanted, const wchar_t* expected) {
     wchar_t out[256];
     const bool ok = wsmod_cmdline_supply(in, wanted, out, 256);
-    const bool starts = ok && (!wcsncmp(out, L"/auth ", 6) || !wcsncmp(out, L"-auth ", 6)) && out[6] != L'\0';
+    const bool starts = ok && (wcsncmp(out, L"/auth ", 6) == 0 || wcsncmp(out, L"-auth ", 6) == 0) && out[6] != L'\0';
     if (!starts || wcscmp(out, expected) != 0) {
         printf("FAIL supply: '%ls' -> '%ls' (wanted '%ls', ok=%d)\n", in, ok ? out : L"(failed)", expected, ok);
         failures++;
@@ -94,7 +94,7 @@ static void test_custom_args() {
 static void test_size() {
     wchar_t out[32];
     CHECK(wsmod_cmdline_supply(L"", L"/auth S", out, 8) && !wsmod_cmdline_supply(L"", L"/auth S", out, 7));
-    CHECK(wsmod_cmdline_supply(L"/x", L"/auth S", out, 11) && !wcscmp(out, L"/auth S /x"));
+    CHECK(wsmod_cmdline_supply(L"/x", L"/auth S", out, 11) && wcscmp(out, L"/auth S /x") == 0);
     CHECK(!wsmod_cmdline_supply(L"/x", L"/auth S", out, 10));
 }
 

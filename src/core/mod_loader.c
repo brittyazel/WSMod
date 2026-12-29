@@ -79,7 +79,8 @@ static size_t list_dlls(const char* folder, char names[MAX_MODS][WSMOD_MAX_PATH]
     size_t count = 0;
     for (size_t i = 0; i < found; i++) {
         if (is_dll_name(names[i])) {
-            memmove(names[count++], names[i], WSMOD_MAX_PATH);
+            memmove(names[count], names[i], WSMOD_MAX_PATH);
+            count++;
         }
         else {
             wsmod_log("mods: skipped '%s', which is not named .dll", names[i]);

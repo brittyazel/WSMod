@@ -78,7 +78,8 @@ static size_t find_changed(const uint8_t* result, ChangedPlant found[WSMOD_SQUAR
                     .most_turn = wsmod_turned_plants_most(path, from, to),
                 };
             if (one.lean != nullptr || one.most_turn > 0.0f) {
-                found[count++] = one;
+                found[count] = one;
+                count++;
             }
         }
     }
@@ -120,11 +121,12 @@ static void raise_placed(uint8_t* placed, const WSModGrassLean* lean) {
 void wsmod_placed_plants_change(uint8_t* result) {
     ChangedPlant changed[WSMOD_SQUARE_PLANTS];
     const size_t kinds = find_changed(result, changed);
-    uint8_t* placed = wsmod_pointer_at(result + WSMOD_RESULT_PLACED);
+    uint8_t* records = wsmod_pointer_at(result + WSMOD_RESULT_PLACED);
     const uint64_t count = *(const uint64_t*)(result + WSMOD_RESULT_PLACED_COUNT);
     unsigned turned = 0;
     unsigned raised = 0;
-    for (uint64_t i = 0; i < count; i++, placed += WSMOD_PLACED_SIZE) {
+    for (uint64_t i = 0; i < count; i++) {
+        uint8_t* placed = records + i * WSMOD_PLACED_SIZE;
         const uint8_t* plant = wsmod_pointer_at(placed + WSMOD_PLACED_PLANT);
         size_t kind = 0;
         while (kind < kinds && changed[kind].plant != plant) {

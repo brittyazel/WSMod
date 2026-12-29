@@ -100,7 +100,13 @@ static void put_around(WSModSeaMap* map, const WSModSquare middle) {
             for (size_t column = 0; column < WSMOD_LAND_CELLS; column++) {
                 const bool sea = cells->sea[row] >> column & 1;
                 const bool nothing = cells->nothing[row] >> column & 1;
-                to[column] = sea ? SEA : nothing ? NOTHING : GROUND;
+                to[column] = GROUND;
+                if (sea) {
+                    to[column] = SEA;
+                }
+                else if (nothing) {
+                    to[column] = NOTHING;
+                }
             }
         }
     }
@@ -129,7 +135,8 @@ static void settle(WSModSeaMap* map, const WSModSquare middle) {
         // most have the sea all around, and nothing to go on to
         if (cells[beside[0]] == NOTHING || cells[beside[1]] == NOTHING || cells[beside[2]] == NOTHING ||
             cells[beside[3]] == NOTHING) {
-            reached[count++] = (uint16_t)cell;
+            reached[count] = (uint16_t)cell;
+            count++;
         }
     }
     for (size_t i = 0; i < count; i++) {
@@ -142,7 +149,8 @@ static void settle(WSModSeaMap* map, const WSModSquare middle) {
         for (size_t k = 0; k < 4; k++) {
             if (cells[beside[k]] == NOTHING) {
                 cells[beside[k]] = SEA;
-                reached[count++] = (uint16_t)beside[k];
+                reached[count] = (uint16_t)beside[k];
+                count++;
             }
         }
     }
@@ -260,7 +268,8 @@ void wsmod_sea_shares(const WSModSeaMap* map, const uint32_t kinds[WSMOD_CELL_WA
         cells_beside(i, beside);
         if (cells[i][3] != 0 && (cells[beside[0]][3] == 0 || cells[beside[1]][3] == 0 || cells[beside[2]][3] == 0 ||
             cells[beside[3]][3] == 0)) {
-            reached[count++] = (uint16_t)i;
+            reached[count] = (uint16_t)i;
+            count++;
         }
     }
     for (size_t i = 0; i < count; i++) {
@@ -269,7 +278,8 @@ void wsmod_sea_shares(const WSModSeaMap* map, const uint32_t kinds[WSMOD_CELL_WA
         for (size_t k = 0; k < 4; k++) {
             if (cells[beside[k]][3] == 0) {
                 memcpy(cells[beside[k]], cells[reached[i]], 4);
-                reached[count++] = (uint16_t)beside[k];
+                reached[count] = (uint16_t)beside[k];
+                count++;
             }
         }
     }

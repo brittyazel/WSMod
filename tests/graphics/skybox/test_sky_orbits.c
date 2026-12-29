@@ -254,6 +254,23 @@ static void look_anew(const float to_light[3]) {
     work_out();
 }
 
+/// Picks what holds at an hour.
+///
+/// @param hour     The hour.
+/// @param night    What holds from 20 to 6.
+/// @param day      From 8 to 18.
+/// @param between  In the hour between the two.
+/// @return It.
+static float by_hour(const int hour, const float night, const float day, const float between) {
+    if (hour >= 20 || hour <= 6) {
+        return night;
+    }
+    if (hour >= 8 && hour <= 18) {
+        return day;
+    }
+    return between;
+}
+
 int main() {
     for (int i = 0; i < MODELS; i++) {
         point(g_places[i], g_models[i]);
@@ -327,7 +344,14 @@ int main() {
         g_set_matrix(g_models[AROUND], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         const float from_midnight = (float)(hour < 12 ? hour : hour - 24) * 15.0f;
-        const float stars_on = (float)(hour < 6 ? hour : hour < 18 ? 12 - hour : hour - 24) * 15.0f; // back by day
+        int stars_hours = hour;
+        if (hour >= 18) {
+            stars_hours = hour - 24;
+        }
+        else if (hour >= 6) {
+            stars_hours = 12 - hour; // back by day
+        }
+        const float stars_on = (float)stars_hours * 15.0f;
         wsmod_orbit_far(40.0f + 0.25f * stars_on, 0.42f, wanted); // the nebulas go with the stars
         g_set_matrix(g_models[NEBULA], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
@@ -373,16 +397,16 @@ int main() {
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         float alpha;
         memcpy(&alpha, g_places[PLANET] + 0x1c, sizeof alpha);
-        CHECK(near(alpha, hour >= 20 || hour <= 6 ? 1.0f : hour >= 8 && hour <= 18 ? 0.32f : 0.66f, 1e-3f));
+        CHECK(near(alpha, by_hour(hour, 1.0f, 0.32f, 0.66f), 1e-3f));
         memcpy(&alpha, g_places[INNER] + 0x1c, sizeof alpha);
-        CHECK(near(alpha, hour >= 20 || hour <= 6 ? 0.45f : hour >= 8 && hour <= 18 ? 0.15f : 0.30f, 1e-3f));
+        CHECK(near(alpha, by_hour(hour, 0.45f, 0.15f, 0.30f), 1e-3f));
         memcpy(&alpha, g_places[MOON] + 0x1c, sizeof alpha);
         CHECK(alpha == 0.32f); // the moon is as the game paints it
         g_moon_keys[1][7] = 0.0f; // but one that is never shown is there by night
         work_out();
         g_moon_keys[1][7] = 0.32f;
         memcpy(&alpha, g_places[MOON] + 0x1c, sizeof alpha);
-        CHECK(near(alpha, hour >= 20 || hour <= 6 ? 1.0f : hour >= 8 && hour <= 18 ? 0.32f : 0.66f, 1e-3f));
+        CHECK(near(alpha, by_hour(hour, 1.0f, 0.32f, 0.66f), 1e-3f));
         g_set_matrix(g_models[MOON], games_matrix);
         CHECK(memcmp(g_given, games_matrix, sizeof wanted) == 0);
     }

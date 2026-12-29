@@ -202,7 +202,11 @@ static bool enter(const bool settled) {
 ///
 /// @param entered  What enter returned.
 static void leave(const bool entered) {
-    if (entered && --g_depth == 0) {
+    if (!entered) {
+        return;
+    }
+    g_depth--;
+    if (g_depth == 0) {
         atomic_store_explicit(&g_owner, 0, memory_order_relaxed);
         ReleaseSRWLockExclusive(&g_lock);
     }
@@ -677,15 +681,20 @@ bool wsmod_game_locks_install(WSModHookList* hooks) {
     TextureView* const views[TEXTURE_KINDS] = {view_0_detour, view_1_detour, view_2_detour};
     TextureSampler* const samplers[TEXTURE_KINDS] = {sampler_0_detour, sampler_1_detour, sampler_2_detour};
     for (size_t i = 0; i < TEXTURE_KINDS; i++) {
-        targets[target_count++] = target(VIEW_RVAS[i], VIEW_BYTES[i], (void*)views[i], (void**)&g_real_views[i]);
-        targets[target_count++] = target(SAMPLER_RVAS[i], SAMPLER_BYTES[i], (void*)samplers[i],
+        targets[target_count] = target(VIEW_RVAS[i], VIEW_BYTES[i], (void*)views[i], (void**)&g_real_views[i]);
+        target_count++;
+        targets[target_count] = target(SAMPLER_RVAS[i], SAMPLER_BYTES[i], (void*)samplers[i],
                                          (void**)&g_real_samplers[i]);
+        target_count++;
     }
-    targets[target_count++] = target(LAYOUT_RVA, SHADER_GETTER_BYTES, (void*)layout_detour, (void**)&g_real_layout);
-    targets[target_count++] = target(VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, (void*)vertex_shader_detour,
+    targets[target_count] = target(LAYOUT_RVA, SHADER_GETTER_BYTES, (void*)layout_detour, (void**)&g_real_layout);
+    target_count++;
+    targets[target_count] = target(VERTEX_SHADER_RVA, SHADER_GETTER_BYTES, (void*)vertex_shader_detour,
                                      (void**)&g_real_vertex_shader);
-    targets[target_count++] = target(PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, (void*)pixel_shader_detour,
+    target_count++;
+    targets[target_count] = target(PIXEL_SHADER_RVA, SHADER_GETTER_BYTES, (void*)pixel_shader_detour,
                                      (void**)&g_real_pixel_shader);
+    target_count++;
     Resolve* const resolves[RESOLVES] = {
             resolve_0_detour, resolve_1_detour, resolve_2_detour, resolve_3_detour, resolve_4_detour,
             resolve_5_detour, resolve_6_detour,
@@ -693,17 +702,21 @@ bool wsmod_game_locks_install(WSModHookList* hooks) {
     for (size_t i = 0; i < RESOLVES; i++) {
         memcpy(resolve_bytes[i], RESOLVE_BYTES, sizeof RESOLVE_BYTES);
         resolve_bytes[i][RESOLVE_PENDING_AT] = RESOLVE_PENDING[i];
-        targets[target_count++] = target(RESOLVE_RVAS[i], resolve_bytes[i], (void*)resolves[i],
+        targets[target_count] = target(RESOLVE_RVAS[i], resolve_bytes[i], (void*)resolves[i],
                                          (void**)&g_real_resolves[i]);
+        target_count++;
     }
-    targets[target_count++] = target(HANDLE_RESOLVE_RVA, HANDLE_RESOLVE_BYTES, (void*)handle_resolve_detour,
+    targets[target_count] = target(HANDLE_RESOLVE_RVA, HANDLE_RESOLVE_BYTES, (void*)handle_resolve_detour,
                                      (void**)&g_real_handle_resolve);
-    targets[target_count++] = target(HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour,
+    target_count++;
+    targets[target_count] = target(HANDLE_TEXTURE_RVA, HANDLE_TEXTURE_BYTES, (void*)handle_texture_detour,
                                      (void**)&g_real_handle_texture);
+    target_count++;
     ShaderResolve* const shader_resolves[SHADER_RESOLVES] = {shader_resolve_0_detour, shader_resolve_1_detour};
     for (size_t i = 0; i < SHADER_RESOLVES; i++) {
-        targets[target_count++] = target(SHADER_RESOLVE_RVAS[i], SHADER_RESOLVE_BYTES[i], (void*)shader_resolves[i],
+        targets[target_count] = target(SHADER_RESOLVE_RVAS[i], SHADER_RESOLVE_BYTES[i], (void*)shader_resolves[i],
                                          (void**)&g_real_shader_resolves[i]);
+        target_count++;
     }
     static_assert(sizeof targets / sizeof targets[0] == 2 * TEXTURE_KINDS + 3 + RESOLVES + 2 + SHADER_RESOLVES,
                   "every target listed");

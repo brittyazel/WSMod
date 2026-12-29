@@ -130,15 +130,14 @@ static void write_line(const char* direction, void* cipher, const char* label, c
             snprintf(text + i * 3, 4, "%02x ", payload[from + i]);
         }
         const bool last = from + count >= shown;
+        const char* more = last && shown < size ? "..." : ""; // the packet goes on, but no more of it is shown
         if (from == 0) {
             wsmod_log("packet_log: %s cipher 0x%llx %s payload %zu bytes: %s%s", direction,
-                      (unsigned long long)(uintptr_t)cipher, label, size, text,
-                      !last ? "" : shown < size ? "..." : "");
+                      (unsigned long long)(uintptr_t)cipher, label, size, text, more);
         }
         else {
             wsmod_log("packet_log: %s cipher 0x%llx more +0x%04zx: %s%s", direction,
-                      (unsigned long long)(uintptr_t)cipher, from,
-                      text, !last ? "" : shown < size ? "..." : "");
+                      (unsigned long long)(uintptr_t)cipher, from, text, more);
         }
     }
 }

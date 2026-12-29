@@ -156,7 +156,8 @@ void wsmod_near_maps_games_starts(const bool rendered) {
 /// Rebases the scenery map's close-up, or forgets it, and keeps the matrix.
 void wsmod_near_maps_games_placed(const float to_clip[4][4]) {
     Map* scenery = &g_maps[WSMOD_NEAR_SCENERY];
-    const bool too_old = ++g_maps_since > SCENERY_MOST_MAPS;
+    g_maps_since++;
+    const bool too_old = g_maps_since > SCENERY_MOST_MAPS;
     float at[3];
     scenery->holds = scenery->holds && !too_old && !wsmod_shadow_switch_off() && wsmod_world_player_place(at) &&
         wsmod_close_up_rebase(&scenery->close_up, g_map_clip, to_clip, at);

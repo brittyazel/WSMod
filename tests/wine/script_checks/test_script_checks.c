@@ -95,10 +95,15 @@ static void game_check([[maybe_unused]] State* state, const int32_t* event) {
 
 /// Runs one instruction of a script: what Lua's interpreter does before each (only the count, not the lines).
 static void instruction() {
-    if (++g_ran > GIVE_UP) {
+    g_ran++;
+    if (g_ran > GIVE_UP) {
         longjmp(g_given_up, 1);
     }
-    if ((g_state.mask & MASK_COUNT) == 0 || --g_state.left != 0) {
+    if ((g_state.mask & MASK_COUNT) == 0) {
+        return;
+    }
+    g_state.left--;
+    if (g_state.left != 0) {
         return;
     }
     g_state.left = g_state.every;

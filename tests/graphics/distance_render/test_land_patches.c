@@ -83,7 +83,9 @@ static int patches_at(const size_t count, const float x, const float z) {
     int found = 0;
     for (size_t i = 0; i < count; i++) {
         const float* patch = g_patches.patches[i];
-        found += x >= patch[0] && x < patch[0] + patch[2] && z >= patch[1] && z < patch[1] + patch[2];
+        if (x >= patch[0] && x < patch[0] + patch[2] && z >= patch[1] && z < patch[1] + patch[2]) {
+            found++;
+        }
     }
     return found;
 }

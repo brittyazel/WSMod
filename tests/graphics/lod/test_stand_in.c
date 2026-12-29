@@ -289,7 +289,9 @@ static void test_parts() {
         const WSModStandIn* object = &objects[i];
         const bool own = memcmp(object->whole, object->body.center, sizeof tower) == 0;
         const bool towers = memcmp(object->whole, tower, sizeof tower) == 0;
-        with_tower += object->solid && towers;
+        if (object->solid && towers) {
+            with_tower++;
+        }
         CHECK(own || (towers && object->solid));
     }
     CHECK(with_tower == 3);
@@ -303,7 +305,9 @@ static void test_parts() {
             WSModStandInView all_around = view;
             memset(&all_around.sides, 0, sizeof all_around.sides);
             (void)choose(&all_around, &objects[i], 1);
-            parts += objects[i].body.min[0] < 200.0f && g_drawn.simple_count > 0;
+            if (objects[i].body.min[0] < 200.0f && g_drawn.simple_count > 0) {
+                parts++;
+            }
         }
         CHECK(parts == 0 || parts == 3);
     }
@@ -401,7 +405,9 @@ static void test_block_shows() {
             for (size_t block = 0; block < sizeof blocks / sizeof blocks[0]; block++) {
                 shows = shows || wsmod_stand_in_block_shows(&view, &blocks[block]);
             }
-            left_out += !shows;
+            if (!shows) {
+                left_out++;
+            }
             // one whose picture is all outside can still have its sphere reach in
             const float across = fabsf(object.at[0] - view.middle[0]);
             const float along = object.at[2] - view.middle[2];

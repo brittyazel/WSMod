@@ -50,9 +50,11 @@ static uint64_t handle_message_detour(void* game, const int unused, const uint32
         }
     }
     const uint64_t result = g_real_handle_message(game, unused, message_id, message);
-    for (size_t i = g_observer_count; i-- > 0;) {
-        if (g_observers[i].after) {
-            g_observers[i].after(g_observers[i].context, tokens[i], message_id, message);
+    // the last first
+    for (size_t i = g_observer_count; i > 0; i--) {
+        const WSModMessageObserver* observer = &g_observers[i - 1];
+        if (observer->after) {
+            observer->after(observer->context, tokens[i - 1], message_id, message);
         }
     }
     return result;
@@ -86,7 +88,8 @@ bool wsmod_game_messages_observe(const WSModMessageObserver* observer) {
     if (!install_hook()) {
         return false;
     }
-    g_observers[g_observer_count++] = *observer;
+    g_observers[g_observer_count] = *observer;
+    g_observer_count++;
     return true;
 }
 

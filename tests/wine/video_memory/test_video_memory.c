@@ -65,15 +65,18 @@ static HRESULT STDMETHODCALLTYPE get_desc([[maybe_unused]] IDXGIAdapter* self, D
 }
 
 static ULONG STDMETHODCALLTYPE release_device([[maybe_unused]] ID3D11Device* self) {
-    return (ULONG)--g_device.references;
+    g_device.references--;
+    return (ULONG)g_device.references;
 }
 
 static ULONG STDMETHODCALLTYPE release_dxgi([[maybe_unused]] IDXGIDevice* self) {
-    return (ULONG)--g_dxgi.references;
+    g_dxgi.references--;
+    return (ULONG)g_dxgi.references;
 }
 
 static ULONG STDMETHODCALLTYPE release_adapter([[maybe_unused]] IDXGIAdapter* self) {
-    return (ULONG)--g_adapter.references;
+    g_adapter.references--;
+    return (ULONG)g_adapter.references;
 }
 
 /// Asks, with a step that fails.

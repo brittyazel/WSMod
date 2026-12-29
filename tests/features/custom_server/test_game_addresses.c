@@ -43,7 +43,13 @@ static bool g_all_done; ///< The last line about a row says that it has all.
 
 /// The game's.
 static uint64_t row_by_id(const uint64_t id) {
-    return id == 9 ? (uint64_t)(uintptr_t)g_rows[0] : id == 6 ? (uint64_t)(uintptr_t)g_rows[1] : 0;
+    if (id == 9) {
+        return (uint64_t)(uintptr_t)g_rows[0];
+    }
+    if (id == 6) {
+        return (uint64_t)(uintptr_t)g_rows[1];
+    }
+    return 0;
 }
 
 static int64_t g_now_ms = 1;
@@ -134,7 +140,8 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 /// Adds to the list.
 void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
     const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count++] = target;
+    list->targets[list->count] = target;
+    list->count++;
 }
 
 /// Hands out nothing: the buttons' own functions are not to be called.

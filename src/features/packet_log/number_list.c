@@ -45,7 +45,8 @@ bool wsmod_number_list_parse(const char* text, WSModNumberList* out, char* err, 
                 snprintf(err, err_size, "more than %llu numbers", (unsigned long long)WSMOD_NUMBER_LIST_MAX);
                 return false;
             }
-            out->numbers[out->count++] = (uint16_t)value;
+            out->numbers[out->count] = (uint16_t)value;
+            out->count++;
         }
         else if (stop) {
             snprintf(err, err_size, "an empty entry between commas");

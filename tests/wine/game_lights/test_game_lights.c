@@ -341,8 +341,8 @@ static float glows_from(const Place to, const Place from, const float in) {
     put(g_worlds[0] + 0x120, skies);
     const float rooms = (to != OUTDOORS ? in : 0.0f) + (from != OUTDOORS ? 1.0f - in : 0.0f);
     float glow = 0.0f;
-    for (size_t place = 3; place-- > 0;) {
-        // the rooms' before the outdoors'
+    for (size_t i = 0; i < 3; i++) {
+        const size_t place = 2 - i; // the rooms' before the outdoors'
         const float here = (place == to ? in : 0.0f) + (place == from ? 1.0f - in : 0.0f);
         const bool outdoors = place == OUTDOORS;
         const float half = 0.5f;

@@ -14,6 +14,9 @@
 #include <stdint.h>
 #include <string.h>
 
+/// A level is counted with the first of these it is smaller than, or with the last group.
+static constexpr uint32_t BUCKETS_END[] = {2, 4, 8, 16, 64};
+
 /// What is counted between two logs.
 typedef struct {
     uint64_t levels; ///< Levels of the object update.
@@ -55,7 +58,10 @@ void wsmod_work_log_level(const uint64_t objects, const bool ran_here, const int
     else {
         g_counts.own_ticks += own;
     }
-    const int bucket = objects < 2 ? 0 : objects < 4 ? 1 : objects < 8 ? 2 : objects < 16 ? 3 : objects < 64 ? 4 : 5;
+    size_t bucket = 0;
+    while (bucket < sizeof BUCKETS_END / sizeof BUCKETS_END[0] && objects >= BUCKETS_END[bucket]) {
+        bucket++;
+    }
     g_counts.by_size[bucket]++;
 }
 

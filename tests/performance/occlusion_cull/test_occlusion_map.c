@@ -504,7 +504,10 @@ static void test_matches_plain_map() {
         for (uint32_t i = 0; i < WIDTH * HEIGHT; i++) {
             const bool sky = random_share(&state) < 0.03f;
             const float meters = 2.0f + 40.0f * random_share(&state);
-            const float far_end = sky ? (reversed ? 0.0f : 1.0f) : depth_at(reversed, meters);
+            float far_end = depth_at(reversed, meters);
+            if (sky) {
+                far_end = reversed ? 0.0f : 1.0f;
+            }
             const float near_end = depth_at(reversed, meters * 0.7f);
             cells[i * 2] = fminf(near_end, far_end);
             cells[i * 2 + 1] = fmaxf(near_end, far_end);

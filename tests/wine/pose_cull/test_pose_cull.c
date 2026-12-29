@@ -210,7 +210,9 @@ static uint64_t game_shadow_render(uint8_t* scene, [[maybe_unused]] const float*
 /// @param model  Unused.
 /// @param on     Whether it is asked to queue.
 static void game_queue_pose([[maybe_unused]] uint8_t* model, const int32_t on) {
-    g_queued += on != 0;
+    if (on != 0) {
+        g_queued++;
+    }
 }
 
 /// Whether a model has a bone: it has 46 and not 21.

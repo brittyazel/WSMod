@@ -31,7 +31,9 @@ static void test_object_ids() {
     static char many[WSMOD_OBJECT_IDS_CAPACITY];
     uint32_t added = 0;
     for (uint32_t i = 0; i < WSMOD_OBJECT_IDS_CAPACITY; i++) {
-        added += wsmod_object_ids_add(&table, &many[i]) != 0;
+        if (wsmod_object_ids_add(&table, &many[i]) != 0) {
+            added++;
+        }
     }
     CHECK(table.count == WSMOD_OBJECT_IDS_CAPACITY / 4 * 3);
     CHECK(added == WSMOD_OBJECT_IDS_CAPACITY / 4 * 3 - 2);

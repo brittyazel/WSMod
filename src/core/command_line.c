@@ -23,7 +23,8 @@ bool wsmod_command_line_add_step(const WSModCommandLineStep step) {
     if (g_step_count >= MAX_STEPS) {
         return false;
     }
-    g_steps[g_step_count++] = step;
+    g_steps[g_step_count] = step;
+    g_step_count++;
     return true;
 }
 

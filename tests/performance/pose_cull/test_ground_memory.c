@@ -93,7 +93,8 @@ static void test_marks() {
         for (size_t y = 0; y < SIDE; y++) {
             for (size_t z = 0; z < SIDE; z++) {
                 const float at[3] = {((float)x + 0.5f) * 0.02f, ((float)y + 0.5f) * 0.05f, ((float)z + 0.5f) * 0.02f};
-                marks[count++] = wsmod_ground_memory_mark(&g_scene, at);
+                marks[count] = wsmod_ground_memory_mark(&g_scene, at);
+                count++;
             }
         }
     }

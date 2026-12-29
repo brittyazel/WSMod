@@ -234,7 +234,9 @@ static void check_all() {
         const Made* first = g_seen[0].there[i];
         const Made* second = g_seen[1].there[i];
         CHECK(!first == !second && (!first || first->number == second->number));
-        count += first != nullptr;
+        if (first != nullptr) {
+            count++;
+        }
     }
     CHECK(count > 70 && count < 100); // some have no file
     rest(5);
@@ -298,7 +300,9 @@ static void test_far_away() {
 static int count_second() {
     int count = 0;
     for (size_t i = 0; i < WSMOD_SQUARES; i++) {
-        count += g_seen[1].there[i] != nullptr;
+        if (g_seen[1].there[i] != nullptr) {
+            count++;
+        }
     }
     return count;
 }
@@ -325,7 +329,9 @@ static void test_again(const WSModSquareReader* second) {
         rest(1);
         still = 0;
         for (size_t i = 0; i < WSMOD_SQUARES; i++) {
-            still += old[i] && g_seen[1].there[i] == old[i];
+            if (old[i] && g_seen[1].there[i] == old[i]) {
+                still++;
+            }
         }
         CHECK(count_second() == before);
     }

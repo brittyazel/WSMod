@@ -309,10 +309,16 @@ static void log_draw(const SnapshotDraw* draw, const uint8_t* bytes) {
     memcpy(second, bytes + sizeof first, sizeof second);
     const bool world = draw->mark.world >= 0;
     const bool lamp = draw->mark.lighting.role == WSMOD_LIGHTING_POINT;
+    const char* name = KIND_NAMES[draw->kind];
+    if (world) {
+        name = "last color pass";
+    }
+    else if (lamp) {
+        name = "lamp";
+    }
     wsmod_log("light_probe:   %s, variant %d, into %p %ux%u format %d; reads formats %d %d %d %d",
-              world ? "last color pass" : lamp ? "lamp" : KIND_NAMES[draw->kind],
-              world ? draw->mark.world : draw->mark.lighting.variant, (void*)draw->target, draw->width, draw->height,
-              (int)draw->target_format, (int)draw->texture_formats[0], (int)draw->texture_formats[1],
+              name, world ? draw->mark.world : draw->mark.lighting.variant, (void*)draw->target, draw->width,
+              draw->height, (int)draw->target_format, (int)draw->texture_formats[0], (int)draw->texture_formats[1],
               (int)draw->texture_formats[2], (int)draw->texture_formats[3]);
     if (!world && !lamp && draw->second_bytes >= WSMOD_SUN_ROWS * ROW_BYTES) {
         WSModSunFacts facts;

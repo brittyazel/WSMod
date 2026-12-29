@@ -81,7 +81,9 @@ static uint32_t triangles_left() {
     for (size_t i = 0; i < WSMOD_SIMPLE_TRIANGLES; i++) {
         const float* first = g_simple.corners[i * 3].place;
         const float* second = g_simple.corners[i * 3 + 1].place;
-        count += memcmp(first, second, 3 * sizeof *first) != 0;
+        if (memcmp(first, second, 3 * sizeof *first) != 0) {
+            count++;
+        }
     }
     return count;
 }
@@ -143,7 +145,9 @@ static void test_fine() {
     for (size_t i = 0; i < 4 * WSMOD_SIMPLE_TRIANGLES * 3; i++) {
         const float* place = fine[i / (WSMOD_SIMPLE_TRIANGLES * 3)].corners[i % (WSMOD_SIMPLE_TRIANGLES * 3)].place;
         const float away = sqrtf(place[0] * place[0] + place[1] * place[1] + place[2] * place[2]);
-        left += away > 0.0f;
+        if (away > 0.0f) {
+            left++;
+        }
         CHECK(away == 0.0f || (away > 9.7f && away < 10.4f));
     }
     CHECK(left > 370 * 3 && left <= 384 * 3);
@@ -221,7 +225,9 @@ static void test_outline() {
         const float* third = g_simple.corners[i * 3 + 2].place;
         const float surface = ((second[0] - first[0]) * (third[2] - first[2]) -
                                (second[2] - first[2]) * (third[0] - first[0])) / 2.0f;
-        over += surface < 0.0f;
+        if (surface < 0.0f) {
+            over++;
+        }
         covered += surface;
     }
     CHECK(over == 0 && covered > 0.9f * 32.0f * 24.0f);

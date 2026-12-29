@@ -412,7 +412,15 @@ static void test_dark_night() {
         }
         before[0x2d] = 1.0f; // from straight above
         const float day = wsmod_daylight(before);
-        CHECK(i < 3 ? day == 0.0f : i == 3 ? day > 0.2f && day < 0.6f : day == 1.0f);
+        if (i < 3) {
+            CHECK(day == 0.0f);
+        }
+        else if (i == 3) {
+            CHECK(day > 0.2f && day < 0.6f);
+        }
+        else {
+            CHECK(day == 1.0f);
+        }
         float block[WSMOD_SUN_BLOCK_FLOATS];
         memcpy(block, before, sizeof block);
         wsmod_balance_sun(block, &no_more, day, nullptr);

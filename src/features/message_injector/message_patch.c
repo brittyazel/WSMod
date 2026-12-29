@@ -51,7 +51,8 @@ static bool parse_edit(const char* text, WSModPatchEdit* edit, char* err, const 
                      (unsigned long long)WSMOD_PATCH_MAX_EDIT_BYTES, text);
             return false;
         }
-        edit->bytes[edit->length++] = (uint8_t)(high << 4 | low);
+        edit->bytes[edit->length] = (uint8_t)(high << 4 | low);
+        edit->length++;
     }
     if (edit->length == 0) {
         snprintf(err, err_size, "no bytes after the equals sign: %s", text);

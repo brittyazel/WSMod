@@ -19,7 +19,8 @@ static ULONG g_references = 1; // the predicate's
 /// @param predicate  Not used.
 /// @return The references now.
 static ULONG STDMETHODCALLTYPE add_reference([[maybe_unused]] ID3D11Predicate* predicate) {
-    return ++g_references;
+    g_references++;
+    return g_references;
 }
 
 /// The predicate's Release: only counts.
@@ -27,7 +28,8 @@ static ULONG STDMETHODCALLTYPE add_reference([[maybe_unused]] ID3D11Predicate* p
 /// @param predicate  Not used.
 /// @return The references left.
 static ULONG STDMETHODCALLTYPE release([[maybe_unused]] ID3D11Predicate* predicate) {
-    return --g_references;
+    g_references--;
+    return g_references;
 }
 
 /// The context's GetPredication: gives a reference, as Direct3D does.

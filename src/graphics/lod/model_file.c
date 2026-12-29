@@ -96,7 +96,8 @@ void wsmod_part_share_out(const WSModModelPart* part, const WSModModelShape* sha
     for (uint32_t i = 0; i < part->count; i++) {
         WSModModelPoint* point = &shape->points[shape->indices[part->first + i]];
         size_t there = 0;
-        for (size_t layer = WSMOD_MODEL_LAYERS; layer-- > 0;) {
+        for (size_t k = 0; k < WSMOD_MODEL_LAYERS; k++) {
+            const size_t layer = WSMOD_MODEL_LAYERS - 1 - k; // the last first
             if (part->layers[layer].file[0] != 0) {
                 there = layer;
             }

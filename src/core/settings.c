@@ -147,11 +147,15 @@ static void put_settings(Writer* writer, const WSModFeature* feature, const char
             carried = carried_value(carry, feature, line, &version);
             const char* fallback = equals[2] == ' ' ? equals + 3 : "";
             if (carried && !wsmod_settings_update_keeps(feature, line, carried, version)) {
-                carry->reset += strcmp(carried, fallback) != 0;
+                if (strcmp(carried, fallback) != 0) {
+                    carry->reset++;
+                }
                 carried = nullptr;
             }
             else if (carried) {
-                carry->kept += strcmp(carried, fallback) != 0;
+                if (strcmp(carried, fallback) != 0) {
+                    carry->kept++;
+                }
             }
             if (!carried) {
                 *equals = ' ';
@@ -454,7 +458,8 @@ void wsmod_settings_load(const WSModSettingsGroup* groups, const size_t count,
     for (size_t group_index = 0; group_index <= count; group_index++) {
         const WSModSettingsGroup* group = group_index < count ? &groups[group_index] : diagnostics;
         for (size_t i = 0; i < group->count && feature_count < MAX_FEATURES; i++) {
-            features[feature_count++] = group->features[i];
+            features[feature_count] = group->features[i];
+            feature_count++;
         }
     }
     const SettingsFile* files[] = {&g_settings, &g_diagnostics};
@@ -493,7 +498,7 @@ const char* wsmod_settings_file(const char* name, const char* key) {
         }
     }
     for (size_t i = 0; g_diagnostic_group && i < g_diagnostic_group->count; i++) {
-        if (!strcmp(g_diagnostic_group->features[i]->name, name)) {
+        if (strcmp(g_diagnostic_group->features[i]->name, name) == 0) {
             return DIAGNOSTICS_FILE;
         }
     }

@@ -103,8 +103,11 @@ void wsmod_frame_draw_format(const WSModFrameDraw* draw, const uint32_t draws, c
         append(&line, " | blend");
     }
     if (draw->depth_test || draw->depth_write) {
-        append(&line, " | depth %s",
-               draw->depth_test && draw->depth_write ? "test+write" : draw->depth_test ? "test" : "write");
+        const char* how = "write";
+        if (draw->depth_test) {
+            how = draw->depth_write ? "test+write" : "test";
+        }
+        append(&line, " | depth %s", how);
     }
 }
 

@@ -31,7 +31,9 @@ int main() {
     found = 0;
     for (uint32_t id = 0; id < 2000; id++) {
         const uint32_t most = wsmod_kept_set_most(id);
-        found += most != WSMOD_KEPT_NO_CAP;
+        if (most != WSMOD_KEPT_NO_CAP) {
+            found++;
+        }
         CHECK(most == WSMOD_KEPT_NO_CAP || (most >= 16 && most < 112));
     }
     CHECK(found == 371);

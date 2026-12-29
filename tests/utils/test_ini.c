@@ -24,9 +24,9 @@ static void test_ini() {
     const WSModIniSection alpha = {.ini = &ini, .name = "alpha"};
     const WSModIniSection beta = {.ini = &ini, .name = "beta_2"};
     const WSModIniSection absent = {.ini = &ini, .name = "nope"};
-    CHECK(!strcmp(wsmod_ini_section_get(&alpha, "name", &line), "one") && line == 4);
-    CHECK(!strcmp(wsmod_ini_section_get(&beta, "name", nullptr), "two")); // a CRLF file works too
-    CHECK(!strcmp(wsmod_ini_section_get(&alpha, "empty", nullptr), "")); // set, but to nothing
+    CHECK(strcmp(wsmod_ini_section_get(&alpha, "name", &line), "one") == 0 && line == 4);
+    CHECK(strcmp(wsmod_ini_section_get(&beta, "name", nullptr), "two") == 0); // a CRLF file works too
+    CHECK(strcmp(wsmod_ini_section_get(&alpha, "empty", nullptr), "") == 0); // set, but to nothing
     CHECK(!wsmod_ini_section_get(&alpha, "missing", nullptr) && !wsmod_ini_section_get(&absent, "name", nullptr));
     CHECK(wsmod_ini_section_usable(&alpha));
 
@@ -79,9 +79,9 @@ static void test_ini() {
     // typo detection: unknown keys and unknown sections, but `enabled` is always known
     const char* known[] = {"name", "empty", nullptr};
     CHECK(!wsmod_ini_section_unknown_key(&alpha, known, nullptr));
-    CHECK(!strcmp(wsmod_ini_section_unknown_key(&beta, known, &line), "flag") && line == 9);
+    CHECK(strcmp(wsmod_ini_section_unknown_key(&beta, known, &line), "flag") == 0 && line == 9);
     const char* sections[] = {"alpha", nullptr};
-    CHECK(!strcmp(wsmod_ini_unknown_section(&ini, sections, &line), "beta_2") && line == 8);
+    CHECK(strcmp(wsmod_ini_unknown_section(&ini, sections, &line), "beta_2") == 0 && line == 8);
     const char* both[] = {"alpha", "beta_2", nullptr};
     CHECK(!wsmod_ini_unknown_section(&ini, both, nullptr));
     wsmod_ini_free(&ini);
@@ -92,7 +92,7 @@ static void test_ini() {
     const char* only_x[] = {"x", nullptr};
     CHECK(!wsmod_ini_section_unknown_key(&section, only_x, nullptr)); // `enabled` is not a typo
     // no keys known: x is unknown
-    CHECK(!strcmp(wsmod_ini_section_unknown_key(&section, nullptr, &line), "x") && line == 3);
+    CHECK(strcmp(wsmod_ini_section_unknown_key(&section, nullptr, &line), "x") == 0 && line == 3);
     wsmod_ini_free(&ini);
 
     // an empty document and one with only comments are fine
@@ -131,8 +131,8 @@ static void test_ini() {
     CHECK(wsmod_ini_parse("[a]\nk = 1\n[b]\nk = 2\n", &ini, err, sizeof err));
     const WSModIniSection sa = {.ini = &ini, .name = "a"};
     const WSModIniSection sb = {.ini = &ini, .name = "b"};
-    CHECK(!strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") &&
-        !strcmp(wsmod_ini_section_get(&sb, "k", nullptr), "2"));
+    CHECK(strcmp(wsmod_ini_section_get(&sa, "k", nullptr), "1") == 0 &&
+        strcmp(wsmod_ini_section_get(&sb, "k", nullptr), "2") == 0);
     wsmod_ini_free(&ini);
 
     // capacity: one more than fits is refused, not silently dropped
@@ -155,16 +155,16 @@ static void test_first() {
     diagnostics.name = "diagnostics.ini";
     const WSModIniSection both = {.ini = &settings, .name = "a", .first = &diagnostics};
     unsigned line = 0;
-    CHECK(!strcmp(wsmod_ini_section_get(&both, "x", nullptr), "1")); // only in the second
-    CHECK(!strcmp(wsmod_ini_section_get(&both, "y", &line), "3") && line == 2); // the first wins
+    CHECK(strcmp(wsmod_ini_section_get(&both, "x", nullptr), "1") == 0); // only in the second
+    CHECK(strcmp(wsmod_ini_section_get(&both, "y", &line), "3") == 0 && line == 2); // the first wins
     bool flag = false;
     CHECK(!wsmod_ini_section_flag(&both, "flag", &flag, err, sizeof err));
     CHECK(strstr(err, "diagnostics.ini line 3: flag: expected yes or no: maybe") != nullptr);
     // with no first document, or an unusable second, each still answers from what it has
     const WSModIniSection only = {.ini = &settings, .name = "a"};
-    CHECK(!strcmp(wsmod_ini_section_get(&only, "y", nullptr), "2"));
+    CHECK(strcmp(wsmod_ini_section_get(&only, "y", nullptr), "2") == 0);
     const WSModIniSection first_only = {.ini = nullptr, .name = "a", .first = &diagnostics};
-    CHECK(!wsmod_ini_section_usable(&first_only) && !strcmp(wsmod_ini_section_get(&first_only, "y", nullptr), "3"));
+    CHECK(!wsmod_ini_section_usable(&first_only) && strcmp(wsmod_ini_section_get(&first_only, "y", nullptr), "3") == 0);
     wsmod_ini_free(&settings);
     wsmod_ini_free(&diagnostics);
 }

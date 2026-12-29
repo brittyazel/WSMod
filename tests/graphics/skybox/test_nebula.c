@@ -36,7 +36,8 @@ static uint32_t real_unpack(uint8_t* loader) {
 /// Adds to the list.
 void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
     const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count++] = target;
+    list->targets[list->count] = target;
+    list->count++;
 }
 
 /// Hands out the stand-ins.

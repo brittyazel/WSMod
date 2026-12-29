@@ -157,9 +157,9 @@ static inline int wsmod_test_compare_names(const wchar_t* left, const wchar_t* r
 
 /// Compares two names whatever the size of their letters.
 static inline int _wcsicmp(const wchar_t* left, const wchar_t* right) {
-    for (;; left++, right++) {
-        const int first = *left >= 'A' && *left <= 'Z' ? *left + ('a' - 'A') : *left;
-        const int second = *right >= 'A' && *right <= 'Z' ? *right + ('a' - 'A') : *right;
+    for (size_t i = 0;; i++) {
+        const int first = left[i] >= 'A' && left[i] <= 'Z' ? left[i] + ('a' - 'A') : left[i];
+        const int second = right[i] >= 'A' && right[i] <= 'Z' ? right[i] + ('a' - 'A') : right[i];
         if (first != second || first == 0) {
             return first - second;
         }

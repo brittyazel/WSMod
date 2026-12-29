@@ -48,7 +48,7 @@ static bool valid_section_name(const char* name) {
 /// @return The entry, or nullptr if there is none.
 static const WSModIniEntry* find(const WSModIni* ini, const char* section, const char* key) {
     for (size_t i = 0; i < ini->count; i++) {
-        if (!strcmp(ini->entries[i].section, section) && !strcmp(ini->entries[i].key, key)) {
+        if (strcmp(ini->entries[i].section, section) == 0 && strcmp(ini->entries[i].key, key) == 0) {
             return &ini->entries[i];
         }
     }
@@ -126,7 +126,8 @@ bool wsmod_ini_parse(const char* text, WSModIni* out, char* err, const size_t er
             goto reject;
         }
         const WSModIniEntry entry = {section, key, value, line_no};
-        out->entries[out->count++] = entry;
+        out->entries[out->count] = entry;
+        out->count++;
     }
     return true;
 
@@ -147,7 +148,7 @@ const char* wsmod_ini_unknown_section(const WSModIni* ini, const char* const* na
     for (size_t i = 0; i < ini->count; i++) {
         bool known = false;
         for (size_t k = 0; names[k] && !known; k++) {
-            known = !strcmp(ini->entries[i].section, names[k]);
+            known = strcmp(ini->entries[i].section, names[k]) == 0;
         }
         if (!known) {
             if (line) {
@@ -216,11 +217,13 @@ bool wsmod_ini_section_flag(const WSModIniSection* section, const char* key, boo
     if (!text) {
         return true;
     }
-    if (!wsmod_text_compare_nocase(text, "yes") || !wsmod_text_compare_nocase(text, "true") || !strcmp(text, "1")) {
+    if (wsmod_text_compare_nocase(text, "yes") == 0 || wsmod_text_compare_nocase(text, "true") == 0 ||
+        strcmp(text, "1") == 0) {
         *value = true;
         return true;
     }
-    if (!wsmod_text_compare_nocase(text, "no") || !wsmod_text_compare_nocase(text, "false") || !strcmp(text, "0")) {
+    if (wsmod_text_compare_nocase(text, "no") == 0 || wsmod_text_compare_nocase(text, "false") == 0 ||
+        strcmp(text, "0") == 0) {
         *value = false;
         return true;
     }
@@ -259,7 +262,7 @@ bool wsmod_ini_section_uint_or_auto(const WSModIniSection* section, const char* 
     if (!text) {
         return true;
     }
-    if (!wsmod_text_compare_nocase(text, "auto")) {
+    if (wsmod_text_compare_nocase(text, "auto") == 0) {
         *automatic = true;
         return true;
     }
@@ -282,12 +285,12 @@ const char* wsmod_ini_section_unknown_key(const WSModIniSection* section, const 
     }
     for (size_t i = 0; i < section->ini->count; i++) {
         const WSModIniEntry* entry = &section->ini->entries[i];
-        if (strcmp(entry->section, section->name) != 0 || !strcmp(entry->key, "enabled")) {
+        if (strcmp(entry->section, section->name) != 0 || strcmp(entry->key, "enabled") == 0) {
             continue;
         }
         bool is_known = false;
         for (size_t k = 0; known && known[k] && !is_known; k++) {
-            is_known = !strcmp(entry->key, known[k]);
+            is_known = strcmp(entry->key, known[k]) == 0;
         }
         if (!is_known) {
             if (line) {

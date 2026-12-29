@@ -169,7 +169,8 @@ static bool compile_one(CompileFromFile* compile, StripShader* strip, char* line
         ID3D10Blob_Release(code);
     }
     while (g_included_count > 0) {
-        free(g_included[--g_included_count].data);
+        g_included_count--;
+        free(g_included[g_included_count].data);
     }
     if (FAILED(result)) {
         printf("%s, %s: failed (0x%08lx)\n", source, entry, (unsigned long)result);

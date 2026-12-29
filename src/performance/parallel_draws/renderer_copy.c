@@ -331,11 +331,14 @@ static void count_cached(WSModRendererCopy* copy, const size_t slot, const bool 
     void* fields[2 * VIEW_AND_SAMPLER_COUNT + sizeof SHADERS / sizeof SHADERS[0]];
     size_t field_count = 0;
     for (size_t i = 0; i < VIEW_AND_SAMPLER_COUNT; i++) {
-        fields[field_count++] = copy->object + TEXTURE_VIEWS + i * sizeof(void*);
-        fields[field_count++] = copy->object + SAMPLERS + i * sizeof(void*);
+        fields[field_count] = copy->object + TEXTURE_VIEWS + i * sizeof(void*);
+        field_count++;
+        fields[field_count] = copy->object + SAMPLERS + i * sizeof(void*);
+        field_count++;
     }
     for (size_t i = 0; i < sizeof SHADERS / sizeof SHADERS[0]; i++) {
-        fields[field_count++] = copy->object + SHADERS[i];
+        fields[field_count] = copy->object + SHADERS[i];
+        field_count++;
     }
     for (size_t i = 0; i < field_count; i++) {
         void* object;

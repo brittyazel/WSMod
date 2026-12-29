@@ -229,10 +229,13 @@ static void test_broken() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     for (size_t i = 0; i < 64; i++) {
-        g_tables[0][i] = i == 0 ? 16.0f : 11.0f;
-        g_tables[1][i] = i == 0 ? 17.0f : i == 1 ? 18.0f : 300.0f;
+        g_tables[0][i] = 11.0f;
+        g_tables[1][i] = 300.0f;
         g_tables[2][i] = 13.0f;
     }
+    g_tables[0][0] = 16.0f;
+    g_tables[1][0] = 17.0f;
+    g_tables[1][1] = 18.0f;
     g_known = false;
     CHECK(!wsmod_ground_layer_known());
     g_known = true;

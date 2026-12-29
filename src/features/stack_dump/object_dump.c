@@ -80,7 +80,8 @@ static void log_object_words(const char* indent, const uint64_t address, const s
         annotate_value(words[i], note, sizeof note);
         wsmod_log("stack_dump: %s+0x%zx = 0x%llx %s", indent, i * 8, (unsigned long long)words[i], note);
         if (members && strstr(note, "object, vtable") && *member_count < MAX_OBJECTS) {
-            members[(*member_count)++] = words[i];
+            members[*member_count] = words[i];
+            (*member_count)++;
         }
     }
 }
@@ -108,7 +109,8 @@ void wsmod_object_dump_frame(const int frame, const WSModFrameRegisters* registe
         if (known || !wsmod_memory_read(values[value_index], &probe, sizeof probe) || seen_count >= MAX_OBJECTS) {
             continue;
         }
-        seen[seen_count++] = values[value_index];
+        seen[seen_count] = values[value_index];
+        seen_count++;
 
         uint64_t members[MAX_OBJECTS];
         int member_count = 0;

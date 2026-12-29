@@ -131,7 +131,8 @@ static uint8_t* go_through(uint8_t* scene, const float middle[3]) {
         }
         const uint32_t kinds = kinds_of(square);
         if (kinds <= WSMOD_NO_WAVES && g_bare_count < MOST_BARE) {
-            g_bare[g_bare_count++] = square;
+            g_bare[g_bare_count] = square;
+            g_bare_count++;
         }
         if (!look || !has_pictures(square)) {
             continue;

@@ -44,7 +44,8 @@ static void add(Line* line, const wchar_t* begin, const wchar_t* end) {
         return;
     }
     if (space) {
-        line->text[line->used++] = L' ';
+        line->text[line->used] = L' ';
+        line->used++;
     }
     memcpy(line->text + line->used, begin, length * sizeof *begin);
     line->used += length;

@@ -1089,7 +1089,8 @@ bool wsmod_d3d11_listen(const char* name, const WSModD3D11Listener* listener) {
         hook_show_frame();
     }
     g_listener_names[g_listener_count] = name;
-    g_listeners[g_listener_count++] = listener;
+    g_listeners[g_listener_count] = listener;
+    g_listener_count++;
     return true;
 }
 

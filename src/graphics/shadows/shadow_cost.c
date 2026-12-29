@@ -87,9 +87,8 @@ static void collect(ID3D11DeviceContext* context) {
             const unsigned count = g_count[k];
             // the frame's own: its average; the rest may run several times a frame (or not at all): their total over
             // the frames
-            const double per_frame = k == WSMOD_SHADOW_COST_FRAME
-                                         ? (count ? g_total_ms[k] / count : 0.0)
-                                         : g_total_ms[k] / g_frames;
+            const unsigned divisor = k == WSMOD_SHADOW_COST_FRAME ? count : g_frames;
+            const double per_frame = divisor ? g_total_ms[k] / divisor : 0.0;
             used += snprintf(line + used, sizeof line - (size_t)used, "%s %s %.3f ms (%u timed, longest %.3f)",
                              k ? ";" : "", COST_NAMES[k], per_frame, count, g_max_ms[k]);
         }

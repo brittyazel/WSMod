@@ -45,7 +45,13 @@ static float apart(const int32_t number, const float meters) {
     const float first = (float)(number - WSMOD_GROUND_MIDDLE) * WSMOD_GROUND_SQUARE_M;
     const float before = first - meters;
     const float behind = meters - (first + WSMOD_GROUND_SQUARE_M);
-    return before > 0.0f ? before : behind > 0.0f ? behind : 0.0f;
+    if (before > 0.0f) {
+        return before;
+    }
+    if (behind > 0.0f) {
+        return behind;
+    }
+    return 0.0f;
 }
 
 /// Mostly none is late. Else it goes through the thing's squares within the view distance, for one that is finished.

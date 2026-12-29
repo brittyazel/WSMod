@@ -120,7 +120,8 @@ void wsmod_shader_put(WSModShaderWriter* writer, const uint32_t token) {
         writer->full = true;
         return;
     }
-    writer->tokens[writer->count++] = token;
+    writer->tokens[writer->count] = token;
+    writer->count++;
 }
 
 /// One after the other.

@@ -25,7 +25,8 @@ const wchar_t* wsmod_cmdline_skip_space(const wchar_t* text) {
 const wchar_t* wsmod_cmdline_first_word(const wchar_t* cursor, const wchar_t** begin, size_t* length) {
     cursor = wsmod_cmdline_skip_space(cursor);
     if (*cursor == L'"') {
-        const wchar_t* end = ++cursor;
+        cursor++;
+        const wchar_t* end = cursor;
         while (*end && *end != L'"') {
             end++;
         }
@@ -122,12 +123,14 @@ void wsmod_cmdline_hide_secrets(const wchar_t* line, wchar_t* out, const size_t 
         const wchar_t* word = wsmod_cmdline_skip_space(line);
         const wchar_t* end = wsmod_cmdline_word_end(word);
         for (; line < word && used + 1 < out_size; line++) {
-            out[used++] = *line;
+            out[used] = *line;
+            used++;
         }
         const wchar_t* from = secret ? HIDDEN : word;
         const wchar_t* to = secret ? HIDDEN + wcslen(HIDDEN) : end;
         for (; word < end && from < to && used + 1 < out_size; from++) {
-            out[used++] = *from;
+            out[used] = *from;
+            used++;
         }
         const bool hidden = secret;
         secret = false;

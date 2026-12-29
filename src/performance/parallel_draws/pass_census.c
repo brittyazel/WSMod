@@ -52,7 +52,8 @@ static Site* site_for(const uint32_t site, const int32_t pass) {
     if (g_site_count == MAX_SITES) {
         return nullptr;
     }
-    Site* entry = &g_sites[g_site_count++];
+    Site* entry = &g_sites[g_site_count];
+    g_site_count++;
     memset(entry, 0, sizeof *entry);
     entry->site = site;
     entry->pass = pass;

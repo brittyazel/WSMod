@@ -70,12 +70,16 @@ static Thing* make(const void* methods, Thing* behind) {
 // the methods: what Direct3D's do, as far as the module can tell
 
 static ULONG STDMETHODCALLTYPE texture_add_ref(ID3D11Texture2D* texture) {
-    return (ULONG)++((Thing*)texture)->references;
+    Thing* made = (Thing*)texture;
+    made->references++;
+    return (ULONG)made->references;
 }
 
 static ULONG STDMETHODCALLTYPE texture_release(ID3D11Texture2D* texture) {
     CHECK(((Thing*)texture)->references > 0);
-    return (ULONG)--((Thing*)texture)->references;
+    Thing* made = (Thing*)texture;
+    made->references--;
+    return (ULONG)made->references;
 }
 
 static void STDMETHODCALLTYPE texture_type([[maybe_unused]] ID3D11Texture2D* texture, D3D11_RESOURCE_DIMENSION* type) {
@@ -91,12 +95,16 @@ static void STDMETHODCALLTYPE texture_desc(ID3D11Texture2D* texture, D3D11_TEXTU
 }
 
 static ULONG STDMETHODCALLTYPE view_add_ref(ID3D11ShaderResourceView* view) {
-    return (ULONG)++((Thing*)view)->references;
+    Thing* made = (Thing*)view;
+    made->references++;
+    return (ULONG)made->references;
 }
 
 static ULONG STDMETHODCALLTYPE view_release(ID3D11ShaderResourceView* view) {
     CHECK(((Thing*)view)->references > 0);
-    return (ULONG)--((Thing*)view)->references;
+    Thing* made = (Thing*)view;
+    made->references--;
+    return (ULONG)made->references;
 }
 
 static void STDMETHODCALLTYPE view_resource(ID3D11ShaderResourceView* view, ID3D11Resource** resource) {

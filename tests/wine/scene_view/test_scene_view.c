@@ -568,7 +568,9 @@ static void test_reuse() {
         const float squares = given[0] / given[1] * 1040.0f * g_uv_a_meter * 1024.0f;
         CHECK(given[1] == games[1] && fabsf(squares - roundf(squares)) < 0.02f);
         CHECK(fabsf(given[0] / given[1] - slope) < 0.0002f);
-        steps += i > 0 && given[0] != last;
+        if (i > 0 && given[0] != last) {
+            steps++;
+        }
         last = given[0];
     }
     CHECK(steps >= 3 && steps <= 5);

@@ -161,7 +161,8 @@ static uint64_t note_batch(const size_t kind, void* handler, const int32_t pass,
                     .kind = kind, .handler = handler, .pass = pass, .mask = mask, .first_item = g_item_count,
                     .count = count, .previous = previous,
                 };
-            g_batches[g_batch_count++] = noted;
+            g_batches[g_batch_count] = noted;
+            g_batch_count++;
             g_item_count += count;
             return 0;
         }

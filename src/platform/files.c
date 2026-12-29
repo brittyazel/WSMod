@@ -47,7 +47,8 @@ size_t wsmod_files_list(const char* folder, const char* pattern, char (*names)[W
     }
     do {
         if (count < max && !(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) {
-            strcpy(names[count++], found.cFileName);
+            strcpy(names[count], found.cFileName);
+            count++;
         }
     }
     while (FindNextFileA(find, &found));

@@ -322,7 +322,10 @@ int wsmod_d3d11_readback_map(WSModD3D11Readback* readback, [[maybe_unused]] ID3D
     const uint32_t pitch = width * 2 + 37; // in floats: rows are padded
     for (uint32_t i = 0; i < pitch * g_constants[3]; i++) {
         const uint32_t column = i % pitch / 2;
-        g_mapped[i] = i % pitch >= width * 2 ? 0.0f : column < width / 2 ? depth_at(WALL_M) : 1.0f;
+        g_mapped[i] = column < width / 2 ? depth_at(WALL_M) : 1.0f;
+        if (i % pitch >= width * 2) {
+            g_mapped[i] = 0.0f; // the padding
+        }
     }
     mapped->pData = g_mapped;
     mapped->RowPitch = pitch * (UINT)sizeof(float);

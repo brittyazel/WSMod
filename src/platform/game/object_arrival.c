@@ -76,8 +76,25 @@ void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now) {
     if (views->count == 0 || now->at_ms - views->last[views->newest].at_ms >= LEAST_APART_MS) {
         views->newest = (views->newest + 1) % WSMOD_VIEWPOINTS;
         views->last[views->newest] = *now;
-        views->count += views->count < WSMOD_VIEWPOINTS;
+        if (views->count < WSMOD_VIEWPOINTS) {
+            views->count++;
+        }
     }
+}
+
+/// How far a place is outside of a stretch, by how far it is past each end.
+///
+/// @param before  How far before the first; below 0 if it is not.
+/// @param behind  How far behind the last; the same.
+/// @return It; 0 inside.
+static float outside(const float before, const float behind) {
+    if (before > 0.0f) {
+        return before;
+    }
+    if (behind > 0.0f) {
+        return behind;
+    }
+    return 0.0f;
 }
 
 /// As FUN_1403640d0 (build 16042) has it.
@@ -86,8 +103,8 @@ float wsmod_edge_distance(const WSModViewpoint* view, const WSModBody* body) {
     const float east = view->middle[0] - body->max[0];
     const float north = body->min[2] - view->middle[2];
     const float south = view->middle[2] - body->max[2];
-    const float x = west > 0.0f ? west : east > 0.0f ? east : 0.0f;
-    const float z = north > 0.0f ? north : south > 0.0f ? south : 0.0f;
+    const float x = outside(west, east);
+    const float z = outside(north, south);
     return sqrtf(x * x + z * z);
 }
 

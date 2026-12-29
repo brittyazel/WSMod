@@ -1,5 +1,5 @@
 // assao_shaders.h - compiled from assao.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: e6109230304715ce68e0d8578f6a8cf434dbb4e99bb52110532ba227951327d4
+// Made from: b1a010217990cdb665921e5ed7384be36f8f54495f69c2606cd5c1f9e9d197d0
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

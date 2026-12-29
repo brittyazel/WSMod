@@ -19,7 +19,8 @@ char* wsmod_text_trim(char* text) {
     }
     char* end = text + strlen(text);
     while (end > text && isspace((unsigned char)end[-1])) {
-        *--end = '\0';
+        end--;
+        *end = '\0';
     }
     return text;
 }

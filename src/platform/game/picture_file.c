@@ -99,7 +99,13 @@ bool wsmod_picture_file_known() {
 static void coarse_of(const uint8_t quality, const float table[BLOCK], float coarse[BLOCK]) {
     for (size_t i = 0; i < BLOCK; i++) {
         const float number = (200.0f - 2.0f * (float)quality) * 0.01f * table[i];
-        coarse[i] = number < 1.0f ? 1.0f : number > 255.0f ? 255.0f : number;
+        coarse[i] = number;
+        if (number < 1.0f) {
+            coarse[i] = 1.0f;
+        }
+        else if (number > 255.0f) {
+            coarse[i] = 255.0f;
+        }
     }
 }
 

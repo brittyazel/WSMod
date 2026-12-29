@@ -59,11 +59,15 @@ static const Thing* g_edges; ///< What the edges were written to.
 /// @param out  Receives it, with a reference.
 /// @return S_OK, or E_OUTOFMEMORY.
 static HRESULT make(Thing* of, void* out) {
-    if (g_fail_at > 0 && --g_fail_at == 0) {
-        return E_OUTOFMEMORY;
+    if (g_fail_at > 0) {
+        g_fail_at--;
+        if (g_fail_at == 0) {
+            return E_OUTOFMEMORY;
+        }
     }
     CHECK(g_thing_count < sizeof g_things / sizeof g_things[0]);
-    Thing* thing = &g_things[g_thing_count++];
+    Thing* thing = &g_things[g_thing_count];
+    g_thing_count++;
     const Thing made = {.methods = &g_thing_methods, .references = 1, .of = of};
     *thing = made;
     if (of) {
@@ -126,7 +130,9 @@ static void ran(const char* format, const char* name, const UINT x, const UINT y
 
 /// Counts it.
 static ULONG STDMETHODCALLTYPE add_reference(ID3D11ShaderResourceView* object) {
-    return (ULONG)++((Thing*)object)->references;
+    Thing* made = (Thing*)object;
+    made->references++;
+    return (ULONG)made->references;
 }
 
 /// Counts it; the last takes the view's own to its texture along.

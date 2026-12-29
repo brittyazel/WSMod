@@ -39,6 +39,20 @@ bool wsmod_model_name(const uint64_t model, char name[WSMOD_MODEL_NAME_SIZE]) {
         wsmod_model_file_name(resource, name);
 }
 
+/// Makes a letter small.
+///
+/// @param letter  The letter.
+/// @return It in ASCII, or '?' if it is not one of those.
+static char plain_letter(const uint16_t letter) {
+    if (letter >= 128) {
+        return '?';
+    }
+    if (letter >= 'A' && letter <= 'Z') {
+        return (char)(letter - 'A' + 'a');
+    }
+    return (char)letter;
+}
+
 /// Piece by piece, as the memory may end where the name does. Letters past ASCII become '?'.
 bool wsmod_model_file_name(const uint64_t resource, char name[WSMOD_MODEL_NAME_SIZE]) {
     uint64_t text;
@@ -54,13 +68,12 @@ bool wsmod_model_file_name(const uint64_t resource, char name[WSMOD_MODEL_NAME_S
         if (!wsmod_memory_read(from, piece, letters * sizeof piece[0])) {
             return false;
         }
-        for (size_t i = 0; i < letters && at < WSMOD_MODEL_NAME_SIZE; i++, at++) {
-            const uint16_t letter = piece[i];
-            const bool capital = letter >= 'A' && letter <= 'Z';
-            name[at] = (char)(capital ? letter - 'A' + 'a' : letter < 128 ? letter : '?');
-            if (letter == 0) {
+        for (size_t i = 0; i < letters && at < WSMOD_MODEL_NAME_SIZE; i++) {
+            name[at] = plain_letter(piece[i]);
+            if (name[at] == '\0') {
                 return true;
             }
+            at++;
         }
     }
     return false;

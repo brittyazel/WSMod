@@ -349,12 +349,18 @@ static void log_counts() {
     wsmod_depth_readback_describe(depth, sizeof depth);
     wsmod_log("occlusion_cull: %s; %s; %s", rooms, far_land, asked);
     const double mapped = g_log_mapped ? (double)g_log_mapped : 1.0;
+    const char* state = "culling";
+    if (g_off_switch.on) {
+        state = "off: the switch file";
+    }
+    else if (g_options.debug_count_only) {
+        state = "counting only";
+    }
     wsmod_log("occlusion_cull (%s): %llu frames, a map in %llu (no camera %llu, no grid yet %llu, grid too "
               "old or another scene's %llu); grid %.0f ms old, %.0f%% of cells covered, map built in %.3f ms; "
               "%s; %s; depth %s; captured %llu (GPU behind %llu, unreadable %llu, failed %llu, no depth buffer %llu, "
               "no stage-1 call %llu); other scenes %llu",
-              g_off_switch.on ? "off: the switch file" : g_options.debug_count_only ? "counting only" : "culling",
-              (unsigned long long)g_log_frames, (unsigned long long)g_log_mapped,
+              state, (unsigned long long)g_log_frames, (unsigned long long)g_log_mapped,
               (unsigned long long)g_log_no_camera, (unsigned long long)g_log_no_grid,
               (unsigned long long)g_log_old_grid, (double)g_log_grid_age / mapped,
               g_log_cells ? 100.0 * (double)g_log_cells_hit / (double)g_log_cells : 0.0,

@@ -14,15 +14,15 @@ static void test_cmdline_words() {
     const wchar_t* word;
     size_t length;
     const wchar_t* rest = wsmod_cmdline_first_word(L"  \"C:\\a b\\x.exe\" /lang", &word, &length);
-    CHECK(length == 12 && !wcsncmp(word, L"C:\\a b\\x.exe", 12) && !wcscmp(rest, L" /lang"));
+    CHECK(length == 12 && wcsncmp(word, L"C:\\a b\\x.exe", 12) == 0 && wcscmp(rest, L" /lang") == 0);
     rest = wsmod_cmdline_first_word(L"x.exe  /lang", &word, &length);
-    CHECK(length == 5 && !wcscmp(rest, L"  /lang"));
+    CHECK(length == 5 && wcscmp(rest, L"  /lang") == 0);
     wsmod_cmdline_first_word(L"", &word, &length);
     CHECK(length == 0 && !wsmod_cmdline_is_switch(word, length));
     CHECK(wsmod_cmdline_is_switch(L"/a", 2) && wsmod_cmdline_is_switch(L"-a", 2) && wsmod_cmdline_is_switch(L"\x2013"
         L"a", 2));
     CHECK(!wsmod_cmdline_is_switch(L"a.exe", 5));
-    CHECK(!wcscmp(wsmod_cmdline_skip_space(L" \t x"), L"x"));
+    CHECK(wcscmp(wsmod_cmdline_skip_space(L" \t x"), L"x") == 0);
 }
 
 /// Whether a line has the switch /auth with a word after it.
@@ -34,7 +34,7 @@ static bool finds(const wchar_t* line, const wchar_t* expected) {
     const wchar_t* word;
     size_t length;
     return wsmod_cmdline_find_switch(line, L"auth", &word, &length) && length == wcslen(expected) &&
-        !wcsncmp(word, expected, length);
+        wcsncmp(word, expected, length) == 0;
 }
 
 /// A switch is found by its whole name, however it is written, with the word after it.
@@ -52,7 +52,7 @@ static void test_words_as_switches() {
     const wchar_t* end = wsmod_cmdline_word_end(line);
     CHECK(end == line + 7 && wsmod_cmdline_is_switch_named(line, end, L"auth"));
     CHECK(!wsmod_cmdline_is_switch_named(line, end, L"authnc") && !wsmod_cmdline_is_switch_named(line, end, L"aut"));
-    CHECK(!wcscmp(wsmod_cmdline_word_end(end + 1), L" d") && wsmod_cmdline_word_end(L"")[0] == L'\0');
+    CHECK(wcscmp(wsmod_cmdline_word_end(end + 1), L" d") == 0 && wsmod_cmdline_word_end(L"")[0] == L'\0');
 }
 
 /// Whether hiding the secrets of `line` gives `expected`.
@@ -63,7 +63,7 @@ static void test_words_as_switches() {
 static bool hides(const wchar_t* line, const wchar_t* expected) {
     wchar_t out[128];
     wsmod_cmdline_hide_secrets(line, out, sizeof out / sizeof out[0]);
-    return !wcscmp(out, expected);
+    return wcscmp(out, expected) == 0;
 }
 
 /// The words after /password and /authtoken are hidden however they and their switches are written; everything else is
@@ -83,9 +83,9 @@ static void test_hide_secrets() {
     CHECK(hides(L"/passwords x password y /pass z", L"/passwords x password y /pass z"));
     wchar_t small[14];
     wsmod_cmdline_hide_secrets(L"/password hunter2", small, 14);
-    CHECK(!wcscmp(small, L"/password ***"));
+    CHECK(wcscmp(small, L"/password ***") == 0);
     wsmod_cmdline_hide_secrets(L"/lang english", small, 8);
-    CHECK(!wcscmp(small, L"/lang e"));
+    CHECK(wcscmp(small, L"/lang e") == 0);
 }
 
 /// Runs both tests.

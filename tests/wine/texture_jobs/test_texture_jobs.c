@@ -255,7 +255,8 @@ bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[may
 /// Adds to the list.
 void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
     const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count++] = target;
+    list->targets[list->count] = target;
+    list->count++;
 }
 
 /// Keeps each detour, and gives the stand-in for what it replaces.

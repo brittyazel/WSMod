@@ -152,7 +152,9 @@ static void test_nothing_lost() {
         }
         const bool keeps = wsmod_shadow_reach_may_show(&camera, min, max);
         kept += keeps;
-        left_out += !keeps;
+        if (!keeps) {
+            left_out++;
+        }
         for (int at = 0; at < 60 && !keeps; at++) {
             const float along = any(0, 300);
             float squared = 0;

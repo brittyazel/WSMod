@@ -94,7 +94,13 @@ static void smooth_edges(float* line, const size_t stride, const size_t count) {
 /// @param count  How many there are.
 /// @return It, or the nearest there is.
 static size_t inside(const ptrdiff_t at, const size_t count) {
-    return at < 0 ? 0 : (size_t)at >= count ? count - 1 : (size_t)at;
+    if (at < 0) {
+        return 0;
+    }
+    if ((size_t)at >= count) {
+        return count - 1;
+    }
+    return (size_t)at;
 }
 
 /// Adds a little of the pixels beside each.

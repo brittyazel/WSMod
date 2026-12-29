@@ -31,19 +31,22 @@ bool wsmod_game_image_matches_pattern(const uint32_t rva, [[maybe_unused]] const
 /// The game's.
 static uint64_t take_down(void* game) {
     CHECK(game == &g_step);
-    g_done_at = ++g_step;
+    g_step++;
+    g_done_at = g_step;
     return 0x80004005;
 }
 
 /// The game's.
 static void free_all(void* unused, const uint64_t flags) {
     CHECK(unused == &g_known && flags == 7);
-    g_done_at = ++g_step;
+    g_step++;
+    g_done_at = g_step;
 }
 
 void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
     const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count++] = target;
+    list->targets[list->count] = target;
+    list->count++;
 }
 
 bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const char* owner) {
@@ -57,7 +60,8 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
 
 /// Notes when it is told.
 static void closing() {
-    g_told_at = ++g_step;
+    g_step++;
+    g_told_at = g_step;
 }
 
 /// Runs the tests: another build is left alone; else it is told before each of the game's two, which get all they were

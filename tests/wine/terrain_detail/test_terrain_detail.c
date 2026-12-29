@@ -50,7 +50,9 @@ void wsmod_log(const char* format, ...) {
 /// @param shader  The shader.
 /// @return How often it is held.
 static ULONG STDMETHODCALLTYPE add_reference(ID3D11PixelShader* shader) {
-    return (ULONG)++((FakeShader*)shader)->references;
+    FakeShader* made = (FakeShader*)shader;
+    made->references++;
+    return (ULONG)made->references;
 }
 
 /// Lets go of a shader.
@@ -58,7 +60,9 @@ static ULONG STDMETHODCALLTYPE add_reference(ID3D11PixelShader* shader) {
 /// @param shader  The shader.
 /// @return How often it is held.
 static ULONG STDMETHODCALLTYPE release(ID3D11PixelShader* shader) {
-    return (ULONG)--((FakeShader*)shader)->references;
+    FakeShader* made = (FakeShader*)shader;
+    made->references--;
+    return (ULONG)made->references;
 }
 
 /// Gives the bound shader, with a reference.

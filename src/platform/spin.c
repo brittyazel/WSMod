@@ -11,7 +11,7 @@
 /// (SwitchToThread).
 void wsmod_spin_wait(uint32_t* round, const uint32_t pause_rounds) {
     if (*round < pause_rounds) {
-        ++*round;
+        (*round)++;
         YieldProcessor();
     }
     else {

@@ -67,7 +67,16 @@ static void mend_edge(uint8_t* edge, const ptrdiff_t along, const ptrdiff_t inwa
     for (ptrdiff_t i = 0; i <= LAST; i++) {
         float sum = 0.0f;
         for (ptrdiff_t k = i - REACH; k <= i + REACH; k++) {
-            sum += off[k < 0 ? 0 : k > LAST ? LAST : k];
+            // past an end it is the end's
+            if (k < 0) {
+                sum += off[0];
+            }
+            else if (k > LAST) {
+                sum += off[LAST];
+            }
+            else {
+                sum += off[k];
+            }
         }
         uint8_t* pixel = edge + i * along;
         const float inside = (float)pixel[inward];

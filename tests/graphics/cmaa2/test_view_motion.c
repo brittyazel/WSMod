@@ -53,7 +53,12 @@ static void put(Camera* camera, const double x, const double y, const double z, 
             for (size_t k = 0; k < 3; k++) {
                 double seen = 0.0; // a place, or for the last row the middle of the world, along an axis
                 for (size_t j = 0; j < 3; j++) {
-                    seen += row < 3 ? (j == row ? axes[k][j] : 0.0) : -eye[j] * axes[k][j];
+                    if (row == 3) {
+                        seen -= eye[j] * axes[k][j];
+                    }
+                    else if (j == row) {
+                        seen += axes[k][j];
+                    }
                 }
                 sum += seen * stretch[k][column];
             }

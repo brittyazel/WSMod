@@ -231,7 +231,9 @@ void wsmod_map_squares_hurry() {
 static bool can_open() {
     size_t open = 0;
     for (size_t i = 0; i < WSMOD_SQUARES; i++) {
-        open += g_places[i].state == PLACE_WANTED && g_places[i].opening;
+        if (g_places[i].state == PLACE_WANTED && g_places[i].opening) {
+            open++;
+        }
     }
     return open < MOST_OPEN;
 }

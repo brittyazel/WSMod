@@ -155,7 +155,9 @@ static void draw_in_order(RecordedPass* recorded) {
     while (next < count) {
         g_listed_count = 0;
         while (allowed && next < count && wsmod_batches_get(next)->recordable) {
-            g_listed[g_listed_count++] = next++;
+            g_listed[g_listed_count] = next;
+            g_listed_count++;
+            next++;
         }
         const size_t recorders = recorders_for_listed();
         if (recorders > 1) {
@@ -171,7 +173,8 @@ static void draw_in_order(RecordedPass* recorded) {
         if (next < count) {
             // the one the run ended at
             draw_here(next, drawn_before);
-            drawn_before = next++;
+            drawn_before = next;
+            next++;
         }
     }
 }
@@ -185,7 +188,8 @@ static void draw_any_order(RecordedPass* recorded) {
     g_listed_count = 0;
     for (size_t i = 0; i < count; i++) {
         if (wsmod_batches_get(i)->recordable) {
-            g_listed[g_listed_count++] = i;
+            g_listed[g_listed_count] = i;
+            g_listed_count++;
         }
     }
     const size_t recorders = recorders_for_listed();

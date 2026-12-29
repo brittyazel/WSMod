@@ -5,30 +5,13 @@
 
 #include "settings_update.h"
 
+#include "../utils/text.h"
 #include "../utils/version.h"
 
 #include <string.h>
 
 /// The first line's start, before the version.
 #define TAG "# WSMod "
-
-/// Compares two strings, ASCII letters without regard to case.
-///
-/// @param first   One string.
-/// @param second  The other.
-/// @return True if they are the same.
-static bool same_text(const char* first, const char* second) {
-    for (;; first++, second++) {
-        const char ca = *first >= 'A' && *first <= 'Z' ? (char)(*first - 'A' + 'a') : *first;
-        const char cb = *second >= 'A' && *second <= 'Z' ? (char)(*second - 'A' + 'a') : *second;
-        if (ca != cb) {
-            return false;
-        }
-        if (!ca) {
-            return true;
-        }
-    }
-}
 
 /// Takes the word after TAG on the first line, if it starts with a digit.
 bool wsmod_settings_update_version(const char* text, char* out, const size_t out_size) {
@@ -60,8 +43,9 @@ bool wsmod_settings_update_version(const char* text, char* out, const size_t out
 bool wsmod_settings_update_keeps(const WSModFeature* feature, const char* key, const char* value,
                                  const char* version) {
     for (const WSModDefaultChange* change = feature->changed_defaults; change && change->version; change++) {
-        if (same_text(change->key, key) && wsmod_version_compare(version, change->version) < 0 &&
-            same_text(change->value, value)) {
+        if (wsmod_text_compare_nocase(change->key, key) == 0 &&
+            wsmod_version_compare(version, change->version) < 0 &&
+            wsmod_text_compare_nocase(change->value, value) == 0) {
             return false;
         }
     }

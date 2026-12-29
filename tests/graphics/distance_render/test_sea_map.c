@@ -61,7 +61,9 @@ static size_t count() {
     (void)wsmod_sea_map_settle(&g_map, AT[0], AT[2]);
     size_t cells = 0;
     for (size_t i = 0; i < sizeof g_map.around; i++) {
-        cells += g_map.around[i / WSMOD_SEA_CELLS_ACROSS][i % WSMOD_SEA_CELLS_ACROSS] == 1;
+        if (g_map.around[i / WSMOD_SEA_CELLS_ACROSS][i % WSMOD_SEA_CELLS_ACROSS] == 1) {
+            cells++;
+        }
     }
     return cells;
 }

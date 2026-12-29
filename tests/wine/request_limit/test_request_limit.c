@@ -60,22 +60,23 @@ static BOOL WINAPI set_option(void* handle, const DWORD option, void* value, con
 /// winhttp's: everything is passed on.
 static void* WINAPI open_request(void* connection, LPCWSTR verb, LPCWSTR object, LPCWSTR version, LPCWSTR referrer,
                                  LPCWSTR* types, const DWORD flags) {
-    CHECK(connection == &g_connection && !wcscmp(verb, L"HEAD") && !wcscmp(object, L"/banners/data.json") && !version &&
-        !wcscmp(referrer, L"r") && types == g_types && flags == 5);
+    CHECK(connection == &g_connection && wcscmp(verb, L"HEAD") == 0 && wcscmp(object, L"/banners/data.json") == 0 &&
+        !version &&
+        wcscmp(referrer, L"r") == 0 && types == g_types && flags == 5);
     return g_opens ? &g_request : nullptr;
 }
 
 void* wsmod_dll_system_export(const wchar_t* module, const char* name) {
-    CHECK(!wcscmp(module, L"winhttp.dll"));
-    if (!strcmp(name, "WinHttpSetOption")) {
+    CHECK(wcscmp(module, L"winhttp.dll") == 0);
+    if (strcmp(name, "WinHttpSetOption") == 0) {
         return (void*)set_option;
     }
-    CHECK(!strcmp(name, "WinHttpSetTimeouts"));
+    CHECK(strcmp(name, "WinHttpSetTimeouts") == 0);
     return g_has_limits ? (void*)set_timeouts : nullptr;
 }
 
 bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original) {
-    CHECK(!wcscmp(module, L"winhttp.dll") && !strcmp(function, "WinHttpOpenRequest"));
+    CHECK(wcscmp(module, L"winhttp.dll") == 0 && strcmp(function, "WinHttpOpenRequest") == 0);
     g_open_request = (OpenRequest*)detour;
     *original = (void*)open_request;
     return true;

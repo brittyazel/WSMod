@@ -127,7 +127,9 @@ size_t wsmod_choose_patches(const WSModPatchView* view, WSModPatches* out) {
         starts[step + 1] += starts[step];
     }
     for (size_t i = 0; i < count; i++) {
-        memcpy(out->patches[starts[steps[i]]++], chosen[i], sizeof chosen[i]);
+        const uint8_t step = steps[i];
+        memcpy(out->patches[starts[step]], chosen[i], sizeof chosen[i]);
+        starts[step]++;
     }
     return count;
 }

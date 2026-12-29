@@ -60,23 +60,53 @@ static bool read_code(const uint8_t* bytecode, const size_t size, Code* out) {
         }
         const uint8_t* tokens = shdr.data + 4 * i;
         out->temps = next.opcode == WSMOD_SHADER_DCL_TEMPS ? wsmod_shader_word(tokens + 4) : out->temps;
-        out->samples += next.opcode == WSMOD_SHADER_SAMPLE;
-        out->gradient_samples += next.opcode == WSMOD_SHADER_SAMPLE_D;
-        out->branches += next.opcode == WSMOD_SHADER_IF;
-        out->resinfos += next.opcode == WSMOD_SHADER_RESINFO;
+        if (next.opcode == WSMOD_SHADER_SAMPLE) {
+            out->samples++;
+        }
+        if (next.opcode == WSMOD_SHADER_SAMPLE_D) {
+            out->gradient_samples++;
+        }
+        if (next.opcode == WSMOD_SHADER_IF) {
+            out->branches++;
+        }
+        if (next.opcode == WSMOD_SHADER_RESINFO) {
+            out->resinfos++;
+        }
         for (size_t j = 1; j < next.length; j++) {
             const uint32_t token = wsmod_shader_word(tokens + 4 * j);
             const uint32_t after = j + 1 < next.length ? wsmod_shader_word(tokens + 4 * (j + 1)) : 0;
-            out->finer += token == 0x4108b43d; // sqrt(73)
-            out->turned += token == 0x41000000 && after == 0xc0400000; // 8, -3
+            // sqrt(73)
+            if (token == 0x4108b43d) {
+                out->finer++;
+            }
+            // 8, -3
+            if (token == 0x41000000 && after == 0xc0400000) {
+                out->turned++;
+            }
             const bool cosine = token == 0x3f6fb345; // 8 / sqrt(73)
-            out->turns += cosine && (after == 0x3eb3c674 || after == 0xbeb3c674); // 3 / sqrt(73), and less than 0
-            out->turns_back += cosine && after == 0xbeb3c674;
-            out->starts += token == 0x3ea56ecc; // 2 / log2(73)
-            out->starts_2 += token == 0xbf2d489a; // that less 1
+            // 3 / sqrt(73), and less than 0
+            if (cosine && (after == 0x3eb3c674 || after == 0xbeb3c674)) {
+                out->turns++;
+            }
+            if (cosine && after == 0xbeb3c674) {
+                out->turns_back++;
+            }
+            // 2 / log2(73)
+            if (token == 0x3ea56ecc) {
+                out->starts++;
+            }
+            // that less 1
+            if (token == 0xbf2d489a) {
+                out->starts_2++;
+            }
             const bool cosine_2 = token == 0x3f40e070; // 55 / 73
-            out->turns_2 += cosine_2 && (after == 0x3f28542a || after == 0xbf28542a); // 48 / 73, and less than 0
-            out->turns_back_2 += cosine_2 && after == 0xbf28542a;
+            // 48 / 73, and less than 0
+            if (cosine_2 && (after == 0x3f28542a || after == 0xbf28542a)) {
+                out->turns_2++;
+            }
+            if (cosine_2 && after == 0xbf28542a) {
+                out->turns_back_2++;
+            }
         }
     }
     return true;

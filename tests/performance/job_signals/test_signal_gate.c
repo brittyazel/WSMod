@@ -197,8 +197,12 @@ static void test_reused_job() {
         else {
             signaled = wsmod_signal_gate_wait(&job.gate, round % 3 == 1 ? 3000 : -1, &HOST);
         }
-        missed += !signaled;
-        early += signaled && atomic_load(&job.done) != round;
+        if (!signaled) {
+            missed++;
+        }
+        if (signaled && atomic_load(&job.done) != round) {
+            early++;
+        }
         while (atomic_load(&job.done) != round) {}
         wsmod_signal_gate_reset(&job.gate);
     }

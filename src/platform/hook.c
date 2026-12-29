@@ -101,7 +101,8 @@ void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, 
         return;
     }
     const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count++] = target;
+    list->targets[list->count] = target;
+    list->count++;
 }
 
 /// Takes out the hooks a list install made, the first `count` of `addresses`, and clears their trampolines, so the
