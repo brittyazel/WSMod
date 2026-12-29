@@ -18,12 +18,12 @@ typedef struct {
     float most[3];
 } ShapeBox;
 
-/// Turns a matrix round.
+/// Turns a matrix around.
 ///
 /// @param matrix  Its rows.
 /// @param around  Receives the columns of the one that undoes it.
 /// @return False if it flattens things, so that nothing undoes it.
-static bool turn_round(const float matrix[3][3], float around[3][3]) {
+static bool turn_around(const float matrix[3][3], float around[3][3]) {
     for (size_t i = 0; i < 3; i++) {
         const float* b = matrix[(i + 1) % 3];
         const float* c = matrix[(i + 2) % 3];
@@ -43,14 +43,14 @@ static bool turn_round(const float matrix[3][3], float around[3][3]) {
     return true;
 }
 
-/// Turns the matrix round, and its move with it.
+/// Turns the matrix around, and its move with it.
 bool wsmod_solid_shape_place(WSModSolidShape* shape, const float matrix[16]) {
     float rows[3][3];
     for (size_t row = 0; row < 3; row++) {
         memcpy(rows[row], matrix + row * 4, sizeof rows[row]);
     }
     float columns[3][3];
-    if (!turn_round(rows, columns)) {
+    if (!turn_around(rows, columns)) {
         return false;
     }
     const float* move = matrix + 12;
@@ -72,7 +72,7 @@ bool wsmod_solid_shape_place(WSModSolidShape* shape, const float matrix[16]) {
 /// @return False if the shape is flattened, so that it has none.
 static bool box_in_shape(const WSModSolidShape* shape, const WSModWallSweep* sweep, ShapeBox* box) {
     float columns[3][3];
-    if (!turn_round(shape->axes, columns)) {
+    if (!turn_around(shape->axes, columns)) {
         return false;
     }
     for (size_t i = 0; i < 3; i++) {

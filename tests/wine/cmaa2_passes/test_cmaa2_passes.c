@@ -1,4 +1,4 @@
-// test_cmaa2_passes.c - test of `cmaa2_passes`: what each step reads and writes, and what is bound afterwards
+// test_cmaa2_passes.c - test of `cmaa2_passes`: what each step reads and writes, and what is bound afterward
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for Direct3D with the few methods the passes
 // call, on objects that only count their references. Every view knows the texture or buffer it is of, so the test sees
@@ -382,7 +382,7 @@ HRESULT wsmod_d3d11_create_texture_2d([[maybe_unused]] ID3D11Device* device, con
     return result;
 }
 
-/// The passes on a picture, with things of the game's bound, which must be so again afterwards, and no reference more
+/// The passes on a picture, with things of the game's bound, which must be so again afterward, and no reference more
 /// or less on them.
 ///
 /// @param height  The picture's height.

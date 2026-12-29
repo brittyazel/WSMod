@@ -1,9 +1,9 @@
 // placed_plants - turns the plants that all face one way (turned_plants) and tips the game's long grass up (grass_lean)
 // as a square's plants are grown
 //
-// The job that grows a square's plants (FUN_140381970, build 16042) first picks each plant's place, turn and size, then
-// makes room for all their points, then writes these. In between, this changes how the plants are to stand, once for
-// each: drawing them costs no more. The light on the grass still comes from the ground's normal, which the job has
+// The job that grows a square's plants (FUN_140381970, build 16042) first picks each plant's place, turn, and size,
+// then makes room for all their points, then writes these. In between, this changes how the plants are to stand, once
+// for each: drawing them costs no more. The light on the grass still comes from the ground's normal, which the job has
 // noted by then.
 //
 // SPDX-License-Identifier: MIT

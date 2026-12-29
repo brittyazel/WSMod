@@ -21,7 +21,7 @@ It is on by default. `wsmod\shadows_off` turns it off while the game runs. Ideas
 | 2048 | 32 m |
 | 1024 | 23 m |
 
-- What stands in the shade of something far up, as under trees hundreds of metres tall, gets no shadow at all.
+- What stands in the shade of something far up, as under trees hundreds of meters tall, gets no shadow at all.
 - Under each character it draws a soft dark disc, the blob shadow.
 - The light comes from one direction, 45 degrees up, in every zone and at every hour.
 
@@ -52,7 +52,7 @@ between, the game's own render runs for what is around the player alone: the cha
 the scenery's. Crisp shadows drawn every second frame showed twice as their characters ran, which is why the characters'
 map is drawn every time.
 
-The map is drawn anew at once when the camera turned by more than 20 degrees since, moved by more than a metre or
+The map is drawn anew at once when the camera turned by more than 20 degrees since, moved by more than a meter, or
 changed its field of view, as at a cut to another view. After ten of those in a row it is used again once, for the
 scenery's map.
 
@@ -124,7 +124,7 @@ putting the shadow in, and the whole frame, and how often the map was used again
 
 | File | What it does |
 |---|---|
-| `shadows` | follows the game's shaders, targets and draws, and hands each on |
+| `shadows` | follows the game's shaders, targets, and draws, and hands each on |
 | `shadow_pass` | the game's shadow pass, split between the maps: the order of it all |
 | `near_maps` | the two maps around the player: where they lie, and when they can be used |
 | `near_casters` | which characters go into which map |
@@ -137,8 +137,8 @@ putting the shadow in, and the whole frame, and how often the map was used again
 | `shadow_switch`, `shadow_cost`, `options` | the off switch, the timing, the settings |
 | `shadow_sizes.h` | the numbers the C code and the shaders share |
 
-`game/scene_view`, `game/pass_run` and `game/sky_light` in `src/platform/` hold the hooks this needs, and turn the light
-when `skybox` moves the sun.
+`game/scene_view`, `game/pass_run`, and `game/sky_light` in `src/platform/` hold the hooks this needs, and turn the
+light when `skybox` moves the sun.
 
 | Off switch (an empty file in the game folder) | What comes back |
 |---|---|
@@ -149,6 +149,6 @@ when `skybox` moves the sun.
 
 ## Tests
 
-`close_up`, `pass_items`, `reuse_rule`, `sinking` and `options` have host tests. `tests/wine/shadow_pass` stands in for
+`close_up`, `pass_items`, `reuse_rule`, `sinking`, and `options` have host tests. `tests/wine/shadow_pass` stands in for
 the game and looks at who is drawn into which map and when the two are used; `tests/wine/shadow_filter` at what the
 passes have bound; `tests/wine/blob_draws` at when the blobs are left out. How a shadow looks has no automated test.

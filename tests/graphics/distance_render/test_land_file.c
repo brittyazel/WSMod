@@ -55,7 +55,7 @@ static bool end() {
     return wsmod_land_file_read(g_file, g_size, &g_ground);
 }
 
-/// Adds a cell's record with heights, ground textures, a tint and shares, and parts between them.
+/// Adds a cell's record with heights, ground textures, a tint, and shares, and parts between them.
 ///
 /// @param skipped  How many cells without one come before it.
 /// @param flags    Its parts; some have to be among them.
@@ -84,7 +84,7 @@ static void add_cell(const uint32_t skipped, const uint32_t flags, const uint16_
         add(block, sizeof block);
     }
     add(nullptr, flags & 1u << 18 ? 2312 : 0);
-    for (size_t i = 0; i < 17 * 17 && flags & 1u << 19; i++) { // BC1: all of one colour
+    for (size_t i = 0; i < 17 * 17 && flags & 1u << 19; i++) { // BC1: all of one color
         const uint8_t block[8] = {0x00, 0x55, 0x40, 0x05};
         add(block, sizeof block);
     }
@@ -128,7 +128,7 @@ static void test_cells() {
     CHECK(g_ground.layers[1][0] == 0 && g_ground.tint[0][32][0] == 128 && g_ground.shares[0][32][0] == 0);
 }
 
-/// A cell with textures but no heights is flat ground at the height its neighbours have at that edge, 1/8 m below
+/// A cell with textures but no heights is flat ground at the height its neighbors have at that edge, 1/8 m below
 /// -1024; so is what has no record, which has no ground.
 static void test_flat() {
     begin();
@@ -136,7 +136,7 @@ static void test_flat() {
     add_cell(0, USUAL, 200);
     CHECK(end());
     for (size_t i = 0; i < 16; i++) {
-        CHECK((float)g_ground.heights[i][15 - i] / WSMOD_HEIGHTS_A_METRE - WSMOD_LAND_LOWEST_M == -1024.125f);
+        CHECK((float)g_ground.heights[i][15 - i] / WSMOD_HEIGHTS_A_METER - WSMOD_LAND_LOWEST_M == -1024.125f);
     }
     CHECK(g_ground.layers[0][0] == 44 && g_ground.layers[0][2] == 400);
     check_cell(1, 200);
@@ -182,7 +182,7 @@ static void test_waves() {
     CHECK(end());
     const WSModCellWaves* waves = g_ground.waves;
     CHECK(waves[0].kinds[0] == 80 && waves[0].kinds[1] == 0 && waves[0].kinds[2] == 139 && waves[0].kinds[3] == 140);
-    // all of the first colour, 0x5500: 10 of 31 of red, 40 of 63 of green
+    // all of the first color, 0x5500: 10 of 31 of red, 40 of 63 of green
     CHECK(waves[0].shares[0] == 82 && waves[0].shares[1] == 162 && waves[0].shares[2] == 0);
     CHECK(waves[0].shares[3] == 255 - 82 - 162);
     for (size_t i = 1; i < 5; i++) {

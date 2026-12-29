@@ -1,4 +1,4 @@
-// game_lights - the sun, the sky and the lamps shared out anew as the game hands them to its renderer
+// game_lights - the sun, the sky, and the lamps shared out anew as the game hands them to its renderer
 //
 // Hooks five functions (build 16042). FUN_14025e8c0 writes a scene's sun and sky into the constants of every draw that
 // lights with them: the scene, the grass and small plants, and the water. FUN_1402605a0 draws a lamp: it sizes the

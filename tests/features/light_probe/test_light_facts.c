@@ -46,18 +46,18 @@ static void test_kinds() {
 
 /// The sky's light in a direction, summed as the game's shader does.
 ///
-/// @param rows    The constants.
-/// @param colour  Which colour.
-/// @param x       The direction.
-/// @param y       ...
-/// @param z       ...
+/// @param rows   The constants.
+/// @param color  Which color.
+/// @param x      The direction.
+/// @param y      ...
+/// @param z      ...
 /// @return The light.
-static double sky_towards(const float rows[][4], const unsigned colour, const double x, const double y,
-                          const double z) {
-    const float* linear = rows[colour];
-    const float* squares = rows[3 + colour];
+static double sky_toward(const float rows[][4], const unsigned color, const double x, const double y,
+                         const double z) {
+    const float* linear = rows[color];
+    const float* squares = rows[3 + color];
     return linear[0] * x + linear[1] * y + linear[2] * z + linear[3] + squares[0] * x * y + squares[1] * y * z +
-        squares[2] * z * z + squares[3] * z * x + rows[6][colour] * (x * x - y * y);
+        squares[2] * z * z + squares[3] * z * x + rows[6][color] * (x * x - y * y);
 }
 
 /// The sky's average compared with one taken over many directions; the sun's numbers from their rows; no sky.
@@ -70,15 +70,15 @@ static void test_sun_facts() {
     WSModSunFacts facts;
     wsmod_sun_facts(rows, &facts);
     static constexpr unsigned STEPS = 20000;
-    for (unsigned colour = 0; colour < 3; colour++) {
+    for (unsigned color = 0; color < 3; color++) {
         double sum = 0.0;
         for (unsigned i = 0; i < STEPS; i++) { // evenly over the sphere: a golden-angle spiral
             const double z = 1.0 - (2.0 * i + 1.0) / STEPS;
             const double around = sqrt(1.0 - z * z);
             const double angle = 2.399963229728653 * i;
-            sum += sky_towards(rows, colour, around * cos(angle), around * sin(angle), z);
+            sum += sky_toward(rows, color, around * cos(angle), around * sin(angle), z);
         }
-        CHECK(fabs(sum / STEPS - (double)facts.sky[colour]) < 1e-3);
+        CHECK(fabs(sum / STEPS - (double)facts.sky[color]) < 1e-3);
     }
     CHECK(facts.shadow_lift == 0.25f && facts.sun[1] == 0.9f && facts.to_sun[2] == 0.8f);
     CHECK(fabsf(facts.sun_brightness - 0.89238f) < 1e-4f);

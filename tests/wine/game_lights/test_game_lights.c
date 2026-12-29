@@ -27,7 +27,7 @@ typedef void DrawLamp(void* helper, const uint8_t* block, void* const* masks, ui
                       uint32_t mark_back, void* predicate);
 typedef void DrawAreaLamp(const uint8_t* entry, uint32_t mark_front, void* unused, void* predicate);
 
-// a block's numbers: the sky's even part, the sun's colour, the way to it, shadow lift
+// a block's numbers: the sky's even part, the sun's color, the way to it, shadow lift
 static constexpr size_t SUN = 0x24;
 static constexpr size_t TO_SUN = 0x2c;
 static constexpr size_t LIFT = 0xad;
@@ -124,7 +124,7 @@ static void real_draw_sky_haze([[maybe_unused]] void* helper, const float* block
 static constexpr size_t MODEL_RED = 0x10; ///< Of a model in a sky's array.
 static alignas(8) uint8_t g_sun[0x20]; ///< A sky's one model, a sun.
 
-/// The game's: gives the sun its colour for the time.
+/// The game's: gives the sun its color for the time.
 static void real_set_sky([[maybe_unused]] uint8_t* sky, const uint32_t time) {
     const float red = (float)time;
     memcpy(g_sun + MODEL_RED, &red, sizeof red);
@@ -177,9 +177,9 @@ bool wsmod_hook_list_install([[maybe_unused]] const WSModHookList* list, [[maybe
 /// @param lift   How far its shadows are lifted.
 static void fill(float block[WSMOD_SUN_BLOCK_FLOATS], const float light, const float lift) {
     memset(block, 0, WSMOD_SUN_BLOCK_FLOATS * sizeof *block);
-    for (size_t colour = 0; colour < 3; colour++) {
-        block[colour * 12] = light / 0.282095f;
-        block[SUN + colour] = light;
+    for (size_t color = 0; color < 3; color++) {
+        block[color * 12] = light / 0.282095f;
+        block[SUN + color] = light;
     }
     block[TO_SUN + 1] = 1.0f;
     block[LIFT] = lift;
@@ -328,7 +328,7 @@ typedef enum { OUTDOORS, MINE, HALL } Place;
 static float g_outdoors_glow = 0.5f; ///< From what light on things glow outdoors.
 
 /// Has the game work the skies of a frame out while the camera goes from one place to another, and mixes from what
-/// light on things glow by their shares, as it does: a mine that glows from 0.05 on, a hall from 0.7 on and the
+/// light on things glow by their shares, as it does: a mine that glows from 0.05 on, a hall from 0.7 on, and the
 /// outdoors, two skies of a half each, from g_outdoors_glow on.
 ///
 /// @param to    Where the camera is.
@@ -496,7 +496,7 @@ int main() {
     g_outdoors[3] = 0.0f;
     memset(g_worlds[0] + 0x4c0, 0, sizeof left);
 
-    fill(g_outdoors, 0.1f, 0.0f); // night, with a blue moon that loses some of its colour
+    fill(g_outdoors, 0.1f, 0.0f); // night, with a blue moon that loses some of its color
     g_outdoors[SUN + 2] = 0.5f;
     CHECK(!lit_as_is(g_outdoors) && g_said_sun == g_written[SUN] && g_said_sun > 0.1f); // it is handed on as it became
     const float floor = 0.4f * 1.75f;

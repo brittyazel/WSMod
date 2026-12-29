@@ -1,7 +1,7 @@
 // shadow_lighting.hlsl - the shadowed lighting's constants, with the game's own shadow lookup left out
 //
 // The game's lighting fades its shadow out with the distance from the camera, by cb1[14].w, and leaves the lookup out
-// where it is gone. unshadowed_cs copies that cb1 (rows 0-14, bound as b0) with a fade that is over a millimetre from
+// where it is gone. unshadowed_cs copies that cb1 (rows 0-14, bound as b0) with a fade that is over a millimeter from
 // the camera: a draw given the copy reads only the shadow the filter put into the G-buffer (shadow_filter.hlsl).
 //
 // Compiled ahead of time into shadow_lighting_shaders.h by tools/build_shaders.py.

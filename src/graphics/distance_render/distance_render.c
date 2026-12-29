@@ -28,7 +28,7 @@
 /// The comment written above the [distance_render] line in a new settings.ini.
 #define DESCRIPTION \
     "# No wall of haze: the land and the sea go on behind the view distance, roughly\n" \
-    "# but in their colours, and the view distance is how far trees, buildings and details are drawn. It looks best\n" \
+    "# but in their colors, and the view distance is how far trees, buildings, and details are drawn. It looks best\n" \
     "# together with lod: without it that land is bare. Both need a graphics card with 5 GB of memory or more, and\n" \
     "# take about 450 MB of it\n"
 
@@ -43,7 +43,7 @@ static ID3D11DeviceContext* g_context; ///< The first device's; nullptr before, 
                                        ///< on a card without the memory: then all is the game's.
 static bool g_land_known; ///< The far land's code is the build this knows, and all is there to draw it with.
 
-/// Has the haze, the far land and what stands on it as they are to be from the next frame on.
+/// Has the haze, the far land, and what stands on it as they are to be from the next frame on.
 ///
 /// @param on    The feature is not switched off, and the player is in the world.
 /// @param land  And there is land to be seen behind the view distance: ours, whole.

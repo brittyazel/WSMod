@@ -50,7 +50,7 @@ static void test_refused() {
     CHECK(!wsmod_ring_place(0, 0, 65537, &spot)); // more than one buffer holds
 }
 
-/// Runs test_rounding, test_next_buffer and test_refused.
+/// Runs test_rounding, test_next_buffer, and test_refused.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {

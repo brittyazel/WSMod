@@ -26,14 +26,14 @@ static WSModOcclusionSettings g_settings;
 typedef struct {
     bool made;
     bool broken; // making something failed: the feature does nothing from then on
-    WSModD3D11Fullscreen fullscreen; // the triangle, no-cull rasterizer and no-depth states every pass draws with
+    WSModD3D11Fullscreen fullscreen; // the triangle, no-cull rasterizer, and no-depth states every pass draws with
     ID3D11PixelShader* apply;
     ID3D11PixelShader* direct;
     ID3D11Buffer* settings; // ssao.hlsl's Settings
     ID3D11BlendState* opaque;
     ID3D11BlendState* multiply_alpha; // the G-buffer's alpha (ambient occlusion) times the occlusion
     ID3D11BlendState* replace_alpha; // the occlusion in that alpha's place
-    ID3D11BlendState* darken; // the lit image's colour times the source's alpha, plus the source's colour
+    ID3D11BlendState* darken; // the lit image's color times the source's alpha, plus the source's color
     UINT width; // the screen's size (the lit image's)
     UINT height;
     ID3D11RenderTargetView* finished_target; // the finished occlusion, at that size
@@ -53,7 +53,7 @@ static void release_texture() {
     g_res.height = 0;
 }
 
-/// Makes the shaders, buffers and states, once. They do not depend on the screen size.
+/// Makes the shaders, buffers, and states, once. They do not depend on the screen size.
 ///
 /// @return false if the device would not make one of them.
 static bool make_fixed_objects() {
@@ -66,7 +66,7 @@ static bool make_fixed_objects() {
 
     D3D11_BLEND_DESC opaque = {};
     opaque.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-    // the G-buffer target's alpha times the occlusion; its colour (the normal) is not written
+    // the G-buffer target's alpha times the occlusion; its color (the normal) is not written
     const D3D11_RENDER_TARGET_BLEND_DESC alpha_times_source = {
             .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ZERO, .DestBlend = D3D11_BLEND_ONE,
             .BlendOp = D3D11_BLEND_OP_ADD, .SrcBlendAlpha = D3D11_BLEND_ZERO, .DestBlendAlpha = D3D11_BLEND_SRC_ALPHA,
@@ -76,7 +76,7 @@ static bool make_fixed_objects() {
     multiply_alpha.RenderTarget[0] = alpha_times_source;
     D3D11_BLEND_DESC replace_alpha = opaque;
     replace_alpha.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALPHA;
-    // the lit image's colour times the source's alpha (m), plus the source's colour (before * (1 - m)); its alpha is
+    // the lit image's color times the source's alpha (m), plus the source's color (before * (1 - m)); its alpha is
     // not written
     const D3D11_RENDER_TARGET_BLEND_DESC added_times_source = {
             .BlendEnable = TRUE, .SrcBlend = D3D11_BLEND_ONE, .DestBlend = D3D11_BLEND_SRC_ALPHA,
@@ -137,7 +137,7 @@ bool wsmod_occlusion_passes_broken() {
 // ---------------------------------------------------------------------------------------------------------------
 // the passes
 
-/// The pixel-shader slots our passes bind their own objects in: b0-b1, t0-t7 and s0-s2.
+/// The pixel-shader slots our passes bind their own objects in: b0-b1, t0-t7, and s0-s2.
 static const WSModD3D11PassSlots PASS_SLOTS = {
         .constants = {.first = 0, .count = 2}, .textures = {.first = 0, .count = SAVED_TEXTURES},
         .samplers = {.first = 0, .count = 3},

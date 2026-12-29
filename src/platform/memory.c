@@ -35,7 +35,7 @@ bool wsmod_memory_readable(const void* start, const size_t size) {
     return true;
 }
 
-/// Makes the pages writable, copies the bytes, restores the old protection and flushes the instruction cache.
+/// Makes the pages writable, copies the bytes, restores the old protection, and flushes the instruction cache.
 bool wsmod_memory_write_code(void* destination, const uint8_t* source, const size_t length) {
     // code pages are read-only: lift the protection for the copy only
     DWORD old_protection;

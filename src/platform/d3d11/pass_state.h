@@ -2,8 +2,8 @@
 //
 // A feature that draws on the game's immediate context in the middle of the game's frame (a fullscreen pass, say)
 // changes the pipeline the game's next draw expects. This saves what such a pixel-shader pass changes: the input
-// layout and topology, the five shaders, the render targets, blend, depth-stencil and rasterizer states, the
-// viewports, and the pixel shader's constant buffers (with their offsets), textures and samplers in the slot ranges
+// layout and topology, the five shaders, the render targets, blend, depth-stencil, and rasterizer states, the
+// viewports, and the pixel shader's constant buffers (with their offsets), textures, and samplers in the slot ranges
 // the pass binds its own in. Only those, so it costs a few dozen calls: it runs around every pass. (state holds
 // everything a draw can use, for a deferred context that starts with nothing bound.)
 //
@@ -78,7 +78,7 @@ void wsmod_d3d11_pass_state_save(ID3D11DeviceContext* context, ID3D11DeviceConte
 ///
 /// @param context   The same context.
 /// @param context1  The same as given to save.
-/// @param state     What save filled; its object pointers are nullptr afterwards.
+/// @param state     What save filled; its object pointers are nullptr afterward.
 void wsmod_d3d11_pass_state_restore(ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
                                     WSModD3D11PassState* state);
 

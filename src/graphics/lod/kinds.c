@@ -31,9 +31,9 @@ static constexpr size_t MOST_WAITING = 32;
 static WSModKindList g_list;
 
 static volatile LONG g_users[WSMOD_ALL_KINDS]; ///< How many objects there are of each kind; both threads count.
-/// How high a metre is at the view distance, in thousandths of a pixel; the thread that renders sets it. As it is with
+/// How high a meter is at the view distance, in thousandths of a pixel; the thread that renders sets it. As it is with
 /// 600 m and a screen of 1440 lines until then.
-static volatile LONG g_pixels_a_metre = 2568;
+static volatile LONG g_pixels_a_meter = 2568;
 static volatile LONG g_stopped; ///< Nothing is made any more; the thread that renders sets it.
 
 /// A kind on its way.
@@ -83,11 +83,11 @@ static void say_full() {
     }
 }
 
-/// How high a metre is where stand-ins take over.
+/// How high a meter is where stand-ins take over.
 ///
 /// @return So many pixels.
-static float pixels_a_metre() {
-    return (float)InterlockedCompareExchange(&g_pixels_a_metre, 0, 0) / 1000.0f;
+static float pixels_a_meter() {
+    return (float)InterlockedCompareExchange(&g_pixels_a_meter, 0, 0) / 1000.0f;
 }
 
 /// Which form an object is to have.
@@ -97,7 +97,7 @@ static float pixels_a_metre() {
 /// @return It.
 static WSModForm form_for(const WSModKindFacts* facts, const WSModModelPlace* place) {
     const float height = 2.0f * wsmod_stand_in_radius(&facts->reach, place->scale);
-    return wsmod_form_for(height * pixels_a_metre(), place->type->detailed, facts->coarsest);
+    return wsmod_form_for(height * pixels_a_meter(), place->type->detailed, facts->coarsest);
 }
 
 /// Whether there is something to draw of a model.
@@ -137,9 +137,9 @@ static void put_kind(const uint32_t kind, const uint16_t* name, const uint32_t l
 /// The least radius objects of a type have that have a stand-in.
 ///
 /// @param type  The type.
-/// @return It, in metres; 0: whatever they have.
+/// @return It, in meters; 0: whatever they have.
 static float least_radius(const WSModObjectType* type) {
-    return type->least_pixels / 2.0f / pixels_a_metre();
+    return type->least_pixels / 2.0f / pixels_a_meter();
 }
 
 /// Whether an object is too small for its type, as far as is known.
@@ -313,10 +313,10 @@ static void say_all() {
     if (objects > 0) {
         said = true;
         wsmod_log("lod: %ld objects around have stand-ins: %zu kinds as pictures, %zu as large ones, %zu as small "
-                  "ones, %zu as simple shapes, %zu as fine ones, %zu as the finest (a metre is %.2f pixels "
+                  "ones, %zu as simple shapes, %zu as fine ones, %zu as the finest (a meter is %.2f pixels "
                   "high at the view distance)", objects, kinds[WSMOD_FORM_PICTURE], kinds[WSMOD_FORM_LARGE],
                   kinds[WSMOD_FORM_SMALL], kinds[WSMOD_FORM_SIMPLE], kinds[WSMOD_FORM_FINE],
-                  kinds[WSMOD_FORM_FINEST], (double)InterlockedCompareExchange(&g_pixels_a_metre, 0, 0) / 1000.0);
+                  kinds[WSMOD_FORM_FINEST], (double)InterlockedCompareExchange(&g_pixels_a_meter, 0, 0) / 1000.0);
     }
 }
 
@@ -395,13 +395,13 @@ static void set_finished(const uint32_t kind, const uint32_t turn, const bool re
 }
 
 /// As many as fit into their share of the frame's time, by that of the last.
-void wsmod_kinds_frame(const float pixels_a_metre) {
+void wsmod_kinds_frame(const float pixels_a_meter) {
     static int64_t last;
     const int64_t begun = wsmod_clock_ticks();
     const double share_ms = wsmod_clock_ms(begun - last) * FRAME_SHARE;
     last = begun;
-    if (pixels_a_metre > 0.0f) {
-        InterlockedExchange(&g_pixels_a_metre, (LONG)(pixels_a_metre * 1000.0f));
+    if (pixels_a_meter > 0.0f) {
+        InterlockedExchange(&g_pixels_a_meter, (LONG)(pixels_a_meter * 1000.0f));
     }
     forget_outdated();
     bool any = false;

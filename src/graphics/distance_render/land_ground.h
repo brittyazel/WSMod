@@ -38,7 +38,7 @@ void wsmod_land_ground_say();
 
 /// Call on the thread that renders to learn how low and how high a piece of the ground lies.
 ///
-/// @param west   Its north-west corner, in the world, in metres.
+/// @param west   Its north-west corner, in the world, in meters.
 /// @param north  The same.
 /// @param side   Its side.
 /// @param low    Receives the lowest, in the world.

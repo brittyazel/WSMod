@@ -20,7 +20,7 @@
 // the round's first half, is kept from the copy). The alpha then gets ao / m, so the sky's light still ends at ao.
 //
 // The sky light is drawn by pairs of shaders, of which only one applies that alpha: while the occlusion is in it, a
-// draw with the other gets its partner (sky_variants). The depth, normals and camera the passes need are what
+// draw with the other gets its partner (sky_variants). The depth, normals, and camera the passes need are what
 // the game has bound for the lighting draw they run at; the passes are occlusion_passes, and which draws make a round
 // is rounds. What is here ties them together: it follows the game's draws and decides when the occlusion is worked out
 // and put in.
@@ -186,7 +186,7 @@ static void describe_draw(ID3D11DeviceContext* c, WSModRoundDraw* draw, ID3D11Re
     WSMOD_RELEASE(depth);
 }
 
-/// Whether the draw about to be made leaves the colour of its render target as it is: it has no pixel shader, or its
+/// Whether the draw about to be made leaves the color of its render target as it is: it has no pixel shader, or its
 /// blend state does not write the first target.
 ///
 /// @param c  The game's immediate context.

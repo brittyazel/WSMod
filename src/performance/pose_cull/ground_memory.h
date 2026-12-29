@@ -19,7 +19,7 @@
 
 /// Entries: a power of two, many times the places asked for in a second, so that few share one.
 #define WSMOD_GROUND_MEMORY_ENTRIES 16384
-/// The side of a place, and its height, in metres.
+/// The side of a place, and its height, in meters.
 #define WSMOD_GROUND_MEMORY_SIDE_M 0.02f
 #define WSMOD_GROUND_MEMORY_HEIGHT_M 0.05f
 /// How long an answer is good at least, and up to how much longer by its place, in milliseconds.
@@ -37,7 +37,7 @@ typedef struct {
 /// Call to get a place's mark.
 ///
 /// @param scene  The scene it is in; only its address is used.
-/// @param at     The place: x, y (up) and z, in metres.
+/// @param at     The place: x, y (up), and z, in meters.
 /// @return It; 0 if one of the numbers is none, or too large for a place in the world: it is not kept then.
 [[nodiscard]] uint64_t wsmod_ground_memory_mark(const void* scene, const float at[3]);
 

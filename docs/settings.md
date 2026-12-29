@@ -4,7 +4,7 @@ What every feature does, and its settings. For playing nothing here has to be ch
 
 `Client64/wsmod/settings.ini` configures every feature you play with. Each feature has a `[section]` named after it, and
 every section starts with `enabled = yes` or `enabled = no` to switch it on or off. The sections come in four groups,
-each under a banner: server, graphics, performance and fixes. The game reads the file only when it starts.
+each under a banner: server, graphics, performance, and fixes. The game reads the file only when it starts.
 
 What is only for finding out how the game works or for debugging, the diagnostic features and every feature's `debug_*`
 keys, is in `diagnostics.ini` next to it, made the same way the first time the game starts; nothing there is needed to
@@ -31,7 +31,7 @@ density_percent = 300
   default are now on, even in an older file that says `enabled = no`, and so is `lighting` in 0.4.0. A feature that
   has another name now keeps what you set under the old one (`terrain_fine_detail` is `terrain_detail` since 0.4.0).
   To keep one off, set it to `no` again in the new file. `wsmod.log` says what was kept.
-- Lines starting with `#` are comments. Yes/no values accept `yes`, `no`, `true`, `false`, `1` and `0`.
+- Lines starting with `#` are comments. Yes/no values accept `yes`, `no`, `true`, `false`, `1`, and `0`.
 - A mistake in a key name or section name is warned about in `wsmod.log` and ignored. A syntax error rejects the whole
   file: features then run with their defaults, except the custom server, which does nothing.
 
@@ -82,9 +82,9 @@ How it works, what each part costs, and the diagnostics: [shadows.md](graphics/s
 
 ### `ssao`
 
-Ambient occlusion, which the game does not have: creases, corners and the ground under things get darker. The sky's
+Ambient occlusion, which the game does not have: creases, corners, and the ground under things get darker. The sky's
 light gets all of it, through the game's own ambient-occlusion slot, and the sun's and lamps' light gets a fifth of
-it; fog, water, particles and the interface are not touched.
+it; fog, water, particles, and the interface are not touched.
 
 `strength` sets how dark: 250, the default, is the look that was chosen, and 125 is a little over half as much; it
 looks 0.6 m around each point and reaches 300 m from the camera, but leaves and grass too far away to be told apart
@@ -95,13 +95,13 @@ twice a frame.
 
 How it works: [ssao.md](graphics/ssao.md).
 
-For checking it, and not for play: `debug_show_ao = yes` shows only the occlusion (the scene goes grey), and
+For checking it, and not for play: `debug_show_ao = yes` shows only the occlusion (the scene goes gray), and
 `debug_log_cost = yes` logs its GPU time.
 
 ### `cmaa2`
 
 Smooths jagged edges with Intel's [CMAA2](https://github.com/GameTechDev/CMAA2) in place of the game's FXAA, and calms
-the flicker of grass, twigs and far things as you move. CMAA2 follows each edge, of colour as well as of brightness,
+the flicker of grass, twigs, and far things as you move. CMAA2 follows each edge, of color as well as of brightness,
 and changes only the pixels it runs through. As that alone flickers more than FXAA does, a part of the last frame is
 mixed in: half of it near by and 65% far away, from where the camera's movement says each thing was.
 
@@ -122,8 +122,8 @@ Fine grain on the ground up close. The game stretches each ground texture over 1
 ground looks blurred next to everything else, though the textures are already used at full size.
 
 Where the ground is that close, this adds the fine detail of the same texture, read again 8.5 times smaller, to its
-colour and bumps, and where it is stretched the most, as on many cliffs, a second, still finer one. Distant ground,
-the textures' colours and where each one shows are left as they were. Rocks and other things that stand on the ground
+color and bumps, and where it is stretched the most, as on many cliffs, a second, still finer one. Distant ground,
+the textures' colors, and where each one shows are left as they were. Rocks and other things that stand on the ground
 are not changed.
 
 An empty file `wsmod\terrain_detail_off` in the game folder turns it off while it is there, to compare.
@@ -143,7 +143,7 @@ game's own plants stay where they were, and more are added by the same rules: ha
 solid things only as many as fit, and no more where grass already hides the ground.
 
 Celestion's flat curls, which all face one way in the game, face any direction, grass whose tufts all lie alike varies
-a little, and grass that lies nearly flat stands up more. Plants that come out through a wall, a rock or a floor are
+a little, and grass that lies nearly flat stands up more. Plants that come out through a wall, a rock, or a floor are
 left out. More plants cost the graphics card time and memory.
 
 An empty file `wsmod\foliage_off` in the game folder brings the game's own plants back while it is there, to compare.
@@ -160,7 +160,7 @@ shadow is hardly darker than the ground around it. This gives the sun some of th
 darker than what the sun shines on, and lamps are stronger in the dark and weaker on bright ground.
 
 Half of the sunlight in the sky's light goes to the sun by day (none at night), and moonlight keeps a tenth of its
-strong blue (a dim sun of another colour keeps it). Where the night sky's own light is bright, about half of it goes,
+strong blue (a dim sun of another color keeps it). Where the night sky's own light is bright, about half of it goes,
 so that shadows in the moonlight are dark; a zone whose nights are dark already keeps it.
 
 A lamp outdoors is as strong as the ground can take without losing its detail, between 25% and 125% of the game's
@@ -172,13 +172,13 @@ A bright sky is a little darker behind its clouds: in the game it is as bright a
 Celestion's, which is a painting of treetops, a soft haze hides its coarse pixels by day. The suns are four times as
 bright, so that they shine. On the character screen the light is the game's own.
 
-See-through things and particles keep the game's light. Bright things also keep their shading and colour.
+See-through things and particles keep the game's light. Bright things also keep their shading and color.
 
 The game adds up its light in 8-bit pictures, which cut off everything brighter than white, so a bright sky, the sun,
-lit screens and glints go flat, and their colour shifts. This makes those pictures 16-bit float and gives colours past
-white back a fifth of the hue that is lost when red, green and blue are each cut off at white; the very brightest go
-to white. Colours up to white are left as they were. The glow round bright things takes light up to twice white, so
-the sun, screens and glints glow more.
+lit screens, and glints go flat, and their color shifts. This makes those pictures 16-bit float and gives colors past
+white back a fifth of the hue that is lost when red, green, and blue are each cut off at white; the very brightest go
+to white. Colors up to white are left as they were. The glow around bright things takes light up to twice white, so
+the sun, screens, and glints glow more.
 
 How it looks is not a setting: its values were chosen together, and with those of `shadows` and `ssao`, which it looks
 best with.
@@ -194,11 +194,11 @@ game runs, for working on them.
 ### `distance_render`
 
 Looks best together with `lod`, without which the distant land is bare. Distant mountains instead of a wall of white.
-In the game the world fades into the colour of the sky before your view distance, and behind it there are only flat
-shapes in that colour.
+In the game the world fades into the color of the sky before your view distance, and behind it there are only flat
+shapes in that color.
 
-With this the land goes on for about 2 km: made of the same rock, snow and grass as close by, mixed the same way, and
-lit by the sun, the moon and the sky like everything else, but in less detail without buildings, and with trees only
+With this the land goes on for about 2 km: made of the same rock, snow, and grass as close by, mixed the same way, and
+lit by the sun, the moon, and the sky like everything else, but in less detail without buildings, and with trees only
 if `lod` is on. So your view distance is how far you see those and the ground in detail, not where the world ends.
 
 Over its last quarter the ground goes over into the far land little by little, so that it does not change all at once
@@ -218,7 +218,7 @@ maintainer's computer (a Radeon RX 7900 XT) nothing that could be measured facin
 draws a far land of its own, and 0.6 ms a frame at a shore with the far sea in view. With `occlusion_cull` on, land
 hidden behind walls or hills is not drawn.
 
-So far looked at in Algoroc, Galeras, Western and a city, on foot and from taxis, and once on Windows.
+So far looked at in Algoroc, Galeras, Western, and a city, on foot and from taxis, and once on Windows.
 
 How it works: [distance-render.md](graphics/distance-render.md).
 
@@ -226,12 +226,12 @@ An empty file `wsmod\distance_render_off` in the game folder brings the game's o
 
 ### `lod`
 
-Only with `distance_render`, and the two look best together: trees, plants, rocks, coral, bones, buildings and large
+Only with `distance_render`, and the two look best together: trees, plants, rocks, coral, bones, buildings, and large
 props on the distant mountains. The game draws nothing behind the view distance, and has no simpler versions of its
 models that could be drawn there cheaply.
 
 This makes some: flat pictures of each kind of tree and plant from eight sides, and simple shapes of rocks, canyon
-walls, buildings and what else is large (signs, ships, bridges), both finer for the largest ones, made on your
+walls, buildings, and what else is large (signs, ships, bridges), both finer for the largest ones, made on your
 computer from your own game files while a world loads (none are shipped, and none are written to the disk).
 
 They stand where the real ones stand, up to 2 km away, and each goes as the game's own comes up. The game leaves small
@@ -244,7 +244,7 @@ It takes about 350 MB of video memory, and like `distance_render` it needs a gra
 
 Beams of sunlight in the air where the sun comes through trees or past buildings.
 
-They show when you look towards the sun, and high up: none up to 8 m above your feet, in full from 26 m. Light is only
+They show when you look toward the sun, and high up: none up to 8 m above your feet, in full from 26 m. Light is only
 ever added, and only where the air is sunnier than around it, so open places stay clear. None under water.
 
 Needs the game's own shadows turned on. 0.25 to 0.4 ms of the graphics card's time a frame at 3440x1440 on a Radeon RX
@@ -258,13 +258,13 @@ below 27.
 
 ### `skybox`
 
-A sky that goes round. The game's sun comes up, stops and goes down again on the same side, and its moon is up by day.
+A sky that goes around. The game's sun comes up, stops, and goes down again on the same side, and its moon is up by day.
 With this the sun goes from the west to the east from 6 to 18 on the world's clock and the moon from the south to the
 north from 18 to 6, so day and night are as long as each other (about 1 hour 45 minutes each), and the sky gets light
 and dark with them.
 
-A planet, the stars and the nebulas go round as the sun does, the farther the slower. The rings are those of Nexus
-itself, seen from the ground: the moon goes round with the one it is in, and the nearer one passes in front of them, a
+A planet, the stars, and the nebulas go around as the sun does, the farther the slower. The rings are those of Nexus
+itself, seen from the ground: the moon goes around with the one it is in, and the nearer one passes in front of them, a
 little faster.
 
 `shadows` and `godrays` follow the sun and moon while this is on, and the light on things comes from there too if one
@@ -278,7 +278,7 @@ A sky without a sun, as in a cave, stays the game's, and so does one with a sing
 noon, as many smaller places have.
 
 Only what you see changes: the server is told nothing. Looked at through whole days in Algoroc, Celestion, Galeras,
-Whitevale, Malgrave, Wilderrun and a part of Ellevar.
+Whitevale, Malgrave, Wilderrun, and a part of Ellevar.
 
 An empty file `wsmod\skybox_off` in the game folder brings the game's own sky back while it is there.
 
@@ -307,7 +307,7 @@ How it works, with the measurements: [job-workers.md](performance/job-workers.md
 ### `parallel_draws`
 
 Experimental. The game sends every draw to the graphics card from its main thread, which is what limits the frame
-rate. This records the draws of the terrain, of the main scene's models and buildings and of the shadow map on several
+rate. This records the draws of the terrain, of the main scene's models and buildings, and of the shadow map on several
 threads at once (`threads`, the main thread counted: `auto`, the default, as many as the game's job system has
 workers, or a number from 1, where 1 records nothing, capped at the logical CPUs and 32) into Direct3D 11 command
 lists, which the main thread then only plays back.
@@ -324,8 +324,8 @@ WildStar on Windows too: see [DXVK.md](DXVK.md)).
 Creating an empty file `wsmod\parallel_draws_off` in the game folder turns it off while the game runs, to compare;
 deleting it turns it back on. `wsmod\parallel_buildings_off` does so for the buildings alone.
 
-`debug_log_cost = yes` logs every 10 seconds how long recording and playing back took, how each thread's share went
-and what the locks cost; `debug_log_passes = yes` logs the game's render passes, how long each takes and what it
+`debug_log_cost = yes` logs every 10 seconds how long recording and playing back took, how each thread's share went,
+and what the locks cost; `debug_log_passes = yes` logs the game's render passes, how long each takes, and what it
 draws.
 
 ### `pose_cull`
@@ -343,7 +343,7 @@ while the game runs.
 Props whose shadows cannot show are left out of the sun's shadow map too: about 0.1 ms a frame in three city views, 2
 FPS at 136; an empty file `wsmod\skip_unseen_shadows_off` turns that off.
 
-And it works the faces (their shape, eyes and blinks) of characters more than 40 m from the camera out about twice a
+And it works the faces (their shape, eyes, and blinks) of characters more than 40 m from the camera out about twice a
 second instead of every frame, 80.1 to 84.4 FPS facing the crowd; an empty file `wsmod\skip_far_faces_off` turns that
 off while the game runs.
 
@@ -360,9 +360,9 @@ How it works is in [pose-cull.md](performance/pose-cull.md).
 
 ### `occlusion_cull`
 
-Experimental. The game draws every prop, building and piece of ground (terrain tile) inside the camera's view, even
+Experimental. The game draws every prop, building, and piece of ground (terrain tile) inside the camera's view, even
 one hidden behind another building. This shrinks each frame's depth buffer on the GPU, reads it back a few frames
-later without waiting, moves it to the current camera, and has the game skip each prop, building, terrain tile and
+later without waiting, moves it to the current camera, and has the game skip each prop, building, terrain tile, and
 piece of far land it would draw that is entirely behind what that depth holds, just as it skips what is outside the
 view. What it hides behind something still casts its shadow.
 
@@ -385,15 +385,15 @@ deleting it turns it back on.
 How it works is in [occlusion-cull.md](performance/occlusion-cull.md).
 
 In diagnostics.ini, `debug_log_counts = yes` logs every 10 seconds how many were in view and hidden, how old the depth
-was and what it cost; `debug_count_only = yes` counts without skipping anything.
+was, and what it cost; `debug_count_only = yes` counts without skipping anything.
 
 ### `job_signals`
 
 Experimental. The game makes a system event for every job of its job system, signals it when the job is done, under
 the one lock all of its threads share, and closes it, though most jobs nobody waits for. Under Wine making, first
-signalling and closing one each take 11 to 13 microseconds, and in a city the game makes about 3,650 jobs a second,
+signaling, and closing one each take 11 to 13 microseconds, and in a city the game makes about 3,650 jobs a second,
 nearly all on the main thread. This keeps whether a job is done in memory beside it and asks the system only when a
-thread really sleeps; the job is still marked done and signalled together, under the lock.
+thread really sleeps; the job is still marked done and signaled together, under the lock.
 
 Standing in a busy city spot, an on/off comparison gave 85 against 76 FPS (+12%, Wine). On Windows the saving is
 likely much smaller; it was not measured.
@@ -449,14 +449,14 @@ compare.
 
 ### `asset_names`
 
-A fix for a mistake of the game itself. It asks for 116 of its files by a wrong name (a folder misspelt `Missles`, a
-letter lost, a path pasted twice), does not find them and goes without: weapons without their own textures, spell
-effects and props that do not show. For the picture shown once the server has been silent for 7 seconds it even writes
+A fix for a mistake of the game itself. It asks for 116 of its files by a wrong name (a folder misspelled `Missles`, a
+letter lost, a path pasted twice), does not find them, and goes without: weapons without their own textures, spell
+effects, and props that do not show. For the picture shown once the server has been silent for 7 seconds it even writes
 an error report into its `Errors` folder each time.
 
 This gives it the file that was meant, only when there is none by the name it asked for.
 
-Five more files, what the skies of Auroria, Malgrave and a few other places have shiny things mirror, are not in the
+Five more files, what the skies of Auroria, Malgrave, and a few other places have shiny things mirror, are not in the
 game at all: it wrote up to four error reports, with a dump of its memory each, as such a sky was loaded. It gets
 those of other skies of the same places. Names whose right file is not certain are left as they are. `wsmod.log` says
 which files it gave, once each.
@@ -465,12 +465,12 @@ In `diagnostics.ini`, `debug_log_missing = yes` also logs each file the game ask
 
 ### `sky_seams`
 
-A fix for a mistake of the game itself. The skies of Everstar Grove, of its burned area and of the Cryo-Plex (which
-houses can have too) are painted on a box round you, and lines showed where two of its sides meet; clouds were cut and
+A fix for a mistake of the game itself. The skies of Everstar Grove, of its burned area, and of the Cryo-Plex (which
+houses can have too) are painted on a box around you, and lines showed where two of its sides meet; clouds were cut and
 shifted along them.
 
 The game left out the outermost strip of each picture, and in Everstar Grove the pictures' last pixels are a little
-off in colour. This has the sides meet as they were painted. A few streaks of cloud were not painted to fit across an
+off in color. This has the sides meet as they were painted. A few streaks of cloud were not painted to fit across an
 edge, and still show it. It has no settings.
 
 ### `flat_water`

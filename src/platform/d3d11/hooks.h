@@ -3,12 +3,12 @@
 //
 // MinHook cannot hook a function twice, so features that watch or change the game's rendering cannot each hook D3D11
 // for themselves. They register a listener here instead; the first listener hooks D3D11CreateDevice, and when the game
-// makes its device, its CreatePixelShader, CreateVertexShader and CreateTexture2D, the immediate context's four draw
+// makes its device, its CreatePixelShader, CreateVertexShader, and CreateTexture2D, the immediate context's four draw
 // calls and its two OMSetRenderTargets calls are hooked once and each listener is told about them. If the game replaces
 // that device by another, the listeners are told so and nothing more: the features stay off until the game restarts.
 //
 // Two more sets are hooked only when a listener asks for them (has one of their callbacks), so the others do not pay
-// for them: the immediate context's Dispatch, clears and copies (when the device is made), and
+// for them: the immediate context's Dispatch, clears, and copies (when the device is made), and
 // the game's own function that shows a finished frame.
 //
 // SPDX-License-Identifier: MIT
@@ -52,7 +52,7 @@ typedef enum {
     WSMOD_D3D11_RESOLVE, // ResolveSubresource: a multisampled subresource into a single-sampled one
 } WSModD3D11CopyKind;
 
-/// What a feature is told. Any callback may be nullptr. before_draw, after_draw and before_set_targets run on the
+/// What a feature is told. Any callback may be nullptr. before_draw, after_draw, and before_set_targets run on the
 /// thread that renders.
 typedef struct {
     /// The game made its device, and every hook is in place. `immediate` is the context the draws are watched on.
@@ -76,7 +76,7 @@ typedef struct {
     void (*texture_made)(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* desc, ID3D11Texture2D* texture);
     /// Before each of the game's draws on the immediate context. May return a pixel shader to draw with in place of
     /// the game's for this one draw (the first listener that returns one wins), or nullptr. A predicate the game set is
-    /// off the context meanwhile, so the listener's own draws, dispatches and copies always run.
+    /// off the context meanwhile, so the listener's own draws, dispatches, and copies always run.
     ID3D11PixelShader* (*before_draw)(ID3D11DeviceContext* context);
     /// After each of the game's draws on the immediate context: to put back what before_draw changed. The game's
     /// predicate is set, so a draw made again here is skipped when the game's was.
@@ -98,7 +98,7 @@ typedef struct {
     /// Before any ClearDepthStencilView on the immediate context, WSMod's own too: true to leave it out, so the target
     /// keeps what it holds. Asking for it hooks the same calls.
     bool (*leave_out_clear_depth)(ID3D11DeviceContext* context, ID3D11DepthStencilView* target);
-    /// Before the game's CopyResource, CopySubresourceRegion or ResolveSubresource on the immediate context (`kind`
+    /// Before the game's CopyResource, CopySubresourceRegion, or ResolveSubresource on the immediate context (`kind`
     /// says which), from `from` into `to`, as before_dispatch.
     void (*before_copy)(ID3D11DeviceContext* context, WSModD3D11CopyKind kind, ID3D11Resource* to,
                         ID3D11Resource* from);
@@ -199,7 +199,7 @@ void wsmod_d3d11_log_cost();
 /// @param first    The first vertex.
 void wsmod_d3d11_draw(ID3D11DeviceContext* context, UINT count, UINT first);
 
-/// The game's DrawIndexedInstanced from the first index, corner and instance, without the hook: as wsmod_d3d11_draw.
+/// The game's DrawIndexedInstanced from the first index, corner, and instance, without the hook: as wsmod_d3d11_draw.
 ///
 /// @param context    The game's immediate context.
 /// @param count      How many indices, per instance.

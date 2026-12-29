@@ -26,7 +26,7 @@
 #include <math.h>
 #include <string.h>
 
-/// The models and their items: the player, a robot half in the characters' map, one far off, a bird and a tent.
+/// The models and their items: the player, a robot half in the characters' map, one far off, a bird, and a tent.
 enum { PLAYER, ROBOT, FAR_OFF, BIRD, TENT, THINGS };
 
 static constexpr size_t RENDERER_TO_CLIP = 0x590;
@@ -86,7 +86,7 @@ bool wsmod_world_player_place(float at[3]) {
     return g_has_player;
 }
 
-/// The box round the character's thing.
+/// The box around the character's thing.
 bool wsmod_character_box(const uint8_t* character, const float margin_m, float min[3], float max[3]) {
     const size_t thing = (size_t)(character - g_character[0]) / sizeof g_character[0];
     for (int axis = 0; axis < 3; axis++) {
@@ -289,12 +289,12 @@ static void put(uint8_t* at, const void* pointer) {
     memcpy(at, &pointer, sizeof pointer);
 }
 
-/// Sets up the scene for a frame: its matrix, its list of characters and the queue's list of items.
+/// Sets up the scene for a frame: its matrix, its list of characters, and the queue's list of items.
 ///
 /// @param things  A bit for each thing that is there.
 static void set_scene(const unsigned things) {
-    constexpr float across = 2.0f / 218.6f; // clip units a metre
-    constexpr float up = 0.70710678f; // how far a metre of height goes across
+    constexpr float across = 2.0f / 218.6f; // clip units a meter
+    constexpr float up = 0.70710678f; // how far a meter of height goes across
     const float to_clip[4][4] = {
             {across, 0.0f, 0.0f, 0.0f}, {across * up, -across * up, -1.0f / 1150.0f, 0.0f},
             {0.0f, -across, 0.0f, 0.0f}, {g_moved, 0.0f, 0.5f, 1.0f},
@@ -493,7 +493,7 @@ static void test_sinking() {
     put_things();
 }
 
-/// Switched off, without the filter that reads our maps, without a player or with the device gone, the game's map has
+/// Switched off, without the filter that reads our maps, without a player, or with the device gone, the game's map has
 /// everything and ours are not drawn.
 static void test_off() {
     g_switched_off = true;

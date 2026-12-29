@@ -1,4 +1,4 @@
-// constants.c - reading, binding and copying the game's constant buffers (see constants.h)
+// constants.c - reading, binding, and copying the game's constant buffers (see constants.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

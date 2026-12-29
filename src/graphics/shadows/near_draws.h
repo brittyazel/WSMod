@@ -44,7 +44,7 @@ void wsmod_near_draws_run(WSModNearMap map, const WSModCloseUp* close_up, uint8_
 /// @return True while one is.
 [[nodiscard]] bool wsmod_near_draws_drawing();
 
-/// Call before each such draw: our targets, viewport and rasterizer state bound, unless they still are.
+/// Call before each such draw: our targets, viewport, and rasterizer state bound, unless they still are.
 ///
 /// @param c  The immediate context.
 void wsmod_near_draws_before_draw(ID3D11DeviceContext* c);

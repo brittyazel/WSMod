@@ -1,6 +1,6 @@
 // model_shape - the shape of a model, read from the game's model file
 //
-// Of an .m3 file what its pictures are drawn from: the points with their colours, the triangles, and which textures
+// Of an .m3 file what its pictures are drawn from: the points with their colors, the triangles, and which textures
 // each part's material mixes. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
@@ -20,9 +20,9 @@
 
 /// A point, as model_pictures.hlsl reads it.
 typedef struct {
-    float place[3]; ///< In metres; the second is up.
+    float place[3]; ///< In meters; the second is up.
     float picture[2]; ///< Its place on the textures.
-    float color[3]; ///< Red, green and blue; 0.5 leaves the texture as it is.
+    float color[3]; ///< Red, green, and blue; 0.5 leaves the texture as it is.
     float shares[WSMOD_MODEL_LAYERS]; ///< How much there is of each layer; together 1.
 } WSModModelPoint;
 static_assert(sizeof(WSModModelPoint) == WSMOD_MODEL_POINT_ROWS * 4 * sizeof(float));

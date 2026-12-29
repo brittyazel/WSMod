@@ -39,7 +39,7 @@ WSModOrbit wsmod_orbit_up(const float hour) {
     return hour >= WSMOD_SUNRISE && hour < WSMOD_SUNSET ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON;
 }
 
-/// The shorter way round midnight.
+/// The shorter way around midnight.
 bool wsmod_orbit_leapt(const float last, const float now) {
     const float apart = fabsf(now - last);
     return fminf(apart, 24.0f - apart) > 0.25f;
@@ -69,7 +69,7 @@ static void cross(const float a[3], const float b[3], float out[3]) {
 }
 
 /// Its straight ahead goes where the moon is, and its axis where the circle's is: across what is on it and what will be
-/// a quarter round.
+/// a quarter around.
 void wsmod_orbit_band(const WSModOrbit orbit, const float hour, const float own[3], const float width,
                       float matrix[16]) {
     float world[3][3]; // the axis, the way to what is on the circle, and across both
@@ -108,7 +108,7 @@ float wsmod_orbit_from_midnight(const float hour) {
     return hour >= 12.0f ? hour - 24.0f : hour;
 }
 
-/// Writes a matrix of a model's three axes, turned round the axis of the sun's circle.
+/// Writes a matrix of a model's three axes, turned around the axis of the sun's circle.
 ///
 /// @param axes     The three.
 /// @param degrees  How far, from the west to the east.
@@ -180,7 +180,7 @@ void wsmod_orbit_direction(const float angles[2], float to[3]) {
     to[2] = -cosf(angles[1] * RADIANS) * level;
 }
 
-/// First tipped so that the disc is as high as wanted, then turned round to where it is wanted.
+/// First tipped so that the disc is as high as wanted, then turned around to where it is wanted.
 void wsmod_orbit_model_angles(const float own[3], const float to[3], float angles[2]) {
     // tipped by an angle p, the disc is at { x, y cos p - z sin p, y sin p + z cos p }
     const float reach = hypotf(own[1], own[2]);

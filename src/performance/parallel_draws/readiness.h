@@ -1,7 +1,7 @@
 // readiness - whether draws can be recorded now: getting ready, the off switch, giving up
 //
 // The game makes its renderer after it starts. On the first frame that finds it, this checks that it is the D3D11 one
-// this knows, that it binds constants at offsets and that its device can give recorded draws their constants (D3D11
+// this knows, that it binds constants at offsets, and that its device can give recorded draws their constants (D3D11
 // feature support), makes the router and the recorders, and swaps the renderer's vtable for the router's. From then on
 // each frame of the world (the terrain loop, which its scene runs once) asks whether to record; the file
 // wsmod\parallel_draws_off in the game folder puts the renderer's own vtable back while it is there. When something

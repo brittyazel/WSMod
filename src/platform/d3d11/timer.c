@@ -61,7 +61,7 @@ WSModGpuTimer* wsmod_gpu_timer_create(ID3D11Device* device, const size_t slots, 
 }
 
 /// Takes the slot at `next` unless it is still pending: begins its disjoint query, ends its start timestamp, and moves
-/// `next` on round the ring.
+/// `next` on around the ring.
 int wsmod_gpu_timer_begin(WSModGpuTimer* timer, ID3D11DeviceContext* context) {
     if (!timer) {
         return WSMOD_GPU_TIMER_NONE;

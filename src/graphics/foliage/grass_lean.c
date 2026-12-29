@@ -150,7 +150,7 @@ static PlantAxes plant_axes(const float up[3], const float turn) {
 /// @param result  Receives it.
 static void leaning_direction(const WSModGrassLean* lean, const PlantAxes* axes, float result[3]) {
     for (size_t i = 0; i < 3; i++) {
-        result[i] = lean->towards_x * axes->x[i] + lean->towards_z * axes->z[i];
+        result[i] = lean->toward_x * axes->x[i] + lean->toward_z * axes->z[i];
     }
 }
 

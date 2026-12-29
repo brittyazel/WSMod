@@ -13,7 +13,7 @@
 #include "../../core/feature.h"
 
 /// The feature, for the list in registry.c. It hooks the two senders only if the game's code there is the build it
-/// was written for, never fails the caller and logs when it hooks nothing.
+/// was written for, never fails the caller, and logs when it hooks nothing.
 extern const WSModFeature wsmod_sender_tracer_feature;
 
 #endif

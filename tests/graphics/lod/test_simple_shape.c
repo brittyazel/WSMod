@@ -97,7 +97,7 @@ static void turn_over(const WSModModelShape* ball) {
     }
 }
 
-/// The ball stays one: about as large, closed, facing out, and with its colours where they were. One whose surfaces
+/// The ball stays one: about as large, closed, facing out, and with its colors where they were. One whose surfaces
 /// face in, as a cave's do, stays like that too: the game does not show it from outside.
 ///
 /// @param facing_in  The model's surfaces do.
@@ -129,7 +129,7 @@ static void test_ball(const bool facing_in) {
         }
     }
     inside *= (double)out;
-    CHECK(inside > 3600.0 && inside < 4300.0); // the ball has 4,189; below 0 it would go round the wrong way
+    CHECK(inside > 3600.0 && inside < 4300.0); // the ball has 4,189; below 0 it would go around the wrong way
 }
 
 /// A fine shape goes over all its parts, has as many triangles as they can, and is nearer to the ball.
@@ -169,7 +169,7 @@ static void test_two_sides() {
     CHECK(memcmp(&g_simple, &one_sided, sizeof g_simple) == 0);
 }
 
-/// A shape that is simple already stays as it is; without a texture it is grey.
+/// A shape that is simple already stays as it is; without a texture it is gray.
 static void test_simple_already() {
     static const float corners[4][3] = {{0.0f, 0.0f, 0.0f}, {8.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 4.0f}, {8.0f, 3.0f, 4.0f}};
     for (size_t i = 0; i < 4; i++) {
@@ -253,10 +253,10 @@ static void test_refused() {
     CHECK(wsmod_simple_shape_fewest(&ball, 1, WSMOD_FINE_PARTS) == 0);
 }
 
-/// Adds a triangle on the ground, of one colour and with points of its own.
+/// Adds a triangle on the ground, of one color and with points of its own.
 ///
 /// @param number  Which it is.
-/// @param blue    Its colour: blue, else red.
+/// @param blue    Its color: blue, else red.
 /// @param at      Its corners, east and south.
 static void put_triangle(const uint32_t number, const bool blue, const float at[3][2]) {
     for (uint32_t c = 0; c < 3; c++) {

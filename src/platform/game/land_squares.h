@@ -2,7 +2,7 @@
 //
 // The game has a file for every square of 512 m: Map\Eastern\Eastern.3848.area, with the square's row (to the south)
 // and column (to the east) in hexadecimal, square 40,40 starting at the middle of the world. Those around the player
-// are kept in textures that wrap round (land_ground): a square always has the same place in them, and one that comes
+// are kept in textures that wrap around (land_ground): a square always has the same place in them, and one that comes
 // into reach takes the place of the one that left on the other side. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
@@ -29,14 +29,14 @@ typedef struct {
 
 /// Call to learn which square a point is in.
 ///
-/// @param x  The point, in metres to the east.
+/// @param x  The point, in meters to the east.
 /// @param z  And to the south.
 /// @return The square.
 [[nodiscard]] WSModSquare wsmod_square_at(float x, float z);
 
 /// Call to learn which squares are to be in the textures.
 ///
-/// @param x      The camera, in metres to the east.
+/// @param x      The camera, in meters to the east.
 /// @param z      And to the south.
 /// @param first  Receives the one furthest to the north and west; WSMOD_SQUARES_ACROSS columns and rows from it are.
 void wsmod_squares_around(float x, float z, WSModSquare* first);

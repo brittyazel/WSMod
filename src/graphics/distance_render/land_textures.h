@@ -1,7 +1,7 @@
 // land_textures - the ground of the land around the player, on the graphics card
 //
-// Textures that wrap round, with WSMOD_SQUARES_ACROSS squares in each direction (land_squares says which place a square
-// has), and an array of the textures the ground is mixed from. Only on the thread that renders.
+// Textures that wrap around, with WSMOD_SQUARES_ACROSS squares in each direction (land_squares says which place a
+// square has), and an array of the textures the ground is mixed from. Only on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -21,8 +21,8 @@ typedef enum {
     WSMOD_GROUND_HEIGHTS, ///< 256 pixels a square: 1/65535 is 1/16 m, from -2048 m on.
     WSMOD_GROUND_CELLS, ///< 16 pixels a square: the four textures a cell of 32 m is mixed from; all 0: no ground.
     WSMOD_GROUND_SHARES, ///< 512 pixels a square: how much there is of the first three; 4 sizes.
-    WSMOD_GROUND_TINT, ///< 512 pixels a square: twice this times the mix is the ground's colour.
-    WSMOD_GROUND_LAYERS, ///< An array of the textures; the last channel is how many metres one covers, / 255.
+    WSMOD_GROUND_TINT, ///< 512 pixels a square: twice this times the mix is the ground's color.
+    WSMOD_GROUND_LAYERS, ///< An array of the textures; the last channel is how many meters one covers, / 255.
     WSMOD_GROUND_TEXTURES
 } WSModGroundTexture;
 

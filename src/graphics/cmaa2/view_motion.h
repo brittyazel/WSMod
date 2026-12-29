@@ -15,7 +15,7 @@
 typedef struct {
     float to_clip[3][3]; ///< From a direction in the world to the screen: across, up, and how far along the view.
     float eye[3]; ///< Where the camera was, in the world.
-    float depth[2]; ///< A depth is the first plus the second over the metres along the view.
+    float depth[2]; ///< A depth is the first plus the second over the meters along the view.
 } WSModSeen;
 
 /// Call to learn how the world is seen, once the frame's view is set.
@@ -28,8 +28,8 @@ typedef struct {
 ///
 /// @param now     How this one is seen.
 /// @param before  How the last one was.
-/// @param rows    Receives three rows. For a place x, y on the screen (-1 to 1, up) that shows something so many metres
-///                along the view, each row times { x, y, 1, 1 / metres } gives the place across, up, and by what both
+/// @param rows    Receives three rows. For a place x, y on the screen (-1 to 1, up) that shows something so many meters
+///                along the view, each row times { x, y, 1, 1 / meters } gives the place across, up, and by what both
 ///                are to be divided.
 /// @return False if the camera leapt, or a view makes no sense: nothing of the last frame is of use.
 [[nodiscard]] bool wsmod_view_motion(const WSModSeen* now, const WSModSeen* before, float rows[3][4]);

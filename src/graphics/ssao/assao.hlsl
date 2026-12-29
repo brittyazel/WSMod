@@ -41,7 +41,7 @@ cbuffer Picture : register(b1) {
     float2 pixel; // 1 / the screen's size
     float2 half_pixel; // 1 / the size of the four pictures
     int2 offset; // which of each 2x2 pixels this picture has
-    float radius; // in metres
+    float radius; // in meters
     float strength;
     float power;
     float most; // the most that is taken away
@@ -53,7 +53,7 @@ cbuffer Picture : register(b1) {
     float only_new; // 1: only what was not there in distances_before shows; 0: everything does
     float loose_multiply; // where loose_part counts, by the distance as in the fading out: 0 to 1
     float loose_add;
-    float loose_least; // how rough the distances around a point may be, in metres ...
+    float loose_least; // how rough the distances around a point may be, in meters ...
     float loose_most; // ... and how rough where nothing is taken away
     float edge; // a step in distance is an edge from this share of the distance
     float3 unused;
@@ -95,12 +95,12 @@ static const float4 PATTERN[TAPS] = {
     float4(0.16201244, -0.52851415, 0.790000, -1.067055)
 };
 
-// what a pixel's centre looks along: (uv * RAY_MULTIPLY + RAY_ADD, 1), y as the game has it, z away from the camera
+// what a pixel's center looks along: (uv * RAY_MULTIPLY + RAY_ADD, 1), y as the game has it, z away from the camera
 static const float2 RAY_SCALE = screen_to_uv.xy * uv_to_ray.xy;
 static const float2 RAY_MULTIPLY = RAY_SCALE / pixel;
 static const float2 RAY_ADD = (screen_to_uv.zw - 0.5 * screen_to_uv.xy) * uv_to_ray.xy + uv_to_ray.zw;
 
-// The distance from the camera at a depth. In game the terms are 307.2, -3071.9 and 3072 (near 0.1, far 3072), so the
+// The distance from the camera at a depth. In game the terms are 307.2, -3071.9, and 3072 (near 0.1, far 3072), so the
 // game's depth * y + z takes two numbers near 3072 from each other far away and keeps only the last bits of their
 // difference. Here it is (y + z) + y * (depth - 1): both sums are exact (Sterbenz), and `precise` keeps fxc from
 // folding them back.
@@ -164,9 +164,9 @@ Four smaller_ps(float4 position : SV_Position) {
     return four;
 }
 
-float4 edges_at(float centre, float4 beside) {
-    const float4 step = beside - centre;
-    return saturate(1.3 - min(abs(step), abs(step + step.yxwz)) / (centre * edge));
+float4 edges_at(float center, float4 beside) {
+    const float4 step = beside - center;
+    return saturate(1.3 - min(abs(step), abs(step + step.yxwz)) / (center * edge));
 }
 
 float pack_edges(float4 edges) {
@@ -203,16 +203,16 @@ void tap(float2 uv, float size, float weight, float3 here, float3 smoothed, floa
     total += counts;
 }
 
-// How far off a straight line three distances in a row are, for four such rows, in metres: 0 on any flat surface,
-// however it lies, as 1 / distance runs straight over it. A step to something far behind counts as half a metre.
+// How far off a straight line three distances in a row are, for four such rows, in meters: 0 on any flat surface,
+// however it lies, as 1 / distance runs straight over it. A step to something far behind counts as half a meter.
 float4 off_line(float4 a, float4 b, float4 c, float square) {
     return min(abs(a + c - 2 * b) * square, 0.5);
 }
 
 // How much of a point's surroundings is loose leaves or blades, seen from too far to tell them apart. Their distances
-// jump both across and up the screen. A wall, a corner and a wall's foot run straight at least one of the two ways.
-float loose_part(float2 at, float centre) {
-    const float far = saturate(centre * loose_multiply + loose_add);
+// jump both across and up the screen. A wall, a corner, and a wall's foot run straight at least one of the two ways.
+float loose_part(float2 at, float center) {
+    const float far = saturate(center * loose_multiply + loose_add);
     [branch] if (far <= 0) {
         return 0;
     }
@@ -223,7 +223,7 @@ float loose_part(float2 at, float centre) {
     const float4 d = distances_0.GatherRed(point_mirror, at * half_pixel, int2(2, 2));
     const float4 rows[4] = {1 / float4(a.wz, b.wz), 1 / float4(a.xy, b.xy), 1 / float4(c.wz, d.wz),
                             1 / float4(c.xy, d.xy)};
-    const float square = centre * centre;
+    const float square = center * center;
     const float up = dot(off_line(rows[0], rows[1], rows[2], square) + off_line(rows[1], rows[2], rows[3], square),
                          0.125);
     const float4x4 columns = transpose(float4x4(rows[0], rows[1], rows[2], rows[3]));
@@ -237,16 +237,16 @@ float2 look_ps(float4 position : SV_Position) : SV_Target {
     const float2 at = trunc(position.xy);
     const float4 upper = distances_0.GatherRed(point_mirror, at * half_pixel);
     const float4 lower = distances_0.GatherRed(point_mirror, at * half_pixel, int2(1, 1));
-    const float centre = upper.y;
+    const float center = upper.y;
     const float4 beside = float4(upper.x, lower.z, upper.z, lower.x); // left, right, above, below
-    const float fade = saturate(centre * fade_multiply + fade_add);
-    const float4 edges = edges_at(centre, beside);
+    const float fade = saturate(center * fade_multiply + fade_add);
+    const float4 edges = edges_at(center, beside);
     float4 averaged = edges; // over which of them blur_ps and apply_ps average
     [branch] if (only_new > 0) {
         // what is not worked out must not be averaged into what is
         const float4 upper_before = distances_before.GatherRed(point_mirror, at * half_pixel);
         const float4 lower_before = distances_before.GatherRed(point_mirror, at * half_pixel, int2(1, 1));
-        if (upper_before.y == centre) {
+        if (upper_before.y == center) {
             return float2(1, 0);
         }
         const float4 before = float4(upper_before.x, lower_before.z, upper_before.z, lower_before.x);
@@ -256,15 +256,15 @@ float2 look_ps(float4 position : SV_Position) : SV_Target {
         return float2(1, pack_edges(averaged));
     }
     const float2 uv = at * 2 * pixel + 0.5 * pixel; // as ASSAO has it, for all four: their offset is under a pixel
-    float3 here = view_position(uv, centre);
+    float3 here = view_position(uv, center);
     const float2 texel_m = here.z * RAY_MULTIPLY * 2 * pixel;
 
     // the four beside it, as steps from the point; the geometry's normal from the nearer in depth on each axis
     const float3 ray = float3(here.xy / here.z, 1);
-    const float3 left = float3(-texel_m.x, 0, 0) + ray * (beside.x - centre);
-    const float3 right = float3(texel_m.x, 0, 0) + ray * (beside.y - centre);
-    const float3 above = float3(0, -texel_m.y, 0) + ray * (beside.z - centre);
-    const float3 below = float3(0, texel_m.y, 0) + ray * (beside.w - centre);
+    const float3 left = float3(-texel_m.x, 0, 0) + ray * (beside.x - center);
+    const float3 right = float3(texel_m.x, 0, 0) + ray * (beside.y - center);
+    const float3 above = float3(0, -texel_m.y, 0) + ray * (beside.z - center);
+    const float3 below = float3(0, texel_m.y, 0) + ray * (beside.w - center);
     const float3 across = abs(left.z) < abs(right.z) ? -left : right;
     const float3 along = abs(above.z) < abs(below.z) ? -above : below;
     float3 flat = normalize(cross(across, along));
@@ -290,7 +290,7 @@ float2 look_ps(float4 position : SV_Position) : SV_Target {
         tap(uv + to * 2 * pixel, one.w + size, one.z, here, smoothed, flat, falloff, hidden, total);
         tap(uv - to * 2 * pixel, one.w + size, one.z, here, smoothed, flat, falloff, hidden, total);
     }
-    hidden = min(strength * hidden / total, most) * fade * (1 - loose_part(at, centre));
+    hidden = min(strength * hidden / total, most) * fade * (1 - loose_part(at, center));
     // a point with edges on both sides has too little of its own surface around it
     hidden *= saturate(1 - saturate((1 - edges.x - edges.y) * 0.35) - saturate((1 - edges.z - edges.w) * 0.35));
     return float2(pow(saturate(1 - hidden), power), pack_edges(averaged));
@@ -298,11 +298,11 @@ float2 look_ps(float4 position : SV_Position) : SV_Target {
 
 // one picture averaged with the texels beside, not over its edges
 float2 blur_ps(float4 position : SV_Position) : SV_Target {
-    const float2 centre_uv = position.xy * half_pixel;
+    const float2 center_uv = position.xy * half_pixel;
     const float packed = looked.Load(int3(position.xy, 0)).y;
     const float4 edges = unpack_edges(packed);
-    const float4 upper = looked.GatherRed(point_mirror, centre_uv - half_pixel * 0.5);
-    const float4 lower = looked.GatherRed(point_mirror, centre_uv + half_pixel * 0.5);
+    const float4 upper = looked.GatherRed(point_mirror, center_uv - half_pixel * 0.5);
+    const float4 lower = looked.GatherRed(point_mirror, center_uv + half_pixel * 0.5);
     const float sum = upper.y * 0.5 + dot(float4(upper.x, lower.z, upper.z, lower.x), edges);
     return float2(sum / (0.5 + dot(edges, 1)), packed);
 }

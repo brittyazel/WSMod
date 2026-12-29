@@ -38,9 +38,9 @@ static void put_point(const WSModPlacedPlant* plant, const float point[3], float
 /// @param plant  The tuft as the game placed it.
 /// @return The angle of its blades from the ground's normal, in degrees.
 static float raised_angle(const WSModGrassLean* lean, const WSModPlacedPlant plant) {
-    const float root[3] = {lean->towards_x * lean->root, 0.0f, lean->towards_z * lean->root};
+    const float root[3] = {lean->toward_x * lean->root, 0.0f, lean->toward_z * lean->root};
     const float reach = lean->root + sinf(lean->lean);
-    const float tip[3] = {lean->towards_x * reach, cosf(lean->lean), lean->towards_z * reach};
+    const float tip[3] = {lean->toward_x * reach, cosf(lean->lean), lean->toward_z * reach};
     WSModPlacedPlant raised = plant;
     wsmod_grass_lean_raise(lean, &raised);
     float before[3];
@@ -85,7 +85,7 @@ int main() {
     for (unsigned i = 0; i < 2100; i++) {
         const WSModGrassLean* lean = wsmod_grass_lean_of(PATHS[i % 7]);
         const float* up = UPS[i % 3];
-        const float length = hypotf(lean->towards_x, lean->towards_z);
+        const float length = hypotf(lean->toward_x, lean->toward_z);
         CHECK(length > 0.998f && length < 1.002f);
         const WSModPlacedPlant plant = {
                 .position = {(float)i * 0.37f, 5.0f, 100.0f - (float)i * 0.21f},

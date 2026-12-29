@@ -23,9 +23,9 @@ How single features work, in folders named after those in `src/`:
 What was found out about the game, and what was tried:
 
 - [research/tried-and-dropped.md](research/tried-and-dropped.md): ideas that were measured and not kept. Read it before
-  proposing an optimisation or a graphics change
+  proposing an optimization or a graphics change
 - [research/first-visit-stutter.md](research/first-visit-stutter.md): why the frame rate drops in a new place
 - [research/BEZGELOR_NOTES.md](research/BEZGELOR_NOTES.md): what the client expects from a server
 - [research/protocol-findings.md](research/protocol-findings.md): the game's messages, from live captures; with
-  [names for messages](research/protocol-name-candidates.md), [names for fields](research/protocol-field-candidates.md)
+  [names for messages](research/protocol-name-candidates.md), [names for fields](research/protocol-field-candidates.md),
   and a [comparison with Bezgelor's names](research/protocol-upstream-comparison.md)

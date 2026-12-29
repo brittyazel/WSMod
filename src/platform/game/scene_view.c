@@ -1,4 +1,4 @@
-// scene_view.c - the hooks on the box test, the shadow map's render, the scene's view and the characters' listing (see
+// scene_view.c - the hooks on the box test, the shadow map's render, the scene's view, and the characters' listing (see
 // scene_view.h)
 //
 // SPDX-License-Identifier: MIT
@@ -56,7 +56,7 @@ static constexpr size_t PROP_RADIUS = 0x2a0; ///< Of the sphere around it (a flo
 static constexpr size_t SCENE_ROOMS = 0x1558;
 static constexpr size_t ROOM_NEXT = 0x148;
 static constexpr size_t ROOM_PROPS = 0x78;
-/// Props wider than this (metres) keep having no shadow: the landscape's own pieces.
+/// Props wider than this (meters) keep having no shadow: the landscape's own pieces.
 static constexpr float SHADED_PROP_RADIUS_M = 30.0f;
 /// The most props given a shadow in one listing; the rest have none.
 static constexpr size_t MAX_SHADED_PROPS = 4096;
@@ -78,7 +78,7 @@ static constexpr uint32_t DRAWS_NOT_AROUND = 0x4 | 0x1000; ///< What render_arou
 /// The game's direction to the sun (three floats, a unit vector), set as the game starts and never changed by it.
 static constexpr uint32_t TO_SUN_RVA = 0xc7ac50;
 
-/// FUN_14035bdf0: whether a box (min +0, max +0x10, sphere centre +0x20, radius +0x30) is in the scene's view.
+/// FUN_14035bdf0: whether a box (min +0, max +0x10, sphere center +0x20, radius +0x30) is in the scene's view.
 ///
 /// @param scene   The scene.
 /// @param bounds  The box.
@@ -122,9 +122,9 @@ static ShadowRender* g_real_shadow_render;
 static SetView* g_real_set_view;
 static ListCharacters* g_real_list_characters;
 
-/// The wrapper the box test is hooked with (box_visible_thunk below): keeps rcx, rdx, r8-r11 and xmm0-xmm5 as they
+/// The wrapper the box test is hooked with (box_visible_thunk below): keeps rcx, rdx, r8-r11, and xmm0-xmm5 as they
 /// were, then calls scene_box_visible with the call's return address. The game's function writes only rax, rcx,
-/// r8 and xmm0-xmm6 (saving xmm6), and the prop list's loop keeps values in r9, r10 and r11 across the call: a C
+/// r8, and xmm0-xmm6 (saving xmm6), and the prop list's loop keeps values in r9, r10, and r11 across the call: a C
 /// function in its place would lose them.
 void box_visible_thunk();
 
@@ -273,7 +273,7 @@ static constexpr float LOW_M = 100.0f;
 
 /// Works out what the game is given for a direction: as long as leaves its height as the game has it, since how much
 /// ground the map spans goes by that alone; and turned by steps. The map's squares lie as they do at height 0 of the
-/// world, and where the player is, a kilometre from there, they slid over the ground by a third of a metre a second
+/// world, and where the player is, a kilometer from there, they slid over the ground by a third of a meter a second
 /// with a sun that crossed the sky in hours: every edge sparkled. A step moves them by whole squares there.
 ///
 /// @param scene   The world's scene, the one the last map was drawn for.
@@ -281,7 +281,7 @@ static constexpr float LOW_M = 100.0f;
 static void step_sun(const uint8_t* scene, float to_sun[3]) {
     static float held = INFINITY; // the height the steps are for
     float eye[3];
-    float across; // the map's uv a metre
+    float across; // the map's uv a meter
     memcpy(eye, scene + WSMOD_SCENE_EYE, sizeof eye);
     memcpy(&across, g_kept.world_to_map, sizeof across);
     if (!(fabsf(eye[1] - held) < 8.0f)) {
@@ -469,7 +469,7 @@ static void render_around(uint8_t* scene, const float* view, const float* invers
 }
 
 /// Replacement for FUN_14036f190 (see ShadowRender). For the world's scene: asks whether the last map is used again,
-/// and tells the features. If it is, renders what a feature asks for, puts back what the map's render left
+/// and tells the features. If it is, renders what a feature asks for, puts back what the map's render left,
 /// and is done: the game sets the scene to the camera again after this function in any case. If not, keeps the
 /// camera's planes, which the render replaces with the light's, for as long as it runs.
 ///
@@ -670,13 +670,13 @@ bool wsmod_scene_view_watch_characters(WSModCharactersListed* listed) {
 }
 
 /// Kept for the next shadow render.
-void wsmod_scene_view_set_shadow_distance(const float metres) {
-    g_shadow_distance = metres;
+void wsmod_scene_view_set_shadow_distance(const float meters) {
+    g_shadow_distance = meters;
 }
 
 /// Kept for the next map.
-void wsmod_scene_view_set_air_distance(const float metres, const float above) {
-    g_air_distance = metres;
+void wsmod_scene_view_set_air_distance(const float meters, const float above) {
+    g_air_distance = meters;
     g_air_above = above;
 }
 

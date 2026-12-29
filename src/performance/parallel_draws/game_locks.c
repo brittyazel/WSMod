@@ -48,7 +48,7 @@ static constexpr size_t VIEW_ARRAY[TEXTURE_KINDS] = {0x80, 0x80, 0x140};
 static constexpr size_t SAMPLER_FIELD[TEXTURE_KINDS] = {0xb0, 0x90, 0x150};
 
 /// The shader getters that the renderer's shader flush (FUN_1402798d0) calls: the input layout for a vertex shader
-/// variant, the vertex shader and the pixel shader, each made the first time it is asked for.
+/// variant, the vertex shader, and the pixel shader, each made the first time it is asked for.
 static constexpr uint32_t LAYOUT_RVA = 0x2a9c10;
 static constexpr uint32_t VERTEX_SHADER_RVA = 0x2a9a70;
 static constexpr uint32_t PIXEL_SHADER_RVA = 0x2aa830;
@@ -61,7 +61,7 @@ static constexpr uint32_t LAYOUT_FORMATS = 0x17;
 static constexpr size_t SHADER_ARRAY = 0x48;
 
 /// The resources' "resolve" methods (vtable slot 4), which every getter of theirs calls first: when the resource
-/// has a finished load waiting (a pointer at `pending`), they upload it, release the loader and clear the field;
+/// has a finished load waiting (a pointer at `pending`), they upload it, release the loader, and clear the field;
 /// otherwise they do nothing. Textures of the three kinds (C_140b61d40, C_140b61db0, C_140b61e20) and four buffer
 /// classes (C_140b618d0, C_140b61940, C_140b619b0, C_140b61aa0). Their code begins `push rbx; sub rsp, 0x20;
 /// mov rbx, rcx; mov rcx, [rcx + pending]; test rcx, rcx`.
@@ -252,7 +252,7 @@ void wsmod_game_locks_set_threads(const WSModRouter* router, WSModWorkerPool* po
 // leaves the resource to the thread that renders, which gives each the resolve's finishing step, without waiting, after
 // the recording. The game answers the same when its caller gave it no time to wait, and nearly every caller does: a
 // texture handle asks so for the finer level it is loading, and gives the level it has until then. With no limit the
-// game would wait instead; debug_log_cost counts those: none of 43,923 in 3.5 minutes of travelling (2026-12-26).
+// game would wait instead; debug_log_cost counts those: none of 43,923 in 3.5 minutes of traveling (2026-12-26).
 
 /// Each resource left, with its resolve (an index into RESOLVE_RVAS).
 static WSModLeftLoads g_left;

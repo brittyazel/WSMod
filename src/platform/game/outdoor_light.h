@@ -16,21 +16,21 @@
 /// The size of the block with a scene's sun and sky, in floats, as far as the renderer reads it.
 constexpr size_t WSMOD_SUN_BLOCK_FLOATS = 0xc4;
 
-// What is where in it, in floats. The sky's light is nine spherical-harmonic numbers for each of the three colours;
+// What is where in it, in floats. The sky's light is nine spherical-harmonic numbers for each of the three colors;
 // ways are in the camera's space.
 constexpr size_t WSMOD_SUN_BLOCK_SKY = 0x00;
-constexpr size_t WSMOD_SUN_BLOCK_SKY_STRIDE = 0x0c; ///< From one colour's nine to the next's.
+constexpr size_t WSMOD_SUN_BLOCK_SKY_STRIDE = 0x0c; ///< From one color's nine to the next's.
 constexpr size_t WSMOD_SUN_BLOCK_SKY_NUMBERS = 9;
-constexpr size_t WSMOD_SUN_BLOCK_SUN = 0x24; ///< The sun's colour, ...
+constexpr size_t WSMOD_SUN_BLOCK_SUN = 0x24; ///< The sun's color, ...
 constexpr size_t WSMOD_SUN_BLOCK_HIGHLIGHT = 0x28; ///< ... that of its highlights, ...
 constexpr size_t WSMOD_SUN_BLOCK_TO_SUN = 0x2c; ///< ... and the way to it.
 constexpr size_t WSMOD_SUN_BLOCK_SHADOW_LIFT = 0xad; ///< How far its shadows are lifted (1: there are none).
-constexpr size_t WSMOD_SUN_BLOCK_HAZE_START = 0xae; ///< Where the haze starts, in metres, and where it is complete.
+constexpr size_t WSMOD_SUN_BLOCK_HAZE_START = 0xae; ///< Where the haze starts, in meters, and where it is complete.
 constexpr size_t WSMOD_SUN_BLOCK_HAZE_END = 0xaf;
 constexpr size_t WSMOD_SUN_BLOCK_SKY_HAZE = 0xb9; ///< How much of the sky the haze over it hides, 0 to 1.
-constexpr size_t WSMOD_SUN_BLOCK_EDGE_START = 0xbb; ///< From where to where the detailed world fades, in metres.
+constexpr size_t WSMOD_SUN_BLOCK_EDGE_START = 0xbb; ///< From where to where the detailed world fades, in meters.
 constexpr size_t WSMOD_SUN_BLOCK_EDGE_END = 0xbc;
-constexpr size_t WSMOD_SUN_BLOCK_UNDER_WATER = 0xbd; ///< How far the camera is under water, in metres: below 0 over it.
+constexpr size_t WSMOD_SUN_BLOCK_UNDER_WATER = 0xbd; ///< How far the camera is under water, in meters: below 0 over it.
 /// Shadows lifted by more than this: indoors.
 constexpr float WSMOD_SUN_BLOCK_INDOORS = 0.5f;
 

@@ -53,7 +53,7 @@ static bool g_on;
 static const uint8_t* g_drawn; ///< The scene in whose picture the far sea is; nullptr: in none.
 
 /// Works out where the sea is, when squares of the map have come or gone or the player is in another. That takes up to
-/// a millisecond, and as the player goes some ten come one after the other, more than two kilometres away: it is done
+/// a millisecond, and as the player goes some ten come one after the other, more than two kilometers away: it is done
 /// once all are there, or from time to time.
 ///
 /// @param map     The sea.

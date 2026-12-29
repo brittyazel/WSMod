@@ -15,7 +15,7 @@
 /// The scene's box of a character: the smallest corner, then (+0x10) the largest.
 static constexpr size_t BOX_MIN = 0x100;
 static constexpr size_t BOX_MAX = 0x110;
-/// A model's box round its body in its own space, as it was last asked for, and whether that still holds
+/// A model's box around its body in its own space, as it was last asked for, and whether that still holds
 /// (FUN_1402fced0 works it out, FUN_1402f80c0 clears the mark as it starts an animation).
 static constexpr size_t MODEL_BODY_MIN = 0x610;
 static constexpr size_t MODEL_BODY_MAX = 0x620;
@@ -26,7 +26,7 @@ static constexpr size_t MODEL_CHANNEL_COUNT = 0x370;
 /// ... each channel's first playing animation, and the next one of each; ...
 static constexpr size_t CHANNEL_PLAYING = 0x8;
 static constexpr size_t PLAYING_NEXT = 0x60;
-/// ... what is played (nullptr: nothing), with the box round the body in all of it; ...
+/// ... what is played (nullptr: nothing), with the box around the body in all of it; ...
 static constexpr size_t PLAYING_ANIMATION = 0x20;
 static constexpr size_t ANIMATION_MIN = 0x40;
 static constexpr size_t ANIMATION_MAX = 0x50;
@@ -88,7 +88,7 @@ static void add_animation(const uint8_t* animation, float min[3], float max[3]) 
     }
 }
 
-/// Works out the box round a model's body as FUN_1402fced0 does, but writes nothing to the model: what all the
+/// Works out the box around a model's body as FUN_1402fced0 does, but writes nothing to the model: what all the
 /// animations now playing need, or the one in the model's data if that is no box.
 ///
 /// @param model  The model.
@@ -129,7 +129,7 @@ static bool work_out_body(const uint8_t* model, float min[3], float max[3]) {
     return true;
 }
 
-/// The box round a model's body, in its own space: the one the model keeps while that holds, else worked out here. The
+/// The box around a model's body, in its own space: the one the model keeps while that holds, else worked out here. The
 /// game works it out again only when something asks it to, which for a character left out may be never.
 ///
 /// @param model  The model.

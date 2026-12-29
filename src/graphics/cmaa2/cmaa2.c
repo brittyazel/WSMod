@@ -228,7 +228,7 @@ const WSModFeature wsmod_cmaa2_feature = {
         .enabled_by_default = true,
         .description =
         "# On by default. Smooths jagged edges with Intel's CMAA2 in place of the game's FXAA, and mixes in a part of\n"
-        "# the last frame, so that grass, thin things and all that is far away flicker less as you move.\n"
+        "# the last frame, so that grass, thin things, and all that is far away flicker less as you move.\n"
         "# Keep FXAA on in the game's settings: CMAA2 takes its place, and its level then makes no difference.\n"
         "# While the game runs, creating the file wsmod\\cmaa2_off in the game folder brings FXAA back, to compare\n"
         "# (deleting it turns CMAA2 on again).\n",

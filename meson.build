@@ -40,7 +40,7 @@ add_project_arguments('-DWSMOD_VERSION="@0@"'.format(meson.project_version()), l
 # accidentally public and fails the build
 add_project_arguments('-Wmissing-prototypes', language : 'c')
 
-# src/platform/: the dangerous base. Everything that touches Windows, the game's code or Direct3D 11 lives here,
+# src/platform/: the dangerous base. Everything that touches Windows, the game's code, or Direct3D 11 lives here,
 # as small checked APIs and the shared hooks features register with; general modules at the top, d3d11/ and game/.
 platform_sources = files(
     'src/platform/address_wait.c',
@@ -127,7 +127,7 @@ utils_sources = files(
     'src/utils/version.c'
 )
 
-# src/core/: WSMod's own rules: the feature contract, settings files, command-line chain and mod loader.
+# src/core/: WSMod's own rules: the feature contract, settings files, command-line chain, and mod loader.
 # Built only on utils and the platform API, with no Windows headers; it never names a feature.
 core_sources = files(
     'src/core/command_line.c',
@@ -138,7 +138,7 @@ core_sources = files(
     'src/core/settings_update.c'
 )
 
-# src/features/: individual features (fixes and enhancements), each in its own folder, built on core, platform and utils.
+# src/features/: individual features (fixes and enhancements), each in its own folder, built on core, platform, and utils.
 # Its registry.c is the one place that lists them all.
 feature_sources = files(
     'src/features/registry.c',
@@ -437,5 +437,5 @@ endif
 # --------------------------------------------------------------
 # --------------------------- Tests ----------------------------
 # --------------------------------------------------------------
-# the unit tests, the layering check and the Wine test: see tests/meson.build
+# the unit tests, the layering check, and the Wine test: see tests/meson.build
 subdir('tests')

@@ -13,7 +13,7 @@
 #include "../../core/feature.h"
 
 /// The feature, for the list in registry.c. It starts watching for the trigger file from the game's main thread,
-/// never fails the caller and logs if the watcher cannot start.
+/// never fails the caller, and logs if the watcher cannot start.
 extern const WSModFeature wsmod_stack_dump_feature;
 
 #endif

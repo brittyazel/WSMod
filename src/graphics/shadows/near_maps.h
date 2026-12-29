@@ -1,12 +1,12 @@
 // near_maps - the two shadow maps of what is around the player: what they show, where they lie, when they can be used
 //
-// One shadow map spread over the ground the shadows reach has texels of about 5 cm. Seen from a few metres
+// One shadow map spread over the ground the shadows reach has texels of about 5 cm. Seen from a few meters
 // their steps show, so the filter blurs every edge by more than a texel, and a character's shadow has no crisp outline.
 // So the characters around the player get a map of their own (the character map), 4096 texels over 26 m of ground:
 // about three times as fine as the scenery's.
 //
 // The scenery, and the characters farther off, have the second (the scenery map): as many texels over 80 m of ground,
-// cut off 25 m above the player. Under trees hundreds of metres tall the game's map holds nothing but the trees, and
+// cut off 25 m above the player. Under trees hundreds of meters tall the game's map holds nothing but the trees, and
 // the game gives what stands in their shade no shadow at all (game/scene_view gives it one here): that is where this
 // map is needed.
 //

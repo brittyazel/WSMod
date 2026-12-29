@@ -23,7 +23,7 @@ STAGE=$(mktemp -d); trap 'rm -rf "$STAGE"' EXIT
 NAME="WSMod-$VERSION-win64"
 mkdir "$STAGE/$NAME"
 cp "$BUILD/version.dll" LICENSE THIRD_PARTY_NOTICES.txt README.md "$STAGE/$NAME/"
-# Python's zipfile (no extra tool needed) with sorted entries, a fixed timestamp and fixed permissions,
+# Python's zipfile (no extra tool needed) with sorted entries, a fixed timestamp, and fixed permissions,
 # so the same inputs always give the same zip
 python3 - "$STAGE" "$NAME" "$OUT/$NAME.zip" <<'PY'
 import os, sys, zipfile

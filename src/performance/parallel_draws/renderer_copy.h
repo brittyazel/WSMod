@@ -27,7 +27,7 @@
 //   +0x1c08-+0x2030  state cache      copied; the copy's own from then on. The game's renderer keeps its own cache,
 //                                     which matches the immediate context again after playback (its state is kept).
 //                                     Within it:
-//     +0x1c38, +0x1ca0, +0x1df0       the heads (0x28 bytes) of hash maps of rasterizer, depth-stencil and blend
+//     +0x1c38, +0x1ca0, +0x1df0       the heads (0x28 bytes) of hash maps of rasterizer, depth-stencil, and blend
 //                                     states, shared through the copied pointers: a flush may add to them, so the
 //                                     copy's heads are synced with the original's around one (state_maps,
 //                                     wsmod_renderer_copy_sync_maps)
@@ -66,7 +66,7 @@ typedef struct WSModRendererCopy WSModRendererCopy;
 [[nodiscard]] void* const* wsmod_renderer_copy_replacements();
 
 /// The slots whose calls must never reach a copy, for wsmod_router_create: the renderer's factories (slots 4-25),
-/// which make textures, buffers and shader sets that remember the renderer they were made by (+0x10) and later queue
+/// which make textures, buffers, and shader sets that remember the renderer they were made by (+0x10) and later queue
 /// their loads' work on its list (+0x1aa8), which the game drains on its own renderer only.
 ///
 /// @return A static table of WSMOD_RENDERER_SLOTS entries.

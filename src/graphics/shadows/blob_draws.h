@@ -2,7 +2,7 @@
 //
 // Before shadow maps, games drew a soft dark disc under each character. WildStar still does (FUN_140364970, build
 // 16042, twice a frame at most: it walks the scene's characters, and each blob takes a stencil volume, an occlusion
-// query and a draw). Next to the shadows feature's sharp shadow the disc shows as a smudge around the feet, and all of
+// query, and a draw). Next to the shadows feature's sharp shadow the disc shows as a smudge around the feet, and all of
 // them cost about 0.8 ms of the main thread a frame in a crowd. So while the game renders its sun shadow map the whole
 // walk is left out, as the game does with no character in view. With the game's shadows turned off there is no such
 // map, and the blobs, then the only shadow a character has, are drawn. The file wsmod\skip_blobs_off has them drawn

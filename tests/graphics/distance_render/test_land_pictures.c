@@ -39,7 +39,7 @@ static void test_heights() {
     CHECK(side == 0 && size <= g_square.heights + sizeof g_square.heights / sizeof g_square.heights[0]);
 }
 
-/// The colour of a block's first pixel.
+/// The color of a block's first pixel.
 ///
 /// @param blocks  The blocks.
 /// @param block   Which one.

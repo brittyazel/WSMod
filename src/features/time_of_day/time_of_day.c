@@ -48,7 +48,7 @@ static void use_file() {
         const unsigned minutes = (unsigned)g_seconds / 60;
         wsmod_log("time_of_day: the world's clock stands at %02u:%02u", minutes / 60, minutes % 60);
     } else {
-        wsmod_log("time_of_day: %s", text[0] ? FILE_PATH " not understood (day, night, 22 or 22:30): the clock runs"
+        wsmod_log("time_of_day: %s", text[0] ? FILE_PATH " not understood (day, night, 22, or 22:30): the clock runs"
                                              : "the clock runs");
     }
 }
@@ -103,7 +103,7 @@ const WSModFeature wsmod_time_of_day_feature = {
         .enabled_by_default = false,
         .description =
         "# Off by default. A diagnostic: day or night on demand, to look at the lighting. While the file\n"
-        "# wsmod\\time_of_day.txt is there the world stands at the time in it: day, night, 22 or 22:30; or a day\n"
+        "# wsmod\\time_of_day.txt is there the world stands at the time in it: day, night, 22, or 22:30; or a day\n"
         "# runs from it, 5:00 120 in 120 seconds. Only what you see changes; the server is told nothing.\n",
         .keys = nullptr,
         .apply = apply,

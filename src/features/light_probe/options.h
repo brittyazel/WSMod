@@ -32,8 +32,8 @@ typedef struct {
 
 /// The comment written above the [light_probe] line in a new diagnostics.ini.
 #define WSMOD_LIGHT_PROBE_DESCRIPTION \
-    "# Off by default. A diagnostic: writes to wsmod.log how the game lights the scene: the colour and direction\n" \
-    "# of the sun, the sky's light, lamps, the last colour pass, and how long the graphics card takes for each.\n" \
+    "# Off by default. A diagnostic: writes to wsmod.log how the game lights the scene: the color and direction\n" \
+    "# of the sun, the sky's light, lamps, the last color pass, and how long the graphics card takes for each.\n" \
     "# Changes nothing in the picture; the file wsmod\\light_snapshot has a frame logged at once.\n"
 
 /// The text of the [light_probe] section for a new diagnostics.ini, without the [light_probe] line. It reads back as

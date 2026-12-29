@@ -1,4 +1,4 @@
-// sky_suns.c - changing the suns' colour (see sky_suns.h)
+// sky_suns.c - changing the suns' color (see sky_suns.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -11,7 +11,7 @@
 
 #include <string.h>
 
-/// Looks at each model that is loaded. The game sets every model's colour anew in every frame.
+/// Looks at each model that is loaded. The game sets every model's color anew in every frame.
 WSModSkyFound wsmod_sky_suns_brighten(uint8_t* sky, const float times) {
     WSModSkyFound found = {};
     uint64_t count;
@@ -23,12 +23,12 @@ WSModSkyFound wsmod_sky_suns_brighten(uint8_t* sky, const float times) {
             continue;
         }
         if (thing->kind == WSMOD_SKY_THING_SUN) {
-            float colour[3];
-            memcpy(colour, place + WSMOD_SKY_MODEL_COLOR, sizeof colour);
+            float color[3];
+            memcpy(color, place + WSMOD_SKY_MODEL_COLOR, sizeof color);
             for (size_t k = 0; k < 3; k++) {
-                colour[k] *= times;
+                color[k] *= times;
             }
-            memcpy(place + WSMOD_SKY_MODEL_COLOR, colour, sizeof colour);
+            memcpy(place + WSMOD_SKY_MODEL_COLOR, color, sizeof color);
             found.suns++;
         }
         found.painted = found.painted || thing->kind == WSMOD_SKY_THING_CANOPY;

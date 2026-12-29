@@ -23,7 +23,7 @@ static constexpr uint32_t MAP_CLASS_RVA = 0xb62d20;
 static constexpr size_t MAP_FOLDER = 0x10;
 static constexpr size_t MAP_NAME = 0x218;
 
-/// The world reaches no further than this from its middle, in metres.
+/// The world reaches no further than this from its middle, in meters.
 static constexpr float MOST_M = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
 /// How many squares are handed out in a frame of a loading screen, where nobody sees that it takes longer.
 static constexpr int HURRIED_PUTS = 8;

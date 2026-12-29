@@ -73,7 +73,7 @@ without it:
 | the ground | 0.4 ms, 81.8 | nothing |
 | shadows of things | 0.1 ms, 82.6 of 83.4 | 0.1 ms, 136.1 of 138.0 |
 
-One slow stretch in the second view, over three of the measurements, is left out of the figures for characters, faces
+One slow stretch in the second view, over three of the measurements, is left out of the figures for characters, faces,
 and the ground.
 
 `debug_log_cost` in `diagnostics.ini` logs every 10 seconds how much each part left out.
@@ -94,5 +94,5 @@ What is hidden behind something is [`occlusion_cull`](occlusion-cull.md)'s.
 
 ## Tests
 
-`face_turns`, `ground_memory`, `model_set` and `options` have host tests. `tests/wine/pose_cull` runs all five parts and
-their switches on stand-ins for the game, through call instructions like the game's own.
+`face_turns`, `ground_memory`, `model_set`, and `options` have host tests. `tests/wine/pose_cull` runs all five parts
+and their switches on stand-ins for the game, through call instructions like the game's own.

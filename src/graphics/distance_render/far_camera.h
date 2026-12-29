@@ -15,7 +15,7 @@
 /// Call, while a scene's view is drawn, to learn it.
 ///
 /// @param scene  The scene.
-/// @param out    Receives it: middle, eye, to_clip, axes and view.
+/// @param out    Receives it: middle, eye, to_clip, axes, and view.
 void wsmod_far_camera(const uint8_t* scene, WSModFarConstants* out);
 
 #endif

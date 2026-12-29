@@ -2,7 +2,7 @@
 //
 // A feature that dispatches a compute shader on the game's immediate context in the middle of its frame changes the
 // compute stage the game's next Dispatch expects. This saves what such a pass binds: the shader, and the first few
-// constant buffers (with their offsets), shader resources and unordered-access views, from slot 0. Only those, so it
+// constant buffers (with their offsets), shader resources, and unordered-access views, from slot 0. Only those, so it
 // costs a handful of calls. pass_state does the same for a pixel-shader pass.
 //
 // The unordered-access views are unbound before anything is put back: a resource the pass wrote through one, bound
@@ -55,7 +55,7 @@ void wsmod_d3d11_compute_state_save(ID3D11DeviceContext* context, ID3D11DeviceCo
 ///
 /// @param context   The same context.
 /// @param context1  The same as given to save.
-/// @param state     What save filled; its object pointers are nullptr afterwards.
+/// @param state     What save filled; its object pointers are nullptr afterward.
 void wsmod_d3d11_compute_state_restore(ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
                                        WSModD3D11ComputeState* state);
 

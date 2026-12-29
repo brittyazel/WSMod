@@ -59,7 +59,7 @@
 }
 
 /// Call to check, before reading memory in place, that `size` bytes from `start` are there to read: committed,
-/// readable and not a guard page (bytes the game left next to data it gave us, say). Another thread may still free
+/// readable, and not a guard page (bytes the game left next to data it gave us, say). Another thread may still free
 /// them later; use it for memory that stays.
 ///
 /// @param start  The first byte.

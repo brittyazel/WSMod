@@ -81,7 +81,7 @@ void wsmod_stack_log_all_threads(uint32_t detail_thread_id, WSModFrameVisitor vi
 typedef bool WSModCrashFilter(char* detail, size_t detail_size);
 
 /// Call once, from a feature's apply, to have the first access violation that `filter` claims logged as
-/// "<owner>: access violation at ...", with the thread, the note, the registers that hold a call's arguments and the
+/// "<owner>: access violation at ...", with the thread, the note, the registers that hold a call's arguments, and the
 /// stack. The exception then goes on as it would have: this only logs.
 ///
 /// @param owner   Who watches, for the log (a feature's name; it must live as long as the process).

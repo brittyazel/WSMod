@@ -35,11 +35,11 @@ is an object of WSMod's that has the game job's layout where the game reads a fi
 - **Wait** (4), within the caller's time budget. A thread that waits sleeps on the job's state (`WaitOnAddress`), so a
   job needs no event object of the system's.
 - **Cancel** (13), as the game's (`FUN_1401c71f0`). A function job that still waits passes it on to the job it depends
-  on. An object job that has not begun ends as cancelled; for one that has, its read or making is told.
+  on. An object job that has not begun ends as canceled; for one that has, its read or making is told.
 - Any other slot is one the game was not seen to call. It does nothing, and logs `UNEXPECTED` with the caller, once.
 
 Its state is kept with atomics, and with a flag of its own that is held for a few instructions. It never touches the
-game's lock, queues or lists.
+game's lock, queues, or lists.
 
 One thing had to be added: the game starts a job's work and cancels it under its lock, so a cancel never meets work that
 is still being started. Without the lock it could. A light job marks its work as starting, and a cancel that comes then
@@ -84,11 +84,11 @@ Measured 2026-12-27 with Wine and DXVK on a Ryzen 7 5800X3D (8 cores), on a ride
 | Frames a second, 53 and 52 stretches | 127.5 | 123.9 |
 | The main thread's time to start one load | about 25 µs | about 61 µs, 80 in the city |
 
-Set against its neighbours, a stretch without it took 0.19 ms a frame more (95% range -0.05 to 0.48), and the slowest
+Set against its neighbors, a stretch without it took 0.19 ms a frame more (95% range -0.05 to 0.48), and the slowest
 1% of its frames 0.59 ms more (0.03 to 1.22). So the average gain, about 2%, may still be chance. There were 80 loads a
 second on the ride and about 200 in the city; the bursts of up to 1,400 it was built for did not come up.
 
-"With it" had the starts of the loads on a thread of WSMod's as well. That was taken out afterwards, as it was worth 0.2
+"With it" had the starts of the loads on a thread of WSMod's as well. That was taken out afterward, as it was worth 0.2
 to 0.5% of the main thread's time. The 25 µs were measured without it.
 
 `debug_log_counts` in `diagnostics.ini` logs every ten seconds how many light jobs were made, by step. `debug_check`
@@ -111,13 +111,13 @@ logs any that is older than ten seconds: one that never ended would keep the gam
 | `texture_jobs` | starts the parts |
 | `options` | the settings |
 | `loader_jobs` | the hooks and the off switch |
-| `job_choice` | whether a job is light, the game's or refused |
+| `job_choice` | whether a job is light, the game's, or refused |
 | `light_job` | the light job itself, without anything of Windows |
 | `job_pool` | the threads, and what a light job needs of the system |
 | `job_log` | the lines of `debug_log_counts` and `debug_check` |
 
 `tests/wine/texture_jobs` runs all of it on stand-ins for the texture loader and the job system. `light_job`,
-`job_choice` and `options` have host tests as well.
+`job_choice`, and `options` have host tests as well.
 
 ## The game's side in detail
 

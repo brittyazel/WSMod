@@ -23,8 +23,8 @@ box that reaches the camera.
 1. **The map** (`occlusion_map`). As the game's render for the camera begins (`FUN_14035fc90`), the newest grid that
    has come back is turned into a map for the camera of now.
 2. **The questions.** While the game lists and draws, the boxes it finds in view are held against the map.
-3. **The capture** (`depth_readback`). Once the opaque world is drawn, and before glass, water and light
-   (`game/render_stage`), the depth buffer is copied, shrunk and sent back for a later frame.
+3. **The capture** (`depth_readback`). Once the opaque world is drawn, and before glass, water, and light
+   (`game/render_stage`), the depth buffer is copied, shrunk, and sent back for a later frame.
 
 The grid is one to three frames old when it is used. It is never waited for.
 
@@ -40,12 +40,12 @@ copy takes about 0.03 ms of the graphics card and the shrinking 0.07, at 3440x14
 
 - Each cell's farthest point is put back in front of the camera that drew it, and taken to the camera of now. How that
   goes is worked out once, in double precision, from the two cameras; the cells then go four at a time in floats. The
-  world's coordinates run to thousands of metres and the near plane is at 0.1 m, so floats must not go through them.
+  world's coordinates run to thousands of meters and the near plane is at 0.1 m, so floats must not go through them.
 - A cell of the map keeps the farthest point that lands in it. Where none lands, nothing is hidden.
 - Each cell then takes the farthest of the 3x3 around it, so that a gap or an edge hides nothing beside it.
 - Levels, each half as large as the one before, let a box of any size be looked up in four cells at most.
 
-A box is hidden if its nearest corner is farther than the farthest of its cells by 2% and half a metre. The map takes
+A box is hidden if its nearest corner is farther than the farthest of its cells by 2% and half a meter. The map takes
 0.07 ms of the main thread, and a box about 30 ns.
 
 A grid older than 200 ms, or of another scene, is not used (`grid_age`). The camera's movement is worked out, so only
@@ -92,8 +92,8 @@ turned every 3.5 seconds, five times each, standing still:
 Leaving out buildings, measured by itself: 165.2 to 169.0 FPS facing that wall, nothing measurable facing the crowd, and
 nothing to leave out inside a ship.
 
-`debug_log_counts` in `diagnostics.ini` logs every 10 seconds how much was in view and hidden, how old the depth was and
-what the map took. `debug_count_only` counts and leaves out nothing.
+`debug_log_counts` in `diagnostics.ini` logs every 10 seconds how much was in view and hidden, how old the depth was,
+and what the map took. `debug_count_only` counts and leaves out nothing.
 
 ## What belongs elsewhere
 
@@ -104,9 +104,9 @@ out.
 
 | File | What it does |
 |---|---|
-| `occlusion_cull` | the hooks, the frame, the questions and the log |
+| `occlusion_cull` | the hooks, the frame, the questions, and the log |
 | `scene_depth` | the depth buffer, from the renderer |
-| `depth_readback`, `occlusion_cull.hlsl` | the copy, the shrinking and the way back |
+| `depth_readback`, `occlusion_cull.hlsl` | the copy, the shrinking, and the way back |
 | `grid_age` | how old a grid may be, and the word in the log |
 | `occlusion_map` | the map and the test of a box |
 | `hidden_rooms`, `hidden_characters` | the buildings and the characters |

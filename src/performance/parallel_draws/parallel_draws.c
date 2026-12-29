@@ -40,7 +40,7 @@ static bool is_recording_crash(char* detail, const size_t detail_size) {
 }
 
 /// Reads the settings, checks every part's code, then sets up the renderer's readiness and installs the parts' hooks
-/// as one: the lock around the game's lazy code (game_locks), the state flush, the render queue and the terrain,
+/// as one: the lock around the game's lazy code (game_locks), the state flush, the render queue, and the terrain,
 /// whose loop drives the frame.
 ///
 /// @param settings  The [parallel_draws] section of settings.ini.

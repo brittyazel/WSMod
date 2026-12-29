@@ -138,7 +138,7 @@ static void test_look() {
     static const float places[][3] = {{600.0f, 5.0f, -100.0f}};
     make_file(u"Art\\Structure\\Mill.i3", places, 1);
     CHECK(read(g_size) == 1 && g_last.look == 0);
-    uint32_t changes[7] = {2, 3, 2, 77, 2, 0, 0x620f2fee}; // two: of a colour, whatever that is of, and of the look
+    uint32_t changes[7] = {2, 3, 2, 77, 2, 0, 0x620f2fee}; // two: of a color, whatever that is of, and of the look
     const uint32_t at = (uint32_t)(g_size - g_count + 3) / 4 * 4;
     memcpy(g_file + g_count + 4 + 0x18, &at, sizeof at);
     memcpy(g_file + g_count + at, changes, sizeof changes);

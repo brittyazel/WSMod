@@ -28,7 +28,7 @@ static constexpr uint32_t XYZW = 0xe4; // the swizzle X, Y, Z, W
 // The detail's coordinates are the layer's times the integer matrix (8 -3; 3 8), so the detail is sqrt(73) = 8.54 times
 // finer: at 4x small copies of a texture's own shapes, such as clover leaves, could be made out. The matrix also turns
 // the detail's grid against the layer's, by 20.6 degrees, so the two do not line up, and maps a shift of whole tiles to
-// whole tiles. Each terrain chunk has its own offset in the layer's coordinates, and neighbours differ by whole tiles,
+// whole tiles. Each terrain chunk has its own offset in the layer's coordinates, and neighbors differ by whole tiles,
 // which is why the layer's texture meets at their edges; a turn by any other angle, such as 37 degrees, would make the
 // detail jump there.
 // A normal map's bumps lean along its own axes, so what is read there is turned back by the same angle. Its w holds
@@ -65,9 +65,9 @@ static constexpr size_t SHOW_TOKENS = 21;
 static constexpr size_t TOKENS_PER_READ = SETUP_TOKENS + DETAIL_TOKENS + SHOW_TOKENS;
 
 // ---------------------------------------------------------------------------------------------------------------
-// recognising the shader
+// recognizing the shader
 
-/// Reads one element of a signature chunk (ISGN or OSGN): its name, semantic index, register and mask.
+/// Reads one element of a signature chunk (ISGN or OSGN): its name, semantic index, register, and mask.
 ///
 /// @param chunk  The chunk.
 /// @param i      The element's number, from 0.
@@ -93,7 +93,7 @@ static bool signature_element(const WSModDxbcChunk* chunk, const uint32_t i, con
     return true;
 }
 
-/// Recognises LandPS by its signatures: the inputs it reads and its four render-target outputs.
+/// Recognizes LandPS by its signatures: the inputs it reads and its four render-target outputs.
 bool wsmod_land_patch_is_land(const void* bytecode, const size_t size) {
     WSModDxbcChunk inputs;
     WSModDxbcChunk outputs;
@@ -140,7 +140,7 @@ typedef struct {
 /// Reads an instruction (its nine tokens) as a plain `sample` from a temporary into a temporary.
 ///
 /// @param t    The instruction's tokens.
-/// @param out  Receives the read's registers, mask, coordinate components and its texture and
+/// @param out  Receives the read's registers, mask, coordinate components, and its texture and
 ///             sampler operands (pointers into `t`).
 /// @return false if it is not that form.
 static bool plain_read(const uint32_t t[9], Read* out) {
@@ -166,7 +166,7 @@ static bool plain_read(const uint32_t t[9], Read* out) {
 ///   t2.zw  (g * SCALE, 0): the blurred read's, log2(SCALE) mips coarser
 ///   t2.x   the fade; t2.y not 0 where it is above 0
 ///   t4, t5 the same as t0 and t2, for the second detail
-/// The colour and normal reads of a layer share their coordinates, so the second of a pair reuses all this.
+/// The color and normal reads of a layer share their coordinates, so the second of a pair reuses all this.
 /// At most SETUP_TOKENS tokens.
 ///
 /// @param w   The writer.
@@ -304,11 +304,11 @@ static void write_setup(WSModShaderWriter* w, const Read* r, const uint32_t t0) 
     wsmod_shader_imm4(w, MATRIX_B, MATRIX_A, 0.0f, 0.0f);
 }
 
-/// For `show`: after a colour read, adds green everywhere, the fade as red and the second detail's as blue. SHOW_TOKENS
+/// For `show`: after a color read, adds green everywhere, the fade as red, and the second detail's as blue. SHOW_TOKENS
 /// tokens.
 ///
 /// @param w   The writer.
-/// @param r   The colour read.
+/// @param r   The color read.
 /// @param t0  The first added temporary, as for write_setup.
 static void write_show(WSModShaderWriter* w, const Read* r, const uint32_t t0) {
     const uint32_t t2 = t0 + 2;
@@ -417,7 +417,7 @@ size_t wsmod_land_patch_max_size(const size_t size) {
 ///
 /// @param code    The chunk's code, which need not be aligned.
 /// @param count   How many tokens it has; its own length token must agree.
-/// @param show    Tint the colours (write_show).
+/// @param show    Tint the colors (write_show).
 /// @param w       The writer.
 /// @param reads   Receives how many reads got detail.
 /// @return false if the code is not as expected, `w` is too small, or no read got detail.
@@ -462,8 +462,8 @@ static bool patch_code(const uint8_t* code, const size_t count, const bool show,
             if (first_added == UINT32_MAX || !plain_read(t, &r)) {
                 return false;
             }
-            const bool colour = t[6] < 4;
-            const uint32_t added_mask = (colour ? 0x7u : 0xau) & r.mask; // rgb; or the normal's y and w
+            const bool color = t[6] < 4;
+            const uint32_t added_mask = (color ? 0x7u : 0xau) & r.mask; // rgb; or the normal's y and w
             // some variants read a layer's normal map first for its height alone, to move the ground's coordinates by:
             // detail in its other components would show nowhere
             if (wsmod_shader_used_later(code, count, i + length, r.dest, added_mask)) {
@@ -471,8 +471,8 @@ static bool patch_code(const uint8_t* code, const size_t count, const bool show,
                     write_setup(w, &r, first_added);
                 }
                 wsmod_shader_put_all(w, t, 9); // the game's read, as it was
-                write_detail(w, &r, first_added, added_mask, !colour);
-                if (show && colour) {
+                write_detail(w, &r, first_added, added_mask, !color);
+                if (show && color) {
                     write_show(w, &r, first_added);
                 }
                 setup_valid = r.dest != r.coord;

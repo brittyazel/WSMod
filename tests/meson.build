@@ -1,7 +1,7 @@
 # tests/meson.build - the tests: host unit tests, the layering check, and the Wine integration test
 #
 # Included from the top-level meson.build with subdir('tests'), after the loader and the example mods: it uses their
-# source lists (utils_sources, platform_sources, ...), MinHook and example_mod.
+# source lists (utils_sources, platform_sources, ...), MinHook, and example_mod.
 #
 # SPDX-License-Identifier: MIT
 # Part of WSMod. See the LICENSE file in the repository root.
@@ -347,7 +347,7 @@ test('include/wsmod_api', executable(
      suite : 'host'
 )
 
-# the layering rules: utils, platform and core stay independent of what is built on them; core never includes
+# the layering rules: utils, platform, and core stay independent of what is built on them; core never includes
 # Windows headers or a feature; features stay separate from each other
 test('layering', find_program('bash'),
      args : [files(meson.project_source_root() / 'scripts/check_layering.sh')],
@@ -472,7 +472,7 @@ test_asset_names = executable(
 )
 
 # the test of the numbers foliage writes into the game's code, of its off switch, the densities kept, the plants turned,
-# the grass raised and the plants left out that come out of a wall
+# the grass raised, and the plants left out that come out of a wall
 test_square_limits = executable(
     'test_square_limits', 'wine/square_limits/test_square_limits.c', 'support/check.c',
     files(src / 'graphics/foliage/square_limits.c', src / 'graphics/foliage/kept_sets.c',

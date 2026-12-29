@@ -42,7 +42,7 @@ typedef struct {
 
 /// Call, once made, inside a saved pass state with a blend state bound that writes every channel, at a lighting draw
 /// that reads the hardware depth: the camera is read from the game's b0. It leaves its own constants (b1),
-/// samplers (s0-s2), viewport and target bound, and no textures.
+/// samplers (s0-s2), viewport, and target bound, and no textures.
 ///
 /// @param c           The game's immediate context.
 /// @param fullscreen  What full-screen passes draw with.

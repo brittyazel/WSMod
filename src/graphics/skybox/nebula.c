@@ -44,16 +44,16 @@ static constexpr size_t LOADER_FILE = 0x160;
 static constexpr size_t FILE_BYTES_SLOT = 4;
 static constexpr size_t LOADER_DESC = 0x6c;
 static constexpr size_t LOADER_PICTURES = 0x98;
-/// DXGI_FORMAT_R8G8B8A8_UNORM and its neighbour in sRGB, DXGI_FORMAT_B8G8R8A8_UNORM and its.
+/// DXGI_FORMAT_R8G8B8A8_UNORM and its neighbor in sRGB, DXGI_FORMAT_B8G8R8A8_UNORM and its.
 static const uint32_t FOUR_BYTES[] = {28, 29, 87, 91};
-/// The file: "XFG", then its version, width, height, two more and the mips; and the packed size of each mip.
+/// The file: "XFG", then its version, width, height, two more, and the mips; and the packed size of each mip.
 static constexpr size_t FILE_WIDTH = 0x08;
 static constexpr size_t FILE_SIZES = 0x38;
 static constexpr uint32_t WIDTH = 512;
 static constexpr uint32_t HEIGHT = 256;
 static constexpr uint32_t MIPS = 10;
 /// The packed sizes of the two pictures' three largest: what they are known by.
-static constexpr int COLOURFUL = 1; ///< The second: the green one's haze is out before its sides.
+static constexpr int COLORFUL = 1; ///< The second: the green one's haze is out before its sides.
 static const uint32_t KNOWN[][3] = {{2000, 5360, 15344}, {2144, 5936, 16896}};
 
 /// One picture for Direct3D (D3D11_SUBRESOURCE_DATA).
@@ -63,10 +63,10 @@ typedef struct {
     uint32_t slice;
 } Picture;
 
-static constexpr int COLOUR_REACH = 6; ///< In pixels of half the size.
-static constexpr float COLOUR_SPREAD = 3.0f;
-static constexpr float AS_BRIGHT = 30.0f; ///< Of 255: colours come from pixels about this near in brightness.
-static constexpr float SOFT = 0.12f; ///< The share of each neighbour in the brightness.
+static constexpr int COLOR_REACH = 6; ///< In pixels of half the size.
+static constexpr float COLOR_SPREAD = 3.0f;
+static constexpr float AS_BRIGHT = 30.0f; ///< Of 255: colors come from pixels about this near in brightness.
+static constexpr float SOFT = 0.12f; ///< The share of each neighbor in the brightness.
 
 /// Takes the steps out at the edges of squares of 8, but where the picture itself has as much going on.
 ///
@@ -116,23 +116,23 @@ static void soften(float* values, float* scratch, const size_t width, const size
     memcpy(values, scratch, width * height * sizeof *values);
 }
 
-/// The colour at a pixel of the picture from one of half the size.
+/// The color at a pixel of the picture from one of half the size.
 ///
-/// @param colour  That.
+/// @param color   That.
 /// @param x       The pixel.
 /// @param y       The same.
 /// @param width   The half picture's.
 /// @param height  The same.
 /// @return It.
-static float between(const float* colour, const size_t x, const size_t y, const size_t width, const size_t height) {
+static float between(const float* color, const size_t x, const size_t y, const size_t width, const size_t height) {
     const float across = ((float)x + 0.5f) / 2.0f - 0.5f;
     const float down = ((float)y + 0.5f) / 2.0f - 0.5f;
     const ptrdiff_t left = (ptrdiff_t)floorf(across);
     const ptrdiff_t top = (ptrdiff_t)floorf(down);
     const float right = across - (float)left;
     const float low = down - (float)top;
-    const float* upper = colour + inside(top, height) * width;
-    const float* lower = colour + inside(top + 1, height) * width;
+    const float* upper = color + inside(top, height) * width;
+    const float* lower = color + inside(top + 1, height) * width;
     const size_t a = inside(left, width);
     const size_t b = inside(left + 1, width);
     return (upper[a] * (1.0f - right) + upper[b] * right) * (1.0f - low) +
@@ -147,7 +147,7 @@ static uint8_t byte_of(const float value) {
     return (uint8_t)lroundf(fmaxf(fminf(value, 255.0f), 0.0f));
 }
 
-/// The brightness and what each colour has over it, apart; the colours at half the size, as they were packed.
+/// The brightness and what each color has over it, apart; the colors at half the size, as they were packed.
 bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t height, const size_t pitch) {
     const size_t count = width * height;
     const size_t half_width = width / 2;
@@ -161,8 +161,8 @@ bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t heigh
     float* solid = bright + count;
     float* scratch = solid + count;
     float* half_bright = scratch + count;
-    float* half_colour = half_bright + half_count; // three pictures, one after another
-    float* wide_colour = half_colour + 3 * half_count;
+    float* half_color = half_bright + half_count; // three pictures, one after another
+    float* wide_color = half_color + 3 * half_count;
     for (size_t y = 0; y < height; y++) {
         const uint8_t* row = pixels + y * pitch;
         for (size_t x = 0; x < width; x++) {
@@ -184,22 +184,22 @@ bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t heigh
             }
             half_bright[y * half_width + x] = light;
             for (size_t k = 0; k < 3; k++) {
-                half_colour[k * half_count + y * half_width + x] = sums[k] - light;
+                half_color[k * half_count + y * half_width + x] = sums[k] - light;
             }
         }
     }
-    float near[COLOUR_REACH + 1];
-    for (int i = 0; i <= COLOUR_REACH; i++) {
-        near[i] = expf(-0.5f * (float)(i * i) / (COLOUR_SPREAD * COLOUR_SPREAD));
+    float near[COLOR_REACH + 1];
+    for (int i = 0; i <= COLOR_REACH; i++) {
+        near[i] = expf(-0.5f * (float)(i * i) / (COLOR_SPREAD * COLOR_SPREAD));
     }
     for (size_t y = 0; y < half_height; y++) {
         for (size_t x = 0; x < half_width; x++) {
             const float light = half_bright[y * half_width + x];
             float sums[3] = {};
             float weights = 0.0f;
-            for (int down = -COLOUR_REACH; down <= COLOUR_REACH; down++) {
+            for (int down = -COLOR_REACH; down <= COLOR_REACH; down++) {
                 const size_t row = inside((ptrdiff_t)y + down, half_height) * half_width;
-                for (int across = -COLOUR_REACH; across <= COLOUR_REACH; across++) {
+                for (int across = -COLOR_REACH; across <= COLOR_REACH; across++) {
                     const size_t at = row + inside((ptrdiff_t)x + across, half_width);
                     const float other = (half_bright[at] - light) / AS_BRIGHT;
                     // 1 / (1 + d^2)^2: about a bell, without its cost
@@ -207,12 +207,12 @@ bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t heigh
                     const float weight = near[abs(down)] * near[abs(across)] * alike;
                     weights += weight;
                     for (size_t k = 0; k < 3; k++) {
-                        sums[k] += weight * half_colour[k * half_count + at];
+                        sums[k] += weight * half_color[k * half_count + at];
                     }
                 }
             }
             for (size_t k = 0; k < 3; k++) {
-                wide_colour[k * half_count + y * half_width + x] = sums[k] / weights;
+                wide_color[k * half_count + y * half_width + x] = sums[k] / weights;
             }
         }
     }
@@ -232,7 +232,7 @@ bool wsmod_nebula_smooth(uint8_t* pixels, const size_t width, const size_t heigh
             uint8_t* pixel = row + x * 4;
             for (size_t k = 0; k < 3; k++) {
                 pixel[k] = byte_of(bright[y * width + x] +
-                    between(wide_colour + k * half_count, x, y, half_width, half_height));
+                    between(wide_color + k * half_count, x, y, half_width, half_height));
             }
             pixel[3] = byte_of(solid[y * width + x]);
         }
@@ -382,7 +382,7 @@ static void make_texture_detour(uint8_t* loader, void* job) {
                 wsmod_memory_readable(pictures[i].pixels, pictures[i].pitch * rows);
         }
         if (there && wsmod_nebula_smooth(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch) &&
-            (which != COLOURFUL || wsmod_nebula_fade(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch))) {
+            (which != COLORFUL || wsmod_nebula_fade(pictures[0].pixels, WIDTH, HEIGHT, pictures[0].pitch))) {
             for (size_t i = 1; i < MIPS; i++) {
                 const size_t across = WIDTH >> (i - 1) > 0 ? WIDTH >> (i - 1) : 1;
                 const size_t rows = HEIGHT >> (i - 1) > 0 ? HEIGHT >> (i - 1) : 1;

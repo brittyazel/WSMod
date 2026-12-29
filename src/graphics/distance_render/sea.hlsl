@@ -30,7 +30,7 @@ Texture2D<float> land_depth : register(t18); // of all that is drawn behind the 
 static const float DEEP_M = 3000;
 static const float SAME_DEPTH = 4e-7; // some steps of a depth: so far apart two of the same place can be
 
-// How far along the view the sea is at a pixel, in metres; 0: there is none. The game's viewport starts half a pixel
+// How far along the view the sea is at a pixel, in meters; 0: there is none. The game's viewport starts half a pixel
 // further in, so what it draws at a pixel is what would be half a pixel up and to the left: near the horizon that is
 // more than the 1 in 100 by which OceanPS lets the two differ.
 float sea_along(float4 position) {
@@ -53,8 +53,8 @@ float depth_of(float along) {
 
 // What OceanDepthPS gives.
 struct Distances {
-    float4 water : SV_Target0; // x: how much there is behind the surface, in metres; y: which way the shore is
-    float4 surface : SV_Target1; // x: how far along the view it is, in metres; y: what kind of water
+    float4 water : SV_Target0; // x: how much there is behind the surface, in meters; y: which way the shore is
+    float4 surface : SV_Target1; // x: how far along the view it is, in meters; y: what kind of water
     float depth : SV_Depth;
 };
 
@@ -91,7 +91,7 @@ void sea_hidden_ps(float4 position : SV_Position) {
 struct SurfacePixel {
     float4 position : SV_Position;
     float4 at : TEXCOORD0; // xy: where in a cell, zw: in the world
-    float4 up : TEXCOORD1; // xyz: the world's axes in the camera's space; w: how far along the view it is, in metres
+    float4 up : TEXCOORD1; // xyz: the world's axes in the camera's space; w: how far along the view it is, in meters
     float4 east : TEXCOORD2;
     float4 south : TEXCOORD3;
     float4 seen : TEXCOORD4;

@@ -188,7 +188,7 @@ static DWORD WINAPI pool_loop(void* unused) {
     return 0;
 }
 
-/// Checks the bytes of the function that tells the time left, then finds it, the job system and the waits.
+/// Checks the bytes of the function that tells the time left, then finds it, the job system, and the waits.
 bool wsmod_job_pool_find() {
     if (!wsmod_game_image_matches_pattern(WSMOD_TIME_LEFT_RVA, WSMOD_TIME_LEFT_START)) {
         wsmod_log("texture_jobs: the game's job code is not the build this knows, nothing changed");

@@ -30,21 +30,21 @@ void wsmod_late_squares_add(WSModLateSquares* late, const int32_t column, const 
 
 /// The column, or row, a place is in.
 ///
-/// @param metres  The place, along x or z.
+/// @param meters  The place, along x or z.
 /// @return It.
-static int32_t square_of(const float metres) {
-    return (int32_t)floorf(metres / WSMOD_GROUND_SQUARE_M) + WSMOD_GROUND_MIDDLE;
+static int32_t square_of(const float meters) {
+    return (int32_t)floorf(meters / WSMOD_GROUND_SQUARE_M) + WSMOD_GROUND_MIDDLE;
 }
 
 /// How far a column, or row, is from a place.
 ///
 /// @param number  It.
-/// @param metres  The place, along x or z.
+/// @param meters  The place, along x or z.
 /// @return The distance to its nearer edge, 0 in it.
-static float apart(const int32_t number, const float metres) {
+static float apart(const int32_t number, const float meters) {
     const float first = (float)(number - WSMOD_GROUND_MIDDLE) * WSMOD_GROUND_SQUARE_M;
-    const float before = first - metres;
-    const float behind = metres - (first + WSMOD_GROUND_SQUARE_M);
+    const float before = first - meters;
+    const float behind = meters - (first + WSMOD_GROUND_SQUARE_M);
     return before > 0.0f ? before : behind > 0.0f ? behind : 0.0f;
 }
 

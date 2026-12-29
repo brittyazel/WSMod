@@ -20,7 +20,7 @@ constexpr size_t WSMOD_MODEL_PARENT = 0x4c0;
 /// Its matrix to the world: four rows of four floats, its three axes and then its place. That of a model that is
 /// attached to another is counted from there: a rider's place is 0, 0, 0 (wsmod_model_body finds what has one).
 constexpr size_t WSMOD_MODEL_MATRIX = 0x50;
-/// The place (three floats). A character's box is loose: its middle moves by over a metre while it stands still.
+/// The place (three floats). A character's box is loose: its middle moves by over a meter while it stands still.
 constexpr size_t WSMOD_MODEL_PLACE = WSMOD_MODEL_MATRIX + 3 * 4 * sizeof(float);
 
 /// Where the data has its geometry, and that how many points there are.

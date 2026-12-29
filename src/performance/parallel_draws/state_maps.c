@@ -26,7 +26,7 @@ static constexpr uint32_t STATE_FLUSH_RVA = 0x279030;
 static constexpr uint8_t STATE_FLUSH_BYTES[] = {
         0x48, 0x89, 0x5c, 0x24, 0x18, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8b, 0xec, 0x48,
     };
-/// FUN_140279030: binds the rasterizer, depth-stencil and blend states that `renderer`'s cache says are wanted.
+/// FUN_140279030: binds the rasterizer, depth-stencil, and blend states that `renderer`'s cache says are wanted.
 typedef void StateFlush(uint8_t* renderer);
 // declared through the type, so the compiler checks that the detour matches the function it replaces
 static StateFlush state_flush_detour;

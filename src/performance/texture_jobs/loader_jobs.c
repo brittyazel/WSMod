@@ -272,7 +272,7 @@ static DWORD WINAPI watch_loop(void* unused) {
     return 0;
 }
 
-/// Sets the off switch up, looks at it for the first time and starts its thread.
+/// Sets the off switch up, looks at it for the first time, and starts its thread.
 static void start_switch() {
     if (!wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH)) {
         wsmod_log("texture_jobs: no off switch (the path could not be made)");
@@ -297,7 +297,7 @@ bool wsmod_loader_jobs_known() {
         wsmod_game_image_matches_pattern(LOADER_READ_HEADER_RVA, LOADER_READ_HEADER_START);
 }
 
-/// Works out where the works the hooks know are, starts the switch and hooks all four functions as one.
+/// Works out where the works the hooks know are, starts the switch, and hooks all four functions as one.
 bool wsmod_loader_jobs_install(const bool counting) {
     const uintptr_t base = wsmod_game_image_base();
     g_header_job = base + HEADER_JOB_RVA;

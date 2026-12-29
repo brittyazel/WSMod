@@ -1,6 +1,6 @@
 // text.c - small string helpers
 //
-// Trimming, comment stripping, number reading and case-insensitive comparison.
+// Trimming, comment stripping, number reading, and case-insensitive comparison.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -47,7 +47,7 @@ bool wsmod_text_to_number(const char* text, uint64_t* out) {
     const char* digits = hex ? text + 2 : text;
     const unsigned char first = (unsigned char)digits[0];
     if (hex ? !isxdigit(first) : !isdigit(first)) {
-        return false; // empty, a sign or a space: strtoull would take those
+        return false; // empty, a sign, or a space: strtoull would take those
     }
     char* end = nullptr;
     errno = 0;

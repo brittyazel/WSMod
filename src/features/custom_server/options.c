@@ -24,7 +24,7 @@ static void fail(char* err, const size_t size, const unsigned line, const char* 
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
-/// Checks a host name or address with optional port: letters, digits and . - : _ only. This also keeps
+/// Checks a host name or address with optional port: letters, digits, and . - : _ only. This also keeps
 /// spaces and quotes out, so the value cannot inject extra command-line arguments.
 ///
 /// @param value  The value to check.
@@ -89,7 +89,7 @@ static bool valid_browser_address(const char* value) {
     return valid_address_with(value, "http://") || valid_address_with(value, "https://");
 }
 
-/// Checks a settings folder: 1 to 31 letters, digits and underscores.
+/// Checks a settings folder: 1 to 31 letters, digits, and underscores.
 ///
 /// @param value  The value to check.
 /// @return True if it is acceptable.
@@ -204,11 +204,11 @@ bool wsmod_custom_server_options_read(const WSModIniSection* section, WSModCusto
         return false;
     }
 
-    if (!read_checked(section, "auth", valid_server, "bad auth (letters, digits and . - : _ only)", out->auth, err,
+    if (!read_checked(section, "auth", valid_server, "bad auth (letters, digits, and . - : _ only)", out->auth, err,
                       err_size) ||
-        !read_checked(section, "auth_nc", valid_server_or_empty, "bad auth_nc (letters, digits and . - : _ only)",
+        !read_checked(section, "auth_nc", valid_server_or_empty, "bad auth_nc (letters, digits, and . - : _ only)",
                       out->auth_nc, err, err_size) ||
-        !read_checked(section, "patcher", valid_server_or_empty, "bad patcher (letters, digits and . - : _ only)",
+        !read_checked(section, "patcher", valid_server_or_empty, "bad patcher (letters, digits, and . - : _ only)",
                       out->patcher, err, err_size) ||
         !read_checked(section, "banners", valid_game_address, "bad banners (http://..., none, or empty)", out->banners,
                       err, err_size) ||

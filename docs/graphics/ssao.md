@@ -1,6 +1,6 @@
 # How `ssao` works
 
-`ssao` darkens creases, corners and the ground under things (screen-space ambient occlusion), which the game's lighting
+`ssao` darkens creases, corners, and the ground under things (screen-space ambient occlusion), which the game's lighting
 leaves as bright as open surfaces. The feature works out for every pixel how hidden it is, from the picture's depth, and
 has the game's own lighting take it into account.
 
@@ -10,7 +10,7 @@ It is on by default. `wsmod\ssao_off` turns it off while the game runs. Ideas th
 ## What the game does
 
 - It draws the scene's depth and surfaces into a G-buffer, then lights it: `FillPS` marks a light's volume in the
-  stencil, `LightSunSkyPS` adds the sun and the sky, `LightPS` the lamps. Fog, water, particles and the interface come
+  stencil, `LightSunSkyPS` adds the sun and the sky, `LightPS` the lamps. Fog, water, particles, and the interface come
   after.
 - Grass and shrubs are drawn into the G-buffer after that, and the scene is lit a second time with them, into another
   picture, of which only the plants are laid over the first (`CompositePS`).
@@ -65,7 +65,7 @@ What was changed, and why:
 - **Two normals.** What hides a point must rise above the G-buffer's normal and above that of the geometry, worked out
   from the depth. The first alone has the textures' bumps in it, which made flat ground shade itself in blotches; the
   second alone showed the triangles of round bodies.
-- **It looks 0.6 m around.** A wider look stood a dark cloud round a character's feet and left shrubs flat.
+- **It looks 0.6 m around.** A wider look stood a dark cloud around a character's feet and left shrubs flat.
 - **Grass and shrubs are lighter**, as light comes through leaves, and are looked at over 0.35 m: with more, whole
   blades were as dark as their foot. In their round only they are worked out, as nothing else of it shows. There the
   occlusion takes the place of the alpha instead of being multiplied into it, or plants that had almost faded out would
@@ -82,8 +82,8 @@ Nothing is kept from frame to frame. What was, stayed behind as plants swayed.
 `strength`, 250 by default. That is the look that was chosen in the game: the number is a scale from an earlier version,
 kept so that players' files go on meaning what they did. On a test scene 125 darkened a little over half as much, and
 400, the most, by a third more in light shade and hardly more in dark corners, where no more than a set share is taken.
-How far it looks, how far it reaches and what the direct light gets are fixed: they belong together, and with the values
-of `lighting` and `shadows`.
+How far it looks, how far it reaches, and what the direct light gets are fixed: they belong together, and with the
+values of `lighting` and `shadows`.
 
 ## What it costs
 
@@ -109,6 +109,6 @@ often the occlusion was worked out and used again. `debug_show_ao` shows the occ
 ## Tests
 
 `rounds` and `options` have host tests. `tests/wine/ssao` stands in for the game and the passes, and follows frames step
-by step: when the occlusion is worked out, used again and put in. `tests/wine/lighting_gbuffer` looks at the shared
+by step: when the occlusion is worked out, used again, and put in. `tests/wine/lighting_gbuffer` looks at the shared
 copy.
 The passes themselves, and how the occlusion looks, have no automated test.

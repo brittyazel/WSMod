@@ -40,7 +40,7 @@ static void put_list(const size_t at, const uint64_t count, const uint64_t place
 /// part that is not drawn.
 ///
 /// @param floats  Its places are floats, not 16 bits.
-/// @param colors  Its points have colours and shares.
+/// @param colors  Its points have colors and shares.
 static void make_file(const bool floats, const bool colors) {
     memset(g_file, 0, sizeof g_file);
     g_size = 0;
@@ -127,7 +127,7 @@ static bool named(const uint16_t* name, const uint16_t* text) {
     return memcmp(name, text, 5 * sizeof *text) == 0;
 }
 
-/// Points, triangles, layers and size, with places of both kinds.
+/// Points, triangles, layers, and size, with places of both kinds.
 static void test_shape() {
     for (int floats = 0; floats < 2; floats++) {
         make_file(floats, true);
@@ -152,7 +152,7 @@ static void test_shape() {
     }
 }
 
-/// Points without colours leave the texture as it is, and are all of the first layer.
+/// Points without colors leave the texture as it is, and are all of the first layer.
 static void test_plain() {
     make_file(false, false);
     WSModModelShape shape;
@@ -176,7 +176,7 @@ static void test_shares() {
     CHECK(near(shape.points[3].shares[0], 1.0f, 0.001f) && shape.points[3].shares[2] == 0.0f);
     CHECK(shape.points[0].shares[0] == 1.0f && shape.points[0].shares[1] == 0.0f);
     wsmod_model_shape_free(&shape);
-    const uint8_t clear[4] = {0, 255, 0, 0}; // its colour's last number
+    const uint8_t clear[4] = {0, 255, 0, 0}; // its color's last number
     for (size_t i = 0; i < 4; i++) {
         put(base + i * 28 + 12, clear, sizeof clear);
     }
@@ -224,7 +224,7 @@ static void put_bone(const size_t bone, const int16_t hangs_on, const size_t tra
     put(bone + 0x150, to_it[1], 16);
 }
 
-/// Fastens the model's points to two bones: one turned half round and 10 m to the side, and one on it that is 1 m up
+/// Fastens the model's points to two bones: one turned half around and 10 m to the side, and one on it that is 1 m up
 /// and makes everything twice as large, its points stored 1 m from it. The last point hangs on both.
 ///
 /// @param min  The box in the head.

@@ -36,7 +36,7 @@ static void view_from(const float eye[3], WSModOcclusionMatrix* out) {
 }
 
 /// A perspective projection as Direct3D's PerspectiveFovLH makes it (90 degrees up and down, 2:1 wide), or with its
-/// depth the other way round (1 near, 0 far).
+/// depth the other way around (1 near, 0 far).
 ///
 /// @param reversed  True for the reversed depth.
 /// @param out       Receives the matrix.
@@ -76,7 +76,7 @@ static void multiply(const WSModOcclusionMatrix* first, const WSModOcclusionMatr
 /// The camera at `eye`, its view times projection.
 ///
 /// @param eye       Where the camera is.
-/// @param reversed  Depth the other way round.
+/// @param reversed  Depth the other way around.
 /// @param out       Receives the matrix.
 static void camera_at(const float eye[3], const bool reversed, WSModOcclusionMatrix* out) {
     WSModOcclusionMatrix view;
@@ -86,29 +86,29 @@ static void camera_at(const float eye[3], const bool reversed, WSModOcclusionMat
     multiply(&view, &project, out);
 }
 
-/// The depth-buffer value of a point `metres` in front of the camera.
+/// The depth-buffer value of a point `meters` in front of the camera.
 ///
-/// @param reversed  Depth the other way round.
-/// @param metres    The distance.
+/// @param reversed  Depth the other way around.
+/// @param meters    The distance.
 /// @return The value.
-static float depth_at(const bool reversed, const float metres) {
+static float depth_at(const bool reversed, const float meters) {
     WSModOcclusionMatrix project;
     projection(reversed, &project);
-    return (metres * project.m[2][2] + project.m[3][2]) / metres;
+    return (meters * project.m[2][2] + project.m[3][2]) / meters;
 }
 
-/// A grid seen from `eye`: a wall `metres` ahead over the columns from `first_column` on, the sky elsewhere.
+/// A grid seen from `eye`: a wall `meters` ahead over the columns from `first_column` on, the sky elsewhere.
 ///
 /// @param eye           Where the camera that drew it is.
-/// @param reversed      Depth the other way round.
-/// @param metres        How far ahead the wall is.
+/// @param reversed      Depth the other way around.
+/// @param meters        How far ahead the wall is.
 /// @param first_column  The first column it covers.
 /// @param out           Receives the grid (pointing at g_cells).
 /// @return False if the camera's matrices are unusable.
-static bool wall_grid(const float eye[3], const bool reversed, const float metres, const uint32_t first_column,
+static bool wall_grid(const float eye[3], const bool reversed, const float meters, const uint32_t first_column,
                       WSModOcclusionGrid* out) {
     const float sky = reversed ? 0.0f : 1.0f;
-    const float wall = depth_at(reversed, metres);
+    const float wall = depth_at(reversed, meters);
     for (uint32_t row = 0; row < GRID_HEIGHT; row++) {
         for (uint32_t column = 0; column < GRID_WIDTH; column++) {
             float* pair = &g_cells[(row * GRID_WIDTH + column) * 2];
@@ -149,16 +149,16 @@ static void turned_camera(const float eye[3], const float yaw, WSModOcclusionMat
     multiply(&view, &project, out);
 }
 
-/// Turns a depth-buffer value back into metres by a scale.
+/// Turns a depth-buffer value back into meters by a scale.
 ///
 /// @param scale  The scale.
 /// @param depth  The value.
-/// @return The metres.
-static float metres_of(const WSModOcclusionDepthScale* scale, const float depth) {
+/// @return The meters.
+static float meters_of(const WSModOcclusionDepthScale* scale, const float depth) {
     return (float)(scale->b / ((double)depth - scale->a));
 }
 
-/// The depth scale turns depth-buffer values back into metres, either way round.
+/// The depth scale turns depth-buffer values back into meters, either way around.
 static void test_depth_scale() {
     const float eye[3] = {10.0f, 5.0f, 40.0f};
     for (int reversed = 0; reversed < 2; reversed++) {
@@ -166,17 +166,17 @@ static void test_depth_scale() {
         camera_at(eye, reversed, &camera);
         WSModOcclusionDepthScale scale;
         CHECK(wsmod_occlusion_depth_scale(&camera, &scale));
-        CHECK(near(metres_of(&scale, depth_at(reversed, 50.0f)), 50.0f, 0.05f));
-        CHECK(near(metres_of(&scale, depth_at(reversed, 3.0f)), 3.0f, 0.01f));
-        CHECK(near(scale.far_metres, FAR_PLANE, 1.0f));
+        CHECK(near(meters_of(&scale, depth_at(reversed, 50.0f)), 50.0f, 0.05f));
+        CHECK(near(meters_of(&scale, depth_at(reversed, 3.0f)), 3.0f, 0.01f));
+        CHECK(near(scale.far_meters, FAR_PLANE, 1.0f));
     }
-    // turned, and far from the origin, where floats hold the camera's place to half a millimetre: still within 1%
+    // turned, and far from the origin, where floats hold the camera's place to half a millimeter: still within 1%
     const float far_eye[3] = {4095.07f, -796.19f, -2386.05f};
     WSModOcclusionMatrix turned;
     turned_camera(far_eye, 0.7f, &turned);
     WSModOcclusionDepthScale scale;
     CHECK(wsmod_occlusion_depth_scale(&turned, &scale));
-    CHECK(near(metres_of(&scale, depth_at(false, 50.0f)), 50.0f, 0.5f));
+    CHECK(near(meters_of(&scale, depth_at(false, 50.0f)), 50.0f, 0.5f));
     WSModOcclusionMatrix skewed = turned; // depth that changes to the side is no perspective's
     skewed.m[1][2] += 0.01f;
     CHECK(!wsmod_occlusion_depth_scale(&skewed, &scale));
@@ -187,12 +187,12 @@ static void test_depth_scale() {
     CHECK(!wsmod_occlusion_depth_scale(&turned, &scale));
 }
 
-/// Tests a box `size` across, centred `ahead` metres in front of `eye` and `across` to the right.
+/// Tests a box `size` across, centered `ahead` meters in front of `eye` and `across` to the right.
 ///
 /// @param eye     Where the camera is.
-/// @param across  How far to the right of the camera's centre line.
+/// @param across  How far to the right of the camera's center line.
 /// @param ahead   How far in front.
-/// @param size    The box's width, height and depth.
+/// @param size    The box's width, height, and depth.
 /// @return What the map says.
 static WSModOcclusionResult box(const float eye[3], const float across, const float ahead, const float size) {
     const float min[3] = {eye[0] + across - size / 2, eye[1] - size / 2, eye[2] + ahead - size / 2};
@@ -201,7 +201,7 @@ static WSModOcclusionResult box(const float eye[3], const float across, const fl
 }
 
 /// A wall over the whole screen hides what is behind it, not what is in front; a box at the camera, or off the
-/// screen, is never hidden; the same with depth the other way round.
+/// screen, is never hidden; the same with depth the other way around.
 static void test_wall() {
     const float eye[3] = {500.0f, 30.0f, -200.0f};
     for (int reversed = 0; reversed < 2; reversed++) {
@@ -355,10 +355,10 @@ static void test_fast_matches_plain() {
         float min[3];
         float max[3];
         for (int k = 0; k < 3; k++) {
-            const float centre = eye[k] + (random_share(&state) - 0.5f) * 600.0f;
+            const float center = eye[k] + (random_share(&state) - 0.5f) * 600.0f;
             const float half = 0.1f + random_share(&state) * (random_share(&state) < 0.1f ? 80.0f : 8.0f);
-            min[k] = centre - half;
-            max[k] = centre + half;
+            min[k] = center - half;
+            max[k] = center + half;
         }
         const WSModOcclusionResult plain = plain_answer(&g_map, min, max);
         const WSModOcclusionResult fast = wsmod_occlusion_map_test(&g_map, min, max);
@@ -421,11 +421,11 @@ static void test_partial_cells() {
             cells[i * 2 + 1] = left < gap + GAP && right > gap ? beyond : wall;
         }
         // 50 m away in the middle of the gap, and 4 cells left of it behind the wall
-        const float metres_per_pixel = 2.0f * 50.0f / (1.5f * 1440.0f);
-        const float x = ((float)gap + GAP * 0.5f - PICTURE * 0.5f) * metres_per_pixel;
+        const float meters_per_pixel = 2.0f * 50.0f / (1.5f * 1440.0f);
+        const float x = ((float)gap + GAP * 0.5f - PICTURE * 0.5f) * meters_per_pixel;
         const float gap_min[3] = {x - 0.02f, -0.02f, 50.0f};
         const float gap_max[3] = {x + 0.02f, 0.02f, 50.04f};
-        const float wall_x = x - 4.0f * CELL * metres_per_pixel;
+        const float wall_x = x - 4.0f * CELL * meters_per_pixel;
         const float wall_min[3] = {wall_x - 0.02f, -0.02f, 50.0f};
         const float wall_max[3] = {wall_x + 0.02f, 0.02f, 50.04f};
         for (int step = -40; step <= 40; step++) {
@@ -451,22 +451,22 @@ static void test_partial_cells() {
 /// @param grid    The grid, drawn from the origin.
 /// @param column  The cell's column...
 /// @param row     ...and row.
-/// @param metres  How far ahead its farthest point is.
+/// @param meters  How far ahead its farthest point is.
 /// @param moved   Where the camera is now.
 /// @param cell    Receives the map's cell.
 /// @param ahead   Receives how far ahead of the camera now it is.
 /// @return False if it lands nowhere.
 static bool plain_landing(const WSModOcclusionGrid* grid, const uint32_t column, const uint32_t row,
-                          const double metres, const double moved[3], uint32_t* cell, double* ahead) {
+                          const double meters, const double moved[3], uint32_t* cell, double* ahead) {
     const double across = grid->view_projection.m[0][0];
     const double up = grid->view_projection.m[1][1];
     const double width = grid->picture_width;
     const double height = grid->picture_height;
     const double x = (column + fmin(column + 1.0, width)) / width - 1.0;
     const double y = 1.0 - (row + fmin(row + 1.0, height)) / height;
-    *ahead = metres - moved[2];
-    const double now_x = ((x / across * metres - moved[0]) * across / *ahead + 1.0) * 0.5 * width;
-    const double now_y = (1.0 - (y / up * metres - moved[1]) * up / *ahead) * 0.5 * height;
+    *ahead = meters - moved[2];
+    const double now_x = ((x / across * meters - moved[0]) * across / *ahead + 1.0) * 0.5 * width;
+    const double now_y = (1.0 - (y / up * meters - moved[1]) * up / *ahead) * 0.5 * height;
     if (!(*ahead > 0.1) || !(now_x >= 0.0 && now_x < width && now_y >= 0.0 && now_y < height)) {
         return false;
     }
@@ -477,7 +477,7 @@ static bool plain_landing(const WSModOcclusionGrid* grid, const uint32_t column,
 /// At 2560x1440 (183 by 103 cells of 14 pixels, neither a multiple of four, the last ones reaching past the picture)
 /// the map is what the plain way makes of the grid: each cell of the first level the farthest of what landed in the 3x3
 /// around it, open if nothing landed in one of them, and each cell of the next levels the farthest of the ones it
-/// covers. With things near and far side by side, the sky here and there, depth either way round, and the camera still
+/// covers. With things near and far side by side, the sky here and there, depth either way around, and the camera still
 /// and moved.
 static void test_matches_plain_map() {
     enum { WIDTH = 183, HEIGHT = 103 };
@@ -503,14 +503,14 @@ static void test_matches_plain_map() {
         }
         for (uint32_t i = 0; i < WIDTH * HEIGHT; i++) {
             const bool sky = random_share(&state) < 0.03f;
-            const float metres = 2.0f + 40.0f * random_share(&state);
-            const float far_end = sky ? (reversed ? 0.0f : 1.0f) : depth_at(reversed, metres);
-            const float near_end = depth_at(reversed, metres * 0.7f);
+            const float meters = 2.0f + 40.0f * random_share(&state);
+            const float far_end = sky ? (reversed ? 0.0f : 1.0f) : depth_at(reversed, meters);
+            const float near_end = depth_at(reversed, meters * 0.7f);
             cells[i * 2] = fminf(near_end, far_end);
             cells[i * 2 + 1] = fmaxf(near_end, far_end);
             uint32_t cell;
             double ahead;
-            if (!sky && plain_landing(&grid, i % WIDTH, i / WIDTH, metres, moved, &cell, &ahead)) {
+            if (!sky && plain_landing(&grid, i % WIDTH, i / WIDTH, meters, moved, &cell, &ahead)) {
                 plain[cell] = fmax(plain[cell], ahead);
             }
         }

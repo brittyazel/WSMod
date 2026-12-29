@@ -5,7 +5,7 @@
 
 #include "view_array.h"
 
-/// Reads the count before the array's address: a thread lengthening the array writes them the other way round, so a
+/// Reads the count before the array's address: a thread lengthening the array writes them the other way around, so a
 /// count that covers `mip` comes with the array that has it.
 bool wsmod_view_array_made(const WSModViewArray* array, const uint32_t mip) {
     const uint64_t count = __atomic_load_n(&array->count, __ATOMIC_ACQUIRE);

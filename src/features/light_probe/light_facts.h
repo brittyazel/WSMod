@@ -1,7 +1,7 @@
 // light_facts - what a lighting draw is, and what its constants say about the light
 //
 // The game's sun and sky shader (LightSunSkyPS) has the sun and the sky in its second constant buffer, in the camera's
-// space: rows 0-6 the sky's light as nine spherical-harmonic terms a colour, 7 the way to the sun, 8 the sun's colour
+// space: rows 0-6 the sky's light as nine spherical-harmonic terms a color, 7 the way to the sun, 8 the sun's color
 // (and in .w how far its shadows are lifted), 9 its highlight's. From these this works out how strong the two are next
 // to each other. Pure C (host-testable).
 //
@@ -44,7 +44,7 @@ typedef struct {
 
 /// The sun and the sky. Brightnesses are as the eye sees them (platform/game/shading), of the game's numbers.
 typedef struct {
-    float sun[3]; ///< The sun's colour.
+    float sun[3]; ///< The sun's color.
     float sun_brightness;
     float shadow_lift; ///< 0: full shadows; 1: none.
     float to_sun[3]; ///< The way to it in the camera's space (x right, y up, z back).

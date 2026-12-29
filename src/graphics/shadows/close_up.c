@@ -1,4 +1,4 @@
-// close_up.c - the close-up's place, matrix and lookup (see close_up.h)
+// close_up.c - the close-up's place, matrix, and lookup (see close_up.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -8,7 +8,7 @@
 #include <math.h>
 #include <stddef.h>
 
-/// The heights a close-up's texels are laid out from: every so many metres.
+/// The heights a close-up's texels are laid out from: every so many meters.
 static constexpr float STILL_STEP_M = 8.0f;
 
 /// How much the light may have turned between two matrices, and their scale changed, as a share: a sun that crosses the
@@ -40,7 +40,7 @@ bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const fl
                           const float below_m, const unsigned texels, WSModCloseUp* close_up) {
     const bool no_perspective = to_clip[0][3] == 0.0f && to_clip[1][3] == 0.0f && to_clip[2][3] == 0.0f &&
         fabsf(to_clip[3][3] - 1.0f) < 1e-3f;
-    // clip units a metre across the ground (x and z in the world; y is up), and a metre along the depth
+    // clip units a meter across the ground (x and z in the world; y is up), and a meter along the depth
     const double across = fmax(hypot((double)to_clip[0][0], (double)to_clip[2][0]),
                                hypot((double)to_clip[0][1], (double)to_clip[2][1]));
     const double deep = sqrt((double)to_clip[0][2] * (double)to_clip[0][2] +
@@ -52,18 +52,18 @@ bool wsmod_close_up_place(const float to_clip[4][4], const float at[3], const fl
     }
     close_up->scale = 2.0 / ((double)size_m * across);
     const double texel = 2.0 / (double)texels / close_up->scale;
-    // the texels lie as from a point near the player's height: from the world's origin, a kilometre above, they slid
+    // the texels lie as from a point near the player's height: from the world's origin, a kilometer above, they slid
     // over the ground as the light turned
     const float still[3] = {0.0f, roundf(at[1] / STILL_STEP_M) * STILL_STEP_M, 0.0f};
     for (int axis = 0; axis < 2; axis++) {
         const double origin = clip_of(to_clip, still, axis);
-        close_up->centre[axis] = origin + round((clip_of(to_clip, at, axis) - origin) / texel) * texel;
+        close_up->center[axis] = origin + round((clip_of(to_clip, at, axis) - origin) / texel) * texel;
     }
     // the depths from above_m above the point to below_m below it become 0 to 1
     const double range_m = (double)above_m + (double)below_m;
     close_up->depth_scale = 1.0 / (range_m * deep);
     close_up->depth_move = (double)above_m / range_m - clip_of(to_clip, at, 2) * close_up->depth_scale;
-    return isfinite(close_up->scale) && isfinite(close_up->centre[0]) && isfinite(close_up->centre[1]) &&
+    return isfinite(close_up->scale) && isfinite(close_up->center[0]) && isfinite(close_up->center[1]) &&
         isfinite(close_up->depth_scale) && isfinite(close_up->depth_move);
 }
 
@@ -84,7 +84,7 @@ WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_
             half += fabs((double)to_clip[i][axis]) * (double)(max[i] - min[i]) * 0.5;
         }
         half *= close_up->scale;
-        const double away = fabs((clip_of(to_clip, middle, axis) - close_up->centre[axis]) * close_up->scale);
+        const double away = fabs((clip_of(to_clip, middle, axis) - close_up->center[axis]) * close_up->scale);
         if (away - half >= 1.0) {
             return WSMOD_CLOSE_UP_OUTSIDE;
         }
@@ -93,12 +93,12 @@ WSModCloseUpFit wsmod_close_up_fit(const WSModCloseUp* close_up, const float to_
     return inside ? WSMOD_CLOSE_UP_INSIDE : WSMOD_CLOSE_UP_OVERLAPS;
 }
 
-/// Each row's x, y and depth, moved by its share of w.
+/// Each row's x, y, and depth, moved by its share of w.
 void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]) {
     for (int row = 0; row < 4; row++) {
         const double w = (double)matrix[row][3];
         for (int axis = 0; axis < 2; axis++) {
-            matrix[row][axis] = (float)(((double)matrix[row][axis] - close_up->centre[axis] * w) * close_up->scale);
+            matrix[row][axis] = (float)(((double)matrix[row][axis] - close_up->center[axis] * w) * close_up->scale);
         }
         matrix[row][2] = (float)((double)matrix[row][2] * close_up->depth_scale + close_up->depth_move * w);
     }
@@ -122,7 +122,7 @@ static bool relate(const float from[4][4], const float to[4][4], const float at[
         const double value = (double)to[row][column];
         whole += value * value;
         if (row == height && column < 2) {
-            continue; // the scale is that across the ground: what a metre of height does goes by where the light is
+            continue; // the scale is that across the ground: what a meter of height does goes by where the light is
         }
         both += (double)from[row][column] * value;
         squared += value * value;
@@ -153,7 +153,7 @@ bool wsmod_close_up_rebase(WSModCloseUp* close_up, const float from[4][4], const
         return false;
     }
     for (int axis = 0; axis < 2; axis++) {
-        close_up->centre[axis] = (close_up->centre[axis] - move[axis]) / scale[axis];
+        close_up->center[axis] = (close_up->center[axis] - move[axis]) / scale[axis];
     }
     close_up->scale *= scale[0];
     close_up->depth_move += move[2] * close_up->depth_scale;
@@ -166,8 +166,8 @@ void wsmod_close_up_lookup(const WSModCloseUp* close_up, const float drawn_at[2]
     const double middle_u = 0.5 + (double)drawn_at[0]; // where the game's lookup has its map's middle
     const double middle_v = 0.5 + (double)drawn_at[1];
     window[0] = (float)close_up->scale;
-    window[1] = (float)(0.5 - close_up->scale * (middle_u + 0.5 * close_up->centre[0]));
-    window[2] = (float)(0.5 - close_up->scale * (middle_v - 0.5 * close_up->centre[1]));
+    window[1] = (float)(0.5 - close_up->scale * (middle_u + 0.5 * close_up->center[0]));
+    window[2] = (float)(0.5 - close_up->scale * (middle_v - 0.5 * close_up->center[1]));
     window[3] = 0.0f;
     depth[0] = (float)close_up->depth_scale;
     depth[1] = (float)close_up->depth_move;

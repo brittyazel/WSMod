@@ -109,7 +109,7 @@ static HRESULT make_drawn() {
     return hr;
 }
 
-/// Makes the shaders, the buffer of constants and the states.
+/// Makes the shaders, the buffer of constants, and the states.
 ///
 /// @return What Direct3D returned.
 static HRESULT make_objects() {

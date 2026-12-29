@@ -1,4 +1,4 @@
-// near_maps.c - the maps' textures, their places and whether they are used (see near_maps.h)
+// near_maps.c - the maps' textures, their places, and whether they are used (see near_maps.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -23,7 +23,7 @@ static constexpr WSModNearMapKind CHARACTERS = {
         .flattened = true, .depth_bias = 3,
     };
 /// The scenery around the player, and the characters farther off than the other map. What is more than above_m over the
-/// player is cut away: under a tree's canopy hundreds of metres up, in the sun's way, the game's map holds nothing but
+/// player is cut away: under a tree's canopy hundreds of meters up, in the sun's way, the game's map holds nothing but
 /// the canopy, and nothing below it had a shadow.
 /// The cut stays at its height while the player jumps: a branch that came into the map with each jump hid what is below
 /// it, whose shadow went away in a hard line.
@@ -78,7 +78,7 @@ void wsmod_near_maps_device_lost() {
     g_device = nullptr;
 }
 
-/// Makes a map: its depth texture, depth target and view.
+/// Makes a map: its depth texture, depth target, and view.
 ///
 /// @param map  The map.
 /// @return False if one of them could not be made; what was is left for release_map.

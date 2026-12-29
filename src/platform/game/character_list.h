@@ -19,14 +19,14 @@ constexpr size_t WSMOD_CHARACTER_LIST = 0x14a8;
 constexpr size_t WSMOD_CHARACTER_MODEL = 0x20;
 constexpr size_t WSMOD_CHARACTER_NEXT = 0x448;
 
-/// What to allow round a character's body where it is a matter of leaving it out, in metres: for what it holds or
+/// What to allow around a character's body where it is a matter of leaving it out, in meters: for what it holds or
 /// rides, and for how far it moves before that is noticed.
 constexpr float WSMOD_CHARACTER_REACH_M = 2.5f;
 
 /// Call to learn how much room a character takes in the world: the one box every feature goes by.
 ///
 /// The box the scene keeps for it (+0x100) has room for all its animations, 20 m across for a man of 2 m, so it says
-/// hidden, out of view or near too seldom. The box is the one round its model's body in the animations it plays now,
+/// hidden, out of view, or near too seldom. The box is the one round its model's body in the animations it plays now,
 /// made larger by a margin, and no larger than the scene's; or the scene's where the model has none (all 0: small
 /// things, whose scene box is close enough). The model keeps that box (+0x610 and +0x620), but the game brings it up to
 /// date only when something asks for it: one an animation was started after (+0x630 is 0) is worked out here, and the

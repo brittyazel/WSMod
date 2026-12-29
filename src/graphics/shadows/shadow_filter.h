@@ -50,7 +50,7 @@ void wsmod_shadow_filter_device_made(ID3D11Device* device, ID3D11DeviceContext1*
                                      float ambient_in_shade, float distance_m);
 
 /// At a lighting draw that reads the map: if it reads the hardware depth and lights the whole target, works the shadow
-/// out (as needed), puts it into the G-buffer's copy and gives the draw that (d3d11/lighting_gbuffer).
+/// out (as needed), puts it into the G-buffer's copy, and gives the draw that (d3d11/lighting_gbuffer).
 ///
 /// @param c     The immediate context, at the lighting draw.
 /// @param maps  The maps of what is around the player.

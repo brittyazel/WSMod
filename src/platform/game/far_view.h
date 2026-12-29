@@ -1,7 +1,7 @@
 // far_view - lets features draw on the land behind the view distance
 //
 // One feature draws that land, late in the frame, over the finished light of the world. Right after, with its state
-// still bound, it lets whoever wants to draw there too: they need its depth, the light and the haze, which
+// still bound, it lets whoever wants to draw there too: they need its depth, the light, and the haze, which
 // far_view.hlsl reads. Only on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
@@ -35,7 +35,7 @@ typedef struct {
 /// The registers of far_view.hlsl, which none of the game's shaders use. Those from WSMOD_FAR_FREE_TEXTURES on are for
 /// who draws there.
 constexpr UINT WSMOD_FAR_CONSTANTS_SLOT = 11;
-constexpr UINT WSMOD_FAR_SAMPLERS_SLOT = 14; ///< Two, which wrap round: one anisotropic, one smooth.
+constexpr UINT WSMOD_FAR_SAMPLERS_SLOT = 14; ///< Two, which wrap around: one anisotropic, one smooth.
 constexpr UINT WSMOD_FAR_DEPTH_SLOT = 25; ///< The detailed world's.
 constexpr UINT WSMOD_FAR_SKY_SLOT = 26;
 constexpr UINT WSMOD_FAR_FREE_TEXTURES = 27;
@@ -52,7 +52,7 @@ typedef struct {
     ID3D11BlendState* nothing; ///< Leaves the light as it is, to write depths alone.
 } WSModFarView;
 
-/// Draws there. The shaders, the index buffer, the depth state and textures from WSMOD_FAR_FREE_TEXTURES on can be
+/// Draws there. The shaders, the index buffer, the depth state, and textures from WSMOD_FAR_FREE_TEXTURES on can be
 /// changed; everything else is to be left as it is, and `over` bound again.
 ///
 /// @param view  What there is.

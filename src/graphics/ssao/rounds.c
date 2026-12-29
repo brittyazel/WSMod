@@ -8,8 +8,8 @@
 #include <math.h>
 #include <string.h>
 
-/// Whether a round with this draw's target, viewport and depth lights the scene: a target at least
-/// WSMOD_ROUND_MIN_TARGET each way, a viewport that covers it, a depth buffer in t3 and a shader that reads it (whose
+/// Whether a round with this draw's target, viewport, and depth lights the scene: a target at least
+/// WSMOD_ROUND_MIN_TARGET each way, a viewport that covers it, a depth buffer in t3, and a shader that reads it (whose
 /// cb0 then holds the camera, which the occlusion is worked out with).
 ///
 /// @param draw  The round's deciding draw.

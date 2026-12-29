@@ -305,7 +305,7 @@ static HRESULT make_device(ID3D11Device** device) {
                   device ? &context : nullptr);
 }
 
-/// Draws, binds targets and makes a shader and a texture on a device, each once.
+/// Draws, binds targets, and makes a shader and a texture on a device, each once.
 ///
 /// @param device  The device.
 static void use(ID3D11Device* device) {

@@ -17,7 +17,7 @@
 #include <windows.h>
 #include <d3d11.h>
 
-/// A fence: zero-initialised, it holds no query yet.
+/// A fence: zero-initialized, it holds no query yet.
 typedef struct {
     ID3D11Query* query; ///< The event query, made on first use; nullptr if it could not be made.
     bool tried; ///< Making the query was tried.

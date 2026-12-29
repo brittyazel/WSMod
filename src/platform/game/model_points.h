@@ -28,7 +28,7 @@ typedef void WSModModelPointsChange(const WSModModelPoints* points);
 ///
 /// @param name    The file's name or a part of it, in lower case; kept, not copied.
 /// @param change  What to do.
-/// @return False if the game's code is not known, the hook cannot be installed or there are too many. The reason is in
+/// @return False if the game's code is not known, the hook cannot be installed, or there are too many. The reason is in
 ///         the log.
 [[nodiscard]] bool wsmod_model_points_change(const char* name, WSModModelPointsChange* change);
 

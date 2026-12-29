@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/// Along how many steps of each side a triangle's colour is looked up if it is as large as those of the simple shape
+/// Along how many steps of each side a triangle's color is looked up if it is as large as those of the simple shape
 /// are on average; smaller ones in fewer, as many of them become one, and in so many at least.
 static constexpr float COLOR_STEPS = 12.0f;
 static constexpr float LEAST_COLOR_STEPS = 3.0f;
@@ -264,7 +264,7 @@ static void consider(Work* work, const int32_t from, const int32_t into) {
     }
 }
 
-/// Looks a colour up in the textures of a part, mixed as its points say.
+/// Looks a color up in the textures of a part, mixed as its points say.
 ///
 /// @param textures  The part's.
 /// @param side      How many pixels each has in each direction.
@@ -284,7 +284,7 @@ static void look_up(WSModPartTextures textures, const uint32_t side, const float
     }
 }
 
-/// Gives a triangle's colours to its points, each the more the nearer it is.
+/// Gives a triangle's colors to its points, each the more the nearer it is.
 ///
 /// @param work      The work.
 /// @param corners   Which points they are.
@@ -385,7 +385,7 @@ static int32_t join_points(const WSModModelShape* shape, Point* points, int32_t*
 ///
 /// @param work     The work.
 /// @param corners  The points.
-/// @param turned   Receives whether it goes round the other way.
+/// @param turned   Receives whether it goes around the other way.
 /// @return Its number, or NONE.
 static int32_t find_same(const Work* work, const int32_t corners[3], bool* turned) {
     for (int32_t at = work->points[corners[0]].first; at != NONE; at = work->next[at]) {
@@ -415,11 +415,11 @@ static double whole_surface(const WSModModelShape* shape) {
     return whole;
 }
 
-/// Takes the model's triangles over, with their planes and colours.
+/// Takes the model's triangles over, with their planes and colors.
 ///
 /// @param work      The work; its points are there.
 /// @param shape     The model's shape.
-/// @param textures  Its textures, or nullptr: no colours are taken.
+/// @param textures  Its textures, or nullptr: no colors are taken.
 /// @param side      Their size.
 /// @param most      How many triangles are to be left.
 /// @param same      Which point each of the model's is.
@@ -664,7 +664,7 @@ static bool has_surface(const Work* work) {
 /// Makes room for the work, and begins it.
 ///
 /// @param shape     The model's shape.
-/// @param textures  Its textures, or nullptr: no colours are worked out.
+/// @param textures  Its textures, or nullptr: no colors are worked out.
 /// @param side      Their size.
 /// @param parts     In how many simple shapes it is to have room; without textures it does not matter.
 /// @param work      Receives it. Give it to end_work.
@@ -734,7 +734,7 @@ bool wsmod_simple_shape_make(const WSModModelShape* shape, WSModPartTextures* te
     return made;
 }
 
-/// By trying: on the way to the few it comes by the many. Where it goes does not depend on its colours.
+/// By trying: on the way to the few it comes by the many. Where it goes does not depend on its colors.
 size_t wsmod_simple_shape_fewest(const WSModModelShape* shape, const size_t few, const size_t many) {
     Work work;
     size_t fewest = 0;

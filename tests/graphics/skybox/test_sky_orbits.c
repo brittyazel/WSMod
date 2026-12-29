@@ -138,7 +138,7 @@ bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) 
     return true;
 }
 
-// a sky, its file and its models: a small sun, the main one, a glare, a moon, its ring, a planet, the
+// a sky, its file, and its models: a small sun, the main one, a glare, a moon, its ring, a planet, the
 // ring's other layer, ..., the sun's own glare, and what goes with the planet and the moon
 enum {
     SMALL, MAIN, GLARE, MOON, RING, PLANET, AROUND, INNER, NEBULA, GREEN, STARS, SUN_GLARE, GLOW, FLAMES, MODELS
@@ -210,7 +210,7 @@ static bool has_files_layers() {
     return all;
 }
 
-/// The game works the sky out, with the watcher round it: the angles are its own again.
+/// The game works the sky out, with the watcher around it: the angles are its own again.
 static void work_out() {
     static const float games[MODELS][2] = {
             {56.0f, 70.0f}, {20.0f, 53.0f}, {65.0f, 53.0f}, {29.0f, 132.0f}, {29.0f, 132.0f}, {54.0f, 165.0f},
@@ -310,8 +310,8 @@ int main() {
         CHECK(stands(MOON, to_moon) && to_moon[1] < 0.0f);
         CHECK(stands(PLANET, to_planet));
     }
-    // the ring goes round with the moon, whatever matrix the game makes of its angles, and its picture stays still: the
-    // first of the two was asked for twice
+    // the ring goes around with the moon, whatever matrix the game makes of its angles, and its picture stays still:
+    // the first of the two was asked for twice
     CHECK(g_stopped == 3);
     static const float games_matrix[16] = {1.0f};
     for (int hour = 0; hour < 24; hour++) {
@@ -322,7 +322,7 @@ int main() {
         wsmod_orbit_band(WSMOD_ORBIT_MOON, (float)hour, axis, 0.4f, wanted);
         g_set_matrix(g_models[RING], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
-        wsmod_orbit_band(WSMOD_ORBIT_MOON, (float)hour + 12.0f, axis, 0.4f, wanted); // half round from it
+        wsmod_orbit_band(WSMOD_ORBIT_MOON, (float)hour + 12.0f, axis, 0.4f, wanted); // half around from it
         g_set_matrix(g_models[AROUND], games_matrix);
         CHECK(memcmp(g_given, wanted, sizeof wanted) == 0);
         const float from_midnight = (float)(hour < 12 ? hour : hour - 24) * 15.0f;
@@ -547,7 +547,7 @@ int main() {
     CHECK(memcmp(g_given, games_matrix, sizeof games_matrix) == 0); // and its ring is the game's again
     work_out();
     CHECK(!stands(MOON, to_moon) && !wsmod_sky_orbits_shown() && has_files_layers());
-    // a sky that another covers does not count, though it goes round; nor does any once stopped, when a model that
+    // a sky that another covers does not count, though it goes around; nor does any once stopped, when a model that
     // comes to be where the ring was has the matrix the game gives it
     call_it(SMALL, NAMES[SMALL]);
     call_it(MAIN, NAMES[MAIN]);

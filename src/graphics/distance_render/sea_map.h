@@ -36,7 +36,7 @@ typedef struct {
 /// @param out     Receives them.
 void wsmod_sea_square(const WSModLandGround* ground, WSModSeaSquare* out);
 
-/// What is known of the sea. Zero-initialised: nothing, and there is none.
+/// What is known of the sea. Zero-initialized: nothing, and there is none.
 typedef struct {
     struct {
         bool there;
@@ -65,7 +65,7 @@ void wsmod_sea_map_clear(WSModSeaMap* map, size_t place);
 /// Call before `middle` and `around` are read, with where the player is.
 ///
 /// @param map  The map.
-/// @param x    The player, in metres to the east.
+/// @param x    The player, in meters to the east.
 /// @param z    And to the south.
 /// @return True if they are not what they were at the last call.
 bool wsmod_sea_map_settle(WSModSeaMap* map, float x, float z);
@@ -91,7 +91,7 @@ typedef uint8_t WSModSeaShares[WSMOD_SEA_CELLS_ACROSS][WSMOD_SEA_CELLS_ACROSS][4
 /// @param out    Receives them. Without any waves around all is the fourth.
 void wsmod_sea_shares(const WSModSeaMap* map, const uint32_t kinds[WSMOD_CELL_WAVES], WSModSeaShares out);
 
-/// How the sea is seen. Distances are in metres.
+/// How the sea is seen. Distances are in meters.
 typedef struct {
     float middle[3]; ///< What distances are measured from, in the world: the player.
     float to_clip[4][4]; ///< From a place relative to it to the screen (far_camera).

@@ -35,8 +35,8 @@ typedef struct WSModD3D11Readback WSModD3D11Readback;
 /// @return The readback, or nullptr if a buffer could not be made.
 [[nodiscard]] WSModD3D11Readback* wsmod_d3d11_readback_create_buffers(ID3D11Device* device, UINT bytes, size_t slots);
 
-/// Call to make a readback whose slots are staging textures like `desc` (its usage, bind, CPU access and misc flags are
-/// set for a staging texture the CPU reads).
+/// Call to make a readback whose slots are staging textures like `desc` (its usage, bind, CPU access, and misc flags
+/// are set for a staging texture the CPU reads).
 ///
 /// @param device  The device.
 /// @param desc    The texture copied from, or one like it.

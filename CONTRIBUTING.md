@@ -5,10 +5,10 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
 ## Code standards
 - **Clean, modular, small.** One job per module, in four layers, with tools kept apart from what is done with
   them. `src/utils/` holds small generic helpers that depend on nothing else in the project. `src/platform/` is
-  the dangerous base: everything that touches Windows, the game's code or Direct3D 11, including the shared hooks
+  the dangerous base: everything that touches Windows, the game's code, or Direct3D 11, including the shared hooks
   features register with instead of hooking the same function each. `src/core/` is WSMod's own rules, built on
   those without touching Windows: the feature contract and settings files, the command-line chain, the mod loader.
-  `src/features/<name>/`, `src/fixes/<name>/`, `src/performance/<name>/` and
+  `src/features/<name>/`, `src/fixes/<name>/`, `src/performance/<name>/`, and
   `src/graphics/<name>/` are one feature (a fix or an enhancement) per folder, built on the layers below.
   `src/startup.c` orders them all at startup. A feature is never implemented inside the core or platform, the core never names a feature, and features never include each other. Core code never calls Windows
   itself; a feature may include Windows headers to write the detour for a system API. Anything in `src/utils/`
@@ -41,18 +41,18 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
   Functions are documented with Doxygen `///` comments, so IDEs such as CLion show them on hover.
   **Every function has one or the other of these, with no exceptions** (static helpers, hook detours,
   callbacks, test functions, `main`, examples, HLSL functions):
-  - **A full block**: a description, then a `///` blank line, `@param` for every parameter and `@return`
+  - **A full block**: a description, then a `///` blank line, `@param` for every parameter, and `@return`
     when it returns a value. A function that takes nothing and returns nothing needs only the description.
   - **A streamlined comment**: only for a function whose full block is already on its declaration in a
     header. Its definition gets a short description of what it does, with no `@param` or `@return`.
   Where each goes:
   - A public function's full block is on its declaration in the header, and the description says
-    **how to use it**: when to call it, what to pass, what to check afterwards. Write it for the caller.
+    **how to use it**: when to call it, what to pass, what to check afterward. Write it for the caller.
   - Its definition in the `.c` has the streamlined comment saying **what it does**, directly above the
     function. Write it for whoever maintains the code.
   - Any other function (a `static` one, a detour declared through its type, a test, `main`, a shader
     function) gets the full block above its definition, describing what it does.
-  - Python functions get a docstring saying what they do, their arguments and what they return; shell
+  - Python functions get a docstring saying what they do, their arguments, and what they return; shell
     functions a `#` comment above them saying what they do and their arguments.
   - Notes about *how* the code works go inside the body as plain `//` comments, so the doc block stays
     attached to the function.
@@ -85,13 +85,13 @@ stand-in program, **not the game**. The example mod hooks the function whose RVA
 `WSMOD_TRACE_RVA`.
 
 Add a unit test for any new module in `src/utils/` or any core or feature module that does not call into `src/platform/`, and a check to
-`tests/wine/run_wine_test.sh` for any behaviour that needs a running process. `tests/` mirrors `src/`: the tests of
+`tests/wine/run_wine_test.sh` for any behavior that needs a running process. `tests/` mirrors `src/`: the tests of
 `src/<path>/<module>.c` go in `tests/<path>/test_<module>.c` (a feature's are under `tests/features/<name>/`), and
 each needs an entry in `host_tests` in `tests/meson.build`, which lists the modules it links. Write them with `CHECK` from
 `tests/support/check.h`; a feature's `test_options.c` starts with `check_options` from `tests/support/options_check.h`.
 
 ## Scope
-This project contains no game code, assets or decompiled output. Please do not include any in
+This project contains no game code, assets, or decompiled output. Please do not include any in
 issues or pull requests. Reports about the game's own bugs should name the address (RVA) and build.
 
-By contributing you agree that your contribution is licensed under the MIT licence.
+By contributing you agree that your contribution is licensed under the MIT license.

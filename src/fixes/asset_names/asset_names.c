@@ -169,7 +169,7 @@ static uint64_t exists_detour(void* unused, const wchar_t* name, void* passed_on
     return right_name(name, right) >= 0 ? g_real_exists(unused, right, passed_on) : result;
 }
 
-/// Reads the settings, checks the two functions' first bytes and hooks them, as one.
+/// Reads the settings, checks the two functions' first bytes, and hooks them, as one.
 ///
 /// @param settings  The [asset_names] section.
 static void apply(const WSModIniSection* settings) {

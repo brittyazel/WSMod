@@ -34,13 +34,13 @@ typedef struct {
 /// An object in the world.
 typedef struct {
     WSModBody body; ///< The room it takes.
-    float whole[3]; ///< The centre of what it is part of, or its own: they come and go together.
+    float whole[3]; ///< The center of what it is part of, or its own: they come and go together.
     float foot[3]; ///< Where its picture's lower edge has its middle.
-    float height; ///< How high its picture is, in metres...
+    float height; ///< How high its picture is, in meters...
     float half; ///< ...and half how wide.
     float east[2]; ///< Its model's first and third axis along the ground: how far each points east and south.
     float south[2];
-    float at[3]; ///< Where its model's middle is, how that is turned and how large it is.
+    float at[3]; ///< Where its model's middle is, how that is turned, and how large it is.
     float turn[4];
     float scale;
     float tint[3];
@@ -72,7 +72,7 @@ typedef struct {
     float tint[3];
     float opacity;
     float shape; ///< Its place among the simple shapes.
-    float off; ///< How far its surface can be from the real one's, in metres.
+    float off; ///< How far its surface can be from the real one's, in meters.
     float most_haze; ///< How much of it the haze hides at most, 0 to 1.
     float unused;
 } WSModSimpleDrawn;
@@ -122,7 +122,7 @@ typedef struct {
 ///
 /// @param reach  Its kind's.
 /// @param scale  The object's.
-/// @return The radius of the sphere around it, in metres.
+/// @return The radius of the sphere around it, in meters.
 [[nodiscard]] float wsmod_stand_in_radius(const WSModModelReach* reach, float scale);
 
 /// Call to put an object into the world.
@@ -159,7 +159,7 @@ void wsmod_stand_ins_sort(WSModStandIn* objects, size_t count,
 ///
 /// @param view   How they are seen.
 /// @param block  The block.
-/// @return False if all are too far away, outside the picture or hidden.
+/// @return False if all are too far away, outside the picture, or hidden.
 [[nodiscard]] bool wsmod_stand_in_block_shows(const WSModStandInView* view, const WSModStandInBlock* block);
 
 /// Call to choose from some objects those that are drawn.

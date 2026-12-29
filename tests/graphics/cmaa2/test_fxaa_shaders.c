@@ -10,8 +10,8 @@
 
 #include <string.h>
 
-/// The first, sixth (its highest level) and last of the game's are found by their checksums (bytes 4 to 19); one that
-/// shows FXAA's edges, another shader and too few bytes are not.
+/// The first, sixth (its highest level), and last of the game's are found by their checksums (bytes 4 to 19); one that
+/// shows FXAA's edges, another shader, and too few bytes are not.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {

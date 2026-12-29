@@ -29,9 +29,9 @@ constexpr uint8_t WSMOD_SOLID_TRIANGLE = 2;
 
 /// Something solid. All pointers are the game's.
 typedef struct {
-    const float* corners; ///< x, y and z each.
+    const float* corners; ///< x, y, and z each.
     const uint32_t* indices; ///< Three numbers of corners for each triangle.
-    float axes[3][3]; ///< Where its x, y and z go in the world.
+    float axes[3][3]; ///< Where its x, y, and z go in the world.
     float position[3];
     const WSModSolidNode* nodes; ///< A model's trees, or nullptr for a plain list.
     uint32_t root; ///< With `nodes`: the tree's first.
@@ -43,7 +43,7 @@ typedef struct {
 ///
 /// @param shape   Receives `axes` and `position`.
 /// @param matrix  The matrix: four rows of four, for a point written as a row, the last its move.
-/// @return False if it cannot be turned round.
+/// @return False if it cannot be turned around.
 [[nodiscard]] bool wsmod_solid_shape_place(WSModSolidShape* shape, const float matrix[16]);
 
 /// Call to mark the plants that come out of a shape.

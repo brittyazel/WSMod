@@ -10,7 +10,7 @@
 #include <string.h>
 
 /// The game's lighting shaders are found by checksum (bytes 4-19), with LightSunSkyPS's variant; anything else is not
-/// one. #49, FillPS and LightPS are ones the game loaded in a frame_probe capture.
+/// one. #49, FillPS, and LightPS are ones the game loaded in a frame_probe capture.
 static void test_lighting_shaders() {
     const struct {
         const char* checksum;

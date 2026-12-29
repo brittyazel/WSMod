@@ -1,7 +1,7 @@
 // simple_shape - a model's shape with only a few triangles, for models that are solid
 //
 // Pairs of points are drawn together, those first that change the surface least, until as few are left as wanted (the
-// "quadric error" way: each point knows the planes it was on). The textures become a colour of each point. Seen from
+// "quadric error" way: each point knows the planes it was on). The textures become a color of each point. Seen from
 // where the game draws no model any more it can hardly be told from the whole one. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
@@ -14,16 +14,16 @@
 
 /// A corner of a triangle, as lod.hlsl reads it.
 typedef struct {
-    float place[3]; ///< In metres; the second is up.
+    float place[3]; ///< In meters; the second is up.
     float two_sided; ///< 1: the model shows both sides of the surface; 0: only that which faces out.
     float normal[3]; ///< Which way the surface faces there; 1 long.
     float unused_too;
-    float color[3]; ///< Red, green and blue.
+    float color[3]; ///< Red, green, and blue.
     float unused_as_well;
 } WSModSimpleCorner;
 static_assert(sizeof(WSModSimpleCorner) == WSMOD_SIMPLE_ROWS * 4 * sizeof(float));
 
-/// The shape. From where a triangle faces its corners go round against the clock. Those that are left over have all
+/// The shape. From where a triangle faces its corners go around against the clock. Those that are left over have all
 /// their corners in one place.
 typedef struct {
     WSModSimpleCorner corners[WSMOD_SIMPLE_TRIANGLES * 3];

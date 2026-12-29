@@ -18,7 +18,7 @@ typedef struct {
     alignas(16) uint8_t bytes[BONE_BYTES];
 } Bone;
 
-/// Fills a bone with bytes that are none of its own, then its turn, size and place.
+/// Fills a bone with bytes that are none of its own, then its turn, size, and place.
 ///
 /// @param turn   The turn.
 /// @param size   The size.

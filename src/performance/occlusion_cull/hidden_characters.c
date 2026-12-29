@@ -1,4 +1,4 @@
-// hidden_characters.c - the test, the switch and the counts (see hidden_characters.h)
+// hidden_characters.c - the test, the switch, and the counts (see hidden_characters.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

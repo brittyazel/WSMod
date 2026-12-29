@@ -1,6 +1,6 @@
 // game_file - the game's own files, read as the game reads them
 //
-// Through FUN_1401b6d00 (build 16042), which finds a file in the archives or on the disk, unpacks it and hands it out
+// Through FUN_1401b6d00 (build 16042), which finds a file in the archives or on the disk, unpacks it, and hands it out
 // in a buffer object. Any thread can.
 //
 // SPDX-License-Identifier: MIT

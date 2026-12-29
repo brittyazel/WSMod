@@ -13,7 +13,7 @@
 
 #include <MinHook.h>
 
-/// Initialises MinHook, treating 'already initialised' as success.
+/// Initializes MinHook, treating 'already initialized' as success.
 bool wsmod_hook_init() {
     const MH_STATUS status = MH_Initialize();
     if (status != MH_OK && status != MH_ERROR_ALREADY_INITIALIZED) {
@@ -40,7 +40,7 @@ static MH_STATUS enable_created(MH_STATUS status, void* target) {
     return status;
 }
 
-/// Resolves the RVA to an address, creates the MinHook detour and enables it.
+/// Resolves the RVA to an address, creates the MinHook detour, and enables it.
 bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     void* target = wsmod_game_image_rva_to_ptr(rva, 1);
     if (!target) {
@@ -58,7 +58,7 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 }
 
 /// Finds the export in the module LoadLibraryW gives for the name or path (asking for it by name again could find
-/// another DLL of that name), creates the MinHook detour and enables it.
+/// another DLL of that name), creates the MinHook detour, and enables it.
 bool wsmod_hook_install_api(const wchar_t* module, const char* function, void* detour, void** original) {
     const HMODULE loaded = LoadLibraryW(module); // a reference the process keeps
     if (!loaded) {

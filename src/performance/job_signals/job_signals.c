@@ -70,7 +70,7 @@ typedef uint64_t EventSignal(Event* event);
 ///
 /// @param event       The event object.
 /// @param timeout_ms  The timeout: 0 = only look, INFINITE = no limit.
-/// @return Whether the wait ended with the event signalled (in the low byte).
+/// @return Whether the wait ended with the event signaled (in the low byte).
 typedef uint64_t EventWait(Event* event, uint32_t timeout_ms);
 
 /// The game's allocator.
@@ -121,7 +121,7 @@ static Event* make_gated() {
     return event;
 }
 
-/// Replacement for the event maker: a job's event, which the constructor asks for as manual reset, not signalled and
+/// Replacement for the event maker: a job's event, which the constructor asks for as manual reset, not signaled and
 /// without a name, is made here while the switch is not on. Any other is the game's, and its word is cleared.
 ///
 /// @param out            Receives the event object.
@@ -179,7 +179,7 @@ static uint64_t reset_detour(Event* event) {
 ///
 /// @param event       The event object, passed through.
 /// @param timeout_ms  The timeout, passed through: 0 only looks; INFINITE is -1, no limit.
-/// @return What the game's wait returned, or for a gate 1 when it is signalled and 0 when not.
+/// @return What the game's wait returned, or for a gate 1 when it is signaled and 0 when not.
 static uint64_t wait_detour(Event* event, const uint32_t timeout_ms) {
     if (!wsmod_signal_gate_active(&event->gate)) {
         return g_real_wait(event, timeout_ms);
@@ -214,7 +214,7 @@ static DWORD WINAPI watch_loop(void* unused) {
     return 0;
 }
 
-/// Sets the off switch up, looks at it for the first time and starts its thread.
+/// Sets the off switch up, looks at it for the first time, and starts its thread.
 static void start_switch() {
     if (!wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH)) {
         wsmod_log("job_signals: no off switch (the path could not be made)");
@@ -229,7 +229,7 @@ static void start_switch() {
     CloseHandle(watcher);
 }
 
-/// Checks the game's code, then hooks the maker, set, reset and wait as one, so they take effect together or not at
+/// Checks the game's code, then hooks the maker, set, reset, and wait as one, so they take effect together or not at
 /// all: without the maker the others would read the word of events it never wrote.
 ///
 /// @param settings  Not read: the feature has no settings of its own.
@@ -279,7 +279,7 @@ const WSModFeature wsmod_job_signals_feature = {
         .enabled_by_default = true,
         .description =
         "# Experimental, on by default. The game makes a system event for every job of its job system, signals it\n"
-        "# when the job is done and closes it, though most jobs nobody waits for. Under Wine that costs some 30\n"
+        "# when the job is done, and closes it, though most jobs nobody waits for. Under Wine that costs some 30\n"
         "# microseconds a job, thousands of times a second, part of it while all other threads are kept waiting.\n"
         "# This has the jobs do without. Creating the file wsmod\\job_signals_off in the game folder gives new jobs\n"
         "# their system events back while it exists.\n",

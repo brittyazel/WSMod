@@ -1,8 +1,8 @@
 // ring_shape - Nexus's inner ring made whole
 //
-// The game's model of it (Sky_Algoroc_Ring_001) is a band all round the viewer, 1.6 degrees wide on one side and 14 on
+// The game's model of it (Sky_Algoroc_Ring_001) is a band all around the viewer, 1.6 degrees wide on one side and 14 on
 // the other, and painted on the narrow half only: turned, it would be gone half of the time. Its points are changed as
-// it is loaded, before they go to the graphics card: painted all round, and as wide everywhere. The pictures on the
+// it is loaded, before they go to the graphics card: painted all around, and as wide everywhere. The pictures on the
 // other two rings are stopped here too.
 //
 // SPDX-License-Identifier: MIT

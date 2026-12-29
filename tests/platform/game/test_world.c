@@ -29,7 +29,7 @@ void* wsmod_game_image_rva_to_ptr(const uint32_t rva, [[maybe_unused]] const siz
 /// Sets a model's place, and what it is attached to.
 ///
 /// @param model   The model.
-/// @param x       Its place: x, 2x and 3x.
+/// @param x       Its place: x, 2x, and 3x.
 /// @param parent  What it is attached to, or nullptr.
 static void set_model(uint8_t* model, const float x, const uint8_t* parent) {
     const float place[3] = {x, 2.0f * x, 3.0f * x};
@@ -39,7 +39,7 @@ static void set_model(uint8_t* model, const float x, const uint8_t* parent) {
 
 /// Whether the player is found at a place.
 ///
-/// @param x  The place: x, 2x and 3x.
+/// @param x  The place: x, 2x, and 3x.
 /// @return True if so.
 static bool player_at(const float x) {
     float at[3] = {};

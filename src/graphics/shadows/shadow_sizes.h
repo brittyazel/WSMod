@@ -1,4 +1,4 @@
-// shadow_sizes - what the shadow maps, their filter and the code that draws them have in common
+// shadow_sizes - what the shadow maps, their filter, and the code that draws them have in common
 //
 // Read by the C code and by the shaders alike, so that neither has a copy of its own: only #defines and comments. After
 // a change run tools/build_shaders.py; a test compares the compiled shaders with what they were made from.
@@ -9,7 +9,7 @@
 #ifndef WSMOD_SHADOWS_SHADOW_SIZES_H
 #define WSMOD_SHADOWS_SHADOW_SIZES_H
 
-/// The scenery map shows what is up to this far above the player, in metres (above a height that stays while they jump,
+/// The scenery map shows what is up to this far above the player, in meters (above a height that stays while they jump,
 /// so from 17 to 33): trees are far taller, and are cut through there.
 #define WSMOD_SCENERY_ABOVE_M 25.0f
 /// The cut goes up and down as the player climbs. So that it casts no hard line and the trees' shadows do not come and go

@@ -180,7 +180,7 @@ if [ "$(grep -cvE '^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]
 if grep -qE 'startup: WSMod [^ ,]+, image base' "$DIR/wsmod.log" && ! grep -qF 'startup: WSMod unknown,' "$DIR/wsmod.log"; then
     echo "ok   log: entry hook ran the startup sequence, with the build's version"
 else echo "FAIL log: no startup line with a version"; fail=1; fi
-expect "log: mod initialised"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialised"
+expect "log: mod initialized"                              "$DIR/wsmod.log"  "mod 'example_trace_c.dll': initialized"
 expect "log: hook ran and saw the call"                    "$DIR/wsmod.log"  "example_trace_c: f(2, 3) -> 5"
 # Checks that a file does not contain a fixed string; prints "ok" or "FAIL", and sets fail on failure.
 # $1 = description, $2 = file, $3 = the fixed string that must be absent
@@ -460,7 +460,7 @@ run_again stdout2a.txt
 expect "byte order mark: the file is used"            "$DIR/stdout2a.txt" "argv1=bom.example.org"
 expect_not "byte order mark: not rejected"            "$DIR/wsmod.log"    "rejected"
 
-# run 2b: the six arguments are separate settings: the login, NCSoft login and patcher servers can all differ
+# run 2b: the six arguments are separate settings: the login, NCSoft login, and patcher servers can all differ
 printf '%s\n' '[custom_server]' 'auth = a.example' 'auth_nc = b.example' 'patcher = c.example' 'settings_folder = Other' > "$SETTINGS"
 run_again stdout2b.txt
 expect "separate servers: the full argument list"     "$DIR/stdout2b.txt" "args=/auth a.example /authNc b.example /lang en /patcher c.example /SettingsKey Other /realmDataCenterId 9"
@@ -577,7 +577,7 @@ expect "enabled = yes: job_workers' worker count refuses a different build" "$DI
 expect "enabled = yes: job_signals refuses a different build" "$DIR/wsmod.log" "job_signals: the game's event code is not the build this knows, nothing changed"
 expect "enabled = yes: texture_jobs refuses a different build" "$DIR/wsmod.log" "texture_jobs: the game's job code is not the build this knows, nothing changed"
 
-# run 4f2b: event_tracer, sender_tracer, message_injector and packet_log switched on in a program that is
+# run 4f2b: event_tracer, sender_tracer, message_injector, and packet_log switched on in a program that is
 # not the game: the functions they watch are not there, so each refuses and hooks nothing
 printf '%s\n' '[event_tracer]' 'enabled = yes' 'messages_only = yes' '[sender_tracer]' 'enabled = yes' 'stack = yes' '[message_injector]' 'enabled = yes' 'id = 0xc7' '[packet_log]' 'enabled = yes' > "$SETTINGS"
 run_again stdout4f2b.txt
@@ -599,7 +599,7 @@ expect_not "bad patch: nothing watched"               "$DIR/wsmod.log"   "messag
 expect "bad skip: rejected, with the line"            "$DIR/wsmod.log"   "packet_log: [packet_log] rejected, nothing changed (diagnostics.ini line 58: skip: not a message number from 0 to 0xffff: 0x10000)"
 expect "bad stack: rejected, with the line"           "$DIR/wsmod.log"   "sender_tracer: [sender_tracer] rejected, nothing changed (diagnostics.ini line 35: stack: expected yes or no: 2)"
 
-# run 4f3: a value out of its range is rejected with its file, line and range
+# run 4f3: a value out of its range is rejected with its file, line, and range
 printf '%s\n' '[ssao]' 'enabled = yes' 'strength = 500' > "$SETTINGS"
 run_again stdout4f3.txt
 expect "bad strength: rejected, with the line and range" "$DIR/wsmod.log" "ssao: [ssao] rejected, nothing changed (settings.ini line 4: strength: expected a number from 0 to 400: 500)"
@@ -695,17 +695,17 @@ expect "an /auth of the player's own: the addresses follow" "$DIR/wsmod.log" "cu
 
 # --- DXVK's DLLs in wsmod/mods: never loaded as mods, and taken as DXVK's pair -------------------------------------
 # Copies of the example mod stand in for DXVK's two DLLs: 64-bit DLLs, so the pair is ready, and with a WSModInit, so
-# a mod loader that loaded them as mods would say they initialised. probe.exe is not WildStar, so dxvk_load stops at
+# a mod loader that loaded them as mods would say they initialized. probe.exe is not WildStar, so dxvk_load stops at
 # the game's call sites and loads nothing.
 rm -f "$SETTINGS"
 cp "$MOD_DLL" "$DIR/wsmod/mods/d3d11.dll"; cp "$MOD_DLL" "$DIR/wsmod/mods/DXGI.dll"
 run_again stdout8a.txt
 expect "mods: d3d11.dll is never loaded as a mod"         "$DIR/wsmod.log" "mods: 'd3d11.dll' is never loaded as a mod"
 expect "mods: dxgi.dll is never loaded as a mod, in any case" "$DIR/wsmod.log" "mods: 'DXGI.dll' is never loaded as a mod"
-expect_not "mods: d3d11.dll was not initialised as a mod"  "$DIR/wsmod.log" "mod 'd3d11.dll'"
-expect_not "mods: dxgi.dll was not initialised as a mod"   "$DIR/wsmod.log" "mod 'DXGI.dll'"
-expect "mods: the real mod still loads beside them"        "$DIR/wsmod.log" "mod 'example_trace_c.dll': initialised"
-expect "mods: they are not counted as mods"                "$DIR/wsmod.log" "mods: 1 of 1 initialised"
+expect_not "mods: d3d11.dll was not initialized as a mod"  "$DIR/wsmod.log" "mod 'd3d11.dll'"
+expect_not "mods: dxgi.dll was not initialized as a mod"   "$DIR/wsmod.log" "mod 'DXGI.dll'"
+expect "mods: the real mod still loads beside them"        "$DIR/wsmod.log" "mod 'example_trace_c.dll': initialized"
+expect "mods: they are not counted as mods"                "$DIR/wsmod.log" "mods: 1 of 1 initialized"
 expect "dxvk_load: wsmod/mods' pair is taken (then refused: not WildStar)" "$DIR/wsmod.log" "dxvk_load: the game's DirectX loading is not the build this knows"
 expect_not "dxvk_load: nothing is said to be missing"      "$DIR/wsmod.log" "dxvk_load: only"
 rm -f "$DIR/wsmod/mods/DXGI.dll"

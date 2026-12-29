@@ -21,7 +21,7 @@
 /// @return False if it is nullptr or not a 2D texture (`desc` is left as it was).
 [[nodiscard]] bool wsmod_d3d11_texture_desc(ID3D11Resource* resource, D3D11_TEXTURE2D_DESC* desc);
 
-/// Call to get the 2D texture behind a view (a shader-resource, render-target or depth-stencil view).
+/// Call to get the 2D texture behind a view (a shader-resource, render-target, or depth-stencil view).
 ///
 /// @param view  The view. May be nullptr.
 /// @param desc  Receives the texture's description, if it is one. May be nullptr.
@@ -36,7 +36,7 @@
 /// @param height  Receives its height in pixels; 0 if it is not a 2D texture.
 void wsmod_d3d11_view_size(ID3D11View* view, UINT* width, UINT* height);
 
-/// Call to describe a texture of WSMod's like `desc` (the same size, format, mip levels, layers and samples), for the
+/// Call to describe a texture of WSMod's like `desc` (the same size, format, mip levels, layers, and samples), for the
 /// GPU only: default usage, no CPU access, no misc flags, bound as `bind_flags`. A copy made with CopyResource needs
 /// those to match.
 ///

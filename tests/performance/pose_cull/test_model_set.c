@@ -44,7 +44,7 @@ static void test_clear() {
     CHECK(g_set.count == 0);
     CHECK(!wsmod_model_set_find(&g_set, model(1)));
     CHECK(wsmod_model_set_add(&g_set, model(1)));
-    // the marks going round: a slot from long ago must not look in use
+    // the marks going around: a slot from long ago must not look in use
     g_set.mark = UINT32_MAX;
     CHECK(wsmod_model_set_add(&g_set, model(5)));
     wsmod_model_set_clear(&g_set);
@@ -63,7 +63,7 @@ static void test_full() {
     CHECK(!wsmod_model_set_find(&g_set, model(WSMOD_MODEL_SET_SLOTS + 5)));
 }
 
-/// Runs test_add_find, test_clear and test_full, in that order (they share g_set).
+/// Runs test_add_find, test_clear, and test_full, in that order (they share g_set).
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {

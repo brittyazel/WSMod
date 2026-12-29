@@ -20,7 +20,7 @@
 /// @param end     Its end.
 /// @param width   Its width in pixels.
 /// @param height  Its height.
-/// @param pixels  Receives the pixels, blue, green, red and one more; free them.
+/// @param pixels  Receives the pixels, blue, green, red, and one more; free them.
 /// @param stride  Receives how many bytes one row is from the next.
 /// @return An HRESULT.
 typedef uint64_t UnpackPicture(const float coarse[4][64], const void* unused, const uint8_t* begin, const uint8_t* end,
@@ -37,7 +37,7 @@ typedef void FreeMemory(void* memory, uint32_t unused);
 static constexpr uint32_t FREE_MEMORY_RVA = 0x18b900;
 #define FREE_MEMORY_START "48 85 C9 0F 84 09 01 00 00 48 89 5C 24 18 57 48 83 EC 20 8B FA 48 8B D9 48 8D 15"
 
-/// The game's tables of how coarse each number is, for a picture's four planes: brightness, two of colour, and the
+/// The game's tables of how coarse each number is, for a picture's four planes: brightness, two of color, and the
 /// last channel. FUN_1402affc0 makes `coarse` of them as coarse_of does.
 #define PLANES 4
 #define BLOCK 64
@@ -60,12 +60,12 @@ typedef struct {
     uint32_t lengths[]; ///< How many bytes each size is, the smallest first.
 } PictureHead;
 static_assert(offsetof(PictureHead, planes) == 40 && offsetof(PictureHead, lengths) == 56);
-static constexpr uint32_t MARK = 0x00474658; // "XFG", backwards
+static constexpr uint32_t MARK = 0x00474658; // "XFG", backward
 static constexpr uint32_t PLAIN_FORMAT = 0;
 static constexpr uint32_t PACKED_FORMAT = 1;
 static constexpr uint32_t BC1_BLOCKS = 13;
 static constexpr uint32_t BC3_BLOCKS = 15;
-static constexpr uint32_t HALF_COLOR_KIND = 0; ///< The two planes of colour have half the size.
+static constexpr uint32_t HALF_COLOR_KIND = 0; ///< The two planes of color have half the size.
 static constexpr uint32_t MOST_SIZES = 13;
 static constexpr uint32_t MOST_SIDE = 4096;
 
@@ -141,7 +141,7 @@ static bool read_packed(const PictureHead* head, const uint8_t* packed, const si
 /// Reads a size made of BC1 or BC3 blocks.
 ///
 /// @param blocks  Its blocks.
-/// @param stride  How far one's colours are from the next's: 8 for BC1, 16 for BC3.
+/// @param stride  How far one's colors are from the next's: 8 for BC1, 16 for BC3.
 /// @param width   Its width in pixels.
 /// @param height  Its height.
 /// @param side    The copy's.

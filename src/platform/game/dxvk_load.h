@@ -1,7 +1,7 @@
 // dxvk_load - the game on DXVK from its own folder or from wsmod\mods
 //
 // WildStar loads dxgi.dll and d3d11.dll by their full path in the system folder (FUN_140276670, build 16042): it asks
-// GetSystemDirectoryW for the folder, appends the DLL's name and calls LoadLibraryW. So copies of DXVK's in the game
+// GetSystemDirectoryW for the folder, appends the DLL's name, and calls LoadLibraryW. So copies of DXVK's in the game
 // folder are not used by the game, though a load by name alone finds them first (the system d3d11.dll's import of
 // dxgi.dll, say, which then runs the system's Direct3D 11 on DXVK's DXGI).
 //

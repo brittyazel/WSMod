@@ -43,7 +43,7 @@ static bool light_is_ours() {
 }
 
 /// Shares the game's lights out by the settings in use, and changes its skies. They stay the game's while the off
-/// switch's file is there, and outside the world: the character screen is lit by strong coloured lamps close by, which
+/// switch's file is there, and outside the world: the character screen is lit by strong colored lamps close by, which
 /// made faces a flat pink when they were made stronger.
 static void set_lights() {
     const WSModLightBalance balance = wsmod_lighting_balance(&g_in_use);
@@ -56,7 +56,7 @@ static void set_lights() {
     wsmod_world_skies_set(ours ? &skies : nullptr);
 }
 
-/// Once a frame, at the last colour pass: looks for the off switches' files and debug_tune's, and whether the player is
+/// Once a frame, at the last color pass: looks for the off switches' files and debug_tune's, and whether the player is
 /// in the world.
 ///
 /// @param c  The game's immediate context.
@@ -182,11 +182,11 @@ static void apply(const WSModIniSection* settings) {
     }
     if (skies_known && wsmod_game_lights_install()) {
         wsmod_log("lighting: the sun gets %u%% of the sky's light from its side; lamps outdoors "
-                  "bring the ground to %u%% of white at most, are %u%% to %u%% as strong and reach %u%% as far",
+                  "bring the ground to %u%% of white at most, are %u%% to %u%% as strong, and reach %u%% as far",
                   g_options.sun_from_sky_percent, g_options.ground_most_percent,
                   g_options.lamp_least_percent, g_options.lamp_most_percent, g_options.lamp_reach_percent);
     }
-    wsmod_log("lighting: on, colours past white keep %u%% of their hue, bloom from light up to %u%% of white%s",
+    wsmod_log("lighting: on, colors past white keep %u%% of their hue, bloom from light up to %u%% of white%s",
               g_options.keep_hue_percent, g_options.bloom_limit_percent,
               g_options.debug_tune ? ", debug_tune (wsmod\\lighting_tune.txt)" : "");
 }

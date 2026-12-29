@@ -1,8 +1,8 @@
 // startup - decides WHEN the mod system starts.
 //
-// Doing real work inside DllMain is unsafe (the Windows loader lock is held and other DLLs are not initialised yet).
+// Doing real work inside DllMain is unsafe (the Windows loader lock is held and other DLLs are not initialized yet).
 // Instead the proxy only hooks the game's entry point; when the game then starts running, the hook sets up DXVK from
-// the game folder if it is there, runs the shipped features (the lists in features/registry.c, performance/registry.c
+// the game folder if it is there, runs the shipped features (the lists in features/registry.c, performance/registry.c,
 // and graphics/registry.c), loads the mods, and finally continues into the real entry point. This is the one place
 // that orders core machinery and features, so it may know both.
 //

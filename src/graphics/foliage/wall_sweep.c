@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/// The size of a square of the grid, in metres, and the most squares along a side: a patch of ground is 32 m wide.
+/// The size of a square of the grid, in meters, and the most squares along a side: a patch of ground is 32 m wide.
 static constexpr float SQUARE_SIZE = 0.5f;
 static constexpr size_t MOST_SQUARES = 96;
 /// How far a square's corner is from its middle, and a little for rounding.

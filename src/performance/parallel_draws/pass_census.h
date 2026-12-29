@@ -3,8 +3,8 @@
 // The game draws its models (and much else) through a render queue: each pass's draw items are sorted, then run
 // by FUN_1407c2170(queue, pass, mask), which groups consecutive items with the same handler into batches and calls
 // the handler's draw (its descriptor's fourth entry) once per batch. It is called from about 30 places (the scene,
-// the shadow map, others). This times each call and counts, from the pass's item list afterwards, the items and
-// the runs of items with the same handler, by call site, pass and handler, and logs them every 10 seconds. It
+// the shadow map, others). This times each call and counts, from the pass's item list afterward, the items and
+// the runs of items with the same handler, by call site, pass, and handler, and logs them every 10 seconds. It
 // changes nothing about what is drawn. parallel_draws hooks the runner and hands each call to it.
 //
 // SPDX-License-Identifier: MIT

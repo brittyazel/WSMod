@@ -1,9 +1,9 @@
 // right_names - files the game asks for by a wrong name, and where they are. Pure C (host-testable).
 //
-// The game's data (its tables, models and interface files) and its code name some files that are not in its archives:
-// a folder misspelt ("Missles"), a letter lost, a path pasted twice, a file moved without a change to what uses it. The
-// list has those of which there is no doubt what was meant: tools/find_missing_files.py finds the candidates, and each
-// was looked at before it went in.
+// The game's data (its tables, models, and interface files) and its code name some files that are not in its archives:
+// a folder misspelled ("Missles"), a letter lost, a path pasted twice, a file moved without a change to what uses it.
+// The list has those of which there is no doubt what was meant: tools/find_missing_files.py finds the candidates, and
+// each was looked at before it went in.
 //
 // Five more are nowhere, by any name: pictures of the surroundings that skies name (38 of them), for shiny things to
 // mirror. They matter as the game does not only go without: it goes on to make a picture of no size out of nothing, and

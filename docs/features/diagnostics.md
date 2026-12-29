@@ -28,10 +28,10 @@ number and the address in the game's code it was sent from. `stack = yes` adds t
 ## `packet_log`
 
 A diagnostic for mapping the protocol: hooks the game's packet decrypt and encrypt functions and writes each packet's
-number, length and first `dump_bytes` bytes, in the clear, to `wsmod.log` (`incoming`, `outgoing`, `limit` choose what
+number, length, and first `dump_bytes` bytes, in the clear, to `wsmod.log` (`incoming`, `outgoing`, `limit` choose what
 and how many; `full` lists numbers to show up to 65536 bytes of, `skip` lists numbers to leave out). The client's
 bundle packet 0x038c is shown as the message inside it (`unwrap`). Each connection's key is written once (`log_keys`).
-**The log then holds your chat, your mail and those keys for all to read: do not give it to anybody.**
+**The log then holds your chat, your mail, and those keys for all to read: do not give it to anybody.**
 
 ## `message_injector`
 
@@ -44,17 +44,17 @@ yes` it hands the game that copy again after `delay_seconds`, `count` times, opt
 
 A diagnostic for mapping the game's rendering: while in the game, create an empty file `wsmod\capture_frame` in the
 game folder and the next `frames` frames (default 1, up to 8) are written to `wsmod.log`, one line per pass: its
-shaders, render targets, textures read, viewport, blending and depth.
+shaders, render targets, textures read, viewport, blending, and depth.
 
 `python3 tools/frame_map.py wsmod.log` names the shaders, using the game's extracted `.sho` files. `detail = yes` also
 logs, for the first draw of each pass, every texture and sampler its pixel shader reads: size, format, the mips the
-view shows, filter, anisotropy and LOD bias.
+view shows, filter, anisotropy, and LOD bias.
 
 ## `light_probe`
 
 A diagnostic for finding out why the game's light looks as it does: every `every_seconds` (default 10, 1 to 600), and
 when an empty file `wsmod\light_snapshot` is created in the game folder, one frame's lighting is written to
-`wsmod.log`: the sun's colour, direction and strength next to the sky's, a few lamps, the last colour pass, the
+`wsmod.log`: the sun's color, direction, and strength next to the sky's, a few lamps, the last color pass, the
 constants behind them, and how long the graphics card took for each part. The picture is not changed. With
 `wsmod\ssao_off` and `wsmod\shadows_off` there, the times are the game's own.
 
@@ -63,7 +63,7 @@ constants behind them, and how long the graphics card took for each part. The pi
 A diagnostic: day or night on demand, to look at the lighting.
 
 While the file `wsmod\time_of_day.txt` is there, the world stands at the time in it: `day` (noon), `night` (midnight),
-`22` or `22:30`; or a day runs from it: `5:00 120` starts at five and takes 120 seconds for a whole day. Delete it and
+`22`, or `22:30`; or a day runs from it: `5:00 120` starts at five and takes 120 seconds for a whole day. Delete it and
 the clock goes on where it would be by now.
 
 Only what you see changes; the server is told nothing.

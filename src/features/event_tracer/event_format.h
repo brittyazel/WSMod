@@ -1,7 +1,7 @@
 // event_format - turn the arguments of a Lua event into one line of text
 //
 // The game fires an event with a format string (one letter per argument: `i` integer, `b` boolean, `S` string,
-// `U` unit and so on) and an array of 8-byte argument slots. This module reads each slot according to its letter
+// `U` unit, and so on) and an array of 8-byte argument slots. This module reads each slot according to its letter
 // and writes it as text, so a log line shows what the event carried. It has no Windows or game knowledge: the
 // caller supplies a function that reads memory, which keeps the module testable on the host.
 //

@@ -39,7 +39,7 @@ static void fill(float block[WSMOD_SUN_BLOCK_FLOATS], const float start, const f
 /// What a haze hides, as the game's shaders have it.
 ///
 /// @param block     The block.
-/// @param distance  How far away, in metres.
+/// @param distance  How far away, in meters.
 /// @return The share, 0 to 1.
 static float hidden(const float block[WSMOD_SUN_BLOCK_FLOATS], const float distance) {
     const WSModHazeThickness haze = wsmod_haze_thickness(block);

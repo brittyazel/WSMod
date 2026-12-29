@@ -23,7 +23,7 @@ alignas(8) static uint8_t g_file[0x300];
 static uint32_t g_times[70];
 static float g_colors[70][4];
 
-/// Whether a sky with grey sunlight has a day.
+/// Whether a sky with gray sunlight has a day.
 ///
 /// @param count   How many keys it has.
 /// @param hours   Their hours.
@@ -56,7 +56,7 @@ int main() {
     // and between two keys it is in between: half way from 0.2 to 0.3
     CHECK(day(3, (const float[]){0, 6, 18}, (const float[]){0.2f, 0.2f, 0.3f}));
     CHECK(!day(3, (const float[]){0, 6, 18}, (const float[]){0.25f, 0.2f, 0.3f}));
-    // one mood: one colour, the same twice, or hardly changing
+    // one mood: one color, the same twice, or hardly changing
     CHECK(!day(1, (const float[]){0}, (const float[]){0.5f}) && !day(0, nullptr, nullptr));
     CHECK(!day(2, (const float[]){6, 18}, (const float[]){0.5f, 0.5f}));
     CHECK(!day(2, (const float[]){0, 12}, (const float[]){0.5f, 0.54f}));

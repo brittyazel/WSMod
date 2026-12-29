@@ -40,7 +40,7 @@ Pixel picture_vs(uint id : SV_VertexID) {
     return result;
 }
 
-// Its colour, whole or not there: the smaller sizes make shares of that.
+// Its color, whole or not there: the smaller sizes make shares of that.
 float4 picture_ps(Pixel pixel) : SV_Target {
     float4 color = 0;
     [unroll] for (int i = 0; i < WSMOD_MODEL_LAYERS; i++) {

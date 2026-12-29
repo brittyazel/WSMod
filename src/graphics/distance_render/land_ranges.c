@@ -25,12 +25,12 @@ void wsmod_land_ranges(const uint16_t heights[WSMOD_LAND_HEIGHTS][WSMOD_LAND_HEI
     }
 }
 
-/// Turns a height as the files count them into metres in the world, as distance_render.hlsl does.
+/// Turns a height as the files count them into meters in the world, as distance_render.hlsl does.
 ///
 /// @param height  The height.
 /// @return Where that is.
 static float height_m(const uint16_t height) {
-    return (float)height / WSMOD_HEIGHTS_A_METRE - (float)WSMOD_LAND_LOWEST_M;
+    return (float)height / WSMOD_HEIGHTS_A_METER - (float)WSMOD_LAND_LOWEST_M;
 }
 
 /// A copy.
@@ -46,13 +46,13 @@ void wsmod_range_map_clear(WSModRangeMap* map, const size_t place) {
     map->places[place].there = false;
 }
 
-/// Which piece a metre is in, counted from the first of the world.
+/// Which piece a meter is in, counted from the first of the world.
 ///
-/// @param metres  The place, in the world; a whole number but for its rounding, as it was worked out from the player.
+/// @param meters  The place, in the world; a whole number but for its rounding, as it was worked out from the player.
 /// @return The piece; below 0 past the world's edge.
-static int32_t piece_at(const float metres) {
+static int32_t piece_at(const float meters) {
     constexpr float edge = (float)WSMOD_MIDDLE_SQUARE * WSMOD_SQUARE_M;
-    const float from_edge = metres + edge + 0.5f;
+    const float from_edge = meters + edge + 0.5f;
     return from_edge < 0.0f ? -1 : (int32_t)from_edge / WSMOD_RANGE_M;
 }
 

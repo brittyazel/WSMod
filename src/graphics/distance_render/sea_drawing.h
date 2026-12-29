@@ -58,7 +58,7 @@ void wsmod_sea_drawing_surface(bool waves);
 
 /// The game's picture of how far away the sea is, once the far sea is in it.
 ///
-/// @return A view of it (x: metres along the view; 65504 where there is none).
+/// @return A view of it (x: meters along the view; 65504 where there is none).
 [[nodiscard]] ID3D11ShaderResourceView* wsmod_sea_drawing_distance();
 
 /// See wsmod_far_sea_put_in_land.

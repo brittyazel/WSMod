@@ -1,8 +1,8 @@
 // test_scene_depth.c - tests of `occlusion_cull`'s `scene_depth`: the way from the game's image to the depth buffer its
 // renderer has set, and that nothing is taken where a step is missing
 //
-// A Windows program, run under Wine by run_wine_test.sh. The image, the renderer and its depth target are plain memory,
-// and a view is the address of what it shows.
+// A Windows program, run under Wine by run_wine_test.sh. The image, the renderer, and its depth target are plain
+// memory, and a view is the address of what it shows.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

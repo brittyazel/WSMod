@@ -91,15 +91,15 @@ static void cancel_dependency(WSModLightJob* job) {
     }
 }
 
-/// Ends a job that will never run: every result not in yet becomes "cancelled", then the job completes and drops the
+/// Ends a job that will never run: every result not in yet becomes "canceled", then the job completes and drops the
 /// reference it held for its result.
 ///
 /// @param job  The job.
-static void complete_cancelled(WSModLightJob* job) {
+static void complete_canceled(WSModLightJob* job) {
     for (uint32_t index = 0; index < job->result_count; index++) {
         uint32_t not_done = 0;
         if (atomic_compare_exchange_strong(&job->results[index].done, &not_done, 1)) {
-            job->results[index].hr = WSMOD_LIGHT_JOB_CANCELLED;
+            job->results[index].hr = WSMOD_LIGHT_JOB_CANCELED;
         }
     }
     atomic_store(&job->results_due, 0);
@@ -108,7 +108,7 @@ static void complete_cancelled(WSModLightJob* job) {
 }
 
 /// The job's dependency is done (or it had none): a function job is handed to the host to run, an object job's work is
-/// started, a cancelled object job ends.
+/// started, a canceled object job ends.
 ///
 /// The game starts a work object and cancels it under its global lock, so a cancel never reaches a work object that
 /// is still being started (a read's cancel, FUN_1401da6b0, reads the job the start gives it). Here a cancel that comes
@@ -123,14 +123,14 @@ static void dependency_done(WSModLightJob* job) {
         return;
     }
     guard_lock(&job->guard);
-    const bool cancelled = atomic_load(&job->cancelled) != 0;
-    if (!cancelled) {
+    const bool canceled = atomic_load(&job->canceled) != 0;
+    if (!canceled) {
         atomic_store(&job->state, WSMOD_LIGHT_JOB_STARTED);
         job->starting = 1;
     }
     guard_unlock(&job->guard);
-    if (cancelled) {
-        complete_cancelled(job);
+    if (canceled) {
+        complete_canceled(job);
         return;
     }
     wsmod_light_job_add_reference(job);
@@ -146,7 +146,7 @@ static void dependency_done(WSModLightJob* job) {
     wsmod_light_job_release(job);
 }
 
-/// Marks a job done: drops its dependency, sets the state, wakes its waiters and starts the jobs waiting for it.
+/// Marks a job done: drops its dependency, sets the state, wakes its waiters, and starts the jobs waiting for it.
 ///
 /// @param job  The job, all of whose results are in.
 static void complete(WSModLightJob* job) {
@@ -281,7 +281,7 @@ static uint32_t slot_result(WSModLightJob* job, const uint32_t index) {
 }
 
 /// Slot 13: cancel, as the game's FUN_1401c71f0 does. A function job still waiting passes it on to its dependency
-/// (the game's function jobs do not cancel themselves); an object job not started yet ends cancelled once its
+/// (the game's function jobs do not cancel themselves); an object job not started yet ends canceled once its
 /// dependency is done (the cancel is passed on, so that is soon); a started one has its work's slot 3 called, after
 /// the start has returned if it is still in it.
 ///
@@ -294,7 +294,7 @@ static void slot_cancel(WSModLightJob* job) {
         return;
     }
     guard_lock(&job->guard);
-    const bool already = atomic_exchange(&job->cancelled, 1) != 0;
+    const bool already = atomic_exchange(&job->canceled, 1) != 0;
     const uint32_t state = atomic_load(&job->state);
     const bool starting = job->starting != 0;
     if (!already && starting) {

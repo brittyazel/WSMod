@@ -4,13 +4,13 @@
 // game's shadow map. It does so for every other pixel each way, in few steps, which start a little further for each of
 // 16 pixels in a 4x4 pattern: together those look at 16 times as many places. blur_ps averages each 4x4 again, which
 // takes the pattern out, and along_ps what is left of it, by averaging along the beams, which keeps their edges sharp
-// (the game has nothing that would smooth grain over time). shrink_ps, across_ps and down_ps make a small and very soft
-// copy: how sunlit the air is all around.
+// (the game has nothing that would smooth grain over time). shrink_ps, across_ps, and down_ps make a small and very
+// soft copy: how sunlit the air is all around.
 //
 // What shows is the difference between the two. Sunlit air as such would lay a wash over everything in the open, and
 // taking less of it the more of the air is sunlit took the tops off the beams, which are up where most of it is. So
 // color_ps gives light where the air is sunnier than around it, and a little where what is around it is in the shade.
-// It does so at full size, along the edges of things, in the sun's colour and by the angle to the sun. add_ps adds it
+// It does so at full size, along the edges of things, in the sun's color and by the angle to the sun. add_ps adds it
 // to the picture, much later in the frame.
 //
 // Compiled ahead of time into godrays_shaders.h by tools/build_shaders.py.
@@ -28,7 +28,7 @@ cbuffer LightingCamera : register(b0) { // the lighting's cb0, as the game bound
 };
 
 cbuffer Light : register(b1) { // the lighting's cb1, as the game bound it
-    // [7].xyz: towards the light on things, in view space; [8].rgb: its colour, .w: how much its shadows are lifted;
+    // [7].xyz: toward the light on things, in view space; [8].rgb: its color, .w: how much its shadows are lifted;
     // [11] to [13]: from view space to the shadow map's uv and depth
     float4 light[15];
 };
@@ -39,7 +39,7 @@ cbuffer Beams : register(b2) { // laid out as beam_passes.c's Constants
     float haze; // how bright the air is between the beams, where there is shade around
     float none_below_m; // up to this height above the player's feet there are no beams
     float full_above_m; // and from this one on they are there in full
-    float feet_m; // how high those are from the camera, in metres
+    float feet_m; // how high those are from the camera, in meters
     float light_kept; // how much of the game's light the sun or moon has kept: less if it was put higher up
     float noise; // how much noise add_ps adds: a step of 8 bits, or none for a picture in more
 };
@@ -53,16 +53,16 @@ SamplerState smooth : register(s10); // bilinear, clamped
 
 #define STEPS 48 // half as many left a woven texture in the beams
 #define PATTERN 4 // march_ps's pattern repeats after this many pixels, and blur_ps averages as many
-#define NEAR_M 3.0 // the air nearer than this counts less and less: a beam round the camera would flash
+#define NEAR_M 3.0 // the air nearer than this counts less and less: a beam around the camera would flash
 #define LOW_AIR 0.005 // what the air counts below none_below_m
 #define FADE_FROM 0.7 // the share of reach_m from which the air counts less and less
 #define SUN_FULL 0.5 // a sun this bright gives beams their full brightness
 // a weaker light's are weaker than it by this power: Celestion's moon, at 0.18, gives them 29% and not 37%, which looked
 // a bit too strong to be real
 #define WEAKER 1.22
-#define WHITENESS 0.25 // how much of the sun's colour beams lose
+#define WHITENESS 0.25 // how much of the sun's color beams lose
 #define EDGE 0.1 // things further apart than this share of their distance do not share their beams
-// Beams show only towards the sun: in full where the angle to it has a cosine of SEEN_FULL (32 degrees), and not at all
+// Beams show only toward the sun: in full where the angle to it has a cosine of SEEN_FULL (32 degrees), and not at all
 // from SEEN_NONE on (84). Seen from the side, with nothing to tell where they come from, they were random bright
 // streaks.
 #define SEEN_FULL 0.85
@@ -78,7 +78,7 @@ SamplerState smooth : register(s10); // bilinear, clamped
 /// Where the scene is at a pixel, as the game's lighting finds it.
 ///
 /// @param pixel  The pixel.
-/// @return Its view-space position, in metres (-z ahead).
+/// @return Its view-space position, in meters (-z ahead).
 float3 view_position(const int2 pixel) {
     const float depth = scene_depth.Load(int3(pixel, 0));
     const float along = depth_to_distance.x / (depth * depth_to_distance.y + depth_to_distance.z);
@@ -97,7 +97,7 @@ float3 straight_up() {
 /// come from there and not from where the light on things does (light[7]): that can be 45 degrees to the side, and in
 /// some zones it is behind.
 ///
-/// @return The direction, in view space: the one in which the place in the shadow map stays the same, upwards.
+/// @return The direction, in view space: the one in which the place in the shadow map stays the same, upward.
 float3 to_the_sun() {
     const float3 along = normalize(cross(light[11].xyz, light[12].xyz));
     return dot(along, straight_up()) < 0 ? -along : along;
@@ -140,7 +140,7 @@ float counts_up(const float height_m) {
 /// The sunlit air along the lines of sight, at half size.
 ///
 /// @param position  The pixel (+0.5).
-/// @return .x: how much of the air is sunlit, 0 to 1; .y: how far along it was looked, in metres; .z: how much air that
+/// @return .x: how much of the air is sunlit, 0 to 1; .y: how far along it was looked, in meters; .z: how much air that
 ///         is, as a share of reach_m, by what it counts.
 float4 march_ps(const float4 position : SV_Position) : SV_Target {
     float2 size;
@@ -155,12 +155,12 @@ float4 march_ps(const float4 position : SV_Position) : SV_Target {
     if (unseen(direction)) {
         return float4(0, end_m, 0, 0);
     }
-    // the line of sight in the shadow map: where it starts, and how it goes on with each metre
+    // the line of sight in the shadow map: where it starts, and how it goes on with each meter
     const float3 start = float3(light[11].w, light[12].w, light[13].w);
     const float3 per_m = float3(dot(direction, light[11].xyz), dot(direction, light[12].xyz),
                                 dot(direction, light[13].xyz));
     const float up_per_m = dot(direction, straight_up());
-    // the 16 places a step can start at, spread so that neighbours are far apart (an ordered pattern)
+    // the 16 places a step can start at, spread so that neighbors are far apart (an ordered pattern)
     static const float ORDER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
     const uint2 cell = here % PATTERN;
     const float offset = (ORDER[cell.y * PATTERN + cell.x] + 0.5) / 16;
@@ -181,7 +181,7 @@ float4 march_ps(const float4 position : SV_Position) : SV_Target {
 
 /// How alike the ends of two lines of sight are.
 ///
-/// @param a_m  How far one was looked along, in metres.
+/// @param a_m  How far one was looked along, in meters.
 /// @param b_m  The other.
 /// @return 1 for the same, close to 0 for things apart.
 float alike(const float a_m, const float b_m) {
@@ -307,7 +307,7 @@ float2 down_ps(const float4 position : SV_Position) : SV_Target {
     return soften(int2(position.xy), int2(0, 1));
 }
 
-/// The beams at full size, in the sun's colour.
+/// The beams at full size, in the sun's color.
 ///
 /// @param position  The pixel (+0.5).
 /// @return The light to add.
@@ -352,12 +352,12 @@ float4 color_ps(const float4 position : SV_Position) : SV_Target {
     // short bit of air is all sunlit, and with the air up to what is behind dots of light stood along its outline)
     const float sunlit = sum.y;
     // sunnier than around it both by the share of the air and by how much air that is: by the share alone a plant close
-    // by turned pale, with only the sunny air this side of it, and by the amount alone there would be a glow round it
+    // by turned pale, with only the sunny air this side of it, and by the amount alone there would be a glow around it
     const float sunnier = max(sunlit - max(usual_share * sum.z, usual_air), 0);
     const float amount = sunnier + haze * sunlit * (1 - usual_share);
     const float3 sun = max(light[8].rgb, 0);
     const float brightest = max(max(sun.r, sun.g), max(sun.b, 0.001));
-    // (how bright to the eye: by its strongest colour a night's deep blue moon would count for as much as the sun)
+    // (how bright to the eye: by its strongest color a night's deep blue moon would count for as much as the sun)
     // (and as the game has it: what is taken off a light that was put higher up is for the ground, which it shines on
     // more squarely then. Air has no such slope: a high moon's beams were only half as bright)
     const float luminance = dot(sun, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE)) / max(light_kept, 0.01);

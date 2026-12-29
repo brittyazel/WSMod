@@ -25,7 +25,7 @@ constexpr uint32_t WSMOD_FRAME_UNTRACKED = UINT32_MAX;
 
 /// The state of one draw. Ids are object_ids numbers; 0 means nothing bound.
 typedef struct {
-    const char* call; // "Draw", "DrawIndexed", "DrawInstanced" or "DrawIndexedInstanced"
+    const char* call; // "Draw", "DrawIndexed", "DrawInstanced", or "DrawIndexedInstanced"
     uint32_t count; // vertices or indices
     uint32_t instances; // 1 for the non-instanced calls
     uint32_t vs; // vertex shader

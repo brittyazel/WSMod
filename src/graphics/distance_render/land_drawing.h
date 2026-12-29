@@ -25,7 +25,7 @@ typedef struct {
     WSModPatches patches;
     size_t patch_count; ///< Can be 0 when there is far sea.
     ID3D11ShaderResourceView* const* ground; ///< WSMOD_GROUND_TEXTURES views (land_textures).
-    ID3D11ShaderResourceView* sky; ///< The blurred picture of the sky the haze takes its colour from.
+    ID3D11ShaderResourceView* sky; ///< The blurred picture of the sky the haze takes its color from.
     ID3D11RenderTargetView* light; ///< The world's light, which it is drawn over.
     ID3D11DepthStencilView* depth; ///< The world's depth.
 } WSModLandDrawing;

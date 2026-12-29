@@ -1,6 +1,6 @@
 // state_lookup - whether the renderer's state flush will find what it looks up. Pure C (host-testable).
 //
-// Before a draw the flush (FUN_140279030, build 16042) looks the rasterizer, depth-stencil and blend states its cache
+// Before a draw the flush (FUN_140279030, build 16042) looks the rasterizer, depth-stencil, and blend states its cache
 // wants up in three hash maps, and adds any it has not made yet. This looks first, the way the flush does: with the
 // maps' own hash and compare functions.
 //

@@ -26,7 +26,7 @@ static constexpr unsigned TEXELS = 4096;
 ///
 /// @param matrix  The matrix.
 /// @param point   The point.
-/// @param clip    Receives x, y and the depth.
+/// @param clip    Receives x, y, and the depth.
 static void through(const float matrix[4][4], const float point[3], float clip[3]) {
     for (int i = 0; i < 3; i++) {
         clip[i] = point[0] * matrix[0][i] + point[1] * matrix[1][i] + point[2] * matrix[2][i] + matrix[3][i];
@@ -80,7 +80,7 @@ static void test_whole_texels() {
         for (int axis = 0; axis < 2; axis++) {
             const double height = round((double)PLAYER[1] / 8.0) * 8.0;
             const double still = (double)GAME[3][axis] + height * (double)GAME[1][axis];
-            const double texels = (still - close_up.centre[axis]) * close_up.scale * TEXELS / 2;
+            const double texels = (still - close_up.center[axis]) * close_up.scale * TEXELS / 2;
             CHECK(fabs(texels - round(texels)) < 1e-4);
         }
     }
@@ -119,7 +119,7 @@ static void test_lookup() {
 /// How a box of a given half size, some way off across the ground and up, fits.
 ///
 /// @param close_up  The close-up.
-/// @param away      How far off along x, in metres.
+/// @param away      How far off along x, in meters.
 /// @param up        How far up, moved back along the sun's ray so its shadow falls as far off.
 /// @param half      Half its size.
 /// @param edge      How much of the window along each side is its edge.
@@ -157,7 +157,7 @@ static void test_fit() {
     CHECK(wsmod_close_up_fit(&close_up, GAME, not_a_number, PLAYER, 0.0f) == WSMOD_CLOSE_UP_OUTSIDE);
 }
 
-/// A view with perspective, an empty matrix or a place that is not a number is refused.
+/// A view with perspective, an empty matrix, or a place that is not a number is refused.
 static void test_refused() {
     WSModCloseUp close_up;
     float matrix[4][4];
@@ -213,7 +213,7 @@ static void test_rebase() {
     CHECK(!wsmod_close_up_rebase(&looked_up, turned, GAME, PLAYER));
     constexpr float none[4][4] = {};
     CHECK(!wsmod_close_up_rebase(&looked_up, GAME, none, PLAYER));
-    CHECK(looked_up.scale == before.scale && looked_up.centre[0] == before.centre[0] &&
+    CHECK(looked_up.scale == before.scale && looked_up.center[0] == before.center[0] &&
         looked_up.depth_move == before.depth_move);
 }
 
@@ -239,7 +239,7 @@ static void test_hold() {
 }
 
 /// The light turned a little between the two maps: at the player both show the same place, and 10 m up the same to a
-/// few centimetres, though the matrices' origin is a kilometre away. Turned a lot, they do not go together.
+/// few centimeters, though the matrices' origin is a kilometer away. Turned a lot, they do not go together.
 static void test_rebase_turned() {
     constexpr float ground[4][4] = {
             {0.00915f, 0.0f, 0.0f, 0.0f}, {0.00647f, -0.00647f, -0.000872f, 0.0f}, {0.0f, -0.00915f, 0.0f, 0.0f},
@@ -247,7 +247,7 @@ static void test_rebase_turned() {
         };
     float turned[4][4];
     memcpy(turned, ground, sizeof turned);
-    turned[1][0] += 0.00002f; // 2.4 mm a metre of height: a day in two minutes, at 100 frames a second
+    turned[1][0] += 0.00002f; // 2.4 mm a meter of height: a day in two minutes, at 100 frames a second
     turned[1][1] += 0.00001f;
     turned[3][0] += 0.05f;
     constexpr float player[3] = {2600.0f, -1040.0f, -2400.0f};
@@ -266,7 +266,7 @@ static void test_rebase_turned() {
         float got[3];
         through(matrix, points[i], want);
         through(turned, points[i], got);
-        const float most = (i == 0 ? 0.01f : 0.05f) / 13.0f; // metres; 13 are a clip unit
+        const float most = (i == 0 ? 0.01f : 0.05f) / 13.0f; // meters; 13 are a clip unit
         CHECK(near(got[0], want[0], most) && near(got[1], want[1], most));
     }
     memcpy(turned, ground, sizeof turned);
@@ -275,7 +275,7 @@ static void test_rebase_turned() {
     CHECK(!wsmod_close_up_rebase(&looked_up, ground, turned, player));
 }
 
-/// As the light turns, a kilometre below the world's height 0, the texels stay where they are on the ground at the
+/// As the light turns, a kilometer below the world's height 0, the texels stay where they are on the ground at the
 /// player's height: they are laid out from there.
 static void test_still_as_light_turns() {
     constexpr float player[3] = {2600.0f, -1040.0f, -2400.0f}; // at one of the heights the texels are laid out from
@@ -290,7 +290,7 @@ static void test_still_as_light_turns() {
         CHECK(wsmod_close_up_place(ground, player, 80.0f, 25.0f, 75.0f, TEXELS, &close_up));
         const double at = (double)player[0] * (double)ground[0][0] + (double)player[1] * (double)ground[1][0] +
             (double)ground[3][0];
-        const double texels = (at - close_up.centre[0]) * close_up.scale * TEXELS / 2;
+        const double texels = (at - close_up.center[0]) * close_up.scale * TEXELS / 2;
         const double place = texels - floor(texels);
         first = step == 0 ? place : first;
         const double apart = fabs(place - first);

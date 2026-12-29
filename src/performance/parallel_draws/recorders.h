@@ -3,7 +3,7 @@
 //
 // recorders[0] is the main thread's; the others each have a thread that sleeps until a fork wakes it. At a fork the
 // main thread reads the immediate context's state (under the renderer's lock), cuts the calls into pieces
-// (work_plan), wakes the threads it needs and records pieces too; each recorder gives its deferred context that state,
+// (work_plan), wakes the threads it needs, and records pieces too; each recorder gives its deferred context that state,
 // refreshes its copy from the game's renderer (renderer_copy), sends the game's calls on its renderer to the copy
 // (router) while it draws its calls, and finishes its command list. The main thread waits for the last one, plays the
 // lists back in order keeping the immediate context's state, adds what the copies' running counts grew by to the

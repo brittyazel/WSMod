@@ -64,7 +64,7 @@ float* wsmod_model_matrix(const uint64_t model) {
         static bool said;
         if (!said) {
             said = true;
-            wsmod_log("skybox: over %u rings, nebulas and stars at once, the rest stay where the game has them",
+            wsmod_log("skybox: over %u rings, nebulas, and stars at once, the rest stay where the game has them",
                       (unsigned)MOST_TURNED);
         }
         return nullptr;

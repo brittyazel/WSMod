@@ -30,7 +30,7 @@ static float height_at(const float x, const float y, const float z, const uint32
     return wsmod_ground_memory_find(&g_memory, wsmod_ground_memory_mark(&g_scene, at), now_ms, &height) ? height : NAN;
 }
 
-/// Known at the place and a few millimetres beside it, not 3 cm off, nor higher up, nor in another scene.
+/// Known at the place and a few millimeters beside it, not 3 cm off, nor higher up, nor in another scene.
 static void test_place() {
     const float at[3] = {4095.071f, -796.19f, -2386.051f};
     const uint64_t mark = wsmod_ground_memory_mark(&g_scene, at);
@@ -77,7 +77,7 @@ static void test_no_place() {
 ///
 /// @param a  A mark.
 /// @param b  Another.
-/// @return Below, at or above 0 as `a` is below, at or above `b`.
+/// @return Below, at, or above 0 as `a` is below, at, or above `b`.
 static int by_value(const void* a, const void* b) {
     const uint64_t x = *(const uint64_t*)a;
     const uint64_t y = *(const uint64_t*)b;

@@ -25,7 +25,7 @@ static size_t first_slot(const void* key) {
 void wsmod_model_set_clear(WSModModelSet* set) {
     set->mark++;
     if (set->mark == 0) {
-        // the marks went all the way round: an old slot could look in use, so they are wiped
+        // the marks went all the way around: an old slot could look in use, so they are wiped
         memset(set->marks, 0, sizeof set->marks);
         set->mark = 1;
     }

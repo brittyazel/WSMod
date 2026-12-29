@@ -12,14 +12,14 @@
 #include <math.h>
 #include <string.h>
 
-/// A point or corner nearer the camera than this (metres) counts as at the camera: its projection is not trusted.
-static constexpr float NEAR_METRES = 0.1f;
+/// A point or corner nearer the camera than this (meters) counts as at the camera: its projection is not trusted.
+static constexpr float NEAR_METERS = 0.1f;
 /// A box is hidden only if its nearest corner is farther than what hides it by this share of that distance...
 static constexpr float HIDDEN_MARGIN_SHARE = 0.02f;
-/// ...plus this many metres.
-static constexpr float HIDDEN_MARGIN_METRES = 0.5f;
-/// How far a perspective camera's numbers may be from what they should be: its w from metres (a share), and how much
-/// its depth may change to the side (in depth-buffer units, for each metre of the way ahead).
+/// ...plus this many meters.
+static constexpr float HIDDEN_MARGIN_METERS = 0.5f;
+/// How far a perspective camera's numbers may be from what they should be: its w from meters (a share), and how much
+/// its depth may change to the side (in depth-buffer units, for each meter of the way ahead).
 static constexpr double PERSPECTIVE_TOLERANCE = 1e-3;
 static constexpr double SIDEWAYS_TOLERANCE = 1e-4;
 
@@ -80,7 +80,7 @@ static bool invert_double(const WSModOcclusionMatrix* matrix, double out[16]) {
 /// and z is that times a, plus b: so z's column of the matrix is w's times a, but for b in its last number.
 bool wsmod_occlusion_depth_scale(const WSModOcclusionMatrix* view_projection, WSModOcclusionDepthScale* out) {
     const float (*m)[4] = view_projection->m;
-    double ahead_squared = 0.0; // of w's column: how much w grows for a metre ahead
+    double ahead_squared = 0.0; // of w's column: how much w grows for a meter ahead
     double shared = 0.0;
     for (int axis = 0; axis < 3; axis++) {
         const double z = m[axis][2];
@@ -105,9 +105,9 @@ bool wsmod_occlusion_depth_scale(const WSModOcclusionMatrix* view_projection, WS
     out->b = b;
     // the far plane: the farther of the two ends of the buffer's range (with an infinite far plane, one end is
     // infinitely far)
-    const double far_metres = fmax(b / (0.0 - a), b / (1.0 - a));
-    out->far_metres = isfinite(far_metres) && far_metres < FLT_MAX ? (float)far_metres : FLT_MAX;
-    return far_metres > 0.0;
+    const double far_meters = fmax(b / (0.0 - a), b / (1.0 - a));
+    out->far_meters = isfinite(far_meters) && far_meters < FLT_MAX ? (float)far_meters : FLT_MAX;
+    return far_meters > 0.0;
 }
 
 /// Marks the map empty (no levels): it hides nothing.
@@ -116,8 +116,8 @@ void wsmod_occlusion_map_clear(WSModOcclusionMap* map) {
     map->cells_hit = 0;
 }
 
-/// How a cell of the grid goes to the new camera's clip space. A point t metres ahead of the old camera, seen by it at
-/// (x, y) on the screen (-1 to 1), is at t * (x * across + y * up + ahead) + moved there: the numbers are x, y and w
+/// How a cell of the grid goes to the new camera's clip space. A point t meters ahead of the old camera, seen by it at
+/// (x, y) on the screen (-1 to 1), is at t * (x * across + y * up + ahead) + moved there: the numbers are x, y, and w
 /// (how far ahead of the new camera it is).
 typedef struct {
     float across[3];
@@ -126,7 +126,7 @@ typedef struct {
     float moved[3];
 } Move;
 
-/// Works that out once, in double precision: through the world, whose coordinates run to thousands of metres while the
+/// Works that out once, in double precision: through the world, whose coordinates run to thousands of meters while the
 /// near plane is at 0.1 m, floats put a third of the points in the wrong cell even with the camera standing still. What
 /// comes out goes from one camera to the other, without the world's coordinates, and floats hold it.
 ///
@@ -141,7 +141,7 @@ static bool work_out_move(const WSModOcclusionGrid* grid, const WSModOcclusionMa
     }
     static constexpr int COMPONENTS[3] = {0, 1, 3}; // x, y, w
     for (int i = 0; i < 3; i++) {
-        double column[4]; // of the inverse times the new camera: what x, y, the depth and 1 each add
+        double column[4]; // of the inverse times the new camera: what x, y, the depth, and 1 each add
         for (int row = 0; row < 4; row++) {
             column[row] = 0.0;
             for (int k = 0; k < 4; k++) {
@@ -182,14 +182,14 @@ static void land_row(const WSModOcclusionGrid* grid, const Move* move, const flo
                      float* placed) {
     const uint32_t width = grid->width;
     const float* pairs = grid->cells + (size_t)row * width * 2;
-    // metres = b / (depth - a); a is taken off in two parts, as far away the depth is close to it
+    // meters = b / (depth - a); a is taken off in two parts, as far away the depth is close to it
     const float camera_depth = (float)grid->scale.a;
     const __m128 camera = _mm_set1_ps(camera_depth);
     const __m128 camera_rest = _mm_set1_ps((float)(grid->scale.a - (double)camera_depth));
     const __m128 scale = _mm_set1_ps((float)grid->scale.b);
-    const __m128 sky = _mm_set1_ps(grid->scale.far_metres * 0.999f);
+    const __m128 sky = _mm_set1_ps(grid->scale.far_meters * 0.999f);
     const bool farther_is_larger = grid->scale.b < 0.0;
-    // the parts of x, y and w that are the same along the row
+    // the parts of x, y, and w that are the same along the row
     const float screen_y = 1.0f - middle_of(row, grid->picture_height) / grid->picture_height * 2.0f;
     __m128 across[3];
     __m128 along_row[3];
@@ -201,7 +201,7 @@ static void land_row(const WSModOcclusionGrid* grid, const Move* move, const flo
     }
     const __m128 picture_width = _mm_set1_ps(grid->picture_width);
     const __m128 picture_height = _mm_set1_ps(grid->picture_height);
-    const __m128 near_limit = _mm_set1_ps(NEAR_METRES);
+    const __m128 near_limit = _mm_set1_ps(NEAR_METERS);
     const __m128 half = _mm_set1_ps(0.5f);
     const __m128 zero = _mm_setzero_ps();
     for (uint32_t next = 0; next < width; next += 4) {
@@ -210,17 +210,17 @@ static void land_row(const WSModOcclusionGrid* grid, const Move* move, const flo
         const __m128 last_two = _mm_loadu_ps(pairs + (size_t)column * 2 + 4);
         const __m128 depth = farther_is_larger ? _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(3, 1, 3, 1))
                                                : _mm_shuffle_ps(first_two, last_two, _MM_SHUFFLE(2, 0, 2, 0));
-        const __m128 metres = _mm_div_ps(scale, _mm_sub_ps(_mm_sub_ps(depth, camera), camera_rest));
+        const __m128 meters = _mm_div_ps(scale, _mm_sub_ps(_mm_sub_ps(depth, camera), camera_rest));
         const __m128 screen_x = _mm_loadu_ps(middles + column);
         __m128 clip[3]; // x, y, w
         for (int i = 0; i < 3; i++) {
             const __m128 ray = _mm_add_ps(_mm_mul_ps(screen_x, across[i]), along_row[i]);
-            clip[i] = _mm_add_ps(_mm_mul_ps(metres, ray), moved[i]);
+            clip[i] = _mm_add_ps(_mm_mul_ps(meters, ray), moved[i]);
         }
         const __m128 per_w = _mm_div_ps(half, clip[2]);
         const __m128 x = _mm_mul_ps(_mm_add_ps(half, _mm_mul_ps(clip[0], per_w)), picture_width);
         const __m128 y = _mm_mul_ps(_mm_sub_ps(half, _mm_mul_ps(clip[1], per_w)), picture_height);
-        const __m128 is_something = _mm_and_ps(_mm_cmpgt_ps(metres, zero), _mm_cmplt_ps(metres, sky));
+        const __m128 is_something = _mm_and_ps(_mm_cmpgt_ps(meters, zero), _mm_cmplt_ps(meters, sky));
         const __m128 in_width = _mm_and_ps(_mm_cmpge_ps(x, zero), _mm_cmplt_ps(x, picture_width));
         const __m128 in_height = _mm_and_ps(_mm_cmpge_ps(y, zero), _mm_cmplt_ps(y, picture_height));
         const __m128 in_front = _mm_cmpgt_ps(clip[2], near_limit);
@@ -459,7 +459,7 @@ static WSModOcclusionResult judge(const WSModOcclusionMap* map, const float near
             }
         }
     }
-    const float hidden_beyond = farthest * (1.0f + HIDDEN_MARGIN_SHARE) + HIDDEN_MARGIN_METRES;
+    const float hidden_beyond = farthest * (1.0f + HIDDEN_MARGIN_SHARE) + HIDDEN_MARGIN_METERS;
     return nearest > hidden_beyond ? WSMOD_OCCLUSION_HIDDEN : WSMOD_OCCLUSION_SEEN;
 }
 
@@ -481,7 +481,7 @@ static float largest_lane(const __m128 v) {
     return _mm_cvtss_f32(_mm_max_ss(pairs, _mm_shuffle_ps(pairs, pairs, 1)));
 }
 
-/// Projects the eight corners four at a time (SSE): the min corner's clip position plus none, either or both of the x
+/// Projects the eight corners four at a time (SSE): the min corner's clip position plus none, either, or both of the x
 /// and y extents in the four lanes, without and then with the z extent; then judges the box.
 WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, const float min[3], const float max[3]) {
     if (map->levels == 0) {
@@ -505,7 +505,7 @@ WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, cons
     // the four lanes: the min corner, +x, +y, +x+y
     const __m128 lane_x = _mm_setr_ps(0.0f, 1.0f, 0.0f, 1.0f);
     const __m128 lane_y = _mm_setr_ps(0.0f, 0.0f, 1.0f, 1.0f);
-    const __m128 near_limit = _mm_set1_ps(NEAR_METRES);
+    const __m128 near_limit = _mm_set1_ps(NEAR_METERS);
     __m128 at_camera = _mm_setzero_ps();
     __m128 nearest = _mm_set1_ps(INFINITY);
     __m128 left = _mm_set1_ps(INFINITY);
@@ -521,7 +521,7 @@ WSModOcclusionResult wsmod_occlusion_map_test(const WSModOcclusionMap* map, cons
             clip[k] = _mm_add_ps(_mm_set1_ps(start), _mm_add_ps(_mm_mul_ps(lane_x, _mm_set1_ps(along_x[j])),
                                                                 _mm_mul_ps(lane_y, _mm_set1_ps(along_y[j]))));
         }
-        // not in front by NEAR_METRES (or not a number): at the camera
+        // not in front by NEAR_METERS (or not a number): at the camera
         at_camera = _mm_or_ps(at_camera, _mm_cmpngt_ps(clip[2], near_limit));
         const __m128 screen_x = _mm_div_ps(clip[0], clip[2]);
         const __m128 screen_y = _mm_div_ps(clip[1], clip[2]);

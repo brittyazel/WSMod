@@ -3,7 +3,7 @@
 // The one place where the job system sizes its pool of worker threads (FUN_1401c80a0, build 16042) takes the logical
 // CPUs, at most 32. That limit is a number in the game's code: the count wanted is written over it. The code is checked
 // first, so a different build of the game is left alone. The object update's level hand-off (level_dispatch), the
-// main thread's job waits (main_help) and the sorts of the land's squares (square_sorts) are installed from here too.
+// main thread's job waits (main_help), and the sorts of the land's squares (square_sorts) are installed from here too.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

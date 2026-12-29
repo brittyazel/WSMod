@@ -2,7 +2,8 @@
 //
 // The game draws the sea on the cells of 32 m it has loaded, in two steps (build 16042). FUN_140363090 puts how far
 // away it is into a picture and marks its pixels in the stencil. FUN_1403638c0 draws the waves where that picture and
-// the marks say. The fog of what is under water, the light on the surface and the haze before it go by the two as well.
+// the marks say. The fog of what is under water, the light on the surface, and the haze before it go by the two as
+// well.
 //
 // So right after the first step the sea behind the view distance is put into the picture and marked, where the game has
 // not marked its own (sea_drawing). Then the far land is drawn, and the marks are taken away where it is in front.
@@ -38,7 +39,7 @@ void wsmod_far_sea_set(bool on);
 
 /// The picture the game has of how far along the view the sea is, for who draws the far land in the same picture.
 ///
-/// @return A view of it (x: metres; 65504 where there is none); nullptr if none of the far sea is in this picture.
+/// @return A view of it (x: meters; 65504 where there is none); nullptr if none of the far sea is in this picture.
 [[nodiscard]] ID3D11ShaderResourceView* wsmod_far_sea_distance();
 
 /// Call before the far land is drawn, with its depth and the depth state that draws what is nearest bound, and what
@@ -47,7 +48,7 @@ void wsmod_far_sea_set(bool on);
 void wsmod_far_sea_put_in_land();
 
 /// Call once the far land and all that stands on it are drawn, with the world's depth and the sea's distance bound
-/// nowhere: takes the sea's marks away where they are in front of it. Changes the same, the targets, the depth state
+/// nowhere: takes the sea's marks away where they are in front of it. Changes the same, the targets, the depth state,
 /// and what d3d11/fullscreen binds.
 ///
 /// @param land_depth  That depth.

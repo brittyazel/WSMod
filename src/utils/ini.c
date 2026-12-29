@@ -24,7 +24,7 @@ static void fail(char* err, const size_t size, const unsigned line, const char* 
     snprintf(err, size, "line %u: %s%s%s", line, what, detail ? ": " : "", detail ? detail : "");
 }
 
-/// Checks a section name: letters, digits and underscores only.
+/// Checks a section name: letters, digits, and underscores only.
 ///
 /// @param name  The section name to check.
 /// @return True if the name is valid.
@@ -94,7 +94,7 @@ bool wsmod_ini_parse(const char* text, WSModIni* out, char* err, const size_t er
             *close = '\0';
             char* name = wsmod_text_trim(s + 1);
             if (!valid_section_name(name)) {
-                fail(err, err_size, line_no, "bad section name (letters, digits and _ only)", name);
+                fail(err, err_size, line_no, "bad section name (letters, digits, and _ only)", name);
                 goto reject;
             }
             section = name;

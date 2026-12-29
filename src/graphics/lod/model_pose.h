@@ -1,8 +1,8 @@
 // model_pose - how a model stands that has a skeleton
 //
 // The points of such a model are stored as they were when they were fastened to its bones. The game puts them where the
-// bones are. Mostly that is where they were, but some models are turned half round by it, and some have parts that are
-// stored hundreds of metres large. The box in the file's head is around the model as it stands, so that tells which.
+// bones are. Mostly that is where they were, but some models are turned half around by it, and some have parts that are
+// stored hundreds of meters large. The box in the file's head is around the model as it stands, so that tells which.
 // Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT

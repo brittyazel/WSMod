@@ -14,7 +14,7 @@
 
 /// Call to get the address the game exe is loaded at; add an RVA to it to get a pointer.
 ///
-/// @return The image base (0x140000000 under Wine; a randomised address on Windows).
+/// @return The image base (0x140000000 under Wine; a randomized address on Windows).
 [[nodiscard]] uintptr_t wsmod_game_image_base();
 
 /// Call to find where the exe starts running, as an offset from the image base.

@@ -1,6 +1,6 @@
 // predication - the game's predicate taken off its context while WSMod works there
 //
-// A predicate (ID3D11DeviceContext::SetPredication) makes the GPU skip draws, dispatches, copies, clears and buffer
+// A predicate (ID3D11DeviceContext::SetPredication) makes the GPU skip draws, dispatches, copies, clears, and buffer
 // updates while an occlusion query says nothing was visible. The game draws each light under one: a box marks the
 // light's zone inside a query, then the light is drawn under it (FUN_140261280 for LightSunSkyPS). ssao and shadows do
 // their work at the first such draw, so with that zone out of sight the GPU skipped their copies and passes as well,
@@ -34,7 +34,7 @@ bool wsmod_d3d11_predication_lift(ID3D11DeviceContext* context, WSModD3D11Predic
 /// reference.
 ///
 /// @param context  The same context.
-/// @param held     What lift filled; its predicate is nullptr afterwards.
+/// @param held     What lift filled; its predicate is nullptr afterward.
 void wsmod_d3d11_predication_restore(ID3D11DeviceContext* context, WSModD3D11Predication* held);
 
 #endif

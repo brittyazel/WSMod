@@ -1,4 +1,4 @@
-// light_probe.c - watching the lighting's draws, timing them and logging their constants (see light_probe.h)
+// light_probe.c - watching the lighting's draws, timing them, and logging their constants (see light_probe.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -38,7 +38,7 @@ static constexpr GUID SHADER_GUID = {
 /// What is noted on a shader.
 typedef struct {
     WSModLightingShader lighting; ///< Role WSMOD_LIGHTING_NONE for WorldPS.
-    int32_t world; ///< WorldPS's variant (the last colour pass), or -1.
+    int32_t world; ///< WorldPS's variant (the last color pass), or -1.
 } Mark;
 
 static_assert(sizeof(Mark) <= WSMOD_D3D11_MARK_MAX_BYTES, "a mark is read through the cache");
@@ -310,7 +310,7 @@ static void log_draw(const SnapshotDraw* draw, const uint8_t* bytes) {
     const bool world = draw->mark.world >= 0;
     const bool lamp = draw->mark.lighting.role == WSMOD_LIGHTING_POINT;
     wsmod_log("light_probe:   %s, variant %d, into %p %ux%u format %d; reads formats %d %d %d %d",
-              world ? "last colour pass" : lamp ? "lamp" : KIND_NAMES[draw->kind],
+              world ? "last color pass" : lamp ? "lamp" : KIND_NAMES[draw->kind],
               world ? draw->mark.world : draw->mark.lighting.variant, (void*)draw->target, draw->width, draw->height,
               (int)draw->target_format, (int)draw->texture_formats[0], (int)draw->texture_formats[1],
               (int)draw->texture_formats[2], (int)draw->texture_formats[3]);
@@ -355,7 +355,7 @@ static void log_arrived() {
     wsmod_d3d11_readback_unmap(g_readback, g_context, slot);
 }
 
-/// Before the game shows a frame: ends what was taken of it, logs what has arrived and has the next frame taken when
+/// Before the game shows a frame: ends what was taken of it, logs what has arrived, and has the next frame taken when
 /// it is time.
 ///
 /// @param swap_chain  The swap chain (not used).
@@ -420,7 +420,7 @@ static const WSModD3D11Listener LISTENER = {
         .before_draw = before_draw, .before_present = before_present, .before_played_back = before_played_back,
     };
 
-/// Reads the settings, checks the game's code (before others hook it) and asks to be told about the draws.
+/// Reads the settings, checks the game's code (before others hook it), and asks to be told about the draws.
 ///
 /// @param settings  The [light_probe] section.
 static void apply(const WSModIniSection* settings) {

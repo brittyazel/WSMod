@@ -1,8 +1,8 @@
 // lighting_shaders - which of the game's pixel shaders draw its lighting
 //
-// The checksums of every variant of LightSunSkyPS, LightPS and FillPS in the game's Shaders/*.ps_4_0.sho files, each
+// The checksums of every variant of LightSunSkyPS, LightPS, and FillPS in the game's Shaders/*.ps_4_0.sho files, each
 // list in the file's order: a shader's place in it is its variant number. Made with tools/frame_map.py's
-// shader_names(). From fxc's disassembly of LightSunSkyPS's 96: variants 48-95 read the hardware depth and linearise it
+// shader_names(). From fxc's disassembly of LightSunSkyPS's 96: variants 48-95 read the hardware depth and linearize it
 // with cb0[2], variants 0-47 read a depth that is already linear; the odd variants multiply the sky light by the
 // G-buffer's ambient occlusion (t2.w), and each even one is the same shader without that multiply.
 //

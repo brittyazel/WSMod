@@ -3,16 +3,16 @@
 //
 // The GPU shrinks the scene's depth buffer to a grid of cells, each holding the nearest and farthest depth in it, and
 // the CPU reads that back a few frames later. This turns such a grid into a map for the camera of the frame now:
-// - each cell's farthest depth (in metres in front of the camera that drew it) is put back into the world with that
+// - each cell's farthest depth (in meters in front of the camera that drew it) is put back into the world with that
 //   camera, and projected with today's camera into a cell of the map; a cell keeps the farthest point that lands in
 //   it. A cell nothing lands in (uncovered since, the sky, the edges) hides nothing.
-// - each cell then takes the farthest of its 3x3 neighbours, so a hole or an edge never hides what is next to it;
+// - each cell then takes the farthest of its 3x3 neighbors, so a hole or an edge never hides what is next to it;
 // - levels of the map, each half the size of the one before, take the farthest of 2x2 cells, so a box of any size
 //   is checked against at most 2x2 cells.
 // A box is hidden when the nearest of its corners is farther than everything in front of it in the map. Every doubt
 // (a corner behind the camera, a box off the screen, no map) counts as seen.
 //
-// Matrices are the game's (Direct3D's) way round: a point is a row [x y z 1] multiplied by the matrix, and the
+// Matrices are the game's (Direct3D's) way around: a point is a row [x y z 1] multiplied by the matrix, and the
 // result's w is the distance in front of the camera.
 //
 // SPDX-License-Identifier: MIT
@@ -36,12 +36,12 @@ typedef struct {
     float m[4][4];
 } WSModOcclusionMatrix;
 
-/// How a camera's depth-buffer values turn into metres in front of it: metres = b / (depth - a). True of every
-/// perspective projection, whichever way round its depth goes.
+/// How a camera's depth-buffer values turn into meters in front of it: meters = b / (depth - a). True of every
+/// perspective projection, whichever way around its depth goes.
 typedef struct {
     double a;
     double b;
-    float far_metres; ///< The farthest the buffer holds (the far plane): a depth there is the sky, not something.
+    float far_meters; ///< The farthest the buffer holds (the far plane): a depth there is the sky, not something.
 } WSModOcclusionDepthScale;
 
 /// What the CPU read back, and the camera it was drawn with.
@@ -59,7 +59,7 @@ typedef struct {
     WSModOcclusionDepthScale scale; ///< Its depth scale.
 } WSModOcclusionGrid;
 
-/// A map for one camera: the levels, the farthest distance (metres) that hides things in each cell.
+/// A map for one camera: the levels, the farthest distance (meters) that hides things in each cell.
 typedef struct {
     uint32_t width[WSMOD_OCCLUSION_MAX_LEVELS];
     uint32_t height[WSMOD_OCCLUSION_MAX_LEVELS];

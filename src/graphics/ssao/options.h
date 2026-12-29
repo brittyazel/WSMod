@@ -37,9 +37,9 @@ typedef struct {
 
 /// The comment written above the [ssao] line in a new settings.ini.
 #define WSMOD_SSAO_DESCRIPTION \
-    "# On by default. Ambient occlusion: darkens creases, corners and the ground under things, which the game's\n" \
+    "# On by default. Ambient occlusion: darkens creases, corners, and the ground under things, which the game's\n" \
     "# lighting leaves as bright as open surfaces. It darkens the sky's light fully and the sun's and lamps' light\n" \
-    "# a little; fog, water, particles and the interface are not touched.\n"
+    "# a little; fog, water, particles, and the interface are not touched.\n"
 
 /// The text of the [ssao] section for a new settings.ini, without the [ssao] line. It reads back as
 /// the defaults; a test checks that.
@@ -51,7 +51,7 @@ typedef struct {
 
 /// The section of diagnostics.ini: the debugging keys, which make the game look broken or fill the log.
 #define WSMOD_SSAO_DIAGNOSTICS_SETTINGS \
-    "# yes = show only the occlusion, in grey, instead of the scene (to judge it)\n" \
+    "# yes = show only the occlusion, in gray, instead of the scene (to judge it)\n" \
     "debug_show_ao = no\n" \
     "# yes = log the GPU time of the occlusion every 10 seconds\n" \
     "debug_log_cost = no\n"

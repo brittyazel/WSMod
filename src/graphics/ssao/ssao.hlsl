@@ -38,7 +38,7 @@ float sky_part(float ao) {
     return ao / max(direct_part(ao), 0.001);
 }
 
-// the light the round added, times m: with the blend (colour = source + lit image * source alpha) the lit image
+// the light the round added, times m: with the blend (color = source + lit image * source alpha) the lit image
 // becomes before + (lit - before) * m, so what was in it before the round (the sky, far land, the round's first
 // half) stays as it was
 //
@@ -51,9 +51,9 @@ float4 darken(int2 pixel, float ao) {
 }
 
 // the finished occlusion out to the game: the blend state decides where it goes (the alpha, the sky's share, multiplied
-// into the G-buffer's ambient occlusion; or the colour, the occlusion itself, shown)
+// into the G-buffer's ambient occlusion; or the color, the occlusion itself, shown)
 //
-// @param position  SV_Position: the pixel's centre (+0.5).
+// @param position  SV_Position: the pixel's center (+0.5).
 // @return The occlusion in rgb, the sky's share in alpha.
 float4 apply_ps(float4 position : SV_Position) : SV_Target {
     const float ao = ao_texture.Load(int3(position.xy, 0));
@@ -62,7 +62,7 @@ float4 apply_ps(float4 position : SV_Position) : SV_Target {
 
 // the direct pass: the round's light darkened by the occlusion's m
 //
-// @param position  SV_Position: the pixel's centre (+0.5).
+// @param position  SV_Position: the pixel's center (+0.5).
 // @return What darken gives.
 float4 direct_ps(float4 position : SV_Position) : SV_Target {
     const int2 pixel = int2(position.xy);

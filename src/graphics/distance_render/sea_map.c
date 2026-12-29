@@ -53,7 +53,7 @@ void wsmod_sea_map_clear(WSModSeaMap* map, const size_t place) {
     map->places[place].there = false;
 }
 
-/// The cells beside one, above, below, to the left and to the right; at the rim the cell itself for one that is not.
+/// The cells beside one, above, below, to the left, and to the right; at the rim the cell itself for one that is not.
 ///
 /// @param cell    Which, counted row by row.
 /// @param beside  Receives them.

@@ -24,7 +24,7 @@
 
 // a sky: the angles its light on things comes from
 static constexpr size_t SKY_LIGHT_ANGLES = 0x9d0;
-static constexpr size_t SKY_LIGHT_COLOR = 0x9b0; // its red, green and blue
+static constexpr size_t SKY_LIGHT_COLOR = 0x9b0; // its red, green, and blue
 
 // all on the thread that renders
 static bool g_on;
@@ -36,10 +36,10 @@ static bool g_turns; ///< The sky being worked out has a sun and a day.
 static constexpr float SHOWN_FOR = 0.5f; ///< Seconds: a frame may come without the world, and is no change of sky.
 static float g_shown; ///< For how much longer the sky counts as one with a sun.
 
-/// How fast the inner ring (ring_shape.h) goes round, against the moon: it is nearer to Nexus, so it is the faster.
+/// How fast the inner ring (ring_shape.h) goes around, against the moon: it is nearer to Nexus, so it is the faster.
 static constexpr float INNER_RING_SPEED = 1.3f;
 
-/// Before the game works a sky out: looks whether it is one that goes round.
+/// Before the game works a sky out: looks whether it is one that goes around.
 ///
 /// @param sky  The sky.
 static void before_sky(uint8_t* sky) {
@@ -50,7 +50,7 @@ static void before_sky(uint8_t* sky) {
 }
 
 /// Has the light on things come from where shadows are cast from, weaker where that is higher than the game had it, and
-/// says where the game had it. The light of a sky that does not go round is only said.
+/// says where the game had it. The light of a sky that does not go around is only said.
 ///
 /// @param sky  The sky, with the game's light for its hour.
 static void turn_light(uint8_t* sky) {

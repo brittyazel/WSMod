@@ -56,7 +56,7 @@ const wchar_t* wsmod_cmdline_word_end(const wchar_t* word);
 ///
 /// @param line    The command line.
 /// @param name    The switch's name in lower case, without the character that makes it a switch.
-/// @param begin   Receives the start of the word after it (without quotes round it). May be nullptr.
+/// @param begin   Receives the start of the word after it (without quotes around it). May be nullptr.
 /// @param length  Receives that word's length; 0 if there is none. May be nullptr.
 /// @return True if the switch is there.
 bool wsmod_cmdline_find_switch(const wchar_t* line, const wchar_t* name, const wchar_t** begin, size_t* length);

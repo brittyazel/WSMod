@@ -23,7 +23,7 @@
 /// The most the camera may have turned since the map was drawn, in degrees: more than in all but the fastest turns (at
 /// 30 frames a second, 600 a second), less than most cuts to another view.
 #define WSMOD_SHADOW_REUSE_MAX_TURN_DEGREES 20.0f
-/// The most it may have moved, in metres: more than a mount's gallop in a frame, less than a teleport.
+/// The most it may have moved, in meters: more than a mount's gallop in a frame, less than a teleport.
 #define WSMOD_SHADOW_REUSE_MAX_MOVE_M 1.0f
 /// The most frames in a row that draw the map for the camera's sake; the next one uses it again.
 #define WSMOD_SHADOW_REUSE_MOST_FOR_CAMERA 10
@@ -39,7 +39,7 @@ typedef struct {
 typedef enum {
     WSMOD_SHADOW_REUSED, ///< The last map is used again.
     WSMOD_SHADOW_DRAWN_IN_TURN, ///< Drawn: the last frame used one again, or there is none to use.
-    WSMOD_SHADOW_DRAWN_CAMERA, ///< Drawn: the camera turned, moved or changed too much.
+    WSMOD_SHADOW_DRAWN_CAMERA, ///< Drawn: the camera turned, moved, or changed too much.
     WSMOD_SHADOW_REUSE_ANSWERS,
 } WSModShadowReuseAnswer;
 

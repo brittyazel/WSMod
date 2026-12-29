@@ -7,12 +7,12 @@
 
 #include <math.h>
 
-/// Added to the distance shadows show to, in metres: it is the last frame's, and it changes with the camera.
+/// Added to the distance shadows show to, in meters: it is the last frame's, and it changes with the camera.
 static constexpr float DISTANCE_MARGIN = 5.0f;
 /// A plane is a side of a view along the light if the light runs along it to within this (the sine of the angle).
 static constexpr float ALONG = 0.05f;
 
-/// For each plane: the box's corner farthest inside, where the box starts and where it ends.
+/// For each plane: the box's corner farthest inside, where the box starts, and where it ends.
 bool wsmod_shadow_reach_in_view(const float planes[6][4], const float min[3], const float max[3],
                                 const float direction[3], const float length) {
     for (int i = 0; i < 6; i++) {
@@ -24,7 +24,7 @@ bool wsmod_shadow_reach_in_view(const float planes[6][4], const float min[3], co
             start += plane[axis] * innermost;
             slope += plane[axis] * direction[axis];
         }
-        // moving inwards only helps with a length (0 * INFINITY is not a number)
+        // moving inward only helps with a length (0 * INFINITY is not a number)
         const bool enters = slope < 0.0f && length > 0.0f && start + slope * length <= 0.0f;
         if (start > 0.0f && !enters) {
             return false;
@@ -39,7 +39,7 @@ bool wsmod_shadow_reach_in_view(const float planes[6][4], const float min[3], co
 /// @param camera    What the shadows are drawn for.
 /// @param min       The box's smallest corner.
 /// @param max       Its largest corner.
-/// @param distance  How near that is, in metres.
+/// @param distance  How near that is, in meters.
 /// @param length    How far the box moves; INFINITY for no end.
 /// @return False if it stays farther away.
 static bool comes_near(const WSModShadowCamera* camera, const float min[3], const float max[3], const float distance,

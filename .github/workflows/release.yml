@@ -1,4 +1,4 @@
-# release.yml - build, test and publish a release when a version tag is pushed
+# release.yml - build, test, and publish a release when a version tag is pushed
 #
 #   git tag v0.1.0 && git push origin v0.1.0
 #

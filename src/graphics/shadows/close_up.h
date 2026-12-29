@@ -2,7 +2,7 @@
 //
 // The game's shadow map sees about 218 m of ground through one matrix, from the world (or the camera's view space) to
 // clip space: across the ground in x and y, along the sun's rays in z, with no perspective. A close-up of it is the
-// same view with x, y and z scaled and moved, so this works out that scale and move for a square window around the
+// same view with x, y, and z scaled and moved, so this works out that scale and move for a square window around the
 // player, applies it to a matrix, and says how a lookup into the game's map becomes one into the close-up. The window
 // moves in whole texels, measured from where the world's origin lies on the map, so a still shadow does not shimmer as
 // the player moves.
@@ -13,14 +13,14 @@
 #ifndef WSMOD_CLOSE_UP_H
 #define WSMOD_CLOSE_UP_H
 
-/// How far the player may get above or below the height a close-up is held at, in metres: more than a double jump.
+/// How far the player may get above or below the height a close-up is held at, in meters: more than a double jump.
 #define WSMOD_CLOSE_UP_HOLD_M 8.0f
 /// The heights it is held at are this far apart: always the same ones, so a place looks the same each time.
 #define WSMOD_CLOSE_UP_HOLD_STEP_M 8.0f
 
-/// A close-up: clip x and y become (value - centre) * scale, and depth becomes depth * depth_scale + depth_move.
+/// A close-up: clip x and y become (value - center) * scale, and depth becomes depth * depth_scale + depth_move.
 typedef struct {
-    double centre[2];
+    double center[2];
     double scale;
     double depth_scale;
     double depth_move;
@@ -38,7 +38,7 @@ typedef enum {
 /// @param to_clip   From the world to the game's map's clip space: a point's x is x * [0][0] + y * [1][0] +
 ///                  z * [2][0] + [3][0], and so on.
 /// @param at        The point in its middle, in the world.
-/// @param size_m    How much ground it spans, in metres.
+/// @param size_m    How much ground it spans, in meters.
 /// @param above_m   How far above the point the depths begin.
 /// @param below_m   How far below it they end.
 /// @param texels    How many texels the close-up's map has across.
@@ -76,7 +76,7 @@ void wsmod_close_up_apply(const WSModCloseUp* close_up, float matrix[4][4]);
 /// Call when the close-up was placed with the matrix of one frame, but the game's map was drawn with another's: works
 /// out the same close-up for that map's clip space. The two matrices see along the same rays at the same scale, moved;
 /// or nearly: when the light has turned a little between them the close-up is right at one point, and next to right
-/// near it. (Right at the world's origin, a kilometre from the player, shadows jumped by metres as the light turned.)
+/// near it. (Right at the world's origin, a kilometer from the player, shadows jumped by meters as the light turned.)
 ///
 /// @param close_up  The close-up, as placed with `from`; changed.
 /// @param from      The matrix it was placed with.

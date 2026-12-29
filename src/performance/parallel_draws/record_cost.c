@@ -27,7 +27,7 @@ static void add_lock_cost(WSModLockCost* sum, const WSModLockCost* more) {
 
 /// Logs `cost`'s sums over `elapsed_ms`, then starts it again.
 ///
-/// @param cost        The kind of recording's sums: emptied, keeping its names, flag and interval.
+/// @param cost        The kind of recording's sums: emptied, keeping its names, flag, and interval.
 /// @param elapsed_ms  Milliseconds since the last log.
 static void log_and_restart(WSModRecordCost* cost, const uint64_t elapsed_ms) {
     const double loops = (double)cost->loops;

@@ -1,8 +1,8 @@
 // beam_height - what beams make of heights: how strong they are by how high the sun or moon stands, and from what
 // height on they are there. Pure C (host-testable).
 //
-// From high up beams come down through trees and past buildings. From a low light, which only a sky that goes round has
-// (platform/game/sky_light), they lay across the picture, and looked wrong.
+// From high up beams come down through trees and past buildings. From a low light, which only a sky that goes around
+// has (platform/game/sky_light), they lay across the picture, and looked wrong.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

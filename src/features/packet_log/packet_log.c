@@ -110,7 +110,7 @@ static void log_key_if_new(void* cipher) {
 }
 
 /// Writes a packet to the log: a line with the direction, the cipher it went through, the message number, the payload
-/// length and the first bytes of the payload as hex, then further lines for the rest (each line holds LINE_BYTES
+/// length, and the first bytes of the payload as hex, then further lines for the rest (each line holds LINE_BYTES
 /// bytes, as the log cuts longer ones). A number in the `full` list shows up to WSMOD_PACKET_LOG_MAX_FULL_BYTES bytes.
 ///
 /// @param direction  "in" or "out".
@@ -145,7 +145,7 @@ static void write_line(const char* direction, void* cipher, const char* label, c
 
 /// Logs one packet in the clear: the key if it is new, then the packet's lines. With `unwrap`, a bundle packet is
 /// logged as the message inside it instead. Numbers in the `skip` list (for a bundle, its inner number) are left out
-/// and do not count towards the limit.
+/// and do not count toward the limit.
 ///
 /// @param direction  "in" or "out".
 /// @param cipher     The cipher object, to tell connections apart.
@@ -200,7 +200,7 @@ static void encrypt_detour(void* cipher, uint8_t* buffer, const uint32_t length)
     g_real_encrypt(cipher, buffer, length);
 }
 
-/// Reads the settings, checks the game's code and hooks the directions asked for.
+/// Reads the settings, checks the game's code, and hooks the directions asked for.
 ///
 /// @param settings  The [packet_log] section of diagnostics.ini.
 static void apply(const WSModIniSection* settings) {

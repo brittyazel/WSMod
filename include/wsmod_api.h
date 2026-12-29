@@ -55,7 +55,7 @@ typedef struct WSModApi {
     uint32_t struct_size; ///< sizeof(WSModApi) of the loader; check before using newer fields.
     uintptr_t image_base; ///< Where WildStar64.exe is loaded now.
 
-    /// Call to append a printf-style line to wsmod.log. The loader puts the date, time and thread id in front of it
+    /// Call to append a printf-style line to wsmod.log. The loader puts the date, time, and thread id in front of it
     /// and a newline after it; a line longer than 1022 bytes in all is cut there. Any thread may call it.
     ///
     /// @param format  A printf-style format string.
@@ -75,7 +75,7 @@ typedef struct WSModApi {
     /// @param rva       Offset of the target function from the image base.
     /// @param detour    The replacement function.
     /// @param original  Receives a pointer that calls the unmodified function (the "trampoline"); call
-    ///                  it from the detour to continue with the game's own behaviour.
+    ///                  it from the detour to continue with the game's own behavior.
     /// @return False on failure (logged).
     bool (*hook_install)(uint32_t rva, void* detour, void** original);
 } WSModApi;

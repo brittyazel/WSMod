@@ -12,7 +12,7 @@
 OPTIONS_READER(read_texture_jobs, WSModTextureJobsOptions, wsmod_texture_jobs_options_read)
 
 /// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults (threads
-/// auto, both debug flags off), a wrong flag and threads = 0 refused, a number past the cap kept as set, and each key
+/// auto, both debug flags off), a wrong flag, and threads = 0 refused, a number past the cap kept as set, and each key
 /// read.
 static void test_options() {
     char err[256];

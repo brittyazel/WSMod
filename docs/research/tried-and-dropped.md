@@ -1,7 +1,7 @@
 # Tried and dropped
 
 Ideas that were built or measured and then not kept, with what was found. Read this before proposing an
-optimisation or a graphics change: most of these looked promising before they were measured. An entry says when it
+optimization or a graphics change: most of these looked promising before they were measured. An entry says when it
 would be worth trying again. Addresses are for `WildStar64.exe` build 16042.
 
 Measurements come from the maintainer's machine (Linux, Wine through Bottles, DXVK, Ryzen 7 5800X3D, Radeon RX 7900
@@ -30,7 +30,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   says nothing about them on Windows' own Direct3D 11. Little is expected there: they gate two
   `D3D11_QUERY_OCCLUSION_PREDICATE` queries, for lights out of sight, not culling of the world. Worth retrying only
   there, on an AMD card held back by the GPU. The dynamic-texture flag (renderer `+0xdc`) is never read: do not retry.
-- **Signalling finished jobs outside the job system's lock** (2026-12-19). Two versions hung the game at once. One
+- **Signaling finished jobs outside the job system's lock** (2026-12-19). Two versions hung the game at once. One
   swapped a job's work pointer for a wrapper that read thread-local state, but several workers run a shared job at
   once. The other moved the "done" flag and its event outside the lock, but jobs are reused: the waiter restarts a
   job it sees done, and a late signal lands on the next run. Done and its signal must stay together under the lock,
@@ -79,7 +79,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   the same test as props and terrain tiles (`FUN_1403621e0`'s call of `FUN_14035bdf0`, returning to `0x3626fd`), so
   hiding them took few lines. It hid 1 of 25 squares in view in one spot and none of 27 in another, where 44 to 56% of
   the props and 27 to 44% of the terrain tiles were hidden. Grass reaches only 128 m and a square is 32 m wide, so some
-  of it nearly always shows. Plants stand up to 5.5 m high, out of the game's box (the ground and 1 m round it), so
+  of it nearly always shows. Plants stand up to 5.5 m high, out of the game's box (the ground and 1 m around it), so
   the box has to be higher; without that, 4 of 24 would have been hidden, with their tips. All the grass the `foliage`
   feature adds at 3x costs about 0.2 ms a frame, so there is little to win. Do not retry for whole squares.
 - **Sorting the render queue without the game's jobs** (2026-12-19 to 2026-12-20, `queue_sort` in `parallel_sorts`).
@@ -103,7 +103,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   to a thread of WSMod's 2 µs. That is 2 ms in a second of riding (80 loads a second) and 5 ms in the city (200): 0.2
   to 0.5%, and no difference in the frame rate that could be told from chance. In single frames, riding: 0.19 ms at
   most in 99% of them and 1.86 in the worst, and never the reason for a slow one; at most 94 loads began in one frame.
-  It took 530 lines, a queue and a hook on the loader's readiness check, and had three faults mended. Worth another
+  It took 530 lines, a queue, and a hook on the loader's readiness check, and had three faults mended. Worth another
   look only if bursts of a thousand loads a second show in play. Then do not have the game's own readiness check
   (`FUN_1402b1ae0`) wait on the loader's "being started" field (+0x10): run outside the game, it took one of the 20
   places for loads under way and never gave it back in 3% of the waits without a limit and 81% of those with 100 ms.
@@ -136,16 +136,16 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
 ## Graphics
 
 - **SMAA in place of the game's FXAA** (2026-12-15 and 2026-12-25). It worked both times, never on top of FXAA. The
-  second time it could be switched against FXAA, CMAA2 and no smoothing while the game ran: at 3440x1440 the maintainer
+  second time it could be switched against FXAA, CMAA2, and no smoothing while the game ran: at 3440x1440 the maintainer
   could not tell it from FXAA. On a drawn picture its error against the same drawn 64 times as finely was 2.0 of 255, CMAA2's
   2.2, FXAA's 4.2; it took 0.15 ms of the GPU, the other two 0.11. So CMAA2 was kept (`cmaa2`). What helped both: edges
-  found by colour, not only brightness, and mixing light, not the stored numbers. In motion they
+  found by color, not only brightness, and mixing light, not the stored numbers. In motion they
   differ: CMAA2 alone flickers 18 to 36% more than FXAA, which softens what stands out from the pixels around. That takes
   the last frame (`cmaa2` has a part of it since 2026-12-26) or a larger picture (supersampling).
 - **More of the last frame in `cmaa2`** (2026-12-26, on moved screenshots). Near by 70% or more is hardly calmer than half
-  and blurs (0.7 of the fine detail, where half leaves 0.9). Far away, not held to the colours around, distant towers are
+  and blurs (0.7 of the fine detail, where half leaves 0.9). Far away, not held to the colors around, distant towers are
   a little calmer still, but sparks before them leave trails three times as long.
-- **MSAA** (2026-12-25, not tried). The game lights its picture from several others (colour, normals, depth); with MSAA
+- **MSAA** (2026-12-25, not tried). The game lights its picture from several others (color, normals, depth); with MSAA
   each would hold several samples a pixel, and every shader of the game's that reads them would have to be replaced.
 - **Snapping the shadow map to whole texels** (2026-12-17, tried twice). Rounding the map's zoom and offset to keep
   shadow edges from crawling as the camera moves rounded the maintainer's usual zoom down to x1.00: about 2.7 cm a
@@ -159,7 +159,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   adds up its light in 8-bit targets that cut off at white, though its bloom keeps light up to 4 times that. Making
   the three targets 16-bit float works, but little is lost to begin with: about 40% of the picture is above white when
   looking up at a daytime sky, nearly all of it by less than a quarter, and otherwise 0.01 to 0.5% (the sun, lit
-  screens, glints, up to 8 times white). Rolling colours off above 80% of white, their hue kept, looked worse: the
+  screens, glints, up to 8 times white). Rolling colors off above 80% of white, their hue kept, looked worse: the
   sun on water and the sky lost their brightness, and the original looked more dynamic. Without the roll-off, with
   bloom from light up to 2 times white instead of 1, the maintainer saw no difference (a view of water with 0.07% of
   the picture above white). It costs about 60 MB of video memory at 3440x1440; its GPU time was not measured, nor was
@@ -173,8 +173,8 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   `ssao`'s `strength` first.
 - **Other ways to a distance without a wall of white** (2026-12-24, before `distance_render` was as it is, each seen by the
   maintainer in Algoroc). Less haze alone: the white is not haze but the far land itself, which the game fills with the
-  sky's colours, and the fade into them before the view distance. The game's far land under the pictures its map is made
-  of (a pixel a metre): blocky, blurred once smoothed, and noise in place of rock looked like grit. Its shape has a height
+  sky's colors, and the fade into them before the view distance. The game's far land under the pictures its map is made
+  of (a pixel a meter): blocky, blurred once smoothed, and noise in place of rock looked like grit. Its shape has a height
   every 8 m, up to 11 m off the real ones, so cliffs jumped, and sky showed through where they met. The detailed ground
   drawn further than what stands on it (scene `+0x88` for the ground, `+0x10a0` for props): it works, 0.2 GB more memory,
   but 108 instead of about 120 frames a second at 1200 m, and still white behind that.
@@ -210,7 +210,7 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
 
 - **The characters' shadows on the water's surface** (2026-12-22). The characters near the player are taken out of the
   game's shadow map, and only our filter reads the map they are in instead. The water is lit by a `LightSunSkyPS` of
-  its own (variant 14), which reads the surface's distance in metres from an R16G16_FLOAT texture, so the filter leaves
+  its own (variant 14), which reads the surface's distance in meters from an R16G16_FLOAT texture, so the filter leaves
   it alone and those characters cast no shadow on it (their shadow on the ground under the water is there). Taught to
   read that distance, with the surface taken for level, the filter put the shadows in the right place, but they hardly
   show: the water's shader copies in the scene behind it, already shaded, and the sun adds only a faint tint and the
@@ -228,9 +228,9 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   compares fixed places in the world calls shading that lags steady.
 - **XeGTAO in place of ASSAO** (2026-12-22, `ssao`). It cost the same (0.45 ms against 0.46, in the game) and looked a
   little more natural on plants, but it is noisy by design and counts on antialiasing over time to even that out, which
-  WildStar has not: there was a dark speckle on the ground at feet, round thin blades and under creatures. Repeating the
-  noise every 4 pixels, with two smoothing passes made to cancel just that, and counting thin things less, took it out
-  of a test scene, but in the game it was only blurred. Do not retry.
+  WildStar has not: there was a dark speckle on the ground at feet, round thin blades, and under creatures. Repeating
+  the noise every 4 pixels, with two smoothing passes made to cancel just that, and counting thin things less, took it
+  out of a test scene, but in the game it was only blurred. Do not retry.
 - **Other ways to keep distant bushes from turning into dark blobs** (2026-12-23, `ssao`; what is kept is `loose_part`
   in `assao.hlsl`). Fading out only the round of grass and shrubs at 45 m changed nothing in the game: the bushes seen
   there are drawn with the scene. Counting how much around a point lies behind its surface hardly changed leaves and

@@ -1,5 +1,5 @@
 // lighting_shaders.h - compiled from lighting.hlsl by tools/build_shaders.py. Do not edit; run the script.
-// Made from: b29cb64b6439311f8b4d4305cb143894fa02a8736613bf91745a0214038bc442
+// Made from: be09dd7a948417d2c9b59be6778c1344961b52716b7f476b562e11010964e5ce
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

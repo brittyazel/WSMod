@@ -10,7 +10,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #define CMAA2_STATIC_QUALITY_PRESET 3 // the finest of its four
-#define CMAA2_EDGE_DETECTION_LUMA_PATH 0 // edges by colour, its better way
+#define CMAA2_EDGE_DETECTION_LUMA_PATH 0 // edges by color, its better way
 #define CMAA2_UAV_STORE_TYPED 1
 #define CMAA2_UAV_STORE_TYPED_UNORM_FLOAT 1
 #define CMAA2_UAV_STORE_CONVERT_TO_SRGB 1
@@ -22,7 +22,7 @@ Texture2D g_result : register(t10); // out of the way of what the game binds for
 // The game's picture, bound at t0, as it is.
 //
 // @param position  The pixel.
-// @return Its colour and alpha.
+// @return Its color and alpha.
 float4 take_ps(float4 position : SV_Position) : SV_Target {
     return g_inoutColorReadonly.Load(int3(position.xy, 0));
 }
@@ -30,7 +30,7 @@ float4 take_ps(float4 position : SV_Position) : SV_Target {
 // The result, with the picture's alpha: CMAA2 does not keep it.
 //
 // @param position  The pixel.
-// @return Its colour and alpha.
+// @return Its color and alpha.
 float4 give_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
     return float4(g_result.Load(at).rgb, g_inoutColorReadonly.Load(at).a);
@@ -43,7 +43,7 @@ static const float SOFTENED = 0.75; // so much of the pixels around at most, as 
 // less as the camera moves.
 //
 // @param position  The pixel.
-// @return Its colour and alpha.
+// @return Its color and alpha.
 float4 give_soft_ps(float4 position : SV_Position) : SV_Target {
     const int3 at = int3(position.xy, 0);
     const float alpha = g_inoutColorReadonly.Load(at).a;

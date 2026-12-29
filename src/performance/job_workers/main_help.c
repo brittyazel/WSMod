@@ -213,7 +213,7 @@ static uint64_t worker_job_wait_detour(uint8_t* job, WSModGameTimeLimit* limit) 
     return g_real_wait(job, limit);
 }
 
-/// Checks the bytes of every function used, finds them and the job system, notes the main thread and hooks the wait.
+/// Checks the bytes of every function used, finds them and the job system, notes the main thread, and hooks the wait.
 void wsmod_main_help_install() {
     if (!wsmod_game_image_matches(WORKER_JOB_WAIT_RVA, WORKER_JOB_WAIT_BYTES, sizeof WORKER_JOB_WAIT_BYTES) ||
         !wsmod_game_image_matches(PICK_RVA, PICK_BYTES, sizeof PICK_BYTES) ||

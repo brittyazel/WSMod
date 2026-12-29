@@ -10,7 +10,7 @@
 #include <math.h>
 #include <string.h>
 
-// The file: "area", backwards, a number, then parts of a name, a size and that many bytes.
+// The file: "area", backward, a number, then parts of a name, a size, and that many bytes.
 static constexpr char FILE_NAME[] = "aera";
 static constexpr char THINGS_NAME[] = "pORP";
 static constexpr size_t PARTS_AT = 8;
@@ -23,7 +23,7 @@ static constexpr size_t RECORD_CHANGES = 0x18; ///< Where what is changed of it 
 static constexpr size_t RECORD_SCALE = 0x1c;
 static constexpr size_t RECORD_TURN = 0x20;
 static constexpr size_t RECORD_PLACE = 0x30;
-static constexpr size_t RECORD_TINT = 0x50; ///< Blue, green, red and one more.
+static constexpr size_t RECORD_TINT = 0x50; ///< Blue, green, red, and one more.
 
 /// What is changed of a thing: how many changes, then of each what it is of, which of those, and what it is now.
 static constexpr uint32_t CHANGE_LOOK = 2;

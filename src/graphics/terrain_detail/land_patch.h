@@ -1,7 +1,7 @@
 // land_patch - adds close-range detail to the game's terrain shader, by rewriting its bytecode
 //
 // The terrain's pixel shader, LandPS (1537 variants in Shaders/LandPS.ps_4_0.sho), blends up to four layers. Layer n
-// reads its colour from t[n] and its normal map from t[n+4] (y and w hold the normal; x is a height the shader blends
+// reads its color from t[n] and its normal map from t[n+4] (y and w hold the normal; x is a height the shader blends
 // the layers by), at world position x the layer's scale, so one 1024x1024 texture covers 1 to 128 m of ground and up
 // close a texel spans several pixels. Every variant has no flow control and reads textures only with `sample`.
 //
@@ -11,15 +11,15 @@
 // integer matrix, so the detail still meets at the terrain chunks' edges, as the layer's texture does). After the
 // read, only where the fade is above 0 (a branch: distant ground, most of the screen, reads nothing more), it reads
 // the texture there and again blurred by as many mips as the first is finer, and adds the difference, times the fade,
-// to the colour's rgb (layers 0-3) or the normal's y and w (layers 4-7; turned back by the angle the coordinates are
-// turned by, so its bumps lean the way its colours show them). A normal map read for its height
+// to the color's rgb (layers 0-3) or the normal's y and w (layers 4-7; turned back by the angle the coordinates are
+// turned by, so its bumps lean the way its colors show them). A normal map read for its height
 // alone, as the variants that move the ground's coordinates by it do first, is left as it is. That difference is the
-// detail finer than one of the layer's own texels, with the large shapes and the average colour taken out. The two
+// detail finer than one of the layer's own texels, with the large shapes and the average color taken out. The two
 // reads are made with explicit gradients of the same length in both directions, so the hardware filters them
 // trilinearly instead of with the sampler's 16x anisotropy (one lookup instead of up to sixteen); the game's own
 // read is untouched. The fade is 0 where a texel spans half a pixel or less and reaches 1 where it spans
 // about four. From there on the detail is magnified itself, as on the layers stretched over 64 or 128 m: a second one
-// fades in, made from the first as that is from the layer, so 73 times finer than the layer. A layer's colour and
+// fades in, made from the first as that is from the layer, so 73 times finer than the layer. A layer's color and
 // normal reads share their coordinates, so the second of such a pair reuses the first's setup. The reads' own
 // coordinates and the height are left alone, so where each layer shows does not change.
 //
@@ -53,7 +53,7 @@
 ///
 /// @param bytecode  A shader wsmod_land_patch_is_land accepted.
 /// @param size      Its size in bytes.
-/// @param show      For debugging: tint the colours green where the shader is patched, red by the detail
+/// @param show      For debugging: tint the colors green where the shader is patched, red by the detail
 ///                  added, and blue by the second one.
 /// @param out       Receives the patched shader, checksum included.
 /// @param out_size  Size of `out`: wsmod_land_patch_max_size(size) is always enough.

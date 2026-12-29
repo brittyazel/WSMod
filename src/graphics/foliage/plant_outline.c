@@ -11,7 +11,7 @@
 
 /// The part of a model's height, from below, whose points count as its bottom.
 static constexpr float BOTTOM_PART = 0.25f;
-/// The least height of a model, in metres.
+/// The least height of a model, in meters.
 static constexpr float LEAST_HEIGHT = 0.01f;
 /// Points nearer than this to one that was picked, in parts of the model's height, add nothing.
 static constexpr float APART = 0.3f;

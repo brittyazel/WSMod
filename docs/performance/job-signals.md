@@ -12,9 +12,9 @@ changes about the job system is in [job-workers.md](job-workers.md) and [texture
 
 For each job, in this order:
 
-1. The job's constructor (`FUN_1401c5c80`) has an event made for it: `CreateEventW`, manual reset, not signalled.
+1. The job's constructor (`FUN_1401c5c80`) has an event made for it: `CreateEventW`, manual reset, not signaled.
 2. The job is done. Under the job system's one lock (`PTR_140c63758`), which every thread of the game takes, it is
-   marked done and the event is signalled: `SetEvent`, in `FUN_1401c6280`.
+   marked done and the event is signaled: `SetEvent`, in `FUN_1401c6280`.
 3. Who waits for it is woken. On 2026-12-19 80% of the signals had nobody waiting.
 4. With the job, the event is closed: `CloseHandle`. A few jobs are kept and used again instead; the event is then
    reset.
@@ -28,20 +28,20 @@ Wine (11.23) gave the same within a microsecond:
 | Make an event | 10.8 µs |
 | Signal it for the first time | 13.4 µs |
 | Signal it again | 0.5 µs |
-| Look whether it is signalled | 0.9 µs |
+| Look whether it is signaled | 0.9 µs |
 | Close it | 10.7 µs |
 
-A job's event is made, signalled once and closed, so it costs about 35 µs, and part of that with the lock held.
+A job's event is made, signaled once, and closed, so it costs about 35 µs, and part of that with the lock held.
 
 ## What it does instead
 
 The event object of the game's (class `C_140b5e790`, 24 bytes) has 4 bytes that nothing uses, between its reference
-count and its handle. They hold the **gate** (`signal_gate`): whether the event is signalled, how many threads wait,
-and how many times it was signalled.
+count and its handle. They hold the **gate** (`signal_gate`): whether the event is signaled, how many threads wait,
+and how many times it was signaled.
 
 - **Made:** the object is made as the game does it, with a gate and no handle. The game's own release closes a handle
   only if there is one.
-- **Signalled:** the flag is set and the count goes up, in one step. Only if a thread waits is it woken.
+- **Signaled:** the flag is set and the count goes up, in one step. Only if a thread waits is it woken.
 - **Looked at, reset:** the flag is read, or cleared.
 - **Waited for:** the thread adds itself to those who wait, then looks at the flag, and sleeps on the 4 bytes
   (`WaitOnAddress`, in `platform/address_wait`). As it is counted before it looks, a signal either sees it, or came
@@ -58,8 +58,8 @@ These three are the only code that uses an event's handle.
 
 ## Two rules that must hold
 
-- **Done and signalled stay together, under the lock.** Jobs are used again: who waits sees the job done, resets the
-  event and starts the job anew. A signal that comes after the lock lands on the next run. Two attempts at that hung
+- **Done and signaled stay together, under the lock.** Jobs are used again: who waits sees the job done, resets the
+  event, and starts the job anew. A signal that comes after the lock lands on the next run. Two attempts at that hung
   the game ([tried-and-dropped.md](../research/tried-and-dropped.md)). Here only what a signal costs is changed, not when it
   comes.
 - **A signal lets everyone go who waits at that moment,** even if the event is reset at once. The system's events do
@@ -82,9 +82,9 @@ with the switch turned every 3.5 seconds:
 | Frames a second, with walking about (20 and 21) | 90.0 | 78.4 |
 | The slowest 1% of frames | 17.9 ms | 19.8 ms |
 | Making a job's event | 0.2 µs | 14.9 µs |
-| Signalling it | 1.2 µs | 15.4 µs |
+| Signaling it | 1.2 µs | 15.4 µs |
 
-Set against its neighbours, a stretch in the game's own way took 1.63 ms a frame more (95% range 1.35 to 1.92). The
+Set against its neighbors, a stretch in the game's own way took 1.63 ms a frame more (95% range 1.35 to 1.92). The
 game made about 3,650 jobs a second, 40 a frame, nearly all on the main thread, which holds the frame rate back there:
 making their events took 47 ms of its every second.
 

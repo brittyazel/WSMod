@@ -20,14 +20,14 @@ typedef enum {
     WSMOD_SKY_THING_SUN_GLARE,
     WSMOD_SKY_THING_GLARE, ///< Of the one that is up, sun or moon.
     WSMOD_SKY_THING_MOON,
-    WSMOD_SKY_THING_MOON_FLAMES, ///< Round Galeras's moon.
+    WSMOD_SKY_THING_MOON_FLAMES, ///< Around Galeras's moon.
     WSMOD_SKY_THING_RING,
     WSMOD_SKY_THING_RING_AROUND, ///< The ring's other layer.
     WSMOD_SKY_THING_INNER_RING,
     WSMOD_SKY_THING_PLANET,
-    WSMOD_SKY_THING_PLANET_GLOW, ///< Round Galeras's planet.
+    WSMOD_SKY_THING_PLANET_GLOW, ///< Around Galeras's planet.
     WSMOD_SKY_THING_STARS,
-    WSMOD_SKY_THING_NEBULA, ///< Algoroc's colourful one.
+    WSMOD_SKY_THING_NEBULA, ///< Algoroc's colorful one.
     WSMOD_SKY_THING_GREEN_NEBULA,
     WSMOD_SKY_THING_CANOPY, ///< The painted one of a forest, which is Celestion's sky.
     WSMOD_SKY_THING_KINDS, ///< How many there are.

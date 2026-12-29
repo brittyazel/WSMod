@@ -1,4 +1,4 @@
-// shadow_reuse.c - the rule asked once a frame, the switch and the log (see shadow_reuse.h)
+// shadow_reuse.c - the rule asked once a frame, the switch, and the log (see shadow_reuse.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

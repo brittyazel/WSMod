@@ -60,7 +60,7 @@ typedef void STDMETHODCALLTYPE SetTargetsAndViews(ID3D11DeviceContext* context, 
 
 /// ID3D11DeviceContext::Dispatch: runs the bound compute shader over x by y by z thread groups.
 typedef void STDMETHODCALLTYPE Dispatch(ID3D11DeviceContext* context, UINT x, UINT y, UINT z);
-/// ID3D11DeviceContext::ClearRenderTargetView: fills a render target with one colour.
+/// ID3D11DeviceContext::ClearRenderTargetView: fills a render target with one color.
 typedef void STDMETHODCALLTYPE ClearRenderTargetView(ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                                                      const FLOAT color[4]);
 /// ID3D11DeviceContext::ClearDepthStencilView: fills a depth target's depth and/or stencil, as `flags` say.
@@ -680,7 +680,7 @@ static HRESULT STDMETHODCALLTYPE create_texture_2d_detour(ID3D11Device* device, 
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// the immediate context's other calls: Dispatch, the clears and the copies (hooked only when a listener asks)
+// the immediate context's other calls: Dispatch, the clears, and the copies (hooked only when a listener asks)
 
 /// Whether a listener has one of the callbacks for the context's other calls.
 ///
@@ -731,7 +731,7 @@ static void STDMETHODCALLTYPE dispatch_detour(ID3D11DeviceContext* c, const UINT
 ///
 /// @param c       The context.
 /// @param target  The render target.
-/// @param color   The colour.
+/// @param color   The color.
 static void STDMETHODCALLTYPE clear_target_detour(ID3D11DeviceContext* c, ID3D11RenderTargetView* target,
                                                   const FLOAT color[4]) {
     if (game_call(c, __builtin_return_address(0))) {
@@ -883,7 +883,7 @@ static bool hook_directx(const wchar_t* module, const char* function, void* deto
     return wsmod_hook_install_api(path, function, detour, original);
 }
 
-/// A method to hook: its address, its name for the log, the detour and where the original goes.
+/// A method to hook: its address, its name for the log, the detour, and where the original goes.
 typedef struct {
     void* target;
     const char* name;
@@ -948,7 +948,7 @@ static bool hook_device(const ID3D11Device* device, const ID3D11DeviceContext* c
     return true;
 }
 
-/// Hooks the immediate context's Dispatch, clears and copies, for the listeners that asked. One that cannot be hooked
+/// Hooks the immediate context's Dispatch, clears, and copies, for the listeners that asked. One that cannot be hooked
 /// is logged and left out: the others still work.
 ///
 /// @param context  The game's immediate context.
@@ -999,7 +999,7 @@ bool wsmod_d3d11_clear_depth_hooked() {
 /// The game made another device in place of its first (FUN_140276df0, build 16042: after a display error, or when its
 /// window moved to a monitor of another graphics card). What the listeners made belongs to the first one and cannot be
 /// used with the new one, so each is told its device is gone, and from then on none is told anything: the new device's
-/// draws, shaders and textures are the game's own. The old context's address is forgotten first, as the new one could
+/// draws, shaders, and textures are the game's own. The old context's address is forgotten first, as the new one could
 /// get the same.
 static void device_replaced() {
     if (!atomic_exchange(&g_context, nullptr)) {
@@ -1016,7 +1016,7 @@ static void device_replaced() {
 }
 
 /// Replacement for D3D11CreateDevice: makes the device, and for the game's first one (called from the game's image),
-/// hooks the device's and the immediate context's methods (Dispatch, the clears and the copies too if a listener asks)
+/// hooks the device's and the immediate context's methods (Dispatch, the clears, and the copies too if a listener asks)
 /// and, if all of the first were hooked, tells each listener's device_made. A later one of the game's replaces the
 /// first (device_replaced).
 ///

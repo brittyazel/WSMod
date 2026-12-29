@@ -247,7 +247,7 @@ static void test_rounds_swaps() {
     CHECK(!wsmod_round_swaps(&round, shader_of(WSMOD_LIGHTING_SUN_DEPTH, 48))); // round over
 }
 
-/// A draw that is not lighting but cannot change its target's colour, as the game marks the stencil with.
+/// A draw that is not lighting but cannot change its target's color, as the game marks the stencil with.
 ///
 /// @param target  The render target bound.
 /// @return The draw.
@@ -276,7 +276,7 @@ static void test_stencil_draws() {
 }
 
 /// Runs test_rounds_scene, test_rounds_split, test_rounds_portrait, test_rounds_viewport,
-/// test_rounds_leftovers, test_rounds_water and test_rounds_swaps.
+/// test_rounds_leftovers, test_rounds_water, and test_rounds_swaps.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {

@@ -34,7 +34,7 @@ typedef struct {
 typedef enum {
     WSMOD_DEPTH_READBACK_CAPTURED,
     WSMOD_DEPTH_READBACK_BUSY, ///< Every staging texture is still on its way: the GPU is several frames behind.
-    WSMOD_DEPTH_READBACK_UNSUPPORTED, ///< The depth buffer cannot be read by a shader (its format, samples or slices).
+    WSMOD_DEPTH_READBACK_UNSUPPORTED, ///< The depth buffer cannot be read by a shader (its format, samples, or slices).
     WSMOD_DEPTH_READBACK_FAILED, ///< Making one of our objects failed (logged once).
 } WSModDepthReadbackOutcome;
 

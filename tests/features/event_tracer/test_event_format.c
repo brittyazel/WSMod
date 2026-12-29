@@ -62,7 +62,7 @@ static const char* format_event(const char* format, const uint64_t* slots, const
     return text;
 }
 
-/// Each argument letter, both string layouts, unreadable pointers and the size limits.
+/// Each argument letter, both string layouts, unreadable pointers, and the size limits.
 static void test_event_format() {
     // a std::wstring with its text inline (capacity 7), another on the heap (capacity 15), and bare UTF-16
     constexpr uint16_t inline_text[8] = {'H', 'i', 0};

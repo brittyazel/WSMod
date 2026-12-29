@@ -30,7 +30,7 @@ typedef struct {
     "# again while it hardly moves. While the game runs, creating a file in the game folder turns a part off, to\n" \
     "# compare (deleting it turns it back on): wsmod\\skip_distance_poses_off the poses for distances,\n" \
     "# wsmod\\skip_unseen_off the characters out of view, wsmod\\skip_unseen_shadows_off the shadows of things,\n" \
-    "# wsmod\\skip_far_faces_off the faces and wsmod\\reuse_ground_off the ground.\n"
+    "# wsmod\\skip_far_faces_off the faces, and wsmod\\reuse_ground_off the ground.\n"
 
 /// The section of diagnostics.ini: the debugging keys.
 #define WSMOD_POSE_CULL_DIAGNOSTICS_SETTINGS \

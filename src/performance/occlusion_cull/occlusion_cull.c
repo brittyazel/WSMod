@@ -1,12 +1,12 @@
-// occlusion_cull.c - the hooks, the camera, the depth buffer, the cull and the counts (see occlusion_cull.h)
+// occlusion_cull.c - the hooks, the camera, the depth buffer, the cull, and the counts (see occlusion_cull.h)
 //
 // Hooks (build 16042):
 //   - FUN_14035fc90, the main camera's render of a scene (main thread; sets the scene's mode +0x1818 to 1, starts
-//     the jobs that build its lists, runs the main pass FUN_14035ff70 and waits for the jobs): for the world's scene,
+//     the jobs that build its lists, runs the main pass FUN_14035ff70, and waits for the jobs): for the world's scene,
 //     builds the map on the way in;
 //   - through game/render_stage, the main pass's step right after the G-buffer is drawn and before the far land, the
 //     lights and the see-through things, captures the depth buffer for a later frame: only what is opaque is in it
-//     then, so glass, water or particles that write depth later never hide anything;
+//     then, so glass, water, or particles that write depth later never hide anything;
 // and through game/scene_view, FUN_14035bdf0, the scene's test of a box against its frustum (job threads and the main
 // thread): tests the boxes the game keeps, from the four allowed calls, while the map is up, and answers "not in view"
 // for a hidden one. The game's far land is among them, and distance_render asks the same of its own
@@ -490,7 +490,7 @@ static const WSModD3D11Listener LISTENER = {
         .device_lost = device_lost,
     };
 
-/// Checks the game's code, listens to the device, then hooks the stage step, the main camera's render and the box
+/// Checks the game's code, listens to the device, then hooks the stage step, the main camera's render, and the box
 /// test.
 ///
 /// @param settings  The [occlusion_cull] section (its debug_* keys, from diagnostics.ini).
@@ -536,7 +536,7 @@ static void apply(const WSModIniSection* settings) {
     }
     wsmod_hidden_rooms_init(options.debug_count_only); // (nothing is left out before the first ..._frame)
     wsmod_scene_view_set_box_hidden(box_hidden);
-    wsmod_log("occlusion_cull: %s props, buildings, terrain tiles and far land an earlier frame's depth hides%s",
+    wsmod_log("occlusion_cull: %s props, buildings, terrain tiles, and far land an earlier frame's depth hides%s",
               options.debug_count_only ? "counting (not culling) the" : "culling the",
               options.debug_log_counts ? "; the counts are logged every 10 s" : "");
     if (options.hide_characters) {

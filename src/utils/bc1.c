@@ -7,10 +7,10 @@
 
 #include <string.h>
 
-/// Makes the four colours of a block out of its two.
+/// Makes the four colors of a block out of its two.
 ///
-/// @param ends     The two, as 5, 6 and 5 bits.
-/// @param four     Always four colours.
+/// @param ends     The two, as 5, 6, and 5 bits.
+/// @param four     Always four colors.
 /// @param palette  Receives them.
 static void make_palette(const uint16_t ends[2], const bool four, int32_t palette[4][3]) {
     for (size_t i = 0; i < 2; i++) {
@@ -30,7 +30,7 @@ static void make_palette(const uint16_t ends[2], const bool four, int32_t palett
     }
 }
 
-/// Two bits a pixel say which colour.
+/// Two bits a pixel say which color.
 void wsmod_bc1_unpack(const uint8_t* block, const bool four, uint8_t rgb[16][3]) {
     uint16_t ends[2];
     uint32_t which;
@@ -61,7 +61,7 @@ void wsmod_bc3_alpha(const uint8_t* block, uint8_t alpha[16]) {
     }
 }
 
-/// Packs one block: its two colours are the two pixels furthest from each other.
+/// Packs one block: its two colors are the two pixels furthest from each other.
 ///
 /// @param pixels  Its 16 pixels.
 /// @param block   Receives it.
@@ -92,7 +92,7 @@ static void pack_block(const uint8_t pixels[16][3], uint8_t* block) {
         const uint32_t blue = (p[2] * 31u + 127) / 255;
         ends[i] = (uint16_t)(red << 11 | green << 5 | blue);
     }
-    if (ends[0] < ends[1]) { // the larger first: four colours
+    if (ends[0] < ends[1]) { // the larger first: four colors
         const uint16_t larger = ends[1];
         ends[1] = ends[0];
         ends[0] = larger;

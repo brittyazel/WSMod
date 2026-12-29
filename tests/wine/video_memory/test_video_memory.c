@@ -1,6 +1,6 @@
 // test_video_memory.c - tests of `d3d11/video_memory`: the card's own memory, 0 if any step fails, and nothing kept
 //
-// A Windows program, run under Wine by run_wine_test.sh. It stands in for the device, its DXGI side and the adapter with
+// A Windows program, run under Wine by run_wine_test.sh. It stands in for the device, its DXGI side, and the adapter with
 // the few methods the module calls.
 //
 // SPDX-License-Identifier: MIT

@@ -37,12 +37,12 @@ static constexpr size_t FILE_KEY_ALPHA = 0x1c;
 // game sets it from the file as it loads the sky (FUN_1407d24d0), and reads it for each frame.
 static constexpr size_t MODEL_LAYER = 0x130;
 
-/// How each kind of thing goes. What is far off goes round on the sun's circle, as Nexus turns, but the farther the
+/// How each kind of thing goes. What is far off goes around on the sun's circle, as Nexus turns, but the farther the
 /// slower. The nebulas are among the stars, and go with them.
 ///
-/// The nearer the higher the layer: all of a sky's models lie round the viewer, so how far they are says nothing, and
-/// the files have them for where the things were. In the game's skies that go round these are above every sun and star,
-/// and below all that is nearer than the sky (Whitevale's mist has 400, mountains 700).
+/// The nearer the higher the layer: all of a sky's models lie around the viewer, so how far they are says nothing, and
+/// the files have them for where the things were. In the game's skies that go around these are above every sun and
+/// star, and below all that is nearer than the sky (Whitevale's mist has 400, mountains 700).
 static const struct {
     uint32_t layer; ///< 0: the file's.
     float speed; ///< Against the sun's.
@@ -68,9 +68,9 @@ static const struct {
         [WSMOD_SKY_THING_INNER_RING] = {.layer = 387, .solid = 0.45f},
     };
 
-/// The rings of Nexus itself, as they are seen from the ground: each is a whole band round whoever looks, but painted
+/// The rings of Nexus itself, as they are seen from the ground: each is a whole band around whoever looks, but painted
 /// on one half only, the one with its ahead in the middle. The game drew the moon as one thing in the first, there, and
-/// turned the band with it. The first is two models of one shape: one of them is turned half round, so that together
+/// turned the band with it. The first is two models of one shape: one of them is turned half around, so that together
 /// they are a whole ring. This is what they stand at right angles to, in the models' own axes.
 static const float RING_AXIS[3] = {-0.7984f, 0.6018f, 0.0209f};
 /// How much of its width the ring with the moon keeps: whole, it was streaks all over the sky.
@@ -134,7 +134,7 @@ static void make_solid(uint8_t* place, const float solid, const float hour) {
 }
 
 /// Fades a nebula with the night. The game brings them in while the sky is still light, and against that the dark haze
-/// round them showed its edges: they come as the last of the light goes, and are gone before it is back.
+/// around them showed its edges: they come as the last of the light goes, and are gone before it is back.
 ///
 /// @param place  Its place in the array.
 /// @param hour   The hour.
@@ -281,7 +281,7 @@ static uint64_t first_sun(const uint8_t* sky, const uint8_t* models, const uint6
     return first;
 }
 
-/// Where the first planet of a sky stands, for the glow round it: that may be listed before it.
+/// Where the first planet of a sky stands, for the glow around it: that may be listed before it.
 ///
 /// @param models  The sky's models.
 /// @param count   How many.
@@ -375,7 +375,7 @@ static void put_thing(WSModSkyThing* thing, uint8_t* place, const float hour, co
     case WSMOD_SKY_THING_RING:
         turn_ring(thing, WSMOD_ORBIT_MOON, hour, RING_AXIS, RING_WIDTH);
         return;
-    case WSMOD_SKY_THING_RING_AROUND: // half round from the other
+    case WSMOD_SKY_THING_RING_AROUND: // half around from the other
         turn_ring(thing, WSMOD_ORBIT_MOON, hour + 12.0f, RING_AXIS, RING_WIDTH);
         return;
     case WSMOD_SKY_THING_INNER_RING:

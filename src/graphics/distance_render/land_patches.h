@@ -2,7 +2,7 @@
 //
 // The land is drawn as square patches of 16 x 16 steps: near the player small ones with a step of 4 m, further away
 // ones twice as large. They lie on a grid that is fixed in the world, so that the land does not swim as the player
-// moves. A patch is drawn if it is far enough away, in the picture and not hidden. Pure C (host-testable).
+// moves. A patch is drawn if it is far enough away, in the picture, and not hidden. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -17,7 +17,7 @@
 
 /// Tells how low and how high the ground of a piece of land lies.
 ///
-/// @param west   Its north-west corner, in the world, in metres.
+/// @param west   Its north-west corner, in the world, in meters.
 /// @param north  The same.
 /// @param side   Its side.
 /// @param low    Receives the lowest, in the world.
@@ -33,7 +33,7 @@ typedef bool WSModLandRange(float west, float north, float side, float* low, flo
 /// @return True if nothing of it can show.
 typedef bool WSModLandHidden(const uint8_t* scene, const float min[3], const float max[3]);
 
-/// What the patches are chosen by. Distances are in metres.
+/// What the patches are chosen by. Distances are in meters.
 typedef struct {
     float middle[3]; ///< What distances are measured from, in the world.
     float eye[3]; ///< The camera, relative to it.

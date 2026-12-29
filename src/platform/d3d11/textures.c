@@ -53,7 +53,7 @@ void wsmod_d3d11_view_size(ID3D11View* view, UINT* width, UINT* height) {
     }
 }
 
-/// `desc` with its usage, binds, CPU access and misc flags replaced.
+/// `desc` with its usage, binds, CPU access, and misc flags replaced.
 D3D11_TEXTURE2D_DESC wsmod_d3d11_texture_like(const D3D11_TEXTURE2D_DESC* desc, const UINT bind_flags) {
     D3D11_TEXTURE2D_DESC like = *desc;
     like.Usage = D3D11_USAGE_DEFAULT;

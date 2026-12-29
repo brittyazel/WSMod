@@ -20,7 +20,7 @@
 /// The most bytes a cached mark holds.
 constexpr UINT WSMOD_D3D11_MARK_MAX_BYTES = 16;
 
-/// The last object a mark was read from, with a reference, and what it held. Zero-initialised, it holds none.
+/// The last object a mark was read from, with a reference, and what it held. Zero-initialized, it holds none.
 typedef struct {
     ID3D11DeviceChild* last; ///< With a reference; nullptr: none yet.
     bool found; ///< `last` has the mark.

@@ -31,21 +31,21 @@ WSModLightKind wsmod_light_kind(const WSModLightDraw* draw) {
     return WSMOD_LIGHT_NONE;
 }
 
-/// A colour's brightness.
+/// A color's brightness.
 ///
-/// @param colour  Red, green, blue.
+/// @param color  Red, green, blue.
 /// @return Its brightness.
-static float brightness(const float colour[3]) {
-    return WSMOD_EYE_RED * colour[0] + WSMOD_EYE_GREEN * colour[1] + WSMOD_EYE_BLUE * colour[2];
+static float brightness(const float color[3]) {
+    return WSMOD_EYE_RED * color[0] + WSMOD_EYE_GREEN * color[1] + WSMOD_EYE_BLUE * color[2];
 }
 
 /// The sky's average over all directions n: the shader adds dot(row 0-2, (n, 1)), dot(row 3-5, (xy, yz, zz, zx)) and
-/// row 6 * (xx - yy) for red, green and blue. Of these only the constant and zz, a third on average, do not cancel.
+/// row 6 * (xx - yy) for red, green, and blue. Of these only the constant and zz, a third on average, do not cancel.
 void wsmod_sun_facts(const float rows[][4], WSModSunFacts* facts) {
-    for (unsigned colour = 0; colour < 3; colour++) {
-        facts->sun[colour] = rows[8][colour];
-        facts->to_sun[colour] = rows[7][colour];
-        facts->sky[colour] = rows[colour][3] + rows[3 + colour][2] / 3.0f;
+    for (unsigned color = 0; color < 3; color++) {
+        facts->sun[color] = rows[8][color];
+        facts->to_sun[color] = rows[7][color];
+        facts->sky[color] = rows[color][3] + rows[3 + color][2] / 3.0f;
     }
     facts->shadow_lift = rows[8][3];
     facts->sun_brightness = brightness(facts->sun);

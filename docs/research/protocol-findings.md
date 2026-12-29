@@ -4,7 +4,7 @@
 - **Model:** `Gemma-4-26B-A4B-it-MTP-GGUF`, run locally on two machines from a job queue: verification and field-naming jobs over the
   client's message handlers. The job scripts and their raw output are not in this repository.
 - **Live data:** the WSMod proxy DLL (`packet_log`, `event_tracer`, `sender_tracer`) on the game under Wine; decode with `tools/packet_decode.py`.
-- **Gemma answers are leads.** Every name here is checked against live captures, Lua event links or the code; each row says which.
+- **Gemma answers are leads.** Every name here is checked against live captures, Lua event links, or the code; each row says which.
 
 Working notes from `packet_log` and `event_tracer` sessions. Each finding says how it was established. Nothing here
 has been sent to the Bezgelor team; names are proposals for review. Message ids are hex.
@@ -12,7 +12,7 @@ has been sent to the Bezgelor team; names are proposals for review. Message ids 
 ## Already named upstream
 The Bezgelor repo's own opcode tables name 30 of the 194 messages that its generated docs still list as unnamed (the docs lag the code). Our live captures
 and event links agree with 19 of them, differ on 6 (mostly because our reading was vaguer, e.g. 0x0879 is `ServerUnitAware`, 0x08f5 `ServerUnitStealth`, 0x098e
-`ServerStorePurchaseHistory` answering `ClientStorefrontRequestHistory` 0x082e) and had no proposal for 5. See `protocol-upstream-comparison.md`. Candidate
+`ServerStorePurchaseHistory` answering `ClientStorefrontRequestHistory` 0x082e), and had no proposal for 5. See `protocol-upstream-comparison.md`. Candidate
 names for the rest: `protocol-name-candidates.md`, `protocol-field-candidates.md`.
 
 ## Overnight run, 2026-12-13 to 14 (summary)
@@ -23,11 +23,11 @@ names for the rest: `protocol-name-candidates.md`, `protocol-field-candidates.md
   and 78 messages with no usable proposal. None of the tier 2 names has been seen live yet.
 - `protocol-field-candidates.md`: 82 high and 50 medium field names for the unnamed fields of named messages. Spot checks against live data and upstream:
   0x0938 (`UnitId`, `Stat`, `Value`) and 0x0935 agree with both; Gemma's 0x0937 `Unknown0` = `HasShield` and 0x0905 `Unknown6` = `IsPartialUpdate` are RETRACTED (session 6 below): the handlers do not support those names.
-- Not done: the `message_injector` deep copy, any live test of the tier 2 messages, the zero fields of 0x0111 (need dyed, charged, glyphed or circuit items).
+- Not done: the `message_injector` deep copy, any live test of the tier 2 messages, the zero fields of 0x0111 (need dyed, charged, glyphed, or circuit items).
 
 ## Session 5 (2026-12-14, two logs): stealth and combat
 Caveat: the client in these captures was connected to a Bezgelor server, not to retail. What a message does *on the client* (the Lua events it fires) is real client
-evidence. When and why the server sends it (the timings below, such as combat ending after stealth) is Bezgelor's behaviour, not retail's.
+evidence. When and why the server sends it (the timings below, such as combat ending after stealth) is Bezgelor's behavior, not retail's.
 - **0x08f5 `ServerUnitStealth {UnitId u32, Stealthed bool}`:** 20 samples. 1 starts stealth, 0 ends it; each 0 comes in the same millisecond as `ServerSpellBuffRemove` (0x0811)
   on the player (spell ids 0xc05, 0x208d, 0x13fa, 0x215f), i.e. the stealth buff coming off. Fires `CombatLogStealth`. A 0 is followed 0.1-0.2 s later by `UnitEnteredCombat` true for the
   creature and the player (the attack from stealth). Stealthing while in combat (3 cases) is followed 0.1-0.2 s later by `UnitEnteredCombat` false for both: Bezgelor's server ends
@@ -38,11 +38,11 @@ evidence. When and why the server sends it (the timings below, such as combat en
 - **0x01a7:** a second item (guid 0x207d7, 0.87) shows the first field is a per-item guid; 0x207d3 fell 0.64, 0.63, 0.62, 0.61, 0.60. The event's integer argument (18, 17, 17, 17, 16) is
   not a simple function of the float and is unexplained.
 - Still all zero in the first log: `ServerItemAdd` (0x0111) `Unknown1/10/11/15/16/21` (52 samples) and `ServerEntityHealthUpdate` `Unknown0` (213 samples).
-- Seen but already named: 0x0176 `ServerQuestSpellShortcut`, 0x07f8 `ServerSpellEffectResultAnnounce`, client 0x04b1 `ClientGuildOperation`. 0x082e, 0x098e and 0x0568 did not occur.
+- Seen but already named: 0x0176 `ServerQuestSpellShortcut`, 0x07f8 `ServerSpellEffectResultAnnounce`, client 0x04b1 `ClientGuildOperation`. 0x082e, 0x098e, and 0x0568 did not occur.
 - The `packet_log` limit was raised from 8000 to 100000 packets and the noisy, understood messages 0x0637, 0x093c, 0x0355, 0x04db, 0x023c added to `skip` (in the game's `settings.ini`, not in the repo).
 
 ## Session 6 (2026-12-14): store, item swap, and checking the leads against Bezgelor 1.2.3
-Bezgelor 1.2.3 (`e1f09e876`) names 68 of the 194 messages its generated docs still list as unnamed (30 at 1.2.2), documents 0x098b, 0x098e, 0x0568, 0x0635, 0x0269 and 0x00fb in more depth
+Bezgelor 1.2.3 (`e1f09e876`) names 68 of the 194 messages its generated docs still list as unnamed (30 at 1.2.2), documents 0x098b, 0x098e, 0x0568, 0x0635, 0x0269, and 0x00fb in more depth
 than our captures do, and our live samples agree with all of it. Nothing below is a new finding for it except the last item.
 - **0x0568 `ServerItemSwap`:** each entry is `{item guid u64, drag-drop word u64}`, the word being `location << 8 | bag index` (Equipped = 0, inventory = 1). Live: two swaps of items 0x20511 and 0x5082a;
   word 1 = Equipped slot 1 (`PlayerEquippedItemChanged` fires with `i=1`), word 0x10f = inventory slot 15; swapping back flips them. Same as upstream's `ServerItemSwap`.
@@ -61,7 +61,7 @@ than our captures do, and our live samples agree with all of it. Nothing below i
 - **New names found in the client code (no live samples; the handlers were read):** the 194 unnamed messages were checked against the call-graph event links (`msg_events.json`). Of the 126 still unnamed at 1.2.3,
   five fire a Lua event directly. Three give names Bezgelor can use (offered on the same branch, in `opcode.ex`'s names-only block): **0x0110 `ServerUnitGenericError`** `{unit u32, u18, u32, error u8}` (the case at `0x1403ef0ab`
   runs the same error display as 0x0106 `ServerGenericError`, only when the unit is the local player; the two middle fields are not read), **0x043a `ServerGroupMentorLeftAOI`** `{milliseconds u32, timerStop bool}`
-  (fires `Group_MentorLeftAOI`, first word divided by 1000), **0x0897 `ServerUnitEvaded`** `{unit u32, reason u32}` (fires `UnitEvaded` only for a known unit and reason 4, while the event's docs list 2, 5 and 6: weaker).
+  (fires `Group_MentorLeftAOI`, first word divided by 1000), **0x0897 `ServerUnitEvaded`** `{unit u32, reason u32}` (fires `UnitEvaded` only for a known unit and reason 4, while the event's docs list 2, 5, and 6: weaker).
   The other two do not hold: **0x0687** shares dispatcher case `0x1403f0bdd` with 0x0688, which Bezgelor already names `ServerPendingWorldRemovalCancel`; **0x08f4** has no event of its own (its handler stores a value in a per-unit
   24-slot table). The tier 2 rows for these five are corrected in `protocol-name-candidates.md`.
 - Open: 0x0905 `Unknown6` was 0 in all 91 live samples; the 126 messages still unnamed upstream; 0x07a5 `ClientReplayLevelRequest` has no handler (upstream's comment says it replays the level-up effect).
@@ -84,7 +84,7 @@ than our captures do, and our live samples agree with all of it. Nothing below i
 | 0x093e | server to client | `ServerUnitTagOwner` (already identified by Bezgelor): unit, owner, group owner | fired right after the first hit on a creature; second field is the player | high |
 | 0x0879 | server to client | two unit ids: a creature and the player who just attacked it; arrives with 0x093e, after the spell and before the tag message. Probably "this creature is now engaged by that unit"; no event fires | 4 samples, all in combat | field types high, name unknown |
 | 0x082e | client to server | no payload; sent when the store window is opened, and answered 47 ms later by 0x098e | 2 samples | pairing high |
-| 0x098e | server to client | answer to 0x082e; one entry holding two ids, a float 1.0 and a text beginning "Title: Sma..." (full bytes not yet captured) | 2 identical samples | unknown |
+| 0x098e | server to client | answer to 0x082e; one entry holding two ids, a float 1.0, and a text beginning "Title: Sma..." (full bytes not yet captured) | 2 identical samples | unknown |
 
 ## Layout validation (sessions 3 and 4)
 - All 93 server messages seen with complete samples decode cleanly with the layouts in Bezgelor's `messages.json`
@@ -105,4 +105,4 @@ than our captures do, and our live samples agree with all of it. Nothing below i
 | 0x0111 ServerItemAdd | Unknown1, 10, 11, 15, 16, 21 | all 0 in 50 samples (plain items only) | no information yet |
 
 ## Still to do
-- Samples of items with dye, charges, glyphs or random circuits, to see the zero fields of 0x0111 change.
+- Samples of items with dye, charges, glyphs, or random circuits, to see the zero fields of 0x0111 change.

@@ -1,4 +1,4 @@
-// solid_things.c - reading the game's props, models and buildings (see solid_things.h)
+// solid_things.c - reading the game's props, models, and buildings (see solid_things.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-// The line tests of a prop, a model and a building: not called, but their place in an object's table tells what it is,
+// The line tests of a prop, a model, and a building: not called, but their place in an object's table tells what it is,
 // and that its parts are where this looks for them.
 static constexpr uint32_t PROP_TEST_RVA = 0x3798f0;
 #define PROP_TEST_START "40 53 55 56 57 41 54 41 55 41 56 41 57 48 81 EC 68 01 00 00 48 8B 05"
@@ -54,7 +54,7 @@ static constexpr size_t FILE_PART_COUNT = 0x200;
 static constexpr size_t FILE_PARTS = 0x208;
 static constexpr size_t FILE_SOLIDS = 0x498;
 static constexpr size_t SOLID_SIZE = 0x40;
-/// A solid shape: its trees (their first node, and the part each is for), corners, corner numbers and nodes.
+/// A solid shape: its trees (their first node, and the part each is for), corners, corner numbers, and nodes.
 static constexpr size_t SOLID_TREE_COUNT = 0x00;
 static constexpr size_t SOLID_TREES = 0x08;
 static constexpr size_t SOLID_CORNERS = 0x18;

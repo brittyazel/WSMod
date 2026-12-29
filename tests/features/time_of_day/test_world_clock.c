@@ -10,7 +10,7 @@
 
 #include <string.h>
 
-/// The world's clock as the game has it: the time now, its start, the season, the rate and when it started.
+/// The world's clock as the game has it: the time now, its start, the season, the rate, and when it started.
 typedef struct {
     float now;
     float base;
@@ -44,7 +44,7 @@ static void test_read() {
     }
 }
 
-/// A day that runs: from its start, past midnight, and round again.
+/// A day that runs: from its start, past midnight, and around again.
 static void test_running() {
     float start = 0.0f;
     float day = 0.0f;
@@ -59,7 +59,7 @@ static void test_running() {
     CHECK(near(wsmod_running_day_time(21600.0f, 120.0f, 1260.0f), 64800.0f, 0.1f));
 }
 
-/// Held, moved to another hour and let go: the world has its own numbers again, and the rest was never touched.
+/// Held, moved to another hour, and let go: the world has its own numbers again, and the rest was never touched.
 static void test_hold() {
     const Clock before = {.now = 500.0f, .base = 400.0f, .season = 3, .rate = 6.86f, .since = 77};
     Clock world = before;

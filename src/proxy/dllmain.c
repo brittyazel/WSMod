@@ -14,7 +14,7 @@
 #include <windows.h>
 
 /// On attach, opens the log, loads the real VERSION.dll (without which the game cannot run, so failure
-/// refuses the load) and installs the entry-point hook; other events do nothing. Real work waits until
+/// refuses the load), and installs the entry-point hook; other events do nothing. Real work waits until
 /// the entry point runs (see startup.c).
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, [[maybe_unused]] LPVOID reserved) {
     if (reason != DLL_PROCESS_ATTACH) {

@@ -1,4 +1,4 @@
-// bone_matrix - a bone's matrix from its turn, size and place. Pure C with SSE (host-testable).
+// bone_matrix - a bone's matrix from its turn, size, and place. Pure C with SSE (host-testable).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -11,7 +11,7 @@
 
 /// Where a bone keeps them, build 16042; a bone starts at a multiple of 16.
 constexpr size_t WSMOD_BONE_MADE = 0x18; ///< 1 (32 bits) once its matrix is worked out.
-constexpr size_t WSMOD_BONE_SIZE = 0x20; ///< How much larger along x, y and z; a fourth number says nothing.
+constexpr size_t WSMOD_BONE_SIZE = 0x20; ///< How much larger along x, y, and z; a fourth number says nothing.
 constexpr size_t WSMOD_BONE_TURN = 0xa0; ///< Its turn, a quaternion: x, y, z, w.
 constexpr size_t WSMOD_BONE_PLACE = 0xe0; ///< Its place: x, y, z; a fourth number says nothing.
 constexpr size_t WSMOD_BONE_MATRIX = 0x120; ///< The matrix: four rows of four floats, the place in the last.

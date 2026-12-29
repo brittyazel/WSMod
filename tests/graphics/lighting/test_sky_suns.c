@@ -12,7 +12,7 @@
 
 #include <string.h>
 
-/// Stand-ins: a sky, its array of models, the models, what they were loaded from and the names.
+/// Stand-ins: a sky, its array of models, the models, what they were loaded from, and the names.
 static alignas(8) uint8_t g_sky[0x200];
 static alignas(8) uint8_t g_places[4][0x20];
 static alignas(8) uint8_t g_models[4][0x40];
@@ -27,16 +27,16 @@ static void put(uint8_t* at, const void* pointer) {
     memcpy(at, &pointer, sizeof pointer);
 }
 
-/// Gives one of the models a colour, as the game does.
+/// Gives one of the models a color, as the game does.
 ///
 /// @param model  Which.
-/// @param red    The colour, of which green and blue are half and a quarter.
-static void colour(const size_t model, const float red) {
+/// @param red    The color, of which green and blue are half and a quarter.
+static void color(const size_t model, const float red) {
     const float rgba[4] = {red, red * 0.5f, red * 0.25f, 0.9f};
     memcpy(g_places[model] + 0x10, rgba, sizeof rgba);
 }
 
-/// Checks one of the models' colour.
+/// Checks one of the models' color.
 ///
 /// @param model  Which.
 /// @param red    What it should be, green and blue in the same shares; the fourth is as given.
@@ -63,7 +63,7 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
 void wsmod_log([[maybe_unused]] const char* format, ...) {
 }
 
-/// The suns alone get brighter, each time the game has set their colours. One that is not loaded is passed over,
+/// The suns alone get brighter, each time the game has set their colors. One that is not loaded is passed over,
 /// and so is one whose file is not there yet, wherever its pointers lead; it is asked again. Names are not read each
 /// time.
 static void test_brighten() {
@@ -82,7 +82,7 @@ static void test_brighten() {
         put(g_resources[i] + 0x18, i == 3 ? nullptr : &g_names[i][i]);
         put(g_models[i] + 0x38, g_resources[i]);
         put(g_places[i], i == 3 ? nullptr : g_models[i]);
-        colour(i, 0.5f);
+        color(i, 0.5f);
     }
     put(g_models[0] + 0x38, (const void*)(uintptr_t)(BAD + 1)); // what crashed the game as a world was entered
     put(g_resources[2] + 0x18, nullptr);
@@ -93,12 +93,12 @@ static void test_brighten() {
     CHECK(found.suns == 1 && !found.painted && has(0, 0.5f) && has(1, 2.0f) && has(2, 0.5f) && has(3, 0.5f));
     put(g_models[0] + 0x38, g_resources[0]);
     put(g_resources[2] + 0x18, &g_names[2][2]);
-    colour(1, 0.5f);
+    color(1, 0.5f);
     found = wsmod_sky_suns_brighten(g_sky, 4.0f);
     CHECK(found.suns == 2 && found.painted && has(0, 0.5f) && has(1, 2.0f) && has(2, 2.0f));
     g_reads = 0;
-    colour(1, 0.25f);
-    colour(2, 0.5f);
+    color(1, 0.25f);
+    color(2, 0.5f);
     found = wsmod_sky_suns_brighten(g_sky, 4.0f);
     CHECK(found.suns == 2 && has(1, 1.0f) && has(2, 2.0f) && g_reads == 0);
     count = 1000000;

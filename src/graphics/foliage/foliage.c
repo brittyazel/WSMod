@@ -35,7 +35,7 @@ static UpdateArea update_area_detour;
 static UpdateArea* g_real_update_area;
 static WSModFoliageOptions g_options;
 
-/// Replacement for FUN_140355bf0 (see UpdateArea): the off switch, the density and the log first, then the game's.
+/// Replacement for FUN_140355bf0 (see UpdateArea): the off switch, the density, and the log first, then the game's.
 ///
 /// @param scene  The scene, passed through.
 /// @return What the game's returned.

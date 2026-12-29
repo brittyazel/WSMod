@@ -1,6 +1,6 @@
 // sky_places - where each thing in a sky goes at an hour, and how solid and how near it is
 //
-// Once the game has worked a sky out, its suns, moons, planets, rings, nebulas and stars (game/sky_things) are put on
+// Once the game has worked a sky out, its suns, moons, planets, rings, nebulas, and stars (game/sky_things) are put on
 // their circles (orbit.h): most get other angles, and what those cannot say a matrix (model_matrices.h). Every call is
 // on the thread that renders.
 //

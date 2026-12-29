@@ -1,10 +1,10 @@
 // ssao - screen-space ambient occlusion added to the game's renderer
 //
-// The game lights its scene in a deferred pass and has no ambient occlusion, so creases, corners and the ground under
+// The game lights its scene in a deferred pass and has no ambient occlusion, so creases, corners, and the ground under
 // things are as bright as open surfaces. This darkens them: when a lighting round of the game starts, it works out from
 // the depth buffer how hidden each pixel is, smooths that, and multiplies it into the alpha of a copy of the G-buffer,
 // which the game's lighting multiplies its sky light by; when the round ends, the rest of the light the round added
-// gets a little of it. That happens before fog, water, particles and the interface are drawn, so none of those are
+// gets a little of it. That happens before fog, water, particles, and the interface are drawn, so none of those are
 // darkened.
 //
 // SPDX-License-Identifier: MIT

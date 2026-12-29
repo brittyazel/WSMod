@@ -17,7 +17,7 @@
 /// How many bytes a texture's record has.
 #define WSMOD_FILE_TEXTURE_BYTES 0x20
 /// The highest way of drawing (a material's) that covers what is behind it: solid, with holes, and one that a few whole
-/// rocks have. The others are lights, webs and the like, which are laid over what is there.
+/// rocks have. The others are lights, webs, and the like, which are laid over what is there.
 #define WSMOD_MOST_WAY 2
 
 /// A file: its bytes, and how many.

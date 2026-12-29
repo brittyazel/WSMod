@@ -50,7 +50,7 @@ static bool put_away(const char* path, const char* folder) {
 }
 
 /// Opens wsmod.log in the exe's folder; if the folder is unknown or the file cannot be opened, logging stays off.
-/// The sharing flags let the file be read, renamed or deleted while the game runs, as it could when it was opened
+/// The sharing flags let the file be read, renamed, or deleted while the game runs, as it could when it was opened
 /// per line.
 void wsmod_log_init() {
     char folder[MAX_PATH];

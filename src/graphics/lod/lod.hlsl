@@ -10,7 +10,7 @@
 #include "../../platform/game/far_view.hlsl"
 
 Buffer<float4> stand_ins : register(t27); // laid out as WSModStandInDrawn (stand_in.h)
-Texture2DArray<float4> pictures : register(t28); // their colours times how much of a pixel they cover, and that
+Texture2DArray<float4> pictures : register(t28); // their colors times how much of a pixel they cover, and that
 Texture2DArray<float4> small_pictures : register(t29); // the same, counted after those
 // in the simple shapes' draw: one after the other, laid out as WSModSimpleShape (simple_shape.h)
 Buffer<float4> shapes : register(t28);
@@ -29,10 +29,10 @@ struct Pixel {
     nointerpolation float2 toward : TEXCOORD4; // from it to the camera, along the ground
 };
 
-// Whether the detailed world is before a pixel, or less than so many metres behind it.
-bool behind_world(float4 position, float metres) {
+// Whether the detailed world is before a pixel, or less than so many meters behind it.
+bool behind_world(float4 position, float meters) {
     const float depth = world_depth.Load(int3(position.xy, 0));
-    return depth < 1 && metres_along(depth) < metres_along(position.z) + metres;
+    return depth < 1 && meters_along(depth) < meters_along(position.z) + meters;
 }
 
 // The light on something that faces a way.
@@ -77,7 +77,7 @@ float4 picture_at(Pixel pixel) {
     const bool is_small = number >= WSMOD_PICTURES * WSMOD_PICTURE_SIDES;
     const float2 pixels = is_small ? float2(WSMOD_SMALL_WIDTH, WSMOD_SMALL_HEIGHT)
                                    : float2(WSMOD_PICTURE_WIDTH, WSMOD_PICTURE_HEIGHT);
-    const float2 rim = 0.5 / pixels; // the sampler wraps round
+    const float2 rim = 0.5 / pixels; // the sampler wraps around
     const float2 at = clamp(pixel.picture.xy, rim, 1 - rim);
     float4 seen;
     [branch] if (is_small) {
@@ -151,7 +151,7 @@ SimplePixel simple_vs(uint id : SV_VertexID, uint number : SV_InstanceID) {
 // not: at the outline it showed through as dark specks. Where the real one is there already that is seen, not both by
 // turns.
 //
-// clockwise  The corners go round with the clock, as seen: this is the side that faces in.
+// clockwise  The corners go around with the clock, as seen: this is the side that faces in.
 bool left_out(SimplePixel pixel, bool clockwise) {
     return (clockwise && pixel.two_sided == 0) || behind_world(pixel.position, pixel.off);
 }

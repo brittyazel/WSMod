@@ -12,7 +12,7 @@
 OPTIONS_READER(read_foliage, WSModFoliageOptions, wsmod_foliage_options_read)
 
 /// Runs the checks every feature's options get, with the debug_* keys only in diagnostics.ini; the defaults, a
-/// density out of range and a wrong flag refused, and the keys read.
+/// density out of range, and a wrong flag refused, and the keys read.
 static void test_options() {
     char err[256];
     static const char texts[] = WSMOD_FOLIAGE_DEFAULT_SETTINGS WSMOD_FOLIAGE_DIAGNOSTICS_SETTINGS;

@@ -69,7 +69,7 @@ static uint32_t waiters(const WSModSignalGate* gate) {
     return (atomic_load(gate) & WSMOD_SIGNAL_GATE_WAITERS) / WSMOD_SIGNAL_GATE_ONE_WAITER;
 }
 
-/// One thread: signalled, taken back, looked at, and waits that end at once or when their time is up.
+/// One thread: signaled, taken back, looked at, and waits that end at once or when their time is up.
 static void test_one_thread() {
     WSModSignalGate gate;
     wsmod_signal_gate_init_ungated(&gate);
@@ -109,7 +109,7 @@ enum { SLEEPERS = 4, PULSES = 3000 };
 /// What the threads of test_set_and_reset share.
 typedef struct {
     WSModSignalGate gate;
-    atomic_uint released; ///< Waits that ended signalled.
+    atomic_uint released; ///< Waits that ended signaled.
     atomic_uint lost; ///< Waits that ran out of time.
 } Pulse;
 
@@ -157,7 +157,7 @@ typedef struct {
     uint32_t woken; ///< rounds in which the worker found someone waiting
 } ReusedJob;
 
-/// The worker: for each round, waits for the start, sometimes dawdles, marks the round done and signals.
+/// The worker: for each round, waits for the start, sometimes dawdles, marks the round done, and signals.
 ///
 /// @param argument  The ReusedJob.
 /// @return nullptr.
@@ -176,7 +176,7 @@ static void* reused_job_worker(void* argument) {
     return nullptr;
 }
 
-/// A job that is used again and again: whoever waits checks that the round is done, takes the signal back and starts
+/// A job that is used again and again: whoever waits checks that the round is done, takes the signal back, and starts
 /// the next. No wait may end before its round is done, and none may sleep through its signal.
 static void test_reused_job() {
     static ReusedJob job;

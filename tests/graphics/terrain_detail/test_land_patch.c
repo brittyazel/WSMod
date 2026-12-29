@@ -4,7 +4,7 @@
 //
 // The game's 1537 LandPS variants are not in the repository; they were checked by patching all of them and making
 // the results with a D3D11 device under Wine (2026-12-22: 1530 patched and made, 7 with no layer to patch; 7,680 reads
-// with detail, as many as have their colours or normals used).
+// with detail, as many as have their colors or normals used).
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -98,8 +98,8 @@ static bool same_chunk(const uint8_t* a, const size_t a_size, const uint8_t* b, 
         memcmp(x.data, y.data, x.size) == 0;
 }
 
-/// The terrain's signature is recognised; another shader, a cut-short one and nothing are not.
-static void test_recognise() {
+/// The terrain's signature is recognized; another shader, a cut-short one, and nothing are not.
+static void test_recognize() {
     CHECK(wsmod_land_patch_is_land(LAND_FIXTURE, sizeof LAND_FIXTURE));
     CHECK(!wsmod_land_patch_is_land(OTHER_FIXTURE, sizeof OTHER_FIXTURE));
     CHECK(!wsmod_land_patch_is_land(LAND_FIXTURE, sizeof LAND_FIXTURE - 4));
@@ -107,9 +107,9 @@ static void test_recognise() {
 }
 
 /// Each of the four layer reads gets a branch with a detail read and a blurred one, and in it another with the second
-/// detail's; each layer's colour and normal
+/// detail's; each layer's color and normal
 /// reads share one setup (one texture size); six more temporaries; the blend map's read is left alone; the other
-/// chunks are copied; the checksum is right and the result is still recognised.
+/// chunks are copied; the checksum is right and the result is still recognized.
 static void test_patch() {
     const size_t capacity = wsmod_land_patch_max_size(sizeof LAND_FIXTURE);
     uint8_t* out = malloc(capacity);
@@ -124,7 +124,7 @@ static void test_patch() {
     CHECK(after.temps == before.temps + 6 && after.samples == 5 && after.gradient_samples == 16 &&
         after.branches == 8 && after.resinfos == 2);
     CHECK(after.finer == 2 * 4 && after.turned == 2 * 2); // in each setup: four gradients, and two details' coordinates
-    CHECK(after.turns == 4 && after.turns_back == 2); // each normal's y and w turned back; the colours not
+    CHECK(after.turns == 4 && after.turns_back == 2); // each normal's y and w turned back; the colors not
     CHECK(after.starts == 2 && after.starts_2 == 2);
     CHECK(after.turns_2 == 4 && after.turns_back_2 == 2);
 
@@ -137,13 +137,13 @@ static void test_patch() {
     CHECK(same_chunk(LAND_FIXTURE, sizeof LAND_FIXTURE, out, size, "OSGN"));
     CHECK(same_chunk(LAND_FIXTURE, sizeof LAND_FIXTURE, out, size, "STAT"));
 
-    // show: three more instructions after each of the two colour reads
+    // show: three more instructions after each of the two color reads
     const size_t shown_size = wsmod_land_patch(LAND_FIXTURE, sizeof LAND_FIXTURE, true, out, capacity, &reads);
     CHECK(shown_size == size + 2 * 3 * 7 * 4 && reads == 4);
     free(out);
 }
 
-/// A normal map read for its height alone gets nothing: only the four reads whose colours or normals are used do, and
+/// A normal map read for its height alone gets nothing: only the four reads whose colors or normals are used do, and
 /// each layer's two still share one setup.
 static void test_height_only() {
     const size_t capacity = wsmod_land_patch_max_size(sizeof HEIGHT_FIXTURE);
@@ -187,7 +187,7 @@ static void test_refuse() {
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
-    test_recognise();
+    test_recognize();
     test_patch();
     test_height_only();
     test_refuse();

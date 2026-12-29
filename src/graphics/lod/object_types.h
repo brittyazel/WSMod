@@ -1,6 +1,6 @@
 // object_types - which kinds of the game's objects have stand-ins far away, and what sets them apart
 //
-// Everything else is the same for all: their files are read, and their stand-ins made, chosen and drawn, by the same
+// Everything else is the same for all: their files are read, and their stand-ins made, chosen, and drawn, by the same
 // code. A new type is a row in the table. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT

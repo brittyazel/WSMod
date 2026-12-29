@@ -13,7 +13,7 @@
 /// A camera at a place, turned about the vertical.
 ///
 /// @param degrees  How far it is turned.
-/// @param x        Where it is along x, in metres.
+/// @param x        Where it is along x, in meters.
 /// @return The camera.
 static WSModShadowReuseCamera camera_at(const float degrees, const float x) {
     const float angle = degrees / 57.29578f;
@@ -47,7 +47,7 @@ static WSModShadowReuseAnswer after(const WSModShadowReuseCamera drawn, const WS
     return wsmod_reuse_rule_step(&reuse, &then, true);
 }
 
-/// A camera that turned, moved or zoomed far draws the map again, as one that makes no sense does; a small change does
+/// A camera that turned, moved, or zoomed far draws the map again, as one that makes no sense does; a small change does
 /// not.
 static void test_camera() {
     const WSModShadowReuseCamera drawn = camera_at(100.0f, 10.0f);

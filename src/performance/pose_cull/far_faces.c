@@ -33,8 +33,8 @@ static constexpr uint8_t WORLD_CALL_BYTES[] = {0xff, 0x90, 0x58, 0x01, 0x00, 0x0
 static constexpr size_t BODY_MODEL = 0x128;
 static constexpr size_t BODY_FACE_WEIGHT = 0xc68;
 
-/// Past this from the camera, in metres, a face waits for its turn...
-static constexpr float FAR_METRES = 40.0f;
+/// Past this from the camera, in meters, a face waits for its turn...
+static constexpr float FAR_METERS = 40.0f;
 /// ...which comes this often.
 static constexpr uint32_t PERIOD_MS = 500;
 
@@ -58,7 +58,7 @@ static atomic_ullong g_left_out;
 /// that is no number) it is not.
 ///
 /// @param body  The body.
-/// @return True past FAR_METRES.
+/// @return True past FAR_METERS.
 static bool is_far(const uint8_t* body) {
     const uint8_t* model;
     memcpy(&model, body + BODY_MODEL, sizeof model);
@@ -75,7 +75,7 @@ static bool is_far(const uint8_t* body) {
         const float gap = place[axis] - eye[axis];
         squared += gap * gap;
     }
-    return squared > FAR_METRES * FAR_METRES;
+    return squared > FAR_METERS * FAR_METERS;
 }
 
 /// Replacement for FUN_1401e3e40 (see WorkOutFace), on any thread: a far character's face waits for its turn, unless it
@@ -117,7 +117,7 @@ bool wsmod_far_faces_install(const bool counting) {
         wsmod_log("pose_cull: hooking the characters' face code failed; every face is worked out");
         return false;
     }
-    wsmod_log("pose_cull: the faces of characters over %.0f m away are worked out every %u ms", (double)FAR_METRES,
+    wsmod_log("pose_cull: the faces of characters over %.0f m away are worked out every %u ms", (double)FAR_METERS,
               PERIOD_MS);
     return true;
 }

@@ -58,7 +58,7 @@ void wsmod_shadow_cost_lit();
 void wsmod_shadow_cost_frame_end();
 
 /// Call before each of the game's draws (and after recorded ones are played back): at a frame's first, the last frame's
-/// timing ends, the timings the GPU has finished are taken (and logged every 10 seconds) and the frame's own begins;
+/// timing ends, the timings the GPU has finished are taken (and logged every 10 seconds), and the frame's own begins;
 /// the shadow pass's ends at the first draw that is not into the map.
 ///
 /// @param c         The immediate context.

@@ -75,7 +75,7 @@ static uint8_t g_room[0x150]; ///< A room of g_behind's, with its box.
 
 /// What a render left out.
 typedef struct {
-    bool behind[4]; ///< g_behind, by the scenery's, the terrain's, the far land's and another test.
+    bool behind[4]; ///< g_behind, by the scenery's, the terrain's, the far land's, and another test.
     bool in_front;
     bool beside_wall;
     bool room;
@@ -116,10 +116,10 @@ void wsmod_log(const char* format, ...) {
 
 /// What the depth buffer holds of something so far ahead.
 ///
-/// @param metres  The distance.
+/// @param meters  The distance.
 /// @return The value.
-static float depth_at(const float metres) {
-    return (FAR_PLANE * metres - NEAR_PLANE * FAR_PLANE) / ((FAR_PLANE - NEAR_PLANE) * metres);
+static float depth_at(const float meters) {
+    return (FAR_PLANE * meters - NEAR_PLANE * FAR_PLANE) / ((FAR_PLANE - NEAR_PLANE) * meters);
 }
 
 /// IUnknown's.

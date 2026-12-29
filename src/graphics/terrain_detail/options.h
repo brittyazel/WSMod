@@ -27,7 +27,7 @@ typedef struct {
     "# On by default. Sharper ground up close: the game stretches each ground texture over 1 to 128 m, so near\n" \
     "# the camera one of its texels covers many pixels and the ground looks blurred next to everything else. This\n" \
     "# adds the fine grain of the same texture, read again at a finer scale, where the ground is close enough to\n" \
-    "# be blurred, and leaves distant ground, the textures' colours and where each one shows as they were.\n" \
+    "# be blurred, and leaves distant ground, the textures' colors, and where each one shows as they were.\n" \
     "# While the game runs, creating the file wsmod\\terrain_detail_off in the game folder turns it off, to\n" \
     "# compare (deleting it turns it on again).\n"
 

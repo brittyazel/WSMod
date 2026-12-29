@@ -26,7 +26,7 @@ typedef struct {
 
 /// What they go by in a frame.
 typedef struct {
-    float feet_m; ///< How high the player stands from the camera, in metres (mostly below 0).
+    float feet_m; ///< How high the player stands from the camera, in meters (mostly below 0).
     float light_share; ///< How strong beams are by the light, 0 (none) to 1.
     float light_kept; ///< How much of the game's light the sun or moon has kept, 0 to 1.
 } WSModBeamFrame;

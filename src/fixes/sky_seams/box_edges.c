@@ -18,8 +18,8 @@ static constexpr uint16_t END = 0x3bfe;
 static constexpr uint16_t ONE = 0x3c00;
 
 static constexpr size_t PIXEL_BYTES = 4;
-static constexpr size_t COLOURS = 3;
-/// How many pixels along the edge, to each side, say how far off the colour is about a pixel.
+static constexpr size_t COLORS = 3;
+/// How many pixels along the edge, to each side, say how far off the color is about a pixel.
 static constexpr ptrdiff_t REACH = 15;
 /// More than this (of 255) is something in the painting: a pixel says no more than this of how far off its edge is.
 static constexpr float MOST_OFF = 24.0f;
@@ -50,7 +50,7 @@ size_t wsmod_box_edges_points(uint8_t* points, const size_t count) {
     return changed;
 }
 
-/// Mends one colour along one edge: how far the pixels are off, on average over their neighbours, is taken from them.
+/// Mends one color along one edge: how far the pixels are off, on average over their neighbors, is taken from them.
 ///
 /// @param edge    The first of the outermost pixels.
 /// @param along   How many bytes to the next one along the edge.
@@ -78,12 +78,12 @@ static void mend_edge(uint8_t* edge, const ptrdiff_t along, const ptrdiff_t inwa
     }
 }
 
-/// The left and right edges, then the top and the bottom, a colour at a time.
+/// The left and right edges, then the top and the bottom, a color at a time.
 void wsmod_box_edges_picture(uint8_t* pixels) {
     static constexpr ptrdiff_t NEXT = PIXEL_BYTES;
     static constexpr ptrdiff_t ROW = (ptrdiff_t)WSMOD_BOX_SIDE * NEXT;
     static constexpr ptrdiff_t LAST = (ptrdiff_t)WSMOD_BOX_SIDE - 1;
-    for (size_t k = 0; k < COLOURS; k++) {
+    for (size_t k = 0; k < COLORS; k++) {
         mend_edge(pixels + k, ROW, NEXT);
         mend_edge(pixels + LAST * NEXT + k, ROW, -NEXT);
         mend_edge(pixels + k, NEXT, ROW);

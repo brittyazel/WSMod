@@ -37,7 +37,7 @@ void wsmod_solid_things_note(const uint8_t* square, WSModSolidThings* things);
 
 /// Call on the main thread to let go of them.
 ///
-/// @param things  What wsmod_solid_things_note filled; zeroed afterwards.
+/// @param things  What wsmod_solid_things_note filled; zeroed afterward.
 void wsmod_solid_things_let_go(WSModSolidThings* things);
 
 #endif

@@ -30,11 +30,11 @@ static void go(WSModSinking* sinking, float* height, const float step, const int
 /// Whether both maps are allowed this much.
 ///
 /// @param sinking  What is remembered.
-/// @param metres   So much.
+/// @param meters   So much.
 /// @return True if so.
-static bool allowed(const WSModSinking* sinking, const float metres) {
-    return fabsf(wsmod_sinking_allowed(sinking, WSMOD_SINKING_GAMES) - metres) < 1e-3f &&
-        fabsf(wsmod_sinking_allowed(sinking, WSMOD_SINKING_SCENERY) - metres) < 1e-3f;
+static bool allowed(const WSModSinking* sinking, const float meters) {
+    return fabsf(wsmod_sinking_allowed(sinking, WSMOD_SINKING_GAMES) - meters) < 1e-3f &&
+        fabsf(wsmod_sinking_allowed(sinking, WSMOD_SINKING_SCENERY) - meters) < 1e-3f;
 }
 
 /// Down it is allowed for, in every frame the same; up and at rest not.

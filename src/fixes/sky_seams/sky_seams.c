@@ -87,7 +87,7 @@ static void change_box(const WSModModelPoints* points) {
               points->count);
 }
 
-/// The pictures first: without them the points would show the edges' off colours more, not less.
+/// The pictures first: without them the points would show the edges' off colors more, not less.
 ///
 /// @param settings  Not read: the feature has no settings of its own.
 static void apply([[maybe_unused]] const WSModIniSection* settings) {
@@ -113,8 +113,8 @@ const WSModFeature wsmod_sky_seams_feature = {
         .name = "sky_seams",
         .enabled_by_default = true,
         .description =
-        "# On by default. The skies of Everstar Grove, its burned area and the Cryo-Plex are painted on a box\n"
-        "# round you, and lines showed where its sides meet: clouds were cut and shifted along them. This has the\n"
+        "# On by default. The skies of Everstar Grove, its burned area, and the Cryo-Plex are painted on a box\n"
+        "# around you, and lines showed where its sides meet: clouds were cut and shifted along them. This has the\n"
         "# sides meet as painted.\n",
         .default_settings = nullptr,
         .diagnostics_settings = nullptr,

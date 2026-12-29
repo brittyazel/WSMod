@@ -44,8 +44,8 @@ static void link_chain(uint8_t* const* items, const size_t count) {
     put(at, nullptr);
 }
 
-/// Sorts the chain another way round, as a run of it may.
-static void turn_round() {
+/// Sorts the chain another way around, as a run of it may.
+static void turn_around() {
     uint8_t* items[ITEMS];
     size_t count = 0;
     for (uint8_t* item = g_head; item && count < ITEMS; count++) {
@@ -80,7 +80,7 @@ static size_t empty_chain() {
     return taken;
 }
 
-/// Makes the chain, from g_head: which model, handler and mask each item has.
+/// Makes the chain, from g_head: which model, handler, and mask each item has.
 static void make_chain() {
     static const int MODELS[ITEMS] = {4, 0, 2, 1, 3, 0, 0, 1};
     static const int HANDLERS[ITEMS] = {0, 0, 0, 0, 0, 1, 2, 0};
@@ -126,7 +126,7 @@ static unsigned drawn(const uint8_t* first, const uint32_t mask) {
 
 /// The wanted bodies' items, and those of what is attached to them, leave the first run and are the second; one wanted
 /// in both is in both; then everything is as it was, even if the second run sorted its items, and the game can empty
-/// the chain. Items of other draws, renderers or passes are never touched.
+/// the chain. Items of other draws, renderers, or passes are never touched.
 static void test_split() {
     static WSModPassItems items;
     make_chain();
@@ -141,7 +141,7 @@ static void test_split() {
     CHECK(drawn(g_head, 3) == 0b01101001);
     wsmod_pass_items_only(&items, &g_head);
     CHECK(drawn(g_head, 3) == 0b00011110);
-    turn_round();
+    turn_around();
     CHECK(drawn(g_head, 3) == 0b00011110);
     wsmod_pass_items_put_back(&items, &g_head);
     CHECK(g_head == g_item[0] && memcmp(g_item, g_before, sizeof g_item) == 0 && items.item_count == 0);
@@ -161,7 +161,7 @@ static void test_all() {
     wsmod_pass_items_take(&items, &g_head, 0xffffffffu, &g_draw);
     CHECK(items.item_count == 6);
     wsmod_pass_items_only(&items, &g_head);
-    turn_round();
+    turn_around();
     wsmod_pass_items_put_back(&items, &g_head);
     CHECK(g_head == g_item[0] && memcmp(g_item, g_before, sizeof g_item) == 0);
     CHECK(empty_chain() == ITEMS);

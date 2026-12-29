@@ -1,8 +1,8 @@
-// lighting.hlsl - the lighting feature's shaders: the game's last colour pass (WorldPS) and the first step of its bloom
+// lighting.hlsl - the lighting feature's shaders: the game's last color pass (WorldPS) and the first step of its bloom
 // (Downsample1_2PS#1) again, and the sky's
 //
 // The light target is 16-bit float here, so what it holds can be brighter than 1. WorldPS works out the final picture
-// from it: these do what the game's two variants do, and leave colours past white some of their hue. The result is
+// from it: these do what the game's two variants do, and leave colors past white some of their hue. The result is
 // still cut off at 1 as an 8-bit target did, since the picture goes into one of the light targets too and later passes
 // blend onto it.
 //
@@ -13,7 +13,7 @@
 
 #include "../../platform/game/shading.h"
 
-// the light, the bloom and (one variant) the colour-grading table, in the game's slots
+// the light, the bloom, and (one variant) the color-grading table, in the game's slots
 Texture2D<float4> light_texture : register(t0);
 Texture2D<float4> bloom_texture : register(t1);
 Texture3D<float4> grading_texture : register(t2);
@@ -23,11 +23,11 @@ SamplerState grading_sampler : register(s2);
 
 // WorldPS's constants
 cbuffer world : register(b0) {
-    float gamma_power; // the last step: the colour to this power
+    float gamma_power; // the last step: the color to this power
     float saturation;
     float contrast; // about contrast_middle
     float gain;
-    float4 grey_tint; // rgb: what grey is, times the luminance
+    float4 gray_tint; // rgb: what gray is, times the luminance
     float3 contrast_middle;
     float light_power; // the first step: the light to this power
 };
@@ -37,10 +37,10 @@ cbuffer settings : register(b12) {
     float light_limit; // the light is cut off at this before the bloom is added
     float bloom_limit; // the brightest light the bloom is given, 1 to 4
     float sky_brightness; // what a sky as bright as white is multiplied by at this hour: 1 at night
-    float keep_hue; // how much of its hue a colour past white keeps, 0 to 1
+    float keep_hue; // how much of its hue a color past white keeps, 0 to 1
 };
 
-// a colour past white keeps some of its hue up to the first brightness, and has none of it left at the second
+// a color past white keeps some of its hue up to the first brightness, and has none of it left at the second
 static const float WHITENING_START = 2.0;
 static const float WHITENING_END = 8.0;
 // the brightest light the bloom's 8-bit pictures can hold: their alpha is (brightness - 1) / 3
@@ -57,49 +57,49 @@ struct Input {
     float2 uv : TEXCOORD;
 };
 
-// a colour's brightest channel
+// a color's brightest channel
 //
-// @param rgb  The colour.
+// @param rgb  The color.
 // @return It.
 float brightest(float3 rgb) {
     return max(rgb.r, max(rgb.g, rgb.b));
 }
 
-// WorldPS up to its colour-grading table
+// WorldPS up to its color-grading table
 //
 // Light below 0 is taken as 0, as an 8-bit target stored it. The game's power is of the light without its sign, which
 // made dark pixels bright once float kept a sum that light draws had taken below 0.
 //
 // @param light  The light, from the light target.
 // @param uv     Where on the screen.
-// @return The colour, not cut off.
+// @return The color, not cut off.
 float3 grade(float3 light, float2 uv) {
     float3 color = pow(clamp(light, 0, light_limit), light_power) + bloom_texture.Sample(bloom_sampler, uv).rgb;
     const float luminance = dot(color, float3(WSMOD_EYE_RED, WSMOD_EYE_GREEN, WSMOD_EYE_BLUE));
-    const float3 grey = luminance * grey_tint.rgb;
-    color = (color - grey) * saturation + grey;
+    const float3 gray = luminance * gray_tint.rgb;
+    color = (color - gray) * saturation + gray;
     color = (color - contrast_middle) * contrast + contrast_middle;
     return color * gain;
 }
 
-// a colour past white brought back to it
+// a color past white brought back to it
 //
 // Each channel is cut off by itself: on ground lit past white the red is at its end, and the green and blue still tell
 // one stone from the next, as in the game. All three scaled as one keep the hue, but with it everything that bright is
-// one colour: red ground in an evening's sun was a flat orange. keep_hue is how much of that is mixed in. The very
-// brightest colours go to white.
+// one color: red ground in an evening's sun was a flat orange. keep_hue is how much of that is mixed in. The very
+// brightest colors go to white.
 //
-// @param color  The graded colour, not cut off.
-// @return The colour, its brightest channel at most 1.
+// @param color  The graded color, not cut off.
+// @return The color, its brightest channel at most 1.
 float3 within_white(float3 color) {
     const float brightness = brightest(color);
     const float3 as_one = lerp(color / max(brightness, 1), 1, smoothstep(WHITENING_START, WHITENING_END, brightness));
     return lerp(min(color, 1), as_one, keep_hue);
 }
 
-// a colour through the grading table, which is 16 texels a side: 0 and 1 are the middles of its end texels
+// a color through the grading table, which is 16 texels a side: 0 and 1 are the middles of its end texels
 //
-// @param color  The colour.
+// @param color  The color.
 // @return What the table has for it.
 float3 look_up(float3 color) {
     return grading_texture.Sample(grading_sampler, color * 0.9375 + 0.03125).rgb;
@@ -107,14 +107,14 @@ float3 look_up(float3 color) {
 
 // the last step of WorldPS, cut off at 1 as an 8-bit target does
 //
-// @param color  The graded colour.
+// @param color  The graded color.
 // @param alpha  The light target's alpha, which WorldPS hands on.
 // @return The pixel.
 float4 finish(float3 color, float alpha) {
     return saturate(float4(pow(abs(color), gamma_power), alpha));
 }
 
-// Downsample1_2PS#1, the bloom's first step: the light at half size, its colour up to 1 and what it is times that in
+// Downsample1_2PS#1, the bloom's first step: the light at half size, its color up to 1 and what it is times that in
 // the alpha. The game's keeps light up to 4; this up to bloom_limit (at 1 it gives what an 8-bit light target gave).
 //
 // @param input  From the vertex shader.
@@ -125,13 +125,13 @@ float4 bloom_ps(Input input) : SV_Target {
     return saturate(float4(light / scale, (scale - 1) / (BLOOM_MOST - 1)));
 }
 
-// SkyPS: the sky behind its clouds (#0), and the picture of it the haze takes its colour from (#1)
+// SkyPS: the sky behind its clouds (#0), and the picture of it the haze takes its color from (#1)
 //
 // The game's sky is as bright as white by day, so nothing on it can be brighter: its clouds hardly show. The brighter
 // it is to the eye, the more of sky_brightness it gets. Whether it is day is not told by that: it is in sky_brightness.
 //
 // @param position  Not used.
-// @param color     The sky's colour, and for #1 its alpha.
+// @param color     The sky's color, and for #1 its alpha.
 // @return The pixel.
 float4 sky_haze_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Target {
     const float3 sky = min(color.rgb, 1.5);
@@ -142,7 +142,7 @@ float4 sky_haze_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Tar
 // SkyPS#0, whose alpha is 0
 //
 // @param position  Not used.
-// @param color     The sky's colour.
+// @param color     The sky's color.
 // @return The pixel.
 float4 sky_ps(float4 position : SV_Position, float4 color : COLOR) : SV_Target {
     return float4(sky_haze_ps(position, color).rgb, 0);

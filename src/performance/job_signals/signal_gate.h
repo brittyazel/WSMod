@@ -1,6 +1,6 @@
 // signal_gate - a manual-reset event kept in 32 bits, with nothing of the system's behind it. Pure C (host-testable).
 //
-// The word has a flag (the event is signalled), how many threads wait, and how many times it was set. Setting it needs
+// The word has a flag (the event is signaled), how many threads wait, and how many times it was set. Setting it needs
 // the system only when a thread waits: a waiter adds itself before it looks at the flag, so a set either sees the
 // waiter and wakes it, or comes first and the waiter sees the flag. Every change is one atomic operation on the word,
 // so all threads agree on their order.
@@ -38,7 +38,7 @@ typedef struct {
     double (*now_ms)();
 } WSModSignalGateHost;
 
-/// Call once, when an event is made, to make its word a gate that is not signalled.
+/// Call once, when an event is made, to make its word a gate that is not signaled.
 ///
 /// @param gate  The event's word.
 void wsmod_signal_gate_init(WSModSignalGate* gate);
@@ -66,13 +66,13 @@ void wsmod_signal_gate_init_ungated(WSModSignalGate* gate);
 /// @param gate  The gate.
 void wsmod_signal_gate_reset(WSModSignalGate* gate);
 
-/// Call to look whether the event is signalled.
+/// Call to look whether the event is signaled.
 ///
 /// @param gate  The gate.
 /// @return It.
 [[nodiscard]] bool wsmod_signal_gate_look(const WSModSignalGate* gate);
 
-/// Call to wait until the event is signalled, or was since this began.
+/// Call to wait until the event is signaled, or was since this began.
 ///
 /// @param gate        The gate; it must stay until this returns.
 /// @param timeout_ms  The longest wait, in milliseconds; negative: no limit.

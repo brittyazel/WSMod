@@ -40,7 +40,7 @@ Not everything gets all of it (`kept_sets`, `kept_lists`). A set whose density i
 with fewer plants, and this is used to hold back:
 
 - **roads and floors**, which keep about the few weeds they have;
-- **solid things**, such as stones, bones, crystals and mushroom caps. The game never looks whether two of them touch.
+- **solid things**, such as stones, bones, crystals, and mushroom caps. The game never looks whether two of them touch.
   Each such set may get as dense as it can before half of its things stand well inside each other; many already are;
 - **plants that hide the ground**, such as Algoroc's wheat: more would not show and only cost more.
 
@@ -66,7 +66,7 @@ many come out through a wall. `wall_guard` leaves those out:
 
 1. As the job starts, the main thread notes the solid triangles over the square, from the models and buildings in the
    game's own list, and holds on to these (`solid_things`).
-2. Each plant is up to three lines from its root to its tips (`plant_outline`), as a tuft can be a metre wide.
+2. Each plant is up to three lines from its root to its tips (`plant_outline`), as a tuft can be a meter wide.
 3. On the worker, every triangle marks the plants near it whose line leaves through its front (`solid_shape`,
    `wall_sweep`). A plant that stands in front of a wall and leans into it stays: grass grows right up to walls.
 4. The marked ones are shrunk to nothing, and as the job ends, what was held is let go.
@@ -131,5 +131,5 @@ Riding fast through one zone, 2026-12-26, at a density of 300:
 ## Tests
 
 The parts that only calculate have host tests in `tests/graphics/foliage`. `tests/wine/square_limits` stands in for the
-game and its job: the numbers in the code, the off switch, the densities, how the plants stand, the walls and the log.
+game and its job: the numbers in the code, the off switch, the densities, how the plants stand, the walls, and the log.
 How it all looks has no automated test.

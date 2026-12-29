@@ -63,7 +63,7 @@ alignas(64) static uint16_t g_name[64]; ///< Names are read in whole pieces of 6
 
 /// A lopsided band, painted on one half, as the game's is.
 static void fill() {
-    static const uint16_t ACROSS[ROWS] = {0x3800, 0x3a00, 0x3c00}; // 0.5, 0.75 and 1
+    static const uint16_t ACROSS[ROWS] = {0x3800, 0x3a00, 0x3c00}; // 0.5, 0.75, and 1
     const float* axis = WSMOD_INNER_RING_AXIS;
     for (int i = 0; i < POINTS; i++) {
         const float way = 6.2831853f * (float)(i / ROWS) / (float)(COLUMNS - 1);

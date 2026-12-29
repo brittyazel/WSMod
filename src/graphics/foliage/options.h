@@ -36,7 +36,7 @@ typedef struct {
 #define WSMOD_FOLIAGE_DESCRIPTION \
     "# On by default. Fuller grass and small plants: the game grows them on each 32 m square of ground by itself,\n" \
     "# sparsely in most places, and stops when a square reaches a fixed size. This grows more of them, on the same\n" \
-    "# ground as the game does, and raises that size: no more on roads, and of stones, mushroom caps and other\n" \
+    "# ground as the game does, and raises that size: no more on roads, and of stones, mushroom caps, and other\n" \
     "# solid things only as many as fit side by side. Where the plants hide the ground, as in a field of wheat,\n" \
     "# it stops too: more would not show. Celestion's flat curls, which all face one way in the\n" \
     "# game, face any direction, and grass whose tufts are all turned alike lies a little less evenly.\n" \

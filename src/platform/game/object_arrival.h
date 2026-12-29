@@ -28,7 +28,7 @@ typedef struct {
     float eye[3]; ///< The camera, which sizes on the screen are.
 } WSModViewpoint;
 
-/// The last viewpoints, for as long as a thing takes to come up. Zero-initialised it has none.
+/// The last viewpoints, for as long as a thing takes to come up. Zero-initialized it has none.
 #define WSMOD_VIEWPOINTS 256
 typedef struct {
     WSModViewpoint last[WSMOD_VIEWPOINTS]; ///< In a ring, a few milliseconds apart at least.
@@ -52,12 +52,12 @@ void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now);
 /// @return The distance.
 [[nodiscard]] float wsmod_edge_distance(const WSModViewpoint* view, const WSModBody* body);
 
-/// Call to learn how far a thing is for its size on the screen: from the camera to its centre.
+/// Call to learn how far a thing is for its size on the screen: from the camera to its center.
 ///
 /// @param view  Where it is seen from.
 /// @param body  It.
 /// @return The distance.
-[[nodiscard]] float wsmod_centre_distance(const WSModViewpoint* view, const WSModBody* body);
+[[nodiscard]] float wsmod_center_distance(const WSModViewpoint* view, const WSModBody* body);
 
 /// Call to learn for how much of the last ARRIVAL_MS a thing was in reach, if it came nearer or went away evenly.
 ///
@@ -80,9 +80,9 @@ void wsmod_viewpoints_note(WSModViewpoints* views, const WSModViewpoint* now);
 /// @param views          The viewpoints.
 /// @param body           It.
 /// @param edge_reach_m   It is drawn while its edge is nearer than this...
-/// @param centre_reach_m ...and its centre nearer than this.
+/// @param center_reach_m ...and its center nearer than this.
 /// @return From 0, out of reach, to 1.
 [[nodiscard]] float wsmod_arrival(const WSModViewpoints* views, const WSModBody* body, float edge_reach_m,
-                                  float centre_reach_m);
+                                  float center_reach_m);
 
 #endif

@@ -62,7 +62,7 @@ static void test_points() {
     }
 }
 
-/// A painting with slopes and a hard line, whose outermost pixels are off by a colour of their own and here and there
+/// A painting with slopes and a hard line, whose outermost pixels are off by a color of their own and here and there
 /// wrong altogether: they come back to what was painted, and no other pixel changes.
 static void test_picture() {
     for (int y = 0; y < SIDE; y++) {

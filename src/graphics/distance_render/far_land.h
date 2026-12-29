@@ -1,6 +1,6 @@
 // far_land - the land behind the view distance, drawn of the ground it is made of
 //
-// The game draws it in one function, FUN_140362750 (build 16042): the land's shape filled with the sky's colours, from
+// The game draws it in one function, FUN_140362750 (build 16042): the land's shape filled with the sky's colors, from
 // the view distance on. For the world's scene that function is left out, and once the detailed world is lit and all its
 // haze is over it (game/render_stage), the land is drawn as patches (land_patches) of the ground the game has there
 // close by (land_ground), lit like everything outdoors by the sun or moon and the sky (land_drawing).

@@ -2,7 +2,7 @@
 //
 // What a draw can use: the input assembler, the shaders of every stage with their constant buffers (at their offsets),
 // shader resources (the first 32 of each stage: WildStar binds far fewer than D3D11's 128) and samplers, the
-// rasterizer, the output merger and the predicate. With a reference to each object, until cleared. For a deferred
+// rasterizer, the output merger, and the predicate. With a reference to each object, until cleared. For a deferred
 // context, which starts every command list with nothing bound (parallel_draws gives each the immediate context's
 // state before it records), or to put back what a pass of WSMod's own changed.
 //

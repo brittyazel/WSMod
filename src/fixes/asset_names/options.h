@@ -20,9 +20,9 @@ typedef struct {
 
 /// The comment written above the [asset_names] line in a new settings.ini.
 #define WSMOD_ASSET_NAMES_DESCRIPTION \
-    "# On by default. The game asks for some of its files by a wrong name (a misspelt folder, a letter lost), does\n" \
-    "# not find them and goes without: a weapon has no texture, an effect does not show, and for the picture shown\n" \
-    "# when the connection is lost it writes an error report. This gives it the file that was meant.\n"
+    "# On by default. The game asks for some of its files by a wrong name (a misspelled folder, a letter lost),\n" \
+    "# does not find them, and goes without: a weapon has no texture, an effect does not show, and for the picture\n" \
+    "# shown when the connection is lost it writes an error report. This gives it the file that was meant.\n"
 
 /// The text of the [asset_names] section for a new settings.ini: only `enabled`.
 #define WSMOD_ASSET_NAMES_DEFAULT_SETTINGS ""

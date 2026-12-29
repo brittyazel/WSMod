@@ -112,7 +112,7 @@ ID3D11Resource* wsmod_d3d11_readback_resource(const WSModD3D11Readback* readback
     return readback->slots[slot].resource;
 }
 
-/// Sets the slot's fence, marks it on its way and moves on to the next.
+/// Sets the slot's fence, marks it on its way, and moves on to the next.
 void wsmod_d3d11_readback_end(WSModD3D11Readback* readback, ID3D11DeviceContext* context, const int slot) {
     if (!readback || slot == WSMOD_D3D11_READBACK_NONE) {
         return;

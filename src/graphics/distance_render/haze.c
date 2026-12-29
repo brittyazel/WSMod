@@ -7,18 +7,18 @@
 
 #include <math.h>
 
-/// The middle of a haze's start and end, in metres: up to the first it is a fog of the place's own, from the second on
+/// The middle of a haze's start and end, in meters: up to the first it is a fog of the place's own, from the second on
 /// the ordinary haze (the game's default goes from 50 to 700 m, so 375).
 static constexpr float FOG_OF_A_PLACE = 250.0f;
 static constexpr float ORDINARY_HAZE = 350.0f;
-/// How much the thin haze hides of what is a kilometre away.
+/// How much the thin haze hides of what is a kilometer away.
 static constexpr float HIDDEN_KM = 0.64f;
 
 /// How far a scene's haze is the ordinary one: by the middle of the two distances, which its thickness goes by.
 ///
 /// @param block  The scene's block.
 /// @param land   There is land to be seen behind the view distance: then a room's haze counts too.
-/// @return 1 for the ordinary one, 0 for a fog, for haze under water and for none; in between where one turns into the
+/// @return 1 for the ordinary one, 0 for a fog, for haze under water, and for none; in between where one turns into the
 ///         other.
 static float how_ordinary(const float block[WSMOD_SUN_BLOCK_FLOATS], const bool land) {
     const bool none = !(block[WSMOD_SUN_BLOCK_HAZE_END] > block[WSMOD_SUN_BLOCK_HAZE_START]);

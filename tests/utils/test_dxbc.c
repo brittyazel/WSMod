@@ -31,7 +31,7 @@ static void test_checksum() {
     CHECK(memcmp(copy + 4, sum, 16) == 0);
 }
 
-/// A whole container is valid and its chunks are found; one cut short, with a chunk past its end or without the magic
+/// A whole container is valid and its chunks are found; one cut short, with a chunk past its end, or without the magic
 /// is not.
 static void test_framing() {
     CHECK(wsmod_dxbc_valid(LAND_FIXTURE, sizeof LAND_FIXTURE));
@@ -64,7 +64,7 @@ static void test_which() {
     CHECK(wsmod_dxbc_which(LAND_FIXTURE, sizeof LAND_FIXTURE, known, 2) == -1);
 }
 
-/// Runs test_checksum, test_framing and test_which.
+/// Runs test_checksum, test_framing, and test_which.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {

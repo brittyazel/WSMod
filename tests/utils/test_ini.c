@@ -40,7 +40,7 @@ static void test_ini() {
     CHECK(!wsmod_ini_section_flag(&alpha, "name", &flag, err, sizeof err) && strstr(err, "line 4") &&
         strstr(err, "expected yes or no"));
 
-    // whole numbers: unset leaves the default; out-of-range, signs, spaces and trailing text are rejected
+    // whole numbers: unset leaves the default; out-of-range, signs, spaces, and trailing text are rejected
     WSModIni nums_ini;
     CHECK(wsmod_ini_parse(
         "[n]\nok = 2500\nlow = 5\nhigh = 700000\nneg = -3\ntext = 12ab\nblank =\nbig = 99999999999999999999\n",

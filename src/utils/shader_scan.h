@@ -1,7 +1,7 @@
 // shader_scan - what a compiled shader declares, read from its DXBC bytecode
 //
 // The game's only pixel shaders that read a shadow map are the LightSunSkyPS variants that declare a comparison
-// sampler (found by scanning every shader in its .sho files), so a shader is recognised by that declaration as it is
+// sampler (found by scanning every shader in its .sho files), so a shader is recognized by that declaration as it is
 // made, without a table of checksums. Pure, so it is tested on the host.
 //
 // SPDX-License-Identifier: MIT

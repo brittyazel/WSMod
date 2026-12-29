@@ -17,17 +17,17 @@ cbuffer Far : register(b11) { // laid out as WSModFarConstants (far_view.h)
     float4 to_sun; // in the light's space
     float4 light_axes[3]; // the axes of that space, in the world
     float4 middle; // what distances are measured from, in the world
-    float4 haze; // x: thickness per square metre, y: full
+    float4 haze; // x: thickness per square meter, y: full
     float4 to_picture; // from a pixel to the sky's picture
     float4 to_clip[4]; // from a place relative to the middle to the screen
     float4 eye; // relative to the middle
-    float4 axes[3]; // of the view, in the world: to the right, up and forward
-    float4 view; // xy: 1 / how much it is stretched; zw: from the depth to metres along it
+    float4 axes[3]; // of the view, in the world: to the right, up, and forward
+    float4 view; // xy: 1 / how much it is stretched; zw: from the depth to meters along it
     float4 screen; // xy: 1 / its size; zw: where the detailed world starts to fade, and where it is gone
 };
 
 Texture2D<float> world_depth : register(t25); // the detailed world's
-Texture2D<float4> sky_picture : register(t26); // blurred: the haze takes its colour from it
+Texture2D<float4> sky_picture : register(t26); // blurred: the haze takes its color from it
 SamplerState wrapped : register(s14); // anisotropic
 SamplerState wrapped_smooth : register(s15);
 
@@ -44,7 +44,7 @@ float3 sky_light(float3 n) {
     return max(even + across + pairs + squares, 0);
 }
 
-// What the haze makes of a colour, as FogPS (build 16042) lays it: by the way from the camera, which from high up is
+// What the haze makes of a color, as FogPS (build 16042) lays it: by the way from the camera, which from high up is
 // longer than that along the ground.
 //
 // place  Where it is, relative to the middle.
@@ -63,17 +63,17 @@ float3 in_light(float3 way) {
 }
 
 // How much of the land there is so far away: it goes over into the sky that is drawn behind it, whatever that looks
-// like. From high up the land ends well below the horizon, where any one colour would end in a line. Only the last of
+// like. From high up the land ends well below the horizon, where any one color would end in a line. Only the last of
 // it, which the haze has all but hidden: what is in the sky shows through land that fades, and a peak half gone is a
 // ghost.
 float land_left(float distance) {
     return 1 - smoothstep(END_FADE_M, END_M, distance);
 }
 
-// How far along the view something is, in metres.
+// How far along the view something is, in meters.
 //
 // depth  Its depth, less than 1.
-float metres_along(float depth) {
+float meters_along(float depth) {
     return view.w / (depth - view.z);
 }
 

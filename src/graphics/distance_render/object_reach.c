@@ -20,7 +20,7 @@ bool wsmod_reach_is_part(const WSModBody* body, const WSModBody* whole) {
 /// further than the thing's far corner.
 ///
 /// @param body  The thing.
-/// @return So many metres.
+/// @return So many meters.
 static float edge_behind(const WSModBody* body) {
     const float x = body->max[0] - body->min[0];
     const float z = body->max[2] - body->min[2];
@@ -30,12 +30,12 @@ static float edge_behind(const WSModBody* body) {
 /// The edge of what it is part of can be further away than its own, its size is its own.
 bool wsmod_reach_is_near(const WSModReach* reach, const WSModViewpoints* views, const WSModBody* body) {
     return wsmod_edge_distance(&views->now, body) + edge_behind(body) + views->moved < reach->view_m &&
-        wsmod_centre_distance(&views->now, body) + views->moved < body->radius * reach->per_radius;
+        wsmod_center_distance(&views->now, body) + views->moved < body->radius * reach->per_radius;
 }
 
 /// By where it is now: before, it was nearer by as much as that has moved at most.
 bool wsmod_reach_is_too_small(const WSModReach* reach, const WSModViewpoints* views, const WSModBody* body) {
-    return wsmod_centre_distance(&views->now, body) - views->moved >= body->radius * reach->per_radius;
+    return wsmod_center_distance(&views->now, body) - views->moved >= body->radius * reach->per_radius;
 }
 
 /// By a view distance that is shorter by as much as the other's edge can be further away. What is too large to be part
@@ -49,7 +49,7 @@ float wsmod_reach_surely(const WSModReach* reach, const WSModViewpoints* views, 
 float wsmod_reach_solid(const WSModReach* reach, const WSModViewpoints* views, const WSModBody* body,
                         const WSModBody* whole) {
     WSModBody both = *whole;
-    memcpy(both.centre, body->centre, sizeof both.centre);
+    memcpy(both.center, body->center, sizeof both.center);
     both.radius = body->radius;
     return wsmod_arrival(views, &both, reach->view_m, both.radius * reach->per_radius);
 }

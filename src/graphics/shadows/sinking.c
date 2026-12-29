@@ -7,7 +7,7 @@
 
 #include "../../utils/numbers.h"
 
-/// Nothing sinks so far from one map to the next, in metres: it is somewhere else, or another thing has its place in
+/// Nothing sinks so far from one map to the next, in meters: it is somewhere else, or another thing has its place in
 /// memory.
 static constexpr float JUMP_M = 5.0f;
 

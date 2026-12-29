@@ -1,11 +1,11 @@
 // haze - a thin haze instead of a wall of it at the view distance
 //
 // The game's ordinary haze is complete at 700 m, and the last quarter of the way to the view distance fades into the
-// colour of the sky besides, so that the world ends in a wall of it. This makes the haze so thin that it only softens
+// color of the sky besides, so that the world ends in a wall of it. This makes the haze so thin that it only softens
 // what is far away, and takes the fade away where there is land behind it. A fog that belongs to a place stays as it
 // is, and so does the haze under water. A room with a light of its own, a cave say, has a haze of its own too, and is
 // seen from outside through its mouth: with land behind the view distance it is made as thin as the outdoors', or the
-// mouth would be a flat patch of the haze's colour in a clear mountain. Works on copies of the block in which the game
+// mouth would be a flat patch of the haze's color in a clear mountain. Works on copies of the block in which the game
 // hands a scene's light to its renderer (build 16042). Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT
@@ -16,7 +16,7 @@
 
 #include "../../platform/game/outdoor_light.h"
 
-/// How thick a haze is, as the game's shaders work it out: what it hides at a distance d (in metres) is
+/// How thick a haze is, as the game's shaders work it out: what it hides at a distance d (in meters) is
 /// full * (1 - 2^-((d * d + d) * per_m2)), at most all.
 typedef struct {
     float per_m2;

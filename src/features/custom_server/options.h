@@ -81,14 +81,14 @@ typedef struct {
     "banners =\n" \
     "# where the game sends a report when it crashes or finds an error (empty: http://<auth>/errors.php; none:\n" \
     "# nowhere). A report holds your Windows user name, your computer's name, the command line (with a /password\n" \
-    "# given there), a dump of the game's memory and its log, and is not encrypted. It has to start with http://\n" \
+    "# given there), a dump of the game's memory, and its log, and is not encrypted. It has to start with http://\n" \
     "crash_reports =\n" \
     "# the page that a few buttons in the store and at the login open in your browser (empty: http://<auth>/; none:\n" \
     "# they open nothing)\n" \
     "website =\n" \
-    "# the language: en, de or fr\n" \
+    "# the language: en, de, or fr\n" \
     "language = " WSMOD_CUSTOM_SERVER_DEFAULT_LANGUAGE "\n" \
-    "# the folder for your own settings, key bindings, macros and addons, in AppData\\Roaming\\NCSOFT. Another\n" \
+    "# the folder for your own settings, key bindings, macros, and addons, in AppData\\Roaming\\NCSOFT. Another\n" \
     "# name, such as Test, gives you a second set of them (WildStar_Test), empty at first: for a second server\n" \
     "settings_folder = " WSMOD_CUSTOM_SERVER_DEFAULT_SETTINGS_FOLDER "\n" \
     "# which row of the game's own table of servers it starts from (you hardly ever need another)\n" \

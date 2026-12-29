@@ -180,7 +180,7 @@ void wsmod_square_log_frame(const uint64_t now_ms) {
     const uint64_t indices = atomic_exchange(&g_indices, 0);
     const double took_ms = wsmod_clock_ms((int64_t)atomic_exchange(&g_ticks, 0));
     const double megabytes = (double)(vertices * VERTEX_SIZE + indices * INDEX_SIZE) / (1024.0 * 1024.0);
-    wsmod_log("foliage: in 10 s, %u squares grown, %u of them beyond the game's limits and %u stopped by the limit; "
+    wsmod_log("foliage: in 10 s, %u squares grown, %u of them beyond the game's limits, and %u stopped by the limit; "
               "a square on average: %llu vertices, %llu indices, %.2f ms on a worker; all together %.1f MB",
               grown, beyond, full, (unsigned long long)(vertices / grown), (unsigned long long)(indices / grown),
               took_ms / grown, megabytes);

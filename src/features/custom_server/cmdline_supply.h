@@ -1,7 +1,7 @@
 // cmdline_supply - the custom_server rule: the line the game is started with, from what the player typed and what the
 // settings give. Pure C (host-testable).
 //
-// The game starts only if the first word is /auth (or -auth) with a server behind it, does not log in without /authNc
+// The game starts only if the first word is /auth (or -auth) with a server behind it, does not log in without /authNc,
 // and ends with an error without /realmDataCenterId; of two equal switches it takes the first (FUN_14000ac90,
 // FUN_1401a4720).
 // So the line is made of: /auth and its server, then what the typed line lacks, then the typed line as it is. The line

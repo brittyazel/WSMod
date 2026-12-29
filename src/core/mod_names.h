@@ -12,7 +12,7 @@
 
 /// Call with the file name of a DLL found in wsmod\mods (the name alone, not its path) before loading it as a mod.
 /// The names are those of Direct3D's and DXGI's own DLLs, which DXVK replaces: d3d8.dll, d3d9.dll, d3d10core.dll,
-/// d3d11.dll and dxgi.dll, in any letter case.
+/// d3d11.dll, and dxgi.dll, in any letter case.
 ///
 /// @param file_name  The DLL's file name, such as `d3d11.dll`.
 /// @return True if the mod loader must never load it.

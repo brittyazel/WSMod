@@ -15,7 +15,7 @@
 /// Call once at startup to load every mod from `wsmod\mods`. A mod that fails is logged and skipped; the others
 /// still load. Direct3D's DLL names are skipped and logged too. The result is how many succeeded.
 ///
-/// @return How many mods initialised successfully. A missing folder is not an error.
+/// @return How many mods initialized successfully. A missing folder is not an error.
 size_t wsmod_mod_loader_load_all();
 
 #endif

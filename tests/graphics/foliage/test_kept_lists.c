@@ -8,7 +8,7 @@
 #include "support/check.h"
 #include "graphics/foliage/kept_lists.h"
 
-/// Runs the checks: roads from the start, middle and end of the list, grass and numbers past it, and that a search
+/// Runs the checks: roads from the start, middle, and end of the list, grass and numbers past it, and that a search
 /// finds every entry (as many as the lists have, so none is out of order).
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).

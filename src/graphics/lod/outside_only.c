@@ -30,7 +30,7 @@ typedef struct {
     float near[PIXELS][PIXELS];
 } Picture;
 
-/// From where a shape is looked at: its middle, how many pixels a metre is, and the axes to the right, up and to whoever
+/// From where a shape is looked at: its middle, how many pixels a meter is, and the axes to the right, up, and to whoever
 /// looks.
 typedef struct {
     float middle[3];
@@ -41,7 +41,7 @@ typedef struct {
 /// Looks from a side.
 ///
 /// @param look   Its middle and scale are there; receives the axes.
-/// @param turn   How far round.
+/// @param turn   How far around.
 /// @param steep  How steeply down.
 static void look_from(Look* look, const float turn, const float steep) {
     const float right[3] = {cosf(turn), 0.0f, sinf(turn)};
@@ -59,7 +59,7 @@ static void look_from(Look* look, const float turn, const float steep) {
 /// @param shape    The shape.
 /// @param number   The triangle's.
 static void draw(Picture* picture, const Look* look, const WSModModelShape* shape, const uint32_t number) {
-    float at[3][3]; // each corner's x, y and nearness
+    float at[3][3]; // each corner's x, y, and nearness
     for (size_t corner = 0; corner < 3; corner++) {
         const float* place = shape->points[shape->indices[number * 3 + corner]].place;
         for (size_t axis = 0; axis < 3; axis++) {
@@ -140,7 +140,7 @@ static void note_seen(Picture* picture, const Look* look, const WSModModelShape*
 ///
 /// @param shape    The shape.
 /// @param corners  The triangle's.
-/// @return It, in square metres.
+/// @return It, in square meters.
 static float surface_of(const WSModModelShape* shape, const uint16_t corners[3]) {
     const float* a = shape->points[corners[0]].place;
     const float* b = shape->points[corners[1]].place;
@@ -157,7 +157,7 @@ static float surface_of(const WSModModelShape* shape, const uint16_t corners[3])
 ///
 /// @param shape  The shape.
 /// @param seen   For each triangle whether it was seen.
-/// @param least  A smaller triangle stays all the same, in square metres.
+/// @param least  A smaller triangle stays all the same, in square meters.
 static void take_out(WSModModelShape* shape, const bool* seen, const float least) {
     uint32_t count = 0;
     for (uint32_t i = 0; i < shape->part_count; i++) {

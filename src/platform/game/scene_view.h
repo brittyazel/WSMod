@@ -60,7 +60,7 @@ typedef void WSModShadowRenderStarts(bool rendered);
 /// Decides, on the main thread once a frame, whether the world's shadow map rendered last is used again instead of
 /// rendering it.
 ///
-/// @param kept        Whether it can be: the last render worked, was this scene's and into the same map. If not, the
+/// @param kept        Whether it can be: the last render worked, was this scene's, and into the same map. If not, the
 ///                    map is rendered whatever this returns.
 /// @param inverse     The camera's inverse view matrix (rows: its axes in the world, then where it is).
 /// @param projection  Its projection matrix.
@@ -69,14 +69,14 @@ typedef bool WSModShadowReuseDecision(bool kept, const float* inverse, const flo
 
 /// What a feature has rendered in a frame that uses the last shadow map again: what is around a point, its
 /// characters and scenery (that in the shade too, which the game gives no shadow). Both run on the main thread. In
-/// between, the game binds its shadow map, clears it and runs the map's pass as ever: the feature keeps the map from
+/// between, the game binds its shadow map, clears it, and runs the map's pass as ever: the feature keeps the map from
 /// being changed.
 typedef struct {
     /// Runs before it.
     ///
     /// @param scene    The world's scene.
     /// @param at       Receives the point, in the world.
-    /// @param reach_m  Receives how far from the line along the light through the point the view reaches, in metres.
+    /// @param reach_m  Receives how far from the line along the light through the point the view reaches, in meters.
     /// @return False to render nothing in this frame.
     bool (*begins)(const uint8_t* scene, float at[3], float* reach_m);
 
@@ -107,7 +107,7 @@ constexpr size_t WSMOD_MAX_SCENE_VIEW_HANDLERS = 8;
 /// copied; handlers run in the order they were registered.
 ///
 /// @param handler  The function to run.
-/// @return False if the game's code is not known, the hook cannot be installed or there are too many handlers. The
+/// @return False if the game's code is not known, the hook cannot be installed, or there are too many handlers. The
 ///         reason is in the log; the game is untouched.
 [[nodiscard]] bool wsmod_scene_view_handle_boxes(const WSModBoxHandler* handler);
 
@@ -174,15 +174,15 @@ void wsmod_scene_view_stop_reusing_shadows();
 /// Call, on the thread that renders, whenever it changes, to say how far from the camera the world's shadows have faded
 /// out: what casts only past it can then be left out of the shadow map. For the feature that sets that distance.
 ///
-/// @param metres  The distance, or 0 when it is not known (the start): nothing is left out for being far.
-void wsmod_scene_view_set_shadow_distance(float metres);
+/// @param meters  The distance, or 0 when it is not known (the start): nothing is left out for being far.
+void wsmod_scene_view_set_shadow_distance(float meters);
 
 /// Call, on the thread that renders, whenever it changes, to say how far from the camera shadows show in the air, as
 /// gaps between beams of light: what casts one there stays in the shadow map, though no shadow on the ground needs it.
 ///
-/// @param metres  The distance, or 0 when they do not show (the start).
+/// @param meters  The distance, or 0 when they do not show (the start).
 /// @param above   From what height of the world up they show.
-void wsmod_scene_view_set_air_distance(float metres, float above);
+void wsmod_scene_view_set_air_distance(float meters, float above);
 
 /// Call, on the thread that renders, to learn it.
 ///

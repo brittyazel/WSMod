@@ -17,7 +17,7 @@ static constexpr float FAR = 3072.0f;
 /// A camera as the game has it, and its scene.
 typedef struct {
     double eye[3];
-    double axes[3][3]; ///< To the right, up and back.
+    double axes[3][3]; ///< To the right, up, and back.
     alignas(8) uint8_t scene[0x800];
 } Camera;
 
@@ -90,7 +90,7 @@ static void look(const Camera* camera, const double at[3], double seen[4]) {
 }
 
 /// Places all over the picture, near and far, are where the last frame saw them: to a tenth of a pixel. In a corner of
-/// the map the game's own numbers for the camera's place are half a millimetre apart, which shows on what is right
+/// the map the game's own numbers for the camera's place are half a millimeter apart, which shows on what is right
 /// before it.
 static void test_moved() {
     static Camera now;

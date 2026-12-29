@@ -27,7 +27,7 @@ static constexpr size_t NAMES_AT = 0x130; ///< Where each name begins in the tex
 static constexpr size_t PIECE_BYTES = 0x40;
 static constexpr size_t PIECE_OUTSIDE = 0x30;
 
-/// A look's: its name, its materials and its textures, all counted from after the looks' records.
+/// A look's: its name, its materials, and its textures, all counted from after the looks' records.
 static constexpr size_t LOOK_BYTES = 0x58;
 static constexpr size_t LOOK_NAME = 0x08;
 static constexpr size_t LOOK_MATERIALS = 0x18;

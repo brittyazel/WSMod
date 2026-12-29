@@ -5,10 +5,10 @@
 // cb1[11..13] . the view-space position; 3x3 sample_c_lz taps at the uv offsets in cb1[14].x/.y/.z (each pair of
 // them), averaged; the shadow fades out as (|position|^2 * cb1[14].w)^2 nears 1; then cb1[8].w lifts it (shadow +
 // cb1[8].w * (1 - shadow)). Every shadowed variant reads them the same way. In game the map spans about 218 m of ground
-// while the shadow fades out by 45 m (it is 1 / cb1[14].w = half the map's texels, in square metres: 32 m at 2048), so
+// while the shadow fades out by 45 m (it is 1 / cb1[14].w = half the map's texels, in square meters: 32 m at 2048), so
 // shadows can show further with the map as it is: shadow_distance_m.
 //
-// This file follows the game's shaders, targets and draws (d3d11/hooks), recognises the map, and hands each event to
+// This file follows the game's shaders, targets, and draws (d3d11/hooks), recognizes the map, and hands each event to
 // the modules that do the work:
 //   - the filter (shadow_filter): at the shadowed lighting draws that cover the screen, filter_ps works the shadow
 //     out and compose_ps puts it into the copy of the G-buffer texture the draw is given (d3d11/lighting_gbuffer); the
@@ -22,7 +22,7 @@
 // Here too: the blob shadow under each character, left out while the map is drawn (blob_draws); and how far shadows
 // show, told to game/scene_view, so that what casts only farther off is left out of the map.
 //
-// The map is recognised when the game binds it as a depth target: an R16 depth texture, square, 1024 or larger.
+// The map is recognized when the game binds it as a depth target: an R16 depth texture, square, 1024 or larger.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -112,7 +112,7 @@ static void tell_shadow_distance() {
     wsmod_scene_view_set_shadow_distance(limited ? g_distance_m : 0.0f);
 }
 
-/// When the game sets its targets: notes whether the depth target is the shadow map (recognising a new one by its
+/// When the game sets its targets: notes whether the depth target is the shadow map (recognizing a new one by its
 /// format and size). When it is, a new shadow is worked out from it, and unless only what is around the player is
 /// rendered, the character map is no longer used until its characters are drawn.
 ///

@@ -45,7 +45,7 @@ static bool hidden_in_the_east(const uint8_t* scene, const float min[3], const f
 
 /// Makes a camera with flat ground 100 m below it.
 ///
-/// @param turn    How far round it looks: 0 to the south, a quarter circle to the east.
+/// @param turn    How far around it looks: 0 to the south, a quarter circle to the east.
 /// @param down    How far down it looks, both in radians.
 /// @param middle  Where the player is.
 /// @param eye     Where the camera is from there.

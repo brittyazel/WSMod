@@ -1,6 +1,6 @@
 // text.h - small string helpers
 //
-// Tiny generic helpers: trimming, comment stripping, number reading and case-insensitive comparison, used by the
+// Tiny generic helpers: trimming, comment stripping, number reading, and case-insensitive comparison, used by the
 // parsers and the loader. Lives in src/utils/, so it depends on nothing else in the project.
 //
 // SPDX-License-Identifier: MIT
@@ -34,7 +34,7 @@ void wsmod_text_strip_comment(char* line);
 ///
 /// @param left   First string.
 /// @param right  Second string.
-/// @return Negative, zero or positive, like strcmp.
+/// @return Negative, zero, or positive, like strcmp.
 [[nodiscard]] int wsmod_text_compare_nocase(const char* left, const char* right);
 
 /// Call to make a letter of the game's names small.

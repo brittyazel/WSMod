@@ -10,7 +10,7 @@
 #include <math.h>
 #include <string.h>
 
-/// Nobody travels so far in a frame, in metres: that is a jump to another place.
+/// Nobody travels so far in a frame, in meters: that is a jump to another place.
 static constexpr float JUMP_M = 25.0f;
 
 /// The matrix without where the camera is: that is a large number, and what is left of two of them rounded.
@@ -41,10 +41,10 @@ static float dot(const float a[3], const float b[3]) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-/// What is seen at x, y is, for each metre along the view, forward, x across and y up from the camera; then on by how
+/// What is seen at x, y is, for each meter along the view, forward, x across, and y up from the camera; then on by how
 /// far the camera moved, and through the last frame's matrix.
 bool wsmod_view_motion(const WSModSeen* now, const WSModSeen* before, float rows[3][4]) {
-    float ways[3][3]; // across, up and forward, for a metre along the view
+    float ways[3][3]; // across, up, and forward, for a meter along the view
     for (size_t i = 0; i < 3; i++) {
         const float squared = dot(now->to_clip[i], now->to_clip[i]);
         if (!(squared > 1e-6f) || !isfinite(squared)) {

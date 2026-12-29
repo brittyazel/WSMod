@@ -8,7 +8,7 @@
 #include <math.h>
 #include <string.h>
 
-/// Farther out than this, in metres, there is no world: 21 bits of 2 cm reach 20,971 m each way, 17 of 5 cm 3,276.
+/// Farther out than this, in meters, there is no world: 21 bits of 2 cm reach 20,971 m each way, 17 of 5 cm 3,276.
 static constexpr float MOST_SIDEWAYS_M = 20000.0f;
 static constexpr float MOST_UP_M = 3000.0f;
 

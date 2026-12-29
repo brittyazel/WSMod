@@ -97,12 +97,12 @@ static bool fill_view(const uint8_t* scene, WSModFarConstants* out) {
 /// @param out    Receives them.
 static void fill_light(const WSModOutdoorLight* light, WSModFarConstants* out) {
     const float share = wsmod_sky_light_ground_share(); // the near land goes dark while the sun hands over to the moon
-    for (size_t colour = 0; colour < 3; colour++) {
+    for (size_t color = 0; color < 3; color++) {
         for (size_t i = 0; i < WSMOD_SUN_BLOCK_SKY_NUMBERS; i++) {
-            out->sky[i][colour] = light->block[colour * WSMOD_SUN_BLOCK_SKY_STRIDE + i];
+            out->sky[i][color] = light->block[color * WSMOD_SUN_BLOCK_SKY_STRIDE + i];
         }
-        out->sun[colour] = light->block[WSMOD_SUN_BLOCK_SUN + colour] * share;
-        out->to_sun[colour] = light->block[WSMOD_SUN_BLOCK_TO_SUN + colour];
+        out->sun[color] = light->block[WSMOD_SUN_BLOCK_SUN + color] * share;
+        out->to_sun[color] = light->block[WSMOD_SUN_BLOCK_TO_SUN + color];
     }
     for (size_t axis = 0; axis < 3; axis++) {
         memcpy(out->light_axes[axis], light->camera[axis], sizeof light->camera[axis]);
@@ -115,7 +115,7 @@ static void fill_light(const WSModOutdoorLight* light, WSModFarConstants* out) {
     out->haze[1] = thickness.full;
 }
 
-/// Finds the picture of the sky the outdoors' haze takes its colour from. It is the last haze laid unless the camera is
+/// Finds the picture of the sky the outdoors' haze takes its color from. It is the last haze laid unless the camera is
 /// in a room: then the last such picture is taken, which is the same texture.
 ///
 /// @param scene  The scene.

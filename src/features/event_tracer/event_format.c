@@ -99,7 +99,7 @@ static void append_quoted(Output* output, const uint16_t* text, const size_t len
 }
 
 /// Appends a string argument. The slot may point to a std::wstring or straight to UTF-16 text; the first is
-/// recognised by its capacity field (always 7 plus a multiple of 8), and anything unreadable is shown as hex.
+/// recognized by its capacity field (always 7 plus a multiple of 8), and anything unreadable is shown as hex.
 ///
 /// @param output   Where to append.
 /// @param read     Reads memory.

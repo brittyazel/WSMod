@@ -29,7 +29,7 @@ typedef bool WSModStillLoading();
 ///
 /// @param name   The feature's name, for the log; kept.
 /// @param still  The function that tells.
-/// @return False if the game's code is not known, the hook cannot be installed or too many are waited for. The reason
+/// @return False if the game's code is not known, the hook cannot be installed, or too many are waited for. The reason
 ///         is in the log; the game is untouched.
 [[nodiscard]] bool wsmod_loading_screen_wait_for(const char* name, WSModStillLoading* still);
 

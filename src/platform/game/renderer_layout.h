@@ -21,7 +21,7 @@ constexpr uint32_t WSMOD_RENDERER_VTABLE_RVA = 0xb61270;
 constexpr size_t WSMOD_RENDERER_SLOTS = 95;
 constexpr size_t WSMOD_RENDERER_SIZE = 0x21e0;
 
-/// Six uint32_t running counts of its triangle lists: draws, primitives and the like. They are one row of a table with
+/// Six uint32_t running counts of its triangle lists: draws, primitives, and the like. They are one row of a table with
 /// a row for each topology (+0x428, 0x18 bytes each; triangle lists are the fourth). Everything parallel_draws records
 /// is triangle lists; a draw of another kind would add to a row of its own. A later pass reads them: with the recorded
 /// draws missing, the models of the main scene came out black.
@@ -40,7 +40,7 @@ constexpr size_t WSMOD_RENDERER_CBUFFER_REBIND = 0x1940; ///< int: 0 = unbind a 
 constexpr size_t WSMOD_RENDERER_DEPTH_TARGET = 0x2198;
 constexpr size_t WSMOD_DEPTH_TARGET_VIEW = 0x20;
 
-/// uint32_t: what has changed since the last draw. Bits 1, 2 and 4: the rasterizer, depth-stencil and blend states.
+/// uint32_t: what has changed since the last draw. Bits 1, 2, and 4: the rasterizer, depth-stencil, and blend states.
 constexpr size_t WSMOD_RENDERER_DIRTY = 0x1c08;
 /// The three maps of those states' D3D11 objects, in the order of the bits, each a header of
 /// WSMOD_RENDERER_STATE_MAP_SIZE bytes.

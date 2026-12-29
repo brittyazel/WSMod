@@ -143,8 +143,8 @@ bool wsmod_scene_view_known() {
 }
 
 /// Keeps it.
-void wsmod_scene_view_set_air_distance(const float metres, const float above) {
-    g_air_m = metres;
+void wsmod_scene_view_set_air_distance(const float meters, const float above) {
+    g_air_m = meters;
     g_air_above = above;
 }
 

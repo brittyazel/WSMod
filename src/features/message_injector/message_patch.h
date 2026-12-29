@@ -31,7 +31,7 @@ typedef struct WSModMessagePatch {
 } WSModMessagePatch;
 
 /// Call to read a patch from settings text. Edits are separated by commas; each is an offset (decimal or 0x hex),
-/// an equals sign and whole bytes as hex digits. Empty text is a patch with no edits.
+/// an equals sign, and whole bytes as hex digits. Empty text is a patch with no edits.
 ///
 /// @param text      NUL-terminated text, such as `0x10=2a000000, 0x20=01`.
 /// @param out       Receives the patch.

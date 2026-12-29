@@ -4,7 +4,7 @@ Notes for the Bezgelor team, from reverse engineering the WildStar client (`Wild
 WSMod, a `version.dll` proxy that lets the client run against a private server under Wine.
 
 Every claim below is marked **verified** (observed in a running client, a log, or a packet-level request) or
-**inferred** (read from the decompiled code but not yet seen happening). Where the client's behaviour decides what the
+**inferred** (read from the decompiled code but not yet seen happening). Where the client's behavior decides what the
 server must do, the exact client code path is named by its address (RVA = address minus `0x140000000`) so you can check
 it yourself.
 
@@ -61,7 +61,7 @@ Contents
 | WinHTTP calls given a 10 second limit | 3 clean quits in a row |
 | Same limit set to 600 seconds | the hang came back |
 | Only the banner host rewritten to `bezgelor.com` | `HEAD /banners/data.json` reaches your server, and the game quits in about 6 seconds instead of 1 to 2 minutes. The remaining 6 second pause is a separate delay we have not explained |
-| Every URL rewritten to `bezgelor.com` (banner, crash, auth, gateway, patcher, shop and sign-in links; what `url_mapper` did then) | the game closes instantly, with no delay |
+| Every URL rewritten to `bezgelor.com` (banner, crash, auth, gateway, patcher, shop, and sign-in links; what `url_mapper` did then) | the game closes instantly, with no delay |
 | `/realmDataCenterId 6` (its row has no banner host) | no banner request at all |
 
 The two `bezgelor.com` rows together suggest the leftover 6 second pause comes from one of the other dead hosts, not from the banner request. We
@@ -89,7 +89,7 @@ What we found, by launching with each combination (**verified** where nothing el
 | **`/auth <host>` is required, and must be first and non-empty.** | With `/auth ""` or without `/auth`, the client exits before it reads any data table. |
 | **`/authNc <host>` is required to log in**, but not to start. | With only `/auth`, the client starts and shows "cannot connect to NCSOFT login services" on the login screen. Adding `/authNc bezgelor.com` fixes it. The empty default does not fall back to the table's value. |
 | **`/patcher` is not required on the command line** if the client's built-in default is changed. | The default is `wildstar.patcher.ncsoft.com`, hardcoded at RVA `0x9f57a8`. With that string redirected in memory, the client logs in without `/patcher`. We have not observed the client contact the patcher host during play. |
-| **`/realmDataCenterId` is required and must name an existing row**. | Without it the client shows `FatalError: Expected RealmDataCenterId` as it starts, writes a crash report and ends. For a row that is not there the code has `Invalid RealmDataCenterId` (**inferred**). Row 9 is what your docs use; it is NCSoft's North America live row. |
+| **`/realmDataCenterId` is required and must name an existing row**. | Without it the client shows `FatalError: Expected RealmDataCenterId` as it starts, writes a crash report, and ends. For a row that is not there the code has `Invalid RealmDataCenterId` (**inferred**). Row 9 is what your docs use; it is NCSoft's North America live row. |
 | `/lang` and `/SettingsKey` | Accepted. `/lang` picks the language of banner text (section 5). `/SettingsKey` has to be written just so; the other names are taken in any case (**inferred**). |
 | **Of two equal switches the first counts** (**inferred**). | Each is looked for from the start of the line. |
 
@@ -100,7 +100,7 @@ Other arguments the client reads (from the decompiled argument parser; **inferre
 `logFileName`, `logFacility`, `logNoFacility`, `logDefaultLevel`, `logTimestamp`, `logNoTimestamp`, `logFlush`,
 `logNoFlush`, `logNoFile`, `errDir`). A switch begins with `/` or `-`, or with a dash as Windows-1252 has it (0x96, 0x97);
 the Unicode dashes of a line copied from a web page are not taken. The first word has to be `/auth` or `-auth`.
-**None of them sets the banner, crash, shop or sign-in addresses**, which is why a launch line alone cannot move them.
+**None of them sets the banner, crash, shop, or sign-in addresses**, which is why a launch line alone cannot move them.
 
 ---
 
@@ -167,14 +167,14 @@ pages of a third party, `findmyorder.com`. The store's purchase form opens them 
 
 ### 4.3 Text only (never contacted by the client)
 
-`en-US.bin` messages mention `account.wildstar-online.com`, `support.wildstar-online.com` and
+`en-US.bin` messages mention `account.wildstar-online.com`, `support.wildstar-online.com`, and
 `login.wildstar-online.com/login`; one UI label names `devauth.carbine.ncwest.ncsoft.corp`. These are display text.
 
 ---
 
 ## 5. Store banners: `data.json` and `uploads/`
 
-Used by the in-game store ("Storefront") and the welcome window: three banner positions with an image, a title and a body.
+Used by the in-game store ("Storefront") and the welcome window: three banner positions with an image, a title, and a body.
 
 ### 5.1 The request sequence (step 1 **verified** on the wire; the rest **inferred** from the code)
 
@@ -194,7 +194,7 @@ Used by the in-game store ("Storefront") and the welcome window: three banner po
    Redirects are followed by WinHTTP before this check, so a `308` from `http` to `https` works (**verified** with a
    WinHTTP test program against your server for HEAD and GET).
 2. **`GET <base>data.json`** with the header **`Range: bytes=<start>-<end>`** (the client downloads in ranges, function at RVA `0x1c3b70`).
-   Every 2xx is accepted. The data is written into a buffer at the running offset, so the server should either honour
+   Every 2xx is accepted. The data is written into a buffer at the running offset, so the server should either honor
    the range (`206`) or send the whole file when the range covers all of it. For a small file one range from `0` to
    `Content-Length - 1` is what we expect.
 3. The body is parsed as **UTF-8 JSON** (the parser at RVA `0x44e760` uses a hand-written tokenizer with whitespace
@@ -209,7 +209,7 @@ Request details common to all of the client's web requests (**verified** from th
 - **No agent string** (the WinHTTP session is opened without one, so expect an empty or missing `User-Agent`) and **no proxy**.
 - Requests are made **without the HTTPS flag**, whatever the URL. So the configured base URL must be `http://`. If it were
   `https://` the client would speak plain HTTP to port 443. An `http://` URL that redirects to `https://` works.
-- No authentication, cookies or custom headers.
+- No authentication, cookies, or custom headers.
 
 If the first fetch fails, the client logs `failed to fetch store banner data` and shows no banners. It does not stop the game.
 
@@ -225,7 +225,7 @@ Each element is an object with these keys (names are exact and case sensitive):
 | `id` | yes | the banner's number. Read through a different accessor from the other keys, so we expect a **JSON number**. Used as `nStoreBannerId` for click tracking and for browser links. |
 | `location` | yes | where it is shown, **as a string of a number**: `"0"` rotating banner (store front page and welcome window), `"1"` upper right, `"2"` lower right |
 | `order` | no | sort position among banners of the same location, as a string of a number. Default `"0"` |
-| `path` | yes | image file name, appended to `<base>uploads/`. The extension is taken from it, so use one the client can load: `.png`, `.jpg`, `.jpeg` or `.tga` |
+| `path` | yes | image file name, appended to `<base>uploads/`. The extension is taken from it, so use one the client can load: `.png`, `.jpg`, `.jpeg`, or `.tga` |
 | `type` | yes | what a click does, as a string of a number (table below) |
 | `title` | no | an object of per-language text (below). If the key is missing the title is empty |
 | `body` | no | same, for the longer text. If the key is missing the body is empty |
@@ -249,7 +249,7 @@ table and the parser's switch):
 | `"5"`, `7` and up | none | the banner is rejected (`unknown store banner data`) | |
 
 **`title` and `body` are objects keyed by language**: `"en"`, `"de"`, `"fr"`, `"ch"`. The client picks the key that matches
-`/lang`: `de`, `fr` and `ch` for German, French and Chinese, and `en` for everything else. **If the object exists but
+`/lang`: `de`, `fr`, and `ch` for German, French, and Chinese, and `en` for everything else. **If the object exists but
 lacks the active language's key, the banner is dropped** (`malformed store banner language data`). Always include `"en"`
 and any language you serve.
 
@@ -285,7 +285,7 @@ with the images at `http://bezgelor.com/banners/uploads/welcome.png` and `.../up
 ### 5.4 Where the data goes in the game
 
 (**Inferred** from the game's Lua.) `StorefrontLib.GetBanners()` returns each banner with `eLocation`, `nOrder`,
-`strBannerAsset` (the cached image), `nStoreBannerId`, `eBannerProductType`, `nBannerProduct` and `strBannerProduct`. The
+`strBannerAsset` (the cached image), `nStoreBannerId`, `eBannerProductType`, `nBannerProduct`, and `strBannerProduct`. The
 welcome window uses the location `0` banners; the store front page uses all three positions.
 
 ---
@@ -322,7 +322,7 @@ see one.
 
 ### 6.2 The endpoint
 
-Yours (`BezgelorPortalWeb.Plugs.CrashReport`) keeps the parts by the `Hash` value in `Id`, takes secrets out of the text and
+Yours (`BezgelorPortalWeb.Plugs.CrashReport`) keeps the parts by the `Hash` value in `Id`, takes secrets out of the text, and
 answers `200`. For another server: accept the POST over plain HTTP, read the multipart body, answer `200`.
 
 ---
@@ -365,7 +365,7 @@ The web addresses, with `auth = bezgelor.com` and nothing else set:
 |---|---|---|---|
 | `banners` | `http://static.wildstar-online.com/banners/` | `http://bezgelor.com/banners/` | the login screen's request for `data.json`; served |
 | `crash_reports` | `http://crash.na.wildstar-online.com/errors.php` | `http://bezgelor.com/errors.php` | crash and error reports; served |
-| `website` | the shop, sign-in and membership links | `http://bezgelor.com/` | what a few buttons open in the browser: the account button of "Add funds", the website button of the login's security check, the offer of the Signature membership |
+| `website` | the shop, sign-in, and membership links | `http://bezgelor.com/` | what a few buttons open in the browser: the account button of "Add funds", the website button of the login's security check, the offer of the Signature membership |
 | (none) | the two links for Steam | empty | nothing: the game cannot be started by Steam any more |
 
 A player can set each to another address, of up to 255 characters, or to `none`: then the client asks for no banners, sends no
@@ -391,7 +391,7 @@ Settled:
 
 Open, and yours to decide:
 
-- **A page for the shop, the account or the membership.** WSMod opens `http://<host>/` for all of them. If you make pages for
+- **A page for the shop, the account, or the membership.** WSMod opens `http://<host>/` for all of them. If you make pages for
   them, tell us the addresses.
 - **The website token** (section 7). If your login server answered that request, a page could know the player without a
   sign-in. WSMod would then have to let the client ask for it again.
@@ -427,7 +427,7 @@ as described in section 6.
 
 ### 10.4 What the loader logs
 
-`wsmod.log` in the game folder says at each start which server is used and where banners, crash reports and the website lead, and
+`wsmod.log` in the game folder says at each start which server is used and where banners, crash reports, and the website lead, and
 that the table has the addresses. To see what the client asks your server for, look at your server's own request log.
 
 ### 10.5 What we did not verify
@@ -437,4 +437,4 @@ that the table has the addresses. To see what the client asks your server for, l
 - The crash POST on the wire, from our side.
 - The button of the Signature membership and that of the login's security check.
 - What the patcher host is used for, beyond the code.
-- Behaviour under Windows. All of our runs were under Wine (Bottles 67.11 with the `soda-11.0-10` runner).
+- Behavior under Windows. All of our runs were under Wine (Bottles 67.11 with the `soda-11.0-10` runner).

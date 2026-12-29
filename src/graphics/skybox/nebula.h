@@ -1,8 +1,8 @@
 // nebula - the pictures of Algoroc's two nebulas, without the squares they were packed in
 //
-// They are 512 by 256 pixels over a good part of the sky, packed so that their colours are in squares of 16 pixels and
+// They are 512 by 256 pixels over a good part of the sky, packed so that their colors are in squares of 16 pixels and
 // their brightness in squares of 8, which showed. As the game is about to make the texture, the unpacked picture is
-// smoothed: the colours over a wide area, among pixels about as bright, and the brightness only at the squares' edges
+// smoothed: the colors over a wide area, among pixels about as bright, and the brightness only at the squares' edges
 // and a little all over; and its smaller versions are made from it anew. With its textures on less than "Ultra" the
 // game would pack the picture anew as it unpacks it: these two are left unpacked.
 //
@@ -22,14 +22,14 @@
 
 /// Smooths a picture in its place.
 ///
-/// @param pixels  Four bytes each: red, green, blue (or the other way round) and how solid.
+/// @param pixels  Four bytes each: red, green, blue (or the other way around), and how solid.
 /// @param width   In pixels, a multiple of 16.
 /// @param height  The same.
 /// @param pitch   How many bytes from one row to the next.
 /// @return False if there is no memory: it is as it was.
 [[nodiscard]] bool wsmod_nebula_smooth(uint8_t* pixels, size_t width, size_t height, size_t pitch);
 
-/// Fades a picture out towards its sides, in its place: early where it is dim, late where it is bright. The colourful
+/// Fades a picture out toward its sides, in its place: early where it is dim, late where it is bright. The colorful
 /// one's haze filled it to the sides, and stood in the sky as a rectangle.
 ///
 /// @param pixels  As above.

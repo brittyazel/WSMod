@@ -92,7 +92,7 @@ static void test_shore() {
     CHECK(count() == 0);
 }
 
-/// From the sea on it goes on where the map has no square, all the way round, but not over land.
+/// From the sea on it goes on where the map has no square, all the way around, but not over land.
 static void test_past_the_edge() {
     begin();
     put(60, 50, 1);
@@ -177,7 +177,7 @@ static bool hidden([[maybe_unused]] const uint8_t* scene, const float min[3], co
 /// Whether the sea shows to a camera at the player that looks down on everything around, but for what lies to the west
 /// of a line.
 ///
-/// @param west  How far to the west of the player that line is, in metres.
+/// @param west  How far to the west of the player that line is, in meters.
 /// @return True if so.
 static bool shows(const float west) {
     WSModSeaView view = {

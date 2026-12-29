@@ -20,9 +20,9 @@ extern const char* const WSMOD_GODRAYS_KEYS[];
 /// How beams look, in whole numbers, as debug_tune's file has them.
 typedef struct {
     uint32_t strength_percent; ///< How bright they are.
-    uint32_t reach_m; ///< How far from the camera the air is looked at, in metres.
+    uint32_t reach_m; ///< How far from the camera the air is looked at, in meters.
     uint32_t haze_percent; ///< How bright the air is between the beams, where there is shade around.
-    uint32_t none_below_m; ///< Up to this height above the player's feet there are no beams, in metres.
+    uint32_t none_below_m; ///< Up to this height above the player's feet there are no beams, in meters.
     uint32_t full_above_m; ///< And from this one on they are there in full.
 } WSModGodraysLook;
 
@@ -36,7 +36,7 @@ typedef struct {
 /// The comment written above the [godrays] line in a new settings.ini.
 #define WSMOD_GODRAYS_DESCRIPTION \
     "# Beams of sunlight in the air where the sun comes through trees or past buildings,\n" \
-    "# brightest when you look towards it. They need the game's own shadows turned on\n"
+    "# brightest when you look toward it. They need the game's own shadows turned on\n"
 
 /// The text of the [godrays] section for a new settings.ini, without the [godrays] line.
 #define WSMOD_GODRAYS_DEFAULT_SETTINGS ""

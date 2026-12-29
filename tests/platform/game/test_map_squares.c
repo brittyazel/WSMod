@@ -417,7 +417,7 @@ static void test_threads() {
     CHECK(most_at_it() == 0);
 }
 
-/// The game closes while files are opened, squares read and other work goes on: a file that takes too long is not waited
+/// The game closes while files are opened, squares read, and other work goes on: a file that takes too long is not waited
 /// for without end, and once it is told so nothing is at work any more, and nothing is begun.
 static void test_closing() {
     atomic_store(&g_any_work, true);

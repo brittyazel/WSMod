@@ -1,6 +1,6 @@
 # WSMod
 
-> Unofficial, fan-made project. Not affiliated with or endorsed by NCSOFT, Carbine Studios or the
+> Unofficial, fan-made project. Not affiliated with or endorsed by NCSOFT, Carbine Studios, or the
 > Bezgelor project. See the [Disclaimer](#disclaimer).
 
 WSMod makes the WildStar client (`WildStar64.exe`, build 16042) look better and run faster, and starts it straight into a
@@ -29,15 +29,15 @@ does in detail and its settings.
 | Feature | What it does |
 |---|---|
 | [`shadows`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#shadows) | sharper sun shadows that show further away |
-| [`ssao`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#ssao) | ambient occlusion: creases, corners and the ground under things get darker |
+| [`ssao`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#ssao) | ambient occlusion: creases, corners, and the ground under things get darker |
 | [`cmaa2`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#cmaa2) | smoother edges than the game's FXAA, with less flicker as you move |
 | [`terrain_detail`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#terrain_detail) | fine grain on the ground up close, where its textures look blurred |
 | [`foliage`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#foliage) | fuller grass and small plants |
-| [`lighting`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#lighting) | light with a direction: darker shadows, lamps that light the dark, bright things that keep their colour |
+| [`lighting`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#lighting) | light with a direction: darker shadows, lamps that light the dark, bright things that keep their color |
 | [`distance_render`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#distance_render) | land and sea behind the view distance, where the game has a wall of haze |
-| [`lod`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#lod) | trees, rocks and buildings on that distant land |
+| [`lod`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#lod) | trees, rocks, and buildings on that distant land |
 | [`godrays`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#godrays) | beams of sunlight under trees and between buildings |
-| [`skybox`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#skybox) | a sun, moon and stars that go round, and shadows with them |
+| [`skybox`](https://github.com/brittyazel/WSMod/blob/main/docs/settings.md#skybox) | a sun, moon, and stars that go around, and shadows with them |
 
 `distance_render` and `lod` need a graphics card with 5 GB of memory or more, and stay off on a smaller one.
 
@@ -92,7 +92,7 @@ nothing has to be configured. Step by step: [Running WildStar on DXVK under Wind
 ### Uninstall
 
 Delete `Client64/version.dll`, and DXVK's `d3d11.dll` and `dxgi.dll` if you added them. The game is back to stock; nothing
-else was modified. You may also delete `Client64/wsmod/`, `Client64/wsmod.log` and `Client64/wsmod.old.log`.
+else was modified. You may also delete `Client64/wsmod/`, `Client64/wsmod.log`, and `Client64/wsmod.old.log`.
 
 ## Settings (`wsmod/settings.ini`)
 
@@ -117,7 +117,7 @@ auth = bezgelor.com
 ```
 
 **The game sends its crash reports to that server.** A report is not encrypted and holds your Windows user name, your
-computer's name and a dump of the game's memory. `crash_reports = none` sends none.
+computer's name, and a dump of the game's memory. `crash_reports = none` sends none.
 
 The other settings, and what happens to arguments you give the game yourself: [docs/features/custom-server.md](https://github.com/brittyazel/WSMod/blob/main/docs/features/custom-server.md).
 
@@ -141,7 +141,7 @@ The other settings, and what happens to arguments you give the game yourself: [d
 
 Played with on Windows 11 (on Windows' own Direct3D 11 and on DXVK) and under Wine/Bottles with DXVK, mostly on AMD
 graphics cards. A player has run the performance features on an NVIDIA card's own Direct3D 11 on Windows; not yet on
-an Intel card. `lighting`, `distance_render`, `lod`, `godrays` and `skybox`, on by default since 0.4.0, have been seen
+an Intel card. `lighting`, `distance_render`, `lod`, `godrays`, and `skybox`, on by default since 0.4.0, have been seen
 on AMD cards only, and on Windows only in a short test. Mod hooks have been tested only against a stand-in program, not
 in the game.
 
@@ -154,7 +154,7 @@ hold your chat and more.
 `WildStar64.exe` imports `VERSION.dll`, so a `version.dll` in its folder is loaded first. Ours forwards every export to
 the real system DLL and hooks the game's entry point, where it starts the features and loads the mods.
 
-Building needs [Meson](https://mesonbuild.com), Ninja, `x86_64-w64-mingw32-gcc` (MinGW-w64) and a native `gcc`; the
+Building needs [Meson](https://mesonbuild.com), Ninja, `x86_64-w64-mingw32-gcc` (MinGW-w64), and a native `gcc`; the
 integration test needs Wine.
 
 ```
@@ -184,7 +184,7 @@ meson test -C buildDir --suite wine        # integration test, against a stand-i
   with, adapted in `src/graphics/ssao/assao.hlsl` (MIT, in
   [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
 - **[CMAA2](https://github.com/GameTechDev/CMAA2)** by Filip Strugar and Intel, the antialiasing of `cmaa2` (Apache 2.0,
-  bundled in `libs`; its licence is in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
+  bundled in `libs`; its license is in [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)).
 
 ## License
 
@@ -196,16 +196,16 @@ If you share `version.dll`, keep `THIRD_PARTY_NOTICES.txt` with it.
 ## Disclaimer
 
 This is an unofficial, fan-made project for the community. It is **not affiliated with, authorized,
-sponsored or endorsed by** NCSOFT, Carbine Studios, or the Bezgelor project. *WildStar* and related names
+sponsored, or endorsed by** NCSOFT, Carbine Studios, or the Bezgelor project. *WildStar* and related names
 and marks are trademarks of their respective owners and are used here only to say which game this software
 works with. Bezgelor is an independent community project; the default server in `settings.ini` is a
 convenience, not an endorsement in either direction.
 
-- **No game content.** This repository contains no game code, game data or game files. You need your own
+- **No game content.** This repository contains no game code, game data, or game files. You need your own
   legitimately obtained copy of the client. The loader works only in memory and never modifies the files
   on disk.
 - **Use at your own risk.** The software is provided "as is", without warranty of any kind (see
-  [LICENSE](LICENSE)). Modifying a running program can cause crashes, data loss or other problems.
+  [LICENSE](LICENSE)). Modifying a running program can cause crashes, data loss, or other problems.
 - **Mods are native code.** A mod DLL can do anything the game process can do. Only install mods from
   sources you trust.
 - **Follow the rules.** Connecting to a server means following that server's rules and terms. You are

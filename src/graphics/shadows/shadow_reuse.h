@@ -1,6 +1,6 @@
 // shadow_reuse - the sun's shadow map drawn every second frame, and used again in the one between
 //
-// Drawing the map takes the main thread 0.9 to 2.3 ms in a city (what is in its view listed, posed, queued and
+// Drawing the map takes the main thread 0.9 to 2.3 ms in a city (what is in its view listed, posed, queued, and
 // drawn), and the graphics card about 2. Used again it takes neither: the lighting works out where a point falls on
 // the map from where the map lies in the world and this frame's camera, so shadows stay in place as the camera
 // moves; only what moves itself has its shadow a frame late. The characters around the player, whose shadows are

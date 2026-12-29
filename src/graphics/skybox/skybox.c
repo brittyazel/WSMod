@@ -114,7 +114,7 @@ static void apply([[maybe_unused]] const WSModIniSection* settings) {
     }
     // else: never there
     (void)wsmod_file_switch_init(&g_off_switch, OFF_SWITCH_PATH);
-    // else: the sky goes round all the same, and what it lights stays as it was
+    // else: the sky goes around all the same, and what it lights stays as it was
     (void)wsmod_sky_light_start();
     if (wsmod_d3d11_listen("skybox", &LISTENER)) {
         wsmod_log("skybox: on");
@@ -125,8 +125,8 @@ const WSModFeature wsmod_skybox_feature = {
         .name = "skybox",
         .enabled_by_default = true,
         .description =
-        "# A sky that goes round: the sun from the west to the east by day, the moon from the south to the north by\n"
-        "# night, each half of the day, with a planet, the stars and Nexus's rings. The shadows and godrays features\n"
+        "# A sky that goes around: the sun from the west to the east by day, the moon from the south to the north by\n"
+        "# night, each half of the day, with a planet, the stars, and Nexus's rings. The shadows and godrays features\n"
         "# follow the sun and moon while this is on\n",
         .keys = nullptr,
         .apply = apply,

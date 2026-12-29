@@ -1,13 +1,13 @@
 // light_balance - how much of the light comes from the sun and the lamps, and how much from everywhere
 //
 // The game's skies hold much of the sun's light: they are brightest from where it is, and a shadow takes none of that
-// away. Measured in Celestion (2026-12-23): the sun 0.26, the sky 0.64 on average, 1.15 on what faces the sun and 0.45
+// away. Measured in Celestion (2026-12-23): the sun 0.26, the sky 0.64 on average, 1.15 on what faces the sun, and 0.45
 // on what faces away, so that a shadow is only about a tenth darker than the ground around it.
 //
 // This moves light from the sky to the sun. What a light source where the sun is would have added to the sky is taken
 // out of it, all or some; and the sun gets what a surface facing it has lost. So what the sun shines on stays about as
 // bright, and what it does not gets darker, down to what is left of the sky. At night a bright sky is dimmed too. Each
-// colour is worked out on its own, so the sun gets the colour of what was taken.
+// color is worked out on its own, so the sun gets the color of what was taken.
 //
 // `skybox` puts the sun elsewhere and leaves the sky's light as it is, brightest from where the game had the sun. So
 // the light is taken there, and the sun gets as much less of it as skybox made it weaker: the shade is as dark as with
@@ -33,7 +33,7 @@
 /// How the light is shared out.
 typedef struct {
     float sun_from_sky; ///< The share of the sky's sunward light that the sun gets, 0 to 1.
-    float moon_saturation; ///< How much of its colour the moonlight keeps, 0 (grey) to 1.
+    float moon_saturation; ///< How much of its color the moonlight keeps, 0 (gray) to 1.
     float sky_haze; ///< How much of the sky the haze over it hides by day at least, 0 to 1.
     float room_to_shade; ///< How far a room brighter than the shade outdoors comes down to that, 0 to 1.
     float ground_most; ///< The most light a lamp may bring the ground to, with what is on it already: 1 for white.
@@ -42,7 +42,7 @@ typedef struct {
     float lamp_reach; ///< How many times as far lamps reach.
 } WSModLightBalance;
 
-/// The light on level ground outdoors, red, green and blue, as most materials give it back.
+/// The light on level ground outdoors, red, green, and blue, as most materials give it back.
 typedef struct {
     float open[3]; ///< Of the sky and of the sun or moon.
     float shade[3]; ///< Of the sky alone.
@@ -66,8 +66,8 @@ constexpr size_t WSMOD_LAMP_BLOCK_BYTES = 0xb8;
 [[nodiscard]] float wsmod_daylight(const float block[WSMOD_SUN_BLOCK_FLOATS]);
 
 /// Call to share a scene's light out anew. The darker it is the less the sun gets, nothing at night: the light is the
-/// moon's then, a strong blue that made leaves a flat one, so it also loses some of its colour. Only blue light does:
-/// many zones have a sun as dim as that all day, golden or orange or green, and it keeps its colour. Its highlights go
+/// moon's then, a strong blue that made leaves a flat one, so it also loses some of its color. Only blue light does:
+/// many zones have a sun as dim as that all day, golden or orange or green, and it keeps its color. Its highlights go
 /// with it. Where shadows are lifted (indoors, where the game's "sun" is a light from straight above that nothing casts
 /// a shadow in) nothing is changed.
 ///
@@ -108,7 +108,7 @@ void wsmod_balance_sky_haze(float block[WSMOD_SUN_BLOCK_FLOATS], const WSModLigh
                             float painted);
 
 /// Call to change how strong a lamp is and how far it reaches, that if it shines from a point (not one that lights a
-/// box evenly). It is as strong as brings none of the ground's colours past the most: bright grass is nearly pure green,
+/// box evenly). It is as strong as brings none of the ground's colors past the most: bright grass is nearly pure green,
 /// and lost all its detail under a lamp in Celestion that was made stronger. So the brighter the ground is, or the lamp,
 /// the weaker it gets.
 ///
@@ -121,9 +121,9 @@ void wsmod_balance_lamp(unsigned char block[WSMOD_LAMP_BLOCK_BYTES], const WSMod
 /// Call to learn the sky's light on a surface, as the game's shaders work it out.
 ///
 /// @param block   The block.
-/// @param colour  0: red, 1: green, 2: blue.
+/// @param color   0: red, 1: green, 2: blue.
 /// @param normal  The way the surface faces, of length 1, in the block's space (the camera's).
 /// @return The light.
-[[nodiscard]] float wsmod_sky_light(const float block[WSMOD_SUN_BLOCK_FLOATS], unsigned colour, const float normal[3]);
+[[nodiscard]] float wsmod_sky_light(const float block[WSMOD_SUN_BLOCK_FLOATS], unsigned color, const float normal[3]);
 
 #endif

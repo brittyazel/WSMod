@@ -5,7 +5,7 @@ Source: the opcode tables in `jrimmer/bezgelor` at commit `4aaa2cf1f733e0b3dc457
 generated docs there (`unknown-messages.md`, `messages.json`; the generated docs lag the repo's own opcode tables).
 
 **30 of the 194 already have a name upstream.** Our independent work (live captures, Lua event links, Gemma and analyst proposals) agrees with 19,
-differs on 6 and had no proposal for 5. The upstream packet modules cite the client's own handlers and some retail captures, so where we differ their
+differs on 6, and had no proposal for 5. The upstream packet modules cite the client's own handlers and some retail captures, so where we differ their
 name should be preferred unless our live data says otherwise; each differing row needs a look.
 
 | Id | Upstream name | Our evidence | Result |

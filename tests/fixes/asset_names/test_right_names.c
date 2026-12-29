@@ -54,7 +54,7 @@ static void test_list() {
 }
 
 /// The pictures for a lost connection and for Auroria's surroundings are found; a name that only starts as one of the
-/// list's, or goes on after it, one before the first and one after the last, an empty one and none are not.
+/// list's, or goes on after it, one before the first and one after the last, an empty one, and none are not.
 static void test_find() {
     const int icon = find("UI\\Icons\\UI_Disconnect_Icon.tex");
     CHECK(icon >= 0 && strcmp(WSMOD_ASSET_NAMES[icon].right, "UI\\Icon\\UI_Disconnect_Icon.tex") == 0);

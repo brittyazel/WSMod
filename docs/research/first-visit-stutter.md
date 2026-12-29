@@ -1,7 +1,7 @@
 # The first-visit frame drop: texture streaming and the job system's lock
 
 Findings from 2026-12-19, WildStar client build 16042 under Wine (Bottles, DXVK), Ryzen 5800X3D, RX 7900 XT, with WSMod's
-`job_workers` (8 workers, one per core), `parallel_draws`, `parallel_poses` (now `pose_cull`) and `occlusion_cull` on.
+`job_workers` (8 workers, one per core), `parallel_draws`, `parallel_poses` (now `pose_cull`), and `occlusion_cull` on.
 
 Addresses are RVAs: the address minus `0x140000000`. `FUN_14xxxxxxx` names are the decompiler's, so they are full addresses.
 A claim is **measured** when a probe in the running game showed it, and **read** when it comes from the decompiled code or
@@ -9,7 +9,7 @@ the disassembly only.
 
 ## The symptom
 
-The first time in a session that the player runs into a busy area (the centre square of the city was the test), the frame
+The first time in a session that the player runs into a busy area (the center square of the city was the test), the frame
 rate falls from 50-65 to about 35-38. Running the same loop again, or leaving and coming back, stays above 50. It happens on
 native Windows 11 too, so it is not Wine- or DXVK-specific, though Wine makes one part of it more expensive (see "Why
 Wine makes it worse").
@@ -67,7 +67,7 @@ Fields (**read**): `+0x10` the renderer, `+0x38` the header loader, `+0x40` the 
 or loading, `+0x5c` the level loaded, `+0x60` the load in flight, `+0x68` the current texture.
 
 - `FUN_140288840(texture, level)`: adds a reference to the level. If it is sharper than `+0x58`, it calls the renderer's
-  slot 10, 12 or 14 (2D, cube, volume) to start a load, replacing the one at `+0x60`.
+  slot 10, 12, or 14 (2D, cube, volume) to start a load, replacing the one at `+0x60`.
 - `FUN_140288980`: removes a reference. It is cheap (**measured**).
 - `FUN_140288d50`: polls the load in flight with a budget. When it has finished, it makes that load the current
   texture.
@@ -195,7 +195,7 @@ lock** (**read**, and **measured** up to about 110 ms a second).
 
 ## Measurements
 
-From the probe runs on 2026-12-19, each a fresh session running into the centre square (**measured**):
+From the probe runs on 2026-12-19, each a fresh session running into the center square (**measured**):
 
 | | Calm | Running into the square |
 |---|---|---|
@@ -226,9 +226,9 @@ cheaper. That fits the drop being smaller but still there on a native PC.
 | Spin up to 50 µs before the game's lock sleeps (`FUN_14019fb60`) | No change: the time just moved from sleeping to spinning. The lock is really held. |
 | Read-before-CAS spin loops (2026-12-17, `job_workers` work) | No change, for the same reason. |
 | Signal after unlock, v1: swap each job's work pointer (`+0x48`) for a wrapper | **Hung the game at once.** Some jobs run on several workers together, and the others called the wrapper without its thread-local state. The off switch did not cover the swap. |
-| Signal after unlock, v3: patch the two calls at `0x1c6374` and `0x1c6383` and the call at `0x19e473`; no game objects written | **Hung the game within seconds.** A reused job's waiter sees state 4, resets the event and restarts the job before the late `SetEvent`, which then marks the new run as done. In the seconds before the hang, the job lock was held 0.4-0.8% of the time instead of about 9%, which confirms the cause. |
+| Signal after unlock, v3: patch the two calls at `0x1c6374` and `0x1c6383` and the call at `0x19e473`; no game objects written | **Hung the game within seconds.** A reused job's waiter sees state 4, resets the event, and restarts the job before the late `SetEvent`, which then marks the new run as done. In the seconds before the hang, the job lock was held 0.4-0.8% of the time instead of about 9%, which confirms the cause. |
 
-Do not retry the last two: setting the state to done and signalling the event must stay together under the lock. Moving
+Do not retry the last two: setting the state to done and signaling the event must stay together under the lock. Moving
 the signal out would mean moving the state change out too, which changes the completion protocol the whole game relies
 on.
 
@@ -271,7 +271,7 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
 - **The render queue's sort without jobs**: first `queue_sort` inside `parallel_draws` (a stable merge sort over keys
   read once per item, the game's comparison asked only when two keys are equal, so the order is the game's), then,
   until 2026-12-20, in `parallel_sorts` on the shared hook `game/render_sort`. It sorted every list whose comparison is the game's
-  `FUN_1407c23a0`; its order check found 0 of about 3.5 million neighbouring pairs out of the game's order. A/B of the
+  `FUN_1407c23a0`; its order check found 0 of about 3.5 million neighboring pairs out of the game's order. A/B of the
   main pass in the busy city spot (`parallel_draws` on, the off switch toggled every 30 s, five windows; **measured**):
 
   | | without the game's jobs | the game's job sort |
@@ -309,7 +309,7 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   texture upload `FUN_1402a0ca0` costs the main thread at most 0.5 ms a second (longest call 0.02 ms): not worth
   moving.
 - **`job_signals`** (on by default since 0.2.0), as it was first built: a gate beside each job's done event, so that
-  `SetEvent` was called only when a thread waited. The job is still marked done and signalled together under the lock, so
+  `SetEvent` was called only when a thread waited. The job is still marked done and signaled together under the lock, so
   this keeps the rule the two hangs broke. Square run (fresh session, 2026-12-19): no hang, about 78% of the done signals
   skipped (3,100-4,700 a second); the lowest FPS was about 40, against 36-38 in every earlier run. One run, so a likely
   gain of a few FPS, not a proven one. Checked again once the lock was quiet (late 2026-12-19, `texture_jobs` on,
@@ -320,9 +320,9 @@ queue's sort's time is in the comparisons, not the jobs, and the game's one-thre
   under its lock.
 - **The two scene-list sorts** (built 2026-12-19 in `parallel_sorts`). Their comparisons are a few fields, so each list
   is sorted whole on the calling thread, with no jobs. Standing in the busy city spot: ~280 sorts a second of 234 items
-  on average (353 at most), 0.016 ms each on the thread that renders; ~650,000 neighbouring pairs a window checked, 0
+  on average (353 at most), 0.016 ms each on the thread that renders; ~650,000 neighboring pairs a window checked, 0
   out of order. The game made ~2,200 jobs a second against ~5,300 without it (58% fewer). An on/off comparison of the
-  frame rate (five 30 s windows) leaned ~5% towards on but drifted as much as that within the run, so what they are
+  frame rate (five 30 s windows) leaned ~5% toward on but drifted as much as that within the run, so what they are
   worth in frames is not known. How it is done now: [job-workers.md](../performance/job-workers.md).
 - The allocator freeing pages under its lock (`FUN_14018b710`) is a second, smaller lock problem.
 

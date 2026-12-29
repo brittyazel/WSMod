@@ -6,7 +6,7 @@
 // And the game adds up the scene's light in B8G8R8A8_UNORM targets, which cut it off at 1, though the passes on either
 // side were written for more: SkyPS lets the sky reach 1.5, and the first step of the bloom keeps light up to 4. This
 // makes those targets 16-bit float (light_targets) and draws two of the game's passes with shaders of ours: the last
-// colour pass (WorldPS), where colours past white keep some of their hue (keep_hue_percent), and the bloom's first step
+// color pass (WorldPS), where colors past white keep some of their hue (keep_hue_percent), and the bloom's first step
 // (Downsample1_2PS#1), which decides how bright the light may be that the bloom gets (bloom_limit_percent). While the
 // file wsmod\lighting_off is there the lights are the game's and both cut off at 1 as it does, to compare. debug_tune
 // reads the settings from a file while the game runs (tune_file).

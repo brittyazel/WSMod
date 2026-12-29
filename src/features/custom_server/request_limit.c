@@ -22,7 +22,7 @@ static constexpr DWORD ANSWER_LIMIT_OPTION = 7;
 /// winhttp!WinHttpOpenRequest: makes a request on a connection.
 ///
 /// @param connection  The connection.
-/// @param verb        "GET", "HEAD" and the like; nullptr for the first.
+/// @param verb        "GET", "HEAD", and the like; nullptr for the first.
 /// @param object      What is asked for.
 /// @param version     The version of HTTP, or nullptr.
 /// @param referrer    The page it comes from, or nullptr.

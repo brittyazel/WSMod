@@ -24,10 +24,10 @@ extern const char* const WSMOD_LIGHTING_KEYS[];
 /// How the light looks, and the settings read from the [lighting] section.
 typedef struct {
     uint32_t sun_from_sky_percent; ///< How much of the sky's sunward light the sun gets instead.
-    uint32_t moon_saturation_percent; ///< How much of its colour the moonlight keeps.
+    uint32_t moon_saturation_percent; ///< How much of its color the moonlight keeps.
     uint32_t sky_brightness_percent; ///< How bright a bright sky is behind its clouds; 100: as in the game.
     uint32_t sky_haze_percent; ///< How much of the sky the haze over it hides at least.
-    uint32_t keep_hue_percent; ///< How much of its hue a colour past white keeps.
+    uint32_t keep_hue_percent; ///< How much of its hue a color past white keeps.
     uint32_t sun_shine_percent; ///< How bright the suns in the sky are; 100: as in the game.
     uint32_t room_to_shade_percent; ///< How far a room brighter than the shade outdoors comes down to that.
     uint32_t room_glow_start_percent; ///< The least light that glows in rooms, of that outdoors; 0: as in the game.
@@ -44,7 +44,7 @@ typedef struct {
     float light_limit; ///< The light is cut off at this before the bloom is added.
     float bloom_limit; ///< The brightest light the bloom is given, 1 to 4.
     float sky_brightness; ///< What a sky as bright as white is multiplied by at this hour: 1 at night.
-    float keep_hue; ///< How much of its hue a colour past white keeps, 0 to 1.
+    float keep_hue; ///< How much of its hue a color past white keeps, 0 to 1.
 } WSModLightingConstants;
 
 /// The comment written above the [lighting] line in a new settings.ini.
@@ -52,7 +52,7 @@ typedef struct {
     "# Light that comes from somewhere. In the game most of it comes from the whole sky, even most of the sun's, so\n" \
     "# shadows are faint and nothing says where the sun is. This gives the sun its light back: what it shines on\n" \
     "# stays as bright, what it does not gets darker. Lamps are stronger in the dark and weaker on bright ground. Light\n" \
-    "# brighter than white is kept, so that bright things glow and hold some of their colour.\n" \
+    "# brighter than white is kept, so that bright things glow and hold some of their color.\n" \
     "# It uses more video memory and a little more of the graphics card's time.\n"
 
 /// The text of the [lighting] section for a new settings.ini: only `enabled`. How the light looks is not a setting.
@@ -106,7 +106,7 @@ void wsmod_lighting_options_say(const WSModLightingOptions* options, char* text,
 /// Call for what the shaders are given.
 ///
 /// @param options   The settings.
-/// @param original  Give the game's own picture instead: light, bloom and colours cut off at white, whatever is set.
+/// @param original  Give the game's own picture instead: light, bloom, and colors cut off at white, whatever is set.
 /// @param day       How much of a day it is, 0 to 1: a night's sky stays as bright as it is.
 /// @return The constants.
 [[nodiscard]] WSModLightingConstants wsmod_lighting_constants(const WSModLightingOptions* options, bool original,

@@ -13,7 +13,7 @@
 static alignas(16) unsigned char g_options_a[16384];
 static alignas(16) unsigned char g_options_b[16384];
 
-/// Builds the document in a static buffer, parses it and reads the section; a parse failure is printed and counted.
+/// Builds the document in a static buffer, parses it, and reads the section; a parse failure is printed and counted.
 bool read_options(const char* name, const char* body, const OptionsRead read, void* out, char* err,
                   const size_t err_size) {
     static char file[16384];

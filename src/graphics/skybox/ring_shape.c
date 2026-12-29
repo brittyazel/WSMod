@@ -34,7 +34,7 @@ static float half_at(const uint8_t* at) {
     return exponent == 0 ? ldexpf(part, -14) : ldexpf(1.0f + part, exponent - 15);
 }
 
-/// Keeps how far round each point is, and puts it as far from the middle of the band as the picture's place says.
+/// Keeps how far around each point is, and puts it as far from the middle of the band as the picture's place says.
 void wsmod_ring_shape(uint8_t* points, const size_t count) {
     const float* axis = WSMOD_INNER_RING_AXIS;
     const float most = tanf(WSMOD_INNER_RING_DEGREES / 2.0f * 3.14159265f / 180.0f) * RADIUS;

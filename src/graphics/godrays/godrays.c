@@ -33,7 +33,7 @@ static constexpr GUID ROLE_GUID = {
 /// What a pixel shader of the game's is to us.
 typedef enum {
     ROLE_LIGHTS = 1, ///< Lighting that reads the sun's shadow map.
-    ROLE_READS_LIGHT, ///< One of the first to read the finished light: the bloom's first step or the last colour pass.
+    ROLE_READS_LIGHT, ///< One of the first to read the finished light: the bloom's first step or the last color pass.
 } Role;
 
 #define OFF_SWITCH_PATH "wsmod\\godrays_off"

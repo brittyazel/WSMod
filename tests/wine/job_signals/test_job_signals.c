@@ -2,8 +2,8 @@
 //
 // A Windows program, run under Wine by run_wine_test.sh. A piece of memory stands in for the game's image: the places
 // the feature looks at are filled in, with the job constructor's call of the event maker at its own address, as the
-// feature tells a job's event by it. Jobs are made, done, waited for, used again and let go by several threads, in the
-// order the game does it: marked done and signalled together, under one lock.
+// feature tells a job's event by it. Jobs are made, done, waited for, used again, and let go by several threads, in the
+// order the game does it: marked done and signaled together, under one lock.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -264,7 +264,7 @@ static void test_other_events() {
     CHECK(constructor(&events[1], 0, 0, nullptr) == 0);
     CHECK(constructor(&events[2], 1, 1, nullptr) == 0);
     CHECK(constructor(&events[3], 1, 0, NAME) == 0);
-    CHECK(g_wait(events[2], 0) == 1); // made signalled
+    CHECK(g_wait(events[2], 0) == 1); // made signaled
     for (size_t i = 0; i < sizeof events / sizeof events[0]; i++) {
         Event* event = events[i];
         CHECK(event->handle != nullptr);

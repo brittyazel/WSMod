@@ -82,7 +82,7 @@ static uint64_t set_area(uint8_t* scene, const int32_t* area) {
     return 0;
 }
 
-/// Stand for the line tests of props, models and buildings, which are only compared.
+/// Stand for the line tests of props, models, and buildings, which are only compared.
 static void prop_test() {
 }
 static void model_test() {
@@ -444,7 +444,7 @@ static uint32_t let_go([[maybe_unused]] uint8_t* object) {
 
 /// Gets the model of a content.
 ///
-/// @param content  The content: its table, its model and its building.
+/// @param content  The content: its table, its model, and its building.
 /// @return It.
 static uint8_t* get_model(const uint8_t* content) {
     return *(uint8_t* const*)(content + 8);
@@ -702,12 +702,12 @@ static void check_log(const bool raised) {
     grow(16300, 40000); // another plant would not fit into the game's
     grow(20000, 50000);
     grow(20000, 65300);
-    CHECK(logged(raised ? "4 squares grown, 2 of them beyond the game's limits and 0 stopped by the limit"
-                        : "4 squares grown, 2 of them beyond the game's limits and 3 stopped by the limit"));
+    CHECK(logged(raised ? "4 squares grown, 2 of them beyond the game's limits, and 0 stopped by the limit"
+                        : "4 squares grown, 2 of them beyond the game's limits, and 3 stopped by the limit"));
     grow(65400, 50000);
     grow(65436, 50000);
     grow(20000, 393000);
-    CHECK(!raised || logged("3 squares grown, 3 of them beyond the game's limits and 2 stopped by the limit"));
+    CHECK(!raised || logged("3 squares grown, 3 of them beyond the game's limits, and 2 stopped by the limit"));
     (void)logged("");
 }
 

@@ -34,7 +34,7 @@ static bool g_broken;
 
 static WSModFileSwitch g_off_switch;
 
-/// Keeps `threads` for get_ready, reserves the router's TLS slot and sets up the off switch.
+/// Keeps `threads` for get_ready, reserves the router's TLS slot, and sets up the off switch.
 void wsmod_readiness_install(const uint32_t threads) {
     g_threads = threads;
     wsmod_router_reserve();
@@ -70,7 +70,7 @@ static bool constants_supported(ID3D11Device* device, bool* driver_lists) {
     return true;
 }
 
-/// The first time the renderer is there: checks its vtable, that it binds constants at offsets and that the device
+/// The first time the renderer is there: checks its vtable, that it binds constants at offsets, and that the device
 /// supports what the copies do, then makes the router and the recorders, and installs the router. After a failure it
 /// does not try again.
 ///
@@ -118,8 +118,8 @@ static bool get_ready() {
                           ? "the main thread records too, then plays them all back"
                           : "the main thread plays each piece back as soon as it is recorded, as the driver does not "
                             "record command lists and playing them back costs what recording does";
-    wsmod_log("parallel_draws: the draws of the terrain, of the scene's models and buildings and of the shadow map are "
-              "recorded on %zu other threads; %s", others, how);
+    wsmod_log("parallel_draws: the draws of the terrain, of the scene's models and buildings, and of the shadow map are"
+              " recorded on %zu other threads; %s", others, how);
     g_broken = false;
     g_ready = true;
     return true;
@@ -174,7 +174,7 @@ bool wsmod_readiness_recording() {
     return g_ready && !g_off_switch.on && same_device();
 }
 
-/// Logs why, uninstalls the router and marks the feature broken.
+/// Logs why, uninstalls the router, and marks the feature broken.
 void wsmod_readiness_give_up(const char* why) {
     wsmod_log("parallel_draws: %s, from now on the game draws as before", why);
     (void)wsmod_router_uninstall(g_router, wsmod_game_renderer_object());

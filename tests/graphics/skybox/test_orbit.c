@@ -18,7 +18,7 @@ static bool same(const float a[3], const float b[3]) {
     return near(a[0], b[0], 2e-3f) && near(a[1], b[1], 2e-3f) && near(a[2], b[2], 2e-3f);
 }
 
-/// Where a disc on a model ends up, as the game turns it: tipped, then turned round.
+/// Where a disc on a model ends up, as the game turns it: tipped, then turned around.
 ///
 /// @param own     The disc in the model's axes.
 /// @param angles  The model's angles.
@@ -68,7 +68,7 @@ static void test_circles() {
             float to[3];
             wsmod_orbit_stand(k == 0 ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON, hour, 0.0f, to);
             const float cosine = to[0] * last[k][0] + to[1] * last[k][1] + to[2] * last[k][2];
-            CHECK(near(cosine, cosf(0.025f / 24.0f * 6.2831853f), 1e-5f)); // evenly round
+            CHECK(near(cosine, cosf(0.025f / 24.0f * 6.2831853f), 1e-5f)); // evenly around
             const bool up = wsmod_orbit_up(hour) == (k == 0 ? WSMOD_ORBIT_SUN : WSMOD_ORBIT_MOON);
             CHECK(up ? to[1] > -1e-3f : to[1] < 1e-3f);
             for (int axis = 0; axis < 3; axis++) {
@@ -107,7 +107,7 @@ static void test_band() {
     }
 }
 
-/// The inner ring stands as the game's own did: its model at a height of 75 and 153 round.
+/// The inner ring stands as the game's own did: its model at a height of 75 and 153 around.
 static void test_inner_ring() {
     static const float own[3] = {-0.0740f, 0.9973f, 0.0039f};
     static const float games[2] = {75.0f, 153.0f};
@@ -167,7 +167,7 @@ static void way_to(const float matrix[16], const float own[3], float to[3]) {
     }
 }
 
-/// What is far off goes round as the sun does; smaller, its edges are nearer its middle.
+/// What is far off goes around as the sun does; smaller, its edges are nearer its middle.
 static void test_far() {
     static const float middle[3] = {0.0f, 1.0f, 0.0f};
     static const float edges[2][3] = {{0.5f, 0.8660f, 0.0f}, {0.0f, 0.8660f, 0.5f}};

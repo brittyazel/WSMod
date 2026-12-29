@@ -16,7 +16,7 @@
 /// @param owner    The window it belongs to, or nullptr.
 /// @param text     The text.
 /// @param caption  The window's title.
-/// @param type     Its buttons, picture and the like (MB_...).
+/// @param type     Its buttons, picture, and the like (MB_...).
 /// @return The button that closed it.
 typedef int WINAPI ShowMessageBox(HWND owner, LPCWSTR text, LPCWSTR caption, UINT type);
 

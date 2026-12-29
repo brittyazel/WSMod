@@ -1,6 +1,6 @@
 // state_maps - the game's three maps of D3D11 state objects, shared by the recorders' copies of the renderer
 //
-// Before a draw, the renderer's state flush (FUN_140279030, build 16042) looks the rasterizer, depth-stencil and
+// Before a draw, the renderer's state flush (FUN_140279030, build 16042) looks the rasterizer, depth-stencil, and
 // blend states its cache wants up in three hash maps (headers at +0x1c38, +0x1ca0, +0x1df0), making and adding any
 // it has not made yet. The copies share the maps through their copied headers. This hooks the flush: on a copy that
 // wants a state, it first looks each one up itself, with the flush's own hash and compare functions; when all are

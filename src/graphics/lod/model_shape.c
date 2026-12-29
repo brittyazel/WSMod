@@ -48,7 +48,7 @@ static constexpr uint8_t KIND_FLOATS = 1; ///< Three.
 static constexpr uint8_t KIND_SHORTS = 2; ///< Three of 16 bits, in 1/1024 m.
 static constexpr uint8_t KIND_BYTES = 4; ///< Four.
 static constexpr uint8_t KIND_HALVES = 5; ///< Two floats of 16 bits.
-static constexpr float SHORTS_A_METRE = 1024.0f;
+static constexpr float SHORTS_A_METER = 1024.0f;
 
 /// A part's record: its first index and point, how many it has of each, its material's number, and what it is for.
 static constexpr size_t PART_BYTES = 0x70;
@@ -101,7 +101,7 @@ static bool read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t
         int16_t shorts[3];
         memcpy(shorts, bytes + places[FIELD_PLACE], sizeof shorts);
         for (size_t i = 0; i < 3; i++) {
-            out->place[i] = (float)shorts[i] / SHORTS_A_METRE;
+            out->place[i] = (float)shorts[i] / SHORTS_A_METER;
         }
     }
     uint16_t halves[2];
@@ -109,7 +109,7 @@ static bool read_point(const uint8_t* bytes, const uint8_t* kinds, const uint8_t
     out->picture[0] = wsmod_whole_float(halves[0]);
     out->picture[1] = wsmod_whole_float(halves[1]);
     uint8_t color[4] = {128, 128, 128, 255}; // blue, green, red
-    uint8_t shares[4] = {0, 0, 255, 0}; // of the third layer, the second, the first and the fourth
+    uint8_t shares[4] = {0, 0, 255, 0}; // of the third layer, the second, the first, and the fourth
     if (kinds[FIELD_COLOR] == KIND_BYTES) {
         memcpy(color, bytes + places[FIELD_COLOR], sizeof color);
     }

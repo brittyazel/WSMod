@@ -34,7 +34,7 @@ typedef struct {
 /// The comment written above the [frame_probe] line in a new diagnostics.ini.
 #define WSMOD_FRAME_PROBE_DESCRIPTION \
     "# Off by default. A diagnostic for changing how the game renders: logs every render target and shader the\n" \
-    "# game makes, and, when the file wsmod\\capture_frame is created in the game folder, every draw, clear " \
+    "# game makes, and, when the file wsmod\\capture_frame is created in the game folder, every draw, clear, " \
     "and copy\n" \
     "# of the next frame. tools/frame_map.py turns that into a readable list of passes. Changes nothing on screen.\n"
 
@@ -45,7 +45,7 @@ typedef struct {
     WSMOD_INI_TEXT(WSMOD_FRAME_PROBE_MIN_FRAMES) "-" WSMOD_INI_TEXT(WSMOD_FRAME_PROBE_MAX_FRAMES) ")\n" \
     "frames = " WSMOD_INI_TEXT(WSMOD_FRAME_PROBE_DEFAULT_FRAMES) "\n" \
     "# yes = also log, for the first draw of each pass, every texture and sampler its pixel shader reads: size,\n" \
-    "# format, the mips the view shows, filter, anisotropy and LOD bias (many more lines)\n" \
+    "# format, the mips the view shows, filter, anisotropy, and LOD bias (many more lines)\n" \
     "detail = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.

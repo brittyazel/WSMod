@@ -1,8 +1,8 @@
 // model_matrices - models of a sky that are turned as two angles cannot say
 //
-// The game makes a sky model's matrix from two angles just before it draws it: a height and a way round. The rings, the
-// nebulas and the stars also go round by themselves, so theirs are put in the place of the game's. Each is dropped soon
-// after its sky is gone. Every call is on the thread that renders.
+// The game makes a sky model's matrix from two angles just before it draws it: a height and a way around. The rings,
+// the nebulas, and the stars also go around by themselves, so theirs are put in the place of the game's. Each is
+// dropped soon after its sky is gone. Every call is on the thread that renders.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

@@ -11,13 +11,13 @@
 #ifndef WSMOD_SHADOW_REACH_H
 #define WSMOD_SHADOW_REACH_H
 
-/// What wsmod_shadow_reach_may_show adds to an object's box on every side, in metres.
+/// What wsmod_shadow_reach_may_show adds to an object's box on every side, in meters.
 constexpr float WSMOD_SHADOW_REACH_MARGIN_M = 1.0f;
 
 /// Call to test a box moved along a line against a frustum: the space it passes through is out of view if it is wholly
 /// outside one plane (so a space called in view may still be just outside a corner).
 ///
-/// @param planes     The six planes, normals outwards (inside: normal . point + distance <= 0).
+/// @param planes     The six planes, normals outward (inside: normal . point + distance <= 0).
 /// @param min        The box's smallest corner.
 /// @param max        Its largest corner.
 /// @param direction  The line's direction, a unit vector.
@@ -28,10 +28,10 @@ constexpr float WSMOD_SHADOW_REACH_MARGIN_M = 1.0f;
 
 /// What shadows are drawn for.
 typedef struct {
-    float planes[6][4]; ///< The camera's frustum: normals outwards (inside: normal . point + distance <= 0).
+    float planes[6][4]; ///< The camera's frustum: normals outward (inside: normal . point + distance <= 0).
     float eye[3]; ///< Where the camera is.
     float from_sun[3]; ///< The direction the light travels, a unit vector pointing down.
-    float distance_m; ///< How far from the camera shadows have faded out, in metres; 0: not known, so no limit.
+    float distance_m; ///< How far from the camera shadows have faded out, in meters; 0: not known, so no limit.
     float air_distance_m; ///< How far from it they show in the air; 0: they do not.
     float air_above; ///< And from what height of the world up.
 } WSModShadowCamera;
@@ -55,10 +55,10 @@ typedef struct {
 /// Call to narrow a view along the light (the shadow map's) to what lies near a line along it: its four side planes
 /// are moved in, to within `reach` of a point. The two across the light, and a side nearer already, stay.
 ///
-/// @param planes     The view's six planes, unit normals outwards; changed.
+/// @param planes     The view's six planes, unit normals outward; changed.
 /// @param at         The point.
 /// @param direction  The light's direction, a unit vector.
-/// @param reach      How far from the line through the point the sides may be, in metres.
+/// @param reach      How far from the line through the point the sides may be, in meters.
 void wsmod_shadow_reach_narrow(float planes[6][4], const float at[3], const float direction[3], float reach);
 
 #endif

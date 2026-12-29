@@ -5,7 +5,7 @@ GAME_DIR is the folder with Patch and Client64 in it; it is only read. Every tab
 interface file is searched for names of files, and so is the program (a few minutes, on several processes). Each name
 that is not in the archives is printed with the file that may have been meant:
   moved    the only file with the same name in another folder (or, with "one of", several)
-  spelt    one file in the same folder whose name differs by up to 3 letters, but not in a number
+  spelled    one file in the same folder whose name differs by up to 3 letters, but not in a number
 A picture that is there only cut into parts ("x.armor_boots.tex" for "x.tex") is not missing: the game puts the part's
 name in itself.
 With --all, those without a candidate are printed too: most never shipped. The nearest name is not always the right one
@@ -54,7 +54,7 @@ def blocks_of(data):
 
 
 class Archive:
-    """One of the game's archives: `files` has, for each path, how it is packed, its two sizes and its SHA-1."""
+    """One of the game's archives: `files` has, for each path, how it is packed, its two sizes, and its SHA-1."""
 
     def __init__(self, folder, name):
         """Reads the index `name` in `folder` (the game's Patch folder)."""
@@ -141,7 +141,7 @@ def cut_pictures(paths):
 
 
 def distance(a, b, most):
-    """Returns how many letters to change, add or drop to make `a` into `b`, or `most` + 1 if more than `most`."""
+    """Returns how many letters to change, add, or drop to make `a` into `b`, or `most` + 1 if more than `most`."""
     if abs(len(a) - len(b)) > most:
         return most + 1
     row = list(range(len(b) + 1))
@@ -156,7 +156,7 @@ def distance(a, b, most):
 
 def candidate(name, by_name, folders):
     """Finds what may have been meant by the missing `name` (folded). `by_name`: the paths of each file name;
-    `folders`: the file names in each folder. Returns 'moved' or 'spelt' and the paths, or None."""
+    `folders`: the file names in each folder. Returns 'moved' or 'spelled' and the paths, or None."""
     folder, _, file = name.rpartition('\\')
     if file in by_name:
         return 'moved', by_name[file]
@@ -165,7 +165,7 @@ def candidate(name, by_name, folders):
     near = sorted((distance(file, other, 3), other) for other in folders.get(folder, ())
                   if other.rpartition('.')[2] == kind and [int(n) for n in re.findall(r'\d+', other)] == numbers)
     if near and near[0][0] <= 3 and (len(near) == 1 or near[1][0] > near[0][0]):
-        return 'spelt', [folder + '\\' + near[0][1]]
+        return 'spelled', [folder + '\\' + near[0][1]]
     return None
 
 

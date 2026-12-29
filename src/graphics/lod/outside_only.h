@@ -1,6 +1,6 @@
 // outside_only - leaves out what nobody sees of a building from outside
 //
-// A building's outside has walls that go on under its roof, floors and the backs of what is nailed on. Close to the
+// A building's outside has walls that go on under its roof, floors, and the backs of what is nailed on. Close to the
 // surface above them they came through it once both were made simple (a white wall in the middle of a windmill's brown
 // roof), and they took triangles from what is seen. Pure C (host-testable).
 //

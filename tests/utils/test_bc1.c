@@ -11,7 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/// A block made by hand: red and blue, and what lies between; with the smaller number first, three colours and black.
+/// A block made by hand: red and blue, and what lies between; with the smaller number first, three colors and black.
 static void test_unpack() {
     const uint8_t larger_first[WSMOD_BC1_BLOCK_BYTES] = {0x00, 0xf8, 0x1f, 0x00, 0xe4, 0xe4, 0xe4, 0xe4};
     uint8_t rgb[16][3];
@@ -25,7 +25,7 @@ static void test_unpack() {
     CHECK(rgb[2][0] == 85 && rgb[2][2] == 170 && rgb[3][0] == 170 && rgb[3][2] == 85);
 }
 
-/// What is packed comes out nearly as it was: one colour, two, and a slope from one to another; block by block.
+/// What is packed comes out nearly as it was: one color, two, and a slope from one to another; block by block.
 static void test_pack() {
     uint8_t picture[8][8][3];
     for (size_t y = 0; y < 8; y++) {

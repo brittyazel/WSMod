@@ -49,7 +49,7 @@ typedef struct {
 /// Call from a feature's apply to draw every pass in the runner's place. The first call of either installs the hook.
 ///
 /// @param drawer  The function to draw with.
-/// @return False if the game's code is not known, the hook cannot be installed or another feature draws already. The
+/// @return False if the game's code is not known, the hook cannot be installed, or another feature draws already. The
 ///         reason is in the log; the game draws as before.
 [[nodiscard]] bool wsmod_pass_run_draw_with(WSModPassDrawer* drawer);
 

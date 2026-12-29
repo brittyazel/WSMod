@@ -50,7 +50,7 @@ void wsmod_far_camera(const uint8_t* scene, WSModFarConstants* out) {
     memcpy(out->axes[2], out->to_clip[3], 3 * sizeof(float));
     float projection[4][4];
     memcpy(projection, scene + WSMOD_SCENE_PROJECTION, sizeof projection);
-    // the depth is (z * p22 + p32) / (z * p23), and z * p23 the metres along the view. From the projection alone:
+    // the depth is (z * p22 + p32) / (z * p23), and z * p23 the meters along the view. From the projection alone:
     // to_clip is rounded differently for each way the camera looks, and worked out of that it was up to 3.5 m off at
     // 600 m
     out->view[2] = projection[2][2] * projection[2][3];

@@ -52,7 +52,7 @@ static constexpr UINT AROUND_SLOT = 11;
 static constexpr UINT SMOOTH_SLOT = 10;
 /// The soft copy's pixels are this many of the picture's, each way.
 static constexpr UINT SOFT_PIXELS = WSMOD_BEAM_PIXELS * WSMOD_BEAM_SHRINK;
-/// What working them out changes. The game's depth, map and sampler stay where they are.
+/// What working them out changes. The game's depth, map, and sampler stay where they are.
 static const WSModD3D11PassSlots WORK_SLOTS = {
         .constants = {.first = CONSTANTS_SLOT, .count = 1}, .textures = {.first = BEFORE_SLOT, .count = 2},
         .samplers = {.first = SMOOTH_SLOT, .count = 1},
@@ -122,7 +122,7 @@ static bool make_shaders() {
     return true;
 }
 
-/// Makes the shaders, states and the constants' buffer the first time.
+/// Makes the shaders, states, and the constants' buffer the first time.
 ///
 /// @return False if any of them failed, now or before (logged then).
 static bool make_objects() {

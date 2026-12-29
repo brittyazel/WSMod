@@ -11,7 +11,7 @@
 
 OPTIONS_READER(read_message_injector, WSModMessageInjectorOptions, wsmod_message_injector_options_read)
 
-/// Runs the checks every feature's options get, the defaults, ids in hex and decimal with a patch, and a bad id, patch
+/// Runs the checks every feature's options get, the defaults, ids in hex and decimal with a patch, and a bad id, patch,
 /// or size refused with its line.
 static void test_options() {
     char err[256];

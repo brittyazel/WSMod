@@ -21,7 +21,7 @@
 ///
 /// @param name   Its model's file.
 /// @param place  The object.
-/// @param least  With a smaller radius it has no stand-in, in metres; 0: whatever it has.
+/// @param least  With a smaller radius it has no stand-in, in meters; 0: whatever it has.
 void wsmod_models_want(const uint16_t* name, const WSModModelPlace* place, float least);
 
 /// Call on that thread to have all that are wanted read, by it and by whoever helps. Returns when they are.

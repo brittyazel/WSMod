@@ -1,7 +1,7 @@
 // test_terrain_detail.c - tests of `terrain_detail`: which draws get the shader with detail, on the thread
 // that renders and on those that record, and that none does while the off switch is there
 //
-// A Windows program, run under Wine by run_wine_test.sh. It stands in for the game, its shaders and the shared hooks.
+// A Windows program, run under Wine by run_wine_test.sh. It stands in for the game, its shaders, and the shared hooks.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

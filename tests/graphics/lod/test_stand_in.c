@@ -95,11 +95,11 @@ static void test_room() {
     CHECK(near(upright.body.min[0], 92.0f, 0.01f) && near(upright.body.max[0], 106.0f, 0.01f));
     CHECK(near(upright.body.min[2], 46.0f, 0.01f) && near(upright.body.max[2], 54.0f, 0.01f));
     CHECK(near(upright.body.min[1], 8.0f, 0.01f) && near(upright.body.max[1], 48.0f, 0.01f));
-    CHECK(near(upright.body.centre[0], 99.0f, 0.01f));
+    CHECK(near(upright.body.center[0], 99.0f, 0.01f));
     CHECK(upright.height == 40.0f && upright.half == 8.0f && near(upright.foot[1], 8.0f, 0.01f));
     CHECK(upright.foot[0] == 100.0f && upright.foot[2] == 50.0f);
     CHECK(near(upright.body.radius, 2.0f * sqrtf(116.0f), 0.01f));
-    const WSModStandIn turned = object_at(100.0f, 50.0f, 1.5707963f, PICTURE); // a quarter round
+    const WSModStandIn turned = object_at(100.0f, 50.0f, 1.5707963f, PICTURE); // a quarter around
     CHECK(near(turned.body.max[0], 104.0f, 0.01f) && near(turned.body.max[2], 58.0f, 0.01f));
     const WSModModelPlace lying = {
             .turn = {0.0f, 0.0f, -sqrtf(0.5f), sqrtf(0.5f)}, .scale = 1.0f, .type = &TYPE,
@@ -215,7 +215,7 @@ static void test_small() {
     WSModStandIn object = object_at(0.0f, 900.0f, 0.0f, PICTURE);
     float away = 0.0f;
     for (size_t c = 0; c < 3; c++) {
-        away += object.body.centre[c] * object.body.centre[c];
+        away += object.body.center[c] * object.body.center[c];
     }
     away = sqrtf(away);
     object.body.radius = away / 274.0f;
@@ -242,11 +242,11 @@ static void test_end() {
     WSModStandInView view = ahead();
     const WSModStandIn object = object_at(0.0f, 2100.0f, 0.0f, SIMPLE);
     const float reached = object.whole[2] - view.far_m; // from here on it is in reach
-    for (int metre = -60; metre <= 60; metre++) {
-        go(&view, reached + (float)metre, reached + (float)metre);
+    for (int meter = -60; meter <= 60; meter++) {
+        go(&view, reached + (float)meter, reached + (float)meter);
         (void)choose(&view, &object, 1);
         CHECK(g_drawn.fading_simple == 0);
-        CHECK(metre == 0 || g_drawn.simple_count == (metre > 0 ? 1 : 0));
+        CHECK(meter == 0 || g_drawn.simple_count == (meter > 0 ? 1 : 0));
     }
     // 20 m in the half second, of which it was in reach for the last 5, and then the other way
     go(&view, reached - 15.0f, reached + 5.0f);
@@ -281,13 +281,13 @@ static void test_parts() {
     objects[SAIL].body.radius = 20.0f;
     objects[TIP].body.radius = 10.0f;
     float tower[3];
-    memcpy(tower, objects[TOWER].body.centre, sizeof tower);
+    memcpy(tower, objects[TOWER].body.center, sizeof tower);
     WSModStandInBlock blocks[WSMOD_BLOCKS_ACROSS * WSMOD_BLOCKS_ACROSS];
     wsmod_stand_ins_sort(objects, COUNT, blocks);
     size_t with_tower = 0;
     for (size_t i = 0; i < COUNT; i++) {
         const WSModStandIn* object = &objects[i];
-        const bool own = memcmp(object->whole, object->body.centre, sizeof tower) == 0;
+        const bool own = memcmp(object->whole, object->body.center, sizeof tower) == 0;
         const bool towers = memcmp(object->whole, tower, sizeof tower) == 0;
         with_tower += object->solid && towers;
         CHECK(own || (towers && object->solid));
@@ -295,14 +295,14 @@ static void test_parts() {
     CHECK(with_tower == 3);
     // so all are there or none is, from wherever they are seen
     WSModStandInView view = ahead();
-    for (int metre = 0; metre < 60; metre++) {
-        view.middle[0] = 100.0f - 2000.0f + 1.0f * (float)metre;
+    for (int meter = 0; meter < 60; meter++) {
+        view.middle[0] = 100.0f - 2000.0f + 1.0f * (float)meter;
         view.middle[2] = 100.0f;
         size_t parts = 0;
         for (size_t i = 0; i < COUNT; i++) {
-            WSModStandInView all_round = view;
-            memset(&all_round.sides, 0, sizeof all_round.sides);
-            (void)choose(&all_round, &objects[i], 1);
+            WSModStandInView all_around = view;
+            memset(&all_around.sides, 0, sizeof all_around.sides);
+            (void)choose(&all_around, &objects[i], 1);
             parts += objects[i].body.min[0] < 200.0f && g_drawn.simple_count > 0;
         }
         CHECK(parts == 0 || parts == 3);

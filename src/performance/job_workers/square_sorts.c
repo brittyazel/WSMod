@@ -17,7 +17,7 @@
 static constexpr uint32_t PIECES_RVAS[] = {0x370f91, 0x3715e4};
 static constexpr uint8_t PIECES_BYTES[] = {
         0x48, 0x83, 0xfe, 0x01, // cmp rsi, 1
-        0x75, 0x10, // jne pieces                   (more than one: cut the list up, sort and merge it as jobs)
+        0x75, 0x10, // jne pieces                   (more than one: cut the list up, sort, and merge it as jobs)
         0x45, 0x33, 0xc9, // xor r9d, r9d           (one: sort it here; no context for the comparison)
         0x49, 0x8b, 0xd2, // mov rdx, r10           (where the items keep their links)
         0xe8, // call FUN_140370b30                 (the game's list sort), then return

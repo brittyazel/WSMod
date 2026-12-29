@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <string.h>
 
-/// The file: "XFG", its version, width and height, up to 0x70; then the picture in ten sizes, the smallest first.
+/// The file: "XFG", its version, width, and height, up to 0x70; then the picture in ten sizes, the smallest first.
 static constexpr size_t FILE_WIDTH = 0x08;
 static constexpr size_t HEADER_BYTES = 0x70;
 static constexpr size_t PICTURE_BYTES = WSMOD_BOX_SIDE * WSMOD_BOX_SIDE * 4;
@@ -31,7 +31,7 @@ static const uint64_t PICTURES[] = {
         0x99279de93efe79da, // South
     };
 
-/// By its size, its sides and the hash.
+/// By its size, its sides, and the hash.
 uint8_t* wsmod_sky_picture(uint8_t* file, const uint64_t size) {
     if (!file || size < HEADER_BYTES + SMALLER_BYTES + PICTURE_BYTES) {
         return nullptr;

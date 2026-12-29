@@ -1,4 +1,4 @@
-// hook - function detours: by RVA, by exported system function or by address.
+// hook - function detours: by RVA, by exported system function, or by address.
 //
 // A thin wrapper over MinHook (libs/minhook). MinHook does the
 // hard part: decoding instructions to find a safe patch length, relocating

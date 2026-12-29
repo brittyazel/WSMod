@@ -49,7 +49,7 @@ typedef struct {
 #define WSMOD_PACKET_LOG_DESCRIPTION \
     "# Off by default. A diagnostic for mapping the protocol: every packet the game receives (decrypted) or sends\n" \
     "# (before encryption) is written to wsmod.log with its number and first bytes, and each connection's key is\n" \
-    "# written once. Changes nothing about the game. The log then holds your chat, your mail and the keys of your\n" \
+    "# written once. Changes nothing about the game. The log then holds your chat, your mail, and the keys of your\n" \
     "# connections for all to read: do not give it to anybody.\n"
 
 /// The text of the [packet_log] section for a new diagnostics.ini, without the [packet_log] line. It reads back as the

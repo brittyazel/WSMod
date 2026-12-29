@@ -1,8 +1,8 @@
-// skybox - a sky that goes round: the sun, the moon and Nexus's rings, a planet, the stars and nebulas
+// skybox - a sky that goes around: the sun, the moon and Nexus's rings, a planet, the stars, and nebulas
 //
-// The game's sun comes up, stops and goes down again on one side, and its moon is up by day; its stars stand still.
-// Here each goes round on a circle of its own (orbit.h), with an even day and night, and Algoroc's nebulas are smoothed
-// (nebula.h) and Nexus's rings made whole (ring_shape.h). Which way the light comes from is said to
+// The game's sun comes up, stops, and goes down again on one side, and its moon is up by day; its stars stand still.
+// Here each goes around on a circle of its own (orbit.h), with an even day and night, and Algoroc's nebulas are
+// smoothed (nebula.h) and Nexus's rings made whole (ring_shape.h). Which way the light comes from is said to
 // platform/game/sky_light: shadows and godrays follow it if they are on.
 //
 // SPDX-License-Identifier: MIT

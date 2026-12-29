@@ -7,7 +7,7 @@
 
 #include <stddef.h>
 
-/// The roads, dirt paths, metal floors and plates of WorldLayer.tbl (build 16042) that have a plant set, in rising
+/// The roads, dirt paths, metal floors, and plates of WorldLayer.tbl (build 16042) that have a plant set, in rising
 /// order.
 static const uint16_t ROAD_LAYERS[] = {
         59, 113, 198, 200, 212, 246, 247, 250, 304, 362, 451, 486,
@@ -49,7 +49,7 @@ static const DensityCap SET_CAPS[] = {
 
 /// The sets (WorldClutter.tbl, build 16042) that hide the ground within 7 times the game's density, in rising order.
 /// How they were found (2026-12-26): of every model the surface of its leaves was measured, without the holes in their
-/// textures, and with the density, the weights and the sizes of a set that gives the square metres of leaf on one of
+/// textures, and with the density, the weights, and the sizes of a set that gives the square meters of leaf on one of
 /// ground. The cap is where these are 4.5. That is Algoroc's tall grass (set 160) at twice the game's density, which in
 /// the game looks as full as at three times.
 static const DensityCap FULL_SETS[] = {

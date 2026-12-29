@@ -14,7 +14,7 @@
 #include "../../core/feature.h"
 
 /// The feature, for the list in registry.c. It refuses to start if the game's message handler is not the build it
-/// was written for, never fails the caller and logs what it does.
+/// was written for, never fails the caller, and logs what it does.
 extern const WSModFeature wsmod_message_injector_feature;
 
 #endif

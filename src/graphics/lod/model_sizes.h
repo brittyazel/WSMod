@@ -21,7 +21,7 @@
 /// Call to look a model's size up.
 ///
 /// @param mark    Its mark.
-/// @param radius  Receives the radius of the sphere around it (wsmod_stand_in_radius), in metres.
+/// @param radius  Receives the radius of the sphere around it (wsmod_stand_in_radius), in meters.
 /// @return False if it is not known.
 [[nodiscard]] bool wsmod_model_radius(uint64_t mark, float* radius);
 

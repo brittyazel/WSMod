@@ -88,7 +88,7 @@ uint8_t* wsmod_kept_texture(const uint16_t* name) {
         ReleaseSRWLockExclusive(&g_lock);
         memset(kept->pixels, 128, TEXTURE_BYTES);
         const WSModGameFile file = wsmod_game_file_open(name);
-        (void)wsmod_picture_file_read(&file, WSMOD_MODEL_TEXTURE_SIDE, kept->pixels); // else it stays grey
+        (void)wsmod_picture_file_read(&file, WSMOD_MODEL_TEXTURE_SIDE, kept->pixels); // else it stays gray
         wsmod_game_file_close(&file);
         AcquireSRWLockExclusive(&g_lock);
         kept->reading = false;

@@ -1,4 +1,4 @@
-// light_job - a job the game's code can wait on, cancel and release like one of its own, kept without the game's
+// light_job - a job the game's code can wait on, cancel, and release like one of its own, kept without the game's
 // job-system lock. Pure C (host-testable).
 //
 // The game's texture loader makes five jobs a texture (two file reads, a header job, a decode job, the texture's
@@ -15,8 +15,8 @@
 // and a per-job spin flag held for a few instructions; waiting is on the state word (the host's wait on an address).
 //
 // Semantics copied from the game's job system: done = state 4; a job holds a reference on the job it depends on until
-// it is done; a started job holds one more reference for its result, which the report releases; a cancelled object job
-// that has not started ends with every result 0xa0230002, a started one has its work's slot 3 called; cancelling a
+// it is done; a started job holds one more reference for its result, which the report releases; a canceled object job
+// that has not started ends with every result 0xa0230002, a started one has its work's slot 3 called; canceling a
 // function job that is still waiting passes the cancel on to the job it depends on, as the game's does.
 //
 // SPDX-License-Identifier: MIT
@@ -34,8 +34,8 @@
 
 /// The game's hr for a result that is not in yet.
 #define WSMOD_LIGHT_JOB_PENDING 0xa0230001u
-/// The game's hr for a cancelled job's results.
-#define WSMOD_LIGHT_JOB_CANCELLED 0xa0230002u
+/// The game's hr for a canceled job's results.
+#define WSMOD_LIGHT_JOB_CANCELED 0xa0230002u
 /// The game's states of a job (its slot 3), in the order a job goes through them: made, waiting for what it depends
 /// on, started (its work handed on), running (its work called), done.
 #define WSMOD_LIGHT_JOB_MADE 0u
@@ -73,7 +73,7 @@ typedef struct WSModLightJob {
     void* event; ///< 0x20 always nullptr: a light job has no system event
     _Atomic uint32_t state; ///< 0x28 0 made, 1 waiting for its dependency, 2 started, 3 running, 4 done
     int32_t priority; ///< 0x2c
-    _Atomic uint32_t cancelled; ///< 0x30
+    _Atomic uint32_t canceled; ///< 0x30
     uint32_t unused_34; ///< 0x34
     _Atomic uint32_t running_thread; ///< 0x38 the thread running a function job's work, else 0
     uint32_t unused_3c; ///< 0x3c

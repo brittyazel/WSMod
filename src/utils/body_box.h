@@ -1,6 +1,6 @@
-// body_box - the box round a character's body, in the world. Pure C (host-testable).
+// body_box - the box around a character's body, in the world. Pure C (host-testable).
 //
-// A model has a box round its body in the animations it plays, in its own space. This turns it into one along the
+// A model has a box around its body in the animations it plays, in its own space. This turns it into one along the
 // world's axes.
 //
 // SPDX-License-Identifier: MIT
@@ -9,7 +9,7 @@
 #ifndef WSMOD_BODY_BOX_H
 #define WSMOD_BODY_BOX_H
 
-/// Call to get the box round a body along the world's axes.
+/// Call to get the box around a body along the world's axes.
 ///
 /// @param min        The body's box in the model's space: its smallest corner.
 /// @param max        Its largest.

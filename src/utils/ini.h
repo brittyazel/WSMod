@@ -100,7 +100,7 @@ typedef struct {
 /// @param out_size  Size of `out`, in bytes.
 void wsmod_ini_section_where(const WSModIniSection* section, const char* key, char* out, size_t out_size);
 
-/// Call to read a yes/no value: yes, true or 1 for true; no, false or 0 for false (any letter case). If the key is
+/// Call to read a yes/no value: yes, true, or 1 for true; no, false, or 0 for false (any letter case). If the key is
 /// not set, `value` is left as you passed it, so set your default first.
 ///
 /// @param section   The section.

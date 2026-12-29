@@ -1,6 +1,6 @@
 // bone_matrices - the characters' bones get their matrices without the processor waiting
 //
-// For every bone of every pose the game works out a matrix from its turn, size and place (FUN_1402f13d0, build 16042,
+// For every bone of every pose the game works out a matrix from its turn, size, and place (FUN_1402f13d0, build 16042,
 // on the job system's threads and the main one). The sums are few, but it writes the numbers to memory one by one and
 // reads them back four at a time. A processor hands a number just written on to a read only if one write covers the
 // whole read, so it waits there, four times a bone: 81% of the function's time went to it, 2.1 ms a frame over all

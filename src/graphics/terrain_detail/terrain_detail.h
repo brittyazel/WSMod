@@ -7,7 +7,7 @@
 //
 // When the game makes one of its terrain shaders (LandPS), this makes it again with land_patch's detail reads in it
 // and keeps that on the game's shader; each terrain draw is then made with it. Detail is added only where the
-// ground is close enough to be blurred, and only its fine grain, so distant ground, the textures' colours and where
+// ground is close enough to be blurred, and only its fine grain, so distant ground, the textures' colors, and where
 // each one shows are as they were. While the file wsmod\terrain_detail_off is there, the game's own shaders draw.
 //
 // SPDX-License-Identifier: MIT

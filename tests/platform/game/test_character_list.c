@@ -93,7 +93,7 @@ static bool past_ten(void* context, uint8_t* character, const float min[3], cons
     return min[0] > 10.0f;
 }
 
-/// The first, a middle and the last character come off, and the rest stay linked.
+/// The first, a middle, and the last character come off, and the rest stay linked.
 static void test_filter() {
     const float x[PROPS] = {20, 0, 30, -20, 40};
     const bool kept[PROPS] = {false, true, false, true, false};
@@ -103,8 +103,8 @@ static void test_filter() {
     CHECK(list_is(kept));
 }
 
-/// A list left out whole empties; an empty one is fine; a character with no model, one whose box is not numbers and one
-/// whose box is empty stay without being asked about.
+/// A list left out whole empties; an empty one is fine; a character with no model, one whose box is not numbers, and
+/// one whose box is empty stay without being asked about.
 static void test_edges() {
     const float away[PROPS] = {20, 21, 22, 23, 24};
     const bool none[PROPS] = {};
@@ -123,7 +123,7 @@ static void test_edges() {
     CHECK(list_is(kept) && g_asked == 2);
 }
 
-/// Gives a prop's model a place and a box round its body.
+/// Gives a prop's model a place and a box around its body.
 ///
 /// @param index  Which.
 /// @param x      Where it stands.
@@ -222,7 +222,7 @@ static void test_box() {
     give_body(0, 4.0f, 0.5f);
     CHECK(wsmod_character_box(g_props[0], 1.0f, min, max));
     CHECK(min[0] == 2.5f && max[0] == 5.5f && min[2] == -1.5f && max[2] == 1.5f);
-    CHECK(min[1] == 0.0f && max[1] == 3.0f); // a metre below its feet is outside the scene's
+    CHECK(min[1] == 0.0f && max[1] == 3.0f); // a meter below its feet is outside the scene's
     give_body(0, 50.0f, 0.5f);
     CHECK(wsmod_character_box(g_props[0], 1.0f, min, max) && min[0] == -10.0f && max[0] == 10.0f && max[1] == 12.0f);
     put(g_props[0] + 0x20, nullptr);

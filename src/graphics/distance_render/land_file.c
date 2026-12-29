@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-// The file: "area", backwards, a number, then parts of a name, a size and that many bytes. The first has the cells.
+// The file: "area", backward, a number, then parts of a name, a size, and that many bytes. The first has the cells.
 static constexpr size_t CELLS_AT = 16;
 static constexpr char FILE_NAME[] = "aera";
 static constexpr char CELLS_NAME[] = "KNHC";
@@ -58,7 +58,7 @@ static void read_heights(const uint8_t* part, const size_t cell, WSModLandGround
 /// Unpacks a cell's picture at half its size.
 ///
 /// @param blocks  Its blocks.
-/// @param stride  How far one block's colours are from the next's: 8 for BC1, 16 for BC3.
+/// @param stride  How far one block's colors are from the next's: 8 for BC1, 16 for BC3.
 /// @param cell    Which cell.
 /// @param out     Receives it.
 static void read_picture(const uint8_t* blocks, const size_t stride, const size_t cell,

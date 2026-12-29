@@ -1,7 +1,7 @@
 // sky_models - the models a sky is made of, and what they are by their files' names
 //
-// A sky's sun, moons, stars, rings and clouds are models of their own (build 16042), in an array that each sky has.
-// The game sets where each stands and its colour for the time of day (game/sky_set). What one of them is, only the
+// A sky's sun, moons, stars, rings, and clouds are models of their own (build 16042), in an array that each sky has.
+// The game sets where each stands and its color for the time of day (game/sky_set). What one of them is, only the
 // name of its file tells (game/sky_things). Names are read safely: a model is there before what it was loaded from is.
 //
 // SPDX-License-Identifier: MIT
@@ -13,8 +13,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// A model's place in the array: the model (a pointer, nullptr until it is loaded) at 0, then its height and way round
-/// in degrees, and its colour (four floats, the last how solid it is).
+/// A model's place in the array: the model (a pointer, nullptr until it is loaded) at 0, then its height and way around
+/// in degrees, and its color (four floats, the last how solid it is).
 constexpr size_t WSMOD_SKY_MODEL_BYTES = 0x20;
 constexpr size_t WSMOD_SKY_MODEL_ANGLES = 0x08;
 constexpr size_t WSMOD_SKY_MODEL_COLOR = 0x10;

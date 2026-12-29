@@ -38,7 +38,7 @@ static WSModRangeMap g_map;
 ///
 /// @param column  Its column.
 /// @param row     Its row.
-/// @param low     In sixteenths of a metre from -2048 m on.
+/// @param low     In sixteenths of a meter from -2048 m on.
 /// @param high    The same.
 static void put(const int32_t column, const int32_t row, const uint16_t low, const uint16_t high) {
     WSModLandRanges ranges;
@@ -58,7 +58,7 @@ static bool lies(const float west, const float north, const float side, const fl
         found_high == high;
 }
 
-/// Heights are sixteenths of a metre from 2048 m below 0 on; a piece's far sides belong to the next squares.
+/// Heights are sixteenths of a meter from 2048 m below 0 on; a piece's far sides belong to the next squares.
 static void test_map() {
     float low;
     float high;

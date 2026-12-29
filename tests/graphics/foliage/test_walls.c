@@ -39,7 +39,7 @@ static void sweep_all(WSModPlantLine* lines, const size_t count, const float (*t
 }
 
 /// A wall at x = 10, 20 m wide and 5 m high, whose front looks to lower x: plants behind it that lean out are marked;
-/// not one in front that leans in, one that stays behind, one beside the wall or one over it.
+/// not one in front that leans in, one that stays behind, one beside the wall, or one over it.
 static void test_wall() {
     static const float WALL[2][3][3] = {
             {{10, 0, 0}, {10, 0, 20}, {10, 5, 0}},
@@ -175,7 +175,7 @@ static void test_shapes() {
 
     static const uint8_t FLAGS[4] = {2 | 1, 0, 1, 0}; // only the first is solid
     WSModSolidShape list = {.corners = CORNERS[0], .indices = INDICES, .flags = FLAGS, .triangle_count = 2};
-    // the matrix from the world into it: the other way round
+    // the matrix from the world into it: the other way around
     static const float INTO[16] = {0, 0, 0.5f, 0, 0, 0.5f, 0, 0, 0.5f, 0, 0, 0, -50, 0, -5, 1};
     CHECK(wsmod_solid_shape_place(&list, INTO));
     for (size_t row = 0; row < 3; row++) {

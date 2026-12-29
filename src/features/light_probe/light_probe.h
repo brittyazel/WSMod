@@ -1,7 +1,7 @@
 // light_probe - diagnostic: how the game lights the scene, in numbers
 //
 // Not a change to the game but a tool for finding out why its light looks as it does. Every few seconds it writes one
-// frame's lighting to wsmod.log: for each draw of the sun and sky, a few lamps and the last colour pass, the constants
+// frame's lighting to wsmod.log: for each draw of the sun and sky, a few lamps, and the last color pass, the constants
 // the game gave the shader, with the sun's and the sky's strength worked out (light_facts), and the formats of what is
 // read and drawn into. And how long the graphics card took for each part of the lighting, a frame on average.
 //

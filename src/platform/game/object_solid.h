@@ -13,7 +13,7 @@
 typedef struct {
     float min[3]; ///< Its box's smallest corner.
     float max[3]; ///< Its largest.
-    float centre[3]; ///< Of the sphere around it.
+    float center[3]; ///< Of the sphere around it.
     float radius;
 } WSModBody;
 

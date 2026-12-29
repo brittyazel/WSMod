@@ -26,7 +26,7 @@ typedef struct {
     float rate;
 } WSModWorldClock;
 
-/// Call to read an hour from text: "day" (noon), "night" (midnight), "22" or "22:30". Spaces and line ends round it
+/// Call to read an hour from text: "day" (noon), "night" (midnight), "22", or "22:30". Spaces and line ends around it
 /// do not matter.
 ///
 /// @param text     The text.

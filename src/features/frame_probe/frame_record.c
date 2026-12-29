@@ -44,7 +44,7 @@ static void append(Line* line, const char* format, ...) {
 /// Appends one texture id: its number, "x" for an untracked texture, "-" for none.
 ///
 /// @param line  The line being built.
-/// @param id    The texture's number, WSMOD_FRAME_UNTRACKED or 0.
+/// @param id    The texture's number, WSMOD_FRAME_UNTRACKED, or 0.
 static void append_texture(Line* line, const uint32_t id) {
     if (id == 0) {
         append(line, " -");

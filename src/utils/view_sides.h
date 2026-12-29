@@ -12,10 +12,10 @@
 
 #include <stddef.h>
 
-/// Left, right, below, above and behind.
+/// Left, right, below, above, and behind.
 #define WSMOD_VIEW_SIDES 5
 
-/// So many metres is a place inside of each side: its place times the first three, all added to the last. Side after
+/// So many meters is a place inside of each side: its place times the first three, all added to the last. Side after
 /// side for each, so that all sides are worked out at once.
 typedef struct {
     float x[WSMOD_VIEW_SIDES];
@@ -33,14 +33,14 @@ void wsmod_view_sides(const float to_clip[4][4], WSModViewSides* out);
 /// Call to learn whether a sphere is outside the picture.
 ///
 /// @param view    The view's sides.
-/// @param centre  Its centre.
+/// @param center  Its center.
 /// @param radius  Its radius.
 /// @return True if all of it is past one side.
-[[nodiscard]] static inline bool wsmod_view_sphere_outside(const WSModViewSides* view, const float centre[3],
+[[nodiscard]] static inline bool wsmod_view_sphere_outside(const WSModViewSides* view, const float center[3],
                                                            const float radius) {
     bool outside = false;
     for (size_t i = 0; i < WSMOD_VIEW_SIDES; i++) {
-        const float inside = view->x[i] * centre[0] + view->y[i] * centre[1] + view->z[i] * centre[2] + view->start[i];
+        const float inside = view->x[i] * center[0] + view->y[i] * center[1] + view->z[i] * center[2] + view->start[i];
         outside |= inside < -radius;
     }
     return outside;

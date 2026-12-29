@@ -65,7 +65,7 @@ void wsmod_near_casters_in(WSModSinkingMap drawn);
 /// Call to learn how far something has sunk since one of those maps was drawn.
 ///
 /// @param map  The map.
-/// @return How far, in metres; 0: nothing has.
+/// @return How far, in meters; 0: nothing has.
 [[nodiscard]] float wsmod_near_casters_sunk(WSModSinkingMap map);
 
 #endif

@@ -15,7 +15,7 @@ static uint32_t read32(const uint8_t* p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-/// Checks the magic, that the size field is within `size` and the chunk table fits, and that each chunk's 8-byte
+/// Checks the magic, that the size field is within `size`, and the chunk table fits, and that each chunk's 8-byte
 /// header and its data end inside the size field's length.
 bool wsmod_dxbc_valid(const void* bytecode, const size_t size) {
     const uint8_t* b = bytecode;

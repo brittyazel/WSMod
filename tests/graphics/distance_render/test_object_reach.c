@@ -12,13 +12,13 @@
 
 /// Makes a thing as wide and high as its sphere.
 ///
-/// @param x       Where its centre is, along x.
+/// @param x       Where its center is, along x.
 /// @param y       And up.
 /// @param radius  Its radius.
 /// @return It.
 static WSModBody body_at(const float x, const float y, const float radius) {
     const WSModBody body = {.min = {x - radius, y - radius, -radius}, .max = {x + radius, y + radius, radius},
-                            .centre = {x, y, 0.0f}, .radius = radius};
+                            .center = {x, y, 0.0f}, .radius = radius};
     return body;
 }
 

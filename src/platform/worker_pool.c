@@ -120,8 +120,8 @@ size_t wsmod_worker_pool_start(WSModWorkerPool* pool, const size_t threads, WSMo
 void wsmod_worker_pool_finish(WSModWorkerPool* pool) {
     const HANDLE events[2] = {pool->done, pool->handoff_ready};
     while (pool->woken > 0) {
-        const DWORD signalled = WaitForMultipleObjects(2, events, FALSE, INFINITE);
-        if (signalled != WAIT_OBJECT_0 + 1) {
+        const DWORD signaled = WaitForMultipleObjects(2, events, FALSE, INFINITE);
+        if (signaled != WAIT_OBJECT_0 + 1) {
             break; // done (or the wait failed, which an event wait does not)
         }
         atomic_store_explicit(&pool->handoff_pending, false, memory_order_relaxed);

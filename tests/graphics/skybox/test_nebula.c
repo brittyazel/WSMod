@@ -82,7 +82,7 @@ static const uint8_t* file_bytes([[maybe_unused]] void* file) {
     return g_file;
 }
 
-/// A slope of light with a bright star, in coloured squares of 16 and with steps of brightness at each 8.
+/// A slope of light with a bright star, in colored squares of 16 and with steps of brightness at each 8.
 ///
 /// @param pixels  Receives it.
 static void fill(uint8_t* pixels) {
@@ -91,10 +91,10 @@ static void fill(uint8_t* pixels) {
         for (size_t x = 0; x < W; x++) {
             uint8_t* pixel = pixels + y * PITCH + x * 4;
             const int light = 60 + (int)(x / 8) + ((x / 8 + y / 8) % 2 == 0 ? 3 : -3);
-            const int colour = (x / 16 + y / 16) % 2 == 0 ? 12 : -12;
-            pixel[0] = (uint8_t)(light + colour);
+            const int color = (x / 16 + y / 16) % 2 == 0 ? 12 : -12;
+            pixel[0] = (uint8_t)(light + color);
             pixel[1] = (uint8_t)light;
-            pixel[2] = (uint8_t)(light - colour);
+            pixel[2] = (uint8_t)(light - color);
             pixel[3] = 200;
         }
     }
@@ -109,20 +109,20 @@ static float light_of(const uint8_t* pixel) {
     return 0.25f * (float)pixel[0] + 0.5f * (float)pixel[1] + 0.25f * (float)pixel[2];
 }
 
-/// The mean step between neighbours across the squares' edges of 16, in brightness and in colour.
+/// The mean step between neighbors across the squares' edges of 16, in brightness and in color.
 ///
 /// @param pixels  The picture.
-/// @param colour  Whether in colour.
+/// @param color   Whether in color.
 /// @param down    Whether from row to row, not from column to column.
 /// @return It.
-static float steps(const uint8_t* pixels, const bool colour, const bool down) {
+static float steps(const uint8_t* pixels, const bool color, const bool down) {
     float sum = 0.0f;
     unsigned count = 0;
     for (size_t y = 32; y < H - 32; y += down ? 16 : 1) {
         for (size_t x = 32; x < W - 32; x += down ? 1 : 16) {
             const uint8_t* after = pixels + y * PITCH + x * 4;
             const uint8_t* before = after - (down ? PITCH : 4);
-            const float step = colour ? (float)(after[0] - after[2]) - (float)(before[0] - before[2])
+            const float step = color ? (float)(after[0] - after[2]) - (float)(before[0] - before[2])
                                       : light_of(after) - light_of(before);
             sum += fabsf(step);
             count++;
@@ -137,11 +137,11 @@ static void test_smooth() {
     CHECK(pixels != nullptr);
     fill(pixels);
     const float light[2] = {steps(pixels, false, false), steps(pixels, false, true)};
-    const float colour[2] = {steps(pixels, true, false), steps(pixels, true, true)};
+    const float color[2] = {steps(pixels, true, false), steps(pixels, true, true)};
     CHECK(wsmod_nebula_smooth(pixels, W, H, PITCH));
     for (int down = 0; down < 2; down++) {
         CHECK(steps(pixels, false, down == 1) < 0.2f * light[down]);
-        CHECK(steps(pixels, true, down == 1) < 0.2f * colour[down]);
+        CHECK(steps(pixels, true, down == 1) < 0.2f * color[down]);
     }
     float most = 0.0f;
     for (size_t y = 8; y < H - 8; y++) {
@@ -158,7 +158,7 @@ static void test_smooth() {
     free(pixels);
 }
 
-/// A dim haze is out well before the sides, with no step; a bright cloud stays; the middle and the colours do too.
+/// A dim haze is out well before the sides, with no step; a bright cloud stays; the middle and the colors do too.
 static void test_fade() {
     uint8_t* pixels = malloc(PITCH * H);
     CHECK(pixels != nullptr);
@@ -241,7 +241,7 @@ static void test_loader() {
     g_make(loader, nullptr);
     CHECK(memcmp(before, pictures[0], PITCH * H) != 0);
     CHECK(near(light_of(pictures[1] + 64 * 1024 + 128 * 4), 92.0f, 6.0f));
-    CHECK(pictures[0][3] == 0 && pictures[9][3] < 190 && pictures[9][3] > 60); // the colourful one fades out
+    CHECK(pictures[0][3] == 0 && pictures[9][3] < 190 && pictures[9][3] > 60); // the colorful one fades out
     fill(pictures[0]);
     sizes[7] = 2000;
     sizes[8] = 5360;

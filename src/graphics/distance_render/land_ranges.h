@@ -15,7 +15,7 @@
 
 #include <stdint.h>
 
-/// How long a piece's side is, in metres, and how many a square has in each direction.
+/// How long a piece's side is, in meters, and how many a square has in each direction.
 #define WSMOD_RANGE_M 64
 #define WSMOD_RANGES (WSMOD_SQUARE_M / WSMOD_RANGE_M)
 
@@ -31,7 +31,7 @@ typedef struct {
 /// @param out      Receives them.
 void wsmod_land_ranges(const uint16_t heights[WSMOD_LAND_HEIGHTS][WSMOD_LAND_HEIGHTS], WSModLandRanges* out);
 
-/// The same for all the squares around the player, each in its place (land_squares). Zero-initialised it has none.
+/// The same for all the squares around the player, each in its place (land_squares). Zero-initialized it has none.
 typedef struct {
     struct {
         bool there;
@@ -56,7 +56,7 @@ void wsmod_range_map_clear(WSModRangeMap* map, size_t place);
 /// Call to learn how low and how high a piece of the ground lies, with what is drawn up to on its far sides.
 ///
 /// @param map    The map.
-/// @param west   Its north-west corner, in the world, in metres.
+/// @param west   Its north-west corner, in the world, in meters.
 /// @param north  The same.
 /// @param side   Its side.
 /// @param low    Receives the lowest, in the world.

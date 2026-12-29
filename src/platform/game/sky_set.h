@@ -1,6 +1,6 @@
 // sky_set - the moment the game works out what a sky looks like, shared by the features that change it
 //
-// Every frame FUN_1407d3560(sky, time) sets where each of a sky's models stands, their colours, and the light the sky
+// Every frame FUN_1407d3560(sky, time) sets where each of a sky's models stands, their colors, and the light the sky
 // gives, for the time of day its manager holds (build 16042); two skies while one turns into the other. This module
 // owns the single hook on it, so features can act before and after it without hooking it twice.
 //
@@ -33,7 +33,7 @@ typedef struct {
 /// Call from a feature's apply to act around it. The first call installs the hook.
 ///
 /// @param watcher  What to do; copied.
-/// @return False if the game's code is not known, the hook cannot be installed or there are too many. The reason is in
+/// @return False if the game's code is not known, the hook cannot be installed, or there are too many. The reason is in
 ///         the log.
 [[nodiscard]] bool wsmod_sky_set_watch(const WSModSkyWatcher* watcher);
 

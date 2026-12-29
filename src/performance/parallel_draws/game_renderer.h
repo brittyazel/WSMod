@@ -1,4 +1,4 @@
-// game_renderer - the game's renderer object as parallel_draws reaches it: the object, its context and its lock
+// game_renderer - the game's renderer object as parallel_draws reaches it: the object, its context, and its lock
 //
 // The renderer is C_140b61270 at PTR_140c65670 (build 16042; game/renderer_layout). The game makes it after it starts.
 //

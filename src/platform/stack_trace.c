@@ -74,7 +74,7 @@ typedef struct {
 /// suspended: that thread may be holding the log's lock or the loader's.
 ///
 /// @param context  The thread's saved registers. The walk unwinds them in place, so they are no longer valid
-///                 afterwards.
+///                 afterward.
 /// @param out      Receives the frames.
 static void unwind(CONTEXT* context, Stack* out) {
     out->count = 0;
@@ -112,7 +112,7 @@ static void unwind(CONTEXT* context, Stack* out) {
 ///
 /// @param thread_id  The thread it is.
 /// @param stack      Its frames.
-/// @param detailed   True for the thread of interest: its header is labelled "(main thread)" and each frame is
+/// @param detailed   True for the thread of interest: its header is labeled "(main thread)" and each frame is
 ///                   also passed to `visitor`.
 /// @param visitor    Called for each frame when `detailed` is set; may be nullptr for none.
 static void log_stack(const DWORD thread_id, const Stack* stack, const bool detailed,
@@ -128,7 +128,7 @@ static void log_stack(const DWORD thread_id, const Stack* stack, const bool deta
     }
 }
 
-/// Suspends, reads and resumes every thread except the caller, logging each one's stack.
+/// Suspends, reads, and resumes every thread except the caller, logging each one's stack.
 void wsmod_stack_log_all_threads(const uint32_t detail_thread_id, const WSModFrameVisitor visitor) {
     const DWORD self = GetCurrentThreadId();
     const DWORD pid = GetCurrentProcessId();

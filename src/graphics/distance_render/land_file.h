@@ -2,7 +2,7 @@
 //
 // Map\Eastern\Eastern.3848.area has a record for each of the square's 16 x 16 cells of 32 m, which says by a flag for
 // each of its parts whether it has it. Used here are the heights, one every 2 m; the numbers of the four textures the
-// cell's ground is mixed from; how much of each there is, and a tint, one every half metre; and whether the sea is over
+// cell's ground is mixed from; how much of each there is, and a tint, one every half meter; and whether the sea is over
 // it, and with what waves. Pure C (host-testable).
 //
 // SPDX-License-Identifier: MIT

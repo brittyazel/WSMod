@@ -60,7 +60,7 @@ static bool parse_edit(const char* text, WSModPatchEdit* edit, char* err, const 
     return true;
 }
 
-/// Splits the text at commas, trims each piece and parses it.
+/// Splits the text at commas, trims each piece, and parses it.
 bool wsmod_message_patch_parse(const char* text, WSModMessagePatch* out, char* err, const size_t err_size) {
     out->count = 0;
     const char* p = text;

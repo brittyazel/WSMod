@@ -12,15 +12,15 @@
 #include <stdint.h>
 #include <string.h>
 
-/// The sides of the two kinds, in metres; the grid is that of the large ones.
+/// The sides of the two kinds, in meters; the grid is that of the large ones.
 static constexpr float SMALL_M = 64.0f;
 static constexpr float LARGE_M = 128.0f;
 /// How many large ones the inner square reaches from the middle, and the outer one.
 static constexpr int32_t INNER = 8;
 static constexpr int32_t OUTER = 17;
-/// Ground that is not known can lie as low or as high as a file can say, in metres.
+/// Ground that is not known can lie as low or as high as a file can say, in meters.
 static constexpr float LOWEST_M = -WSMOD_LAND_LOWEST_M;
-static constexpr float HIGHEST_M = 65535.0f / WSMOD_HEIGHTS_A_METRE - WSMOD_LAND_LOWEST_M;
+static constexpr float HIGHEST_M = 65535.0f / WSMOD_HEIGHTS_A_METER - WSMOD_LAND_LOWEST_M;
 
 /// Whether a piece of land is outside the picture.
 ///
@@ -72,7 +72,7 @@ static bool can_be_seen(const WSModPatchView* view, const WSModViewSides* sides,
     return !view->hidden(view->scene, world_min, world_max);
 }
 
-/// How far apart, in metres, two patches have to be for their order to matter, and how many such steps there are to the
+/// How far apart, in meters, two patches have to be for their order to matter, and how many such steps there are to the
 /// furthest one: its distance is from the camera, which can be a little behind the player.
 static constexpr float STEP_M = 64.0f;
 #define STEPS 48

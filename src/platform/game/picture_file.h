@@ -22,7 +22,7 @@
 ///
 /// @param file    The file.
 /// @param side    How many pixels the copy has in each direction.
-/// @param pixels  Receives it: red, green, blue and the last channel, side * side * 4 bytes. Not changed otherwise.
+/// @param pixels  Receives it: red, green, blue, and the last channel, side * side * 4 bytes. Not changed otherwise.
 /// @return False if there is no file, or it is no such picture, or broken.
 [[nodiscard]] bool wsmod_picture_file_read(const WSModGameFile* file, uint32_t side, uint8_t* pixels);
 

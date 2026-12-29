@@ -14,11 +14,11 @@
 
 cbuffer Patches : register(b10) {
     float4 inner; // the square drawn finer: its corners, relative to the middle
-    // xy: a patch's corner, relative to the middle; z: its side in metres; w: 1 in that square
+    // xy: a patch's corner, relative to the middle; z: its side in meters; w: 1 in that square
     float4 patches[WSMOD_MOST_PATCHES];
 };
 
-Texture2D<float4> sea_distance : register(t19); // x: how far along the view the game's sea is, in metres
+Texture2D<float4> sea_distance : register(t19); // x: how far along the view the game's sea is, in meters
 Texture2D<float> heights : register(t20); // land_ground's, in its order
 Texture2D<uint4> cells : register(t21);
 Texture2D<float4> cell_shares : register(t22);
@@ -30,7 +30,7 @@ static const float SQUARE_M = WSMOD_SQUARE_M;
 static const float SQUARE_CELLS = WSMOD_LAND_CELLS;
 static const float CELL_PIXELS = WSMOD_LAND_PIXELS / WSMOD_LAND_CELLS;
 static const float HEIGHT_M = WSMOD_SQUARE_M / WSMOD_LAND_HEIGHTS; // how far one height is from the next
-static const float HEIGHTS_M = 65535.0 / WSMOD_HEIGHTS_A_METRE; // from a height's number to metres
+static const float HEIGHTS_M = 65535.0 / WSMOD_HEIGHTS_A_METER; // from a height's number to meters
 static const float LEAST_SHARE = 0.02; // of less nothing is seen
 static const uint PATCH_STEPS = WSMOD_PATCH_STEPS;
 static const float LEAST_OPACITY = 0.002;
@@ -38,13 +38,13 @@ static const float2 ON_GROUND_M = float2(1, 3); // up to the first a thing is gr
 static const float NO_SEA_M = 60000; // what the picture of its distance has where there is none is more
 static const float2 INSIDE_M = float2(1, 3); // so far behind the land's surface it starts to be inside, and is
 
-// The height of the land, in metres above some level. The number for a place is in the middle of its pixel.
+// The height of the land, in meters above some level. The number for a place is in the middle of its pixel.
 float height(float2 at, float level) {
     const float2 place = (at / SQUARE_M + WSMOD_MIDDLE_SQUARE) / SQUARES;
     return heights.SampleLevel(wrapped_smooth, place + 0.5 * HEIGHT_M / (SQUARES * SQUARE_M), level) * HEIGHTS_M;
 }
 
-// The way the land faces, over `wide` metres.
+// The way the land faces, over `wide` meters.
 float3 facing(float2 at, float wide) {
     const float level = log2(wide / HEIGHT_M);
     const float2 east = float2(wide, 0);
@@ -53,13 +53,13 @@ float3 facing(float2 at, float wide) {
                             height(at - south, level) - height(at + south, level)));
 }
 
-// A ground texture's colour at a place on it, in metres.
+// A ground texture's color at a place on it, in meters.
 float3 layer(uint slot, float2 at, float2 across, float2 down) {
-    const float metres = max(layers.Load(int4(0, 0, slot, 0)).a * 255, 1);
-    return layers.SampleGrad(wrapped, float3(at / metres, slot), across / metres, down / metres).rgb;
+    const float meters = max(layers.Load(int4(0, 0, slot, 0)).a * 255, 1);
+    return layers.SampleGrad(wrapped, float3(at / meters, slot), across / meters, down / meters).rgb;
 }
 
-// The ground's colour, mixed as the game mixes it close by. On steep land its textures are seen from the side: from
+// The ground's color, mixed as the game mixes it close by. On steep land its textures are seen from the side: from
 // above they would be drawn out down the slope.
 //
 // across, down  How far apart in the world two pixels are, side by side and one below the other.
@@ -124,7 +124,7 @@ float4 ground(float2 at, float up, float3 n, float wide, float3 across, float3 d
 // place         Where it is, relative to the middle.
 // across, down  As for ground.
 //
-// Returns its colour; no opacity where there is no ground, or none to be drawn. In front of the sea it does not go over
+// Returns its color; no opacity where there is no ground, or none to be drawn. In front of the sea it does not go over
 // into the sky: that is not what is behind it.
 float4 land(float4 position, float3 place, float3 across, float3 down) {
     const float2 way = place.xz;
@@ -175,7 +175,7 @@ LandPixel land_vs(uint id : SV_VertexID, uint patch_number : SV_InstanceID) {
     }
     const float4 place = float4(way.x, up, way.y, 1);
     LandPixel result;
-    // the depth from the metres along the view, as the detailed world's: to_clip's own row for it is rounded too much
+    // the depth from the meters along the view, as the detailed world's: to_clip's own row for it is rounded too much
     const float along = dot(to_clip[3], place);
     result.position = float4(dot(to_clip[0], place), dot(to_clip[1], place), along * view.z + view.w, along);
     result.place = place.xyz;
@@ -189,17 +189,17 @@ LandPixel land_vs(uint id : SV_VertexID, uint patch_number : SV_InstanceID) {
 // depth  Its depth there, less than 1.
 float3 place_of(float2 position, float depth) {
     const float2 clip_place = position * screen.xy * float2(2, -2) + float2(-1, 1);
-    const float along = metres_along(depth);
+    const float along = meters_along(depth);
     return eye.xyz + along * (axes[0].xyz * clip_place.x * view.x + axes[1].xyz * clip_place.y * view.y +
         axes[2].xyz);
 }
 
 // How much of the land there is over what the detailed world has at a pixel. Only the ground, and what is inside it,
 // goes over into the far land: a tree half gone is a ghost, and the game fades what stands on the ground out by itself,
-// over the last few metres.
+// over the last few meters.
 //
 // depth  The detailed world's there, less than 1.
-// along  How far along the view the land is, in metres.
+// along  How far along the view the land is, in meters.
 float over_world(float2 position, float depth, float along) {
     const float3 way = place_of(position, depth);
     const float fading = smoothstep(screen.z, screen.w, length(way.xz));
@@ -212,7 +212,7 @@ float over_world(float2 position, float depth, float along) {
     const float on_ground = 1 - smoothstep(ON_GROUND_M.x, ON_GROUND_M.y, off_ground);
     // a large thing is drawn when its nearest edge is in reach, the ground around the rest of it is not: a fortress in
     // a mountain showed through it
-    const float inside = smoothstep(INSIDE_M.x, INSIDE_M.y, metres_along(depth) - along);
+    const float inside = smoothstep(INSIDE_M.x, INSIDE_M.y, meters_along(depth) - along);
     return fading * max(on_ground, inside);
 }
 
@@ -221,7 +221,7 @@ float4 land_ps(LandPixel pixel) : SV_Target {
     const float3 across = ddx(pixel.place);
     const float3 down = ddy(pixel.place);
     const float depth = world_depth.Load(int3(pixel.position.xy, 0));
-    const float share = depth < 1 ? over_world(pixel.position.xy, depth, metres_along(pixel.position.z)) : 1;
+    const float share = depth < 1 ? over_world(pixel.position.xy, depth, meters_along(pixel.position.z)) : 1;
     [branch] if (share < LEAST_OPACITY) {
         discard;
         return 0;

@@ -90,7 +90,7 @@ still at the last one: `turn` counts the kinds that had it, and what was begun f
 ## Making a simple shape
 
 `simple_shape` draws pairs of points together, those first that change the surface least, until few enough triangles
-are left. The textures become a colour of each point.
+are left. The textures become a color of each point.
 
 - It is tried first without the textures. A model that is not as high or wide any more, or has less than 65% of its
   surface left, as a walkway of boards does, gets the finer form whatever its size. If that does not do either, as with
@@ -99,7 +99,7 @@ are left. The textures become a colour of each point.
 
 ## Each frame
 
-`stand_in` chooses, first by blocks: those that are too far, outside the picture or hidden (`game/scene_view`, which
+`stand_in` chooses, first by blocks: those that are too far, outside the picture, or hidden (`game/scene_view`, which
 `occlusion_cull` answers) are left out. Then one by one: an object is drawn if it is in the picture, not too small to be
 missed (nearer than 275 of its radii), not past the end of what is seen (1900 m), and as far as the game does not draw
 it itself (`game/object_solid`), so that one goes as the other comes. The game draws nothing of a square of 32 m before
@@ -114,7 +114,7 @@ building would be there.
 
 A tower or a spire, over 300 m high and half as high again as wide, is a landmark. It is seen up to 2250 m away, as far
 as the squares around are sure to be there, and the haze hides at most 80% of it: with all of it hidden it was a flat
-patch that did not have the colour of the sky behind it. Cliffs and crater walls look and end as the land they stand in.
+patch that did not have the color of the sky behind it. Cliffs and crater walls look and end as the land they stand in.
 
 `stand_in_drawing` draws them on the land (`game/far_view`), in two draws: all simple shapes as they lie, then all
 pictures, upright and facing the camera, tested against the land's depth and the world's. Those that are coming or going

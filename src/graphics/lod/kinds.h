@@ -46,9 +46,9 @@ void wsmod_kinds_rest();
 
 /// Call once a frame on the thread that renders, between the game's passes: puts kinds on the graphics card.
 ///
-/// @param pixels_a_metre  How many pixels high a metre is at the view distance, by which it is chosen how fine
+/// @param pixels_a_meter  How many pixels high a meter is at the view distance, by which it is chosen how fine
 ///                        stand-ins are that are read from now on; 0: not known, as before.
-void wsmod_kinds_frame(float pixels_a_metre);
+void wsmod_kinds_frame(float pixels_a_meter);
 
 /// Call to learn whether there are kinds of objects around that are still to come.
 ///

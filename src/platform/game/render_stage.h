@@ -14,7 +14,7 @@
 
 /// The steps features act at.
 typedef enum {
-    /// The opaque world is in the G-buffer; next are the sky, the far land, the lights and what is see-through.
+    /// The opaque world is in the G-buffer; next are the sky, the far land, the lights, and what is see-through.
     WSMOD_STAGE_SOLID_DRAWN,
     /// The opaque world is lit and all its haze is over it: that of each area with a light of its own, then the
     /// outdoors'. Next are the plants.
@@ -29,7 +29,7 @@ typedef void WSModStageReached();
 ///
 /// @param step     The step.
 /// @param reached  The function to run.
-/// @return False if the game's code is not known, the hook cannot be installed or there are too many functions. The
+/// @return False if the game's code is not known, the hook cannot be installed, or there are too many functions. The
 ///         reason is in the log; the game is untouched.
 [[nodiscard]] bool wsmod_render_stage_watch(WSModStageStep step, WSModStageReached* reached);
 

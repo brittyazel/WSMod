@@ -165,7 +165,7 @@ static void set_bare(const bool has) {
     }
 }
 
-/// Makes our square: with the waves, the pictures and the record of g_from, and nothing that stands on it; always in
+/// Makes our square: with the waves, the pictures, and the record of g_from, and nothing that stands on it; always in
 /// view by its box, and never seen, as it lies further away than the camera sees.
 ///
 /// @param scene   The scene.
@@ -214,7 +214,7 @@ void wsmod_sea_squares_add() {
     set_bare(false);
 }
 
-/// The other way round.
+/// The other way around.
 void wsmod_sea_squares_take_back() {
     set_bare(true);
     wsmod_set_pointer_at(g_end, nullptr);

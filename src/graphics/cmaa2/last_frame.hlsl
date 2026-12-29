@@ -8,9 +8,9 @@
 cbuffer Mix : register(b0) { // laid out as Constants (last_frame.c)
     float4 rows[3]; // from a place on the screen now to that in the last frame (view_motion.h)
     float2 size; // in pixels
-    float2 depth_of; // a depth is the first plus the second over the metres along the view
+    float2 depth_of; // a depth is the first plus the second over the meters along the view
     float follows; // 1: the last frame is of use
-    float nearness_of_far; // 1 / the metres that what has no depth is taken to be away
+    float nearness_of_far; // 1 / the meters that what has no depth is taken to be away
 };
 
 Texture2D<float4> picture : register(t0);
@@ -22,7 +22,7 @@ static const int2 AROUND[4] = {int2(0, -1), int2(-1, 0), int2(1, 0), int2(0, 1)}
 static const int2 CORNERS[4] = {int2(-1, -1), int2(1, -1), int2(-1, 1), int2(1, 1)};
 static const float KEPT = 0.5; // how much of the last frame is mixed in: more of it is little calmer, and blurs
 // Far away whole things are smaller than a pixel. They are gone from one frame and there in the next, so more is kept,
-// and what is kept may be a little off the colours around: held to those, what is gone now was forgotten at once. Not
+// and what is kept may be a little off the colors around: held to those, what is gone now was forgotten at once. Not
 // where something near was: that is no far thing which flickers, and left ghosts of the player's character behind it.
 static const float KEPT_FAR = 0.65;
 static const float SLACK_FAR = 0.08;
@@ -58,7 +58,7 @@ float3 last_at(float2 at) {
     return sum;
 }
 
-// How much two colours differ.
+// How much two colors differ.
 float apart(float3 a, float3 b) {
     const float3 off = abs(a - b);
     return off.r + off.g + off.b;

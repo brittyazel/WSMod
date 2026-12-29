@@ -1,9 +1,9 @@
-// parallel_draws - the draws of the terrain, of the scene's models and buildings and of the shadow map, recorded on
+// parallel_draws - the draws of the terrain, of the scene's models and buildings, and of the shadow map, recorded on
 // several threads into D3D11 command lists and played back
 //
 // The game issues every draw on its main thread, through one renderer object, onto the immediate context, and that
 // thread is what limits the frame rate. D3D11 lets draws be recorded on other threads into deferred contexts and
-// played back on the immediate one. How it works, which draws are recorded and what each file does:
+// played back on the immediate one. How it works, which draws are recorded, and what each file does:
 // docs/performance/parallel-draws.md. On by default (experimental); the file wsmod\parallel_draws_off turns it off
 // while the game runs.
 //

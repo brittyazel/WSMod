@@ -1,7 +1,7 @@
 // test_distance_render.c - tests of when `distance_render` changes the distance: in the world, not switched off, on the
 // first device, and on a graphics card with room for it and for `lod`
 //
-// A Windows program, run under Wine by run_wine_test.sh. Its own parts, the map's squares and the game are stood in for.
+// A Windows program, run under Wine by run_wine_test.sh. Its own parts, the map's squares, and the game are stood in for.
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -21,7 +21,7 @@
 #include "platform/game/world.h"
 #include "platform/log.h"
 
-static const uint8_t WORLD = 0; ///< Stands for the scene, the player and the device.
+static const uint8_t WORLD = 0; ///< Stands for the scene, the player, and the device.
 static const WSModD3D11Listener* g_listener;
 static WSModStillLoading* g_still_loading;
 static unsigned g_hurries; ///< How often the squares were to be read faster.

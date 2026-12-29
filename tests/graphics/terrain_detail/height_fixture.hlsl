@@ -1,13 +1,13 @@
 // height_fixture.hlsl - the source of HEIGHT_FIXTURE in land_fixture.h (see there)
 // a stand-in for the LandPS variants that move the ground's coordinates by its height: each layer's normal map (t4/t5)
-// is read once for its height alone (x), then again, with its colour (t0/t1), at the moved coordinates
+// is read once for its height alone (x), then again, with its color (t0/t1), at the moved coordinates
 Texture2D c0 : register(t0); Texture2D c1 : register(t1);
 Texture2D n0 : register(t4); Texture2D n1 : register(t5);
 SamplerState s0 : register(s0); SamplerState s1 : register(s1);
 SamplerState s4 : register(s4); SamplerState s5 : register(s5);
 cbuffer layers : register(b1) { float4 layer[2]; };
 struct Out { float4 a : SV_Target0; float4 b : SV_Target1; float4 c : SV_Target2; float4 d : SV_Target3; };
-/// Moves both layers' coordinates by the sum of their heights, then blends their colour reads and their normal reads.
+/// Moves both layers' coordinates by the sum of their heights, then blends their color reads and their normal reads.
 ///
 /// @param pos     The pixel's position (unused).
 /// @param normal  The surface normal: the third output's xyz.

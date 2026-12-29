@@ -1,9 +1,9 @@
 // sky_suns - the suns in the sky made to shine, and which skies are a painted picture
 //
-// A sky's sun is a model of its own, like its stars, moons and clouds (build 16042). The game works out where each
-// stands and what colour it has for the time of day (FUN_1407d3560), and draws them into the light: a colour of 1 at
-// most, made for a picture that cut off there, so that by day the sun is hardly brighter than the sky round it. Here
-// its colour is multiplied once the game has set it: with light kept above white the bloom makes it shine. Suns are
+// A sky's sun is a model of its own, like its stars, moons, and clouds (build 16042). The game works out where each
+// stands and what color it has for the time of day (FUN_1407d3560), and draws them into the light: a color of 1 at
+// most, made for a picture that cut off there, so that by day the sun is hardly brighter than the sky around it. Here
+// its color is multiplied once the game has set it: with light kept above white the bloom makes it shine. Suns are
 // told by their files' names (game/sky_things); some skies have three.
 //
 // SPDX-License-Identifier: MIT

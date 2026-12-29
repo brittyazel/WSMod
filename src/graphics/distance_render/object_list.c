@@ -30,7 +30,7 @@ typedef void ListSquares(uint8_t* scene);
 static constexpr uint32_t LIST_SQUARES_RVA = 0x359e70;
 #define LIST_SQUARES "40 57 41 54 41 56 48 81 EC 90 00 00 00 48 8D B9 20 09 00 00"
 
-/// Where FUN_1403640d0 begins to work out how solid a thing is, with the thing in rbx, the scene in rdi and the stack
+/// Where FUN_1403640d0 begins to work out how solid a thing is, with the thing in rbx, the scene in rdi, and the stack
 /// aligned: `ucomiss xmm10, [rdi + 0x52c]; je`, where it looks whether sizes count...
 static constexpr uint32_t SOLIDITY_RVA = 0x36462f;
 #define SOLIDITY "44 0F 2E 97 2C 05 00 00 0F 84 92 00 00 00"
@@ -39,7 +39,7 @@ static constexpr uint32_t SOLIDITY_RVA = 0x36462f;
 static constexpr uint32_t SOLID_RVA = 0x364720;
 #define SOLID "F3 0F 5F DA 41 0F 2F DA 76 38 48 8B 4B 30"
 
-/// What a scene has where: the view distance; which kind of view is drawn (1: the camera's); how large a metre is on
+/// What a scene has where: the view distance; which kind of view is drawn (1: the camera's); how large a meter is on
 /// the screen; and whether sizes there count (0: no, the shadow map's view).
 static constexpr size_t SCENE_VIEW_DISTANCE = 0x88;
 static constexpr size_t SCENE_VIEW = 0x1818;
@@ -52,7 +52,7 @@ static constexpr size_t SCENE_HIDDEN_BY_GROUND = 0x354;
 /// Its first square that is not finished: not all that stands on it is loaded.
 static constexpr size_t SCENE_LATE_SQUARES = 0x8f8;
 
-/// A square: its box; what a thing's top must reach to be seen over the ground (the least, and how much a metre above
+/// A square: its box; what a thing's top must reach to be seen over the ground (the least, and how much a meter above
 /// and below the camera counts); where the list has the link to it; and where the list of those not finished has the
 /// link to it (nullptr: it is finished), and its link to the next.
 static constexpr size_t SQUARE_MIN = 0x100;
@@ -69,7 +69,7 @@ static constexpr size_t SQUARE_NEXT_LATE = 0x5c0;
 static constexpr size_t THING_SOLID = 0x70;
 static constexpr size_t THING_SOLID_TOO = 0x78;
 static constexpr size_t THING_TOP = 0x284;
-static constexpr size_t THING_CENTRE = 0x290;
+static constexpr size_t THING_CENTER = 0x290;
 static constexpr size_t THING_RADIUS = 0x2a0;
 static constexpr size_t THING_MIN = 0x2b0;
 static constexpr size_t THING_MAX = 0x2c0;
@@ -120,7 +120,7 @@ typedef struct {
     const uint8_t* thing;
     uint64_t loaded; ///< The first column and row that were loaded: with others there may be more around it.
     uint32_t used; ///< The frame it was last asked for in.
-    float centre[3];
+    float center[3];
     float radius;
     WSModBody whole;
 } KnownThing;
@@ -190,7 +190,7 @@ static int32_t count_at(const uint8_t* object, const size_t at) {
 static void read_body(const uint8_t* thing, WSModBody* body) {
     memcpy(body->min, thing + THING_MIN, sizeof body->min);
     memcpy(body->max, thing + THING_MAX, sizeof body->max);
-    memcpy(body->centre, thing + THING_CENTRE, sizeof body->centre);
+    memcpy(body->center, thing + THING_CENTER, sizeof body->center);
     body->radius = number_at(thing, THING_RADIUS);
 }
 
@@ -279,9 +279,9 @@ static const WSModBody* find_whole(const uint8_t* scene, const uint8_t* thing, c
     uint64_t loaded;
     memcpy(&loaded, scene + WSMOD_SCENE_LOADED, sizeof loaded);
     KnownThing* known = find_known(thing);
-    const float x = known->centre[0] - body->centre[0];
-    const float y = known->centre[1] - body->centre[1];
-    const float z = known->centre[2] - body->centre[2];
+    const float x = known->center[0] - body->center[0];
+    const float y = known->center[1] - body->center[1];
+    const float z = known->center[2] - body->center[2];
     const bool same = known->thing == thing && known->radius == body->radius &&
                       x * x + y * y + z * z < SAME_PLACE_M * SAME_PLACE_M;
     if ((!same || known->loaded != loaded) && g_looked_up < MOST_LOOKED_UP) {
@@ -289,7 +289,7 @@ static const WSModBody* find_whole(const uint8_t* scene, const uint8_t* thing, c
         look_up(scene, thing, body, &known->whole);
         known->thing = thing;
         known->loaded = loaded;
-        memcpy(known->centre, body->centre, sizeof known->centre);
+        memcpy(known->center, body->center, sizeof known->center);
         known->radius = body->radius;
     }
     else if (!same) {

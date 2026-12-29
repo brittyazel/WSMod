@@ -1,6 +1,6 @@
-// assao.c - ASSAO's textures, constants and passes (see assao.h)
+// assao.c - ASSAO's textures, constants, and passes (see assao.h)
 //
-// The order of the passes, the samples' turns and the settings' meaning are from Intel's ASSAODX11.cpp
+// The order of the passes, the samples' turns, and the settings' meaning are from Intel's ASSAODX11.cpp
 // (https://github.com/GameTechDev/ASSAO, MIT, Copyright (c) 2016, Intel Corporation; see THIRD_PARTY_NOTICES.txt).
 //
 // SPDX-License-Identifier: MIT
@@ -28,14 +28,14 @@ static constexpr DXGI_FORMAT DISTANCES = DXGI_FORMAT_R32_FLOAT;
 /// How often each picture is averaged with the texels beside.
 static constexpr UINT BLURS = 2;
 
-// Chosen on a scene of our own and in the game (2026-12-22), with a radius of 0.6 m. ASSAO's own are 1.2 m, 4.3, 1.5
-// and 0.5 (detail): a wide radius stood a dark cloud round a character's feet, and left shrubs flat. The most that is
+// Chosen on a scene of our own and in the game (2026-12-22), with a radius of 0.6 m. ASSAO's own are 1.2 m, 4.3, 1.5,
+// and 0.5 (detail): a wide radius stood a dark cloud around a character's feet, and left shrubs flat. The most that is
 // taken keeps where one layer of a tree's leaves hangs over another from turning black.
 static constexpr float STRENGTH = 5.5f;
 static constexpr float POWER = 1.7f;
 static constexpr float MOST = 0.6f; // the most of the light that is taken, before the power
 // for grass and shrubs: light comes through leaves; and with the radius of the rest whole blades of grass, shorter than
-// that, were as dark as their foot. (With 5.5, 1.1 and 0.45 a field of short grass looked flat.)
+// that, were as dark as their foot. (With 5.5, 1.1, and 0.45 a field of short grass looked flat.)
 static constexpr float RADIUS_PLANTS_M = 0.35f;
 static constexpr float STRENGTH_PLANTS = 11.0f;
 static constexpr float POWER_PLANTS = 1.5f;
@@ -45,7 +45,7 @@ static constexpr float HORIZON = 0.06f;
 // degrees) is taken for such a fold. More of it needs so much strength that a few samples decide, which looks grainy.
 static constexpr float HORIZON_PLANTS = 0.35f;
 // A step in distance is an edge, over which nothing is averaged, from this share of the distance: 40 cm at 10 m. Blades
-// of grass are a few centimetres apart, and ran into each other.
+// of grass are a few centimeters apart, and ran into each other.
 static constexpr float EDGE = 0.04f;
 static constexpr float EDGE_PLANTS = 0.007f;
 static constexpr float DETAIL = 1.5f;
@@ -56,7 +56,7 @@ static constexpr float FADE_FROM_M = WSMOD_ASSAO_FADE_TO_M * 0.5f;
 // second:
 static constexpr float LOOSE_FROM_M = 12.0f;
 static constexpr float LOOSE_TO_M = 35.0f;
-// how rough the distances around a point may be, in metres, and how rough where nothing is taken
+// how rough the distances around a point may be, in meters, and how rough where nothing is taken
 static constexpr float LOOSE_LEAST_M = 0.03f;
 static constexpr float LOOSE_MOST_M = 0.12f;
 

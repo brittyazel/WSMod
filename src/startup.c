@@ -79,7 +79,7 @@ static void run_features(const WSModFeature* const* features, size_t count) {
 }
 
 /// Loads settings.ini and diagnostics.ini, then runs the features in src/features/, then those in src/fixes/,
-/// src/performance/ and src/graphics/.
+/// src/performance/, and src/graphics/.
 static void apply_features() {
     // the groups of a new settings.ini, in the order they are written: the settings players change most first; the
     // diagnostics go into diagnostics.ini
@@ -102,7 +102,7 @@ static void apply_features() {
     run_features(features, count);
 }
 
-/// Runs in place of the game's entry point, sets DXVK up, applies the features and loads the mods, then continues
+/// Runs in place of the game's entry point, sets DXVK up, applies the features, and loads the mods, then continues
 /// into the real entry point.
 ///
 /// @return Whatever the real entry point returns.
@@ -120,7 +120,7 @@ static uint32_t entry_detour() {
     return result;
 }
 
-/// Checks the host exe's name, starts the hook engine and hooks the exe's entry point, so the real work runs
+/// Checks the host exe's name, starts the hook engine, and hooks the exe's entry point, so the real work runs
 /// later, from entry_detour.
 void wsmod_startup_install() {
     char name[WSMOD_MAX_PATH];

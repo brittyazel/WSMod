@@ -103,7 +103,7 @@ static bool is_beside(void* context, [[maybe_unused]] uint8_t* character, const 
 ///
 /// @param scene  The world's scene, drawing for the camera.
 static void leave_out_beside(uint8_t* scene) {
-    float place_to_clip[4][4]; // a column for each of x, y, z and w; the sides want a row
+    float place_to_clip[4][4]; // a column for each of x, y, z, and w; the sides want a row
     float to_clip[4][4];
     memcpy(place_to_clip, scene + WSMOD_SCENE_TO_CLIP, sizeof place_to_clip);
     for (int row = 0; row < 4; row++) {

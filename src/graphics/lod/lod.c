@@ -28,13 +28,13 @@
 #include <string.h>
 
 #define DESCRIPTION \
-    "# Trees, plants, rocks, buildings and large props stand on the land behind the view distance too, as simple\n" \
+    "# Trees, plants, rocks, buildings, and large props stand on the land behind the view distance too, as simple\n" \
     "# stand-ins that are made from the game's own files while a world loads. Only with distance_render on: the two\n" \
     "# look best together\n"
 
 #define OFF_SWITCH_PATH "wsmod\\lod_off"
 
-/// The game's settings for how far it is seen, in metres, and for the height of what is seen, in degrees.
+/// The game's settings for how far it is seen, in meters, and for the height of what is seen, in degrees.
 static constexpr uint32_t VIEW_DISTANCE_RVA = 0xc46410;
 static constexpr uint32_t FIELD_OF_VIEW_RVA = 0xc4de90;
 
@@ -43,12 +43,12 @@ static const WSModGameSetting* g_field_of_view;
 static WSModFileSwitch g_off_switch;
 static bool g_can_draw; ///< All is there to draw with.
 
-/// The stand-ins are made anew if a metre is so much higher or lower at the view distance than they were made for, as a
+/// The stand-ins are made anew if a meter is so much higher or lower at the view distance than they were made for, as a
 /// share, for so long: not while the player is still moving the slider.
 static constexpr float ANOTHER_SIZE = 0.1f;
 static constexpr uint64_t STAYS_MS = 1000;
 
-/// How far away the last ones are, in metres, by the middle of each: most of the land is still there under them. It
+/// How far away the last ones are, in meters, by the middle of each: most of the land is still there under them. It
 /// fades into the sky from 1800 to 2048 m (far_view.hlsl), and an object that did the same would be a ghost for as long
 /// as the player stands there.
 static constexpr float FURTHEST_M = 1900.0f;
@@ -88,12 +88,12 @@ static void draw(const WSModFarView* land) {
     wsmod_stand_in_draw(land, &drawn);
 }
 
-/// How many pixels high a metre is at the view distance: there the stand-ins take over. By the player's settings: what
+/// How many pixels high a meter is at the view distance: there the stand-ins take over. By the player's settings: what
 /// a scene has of them is not there while a world loads, when most stand-ins are made.
 ///
 /// @param swap_chain  The game's.
 /// @return So many, or 0 if that is not known.
-static float pixels_a_metre(IDXGISwapChain* swap_chain) {
+static float pixels_a_meter(IDXGISwapChain* swap_chain) {
     constexpr float half_a_degree = 0.00872664626f; // in radians
     const float view_m = wsmod_game_setting_number(g_view_distance);
     const float half_field = wsmod_game_setting_number(g_field_of_view) * half_a_degree;
@@ -105,9 +105,9 @@ static float pixels_a_metre(IDXGISwapChain* swap_chain) {
     return (float)desc.BufferDesc.Height / 2.0f / (tanf(half_field) * view_m);
 }
 
-/// Has the stand-ins made anew when they were made for another view distance, field of view or screen.
+/// Has the stand-ins made anew when they were made for another view distance, field of view, or screen.
 ///
-/// @param now     How many pixels high a metre is at the view distance now; 0: that is not known.
+/// @param now     How many pixels high a meter is at the view distance now; 0: that is not known.
 /// @param now_ms  The time.
 static void follow_settings(const float now, const uint64_t now_ms) {
     static uint32_t map; // which they were made for...
@@ -128,7 +128,7 @@ static void follow_settings(const float now, const uint64_t now_ms) {
     }
     const float share = now / made_for - 1.0f;
     if ((share > ANOTHER_SIZE || share < -ANOTHER_SIZE) && now_ms - since_ms >= STAYS_MS) {
-        wsmod_log("lod: a metre is %.2f pixels high at the view distance now, not %.2f: the stand-ins are made anew",
+        wsmod_log("lod: a meter is %.2f pixels high at the view distance now, not %.2f: the stand-ins are made anew",
                   (double)now, (double)made_for);
         made_for = now;
         wsmod_stand_ins_make_anew();
@@ -143,7 +143,7 @@ static void before_present(IDXGISwapChain* swap_chain) {
         wsmod_log("lod: %s", g_off_switch.on ? "off (" OFF_SWITCH_PATH " is there)" : "back on");
     }
     if (g_can_draw) {
-        const float pixels = pixels_a_metre(swap_chain);
+        const float pixels = pixels_a_meter(swap_chain);
         wsmod_kinds_frame(pixels);
         follow_settings(pixels, GetTickCount64());
     }

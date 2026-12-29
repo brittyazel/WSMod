@@ -58,7 +58,7 @@ void wsmod_shadow_cost_end(ID3D11DeviceContext* c, const int slot) {
     wsmod_gpu_timer_end(g_timer, c, slot);
 }
 
-/// wsmod_gpu_timer_collect's callback for a timing the GPU has finished: added to its kind's total, longest and count.
+/// wsmod_gpu_timer_collect's callback for a timing the GPU has finished: added to its kind's total, longest, and count.
 ///
 /// @param slot  The timer's slot, whose kind wsmod_shadow_cost_begin noted.
 /// @param ms    How long it took, in milliseconds.

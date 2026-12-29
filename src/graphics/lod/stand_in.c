@@ -19,12 +19,12 @@ static constexpr float SEEN_RADII = 275.0f;
 /// What is smaller than this is never seen as far away as the end of all is: it goes by its size, not with others.
 static constexpr float LEAST_PART_RADIUS_M = 6.0f;
 
-/// What is so high, in metres, and so much higher than wide is a landmark: a tower or a spire. Cliffs, the walls of
-/// craters and mountains of ice are wider: they are to look as the land they stand in.
+/// What is so high, in meters, and so much higher than wide is a landmark: a tower or a spire. Cliffs, the walls of
+/// craters, and mountains of ice are wider: they are to look as the land they stand in.
 static constexpr float LANDMARK_HIGH_M = 300.0f;
 static constexpr float LANDMARK_HIGHER = 1.5f;
 /// The haze hides so much of a landmark at most: all of it hidden it was a flat patch, darker than the sky, as the
-/// haze's colour is not quite that of the sky that is seen behind it.
+/// haze's color is not quite that of the sky that is seen behind it.
 static constexpr float LANDMARK_HAZE = 0.8f;
 
 /// How far a simple shape's surface can be from its model's, as a share of its radius.
@@ -71,17 +71,17 @@ WSModStandIn wsmod_stand_in_at(const WSModModelPlace* place, const WSModModelRea
     float middle[3]; // of the upright cylinder around the model
     for (size_t c = 0; c < 3; c++) {
         middle[c] = place->at[c] + place->scale * up * turned[1][c];
-        float centre = place->at[c];
+        float center = place->at[c];
         float reaches = 0.0f;
         for (size_t i = 0; i < 3; i++) {
-            centre += place->scale * (reach->max[i] + reach->min[i]) / 2.0f * turned[i][c];
+            center += place->scale * (reach->max[i] + reach->min[i]) / 2.0f * turned[i][c];
             reaches += place->scale * (reach->max[i] - reach->min[i]) / 2.0f * fabsf(turned[i][c]);
         }
-        object.body.centre[c] = centre;
-        object.body.min[c] = centre - reaches;
-        object.body.max[c] = centre + reaches;
+        object.body.center[c] = center;
+        object.body.min[c] = center - reaches;
+        object.body.max[c] = center + reaches;
     }
-    memcpy(object.whole, object.body.centre, sizeof object.whole);
+    memcpy(object.whole, object.body.center, sizeof object.whole);
     object.body.radius = wsmod_stand_in_radius(reach, place->scale);
     object.height = place->scale * 2.0f * half_height;
     object.half = place->scale * reach->wide;
@@ -179,7 +179,7 @@ static float opacity_of(const WSModStandInView* view, const WSModStandIn* object
     const float eye[3] = {
             view->eye[0] + view->middle[0], view->eye[1] + view->middle[1], view->eye[2] + view->middle[2],
         };
-    const float by_size = share_by(object->body.centre, eye, views->before.eye, views->moved,
+    const float by_size = share_by(object->body.center, eye, views->before.eye, views->moved,
                                    object->body.radius * SEEN_RADII);
     if (by_size <= 0.0f) {
         return 0.0f;
@@ -284,12 +284,12 @@ void wsmod_choose_stand_ins(const WSModStandInView* view, const WSModStandIn* ob
                             WSModStandInsDrawn* drawn) {
     for (size_t i = 0; i < count; i++) {
         const WSModStandIn* object = &objects[i];
-        const float centre[3] = {
-                object->body.centre[0] - view->middle[0], object->body.centre[1] - view->middle[1],
-                object->body.centre[2] - view->middle[2],
+        const float center[3] = {
+                object->body.center[0] - view->middle[0], object->body.center[1] - view->middle[1],
+                object->body.center[2] - view->middle[2],
             };
         if (!view->ready[object->kind] ||
-            wsmod_view_sphere_outside(&view->sides, centre, object->body.radius)) {
+            wsmod_view_sphere_outside(&view->sides, center, object->body.radius)) {
             continue;
         }
         const float opacity = opacity_of(view, object);
@@ -316,7 +316,7 @@ static size_t block_of(const WSModStandIn* object) {
     // the world's middle is a corner of a square, so these count on from there
     return (size_t)((row & (WSMOD_BLOCKS_ACROSS - 1)) * WSMOD_BLOCKS_ACROSS + (column & (WSMOD_BLOCKS_ACROSS - 1)));
 }
-static_assert((WSMOD_BLOCKS_ACROSS & (WSMOD_BLOCKS_ACROSS - 1)) == 0, "the numbers above wrap round by bits");
+static_assert((WSMOD_BLOCKS_ACROSS & (WSMOD_BLOCKS_ACROSS - 1)) == 0, "the numbers above wrap around by bits");
 
 /// Compares two objects for qsort by their blocks.
 ///
@@ -360,7 +360,7 @@ static void find_wholes(WSModStandIn* objects, const size_t count) {
         while (part_of[whole] != whole) { // each is larger than the last
             whole = part_of[whole];
         }
-        memcpy(objects[large[i]].whole, objects[large[whole]].body.centre, sizeof objects[0].whole);
+        memcpy(objects[large[i]].whole, objects[large[whole]].body.center, sizeof objects[0].whole);
         objects[large[i]].landmark = objects[large[whole]].landmark;
     }
     free(large);

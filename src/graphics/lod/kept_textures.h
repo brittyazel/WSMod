@@ -14,7 +14,7 @@
 /// Call to read a texture, once wsmod_picture_file_known has returned true.
 ///
 /// @param name  Its file's name.
-/// @return Its pixels, WSMOD_MODEL_TEXTURE_SIDE each way and four bytes each, plain grey if it cannot be read; free
+/// @return Its pixels, WSMOD_MODEL_TEXTURE_SIDE each way and four bytes each, plain gray if it cannot be read; free
 ///         them. nullptr if there is no memory for them.
 [[nodiscard]] uint8_t* wsmod_kept_texture(const uint16_t* name);
 

@@ -23,7 +23,7 @@ typedef struct {
 } WSModInterval;
 
 /// Call each time there is something to count: the first call starts the interval. Once `period_ms` have passed since
-/// it began, the next call returns true, gives the time that passed in `elapsed_ms` and starts the next interval.
+/// it began, the next call returns true, gives the time that passed in `elapsed_ms`, and starts the next interval.
 ///
 /// @param interval    The interval.
 /// @param now_ms      The time now, in milliseconds (GetTickCount64, say).

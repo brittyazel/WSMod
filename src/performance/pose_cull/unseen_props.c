@@ -1,4 +1,4 @@
-// unseen_props.c - the test, the switch and the counts (see unseen_props.h)
+// unseen_props.c - the test, the switch, and the counts (see unseen_props.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.

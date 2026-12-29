@@ -1,9 +1,9 @@
-// orbit - where the sun and the moon stand at an hour, each on a circle round the world
+// orbit - where the sun and the moon stand at an hour, each on a circle around the world
 //
 // The game's own go up and come down again on one side, and share the sky for hours. Here the sun is up from 6 to 18,
 // from the west to the east, and the moon from 18 to 6, from the south to the north; each goes on under the ground for
-// the other half. As it is Nexus that turns, all that is far off goes round as the sun does, on its circle, but the
-// farther the slower, for depth; the moon and the rings go round Nexus, on circles of their own. The game's skies are
+// the other half. As it is Nexus that turns, all that is far off goes around as the sun does, on its circle, but the
+// farther the slower, for depth; the moon and the rings go around Nexus, on circles of their own. The game's skies are
 // light for 20 hours of the 24, so their hours are stretched to fit. Directions are unit vectors in the world: x to the
 // east, y up, z to the south. Pure C (host-testable).
 //
@@ -43,7 +43,7 @@ typedef enum {
 /// @param to      Receives the direction to it.
 void wsmod_orbit_stand(WSModOrbit orbit, float hour, float behind, float to[3]);
 
-/// Call to place a band that lies all round the viewer (Nexus's ring) along a circle and turn it with what is on that.
+/// Call to place a band that lies all around the viewer (Nexus's ring) along a circle and turn it with what is on that.
 ///
 /// @param orbit   The circle.
 /// @param hour    0 to 24.
@@ -52,7 +52,7 @@ void wsmod_orbit_stand(WSModOrbit orbit, float hour, float behind, float to[3]);
 /// @param matrix  Receives the model's matrix, a row for each of its axes and one for its place.
 void wsmod_orbit_band(WSModOrbit orbit, float hour, const float own[3], float width, float matrix[16]);
 
-/// Call to know how far the night has come, for what goes round more slowly than once a day: it is at the same place
+/// Call to know how far the night has come, for what goes around more slowly than once a day: it is at the same place
 /// each midnight, and starts anew at noon.
 ///
 /// @param hour  0 to 24.
@@ -72,7 +72,7 @@ void wsmod_orbit_far(float past_top, float size, float matrix[16]);
 /// @param to        Receives the direction.
 void wsmod_orbit_on_suns_circle(float past_top, float to[3]);
 
-/// Call to turn a dome of stars as the sun goes round.
+/// Call to turn a dome of stars as the sun goes around.
 ///
 /// @param angles   Its two in the sky's file, where the turn starts from.
 /// @param degrees  How far, from the west to the east.
@@ -91,12 +91,12 @@ void wsmod_orbit_dome(const float angles[2], float degrees, float matrix[16]);
 /// Call to turn a direction into the game's two angles.
 ///
 /// @param to      The direction.
-/// @param angles  Receives the height and the way round, in degrees: 0 the north, 90 the west.
+/// @param angles  Receives the height and the way around, in degrees: 0 the north, 90 the west.
 void wsmod_orbit_angles(const float to[3], float angles[2]);
 
 /// Call to turn the two angles into a direction.
 ///
-/// @param angles  The height and the way round, in degrees.
+/// @param angles  The height and the way around, in degrees.
 /// @param to      Receives the direction.
 void wsmod_orbit_direction(const float angles[2], float to[3]);
 

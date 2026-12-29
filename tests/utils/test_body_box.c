@@ -19,7 +19,7 @@ static bool same(const float a, const float b) {
     return fabsf(a - b) < 1e-3f;
 }
 
-/// A body off its model's middle, turned a quarter and made larger, with a margin that is not.
+/// A body off its model's middle, turned a quarter, and made larger, with a margin that is not.
 static void test_turned() {
     constexpr float min[3] = {-1.0f, 0.0f, -2.0f};
     constexpr float max[3] = {1.0f, 3.0f, 4.0f};

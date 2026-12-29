@@ -26,7 +26,7 @@
 // fixed: chosen in game (2026-12), no longer settings
 // every edge's softness; the filter's least radius (LEAST_RADIUS_TEXELS) decides: as sharp as the map allows
 #define FILTER_RADIUS_M 0.01f
-#define PENUMBRA_PER_M 0.005f // the radius grows by this a metre from what casts the shadow: about the sun's
+#define PENUMBRA_PER_M 0.005f // the radius grows by this a meter from what casts the shadow: about the sun's
 // the same two for the characters' shadows, from the character map, whose texels are fine enough for a crisp edge: as
 // soft as the sun's own (half a degree across), sharp at the feet
 #define CHARACTER_RADIUS_M 0.003f
@@ -66,7 +66,7 @@ static_assert(sizeof(FilterSettings) % 16 == 0, "FilterSettings is a constant bu
 static struct {
     bool made;
     bool broken;
-    WSModD3D11Fullscreen fullscreen; // the triangle, no-cull rasterizer and no-depth states the passes draw with
+    WSModD3D11Fullscreen fullscreen; // the triangle, no-cull rasterizer, and no-depth states the passes draw with
     ID3D11PixelShader* filter;
     ID3D11PixelShader* compose;
     ID3D11PixelShader* blocks;
@@ -99,7 +99,7 @@ static uint64_t g_worked_ms;
 static constexpr uint64_t WORKS_MS = 1000;
 static bool g_said_no_filter;
 
-/// Makes the filter's shaders, settings buffer and blend, rasterizer and depth states the first time.
+/// Makes the filter's shaders, settings buffer and blend, rasterizer, and depth states the first time.
 ///
 /// @return False if any of them failed, now or before (logged then).
 static bool make_objects() {
@@ -215,15 +215,15 @@ void wsmod_shadow_filter_frame_end() {
     g_res.shadow_fresh = false;
 }
 
-/// The pixel-shader slots the filter's passes bind their own objects in: b2, t10-t13 and s10. (The
+/// The pixel-shader slots the filter's passes bind their own objects in: b2, t10-t13, and s10. (The
 /// maps are compared with the game's own sampler, s9.)
 static const WSModD3D11PassSlots PASS_SLOTS = {
         .constants = {.first = 2, .count = 1}, .textures = {.first = 10, .count = 4},
         .samplers = {.first = 10, .count = 1},
     };
 
-/// The filter's passes, as needed: the shadow (from the lighting's own cb0, cb1, t2, t3 and t9, still bound), then that
-/// put into the G-buffer's copy. The pipeline's state is put back, but for t2, which is the game's.
+/// The filter's passes, as needed: the shadow (from the lighting's own cb0, cb1, t2, t3, and t9, still bound), then
+/// that put into the G-buffer's copy. The pipeline's state is put back, but for t2, which is the game's.
 ///
 /// @param c        The immediate context.
 /// @param maps     The maps of what is around the player.
@@ -322,7 +322,7 @@ bool wsmod_shadow_filter_draw(ID3D11DeviceContext* c, const WSModShadowFilterMap
         g_worked_ms = GetTickCount64();
         if (!g_said_filter) {
             g_said_filter = true;
-            wsmod_log("shadows: filtering the sun's shadows at %ux%u (radius %.0f cm, %.1f cm more a metre from what "
+            wsmod_log("shadows: filtering the sun's shadows at %ux%u (radius %.0f cm, %.1f cm more a meter from what "
                       "casts them, at most %.0f cm)", g_res.width, g_res.height,
                       (double)(FILTER_RADIUS_M * 100), (double)(PENUMBRA_PER_M * 100),
                       (double)(FILTER_MAX_RADIUS_M * 100));

@@ -196,7 +196,7 @@ static const WSModLightJobHost HOST = {
 typedef enum {
     WORK_HOLD, ///< keeps the job; the test reports it
     WORK_REPORT_AT_ONCE, ///< reports hr 0 inside its start
-    WORK_CANCELLED_WHILE_STARTING, ///< the job is cancelled inside its start, before the work has kept the job
+    WORK_CANCELED_WHILE_STARTING, ///< the job is canceled inside its start, before the work has kept the job
     WORK_DONE_AND_LET_GO_WHILE_STARTING, ///< reports, and the job's owner lets go, inside its start
 } WorkMode;
 
@@ -248,7 +248,7 @@ static uint64_t work_release(FakeWork* work) {
 /// @param work  The work.
 /// @param job   The job to report to.
 static void work_start(FakeWork* work, WSModLightJob* job) {
-    if (work->mode == WORK_CANCELLED_WHILE_STARTING) {
+    if (work->mode == WORK_CANCELED_WHILE_STARTING) {
         // as another thread's cancel could: the game's read would read its job before this start has kept it
         ((void (*)(WSModLightJob*))job->vtable[13])(job);
         CHECK(atomic_load(&work->cancels) == 0);
@@ -263,14 +263,14 @@ static void work_start(FakeWork* work, WSModLightJob* job) {
     }
 }
 
-/// Slot 3: cancels, which (like the game's read) ends in a report of "cancelled".
+/// Slot 3: cancels, which (like the game's read) ends in a report of "canceled".
 ///
 /// @param work  The work.
 /// @return 0.
 static uint64_t work_cancel(FakeWork* work) {
     atomic_fetch_add(&work->cancels, 1);
     if (work->job != nullptr) {
-        (void)wsmod_light_job_report(work->job, WSMOD_LIGHT_JOB_CANCELLED, 0);
+        (void)wsmod_light_job_report(work->job, WSMOD_LIGHT_JOB_CANCELED, 0);
     }
     return 0;
 }
@@ -440,8 +440,8 @@ static void test_dependency_already_done() {
     CHECK(wsmod_light_jobs_live() == 0);
 }
 
-/// An object job waiting on a dependency, cancelled: the cancel goes on to the dependency, whose work reports
-/// "cancelled"; then the waiting job ends cancelled without starting its work.
+/// An object job waiting on a dependency, canceled: the cancel goes on to the dependency, whose work reports
+/// "canceled"; then the waiting job ends canceled without starting its work.
 static void test_cancel_waiting_object() {
     FakeWork read_work;
     work_init(&read_work, WORK_HOLD);
@@ -454,8 +454,8 @@ static void test_cancel_waiting_object() {
     CHECK(state_of(making) == 1);
     cancel(making);
     CHECK(atomic_load(&read_work.cancels) == 1);
-    CHECK(state_of(read) == WSMOD_LIGHT_JOB_DONE && result_of(read, 0) == WSMOD_LIGHT_JOB_CANCELLED);
-    CHECK(state_of(making) == WSMOD_LIGHT_JOB_DONE && result_of(making, 0) == WSMOD_LIGHT_JOB_CANCELLED);
+    CHECK(state_of(read) == WSMOD_LIGHT_JOB_DONE && result_of(read, 0) == WSMOD_LIGHT_JOB_CANCELED);
+    CHECK(state_of(making) == WSMOD_LIGHT_JOB_DONE && result_of(making, 0) == WSMOD_LIGHT_JOB_CANCELED);
     CHECK(atomic_load(&make_work.started) == 0);
     cancel(making); // a second cancel does nothing
     CHECK(atomic_load(&read_work.cancels) == 1);
@@ -465,7 +465,7 @@ static void test_cancel_waiting_object() {
     CHECK(atomic_load(&read_work.references) == 1 && atomic_load(&make_work.references) == 1);
 }
 
-/// A started object job, cancelled: its work's cancel runs (and reports "cancelled"); a done job's cancel does
+/// A started object job, canceled: its work's cancel runs (and reports "canceled"); a done job's cancel does
 /// nothing.
 static void test_cancel_started_object() {
     FakeWork work;
@@ -473,7 +473,7 @@ static void test_cancel_started_object() {
     WSModLightJob* job = wsmod_light_job_object(&work, nullptr);
     wsmod_light_job_start(job);
     cancel(job);
-    CHECK(atomic_load(&work.cancels) == 1 && result_of(job, 0) == WSMOD_LIGHT_JOB_CANCELLED);
+    CHECK(atomic_load(&work.cancels) == 1 && result_of(job, 0) == WSMOD_LIGHT_JOB_CANCELED);
     release(job);
 
     FakeWork done_work;
@@ -486,8 +486,8 @@ static void test_cancel_started_object() {
     CHECK(wsmod_light_jobs_live() == 0);
 }
 
-/// A function job still waiting, cancelled: as the game's, it passes the cancel on and still runs afterwards (its
-/// work then sees the dependency's "cancelled").
+/// A function job still waiting, canceled: as the game's, it passes the cancel on and still runs afterward (its
+/// work then sees the dependency's "canceled").
 static void test_cancel_waiting_function() {
     FakeWork work;
     work_init(&work, WORK_HOLD);
@@ -497,7 +497,7 @@ static void test_cancel_waiting_function() {
     wsmod_light_job_start(header);
     cancel(header);
     CHECK(atomic_load(&work.cancels) == 1);
-    CHECK(drain() == 1 && atomic_load(&g_dependency_result_seen) == WSMOD_LIGHT_JOB_CANCELLED);
+    CHECK(drain() == 1 && atomic_load(&g_dependency_result_seen) == WSMOD_LIGHT_JOB_CANCELED);
     CHECK(state_of(header) == WSMOD_LIGHT_JOB_DONE);
     release(read);
     release(header);
@@ -505,14 +505,14 @@ static void test_cancel_waiting_function() {
 }
 
 /// A cancel that comes while the work is being started is passed on once the start has returned (the work has kept
-/// its job by then), and the job ends cancelled.
+/// its job by then), and the job ends canceled.
 static void test_cancel_while_starting() {
     FakeWork work;
-    work_init(&work, WORK_CANCELLED_WHILE_STARTING);
+    work_init(&work, WORK_CANCELED_WHILE_STARTING);
     WSModLightJob* job = wsmod_light_job_object(&work, nullptr);
     wsmod_light_job_start(job);
     CHECK(atomic_load(&work.cancels) == 1);
-    CHECK(state_of(job) == WSMOD_LIGHT_JOB_DONE && result_of(job, 0) == WSMOD_LIGHT_JOB_CANCELLED);
+    CHECK(state_of(job) == WSMOD_LIGHT_JOB_DONE && result_of(job, 0) == WSMOD_LIGHT_JOB_CANCELED);
     release(job);
     CHECK(wsmod_light_jobs_live() == 0 && atomic_load(&work.references) == 1);
 }

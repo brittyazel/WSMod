@@ -16,7 +16,7 @@
 static const float VIEW[6][4] = {
         {1, 0, 0, -10}, {-1, 0, 0, -10}, {0, 1, 0, -20}, {0, -1, 0, -5}, {0, 0, 1, -10}, {0, 0, -1, -10},
     };
-/// The game's light: down, towards +x and +z.
+/// The game's light: down, toward +x and +z.
 static const float FROM_SUN[3] = {0.5f, -0.70710677f, 0.5f};
 
 /// Whether a 1 x 2 x 1 m box standing at x, y, 0 passes through the view when moved along the light.
@@ -55,7 +55,7 @@ static bool may_show(const float x, const float width, const float distance) {
     return wsmod_shadow_reach_may_show(&camera, min, max);
 }
 
-/// In view, out of it with the shadow falling in or away, within the metre's margin or past it; and what is not a box.
+/// In view, out of it with the shadow falling in or away, within the meter's margin or past it; and what is not a box.
 static void test_view() {
     CHECK(may_show(0, 1, 0) && may_show(-20, 1, 0) && !may_show(20, 1, 0));
     CHECK(may_show(10.9f, 1, 0) && !may_show(11.1f, 1, 0));
@@ -86,7 +86,7 @@ static bool near_enough(const float x, const float y, const float z, const float
 /// the side of it; and with no distance known, everything.
 static void test_distance() {
     CHECK(near_enough(0, 0, 0, 60) && near_enough(60, 0, 0, 60));
-    CHECK(near_enough(68, 0, 0, 60) && !near_enough(69, 0, 0, 60)); // the light goes on towards +x
+    CHECK(near_enough(68, 0, 0, 60) && !near_enough(69, 0, 0, 60)); // the light goes on toward +x
     CHECK(!near_enough(200, 0, 0, 60) && near_enough(200, 0, 0, 0));
     CHECK(near_enough(-100, 141.4f, -100, 60)); // 200 m up the light from the camera
     CHECK(!near_enough(100, 141.4f, 100, 60)); // as high, on the other side

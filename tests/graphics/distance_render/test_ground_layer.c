@@ -21,7 +21,7 @@ static uint8_t g_file[4096];
 static size_t g_file_size; ///< 0: there is no file.
 static unsigned g_opened;
 static unsigned g_closed;
-static float g_tables[3][64]; ///< For brightness, for colour and for the fourth plane.
+static float g_tables[3][64]; ///< For brightness, for color, and for the fourth plane.
 
 // what the unpacking was asked for, and does
 static uint32_t g_width;
@@ -38,7 +38,7 @@ static const uint8_t* find_layer(const uint32_t number) {
     return number == 7 ? g_row : nullptr;
 }
 
-/// Makes a picture whose blue is a pixel's column, green its row and red 200, with 8 bytes after each row.
+/// Makes a picture whose blue is a pixel's column, green its row, and red 200, with 8 bytes after each row.
 static uint64_t unpack(const float coarse[4][64], [[maybe_unused]] const void* unused, const uint8_t* begin,
                        const uint8_t* end, const int32_t width, const int32_t height, uint8_t** pixels,
                        uint32_t* stride) {
@@ -120,12 +120,12 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
 
 /// Writes the row.
 ///
-/// @param metres  How much ground it covers.
+/// @param meters  How much ground it covers.
 /// @param name    Its file's name, or nullptr.
-static void make_row(const float metres, const uint16_t* name) {
+static void make_row(const float meters, const uint16_t* name) {
     static const uint8_t average[4] = {30, 20, 10, 128}; // blue, green, red
     const uint64_t name_at = (uintptr_t)name;
-    memcpy(g_row + 32, &metres, sizeof metres);
+    memcpy(g_row + 32, &meters, sizeof meters);
     memcpy(g_row + 40, &name_at, sizeof name_at);
     memcpy(g_row + 56, average, sizeof average);
 }
@@ -156,9 +156,9 @@ static const uint16_t NAME[] = u"Art";
 
 /// Whether a pixel is so.
 static bool pixel_is(const uint32_t x, const uint32_t y, const uint8_t red, const uint8_t green, const uint8_t blue,
-                     const uint8_t metres) {
+                     const uint8_t meters) {
     const uint8_t* pixel = g_pixels[y][x];
-    return pixel[0] == red && pixel[1] == green && pixel[2] == blue && pixel[3] == metres;
+    return pixel[0] == red && pixel[1] == green && pixel[2] == blue && pixel[3] == meters;
 }
 
 /// Of a large picture the size that fits is unpacked, with its own bytes, as coarse as the planes' qualities say.
@@ -183,7 +183,7 @@ static void test_spread() {
     CHECK(pixel_is(127, 4, 200, 1, 31, 8));
 }
 
-/// Without a picture it is the average colour; the ground it covers is still the row's, or the usual.
+/// Without a picture it is the average color; the ground it covers is still the row's, or the usual.
 static void test_average() {
     make_row(300.0f, nullptr);
     CHECK(wsmod_ground_layer_read(7, g_pixels) && pixel_is(5, 5, 10, 20, 30, 32));

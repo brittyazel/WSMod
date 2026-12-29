@@ -10,7 +10,7 @@
 /// Viewpoints nearer to the last one than this are not kept: so many reach back far enough at any frame rate.
 static constexpr double LEAST_APART_MS = 2.5;
 static_assert(LEAST_APART_MS * (WSMOD_VIEWPOINTS - 2) > WSMOD_ARRIVAL_MS);
-/// Nobody travels so far in ARRIVAL_MS, in metres: that is a jump to another place, where everything is new.
+/// Nobody travels so far in ARRIVAL_MS, in meters: that is a jump to another place, where everything is new.
 static constexpr float JUMP_M = 150.0f;
 
 /// How far two places are apart.
@@ -29,7 +29,7 @@ static float apart(const float a[3], const float b[3]) {
 ///
 /// @param a      One.
 /// @param b      The other.
-/// @param share  How far towards the other, 0 to 1.
+/// @param share  How far toward the other, 0 to 1.
 /// @param out    Receives it.
 static void between(const float a[3], const float b[3], const float share, float out[3]) {
     for (size_t i = 0; i < 3; i++) {
@@ -92,8 +92,8 @@ float wsmod_edge_distance(const WSModViewpoint* view, const WSModBody* body) {
 }
 
 /// The same.
-float wsmod_centre_distance(const WSModViewpoint* view, const WSModBody* body) {
-    return apart(body->centre, view->eye);
+float wsmod_center_distance(const WSModViewpoint* view, const WSModBody* body) {
+    return apart(body->center, view->eye);
 }
 
 /// How much larger than its part a thing can be: the crates in a tower's yard come up by themselves.
@@ -124,18 +124,18 @@ float wsmod_share_in_reach(const float now, const float before, const float reac
 
 /// The less of both. Most things are far from either limit: only where they are now is looked at.
 float wsmod_arrival(const WSModViewpoints* views, const WSModBody* body, const float edge_reach_m,
-                    const float centre_reach_m) {
+                    const float center_reach_m) {
     const float edge = wsmod_edge_distance(&views->now, body);
-    const float centre = wsmod_centre_distance(&views->now, body);
-    if (edge - views->moved >= edge_reach_m || centre - views->moved >= centre_reach_m) {
+    const float center = wsmod_center_distance(&views->now, body);
+    if (edge - views->moved >= edge_reach_m || center - views->moved >= center_reach_m) {
         return 0.0f;
     }
     float solid = 1.0f;
     if (edge + views->moved > edge_reach_m) {
         solid = wsmod_share_in_reach(edge, wsmod_edge_distance(&views->before, body), edge_reach_m);
     }
-    if (centre + views->moved > centre_reach_m) {
-        const float by_size = wsmod_share_in_reach(centre, wsmod_centre_distance(&views->before, body), centre_reach_m);
+    if (center + views->moved > center_reach_m) {
+        const float by_size = wsmod_share_in_reach(center, wsmod_center_distance(&views->before, body), center_reach_m);
         solid = by_size < solid ? by_size : solid;
     }
     return solid;

@@ -14,7 +14,7 @@
 
 #include <string.h>
 
-/// A stand-in texture, view or target: its methods first, as Direct3D's.
+/// A stand-in texture, view, or target: its methods first, as Direct3D's.
 typedef struct Thing {
     const void* methods;
     struct Thing* behind; ///< A view's texture.

@@ -1,8 +1,8 @@
 # How `distance_render` works
 
-In the game the world fades into the colour of the sky up to the view distance, under a haze that is complete soon
-after. Behind it there are only the shapes of the land, filled with the sky's colours. `distance_render` takes the wall
-of haze away and draws the land and the sea behind the view distance in their own colours. What stands on that land is
+In the game the world fades into the color of the sky up to the view distance, under a haze that is complete soon
+after. Behind it there are only the shapes of the land, filled with the sky's colors. `distance_render` takes the wall
+of haze away and draws the land and the sea behind the view distance in their own colors. What stands on that land is
 drawn by [`lod`](lod.md): the two look best together.
 
 It is on by default. `wsmod\distance_render_off` brings the game's own distance back while the game runs. Ideas that
@@ -57,7 +57,7 @@ distance; and `FUN_1403640d0` at `0x36462f`, in the middle, where it begins to w
 **Its ground** is read from the game's own map files, the 10 x 10 squares of 512 m around the player
 (`game/map_squares`), in the background and already while a world loads. `land_file` reads a square, `land_pictures`
 makes its pictures ready in all their sizes, `ground_layer` gets the ground's textures through the game's own
-functions, and `land_textures` puts one square a frame (up to 8 while a loading screen is up) into textures that wrap round. `land_ground` is the thread
+functions, and `land_textures` puts one square a frame (up to 8 while a loading screen is up) into textures that wrap around. `land_ground` is the thread
 between them. Until all within 2,048 m is there the far land is the game's.
 
 **Its shape** is patches on a grid fixed in the world, with a step of 4 m up to 1 km and 8 m further on
@@ -66,11 +66,11 @@ the lowest and highest ground of each 64 m (`land_ranges`).
 
 **Two passes** (`land_drawing`, `distance_render.hlsl`): the land's depth alone, then each pixel once, for the nearest
 land there. That goes over the light where nothing solid is, and over the world's ground from three quarters of the
-view distance on. What is more than a metre or so off the ground stands on it, and stays: the game fades that out
+view distance on. What is more than a meter or so off the ground stands on it, and stays: the game fades that out
 itself. The ground is mixed as the game's own LandPS mixes it, and on steep land its textures are projected from the
 side. The land goes over into the sky from 1,800 to 2,048 m, where the haze has all but hidden it.
 
-Depths are turned into metres by the projection alone (`far_camera`): worked out of the matrix from the world to the
+Depths are turned into meters by the projection alone (`far_camera`): worked out of the matrix from the world to the
 screen they were up to 3.5 m off at 600 m, another way for each angle.
 
 ## The sea
@@ -87,7 +87,7 @@ the view distance. Now it goes on to 3,070 m, the end of what the camera sees.
 3. **Among the far land**: the sea is in the land's depth before the land is, so its bed is not drawn. Then the marks
    are taken away where the land, or what stands on it, is in front.
 4. **Its waves** are drawn by the game's own shader, with all that is bound for its last square. So the water's fog,
-   its light and the haze before it are the game's.
+   its light, and the haze before it are the game's.
 
 **A square of ours.** The game draws nothing of the sea without a square that has it. So one of ours is at the end of
 the scene's list during the first step (`sea_squares`), out of sight, with the waves of one of the game's. Two of the
@@ -104,7 +104,7 @@ sea out, and ours takes its place. (`flat_water` alone makes them flat.)
 
 The game keeps the shares of many squares on one picture, and its shader goes from a place in a square to that square's
 part of it. It does the same to the place on our map of the shares, by the part of the square taken last. So that is
-undone beforehand (`sea.hlsl`, `shares_place`): without it the whole far sea has the waves of one spot kilometres away.
+undone beforehand (`sea.hlsl`, `shares_place`): without it the whole far sea has the waves of one spot kilometers away.
 
 Rivers and lakes are meshes of their own, and still end at the view distance.
 
@@ -124,7 +124,7 @@ nothing.
 
 On the host: `haze`, `object_reach`, `late_squares`, `land_file`, `ground_layer`, `land_pictures`, `land_patches`,
 `land_ranges`, `sea_map`, and `game/ground_squares`. Under Wine: `tests/wine/distance_render` (when the distance is
-changed, and on which cards), `tests/wine/object_list` (how solid things are) and `tests/wine/far_sea` (what is on the
+changed, and on which cards), `tests/wine/object_list` (how solid things are), and `tests/wine/far_sea` (what is on the
 game's list, which pixels the marks take, and when the sea is worked out anew).
 What the passes draw is in no test.
 

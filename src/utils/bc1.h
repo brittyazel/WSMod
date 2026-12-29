@@ -16,11 +16,11 @@
 /// Call to unpack a block.
 ///
 /// @param block  The block, WSMOD_BC1_BLOCK_BYTES bytes.
-/// @param four   It always has four colours (as a BC3 block's colours do); otherwise it can have three and black.
+/// @param four   It always has four colors (as a BC3 block's colors do); otherwise it can have three and black.
 /// @param rgb    Receives its 16 pixels, row by row.
 void wsmod_bc1_unpack(const uint8_t* block, bool four, uint8_t rgb[16][3]);
 
-/// Call to unpack the last channel of a BC3 block, whose colours come after it as a BC1 block's.
+/// Call to unpack the last channel of a BC3 block, whose colors come after it as a BC1 block's.
 ///
 /// @param block  The block's first 8 bytes.
 /// @param alpha  Receives it for its 16 pixels, row by row.

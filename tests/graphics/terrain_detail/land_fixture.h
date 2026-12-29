@@ -1,10 +1,10 @@
 // land_fixture.h - three small shaders for the terrain_detail tests, compiled from our own HLSL
 //
 // LAND_FIXTURE is land_fixture.hlsl: LandPS's signature (SV_Position, TEXCOORD0.xyz, TEXCOORD1.xy, TEXCOORD2.xyzw,
-// four outputs) and its kind of reads: two layers, colour t0/t1 and normal t4/t5 at world position x a layer scale,
+// four outputs) and its kind of reads: two layers, color t0/t1 and normal t4/t5 at world position x a layer scale,
 // and a blend map t8 read straight from an input. HEIGHT_FIXTURE is height_fixture.hlsl: the same without the blend
 // map, each normal map read first for its height alone. OTHER_FIXTURE is other_fixture.hlsl: one read, other inputs,
-// one output. All have fxc's RDEF and STAT chunks besides ISGN, OSGN and SHDR. Made with the fxc in NOTES (Windows
+// one output. All have fxc's RDEF and STAT chunks besides ISGN, OSGN, and SHDR. Made with the fxc in NOTES (Windows
 // Kits 8.0) under Wine:
 //   fxc /nologo /T ps_4_0 /E ps /O3 /Fo land_fixture.dxbc land_fixture.hlsl
 // and turned into arrays with xxd -i. The checksum at bytes 4-19 is the one fxc wrote.

@@ -1,4 +1,4 @@
-// test_pose_cull.c - tests of `pose_cull`: which characters, poses and shadows it leaves out
+// test_pose_cull.c - tests of `pose_cull`: which characters, poses, and shadows it leaves out
 //
 // A Windows program, run under Wine by run_wine_test.sh. It stands in for the game: it keeps the detours the feature
 // asks to install and calls them as the game would, on models and scenes that are plain memory with the few fields
@@ -74,7 +74,7 @@ typedef struct {
     Scene* scene; ///< +0x10
     uint8_t before_stamp[0x578 - 0x18];
     uint32_t lookup_stamp; ///< +0x578
-    uint8_t after[0x100]; ///< No box round its body: all 0.
+    uint8_t after[0x100]; ///< No box around its body: all 0.
 } Model;
 
 static_assert(offsetof(Scene, lookup_frame) == 0xe0);
@@ -94,7 +94,7 @@ static AskGround* g_ask_ground;
 static void* g_box_visible;
 
 // the stand-ins for the characters out of view: the game's image (only the two calls and the sun are in it), the
-// world's drawing scene and one character prop a model, the first half of them out of view
+// world's drawing scene, and one character prop a model, the first half of them out of view
 static uint8_t* g_image;
 static uint8_t g_drawing_scene[0x1a00];
 static uint8_t g_world_object[0x7250];
@@ -361,7 +361,7 @@ bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] co
 }
 
 /// Makes the stand-in image: at each distance call `sub rsp, 40`, the game's own `call [r8 + 0x128]` at its own
-/// address, `add rsp, 40` and `ret`; and the direction to the sun.
+/// address, `add rsp, 40`, and `ret`; and the direction to the sun.
 ///
 /// @return False without the memory.
 static bool make_image() {
@@ -488,7 +488,7 @@ static void test_distances() {
 }
 
 /// The unseen half is left out of the shadow map and of the queueing by distance, never of a view's; another view,
-/// another scene and a sun not set leave nothing out.
+/// another scene, and a sun not set leave nothing out.
 static void test_unseen() {
     g_view = 2;
     CHECK(queue_by_distance(0) == MODELS); // no shadow map yet
@@ -583,20 +583,20 @@ static void test_props() {
     CHECK(g_props_kept == 0b011);
 }
 
-/// Asks 100 times in a row for the face of a character `metres` along x from the camera, which is at (5, 0, 0).
+/// Asks 100 times in a row for the face of a character `meters` along x from the camera, which is at (5, 0, 0).
 ///
-/// @param metres  How far.
+/// @param meters  How far.
 /// @param model   Whether it has a model yet.
 /// @param world   Asked by the world's call; false: by another, as the game's character windows do.
 /// @param riding  Whether it rides: its own place is 0, 0, 0 then, counted from the mount, which is that far.
 /// @return How many times the game worked it out.
-static size_t faces_of(const float metres, const bool model, const bool world, const bool riding) {
+static size_t faces_of(const float meters, const bool model, const bool world, const bool riding) {
     static uint8_t bodies[16][0xc80];
     static uint8_t models[16][0x4c8];
     static uint8_t mounts[16][0x4c8];
     static size_t next;
     uint8_t* body = bodies[next]; // one not asked about yet
-    const float place[3] = {5.0f + metres, 0.0f, 0.0f};
+    const float place[3] = {5.0f + meters, 0.0f, 0.0f};
     const float eye[3] = {5.0f, 0.0f, 0.0f};
     memcpy((riding ? mounts : models)[next] + 0x80, place, sizeof place);
     put_pointer(models[next] + 0x4c0, riding ? mounts[next] : nullptr);
@@ -623,16 +623,16 @@ static size_t faces_of(const float metres, const bool model, const bool world, c
 
 /// The same for one on foot.
 ///
-/// @param metres  How far.
+/// @param meters  How far.
 /// @param model   Whether it has a model yet.
 /// @param world   Asked by the world's call.
 /// @return How many times the game worked it out.
-static size_t faces_at(const float metres, const bool model, const bool world) {
-    return faces_of(metres, model, world, false);
+static size_t faces_at(const float meters, const bool model, const bool world) {
+    return faces_of(meters, model, world, false);
 }
 
 /// A near character's face is worked out every time it is asked for, a far one's when its turn comes: the first time
-/// (as the weight is new), the second (as it is not known yet) and hardly again in the moment this takes. One with no
+/// (as the weight is new), the second (as it is not known yet), and hardly again in the moment this takes. One with no
 /// model, or before there is a world, is taken for near, and so is any that another call asks for. A rider is where the
 /// mount is.
 static void test_faces() {

@@ -1,7 +1,7 @@
 # How `parallel_draws` works
 
 The game sends every draw to the graphics card from its main thread, and in busy places that thread is what limits the
-frame rate. `parallel_draws` has several threads record the draws of the terrain, of the scene's models and buildings
+frame rate. `parallel_draws` has several threads record the draws of the terrain, of the scene's models and buildings,
 and of the shadow map into Direct3D 11 command lists, which the main thread then plays back.
 
 It is on by default. `wsmod\parallel_draws_off` turns it off while the game runs. Ideas that were measured and dropped
@@ -9,7 +9,7 @@ are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 
 ## What the game does
 
-- It reaches its renderer (`C_140b61270` at `PTR_140c65670`, a wrapper round Direct3D 11) only through the object's 95
+- It reaches its renderer (`C_140b61270` at `PTR_140c65670`, a wrapper around Direct3D 11) only through the object's 95
   methods: 2,108 calls, and no code outside it touches a field. The renderer keeps what it has bound in the object,
   and binds a change only at the next draw.
 - The terrain loop `FUN_1403613f0` sets the terrain's state up and calls the tile draw `FUN_140383920` for each tile
@@ -69,7 +69,7 @@ set a copy there has its calls go to the copy, and every other thread's go to th
 
 `renderer_copy` makes a copy byte for byte at each command list, and `d3d11/state` gives the deferred context what the
 immediate one has bound, so what the copy believes is bound is. `renderer_copy.h` says what becomes of each part. Some
-were learnt the hard way:
+were learned the hard way:
 
 - **The running counts** of triangle lists are carried back to the game's renderer. A later pass reads them, and
   without them the scene's models came out black. Each topology has counts of its own; everything recorded is triangle
@@ -106,7 +106,7 @@ Measured in the city with Wine and DXVK, as each part was made:
 | all of it, at a 600 m view distance | about 2 ms of the main thread a frame, 84 to 97 frames a second |
 | the buildings | 71.9 to 74.1 |
 
-`debug_log_cost` in `diagnostics.ini` logs what the forks take, each thread's share, the waiting at the locks and the
+`debug_log_cost` in `diagnostics.ini` logs what the forks take, each thread's share, the waiting at the locks, and the
 loads left to the main thread. `debug_log_passes` logs the render queue's passes, and where the time of the two
 recorded ones goes.
 
@@ -125,7 +125,7 @@ recorded ones goes.
 | `record_cost`, `lock_cost`, `pass_census`, `pass_pieces` | the measuring |
 | `options` | the settings |
 
-`game/renderer_layout`, `game/pass_run`, `d3d11/state`, `d3d11/hooks` and `worker_pool` in `src/platform/` are what it
+`game/renderer_layout`, `game/pass_run`, `d3d11/state`, `d3d11/hooks`, and `worker_pool` in `src/platform/` are what it
 stands on.
 
 | Off switch (an empty file in the game folder) | What goes back to the main thread |
@@ -135,5 +135,5 @@ stands on.
 
 ## Tests
 
-`building`, `left_loads`, `offscreen`, `options`, `ring_plan`, `state_lookup`, `view_array` and `work_plan` have host
+`building`, `left_loads`, `offscreen`, `options`, `ring_plan`, `state_lookup`, `view_array`, and `work_plan` have host
 tests, and `tests/wine/router` calls through the thunks. The forks themselves have no test outside the game.

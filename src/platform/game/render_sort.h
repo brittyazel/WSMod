@@ -18,7 +18,7 @@
 // The render queue's layout (build 16042), for the features that walk its lists. The queue holds one list head per
 // pass, 8 bytes each from +0 (+0x38 is the runner's bit mask of sorted passes, not a list). An item: the passes it is
 // in (a bit mask), its handler (an object embedded in the model renderer, whose vtable's four functions are an unused
-// one, sort, can-batch and draw), where the pointer to it is kept and the next item (the list's links), and for a
+// one, sort, can-batch, and draw), where the pointer to it is kept, and the next item (the list's links), and for a
 // model's item its model and submesh entry.
 
 /// The render queue's passes: 0 to 6.

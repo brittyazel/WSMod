@@ -7,7 +7,7 @@
 // copy of the G-buffer texture (d3d11/lighting_gbuffer); and the lighting draw reads that copy as t2, with the cb1
 // whose fade never lets it look itself. The game's G-buffer is not touched.
 //
-// Three maps are read: the game's, the characters' (t11) and the scenery's (t12), each through a Place: the shadow-map
+// Three maps are read: the game's, the characters' (t11), and the scenery's (t12), each through a Place: the shadow-map
 // uv and depth of a pixel's view-space position, as the game finds them (cb1 rows 11-13), and the plane of the surface
 // there, so a wide disk does not shade a surface with itself: the plane of the geometry, from the depth of the pixels
 // beside it (the G-buffer normal has the textures' bumps in it, whose tilts shaded flat ground in grainy patches).
@@ -17,7 +17,7 @@
 //
 // filter_ps, for the rest: what casts the shadow is looked for first, and the disk grows with the distance from it:
 // sharp where an object meets the ground, softer further out, as the sun's own shadows are. Only what could reach the
-// point counts, so something low far to the side does not. Up to 1.9 texels the 6x6 texels round the point are read at
+// point counts, so something low far to the side does not. Up to 1.9 texels the 6x6 texels around the point are read at
 // once and weighted by the disk, which has no grain; wider, 16 taps look and 16 bilinear comparisons filter, on a disk
 // (a Vogel spiral turned by one of 16 angles in a 4x4 pattern), and compose_ps averages the pattern out. Its second
 // channel is the share of the sky light left: a shadow takes `ambient` of it, with ambient_height_m only one cast from
@@ -43,7 +43,7 @@ cbuffer Light : register(b1) { // the lighting's cb1, as the game bound it
 
 cbuffer Filter : register(b2) {
     float radius_m; // every edge's softness: the disk's radius on the ground
-    float penumbra_per_m; // how much the radius grows for each metre between the shadow and what casts it; 0: not
+    float penumbra_per_m; // how much the radius grows for each meter between the shadow and what casts it; 0: not
     float max_radius_m; // the radius at most, and how far around the taps look for what casts the shadow
     float sunlight; // how much of its light the sun or moon gives (0-1)
     float ambient; // how much of the sky light a full shadow takes away too (0-1)
@@ -86,24 +86,24 @@ Texture2D<float4> blocks : register(t13); // settle_ps: blocks_ps's result; filt
 #define GOLDEN_ANGLE 2.39996323
 #define DEPTH_STEP (1.0 / 65535.0) // of the 16-bit map
 #define SLOPE_BIAS_TEXELS 1.5 // how far along the surface's slope a comparison allows for
-#define STEEPEST 4.0 // the steepest slope the game's and the scenery's map take as it is, in metres up a metre across
-// A face that runs along the sunlight closer than this (metres up a metre across: 76 and 83 degrees off it) fades out
-// of the scenery's map: metres of it lie in a texel, whose rows showed as stripes on the flat side of a big rock. The
+#define STEEPEST 4.0 // the steepest slope the game's and the scenery's map take as it is, in meters up a meter across
+// A face that runs along the sunlight closer than this (meters up a meter across: 76 and 83 degrees off it) fades out
+// of the scenery's map: meters of it lie in a texel, whose rows showed as stripes on the flat side of a big rock. The
 // game's map, coarser and with ten times the depth bias, has the same scenery and shows none.
 #define EDGE_ON_FROM 4.0
 #define EDGE_ON_TO 8.0
 #define STEEP_LIFT_TEXELS 1.5 // how far off a steeper surface its point is taken
-#define STEEP_CLEAR_M 0.35 // and how much higher than it must be what casts a shadow on it, in metres
+#define STEEP_CLEAR_M 0.35 // and how much higher than it must be what casts a shadow on it, in meters
 // the disk is never narrower: below 1.2 the map's texel steps show through, and at that the edges of what sways in the
 // wind, or of all with a sun that moves, sparkled as they went from texel to texel. Up to NARROW_TEXELS it costs the same
 #define LEAST_RADIUS_TEXELS 1.8
 #define LEAST_CHARACTER_TEXELS 1.0
 #define CHARACTER_LIFT_TEXELS 1.0 // how far off a character's surface its point is taken
-#define CHARACTER_STEEPEST 12 // the steepest slope in the characters' map taken as it is, in metres up a metre across
+#define CHARACTER_STEEPEST 12 // the steepest slope in the characters' map taken as it is, in meters up a meter across
 #define CHARACTER_BIAS (3 * DEPTH_STEP) // of these maps' own depth: 7 mm in the characters', 5 mm in the scenery's
 
 // The game's map fades in over a tenth of it from its sides. How far it goes from the camera follows from its size in
-// texels, the shape of the screen and how low the light is: 96 m whichever way the camera looks at 4096 on a 21:9
+// texels, the shape of the screen, and how low the light is: 96 m whichever way the camera looks at 4096 on a 21:9
 // screen, but 50 m at the game's usual 2048 on a 16:9 one, less than shadows are to show. Over 2% of it the end of the
 // shadows was a line on the ground that went with the camera.
 #define GAME_FADE_IN 10.0
@@ -112,7 +112,7 @@ Texture2D<float4> blocks : register(t13); // settle_ps: blocks_ps's result; filt
 #define RING_TAPS 8 // and how many texels it reads further out, for the edges of wide penumbras
 #define SETTLE_REACH 2 // blocks: how far settle_ps carries a wide penumbra
 #define WIDE 0.15 // of max_radius_m: a penumbra settle_ps carries that far
-#define NARROW_TEXELS 1.9 // a disk this wide fits in the 6x6 texels round the point, which near_shadow reads
+#define NARROW_TEXELS 1.9 // a disk this wide fits in the 6x6 texels around the point, which near_shadow reads
 // (8x8 for wider ones was tried: it needs so many registers that each pixel cost more, settled ones too)
 
 /// How shadows fade out with the distance: they are gone where its square times this is 1.
@@ -126,7 +126,7 @@ float faded_by() {
 ///
 /// @param i     The tap, 0 to TAPS - 1.
 /// @param turn  The cosine and sine of the angle to turn the disk by.
-/// @return The tap's offset from the disk's centre.
+/// @return The tap's offset from the disk's center.
 float2 disk(const uint i, const float2 turn) {
     const float r = sqrt((i + 0.5) / TAPS);
     const float a = i * GOLDEN_ANGLE;
@@ -134,7 +134,7 @@ float2 disk(const uint i, const float2 turn) {
     return float2(d.x * turn.x - d.y * turn.y, d.x * turn.y + d.y * turn.x);
 }
 
-/// How far along the view the scene is at a pixel, in metres (the sky: very far).
+/// How far along the view the scene is at a pixel, in meters (the sky: very far).
 ///
 /// @param pixel  The pixel.
 /// @return The distance along the view, from the hardware depth (t3).
@@ -146,7 +146,7 @@ float view_distance(const int2 pixel) {
 /// The view-space position of the scene at a pixel, as LightSunSkyPS finds it.
 ///
 /// @param pixel  The pixel.
-/// @return Its view-space position, in metres (-z ahead).
+/// @return Its view-space position, in meters (-z ahead).
 float3 view_position(const int2 pixel) {
     const float along = view_distance(pixel);
     const float2 uv = (float2(pixel) + 0.5 - 0.5) * pixel_to_uv.xy + pixel_to_uv.zw;
@@ -182,7 +182,7 @@ struct Place {
     float least; // the narrowest it may be
     float most; // and the widest
     float shown; // how much of this map's shadow shows here (1 but at the map's sides, 0 outside)
-    float2 sky; // a shadow takes sky light from what casts it up to .x metres above, and none from .y further
+    float2 sky; // a shadow takes sky light from what casts it up to .x meters above, and none from .y further
     float cut; // 1: the map's top is cut off, so the shadow of what is near it fades out (SCENERY_TOP_FADE_M); 0: not
 };
 
@@ -211,8 +211,8 @@ Ground ground_at(const int2 pixel, const float3 view) {
     Ground ground;
     const float4 point_at = float4(view, 1);
     ground.at = float3(dot(point_at, light[11]), dot(point_at, light[12]), dot(point_at, light[13]));
-    // the map's scale: uv a metre on the ground (the map rows less their part along the depth row, which points up),
-    // and depth a metre
+    // the map's scale: uv a meter on the ground (the map rows less their part along the depth row, which points up),
+    // and depth a meter
     const float3 a = light[11].xyz;
     const float3 b = light[12].xyz;
     const float3 c = light[13].xyz;
@@ -236,10 +236,10 @@ Ground ground_at(const int2 pixel, const float3 view) {
 /// @param depth     The map's depth from the game's map's (character_depth).
 /// @param size      The map's size, in texels.
 /// @param bias      Its bias, in its own depth.
-/// @param steepest  The steepest slope taken as it is, in metres up a metre across.
-/// @param softness  The disk's radius on the ground, and how much it grows a metre from what casts the shadow.
+/// @param steepest  The steepest slope taken as it is, in meters up a meter across.
+/// @param softness  The disk's radius on the ground, and how much it grows a meter from what casts the shadow.
 /// @param least     The narrowest the disk may be, in texels.
-/// @param sky       Up to how many metres above what casts a shadow has it take sky light, and over how many more that
+/// @param sky       Up to how many meters above what casts a shadow has it take sky light, and over how many more that
 ///                  fades out.
 /// @return The place.
 Place place_in(const Ground ground, const float4 window, const float2 depth, const float size, const float bias,
@@ -378,7 +378,7 @@ float said_radius(const float said) { return (said * 255 - MIXED_FROM) / MIXED_S
 /// @param place     The place of a pixel in the block's middle.
 /// @param low       The block's own ground in the map: its least uv,
 /// @param high      and its greatest.
-/// @param off_m     How far the block's corners are off the middle's plane, in metres; 0: it is flat.
+/// @param off_m     How far the block's corners are off the middle's plane, in meters; 0: it is flat.
 /// @param ring      The turn of the ring of texels read further out (cos, sin).
 /// @return What to say of it.
 float block_in(const Texture2D<float> map, const Place place, const float2 low, const float2 high, const float off_m,
@@ -388,12 +388,12 @@ float block_in(const Texture2D<float> map, const Place place, const float2 low, 
     const float2 stride = max((to - from) / 3, 2);
     const bool sparse = max(stride.x, stride.y) > 8; // not all of the texels are read
     // (fxc 8.0 warns that a variable may not be set at this return, X4000: none is missed. With the return written as a
-    // branch round the whole of it, in a function of its own, it fails with an internal error.)
+    // branch around the whole of it, in a function of its own, it fails with an internal error.)
     [branch] if (sparse && off_m > 0) {
         return say_mixed(0); // two surfaces far apart: settle_ps has the blocks beside it say how wide a penumbra is
     }
     // (sparse and flat, a surface seen edge on, only gets told how wide a penumbra is)
-    const float2 centre = place.at.xy * place.texels;
+    const float2 center = place.at.xy * place.texels;
     const float2 own_ground = max(-from, to) - BLOCK_REACH_TEXELS;
     const float loose = off_m * place.depth_per_m;
     float highest = 0; // the gap of what is furthest above, of what may shade the block
@@ -406,18 +406,18 @@ float block_in(const Texture2D<float> map, const Place place, const float2 low, 
         float4 x;
         float4 y;
         [flatten] if (i < 9) { // 3x3 gathers over the block's ground
-            const float2 corner = floor(centre + (from + to) * 0.5 + (float2(i % 3, i / 3) - 1) * stride + 0.5);
+            const float2 corner = floor(center + (from + to) * 0.5 + (float2(i % 3, i / 3) - 1) * stride + 0.5);
             stored = map.Gather(plain, corner / place.texels);
-            x = corner.x - centre.x + float4(-0.5, 0.5, 0.5, -0.5);
-            y = corner.y - centre.y + float4(0.5, 0.5, -0.5, -0.5);
+            x = corner.x - center.x + float4(-0.5, 0.5, 0.5, -0.5);
+            y = corner.y - center.y + float4(0.5, 0.5, -0.5, -0.5);
         } else { // the ring
             [unroll]
             for (uint k = 0; k < 4; k++) {
                 const float2 offset = disk(((i - 9) * 4 + k) * (TAPS / RING_TAPS) + 1, ring) * place.most;
-                const float2 texel = floor(clamp(centre + offset, 0, place.texels - 1));
+                const float2 texel = floor(clamp(center + offset, 0, place.texels - 1));
                 stored[k] = map.Load(int3(texel, 0));
-                x[k] = texel.x + 0.5 - centre.x;
-                y[k] = texel.y + 0.5 - centre.y;
+                x[k] = texel.x + 0.5 - center.x;
+                y[k] = texel.y + 0.5 - center.y;
             }
         }
         const float4 gap = gaps(place, x, y, stored);
@@ -469,11 +469,11 @@ float block_around(const Texture2D<float> map, const float4 window, const Place 
     return said;
 }
 
-/// For each block of WSMOD_SHADOW_BLOCK x WSMOD_SHADOW_BLOCK pixels and each of the maps, whether the block is wholly lit, wholly shaded or
+/// For each block of WSMOD_SHADOW_BLOCK x WSMOD_SHADOW_BLOCK pixels and each of the maps, whether the block is wholly lit, wholly shaded, or
 /// neither: most are one of the first two, and cost filter_ps nothing.
 ///
 /// @param position  The block (+0.5).
-/// @return What it says of the game's map, the characters' and the scenery's.
+/// @return What it says of the game's map, the characters', and the scenery's.
 float4 blocks_ps(const float4 position : SV_Position) : SV_Target {
     int2 screen;
     scene_depth.GetDimensions(screen.x, screen.y);
@@ -560,15 +560,15 @@ float4 settle_ps(const float4 position : SV_Position) : SV_Target {
 
 static const uint PATTERN[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}; // 4x4 Bayer
 
-/// The shadow from the texels right round the point, all read at once: what casts it and the shadow itself both come
+/// The shadow from the texels right around the point, all read at once: what casts it and the shadow itself both come
 /// from them, each weighted by how much of it the disk covers, so it has no grain.
 ///
 /// @param map    The map.
 /// @param place  The place.
 /// @return How lit it is, and how far above the surface what casts the shadow is (in the map's depth).
 float2 near_shadow(const Texture2D<float> map, const Place place) {
-    const float2 centre = place.at.xy * place.texels;
-    const float2 start = floor(centre + 0.5) - 3;
+    const float2 center = place.at.xy * place.texels;
+    const float2 start = floor(center + 0.5) - 3;
     const float base = max(place.radius, place.least);
     float4 casts[9];
     float4 away[9];
@@ -579,8 +579,8 @@ float2 near_shadow(const Texture2D<float> map, const Place place) {
     for (i = 0; i < 9; i++) {
         const float2 corner = start + float2(i % 3, i / 3) * 2 + 1;
         const float4 stored = map.Gather(plain, corner / place.texels);
-        const float4 x = corner.x - centre.x + float4(-0.5, 0.5, 0.5, -0.5);
-        const float4 y = corner.y - centre.y + float4(0.5, 0.5, -0.5, -0.5);
+        const float4 x = corner.x - center.x + float4(-0.5, 0.5, 0.5, -0.5);
+        const float4 y = corner.y - center.y + float4(0.5, 0.5, -0.5, -0.5);
         const float4 gap = gaps(place, x, y, stored);
         away[i] = sqrt(x * x + y * y);
         casts[i] = gap > 0 ? 1 : 0;
@@ -613,14 +613,14 @@ float2 near_shadow(const Texture2D<float> map, const Place place) {
 /// @param turn    The pixel's turn of the disk (cos, sin).
 /// @return As near_shadow.
 float2 wide_shadow(const Texture2D<float> map, const Place place, const float radius, const float2 turn) {
-    const float2 centre = place.at.xy * place.texels;
+    const float2 center = place.at.xy * place.texels;
     float sum = 0;
     float count = 0;
     uint i;
     [unroll]
     for (i = 0; i < TAPS; i++) {
         const float2 offset = disk(i, turn.yx * float2(-1, 1)) * radius; // a quarter-turn from the filter's
-        const float stored = map.Load(int3(clamp(centre + offset, 0, place.texels - 1), 0));
+        const float stored = map.Load(int3(clamp(center + offset, 0, place.texels - 1), 0));
         const float gap = place.at.z + dot(place.slope, offset) - stored;
         // only what could reach the point: something low and far to the side does not shade it
         if (gap > 0 && length(offset) <= place.radius + gap * place.grow + 1) {

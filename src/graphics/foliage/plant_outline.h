@@ -1,7 +1,7 @@
 // plant_outline - the few lines that stand for a plant's shape
 //
 // Whether a plant comes out of a wall is found by the lines from where it grows to where it ends. A tuft of grass is a
-// sheet more than a metre wide, so one line down its middle misses blades at its sides: this picks up to three points
+// sheet more than a meter wide, so one line down its middle misses blades at its sides: this picks up to three points
 // of the model that are far from each other, and for each the point at the bottom that is nearest. Pure C
 // (host-testable).
 //
@@ -26,7 +26,7 @@ typedef struct {
 
 /// Call to get the lines of a model.
 ///
-/// @param points  Its points; each starts with x, y and z as floats.
+/// @param points  Its points; each starts with x, y, and z as floats.
 /// @param stride  How far apart they are, in bytes.
 /// @param count   How many.
 /// @return The lines: none if the model has no height.

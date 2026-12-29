@@ -418,7 +418,7 @@ int main() {
     wsmod_beam_passes_device_made((ID3D11Device*)&g_device, nullptr, false);
     WSModBeamLook look = {.strength = 1, .reach_m = 100, .none_below_m = 5, .haze = 0.5f, .full_above_m = 20};
     wsmod_beam_passes_set_look(&look);
-    // none at a lighting draw without a shadow map, of the water (its depth is no depth buffer) or of a portrait
+    // none at a lighting draw without a shadow map, of the water (its depth is no depth buffer), or of a portrait
     const Thing water = {.methods = &g_view_methods, .width = WIDTH, .height = HEIGHT};
     CHECK(strcmp(frame(&g_depth, nullptr, WIDTH, 0), "") == 0);
     CHECK(strcmp(frame(&water, &g_map, WIDTH, 0), "") == 0);

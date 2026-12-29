@@ -1,4 +1,4 @@
-// depth_readback.c - copying, shrinking and reading back the scene's depth buffer (see depth_readback.h)
+// depth_readback.c - copying, shrinking, and reading back the scene's depth buffer (see depth_readback.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -74,7 +74,7 @@ static float g_latest_picture_height;
 static WSModDepthReadbackTag g_latest_tag;
 static bool g_have_latest;
 
-/// Makes the GPU timer (with timing), the shader and its constant buffer.
+/// Makes the GPU timer (with timing), the shader, and its constant buffer.
 bool wsmod_depth_readback_init(ID3D11Device* device, ID3D11DeviceContext* immediate, const bool timing) {
     g_device = device;
     if (timing) {
@@ -113,7 +113,7 @@ static void release_sized() {
     memset(&g_depth_desc, 0, sizeof g_depth_desc);
 }
 
-/// Makes the copy, the grid and the staging textures for a depth buffer described by `desc`, unless they were made
+/// Makes the copy, the grid, and the staging textures for a depth buffer described by `desc`, unless they were made
 /// for one of its size and format already.
 ///
 /// @param desc  The depth buffer's description.
@@ -141,7 +141,7 @@ static WSModDepthReadbackOutcome make_sized(const D3D11_TEXTURE2D_DESC* desc) {
     g_cell = cell;
     g_cells_width = (desc->Width + cell - 1) / cell;
     g_cells_height = (desc->Height + cell - 1) / cell;
-    // the copy: the same texture, for a shader to read (CopyResource needs the same size, format and mip levels)
+    // the copy: the same texture, for a shader to read (CopyResource needs the same size, format, and mip levels)
     const D3D11_TEXTURE2D_DESC copy = wsmod_d3d11_texture_like(desc, D3D11_BIND_SHADER_RESOURCE);
     const D3D11_SHADER_RESOURCE_VIEW_DESC copy_view = {
             .Format = view_format, .ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D,
@@ -201,7 +201,7 @@ WSModDepthReadbackOutcome wsmod_depth_readback_capture(ID3D11Texture2D* depth, c
     if (shrink_timing != WSMOD_GPU_TIMER_NONE) {
         g_timed_copy[shrink_timing] = false;
     }
-    // the compute stage's shader, b0, t0 and u0, put back after the pass (ours unbound first)
+    // the compute stage's shader, b0, t0, and u0, put back after the pass (ours unbound first)
     constexpr WSModD3D11ComputeSlots SLOTS = {.constants = 1, .textures = 1, .views = 1};
     WSModD3D11ComputeState saved;
     wsmod_d3d11_compute_state_save(g_context, g_context1, &SLOTS, &saved);
@@ -282,7 +282,7 @@ bool wsmod_depth_readback_latest(WSModOcclusionGrid* grid, WSModDepthReadbackTag
     return true;
 }
 
-/// Writes the depth buffer's size, format and grid, then with timing the average GPU times, and starts the sums again.
+/// Writes the depth buffer's size, format, and grid, then with timing the average GPU times, and starts the sums again.
 void wsmod_depth_readback_describe(char* out, const size_t size) {
     if (g_depth_desc.Width == 0) {
         snprintf(out, size, "none yet");

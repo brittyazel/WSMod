@@ -1,7 +1,7 @@
 // pass_items - taking the items of some models out of a pass of the game's render queue, and drawing only those after
 //
-// A pass's list is a chain of items (game/render_sort has their layout), each with its model; a character's armour,
-// weapon and hair are models of their own, attached to its body's. wsmod_pass_items_take walks the chain once, notes
+// A pass's list is a chain of items (game/render_sort has their layout), each with its model; a character's armor,
+// weapon, and hair are models of their own, attached to its body's. wsmod_pass_items_take walks the chain once, notes
 // the items of the wanted models, and clears the mask of those that are to be drawn only later: the runner leaves out
 // an item with no mask. wsmod_pass_items_only then makes the chain hold just the noted items for a second run, and
 // wsmod_pass_items_put_back makes it what it was. Works on the game's memory, but calls nothing of the game's, so it is

@@ -7,7 +7,7 @@
 // more glows in rooms than outdoors.
 //
 // The glow: a room (a cave, a house) can have a small sky of its own. Once the camera is in the room the game takes
-// the look of the whole picture from that sky, over about a second and a half: its colours, contrast and brightness,
+// the look of the whole picture from that sky, over about a second and a half: its colors, contrast, and brightness,
 // and from what light on things glow. Many interiors have nearly all light glow (a mine from 5% of white on, where the
 // outdoors around it has 50%), and the glow is added to the picture: a cave that was dim from outside became bright
 // around the player. The room keeps its look here, but light glows in it only from where it does outdoors at that hour

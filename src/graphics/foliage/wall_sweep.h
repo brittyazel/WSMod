@@ -1,6 +1,6 @@
 // wall_sweep - which plants come out of a wall
 //
-// A plant that took root behind a wall, inside a rock or under a floor comes out through it. Here each plant is a line
+// A plant that took root behind a wall, inside a rock, or under a floor comes out through it. Here each plant is a line
 // from its root to its tip, noted in each square of a grid that it passes over. Each triangle of a solid thing then
 // looks only at the plants in the squares it covers, and marks those whose line leaves it through its front. A plant
 // that stands in front of a wall and leans into it is not marked: grass grows right up to a wall. Pure C

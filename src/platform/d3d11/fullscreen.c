@@ -1,4 +1,4 @@
-// fullscreen.c - the triangle, states and binds of a full-screen pass (see fullscreen.h)
+// fullscreen.c - the triangle, states, and binds of a full-screen pass (see fullscreen.h)
 //
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
@@ -35,7 +35,7 @@ void wsmod_d3d11_fullscreen_release(WSModD3D11Fullscreen* fullscreen) {
     WSMOD_RELEASE_CLEAR(fullscreen->no_depth);
 }
 
-/// The input assembler, the shader stages before the pixel shader, the rasterizer and the depth-stencil state.
+/// The input assembler, the shader stages before the pixel shader, the rasterizer, and the depth-stencil state.
 void wsmod_d3d11_fullscreen_bind(ID3D11DeviceContext* context, const WSModD3D11Fullscreen* fullscreen,
                                  const UINT width, const UINT height) {
     ID3D11DeviceContext_IASetInputLayout(context, nullptr);

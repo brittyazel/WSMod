@@ -35,7 +35,7 @@ static constexpr UINT BEFORE = 13;
 
 static ID3D11DeviceVtbl g_device_methods;
 static ID3D11DeviceContextVtbl g_context_methods;
-static ID3D11SamplerStateVtbl g_object_methods; ///< AddRef, Release and GetDesc are where every object has them.
+static ID3D11SamplerStateVtbl g_object_methods; ///< AddRef, Release, and GetDesc are where every object has them.
 static Thing g_device = {.methods = &g_device_methods};
 static Thing g_context = {.methods = &g_context_methods};
 static Thing g_things[64];
@@ -44,7 +44,7 @@ static size_t g_thing_count;
 static Thing g_game_map = {.methods = &g_object_methods, .texture = &g_game_map};
 static Thing g_game_depth = {.methods = &g_object_methods, .texture = &g_game_depth};
 static Thing g_game_sampler = {.methods = &g_object_methods};
-static Thing g_other_sampler = {.methods = &g_object_methods}; ///< Compares the other way round.
+static Thing g_other_sampler = {.methods = &g_object_methods}; ///< Compares the other way around.
 static bool g_other_sampled; ///< The lighting draw has that one.
 static bool g_plain_bound; ///< A sampler of the filter's own is bound where its shaders have it.
 static Thing g_character_map = {.methods = &g_object_methods, .texture = &g_character_map};
@@ -55,7 +55,7 @@ static Thing g_gbuffer_copy = {.methods = &g_object_methods, .texture = &g_gbuff
 static const Thing* g_slots[D3D11_COMMONSHADER_INPUT_RESOURCE_SLOT_COUNT]; ///< The pixel shader's textures.
 static const Thing* g_target; ///< The one target.
 static const Thing* g_shader;
-static int g_filter_passes; ///< Draws of blocks_ps, settle_ps and filter_ps.
+static int g_filter_passes; ///< Draws of blocks_ps, settle_ps, and filter_ps.
 static unsigned g_version = 1; ///< The G-buffer copy's.
 
 /// A new stand-in.
@@ -365,7 +365,7 @@ int main() {
     wsmod_shadow_filter_set_sunlight(0.25f);
     light();
     CHECK(g_sent_sunlight == 0.25f && g_plain_bound);
-    // a sampler that compares the other way round is not this game's: its own filter stays, and ours comes back with
+    // a sampler that compares the other way around is not this game's: its own filter stays, and ours comes back with
     // the one that is
     const WSModShadowFilterMaps none = {};
     g_other_sampled = true;

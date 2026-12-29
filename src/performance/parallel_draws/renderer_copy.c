@@ -394,7 +394,7 @@ bool wsmod_renderer_copy_is(const WSModRendererCopy* copy, const void* object) {
 }
 
 /// Copies the whole object, then puts in the copy's vtable and context, frees the lock, clears the pools' fields,
-/// notes the counts, restarts the ring and takes a reference on each counted object in the cache.
+/// notes the counts, restarts the ring, and takes a reference on each counted object in the cache.
 void wsmod_renderer_copy_refresh(WSModRendererCopy* copy, const void* renderer) {
     memcpy(copy->object, renderer, WSMOD_RENDERER_SIZE);
     memcpy(copy->object, &copy->vtable, sizeof copy->vtable);

@@ -64,8 +64,8 @@ static uint32_t resource_id(ID3D11Resource* resource) {
 
 /// The number of the texture behind a view.
 ///
-/// @param view  A render target, depth-stencil or shader resource view. May be nullptr.
-/// @return Its texture's number, WSMOD_FRAME_UNTRACKED or 0.
+/// @param view  A render target, depth-stencil, or shader resource view. May be nullptr.
+/// @return Its texture's number, WSMOD_FRAME_UNTRACKED, or 0.
 static uint32_t view_id(ID3D11View* view) {
     if (!view) {
         return 0;
@@ -81,7 +81,7 @@ static uint32_t view_id(ID3D11View* view) {
 
 /// Writes a texture number for the log: "x" for one made before the feature could see it.
 ///
-/// @param id    A texture number, WSMOD_FRAME_UNTRACKED or 0.
+/// @param id    A texture number, WSMOD_FRAME_UNTRACKED, or 0.
 /// @param text  Room for the number written as decimal text.
 /// @return "x" for WSMOD_FRAME_UNTRACKED, otherwise `text`.
 static const char* id_text(const uint32_t id, char text[12]) {
@@ -280,7 +280,7 @@ static const char* filter_name(const D3D11_FILTER filter) {
     }
 }
 
-/// Logs one pixel shader resource: its texture's size, format and mips, and the mips the view shows. A resource that
+/// Logs one pixel shader resource: its texture's size, format, and mips, and the mips the view shows. A resource that
 /// is not a 2D texture is logged with its resource and view dimensions only.
 ///
 /// @param slot  The shader resource slot, for the log.
@@ -479,11 +479,11 @@ static void before_dispatch([[maybe_unused]] ID3D11DeviceContext* context, const
 }
 
 /// Before the game's ClearRenderTargetView: while capturing, writes the pass being merged and logs the target's
-/// number and colour.
+/// number and color.
 ///
 /// @param context  The immediate context; not used.
 /// @param target   The render target.
-/// @param color    The colour.
+/// @param color    The color.
 static void before_clear_target([[maybe_unused]] ID3D11DeviceContext* context, ID3D11RenderTargetView* target,
                                 const FLOAT color[4]) {
     if (g_capturing) {
@@ -520,7 +520,7 @@ static void before_clear_depth([[maybe_unused]] ID3D11DeviceContext* context, ID
     }
 }
 
-/// Before the game's CopyResource, CopySubresourceRegion or ResolveSubresource: while capturing, writes the pass being
+/// Before the game's CopyResource, CopySubresourceRegion, or ResolveSubresource: while capturing, writes the pass being
 /// merged and logs the source and destination numbers (not the subresources or the box).
 ///
 /// @param context  The immediate context; not used.

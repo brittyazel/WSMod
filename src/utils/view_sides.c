@@ -7,7 +7,7 @@
 
 #include <math.h>
 
-/// Each side is where a place's share of the screen, or that the other way round, is all of its depth; the last one
+/// Each side is where a place's share of the screen, or that the other way around, is all of its depth; the last one
 /// where it has no depth.
 void wsmod_view_sides(const float to_clip[4][4], WSModViewSides* out) {
     static constexpr size_t ACROSS[WSMOD_VIEW_SIDES] = {0, 0, 1, 1, 0};

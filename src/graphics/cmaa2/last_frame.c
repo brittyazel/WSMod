@@ -16,7 +16,7 @@
 
 #include <string.h>
 
-/// How far away what has no depth is taken to be, in metres: the sky, and the land behind the view distance.
+/// How far away what has no depth is taken to be, in meters: the sky, and the land behind the view distance.
 static constexpr float FAR_M = 1500.0f;
 
 /// last_frame.hlsl's registers.
@@ -103,7 +103,7 @@ static bool make_frames(const UINT width, const UINT height) {
     g_frames.width = width;
     g_frames.height = height;
     for (size_t i = 0; i < 2 && !g_frames.failed; i++) {
-        // two bits a colour more than the picture has: mixing rounds in every frame
+        // two bits a color more than the picture has: mixing rounds in every frame
         g_frames.failed = !wsmod_d3d11_make_drawn(g_device, DXGI_FORMAT_R10G10B10A2_UNORM, width, height,
                                                   &g_frames.targets[i], &g_frames.views[i]);
     }

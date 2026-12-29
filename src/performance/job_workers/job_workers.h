@@ -16,7 +16,7 @@
 
 #include "../../core/feature.h"
 
-/// The feature, for the list in registry.c. Its four parts (the worker count, level_dispatch, main_help and
+/// The feature, for the list in registry.c. Its four parts (the worker count, level_dispatch, main_help, and
 /// square_sorts) stand alone: one whose code is not the build it knows, or whose hook cannot be
 /// installed, logs that and is left out.
 extern const WSModFeature wsmod_job_workers_feature;

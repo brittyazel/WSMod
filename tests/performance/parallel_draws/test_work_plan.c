@@ -110,7 +110,7 @@ static void test_growth() {
     CHECK(growth[0] == 20 && growth[1] == 0x20u);
 }
 
-/// Runs test_recorders, test_even, test_weighted and test_growth.
+/// Runs test_recorders, test_even, test_weighted, and test_growth.
 ///
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {

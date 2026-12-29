@@ -165,7 +165,7 @@ static void put_settings(Writer* w, const WSModFeature* f, const char* text, Car
     }
 }
 
-/// Appends a feature's whole section: its description, [name], `enabled` and its default settings.
+/// Appends a feature's whole section: its description, [name], `enabled`, and its default settings.
 ///
 /// @param w      The text being written.
 /// @param f      The feature.
@@ -323,7 +323,7 @@ static bool back_up(const char* path, const char* version, char* out, const size
     return false;
 }
 
-/// Replaces a file made by another version: parses it into `file->old`, renames it to a backup and writes a new one
+/// Replaces a file made by another version: parses it into `file->old`, renames it to a backup, and writes a new one
 /// from `make` with the values the player chose in it (looked up before `carry`'s own documents). A file with a mistake
 /// is left as it is.
 ///

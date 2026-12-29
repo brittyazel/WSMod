@@ -2,7 +2,7 @@
 //
 // A shader's program, the SHDR or SHEX chunk of its DXBC container (utils/dxbc), is a list of 32-bit tokens: a version,
 // the length in tokens, then the instructions. An instruction's first token holds its opcode (bits 0-10), a saturate
-// flag (bit 13) and its length in tokens (bits 24-30); customdata has its length in the token after it. The operands
+// flag (bit 13), and its length in tokens (bits 24-30); customdata has its length in the token after it. The operands
 // follow, each a token that says what it is (a temporary register with a write mask or a swizzle, an immediate, a
 // texture, a sampler) and an index or the immediate's values.
 //
@@ -144,7 +144,7 @@ void wsmod_shader_put_all(WSModShaderWriter* w, const uint32_t* tokens, size_t c
 /// @param w       The writer.
 /// @param opcode  One of the WSMOD_SHADER_ values.
 /// @param length  How many tokens the instruction has, this one included.
-/// @param flags   WSMOD_SHADER_SATURATE, WSMOD_SHADER_IF_NONZERO or 0.
+/// @param flags   WSMOD_SHADER_SATURATE, WSMOD_SHADER_IF_NONZERO, or 0.
 void wsmod_shader_op(WSModShaderWriter* w, uint32_t opcode, uint32_t length, uint32_t flags);
 
 /// Call to write a destination operand: temporary register `reg` with write mask `mask`.

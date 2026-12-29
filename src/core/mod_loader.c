@@ -54,7 +54,7 @@ static const WSModApi* api_table() {
 ///
 /// @param left   First file name.
 /// @param right  Second file name.
-/// @return Negative, zero or positive, like strcmp.
+/// @return Negative, zero, or positive, like strcmp.
 static int compare_names(const void* left, const void* right) {
     return wsmod_text_compare_nocase((const char*)left, (const char*)right);
 }
@@ -92,13 +92,13 @@ static size_t list_dlls(const char* folder, char names[MAX_MODS][WSMOD_MAX_PATH]
     return count;
 }
 
-/// Loads one mod DLL, finds its WSModInit export and calls it with the API. Logs and stops at the first
+/// Loads one mod DLL, finds its WSModInit export, and calls it with the API. Logs and stops at the first
 /// thing that goes wrong; one bad mod never stops the others.
 ///
 /// @param path  Full path of the mod DLL.
 /// @param name  File name, for the log.
 /// @param api   The API table to give the mod.
-/// @return True if the mod initialised.
+/// @return True if the mod initialized.
 static bool load_one(const char* path, const char* name, const WSModApi* api) {
     unsigned long error = 0;
     WSModDll* dll = wsmod_dll_load(path, &error);
@@ -115,7 +115,7 @@ static bool load_one(const char* path, const char* name, const WSModApi* api) {
         wsmod_log("mod '%s': WSModInit reported failure", name);
         return false;
     }
-    wsmod_log("mod '%s': initialised", name);
+    wsmod_log("mod '%s': initialized", name);
     return true;
 }
 
@@ -152,6 +152,6 @@ size_t wsmod_mod_loader_load_all() {
             loaded++;
         }
     }
-    wsmod_log("mods: %zu of %zu initialised", loaded, count - never_loaded);
+    wsmod_log("mods: %zu of %zu initialized", loaded, count - never_loaded);
     return loaded;
 }

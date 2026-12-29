@@ -389,7 +389,7 @@ static void test_room_again() {
 }
 
 /// An object that is not high enough for its type where stand-ins take over has no kind, by its model's size times its
-/// own. A metre is one pixel high until the last lines.
+/// own. A meter is one pixel high until the last lines.
 static void test_too_small() {
     static const WSModObjectType sign = {.solid = true, .least_pixels = 24.0f};
     WSModModelReach reach;

@@ -28,7 +28,7 @@ static constexpr UINT MIX_SLOT = 8;
 static constexpr UINT TINT_SLOT = 15;
 /// The game marks the water's pixels in the stencil by the first of these. The second is ours, beside it: three bits
 /// that say what kind of solid thing is there, by which the lamps go. No bit is free, but of these the game sets one at
-/// most: the ground has 0x08, a model 0x10, 0x20 or none, and each takes the others away. Water over one keeps it.
+/// most: the ground has 0x08, a model 0x10, 0x20, or none, and each takes the others away. Water over one keeps it.
 static constexpr UINT8 WATER_MARK = 0x04;
 static constexpr UINT8 FAR_MARK = 0x08 | 0x10 | 0x20;
 static constexpr UINT8 BOTH_MARKS = WATER_MARK | FAR_MARK;
@@ -153,7 +153,7 @@ static HRESULT make_cells(ID3D11Device* device, const DXGI_FORMAT format, ID3D11
 /// Makes a picture of one pixel.
 ///
 /// @param device  The device.
-/// @param color   Its colour.
+/// @param color   Its color.
 /// @param view    Receives it.
 /// @return What Direct3D returned.
 static HRESULT make_pixel(ID3D11Device* device, const float color[4], ID3D11ShaderResourceView** view) {
@@ -197,7 +197,7 @@ static HRESULT make_state(ID3D11Device* device, const UINT8 read, const D3D11_CO
 }
 
 /// Makes the pictures OceanPS reads the mix of the waves from, and how it reads them. It takes the first three kinds as
-/// the first picture and what the second is off a middle grey, the last kind as what they leave; and all of them as
+/// the first picture and what the second is off a middle gray, the last kind as what they leave; and all of them as
 /// strong as the first picture's last number says.
 ///
 /// @param device  The device.
@@ -245,7 +245,7 @@ static HRESULT make_shaders(ID3D11Device* device) {
     return hr;
 }
 
-/// Shaders, buffers, the textures and the states.
+/// Shaders, buffers, the textures, and the states.
 bool wsmod_sea_drawing_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     HRESULT hr = wsmod_d3d11_fullscreen_make(device, &g_fullscreen) ? S_OK : E_FAIL;
     if (SUCCEEDED(hr)) {

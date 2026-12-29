@@ -46,7 +46,7 @@ static WSModRecordRange* g_record;
 static WSModForkWay g_way;
 
 /// About this many pieces for each recorder: each costs a command list of its own (writing the state, refreshing the
-/// copy, finishing the list and playing it back).
+/// copy, finishing the list, and playing it back).
 static constexpr size_t PIECES_PER_RECORDER = 3;
 /// The fewest calls in a piece.
 static constexpr size_t MIN_PIECE = 16;
@@ -150,7 +150,7 @@ static void record_list(Recorder* recorder, const WSModWorkRange* calls, const s
 
 /// Records a recorder's part of the fork: the pieces it takes, each in its own list, or its taken runs in one list.
 ///
-/// @param index  The recorder in g_recorders: its failures, growth, share and times are set.
+/// @param index  The recorder in g_recorders: its failures, growth, share, and times are set.
 static void record_part(const size_t index) {
     Recorder* recorder = &g_recorders[index];
     const WSModWorkRange none = {};
@@ -346,7 +346,7 @@ static size_t pieces_for(const size_t count, const size_t most) {
 }
 
 /// Reads the immediate context's state under the renderer's lock, cuts the pieces (or sets up the shared count of
-/// runs), records on the pool (record_job) and plays the successful lists back in order, all recorded first or each
+/// runs), records on the pool (record_job), and plays the successful lists back in order, all recorded first or each
 /// piece as soon as it is (stream_pieces), then under the lock adds the copies' count growth.
 bool wsmod_recorders_fork(const size_t count, const size_t recorders, WSModRecordRange* record,
                           WSModWorkWeight* weight, const void* context, const WSModForkWay way,

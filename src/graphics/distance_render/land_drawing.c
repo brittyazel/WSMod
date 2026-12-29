@@ -129,7 +129,7 @@ static HRESULT make_states(ID3D11Device* device) {
     return hr;
 }
 
-/// Shaders, buffers and states.
+/// Shaders, buffers, and states.
 bool wsmod_land_drawing_init(ID3D11Device* device, ID3D11DeviceContext* immediate) {
     g_context = immediate;
     g_context1 = wsmod_d3d11_context1(immediate);

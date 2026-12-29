@@ -35,7 +35,7 @@ static size_t make_dxbc(unsigned char* out, const uint32_t mode, const uint32_t 
     return total;
 }
 
-/// A comparison sampler is found in the SHDR chunk; a default one, a malformed program, a blob cut short and anything
+/// A comparison sampler is found in the SHDR chunk; a default one, a malformed program, a blob cut short, and anything
 /// that is not DXBC are not.
 static void test_shader_scan() {
     unsigned char blob[128];

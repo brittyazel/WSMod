@@ -17,8 +17,8 @@
 typedef struct {
     const char* file; ///< The model's file name, in lower case.
     float lean; ///< The blades' angle from upright, in radians.
-    float towards_x; ///< The direction they lean in, on the ground: of length 1.
-    float towards_z;
+    float toward_x; ///< The direction they lean in, on the ground: of length 1.
+    float toward_z;
     float root; ///< How far in that direction the edge is that they grow from.
     bool follows_ground; ///< The game stands it square to the ground, else upright on any slope.
 } WSModGrassLean;

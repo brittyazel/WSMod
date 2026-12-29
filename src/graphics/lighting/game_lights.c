@@ -39,7 +39,7 @@ static constexpr size_t AREA_LIGHT = 0x18;
 /// Where that light has its block, as the camera sees it.
 static constexpr size_t LIGHT_BLOCK = 0x40;
 
-/// FUN_140366730: lights a scene: the outdoors, each room in view and the doorways between them, with their lamps
+/// FUN_140366730: lights a scene: the outdoors, each room in view, and the doorways between them, with their lamps
 /// (thread that renders).
 ///
 /// @param scene      The scene.
@@ -280,7 +280,7 @@ bool wsmod_game_lights_install() {
         !wsmod_game_image_matches_pattern(DRAW_LAMP_RVA, DRAW_LAMP_START) ||
         !wsmod_game_image_matches_pattern(DRAW_AREA_LAMP_RVA, DRAW_AREA_LAMP_START) ||
         !wsmod_game_image_matches_pattern(DRAW_SKY_HAZE_RVA, DRAW_SKY_HAZE_START)) {
-        wsmod_log("lighting: the lights' code is not the build this knows: the sun, sky, haze and lamps stay "
+        wsmod_log("lighting: the lights' code is not the build this knows: the sun, sky, haze, and lamps stay "
                   "the game's");
         return false;
     }
@@ -291,7 +291,7 @@ bool wsmod_game_lights_install() {
     wsmod_hook_list_add(&hooks, DRAW_AREA_LAMP_RVA, (void*)draw_area_lamp_detour, (void**)&g_real_draw_area_lamp);
     wsmod_hook_list_add(&hooks, DRAW_SKY_HAZE_RVA, (void*)draw_sky_haze_detour, (void**)&g_real_draw_sky_haze);
     if (!wsmod_hook_list_install(&hooks, "lighting")) {
-        wsmod_log("lighting: hook failed: the sun, sky, haze and lamps stay the game's");
+        wsmod_log("lighting: hook failed: the sun, sky, haze, and lamps stay the game's");
         return false;
     }
     return true;

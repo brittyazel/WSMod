@@ -23,12 +23,12 @@ static constexpr uint32_t FIND_LAYER_RVA = 0x24b540;
     "40 53 48 83 EC 20 48 8B 05 F3 82 A1 00 8B D9 48 85 C0 74 18 4C 8B 05 FD 82 A1 00 8B D1 48 8D 0D"
 
 /// What a row has where, in bytes.
-static constexpr size_t ROW_METRES = 32;
+static constexpr size_t ROW_METERS = 32;
 static constexpr size_t ROW_COLOR_FILE = 40; ///< Its file's name, a pointer.
-static constexpr size_t ROW_AVERAGE = 56; ///< Blue, green, red and one more.
+static constexpr size_t ROW_AVERAGE = 56; ///< Blue, green, red, and one more.
 static constexpr size_t MOST_NAME = 260;
-/// How much a texture covers that does not say it, in metres.
-static constexpr float USUAL_METRES = 32.0f;
+/// How much a texture covers that does not say it, in meters.
+static constexpr float USUAL_METERS = 32.0f;
 
 static constexpr uint32_t SIDE = WSMOD_GROUND_LAYER_SIDE;
 
@@ -43,19 +43,19 @@ bool wsmod_ground_layer_known() {
     return true;
 }
 
-/// The row's average colour everywhere, then the picture over it if there is one.
+/// The row's average color everywhere, then the picture over it if there is one.
 bool wsmod_ground_layer_read(const uint32_t number, uint8_t pixels[SIDE][SIDE][4]) {
     const uint8_t* row = g_find_layer(number);
     if (!row) {
         return false;
     }
-    float metres;
-    memcpy(&metres, row + ROW_METRES, sizeof metres);
-    if (!(metres >= 1.0f && metres <= 255.0f)) {
-        metres = USUAL_METRES;
+    float meters;
+    memcpy(&meters, row + ROW_METERS, sizeof meters);
+    if (!(meters >= 1.0f && meters <= 255.0f)) {
+        meters = USUAL_METERS;
     }
     const uint8_t* average = row + ROW_AVERAGE;
-    const uint8_t plain[4] = {average[2], average[1], average[0], (uint8_t)(metres + 0.5f)};
+    const uint8_t plain[4] = {average[2], average[1], average[0], (uint8_t)(meters + 0.5f)};
     for (size_t i = 0; i < (size_t)SIDE * SIDE; i++) {
         memcpy(pixels[i / SIDE][i % SIDE], plain, sizeof plain);
     }

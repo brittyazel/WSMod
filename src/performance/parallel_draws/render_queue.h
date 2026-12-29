@@ -5,7 +5,7 @@
 //   - pass 0 of the main scene (returning to RVA 0x360368), whose order is kept;
 //   - pass 0 of the shadow map's view (returning to 0x361395), whose result does not depend on the order of its draws.
 // The runner runs with the batches only noted (batches); those that can go on another thread (recordable) are then
-// shared out among the recorders by weight, recorded and played back, and the others are drawn here. Too few to share
+// shared out among the recorders by weight, recorded, and played back, and the others are drawn here. Too few to share
 // out, or when a listener of d3d11/hooks needs the pass on the immediate context, all are drawn here. Every other pass
 // is left to the game. debug_log_passes counts every pass (pass_census) and splits the time of the two (pass_pieces).
 //

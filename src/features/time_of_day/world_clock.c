@@ -43,7 +43,7 @@ bool wsmod_time_read(const char* text, float* seconds) {
     return true;
 }
 
-/// A time, a number and nothing more.
+/// A time, a number, and nothing more.
 bool wsmod_running_day_read(const char* text, float* seconds, float* day_seconds) {
     char time[8] = "";
     char rest = '\0';

@@ -77,7 +77,7 @@ static UINT used_slots(void* const* objects, const UINT count) {
     return used;
 }
 
-/// Notes how many of one stage's constant buffer, resource and sampler slots are used.
+/// Notes how many of one stage's constant buffer, resource, and sampler slots are used.
 ///
 /// @param stage  The stage.
 static void count_stage(StageState* stage) {
@@ -111,7 +111,7 @@ static void clear_stage(StageState* stage) {
     }
 }
 
-/// Releases each stage's objects, then the input assembler's, rasterizer's and output merger's and the predicate,
+/// Releases each stage's objects, then the input assembler's, rasterizer's, and output merger's, and the predicate,
 /// setting each pointer to nullptr.
 void wsmod_d3d11_state_clear(WSModD3D11State* state) {
     for (int i = 0; i < STAGES; i++) {
@@ -133,7 +133,7 @@ void wsmod_d3d11_state_clear(WSModD3D11State* state) {
 }
 
 /// Clears the state, then reads each stage with its Get calls (constant buffers with Get...ConstantBuffers1, for their
-/// offsets), the input assembler, rasterizer, output merger and predicate, and notes each array's used slots.
+/// offsets), the input assembler, rasterizer, output merger, and predicate, and notes each array's used slots.
 void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) {
     wsmod_d3d11_state_clear(state);
     StageState* s = state->stages;
@@ -197,7 +197,7 @@ void wsmod_d3d11_state_read(WSModD3D11State* state, ID3D11DeviceContext1* from) 
     state->targets_used = used_slots((void* const*)state->targets, TARGET_SLOTS);
 }
 
-/// Binds one stage's constant buffers, resources and samplers: with `all`, every slot read; otherwise those up to the
+/// Binds one stage's constant buffers, resources, and samplers: with `all`, every slot read; otherwise those up to the
 /// last one in use in each.
 #define WRITE_STAGE(to, st, Stage, all) \
     do { \

@@ -19,7 +19,7 @@ to go back.
   about 0.74 ms on a Windows driver that does not record command lists (AMD's).
   In the game, on one Windows PC (8 cores, 3440x1440) in a crowded spot in Thayd: about 80 FPS with DXVK, as on Linux,
   and about 60 with Windows' own Direct3D 11, whose driver there does not record them either (2026-12-28).
-- **One platform to tune for.** WSMod's performance features are developed, measured and tuned on DXVK. On DXVK
+- **One platform to tune for.** WSMod's performance features are developed, measured, and tuned on DXVK. On DXVK
   every player runs the same Direct3D 11, whatever the graphics card and driver, so what WSMod gains is what you get.
 - **Smoother frames, especially on AMD.** With AMD's Direct3D 11 driver, many DX11 games get a general choppiness:
   micro-stutters and uneven frame pacing when you move or turn the camera quickly. This has been traced to a part of
@@ -35,16 +35,16 @@ There are two versions to choose from:
 
 Vulkan needs every shader compiled for the graphics card before it can draw with it. Standard DXVK compiles each new
 shader the moment the game first needs it, and the game waits for it. In WildStar that shows up as bursts of heavy
-stuttering in cities, when you enter a new place, and when new effects, spells or characters first appear. On AMD
+stuttering in cities, when you enter a new place, and when new effects, spells, or characters first appear. On AMD
 cards it is bad enough to make standard DXVK worse to play than the game's own DX11.
 
 dxvk-gplasync compiles those shaders **asynchronously**: in parallel, while the game keeps drawing. The DXVK
 developers leave this feature out on purpose, for technical reasons and reasons of principle; dxvk-gplasync has it
 out of the box, with nothing to set up.
 
-The one visual downside: now and then you may see an object, texture or effect missing or white for a split second
+The one visual downside: now and then you may see an object, texture, or effect missing or white for a split second
 the first time it appears, while its shader compiles. Each of those flickers would have been a hitch with standard
-DXVK, and most players find the stutter far worse than the flicker. Use it with any graphics card: AMD, NVIDIA or
+DXVK, and most players find the stutter far worse than the flicker. Use it with any graphics card: AMD, NVIDIA, or
 Intel.
 
 ## Install
@@ -66,7 +66,7 @@ Both DLLs are needed, and both must be the 64-bit ones: with only one of them, o
 leaves the game on Windows' own Direct3D and says why in `wsmod.log`.
 
 **Installed by an add-on installer:** WSMod also takes DXVK's two DLLs from **`Client64\wsmod\mods`**, where an
-add-on installer puts every DLL it installs. WSMod never loads `d3d8.dll`, `d3d9.dll`, `d3d10core.dll`, `d3d11.dll`
+add-on installer puts every DLL it installs. WSMod never loads `d3d8.dll`, `d3d9.dll`, `d3d10core.dll`, `d3d11.dll`,
 or `dxgi.dll` from that folder as a mod. The two must be in the same folder. If both `Client64` and `wsmod\mods` have
 the pair, the one in `Client64` is used and `wsmod.log` says so. A `dxvk.conf` next to the pair in `wsmod\mods` is
 the one DXVK reads (WSMod names it in the `DXVK_CONFIG_FILE` environment variable, unless that is set already).
@@ -78,14 +78,14 @@ DXVK, dxvk-gplasync included, needs no configuration. To change one of its setti
 named exactly **`dxvk.conf`** (not `dxvk.conf.txt`; turn on file name extensions in Explorer to check) in `Client64`,
 next to the two DLLs. DXVK's [template `dxvk.conf`](https://github.com/doitsujin/dxvk/blob/master/dxvk.conf) lists
 every setting, each commented out: remove the `#` at the start of a line to use it, and change the value after the
-`=`. Only the settings that start with `dxvk.`, `dxgi.` or `d3d11.` apply to WildStar; ignore the `d3d9.` ones.
+`=`. Only the settings that start with `dxvk.`, `dxgi.`, or `d3d11.` apply to WildStar; ignore the `d3d9.` ones.
 Restart the game after a change.
 
 ## WSMod's draw recording
 
 The frame-rate gain DXVK makes possible comes from WSMod's `parallel_draws`, which records the game's draws on other
 threads. It is on by default, like WSMod's other performance features (`pose_cull`, `occlusion_cull`,
-`job_signals` and `texture_jobs`); they are still new, so if one gives you trouble, turn it off in
+`job_signals`, and `texture_jobs`); they are still new, so if one gives you trouble, turn it off in
 `Client64/wsmod/settings.ini`: in its section, change `enabled = yes` to `enabled = no`, then restart the game.
 
 ```ini
@@ -123,7 +123,7 @@ Download the new release and replace `d3d11.dll` and `dxgi.dll` in `Client64` wi
 ## Uninstall
 
 Delete `d3d11.dll` and `dxgi.dll` from `Client64`, then start the game: `wsmod.log` no longer mentions DXVK, and the
-game is back on Windows' Direct3D 11. You may also delete `dxvk.conf` (if you made one), `WildStar64_dxgi.log` and
+game is back on Windows' Direct3D 11. You may also delete `dxvk.conf` (if you made one), `WildStar64_dxgi.log`, and
 `WildStar64_d3d11.log`. Left in place they are harmless, just clutter.
 
 ## Troubleshooting

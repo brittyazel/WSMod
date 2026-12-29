@@ -4,8 +4,9 @@
 // (FUN_1403640d0) then has each listed room's part of the building drawn, and puts the building's own prop back on the
 // list if a box test took it off, without another test: so a building hidden behind another was drawn all the same,
 // though its prop had been left out. A room left out as it is tested is as one outside the view, for its part of the
-// building, its prop and what stands in it. The rooms seen through its doorways go with it, unless another room in view
-// has a doorway to them. Indoors nothing goes through this: there the game lists only what it sees through doorways.
+// building, its prop, and what stands in it. The rooms seen through its doorways go with it, unless another room in
+// view has a doorway to them. Indoors nothing goes through this: there the game lists only what it sees through
+// doorways.
 //
 // Both the room's box and its building's have to be hidden: a room's may be the smaller one. The shadow map lists its
 // rooms itself, so the shadows stay. The file wsmod\hide_rooms_off turns it off while the game runs.

@@ -36,7 +36,7 @@ extern const char* const WSMOD_SHADOWS_KEYS[];
 
 /// The settings read from the [shadows] section.
 typedef struct {
-    uint32_t shadow_distance_m; ///< How far from the camera shadows show, in metres.
+    uint32_t shadow_distance_m; ///< How far from the camera shadows show, in meters.
     bool debug_log_cost; ///< Log the GPU and CPU time.
 } WSModShadowsOptions;
 
@@ -50,7 +50,7 @@ typedef struct {
 /// The text of the [shadows] section for a new settings.ini, without the [shadows] line. It reads back as the
 /// defaults; a test checks that.
 #define WSMOD_SHADOWS_DEFAULT_SETTINGS \
-    "# how far from the camera shadows show, in metres (" WSMOD_INI_TEXT(WSMOD_SHADOWS_MIN_DISTANCE_M) \
+    "# how far from the camera shadows show, in meters (" WSMOD_INI_TEXT(WSMOD_SHADOWS_MIN_DISTANCE_M) \
     " to " WSMOD_INI_TEXT(WSMOD_SHADOWS_MAX_DISTANCE_M) "). Further costs a little more; they are as\n" \
     "# sharp at any distance. The game's own end at 45 m with its highest shadow option, sooner with others.\n" \
     "# With others these can end sooner too, whatever is set here: at about 50 m with a shadow map of 2048 texels\n" \
