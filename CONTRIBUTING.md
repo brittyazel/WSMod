@@ -29,7 +29,19 @@ Thanks for helping. A few rules keep this codebase easy for humans to maintain.
     `DllMain` (`src/proxy/dllmain.h`), and a mod's `WSModInit` (declared in `include/wsmod_api.h`).
 - **Naming and casing.** Files and functions are `snake_case` with the `wsmod_` prefix. Types and the mod
   entry point use `WSMod` (`WSModApi`, `WSModInit`). Macros and constants are `WSMOD_UPPER_CASE`.
-  Choose names a stranger would understand: say what the thing is, not how it works.
+  Choose names a stranger would understand: say what the thing is, not how it works. A name of one letter is only for
+  a loop's counter (`i`, `j`, `k`) and for coordinates (`x`, `y`, `z`, `w`).
+- **Simple and clear before short.** A few more lines are better than a line one has to puzzle over:
+  - Every `if`, `else`, `for`, and `while` has its braces, and a line holds one statement.
+  - `if` and `else` in place of a `? :` inside another. A single short one (`enabled ? "on" : "off"`) is fine.
+  - A condition of many parts gets names for them (`const bool lights_the_sun = ...`), unless it only goes through a
+    list of like checks. What must not be worked out before another check has passed stays behind it.
+  - Count in a statement of its own: not inside an index, and not by adding a comparison to a number.
+  - `strcmp(a, b) == 0` for "is equal", not `!strcmp(a, b)`.
+  - A loop counts one thing; what follows from the counter is worked out inside.
+  - A long function is split into steps with names.
+  - A check that looks odd for a reason, such as `!(x < limit)`, which is also true for what is not a number, says so in
+    a comment.
 - **American English, and the Oxford comma.** Everything we write is in American spelling (`color`, `center`, `meter`,
   `gray`, `behavior`, `canceled`, `initialize`, `toward`), and a list of three or more has a comma before its "and" or
   "or" (`the sun, the moon, and lamps`). That goes for names in the code, comments, log messages, settings, docs, issue
