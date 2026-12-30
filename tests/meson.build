@@ -673,6 +673,15 @@ test_request_limit = executable(
     build_by_default : false
 )
 
+# the test of the reports of the game's errors, sent by a thread to a server of the test's own
+test_report_sender = executable(
+    'test_report_sender', 'wine/report_sender/test_report_sender.c', 'support/check.c', 'support/stand_in_log.c',
+    files(src / 'features/custom_server/report_sender.c', src / 'platform/clock.c'),
+    include_directories : test_inc,
+    dependencies : [meson.get_compiler('c').find_library('ws2_32'), meson.get_compiler('c').find_library('winhttp')],
+    build_by_default : false
+)
+
 # the test of when distance_render changes the distance, on stand-ins for its parts and the game
 test_distance_render = executable(
     'test_distance_render', 'wine/distance_render/test_distance_render.c', 'support/check.c',
@@ -731,7 +740,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit],
+                test_distance_render, test_request_limit, test_report_sender],
         depends : [probe, test_version, example_mod, test_router, test_d3d11_hooks, test_pose_cull,
                    test_scene_view, test_blob_draws, test_predication, test_pass_run, test_lighting_gbuffer,
                    test_shadow_filter, test_square_limits, test_scene_depth,
@@ -739,7 +748,7 @@ if wine.found()
                 test_cmaa2_passes, test_shadow_pass, test_last_frame, test_object_list, test_godrays, test_ssao,
                 test_terrain_detail, test_job_workers, test_far_sea, test_texture_jobs,
                 test_job_signals, test_occlusion_cull, test_script_checks, test_video_memory,
-                test_distance_render, test_request_limit],
+                test_distance_render, test_request_limit, test_report_sender],
         suite : 'wine', is_parallel : false, timeout : 300
     )
 endif

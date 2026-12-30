@@ -55,11 +55,11 @@ static SetTimeouts* g_set_timeouts;
 typedef BOOL WINAPI SetOption(void* handle, DWORD option, void* value, DWORD size);
 static SetOption* g_set_option;
 
-/// Gives a request the limits.
-///
-/// @param request  It.
-/// @return False if it did not get all.
-static bool limit(void* request) {
+/// Its four steps, and the wait for the answer.
+bool wsmod_request_limit_give(void* request) {
+    if (!g_set_timeouts || !g_set_option) {
+        return false;
+    }
     DWORD answer_ms = LIMIT_MS;
     const bool steps = g_set_timeouts(request, LIMIT_MS, LIMIT_MS, LIMIT_MS, LIMIT_MS);
     return g_set_option(request, ANSWER_LIMIT_OPTION, &answer_ms, sizeof answer_ms) && steps;
@@ -69,7 +69,7 @@ static bool limit(void* request) {
 static void* WINAPI open_request_detour(void* connection, LPCWSTR verb, LPCWSTR object, LPCWSTR version,
                                         LPCWSTR referrer, LPCWSTR* types, const DWORD flags) {
     void* request = g_real_open_request(connection, verb, object, version, referrer, types, flags);
-    if (request && wsmod_game_image_contains(__builtin_return_address(0)) && !limit(request)) {
+    if (request && wsmod_game_image_contains(__builtin_return_address(0)) && !wsmod_request_limit_give(request)) {
         wsmod_log("custom_server: a web request has no limit (error %lu)", GetLastError());
     }
     return request;

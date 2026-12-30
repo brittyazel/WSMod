@@ -14,4 +14,10 @@
 /// Call once during startup to have it so. If it cannot be, that is logged and the game waits as it did.
 void wsmod_request_limit_install();
 
+/// Gives a request of our own the same limits.
+///
+/// @param request  Its handle (winhttp's).
+/// @return False if it did not get all.
+[[nodiscard]] bool wsmod_request_limit_give(void* request);
+
 #endif

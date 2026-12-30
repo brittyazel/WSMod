@@ -21,6 +21,7 @@
 #include "cmdline_supply.h"
 #include "game_addresses.h"
 #include "options.h"
+#include "report_sender.h"
 #include "request_limit.h"
 
 #include <stdio.h>
@@ -101,6 +102,9 @@ static void give_addresses(const wchar_t* line) {
               addresses.crash_reports[0] ? addresses.crash_reports : "nowhere",
               addresses.website[0] ? addresses.website : "none");
     wsmod_game_addresses_give(&addresses);
+    if (addresses.crash_reports[0]) {
+        wsmod_report_sender_install();
+    }
 }
 
 /// The command-line step: supplies the wanted arguments that a line lacks, and gives the game the web addresses for the

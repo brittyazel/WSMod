@@ -54,6 +54,10 @@ user name, your computer's name, the command line (with a `/password` or `/autht
 of the game's memory, and its log, and is not encrypted. Up to WSMod 0.3.2 they went to bezgelor.com whatever server
 was set. `crash_reports = none` sends none; the game still writes them to its folder `Errors`.
 
+An error that the game goes on after, such as a creature with a look it does not have, is reported in the background:
+the game used to stand still until the server had the whole report and had answered. `wsmod.log` says how it went. The
+game still stops for a moment to write the report. After a crash it waits for the sending, as it closes right after.
+
 ## Two independent parts
 
 1. **The `args_fixer` feature removes the program name.** `WildStar64.exe /auth host /authNc host ...` has its program
