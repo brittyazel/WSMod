@@ -33,13 +33,6 @@ static uint32_t real_unpack(uint8_t* loader) {
     return 77;
 }
 
-/// Adds to the list.
-void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
-    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count] = target;
-    list->count++;
-}
-
 /// Hands out the stand-ins.
 bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const char* owner) {
     CHECK(list->count == 2 && list->targets[0].rva == 0x2b08b0 && list->targets[1].rva == 0x2affc0);
@@ -52,18 +45,6 @@ bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const c
 
 /// It is the build the hook knows.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unused]] const char* pattern) {
-    return true;
-}
-
-/// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
-
-/// Reads this program's own memory, but for the first page.
-bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
-    if (address < 0x1000) {
-        return false;
-    }
-    memcpy(buffer, (const void*)(uintptr_t)address, size);
     return true;
 }
 

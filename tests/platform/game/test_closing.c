@@ -9,7 +9,6 @@
 #include "platform/game/closing.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 typedef uint64_t TakeDown(void* game);
 typedef void FreeAll(void* unused, uint64_t flags);
@@ -20,8 +19,6 @@ static FreeAll* g_free_all;
 static int g_step; ///< Counts what happens, to see the order.
 static int g_told_at;
 static int g_done_at;
-
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 bool wsmod_game_image_matches_pattern(const uint32_t rva, [[maybe_unused]] const char* pattern) {
     CHECK(rva == 0x12c10 || rva == 0x8490);
@@ -41,12 +38,6 @@ static void free_all(void* unused, const uint64_t flags) {
     CHECK(unused == &g_known && flags == 7);
     g_step++;
     g_done_at = g_step;
-}
-
-void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
-    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count] = target;
-    list->count++;
 }
 
 bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const char* owner) {

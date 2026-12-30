@@ -36,18 +36,6 @@ bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unu
     return true;
 }
 
-/// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
-
-/// Reads this program's own memory, but for the first page.
-bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
-    if (address < 0x1000) {
-        return false;
-    }
-    memcpy(buffer, (const void*)(uintptr_t)address, size);
-    return true;
-}
-
 /// It is all there.
 bool wsmod_memory_readable([[maybe_unused]] const void* start, [[maybe_unused]] size_t size) {
     return true;

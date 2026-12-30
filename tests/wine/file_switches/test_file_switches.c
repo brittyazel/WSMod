@@ -6,13 +6,12 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -23,17 +22,6 @@ bool wsmod_game_image_directory(char* out, const size_t size) {
     return snprintf(out, size, "%s", g_folder) < (int)size;
 }
 
-static char g_said[128]; ///< The last line for the log,
-static int g_lines; ///< and how many there were.
-
-/// Keeps the line.
-void wsmod_log(const char* format, ...) {
-    va_list args;
-    va_start(args, format);
-    vsnprintf(g_said, sizeof g_said, format, args);
-    va_end(args);
-    g_lines++;
-}
 
 /// Puts a file into the folder `wsmod`, or takes it away.
 ///
@@ -66,25 +54,25 @@ static void test_followed(const uint64_t now_ms) {
     WSModFileSwitch followed;
     put("followed_off", nullptr);
     CHECK(wsmod_file_switch_init(&followed, "wsmod\\followed_off"));
-    g_lines = 0;
-    CHECK(!wsmod_file_switch_follow(&followed, now_ms, "it is off", "it is on") && g_lines == 0);
+    stand_in_log_clear();
+    CHECK(!wsmod_file_switch_follow(&followed, now_ms, "it is off", "it is on") && stand_in_log_count() == 0);
     put("followed_off", "");
     CHECK(wsmod_file_switch_follow(&followed, now_ms + 1000, "it is off", "it is on"));
-    CHECK(followed.on && g_lines == 1 && strcmp(g_said, "it is off") == 0);
-    CHECK(!wsmod_file_switch_follow(&followed, now_ms + 2000, "it is off", "it is on") && g_lines == 1);
+    CHECK(followed.on && stand_in_log_count() == 1 && strcmp(stand_in_log_last(), "it is off") == 0);
+    CHECK(!wsmod_file_switch_follow(&followed, now_ms + 2000, "it is off", "it is on") && stand_in_log_count() == 1);
     put("followed_off", nullptr);
     CHECK(wsmod_file_switch_follow(&followed, now_ms + 3000, "it is off", "it is on"));
-    CHECK(!followed.on && g_lines == 2 && strcmp(g_said, "it is on") == 0);
+    CHECK(!followed.on && stand_in_log_count() == 2 && strcmp(stand_in_log_last(), "it is on") == 0);
 
     static WSModFileSwitch alone; // its thread runs as long as the process
     put("alone_off", "");
     CHECK(GetTickCount64() > now_ms + 3000 + WSMOD_FILE_LOOK_INTERVAL_MS); // the times above are long past
     CHECK(wsmod_file_switch_follow_alone(&alone, "wsmod\\alone_off", "alone: off", "alone: on"));
-    CHECK(alone.on && g_lines == 2); // how it is at first is not said
+    CHECK(alone.on && stand_in_log_count() == 2); // how it is at first is not said
     put("alone_off", nullptr);
-    CHECK(becomes(&alone, false) && g_lines == 3 && strcmp(g_said, "alone: on") == 0);
+    CHECK(becomes(&alone, false) && stand_in_log_count() == 3 && strcmp(stand_in_log_last(), "alone: on") == 0);
     put("alone_off", "");
-    CHECK(becomes(&alone, true) && g_lines == 4 && strcmp(g_said, "alone: off") == 0);
+    CHECK(becomes(&alone, true) && stand_in_log_count() == 4 && strcmp(stand_in_log_last(), "alone: off") == 0);
 }
 
 /// Runs the test.

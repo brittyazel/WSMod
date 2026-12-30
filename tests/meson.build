@@ -23,7 +23,9 @@ sanitize = ['-fsanitize=address,undefined']
 # src/utils/ and the test support, compiled once for every test: a static library, so a test takes from it only the
 # objects it uses
 test_common = static_library(
-    'test_common', utils_sources, files('support/check.c', 'support/options_check.c'),
+    'test_common', utils_sources,
+    files('support/check.c', 'support/options_check.c', 'support/stand_in_hooks.c', 'support/stand_in_log.c',
+          'support/stand_in_memory.c', 'support/stand_in_switch.c'),
     include_directories : test_inc,
     native : true,
     c_args : sanitize
@@ -292,7 +294,7 @@ endforeach
 thread_sanitize = ['-fsanitize=thread', '-g']
 test('lod/kinds', executable(
          'test_lod_kinds',
-         files('graphics/lod/test_kinds.c', 'support/check.c'),
+         files('graphics/lod/test_kinds.c', 'support/check.c', 'support/stand_in_log.c'),
          files(
              src / 'graphics/lod/building_shape.c', src / 'graphics/lod/forms.c', src / 'graphics/lod/kept_textures.c',
              src / 'graphics/lod/kind_list.c', src / 'graphics/lod/kinds.c', src / 'graphics/lod/model_file.c',
@@ -313,7 +315,8 @@ test('lod/kinds', executable(
 # The threads that read the map, the same way.
 test('game/map_squares', executable(
          'test_map_squares',
-         files('platform/game/test_map_squares.c', 'support/check.c'),
+         files('platform/game/test_map_squares.c', 'support/check.c',
+               'support/stand_in_log.c', 'support/stand_in_memory.c'),
          files(src / 'platform/game/map_squares.c', src / 'platform/game/land_squares.c'),
          include_directories : [include_directories('support/windows'), test_inc],
          native : true,
@@ -390,7 +393,7 @@ probe = executable(
 
 # the test of parallel_draws' router: it writes x64 code and reads the TEB, so it is a program run_wine_test.sh runs
 test_router = executable(
-    'test_router', 'wine/router/test_router.c', 'support/check.c',
+    'test_router', 'wine/router/test_router.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'performance/parallel_draws/router.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -398,7 +401,7 @@ test_router = executable(
 
 # the test of the shared D3D11 hooks, on a stand-in Direct3D it exports itself (no graphics card needed)
 test_d3d11_hooks = executable(
-    'test_d3d11_hooks', 'wine/d3d11_hooks/test_d3d11_hooks.c', 'support/check.c',
+    'test_d3d11_hooks', 'wine/d3d11_hooks/test_d3d11_hooks.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'platform/com.c', src / 'platform/d3d11/hooks.c', src / 'platform/d3d11/predication.c',
           src / 'platform/hook.c'),
     include_directories : [test_inc, minhook_inc],
@@ -409,6 +412,7 @@ test_d3d11_hooks = executable(
 # the test of which characters pose_cull leaves out, on stand-ins for the game's functions
 test_pose_cull = executable(
     'test_pose_cull', 'wine/pose_cull/test_pose_cull.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_hooks.c',
     files(src / 'performance/pose_cull/distance_poses.c', src / 'performance/pose_cull/face_turns.c',
           src / 'performance/pose_cull/far_faces.c', src / 'performance/pose_cull/game_model.c',
           src / 'performance/pose_cull/ground_heights.c', src / 'performance/pose_cull/ground_memory.c',
@@ -425,6 +429,7 @@ test_pose_cull = executable(
 # the test of the shared say over what is in the scene's view, and of the characters and rooms occlusion_cull leaves out of it
 test_scene_view = executable(
     'test_scene_view', 'wine/scene_view/test_scene_view.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/hidden_rooms.c',
           src / 'platform/game/character_list.c', src / 'platform/game/outdoor_light.c',
           src / 'platform/game/scene_view.c', src / 'platform/game/world.c',
@@ -436,6 +441,7 @@ test_scene_view = executable(
 # the test of when shadows leaves the blob shadows' draws out
 test_blob_draws = executable(
     'test_blob_draws', 'wine/blob_draws/test_blob_draws.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'graphics/shadows/blob_draws.c', src / 'graphics/shadows/shadow_switch.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -444,6 +450,7 @@ test_blob_draws = executable(
 # the test of which of the game's lights lighting's hooks change
 test_game_lights = executable(
     'test_game_lights', 'wine/game_lights/test_game_lights.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_memory.c',
     files(src / 'graphics/lighting/game_lights.c', src / 'graphics/lighting/light_balance.c',
           src / 'graphics/lighting/world_skies.c', src / 'graphics/lighting/sky_suns.c',
           src / 'platform/game/sky_day.c',
@@ -455,7 +462,7 @@ test_game_lights = executable(
 
 # the test of the files that switch things on while the game runs
 test_file_switches = executable(
-    'test_file_switches', 'wine/file_switches/test_file_switches.c', 'support/check.c',
+    'test_file_switches', 'wine/file_switches/test_file_switches.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'platform/files.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -463,7 +470,7 @@ test_file_switches = executable(
 
 # the test of asset_names' hooks, on a stand-in for the game's files
 test_asset_names = executable(
-    'test_asset_names', 'wine/asset_names/test_asset_names.c', 'support/check.c',
+    'test_asset_names', 'wine/asset_names/test_asset_names.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'fixes/asset_names/asset_names.c', src / 'fixes/asset_names/names.c',
           src / 'fixes/asset_names/options.c', src / 'fixes/asset_names/right_names.c', src / 'utils/ini.c',
           src / 'utils/text.c'),
@@ -475,6 +482,7 @@ test_asset_names = executable(
 # the grass raised, and the plants left out that come out of a wall
 test_square_limits = executable(
     'test_square_limits', 'wine/square_limits/test_square_limits.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'graphics/foliage/square_limits.c', src / 'graphics/foliage/kept_sets.c',
           src / 'graphics/foliage/kept_lists.c', src / 'graphics/foliage/turned_plants.c',
           src / 'graphics/foliage/square_job.c', src / 'graphics/foliage/solid_things.c',
@@ -498,6 +506,7 @@ test_scene_depth = executable(
 # Direct3D
 test_occlusion_cull = executable(
     'test_occlusion_cull', 'wine/occlusion_cull/test_occlusion_cull.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'performance/occlusion_cull/depth_readback.c', src / 'performance/occlusion_cull/grid_age.c',
           src / 'performance/occlusion_cull/hidden_characters.c', src / 'performance/occlusion_cull/hidden_rooms.c',
           src / 'performance/occlusion_cull/occlusion_cull.c', src / 'performance/occlusion_cull/occlusion_map.c',
@@ -510,7 +519,7 @@ test_occlusion_cull = executable(
 
 # the test of who draws a pass of the render queue, and of lists that must not be sorted
 test_pass_run = executable(
-    'test_pass_run', 'wine/pass_run/test_pass_run.c', 'support/check.c',
+    'test_pass_run', 'wine/pass_run/test_pass_run.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'platform/game/pass_run.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -527,6 +536,7 @@ test_video_memory = executable(
 # the test of the copy of the lighting's G-buffer texture, on a stand-in Direct3D
 test_lighting_gbuffer = executable(
     'test_lighting_gbuffer', 'wine/lighting_gbuffer/test_lighting_gbuffer.c', 'support/check.c',
+    'support/stand_in_log.c',
     files(src / 'platform/d3d11/lighting_gbuffer.c', src / 'platform/d3d11/textures.c', src / 'utils/copy_age.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -534,7 +544,7 @@ test_lighting_gbuffer = executable(
 
 # the test of what the shadow filter's passes have bound, on a stand-in Direct3D
 test_shadow_filter = executable(
-    'test_shadow_filter', 'wine/shadow_filter/test_shadow_filter.c', 'support/check.c',
+    'test_shadow_filter', 'wine/shadow_filter/test_shadow_filter.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'graphics/shadows/shadow_filter.c', src / 'platform/d3d11/lighting_draw.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -543,7 +553,7 @@ test_shadow_filter = executable(
 # the test of who is drawn into which shadow map and when those around the player are used, on stand-ins for the game and
 # Direct3D
 test_shadow_pass = executable(
-    'test_shadow_pass', 'wine/shadow_pass/test_shadow_pass.c', 'support/check.c',
+    'test_shadow_pass', 'wine/shadow_pass/test_shadow_pass.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'graphics/shadows/close_up.c', src / 'graphics/shadows/near_casters.c',
           src / 'graphics/shadows/near_draws.c', src / 'graphics/shadows/near_maps.c',
           src / 'graphics/shadows/pass_items.c', src / 'graphics/shadows/shadow_pass.c',
@@ -554,7 +564,7 @@ test_shadow_pass = executable(
 
 # the test of what the godrays' passes read and when they run, on a stand-in Direct3D
 test_beam_passes = executable(
-    'test_beam_passes', 'wine/beam_passes/test_beam_passes.c', 'support/check.c',
+    'test_beam_passes', 'wine/beam_passes/test_beam_passes.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'graphics/godrays/beam_passes.c', src / 'platform/d3d11/lighting_draw.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -562,7 +572,7 @@ test_beam_passes = executable(
 
 # the test of what cmaa2's steps read and write, on a stand-in Direct3D
 test_cmaa2_passes = executable(
-    'test_cmaa2_passes', 'wine/cmaa2_passes/test_cmaa2_passes.c', 'support/check.c',
+    'test_cmaa2_passes', 'wine/cmaa2_passes/test_cmaa2_passes.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'graphics/cmaa2/cmaa2_passes.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -570,7 +580,7 @@ test_cmaa2_passes = executable(
 
 # the test of which frame cmaa2 mixes into which, on a stand-in Direct3D
 test_last_frame = executable(
-    'test_last_frame', 'wine/last_frame/test_last_frame.c', 'support/check.c',
+    'test_last_frame', 'wine/last_frame/test_last_frame.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'graphics/cmaa2/last_frame.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -578,7 +588,7 @@ test_last_frame = executable(
 
 # the test of how solid distance_render has things, for the camera and in the shadow map
 test_object_list = executable(
-    'test_object_list', 'wine/object_list/test_object_list.c', 'support/check.c',
+    'test_object_list', 'wine/object_list/test_object_list.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'graphics/distance_render/object_list.c', src / 'graphics/distance_render/object_reach.c',
           src / 'graphics/distance_render/late_squares.c', src / 'platform/game/ground_squares.c',
           src / 'platform/game/object_arrival.c',
@@ -589,7 +599,7 @@ test_object_list = executable(
 
 # the test of what the far sea has on the game's list, and of its marks, on a stand-in game and Direct3D
 test_far_sea = executable(
-    'test_far_sea', 'wine/far_sea/test_far_sea.c', 'support/check.c',
+    'test_far_sea', 'wine/far_sea/test_far_sea.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'graphics/distance_render/far_sea.c', src / 'graphics/distance_render/far_camera.c',
           src / 'graphics/distance_render/sea_drawing.c', src / 'graphics/distance_render/sea_map.c',
           src / 'graphics/distance_render/sea_squares.c', src / 'platform/game/ground_squares.c',
@@ -600,7 +610,8 @@ test_far_sea = executable(
 
 # the test of job_workers as a whole, on stand-ins for the game's job system
 test_job_workers = executable(
-    'test_job_workers', 'wine/job_workers/test_job_workers.c', 'support/check.c', 'support/options_check.c',
+    'test_job_workers', 'wine/job_workers/test_job_workers.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c', 'support/options_check.c',
     files(src / 'performance/job_workers/job_workers.c', src / 'performance/job_workers/level_dispatch.c',
           src / 'performance/job_workers/main_help.c', src / 'performance/job_workers/options.c',
           src / 'performance/job_workers/square_sorts.c', src / 'performance/job_workers/work_log.c',
@@ -613,6 +624,7 @@ test_job_workers = executable(
 # the test of job_signals as a whole, on stand-ins for the game's events and jobs
 test_job_signals = executable(
     'test_job_signals', 'wine/job_signals/test_job_signals.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_hooks.c',
     files(src / 'performance/job_signals/job_signals.c', src / 'performance/job_signals/signal_gate.c',
           src / 'platform/address_wait.c', src / 'platform/clock.c'),
     include_directories : test_inc,
@@ -621,7 +633,7 @@ test_job_signals = executable(
 
 # the test of script_checks as a whole, on stand-ins for the game's script states and its check
 test_script_checks = executable(
-    'test_script_checks', 'wine/script_checks/test_script_checks.c', 'support/check.c',
+    'test_script_checks', 'wine/script_checks/test_script_checks.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'performance/script_checks/script_checks.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -629,7 +641,8 @@ test_script_checks = executable(
 
 # the test of texture_jobs as a whole, on stand-ins for the game's texture loader and job system
 test_texture_jobs = executable(
-    'test_texture_jobs', 'wine/texture_jobs/test_texture_jobs.c', 'support/check.c', 'support/options_check.c',
+    'test_texture_jobs', 'wine/texture_jobs/test_texture_jobs.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_hooks.c', 'support/options_check.c',
     files(src / 'performance/texture_jobs/job_choice.c', src / 'performance/texture_jobs/job_log.c',
           src / 'performance/texture_jobs/job_pool.c', src / 'performance/texture_jobs/light_job.c',
           src / 'performance/texture_jobs/loader_jobs.c', src / 'performance/texture_jobs/options.c',
@@ -641,7 +654,7 @@ test_texture_jobs = executable(
 
 # the test of the limits that the game's web requests get, on a stand-in for winhttp
 test_request_limit = executable(
-    'test_request_limit', 'wine/request_limit/test_request_limit.c', 'support/check.c',
+    'test_request_limit', 'wine/request_limit/test_request_limit.c', 'support/check.c', 'support/stand_in_log.c',
     files(src / 'features/custom_server/request_limit.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -650,6 +663,7 @@ test_request_limit = executable(
 # the test of when distance_render changes the distance, on stand-ins for its parts and the game
 test_distance_render = executable(
     'test_distance_render', 'wine/distance_render/test_distance_render.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'graphics/distance_render/distance_render.c'),
     include_directories : test_inc,
     build_by_default : false
@@ -658,6 +672,7 @@ test_distance_render = executable(
 # the test of when godrays has beams, on stand-ins for its passes and the game
 test_godrays = executable(
     'test_godrays', 'wine/godrays/test_godrays.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'graphics/godrays/godrays.c', src / 'graphics/godrays/beam_height.c',
           src / 'graphics/godrays/options.c', src / 'utils/ini.c', src / 'utils/text.c'),
     include_directories : test_inc,
@@ -666,7 +681,7 @@ test_godrays = executable(
 
 # the test of when ssao works the occlusion out and where it puts it, on stand-ins for its passes and the game
 test_ssao = executable(
-    'test_ssao', 'wine/ssao/test_ssao.c', 'support/check.c',
+    'test_ssao', 'wine/ssao/test_ssao.c', 'support/check.c', 'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'graphics/ssao/ssao.c', src / 'graphics/ssao/rounds.c', src / 'graphics/ssao/options.c',
           src / 'utils/ini.c', src / 'utils/text.c', src / 'utils/interval.c'),
     include_directories : test_inc,
@@ -684,6 +699,7 @@ test_predication = executable(
 # the test of which draws terrain_detail gives its shader, on stand-in ones
 test_terrain_detail = executable(
     'test_terrain_detail', 'wine/terrain_detail/test_terrain_detail.c', 'support/check.c',
+    'support/stand_in_log.c', 'support/stand_in_switch.c',
     files(src / 'graphics/terrain_detail/terrain_detail.c',
           src / 'graphics/terrain_detail/land_patch.c', src / 'graphics/terrain_detail/options.c',
           src / 'utils/dxbc.c', src / 'utils/shader_code.c', src / 'utils/shader_rewrite.c', src / 'utils/ini.c', src / 'utils/text.c'),

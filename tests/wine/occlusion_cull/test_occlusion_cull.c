@@ -10,6 +10,8 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
+#include "support/stand_in_switch.h"
 #include "performance/occlusion_cull/depth_readback.h"
 #include "performance/occlusion_cull/occlusion_cull.h"
 #include "performance/occlusion_cull/scene_depth.h"
@@ -18,17 +20,14 @@
 #include "platform/d3d11/readback.h"
 #include "platform/d3d11/textures.h"
 #include "platform/d3d11/timer.h"
-#include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/game/render_stage.h"
 #include "platform/game/scene_view.h"
 #include "platform/game/world.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -59,8 +58,6 @@ static WSModD3D11Listener g_listener;
 static uint8_t g_scene[0x1a00];
 static uint8_t g_other_scene[0x1a00];
 static const uint8_t* g_world_scene = g_scene;
-static bool g_switch_on;
-static char g_last_log[1024];
 static int g_stages = 1; ///< How often a render reaches the stage.
 
 /// A thing the game tests: its box is where a prop has it.
@@ -103,14 +100,6 @@ static bool g_arrives = true; ///< Whether grids come back.
 static bool g_slots_free = true;
 static int g_on_the_way; ///< Grids captured and not yet read.
 static float g_mapped[(WSMOD_OCCLUSION_MAX_WIDTH * 2 + 64) * WSMOD_OCCLUSION_MAX_HEIGHT];
-
-/// Keeps the last line logged.
-void wsmod_log(const char* format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    vsnprintf(g_last_log, sizeof g_last_log, format, arguments);
-    va_end(arguments);
-}
 
 // --- the graphics card ---
 
@@ -402,18 +391,6 @@ bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Liste
     return true;
 }
 
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
-    return true;
-}
-
-/// Follows g_switch_on.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_switch_on;
-    file_switch->on = g_switch_on;
-    return changed;
-}
-
 /// Asks about a box as the game's test does.
 ///
 /// @param scene    The scene.
@@ -572,10 +549,10 @@ static void test_old_grids() {
     CHECK(nothing_left_out());
     g_arrives = true;
     CHECK(hidden_left_out());
-    g_switch_on = true;
+    stand_in_switch_put(true);
     const int before = g_captures;
     CHECK(nothing_left_out() && g_captures == before);
-    g_switch_on = false;
+    stand_in_switch_put(false);
     CHECK(hidden_left_out());
     // the world's scene is another now: the grid on its way is the old one's
     g_world_scene = g_other_scene;
@@ -646,7 +623,7 @@ int main() {
     wsmod_occlusion_cull_feature.apply(&section);
     if (!g_main_view || !g_boxes.leave_out || !g_solid_drawn || !g_characters_listed || !g_box_hidden ||
         !g_listener.device_made || !g_listener.device_lost) {
-        printf("FAIL the feature did not start (%s)\n", g_last_log);
+        printf("FAIL the feature did not start (%s)\n", stand_in_log_last());
         return 1;
     }
     (void)g_main_view(g_scene); // before there is a device

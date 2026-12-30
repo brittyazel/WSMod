@@ -10,7 +10,6 @@
 #include "platform/game/image.h"
 #include "platform/game/pass_run.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -27,9 +26,6 @@ static unsigned g_run; ///< Calls of the game's runner,
 static unsigned g_sorted; ///< those that sorted the list,
 static unsigned g_drawn; ///< and calls of the feature that draws the passes.
 static uint32_t g_site; ///< What that was told.
-
-/// Logs nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// The build this knows.
 bool wsmod_game_image_matches([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const void* bytes,

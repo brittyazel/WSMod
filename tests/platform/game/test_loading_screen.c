@@ -6,12 +6,12 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 
 #include "platform/clock.h"
 #include "platform/game/image.h"
 #include "platform/game/loading_screen.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -25,7 +25,6 @@ static bool g_loading[2];
 static unsigned g_asked[2];
 static alignas(8) uint8_t g_screen[0x80];
 static bool g_would_close; ///< What the game's step found in this frame.
-static unsigned g_logged;
 
 /// A tenth of a millisecond.
 int64_t wsmod_clock_ticks() {
@@ -45,11 +44,6 @@ void* wsmod_game_image_rva_to_ptr([[maybe_unused]] const uint32_t rva, [[maybe_u
 /// The build this knows, or not.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const char* pattern) {
     return g_known;
-}
-
-/// Counts.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-    g_logged++;
 }
 
 /// The game's step, with the world ready: the screen goes if its least time is over.
@@ -188,7 +182,7 @@ static void test_done() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     g_known = false;
-    CHECK(!wsmod_loading_screen_wait_for("first", first_still) && !g_step && g_logged == 1);
+    CHECK(!wsmod_loading_screen_wait_for("first", first_still) && !g_step && stand_in_log_count() == 1);
     g_known = true;
     CHECK(wsmod_loading_screen_wait_for("first", first_still) && wsmod_loading_screen_wait_for("second", second_still));
     test_waits();

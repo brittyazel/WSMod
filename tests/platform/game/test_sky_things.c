@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "support/stand_in_log.h"
 #include "../../support/check.h"
 
 #include "../../../src/platform/game/sky_things.h"
@@ -12,21 +13,6 @@
 #include <stdint.h>
 #include <string.h>
 
-static int g_logged;
-
-/// Counts the lines.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-    g_logged++;
-}
-
-/// Reads this program's own memory, but for the first page.
-bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
-    if (address < 0x1000) {
-        return false;
-    }
-    memcpy(buffer, (const void*)(uintptr_t)address, size);
-    return true;
-}
 
 enum { MODELS = 400 };
 
@@ -120,7 +106,7 @@ int main() {
         wsmod_sky_things_age();
         wsmod_sky_things_age();
     }
-    CHECK(g_logged == 0);
+    CHECK(stand_in_log_count() == 0);
 
     // once its sky is gone a model is forgotten, and what comes to be there is looked at
     make(1, "Sky_Algoroc_Moon_000.m3");
@@ -136,6 +122,6 @@ int main() {
     for (int i = 0; i < MODELS; i++) {
         known += ask(i) ? 1 : 0;
     }
-    CHECK(known == 256 && g_logged == 1 && ask(0)->measured);
+    CHECK(known == 256 && stand_in_log_count() == 1 && ask(0)->measured);
     return check_report();
 }

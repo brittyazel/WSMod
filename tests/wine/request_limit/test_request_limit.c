@@ -6,11 +6,11 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "features/custom_server/request_limit.h"
 #include "platform/dll.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
@@ -25,14 +25,9 @@ static bool g_games; ///< The game asks.
 static bool g_opens; ///< The request can be made.
 static int g_set; ///< How often limits were set.
 static int g_answer_set; ///< And that for the answer.
-static int g_logged;
 static int g_connection;
 static int g_request;
 static LPCWSTR g_types[1];
-
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-    g_logged++;
-}
 
 bool wsmod_game_image_contains([[maybe_unused]] const void* address) {
     return g_games;
@@ -94,10 +89,10 @@ static void* ask() {
 /// @return 0 if every check passed, 1 if any failed (check_report's result).
 int main() {
     wsmod_request_limit_install();
-    CHECK(!g_open_request && g_logged == 1);
+    CHECK(!g_open_request && stand_in_log_count() == 1);
     g_has_limits = true;
     wsmod_request_limit_install();
-    CHECK(g_open_request && g_logged == 1);
+    CHECK(g_open_request && stand_in_log_count() == 1);
     CHECK(ask() == nullptr && g_set == 0);
     g_opens = true;
     CHECK(ask() == &g_request && g_set == 0 && g_answer_set == 0); // not the game's

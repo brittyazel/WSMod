@@ -7,12 +7,12 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "graphics/cmaa2/last_frame.h"
 #include "platform/d3d11/fullscreen.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/pass_state.h"
 #include "platform/d3d11/textures.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -32,7 +32,6 @@ static Thing g_things[64];
 static size_t g_thing_count;
 static int g_textures;
 static bool g_no_room; ///< Textures cannot be made.
-static int g_logged;
 
 // what the pass had bound as it drew
 static const Thing* g_read[3];
@@ -115,10 +114,6 @@ static void STDMETHODCALLTYPE set_blend([[maybe_unused]] ID3D11DeviceContext* co
 }
 
 // what the pass has of WSMod's own
-
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-    g_logged++;
-}
 
 bool wsmod_d3d11_fullscreen_make([[maybe_unused]] ID3D11Device* device,
                                  [[maybe_unused]] WSModD3D11Fullscreen* fullscreen) {
@@ -236,7 +231,7 @@ int main() {
 
     // without room there is none, said once, until the size changes
     g_no_room = true;
-    CHECK(mix(140, true) == 0 && mix(140, true) == 0 && g_logged == 1);
+    CHECK(mix(140, true) == 0 && mix(140, true) == 0 && stand_in_log_count() == 1);
     g_no_room = false;
     CHECK(mix(140, true) == 0 && mix(100, true) != 0 && g_constants[16] == 0.0f);
     return check_report();

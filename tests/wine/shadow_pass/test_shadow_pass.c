@@ -21,7 +21,6 @@
 #include "platform/game/render_sort.h"
 #include "platform/game/scene_view.h"
 #include "platform/game/world.h"
-#include "platform/log.h"
 
 #include <math.h>
 #include <string.h>
@@ -70,9 +69,6 @@ static ID3D11DepthStencilView g_views[16];
 static size_t g_view_count;
 
 // what is used of the rest of WSMod
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// The scene.
 const uint8_t* wsmod_world_scene() {

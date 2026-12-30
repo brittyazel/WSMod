@@ -15,8 +15,6 @@
 #include "platform/game/game_file.h"
 #include "platform/game/image.h"
 #include "platform/game/map_squares.h"
-#include "platform/log.h"
-#include "platform/memory.h"
 
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -56,11 +54,6 @@ bool wsmod_closing_tell(WSModClosing* closing) {
 static uint8_t g_scene[0x400];
 static uint8_t g_map[0x500];
 static const char CLASS;
-
-bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
-    memcpy(out, (const void*)(uintptr_t)address, size);
-    return true;
-}
 
 void* wsmod_game_image_rva_to_ptr([[maybe_unused]] uint32_t rva, [[maybe_unused]] size_t size) {
     return (void*)&CLASS;
@@ -111,8 +104,6 @@ void wsmod_game_file_close(const WSModGameFile* file) {
         free(file->buffer);
     }
 }
-
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// What a reader makes of a square.
 typedef struct {

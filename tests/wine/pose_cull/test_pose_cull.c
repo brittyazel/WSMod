@@ -8,16 +8,15 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "performance/pose_cull/pose_cull.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -82,7 +81,6 @@ static_assert(offsetof(Model, scene) == 0x10 && offsetof(Model, lookup_stamp) ==
 
 static Scene g_world;
 static Model g_models[MODELS];
-static char g_last_log[512];
 
 // the detours the feature asked for
 static ShadowRender* g_shadow_render;
@@ -103,14 +101,6 @@ static int32_t g_view; ///< The kind of view the next shadow render draws: 2, or
 static size_t g_listed; ///< Characters on the list when the render read it.
 static unsigned g_props_kept; ///< Of the props listed for it (list_boxes), which it kept, the first the lowest bit.
 static size_t g_queued; ///< Models the game's own queueing was asked to queue.
-
-/// Keeps the last line logged.
-void wsmod_log(const char* format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    vsnprintf(g_last_log, sizeof g_last_log, format, arguments);
-    va_end(arguments);
-}
 
 // the game's own functions
 
@@ -326,13 +316,6 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     default:
         return false;
     }
-}
-
-/// Adds to the list (the feature's few hooks always fit).
-void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
-    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count] = target;
-    list->count++;
 }
 
 /// Installs each of the list.
@@ -578,7 +561,7 @@ static void test_props() {
     put_pointer(g_world_object + 0x7248, g_drawing_scene);
     g_switch_file = "wsmod\\skip_unseen_shadows_off";
     end_frame();
-    CHECK(strstr(g_last_log, "skip_unseen_shadows off") != nullptr);
+    CHECK(strstr(stand_in_log_last(), "skip_unseen_shadows off") != nullptr);
     CHECK(render_shadows() == MODELS / 2 && g_props_kept == 0b111); // the characters are not its business
     g_switch_file = nullptr;
     end_frame();
@@ -752,7 +735,7 @@ int main() {
     wsmod_pose_cull_feature.apply(&section);
     if (!g_shadow_render || !g_list_characters || !g_queue_pose || !g_has_bone ||
         !g_work_out_face || !g_ask_ground || !g_box_visible) {
-        printf("FAIL not every function was hooked (%s)\n", g_last_log);
+        printf("FAIL not every function was hooked (%s)\n", stand_in_log_last());
         return 1;
     }
     put_pointer(g_image + JUMP_RVA + 6, g_box_visible);

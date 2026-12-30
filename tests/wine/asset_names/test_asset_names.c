@@ -6,13 +6,12 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "fixes/asset_names/asset_names.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "utils/ini.h"
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -32,17 +31,6 @@ static uint64_t g_failure = NOT_FOUND; ///< What opening another returns.
 static int g_opens; ///< How often the game's function was called.
 static int g_files; ///< Stand-ins, by address: the file system,
 static int g_file; ///< and the file.
-static char g_log[2048]; ///< Every line since it was emptied.
-
-/// Keeps the line.
-void wsmod_log(const char* format, ...) {
-    va_list values;
-    va_start(values, format);
-    const size_t used = strlen(g_log);
-    vsnprintf(g_log + used, sizeof g_log - used, format, values);
-    va_end(values);
-    strncat(g_log, "\n", sizeof g_log - strlen(g_log) - 1);
-}
 
 /// As g_known says.
 bool wsmod_game_image_matches([[maybe_unused]] uint32_t rva, [[maybe_unused]] const void* bytes,
@@ -93,7 +81,7 @@ static void apply(const char* text) {
     char error[160];
     CHECK(wsmod_ini_parse(text, &ini, error, sizeof error));
     const WSModIniSection section = {.ini = &ini, .name = "asset_names"};
-    g_log[0] = '\0';
+    stand_in_log_clear();
     wsmod_asset_names_feature.apply(&section);
     wsmod_ini_free(&ini);
 }
@@ -117,18 +105,19 @@ static bool opens(const wchar_t* name, const uint64_t flags, uint64_t* result) {
 int main() {
     g_known = false;
     apply("[asset_names]\n");
-    CHECK(!g_open && !g_exists && strstr(g_log, "not the build this knows"));
+    CHECK(!g_open && !g_exists && strstr(stand_in_log_all(), "not the build this knows"));
     g_known = true;
     apply("[asset_names]\n");
-    CHECK(g_open && g_exists && strstr(g_log, "are given by another"));
+    CHECK(g_open && g_exists && strstr(stand_in_log_all(), "are given by another"));
 
     uint64_t result;
     g_there = RIGHT;
-    g_log[0] = '\0';
-    CHECK(opens(RIGHT, 1, &result) && result == 0 && g_opens == 1 && g_log[0] == '\0'); // there: nothing changes
-    CHECK(opens(WRONG, 1, &result) && result == 0 && g_opens == 2 && strstr(g_log, "it gets UI\\Icon\\"));
-    g_log[0] = '\0';
-    CHECK(opens(WRONG, 1, &result) && g_log[0] == '\0'); // said once
+    stand_in_log_clear();
+    // there: nothing changes
+    CHECK(opens(RIGHT, 1, &result) && result == 0 && g_opens == 1 && stand_in_log_count() == 0);
+    CHECK(opens(WRONG, 1, &result) && result == 0 && g_opens == 2 && strstr(stand_in_log_all(), "it gets UI\\Icon\\"));
+    stand_in_log_clear();
+    CHECK(opens(WRONG, 1, &result) && stand_in_log_count() == 0); // said once
     g_failure = 0x80070002; // as from the disk
     CHECK(opens(WRONG, 1, &result) && result == 0);
     g_failure = 0x80070005; // there, but not to be read: not a wrong name
@@ -144,14 +133,14 @@ int main() {
     CHECK(opens(L"UI\\Icons\\UI_Disconnect_Icon.tex", 1, &result) && g_opens == 1);
     g_there = nullptr; // the right one is gone too: the first answer stands
     CHECK(!opens(WRONG, 1, &result) && result == NOT_FOUND && g_opens == 2 && g_exists(&g_files, WRONG, &g_file) == 0);
-    CHECK(g_log[0] == '\0');
+    CHECK(stand_in_log_count() == 0);
 
     apply("[asset_names]\ndebug_log_missing = yes\n");
-    g_log[0] = '\0';
-    CHECK(!opens(L"UI\\Nothing.tex", 1, &result) && strstr(g_log, "not there: UI\\Nothing.tex"));
-    g_log[0] = '\0';
-    CHECK(!opens(L"ui\\nothing.tex", 1, &result) && g_log[0] == '\0'); // once
+    stand_in_log_clear();
+    CHECK(!opens(L"UI\\Nothing.tex", 1, &result) && strstr(stand_in_log_all(), "not there: UI\\Nothing.tex"));
+    stand_in_log_clear();
+    CHECK(!opens(L"ui\\nothing.tex", 1, &result) && stand_in_log_count() == 0); // once
     apply("[asset_names]\ndebug_log_missing = maybe\n");
-    CHECK(strstr(g_log, "rejected"));
+    CHECK(strstr(stand_in_log_all(), "rejected"));
     return check_report();
 }

@@ -7,17 +7,16 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
+#include "support/stand_in_switch.h"
 #include "graphics/terrain_detail/land_fixture.h"
 #include "graphics/terrain_detail/terrain_detail.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/marks.h"
-#include "platform/files.h"
-#include "platform/log.h"
 
 #include <windows.h>
 #include <d3d11.h>
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -31,19 +30,9 @@ typedef struct {
 static const WSModD3D11Listener* g_listener;
 static FakeShader g_land, g_other, g_detail; ///< The game's two shaders, and the one made with detail.
 static FakeShader* g_bound; ///< What the context has.
-static bool g_switch_on; ///< The off switch file is there.
 static bool g_refuses; ///< The device makes no shader.
 static unsigned g_made; ///< Shaders the feature had made.
 static unsigned g_cached, g_uncached; ///< Marks read each way.
-static char g_logged[400]; ///< The last line.
-
-/// Keeps the line.
-void wsmod_log(const char* format, ...) {
-    va_list values;
-    va_start(values, format);
-    vsnprintf(g_logged, sizeof g_logged, format, values);
-    va_end(values);
-}
 
 /// Holds a shader.
 ///
@@ -115,19 +104,6 @@ IUnknown* wsmod_d3d11_mark_interface_cached(WSModD3D11MarkCache* cache, ID3D11De
     return ((FakeShader*)object)->mark;
 }
 
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, const char* relative) {
-    CHECK(strcmp(relative, "wsmod\\terrain_detail_off") == 0);
-    return true;
-}
-
-/// Follows g_switch_on.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_switch_on;
-    file_switch->on = g_switch_on;
-    return changed;
-}
-
 /// Draws with a shader on both ways, and checks which one is used.
 ///
 /// @param context  The context.
@@ -162,7 +138,7 @@ int main() {
     }
     g_refuses = true;
     g_listener->pixel_shader_made(nullptr, LAND_FIXTURE, sizeof LAND_FIXTURE, &g_land.shader);
-    CHECK(strstr(g_logged, "stays as it was") != nullptr);
+    CHECK(strstr(stand_in_log_last(), "stays as it was") != nullptr);
     check_draws(&context, &g_land, false);
     g_refuses = false;
     g_listener->pixel_shader_made(nullptr, LAND_FIXTURE, sizeof LAND_FIXTURE, &g_land.shader);
@@ -173,16 +149,17 @@ int main() {
     check_draws(&context, nullptr, false);
     CHECK(g_cached > 0 && g_uncached > 0);
 
-    g_switch_on = true;
+    CHECK(strcmp(stand_in_switch_path(), "wsmod\\terrain_detail_off") == 0);
+    stand_in_switch_put(true);
     check_draws(&context, &g_land, true); // it changes between frames only
     g_listener->before_present(nullptr);
-    CHECK(strstr(g_logged, "terrain_detail: off") != nullptr);
+    CHECK(strstr(stand_in_log_last(), "terrain_detail: off") != nullptr);
     check_draws(&context, &g_land, false);
     g_listener->pixel_shader_made(nullptr, LAND_FIXTURE, sizeof LAND_FIXTURE, &g_land.shader); // still made
     CHECK(g_made == 2);
-    g_switch_on = false;
+    stand_in_switch_put(false);
     g_listener->before_present(nullptr);
-    CHECK(strstr(g_logged, "terrain_detail: back on") != nullptr);
+    CHECK(strstr(stand_in_log_last(), "terrain_detail: back on") != nullptr);
     check_draws(&context, &g_land, true);
     return check_report();
 }

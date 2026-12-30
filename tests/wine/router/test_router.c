@@ -8,7 +8,6 @@
 
 #include "support/check.h"
 #include "performance/parallel_draws/router.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
@@ -58,9 +57,6 @@ static double replacement_method(void* self, const int small, const double real,
     note(self, small, real, pointer, wide, last);
     return 20;
 }
-
-/// The router logs through this; the test needs no log.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Calls a method of the object through its vtable.
 ///

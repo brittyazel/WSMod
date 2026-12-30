@@ -13,7 +13,6 @@
 #include "platform/d3d11/fullscreen.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/pass_state.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -320,9 +319,6 @@ static void STDMETHODCALLTYPE dispatch_indirect([[maybe_unused]] ID3D11DeviceCon
 }
 
 // what the passes use of the rest of WSMod
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Not looked at.
 void wsmod_d3d11_pass_state_save([[maybe_unused]] ID3D11DeviceContext* context,

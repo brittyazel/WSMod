@@ -9,6 +9,7 @@
 
 #include "support/check.h"
 #include "support/options_check.h"
+#include "support/stand_in_log.h"
 #include "performance/texture_jobs/light_job.h"
 #include "performance/texture_jobs/texture_jobs.h"
 #include "platform/files.h"
@@ -16,12 +17,10 @@
 #include "platform/game/job_layout.h"
 #include "platform/game/time_limit.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "platform/process.h"
 
 #include <windows.h>
 
-#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -85,7 +84,6 @@ static uint8_t* g_image;
 static uint8_t g_system[0x100];
 static bool g_known_build;
 static WSModFileSwitch* g_off_switch; ///< The feature's.
-static char g_log[4096]; ///< Every line so far.
 static DWORD g_main_thread;
 
 // what the feature hooked with
@@ -218,15 +216,6 @@ static uint32_t decode_work(Loader* loader) {
 
 // the platform
 
-/// Keeps the line.
-void wsmod_log(const char* format, ...) {
-    const size_t used = strlen(g_log);
-    va_list arguments;
-    va_start(arguments, format);
-    (void)vsnprintf(g_log + used, sizeof g_log - used, format, arguments);
-    va_end(arguments);
-}
-
 /// Where the stand-in for the game is.
 uintptr_t wsmod_game_image_base() {
     return (uintptr_t)g_image;
@@ -250,13 +239,6 @@ bool wsmod_game_image_contains(const void* address) {
 /// As the test says.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const char* pattern) {
     return g_known_build;
-}
-
-/// Adds to the list.
-void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
-    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count] = target;
-    list->count++;
 }
 
 /// Keeps each detour, and gives the stand-in for what it replaces.
@@ -403,7 +385,7 @@ static void test_other_build() {
     g_known_build = false;
     CHECK(read_options("texture_jobs", "", apply, nullptr, err, sizeof err));
     CHECK(g_make_function == nullptr);
-    CHECK(strstr(g_log, "not the build this knows, nothing changed") != nullptr);
+    CHECK(strstr(stand_in_log_all(), "not the build this knows, nothing changed") != nullptr);
 }
 
 /// The feature starts, with one thread less than the CPUs.
@@ -412,7 +394,7 @@ static void test_start() {
     g_known_build = true;
     CHECK(read_options("texture_jobs", "", apply, nullptr, err, sizeof err));
     CHECK(g_make_function != nullptr && g_make_object != nullptr && g_report != nullptr && g_read_header != nullptr);
-    CHECK(strstr(g_log, "run on 7 threads of WSMod's own") != nullptr);
+    CHECK(strstr(stand_in_log_all(), "run on 7 threads of WSMod's own") != nullptr);
 }
 
 /// One load from its header's read to its making: every job light, each step only after the one before.
@@ -505,7 +487,7 @@ static void test_others() {
     CHECK(g_make_object(nullptr, &other, nullptr, light, &job) == FAILED_HR);
     CHECK(make_function(OTHER_JOB_RVA, nullptr, light, &job) == FAILED_HR);
     CHECK(atomic_load(&g_game_objects) == 3 && atomic_load(&g_game_functions) == 2);
-    CHECK(strstr(g_log, "a object job depending on a light job could not be light") != nullptr);
+    CHECK(strstr(stand_in_log_all(), "a object job depending on a light job could not be light") != nullptr);
     g_report(light, 0, 0);
     let_go(light);
     CHECK(none_left());

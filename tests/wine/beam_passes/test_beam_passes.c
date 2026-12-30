@@ -15,7 +15,6 @@
 #include "platform/d3d11/pass_state.h"
 #include "platform/d3d11/textures.h"
 #include "platform/d3d11/timer.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -93,9 +92,6 @@ static Thing* make() {
 }
 
 // what the passes use of the rest of WSMod
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Times nothing.
 WSModGpuTimer* wsmod_gpu_timer_create([[maybe_unused]] ID3D11Device* device, [[maybe_unused]] size_t slots,

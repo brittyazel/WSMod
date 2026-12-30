@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 // Part of WSMod. See the LICENSE file in the repository root.
 
+#include "support/stand_in_log.h"
 #include "../../support/check.h"
 
 #include "../../../src/graphics/skybox/model_matrices.h"
@@ -13,12 +14,6 @@
 
 #include <stdint.h>
 
-static int g_logged;
-
-/// Counts the lines.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-    g_logged++;
-}
 
 /// Not asked for here.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unused]] const char* pattern) {
@@ -36,7 +31,7 @@ int main() {
     for (uint64_t model = 1; model <= 32; model++) {
         CHECK(wsmod_model_matrix(model));
     }
-    CHECK(g_logged == 0 && !wsmod_model_matrix(33) && !wsmod_model_matrix(34) && g_logged == 1);
+    CHECK(stand_in_log_count() == 0 && !wsmod_model_matrix(33) && !wsmod_model_matrix(34) && stand_in_log_count() == 1);
     CHECK(wsmod_model_matrix(7));
     // those that were not given one lately make room
     for (int frame = 0; frame < 3; frame++) {

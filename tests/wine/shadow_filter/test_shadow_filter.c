@@ -17,7 +17,6 @@
 #include "platform/d3d11/lighting_gbuffer.h"
 #include "platform/d3d11/pass_state.h"
 #include "platform/d3d11/textures.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -71,9 +70,6 @@ static Thing* make() {
 }
 
 // what the filter uses of the rest of WSMod
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Does nothing.
 int wsmod_shadow_cost_begin([[maybe_unused]] ID3D11DeviceContext* context, [[maybe_unused]] WSModShadowCostKind kind) {

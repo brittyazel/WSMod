@@ -14,8 +14,6 @@
 #include "platform/game/sky_light.h"
 #include "platform/game/world.h"
 #include "platform/hook.h"
-#include "platform/log.h"
-#include "platform/memory.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -52,9 +50,6 @@ static float g_said_sun; ///< The sun in the outdoors' light as it was handed on
 static float g_strength; ///< Of the last lamp drawn.
 static const float* g_lit; ///< What real_light_scene lights with.
 static const void* const* g_lamp_entry; ///< A lamp it draws before that; nullptr: none.
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// It is the build the hooks know.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unused]] const char* pattern) {
@@ -244,15 +239,6 @@ static float lamp_inside(const uint8_t* scene) {
 /// @param pointer  The pointer.
 static void put(uint8_t* at, const void* pointer) {
     memcpy(at, &pointer, sizeof pointer);
-}
-
-/// Copies memory: every address here is good but for those near 0.
-bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
-    if (address < 0x10000) {
-        return false;
-    }
-    memcpy(out, (const void*)(uintptr_t)address, size);
-    return true;
 }
 
 static alignas(8) uint8_t g_sky_file[0x2a0]; ///< Its sunlight's keys: none, so it has no day, until give_day.

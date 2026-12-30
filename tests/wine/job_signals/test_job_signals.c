@@ -9,15 +9,14 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "performance/job_signals/job_signals.h"
 #include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
-#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -61,7 +60,6 @@ typedef uint64_t EventWait(Event* event, uint32_t timeout_ms);
 static uint8_t* g_image;
 static bool g_known_build;
 static WSModFileSwitch* g_off_switch; ///< The feature's.
-static char g_log[2048]; ///< Every line so far.
 static atomic_int g_objects; ///< Event objects there are.
 static atomic_int g_handles; ///< System events there are.
 static atomic_int g_handles_made; ///< System events made so far.
@@ -130,15 +128,6 @@ static uint64_t game_wait(Event* event, const uint32_t timeout_ms) {
 
 // the platform
 
-/// Keeps the line.
-void wsmod_log(const char* format, ...) {
-    const size_t used = strlen(g_log);
-    va_list arguments;
-    va_start(arguments, format);
-    (void)vsnprintf(g_log + used, sizeof g_log - used, format, arguments);
-    va_end(arguments);
-}
-
 /// Where the stand-in for the game is.
 uintptr_t wsmod_game_image_base() {
     return (uintptr_t)g_image;
@@ -165,13 +154,6 @@ static void put_function(const uint32_t rva, const void* function) {
     memcpy(at, LOAD_ADDRESS, sizeof LOAD_ADDRESS);
     memcpy(at + 2, &function, sizeof function);
     memcpy(at + 10, JUMP, sizeof JUMP);
-}
-
-/// Adds to the list.
-void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
-    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count] = target;
-    list->count++;
 }
 
 /// Keeps each detour, has the maker's address lead to its detour, and gives the stand-in for what each replaces.
@@ -229,7 +211,7 @@ static void test_other_build() {
     g_known_build = false;
     wsmod_job_signals_feature.apply(nullptr);
     CHECK(g_make == nullptr);
-    CHECK(strstr(g_log, "not the build this knows, nothing changed") != nullptr);
+    CHECK(strstr(stand_in_log_all(), "not the build this knows, nothing changed") != nullptr);
     g_known_build = true;
     wsmod_job_signals_feature.apply(nullptr);
     CHECK(g_make != nullptr && g_set != nullptr && g_reset != nullptr && g_wait != nullptr);

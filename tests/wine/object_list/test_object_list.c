@@ -16,7 +16,6 @@
 #include "platform/game/scene_view.h"
 #include "platform/game/square_layout.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -30,9 +29,6 @@ static alignas(16) uint8_t g_other[SCENE_BYTES]; ///< A picture's in the interfa
 static alignas(16) uint8_t g_near[0x500];
 static alignas(16) uint8_t g_far[0x500];
 static const uint8_t* g_shadow_scene; ///< The scene whose shadow map is drawn; nullptr: none is.
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// It is the build the hooks know.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const char* pattern) {

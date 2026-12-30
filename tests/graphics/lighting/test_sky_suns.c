@@ -7,7 +7,6 @@
 
 #include "support/check.h"
 #include "graphics/lighting/sky_suns.h"
-#include "platform/log.h"
 #include "platform/memory.h"
 
 #include <string.h>
@@ -59,9 +58,6 @@ bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
     memcpy(out, (const void*)(uintptr_t)address, size);
     return true;
 }
-
-/// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// The suns alone get brighter, each time the game has set their colors. One that is not loaded is passed over,
 /// and so is one whose file is not there yet, wherever its pointers lead; it is asked again. Names are not read each

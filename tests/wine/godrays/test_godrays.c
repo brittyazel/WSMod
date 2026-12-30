@@ -7,6 +7,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_switch.h"
 #include "graphics/godrays/beam_passes.h"
 #include "graphics/godrays/godrays.h"
 #include "platform/d3d11/hooks.h"
@@ -17,7 +18,6 @@
 #include "platform/game/scene_view.h"
 #include "platform/game/sky_light.h"
 #include "platform/game/world.h"
-#include "platform/log.h"
 #include "utils/shader_scan.h"
 
 #include <math.h>
@@ -51,10 +51,6 @@ static float g_air_m;
 static float g_air_above;
 static bool g_map = true; ///< The light is drawn by the sun's shadow map.
 static bool g_follows;
-static bool g_off; ///< The off switch's file is there.
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Keeps it.
 bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
@@ -90,18 +86,6 @@ bool wsmod_shader_scan_compares(const void* bytecode, [[maybe_unused]] const siz
 /// By the letter.
 WSModPictureShader wsmod_picture_shader(const void* bytecode, [[maybe_unused]] const size_t size) {
     return *(const char*)bytecode == 'r' ? WSMOD_PICTURE_BLOOM : WSMOD_PICTURE_NONE;
-}
-
-/// The file's name is not looked at: there is one switch.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
-    return true;
-}
-
-/// As g_off says.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_off;
-    file_switch->on = g_off;
-    return changed;
 }
 
 /// There is no file.
@@ -282,9 +266,9 @@ int main() {
     CHECK(frame(1));
 
     // none with the off switch, nor outside the world
-    g_off = true;
+    stand_in_switch_put(true);
     CHECK(frame(0) && g_air_m == 0.0f && !g_follows);
-    g_off = false;
+    stand_in_switch_put(false);
     CHECK(frame(1) && g_air_m == 140.0f && g_follows);
     g_player = nullptr;
     CHECK(frame(0) && g_air_m == 0.0f);

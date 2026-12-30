@@ -11,7 +11,6 @@
 #include "fixes/sky_seams/sky_seams.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "platform/memory.h"
 
 #include <string.h>
@@ -64,18 +63,6 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
 /// As the test says.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] uint32_t rva, [[maybe_unused]] const char* pattern) {
     return g_known_code;
-}
-
-/// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
-
-/// Reads this program's own memory, but for the first page.
-bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
-    if (address < 0x1000) {
-        return false;
-    }
-    memcpy(buffer, (const void*)(uintptr_t)address, size);
-    return true;
 }
 
 /// It is all there.

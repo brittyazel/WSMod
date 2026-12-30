@@ -10,7 +10,6 @@
 #include "platform/game/image.h"
 #include "platform/game/render_stage.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -69,9 +68,6 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     *original = (void*)game_stage;
     return true;
 }
-
-/// Says nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Makes a call of the game's.
 ///

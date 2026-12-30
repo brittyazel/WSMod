@@ -20,7 +20,6 @@
 #include "platform/game/game_file.h"
 #include "platform/game/map_squares.h"
 #include "platform/game/picture_file.h"
-#include "platform/log.h"
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -214,8 +213,6 @@ int64_t wsmod_clock_ticks() {
 double wsmod_clock_ms(const int64_t ticks) {
     return (double)ticks / 1e6;
 }
-
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Makes a model's name.
 static void make_name(const uint32_t model, uint16_t name[8]) {

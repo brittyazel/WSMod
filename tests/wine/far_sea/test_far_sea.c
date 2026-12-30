@@ -22,7 +22,6 @@
 #include "platform/game/scene_view.h"
 #include "platform/game/world.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "utils/fields.h"
 
 #include <stdint.h>
@@ -277,8 +276,6 @@ bool wsmod_d3d11_constants_write([[maybe_unused]] ID3D11DeviceContext* context, 
     }
     return true;
 }
-
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const char* pattern) {
     return true;

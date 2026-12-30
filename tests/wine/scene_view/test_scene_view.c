@@ -9,21 +9,20 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
+#include "support/stand_in_switch.h"
 #include "performance/occlusion_cull/hidden_characters.h"
 #include "performance/occlusion_cull/hidden_rooms.h"
-#include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/game/outdoor_light.h"
 #include "platform/game/scene_view.h"
 #include "platform/game/world.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "utils/shadow_reach.h"
 
 #include <windows.h>
 
 #include <math.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -50,8 +49,6 @@ static uint8_t g_other_scene[0x1a00];
 static void* g_box_visible; ///< The wrapper.
 static ShadowRender* g_shadow_render;
 static bool g_known = true; ///< The game's bytes match.
-static bool g_switch_on; ///< The off switch file is there.
-static char g_last_log[512];
 static uint64_t g_result = 7; ///< What the game's shadow render returns.
 static unsigned g_renders; ///< How often it ran.
 static float g_uv_a_meter; ///< What a render leaves in that matrix's first place; 0: a pattern of its own.
@@ -80,14 +77,6 @@ static uint8_t g_props[PROPS][0x500];
 static float g_strengths_seen[PROPS]; ///< The props' shadows while the game listed them.
 static uint32_t g_draws_seen; ///< What the scene was to draw while it rendered.
 static float g_plane_seen; ///< How far off the first side plane was then.
-
-/// Keeps the last line logged.
-void wsmod_log(const char* format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    vsnprintf(g_last_log, sizeof g_last_log, format, arguments);
-    va_end(arguments);
-}
 
 /// The stand-in image.
 uintptr_t wsmod_game_image_base() {
@@ -289,18 +278,6 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
         return true;
     }
     return false;
-}
-
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
-    return true;
-}
-
-/// Follows g_switch_on.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_switch_on;
-    file_switch->on = g_switch_on;
-    return changed;
 }
 
 /// As pose_cull's handler does for props.
@@ -616,10 +593,10 @@ static bool hidden_listed(uint8_t* scene) {
 static void test_characters() {
     wsmod_hidden_characters_frame();
     CHECK(!hidden_listed(g_scene) && hidden_listed(g_other_scene));
-    g_switch_on = true;
+    stand_in_switch_put(true);
     wsmod_hidden_characters_frame();
-    CHECK(strstr(g_last_log, "hide_characters off") && hidden_listed(g_scene));
-    g_switch_on = false;
+    CHECK(strstr(stand_in_log_last(), "hide_characters off") && hidden_listed(g_scene));
+    stand_in_switch_put(false);
     wsmod_hidden_characters_init(true); // only counting
     wsmod_hidden_characters_frame();
     CHECK(hidden_listed(g_scene));
@@ -627,7 +604,7 @@ static void test_characters() {
     wsmod_hidden_characters_frame();
     CHECK(!hidden_listed(g_scene));
     wsmod_hidden_characters_log();
-    CHECK(strstr(g_last_log, "(4 frames): 2.0 characters in view, 1.0 hidden, left out"));
+    CHECK(strstr(stand_in_log_last(), "(4 frames): 2.0 characters in view, 1.0 hidden, left out"));
 }
 
 static bool g_begins; ///< What around_begins answers.
@@ -774,10 +751,10 @@ static void test_rooms() {
     wsmod_hidden_rooms_frame();
     CHECK(!wsmod_hidden_rooms_leave_out(&g_map, box));
     wsmod_hidden_rooms_init(false);
-    g_switch_on = true;
+    stand_in_switch_put(true);
     wsmod_hidden_rooms_frame();
-    CHECK(strstr(g_last_log, "hide_rooms off") && !wsmod_hidden_rooms_leave_out(&g_map, box));
-    g_switch_on = false;
+    CHECK(strstr(stand_in_log_last(), "hide_rooms off") && !wsmod_hidden_rooms_leave_out(&g_map, box));
+    stand_in_switch_put(false);
     wsmod_hidden_rooms_frame();
     CHECK(wsmod_hidden_rooms_leave_out(&g_map, box));
 }
@@ -807,7 +784,7 @@ int main() {
     wsmod_hidden_characters_init(false);
     CHECK(wsmod_scene_view_watch_characters(characters_listed) && wsmod_scene_view_known());
     if (!g_box_visible || !g_shadow_render || !g_list_characters) {
-        printf("FAIL not every function was hooked (%s)\n", g_last_log);
+        printf("FAIL not every function was hooked (%s)\n", stand_in_log_last());
         return 1;
     }
     test_box_hidden();

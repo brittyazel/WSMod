@@ -10,18 +10,17 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
+#include "support/stand_in_switch.h"
 #include "graphics/foliage/square_job.h"
 #include "graphics/foliage/square_limits.h"
 #include "graphics/foliage/square_log.h"
 #include "graphics/foliage/wall_guard.h"
-#include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "platform/memory.h"
 
 #include <math.h>
-#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -47,22 +46,11 @@ static constexpr size_t SHIFT = 30;
 static uint8_t g_code[sizeof GAME_CODE];
 static bool g_known;
 static bool g_writable = true;
-static bool g_switch_on; ///< The off switch file is there.
 static unsigned g_emptied; ///< Calls of the function that sets the area.
 static bool g_stopped; ///< The scene's plants are stopped: the limits may be written.
 static unsigned g_writes_while_growing;
 static uint8_t g_scene[0xa00];
 
-static char g_logged[2][400]; ///< The last two lines.
-
-/// Keeps the line.
-void wsmod_log(const char* format, ...) {
-    memcpy(g_logged[0], g_logged[1], sizeof g_logged[0]);
-    va_list values;
-    va_start(values, format);
-    vsnprintf(g_logged[1], sizeof g_logged[1], format, values);
-    va_end(values);
-}
 
 /// As g_known says.
 bool wsmod_game_image_matches_pattern([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const char* pattern) {
@@ -118,19 +106,6 @@ bool wsmod_memory_write_code(void* destination, const uint8_t* source, const siz
     }
     memcpy(destination, source, length);
     return true;
-}
-
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, const char* relative) {
-    CHECK(strcmp(relative, "wsmod\\foliage_off") == 0);
-    return true;
-}
-
-/// Follows g_switch_on.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_switch_on;
-    file_switch->on = g_switch_on;
-    return changed;
 }
 
 /// Tells whether the code is the game's with only these two limits in it.
@@ -625,11 +600,12 @@ static void check_walls() {
     game_stop_square(g_wall_square);
 
     wsmod_wall_guard_start();
-    g_switch_on = true;
+    CHECK(strcmp(stand_in_switch_path(), "wsmod\\foliage_off") == 0);
+    stand_in_switch_put(true);
     frame(AREA);
     CHECK(grow_walls() == 0 && g_held == 0); // switched off
     g_stop_square(g_wall_square);
-    g_switch_on = false;
+    stand_in_switch_put(false);
     frame(AREA);
 
     CHECK(grow_walls() == (1u << 0 | 1u << 3) && g_held == 2);
@@ -688,9 +664,9 @@ static void grow(const uint64_t vertices, const uint64_t indices) {
 static bool logged(const char* from) {
     static uint64_t now_ms;
     now_ms += 10000;
-    memset(g_logged, 0, sizeof g_logged);
+    stand_in_log_clear();
     wsmod_square_log_frame(now_ms);
-    return strstr(g_logged[0], from) != nullptr || strstr(g_logged[1], from) != nullptr;
+    return strstr(stand_in_log_all(), from) != nullptr;
 }
 
 /// debug_log_squares: which squares count as past the game's limits, and which as stopped by those in force; and what
@@ -727,7 +703,7 @@ static void check_main_thread_log() {
     g_next_result = nullptr;
     CHECK(g_start_square(square) == 7); // (and again)
     memset(square + 0x360, 0, sizeof(void*));
-    CHECK(logged("1 squares started") && strstr(g_logged[1], "2 handed over") != nullptr);
+    CHECK(logged("1 squares started") && strstr(stand_in_log_last(), "2 handed over") != nullptr);
     CHECK(!logged("on the main thread")); // counted once
 }
 
@@ -773,7 +749,7 @@ int main() {
     frame(AREA);
     CHECK(g_emptied == 0); // nothing changed: the plants are left to grow
 
-    g_switch_on = true;
+    stand_in_switch_put(true);
     frame(AREA);
     CHECK(g_emptied == 1 && code_has(0x4000, 0x10000));
     CHECK(tries(250) == 4000 && tries(600) == 8000); // as the game's
@@ -784,7 +760,7 @@ int main() {
     CHECK(g_emptied == 1); // once
 
     frame(NONE);
-    g_switch_on = false;
+    stand_in_switch_put(false);
     frame(AREA); // the scene had no plants: the change waits
     CHECK(g_emptied == 1 && code_has(0x4000, 0x10000));
     frame(AREA);
@@ -802,7 +778,7 @@ int main() {
     frame(AREA);
     CHECK(g_emptied == 5 && tries(250) == 28000 && tries(600) == 56000);
 
-    g_switch_on = true;
+    stand_in_switch_put(true);
     g_writable = false;
     frame(AREA);
     frame(AREA);

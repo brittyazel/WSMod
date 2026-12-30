@@ -8,11 +8,10 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_switch.h"
 #include "graphics/shadows/blob_draws.h"
-#include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
@@ -23,12 +22,8 @@ typedef uint64_t DrawBlobs(uint8_t* scene, uint64_t passed_on, uint32_t kind);
 
 static DrawBlobs* g_draw_blobs;
 static bool g_known;
-static bool g_switch_on; ///< The off switch file is there.
 static unsigned g_drawn; ///< Calls of the game's own function.
 static uint8_t g_scene[16];
-
-/// Logs nothing.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// As g_known says.
 bool wsmod_game_image_matches([[maybe_unused]] const uint32_t rva, [[maybe_unused]] const void* bytes,
@@ -56,18 +51,6 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     return true;
 }
 
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
-    return true;
-}
-
-/// Follows g_switch_on.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_switch_on;
-    file_switch->on = g_switch_on;
-    return changed;
-}
-
 /// Calls it as the game does.
 ///
 /// @return Whether the game's own draws ran; checks the result either way.
@@ -91,9 +74,9 @@ int main() {
         CHECK(draws()); // no shadow map yet
         wsmod_blob_draws_map_bound(GetTickCount64());
         CHECK(!draws());
-        g_switch_on = true;
+        stand_in_switch_put(true);
         CHECK(draws());
-        g_switch_on = false;
+        stand_in_switch_put(false);
         CHECK(!draws());
         wsmod_blob_draws_map_bound(GetTickCount64() - 900); // a hitch
         CHECK(!draws());

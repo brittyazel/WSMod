@@ -6,18 +6,8 @@
 #include "support/check.h"
 
 #include "platform/game/sky_day.h"
-#include "platform/memory.h"
 
 #include <string.h>
-
-/// Reads this program's own memory, but for the first page.
-bool wsmod_memory_read(const uint64_t address, void* buffer, const size_t size) {
-    if (address < 0x1000) {
-        return false;
-    }
-    memcpy(buffer, (const void*)(uintptr_t)address, size);
-    return true;
-}
 
 alignas(8) static uint8_t g_file[0x300];
 static uint32_t g_times[70];

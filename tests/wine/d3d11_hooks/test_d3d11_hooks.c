@@ -8,15 +8,14 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/game/dxvk_load.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 
 #include <windows.h>
 
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -56,15 +55,6 @@ static int g_told_shaders;
 static char g_told_code[16]; // the shader it was told of last
 static char g_made_from[16]; // what Direct3D made the last from
 static int g_told_textures;
-static char g_last_log[512];
-
-/// Keeps the last line logged.
-void wsmod_log(const char* format, ...) {
-    va_list arguments;
-    va_start(arguments, format);
-    vsnprintf(g_last_log, sizeof g_last_log, format, arguments);
-    va_end(arguments);
-}
 
 /// This program's own path: it exports D3D11CreateDevice.
 bool wsmod_game_directx_path([[maybe_unused]] const wchar_t* name, wchar_t* out, const size_t size) {
@@ -419,14 +409,14 @@ static void test_devices() {
 
     ID3D11Device* second = nullptr;
     CHECK(make_device(&second) == S_OK && second != device);
-    CHECK(g_told_lost == 1 && g_told_made == 1 && strstr(g_last_log, "made a new Direct3D device"));
+    CHECK(g_told_lost == 1 && g_told_made == 1 && strstr(stand_in_log_last(), "made a new Direct3D device"));
     use(second);
     CHECK(g_drawn == 3 && g_targets_set == 3 && g_texture_width == 100);
     CHECK(g_told_draws == 4 && g_told_targets == 2 && g_told_shaders == 2 && g_told_textures == 2);
 
     ID3D11Device* third = nullptr;
-    g_last_log[0] = '\0'; // said once
-    CHECK(make_device(&third) == S_OK && g_told_lost == 1 && g_told_made == 1 && g_last_log[0] == '\0');
+    stand_in_log_clear(); // said once
+    CHECK(make_device(&third) == S_OK && g_told_lost == 1 && g_told_made == 1 && stand_in_log_count() == 0);
     use(third);
     show(&g_shader_object);
     CHECK(g_told_present == 1); // nor of a frame

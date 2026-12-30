@@ -8,9 +8,9 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/lighting_gbuffer.h"
-#include "platform/log.h"
 
 #include <string.h>
 
@@ -36,12 +36,6 @@ static Thing* g_bound; ///< The pixel shader's t2.
 static const Thing* g_last_source; ///< Of the last copy.
 static const WSModD3D11Listener* g_listener;
 static int g_listened;
-static int g_logged;
-
-/// Counts.
-void wsmod_log([[maybe_unused]] const char* format, ...) {
-    g_logged++;
-}
 
 /// Keeps the listener.
 bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
@@ -259,8 +253,8 @@ static void test_others() {
     static Thing smooth = {.methods = &g_texture_methods, .references = 1, .width = 100, .samples = 4};
     static Thing smooth_view = {.methods = &g_view_methods, .behind = &smooth, .references = 1};
     g_bound = &smooth_view;
-    CHECK(!wsmod_lighting_gbuffer_open(IMMEDIATE, &gbuffer) && g_logged == 1);
-    CHECK(!wsmod_lighting_gbuffer_open(IMMEDIATE, &gbuffer) && g_logged == 1);
+    CHECK(!wsmod_lighting_gbuffer_open(IMMEDIATE, &gbuffer) && stand_in_log_count() == 1);
+    CHECK(!wsmod_lighting_gbuffer_open(IMMEDIATE, &gbuffer) && stand_in_log_count() == 1);
     CHECK(other.references == 1); // given back for the next
     g_bound = nullptr;
     CHECK(!wsmod_lighting_gbuffer_open(IMMEDIATE, &gbuffer));

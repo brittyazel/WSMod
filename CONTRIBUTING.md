@@ -101,6 +101,9 @@ Add a unit test for any new module in `src/utils/` or any core or feature module
 `src/<path>/<module>.c` go in `tests/<path>/test_<module>.c` (a feature's are under `tests/features/<name>/`), and
 each needs an entry in `host_tests` in `tests/meson.build`, which lists the modules it links. Write them with `CHECK` from
 `tests/support/check.h`; a feature's `test_options.c` starts with `check_options` from `tests/support/options_check.h`.
+What a module calls and a test does not want for real, the test stands in for. Four of these are there for all, in
+`tests/support/stand_in_*`: the log, an off switch, reading memory, and a list of hooks. A host test gets them by not
+having its own; a Wine test names the file in its entry.
 
 ## Scope
 This project contains no game code, assets, or decompiled output. Please do not include any in

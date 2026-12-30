@@ -9,14 +9,13 @@
 
 #include "support/check.h"
 #include "support/options_check.h"
+#include "support/stand_in_switch.h"
 #include "core/job_system.h"
 #include "performance/job_workers/job_workers.h"
-#include "platform/files.h"
 #include "platform/game/image.h"
 #include "platform/game/job_layout.h"
 #include "platform/game/time_limit.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "platform/memory.h"
 #include "platform/process.h"
 
@@ -101,7 +100,6 @@ typedef uint64_t WorkerJobWait(uint8_t* job, WSModGameTimeLimit* limit);
 static uint8_t* g_code; ///< A page that can run: LIMIT_CODE, HANDOFF_CODE at 0x100, and SORT_CODE twice.
 static WorkerJobWait* g_detour; ///< What the feature hooked the wait with.
 static bool g_known_build = true; ///< Whether the checks of the code by its bytes pass.
-static bool g_off; ///< The off switch's file is there.
 
 // the job system
 static alignas(16) uint8_t g_system[0x100];
@@ -251,9 +249,6 @@ static void update_job_wait([[maybe_unused]] void* job) {
 
 // the platform
 
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
-
 /// Where the stand-ins are.
 void* wsmod_game_image_rva_to_ptr(const uint32_t rva, [[maybe_unused]] const size_t length) {
     switch (rva) {
@@ -317,18 +312,6 @@ uint32_t wsmod_process_physical_cores() {
 /// As the test says.
 uint32_t wsmod_process_logical_cpus() {
     return LOGICAL_CPUS;
-}
-
-/// Nothing to set up.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
-    return true;
-}
-
-/// As the test says.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_off;
-    file_switch->on = g_off;
-    return changed;
 }
 
 // the tests
@@ -518,9 +501,9 @@ static void test_no_help() {
     CHECK(strcmp(g_order, "w") == 0);
 
     queue_job(1, 1);
-    g_off = true;
+    stand_in_switch_put(true);
     CHECK(strcmp(wait_for_job(-1), "w") == 0);
-    g_off = false;
+    stand_in_switch_put(false);
     CHECK(strcmp(wait_for_job(-1), "wrw") == 0); // and on again
 
     const void* const other_wait[4] = {nullptr, nullptr, (const void*)semaphore_release, nullptr};

@@ -137,25 +137,12 @@ bool wsmod_hook_install(const uint32_t rva, void* detour, void** original) {
     return true;
 }
 
-/// Adds to the list.
-void wsmod_hook_list_add(WSModHookList* list, const uint32_t rva, void* detour, void** original) {
-    const WSModHookTarget target = {.rva = rva, .detour = detour, .original = original};
-    list->targets[list->count] = target;
-    list->count++;
-}
-
 /// Hands out nothing: the buttons' own functions are not to be called.
 bool wsmod_hook_list_install(const WSModHookList* list, [[maybe_unused]] const char* owner) {
     CHECK(list->count == 2 && list->targets[0].rva == 0x18e60 && list->targets[1].rva == 0x19180);
     for (size_t i = 0; i < 2; i++) {
         g_buttons[i] = (AskForPage*)list->targets[i].detour;
     }
-    return true;
-}
-
-/// Reads.
-bool wsmod_memory_read(const uint64_t address, void* out, const size_t size) {
-    memcpy(out, (const void*)(uintptr_t)address, size);
     return true;
 }
 

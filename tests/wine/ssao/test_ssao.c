@@ -10,6 +10,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_switch.h"
 #include "graphics/ssao/lit_copy.h"
 #include "graphics/ssao/occlusion_passes.h"
 #include "graphics/ssao/sky_variants.h"
@@ -20,8 +21,6 @@
 #include "platform/d3d11/marks.h"
 #include "platform/d3d11/textures.h"
 #include "platform/d3d11/timer.h"
-#include "platform/files.h"
-#include "platform/log.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -67,7 +66,6 @@ static unsigned g_version;
 static bool g_renewed; ///< The passes' textures are new.
 static bool g_broken;
 static bool g_no_copy; ///< The lit image cannot be copied.
-static bool g_off;
 
 /// Notes a step.
 ///
@@ -78,9 +76,6 @@ static void did(const char step) {
     g_did[length] = step;
     g_did[length + 1] = '\0';
 }
-
-/// Drops the line.
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
 
 /// Keeps it.
 bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
@@ -239,18 +234,6 @@ ID3D11PixelShader* wsmod_sky_variants_partner(const int variant) {
 WSModLightingShader wsmod_lighting_shader([[maybe_unused]] const void* bytecode, [[maybe_unused]] const size_t size) {
     const WSModLightingShader none = {.role = WSMOD_LIGHTING_NONE, .variant = -1};
     return none;
-}
-
-/// There is one switch.
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
-    return true;
-}
-
-/// As g_off says.
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_off;
-    file_switch->on = g_off;
-    return changed;
 }
 
 /// Times nothing.
@@ -486,12 +469,12 @@ static void test_without() {
     CHECK(steps_were("Wb*"));
     g_no_copy = false;
     end_frame();
-    g_off = true;
+    stand_in_switch_put(true);
     end_frame();
     light(&g_scene, 52);
     other_draw();
     CHECK(steps_were(""));
-    g_off = false;
+    stand_in_switch_put(false);
     end_frame();
     light(&g_scene, 55);
     g_broken = true; // in the middle of a round: its target is given back

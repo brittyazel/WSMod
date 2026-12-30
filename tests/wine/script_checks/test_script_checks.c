@@ -9,16 +9,15 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_log.h"
 #include "performance/script_checks/script_checks.h"
 #include "platform/game/image.h"
 #include "platform/hook.h"
-#include "platform/log.h"
 #include "platform/memory.h"
 
 #include <windows.h>
 
 #include <setjmp.h>
-#include <stdarg.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -71,7 +70,6 @@ typedef void Script();
 static uint8_t* g_image;
 static bool g_known_build;
 static bool g_hook_works = true;
-static char g_log[2048]; ///< Every line so far.
 static Check* g_detour; ///< What the feature hooked the check with.
 
 static State g_state;
@@ -146,15 +144,6 @@ static Outcome run(Script* script) {
 }
 
 // the platform
-
-/// Keeps the line.
-void wsmod_log(const char* format, ...) {
-    const size_t used = strlen(g_log);
-    va_list arguments;
-    va_start(arguments, format);
-    (void)vsnprintf(g_log + used, sizeof g_log - used, format, arguments);
-    va_end(arguments);
-}
 
 /// Where in the stand-in for the game's image.
 void* wsmod_game_image_rva_to_ptr(const uint32_t rva, const size_t length) {
@@ -244,11 +233,11 @@ static void retries_twice() {
 static void test_nothing_changed() {
     g_known_build = false;
     wsmod_script_checks_feature.apply(nullptr);
-    CHECK(strstr(g_log, "not the build this knows, nothing changed") != nullptr);
+    CHECK(strstr(stand_in_log_all(), "not the build this knows, nothing changed") != nullptr);
     g_known_build = true;
     g_hook_works = false;
     wsmod_script_checks_feature.apply(nullptr);
-    CHECK(strstr(g_log, "hooking the check failed, nothing changed") != nullptr);
+    CHECK(strstr(stand_in_log_all(), "hooking the check failed, nothing changed") != nullptr);
     g_hook_works = true;
     CHECK(g_detour == nullptr);
     CHECK(memcmp(g_image + SET_CALL_RVA, SET_UP_CODE, sizeof SET_UP_CODE) == 0);

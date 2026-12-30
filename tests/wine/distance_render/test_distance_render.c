@@ -7,6 +7,7 @@
 // Part of WSMod. See the LICENSE file in the repository root.
 
 #include "support/check.h"
+#include "support/stand_in_switch.h"
 #include "graphics/distance_render/distance_render.h"
 #include "graphics/distance_render/far_land.h"
 #include "graphics/distance_render/haze_hook.h"
@@ -14,19 +15,16 @@
 #include "graphics/distance_render/object_list.h"
 #include "platform/d3d11/hooks.h"
 #include "platform/d3d11/video_memory.h"
-#include "platform/files.h"
 #include "platform/game/loading_screen.h"
 #include "platform/game/map_squares.h"
 #include "platform/game/scene_view.h"
 #include "platform/game/world.h"
-#include "platform/log.h"
 
 static const uint8_t WORLD = 0; ///< Stands for the scene, the player, and the device.
 static const WSModD3D11Listener* g_listener;
 static WSModStillLoading* g_still_loading;
 static unsigned g_hurries; ///< How often the squares were to be read faster.
 static uint64_t g_memory;
-static bool g_off;
 static bool g_in_world = true;
 static bool g_land_there; ///< The land around is there.
 // what was made of it
@@ -39,8 +37,6 @@ static bool g_far_land;
 static const uint8_t* g_objects;
 static int g_haze_set; ///< How often the haze was said to be anything.
 
-void wsmod_log([[maybe_unused]] const char* format, ...) {}
-
 bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Listener* listener) {
     g_listener = listener;
     return true;
@@ -49,16 +45,6 @@ bool wsmod_d3d11_listen([[maybe_unused]] const char* name, const WSModD3D11Liste
 uint64_t wsmod_d3d11_video_memory(ID3D11DeviceContext* context) {
     CHECK(context == (ID3D11DeviceContext*)&WORLD);
     return g_memory;
-}
-
-bool wsmod_file_switch_init([[maybe_unused]] WSModFileSwitch* file_switch, [[maybe_unused]] const char* relative) {
-    return true;
-}
-
-bool wsmod_file_switch_changed(WSModFileSwitch* file_switch, [[maybe_unused]] const uint64_t now_ms) {
-    const bool changed = file_switch->on != g_off;
-    file_switch->on = g_off;
-    return changed;
 }
 
 bool wsmod_scene_view_known() {
@@ -179,10 +165,10 @@ static void test_room(const uint64_t memory) {
     g_listener->before_present(nullptr);
     CHECK(g_thin && g_land && g_far_land && g_objects == &WORLD);
     CHECK(!g_still_loading() && g_hurries == 1);
-    g_off = true;
+    stand_in_switch_put(true);
     g_listener->before_present(nullptr);
     CHECK(!g_thin && !g_land && !g_far_land && !g_objects && g_paused);
-    g_off = false;
+    stand_in_switch_put(false);
     g_listener->before_present(nullptr);
     CHECK(g_thin && g_land && !g_paused);
     g_in_world = false;
