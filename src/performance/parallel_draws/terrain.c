@@ -32,8 +32,9 @@ static constexpr uint8_t TILE_DRAW_BYTES[] = {
 static constexpr size_t SCENE_FLAGS = 0x84;
 static constexpr uint32_t SCENE_TILE_CALLBACK_FLAG = 0x20;
 static constexpr size_t SCENE_TILE_CALLBACK = 0x290;
-/// Fewer tiles than this per recorder are not worth waking a thread for.
-static constexpr size_t MIN_TILES_PER_RECORDER = 32;
+/// Fewer tiles than this per recorder are not worth waking a thread for: about 40 us of drawing. (80 tiles in a city
+/// took 0.10 ms so, and 0.13 with twice as many a recorder; 2026-12-29.)
+static constexpr size_t MIN_TILES_PER_RECORDER = 16;
 
 /// FUN_1403613f0: draws the terrain tiles of the scene `scene`. Returns an HRESULT.
 typedef int32_t TerrainLoop(uint8_t* scene);

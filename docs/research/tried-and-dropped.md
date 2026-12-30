@@ -90,6 +90,13 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   (materials and textures through virtual calls, about 35,000 a frame), and the game spreads them over workers that
   have little else to do. Worth another look only if that lock is the limit again. The two sorts that compare a few
   numbers are another matter: those are done whole (`square_sorts` in `job_workers`).
+- **Sharing out recorded draws by what each was timed at** (2026-12-29, `parallel_draws`). In the see-through pass one
+  piece of 24 took twice as long as the others and was nearly always the last: six chimney smokes next to each other,
+  ribbons of over a hundred pieces, counted as any small effect. Every draw was timed on its own (a model 2.1 us, in the
+  see-through pass 3.5, a building 4.9, particles 4.4, a ribbon 1.2 and 0.13 a piece) and the calls were cut by that.
+  Switched back and forth in Thayd, the see-through fork took 0.313 ms instead of 0.325, but the scene's 0.650 instead
+  of 0.633: nothing gained. Times taken one by one, with eight threads at work, are not what a piece of them takes.
+  Not tried: only the ribbons by their pieces, which is worth about 0.01 ms, and making the later pieces smaller.
 
 ## Streaming
 

@@ -506,10 +506,10 @@ int wsmod_recorders_thread_index() {
     return -1;
 }
 
-/// Waits for the turn when another recorder has it, which is mostly for a few microseconds: so first with pauses only. A
-/// recording thread then sleeps until it has it. The thread that renders goes on trying, and serves the pool in between;
-/// what it does for the pool (finishing a shader's load) is the game's renderer's: its calls do not go to its copy
-/// meanwhile.
+/// Waits for the turn when another recorder has it, which is mostly for a few microseconds: so first with pauses only.
+/// A recording thread then sleeps until it has it. The thread that renders goes on trying, and serves the pool in
+/// between; what it does for the pool (finishing a shader's load) is the game's renderer's: its calls do not go to its
+/// copy meanwhile.
 static void wait_for_turn() {
     uint32_t round = 0;
     if (GetCurrentThreadId() != g_fork_thread) {

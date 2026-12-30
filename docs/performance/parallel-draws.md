@@ -44,7 +44,7 @@ try that path where the driver does record them (DXVK).
 
 ## Which draws are recorded
 
-- **The terrain**, once a frame, if there are 64 tiles or more. While the scene's callback for tiles is set (code this
+- **The terrain**, once a frame, if there are 32 tiles or more. While the scene's callback for tiles is set (code this
   does not know) the main thread draws them.
 - **Pass 0 of the main scene** (the runner's call returning to `0x360368`), in its order: each run of batches that can
   be recorded is a fork, and the others are drawn between them.
