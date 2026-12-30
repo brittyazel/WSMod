@@ -26,6 +26,8 @@ What was found out about the game, and what was tried:
 - [research/tried-and-dropped.md](research/tried-and-dropped.md): ideas that were measured and not kept. Read it before
   proposing an optimization or a graphics change
 - [research/first-visit-stutter.md](research/first-visit-stutter.md): why the frame rate drops in a new place
+- [research/rendering-review.md](research/rendering-review.md): how the game draws a frame, function by function, with
+  its bugs, wasted work, and dated methods
 - [research/BEZGELOR_NOTES.md](research/BEZGELOR_NOTES.md): what the client expects from a server
 - [research/protocol-findings.md](research/protocol-findings.md): the game's messages, from live captures; with
   [names for messages](research/protocol-name-candidates.md), [names for fields](research/protocol-field-candidates.md),
