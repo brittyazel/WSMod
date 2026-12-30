@@ -116,6 +116,8 @@ is no smoothing at all. It works too where the game draws the world smaller than
 "Low". The interface is not touched. It has no settings; an empty file `wsmod\cmaa2_off` in the game folder brings
 FXAA back while the game runs, to compare.
 
+How it works: [cmaa2.md](graphics/cmaa2.md).
+
 ### `terrain_detail`
 
 Fine grain on the ground up close. The game stretches each ground texture over 1 to 128 m, so near the camera the
@@ -191,6 +193,8 @@ It uses more video memory (about 60 MB at 3440x1440) and some GPU time.
 In `diagnostics.ini`, `debug_tune = yes` reads other values for the light from `wsmod\lighting_tune.txt` while the
 game runs, for working on them.
 
+How it works: [lighting.md](graphics/lighting.md).
+
 ### `distance_render`
 
 Looks best together with `lod`, without which the distant land is bare. Distant mountains instead of a wall of white.
@@ -256,6 +260,8 @@ more than 15 m above you leaves no streak of shade in them (nor, farther than ab
 With `skybox` on they come from its sun and moon, in full while that stands at least 38 degrees high and not at all
 below 27.
 
+How it works: [godrays.md](graphics/godrays.md).
+
 ### `skybox`
 
 A sky that goes around. The game's sun comes up, stops, and goes down again on the same side, and its moon is up by day.
@@ -281,6 +287,8 @@ Only what you see changes: the server is told nothing. Looked at through whole d
 Whitevale, Malgrave, Wilderrun, and a part of Ellevar.
 
 An empty file `wsmod\skybox_off` in the game folder brings the game's own sky back while it is there.
+
+How it works: [skybox.md](graphics/skybox.md).
 
 ## Performance
 

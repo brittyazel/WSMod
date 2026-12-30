@@ -12,8 +12,9 @@ For developers:
 
 How single features work, in folders named after those in `src/`:
 
-- [graphics/](graphics): [distance_render](graphics/distance-render.md), [foliage](graphics/foliage.md),
-  [lod](graphics/lod.md), [shadows](graphics/shadows.md), [ssao](graphics/ssao.md),
+- [graphics/](graphics): [cmaa2](graphics/cmaa2.md), [distance_render](graphics/distance-render.md),
+  [foliage](graphics/foliage.md), [godrays](graphics/godrays.md), [lighting](graphics/lighting.md),
+  [lod](graphics/lod.md), [shadows](graphics/shadows.md), [skybox](graphics/skybox.md), [ssao](graphics/ssao.md),
   [terrain_detail](graphics/terrain-detail.md)
 - [performance/](performance): [job_signals](performance/job-signals.md), [job_workers](performance/job-workers.md),
   [occlusion_cull](performance/occlusion-cull.md), [parallel_draws](performance/parallel-draws.md),
