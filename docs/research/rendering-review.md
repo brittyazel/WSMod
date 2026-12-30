@@ -22,7 +22,7 @@ Read [tried-and-dropped.md](tried-and-dropped.md) before building on any of this
 | 2 | The sky's reflection cube is drawn and filtered anew every frame | waste | proven, measured in the game | done: `sky_reflections` |
 | 3 | Model and building shaders can divide 0 by 0 where layers meet; the terrain's are guarded | bug | proven; not once seen in the game | not needed |
 | 4 | Particles lose weak forces at high frame rates | bug | proven; whether it shows is open | medium |
-| 5 | Tube-shaped ribbons sort their newest piece by the depth of their oldest | bug | proven; whether it shows is open | two bytes |
+| 5 | Tube-shaped ribbons sort one of their pieces by the depth of the other end | bug | proven; one piece in 53 of 2,571 ribbons | two bytes, hardly worth it |
 | 6 | Each constant update binds an empty buffer first, on Windows' own Direct3D with some drivers | waste | proven; cost open | small |
 | 7 | The main thread spins while it waits for the graphics card | waste | read | small |
 | 8 | Smaller things, and dated methods | mixed | see below | - |
@@ -135,6 +135,13 @@ rate, and nearly free. The 28 bytes of a particle have no room for more precise 
 + 1, which the sort does not read. The branch for ribbons with a cross-section writes it to **slot 0** (the
 instruction at `0x140324925`), over the depth of the first point, put there just before. So the piece at one end is
 sorted as if it were at the other, and is drawn in front of or behind the rest when it should not be.
+
+**How much it matters** (2026-12-29, from all 34,712 models in the archives; not looked at in the game). A ribbon
+sorts if it is blended by its own opacity (emitter record `+0x1c` = 0), and the wrong branch is for a cross-section
+other than 0 (its own record, `+0x4`). That is 53 of 2,571 ribbons, in 21 models. In each, one piece is sorted
+wrongly, of 51 to 201 in most and of 6 at the least. So it can hardly show. Of what players see most, the Medic's
+Discharge and Emission and the Warrior's Plasma Wall have such ribbons; the only props with them stand in a Shiphand
+mission.
 
 **Fix.** Leave that write out: two bytes, `89 08`, become a no-op (`66 90`). Slot 0 is right without it, and `rax` is
 loaded anew by the next instruction.
