@@ -247,6 +247,12 @@ XT) unless an entry says otherwise. Frame rates are from busy places in the citi
   stay as it marks triangles in data that is shared; listing the props there takes 0.007 ms, and the rest is a
   worker's. That one would have had 2.2 ms a square in place of 2.9. Do not retry unless it can run on a worker.
 
+- **Guarding the layers of models and buildings against a division by zero** (2026-12-29, measured, not built). Their
+  shaders divide by the sum of the layers' squared weights without the 0.001 that the terrain's adds, so a pixel where
+  all weigh 0 would be black. A test build painted and counted such pixels: none in 328 looks in two places. The
+  numbers are in [rendering-review.md](rendering-review.md), finding 3. Retry only if someone reports black specks on
+  models.
+
 ## Startup and the window
 
 - **Starting the game without command-line arguments.** The game needs `/auth` as its first argument (no program

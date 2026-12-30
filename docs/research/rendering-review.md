@@ -20,7 +20,7 @@ Read [tried-and-dropped.md](tried-and-dropped.md) before building on any of this
 |---|---|---|---|---|
 | 1 | Grass bends less the higher the frame rate: about 6 times less at 165 FPS than at 30 | bug | proven, seen in the game | done: `steady_wind` |
 | 2 | The sky's reflection cube is drawn and filtered anew every frame | waste | proven, measured in the game | done: `sky_reflections` |
-| 3 | Model and building shaders can divide 0 by 0 where layers meet; the terrain's are guarded | bug | proven; whether it shows is open | medium |
+| 3 | Model and building shaders can divide 0 by 0 where layers meet; the terrain's are guarded | bug | proven; not once seen in the game | not needed |
 | 4 | Particles lose weak forces at high frame rates | bug | proven; whether it shows is open | medium |
 | 5 | Tube-shaped ribbons sort their newest piece by the depth of their oldest | bug | proven; whether it shows is open | two bytes |
 | 6 | Each constant update binds an empty buffer first, on Windows' own Direct3D with some drivers | waste | proven; cost open | small |
@@ -91,19 +91,20 @@ Materials of several layers weigh them by height: weight = (height * scale + off
 squared, divided by the sum of the squares. If all weights are 0, that is 0 / 0. The pixel is then not a number, and
 that is stored as 0 in the 8-bit targets: black, without a normal.
 
-`LandPS` adds 0.001 to each weight first. `ModelPS` and `InteriorPS` do not. Among the first 400 versions of each:
+`LandPS` adds 0.001 to each weight first. `ModelPS` and `InteriorPS` do not:
 
-| Shader | Versions in all | Of the first 400: unguarded | Guarded |
-|---|---|---|---|
-| `ModelPS` | 16,958 | 216 | 0 |
-| `InteriorPS` | 1,452 | 144 | 0 |
-| `LandPS` | 1,537 | 0 | 131 |
+| Shader | Versions | That divide unguarded |
+|---|---|---|
+| `ModelPS` | 16,958 | 11,019 |
+| `InteriorPS` | 1,452 | 528 |
+| `LandPS` | 1,537 | 0 |
 
-Open: whether it happens. It takes a pixel where only layers with a height of 0 and no offset meet.
-
-**Next step.** Before a fix, a test build that paints such pixels a bright color. If any show, `flat_water` has the
-way: it mends the same kind of fault as the game has its shaders made. Here it would have to go by the pattern, not by
-a list.
+**It does not show** (2026-12-29). A test build had the 6,707 versions that draw solid surfaces paint such pixels in a
+color of their own, and counted them twice a second in the picture of the surfaces' colors, before it is lit. There
+was not one in 199 looks on a walk through Thayd, nor in 129 in a second place meant to have more rock and moss. That
+the test works was shown by painting every pixel of a layered material: 1.43 million in one view, 29% of it. The two
+places used 79 of the 6,707, and see-through materials were not looked at. So it is left as it is: worth another look
+only if someone reports black specks on models.
 
 ### 4. Particles forget weak forces
 
@@ -291,5 +292,4 @@ operand cannot be 0.
 ## What to do next
 
 1. Finding 5: two bytes. It needs an effect that shows it, to compare.
-2. A test build that paints the pixels of finding 3.
-3. Finding 6 on Windows without DXVK.
+2. Finding 6 on Windows without DXVK.
