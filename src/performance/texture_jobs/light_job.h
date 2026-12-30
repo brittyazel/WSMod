@@ -181,16 +181,6 @@ void wsmod_light_job_run(WSModLightJob* job);
 /// @return False if the index is out of range or the result was already reported (nothing changed).
 [[nodiscard]] bool wsmod_light_job_report(WSModLightJob* job, uint32_t hr, uint32_t index);
 
-/// Call to add a reference (the job's vtable slot 0).
-///
-/// @param job  The job.
-void wsmod_light_job_add_reference(WSModLightJob* job);
-
-/// Call to drop a reference (the job's vtable slot 1); the last frees the job.
-///
-/// @param job  The job.
-void wsmod_light_job_release(WSModLightJob* job);
-
 /// Call to learn how many light jobs exist.
 ///
 /// @return The count.

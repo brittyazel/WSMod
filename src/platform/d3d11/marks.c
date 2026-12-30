@@ -68,8 +68,15 @@ static void keep(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object, const bo
     }
 }
 
-/// The cache's answer for the last object; otherwise read, and kept.
-bool wsmod_d3d11_mark_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object, const GUID* guid, void* value,
+/// Call to read a mark wsmod_d3d11_mark_set noted, through a cache: the object asked about last is answered from it.
+///
+/// @param cache   The cache, for the thread asking.
+/// @param object  The object. May be nullptr: no mark.
+/// @param guid    The mark's GUID (the same at every call with this cache).
+/// @param value   Receives the mark; left as it was if there is none.
+/// @param size    The mark's size in bytes, at most WSMOD_D3D11_MARK_MAX_BYTES (the same at every call).
+/// @return True if the object has the mark.
+static bool mark_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object, const GUID* guid, void* value,
                              const UINT size) {
     if (!object || size > WSMOD_D3D11_MARK_MAX_BYTES) {
         return false;
@@ -90,7 +97,7 @@ bool wsmod_d3d11_mark_drawn(WSModD3D11MarkCache* cache, ID3D11DeviceContext* con
                             const UINT size) {
     ID3D11PixelShader* bound = nullptr;
     ID3D11DeviceContext_PSGetShader(context, &bound, nullptr, nullptr);
-    const bool found = wsmod_d3d11_mark_cached(cache, (ID3D11DeviceChild*)bound, guid, value, size);
+    const bool found = mark_cached(cache, (ID3D11DeviceChild*)bound, guid, value, size);
     WSMOD_RELEASE(bound);
     return found;
 }

@@ -32,11 +32,4 @@ extern const float WSMOD_INNER_RING_AXIS[3];
 /// @return False if its data cannot be read yet.
 [[nodiscard]] bool wsmod_ring_stop_picture(uint64_t model);
 
-/// Changes the points.
-///
-/// @param points  They: 24 bytes each, the place first (three 16-bit numbers), how solid it is at 15, and the place in
-///                the picture at 20 (two 16-bit floats; the second goes from 0.5 to 1 across the band).
-/// @param count   How many.
-void wsmod_ring_shape(uint8_t* points, size_t count);
-
 #endif

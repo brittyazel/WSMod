@@ -63,6 +63,8 @@ static void guard_unlock(_Atomic uint32_t* guard) {
 }
 
 static void complete(WSModLightJob* job);
+static uint32_t slot_add_reference(WSModLightJob* job);
+static uint32_t slot_release(WSModLightJob* job);
 
 /// Takes a reference on the job's dependency, if it still has one (under the job's guard, so it cannot be dropped
 /// meanwhile).
@@ -73,7 +75,7 @@ static WSModLightJob* hold_dependency(WSModLightJob* job) {
     guard_lock(&job->guard);
     WSModLightJob* dependency = job->dependency;
     if (dependency != nullptr) {
-        wsmod_light_job_add_reference(dependency);
+        (void)slot_add_reference(dependency);
     }
     guard_unlock(&job->guard);
     return dependency;
@@ -87,7 +89,7 @@ static void cancel_dependency(WSModLightJob* job) {
     if (dependency != nullptr) {
         JobCancel* cancel = (JobCancel*)dependency->vtable[13];
         cancel(dependency);
-        wsmod_light_job_release(dependency);
+        (void)slot_release(dependency);
     }
 }
 
@@ -104,7 +106,7 @@ static void complete_canceled(WSModLightJob* job) {
     }
     atomic_store(&job->results_due, 0);
     complete(job);
-    wsmod_light_job_release(job);
+    (void)slot_release(job);
 }
 
 /// The job's dependency is done (or it had none): a function job is handed to the host to run, an object job's work is
@@ -133,7 +135,7 @@ static void dependency_done(WSModLightJob* job) {
         complete_canceled(job);
         return;
     }
-    wsmod_light_job_add_reference(job);
+    (void)slot_add_reference(job);
     WorkStart* start = (WorkStart*)(*(void* const* const*)job->work)[2];
     start(job->work, job);
     guard_lock(&job->guard);
@@ -143,7 +145,7 @@ static void dependency_done(WSModLightJob* job) {
     if (cancel_now && atomic_load(&job->state) < WSMOD_LIGHT_JOB_DONE) {
         call_work(job->work, 3);
     }
-    wsmod_light_job_release(job);
+    (void)slot_release(job);
 }
 
 /// Marks a job done: drops its dependency, sets the state, wakes its waiters, and starts the jobs waiting for it.
@@ -165,7 +167,7 @@ static void complete(WSModLightJob* job) {
         waiting = next;
     }
     if (dependency != nullptr) {
-        wsmod_light_job_release(dependency);
+        (void)slot_release(dependency);
     }
 }
 
@@ -191,7 +193,7 @@ static void destroy(WSModLightJob* job) {
         guard_unlock(&g_live_guard);
     }
     if (job->dependency != nullptr) {
-        wsmod_light_job_release(job->dependency);
+        (void)slot_release(job->dependency);
     }
     if (job->work != nullptr) {
         call_work(job->work, 1);
@@ -378,7 +380,7 @@ static WSModLightJob* make(const WSModLightJobKind kind, const uint32_t flags, W
     job->inline_result.hr = WSMOD_LIGHT_JOB_PENDING;
     job->kind = kind;
     if (dependency != nullptr) {
-        wsmod_light_job_add_reference(dependency);
+        (void)slot_add_reference(dependency);
         job->dependency = dependency;
     }
     atomic_fetch_add(&g_live, 1);
@@ -423,7 +425,7 @@ WSModLightJob* wsmod_light_job_object(void* work, WSModLightJob* dependency) {
 /// Takes the result's reference, then runs at once or joins the dependency's list (under its guard, so a dependency
 /// finishing meanwhile either sees the job in its list or is seen done here).
 void wsmod_light_job_start(WSModLightJob* job) {
-    wsmod_light_job_add_reference(job);
+    (void)slot_add_reference(job);
     WSModLightJob* dependency = job->dependency;
     if (dependency != nullptr) {
         guard_lock(&dependency->guard);
@@ -463,18 +465,8 @@ bool wsmod_light_job_report(WSModLightJob* job, const uint32_t hr, const uint32_
     if (atomic_fetch_sub(&job->results_due, 1) == 1) {
         complete(job);
     }
-    wsmod_light_job_release(job);
-    return true;
-}
-
-/// Slot 0's work.
-void wsmod_light_job_add_reference(WSModLightJob* job) {
-    (void)slot_add_reference(job);
-}
-
-/// Slot 1's work.
-void wsmod_light_job_release(WSModLightJob* job) {
     (void)slot_release(job);
+    return true;
 }
 
 /// Reads the counter.

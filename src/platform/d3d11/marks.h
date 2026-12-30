@@ -52,24 +52,13 @@ bool wsmod_d3d11_mark_set_interface(ID3D11DeviceChild* object, const GUID* guid,
 ///         nullptr for none.
 [[nodiscard]] IUnknown* wsmod_d3d11_mark_interface(ID3D11DeviceChild* object, const GUID* guid);
 
-/// Call to read a mark wsmod_d3d11_mark_set noted, through a cache: the object asked about last is answered from it.
-///
-/// @param cache   The cache, for the thread asking.
-/// @param object  The object. May be nullptr: no mark.
-/// @param guid    The mark's GUID (the same at every call with this cache).
-/// @param value   Receives the mark; left as it was if there is none.
-/// @param size    The mark's size in bytes, at most WSMOD_D3D11_MARK_MAX_BYTES (the same at every call).
-/// @return True if the object has the mark.
-[[nodiscard]] bool wsmod_d3d11_mark_cached(WSModD3D11MarkCache* cache, ID3D11DeviceChild* object, const GUID* guid,
-                                           void* value, UINT size);
-
 /// Call before a draw to read the mark of the pixel shader bound, through a cache.
 ///
 /// @param cache    The cache, for the thread asking.
 /// @param context  The context the draw is made on.
 /// @param guid     The mark's GUID (the same at every call with this cache).
 /// @param value    Receives the mark; left as it was if there is none.
-/// @param size     Its size in bytes, as for wsmod_d3d11_mark_cached.
+/// @param size     Its size in bytes, at most WSMOD_D3D11_MARK_MAX_BYTES (the same at every call).
 /// @return True if there is a shader with the mark.
 [[nodiscard]] bool wsmod_d3d11_mark_drawn(WSModD3D11MarkCache* cache, ID3D11DeviceContext* context, const GUID* guid,
                                           void* value, UINT size);

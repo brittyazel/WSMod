@@ -40,9 +40,14 @@ void wsmod_stack_describe_address(const uint64_t address, char* out, const size_
     }
 }
 
-/// Describes the faulting instruction's address, then adds what ExceptionInformation says: [0] is non-zero for a write,
-/// [1] the address touched.
-void wsmod_stack_describe_access_violation(const void* record, char* out, const size_t out_size) {
+/// Call to turn an access violation into text for a log line: where it happened, whether it was reading or writing,
+/// and the address it touched, as "module.dll+0xoffset (reading 0x1234)".
+///
+/// @param record    The exception's record, an EXCEPTION_RECORD with the code EXCEPTION_ACCESS_VIOLATION (not
+///                  changed).
+/// @param out       Receives the text.
+/// @param out_size  Size of `out`, in bytes.
+static void describe_access_violation(const void* record, char* out, const size_t out_size) {
     const EXCEPTION_RECORD* exception = record;
     char where[WSMOD_MAX_PATH + 32];
     wsmod_stack_describe_address((uint64_t)(uintptr_t)exception->ExceptionAddress, where, sizeof where);
@@ -167,8 +172,12 @@ void wsmod_stack_log_all_threads(const uint32_t detail_thread_id, const WSModFra
     wsmod_log("stack: ---- end of threads ----");
 }
 
-/// Unwinds a copy of the given registers and logs the stack.
-void wsmod_stack_log_context(const char* reason, const void* context) {
+/// Call to log the call stack that starts at saved registers, e.g. an exception's: it logs `reason`, then the
+/// stack, innermost first. Call it on the thread the registers are from.
+///
+/// @param reason   A short label written before the stack.
+/// @param context  The registers, a CONTEXT (not changed).
+static void log_context(const char* reason, const void* context) {
     CONTEXT copy;
     memcpy(&copy, context, sizeof copy);
     wsmod_log("stack: %s", reason);
@@ -181,10 +190,7 @@ void wsmod_stack_log_context(const char* reason, const void* context) {
 void wsmod_stack_log_current_thread(const char* reason) {
     CONTEXT context;
     RtlCaptureContext(&context);
-    wsmod_log("stack: %s", reason);
-    Stack stack;
-    unwind(&context, &stack);
-    log_stack(GetCurrentThreadId(), &stack, false, nullptr);
+    log_context(reason, &context);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -223,7 +229,7 @@ static LONG WINAPI watch_access_violation(EXCEPTION_POINTERS* exception) {
             continue;
         }
         char where[WSMOD_MAX_PATH + 64];
-        wsmod_stack_describe_access_violation(record, where, sizeof where);
+        describe_access_violation(record, where, sizeof where);
         const CONTEXT* registers = exception->ContextRecord;
         wsmod_log("%s: access violation at %s on thread %lu%s%s%s; rax %llx rbx %llx rcx %llx rdx %llx rsi %llx "
                   "rdi %llx r8 %llx r9 %llx", watcher->owner, where, GetCurrentThreadId(), detail[0] ? " (" : "",
@@ -231,7 +237,7 @@ static LONG WINAPI watch_access_violation(EXCEPTION_POINTERS* exception) {
                   registers->Rsi, registers->Rdi, registers->R8, registers->R9);
         char reason[96];
         snprintf(reason, sizeof reason, "%s: the stack at the access violation", watcher->owner);
-        wsmod_stack_log_context(reason, registers);
+        log_context(reason, registers);
         break; // one log for one exception
     }
     return EXCEPTION_CONTINUE_SEARCH;

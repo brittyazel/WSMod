@@ -34,8 +34,13 @@ static float half_at(const uint8_t* at) {
     return exponent == 0 ? ldexpf(part, -14) : ldexpf(1.0f + part, exponent - 15);
 }
 
-/// Keeps how far around each point is, and puts it as far from the middle of the band as the picture's place says.
-void wsmod_ring_shape(uint8_t* points, const size_t count) {
+/// Changes the points: keeps how far around each is, and puts it as far from the middle of the band as the picture's
+/// place says.
+///
+/// @param points  They: 24 bytes each, the place first (three 16-bit numbers), how solid it is at 15, and the place in
+///                the picture at 20 (two 16-bit floats; the second goes from 0.5 to 1 across the band).
+/// @param count   How many.
+static void shape_ring(uint8_t* points, const size_t count) {
     const float* axis = WSMOD_INNER_RING_AXIS;
     const float most = tanf(WSMOD_INNER_RING_DEGREES / 2.0f * 3.14159265f / 180.0f) * RADIUS;
     for (size_t i = 0; i < count; i++) {
@@ -94,7 +99,7 @@ bool wsmod_ring_stop_picture(const uint64_t model) {
 /// @param points  Its points.
 static void change_ring(const WSModModelPoints* points) {
     if (points->count == RING_POINTS && points->size == POINT_BYTES) {
-        wsmod_ring_shape(points->bytes, points->count);
+        shape_ring(points->bytes, points->count);
         wsmod_log("skybox: the inner ring made whole");
     }
     else {
