@@ -15,7 +15,8 @@
 //                                     a push or pop on a copy corrupts the game's (render_queue keeps the batches that
 //                                     would on the thread that renders)
 //   +0x0008-+0x18c0  the base class   copied, as is; the draws read it. Within it:
-//     +0x0470-+0x0488  running counts six uint32_t totals of the triangle lists drawn (renderer_layout.h). A
+//     +0x0018-+0x0038  its lock       zeroed: the copy's own, free
+//     +0x0428-+0x04a0  running counts six uint32_t totals for each topology drawn (renderer_layout.h). A
 //                                     later pass reads them: carried back after playback, the game's renderer gets
 //                                     what each copy's counts grew by (wsmod_renderer_copy_count_growth, _add_counts).
 //                                     Without it the main scene's models came out black.
@@ -34,6 +35,8 @@
 //     +0x1e30 (20), +0x1ef8 (20)      texture views and samplers, counted references that the renderer releases
 //     +0x1ff0, +0x2008, +0x2018, +0x2028  shaders, counted too: the copy takes its own reference on each at a refresh
 //                                     and gives them back after recording (wsmod_renderer_copy_drop_references)
+//     +0x1fb0-+0x1fec                 the buffers that draws write points and indices into, and where in them: a
+//                                     copy has its own two, started again at each refresh
 //   +0x2030-+0x2110  constant pools   the buffer each slot writes (13 per stage) and the open slot: cleared, so
 //                                     nothing reaches the game's pools from a copy, which uses its ring instead
 //   +0x2110          pool object      copied, never reached (the ring is used instead)
@@ -56,6 +59,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+
+/// How much room a copy has for the points that one draw writes itself (an effect's), in bytes.
+constexpr uint32_t WSMOD_RENDERER_COPY_POINTS_BYTES = 256 * 1024;
 
 /// A copy.
 typedef struct WSModRendererCopy WSModRendererCopy;

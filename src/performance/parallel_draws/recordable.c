@@ -6,7 +6,10 @@
 #include "recordable.h"
 
 #include "building.h"
+#include "effect.h"
+#include "effect_tables.h"
 #include "offscreen.h"
+#include "renderer_copy.h"
 
 #include "../../platform/files.h"
 #include "../../platform/game/image.h"
@@ -62,18 +65,40 @@ static bool buildings_recordable() {
     return !g_buildings_switch.on && set_up(BUILDING_GUARD_RVA);
 }
 
+/// Whether an effect can be recorded; notes in its batch whether it must be drawn alone and whether it draws anything,
+/// and has its emitter's table made if it is to be recorded.
+///
+/// @param batch  The batch.
+/// @param item   Its item.
+/// @return True if it can.
+static bool effect_recordable(WSModBatch* batch, const void* item) {
+    const WSModEffectKind kind = wsmod_effect_kind(item, wsmod_game_image_rva_of);
+    batch->draws_nothing = wsmod_effect_draws_nothing(item, kind);
+    batch->ribbon = kind == WSMOD_EFFECT_RIBBON && !batch->draws_nothing;
+    if (batch->count != 1 || !wsmod_effect_recordable(item, kind, WSMOD_RENDERER_COPY_POINTS_BYTES)) {
+        return false;
+    }
+    if (kind == WSMOD_EFFECT_PARTICLES && !batch->draws_nothing) {
+        wsmod_effect_tables_make(wsmod_effect_emitter(item));
+    }
+    return true;
+}
+
 /// Whether a batch can be recorded on another thread. Logs once when a batch draws into targets of its own.
 ///
 /// @param batch      The batch.
 /// @param buildings  Whether buildings can be.
 /// @return True if it can.
-static bool can_record(const WSModBatch* batch, const bool buildings) {
+static bool can_record(WSModBatch* batch, const bool buildings) {
     if (batch->count == 0) {
         return batch->kind == WSMOD_BATCH_MODELS;
     }
     const void* first = wsmod_batches_items(batch)[0];
     if (batch->kind == WSMOD_BATCH_BUILDING) {
         return buildings && !wsmod_building_loading(first);
+    }
+    if (batch->kind == WSMOD_BATCH_EFFECT) {
+        return effect_recordable(batch, first);
     }
     if (batch->kind != WSMOD_BATCH_MODELS) {
         return false;
@@ -98,6 +123,11 @@ void wsmod_recordable_mark() {
         WSModBatch* batch = wsmod_batches_get(i);
         batch->recordable = can_record(batch, buildings);
     }
+}
+
+/// The function that makes the emitters' tables.
+bool wsmod_recordable_known() {
+    return wsmod_effect_tables_known();
 }
 
 /// Finds the helper's pointer and sets up the switch.

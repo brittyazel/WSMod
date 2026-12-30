@@ -21,12 +21,11 @@ constexpr uint32_t WSMOD_RENDERER_VTABLE_RVA = 0xb61270;
 constexpr size_t WSMOD_RENDERER_SLOTS = 95;
 constexpr size_t WSMOD_RENDERER_SIZE = 0x21e0;
 
-/// Six uint32_t running counts of its triangle lists: draws, primitives, and the like. They are one row of a table with
-/// a row for each topology (+0x428, 0x18 bytes each; triangle lists are the fourth). Everything parallel_draws records
-/// is triangle lists; a draw of another kind would add to a row of its own. A later pass reads them: with the recorded
-/// draws missing, the models of the main scene came out black.
-constexpr size_t WSMOD_RENDERER_COUNTS_AT = 0x470;
-constexpr size_t WSMOD_RENDERER_COUNTS = 6;
+/// Its running counts of draws, primitives, and the like: a table of uint32_t with a row of six for each topology
+/// (triangle lists are the fourth row, the strips that particles are drawn as the fifth). A later pass reads them: with
+/// the recorded draws missing, the models of the main scene came out black.
+constexpr size_t WSMOD_RENDERER_COUNTS_AT = 0x428;
+constexpr size_t WSMOD_RENDERER_COUNTS = 5 * 6;
 
 constexpr size_t WSMOD_RENDERER_DEVICE = 0x18c0; ///< ID3D11Device*
 constexpr size_t WSMOD_RENDERER_CONTEXT = 0x18d0; ///< ID3D11DeviceContext*: the immediate context
@@ -34,6 +33,18 @@ constexpr size_t WSMOD_RENDERER_CONTEXT1 = 0x18d8; ///< ID3D11DeviceContext1*: t
 constexpr size_t WSMOD_RENDERER_LOCK = 0x18e0; ///< its lock: owner thread, count, waiters, event (4 x 8 bytes)
 constexpr size_t WSMOD_RENDERER_CBUFFER_OFFSETS = 0x1924; ///< int: constants are bound at offsets
 constexpr size_t WSMOD_RENDERER_CBUFFER_REBIND = 0x1940; ///< int: 0 = unbind a slot before binding it at an offset
+
+/// The base class's own lock, laid out as WSMOD_RENDERER_LOCK.
+constexpr size_t WSMOD_RENDERER_BASE_LOCK = 0x18;
+/// Two dynamic buffers that draws write their own points and indices into, a draw after the other (slots 28 to 31,
+/// FUN_14027cc60 to FUN_14027d3d0). Of each: the ID3D11Buffer*, where the next draw writes (uint32_t; at 0 it is mapped
+/// with DISCARD, else with NO_OVERWRITE), and its size (uint32_t; more than that for one draw is refused).
+constexpr size_t WSMOD_RENDERER_POINTS = 0x1fb0;
+constexpr size_t WSMOD_RENDERER_POINTS_NEXT = 0x1fc4;
+constexpr size_t WSMOD_RENDERER_POINTS_SIZE = 0x1fc8;
+constexpr size_t WSMOD_RENDERER_INDICES = 0x1fd0;
+constexpr size_t WSMOD_RENDERER_INDICES_NEXT = 0x1fe0;
+constexpr size_t WSMOD_RENDERER_INDICES_SIZE = 0x1fe4;
 
 /// The depth target set now, whether or not a draw has bound it yet: a node of a list of them
 /// (parallel_draws/offscreen), and in that its ID3D11DepthStencilView*, nullptr for none.

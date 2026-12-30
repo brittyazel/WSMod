@@ -44,6 +44,10 @@ typedef void CountMethod(void* object);
 /// crowd's shadow pass on two recorders, with every bone of every character, may take more than 4 MB of one.
 static constexpr uint32_t RING_BUFFERS = 256;
 
+/// The room for the indices that one draw writes itself: a ribbon's take a third of what its points do, at the most.
+/// (A frame of a busy city wrote 31 KB of points and 1 KB of indices in all.)
+static constexpr uint32_t INDICES_BYTES = WSMOD_RENDERER_COPY_POINTS_BYTES / 2;
+
 /// The shader stage whose constants are open.
 typedef enum { STAGE_VS, STAGE_PS } Stage;
 
@@ -62,6 +66,8 @@ struct WSModRendererCopy {
     void* const* vtable; ///< What the copy's object carries.
     ID3D11Device* device;
     ID3D11DeviceContext1* context; ///< The deferred context (a reference).
+    ID3D11Buffer* points; ///< What its draws write their own points into (WSMOD_RENDERER_POINTS),
+    ID3D11Buffer* indices; ///< and their indices.
     uint32_t counts_at_refresh[WSMOD_RENDERER_COUNTS]; ///< The renderer's running counts when it was copied.
     ID3D11Buffer* buffers[RING_BUFFERS]; ///< The ring; made as needed and kept.
     uint32_t buffer_count;
@@ -87,15 +93,17 @@ static ConstantsEnd vs_end;
 static ConstantsBegin ps_begin;
 static ConstantsEnd ps_end;
 
-/// Makes a buffer of the ring: WSMOD_RING_BUFFER_CONSTANTS constants, dynamic, written by the CPU, bound as constants.
+/// Makes a dynamic buffer that the CPU writes.
 ///
 /// @param device  The game's device.
+/// @param bytes   Its size.
+/// @param bound   What it is bound as (a D3D11_BIND_FLAG).
 /// @return The buffer, or nullptr if it could not be made.
-static ID3D11Buffer* make_buffer(ID3D11Device* device) {
+static ID3D11Buffer* make_buffer(ID3D11Device* device, const UINT bytes, const UINT bound) {
     const D3D11_BUFFER_DESC desc = {
-            .ByteWidth = WSMOD_RING_BUFFER_CONSTANTS * 16,
+            .ByteWidth = bytes,
             .Usage = D3D11_USAGE_DYNAMIC,
-            .BindFlags = D3D11_BIND_CONSTANT_BUFFER,
+            .BindFlags = bound,
             .CPUAccessFlags = D3D11_CPU_ACCESS_WRITE,
         };
     ID3D11Buffer* buffer = nullptr;
@@ -126,7 +134,8 @@ static void* begin(uint8_t* renderer, const Stage stage, uint64_t bytes, const u
         return copy->scratch; // what is open stays open, for its own End to unmap
     }
     if (spot.buffer >= copy->buffer_count) {
-        copy->buffers[spot.buffer] = make_buffer(copy->device);
+        copy->buffers[spot.buffer] = make_buffer(copy->device, WSMOD_RING_BUFFER_CONSTANTS * 16,
+                                                 D3D11_BIND_CONSTANT_BUFFER);
         if (!copy->buffers[spot.buffer]) {
             copy->failures++;
             return copy->scratch;
@@ -295,8 +304,17 @@ const bool* wsmod_renderer_copy_game_only() {
     return table;
 }
 
-/// Allocates the copy zeroed and makes a deferred context, kept as its ID3D11DeviceContext1; the ring's buffers are
-/// made when first needed.
+/// Frees a copy that could not be made whole.
+///
+/// @param copy  The copy.
+static void free_copy(WSModRendererCopy* copy) {
+    WSMOD_RELEASE(copy->points);
+    WSMOD_RELEASE(copy->indices);
+    _aligned_free(copy);
+}
+
+/// Allocates the copy zeroed and makes its buffers for points and indices and a deferred context, kept as its
+/// ID3D11DeviceContext1; the ring's buffers are made when first needed.
 WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const* vtable) {
     WSModRendererCopy* copy = _aligned_malloc(sizeof *copy, 16);
     if (!copy) {
@@ -306,6 +324,13 @@ WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const*
     memset(copy, 0, sizeof *copy);
     copy->vtable = vtable;
     copy->device = device;
+    copy->points = make_buffer(device, WSMOD_RENDERER_COPY_POINTS_BYTES, D3D11_BIND_VERTEX_BUFFER);
+    copy->indices = make_buffer(device, INDICES_BYTES, D3D11_BIND_INDEX_BUFFER);
+    if (!copy->points || !copy->indices) {
+        wsmod_log("parallel_draws: could not make a copy's buffers for points");
+        free_copy(copy);
+        return nullptr;
+    }
     ID3D11DeviceContext* deferred = nullptr;
     HRESULT result = ID3D11Device_CreateDeferredContext(device, 0, &deferred);
     if (SUCCEEDED(result)) {
@@ -315,7 +340,7 @@ WSModRendererCopy* wsmod_renderer_copy_create(ID3D11Device* device, void* const*
     }
     if (FAILED(result)) {
         wsmod_log("parallel_draws: could not make a deferred context (0x%08lx)", (unsigned long)result);
-        _aligned_free(copy);
+        free_copy(copy);
         return nullptr;
     }
     return copy;
@@ -396,8 +421,24 @@ bool wsmod_renderer_copy_is(const WSModRendererCopy* copy, const void* object) {
     return object == copy->object;
 }
 
-/// Copies the whole object, then puts in the copy's vtable and context, frees the lock, clears the pools' fields,
-/// notes the counts, restarts the ring, and takes a reference on each counted object in the cache.
+/// Puts one of a copy's own buffers for what its draws write in the place of the renderer's, to be written from its
+/// start.
+///
+/// @param copy    The copy.
+/// @param buffer  The buffer.
+/// @param bytes   Its size.
+/// @param at      Where the object keeps the buffer,
+/// @param next    where the next draw writes,
+/// @param size    and the size.
+static void put_buffer(WSModRendererCopy* copy, ID3D11Buffer* const buffer, const uint32_t bytes, const size_t at,
+                       const size_t next, const size_t size) {
+    memcpy(copy->object + at, &buffer, sizeof buffer);
+    memset(copy->object + next, 0, sizeof(uint32_t));
+    memcpy(copy->object + size, &bytes, sizeof bytes);
+}
+
+/// Copies the whole object, then puts in the copy's vtable, context, and buffers, frees the locks, clears the pools'
+/// fields, notes the counts, restarts the ring, and takes a reference on each counted object in the cache.
 void wsmod_renderer_copy_refresh(WSModRendererCopy* copy, const void* renderer) {
     memcpy(copy->object, renderer, WSMOD_RENDERER_SIZE);
     memcpy(copy->object, &copy->vtable, sizeof copy->vtable);
@@ -405,6 +446,11 @@ void wsmod_renderer_copy_refresh(WSModRendererCopy* copy, const void* renderer) 
     memcpy(copy->object + WSMOD_RENDERER_CONTEXT, &context, sizeof context);
     memcpy(copy->object + WSMOD_RENDERER_CONTEXT1, &copy->context, sizeof copy->context);
     memset(copy->object + WSMOD_RENDERER_LOCK, 0, 4 * sizeof(uint64_t));
+    memset(copy->object + WSMOD_RENDERER_BASE_LOCK, 0, 4 * sizeof(uint64_t));
+    put_buffer(copy, copy->points, WSMOD_RENDERER_COPY_POINTS_BYTES, WSMOD_RENDERER_POINTS,
+               WSMOD_RENDERER_POINTS_NEXT, WSMOD_RENDERER_POINTS_SIZE);
+    put_buffer(copy, copy->indices, INDICES_BYTES, WSMOD_RENDERER_INDICES, WSMOD_RENDERER_INDICES_NEXT,
+               WSMOD_RENDERER_INDICES_SIZE);
     memset(copy->object + VS_CURRENT, 0, CONSTANT_SLOTS * sizeof(void*));
     memset(copy->object + PS_CURRENT, 0, CONSTANT_SLOTS * sizeof(void*));
     memcpy(copy->object + VS_OPEN_SLOT, &CONSTANT_SLOTS, sizeof CONSTANT_SLOTS);

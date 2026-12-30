@@ -2,7 +2,7 @@
 
 The game sends every draw to the graphics card from its main thread, and in busy places that thread is what limits the
 frame rate. `parallel_draws` has several threads record the draws of the terrain, of the scene's models and buildings,
-and of the shadow map into Direct3D 11 command lists, which the main thread then plays back.
+of what is see-through, and of the shadow map into Direct3D 11 command lists, which the main thread then plays back.
 
 It is on by default. `wsmod\parallel_draws_off` turns it off while the game runs. Ideas that were measured and dropped
 are in [tried-and-dropped.md](../research/tried-and-dropped.md).
@@ -23,7 +23,7 @@ are in [tried-and-dropped.md](../research/tried-and-dropped.md).
 1. **Noting.** While the game's own loop or runner runs, each draw is only noted, with its arguments (`terrain`,
    `batches`).
 2. **Sharing out.** The calls are cut by weight (`work_plan`): a model batch costs about as much as 6 items besides
-   its own, a building 13. Too few are drawn on the main thread as ever.
+   its own, a building or an effect 13. Too few are drawn on the main thread as ever.
 3. **Recording.** The main thread and the others each draw through their own copy of the renderer, onto their own
    deferred context (`recorders`).
 4. **Playing back.** The main thread plays the lists back in order and keeps its own state.
@@ -32,7 +32,7 @@ There are two ways to share out:
 
 | | Used for | How |
 |---|---|---|
-| ordered pieces | the terrain, the scene | about three pieces a thread, each a command list of its own, taken by whichever thread is free and played back in order |
+| ordered pieces | the terrain, the scene, what is see-through | about three pieces a thread, each a command list of its own, taken by whichever thread is free and played back in order |
 | any order | the shadow map (only depth, the nearest wins) | small runs, taken by each thread into its one list |
 
 A thread that has to share its core with another takes less, and does not hold the main thread up.
@@ -51,12 +51,18 @@ try that path where the driver does record them (DXVK).
 - **Pass 0 of the shadow map** (returning to `0x361395`), in any order. It is not sorted: that saves the main thread
   about 1.1 ms a frame in a city, for 0.4 ms more recording. `shadows` has its scenery map drawn the same way.
 
-Of those two passes `recordable` picks the models (`FUN_1403283c0`) and the buildings (`FUN_1402d2ba0`), except:
+- **Pass 5 of the main scene** (returning to `0x360b6f`), in its order: what is see-through, after the lighting. In a
+  city that is about 210 models (glows, signs, glass) and 840 effects a frame, of which some 610 have no particles.
+
+Of those passes `recordable` picks the models (`FUN_1403283c0`), the effects (`FUN_14032c620`), and the buildings
+(`FUN_1402d2ba0`), except:
 
 - a model batch that draws into targets of its own (`offscreen`): it links the renderer's lists of targets, which a
   copy shares with the game's, and the game crashed later;
 - a building whose file is still loading (`building`): its draw would finish the load, which two threads must not do
   at once;
+- an effect of a kind that is not known, that asks the world for the height of the ground, or whose points do not
+  fit a copy's room for them (`effect`);
 - all of them until their draws have set their static data up, which the game's compiler made for one thread.
 
 A pass with a handler that is not known is left to the game whole. A listener of `d3d11/hooks` can ask for the draws
@@ -71,11 +77,13 @@ set a copy there has its calls go to the copy, and every other thread's go to th
 the immediate one has bound, so what the copy believes is bound is. `renderer_copy.h` says what becomes of each part.
 Some were learned the hard way:
 
-- **The running counts** of triangle lists are carried back to the game's renderer. A later pass reads them, and
-  without them the scene's models came out black. Each topology has counts of its own; everything recorded is triangle
-  lists.
+- **The running counts** of what was drawn are carried back to the game's renderer, for every topology. A later pass
+  reads them, and without them the scene's models came out black.
 - **The factories** (methods 4 to 25) always run on the game's renderer. What they make remembers its renderer and
   queues its loads there: made on a copy, a texture's first use waited for ever.
+- **Points and indices** that a draw writes itself (an effect's) go into two buffers of the copy's own, written from
+  their start in each list. The game's own functions do the writing: at the start they map with `DISCARD`, as a
+  deferred context wants.
 - **Constants** go into buffers of the copy's own (`ring_plan`), 16 MB a list at the most. Running out is logged.
 
 ## What the threads share
@@ -89,6 +97,10 @@ The game draws on one thread, so what its draws reach is not made for several. W
   without it, as the game's would (`left_loads`). Waiting for it on a recording thread froze the game: the load can
   need the main thread.
 - **A shader still loading** cannot be gone without. The main thread waits for it, while it waits for the others.
+- **A particle emitter's table**, which the game makes at its first draw with memory and random numbers of its own, is
+  made just before the recording on the main thread, by the game's function (`effect_tables`).
+- **Ribbons** sort their pieces in two arrays that all of them share: they are drawn one at a time. The main thread does
+  the work handed over to it while it waits for its turn, as the thread drawing a ribbon may be waiting for that.
 - **The maps of Direct3D states** are read under a shared lock when a look beforehand finds all that a draw wants
   (`state_lookup`), else under an exclusive one (`state_maps`).
 
@@ -105,9 +117,10 @@ Measured in the city with Wine and DXVK, as each part was made:
 |---|---|
 | all of it, at a 600 m view distance | about 2 ms of the main thread a frame, 84 to 97 frames a second |
 | the buildings | 71.9 to 74.1 |
+| what is see-through (Thayd's crowd, 2026-12-29, measured twice) | 101.9 to 107.6 and 101.5 to 105.8: 0.4 to 0.5 ms of the 1.07 it took |
 
 `debug_log_cost` in `diagnostics.ini` logs what the forks take, each thread's share, the waiting at the locks, and the
-loads left to the main thread. `debug_log_passes` logs the render queue's passes, and where the time of the two
+loads left to the main thread. `debug_log_passes` logs the render queue's passes, and where the time of the
 recorded ones goes.
 
 ## Files
@@ -116,7 +129,8 @@ recorded ones goes.
 |---|---|
 | `terrain`, `render_queue` | the two places draws are taken from, and what is done with them |
 | `batches` | noting and drawing the render queue's batches |
-| `recordable`, `offscreen`, `building` | which of them can be recorded |
+| `recordable`, `offscreen`, `building`, `effect` | which of them can be recorded |
+| `effect_tables` | the tables of the particle emitters, made beforehand |
 | `recorders`, `work_plan` | a fork, and how its calls are cut |
 | `renderer_copy`, `ring_plan`, `router` | the copies, their constants, and how calls reach them |
 | `game_renderer`, `readiness` | the game's renderer and its lock; when recording can go on, and the off switch |
@@ -132,8 +146,9 @@ what it stands on.
 |---|---|
 | `wsmod\parallel_draws_off` | everything |
 | `wsmod\parallel_buildings_off` | the buildings |
+| `wsmod\parallel_see_through_off` | what is see-through |
 
 ## Tests
 
-`building`, `left_loads`, `offscreen`, `options`, `ring_plan`, `state_lookup`, `view_array`, and `work_plan` have host
-tests, and `tests/wine/router` calls through the thunks. The forks themselves have no test outside the game.
+`building`, `effect`, `left_loads`, `offscreen`, `options`, `ring_plan`, `state_lookup`, `view_array`, and `work_plan`
+have host tests, and `tests/wine/router` calls through the thunks. The forks themselves have no test outside the game.

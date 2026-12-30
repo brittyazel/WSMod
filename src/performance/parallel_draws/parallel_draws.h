@@ -1,5 +1,5 @@
-// parallel_draws - the draws of the terrain, of the scene's models and buildings, and of the shadow map, recorded on
-// several threads into D3D11 command lists and played back
+// parallel_draws - the draws of the terrain, of the scene's models and buildings, of what is see-through, and of the
+// shadow map, recorded on several threads into D3D11 command lists and played back
 //
 // The game issues every draw on its main thread, through one renderer object, onto the immediate context, and that
 // thread is what limits the frame rate. D3D11 lets draws be recorded on other threads into deferred contexts and

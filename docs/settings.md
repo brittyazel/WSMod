@@ -315,10 +315,10 @@ How it works, with the measurements: [job-workers.md](performance/job-workers.md
 ### `parallel_draws`
 
 Experimental. The game sends every draw to the graphics card from its main thread, which is what limits the frame
-rate. This records the draws of the terrain, of the main scene's models and buildings, and of the shadow map on several
-threads at once (`threads`, the main thread counted: `auto`, the default, as many as the game's job system has
-workers, or a number from 1, where 1 records nothing, capped at the logical CPUs and 32) into Direct3D 11 command
-lists, which the main thread then only plays back.
+rate. This records the draws of the terrain, of the main scene's models and buildings, of what is see-through
+(particles, glows, and glass), and of the shadow map on several threads at once (`threads`, the main thread counted:
+`auto`, the default, as many as the game's job system has workers, or a number from 1, where 1 records nothing, capped
+at the logical CPUs and 32) into Direct3D 11 command lists, which the main thread then only plays back.
 
 Each thread draws through its own copy of the game's renderer onto its own deferred context. In one spot at a 600 m
 view distance it took about 2 ms a frame off the main thread, about 13 FPS (84 to 97).
@@ -330,7 +330,8 @@ folder plays them back the other way while it is there, to compare; DXVK records
 WildStar on Windows too: see [DXVK.md](DXVK.md)).
 
 Creating an empty file `wsmod\parallel_draws_off` in the game folder turns it off while the game runs, to compare;
-deleting it turns it back on. `wsmod\parallel_buildings_off` does so for the buildings alone.
+deleting it turns it back on. `wsmod\parallel_buildings_off` does so for the buildings alone, and
+`wsmod\parallel_see_through_off` for what is see-through.
 
 `debug_log_cost = yes` logs every 10 seconds how long recording and playing back took, how each thread's share went,
 and what the locks cost; `debug_log_passes = yes` logs the game's render passes, how long each takes, and what it

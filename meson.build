@@ -350,6 +350,8 @@ performance_sources = files(
     'src/performance/texture_jobs/texture_jobs.c',
     'src/performance/parallel_draws/batches.c',
     'src/performance/parallel_draws/building.c',
+    'src/performance/parallel_draws/effect.c',
+    'src/performance/parallel_draws/effect_tables.c',
     'src/performance/parallel_draws/game_locks.c',
     'src/performance/parallel_draws/game_renderer.c',
     'src/performance/parallel_draws/left_loads.c',

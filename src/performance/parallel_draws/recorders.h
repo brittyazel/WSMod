@@ -118,4 +118,10 @@ typedef struct {
 /// @return Its index (from 1), or -1 for any other thread.
 [[nodiscard]] int wsmod_recorders_thread_index();
 
+/// Call to take, while drawing noted calls, a lock that several recorders want. The thread that renders does the work
+/// the recording threads hand over while it waits: one of them may hold the lock and wait for that work.
+///
+/// @param lock  The lock, taken exclusively; the caller releases it.
+void wsmod_recorders_take_lock(SRWLOCK* lock);
+
 #endif

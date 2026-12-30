@@ -497,3 +497,24 @@ int wsmod_recorders_thread_index() {
     }
     return -1;
 }
+
+/// A recording thread simply waits; the thread that renders tries again, serving the pool in between. What it does for
+/// the pool (finishing a shader's load) is the game's renderer's: its calls do not go to its copy meanwhile.
+void wsmod_recorders_take_lock(SRWLOCK* lock) {
+    if (TryAcquireSRWLockExclusive(lock)) {
+        return;
+    }
+    if (wsmod_recorders_thread_index() >= 0) {
+        AcquireSRWLockExclusive(lock);
+        return;
+    }
+    void* copy = wsmod_router_thread_copy(g_router);
+    (void)wsmod_router_set_thread_copy(g_router, nullptr);
+    uint32_t round = 0;
+    while (!TryAcquireSRWLockExclusive(lock)) {
+        if (!wsmod_worker_pool_serve(g_pool)) {
+            wsmod_spin_wait(&round, PIECE_PAUSE_ROUNDS);
+        }
+    }
+    (void)wsmod_router_set_thread_copy(g_router, copy); // it was set before, so it can be
+}

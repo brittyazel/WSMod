@@ -108,6 +108,8 @@ host_tests = [
      files(src / 'graphics/cmaa2/view_motion.c')],
     ['parallel_draws/building', 'performance/parallel_draws/test_building.c',
      files(src / 'performance/parallel_draws/building.c')],
+    ['parallel_draws/effect', 'performance/parallel_draws/test_effect.c',
+     files(src / 'performance/parallel_draws/effect.c')],
     ['parallel_draws/left_loads', 'performance/parallel_draws/test_left_loads.c',
      files(src / 'performance/parallel_draws/left_loads.c')],
     ['parallel_draws/offscreen', 'performance/parallel_draws/test_offscreen.c',

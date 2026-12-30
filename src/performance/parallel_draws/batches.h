@@ -17,9 +17,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// The kinds of batch that are told apart: which handler's draw it is. The others are 1 to 4.
+/// The kinds of batch that are told apart: which handler's draw it is. The others are 1 to 3.
 typedef enum {
     WSMOD_BATCH_MODELS = 0,
+    WSMOD_BATCH_EFFECT = 4, ///< a particle emitter or a ribbon: one item (effect)
     WSMOD_BATCH_BUILDING = 5, ///< the game's "interiors"
 } WSModBatchKind;
 
@@ -33,6 +34,8 @@ typedef struct {
     uint64_t count;
     void* previous; ///< The first item of the batch before when it had the same handler, else nullptr.
     bool recordable; ///< For the caller to keep whether it can be recorded; false when noted.
+    bool ribbon; ///< The same for whether it is an effect that must be drawn alone (a ribbon that draws something).
+    bool draws_nothing; ///< The same for whether it is an effect with nothing to draw.
 } WSModBatch;
 
 /// Call once, from the feature's apply, before installing.

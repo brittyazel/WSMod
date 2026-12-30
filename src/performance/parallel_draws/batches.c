@@ -18,8 +18,8 @@
 
 /// The handlers' draws (the fourth function of each handler's vtable): the five of the model renderer's handlers (its
 /// objects at +0x5d0 to +0x630), models (FUN_1403283c0) first, and the buildings' (FUN_1402d2ba0: the game's
-/// "interiors", with shaders of their own). Only the models' and the buildings' are recorded on other threads; the
-/// others are noted too, to keep the runner's order.
+/// "interiors", with shaders of their own). Only the models', the effects' (FUN_14032c620), and the buildings' are
+/// recorded on other threads; the others are noted too, to keep the runner's order.
 static constexpr size_t BATCH_KINDS = 6; // by WSModBatchKind
 static constexpr uint32_t BATCH_DRAW_RVAS[BATCH_KINDS] = {
         WSMOD_MODEL_DRAW_RVA, 0x32abb0, 0x32af00, 0x32c4d0, 0x32c620, 0x2d2ba0,

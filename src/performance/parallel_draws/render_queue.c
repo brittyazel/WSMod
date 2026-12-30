@@ -17,15 +17,21 @@
 
 #include "../../platform/clock.h"
 #include "../../platform/d3d11/hooks.h"
+#include "../../platform/files.h"
 #include "../../platform/game/pass_run.h"
 #include "../../platform/game/render_sort.h"
 #include "../../platform/log.h"
 #include "../../utils/array.h"
 
+#include <windows.h>
+
 #include <stdint.h>
 
 /// Where the call that runs pass 0 of the main scene (in FUN_14035ff70) returns to.
 static constexpr uint32_t MAIN_PASS_SITE = 0x360368;
+/// The same for pass 5: what is see-through (glows, glass, particles, ribbons), after the lighting.
+static constexpr uint32_t SEE_THROUGH_PASS_SITE = 0x360b6f;
+static constexpr int32_t SEE_THROUGH_PASS = 5;
 /// Fewer batches than this per recorder are not worth waking a thread for.
 static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 /// What a model batch costs to record besides its items, in items: measured at 600 m (2026-12-18), a batch takes
@@ -33,6 +39,8 @@ static constexpr size_t MIN_BATCHES_PER_RECORDER = 8;
 static constexpr uint64_t BATCH_COST_IN_ITEMS = 6;
 /// The same for a building's, which always sets everything: about twice a model batch (a profile, 2026-12-25).
 static constexpr uint64_t BUILDING_COST_IN_ITEMS = 13;
+/// And for an effect that draws something: about 0.0029 ms (a profile, 2026-12-29).
+static constexpr uint64_t EFFECT_COST_IN_ITEMS = 13;
 /// The fewest batches a list of them is made room for.
 static constexpr size_t LISTED_MINIMUM = 1024;
 
@@ -53,6 +61,8 @@ typedef struct {
 static RecordedPass g_passes[] = {
         {.site = MAIN_PASS_SITE, .in_order = true, .cost = {.forks = "model passes", .calls = "batches"}},
         {.site = WSMOD_SHADOW_PASS_SITE, .in_order = false, .cost = {.forks = "shadow passes", .calls = "batches"}},
+        {.site = SEE_THROUGH_PASS_SITE, .pass = SEE_THROUGH_PASS, .in_order = true,
+         .cost = {.forks = "see-through passes", .calls = "batches"}},
     };
 
 static bool g_census;
@@ -64,6 +74,11 @@ static size_t* g_listed;
 static size_t g_listed_count;
 static size_t g_listed_capacity;
 
+/// wsmod\parallel_see_through_off is there.
+static WSModFileSwitch g_see_through_switch;
+/// Held while a ribbon is drawn: their draw works in two arrays that all of them share (effect).
+static SRWLOCK g_ribbon_lock = SRWLOCK_INIT;
+
 /// Draws the listed batches from `first` to before `end` (a recorder's run of them).
 ///
 /// @param first  The first, an index into g_listed.
@@ -71,19 +86,34 @@ static size_t g_listed_capacity;
 static void record_listed(const size_t first, const size_t end) {
     size_t drawn_before = SIZE_MAX;
     for (size_t i = first; i < end; i++) {
+        const bool alone = wsmod_batches_get(g_listed[i])->ribbon;
+        if (alone) {
+            wsmod_recorders_take_lock(&g_ribbon_lock);
+        }
         wsmod_batches_draw(g_listed[i], drawn_before);
+        if (alone) {
+            ReleaseSRWLockExclusive(&g_ribbon_lock);
+        }
         drawn_before = g_listed[i];
     }
 }
 
-/// What a listed batch costs to record, for work_plan: its items, and what the batch itself costs.
+/// What a listed batch costs to record, for work_plan: its items, and what the batch itself costs (an effect with
+/// nothing to draw: next to nothing).
 ///
 /// @param index    The batch, an index into g_listed.
 /// @param context  Unused (nullptr).
 /// @return It, in items.
 static uint64_t listed_weight(const size_t index, [[maybe_unused]] const void* context) {
     const WSModBatch* batch = wsmod_batches_get(g_listed[index]);
-    return batch->count + (batch->kind == WSMOD_BATCH_BUILDING ? BUILDING_COST_IN_ITEMS : BATCH_COST_IN_ITEMS);
+    switch (batch->kind) {
+    case WSMOD_BATCH_BUILDING:
+        return batch->count + BUILDING_COST_IN_ITEMS;
+    case WSMOD_BATCH_EFFECT:
+        return batch->count + (batch->draws_nothing ? 0 : EFFECT_COST_IN_ITEMS);
+    default:
+        return batch->count + BATCH_COST_IN_ITEMS;
+    }
 }
 
 /// Draws noted batch `index` here, on the thread that renders, timing it for debug_log_passes.
@@ -108,13 +138,17 @@ static void draw_all_here() {
     }
 }
 
-/// How many recorders the listed batches are worth (work_plan); 1, to draw them here, when they are too few, and until
-/// the renderer has loaded its default vertex shader (wsmod_game_renderer_shaders_loaded).
+/// How many recorders the listed batches that draw something are worth (work_plan); 1, to draw them here, when they are
+/// too few, and until the renderer has loaded its default vertex shader (wsmod_game_renderer_shaders_loaded).
 ///
 /// @return The recorders.
 static size_t recorders_for_listed() {
+    size_t drawing = 0;
+    for (size_t i = 0; i < g_listed_count; i++) {
+        drawing += wsmod_batches_get(g_listed[i])->draws_nothing ? 0 : 1;
+    }
     return wsmod_game_renderer_shaders_loaded()
-               ? wsmod_work_recorders(g_listed_count, MIN_BATCHES_PER_RECORDER, wsmod_recorders_count())
+               ? wsmod_work_recorders(drawing, MIN_BATCHES_PER_RECORDER, wsmod_recorders_count())
                : 1;
 }
 
@@ -275,6 +309,20 @@ static bool passes_recordable() {
     return wsmod_readiness_recording() && wsmod_recorders_count() > 1 && wsmod_recordable_models_ready();
 }
 
+/// Whether a pass is to be recorded as far as its off switch goes (a change is logged).
+///
+/// @param recorded  The pass.
+/// @return False for the see-through one while the switch is on.
+static bool switched_on(const RecordedPass* recorded) {
+    if (recorded->site != SEE_THROUGH_PASS_SITE) {
+        return true;
+    }
+    wsmod_file_switch_follow(&g_see_through_switch, GetTickCount64(),
+                             "parallel_draws: what is see-through is drawn on the main thread",
+                             "parallel_draws: what is see-through is drawn on several threads again");
+    return !g_see_through_switch.on;
+}
+
 /// Draws each pass in the runner's place (game/pass_run): a recorded pass noted first and drawn its way, every other
 /// pass as it was. Counts each for debug_log_passes.
 ///
@@ -287,7 +335,7 @@ static uint64_t draw_pass(void* queue, const int32_t pass, const uint32_t mask, 
     const int64_t start = g_census ? wsmod_clock_ticks() : 0;
     RecordedPass* recorded = recorded_pass(site, pass);
     WSModPassPieces* pieces = g_census && recorded ? &recorded->pieces : nullptr;
-    const bool can_record = recorded && passes_recordable();
+    const bool can_record = recorded && switched_on(recorded) && passes_recordable();
     const int64_t check_start = pieces ? wsmod_clock_ticks() : 0;
     const bool known = can_record && wsmod_batches_handlers_known(queue, pass, mask);
     if (pieces) {
@@ -315,7 +363,7 @@ static uint64_t draw_pass(void* queue, const int32_t pass, const uint32_t mask, 
 
 /// Checks the bytes of the runner and of the handlers' draws.
 bool wsmod_render_queue_known() {
-    return wsmod_pass_run_known() && wsmod_batches_known();
+    return wsmod_pass_run_known() && wsmod_batches_known() && wsmod_recordable_known();
 }
 
 /// Sets the cost and census flags (the census has the queue's sorts timed), then adds the handlers' draws to the list.
@@ -327,6 +375,7 @@ void wsmod_render_queue_install(const bool log_cost, const bool census, WSModHoo
     if (census && !wsmod_render_sort_time()) {
         wsmod_log("parallel_draws: the render queue's sort is not timed");
     }
+    (void)wsmod_file_switch_init(&g_see_through_switch, "wsmod\\parallel_see_through_off"); // else: never off
     wsmod_recordable_install();
     wsmod_batches_install(hooks);
 }

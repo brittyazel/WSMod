@@ -30,7 +30,8 @@ typedef struct {
 #define WSMOD_PARALLEL_DRAWS_DESCRIPTION \
     "# Experimental, on by default. The game sends every draw to the graphics card from its main thread, which\n" \
     "# is what limits the frame rate. This records the draws of the terrain, of the scene's models and buildings,\n" \
-    "# and of the shadow map on several threads at once into command lists, which the main thread then plays back.\n" \
+    "# of what is see-through (particles, glows, and glass), and of the shadow map on several threads at once into\n" \
+    "# command lists, which the main thread then plays back.\n" \
     "# Creating the file wsmod\\parallel_draws_off in the game folder turns it off while the game runs (deleting\n" \
     "# it turns it back on), to compare.\n"
 
@@ -48,7 +49,7 @@ typedef struct {
     "# for measuring it: yes = log every 10 seconds how long recording and playing back took\n" \
     "debug_log_cost = no\n" \
     "# for finding what to record next: yes = log every 10 seconds the game's render passes, how long each takes\n" \
-    "# and what it draws, and where the time of the two recorded passes goes (sort, runner, draws, recording)\n" \
+    "# and what it draws, and where the time of the recorded passes goes (sort, runner, draws, recording)\n" \
     "debug_log_passes = no\n"
 
 /// Call with the feature's section to get its settings. Unset keys keep their defaults.
