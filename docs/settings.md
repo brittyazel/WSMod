@@ -485,3 +485,11 @@ edge, and still show it. It has no settings.
 
 A fix for a mistake of the game itself. Where water has no waves, far out at sea for one, the game divides by zero and
 draws it black; its white haze mostly hides that, but not with `distance_render`. This has it drawn as flat water.
+
+### `steady_wind`
+
+A fix for a mistake of the game itself. The game bends grass and small plants in the wind less the higher the frame
+rate: at 165 FPS about a sixth as far as at 30. This has them bend as they do at 30 FPS at any frame rate.
+
+It has no settings; an empty file `wsmod\steady_wind_off` in the game folder turns it off while the game runs, to
+compare.

@@ -194,6 +194,8 @@ fixes_sources = files(
     'src/fixes/sky_seams/box_edges.c',
     'src/fixes/sky_seams/sky_pictures.c',
     'src/fixes/sky_seams/sky_seams.c',
+    'src/fixes/steady_wind/steady_wind.c',
+    'src/fixes/steady_wind/wind_damping.c',
 )
 
 # src/graphics/: the features that change how the game renders, each in its own folder, built like those in
